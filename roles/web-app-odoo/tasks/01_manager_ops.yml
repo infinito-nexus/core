@@ -73,6 +73,9 @@
   include_tasks: 06_ldap.yml
   when: ODOO_LDAP_MANAGED | bool
 
+- name: "📮 Converge the outgoing mail server of {{ application_id }}"
+  include_tasks: 07_mail_server.yml
+
 - name: "🚪 Converge the login methods of {{ application_id }}"
   include_tasks: 08_login_methods.yml
 

@@ -52,13 +52,14 @@
         and 'TWO_FACTOR_POLICY_UNCHANGED' not in odoo_two_factor_policy.stdout)
   timeout: "{{ lookup('timeout', 300) | int }}"
 
-- name: "⚠️ Hold the 2FA enforcement while Odoo cannot open an SMTP session"
-  ansible.builtin.debug:
+- name: "🛑 Fail while the enforced 2FA cannot mail its sign-in code"
+  ansible.builtin.fail:
     msg: >-
       services.odoo.login.method.2fa.enforced is true and web-app-email is deployed, but
-      ir.mail_server could not open an SMTP session ({{ odoo_two_factor_policy.stdout_lines | select('match', '^MAIL=') | first }}).
-      The deploy does not switch auth_totp.policy on until Odoo can mail the sign-in code;
-      a policy the deploy already switched on stays.
+      ir.mail_server could not open an SMTP session ({{ odoo_two_factor_policy.stdout_lines | select('match', '^MAIL=') | first }}),
+      so auth_totp.policy is not enforced. Fix the outgoing mail server of {{ application_id }}
+      (ODOO_SMTP_HOST, ODOO_SMTP_PORT, ODOO_SMTP_ENCRYPTION in roles/web-app-odoo/vars/main.yml)
+      and deploy again.
   when: "'MAIL=failed' in odoo_two_factor_policy.stdout"
 
 - name: "📁 Remove the LDAP sign-in while the ldap login method is off"
