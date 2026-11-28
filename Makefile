@@ -61,9 +61,9 @@ agents-stop:
 
 .PHONY: agents-verify
 # Run call-test-agents-local.yml through act (the file the CI runs): deploy the agents bundle and play every agent scenario, printing the result table (id, mode, result, duration, log).
-# Usage: make agents-verify [mode=compose|swarm] [scenario=<id>]
+# Usage: make agents-verify [mode=compose] [scenario=<id>]
 # Example: make agents-verify scenario=hacker-bruteforce
-# Param mode: compose | swarm; omitted runs both in sequence; swarm needs a worktree slot in 3..10
+# Param mode: compose (default); swarm is refused until a swarm path deploys the agents bundle
 # Param scenario: a single scenario id replayed against the already-running stack (no act, no redeploy)
 agents-verify: $(if $(scenario),,install-act)
 	@mode='$(mode)' scenario='$(scenario)' bash scripts/agents/verify.sh

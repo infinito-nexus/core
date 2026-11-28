@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
       matrix:
-        mode: [compose, swarm]
+        mode: [compose]
 
     env:
       INFINITO_DEPLOY_MODE: ${{ matrix.mode }}
@@ -109,14 +109,7 @@ jobs:
         run: make agents-preseed
 
       - name: 🐳 Deploy the agents bundle (compose)
-        if: ${{ matrix.mode == 'compose' }}
         timeout-minutes: 240
-        shell: bash
-        run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents variant=0
-
-      - name: 🐝 Deploy the agents bundle (swarm)
-        if: ${{ matrix.mode == 'swarm' }}
-        timeout-minutes: 230
         shell: bash
         run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents variant=0
 
@@ -154,9 +147,3 @@ jobs:
             /tmp/agents-scenarios/
             ${{ env.INFINITO_RESCUE_DIAGNOSTICS_BASE }}/host-metrics.log
           if-no-files-found: ignore
-
-      - name: 🧹 Cleanup (swarm)
-        if: ${{ always() && matrix.mode == 'swarm' }}
-        timeout-minutes: 15
-        shell: bash
-        run: scripts/tests/deploy/swarm/utils/clean/teardown.sh

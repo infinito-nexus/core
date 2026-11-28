@@ -1,9 +1,9 @@
 """Contract of ``make agents-verify`` (``scripts/agents/verify.sh``).
 
 Without ``scenario`` it hands ``call-test-agents-local.yml`` to act, the file
-the CI runs, after refusing a swarm run off a worktree slot in 3..10; with
-``scenario`` it replays that one scenario against the running stack and
-neither starts act nor checks the slot. The env loader, the interpreter and
+the CI runs; with ``scenario`` it replays that one scenario against the
+running stack without act. ``mode=swarm`` is refused until a swarm path
+deploys the agents bundle. The env loader, the interpreter and
 act are stubs, so nothing here deploys.
 """
 
@@ -61,27 +61,20 @@ class TestVerify(unittest.TestCase):
             check=False,
         )
 
-    def test_swarm_above_slot_ten_is_refused_and_names_the_fix(self):
-        for mode in ("swarm", ""):
-            with self.subTest(mode=mode):
-                done = self._run(slot="11", mode=mode)
+    def test_swarm_is_refused_until_a_swarm_path_deploys_the_bundle(self):
+        for scenario in ("", "hacker-bruteforce"):
+            with self.subTest(scenario=scenario):
+                done = self._run(slot="5", mode="swarm", scenario=scenario)
                 self.assertEqual(done.returncode, 2, done.stdout)
-                self.assertIn("slot 11", done.stderr)
                 self.assertIn("Fix:", done.stderr)
-                self.assertNotIn("act ", done.stdout)
+                self.assertEqual(done.stdout, "")
 
-    def test_swarm_below_slot_three_or_no_number_is_refused(self):
-        for slot in ("0", "x"):
+    def test_no_mode_runs_the_ci_workflow_through_act_on_any_slot(self):
+        for slot in ("0", "11"):
             with self.subTest(slot=slot):
-                self.assertEqual(self._run(slot=slot, mode="swarm").returncode, 2)
+                self.assertEqual(self._run(slot=slot).stdout, f"{LOCAL} matrix=\n")
 
-    def test_a_slot_in_range_runs_the_ci_workflow_through_act(self):
-        self.assertEqual(
-            self._run(slot="10", mode="swarm").stdout, f"{LOCAL} matrix=mode:swarm\n"
-        )
-        self.assertEqual(self._run(slot="3").stdout, f"{LOCAL} matrix=\n")
-
-    def test_compose_needs_no_swarm_slot(self):
+    def test_compose_needs_no_slot(self):
         done = self._run(slot="11", mode="compose")
         self.assertEqual(done.stdout, f"{LOCAL} matrix=mode:compose\n")
 
