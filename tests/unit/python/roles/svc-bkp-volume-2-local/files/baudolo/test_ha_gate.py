@@ -100,6 +100,10 @@ class TestPlan(TestCase):
         roles = {PG["service"]: GATE.UNKNOWN}
         self.assertEqual(GATE.plan([PG], roles), ([], ["postgres_data"]))
 
+    def test_absent_is_left_to_the_standalone_backup(self):
+        roles = {PG["service"]: GATE.ABSENT}
+        self.assertEqual(GATE.plan([PG], roles), ([], []))
+
 
 class TestWithExcluded(TestCase):
     def test_appends_flag(self):
@@ -234,9 +238,7 @@ class TestMain(TestCase):
         ]
         with mock.patch.object(GATE.subprocess, "run", return_value=done(0)) as run:
             self.assertEqual(GATE.main(argv, runner_for(probe_rc=3)), 0)
-        self.assertEqual(
-            run.call_args.args[0], ["baudolo", GATE.EXCLUDE_FLAG, "postgres_data"]
-        )
+        self.assertEqual(run.call_args.args[0], ["baudolo"])
 
     def test_unknown_probe_fails_without_running_baudolo(self):
         argv = [

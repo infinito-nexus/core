@@ -54,7 +54,8 @@ def probe_role(instance: dict, runner: Runner = _run) -> str:
     """Return PRIMARY, REPLICA, ABSENT or UNKNOWN for one local instance.
 
     ABSENT means the instance's service is not deployed yet, as while a
-    standalone engine migrates to the HA form; it holds nothing to back up.
+    standalone engine migrates to the HA form; its volume, if it exists on
+    this host, still belongs to that standalone engine.
 
     Args:
         instance: ``{"service", "probe", ...}`` from the gate config, where
@@ -79,16 +80,21 @@ def plan(instances: Sequence[dict], roles: dict[str, str]) -> tuple[list, list]:
 
     Args:
         instances: local instances from the gate config.
-        roles: service name to PRIMARY/REPLICA/UNKNOWN.
+        roles: service name to PRIMARY/REPLICA/ABSENT/UNKNOWN.
 
     Returns:
-        ``(dump_volumes, skip_volumes)``; anything not confirmed primary is
+        ``(dump_volumes, skip_volumes)``; a replica or unknown instance is
         skipped, because the primary elsewhere backs it up. A primary whose
         engine has no SQL dump (``sql: false``) is backed up but expects none.
+        An absent instance is neither: the standalone engine that still owns
+        its volume during a migration is backed up as in the standalone form.
     """
     dump, skip = [], []
     for instance in instances:
-        if roles.get(instance["service"]) != PRIMARY:
+        role = roles.get(instance["service"])
+        if role == ABSENT:
+            continue
+        if role != PRIMARY:
             skip.append(instance["volume"])
         elif instance.get("sql", True):
             dump.append(instance["volume"])
