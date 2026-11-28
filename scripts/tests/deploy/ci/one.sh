@@ -21,7 +21,7 @@ filesystem_pick "${INFINITO_DEPLOY_MODE}/${apps}/${INFINITO_DISTRO}" runner
 if [ -n "${INFINITO_DOCKER_FILESYSTEM:-}" ]; then
 	sudo --preserve-env="$(compgen -e | paste -sd, -)" "${REPO_ROOT}/scripts/tests/deploy/utils/filesystem/docker_dataroot.sh" \
 		"${INFINITO_DOCKER_FILESYSTEM}" "${INFINITO_DOCKER_FILESYSTEM_REQUIRED}" 30G \
-		"${INFINITO_DEPLOY_MODE}-runner"
+		"${INFINITO_DEPLOY_MODE}-runner" "${REPO_ROOT}/utils/tests/filesystem/set_data_root.py"
 fi
 
 INFINITO_IMAGE="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/ci.sh")"

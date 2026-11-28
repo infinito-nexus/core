@@ -64,7 +64,26 @@ def apply(fstype: str) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
     Returns:
         The finished process and the argv of every stubbed call, tool first.
     """
+    done, calls, _ = run(fstype, True)
+    return done, calls
+
+
+def run(
+    fstype: str, with_helper: bool
+) -> tuple[subprocess.CompletedProcess, list[list[str]], str]:
+    """
+    Args:
+        fstype: the filesystem the script is asked to put the data root on.
+        with_helper: whether the data-root helper exists at the stated path.
+
+    Returns:
+        The finished process, the argv of every stubbed call, tool first, and
+        the helper path passed to the script.
+    """
     with tempfile.TemporaryDirectory() as tmp:
+        helper = Path(tmp) / "set_data_root.py"
+        if with_helper:
+            helper.touch()
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
         for name in STUBBED:
@@ -80,14 +99,31 @@ def apply(fstype: str) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
         }
         env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", STUB_LOG=str(log))
         done = subprocess.run(
-            ["bash", str(SCRIPT), fstype, "true", "30G", "unit-node"],
+            ["bash", str(SCRIPT), fstype, "true", "30G", "unit-node", str(helper)],
             env=env,
             capture_output=True,
             text=True,
             check=False,
         )
         calls = [line.split() for line in read_text(str(log)).splitlines()]
-        return done, calls
+        return done, calls, str(helper)
+
+
+class TestDockerDatarootHelper(unittest.TestCase):
+    def test_the_stated_helper_writes_the_data_root(self) -> None:
+        done, calls, helper = run("ext4", True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(
+            ["python3", helper, "/etc/docker/daemon.json", "/mnt/docker-fs/docker"],
+            calls,
+        )
+
+    def test_a_missing_helper_stops_before_any_change(self) -> None:
+        done, calls, helper = run("ext4", False)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn(helper, done.stderr)
+        changing = {"losetup", "truncate", "mkfs.ext4", "mount", "systemctl", "python3"}
+        self.assertEqual([argv for argv in calls if argv[0] in changing], [])
 
 
 class TestDockerDatarootZfs(unittest.TestCase):

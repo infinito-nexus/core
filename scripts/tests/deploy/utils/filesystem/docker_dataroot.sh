@@ -17,6 +17,10 @@
 #                rather than read from `hostname`, which returns non-zero in the
 #                node containers; its `unknown` fallback collapses every node
 #                onto one pool name, and they then race for a single pool.
+#   $5 HELPER    path of utils/tests/filesystem/set_data_root.py on this
+#                machine. The lab nodes run this script through Ansible's
+#                `script` module without the repository, so their caller copies
+#                the helper there first. Not read with --remount.
 #   --remount    as a leading flag: only mount the data root prepared earlier
 #                with the same arguments again, as docker does before it starts.
 set -euo pipefail
@@ -285,6 +289,12 @@ if [ "${REMOUNT}" = true ]; then
 	exit 0
 fi
 
+HELPER="${5:?HELPER is required - state where set_data_root.py lies on this machine}"
+[ -r "${HELPER}" ] || {
+	echo "docker-dataroot-filesystem: cannot read the data-root helper ${HELPER}" >&2
+	exit 2
+}
+
 install_packages() {
 	if command -v apt-get >/dev/null; then
 		APT_TIMEOUT=10m
@@ -399,7 +409,7 @@ else
 fi
 
 mkdir -p "$(dirname "${DAEMON}")"
-python3 "$(dirname "${BASH_SOURCE[0]}")/../../../../../utils/tests/filesystem/set_data_root.py" "${DAEMON}" "${MOUNT}/docker"
+python3 "${HELPER}" "${DAEMON}" "${MOUNT}/docker"
 install_remount_hook
 
 if systemctl cat docker.service >/dev/null 2>&1; then

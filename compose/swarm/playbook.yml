@@ -34,6 +34,7 @@
     lab_filesystem: "{{ lookup('env', 'INFINITO_DOCKER_FILESYSTEM') }}"
     lab_filesystem_required: "{{ lookup('env', 'INFINITO_DOCKER_FILESYSTEM_REQUIRED') | default('false', true) }}"
     lab_dataroot_size: "{{ '60G' if lab_is_mgr else '30G' }}"
+    lab_dataroot_helper: /usr/local/bin/docker-dataroot-set-root.py
     lab_shared_cache: "{{ lookup('env', 'INFINITO_CACHE_SHARED_HOST_PATH') }}"
     lab_host_pacman_cache: "{{ lookup('env', 'INFINITO_CACHE_HOST_PACMAN_PATH') }}"
     lab_no_proxy: "{{ (NETWORK_LOOPBACK_HOSTS + ['infinito-registry-cache', lab_mgr, lab_wrk1, lab_wrk2, lab_mgr2, lab_mgr3, lab_nfs, lab_backup, 'gcr.io',
@@ -105,10 +106,18 @@
       when: lab_pacman_cache_script.stat.exists
       changed_when: true
 
+    - name: give the node the data-root helper, the repository is not on it yet
+      copy:
+        src: "{{ lab_repo_root }}/utils/tests/filesystem/set_data_root.py"
+        dest: "{{ lab_dataroot_helper }}"
+        mode: "0644"
+      timeout: 60
+      when: lab_filesystem | length > 0
+
     - name: put the node docker data root on the stated filesystem (before anything is pulled)
       script: >-
         {{ lab_repo_root }}/scripts/tests/deploy/utils/filesystem/docker_dataroot.sh
-        {{ lab_filesystem }} {{ lab_filesystem_required }} {{ lab_dataroot_size }} {{ inventory_hostname }}
+        {{ lab_filesystem }} {{ lab_filesystem_required }} {{ lab_dataroot_size }} {{ inventory_hostname }} {{ lab_dataroot_helper }}
       timeout: 600
       when: lab_filesystem | length > 0
       changed_when: true
