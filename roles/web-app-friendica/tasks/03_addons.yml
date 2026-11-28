@@ -30,6 +30,19 @@
   delay: 2
   until: friendica_console_ready.rc == 0
 
+- name: ⏳ Wait until the Friendica entrypoint finished its install or upgrade
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
+    container exec -i --user root {{ FRIENDICA_LOCAL_CID | quote }}
+    sh -s -- {{ FRIENDICA_APPLICATION_DIR | quote }} {{ FRIENDICA_CONFIG_FILE | quote }}
+  args:
+    stdin: "{{ lookup('file', role_path + '/files/shell/probe_install_complete.sh') }}"
+  delegate_to: "{{ FRIENDICA_HOST_NODE }}"
+  register: friendica_install_complete
+  changed_when: false
+  retries: 150
+  delay: 2
+  until: friendica_install_complete.rc == 0
+
 - name: ⏳ Wait until Friendica database is ready and populated
   shell: >
     container exec -i --user {{ FRIENDICA_USER }}
