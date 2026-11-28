@@ -10,6 +10,7 @@ from pathlib import Path
 
 from utils.cache.files import read_text
 
+from ._script_shims import restore_default_sigint
 from .monitoring._fake_monitoring import (
     ID,
     LABEL,
@@ -23,6 +24,134 @@ from .monitoring._fake_monitoring import (
     planned_for,
     removed_plan,
 )
+
+STUB = """#!/bin/sh
+name="${0##*/}"
+step="${name}"
+case "${name}" in
+python3)
+	if [ "$1" = -I ]; then shift; fi
+	step="${1##*/}"
+	if [ "${step}" = monitoring.py ]; then step="$2"; fi
+	if [ "${step}" = inventory-key ]; then printf 'ws.example.org\\n' >"$4"; fi
+	if [ "${step}" = inventory_guard.py ]; then cat >/dev/null; fi
+	;;
+ansible)
+	step=copy
+	tree=""
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--list-hosts) step=list-hosts ;;
+		-t) step=push tree="$2" ;;
+		esac
+		shift
+	done
+	;;
+git)
+	step="git-$1"
+	for last; do :; done
+	;;
+esac
+if [ "${MONITOR_UNDO:-}" = 1 ]; then step="undo-${MONITOR_ACTION}-${step}"; fi
+echo "${step}" >>"${RECORD}"
+if [ "${step}" = "${SIGNAL_AT}" ]; then kill -"${SIGNAL}" "${PPID}"; fi
+if [ "${step}" = "${FAIL}" ] && [ ! -e "${RECORD}.failed" ]; then
+	: >"${RECORD}.failed"
+	exit "${FAIL_CODE}"
+fi
+case "${step}" in
+list-hosts) printf '  hosts (1):\\n    prometheus\\n' ;;
+push) mkdir -p "${tree}" && printf '{}' >"${tree}/prometheus" ;;
+ansible-inventory) printf '{}\\n' ;;
+git-rev-parse) echo "${INVENTORY_COMMIT}" ;;
+git-clone)
+	mkdir -p "${last}"
+	printf 'all: {}\\n' >"${last}/devices.yml"
+	if [ -n "${LINK}" ]; then ln -s devices.yml "${last}/${LINK}"; fi
+	;;
+esac
+"""
+STUBBED = ("python3", "ansible", "ansible-inventory", "git")
+KEPT = (
+    "plan",
+    "preflight",
+    "secrets",
+    "checkmk",
+    "prometheus",
+    "push",
+    "settle",
+    "result",
+    "refuse",
+)
+UNDO = [
+    f"undo-remove-{step}"
+    for step in ("plan", "secrets", "prometheus", "push", "checkmk")
+]
+
+
+def run_shell(action="apply", fail="", fail_code=1, signal_at="", **stub):
+    """Args:
+    action: MONITOR_ACTION.
+    fail: the step whose first call the stand-in fails, none if empty.
+    fail_code: the exit code of that failing call.
+    signal_at: ``<step>:<signal>``, the step whose call sends the shell that
+        signal, none if empty.
+    stub: ``LINK``, a symlink the cloned inventory holds.
+
+    Returns:
+        The exit code, stderr and the steps ``monitoring.sh`` ran, each
+        ``monitoring.py`` command by name, every other helper by its file
+        name, ``list-hosts``, ``copy`` and ``push`` for ansible and
+        ``git-<command>`` for git; a step run with MONITOR_UNDO=1 as
+        ``undo-<MONITOR_ACTION>-<step>``.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        stubs = root / "bin"
+        checkout = root / "checkout"
+        for directory in (stubs, checkout, root / "home"):
+            directory.mkdir()
+        for name in STUBBED:
+            (stubs / name).write_text(STUB, encoding="utf-8")
+            (stubs / name).chmod(0o755)
+        (checkout / "devices.yml").write_text("all: {}\n", encoding="utf-8")
+        record = root / "steps"
+        at, _, signal = signal_at.partition(":")
+        done = subprocess.run(
+            ["bash", str(SHELL)],
+            cwd=checkout,
+            env={
+                **env(action),
+                "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+                "HOME": str(root / "home"),
+                "RECORD": str(record),
+                "FAIL": fail,
+                "FAIL_CODE": str(fail_code),
+                "SIGNAL_AT": at,
+                "SIGNAL": signal,
+                "LINK": stub.get("LINK", ""),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+            preexec_fn=restore_default_sigint,
+        )
+        steps = []
+        if record.exists():
+            written = record.read_text("utf-8")  # nocheck: cache-read tempdir
+            steps = written.split()
+    return done.returncode, done.stderr, steps
+
+
+def writes(steps):
+    """Args:
+    steps: the steps of ``run_shell``.
+
+    Returns:
+        Those that plan, check, write, settle, report or refuse, in order,
+        an undo's as ``undo-<MONITOR_ACTION>-<step>``.
+    """
+    return [step for step in steps if step.removeprefix("undo-remove-") in KEPT]
 
 
 class TestTheShellRefusals(unittest.TestCase):
@@ -178,71 +307,44 @@ class TestThePreflight(unittest.TestCase):
         self.assertEqual(held, {"checkmk": LOGIN["platform/monitoring/checkmk"]})
 
     def test_the_shell_runs_every_refusal_before_any_write(self) -> None:
-        lines = read_text(str(SHELL)).splitlines()
-
-        def first(command):
-            return every(command)[0]
-
-        def every(command):
-            return [
-                number
-                for number, line in enumerate(lines)
-                if f'monitoring.py" {command} ' in line
-            ]
-
-        undo_secrets, apply_secrets, remove_secrets = every("secrets")
-        undo_checkmk, apply_checkmk, remove_checkmk = every("checkmk")
-        self.assertLess(every("plan")[-1], first("preflight"))
-        self.assertLess(
-            first("preflight"),
-            min(apply_secrets, apply_checkmk, remove_checkmk, remove_secrets),
-        )
-        self.assertLess(apply_secrets, apply_checkmk)
-        self.assertLess(remove_checkmk, remove_secrets)
-        self.assertLess(undo_secrets, undo_checkmk)
+        for action, order in (
+            ("apply", ["secrets", "checkmk", "prometheus", "push", "settle"]),
+            ("remove", ["checkmk", "secrets", "prometheus", "push"]),
+        ):
+            with self.subTest(action=action):
+                code, stderr, steps = run_shell(action)
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(writes(steps), ["plan", "preflight", *order, "result"])
+                for refused in ("plan", "preflight"):
+                    code, _, steps = run_shell(action, fail=refused, fail_code=2)
+                    self.assertEqual(code, 2)
+                    self.assertEqual(writes(steps)[-1], refused)
+                    self.assertEqual(writes(steps).count("plan"), 1)
 
     def test_the_shell_settles_after_every_apply_write_and_undoes_a_claimed_host(
         self,
     ) -> None:
-        text = read_text(str(SHELL))
-        lines = text.splitlines()
-        push = lines.index(
-            'push_prometheus "${workdir}/prometheus-state.json" "${workdir}/prometheus"'
-        )
-        settle = next(
-            number for number, line in enumerate(lines) if '.py" settle ' in line
-        )
-        result = next(
-            number for number, line in enumerate(lines) if '.py" result ' in line
-        )
-        self.assertLess(push, settle)
-        self.assertLess(settle, result)
-        undo = text[
-            text.index("undo_apply() {") : text.index(
-                "\n}\n", text.index("undo_apply() {")
-            )
-        ]
-        for step in (
-            "export MONITOR_ACTION=remove",
-            "MONITOR_UNDO=1",
-            'monitoring.py" checkmk "${workdir}/undo.json"',
-            'monitoring.py" secrets "${workdir}/undo.json"',
-            'push_prometheus "${workdir}/undo-state.json"',
-        ):
-            with self.subTest(step=step):
-                self.assertIn(step, undo)
-        armed = lines.index("\tapplied=1")
+        applied = ["plan", "preflight", "secrets", "checkmk", "prometheus", "push"]
+        for failing in ("secrets", "checkmk", "push", "settle"):
+            with self.subTest(failing=failing):
+                ran = [*applied, "settle"][: [*applied, "settle"].index(failing) + 1]
+                code, _, steps = run_shell(fail=failing)
+                self.assertEqual((code, writes(steps)), (1, [*ran, *UNDO]))
+        code, stderr, steps = run_shell(fail="settle", fail_code=3)
         self.assertEqual(
-            lines[armed + 1],
-            '\tpython3 "${helpers}/monitoring.py" secrets "${workdir}/plan.json" "${workdir}/secrets.json"',
+            (code, writes(steps)), (2, [*applied, "settle", "refuse", *UNDO])
         )
-        self.assertLess(settle, lines.index("\tapplied=0"))
-        self.assertIn("trap 'finish $?' EXIT", lines)
-        for signal, code in (("TERM", 143), ("HUP", 129), ("INT", 130)):
+        self.assertIn("was released in", stderr)
+        code, _, steps = run_shell(fail="result")
+        self.assertEqual((code, writes(steps)), (1, [*applied, "settle", "result"]))
+        for signal, status in (("TERM", 143), ("HUP", 129), ("INT", 130)):
             with self.subTest(signal=signal):
-                self.assertIn(f"trap 'interrupted {code}' {signal}", lines)
-        finish = text[text.index("finish() {") :]
-        self.assertLess(finish.index("trap '' TERM HUP INT"), finish.index("applied=0"))
+                code, stderr, steps = run_shell(signal_at=f"checkmk:{signal}")
+                self.assertEqual(
+                    (code, writes(steps)),
+                    (status, ["plan", "preflight", "secrets", "checkmk", *UNDO]),
+                )
+                self.assertIn("interrupted while applying target", stderr)
 
     def finish(self, applied, fail="", end="false", signal_at=""):
         """Args:
@@ -287,6 +389,7 @@ class TestThePreflight(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                preexec_fn=restore_default_sigint,
             )
             steps = []
             if record.exists():
@@ -349,12 +452,15 @@ class TestThePreflight(unittest.TestCase):
                 self.assertEqual(steps[-1], "refuse")
 
     def test_the_shell_fails_on_a_failing_inventory_and_refuses_symlinks(self) -> None:
-        text = read_text(str(SHELL))
-        listing = text.index("--list-hosts")
-        self.assertNotIn("|| true", text[listing : text.index("\n", listing)])
-        self.assertLess(
-            text.index("-type l -print -quit"), text.index("ansible-inventory")
+        code, _, steps = run_shell(fail="list-hosts")
+        self.assertEqual((code, writes(steps)), (1, []))
+        self.assertIn("ansible-inventory", run_shell()[2])
+        code, stderr, steps = run_shell(LINK="host_vars")
+        self.assertEqual((code, writes(steps)), (2, ["refuse"]))
+        self.assertIn(
+            f"the inventory repository of ws-{ID} holds the symlink host_vars", stderr
         )
+        self.assertNotIn("ansible-inventory", steps)
 
 
 if __name__ == "__main__":

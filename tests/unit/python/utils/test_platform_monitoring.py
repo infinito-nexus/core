@@ -15,6 +15,7 @@ import unittest
 import unittest.mock as mock
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from urllib.parse import unquote
 
 from ansible.errors import AnsibleFilterError
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -78,7 +79,6 @@ PROMETHEUS_CONFIG = (
 )
 SEMAPHORE_PYTHON = PROJECT_ROOT / "roles" / "web-app-semaphore" / "files" / "python"
 MONITORING = SEMAPHORE_PYTHON / "monitoring.py"
-MONITORING_OPENBAO = SEMAPHORE_PYTHON / "monitoring" / "openbao.py"
 MONITORING_SURVEY = SEMAPHORE_PYTHON / "monitoring" / "survey.py"
 RELEASE_HOST = SEMAPHORE_PYTHON / "release" / "host.py"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
@@ -122,6 +122,84 @@ def leaves(tasks, outer=()):
         else:
             found.append((task, guards))
     return found
+
+
+class MemoryBao:
+    """Args:
+    held: ``(mount, path)`` to the fields each secret holds before the run.
+    public_key: what ``read_all`` answers for every secret.
+    """
+
+    def __init__(self, held, public_key):
+        self.held = dict(held)
+        self.public_key = public_key
+        self.writes = []
+
+    def request(self, method, endpoint, _body):
+        mount, kind, path = endpoint.split("/", 2)
+        key = (unquote(mount), unquote(path))
+        if method == "DELETE":
+            self.held.pop(key, None)
+            return 204, None
+        assert (method, kind) == ("GET", "data"), (method, endpoint)
+        if key not in self.held:
+            return 404, None
+        return 200, {"data": {"data": self.held[key]}}
+
+    def write(self, mount, path, data):
+        self.writes.append((mount, path, data))
+        self.held[(mount, path)] = data
+
+    def write_create_only(self, mount, path, data):
+        if (mount, path) in self.held:
+            return False
+        self.write(mount, path, data)
+        return True
+
+    def read_all(self, _mount, _path):
+        return {"public_key": self.public_key}
+
+    def list_tree(self, _mount, _folder):
+        return []
+
+
+def converged_fields(host, token, public_key):
+    """Args:
+    host: MONITOR_HOST of an apply that shares every kind.
+    token: the federation token the run mints.
+    public_key: the platform monitoring public key OpenBao holds.
+
+    Returns:
+        ``(mount, path, field, value)`` of every field the monitoring
+        template's ``converge_secrets`` writes to OpenBao for ``host``.
+    """
+    load_helper(MONITORING, "monitoring_converge_under_test")
+    openbao = sys.modules["monitoring.openbao"]
+    alias = f"ws-{WORKSPACE}"
+    client = MemoryBao(
+        {
+            ("platform", f"monitoring/inventory/{alias}"): {
+                "digest_file": digest_path("/etc/nginx/conf.d/")
+            }
+        },
+        public_key,
+    )
+    openbao.converge_secrets(
+        client,
+        {
+            "alias": alias,
+            "action": "apply",
+            "host": host,
+            "label": None,
+            "entry": {"prometheus": True, "share": dict.fromkeys(KINDS, True)},
+        },
+        lambda: token,
+    )
+    return [
+        (mount, path, field, value)
+        for mount, path, data in client.writes
+        for field, value in data.items()
+    ]
 
 
 class ShareSchemaTests(unittest.TestCase):
@@ -216,25 +294,30 @@ class FederateMatchTests(unittest.TestCase):
         self.assertLessEqual(named, jobs)
 
     def test_the_digest_reference_is_the_path_the_monitoring_template_writes(self):
-        workspace = "0a1b2c3d-0000-4000-8000-00000000abcd"
-        reference = digest_reference(workspace, "target")
-        monitoring = read_text(str(MONITORING_OPENBAO))
-        mount = re.search(r'^DIGEST_MOUNT = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        path = re.search(r'^DIGEST_PATH = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        field = re.search(r'^DIGEST_FIELD = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        written = path.format(alias=f"ws-{workspace}", host="target")
-        self.assertEqual(reference, {"openbao": f"{mount}/{written}#{field}"})
+        digest = hashlib.sha256(b"minted-token").hexdigest()
+        written = [
+            f"{mount}/{path}#{field}"
+            for mount, path, field, value in converged_fields(
+                "target", "minted-token", AgentKeyTests.KEY
+            )
+            if value == digest
+        ]
+        self.assertEqual(
+            [digest_reference(WORKSPACE, "target")],
+            [{"openbao": reference} for reference in written],
+        )
 
     def test_the_agent_key_reference_is_the_path_the_monitoring_template_mirrors(self):
-        workspace = "0a1b2c3d-0000-4000-8000-00000000abcd"
-        monitoring = read_text(str(MONITORING_OPENBAO))
-        mount = re.search(r'^DIGEST_MOUNT = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        path = re.search(r'^AGENT_KEY_PATH = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        field = re.search(r'^AGENT_KEY_FIELD = "([^"]+)"$', monitoring, re.MULTILINE)[1]
-        written = path.format(alias=f"ws-{workspace}", host="2001_db8__1")
+        written = [
+            f"{mount}/{path}#{field}"
+            for mount, path, field, value in converged_fields(
+                "2001:db8::1", "minted-token", AgentKeyTests.KEY
+            )
+            if value == AgentKeyTests.KEY
+        ]
         self.assertEqual(
-            agent_key_reference(workspace, "2001:db8::1"),
-            {"openbao": f"{mount}/{written}#{field}"},
+            [agent_key_reference(WORKSPACE, "2001:db8::1")],
+            [{"openbao": reference} for reference in written],
         )
 
     def test_the_digest_sits_in_the_nginx_configuration_base(self):

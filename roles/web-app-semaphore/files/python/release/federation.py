@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-import datetime
+import datetime as dt
 import json
 import os
 import sys
@@ -315,7 +315,7 @@ def main(argv, env, stdout, client=None, now=None):
     try:
         canonical_host(host)
         bao = client or login(env)
-        when = now or datetime.datetime.now(datetime.UTC)
+        when = now or dt.datetime.now(dt.UTC)
         if arguments.action == "mark":
             proof = json.loads(Path(arguments.share).read_text(encoding="utf-8"))
             mark(bao, workspace, host, proof, when)

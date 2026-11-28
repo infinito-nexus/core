@@ -1,18 +1,33 @@
 from __future__ import annotations
 
+import hashlib
 import re
 import unittest
 from urllib.parse import parse_qs
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from jinja2 import (
+    ChoiceLoader,
+    DictLoader,
+    Environment,
+    FileSystemLoader,
+    StrictUndefined,
+    select_autoescape,
+)
 
 from plugins.filter.platform.monitoring import FilterModule
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.networks.proxy import render_proxy_pass
 from utils.platform_monitoring import FEDERATE_MATCHES, FEDERATED
 
 TEMPLATE = "roles/web-app-prometheus/templates/nginx/federate.conf.j2"
-LOCATIONS = PROJECT_ROOT / "roles/web-app-prometheus/templates/nginx/locations.conf.j2"
+LOCATIONS = "roles/web-app-prometheus/templates/nginx/locations.conf.j2"
+METRICZ_CONF = "roles/web-app-prometheus/files/nginx/metricz.conf"
+INCLUDED = (
+    "roles/web-app-prometheus/templates/nginx/healthz.conf.j2",
+    "roles/web-app-prometheus/templates/nginx/location.conf.j2",
+    METRICZ_CONF,
+    TEMPLATE,
+)
 CONF_BASE = "/etc/nginx/conf.d/"
 GROUP = "svc-net-platform-monitoring"
 HOST = "customer"
@@ -80,6 +95,46 @@ def render(mode="compose", group_names=(GROUP,), environment=None, **host):
         inventory_hostname=HOST,
         hostvars={HOST: host},
     )
+
+
+def render_locations(application_id, bearer="metricz-bearer"):
+    """Args:
+    application_id: the vhost the monitoring locations render for.
+    bearer: the ``metricz_bearer`` credential of web-app-prometheus.
+
+    Returns:
+        The stripped lines ``locations.conf.j2`` renders, each template it
+        includes rendered as the one line ``# include <template>``.
+    """
+
+    def lookup(name, *terms):
+        if name == "prometheus_integration_active":
+            assert terms == (application_id,)
+            return True
+        assert (name, terms) == (
+            "config",
+            ("web-app-prometheus", "secrets.credentials.metricz_bearer"),
+        ), (name, terms)
+        return bearer
+
+    env = Environment(
+        loader=ChoiceLoader(
+            [
+                DictLoader({path: f"# include {path}" for path in INCLUDED}),
+                FileSystemLoader(str(PROJECT_ROOT)),
+            ]
+        ),
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(),
+    )
+    env.filters["hash"] = lambda value, algorithm: hashlib.new(
+        algorithm, value.encode()
+    ).hexdigest()
+    env.globals["lookup"] = lookup
+    rendered = env.get_template(LOCATIONS).render(
+        application_id=application_id, container_name="prometheus"
+    )
+    return [line.strip() for line in rendered.splitlines() if line.strip()]
 
 
 def selectors(rendered):
@@ -208,10 +263,19 @@ class FederateConfTests(unittest.TestCase):
             render(platform_monitoring={"logs": True})
 
     def test_the_prometheus_vhost_alone_includes_it(self):
-        text = read_text(str(LOCATIONS))
-        block = text[text.index("{% if application_id == 'web-app-prometheus' %}") :]
-        block = block[: block.index("{% endif %}")]
-        self.assertIn(TEMPLATE, block)
+        for application_id, included in (
+            ("web-app-prometheus", INCLUDED),
+            ("web-app-nextcloud", INCLUDED[:2]),
+        ):
+            with self.subTest(application_id):
+                self.assertEqual(
+                    [
+                        line.removeprefix("# include ")
+                        for line in render_locations(application_id)
+                        if line.startswith("# include ")
+                    ],
+                    list(included),
+                )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import importlib
 import io
 import json
@@ -16,7 +16,7 @@ from utils.openbao_client import OpenBaoClient
 FILES = PROJECT_ROOT / "roles/web-app-semaphore/files/python"
 ID = "0a1b2c3d-0000-4000-8000-00000000000a"
 HOST = "2001:db8::1"
-NOW = datetime.datetime(2026, 11, 27, 12, 0, tzinfo=datetime.UTC)
+NOW = dt.datetime(2026, 11, 27, 12, 0, tzinfo=dt.UTC)
 OTHER = "/etc/nginx/conf.d/federate.sha256"
 RECORDED = "/srv/openresty/conf.d/federate.sha256"
 

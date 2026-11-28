@@ -177,6 +177,11 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: true
   status: started
+# nocheck: bond-baseline, variants-coverage, playwright-service-flag  OpenBao only receives the monitoring login the Semaphore template reads; the tasks branch on CHECKMK_MONITORING_ENABLED, so no variant round or spec has a polarity of this flag to exercise
+openbao:
+  bond: 0.5
+  enabled: "{{ 'web-app-openbao' in group_names }}"
+  shared: "{{ 'web-app-openbao' in group_names }}"
 
 # nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
 stack:

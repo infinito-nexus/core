@@ -20,7 +20,7 @@ CHECKMK_AGENT_KEY_REFERENCE: "{{ PLATFORM_MONITORING_WORKSPACE | platform_monito
 CHECKMK_AGENT_PUBLIC_KEY: "{{ CHECKMK_AGENT_KEY_REFERENCE | platform_monitoring_resolve('agent_public_key') }}"
 CHECKMK_AGENT_KEY_LINE: "{{ CHECKMK_AGENT_PUBLIC_KEY | platform_monitoring_agent_key_line(CHECKMK_AGENT_ADDRESS, PLATFORM_MONITORING_WORKSPACE) }}"
 CHECKMK_AGENT_KEY_PATTERN: '^command="(?:echo ''<<<infinito_workspace>>>''; echo ws-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; exec )?check_mk_agent",restrict,.* infinito-platform-monitoring$'
-CHECKMK_AGENT_KEYS_FILE: "~{{ ansible_user }}/.ssh/authorized_keys"
+CHECKMK_AGENT_KEYS_FILE: "~{{ hostvars[inventory_hostname]['ansible_user'] }}/.ssh/authorized_keys"
 CHECKMK_AGENT_SCRIPT: "/usr/bin/check_mk_agent"
 CHECKMK_AGENT_MARKER: "/etc/infinito.nexus/platform-monitoring-agent"
 CHECKMK_AGENT_OURS: >-

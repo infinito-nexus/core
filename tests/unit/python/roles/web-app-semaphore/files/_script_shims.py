@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -191,6 +192,10 @@ def workspace_login(case):
     return env, private, public
 
 
+def restore_default_sigint():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def agent_alive(pid):
     """Args:
     pid: the process id of an SSH agent.
@@ -348,6 +353,7 @@ class ScriptRunner:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            preexec_fn=restore_default_sigint,
         )
 
     def calls(self):

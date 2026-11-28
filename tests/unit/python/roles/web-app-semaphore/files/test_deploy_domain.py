@@ -7,8 +7,6 @@ import subprocess
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 
-from utils.cache.files import read_text
-
 from . import PROJECT_ROOT
 from ._semaphore_fake import SCRIPTS_DIR, load_project
 
@@ -74,6 +72,30 @@ def deploy_domain(**env):
     )
 
 
+def parsed(script):
+    """Args:
+    script: a shell script of the repository template.
+
+    Returns:
+        The commands bash parses from it, printed back by bash without its
+        comments, as the body of a function bash defines from the script
+        and never runs.
+    """
+    return subprocess.run(
+        [
+            "bash",
+            "-c",
+            'eval "parsed() {\n$(<"$1")\n}"\ndeclare -f parsed',
+            "_",
+            str(script),
+        ],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
 def _monitoring():
     spec = spec_from_file_location(
         "monitoring_domain",
@@ -111,11 +133,11 @@ class DeployDomainTests(unittest.TestCase):
     def test_deploy_update_and_monitoring_take_it_from_lib_sh(self):
         for script in CALLERS:
             with self.subTest(script=script):
-                self.assertRegex(read_text(str(SCRIPTS_DIR / script)), CALL)
+                self.assertRegex(parsed(SCRIPTS_DIR / script), CALL)
         builders = [
             path.name
             for path in sorted(SCRIPTS_DIR.glob("*.sh"))
-            if path != LIB and BUILT.search(read_text(str(path)))
+            if path != LIB and BUILT.search(parsed(path))
         ]
         self.assertEqual(builders, [])
 
