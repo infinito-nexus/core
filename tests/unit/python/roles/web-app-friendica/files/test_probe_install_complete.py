@@ -15,14 +15,13 @@ CONFIG = "config/local.config.php"
 
 
 def _run_probe(
-    *, files: tuple[str, ...], hold_init_lock: bool
+    *, files: tuple[str, ...], held_lock: int | None
 ) -> subprocess.CompletedProcess:
-    """Run the probe against a fake html volume.
-
-    Args:
-        files: paths relative to the html volume that exist before the probe runs.
-        hold_init_lock: hold the init lock while the probe runs, as an entrypoint
-            that is still copying, installing or upgrading does.
+    """Args:
+    files: paths relative to the fake html volume that exist before the probe runs.
+    held_lock: ``fcntl.LOCK_EX`` (an entrypoint still copying, installing or
+        upgrading), ``fcntl.LOCK_SH`` (a concurrent probe) or ``None``, held on
+        the init lock while the probe runs.
     """
     with TemporaryDirectory() as directory:
         app_dir = Path(directory)
@@ -30,11 +29,11 @@ def _run_probe(
         for relative in files:
             (app_dir / relative).write_text("", encoding="utf-8")
         with ExitStack() as stack:
-            if hold_init_lock:
+            if held_lock is not None:
                 lock = stack.enter_context(
                     (app_dir / INIT_LOCK).open("w", encoding="utf-8")
                 )
-                fcntl.flock(lock, fcntl.LOCK_EX)
+                fcntl.flock(lock, held_lock)
             return subprocess.run(
                 ["sh", str(PROBE), str(app_dir), str(app_dir / CONFIG)],
                 check=False,
@@ -46,12 +45,21 @@ def _run_probe(
 
 class TestProbeInstallComplete(unittest.TestCase):
     def test_waits_while_the_entrypoint_still_installs(self):
-        result = _run_probe(files=("VERSION", CONFIG, INIT_LOCK), hold_init_lock=True)
+        result = _run_probe(
+            files=("VERSION", CONFIG, INIT_LOCK), held_lock=fcntl.LOCK_EX
+        )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(INIT_LOCK, result.stderr)
 
     def test_releases_once_the_entrypoint_freed_the_lock(self):
-        result = _run_probe(files=("VERSION", CONFIG, INIT_LOCK), hold_init_lock=False)
+        result = _run_probe(files=("VERSION", CONFIG, INIT_LOCK), held_lock=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+
+    def test_only_reads_the_lock_so_concurrent_probes_never_block(self):
+        result = _run_probe(
+            files=("VERSION", CONFIG, INIT_LOCK), held_lock=fcntl.LOCK_SH
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
 
@@ -60,7 +68,7 @@ class TestProbeInstallComplete(unittest.TestCase):
         for missing in complete:
             with self.subTest(missing=missing):
                 present = tuple(path for path in complete if path != missing)
-                result = _run_probe(files=present, hold_init_lock=False)
+                result = _run_probe(files=present, held_lock=None)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(missing, result.stderr)
 

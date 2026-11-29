@@ -17,7 +17,7 @@ for required in "$app_dir/VERSION" "$config_file" "$init_lock"; do
 done
 
 exec 9<"$init_lock"
-if ! flock -n 9; then
+if ! flock -n -s 9; then
   echo "Friendica entrypoint still holds $init_lock (copy, install or upgrade running)" >&2
   exit 1
 fi

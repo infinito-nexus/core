@@ -24,7 +24,7 @@
   when: FRIENDICA_ADMIN_USERNAME not in friendica_admin_search.stdout
   register: friendica_admin_create
   changed_when: friendica_admin_create.rc == 0
-  failed_when: >- # Exception: `console user add` exits 0 after rolling the user back, reporting only "[Error] ..." on stderr
+  failed_when: >-
     friendica_admin_create.rc != 0
     or friendica_admin_create.stderr is search('(?m)^\[Error\]')
 
