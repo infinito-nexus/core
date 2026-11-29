@@ -61,7 +61,7 @@ The swarm teardown disconnects the target from the lab network before it removes
 
 | File | Role |
 | --- | --- |
-| `Dockerfile` | builds the target from `INFINITO_PARENT_IMAGE` and boots `/sbin/init` |
+| `Dockerfile` | builds the target from `INFINITO_PARENT_IMAGE`, first running the stack image's [apt-mirrors.sh](../../scripts/install/apt-mirrors.sh) and [dnf-mirrors.sh](../../scripts/install/dnf-mirrors.sh) from the `install` build context, so apt on an Ubuntu target fails over along `INFINITO_APT_UBUNTU_MIRRORS` as the `infinito` container does, and boots `/sbin/init` |
 | `init.sh` | installs systemd and an ssh server, removes the host keys, installs `target-host-keys.service`, turns off the `systemd-resolved` stub listener on port 53, masks the units that escape a container |
 | `.dockerignore` | keeps the build context to `Dockerfile` and `init.sh` |
 | `Corefile.tmpl` | the resolver's configuration; `${INFINITO_DOMAIN}`, `${INFINITO_TARGET_IP}`, `${INFINITO_TARGET_RESOLVER_IP}` and `${INFINITO_DNS_IP}` come from `.env` |

@@ -143,8 +143,12 @@ services:
   target:
     build:
       context: compose/target
+      additional_contexts:
+        install: scripts/install
       args:
         INFINITO_PARENT_IMAGE: ${INFINITO_PARENT_IMAGE:?Run 'make dotenv' to generate the .env single source of truth}
+        INFINITO_APT_UBUNTU_MIRRORS: ${INFINITO_APT_UBUNTU_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
+        INFINITO_APT_UBUNTU_PORTS_MIRRORS: ${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
     container_name: ${INFINITO_RUNNER_PREFIX:?Run 'make dotenv' to generate the .env single source of truth}-target
     hostname: target
     networks:
