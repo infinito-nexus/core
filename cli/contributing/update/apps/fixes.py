@@ -17,6 +17,7 @@ from cli.contributing.update.apps.checks import (
     predates_translation,
     stale_branches,
     stale_cutoff,
+    stale_problem,
     stray_copies,
     update_ruleset,
     update_ruleset_problem,
@@ -352,12 +353,13 @@ def guide_main_bypass(setup: Setup) -> None:
             setup.ask,
             "   None of their jobs checks out or runs pull-request code?",
         )
-        lost = update_ruleset_problem(setup)
-        if lost is not None:
-            raise SystemExit(
-                f"prerequisite 1 no longer holds ({lost}); the merge App stays off "
-                f"the {MAIN_RULESET} bypass list"
-            )
+        for number, check in ((1, update_ruleset_problem), (4, stale_problem)):
+            lost = check(setup)
+            if lost is not None:
+                raise SystemExit(
+                    f"prerequisite {number} no longer holds ({lost}); the merge App "
+                    f"stays off the {MAIN_RULESET} bypass list"
+                )
         say(f"   Press 'Add bypass', tick '{merge}', press 'Add selected'.")
         say(f"   Next to {merge} switch 'Always allow' to 'For pull requests only'.")
     say("   Press 'Save changes' at the bottom.")

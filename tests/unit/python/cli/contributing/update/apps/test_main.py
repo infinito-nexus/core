@@ -632,6 +632,22 @@ class AppsMainTest(unittest.TestCase):
         self.assertIn("prerequisite 1 no longer holds", str(stop.exception))
         self.assertFalse(any("Press 'Add bypass'" in text for text in self.said))
 
+    def test_stale_head_after_a_ruleset_change_stops_the_merge_bypass(self) -> None:
+        gh = FakeGh()
+        gh.rulesets[2]["bypass_actors"] = gh.rulesets[2]["bypass_actors"][:2]
+
+        def ask(prompt: str) -> str:
+            if "pull-request code" in prompt:
+                gh.rulesets[1]["updated_at"] = "2026-07-01T00:00:00Z"
+                gh.refs["update/early"] = "sha-early"
+                gh.pushes["update/early"] = [("sha-early", "2026-06-01T00:00:00Z")]
+            return "y"
+
+        with self.assertRaises(SystemExit) as stop:
+            self.run_with(gh, ask)
+        self.assertIn("prerequisite 4 no longer holds", str(stop.exception))
+        self.assertFalse(any("Press 'Add bypass'" in text for text in self.said))
+
     def test_prove_checks_a_held_key_without_writing(self) -> None:
         gh = FakeGh()
         answers = [str(self.pems["merge"]), MERGE_ID, "n"]
