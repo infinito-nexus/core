@@ -15,6 +15,11 @@
       - etcdctl
       - "--endpoints=https://127.0.0.1:{{ etcd_client_port }}"
       - "--cacert={{ etcd_ca }}"
+  pre_tasks:
+    - name: "🔍 Gather the hardware facts lookup('config') sizes services by"
+      ansible.builtin.setup:
+        gather_subset: [hardware]
+      timeout: 120
   tasks:
     - name: "🔍 Find the member container"
       command:

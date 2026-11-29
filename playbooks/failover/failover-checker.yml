@@ -31,6 +31,11 @@
         PASSWORD: "{{ LDAP.BIND_CREDENTIAL }}"
         BASE_DN: "{{ LDAP_DN_BASE }}"
     failover_connection: "{{ failover_connections[engine] }}"
+  pre_tasks:
+    - name: "🔍 Gather the hardware facts lookup('config') sizes services by"
+      ansible.builtin.setup:
+        gather_subset: [hardware]
+      timeout: 120
   tasks:
     - name: "🧹 Drop the previous checker secret"
       command:

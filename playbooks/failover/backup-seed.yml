@@ -14,6 +14,11 @@
       mariadb:
         user: root
         password: "{{ lookup('config', 'svc-db-mariadb', 'secrets.credentials.root_password') }}"
+  pre_tasks:
+    - name: "🔍 Gather the hardware facts lookup('config') sizes services by"
+      ansible.builtin.setup:
+        gather_subset: [hardware]
+      timeout: 120
   tasks:
     - name: "🌱 Seed the marker database through baudolo-seed"
       command:
