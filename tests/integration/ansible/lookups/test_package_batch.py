@@ -35,7 +35,6 @@ APPLICATIONS = [
     "web-svc-logout",
 ]
 SUPPORTING_ROLE_IDS = {
-    "sys-daemon": "systemd-tools",
     "sys-openssl": "openssl",
     "sys-svc-compose": "python-yaml",
     "sys-svc-mail-msmtp": "msmtp",

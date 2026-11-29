@@ -36,17 +36,31 @@
       ansible.builtin.setup:
 
   tasks:
-    - name: "Load 'constructor' tasks"
-      include_tasks: "tasks/stages/01_constructor.yml"
+    - name: "🚀 Run the deploy stages and unlock the timers when one fails"
+      block:
+        - name: "Load 'constructor' tasks"
+          include_tasks: "tasks/stages/01_constructor.yml"
 
-    - name: Load host-type stages
-      ansible.builtin.include_tasks: "tasks/stages/02_{{ host_type }}.yml"
-      loop: "{{ group_names | get_deployment_types_from_groups }}"
-      loop_control:
-        loop_var: host_type
+        - name: Load host-type stages
+          ansible.builtin.include_tasks: "tasks/stages/02_{{ host_type }}.yml"
+          loop: "{{ group_names | get_deployment_types_from_groups }}"
+          loop_control:
+            loop_var: host_type
 
-    - name: "Load 'destructor' tasks"
-      include_tasks: "tasks/stages/03_destructor.yml"
+        - name: "Load 'destructor' tasks"
+          include_tasks: "tasks/stages/03_destructor.yml"
+      rescue:
+        - name: "🔓 Unlock the timers the constructor locked on this host"
+          ansible.builtin.include_role:
+            name: sys-service-terminator
+            tasks_from: 02_unlock.yml
+          when:
+            - run_once_sys_service is defined
+            - deploy_timers_unlocked is not defined
+
+        - name: "🛑 Fail the play after the timers were unlocked"
+          ansible.builtin.fail:
+            msg: "The deploy failed; the timers it locked were unlocked again"
   post_tasks:
     - name: "✅ Check the play environment against its sources"
       ansible.builtin.include_tasks:
