@@ -30,10 +30,12 @@ from cli.contributing.update.apps.fixes import (
     guide_main_bypass,
     guide_update_ruleset,
     onboard_app,
+    prove_held_key,
     rotate_updater_key,
     settle_updater_key,
 )
 from cli.contributing.update.apps.spec import (
+    APPS,
     EXIT_NOT_YET,
     MAIN_BRANCH,
     MAIN_RULESET,
@@ -176,6 +178,16 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Generate a new updater key even though one is stored",
     )
     parser.add_argument(
+        "--prove",
+        action="append",
+        choices=sorted(APPS),
+        default=[],
+        help=(
+            "Prove with a key of that App you already hold that its installation "
+            "covers the repository; writes no secret. Repeatable"
+        ),
+    )
+    parser.add_argument(
         "--downloads",
         type=Path,
         help="Directory the browser saves into; the newest .pem there is offered",
@@ -213,6 +225,8 @@ def main(argv: Sequence[str] | None, gh: Gh, http: Http, ask: Ask, say: Say) -> 
         rotate=args.rotate_updater,
     )
     try:
+        for role in dict.fromkeys(args.prove):
+            prove_held_key(setup, role)
         return run(setup)
     except subprocess.CalledProcessError as exc:
         for line in gh_failure(exc):

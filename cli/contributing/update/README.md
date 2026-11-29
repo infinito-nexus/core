@@ -146,6 +146,9 @@ environments restricted to `main`, the updater, translation and merge App keys
 and installations, the update-branch ruleset, the hour after the updater key
 rotation (exit code 75 until then), the deletion of older update branches and
 the merge App on the `Main` bypass list. Keys go to `gh` on stdin and are never
-printed; a stored updater key is kept unless `--rotate-updater` is given or it
-predates the translation App's key, which rotates it on its own. See
+printed; a stored updater key is kept unless `--rotate-updater` is given, it
+predates the translation App's key, or one of `BOT_APP_CLIENT_ID` and
+`BOT_APP_PRIVATE_KEY` is missing; the last two rotate it on its own.
+`--prove <app>` proves an installation with a key of that App you hold and
+writes no secret. See
 [secrets.md](../../../docs/contributing/tools/github/actions/secrets.md).

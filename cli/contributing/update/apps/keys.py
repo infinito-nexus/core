@@ -47,7 +47,7 @@ def ask_client_id(ask: Ask, say: Say, app: str) -> str:
     )
     value = ask("   Client ID (starts with Iv): ").strip()
     if not CLIENT_ID_PATTERN.fullmatch(value):
-        raise SystemExit(f"{value!r} is no GitHub App Client ID; it starts with Iv")
+        raise SystemExit("The input is no GitHub App Client ID; it starts with Iv")
     return value
 
 

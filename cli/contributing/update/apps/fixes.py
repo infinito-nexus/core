@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 from cli.contributing.update.apps.api import Setup, clock, get, items, write
 from cli.contributing.update.apps.checks import (
+    environment_path,
     environment_policies,
     environment_problem,
     installation_problem,
@@ -18,15 +19,19 @@ from cli.contributing.update.apps.checks import (
     stale_cutoff,
     stray_copies,
     update_ruleset,
+    update_ruleset_problem,
     where,
 )
 from cli.contributing.update.apps.coverage import prove_coverage
 from cli.contributing.update.apps.keys import (
     app_id,
     app_page,
+    ask_client_id,
+    ask_pem,
     confirm,
     new_app_url,
     new_credentials,
+    read_private_key,
     set_secret,
     wait,
 )
@@ -59,7 +64,7 @@ def ensure_environment(setup: Setup, env: str) -> None:
             f"https://github.com/{setup.repo}/settings/environments, press '{env}', "
             f"and under 'Deployment branches and tags' keep the single rule {MAIN_BRANCH}"
         )
-    path = f"repos/{setup.repo}/environments/{env}"
+    path = environment_path(setup, env)
     write(
         setup,
         "PUT",
@@ -222,6 +227,24 @@ def explain_coverage(setup: Setup) -> None:
         "   the key step of an App (onboarding, or --rotate-updater for the updater"
     )
     setup.say("   App) mints a probe token for this repository and revokes it at once.")
+    setup.say(
+        "   Without a key step, '--prove translate' (or merge, updater) asks for a .pem"
+    )
+    setup.say(
+        "   of that App you still hold, or a fresh one you delete afterwards under"
+    )
+    setup.say("   'Credentials', and writes no secret.")
+
+
+def prove_held_key(setup: Setup, role: str) -> None:
+    slug = setup.slugs[role]
+    setup.say(
+        f"\nProve the installation of {slug} with a key you hold; no secret is written."
+    )
+    pem = ask_pem(setup.ask, setup.say, setup.downloads, 0.0)
+    key = read_private_key(pem)
+    setup.pems.append(pem)
+    prove_coverage(setup, slug, key, ask_client_id(setup.ask, setup.say, slug))
 
 
 def guide_update_ruleset(setup: Setup) -> None:
@@ -329,6 +352,12 @@ def guide_main_bypass(setup: Setup) -> None:
             setup.ask,
             "   None of their jobs checks out or runs pull-request code?",
         )
+        lost = update_ruleset_problem(setup)
+        if lost is not None:
+            raise SystemExit(
+                f"prerequisite 1 no longer holds ({lost}); the merge App stays off "
+                f"the {MAIN_RULESET} bypass list"
+            )
         say(f"   Press 'Add bypass', tick '{merge}', press 'Add selected'.")
         say(f"   Next to {merge} switch 'Always allow' to 'For pull requests only'.")
     say("   Press 'Save changes' at the bottom.")

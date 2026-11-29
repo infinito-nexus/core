@@ -100,11 +100,22 @@ def prove_coverage(setup: Setup, slug: str, key: bytes, client_id: str) -> None:
         client_id: the App's Client ID.
 
     Raises:
-        SystemExit: the App has no installation on the owner, or its
-            installation cannot mint a token for ``setup.repo``.
+        SystemExit: the key and Client ID belong to another App, the App has
+            no installation on the owner, or its installation cannot mint a
+            token for ``setup.repo``.
     """
     jwt = app_jwt(key, client_id)
     install = f"{app_page(setup.org, slug)}/installations"
+    status, body = call(setup, slug, "GET", "app", jwt, None)
+    if status != 200:
+        raise SystemExit(
+            f"GitHub refused the key and Client ID for {slug}: HTTP {status}"
+        )
+    owner_app = json.loads(body).get("slug")
+    if owner_app != slug:
+        raise SystemExit(
+            f"the key and Client ID belong to the App {owner_app}, not to {slug}"
+        )
     status, body = call(setup, slug, "GET", "app/installations?per_page=100", jwt, None)
     if status != 200:
         raise SystemExit(f"{slug} could not list its installations: HTTP {status}")
@@ -137,10 +148,14 @@ def prove_coverage(setup: Setup, slug: str, key: bytes, client_id: str) -> None:
             f"{slug} could not mint a token for {setup.repo}: HTTP {status}"
         )
     token = json.loads(body)["token"]
-    status, _ = call(setup, slug, "DELETE", "installation/token", token, None)
-    if status != 204:
+    try:
+        status, _ = call(setup, slug, "DELETE", "installation/token", token, None)
+        failure = None if status == 204 else f"HTTP {status}"
+    except AppRequestError as exc:
+        failure = str(exc)
+    if failure is not None:
         setup.say(
-            f"   could not revoke the probe token of {slug} (HTTP {status}); "
+            f"   could not revoke the probe token of {slug} ({failure}); "
             "it expires within an hour"
         )
     setup.proven.add(slug)

@@ -48,6 +48,11 @@ SLUGS = {
     "translate": "infinito-nexus-translator",
     "merge": "infinito-nexus-merger",
 }
+CLIENT_SLUGS = {
+    UPDATER_ID: SLUGS["updater"],
+    TRANSLATE_ID: SLUGS["translate"],
+    MERGE_ID: SLUGS["merge"],
+}
 SLUG_FLAGS = tuple(f"--{role}-slug={slug}" for role, slug in SLUGS.items())
 APP_IDS = {"updater": 101, "translate": 102, "merge": 103, "dependabot": 29110}
 WRITE = {"contents": "write", "pull_requests": "write", "workflows": "write"}
@@ -184,7 +189,7 @@ class FakeGh:
         for pattern, handler in routes:
             found = re.fullmatch(prefix + pattern, path)
             if found:
-                return handler(*found.groups())
+                return handler(*(unquote(group) for group in found.groups()))
         if path == "orgs/infinito-nexus/installations":
             return {"installations": self.installations}
         slug = path.removeprefix("apps/")
@@ -262,10 +267,16 @@ class FakeHttp:
         self.accounts: list[str | None] = ["infinito-nexus"]
         self.mint_status = 201
         self.delete_status = 204
+        self.delete_error: Exception | None = None
 
     def __call__(self, method, url, headers, body):
         self.calls.append((method, url, headers, body))
         path = url.removeprefix(f"{spec.API_URL}/")
+        if method == "GET" and path == "app":
+            jwt = headers["Authorization"].removeprefix("Bearer ")
+            claims = jwt.split(".")[1]
+            issuer = json.loads(base64.urlsafe_b64decode(claims + "=" * 4))["iss"]
+            return 200, json.dumps({"slug": CLIENT_SLUGS[issuer]}).encode()
         if method == "GET" and path.startswith("app/installations"):
             found = [
                 {
@@ -280,6 +291,8 @@ class FakeHttp:
                 return self.mint_status, b'{"message": "not accessible"}'
             return 201, json.dumps({"token": PROBE_TOKEN}).encode()
         if method == "DELETE":
+            if self.delete_error is not None:
+                raise self.delete_error
             return self.delete_status, b""
         return 404, b""
 
@@ -448,7 +461,7 @@ class AppsMainTest(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn(
-            f"\n❌ GET {spec.API_URL}/app/installations as {SLUGS['updater']} "
+            f"\n❌ GET {spec.API_URL}/app as {SLUGS['updater']} "
             "failed: Name or service not known",
             self.said,
         )
@@ -517,7 +530,7 @@ class AppsMainTest(unittest.TestCase):
                 failed = [text for text in self.said if text.startswith("\n❌ GET ")]
                 self.assertEqual(len(failed), 1, self.said)
                 self.assertIn(
-                    f"{spec.API_URL}/app/installations as {SLUGS['updater']} failed:",
+                    f"{spec.API_URL}/app as {SLUGS['updater']} failed:",
                     failed[0],
                 )
                 self.assertEqual(gh.secrets_set(), [])
@@ -563,6 +576,77 @@ class AppsMainTest(unittest.TestCase):
         self.assertEqual(gh.secrets_set(), [])
         self.assertEqual(self.http.bearers("DELETE"), [])
 
+    def test_key_copy_in_an_environment_with_a_slash_is_found(self) -> None:
+        gh = FakeGh()
+        gh.environments["release/canary"] = []
+        gh.secrets["release/canary"] = {"BOT_APP_PRIVATE_KEY": OLD}
+        self.assert_settled(self.run_main(gh, ["y"]))
+        self.assertIn(
+            [
+                *["secret", "delete", "BOT_APP_PRIVATE_KEY"],
+                *["--repo", REPO, "--env", "release/canary"],
+            ],
+            gh.writes(),
+        )
+        self.assertIn(
+            f"repos/{REPO}/environments/release%2Fcanary/secrets?per_page=100",
+            [args[1] for args, _ in gh.calls if args[0] == "api"],
+        )
+
+    def test_key_of_another_app_stops_before_any_secret(self) -> None:
+        gh = FakeGh()
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main(gh, self.key_answers("updater", MERGE_ID), "--rotate-updater")
+        self.assertEqual(
+            str(stop.exception),
+            f"the key and Client ID belong to the App {SLUGS['merge']}, "
+            f"not to {SLUGS['updater']}",
+        )
+        self.assertEqual(gh.secrets_set(), [])
+        self.assertEqual(self.http.bearers("POST"), [])
+
+    def test_failed_revocation_keeps_the_proof(self) -> None:
+        self.http.delete_error = ConnectionResetError("Connection reset by peer")
+        gh = FakeGh()
+        self.assertEqual(self.rotate(gh), spec.EXIT_NOT_YET)
+        self.assertIn(
+            f"   could not revoke the probe token of {SLUGS['updater']} "
+            f"(DELETE {spec.API_URL}/installation/token as {SLUGS['updater']} "
+            "failed: Connection reset by peer); it expires within an hour",
+            self.said,
+        )
+        self.assertEqual([n for n, _, _ in gh.secrets_set()], list(spec.UPDATER_NAMES))
+        self.assertNotIn(PROBE_TOKEN, "\n".join(self.said))
+
+    def test_lost_update_ruleset_stops_the_merge_bypass(self) -> None:
+        gh = FakeGh()
+        gh.rulesets[2]["bypass_actors"] = gh.rulesets[2]["bypass_actors"][:2]
+
+        def ask(prompt: str) -> str:
+            if "pull-request code" in prompt:
+                del gh.rulesets[1]
+            return "y"
+
+        with self.assertRaises(SystemExit) as stop:
+            self.run_with(gh, ask)
+        self.assertIn("prerequisite 1 no longer holds", str(stop.exception))
+        self.assertFalse(any("Press 'Add bypass'" in text for text in self.said))
+
+    def test_prove_checks_a_held_key_without_writing(self) -> None:
+        gh = FakeGh()
+        answers = [str(self.pems["merge"]), MERGE_ID, "n"]
+        self.assertEqual(self.run_main(gh, answers, "--prove", "merge"), 0)
+        self.assertEqual(gh.writes(), [])
+        self.assertIn(
+            f"   proved that {SLUGS['merge']} can mint a token for {REPO}", self.said
+        )
+        self.assertIn(
+            "  ⚠️ installation coverage unproven: run the key step "
+            f"({SLUGS['updater']}, {SLUGS['translate']})",
+            self.said,
+        )
+        self.assertTrue(self.pems["merge"].exists())
+
     def test_installation_without_the_repository_stops_before_any_secret(
         self,
     ) -> None:
@@ -594,7 +678,7 @@ class AppsMainTest(unittest.TestCase):
         self.assertIn(f"{SLUGS['updater']} is not installed on infinito-nexus", message)
         self.assertIn(f"settings/apps/{SLUGS['updater']}/installations", message)
         self.assertEqual(gh.secrets_set(), [])
-        self.assertEqual([m for m, _, _, _ in self.http.calls], ["GET"])
+        self.assertEqual([m for m, _, _, _ in self.http.calls], ["GET", "GET"])
 
     def test_missing_merge_key_creates_the_app_and_fills_auto_merge(self) -> None:
         gh = FakeGh()

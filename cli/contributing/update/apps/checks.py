@@ -30,12 +30,14 @@ def environment_names(setup: Setup) -> list[str]:
     return [env["name"] for env in items(setup, path, ".environments[]") or []]
 
 
+def environment_path(setup: Setup, env: str) -> str:
+    return f"repos/{setup.repo}/environments/{quote(env, safe='')}"
+
+
 def environment_policies(setup: Setup, env: str) -> list[str] | None:
     if env not in environment_names(setup):
         return None
-    path = (
-        f"repos/{setup.repo}/environments/{env}/deployment-branch-policies?per_page=100"
-    )
+    path = f"{environment_path(setup, env)}/deployment-branch-policies?per_page=100"
     found = items(setup, path, ".branch_policies[]") or []
     return [f"{p['type']}:{p['name']}" for p in found]
 
@@ -58,8 +60,12 @@ def secret_stamps(setup: Setup, env: str | None) -> dict[str, str]:
     Returns:
         every secret's name mapped to its ``updated_at``; values stay unread.
     """
-    scope = f"environments/{env}/secrets" if env else "actions/secrets"
-    found = items(setup, f"repos/{setup.repo}/{scope}?per_page=100", ".secrets[]")
+    scope = (
+        f"{environment_path(setup, env)}/secrets"
+        if env
+        else f"repos/{setup.repo}/actions/secrets"
+    )
+    found = items(setup, f"{scope}?per_page=100", ".secrets[]")
     return {secret["name"]: secret["updated_at"] for secret in found or []}
 
 
@@ -213,7 +219,7 @@ def key_age(setup: Setup) -> KeyAge:
         when the updater key and the translation key were stored, and when
         the operator confirmed the older updater keys deleted, as epoch seconds.
     """
-    path = f"repos/{setup.repo}/environments/{UPDATER_ENVIRONMENT}/variables"
+    path = f"{environment_path(setup, UPDATER_ENVIRONMENT)}/variables"
     mark = get(setup, f"{path}/{KEYS_DELETED_VARIABLE}") or {}
     stamps = (
         secret_stamps(setup, UPDATER_ENVIRONMENT).get(UPDATER_NAMES[1]),
