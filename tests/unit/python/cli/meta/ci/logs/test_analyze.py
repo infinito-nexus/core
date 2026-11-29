@@ -4,13 +4,32 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from cli.meta.ci.logs.analyze.__main__ import _app_of, _extract, main
+from cli.meta.ci.logs.analyze.__main__ import (
+    RESCUE_FAIL_TASK,
+    _app_of,
+    _extract,
+    main,
+)
+from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 
 _FATAL_LOG = """\
 2026-06-26T08:00:00Z | TASK [web-app-keycloak : Update Client settings] ***
 2026-06-26T08:00:01Z | fatal: [host]: FAILED! =>
 2026-06-26T08:00:01Z |     msg: Failed to create Keycloak object
 2026-06-26T08:00:02Z | PLAY RECAP ***
+"""
+
+_RESCUED_LOG = f"""\
+2026-06-26T08:00:00Z | TASK [web-app-keycloak : Update Client settings] ***
+2026-06-26T08:00:01Z | fatal: [host]: FAILED! =>
+2026-06-26T08:00:01Z |     msg: Failed to create Keycloak object
+2026-06-26T08:00:02Z | TASK [sys-service-terminator : Enable timers] ***
+2026-06-26T08:00:03Z | changed: [host]
+2026-06-26T08:00:04Z | TASK [{RESCUE_FAIL_TASK}] ***
+2026-06-26T08:00:05Z | fatal: [host]: FAILED! =>
+2026-06-26T08:00:05Z |     msg: The deploy failed; the timers it locked were unlocked again
+2026-06-26T08:00:06Z | PLAY RECAP ***
 """
 
 _NO_FATAL_LOG = (
@@ -29,6 +48,15 @@ class TestExtract(unittest.TestCase):
         task, message = _extract(self._write(_FATAL_LOG))
         self.assertEqual(task, "web-app-keycloak : Update Client settings")
         self.assertIn("Failed to create Keycloak object", message)
+
+    def test_rescue_fail_keeps_the_real_failure(self):
+        task, message = _extract(self._write(_RESCUED_LOG))
+        self.assertEqual(task, "web-app-keycloak : Update Client settings")
+        self.assertIn("Failed to create Keycloak object", message)
+
+    def test_rescue_fail_task_matches_the_playbook(self):
+        playbook = read_text(str(Path(PROJECT_ROOT) / "playbook.yml"))
+        self.assertIn(f'name: "{RESCUE_FAIL_TASK}"', playbook)
 
     def test_no_fatal(self):
         task, message = _extract(self._write(_NO_FATAL_LOG))
