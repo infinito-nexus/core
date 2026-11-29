@@ -57,7 +57,11 @@ When LiteLLM is usable, `LLM_API_URL`, `LLM_API_KEY` and `LLM_MODEL` point at th
 
 `services.worldmonitor.ref` pins a full upstream commit of the default branch, declared as `ref_kind: commit`, and the clone fetches exactly that commit at depth 1. Every image the stack builds is tagged with the same commit, so the image tag always matches the clone it was built from. The repository updater moves the `ref` to the tip of the upstream default branch, which moves the clone and every image tag together.
 
-The `ref` MUST NOT fall behind upstream commit `ea3bd5cba6c9ae299b21e49db2762fe02326caff` (first released in v2.11.9). Before it, `scripts/build-crawlable-corpus.mjs` refused a live-pulse snapshot older than 10 days, measured against the build date, so every pin stopped building 10 days after its snapshot was captured. From it on, that check runs only in upstream's publishing workflows (`scripts/check-crawlable-live-pulse.mjs`) and a pinned clone builds at any age, so `ref_kind: tag` is viable again from v2.11.9 on.
+The `ref` MUST NOT fall behind upstream commit `29da6a31bd235d37a90bccfa396665ced36c96e0`, which adds the privacy switches below and is in no release yet. It already contains `ea3bd5cba6c9ae299b21e49db2762fe02326caff` (first released in v2.11.9): before that commit, `scripts/build-crawlable-corpus.mjs` refused a live-pulse snapshot older than 10 days, measured against the build date, so every pin stopped building 10 days after its snapshot was captured. `ref_kind: tag` becomes viable again with the first release that contains `29da6a31`.
+
+### Privacy switches
+
+The dashboard and the seeder build with the upstream [privacy switches](https://github.com/koala73/worldmonitor/blob/29da6a31bd235d37a90bccfa396665ced36c96e0/SELF_HOSTING.md#privacy-switches) from `services.stack.checkout.build.args`: `VITE_ANALYTICS_ENABLED=false` keeps the Umami script off every page, `VITE_LIVE_MEDIA_PANELS_ENABLED=false` ships Live News and Live Webcams turned off, and `VITE_COUNTRY_OVERRIDES_URL` serves the country boundary overrides bundled in the image. A visitor can still turn the live media panels on in Settings. The basemap keeps loading its tiles from OpenFreeMap or CARTO and its glyphs and sprites from `protomaps.github.io`, so the role stays off the onion topology.
 
 ## Features
 

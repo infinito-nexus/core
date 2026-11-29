@@ -9,6 +9,7 @@ WORLDMONITOR_REF: "{{ lookup('config', application_id, 'services.worldmonitor.re
 WORLDMONITOR_PORT_INTERNAL: "{{ lookup('config', application_id, 'services.worldmonitor.ports.internal.http') }}"
 WORLDMONITOR_DOCKERFILES: "{{ lookup('config', application_id, 'services.stack.checkout.build.dockerfiles') }}"
 WORLDMONITOR_APP_DOCKERFILE: "{{ WORLDMONITOR_DOCKERFILES['worldmonitor'] }}"
+WORLDMONITOR_APP_BUILD_ARGS: "{{ lookup('config', application_id, 'services.stack.checkout.build.args') }}"
 WORLDMONITOR_SEEDER_TARGET: "builder"
 
 WORLDMONITOR_RELAY_CONTAINER: "{{ lookup('config', application_id, 'services.ais-relay.name') }}"

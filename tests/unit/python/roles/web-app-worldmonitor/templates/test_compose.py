@@ -6,6 +6,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path, PurePosixPath
 
+from ansible.plugins.filter.core import to_json
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
@@ -48,9 +49,15 @@ UNPUBLISHED = ("ais-relay", "redis-rest", "cache", "seeder")
 UPSTREAM_FROM = "node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5"
 NODE_CONTEXT = {UPSTREAM_FROM: f"docker-image://node@{SERVICES['node']['version']}"}
 BUILD = SERVICES["stack"]["checkout"]["build"]
+PRIVACY_SWITCHES = {
+    "VITE_ANALYTICS_ENABLED": "false",
+    "VITE_LIVE_MEDIA_PANELS_ENABLED": "false",
+    "VITE_COUNTRY_OVERRIDES_URL": "/data/country-boundary-overrides.geojson",
+}
 BUILD_VARS = (
     "WORLDMONITOR_DOCKERFILES",
     "WORLDMONITOR_APP_DOCKERFILE",
+    "WORLDMONITOR_APP_BUILD_ARGS",
     "WORLDMONITOR_RELAY_DOCKERFILE",
     "WORLDMONITOR_REST_CONTEXT",
     "WORLDMONITOR_REST_DOCKERFILE",
@@ -86,6 +93,7 @@ def _environment() -> Environment:
     env.filters["path_join"] = lambda parts: str(PurePosixPath(*parts))
     env.filters["dirname"] = posixpath.dirname
     env.filters["basename"] = posixpath.basename
+    env.filters["to_json"] = to_json
     return env
 
 
@@ -229,6 +237,7 @@ class TestComposeBuilds(unittest.TestCase):
                     {
                         "context": CLONE,
                         "dockerfile": "Dockerfile",
+                        "args": PRIVACY_SWITCHES,
                         "additional_contexts": NODE_CONTEXT,
                     },
                 )
@@ -249,6 +258,7 @@ class TestComposeBuilds(unittest.TestCase):
                 "context": CLONE,
                 "dockerfile": "Dockerfile",
                 "target": "builder",
+                "args": PRIVACY_SWITCHES,
                 "additional_contexts": NODE_CONTEXT,
             },
         }
@@ -292,6 +302,19 @@ class TestComposeBuilds(unittest.TestCase):
         self.assertEqual(
             [path for path in ROLE_FILES if path.name.startswith("Dockerfile")], []
         )
+
+
+class TestPrivacySwitches(unittest.TestCase):
+    def test_only_the_builds_of_the_root_dockerfile_take_the_switches(self) -> None:
+        for mode in PREFIX:
+            services = render(mode)
+            for name in BUILT:
+                with self.subTest(mode=mode, service=name):
+                    build = services[name]["build"]
+                    if build["dockerfile"] == BUILD["dockerfiles"]["worldmonitor"]:
+                        self.assertEqual(build["args"], PRIVACY_SWITCHES)
+                    else:
+                        self.assertNotIn("args", build)
 
 
 class TestPublishedPorts(unittest.TestCase):
