@@ -136,13 +136,19 @@ the PRs, and `tests/external/update/source/` warns about them.
 
 ## App credentials
 
-`python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --downloads ~/Downloads`
-walks the operator through the browser steps and stores the results with `gh`.
-It names each menu entry to click, waits for Enter after every browser step and
-offers the `.pem` that appeared in `--downloads` during that step:
-it creates the `updater` environment restricted to `main` when it is missing,
-stores a freshly generated updater key there, waits until the older keys are
-deleted, prefills the form for the separate translation App and stores its
-key as a repository secret. Keys go to `gh` on stdin and are never printed;
-`--skip-updater` resumes after the updater step. See
+`python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --merge-slug infinito-nexus-merger --downloads ~/Downloads`
+reads what is already set up through `gh`, prints a checklist and walks the
+operator through the missing items only, then prints the checklist again.
+It names each menu entry to click, waits for Enter after every browser step,
+checks the result through the API and offers the `.pem` that appeared in
+`--downloads` during that step. It covers the `updater` and `auto-merge`
+environments restricted to `main`, the updater, translation and merge App keys
+and installations, the update-branch ruleset, the hour after the updater key
+rotation (exit code 75 until then), the deletion of older update branches and
+the merge App on the `Main` bypass list. Keys go to `gh` on stdin and are never
+printed; a stored updater key is kept unless `--rotate-updater` is given, it
+predates the translation App's key, or one of `BOT_APP_CLIENT_ID` and
+`BOT_APP_PRIVATE_KEY` is missing; the last two rotate it on its own.
+`--prove <app>` proves an installation with a key of that App you hold and
+writes no secret. See
 [secrets.md](../../../docs/contributing/tools/github/actions/secrets.md).
