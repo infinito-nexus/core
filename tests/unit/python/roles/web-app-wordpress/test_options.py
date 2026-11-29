@@ -23,7 +23,7 @@ from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.config import AppConfigKeyError
 from utils.roles.applications.converge import values
-from utils.roles.applications.forms import is_sso_source
+from utils.roles.applications.source_kinds import is_sso_source
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SERVICES,
@@ -637,7 +637,10 @@ class TestManagedOptionsGuard(unittest.TestCase):
         self.assertNotIn("home", managed["option"])
 
     def test_the_values_reach_the_container_before_any_wordpress_command(self):
-        self.assertEqual(0, _position(self.TASK))
+        self.assertEqual(
+            0, _position("Wait until the image entrypoint handed over to Apache")
+        )
+        self.assertEqual(1, _position(self.TASK))
         self.assertLess(_position(self.TASK), _position("Install declared mu-plugins"))
 
     def test_the_values_travel_on_stdin_and_stay_out_of_the_log(self):

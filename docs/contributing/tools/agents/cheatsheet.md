@@ -3,7 +3,7 @@
 Each operator workflow has a skill that routes the agent to its authoritative
 procedure and drives it — clarifying open requirements first, then acting
 autonomously to completion. Most are `i8-` skills specific to this repository; a
-few (such as `triage`) are portable skills shared across projects.
+few (such as `kvb-ci-triage`) are portable skills shared across projects.
 
 ## How to use 🧭
 
@@ -35,7 +35,7 @@ from its procedure file. Run `make install-skills` to (re)install them; `INFINIT
 | Checking a branch out into a parallel worktree | `i8-worktree-create` |
 | Releasing a parallel worktree, its own deploy stack, its held pool jobs and its slot, while the infra runner and the shared test runners keep running | `i8-worktree-down` |
 | Freeing disk space and `/tmp` that agents filled: toolchain images through `make build-cleanup`, cache space through `make cache-evict`, and the list of stale test runners and of held and orphaned pool job stacks | `i8-cleanup` |
-| A GitHub Actions / CI run failed and needs triage | `triage` |
+| A GitHub Actions / CI run failed and needs triage | `kvb-ci-triage` |
 | A local deploy is failing on the host | `i8-debug-local` |
 | Inspecting a `*.log` or `*job-logs.txt` file dropped in the workdir | `i8-debug-log` |
 | Pulling a sibling feature branch and merging it into the current one | `i8-merge-sibling` |
@@ -43,6 +43,7 @@ from its procedure file. Run `make install-skills` to (re)install them; `INFINIT
 | A branch is ready to be opened as a pull request | `i8-pull-request` |
 | Pushing a branch through the manual-CI draft → ready-for-review cycle | `i8-push-trigger-pull` |
 | Leading a CI run with a priority line that verifies the branch's open questions | `i8-ci-trigger-priority` |
+| Retriggering what one or more finished runs did not pass as the priority line, the regular line following, then push and trigger on the operator's pick | `i8-ci-retrigger` |
 | Verifying from both ends at once: the CI run on a triage loop plus local iteration | `i8-verify-parallel` |
 | Writing every announcement of a release from one brief | `i8-release` |
 | Writing a release's changelog entry on deterministic version jumps and contributors | `i8-release-changelog` |
