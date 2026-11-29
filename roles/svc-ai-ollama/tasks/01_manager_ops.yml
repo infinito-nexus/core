@@ -7,11 +7,12 @@
     resolve_compose_cid: "{{ OLLAMA_CONTAINER }}"
 
 - name: ⬇️ Pre-pull Ollama models
-  ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  ansible.builtin.shell: |
     for attempt in $(seq 1 {{ OLLAMA_PRELOAD_ATTEMPTS | int }}); do
-    container exec -i {{ OLLAMA_LOCAL_CID | quote }} ollama pull {{ model.alias | quote }} && exit 0;
-    [ "$attempt" -lt {{ OLLAMA_PRELOAD_ATTEMPTS | int }} ] && sleep {{ OLLAMA_PRELOAD_RETRY_DELAY | int }};
-    done;
+      # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      container exec -i {{ OLLAMA_LOCAL_CID | quote }} ollama pull {{ model.alias | quote }} && exit 0
+      [ "$attempt" -lt {{ OLLAMA_PRELOAD_ATTEMPTS | int }} ] && sleep {{ OLLAMA_PRELOAD_RETRY_DELAY | int }}
+    done
     exit 1
   register: pull_result
   loop: "{{ OLLAMA_PRELOAD_MODELS }}"
