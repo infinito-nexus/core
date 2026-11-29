@@ -7,7 +7,8 @@
       -e ODOO_SMTP_ENCRYPTION -e ODOO_SMTP_USER
       {{ ODOO_LOCAL_CID | quote }}
       odoo shell --no-http -d {{ ODOO_DB_NAME | quote }}
-    stdin: "SMTP_PASSWORD_B64 = '{{ (ODOO_SMTP_PASSWORD if ODOO_EMAIL.auth | bool else '') | b64encode }}'\n{{ lookup('ansible.builtin.file', ODOO_MAIL_SERVER_SCRIPT) }}"
+    stdin: "SMTP_PASSWORD_B64 = '{{ (ODOO_SMTP_PASSWORD if ODOO_EMAIL.auth | bool else '') | b64encode }}'\n{{ lookup('ansible.builtin.file', ODOO_MAIL_SERVER_SCRIPT)
+      }}"
   environment:
     ODOO_SMTP_ENABLED: "{{ ODOO_EMAIL_ENABLED | bool | string | lower }}"
     ODOO_SMTP_HOST: "{{ ODOO_SMTP_HOST }}"

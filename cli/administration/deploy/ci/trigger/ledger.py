@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import json
 import pathlib
 import re
@@ -66,7 +66,7 @@ def record(
         "branch": branch,
         "repo": repo,
         "run": found.group(0) if found else "",
-        "dispatched": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+        "dispatched": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "sources": sources,
         "tokens": tokens,
     }
