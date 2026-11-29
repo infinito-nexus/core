@@ -80,10 +80,10 @@ flowchart TD
 | 5️⃣ | 🔑 placeholders | `<your-ssh-public-key>` and `<your-ssh-private-key-file>` become the two halves of the target's root key; every other placeholder except `HOST` comes from `test.env` |
 | 🔀 | the shape decides where the block runs | `docker run` on the stack host, `git clone` inside the target; step 6️⃣ is the first of the two |
 | 6️⃣ | 🚦 `HOST` is filled and the guard runs | `HOST` becomes the address from `INFINITO_TARGET_KEY.address`; the guard fails on any remaining `<your-` |
-| 🏗️ | the local image is built | with `INFINITO_PULL_POLICY=never`, `scripts/image/build.sh` builds the checkout at `DOCS_TEST_SRC_DIR` on the stack daemon, tagged with the image the block runs |
+| 🏗️ | the local image is built | with `INFINITO_PULL_POLICY=never`, `scripts/image/build.sh --target full` builds the checkout at `DOCS_TEST_SRC_DIR` on the stack daemon into the self-contained image a reader pulls, tagged with the image the block runs |
 | 7️⃣ | ▶️ the block executes | the recipe shape runs it on the stack host, where its `docker run` starts the published deploy image on the stack daemon and reaches the target over SSH as `root`; the host install pipes it into `bash -e -s` on the target over SSH. Either way the target receives `docker-ce` and the role |
 | ⏹️ | the evidence of a failed replay | a non-zero block prints `systemctl --failed` and a `journalctl -xeu` per failed unit from the target over SSH, because unit output never reaches the playbook stdout that is the only thing leaving it |
-| 🧹 | teardown | the recipe's `$HOME/.infinito.nexus` is removed when the replay created it; the target stays claimed until the stack resets it |
+| 🧹 | teardown | the checkout's `.env` is put back as it was before the replay, because a host install's `make setup` regenerates it inside the target, which mounts that checkout, and the target is neither the stack host nor on CI; the recipe's `$HOME/.infinito.nexus` is removed when the replay created it; the target stays claimed until the stack resets it |
 
 ## Environment
 

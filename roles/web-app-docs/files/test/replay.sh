@@ -60,6 +60,8 @@ target() {
 }
 
 cleanup() {
+	cp -p "${ENV_SNAPSHOT}" "${ENV_FILE}"
+	rm -f "${ENV_SNAPSHOT}"
 	if [ "${RECIPE_WORKDIR_PREEXISTED}" = "0" ]; then
 		rm -rf "${RECIPE_WORKDIR}"
 	fi
@@ -128,7 +130,7 @@ build_replay_image() {
 	local image="$1" distro
 	distro="$(sed -n 's/^INFINITO_DISTRO=//p' "${ENV_FILE}")"
 	echo "=== Building ${image} on the stack daemon from ${DOCS_TEST_SRC_DIR} ==="
-	(cd "${DOCS_TEST_SRC_DIR}" && INFINITO_DISTRO="${distro:?}" IMAGE_TAG="${image:?}" bash scripts/image/build.sh)
+	(cd "${DOCS_TEST_SRC_DIR}" && INFINITO_DISTRO="${distro:?}" IMAGE_TAG="${image:?}" bash scripts/image/build.sh --target full)
 }
 
 replay_over_ssh() {
@@ -187,6 +189,8 @@ else
 	RECIPE_WORKDIR_PREEXISTED=0
 fi
 TRANSIENT_IMAGES=()
+ENV_SNAPSHOT="$(mktemp)"
+cp -p "${ENV_FILE}" "${ENV_SNAPSHOT}"
 trap cleanup EXIT
 
 echo "=== Target: the shared target at ${TARGET_IP} ==="
