@@ -59,6 +59,7 @@ def problems(
     lifecycles: str,
     label: str,
     priority: bool = False,
+    discovered_for: str = "",
 ) -> tuple[list[str], list[str]]:
     """Every reason the tokens of one input cannot deploy on this branch.
 
@@ -81,6 +82,9 @@ def problems(
         lifecycles: the run's lifecycle envelope.
         label: the input's name, for the messages.
         priority: whether the tokens lead the priority line.
+        discovered_for: a line holding every role of *tokens*, whose
+            discovery is queried instead, so checks of single tokens of one
+            line share one query; empty queries *tokens* alone.
 
     Returns:
         ``(errors, warnings)``; every warning names a token whose role the
@@ -90,15 +94,20 @@ def problems(
     if not pins:
         return [], []
 
+    queried = (
+        selection.parse_list(display_names().decode_list(discovered_for))
+        if discovered_for
+        else pins
+    )
     discovered = {
         (row["name"], row["variant"]): row
         for row in query.discover_rows(
-            modes, whitelist=selection.names(pins), lifecycles=lifecycles
+            modes, whitelist=selection.names(queried), lifecycles=lifecycles
         )
     }
     rows = {key: query.row_modes(row, modes) for key, row in discovered.items()}
     discovered_apps = {app for app, _variant in rows}
-    declared = get_variants()
+    declared = get_variants(readonly=True)
     errors: list[str] = []
     warnings: list[str] = []
 

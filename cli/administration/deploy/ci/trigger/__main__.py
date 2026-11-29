@@ -1,25 +1,12 @@
-"""Trigger the manual CI run (entry-manual-steer.yml) for the current branch.
-
-entry-manual-steer.yml reads the "__ALL__" whitelist sentinel as "force a full
-deploy across all roles".
-
-A retrigger differs from its source run in the selection and in nothing else:
-every other dispatch input is carried over (:func:`runs.carried_inputs`, read
-off the workflow itself), and the priority line names the exact selections that
-failed -- role, variant, deploy mode, network mode and distro -- rather than the
-roles they belong to. The filesystem is left to the rotation
-(:mod:`cli.administration.deploy.ci.selections` says why). ``--chunk-gate`` is
-the one deliberate exception: it overrides the carried value so a retrigger can
-keep deploying past a failed chunk.
-"""
-
 from __future__ import annotations
 
 import contextlib
+import os
 import sys
 from typing import TYPE_CHECKING
 
 from cli.administration.deploy.ci import gh, runs, selections
+from cli.administration.deploy.ci.trigger import ledger, repair
 from cli.administration.deploy.ci.trigger import options as cli_args
 from cli.administration.deploy.ci.trigger import sources as source_runs
 from cli.meta.ci import matrix, query, validate
@@ -27,16 +14,42 @@ from utils.github.variant import axes, network, pools, selection, vpn
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Iterator
 
     from cli.administration.deploy.ci.trigger.sources import Selection, Source
 
 _WORKFLOW = "entry-manual-steer.yml"
+_SEED = "INFINITO_DISCOVERY_SEED"
 _ALL = source_runs.ALL
 REFUSED = 1
 NOTHING_FAILED = 3
 PLAN_ABORTED = 4
 NO_RUN = 5
 SOURCE_FAILED = 6
+
+
+def _note(text: str) -> None:
+    """Args:
+    text: a diagnostic, which never shares stdout with the printed line.
+    """
+    print(text, file=sys.stderr)
+
+
+@contextlib.contextmanager
+def _seeded(seed: str) -> Iterator[None]:
+    """Args:
+    seed: the source run's id, ``""`` to leave the discovery order alone.
+    """
+    previous = os.environ.get(_SEED)
+    if seed:
+        os.environ[_SEED] = seed
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(_SEED, None)
+        else:
+            os.environ[_SEED] = previous
 
 
 def _axes(config: dict[str, str]) -> dict:
@@ -57,17 +70,22 @@ def _axes(config: dict[str, str]) -> dict:
     }
 
 
-def _ranking(whitelist: str, config: dict[str, str]) -> list[dict[str, str]]:
-    """The regular line the retrigger's own discovery would walk.
+def _entries(
+    whitelist: str, priority: str, sweep: int, config: dict[str, str]
+) -> list[dict[str, str]]:
+    """Args:
+    whitelist: the whitelist input, ``__ALL__`` for every role.
+    priority: the priority line, empty for the regular line alone.
+    sweep: the sweep the discovery rotates by.
+    config: the dispatch inputs.
 
-    The priority line is deliberately left out of that computation: it only
-    blacklists rows from the regular query, and a token in it that no longer
-    resolves would abort here, in a helper whose job is to save runner time.
+    Returns:
+        the matrix entries :func:`matrix.entries_of` discovers.
     """
     return matrix.entries_of(
         whitelist="" if whitelist == _ALL else whitelist,
-        priority="",
-        sweep=0,
+        priority=priority,
+        sweep=sweep,
         architectures=pools.resolve_architectures(config.get("architectures")),
         **_axes(config),
     )
@@ -85,36 +103,22 @@ def _planned_priority(
         the priority rows the planner puts into a chunk, and the priority rows
         it discovers in total.
     """
-    entries = matrix.entries_of(
-        whitelist="" if whitelist == _ALL else whitelist,
-        priority=priority,
-        sweep=axes.resolve_sweep(),
-        architectures=pools.resolve_architectures(config.get("architectures")),
-        **_axes(config),
-    )
+    entries = _entries(whitelist, priority, axes.resolve_sweep(), config)
     plan = matrix.chunks_of(entries, config.get("offset", ""))
     planned = sum(row["priority"] == "true" for chunk in plan for row in chunk)
     return planned, sum(row["priority"] == "true" for row in entries)
 
 
-def _refused(whitelist: str, priority: str, config: dict[str, str]) -> bool:
-    """Whether the selection cannot deploy on this branch, reported in full.
+def _problems(
+    whitelist: str, priority: str, config: dict[str, str]
+) -> tuple[list[str], list[str]]:
+    """Args:
+    whitelist: the whitelist input, empty for the diff or the all-sentinel.
+    priority: the priority line as dispatched.
+    config: the dispatch inputs the axes are resolved from.
 
-    ``call-orchestrator.yml`` already runs the same check as its first job and
-    every other job needs it, so a bad token never reaches a chunk. What it
-    does reach is the branch's concurrency group, which
-    ``entry-manual-steer.yml`` declares with ``cancel-in-progress``: dispatching
-    a run that cannot survive validation first **cancels the run currently in
-    flight** on that branch. That is the cost this refusal exists to avoid, not
-    the deploy minutes.
-
-    Warnings are printed and do not refuse: a whitelist legitimately names
-    roles the lifecycle envelope filters out.
-
-    Args:
-        whitelist: the whitelist input, empty for the diff or the all-sentinel.
-        priority: the priority line as dispatched.
-        config: the dispatch inputs the axes are resolved from.
+    Returns:
+        the errors and the warnings of both inputs.
     """
     resolved = _axes(config)
     errors: list[str] = []
@@ -125,16 +129,53 @@ def _refused(whitelist: str, priority: str, config: dict[str, str]) -> bool:
         )
         errors += found
         warnings += warned
+    return errors, warnings
+
+
+def _repaired(priority: str, config: dict[str, str]) -> str:
+    """Args:
+    priority: the priority line, which failed validation.
+    config: the dispatch inputs the axes are resolved from.
+
+    Returns:
+        the line with every token :func:`repair.line` can repair remapped or
+        dropped, each change reported on stderr.
+    """
+    resolved = _axes(config)
+    fixed, reports = repair.line(
+        priority,
+        lambda token: (
+            not validate.problems(
+                token,
+                **resolved,
+                label="priority",
+                priority=True,
+                discovered_for=priority,
+            )[0]
+        ),
+    )
+    for report in reports:
+        _note(report)
+    return fixed
+
+
+def _refused(errors: list[str], warnings: list[str]) -> bool:
+    """Args:
+    errors: the validation errors, each refusing the dispatch.
+    warnings: the validation warnings, printed only.
+
+    Returns:
+        whether the dispatch is refused.
+    """
     for warning in warnings:
-        print(f"warning: {warning}")
+        _note(f"warning: {warning}")
     for error in errors:
-        print(f"error: {error}", file=sys.stderr)
+        _note(f"error: {error}")
     if errors:
-        print(
+        _note(
             f"\n{len(errors)} unusable selection(s); not dispatching. The run "
             "would cancel the one currently in flight on this branch and then "
-            "fail its own validation job.",
-            file=sys.stderr,
+            "fail its own validation job."
         )
     return bool(errors)
 
@@ -155,14 +196,14 @@ def _resume(
     """
     anchor, proven = source_runs.proven(sources)
     config["offset"] = selections.resume_offset(
-        _ranking(whitelist, config),
+        _entries(whitelist, "", 0, config),
         proven,
         selection.parse_list(priority),
         carried=carried_offset,
         anchor=anchor,
     )
     if config["offset"]:
-        print(f"Regular line resumes at: {config['offset']}")
+        _note(f"Regular line resumes at: {config['offset']}")
     else:
         config.pop("offset")
 
@@ -194,15 +235,14 @@ def _summary(
     except SystemExit as exc:
         raise _PlanAbortedError(str(exc)) from exc
     for ref, failed, never in picked.per_run:
-        print(f"Run {ref}: {failed} failed, {never} never deployed")
-    tokens = len(priority.split())
-    print(f"Priority tokens: {tokens} (union, deduplicated)")
-    print(f"Priority rows planned: {planned} of {discovered} discovered")
+        _note(f"Run {ref}: {failed} failed, {never} never deployed")
+    _note(f"Priority tokens: {len(priority.split())} (union, deduplicated)")
+    _note(f"Priority rows planned: {planned} of {discovered} discovered")
     if not config.get("offset"):
-        print("Regular line starts at the head")
+        _note("Regular line starts at the head")
     carried = ", ".join(f"{name}={value}" for name, value in config.items())
-    print(f"Carried configuration: {carried or '(workflow defaults)'}")
-    print(f"Dispatch target: {target}")
+    _note(f"Carried configuration: {carried or '(workflow defaults)'}")
+    _note(f"Dispatch target: {target}")
 
 
 def _dispatch(
@@ -211,13 +251,16 @@ def _dispatch(
     config: dict[str, str],
     repo: str,
     branch: str,
-) -> None:
+) -> str:
     """Args:
     whitelist: the whitelist input, ``__ALL__`` for every role.
     priority: the priority line as dispatched.
     config: the dispatch inputs.
     repo: ``owner/repo`` the dispatch goes to.
     branch: the branch the run deploys.
+
+    Returns:
+        what the dispatch printed.
     """
     if priority:
         label = f"priority {priority}, then the remaining roles"
@@ -229,10 +272,11 @@ def _dispatch(
     print(f"Triggering {_WORKFLOW} on {repo}@{branch} for: {label}")
     if carried:
         print(f"Carrying over from the source run: {carried}")
-    runs.dispatch_workflow(
+    output = runs.dispatch_workflow(
         _WORKFLOW, branch, whitelist, priority=priority, config=config, repo=repo
     )
     print("Dispatched. Watch with: infinito administration deploy ci status")
+    return output
 
 
 def _prepare(
@@ -240,7 +284,7 @@ def _prepare(
     sources: list[Source],
     picked: Selection,
     target: str,
-) -> tuple[str, str, dict[str, str]] | None:
+) -> tuple[str, str, dict[str, str]] | int:
     """Args:
     args: the parsed arguments.
     sources: the source runs.
@@ -248,21 +292,47 @@ def _prepare(
     target: ``owner/repo@branch`` the dispatch goes to.
 
     Returns:
-        whitelist, priority line and configuration, or ``None`` when the
-        validation refuses the selection.
+        whitelist, priority line and configuration, or the exit status
+        :func:`_validated` returns.
     """
     if picked.untriggered:
-        print(f"Priority roles that never deployed: {' '.join(picked.untriggered)}")
+        _note(f"Priority roles that never deployed: {' '.join(picked.untriggered)}")
     config, carried_offset, carried_whitelist = source_runs.carried(args, sources)
     whitelist = picked.whitelist or carried_whitelist
-    priority = " ".join(sorted(picked.entries))
-    if args.failed is not None:
-        _resume(whitelist, priority, config, sources, carried_offset)
-    if _refused(whitelist if whitelist != _ALL else "", priority, config):
-        return None
-    if args.print_only:
-        _summary(picked, whitelist, priority, config, target)
+    with query.memoized(), _seeded(source_runs.seed(sources)):
+        priority = _validated(args, whitelist, " ".join(sorted(picked.entries)), config)
+        if isinstance(priority, int):
+            return priority
+        if args.failed is not None:
+            _resume(whitelist, priority, config, sources, carried_offset)
+        if args.print_only:
+            _summary(picked, whitelist, priority, config, target)
     return whitelist, priority, config
+
+
+def _validated(
+    args: argparse.Namespace, whitelist: str, priority: str, config: dict[str, str]
+) -> str | int:
+    """Args:
+    args: the parsed arguments.
+    whitelist: the whitelist input, ``__ALL__`` for every role.
+    priority: the priority line as selected.
+    config: the dispatch inputs the axes are resolved from.
+
+    Returns:
+        the priority line, repaired under ``--failed``, or ``REFUSED`` when the
+        validation refuses the selection, or ``NOTHING_FAILED`` when the
+        repair dropped every token.
+    """
+    validated = "" if whitelist == _ALL else whitelist
+    errors, warnings = _problems(validated, priority, config)
+    if errors and args.failed is not None:
+        priority = _repaired(priority, config)
+        if not priority:
+            _note("Every failed token was dropped; nothing left to retrigger.")
+            return NOTHING_FAILED
+        errors, warnings = _problems(validated, priority, config)
+    return REFUSED if _refused(errors, warnings) else priority
 
 
 def _nothing_failed(sources: list[Source]) -> str:
@@ -300,7 +370,7 @@ def _read(
     except source_runs.SourceError as exc:
         if not args.print_only:
             raise exc.cause from None
-        print(f"error: cannot read run {exc}", file=sys.stderr)
+        _note(f"error: cannot read run {exc}")
         return SOURCE_FAILED
 
 
@@ -320,16 +390,16 @@ def _print_line(
         the exit status ``--print`` documents.
     """
     if not picked.entries:
-        print(_nothing_failed(sources), file=sys.stderr)
+        _note(_nothing_failed(sources))
         return NOTHING_FAILED
     try:
         with contextlib.redirect_stdout(sys.stderr):
             prepared = _prepare(args, sources, picked, target)
     except _PlanAbortedError as exc:
-        print(f"error: the planner aborted on this line: {exc}", file=sys.stderr)
+        _note(f"error: the planner aborted on this line: {exc}")
         return PLAN_ABORTED
-    if prepared is None:
-        return REFUSED
+    if isinstance(prepared, int):
+        return prepared
     print(prepared[1])
     return 0
 
@@ -352,9 +422,19 @@ def main(argv: list[str] | None = None) -> int:
         print(_nothing_failed(sources))
         return 0
     prepared = _prepare(args, sources, picked, target)
-    if prepared is None:
-        return REFUSED
-    _dispatch(*prepared, repo, branch)
+    if isinstance(prepared, int):
+        return 0 if prepared == NOTHING_FAILED else prepared
+    output = _dispatch(*prepared, repo, branch)
+    if args.ledger:
+        entry = ledger.record(
+            args.ledger,
+            repo=repo,
+            branch=branch,
+            output=output,
+            sources=[source.ref for source in sources],
+            tokens=len(prepared[1].split()),
+        )
+        print(f"Ledger {args.ledger}: {entry['run'] or entry['dispatched']}")
     return 0
 
 

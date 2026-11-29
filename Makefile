@@ -182,6 +182,16 @@ cache-status:
 cheat:
 	@bash scripts/make/cheatsheet.sh
 
+.PHONY: ci-retrigger
+# Retrigger the hard-failed selections of the branch's runs axis-exact as the priority line: print it, or dispatch it and append the run to the ledger.
+# Usage: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]
+# Param ledger: JSON run ledger of the branch; its chain, most recent first, joins the source runs and a dispatch appends to it
+# Param runs: run URLs or ids read ahead of the ledger chain; the first one carries the configuration and the offset
+# Param dispatch: true dispatches (gh workflow run, an operator row); empty prints the line on stdout and the summary on stderr
+ci-retrigger:
+	@test -n '$(ledger)' || { echo 'ledger must be set: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.administration.deploy.ci.trigger --failed --strict --ledger '$(ledger)' $(foreach run,$(runs),--run '$(run)') $(if $(filter true,$(dispatch)),,--print)
+
 .PHONY: ci-wait
 # Wait for an external CI state (a job log, a run end or a check) with a fixed poll interval and timeout, so no routine needs its own shell loop.
 # Usage: make ci-wait kind=job-log|run|check id=<id> interval=<seconds> timeout=<seconds>

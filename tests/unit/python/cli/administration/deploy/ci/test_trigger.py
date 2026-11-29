@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import pathlib
 import subprocess
+import tempfile
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -9,10 +13,12 @@ from typing import TYPE_CHECKING, ClassVar
 
 from cli.administration.deploy.ci import gh
 from cli.administration.deploy.ci.trigger import __main__ as trigger
+from cli.administration.deploy.ci.trigger import ledger
 from cli.meta.ci import matrix
 from tests.utils.ci.job_names import deploy_job_name
 from tests.utils.ci.run_name import render
 from tests.utils.ci.trigger import run_trigger
+from utils.github.variant import selection
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS
 
 if TYPE_CHECKING:
@@ -79,6 +85,23 @@ _SOURCE_RUN = {"jobs": _JOBS, "displayTitle": render(_SOURCE_CONFIG)}
 _NEVER = {"priority": "web-app-x web-app-never"}
 
 _REAL_PROBLEMS = trigger.validate.problems
+
+
+def _refuse(
+    broken: Callable[[selection.Pin], bool],
+) -> Callable[..., tuple[list[str], list[str]]]:
+    """Args:
+    broken: whether the branch refuses one token.
+
+    Returns:
+        a ``validate.problems`` stand-in naming every token *broken* refuses.
+    """
+
+    def problems(tokens: str, *_args: object, **_kwargs: object) -> tuple:
+        pins = selection.parse_list(tokens)
+        return [f"{selection.describe(pin)} refused" for pin in pins if broken(pin)], []
+
+    return problems
 
 
 class _Stubbed(unittest.TestCase):
@@ -244,6 +267,8 @@ class TestTriggerMain(_Stubbed):
             "distro": DISTROS[0],
             "filesystem": FILESYSTEMS[0],
             "priority": "false",
+            "clone": "false",
+            "covered": "0",
         }
         for name in ("a", "b", "c")
     ]
@@ -267,6 +292,75 @@ class TestTriggerMain(_Stubbed):
             entries=self._RANKING,
         )
         self.assertEqual(trial.dispatched[0]["config"]["offset"], "web-app-c#0")
+
+    _MULTI_JOBS: ClassVar[list[dict]] = [
+        {
+            "name": deploy_job_name("swarm", "web-app-x", "0,1", network="multi"),
+            "status": "completed",
+            "conclusion": "failure",
+        },
+        _green("web-app-b"),
+        _green("web-app-c"),
+    ]
+    _MULTI_TOKEN = f"web-app-x#0,1@swarm+multi{_AXES}&direct"
+    _CLEARNET_TOKEN = f"web-app-x#0,1@swarm+clearnet{_AXES}&direct"
+
+    def test_a_multi_token_without_tor_is_remapped_and_the_offset_still_moves(
+        self,
+    ) -> None:
+        self.problems.side_effect = _refuse(lambda pin: pin.network in ("tor", "multi"))
+        trial = run_trigger(
+            ["--failed", "--strict"],
+            last={"_jobs": self._MULTI_JOBS},
+            inputs={"offset": "web-app-b#0"},
+            entries=self._RANKING,
+        )
+        self.assertEqual(trial.rc, 0)
+        self.assertEqual(trial.dispatched[0]["priority"], self._CLEARNET_TOKEN)
+        self.assertEqual(trial.dispatched[0]["config"]["offset"], "web-app-c#0")
+        self.assertIn(
+            f"remapped {self._MULTI_TOKEN} -> {self._CLEARNET_TOKEN}", trial.err
+        )
+
+    def test_a_token_no_value_repairs_is_dropped_and_nothing_is_left(self) -> None:
+        self.problems.side_effect = _refuse(lambda pin: pin.architecture is not None)
+        trial = run_trigger(
+            ["--failed", "--strict", "--print"], last={"_jobs": self._MULTI_JOBS}
+        )
+        self.assertEqual(trial.rc, trigger.NOTHING_FAILED)
+        self.assertEqual((trial.out, trial.dispatched), ("", []))
+        self.assertIn(
+            f"dropped {self._MULTI_TOKEN}: no architecture value deploys", trial.err
+        )
+
+    def test_the_regular_line_is_discovered_in_the_first_runs_own_order(
+        self,
+    ) -> None:
+        before = os.environ.get("INFINITO_DISCOVERY_SEED")
+        seeds: list[str | None] = []
+
+        def entries(**_kwargs: object) -> list[dict]:
+            seeds.append(os.environ.get("INFINITO_DISCOVERY_SEED"))
+            return []
+
+        trial = run_trigger(
+            ["--failed", "--run", _RUN_URL],
+            fetched=_SOURCE_RUN,
+            entries=mock.Mock(side_effect=entries),
+        )
+        self.assertEqual(trial.rc, 0)
+        self.assertEqual(seeds, ["55"])
+        self.assertEqual(os.environ.get("INFINITO_DISCOVERY_SEED"), before)
+
+    def test_print_keeps_the_resume_offset_off_stdout(self) -> None:
+        trial = run_trigger(
+            ["--failed", "--print"],
+            last={"_jobs": [*_JOBS, _green("web-app-b"), _green("web-app-c")]},
+            inputs={"offset": "web-app-b#0"},
+            entries=self._RANKING,
+        )
+        self.assertEqual(trial.out, f"{_FAILED_TOKENS}\n")
+        self.assertIn("Regular line resumes at: web-app-c#0", trial.err)
 
     def test_failed_nothing_does_not_dispatch(self) -> None:
         green = [
@@ -389,6 +483,43 @@ class TestSeveralRuns(_Stubbed):
             f" web-app-y#0,1@compose+clearnet{_AXES}"
             f" web-app-z#0,1@compose+clearnet{_AXES}",
         )
+
+    def test_the_ledger_chain_stands_in_for_the_hand_listed_runs(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        path = str(pathlib.Path(scratch.name) / "ledger.json")
+        ledger.record(
+            path,
+            repo="o/r",
+            branch="feature/x",
+            output=f"{_FORK_URL}\n",
+            sources=[_UPSTREAM_URL],
+            tokens=2,
+        )
+        dispatched = "https://github.com/o/r/actions/runs/3"  # nocheck: url
+        trial = run_trigger(
+            ["--failed", "--strict", "--ledger", path],
+            fetched=self._fetched(),
+            dispatch_output=f"{dispatched}\n",
+        )
+        self.assertEqual(trial.rc, 0)
+        self.assertEqual(len(trial.dispatched[0]["priority"].split()), 3)
+        self.assertEqual(trial.dispatched[0]["config"], _FORK_CONFIG)
+        self.assertEqual(
+            ledger.chain(path, "o/r", "feature/x"),
+            [dispatched, _FORK_URL, _UPSTREAM_URL],
+        )
+        text = pathlib.Path(path).read_text(encoding="utf-8")  # nocheck: cache-read
+        recorded = json.loads(text)[-1]
+        self.assertEqual(recorded["tokens"], 3)
+
+    def test_an_empty_or_unfailed_ledger_is_refused(self) -> None:
+        for argv, message in (
+            (["--failed", "--ledger", " "], "--ledger was empty"),
+            (["--ledger", "l.json"], "--ledger only applies with --failed"),
+        ):
+            with self.subTest(argv=argv):
+                self.assert_refused(argv, message)
 
     def test_the_configuration_comes_from_the_first_run(self) -> None:
         for first, second, config in (

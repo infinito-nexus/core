@@ -30,9 +30,12 @@ tests), which silently shows an order no run will ever take.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT
 from utils.env.parser import env_setting
@@ -40,7 +43,11 @@ from utils.github.variant.axes import MODES
 from utils.roles import lifecycle
 from utils.roles.display import display_names
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 ALL_MODES = "auto"
+_MEMOS: list[dict[tuple, str]] = []
 
 
 def resolve_modes(raw: str) -> tuple[str, ...]:
@@ -129,20 +136,30 @@ def discover_rows(
     Only stdout is captured: a planner error in the subprocess (an unsettled
     variant pin, a provider-override conflict) reaches the caller's stderr by
     name instead of collapsing into ``exit status 1``."""
-    out = subprocess.run(
-        _query_argv(
-            modes,
-            whitelist=whitelist,
-            blacklist=blacklist,
-            lifecycles=lifecycles,
-            fmt=["--format", "json"],
-        ),
-        cwd=PROJECT_ROOT,
-        stdout=subprocess.PIPE,
-        text=True,
-        check=True,
-    ).stdout
+    argv = _query_argv(
+        modes,
+        whitelist=whitelist,
+        blacklist=blacklist,
+        lifecycles=lifecycles,
+        fmt=["--format", "json"],
+    )
+    memo = _MEMOS[-1] if _MEMOS else {}
+    key = (tuple(argv), tuple(sorted(os.environ.items())))
+    if key not in memo:
+        memo[key] = subprocess.run(
+            argv, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, text=True, check=True
+        ).stdout
+    out = memo[key]
     return json.loads(out) if out.strip() else []
+
+
+@contextlib.contextmanager
+def memoized() -> Iterator[None]:
+    _MEMOS.append({})
+    try:
+        yield
+    finally:
+        _MEMOS.pop()
 
 
 def token(row: dict) -> str:
