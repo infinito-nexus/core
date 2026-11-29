@@ -6,3 +6,4 @@ systemd-tools:
     - systemd
   RedHat:
     - systemd
+  batch: false

@@ -8,6 +8,7 @@ from pathlib import Path
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _FATAL_TOKENS = ("fatal:", "FAILED!", "Error mounting")
+RESCUE_FAIL_TASK = "🛑 Fail the play after the timers were unlocked"
 _MSG_KEYS = (
     "Protocol not supported",
     "Error mounting",
@@ -41,8 +42,11 @@ def _extract(path: Path) -> tuple[str, str]:
     raw = path.read_text(errors="replace")  # nocheck: cache-read
     lines = [_ANSI.sub("", line).rstrip() for line in raw.splitlines()]
     fatal_idx = None
+    in_rescue_fail = False
     for i, line in enumerate(lines):
-        if any(token in line for token in _FATAL_TOKENS):
+        if "TASK [" in line:
+            in_rescue_fail = RESCUE_FAIL_TASK in line
+        elif not in_rescue_fail and any(token in line for token in _FATAL_TOKENS):
             fatal_idx = i
     if fatal_idx is None:
         return "(no ansible fatal)", ""
