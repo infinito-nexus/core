@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from cli.build.docs.readme.generate import generate_readme
+from utils.cache.files import PROJECT_ROOT
 from utils.roles.mapping import (
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_TEMPL_COMPOSE,
@@ -87,6 +88,17 @@ class TestServiceProviderCountry(unittest.TestCase):
 
         self.assertNotIn("COUNTRY", block)
         self.assertNotIn("service_provider", block)
+
+
+class TestGuideCompanions(unittest.TestCase):
+    def test_backup_nfs_guide_deploys_the_export_it_backs_up(self) -> None:
+        role = "svc-bkp-nfs-2-local"
+        text, _ = generate_readme(PROJECT_ROOT / "roles" / role, role)
+        block = text.split("### Production", 1)[1].split("## Credits", 1)[0]
+        apps = re.search(r"^APP=(\S+)$", block, re.MULTILINE)
+
+        self.assertIsNotNone(apps)
+        self.assertEqual(apps.group(1).split(","), [role, "svc-storage-nfs-server"])
 
 
 if __name__ == "__main__":
