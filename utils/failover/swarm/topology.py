@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 
+from utils import PROJECT_ROOT
 from utils.failover import engines
 from utils.failover.inventory import (
     deploy_argv,
+    engine_consumers,
     forget_argv,
     playbook_argv,
     replace_host,
@@ -25,6 +27,16 @@ from utils.failover.targets import RECLONE_CEILING_S
 from utils.roles.db.instances import instance_service
 from utils.roles.entity.name import entity_name
 
+PURGE_STACKS = (
+    PROJECT_ROOT
+    / "scripts"
+    / "tests"
+    / "deploy"
+    / "swarm"
+    / "utils"
+    / "clean"
+    / "purge_stacks.sh"
+)
 REDIS_PREFERRED_PRIORITY = "1"
 REDIS_DEFAULT_PRIORITY = "100"
 NETWORK_SETTLE_S = 30
@@ -298,3 +310,21 @@ class Topology:
         self._remove_stack_volumes(self.stack)
         if self.engine != "redis":
             self.delete_engine_keys()
+
+    def purge_consumers(self) -> None:
+        """Purge the stack, vhosts and volumes of every lab app using the engine.
+
+        A wipe deletes what their running containers hold open, and a redeploy
+        that changes nothing about them never restarts them: Stalwart then
+        answers ``serverUnavailable`` on a store that no longer exists.
+        """
+        apps = engine_consumers(self._inventory().load(), self.role)
+        if not apps:
+            return
+        rc = shell.stream(
+            ["bash", str(PURGE_STACKS)],
+            env={**os.environ, "apps": ",".join(apps)},
+            timeout=DEPLOY_TIMEOUT_S,
+        )
+        if rc != 0:
+            raise RuntimeError(f"purging the consumers {apps} failed rc={rc}")

@@ -65,6 +65,30 @@ class TestGroups(unittest.TestCase):
             inv.set_group_hosts(_inventory(), "svc-db-postgres", ["ghost"])
 
 
+class TestEngineConsumers(unittest.TestCase):
+    def _lab(self, *apps: str) -> dict:
+        out = _inventory()
+        for app in apps:
+            out["all"]["children"][app] = {"hosts": {"m1": dict(_VARS)}}
+        return out
+
+    def test_apps_declaring_the_engine_service_are_consumers(self):
+        lab = self._lab("web-app-stalwart", "web-app-keycloak", "web-svc-cdn")
+        self.assertEqual(
+            inv.engine_consumers(lab, "svc-db-postgres"),
+            ["web-app-stalwart", "web-app-keycloak"],
+        )
+
+    def test_a_consumer_is_found_by_the_service_the_engine_provides(self):
+        lab = self._lab("web-app-keycloak", "svc-db-openldap", "web-app-matomo")
+        self.assertEqual(
+            inv.engine_consumers(lab, "svc-db-openldap"), ["web-app-keycloak"]
+        )
+
+    def test_groups_without_a_role_and_the_engine_itself_are_skipped(self):
+        self.assertEqual(inv.engine_consumers(_inventory(), "svc-db-postgres"), [])
+
+
 class TestMemory(unittest.TestCase):
     def test_memory_sizes(self):
         self.assertEqual(inv.memory_mb("768m"), 768)

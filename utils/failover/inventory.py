@@ -10,11 +10,14 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml, load_yaml_any
 from utils.handler.yaml import YamlHandler
+from utils.roles.applications.services.registry import expand_service_tokens
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 SWARM_EXTRAS_VARS = "inventories/development/swarm.yml"
 DEPLOY_EXTRAS = "swarm-nfs-extras.deploy.yml"
 SUITE_EXTRAS = "failover-extras.yml"
 PLAYBOOK_DIR = PROJECT_ROOT / "playbooks" / "failover"
+ROLES_DIR = PROJECT_ROOT / "roles"
 _MEMORY = re.compile(r"^(\d+)([kmg])$", re.IGNORECASE)
 _UNIT_MB = {"k": 1 / 1024, "m": 1, "g": 1024}
 
@@ -78,6 +81,25 @@ def replace_host(inventory: dict, old: str, new: str) -> dict:
             order = [new if h == old else h for h in hosts if h != new]
             out = set_group_hosts(out, name, order)
     return out
+
+
+def engine_consumers(inventory: dict, role: str) -> list[str]:
+    """Return the lab's application groups that declare a service ``role`` provides.
+
+    Args:
+        inventory: parsed ``devices.yml``.
+        role: engine role, e.g. ``svc-db-postgres``.
+    """
+    keys = set(expand_service_tokens([role], ROLES_DIR))
+    consumers = []
+    for group in (inventory.get("all") or {}).get("children") or {}:
+        services_file = ROLES_DIR / group / ROLE_FILE_META_SERVICES
+        if group == role or not services_file.is_file():
+            continue
+        services = load_yaml_any(str(services_file))
+        if isinstance(services, dict) and keys & set(services):
+            consumers.append(group)
+    return consumers
 
 
 def memory_mb(value: str) -> int:

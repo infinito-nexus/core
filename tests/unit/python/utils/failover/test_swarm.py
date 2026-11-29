@@ -6,7 +6,7 @@ import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import read_text
-from utils.failover.swarm import SwarmLab, shell
+from utils.failover.swarm import SwarmLab, shell, topology
 from utils.failover.swarm import commands as swarm
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -540,6 +540,37 @@ class TestTopologyCleanup(unittest.TestCase):
             mock.patch.object(shell, "wait_until", _once),
         ):
             self._lab().wipe_engine()
+
+    def _purge(self, consumers: list[str], rc: int) -> mock.Mock:
+        lab = SwarmLab(
+            engine="postgres",
+            managers=["m1", "m2"],
+            spare="w1",
+            network="lab",
+            node_ips={},
+            inventory=mock.Mock(load=mock.Mock(return_value={})),
+        )
+        stream = mock.Mock(return_value=rc)
+        with (
+            mock.patch.object(topology, "engine_consumers", return_value=consumers),
+            mock.patch.object(shell, "stream", stream),
+        ):
+            lab.purge_consumers()
+        return stream
+
+    def test_consumers_go_through_the_round_purge(self):
+        stream = self._purge(["web-app-stalwart", "web-app-keycloak"], 0)
+        self.assertEqual(stream.call_args.args[0], ["bash", str(topology.PURGE_STACKS)])
+        self.assertEqual(
+            stream.call_args.kwargs["env"]["apps"], "web-app-stalwart,web-app-keycloak"
+        )
+
+    def test_no_consumer_purges_nothing(self):
+        self.assertFalse(self._purge([], 0).called)
+
+    def test_a_failed_purge_stops_the_case(self):
+        with self.assertRaises(RuntimeError):
+            self._purge(["web-app-stalwart"], 1)
 
     def test_volume_removal_prunes_exited_stack_containers_first(self):
         cluster = mock.Mock(return_value=mock.Mock(returncode=0, stdout="", stderr=""))

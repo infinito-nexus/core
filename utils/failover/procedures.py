@@ -349,6 +349,7 @@ def forget_reclone(lab, engine: str, env: Env, result: CaseResult) -> None:
 def standalone(lab, engine: str, env: Env, result: CaseResult) -> None:
     hosts = lab.live_managers()
     lab.wipe_engine()
+    lab.purge_consumers()
     lab.set_engine_hosts(hosts[:1])
     if not need_ok(result, lab.redeploy(), "standalone deploy"):
         return

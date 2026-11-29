@@ -398,6 +398,20 @@ class TestDeployProcedures(unittest.TestCase):
             ["live_managers", "set_engine_hosts:['m1', 'm2', 'm3']", "redeploy"],
         )
 
+    def test_standalone_purges_the_consumers_between_wipe_and_redeploy(self):
+        lab = _FakeLab(form="standalone", run_probe={"marker-write": "ok"})
+        _run(lab, "standalone")
+        self.assertEqual(
+            lab.calls[:5],
+            [
+                "live_managers",
+                "wipe_engine",
+                "purge_consumers",
+                "set_engine_hosts:['m1']",
+                "redeploy",
+            ],
+        )
+
     def test_migration_without_a_standalone_marker_fails(self):
         result = _run(_FakeLab(), "migration")
         self.assertTrue(result.failures)
