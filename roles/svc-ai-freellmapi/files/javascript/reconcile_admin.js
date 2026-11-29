@@ -72,6 +72,14 @@ async function validateLogin(payload, request) {
   return apiKey;
 }
 
+function failureStage(error) {
+  if (typeof error?.stage === "string") return error.stage;
+  const errorClass = [error?.code, error?.cause?.code, error?.name].find(
+    (value) => typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value),
+  );
+  return errorClass ? `unexpected_${errorClass}` : "unexpected";
+}
+
 async function main() {
   const stdout = process.stdout.write.bind(process.stdout);
   console.log = console.error;
@@ -98,11 +106,11 @@ async function main() {
     result = {
       ok: false,
       reason: "administrator_reconciliation_or_login_failed",
-      stage: typeof error?.stage === "string" ? error.stage : "unexpected",
+      stage: failureStage(error),
     };
     process.exitCode = 1;
   }
   stdout(`${RESULT_PREFIX}${JSON.stringify(result)}\n`);
 }
 
-module.exports = { reconcileAdmin, validateLogin, main, RESULT_PREFIX };
+module.exports = { reconcileAdmin, validateLogin, failureStage, main, RESULT_PREFIX };

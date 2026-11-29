@@ -244,7 +244,7 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
         tasks = load_yaml_any(ROLE / "tasks/00_core.yml")
         self.assertEqual(tasks[-1]["ansible.builtin.include_tasks"], "01_admin.yml")
         self.assertTrue(tasks[-2]["vars"]["compose_handlers_flush"])
-        reconcile, parse, check, report, persist = load_yaml_any(
+        _wait, reconcile, parse, check, report, persist = load_yaml_any(
             ROLE / "tasks/01_admin.yml"
         )
         self.assertEqual(reconcile["no_log"], MASKED)
@@ -282,6 +282,39 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
             persist["vars"]["sys_token_store_token"], "{{ freellmapi_admin.api_key }}"
         )
 
+    def test_reconcile_waits_until_the_server_owns_a_migrated_database(self):
+        wait, reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[:2]
+        argv = wait["ansible.builtin.command"]["argv"]
+        exec_argv = reconcile["ansible.builtin.command"]["argv"]
+        self.assertEqual(argv[:2], ["container", "inspect"])
+        self.assertEqual(argv[-1], exec_argv[exec_argv.index("--user") + 2])
+        status_format = self.env.from_string(argv[argv.index("--format") + 1])
+        self.assertEqual(status_format.render(), "{{.State.Health.Status}}")
+        until = self.env.from_string("{{ " + wait["until"] + " }}")
+        register = wait["register"]
+        verdicts = {
+            status: until.render({register: {"stdout": status}})
+            for status in ("starting", "unhealthy", "", "healthy\n")
+        }
+        self.assertEqual(
+            verdicts,
+            {
+                "starting": "False",
+                "unhealthy": "False",
+                "": "False",
+                "healthy\n": "True",
+            },
+        )
+        self.assertGreaterEqual(int(wait["retries"]) * int(wait["delay"]), 120)
+
+    def test_reconcile_runs_as_the_unprivileged_user_the_entrypoint_drops_to(self):
+        reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[1]
+        argv = reconcile["ansible.builtin.command"]["argv"]
+        user = self.env.from_string(argv[argv.index("--user") + 1]).render(
+            **load_yaml(ROLE / ROLE_FILE_VARS_MAIN)
+        )
+        self.assertEqual(user, "node")
+
     def test_marked_result_survives_image_import_output(self):
         from ansible.plugins.test.core import TestModule
         from jinja2.nativetypes import NativeEnvironment
@@ -289,7 +322,7 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
         env = NativeEnvironment(undefined=jinja2.StrictUndefined)
         env.filters.update(CoreFilters().filters())
         env.tests.update(TestModule().tests())
-        source = load_yaml_any(ROLE / "tasks/01_admin.yml")[1]
+        source = load_yaml_any(ROLE / "tasks/01_admin.yml")[2]
         prefix = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["FREELLMAPI_RESULT_PREFIX"]
         result = env.from_string(
             source["ansible.builtin.set_fact"]["freellmapi_admin"]
