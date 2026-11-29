@@ -313,11 +313,11 @@ wait_every_engine() {
 	echo "==> every HA engine and etcd at full strength"
 }
 
-# Param: $1 engine, $2 node container the primary must leave, $3 primary container id
+# Param: $1 engine, $2 node container the primary must leave, $3 primary instance swarm service name
 # Prints "<node> <cid> <service>" of a primary on another node, or nothing after KILL_PRIMARY_TIMEOUT.
 move_primary_off() {
 	local _deadline _now=""
-	docker exec "$2" docker pause "$3" >/dev/null
+	docker exec "${CTL}" docker service scale --detach "$3=0" >/dev/null
 	_deadline=$(($(date +%s) + KILL_PRIMARY_TIMEOUT))
 	while [ "$(date +%s)" -lt "${_deadline}" ]; do
 		_now=$(find_primary "$1" || true)
@@ -327,9 +327,7 @@ move_primary_off() {
 		_now=""
 		sleep 3
 	done
-	if ! docker exec "$2" docker unpause "$3" >/dev/null 2>&1; then
-		echo "==> $3 on $2 was replaced while it was paused" >&2
-	fi
+	docker exec "${CTL}" docker service scale --detach "$3=1" >/dev/null
 	if [ -n "${_now}" ]; then
 		echo "${_now}"
 	fi
@@ -354,8 +352,8 @@ kill_primary_of() {
 	_reason=$(spare_reason "${_old_node}")
 	if [ -n "${_reason}" ] && keeps_quorum "${_old_node}"; then
 		echo "==> ${_reason}; moving the ${_engine} primary off it before the node kill"
-		if [ -z "$(move_primary_off "${_engine}" "${_old_node}" "${_old_cid}")" ]; then
-			echo "==> the ${_engine} primary stayed on ${_old_node} while its container was paused"
+		if [ -z "$(move_primary_off "${_engine}" "${_old_node}" "${_old_service}")" ]; then
+			echo "==> the ${_engine} primary stayed on ${_old_node} while its instance was stopped"
 		fi
 		wait_every_engine
 		_old=$(wait_primary "${_engine}")
