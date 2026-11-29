@@ -19,6 +19,9 @@ SERVICES = load_yaml_any(
 )
 APPLICATIONS = {"svc-net-tor": {"services": SERVICES}}
 ROLE_DEFAULT_DELAY = "10s"
+ROLE_DEFAULT_PARALLELISM = load_yaml_any(
+    str(PROJECT_ROOT / "roles/sys-svc-container/defaults/main.yml")
+)["service_update_parallelism"]
 
 
 class _ProjectLoader(jinja2.BaseLoader):
@@ -39,10 +42,11 @@ def _lookup(name: str, *terms, **_kwargs):
     return ""
 
 
-def render(swarm: bool = True) -> str:
+def render(swarm: bool = True, flavor: str = "public") -> str:
     """
     Args:
         swarm: render for swarm mode, else for compose mode.
+        flavor: the TOR_FLAVOR to render the stack for.
 
     Returns:
         The rendered stack file.
@@ -81,9 +85,10 @@ def render(swarm: bool = True) -> str:
         RESOURCE_PIDS_LIMIT="512",
         SANDBOX_NODE_LABEL="kata-capable",
         service_update_delay=ROLE_DEFAULT_DELAY,
+        service_update_parallelism=ROLE_DEFAULT_PARALLELISM,
         TOR_IMAGE="debian",
         TOR_VERSION="13.7-slim",
-        TOR_FLAVOR="public",
+        TOR_FLAVOR=flavor,
         TOR_CONTAINER="tor",
         TOR_ENTRYPOINT_PATH="/entrypoint",
         TOR_HEALTHCHECK_PATH="/healthcheck",
@@ -115,9 +120,16 @@ class TestRollingUpdate(unittest.TestCase):
 
     def test_the_rollout_still_replaces_one_node_at_a_time(self) -> None:
         block = update_config(render())
-        self.assertIn("parallelism: 1", block)
+        self.assertIn(f"parallelism: {ROLE_DEFAULT_PARALLELISM}", block)
         self.assertIn("failure_action: continue", block)
         self.assertFalse([line for line in block if line.startswith("order:")])
+
+    def test_a_chutney_rollout_replaces_every_node_in_one_step(self) -> None:
+        block = update_config(render(flavor="chutney"))
+        self.assertIn("parallelism: 0", block)
+        self.assertNotIn(f"parallelism: {ROLE_DEFAULT_PARALLELISM}", block)
+        self.assertIn("delay: 0s", block)
+        self.assertIn("failure_action: continue", block)
 
     def test_compose_mode_renders_no_rollout(self) -> None:
         self.assertNotIn("update_config:", render(swarm=False))
