@@ -165,6 +165,7 @@ semaphore_egress_scratch:
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
     - service: egress
       target: /var/log/squid
+      mode: "1777"
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
     - service: egress
       target: /var/cache/squid

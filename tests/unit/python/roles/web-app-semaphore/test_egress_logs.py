@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import copy
 import posixpath
 import unittest
 
 from .test_workspace_egress import VOLUMES, render
+from .test_workspace_runner import render as render_workspace
 
 SERVICE = "egress"
+OTHERS_WRITE = 0o002
 LOG_DIRECTIVES = ("access_log", "cache_log")
 ENTRYPOINT_FORWARDED = frozenset(
     {"/var/log/squid/access.log", "/var/log/squid/cache.log"}
@@ -44,6 +47,58 @@ def tmpfs_targets(volumes=VOLUMES, service=SERVICE):
         for mount in entry.get("mounts") or []
         if mount.get("service") == service
     }
+
+
+def tmpfs_modes(volumes=VOLUMES, service=SERVICE):
+    """Args:
+    volumes: the parsed ``meta/volumes.yml``.
+    service: the service whose tmpfs mounts are collected.
+
+    Returns:
+        ``{target: mode}`` of every tmpfs the service mounts, ``None`` where
+        the mount sets no mode.
+    """
+    return {
+        mount["target"]: mount.get("mode")
+        for entry in volumes.values()
+        if entry.get("type") == "tmpfs"
+        for mount in entry.get("mounts") or []
+        if mount.get("service") == service
+    }
+
+
+def workspace_tmpfs_modes(project):
+    """Args:
+    project: the parsed compose project of a workspace runner.
+
+    Returns:
+        ``{target: mode}`` of every short-form tmpfs of its egress, ``None``
+        where the entry sets no mode.
+    """
+    modes = {}
+    for entry in project["services"][SERVICE].get("tmpfs") or []:
+        target, _, options = entry.partition(":")
+        fields = dict(
+            option.split("=", 1) for option in options.split(",") if "=" in option
+        )
+        modes[target] = fields.get("mode")
+    return modes
+
+
+def log_dir_findings(config, modes):
+    """Args:
+    config: a rendered ``squid.conf``.
+    modes: :func:`tmpfs_modes` or :func:`workspace_tmpfs_modes`.
+
+    Returns:
+        Every log directory the ``proxy`` user Squid drops to cannot write.
+    """
+    findings = []
+    for directory in sorted({posixpath.dirname(p) for p in log_paths(config).values()}):
+        mode = modes.get(directory)
+        if mode is None or not int(str(mode), 8) & OTHERS_WRITE:
+            findings.append(f"{directory} is a tmpfs of mode {mode} proxy cannot write")
+    return findings
 
 
 def log_findings(config, volumes=VOLUMES):
@@ -106,6 +161,33 @@ class TestEgressLogs(unittest.TestCase):
                 "access_log writes /var/log/squid/access.log outside a tmpfs of the egress",
                 "cache_log writes /var/log/squid/cache.log outside a tmpfs of the egress",
             ],
+        )
+
+    def test_the_proxy_user_writes_the_log_tmpfs_of_both_egress_proxies(self):
+        config = render("squid.conf", [])
+        self.assertEqual(log_dir_findings(config, tmpfs_modes()), [])
+        self.assertEqual(
+            log_dir_findings(config, workspace_tmpfs_modes(render_workspace())), []
+        )
+
+    def test_negative_control_a_log_tmpfs_without_a_mode_is_reported(self):
+        config = render("squid.conf", [])
+        volumes = copy.deepcopy(VOLUMES)
+        for mount in volumes["semaphore_egress_scratch"]["mounts"]:
+            mount.pop("mode", None)
+        project = render_workspace()
+        egress = project["services"][SERVICE]
+        egress["tmpfs"] = [entry.split(":")[0] for entry in egress["tmpfs"]]
+        expected = ["/var/log/squid is a tmpfs of mode None proxy cannot write"]
+        self.assertEqual(log_dir_findings(config, tmpfs_modes(volumes)), expected)
+        self.assertEqual(
+            log_dir_findings(config, workspace_tmpfs_modes(project)), expected
+        )
+
+    def test_negative_control_a_log_tmpfs_closed_to_others_is_reported(self):
+        self.assertEqual(
+            log_dir_findings(render("squid.conf", []), {"/var/log/squid": "0755"}),
+            ["/var/log/squid is a tmpfs of mode 0755 proxy cannot write"],
         )
 
 
