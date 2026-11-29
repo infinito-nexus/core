@@ -9,7 +9,11 @@ from plugins.filter.resource_filter import resource_filter
 from plugins.filter.swarm.restart_condition import swarm_restart_condition
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import (
+    ROLE_FILE_DEFAULTS_MAIN,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_TEMPL_COMPOSE,
+)
 
 from . import PROJECT_ROOT
 
@@ -20,7 +24,7 @@ SERVICES = load_yaml_any(
 APPLICATIONS = {"svc-net-tor": {"services": SERVICES}}
 ROLE_DEFAULT_DELAY = "10s"
 ROLE_DEFAULT_PARALLELISM = load_yaml_any(
-    str(PROJECT_ROOT / "roles/sys-svc-container/defaults/main.yml")
+    str(PROJECT_ROOT / "roles/sys-svc-container" / ROLE_FILE_DEFAULTS_MAIN)
 )["service_update_parallelism"]
 
 
