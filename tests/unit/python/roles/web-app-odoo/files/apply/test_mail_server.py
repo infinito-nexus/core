@@ -6,15 +6,16 @@ import runpy
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stdout
-from pathlib import Path
 
-import yaml
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
-PROJECT_ROOT = Path(__file__).resolve().parents[7]
+from utils.cache import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+
 ROLE = PROJECT_ROOT / "roles/web-app-odoo"
 SCRIPT_PATH = ROLE / "files/python/apply/mail_server.py"
-VARS_PATH = ROLE / "vars/main.yml"
+VARS_PATH = ROLE / ROLE_FILE_VARS_MAIN
 NAME = "infinito.mail_server"
 IMPLICIT_TLS = {
     "ODOO_SMTP_ENABLED": "true",
@@ -35,7 +36,7 @@ def _encryption(tls: bool, start_tls: bool) -> tuple[str, str]:
     Returns:
         ``ODOO_SMTP_ENCRYPTION`` and ``ODOO_SMTP_SSL`` as rendered strings.
     """
-    variables = yaml.safe_load(VARS_PATH.read_text(encoding="utf-8"))
+    variables = load_yaml_any(str(VARS_PATH))
     env = Environment(
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
