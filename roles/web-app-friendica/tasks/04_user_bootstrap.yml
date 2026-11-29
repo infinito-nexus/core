@@ -24,6 +24,9 @@
   when: FRIENDICA_ADMIN_USERNAME not in friendica_admin_search.stdout
   register: friendica_admin_create
   changed_when: friendica_admin_create.rc == 0
+  failed_when: >-
+    friendica_admin_create.rc != 0
+    or friendica_admin_create.stderr is search('(?m)^\[Error\]')
 
 - name: "🔑 Converge the Friendica administrator password"
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
