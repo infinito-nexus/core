@@ -1,21 +1,27 @@
 from __future__ import annotations
 
+import base64
+import http.client
+import http.server
 import json
 import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import unittest.mock
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 
 import cli.contributing.update.apps.__main__ as apps
-from cli.contributing.update.apps import api, spec
+from cli.contributing.update.apps import api, coverage, spec
 
 REPO = "infinito-nexus/core"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
@@ -46,6 +52,8 @@ SLUG_FLAGS = tuple(f"--{role}-slug={slug}" for role, slug in SLUGS.items())
 APP_IDS = {"updater": 101, "translate": 102, "merge": 103, "dependabot": 29110}
 WRITE = {"contents": "write", "pull_requests": "write", "workflows": "write"}
 MARK = spec.KEYS_DELETED_VARIABLE
+PAGE = 100
+PROBE_TOKEN = "ghs_probe0000000000000000000000000000"
 
 
 def stamp(seconds: float) -> str:
@@ -63,6 +71,12 @@ def installation(role: str) -> dict:
 
 def actor(kind: str, ident: int | None, mode: str) -> dict:
     return {"actor_type": kind, "actor_id": ident, "bypass_mode": mode}
+
+
+def first_page(body):
+    if isinstance(body, list):
+        return body[:PAGE]
+    return {k: v[:PAGE] if isinstance(v, list) else v for k, v in body.items()}
 
 
 class FakeGh:
@@ -83,6 +97,7 @@ class FakeGh:
             1: {
                 "id": 1,
                 "name": "Update branches",
+                "updated_at": OLD,
                 "target": "branch",
                 "enforcement": "active",
                 "conditions": {
@@ -135,7 +150,11 @@ class FakeGh:
             raise subprocess.CalledProcessError(
                 1, args, stderr=b"gh: Not Found (HTTP 404)"
             )
-        return json.dumps(body).encode()
+        if "--paginate" in args:
+            key = args[args.index("--jq") + 1].removeprefix(".").removesuffix("[]")
+            listed = body[key] if key else body
+            return "".join(json.dumps(item) + "\n" for item in listed).encode()
+        return json.dumps(first_page(body)).encode()
 
     def read(self, path, query):
         prefix = f"repos/{REPO}/"
@@ -151,6 +170,10 @@ class FakeGh:
             (r"rulesets", lambda: [{"id": i} for i in self.rulesets]),
             (r"rulesets/(\d+)", lambda i: self.rulesets.get(int(i))),
             (r"git/matching-refs/heads/(.+)", self.matching_refs),
+            (
+                r"git/ref/heads/(.+)",
+                lambda b: {"object": {"sha": self.refs[b]}} if b in self.refs else None,
+            ),
             (
                 r"commits/(.+)",
                 lambda sha: {"commit": {"committer": {"date": self.commits[sha]}}},
@@ -196,7 +219,8 @@ class FakeGh:
         return [{"ref": ref, "after": sha, "timestamp": at} for sha, at in pushes]
 
     def open_pulls(self, query):
-        branch = unquote(query.split("head=")[1]).split(":", maxsplit=1)[1]
+        head = unquote(query.split("head=")[1].split("&")[0])
+        branch = head.split(":", maxsplit=1)[1]
         return [{"number": n} for n in self.pulls.get(branch, [])]
 
     def write(self, method, path):
@@ -232,6 +256,63 @@ class FakeGh:
         return [a for a, _ in self.calls if a[:3] == ["variable", "set", MARK]]
 
 
+class FakeHttp:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+        self.accounts: list[str | None] = ["infinito-nexus"]
+        self.mint_status = 201
+        self.delete_status = 204
+
+    def __call__(self, method, url, headers, body):
+        self.calls.append((method, url, headers, body))
+        path = url.removeprefix(f"{spec.API_URL}/")
+        if method == "GET" and path.startswith("app/installations"):
+            found = [
+                {
+                    "id": 700 + n,
+                    "account": {"login": login} if login else {"slug": "enterprise"},
+                }
+                for n, login in enumerate(self.accounts)
+            ]
+            return 200, json.dumps(found).encode()
+        if method == "POST":
+            if self.mint_status != 201:
+                return self.mint_status, b'{"message": "not accessible"}'
+            return 201, json.dumps({"token": PROBE_TOKEN}).encode()
+        if method == "DELETE":
+            return self.delete_status, b""
+        return 404, b""
+
+    def bearers(self, method):
+        return [h["Authorization"] for m, _, h, _ in self.calls if m == method]
+
+
+LANDED: list[str | None] = []
+
+
+def raiser(error: Exception):
+    def broken(*_args):
+        raise error
+
+    return broken
+
+
+class Redirecting(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/landing":
+            LANDED.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+            return
+        self.send_response(302)
+        self.send_header("Location", "/landing")
+        self.end_headers()
+
+    def log_message(self, *_args):
+        pass
+
+
 class AppsMainTest(unittest.TestCase):
     def setUp(self) -> None:
         holder = tempfile.TemporaryDirectory()
@@ -244,20 +325,28 @@ class AppsMainTest(unittest.TestCase):
         for pem in self.pems.values():
             pem.write_bytes(KEY)
         self.said: list[str] = []
+        self.http = FakeHttp()
 
     def run_main(self, gh, answers, *extra):
         replies = iter(answers)
-        return apps.main(
-            ["--repo", REPO, *SLUG_FLAGS, *extra],
-            gh=gh,
-            ask=lambda _prompt: next(replies),
-            say=self.said.append,
-        )
+        return self.run_with(gh, lambda _prompt: next(replies), *extra)
 
     def run_with(self, gh, ask, *extra):
         return apps.main(
-            ["--repo", REPO, *SLUG_FLAGS, *extra], gh=gh, ask=ask, say=self.said.append
+            ["--repo", REPO, *SLUG_FLAGS, *extra],
+            gh=gh,
+            http=self.http,
+            ask=ask,
+            say=self.said.append,
         )
+
+    def final_failures(self):
+        start = len(self.said) - self.said[::-1].index(f"\nSetup of {REPO}:")
+        return [text for text in self.said[start:] if text.startswith("  ❌")]
+
+    def assert_settled(self, code):
+        self.assertEqual(code, 0)
+        self.assertEqual(self.final_failures(), [])
 
     def key_answers(self, role, client_id):
         return ["", str(self.pems[role]), client_id, "y"]
@@ -267,9 +356,9 @@ class AppsMainTest(unittest.TestCase):
 
     def test_complete_setup_makes_no_write_call(self) -> None:
         gh = FakeGh()
-        self.assertEqual(self.run_main(gh, []), 0)
+        self.assert_settled(self.run_main(gh, []))
         self.assertEqual(gh.writes(), [])
-        self.assertNotIn("❌", "\n".join(self.said))
+        self.assertEqual(self.http.calls, [])
 
     def test_keys_reach_gh_through_stdin_only(self) -> None:
         gh = FakeGh()
@@ -300,6 +389,212 @@ class AppsMainTest(unittest.TestCase):
             self.assertNotIn(KEY.decode(), " ".join(args))
         self.assertNotIn(KEY.decode(), "\n".join(self.said))
         self.assertFalse(any(pem.exists() for pem in self.pems.values()))
+        self.assertFalse(any("coverage unproven" in text for text in self.said))
+        self.assertEqual(
+            self.http.bearers("DELETE"), [f"Bearer {PROBE_TOKEN}"] * len(SLUGS)
+        )
+        minted = [
+            (url, json.loads(body))
+            for method, url, _, body in self.http.calls
+            if method == "POST"
+        ]
+        self.assertEqual(
+            [body for _, body in minted], [{"repositories": ["core"]}] * len(SLUGS)
+        )
+        report = "\n".join(self.said)
+        self.assertNotIn(PROBE_TOKEN, report)
+        for bearer in self.http.bearers("GET"):
+            self.assertNotIn(bearer.removeprefix("Bearer "), report)
+
+    def test_app_jwt_is_signed_by_the_app_key_for_its_client_id(self) -> None:
+        jwt = coverage.app_jwt(KEY, UPDATER_ID)
+        header, claims, signature = jwt.split(".")
+
+        def decode(part):
+            return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+        public = serialization.load_pem_private_key(KEY, password=None).public_key()
+        public.verify(
+            decode(signature),
+            f"{header}.{claims}".encode(),
+            padding.PKCS1v15(),
+            hashes.SHA256(),
+        )
+        self.assertEqual(json.loads(decode(header)), {"alg": "RS256", "typ": "JWT"})
+        self.assertEqual(
+            json.loads(decode(claims)),
+            {"iat": int(NOW) - 60, "exp": int(NOW) + 540, "iss": UPDATER_ID},
+        )
+
+    def test_check_only_run_leaves_coverage_unproven(self) -> None:
+        gh = FakeGh()
+        self.assertEqual(self.run_main(gh, []), 0)
+        slugs = ", ".join(SLUGS.values())
+        self.assertIn(
+            f"  ⚠️ installation coverage unproven: run the key step ({slugs})",
+            self.said,
+        )
+        self.assertEqual(self.said[-1], "\nEverything is set up; nothing to do.")
+        self.assertEqual(self.http.calls, [])
+
+    def test_unreachable_github_is_one_error_line(self) -> None:
+        def unreachable(method, url, headers, body):
+            raise urllib.error.URLError("Name or service not known")
+
+        self.http = unreachable
+        gh = FakeGh()
+        code = self.run_main(
+            gh, self.key_answers("updater", UPDATER_ID), "--rotate-updater"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(
+            f"\n❌ GET {spec.API_URL}/app/installations as {SLUGS['updater']} "
+            "failed: Name or service not known",
+            self.said,
+        )
+        self.assertEqual(gh.secrets_set(), [])
+
+    def test_run_http_refuses_every_url_outside_the_api(self) -> None:
+        urls = (
+            "http://api.github.com/app/installations",
+            "https://evil.example/app/installations",
+            "https://api.github.com.evil.example/app/installations",
+            "https://user:pw@api.github.com/app/installations",
+            "https://api.github.com:8443/app/installations",
+        )
+        opener = unittest.mock.patch.object(urllib.request.OpenerDirector, "open")
+        opened = opener.start()
+        self.addCleanup(opener.stop)
+        for url in urls:
+            with self.subTest(url=url):
+                with self.assertRaises(spec.AppRequestError) as refused:
+                    api.run_http("GET", url, {"Authorization": "Bearer hush"}, None)
+                self.assertNotIn("hush", str(refused.exception))
+                self.assertNotIn("pw", str(refused.exception))
+        opened.assert_not_called()
+
+    def test_run_http_refuses_a_redirect_and_keeps_the_bearer(self) -> None:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        LANDED.clear()
+        base = f"http://127.0.0.1:{server.server_port}"
+        bypass = {"no_proxy": "*", "NO_PROXY": "*"}
+        with (
+            unittest.mock.patch.object(api, "API_URL", base),
+            unittest.mock.patch.dict(os.environ, bypass),
+            self.assertRaises(spec.AppRequestError) as refused,
+        ):
+            api.run_http(
+                "GET",
+                f"{base}/app/installations",
+                {"Authorization": "Bearer hush"},
+                None,
+            )
+        self.assertEqual(LANDED, [])
+        self.assertIn(
+            "GET /app/installations answered HTTP 302, a redirect; refused",
+            str(refused.exception),
+        )
+        self.assertNotIn("hush", str(refused.exception))
+
+    def test_broken_connection_is_one_error_line(self) -> None:
+        errors = (
+            ConnectionResetError("Connection reset by peer"),
+            http.client.IncompleteRead(b""),
+        )
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                self.said.clear()
+                self.pems["updater"].write_bytes(KEY)
+                self.http = raiser(error)
+                gh = FakeGh()
+                code = self.run_main(
+                    gh, self.key_answers("updater", UPDATER_ID), "--rotate-updater"
+                )
+                self.assertEqual(code, 1)
+                failed = [text for text in self.said if text.startswith("\n❌ GET ")]
+                self.assertEqual(len(failed), 1, self.said)
+                self.assertIn(
+                    f"{spec.API_URL}/app/installations as {SLUGS['updater']} failed:",
+                    failed[0],
+                )
+                self.assertEqual(gh.secrets_set(), [])
+
+    def rotate(self, gh):
+        answers = [*self.key_answers("updater", UPDATER_ID), "n"]
+        return self.run_main(gh, answers, "--rotate-updater")
+
+    def test_owner_login_matches_case_blind_past_an_enterprise_installation(
+        self,
+    ) -> None:
+        self.http.accounts = [None, "Infinito-Nexus"]
+        self.assertEqual(self.rotate(FakeGh()), spec.EXIT_NOT_YET)
+        posted = [url for method, url, _, _ in self.http.calls if method == "POST"]
+        self.assertEqual(
+            posted, [f"{spec.API_URL}/app/installations/701/access_tokens"]
+        )
+        self.assertIn(
+            f"   proved that {SLUGS['updater']} can mint a token for {REPO}", self.said
+        )
+
+    def test_unrevoked_probe_token_is_reported(self) -> None:
+        self.http.delete_status = 404
+        self.assertEqual(self.rotate(FakeGh()), spec.EXIT_NOT_YET)
+        self.assertIn(
+            f"   could not revoke the probe token of {SLUGS['updater']} (HTTP 404); "
+            "it expires within an hour",
+            self.said,
+        )
+        self.assertNotIn(PROBE_TOKEN, "\n".join(self.said))
+
+    def test_unexpected_mint_status_stops_before_any_secret(self) -> None:
+        self.http.mint_status = 500
+        gh = FakeGh()
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main(
+                gh, self.key_answers("updater", UPDATER_ID), "--rotate-updater"
+            )
+        self.assertEqual(
+            str(stop.exception),
+            f"{SLUGS['updater']} could not mint a token for {REPO}: HTTP 500",
+        )
+        self.assertEqual(gh.secrets_set(), [])
+        self.assertEqual(self.http.bearers("DELETE"), [])
+
+    def test_installation_without_the_repository_stops_before_any_secret(
+        self,
+    ) -> None:
+        for status in (422, 404):
+            with self.subTest(status=status):
+                self.pems["updater"].write_bytes(KEY)
+                self.http = FakeHttp()
+                self.http.mint_status = status
+                gh = FakeGh()
+                with self.assertRaises(SystemExit) as stop:
+                    self.run_main(
+                        gh, self.key_answers("updater", UPDATER_ID), "--rotate-updater"
+                    )
+                self.assertIn(
+                    f"{SLUGS['updater']} is not installed on {REPO}",
+                    str(stop.exception),
+                )
+                self.assertEqual(gh.secrets_set(), [])
+                self.assertEqual(self.http.bearers("DELETE"), [])
+
+    def test_app_without_installation_on_the_owner_stops(self) -> None:
+        self.http.accounts = ["someone-else"]
+        gh = FakeGh()
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main(
+                gh, self.key_answers("updater", UPDATER_ID), "--rotate-updater"
+            )
+        message = str(stop.exception)
+        self.assertIn(f"{SLUGS['updater']} is not installed on infinito-nexus", message)
+        self.assertIn(f"settings/apps/{SLUGS['updater']}/installations", message)
+        self.assertEqual(gh.secrets_set(), [])
+        self.assertEqual([m for m, _, _, _ in self.http.calls], ["GET"])
 
     def test_missing_merge_key_creates_the_app_and_fills_auto_merge(self) -> None:
         gh = FakeGh()
@@ -314,7 +609,7 @@ class AppsMainTest(unittest.TestCase):
                 gh.installations.append(installation("merge"))
             return next(replies)
 
-        self.assertEqual(self.run_with(gh, ask), 0)
+        self.assert_settled(self.run_with(gh, ask))
         self.assertEqual(
             gh.secrets_set(),
             [
@@ -332,7 +627,7 @@ class AppsMainTest(unittest.TestCase):
         del gh.environments["auto-merge"]
         del gh.secrets["auto-merge"]
         answers = [*self.key_answers("merge", MERGE_ID), "n"]
-        self.assertEqual(self.run_main(gh, answers), 0)
+        self.assert_settled(self.run_main(gh, answers))
         api = [a[2:] for a, _ in gh.calls if a[0] == "api" and "--method" in a]
         self.assertEqual(api[0][:2], ["PUT", f"repos/{REPO}/environments/auto-merge"])
         self.assertEqual(
@@ -406,7 +701,7 @@ class AppsMainTest(unittest.TestCase):
         self.assertIn("     dependabot/npm/x", self.said)
 
         accepted = fake()
-        self.assertEqual(self.run_main(accepted, ["y"]), 0)
+        self.assert_settled(self.run_main(accepted, ["y"]))
         self.assertEqual(sorted(accepted.refs), ["update/fresh"])
         self.assertIn(
             [
@@ -426,8 +721,79 @@ class AppsMainTest(unittest.TestCase):
         gh.refs.update({"update/forged": "sha-forged", "update/unlogged": "sha-x"})
         gh.commits.update({"sha-forged": LATER, "sha-x": LATER})
         gh.pushes["update/forged"] = [("sha-forged", OLD), ("sha-other", LATER)]
-        self.assertEqual(self.run_main(gh, ["y"]), 0)
+        self.assert_settled(self.run_main(gh, ["y"]))
         self.assertEqual(sorted(gh.refs), ["update/fresh"])
+
+    def test_head_pushed_before_the_update_ruleset_changed_is_stale(self) -> None:
+        gh = FakeGh()
+        gh.rulesets[1]["updated_at"] = "2026-07-01T00:00:00Z"
+        gh.refs["update/early"] = "sha-early"
+        gh.pushes["update/early"] = [("sha-early", "2026-06-01T00:00:00Z")]
+        self.assert_settled(self.run_main(gh, ["y"]))
+        self.assertEqual(sorted(gh.refs), ["update/fresh"])
+
+    def test_unknown_update_ruleset_change_keeps_prerequisite_4_open(self) -> None:
+        gh = FakeGh()
+        del gh.rulesets[1]["updated_at"]
+        self.assertEqual(self.run_main(gh, []), 1)
+        self.assertIn(
+            "ruleset Update branches reports no updated_at",
+            self.line("  ❌ prerequisite 4"),
+        )
+
+    def test_branch_pushed_during_the_confirmation_is_kept(self) -> None:
+        gh = FakeGh()
+        gh.refs["update/old"] = "sha-old"
+        gh.pushes["update/old"] = [("sha-old", OLD)]
+        gh.pulls["update/old"] = [11]
+
+        def ask(_prompt: str) -> str:
+            gh.refs["update/old"] = "sha-new"
+            gh.pushes["update/old"].append(("sha-new", LATER))
+            return "y"
+
+        self.assert_settled(self.run_with(gh, ask))
+        self.assertEqual(gh.refs["update/old"], "sha-new")
+        self.assertEqual(gh.pulls["update/old"], [11])
+        self.assertIn(
+            "   kept branch update/old: its head changed since the listing", self.said
+        )
+
+    def test_key_copy_past_the_first_page_is_found(self) -> None:
+        fillers = {f"FILLER_{i:03d}": OLD for i in range(PAGE)}
+
+        def repository(gh):
+            gh.secrets[None].update({**fillers, "BOT_APP_PRIVATE_KEY": OLD})
+            return ["secret", "delete", "BOT_APP_PRIVATE_KEY", "--repo", REPO]
+
+        def environment(gh):
+            gh.environments.update({f"env-{i:03d}": [] for i in range(PAGE)})
+            gh.environments["late"] = []
+            gh.secrets["late"] = {"MERGE_APP_PRIVATE_KEY": OLD}
+            return [
+                *["secret", "delete", "MERGE_APP_PRIVATE_KEY"],
+                *["--repo", REPO, "--env", "late"],
+            ]
+
+        for place in (repository, environment):
+            with self.subTest(place=place.__name__):
+                gh = FakeGh()
+                expected = place(gh)
+                self.assert_settled(self.run_main(gh, ["y"]))
+                self.assertIn(expected, gh.writes())
+
+    def test_merge_bypass_waits_for_the_workflow_confirmation(self) -> None:
+        gh = FakeGh()
+        gh.rulesets[2]["bypass_actors"] = gh.rulesets[2]["bypass_actors"][:2]
+        with self.assertRaises(SystemExit):
+            self.run_main(gh, ["n"])
+        self.assertFalse(any("Press 'Add bypass'" in text for text in self.said))
+        searches = [text for text in self.said if "github.com/search?" in text]
+        self.assertEqual(
+            [text.rsplit("+", maxsplit=1)[1] for text in searches],
+            ["updater&type=code", "auto-merge&type=code"],
+        )
+        self.assertIn("pull_request_target", "\n".join(self.said))
 
     def test_updater_app_on_the_main_bypass_list_is_reported(self) -> None:
         gh = FakeGh()
@@ -462,7 +828,7 @@ class AppsMainTest(unittest.TestCase):
                 gh.rulesets[1] = guard
             return next(replies)
 
-        self.assertEqual(self.run_with(gh, ask), 0)
+        self.assert_settled(self.run_with(gh, ask))
         self.assertIn(
             f"   Open https://github.com/{REPO}/settings/rules/new?target=branch",
             self.said,
@@ -508,7 +874,7 @@ class AppsMainTest(unittest.TestCase):
         self.assertEqual(refused.writes(), [])
 
         accepted = fake()
-        self.assertEqual(self.run_main(accepted, ["y"]), 0)
+        self.assert_settled(self.run_main(accepted, ["y"]))
         self.assertEqual(
             [a for a in accepted.writes() if a[:2] == ["secret", "delete"]],
             [
@@ -530,7 +896,7 @@ class AppsMainTest(unittest.TestCase):
         gh.secrets["auto-merge"] = {}
         gh.secrets[None]["MERGE_APP_PRIVATE_KEY"] = OLD
         answers = [*self.key_answers("merge", MERGE_ID), "y", "n"]
-        self.assertEqual(self.run_main(gh, answers), 0)
+        self.assert_settled(self.run_main(gh, answers))
         order = [
             a[:3] + a[-2:]
             for a in gh.writes()

@@ -4,7 +4,7 @@ import time
 from typing import NamedTuple
 from urllib.parse import quote
 
-from cli.contributing.update.apps.api import Setup, clock, epoch, get
+from cli.contributing.update.apps.api import Setup, clock, epoch, get, items
 from cli.contributing.update.apps.keys import app_id
 from cli.contributing.update.apps.spec import (
     ADMIN_ROLE_ID,
@@ -26,16 +26,18 @@ from cli.contributing.update.apps.spec import (
 
 
 def environment_names(setup: Setup) -> list[str]:
-    body = get(setup, f"repos/{setup.repo}/environments?per_page=100") or {}
-    return [env["name"] for env in body.get("environments", [])]
+    path = f"repos/{setup.repo}/environments?per_page=100"
+    return [env["name"] for env in items(setup, path, ".environments[]") or []]
 
 
 def environment_policies(setup: Setup, env: str) -> list[str] | None:
     if env not in environment_names(setup):
         return None
-    path = f"repos/{setup.repo}/environments/{env}/deployment-branch-policies"
-    body = get(setup, path) or {}
-    return [f"{p['type']}:{p['name']}" for p in body.get("branch_policies", [])]
+    path = (
+        f"repos/{setup.repo}/environments/{env}/deployment-branch-policies?per_page=100"
+    )
+    found = items(setup, path, ".branch_policies[]") or []
+    return [f"{p['type']}:{p['name']}" for p in found]
 
 
 def environment_problem(setup: Setup, env: str) -> str | None:
@@ -57,8 +59,8 @@ def secret_stamps(setup: Setup, env: str | None) -> dict[str, str]:
         every secret's name mapped to its ``updated_at``; values stay unread.
     """
     scope = f"environments/{env}/secrets" if env else "actions/secrets"
-    body = get(setup, f"repos/{setup.repo}/{scope}?per_page=100") or {}
-    return {secret["name"]: secret["updated_at"] for secret in body.get("secrets", [])}
+    found = items(setup, f"repos/{setup.repo}/{scope}?per_page=100", ".secrets[]")
+    return {secret["name"]: secret["updated_at"] for secret in found or []}
 
 
 def missing_secrets(setup: Setup, role: str) -> str | None:
@@ -99,8 +101,10 @@ def stray_problem(setup: Setup) -> str | None:
 
 
 def installations(setup: Setup) -> dict[str, dict]:
-    body = get(setup, f"orgs/{setup.org}/installations?per_page=100") or {}
-    return {inst["app_slug"]: inst for inst in body.get("installations", [])}
+    path = f"orgs/{setup.org}/installations?per_page=100"
+    return {
+        inst["app_slug"]: inst for inst in items(setup, path, ".installations[]") or []
+    }
 
 
 def installation_problem(slug: str, spec: AppSpec, inst: dict | None) -> str | None:
@@ -124,8 +128,17 @@ def installations_problem(setup: Setup) -> str | None:
     return "; ".join(p for p in problems if p) or None
 
 
+def coverage_problem(setup: Setup) -> str | None:
+    unproven = [slug for slug in setup.slugs.values() if slug not in setup.proven]
+    if unproven:
+        return (
+            f"installation coverage unproven: run the key step ({', '.join(unproven)})"
+        )
+    return None
+
+
 def rulesets(setup: Setup) -> list[dict]:
-    listing = get(setup, f"repos/{setup.repo}/rulesets?per_page=100") or []
+    listing = items(setup, f"repos/{setup.repo}/rulesets?per_page=100", ".[]") or []
     details = [get(setup, f"repos/{setup.repo}/rulesets/{r['id']}") for r in listing]
     return [detail for detail in details if detail]
 
@@ -236,7 +249,8 @@ def key_age_problem(setup: Setup) -> str | None:
 def update_branches(setup: Setup) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for prefix in UPDATE_PREFIXES:
-        refs = get(setup, f"repos/{setup.repo}/git/matching-refs/heads/{prefix}") or []
+        path = f"repos/{setup.repo}/git/matching-refs/heads/{prefix}"
+        refs = items(setup, path, ".[]") or []
         found += [
             (r["ref"].removeprefix("refs/heads/"), r["object"]["sha"]) for r in refs
         ]
@@ -255,26 +269,54 @@ def push_time(setup: Setup, branch: str, sha: str) -> float:
         the activity log holds none, which counts as stale.
     """
     ref = quote(f"refs/heads/{branch}")
-    events = get(setup, f"repos/{setup.repo}/activity?ref={ref}&per_page=100") or []
+    path = f"repos/{setup.repo}/activity?ref={ref}&per_page=100"
+    events = items(setup, path, ".[]") or []
     pushed = [epoch(e["timestamp"]) for e in events if e.get("after") == sha]
     return max(pushed, default=0.0)
 
 
-def stale_branches(setup: Setup, ready: float) -> list[str]:
+def stale_cutoff(setup: Setup) -> float | None:
+    """
+    Args:
+        setup: the run's state.
+
+    Returns:
+        the later of the moment the old updater keys' tokens expired and the
+        last change of the update-branch ruleset, as epoch seconds; ``None``
+        while either is unknown.
+    """
+    ready = key_ready_at(setup)
+    ruleset = update_ruleset(setup)
+    changed = ruleset.get("updated_at") if ruleset else None
+    if ready is None or changed is None:
+        return None
+    return max(ready, epoch(changed))
+
+
+def cutoff_gap(setup: Setup) -> str:
+    if key_ready_at(setup) is None:
+        return "waits for prerequisite 3"
+    ruleset = update_ruleset(setup)
+    if ruleset is None:
+        return "waits for prerequisite 1"
+    return f"ruleset {ruleset['name']} reports no updated_at, so its last change is unknown"
+
+
+def stale_branches(setup: Setup, cutoff: float) -> list[tuple[str, str]]:
     return [
-        branch
+        (branch, sha)
         for branch, sha in update_branches(setup)
-        if push_time(setup, branch, sha) < ready
+        if push_time(setup, branch, sha) < cutoff
     ]
 
 
 def stale_problem(setup: Setup) -> str | None:
-    ready = key_ready_at(setup)
-    if ready is None:
-        return "waits for prerequisite 3"
-    stale = stale_branches(setup, ready)
+    cutoff = stale_cutoff(setup)
+    if cutoff is None:
+        return cutoff_gap(setup)
+    stale = stale_branches(setup, cutoff)
     if stale:
-        return f"{len(stale)} branch(es) carry a head from before {clock(ready)}"
+        return f"{len(stale)} branch(es) carry a head from before {clock(cutoff)}"
     return None
 
 

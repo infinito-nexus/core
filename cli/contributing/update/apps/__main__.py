@@ -8,8 +8,9 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from cli.contributing.update.apps.api import Setup, gh_failure, run_gh
+from cli.contributing.update.apps.api import Setup, gh_failure, run_gh, run_http
 from cli.contributing.update.apps.checks import (
+    coverage_problem,
     environment_problem,
     installations_problem,
     key_age_problem,
@@ -24,6 +25,7 @@ from cli.contributing.update.apps.fixes import (
     delete_stale_branches,
     drop_stray_copies,
     ensure_environment,
+    explain_coverage,
     fix_installations,
     guide_main_bypass,
     guide_update_ruleset,
@@ -37,13 +39,14 @@ from cli.contributing.update.apps.spec import (
     MAIN_RULESET,
     MERGE_ENVIRONMENT,
     UPDATER_ENVIRONMENT,
+    AppRequestError,
     NotYetError,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from cli.contributing.update.apps.api import Ask, Gh, Say
+    from cli.contributing.update.apps.api import Ask, Gh, Http, Say
 
 
 class Step(NamedTuple):
@@ -79,7 +82,8 @@ STEPS = (
         partial(onboard_app, role="merge"),
     ),
     Step(
-        "prerequisite 2: App keys nowhere but in their main-only environment",
+        "prerequisite 2: App keys nowhere but in their main-only environment"
+        " (its workflow review is confirmed by hand before the bypass)",
         stray_problem,
         drop_stray_copies,
     ),
@@ -179,11 +183,12 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None, gh: Gh, ask: Ask, say: Say) -> int:
+def main(argv: Sequence[str] | None, gh: Gh, http: Http, ask: Ask, say: Say) -> int:
     """
     Args:
         argv: command-line arguments; ``None`` reads ``sys.argv``.
         gh: runs ``gh`` with the given arguments and stdin, returns its stdout.
+        http: sends one request authenticated as an App, returns status and body.
         ask: reads one answer from the operator.
         say: prints one line to the operator.
 
@@ -197,12 +202,24 @@ def main(argv: Sequence[str] | None, gh: Gh, ask: Ask, say: Say) -> int:
         "translate": args.translate_slug,
         "merge": args.merge_slug,
     }
-    setup = Setup(gh, args.repo, slugs, args.downloads, ask, say, args.rotate_updater)
+    setup = Setup(
+        gh=gh,
+        http=http,
+        repo=args.repo,
+        slugs=slugs,
+        downloads=args.downloads,
+        ask=ask,
+        say=say,
+        rotate=args.rotate_updater,
+    )
     try:
         return run(setup)
     except subprocess.CalledProcessError as exc:
         for line in gh_failure(exc):
             say(line)
+        return 1
+    except AppRequestError as exc:
+        say(f"\n❌ {exc}")
         return 1
     finally:
         offer_pem_deletion(setup)
@@ -212,6 +229,7 @@ def run(setup: Setup) -> int:
     setup.gh(["auth", "status"], None)
     problems = checklist(setup, STEPS)
     if all(problem is None for problem in problems):
+        warn_unproven(setup)
         setup.say("\nEverything is set up; nothing to do.")
         return 0
     try:
@@ -223,8 +241,16 @@ def run(setup: Setup) -> int:
         setup.say(f"   Run this command again after {ready}; it continues from there.")
         code = EXIT_NOT_YET
     final = checklist(setup, STEPS)
+    warn_unproven(setup)
     return code or int(any(problem is not None for problem in final))
 
 
+def warn_unproven(setup: Setup) -> None:
+    warning = coverage_problem(setup)
+    if warning is not None:
+        setup.say(f"  ⚠️ {warning}")
+        explain_coverage(setup)
+
+
 if __name__ == "__main__":
-    sys.exit(main(None, run_gh, input, print))
+    sys.exit(main(None, run_gh, run_http, input, print))

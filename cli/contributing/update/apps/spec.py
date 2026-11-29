@@ -9,6 +9,18 @@ GH_TIMEOUT_SECONDS = 120
 INSTALLATION_TOKEN_SECONDS = 3600
 
 
+API_URL = "https://api.github.com"
+
+
+API_VERSION = "2022-11-28"
+
+
+JWT_BACKDATE_SECONDS = 60
+
+
+JWT_LIFETIME_SECONDS = 540
+
+
 EXIT_NOT_YET = 75
 
 
@@ -82,4 +94,8 @@ APPS = {
 
 
 class NotYetError(Exception):
+    pass
+
+
+class AppRequestError(Exception):
     pass

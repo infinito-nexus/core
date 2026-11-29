@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from urllib.parse import quote
 
-from cli.contributing.update.apps.api import Setup, clock, get, write
+from cli.contributing.update.apps.api import Setup, clock, get, items, write
 from cli.contributing.update.apps.checks import (
     environment_policies,
     environment_problem,
@@ -15,10 +15,12 @@ from cli.contributing.update.apps.checks import (
     missing_secrets,
     predates_translation,
     stale_branches,
+    stale_cutoff,
     stray_copies,
     update_ruleset,
     where,
 )
+from cli.contributing.update.apps.coverage import prove_coverage
 from cli.contributing.update.apps.keys import (
     app_id,
     app_page,
@@ -103,6 +105,7 @@ def rotate_updater_key(setup: Setup) -> None:
     say = setup.say
     say(f"   A fresh key for the updater App {slug}.")
     key, client_id = new_credentials(setup, slug)
+    prove_coverage(setup, slug, key, client_id)
     set_secret(
         setup.gh, setup.repo, UPDATER_NAMES[0], client_id.encode(), UPDATER_ENVIRONMENT
     )
@@ -163,6 +166,7 @@ def onboard_app(setup: Setup, role: str) -> None:
         f"   choose 'Only select repositories', pick {setup.name}, press 'Install'."
     )
     confirm(setup.ask, f"   {slug} is installed on {setup.repo} alone?")
+    prove_coverage(setup, slug, key, client_id)
     set_secret(
         setup.gh, setup.repo, spec.names[0], client_id.encode(), spec.environment
     )
@@ -210,6 +214,16 @@ def fix_installations(setup: Setup) -> None:
     wait(setup.ask, "Fix every installation listed above.")
 
 
+def explain_coverage(setup: Setup) -> None:
+    setup.say(
+        "   Only a loaded App key proves that its installation covers the repository:"
+    )
+    setup.say(
+        "   the key step of an App (onboarding, or --rotate-updater for the updater"
+    )
+    setup.say("   App) mints a probe token for this repository and revokes it at once.")
+
+
 def guide_update_ruleset(setup: Setup) -> None:
     ruleset = update_ruleset(setup)
     base = f"https://github.com/{setup.repo}/settings/rules"
@@ -254,9 +268,13 @@ def settle_updater_key(setup: Setup) -> None:
         raise NotYetError(clock(ready))
 
 
-def retire_branch(setup: Setup, branch: str) -> None:
-    query = f"state=open&head={quote(f'{setup.org}:{branch}')}"
-    for pull in get(setup, f"repos/{setup.repo}/pulls?{query}") or []:
+def retire_branch(setup: Setup, branch: str, sha: str) -> None:
+    head = get(setup, f"repos/{setup.repo}/git/ref/heads/{branch}") or {}
+    if head.get("object", {}).get("sha") != sha:
+        setup.say(f"   kept branch {branch}: its head changed since the listing")
+        return
+    query = f"state=open&head={quote(f'{setup.org}:{branch}')}&per_page=100"
+    for pull in items(setup, f"repos/{setup.repo}/pulls?{query}", ".[]") or []:
         write(
             setup,
             "PATCH",
@@ -270,17 +288,20 @@ def retire_branch(setup: Setup, branch: str) -> None:
 
 
 def delete_stale_branches(setup: Setup) -> None:
-    ready = key_ready_at(setup)
-    if ready is None:
+    cutoff = stale_cutoff(setup)
+    if cutoff is None:
         return
-    stale = stale_branches(setup, ready)
-    setup.say(f"   Heads pushed before {clock(ready)} may carry a token of an old key:")
-    for branch in stale:
+    stale = stale_branches(setup, cutoff)
+    setup.say(
+        f"   Heads pushed before {clock(cutoff)} may carry a token of an old key"
+        " or predate the current update-branch ruleset:"
+    )
+    for branch, _sha in stale:
         setup.say(f"     {branch}")
     setup.say("   The next updater run and Dependabot open fresh ones.")
     confirm(setup.ask, "   Delete these branches and close their open pull requests?")
-    for branch in stale:
-        retire_branch(setup, branch)
+    for branch, sha in stale:
+        retire_branch(setup, branch, sha)
 
 
 def guide_main_bypass(setup: Setup) -> None:
@@ -294,6 +315,20 @@ def guide_main_bypass(setup: Setup) -> None:
     for slug in state.banned:
         say(f"   ⚠️ Next to {slug} open the '...' menu and press 'Delete bypass'.")
     if not state.merge_ready:
+        say(
+            f"   List every workflow on {MAIN_BRANCH} that declares the environment "
+            f"{UPDATER_ENVIRONMENT} or {MERGE_ENVIRONMENT}, pull_request_target and"
+        )
+        say("   workflow_run jobs included (checked by hand):")
+        for env in (UPDATER_ENVIRONMENT, MERGE_ENVIRONMENT):
+            say(
+                f"   https://github.com/search?q=repo%3A{setup.repo}+"
+                f"path%3A.github%2Fworkflows+{env}&type=code"
+            )
+        confirm(
+            setup.ask,
+            "   None of their jobs checks out or runs pull-request code?",
+        )
         say(f"   Press 'Add bypass', tick '{merge}', press 'Add selected'.")
         say(f"   Next to {merge} switch 'Always allow' to 'For pull requests only'.")
     say("   Press 'Save changes' at the bottom.")
