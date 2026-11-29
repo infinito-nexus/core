@@ -26,6 +26,8 @@ ollama:
       http: 11434
   preload_models: "{{ AI_LOCAL_MODELS }}"
   preload_async_time: 3600
+  preload_attempts: 5
+  preload_retry_delay: 15
   keep_alive: "-1"
   lifecycle: beta
 
