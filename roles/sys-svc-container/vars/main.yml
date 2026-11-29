@@ -24,6 +24,13 @@ SYS_SVC_CONTAINER_DPKG_ARCH_BY_ANSIBLE_ARCH:
   s390x: s390x
   riscv64: riscv64
 
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS: "{{ lookup('config', 'sys-svc-container', 'services.fuse_overlayfs') }}"
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_SHA256: "{{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS.get('sha256_' ~ ansible_facts['architecture'], '') }}"
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_URL: >-
+  {{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS.get('url_' ~ ansible_facts['architecture'], '')
+     | replace('{version}', SYS_SVC_CONTAINER_FUSE_OVERLAYFS.version) }}
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_BINARY: /usr/local/bin/fuse-overlayfs
+
 SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY:
   Archlinux: nftables
 
