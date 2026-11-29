@@ -155,7 +155,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | deploy | `routine/03_wait_converge.sh` | wait for every stack service to converge |
 | deploy | `routine/04_verify_reachable.sh` | probe the app is reachable in-cluster |
 | deploy | `routine/backup/base.sh` (+ per-host routines in [`routine/backup/`](routine/backup/)) | backup+restore DR drill between rounds |
-| deploy | `utils/clean/purge_stacks.sh` | remove prior-round stacks between rounds |
+| deploy | `utils/clean/purge_stacks.sh` | remove prior-round stacks, their vhosts on the stack host and their volumes between rounds |
 | chaos | `routine/05_seed_content.sh` | seed a marker on the NFS volume |
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
