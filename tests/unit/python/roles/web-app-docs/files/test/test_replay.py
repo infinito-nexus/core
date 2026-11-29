@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 import jinja2
 
 from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_any
+from utils.software import SOFTWARE_REPOSITORY
 
 from . import PROJECT_ROOT
 from .test_mirror import CONTEXT, PRODUCTION, TEMPLATE_DIR, TEMPLATE_NAME
@@ -26,9 +28,10 @@ BUILD_ONLY = (
     'set -euo pipefail; source <(sed -n "/^build_replay_image() {/,/^}/p" "$1"); '
     "build_replay_image probe/debian:replay"
 )
-HOST_INSTALL = (
-    "git clone https://github.com/infinito-nexus/core.git\ncd core\nmake setup\n"
-)
+HOST_INSTALL = f"git clone {SOFTWARE_REPOSITORY}\ncd core\nmake setup\n"
+PUBLIC_DNS_RESOLVER = load_yaml_any(
+    str(PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml")
+)["NETWORK_PUBLIC_DNS_RESOLVERS"][0]
 TARGET_SSH = """#!/usr/bin/env bash
 case "${*: -1}" in
 *"bash -e -s")
@@ -145,7 +148,7 @@ class TestReplayKeepsTheStackEnv(unittest.TestCase):
                     "HOME": str(root),
                     "TMPDIR": str(root),
                     "DOCS_TEST_COUNTRY": "DE",
-                    "DOCS_TEST_DNS": "1.1.1.1",
+                    "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
                     "DOCS_TEST_DOMAIN": "example.com",
                     "DOCS_TEST_ROLE": "web-svc-legal",
                     "DOCS_TEST_SRC_DIR": str(source),

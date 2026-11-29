@@ -4,16 +4,21 @@
     ODOO_SMTP_PORT        SMTP port
     ODOO_SMTP_ENCRYPTION  ``none``, ``starttls`` or ``ssl``
     ODOO_SMTP_USER        login, empty without SMTP AUTH
-    ODOO_SMTP_PASSWORD    password, empty without SMTP AUTH
+
+Globals (prepended to the script on stdin):
+    SMTP_PASSWORD_B64     base64 password, empty without SMTP AUTH
 
 Prints ``MAIL_SERVER_CHANGED`` or ``MAIL_SERVER_UNCHANGED``.
 """
 
+import base64
 import os
 
 NAME = "infinito.mail_server"
 
-env = globals()["env"]
+SHELL = globals()
+env = SHELL["env"]
+SMTP_PASSWORD = base64.b64decode(SHELL["SMTP_PASSWORD_B64"]).decode()
 servers = env["ir.mail_server"].sudo().with_context(active_test=False)
 record = servers.search([("name", "=", NAME)], limit=1)
 wanted = {
@@ -26,7 +31,7 @@ wanted = {
     "smtp_encryption": os.environ["ODOO_SMTP_ENCRYPTION"],
     "smtp_authentication": "login",
     "smtp_user": os.environ["ODOO_SMTP_USER"] or False,
-    "smtp_pass": os.environ["ODOO_SMTP_PASSWORD"] or False,
+    "smtp_pass": SMTP_PASSWORD or False,
 }
 
 changed = True

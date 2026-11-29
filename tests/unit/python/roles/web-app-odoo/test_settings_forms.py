@@ -353,7 +353,7 @@ class TestTheConvergeWritesTheSinks(unittest.TestCase):
     def test_the_attachment_storage_is_written_from_its_sink(self) -> None:
         sink = values("attachment_storage", _forms(), _storage_application(True), {})
         task = _task(
-            TASKS / "07_objstore.yml",
+            TASKS / "03_install_modules/objstore.yml",
             lambda task: str(
                 task.get("database_query", {}).get("query_file", "")
             ).endswith("upsert-fs-storage.sql"),
@@ -395,7 +395,7 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
         self.assertEqual("ODOO_LDAP_MANAGED | bool", read["when"])
 
     def test_the_storage_report_runs_before_the_storage_writes(self) -> None:
-        tasks = _tasks(TASKS / "07_objstore.yml")
+        tasks = _tasks(TASKS / "03_install_modules/objstore.yml")
         report = next(
             index
             for index, task in enumerate(tasks)

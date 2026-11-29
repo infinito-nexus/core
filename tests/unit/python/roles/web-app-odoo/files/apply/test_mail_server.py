@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import os
 import runpy
@@ -23,8 +24,8 @@ IMPLICIT_TLS = {
     "ODOO_SMTP_PORT": "465",
     "ODOO_SMTP_ENCRYPTION": "ssl",
     "ODOO_SMTP_USER": "no-reply@example.test",
-    "ODOO_SMTP_PASSWORD": "fixture",
 }
+PASSWORD = "fixture"
 
 
 def _encryption(tls: bool, start_tls: bool) -> tuple[str, str]:
@@ -82,11 +83,17 @@ class _Servers:
 
 
 class TestMailServer(unittest.TestCase):
-    def _run(self, environ: dict[str, str], stored: dict | None = None):
+    def _run(
+        self,
+        environ: dict[str, str],
+        stored: dict | None = None,
+        password: str = PASSWORD,
+    ):
         """
         Args:
             environ: the ``ODOO_SMTP_*`` environment of the container.
             stored: the record the deploy owns already, if any.
+            password: the SMTP password the task prepends on stdin.
 
         Returns:
             The printed lines, the store, the stored record and the env.
@@ -99,7 +106,12 @@ class TestMailServer(unittest.TestCase):
         buf = io.StringIO()
         with mock.patch.dict(os.environ, environ), redirect_stdout(buf):
             runpy.run_path(
-                str(SCRIPT_PATH), init_globals={"env": env}, run_name="__main__"
+                str(SCRIPT_PATH),
+                init_globals={
+                    "env": env,
+                    "SMTP_PASSWORD_B64": base64.b64encode(password.encode()).decode(),
+                },
+                run_name="__main__",
             )
         return buf.getvalue().split("\n"), servers, record, env
 
@@ -118,6 +130,7 @@ class TestMailServer(unittest.TestCase):
         self.assertEqual("ssl", created["smtp_encryption"])
         self.assertEqual(465, created["smtp_port"])
         self.assertFalse(created["from_filter"])
+        self.assertEqual(PASSWORD, created["smtp_pass"])
         env.cr.commit.assert_called_once_with()
         self.assertIn("MAIL_SERVER_CHANGED", lines)
 
@@ -138,8 +151,8 @@ class TestMailServer(unittest.TestCase):
         self.assertIn("MAIL_SERVER_CHANGED", lines)
 
     def test_no_smtp_auth_stores_no_login(self) -> None:
-        environ = dict(IMPLICIT_TLS, ODOO_SMTP_USER="", ODOO_SMTP_PASSWORD="")
-        _lines, servers, _record, _env = self._run(environ)
+        environ = dict(IMPLICIT_TLS, ODOO_SMTP_USER="")
+        _lines, servers, _record, _env = self._run(environ, password="")
         self.assertFalse(servers.created[0]["smtp_user"])
         self.assertFalse(servers.created[0]["smtp_pass"])
 

@@ -22,7 +22,7 @@ scenario="${scenario:-}"
 case "${mode}" in
 '' | compose) ;;
 swarm)
-	echo "agents-verify: no swarm path deploys the agents bundle yet; the swarm obligation of requirement 089 stays open." >&2
+	echo "agents-verify: no swarm path deploys the agents bundle yet, so the bundle cannot be verified in swarm mode." >&2
 	echo "Fix: pass mode=compose, or omit mode." >&2
 	exit 2
 	;;
