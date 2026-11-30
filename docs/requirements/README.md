@@ -8,6 +8,8 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 ## Open
 
 - [070 - sys-ctl-hlth-runtime: Vulnerability Engines Instead of Version Floors](070-hlth-runtime-vulnerability-engines.md)
+- [140 - MiroFish Prediction Engine](140-mirofish-prediction-engine.md)
+- [141 - MCP OAuth Through Keycloak Per User](141-mcp-oauth-keycloak-per-user.md)
 
 ## Archive
 

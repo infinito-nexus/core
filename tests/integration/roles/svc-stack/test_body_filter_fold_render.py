@@ -304,8 +304,10 @@ class _Harness:
         for path in sorted((PROJECT_ROOT / "group_vars" / "all").glob("*.yml")):
             self.group_vars.update(_yaml(path))
         self.deploy = _task_with(VHOST_TASKS, "stack_host_contents")
-        self.stack_gate = _task_with(
-            STACK / "tasks" / "batch" / "front.yml", "ansible.builtin.include_tasks"
+        self.stack_gate = next(
+            t
+            for t in load_yaml_any(str(STACK / "tasks" / "batch" / "front.yml"))
+            if t.get("ansible.builtin.include_tasks") == "proxy.yml"
         )["when"]
         self.proxy_include = _task_with(
             STACK / "tasks" / "proxy.yml", "ansible.builtin.include_tasks"

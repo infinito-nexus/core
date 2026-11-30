@@ -1,0 +1,35 @@
+---
+- name: "🛑 Refuse to start MiroFish without the Zep Cloud opt-in"
+  ansible.builtin.assert:
+    that:
+      - (MIROFISH_ZEP_API_KEY | string | trim) | length > 0
+    fail_msg: >-
+      credentials.zep_api_key is empty for {{ inventory_hostname }}, so
+      web-app-mirofish starts nothing. MiroFish builds its knowledge graph in
+      Zep Cloud only: every uploaded document and every entity extracted from
+      it leaves this deployment for Zep Cloud. Setting
+      applications.web-app-mirofish.secrets.credentials.zep_api_key to the key
+      of your own Zep Cloud account is the opt-in to that data egress.
+    quiet: true
+
+- name: "🛑 Refuse to serve MiroFish without the SSO group gate"
+  ansible.builtin.assert:
+    that:
+      - MIROFISH_SSO_ENABLED | bool
+    fail_msg: >-
+      services.sso.enabled resolves to false for {{ inventory_hostname }}: no
+      web-app-keycloak host is in the inventory, so no OAuth2 proxy would stand
+      in front of MiroFish, which has no authentication of its own and answers
+      every origin. Deploy web-app-keycloak in the same inventory first.
+    quiet: true
+
+- name: "🛑 Refuse to start MiroFish without the model gateway"
+  ansible.builtin.assert:
+    that:
+      - MIROFISH_LITELLM_ENABLED | bool
+    fail_msg: >-
+      services.litellm.enabled resolves to false for {{ inventory_hostname }}:
+      LiteLLM is not usable here, and the MiroFish backend refuses to start
+      without a model key. Deploy svc-ai-litellm with a served chat model, or
+      name a remote gateway, in the same inventory first.
+    quiet: true

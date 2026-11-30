@@ -1,4 +1,3 @@
 ---
-- block:
-    - include_tasks: utils/once/flag.yml
+- include_tasks: 00_core.yml
   when: run_once_dsk_gnt_cursor is not defined

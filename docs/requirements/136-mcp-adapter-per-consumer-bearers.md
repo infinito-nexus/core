@@ -70,6 +70,7 @@ flowchart LR
 - [ ] `lookup('mcp_client_bearer', <provider>, <consumer>)` returns the derived bearer for an `implementation: adapter` provider and stays unchanged for native and plugin providers (`tests/unit/python/plugins/lookup/test_mcp_client_bearer.py`).
 - [ ] Open WebUI, Hermes, OpenClaw, Flowise and `test-e2e-cli` render the bearer derived for their own application id, and no client template renders a provider's base `mcp_bearer`. A lint next to `tests/lint/ansible/services/test_mcp_adapter_bearer.py` enforces this.
 - [ ] Every adapter sidecar is started with `ADAPTER_CLIENTS` holding exactly the clients `mcp_servers` admits for that provider (unit test that renders the compose template).
+- [ ] External consumers: every workstation id listed in a provider's admitted consumers gets one derived bearer of its own, the adapter refuses the provider's base bearer from a workstation, and `dsk-mcp-remote` renders the derived bearer instead of the base one (unit tests for the derivation and the `dsk-mcp-remote` render).
 
 ### Documentation
 

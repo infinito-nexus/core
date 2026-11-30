@@ -1,0 +1,101 @@
+{
+  "mirofish_get_report": {
+    "description": "Return one report with its sections.",
+    "input_schema": {
+      "properties": {
+        "report_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "report_id"
+      ],
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/report/{report_id}"
+  },
+  "mirofish_get_run_status": {
+    "description": "Return the run status of one simulation: state, current round and progress.",
+    "input_schema": {
+      "properties": {
+        "simulation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "simulation_id"
+      ],
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/simulation/{simulation_id}/run-status"
+  },
+  "mirofish_get_simulation": {
+    "description": "Return one simulation with its configuration and state.",
+    "input_schema": {
+      "properties": {
+        "simulation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "simulation_id"
+      ],
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/simulation/{simulation_id}"
+  },
+  "mirofish_get_timeline": {
+    "description": "Return the per-round timeline of one simulation, optionally between two rounds.",
+    "input_schema": {
+      "properties": {
+        "end_round": {
+          "type": "integer"
+        },
+        "simulation_id": {
+          "type": "string"
+        },
+        "start_round": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "simulation_id"
+      ],
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/simulation/{simulation_id}/timeline"
+  },
+  "mirofish_list_reports": {
+    "description": "List the generated reports, optionally of one simulation.",
+    "input_schema": {
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "simulation_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/report/list"
+  },
+  "mirofish_list_simulations": {
+    "description": "List the simulations, optionally of one project.",
+    "input_schema": {
+      "properties": {
+        "project_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "method": "GET",
+    "path": "/api/simulation/list"
+  }
+}

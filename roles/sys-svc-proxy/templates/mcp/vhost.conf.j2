@@ -9,7 +9,8 @@
 {% if mcp_served %}
 {% set mcp_limits = lookup('config', application_id, 'mcp.limits') %}
 {% set mcp_zone = 'mcp_' ~ (application_id | replace('-', '_')) %}
-{% set sso_proxy_enabled = lookup('sso', application_id, 'is_proxy_gated') %}
+{% set sso_proxy_enabled = lookup('sso', application_id, 'is_proxy_gated')
+                           and lookup('config', application_id, 'mcp.implementation', '') != 'adapter' %}
 {% set location = mcp_served %}
 {% set webserver_client_max_body_size = mcp_limits.request_bytes %}
 {% set webserver_proxy_send_timeout = mcp_limits.timeout_seconds ~ 's' %}

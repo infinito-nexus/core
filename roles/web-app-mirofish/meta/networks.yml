@@ -1,0 +1,9 @@
+---
+meshes: []
+local:
+  subnet: 192.168.105.64/28
+overlay:
+  modes: [compose, swarm]
+  topology: shared_net
+  consumer:
+    kind: mcp_client

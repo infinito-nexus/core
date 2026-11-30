@@ -1,0 +1,16 @@
+---
+- name: "🔐 Verify the gateway contract for {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/consumer_contract.yml') }}"
+
+- name: "📁 Create the volumes directory of {{ application_id }}"
+  ansible.builtin.file:
+    path: "{{ lookup('container', application_id, 'directories.volumes') }}"
+    state: directory
+    mode: "0755"
+
+- name: "📄 Render the frontend server of {{ application_id }}"
+  stack_host_template:
+    src: nginx.conf.j2
+    dest: "{{ MIROFISH_NGINX_CONF_PATH }}"
+    mode: "0644"
+  notify: compose-up

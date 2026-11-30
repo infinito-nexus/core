@@ -1,0 +1,181 @@
+---
+# nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
+# nocheck: playwright-service-flag  self-provider
+mirofish:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  custom: true
+  image: nginx
+  version: "1.31.9-alpine"
+  repository: https://github.com/666ghj/MiroFish.git
+  ref: 7657031ac01184afe2cb220f5ee3545573b5e843
+  ref_kind: commit
+  name: mirofish
+  healthcheck:
+    flavor: http
+    path: index.html
+  ports:
+    local:
+      http: 7950
+      sso: 16515
+      sso_onion: 16553
+    internal:
+      http: 8080
+  proxy:
+    service_key: mirofish
+  lifecycle: pre-alpha
+  # nocheck: min-storage-headroom  Reason: the declared image is only the nginx base of the frontend target; the backend target adds the Python environment of the pinned commit with its OASIS and CAMEL dependencies, and the uploads volume holds every document and simulation run
+  min_storage: 6GB
+  cpus: "0.25"
+  mem_reservation: 32m
+  mem_limit: 128m
+  pids_limit: 128
+backend:
+  custom: mirofish-backend
+  image: python
+  version: "3.11.18"
+  name: mirofish-backend
+  uv_version: "0.9.26"
+  gunicorn_version: "23.0.0"
+  threads: 8
+  timeout_seconds: 600
+  max_rounds: 10
+  healthcheck:
+    flavor: http_status
+    path: health
+  ports:
+    internal:
+      http: 5001
+  # nocheck: single-replica  the simulation runner keeps its running OASIS processes in the worker's memory and writes every run below the uploads volume; a second replica would neither see nor stop the runs of the first
+  replicas: 1
+  # nocheck: default-placement-manager  the uploads volume holds the SQLite databases of every simulation run and stays node-local, off NFS
+  placement: manager
+  backup:
+    stop_required: true
+  cpus: "2.0"
+  mem_reservation: 1g
+  mem_limit: 4g
+  pids_limit: 1024
+# nocheck: playwright-service-flag, dynamic-flag  build base of the frontend bundle, never run as a container
+node:
+  image: node
+  version: "26-slim"
+  enabled: false
+# nocheck: variants-coverage  upstream has no authentication and answers CORS *, so the guard refuses a deploy without the gate and no variant can run with it off
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oauth2
+  oauth2:
+    origin:
+      host: mirofish
+      port: "{{ lookup('config', 'web-app-mirofish', 'services.mirofish.ports.internal.http') }}"
+    allowed_groups:
+      - "{{ lookup('rbac_group_path', application_id='web-app-mirofish', role='administrator') }}"
+      - "{{ lookup('rbac_group_path', application_id='web-app-mirofish', role='mirofish-user') }}"
+# nocheck: playwright-service-flag, dynamic-flag  the gateway is a single shared instance, never deployed per consumer
+# nocheck: variants-coverage  the backend refuses to start without a model key, so the guard requires the gateway and no variant can run with it off
+litellm:
+  bond: 1
+  enabled: "{{ LITELLM_USABLE }}"
+  shared: "{{ LITELLM_SHARED }}"
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+# nocheck: playwright-service-flag  design consumer, no Playwright surface (provider: web-svc-design)
+# nocheck: dynamic-flag
+# nocheck: design-off  Reason: the MiroFish frontend is a prebuilt Vue bundle with its own palette and no theming hook, and no mapping from the corporate design onto it exists yet
+design:
+  enabled: false
+  shared: false
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: sso-variant-tor  every uploaded document leaves the deployment for Zep Cloud and every model call for the gateway's upstream, so an onion address would promise a privacy the egress does not keep
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag  the role never joins the onion topology, so no persona surface can assert it
+tor:
+  enabled: false
+  shared: false # nocheck: dynamic-flag
+# nocheck: playwright-service-flag, dynamic-flag
+container_backup: # nocheck: bond-baseline
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+# nocheck: playwright-service-flag  internal adapter sidecar, covered by the role's MCP guest spec
+# nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
+# nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment
+mirofishmcp:
+  enabled: "{{ lookup('config', 'web-app-mirofish', 'mcp.enabled') | bool }}"
+  shared: false
+  image: python
+  version: "3.13.18-slim"
+  follow: requires-python
+  custom: true
+  name: mirofishmcp
+  cpus: "0.25"
+  mem_reservation: 16m
+  mem_limit: 24m
+  pids_limit: 64
+  ports:
+    internal:
+      http: 8080
+# nocheck: playwright-service-flag  MCP pairing is proven by the role's own MCP spec, not by a per-consumer gate
+openwebui:
+  bond: 0.5
+  enabled: "{{ 'web-app-openwebui' in group_names }}"
+  shared: "{{ 'web-app-openwebui' in group_names }}"
+# nocheck: playwright-service-flag  MCP pairing is proven by the role's own MCP spec, not by a per-consumer gate
+hermes:
+  bond: 0.5
+  enabled: "{{ 'web-app-hermes' in group_names }}"
+  shared: "{{ 'web-app-hermes' in group_names }}"
+# nocheck: playwright-service-flag  MCP pairing is proven by the role's own MCP spec, not by a per-consumer gate
+openclaw:
+  bond: 0.5
+  enabled: "{{ 'web-app-openclaw' in group_names }}"
+  shared: "{{ 'web-app-openclaw' in group_names }}"
+# nocheck: playwright-service-flag  MCP pairing is proven by the role's own MCP spec, not by a per-consumer gate
+flowise:
+  bond: 0.5
+  enabled: "{{ 'web-app-flowise' in group_names }}"
+  shared: "{{ 'web-app-flowise' in group_names }}"
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

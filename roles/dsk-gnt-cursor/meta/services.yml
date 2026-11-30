@@ -13,6 +13,9 @@ cursor:
     host:
       enabled: true
   lifecycle: alpha
+  bond: 1
+  enabled: true
+  shared: true
   min_storage: "1GB"
   cpus: "2.0"
   mem_reservation: "512m"

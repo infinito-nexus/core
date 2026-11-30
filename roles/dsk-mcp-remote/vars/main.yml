@@ -1,0 +1,12 @@
+---
+application_id: dsk-mcp-remote
+mcp_remote_user: "{{ lookup('users', WORKSTATION_USER).username }}"
+mcp_remote_servers: "{{ lookup('config', application_id, 'services.mcp-remote.servers') }}"
+mcp_remote_deploy_dir: /usr/local/lib/infinito/dsk-mcp-remote
+mcp_remote_deploy_path: "{{ [mcp_remote_deploy_dir, 'mcp_remote.py'] | path_join }}"
+mcp_remote_call_path: /usr/local/bin/infinito-mcp-call
+mcp_remote_targets:
+  claude: "{{ lookup('config', application_id, 'services.claude.enabled') | bool }}"
+  codex: "{{ lookup('config', application_id, 'services.codex.enabled') | bool }}"
+  cursor: "{{ lookup('config', application_id, 'services.cursor.enabled') | bool }}"
+  pi: "{{ lookup('config', application_id, 'services.pi.enabled') | bool }}"

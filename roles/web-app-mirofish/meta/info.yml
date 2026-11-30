@@ -1,0 +1,5 @@
+---
+# nocheck: info-media the upstream README at the pinned commit links no demo video
+logo:
+  class: fa-solid fa-fish
+homepage: https://github.com/666ghj/MiroFish

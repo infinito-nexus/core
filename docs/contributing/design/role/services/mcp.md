@@ -92,9 +92,11 @@ A client-only block MUST NOT declare an `endpoint`.
 
 ## Public exposure
 
-`exposure: public` puts the endpoint on the role's own vhost, so it inherits what that vhost already provides: routing through the shared proxy, TLS from the platform certificate, `client_max_body_size` from `server.client_max_body_size`, and the proxy read timeout of the location it is mounted in.
+`exposure: public` puts the endpoint on the role's own vhost, so it inherits routing through the shared proxy and TLS from the platform certificate. The location itself is sized by the declared `limits`: `client_max_body_size` comes from `limits.request_bytes`, `proxy_send_timeout` from `limits.timeout_seconds`, and `proxy_read_timeout` and `send_timeout` from `limits.stream_seconds`.
 
-Rate limiting is not among them. The proxy ships no `limit_req` or `limit_conn` anywhere, so a public MCP endpoint is only as protected as its own authentication and its declared `limits`. An operator exposing one to the open internet has to put a rate limiter in front of the vhost; the platform will not supply one.
+The SSO gate of the vhost is not among them for an `implementation: adapter` surface. The adapter answers only a caller that presents its own bearer, so that bearer is the endpoint's authentication, and the oauth2 gate would answer every bearer client with a login redirect. A native, plugin or sidecar surface keeps the gate, because nothing else stands in front of it.
+
+A public MCP location gets a per-client-IP `limit_req` and `limit_conn`, both sized by `limits.concurrent_requests` and answering 429. The svc-stack front batch declares their zones before it renders the vhost, through [mcp_edge_limits.yml](../../../../../roles/sys-svc-webserver-core/tasks/utils/mcp_edge_limits.yml). The limit is keyed on the client address, so it slows one client but does not stop distributed guessing of a bearer from many addresses. The bearer's length is the protection against that.
 
 Prefer `exposure: internal`. A client inside the container network reaches the endpoint without any of this.
 

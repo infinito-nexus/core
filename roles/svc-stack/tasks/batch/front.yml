@@ -8,6 +8,17 @@
     fail_msg: "svc-stack resolved no consumer: include it from the consumer role's own tasks."
     quiet: true
 
+- name: "🚦 For '{{ stack_batch_consumer }}': declare the MCP edge limits its vhosts read"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/mcp_edge_limits.yml') }}"
+  vars:
+    application_id: "{{ stack_batch_consumer }}"
+  when:
+    - lookup('config', stack_batch_consumer, 'services.openresty.enabled', false) | bool
+    - lookup('config', stack_batch_consumer, 'services.openresty.shared', false) | bool
+    - lookup('config', stack_batch_consumer, 'mcp.endpoint.path', '') | length > 0
+    - lookup('config', stack_batch_consumer, 'mcp.exposure', '') == 'public'
+    - lookup('config', stack_batch_consumer, 'mcp.enabled', false) | bool
+
 - name: "🌐 For '{{ stack_batch_consumer }}': serve the vhosts its meta declares"
   ansible.builtin.include_tasks: proxy.yml
   vars:

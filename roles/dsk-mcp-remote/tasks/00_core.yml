@@ -1,0 +1,46 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: 📁 Create the directory of the remote MCP renderer
+  ansible.builtin.file:
+    path: "{{ mcp_remote_deploy_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: 🧩 Install the remote MCP renderer
+  ansible.builtin.copy:
+    src: python/mcp_remote.py
+    dest: "{{ mcp_remote_deploy_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: 🔌 Install the MCP call helper the Pi skills run
+  ansible.builtin.copy:
+    content: "{{ lookup('file', 'python/mcp_call.py') | regex_replace('^#!/usr/bin/env python3', '#!' ~ ansible_facts.python.executable) }}\n"
+    dest: "{{ mcp_remote_call_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: mcp_remote_targets.pi | bool
+
+- name: 🔐 Render the remote MCP servers into the agents on this workstation
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts.python.executable }}"
+      - "{{ mcp_remote_deploy_path }}"
+    stdin: >-
+      {{ {
+        'servers': mcp_remote_servers,
+        'targets': mcp_remote_targets,
+        'call_command': mcp_remote_call_path
+      } | to_json }}
+  become: true
+  become_user: "{{ mcp_remote_user }}"
+  environment:
+    PATH: "{{ EXEC_PATH_SYSTEM }}"
+  register: mcp_remote_render
+  changed_when: (mcp_remote_render.stdout | trim) == 'CHANGED'
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
