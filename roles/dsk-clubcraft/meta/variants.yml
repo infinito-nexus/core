@@ -1,0 +1,14 @@
+---
+- services:
+    docs:
+      enabled: true
+      shared: true
+    claude:
+      enabled: true
+      shared: true
+    codex:
+      enabled: true
+      shared: true
+    code:
+      enabled: true
+      shared: true

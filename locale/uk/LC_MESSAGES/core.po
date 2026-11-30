@@ -711,6 +711,10 @@ msgctxt "menu:Business:description"
 msgid "Customers, finance, sales and assets of your organization."
 msgstr ""
 
+msgctxt "role:dsk-clubcraft:description"
+msgid "DJ studio and live decks with stem separation and a built-in Model Context Protocol server for coding agents"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "category:sys.dns:title"
 msgid "DNS Automation"
@@ -1000,6 +1004,10 @@ msgstr "Фінанси та облік"
 msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "Фінансове та бухгалтерське програмне забезпечення"
+
+msgctxt "role:dsk-mixxx:description"
+msgid "Free and open source DJ application with decks, tempo sync, effects and a built-in Auto DJ"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-svc-coturn:description"

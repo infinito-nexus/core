@@ -1,0 +1,64 @@
+---
+- name: 🛑 Refuse an architecture the pinned build does not carry
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == "x86_64"
+    fail_msg: "dsk-clubcraft pins the linux-x64 tarball; this host reports {{ ansible_facts['architecture'] }}."
+    quiet: true
+
+- name: 📁 Ensure the ClubCraft directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ clubcraft_install_dir }}"
+    - "{{ clubcraft_desktop_entry_path | dirname }}"
+
+- name: "⬇️ Fetch the pinned ClubCraft {{ clubcraft_version }} tarball"
+  get_url_retry:
+    url: "{{ clubcraft_archive_url }}"
+    dest: "{{ clubcraft_archive_path }}"
+    checksum: "{{ clubcraft_archive_checksum }}"
+    mode: "0644"
+
+- name: 📦 Unpack the pinned ClubCraft build
+  ansible.builtin.unarchive:
+    src: "{{ clubcraft_archive_path }}"
+    dest: "{{ clubcraft_install_dir }}"
+    remote_src: true
+    owner: root
+    group: root
+    creates: "{{ clubcraft_app_binary }}"
+
+- name: 🔗 Put the pinned build on PATH
+  ansible.builtin.file:
+    src: "{{ clubcraft_app_binary }}"
+    dest: "{{ clubcraft_binary_path }}"
+    state: link
+
+- name: 🖥️ Add ClubCraft to the application menu
+  ansible.builtin.template: # nocheck: stack-host-template (workstation role; the menu entry is per-host system config and there is no compose stack to gate on)
+    src: clubcraft.desktop.j2
+    dest: "{{ clubcraft_desktop_entry_path }}"
+    mode: "0644"
+
+- name: 🤖 Register the ClubCraft MCP server with the agents on this workstation
+  ansible.builtin.include_tasks:
+    file: utils/mcp/stdio.yml
+    apply:
+      become: true
+      become_user: "{{ clubcraft_user }}"
+      environment:
+        PATH: "{{ EXEC_PATH_SYSTEM }}"
+  vars:
+    mcp_stdio_name: "{{ clubcraft_mcp_server_name }}"
+    mcp_stdio_argv:
+      - "{{ clubcraft_binary_path }}"
+      - "{{ clubcraft_mcp_subcommand }}"
+    mcp_stdio_claude: "{{ clubcraft_mcp_claude_enabled }}"
+    mcp_stdio_codex: "{{ clubcraft_mcp_codex_enabled }}"
+    mcp_stdio_code: "{{ clubcraft_mcp_code_enabled }}"
+    mcp_stdio_code_binary: "{{ clubcraft_mcp_code_binary }}"
+
+- include_tasks: utils/once/flag.yml

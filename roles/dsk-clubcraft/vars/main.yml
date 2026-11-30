@@ -1,0 +1,23 @@
+---
+application_id: dsk-clubcraft
+clubcraft_version: "0.3.5"
+clubcraft_archive_url: "https://github.com/beneaze/ClubCraft/releases/download/v{{ clubcraft_version }}/ClubCraft-{{ clubcraft_version }}-linux-x64.tar.gz"
+clubcraft_archive_checksum: "sha256:03b48cc6ef0d0d5d1e64d150e6806b6730ea9c35fe024d0f60ca865aedb73ec3"
+clubcraft_base_dir: /opt/clubcraft
+clubcraft_install_dir: "{{ [clubcraft_base_dir, clubcraft_version] | path_join }}"
+clubcraft_archive_path: "{{ [clubcraft_base_dir, 'ClubCraft-' ~ clubcraft_version ~ '-linux-x64.tar.gz'] | path_join }}"
+clubcraft_app_dir: "{{ [clubcraft_install_dir, 'ClubCraft'] | path_join }}"
+clubcraft_app_binary: "{{ [clubcraft_app_dir, 'ClubCraft'] | path_join }}"
+clubcraft_app_icon: "{{ [clubcraft_app_dir, 'clubcraft.png'] | path_join }}"
+clubcraft_binary_path: /usr/local/bin/clubcraft
+clubcraft_desktop_entry_path: /usr/local/share/applications/clubcraft.desktop
+clubcraft_user: "{{ lookup('users', WORKSTATION_USER).username }}"
+clubcraft_home: "/home/{{ clubcraft_user }}"
+clubcraft_claude_registry: "{{ [clubcraft_home, '.claude.json'] | path_join }}"
+clubcraft_mcp_server_name: clubcraft
+clubcraft_mcp_subcommand: mcp
+clubcraft_mcp_claude_enabled: "{{ lookup('config', application_id, 'services.claude.enabled') | bool }}"
+clubcraft_mcp_codex_enabled: "{{ lookup('config', application_id, 'services.codex.enabled') | bool }}"
+clubcraft_mcp_code_enabled: "{{ lookup('config', application_id, 'services.code.enabled') | bool }}"
+clubcraft_mcp_code_binary: "{{ lookup('config', 'dsk-code', 'services.code.flavor') | replace('vscodium', 'codium') | replace('code-oss', 'code') | replace('vscode',
+  'code') }}"

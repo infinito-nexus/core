@@ -1,0 +1,64 @@
+---
+# Param: mcp_stdio_name         name every client registers the server under
+# Param: mcp_stdio_argv         command and arguments each client spawns, the command as an absolute path
+# Param: mcp_stdio_claude       whether Claude is deployed on this host
+# Param: mcp_stdio_codex        whether Codex is deployed on this host
+# Param: mcp_stdio_code         whether the editor is deployed on this host
+# Param: mcp_stdio_code_binary  editor binary of the deployed flavor
+- name: "🤖 Wire the {{ mcp_stdio_name }} MCP server into Claude"
+  when: mcp_stdio_claude | bool
+  block:
+    - name: 🔎 Read the MCP servers Claude already carries
+      ansible.builtin.command:
+        argv:
+          - claude
+          - mcp
+          - list
+      register: mcp_stdio_claude_list
+      changed_when: false
+
+    - name: "🤖 Register the {{ mcp_stdio_name }} MCP server with Claude"
+      ansible.builtin.command:
+        argv: "{{ ['claude', 'mcp', 'add', '--scope', 'user', mcp_stdio_name, '--'] + mcp_stdio_argv }}"
+      register: mcp_stdio_claude_add
+      changed_when: mcp_stdio_claude_add.rc == 0
+      when: mcp_stdio_name not in mcp_stdio_claude_list.stdout
+
+- name: "🧠 Wire the {{ mcp_stdio_name }} MCP server into Codex"
+  when: mcp_stdio_codex | bool
+  block:
+    - name: 🔎 Read the MCP servers Codex already carries
+      ansible.builtin.command:
+        argv:
+          - codex
+          - mcp
+          - list
+          - --json
+      register: mcp_stdio_codex_list
+      changed_when: false
+
+    - name: "🧠 Register the {{ mcp_stdio_name }} MCP server with Codex"
+      ansible.builtin.command:
+        argv: "{{ ['codex', 'mcp', 'add', mcp_stdio_name, '--'] + mcp_stdio_argv }}"
+      register: mcp_stdio_codex_add
+      changed_when: mcp_stdio_codex_add.rc == 0
+      when: mcp_stdio_name not in (mcp_stdio_codex_list.stdout | from_json | map(attribute='name'))
+
+- name: "🧰 Wire the {{ mcp_stdio_name }} MCP server into the editor"
+  when: mcp_stdio_code | bool
+  block:
+    - name: 🔎 Look for the editor binary on this host
+      ansible.builtin.shell: "command -v {{ mcp_stdio_code_binary | quote }}"
+      register: mcp_stdio_code_lookup
+      changed_when: false
+      failed_when: mcp_stdio_code_lookup.rc not in [0, 1]
+
+    - name: "🧰 Register the {{ mcp_stdio_name }} MCP server with the editor"
+      ansible.builtin.command:
+        argv:
+          - "{{ mcp_stdio_code_binary }}"
+          - --add-mcp
+          - "{{ {'name': mcp_stdio_name, 'command': mcp_stdio_argv | first, 'args': mcp_stdio_argv[1:]} | to_json }}"
+      register: mcp_stdio_code_add
+      changed_when: mcp_stdio_code_add.rc == 0
+      when: mcp_stdio_code_lookup.rc == 0

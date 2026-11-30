@@ -1,4 +1,3 @@
-import json
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -40,10 +39,6 @@ def _render(template, **variables):
 
 def _holds(condition, **variables):
     return _render("{{ (" + condition + ") | bool }}", **variables)
-
-
-def _codex_list(*names):
-    return {"stdout": json.dumps([{"name": name} for name in names])}
 
 
 class TestAddonActivation(unittest.TestCase):
@@ -150,63 +145,43 @@ class TestFlatpakSandboxGate(unittest.TestCase):
         self.assertIn("not enabled", message)
 
 
-class TestClaudeRegistration(unittest.TestCase):
-    def test_claude_launches_the_absolute_server_path(self):
-        argv = _task("Register the Blender MCP server with Claude")[
-            "ansible.builtin.command"
-        ]["argv"]
-        self.assertEqual(argv[-1], "{{ blender_mcp_bin }}")
+class TestAgentRegistration(unittest.TestCase):
+    def _registration(self):
+        return _task("Register the Blender MCP server with the agents")
 
+    def test_registration_goes_through_the_shared_stdio_routine(self):
+        self.assertEqual(
+            self._registration()["ansible.builtin.include_tasks"],
+            "utils/mcp/stdio.yml",
+        )
 
-class TestCodexRegistration(unittest.TestCase):
+    def test_every_agent_launches_the_absolute_server_path(self):
+        self.assertEqual(
+            self._registration()["vars"]["mcp_stdio_argv"], ["{{ blender_mcp_bin }}"]
+        )
+
+    def test_every_agent_follows_its_own_service_flag(self):
+        variables = self._registration()["vars"]
+        for client, flag in (
+            ("claude", "mcp_stdio_claude"),
+            ("codex", "mcp_stdio_codex"),
+            ("code", "mcp_stdio_code"),
+        ):
+            with self.subTest(client=client):
+                self.assertEqual(
+                    variables[flag], "{{ blender_mcp_" + client + "_enabled }}"
+                )
+                self.assertIn(
+                    f"'services.{client}.enabled'",
+                    _yaml(ROLE_FILE_VARS_MAIN)[f"blender_mcp_{client}_enabled"],
+                )
+
     def test_codex_service_follows_the_codex_role(self):
         codex = _yaml(ROLE_FILE_META_SERVICES)["codex"]
         for flag in ("enabled", "shared"):
             on = _render(codex[flag], group_names=["dsk-blender", "dsk-gnt-codex"])
             off = _render(codex[flag], group_names=["dsk-blender", "dsk-gnt-claude"])
             self.assertEqual((on, off), (True, False), flag)
-
-    def test_codex_block_is_gated_on_the_codex_service(self):
-        block = _task("Wire the Blender MCP server into Codex")
-        self.assertEqual(block["when"], "blender_mcp_codex_enabled | bool")
-        self.assertIn(
-            "'services.codex.enabled'",
-            _yaml(ROLE_FILE_VARS_MAIN)["blender_mcp_codex_enabled"],
-        )
-
-    def test_codex_add_is_skipped_when_codex_already_carries_the_server(self):
-        when = _task("Register the Blender MCP server with Codex")["when"]
-        listed = _codex_list("github", "blender")
-        self.assertFalse(
-            _holds(
-                when, blender_mcp_server_name="blender", blender_mcp_codex_list=listed
-            )
-        )
-
-    def test_codex_add_runs_when_only_a_similar_name_is_listed(self):
-        when = _task("Register the Blender MCP server with Codex")["when"]
-        listed = _codex_list("blender-docs")
-        self.assertTrue(
-            _holds(
-                when, blender_mcp_server_name="blender", blender_mcp_codex_list=listed
-            )
-        )
-
-    def test_codex_add_launches_the_absolute_server_path(self):
-        argv = _task("Register the Blender MCP server with Codex")[
-            "ansible.builtin.command"
-        ]["argv"]
-        self.assertEqual(
-            argv,
-            [
-                "codex",
-                "mcp",
-                "add",
-                "{{ blender_mcp_server_name }}",
-                "--",
-                "{{ blender_mcp_bin }}",
-            ],
-        )
 
 
 if __name__ == "__main__":

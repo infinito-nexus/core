@@ -702,6 +702,10 @@ msgctxt "menu:Business:description"
 msgid "Customers, finance, sales and assets of your organization."
 msgstr ""
 
+msgctxt "role:dsk-clubcraft:description"
+msgid "DJ studio and live decks with stem separation and a built-in Model Context Protocol server for coding agents"
+msgstr ""
+
 # translated-by: ollama
 msgctxt "category:sys.dns:title"
 msgid "DNS Automation"
@@ -988,6 +992,10 @@ msgstr "Cymdeithas addysgu a chynnal"
 msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "Systosau a chunnumasgair financial"
+
+msgctxt "role:dsk-mixxx:description"
+msgid "Free and open source DJ application with decks, tempo sync, effects and a built-in Auto DJ"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:web-svc-coturn:description"
