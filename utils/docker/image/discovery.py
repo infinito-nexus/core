@@ -118,7 +118,7 @@ def is_mirrorable_image(image: str) -> bool:
     image = image.strip()
     if not image:
         return False
-    host = _detect_registry(image)
+    host = _detect_registry(image).lower()
     if ":" in host or host == "localhost" or host.endswith(_PRIVATE_HOST_SUFFIXES):
         return False
     return not host.replace(".", "").isdigit()

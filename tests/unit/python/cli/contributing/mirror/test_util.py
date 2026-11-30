@@ -110,6 +110,9 @@ class TestIterRoleImagesMetaServices(unittest.TestCase):
             "10.0.0.5/app",
             "registry.local/app",
             "builder.internal/app",
+            "registry.LOCAL/app",
+            "app.LocalHost/app",
+            "builder.Internal/app",
         ):
             with self.subTest(image=image):
                 refs = self._run(
