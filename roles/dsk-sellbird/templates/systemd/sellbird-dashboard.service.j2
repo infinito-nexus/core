@@ -1,0 +1,15 @@
+[Unit]
+Description=Sellbird dashboard on {{ sellbird_dashboard_host }}:{{ sellbird_dashboard_port }}
+
+[Service]
+Environment=SELLBIRD_HOME={{ sellbird_home }}
+EnvironmentFile={{ sellbird_env_path }}
+{% if sellbird_gateway | bool %}
+EnvironmentFile={{ sellbird_claude_gateway_env }}
+{% endif %}
+WorkingDirectory={{ sellbird_home }}
+ExecStart={{ sellbird_bin }} dashboard --port {{ sellbird_dashboard_port }}
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -10,6 +10,10 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_MCP
+
 from . import PROJECT_ROOT
 
 SCRIPT_PATH = PROJECT_ROOT / "roles/web-app-n8n/files/python/provision/mcp.py"
@@ -398,6 +402,88 @@ class TestProvisionMcp(unittest.TestCase):
         with patch.object(module, "call", api), self.assertRaises(SystemExit) as exit_:
             module.main()
         self.assertIn("2 workflows", str(exit_.exception))
+
+
+SELLBIRD_TOOLS = json.loads(
+    read_text(str(PROJECT_ROOT / "roles/web-app-n8n/files/mcp/sellbird-tools.json"))
+)
+MCP_META = load_yaml_any(str(PROJECT_ROOT / "roles/web-app-n8n" / ROLE_FILE_META_MCP))
+SELLBIRD_READS = {
+    "crm": "espocrm",
+    "base_url": "https://crm.example.test/",
+    "credential": "infinito:sellbird-espocrm",
+}
+
+
+class TestSellbirdTools(unittest.TestCase):
+    def _served(self, sellbird_env, reference):
+        module = load_script(
+            {"N8N_MCP_SELLBIRD": json.dumps({**SELLBIRD_TOOLS, **sellbird_env})}
+        )
+        return module.workflow_body(REFERENCE, reference)
+
+    def test_the_allowlist_holds_the_sellbird_tools_and_stays_read_only(self) -> None:
+        allowlist = MCP_META["tools"]["allowlist"]
+        for name in (
+            "sellbird_list_leads",
+            "sellbird_list_replies",
+            "sellbird_list_meetings",
+        ):
+            self.assertIn(name, allowlist)
+        self.assertIs(False, MCP_META["tools"]["mutating_tools_enabled"])
+
+    def test_the_workflow_connects_exactly_the_allowlisted_tools(self) -> None:
+        cases = {
+            "without a CRM": ({}, None),
+            "with a CRM": (
+                SELLBIRD_READS,
+                {"id": "c7", "name": "infinito:sellbird-espocrm"},
+            ),
+        }
+        for label, (env, reference) in cases.items():
+            with self.subTest(label):
+                body = self._served(env, reference)
+                self.assertEqual(
+                    sorted(MCP_META["tools"]["allowlist"]), sorted(body["connections"])
+                )
+
+    def test_every_sellbird_tool_has_a_closed_input_schema_and_a_bounded_page(
+        self,
+    ) -> None:
+        self.assertLessEqual(SELLBIRD_TOOLS["page_size"], 50)
+        for name, spec in SELLBIRD_TOOLS["tools"].items():
+            with self.subTest(name):
+                self.assertEqual("object", spec["input_schema"]["type"])
+                self.assertIs(False, spec["input_schema"]["additionalProperties"])
+                for crm, reads in SELLBIRD_TOOLS["reads"].items():
+                    self.assertIn("{size}", reads[spec["entity"]], crm)
+                    self.assertIn("source%3Dsellbird", reads[spec["entity"]], crm)
+
+    def test_with_a_crm_the_tools_only_read_tagged_records(self) -> None:
+        body = self._served(
+            SELLBIRD_READS, {"id": "c7", "name": "infinito:sellbird-espocrm"}
+        )
+        reads = [node for node in body["nodes"] if node["name"].startswith("sellbird_")]
+        self.assertEqual(3, len(reads))
+        for node in reads:
+            self.assertEqual("GET", node["parameters"]["method"])
+            self.assertTrue(
+                node["parameters"]["url"].startswith("https://crm.example.test/api/v1/")
+            )
+            self.assertIn(
+                f"maxSize={SELLBIRD_TOOLS['page_size']}", node["parameters"]["url"]
+            )
+
+    def test_without_a_crm_the_tools_answer_an_empty_list(self) -> None:
+        body = self._served({}, None)
+        stubs = [node for node in body["nodes"] if node["name"].startswith("sellbird_")]
+        self.assertEqual(3, len(stubs))
+        for node in stubs:
+            self.assertEqual("@n8n/n8n-nodes-langchain.toolCode", node["type"])
+            self.assertEqual(
+                {"type": "object", "properties": {}, "additionalProperties": False},
+                json.loads(node["parameters"]["inputSchema"]),
+            )
 
 
 class TestRecordsRejectsAShapeItCannotRead(unittest.TestCase):

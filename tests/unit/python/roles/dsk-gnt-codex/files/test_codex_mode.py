@@ -83,6 +83,23 @@ class CodexModeTests(unittest.TestCase):
         manager.configure(self.home, self.payload, "gateway")
         self.assertEqual(self.config()["model"], self.payload["model"])
 
+    def test_gateway_then_abo_keeps_the_sellbird_mcp_server(self):
+        folder = self.home / ".codex"
+        folder.mkdir()
+        (folder / "config.toml").write_text(
+            "[mcp_servers.sellbird]\n"
+            'command = "/home/ada/.local/share/sellbird/venv/bin/python"\n'
+            'args = ["-P", "-m", "sellbird", "mcp"]\n'
+            "[mcp_servers.sellbird.env]\n"
+            'SELLBIRD_HOME = "/home/ada/.local/share/sellbird"\n'
+        )
+        before = tomllib.loads(
+            (folder / "config.toml").read_text()  # nocheck: cache-read
+        )["mcp_servers"]["sellbird"]
+        manager.configure(self.home, self.payload, "gateway")
+        manager.configure(self.home, self.payload, "abo")
+        self.assertEqual(self.config()["mcp_servers"]["sellbird"], before)
+
     def test_rotation_keeps_selected_mode(self):
         manager.configure(self.home, self.payload, "abo")
         rotated = dict(self.payload, gateway_key="rotated-fixture-key")

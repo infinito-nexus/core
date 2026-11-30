@@ -11,6 +11,9 @@ Environment:
     N8N_MCP_TOKEN:       bearer the trigger requires from clients.
     N8N_MCP_WORKFLOW:    deterministic name of the managed workflow.
     N8N_MCP_CREDENTIAL:  deterministic name of the managed bearer credential.
+    N8N_MCP_SELLBIRD:    JSON ``files/mcp/sellbird-tools.json`` plus ``crm``,
+                         ``base_url`` and ``credential`` of the CRM the Sellbird
+                         bridge writes to; ``crm`` empty serves empty answers.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ MCP_PATH = os.environ.get("N8N_MCP_PATH", "")
 MCP_TOKEN = os.environ.get("N8N_MCP_TOKEN", "")
 WORKFLOW_NAME = os.environ.get("N8N_MCP_WORKFLOW", "")
 CREDENTIAL_NAME = os.environ.get("N8N_MCP_CREDENTIAL", "")
+SELLBIRD = json.loads(os.environ.get("N8N_MCP_SELLBIRD") or "{}")
 
 REST = "/rest"
 PUBLIC = "/api/v1"
@@ -64,6 +68,13 @@ TOOL_SCHEMA = json.dumps(
         "required": ["echo"],
         "additionalProperties": False,
     }
+)
+
+READ_TOOL_TYPE = "@n8n/n8n-nodes-langchain.toolHttpRequest"
+READ_TOOL_VERSION = 1.1
+READ_AUTH = {"espocrm": "httpHeaderAuth", "suitecrm": "oAuth2Api"}
+EMPTY_READ_CODE = (
+    'return JSON.stringify({records: [], reason: "no CRM bridge is enabled"});'
 )
 
 SESSION = {"cookie": ""}
@@ -292,7 +303,80 @@ def bearer_credential():
     return {"id": str(matches[0]["id"]), "name": CREDENTIAL_NAME}, False
 
 
-def workflow_body(credential):
+def sellbird_credential():
+    """Return the ``{"id", "name"}`` of the CRM credential the bridge owns.
+
+    Returns:
+        The reference, or ``None`` when no Sellbird CRM is configured or the
+        bridge provisioner has not created the credential.
+    """
+    name = SELLBIRD.get("credential") or ""
+    if not SELLBIRD.get("crm") or not name:
+        return None
+    status, body = call(f"{REST}/credentials")
+    if status != 200:
+        sys.exit(f"FAILED listing credentials: {status} {body}")
+    matches = [
+        item for item in records(body, "credentials") if item.get("name") == name
+    ]
+    if len(matches) > 1:
+        sys.exit(f"FAILED: {len(matches)} credentials named {name}")
+    return {"id": str(matches[0]["id"]), "name": name} if matches else None
+
+
+def sellbird_tool_nodes(reference):
+    """Return the read-only Sellbird tool nodes the trigger serves.
+
+    Each tool lists one bounded page of the records the bridge tagged
+    ``source=sellbird``. Without a CRM credential every tool answers an empty
+    list instead, so the served tool set never depends on the CRM.
+
+    Args:
+        reference: ``{"id", "name"}`` of the CRM credential, or ``None``.
+    """
+    nodes = []
+    crm = SELLBIRD.get("crm") or ""
+    for index, (name, spec) in enumerate(sorted(SELLBIRD.get("tools", {}).items())):
+        node = {
+            "id": f"infinito-mcp-{name.replace('_', '-')}",
+            "name": name,
+            "position": [240 * (index + 1), 220],
+        }
+        if reference is None:
+            node.update(
+                type=TOOL_TYPE,
+                typeVersion=TOOL_VERSION,
+                parameters={
+                    "description": spec["description"],
+                    "language": "javaScript",
+                    "jsCode": EMPTY_READ_CODE,
+                    "specifyInputSchema": True,
+                    "schemaType": "manual",
+                    "inputSchema": json.dumps(spec["input_schema"]),
+                },
+            )
+        else:
+            path = SELLBIRD["reads"][crm][spec["entity"]].format(
+                size=SELLBIRD["page_size"]
+            )
+            node.update(
+                type=READ_TOOL_TYPE,
+                typeVersion=READ_TOOL_VERSION,
+                parameters={
+                    "toolDescription": spec["description"],
+                    "method": "GET",
+                    "url": SELLBIRD["base_url"].rstrip("/") + path,
+                    "authentication": "genericCredentialType",
+                    "genericAuthType": READ_AUTH[crm],
+                    "optimizeResponse": False,
+                },
+                credentials={READ_AUTH[crm]: reference},
+            )
+        nodes.append(node)
+    return nodes
+
+
+def workflow_body(credential, sellbird=None):
     """Return the managed MCP server workflow as the public API accepts it.
 
     The trigger serves exactly the tools reaching it over an ``ai_tool``
@@ -300,7 +384,26 @@ def workflow_body(credential):
 
     Args:
         credential: ``{"id", "name"}`` reference to the managed bearer credential.
+        sellbird: ``{"id", "name"}`` of the Sellbird CRM credential, or ``None``.
     """
+    tools = [
+        {
+            "id": "infinito-mcp-health",
+            "name": TOOL_NAME,
+            "type": TOOL_TYPE,
+            "typeVersion": TOOL_VERSION,
+            "position": [0, 220],
+            "parameters": {
+                "description": TOOL_DESCRIPTION,
+                "language": "javaScript",
+                "jsCode": TOOL_CODE,
+                "specifyInputSchema": True,
+                "schemaType": "manual",
+                "inputSchema": TOOL_SCHEMA,
+            },
+        },
+        *sellbird_tool_nodes(sellbird),
+    ]
     return {
         "name": WORKFLOW_NAME,
         "settings": {"executionOrder": "v1"},
@@ -318,28 +421,15 @@ def workflow_body(credential):
                 },
                 "credentials": {CREDENTIAL_TYPE: credential},
             },
-            {
-                "id": "infinito-mcp-health",
-                "name": TOOL_NAME,
-                "type": TOOL_TYPE,
-                "typeVersion": TOOL_VERSION,
-                "position": [0, 220],
-                "parameters": {
-                    "description": TOOL_DESCRIPTION,
-                    "language": "javaScript",
-                    "jsCode": TOOL_CODE,
-                    "specifyInputSchema": True,
-                    "schemaType": "manual",
-                    "inputSchema": TOOL_SCHEMA,
-                },
-            },
+            *tools,
         ],
         "connections": {
-            TOOL_NAME: {
+            tool["name"]: {
                 TOOL_CONNECTION: [
                     [{"node": TRIGGER_NAME, "type": TOOL_CONNECTION, "index": 0}]
                 ]
             }
+            for tool in tools
         },
     }
 
@@ -358,12 +448,13 @@ def activate_workflow(key, workflow_id):
         sys.exit(f"FAILED activating {WORKFLOW_NAME}: {status} {body}")
 
 
-def upsert_workflow(key, credential):
+def upsert_workflow(key, credential, sellbird=None):
     """Create or reconcile the managed MCP server workflow, then activate it.
 
     Args:
         key: the public-API key.
         credential: ``{"id", "name"}`` reference to the managed bearer credential.
+        sellbird: ``{"id", "name"}`` of the Sellbird CRM credential, or ``None``.
     """
     matches = [
         flow
@@ -373,7 +464,7 @@ def upsert_workflow(key, credential):
     if len(matches) > 1:
         sys.exit(f"FAILED: {len(matches)} workflows named {WORKFLOW_NAME}")
 
-    payload = workflow_body(credential)
+    payload = workflow_body(credential, sellbird)
     if not matches:
         status, body = call(
             f"{PUBLIC}/workflows", method="POST", payload=payload, api_key=key
@@ -405,7 +496,7 @@ def main():
     login()
     key, key_id = api_key()
     credential, minted = bearer_credential()
-    changed = upsert_workflow(key, credential)
+    changed = upsert_workflow(key, credential, sellbird_credential())
     revoke_key(key_id)
     print(f"{'CHANGED' if changed or minted else 'OK'}")
 

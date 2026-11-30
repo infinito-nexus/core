@@ -17,3 +17,4 @@ require("./test-forged-identity").register(shared);
 require("./test-guest-persona").register(shared);
 require("./test-litellm-gateway").register(shared);
 require("./test-mcp-guest").register(shared);
+require("./test-sellbird-bridge").register(shared);

@@ -1,0 +1,9 @@
+{# Param N8N_SELLBIRD_LOCATIONS: URI prefixes of the Sellbird bridge webhooks. #}
+{# Param N8N_SELLBIRD_WIREGUARD_ONLY: true narrows every bridge location to N8N_SELLBIRD_ALLOWED_SUBNET. #}
+{# Param N8N_SELLBIRD_ALLOWED_SUBNET: CIDR of the WireGuard mesh. #}
+{% set sellbird_access = ('allow ' ~ N8N_SELLBIRD_ALLOWED_SUBNET ~ ';\n  deny all;') if N8N_SELLBIRD_WIREGUARD_ONLY | bool else '' %}
+{% for sellbird_location in N8N_SELLBIRD_LOCATIONS %}
+  {% with sso_proxy_enabled = false, location = '^~ ' ~ sellbird_location, webserver_location_extra_configuration = sellbird_access %}
+    {% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+  {% endwith %}
+{% endfor %}

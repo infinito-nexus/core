@@ -1,0 +1,292 @@
+{
+  "name": "infinito:sellbird-suitecrm",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "sellbird-event",
+      "name": "Sellbird Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "infinito-sellbird-events-suitecrm",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sellbird/events/suitecrm",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "sellbird-load-state",
+      "name": "Load State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const state = $getWorkflowStaticData('global');\nconst raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nreturn [{json: {headers: $json.headers, body_b64: raw.toString('base64'), now: Math.floor(Date.now() / 1000), state: state.sellbird || {}}}];"
+      }
+    },
+    {
+      "id": "sellbird-verify",
+      "name": "Verify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "__SELLBIRD_BRIDGE__\nreturn verify_items(_items, CONFIG)"
+      }
+    },
+    {
+      "id": "sellbird-save-state",
+      "name": "Save State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "$getWorkflowStaticData('global').sellbird = $json.state;\nconst decision = {...$json};\ndelete decision.state;\nreturn [{json: decision}];"
+      }
+    },
+    {
+      "id": "sellbird-accepted",
+      "name": "Accepted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sellbird-accepted-status",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": 202,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sellbird-write",
+      "name": "Write CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, -120],
+      "parameters": {
+        "method": "={{ $json.request.method }}",
+        "url": "=__CRM_BASE__{{ $json.request.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Content-Type", "value": "application/vnd.api+json"},
+            {"name": "Accept", "value": "application/vnd.api+json"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request.body) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "sellbird-remember",
+      "name": "Remember Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, -120],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const decision = $('Save State').first().json;\nconst created = $json.id || ($json.data && $json.data.id);\nif (decision.remember && created) {\n  const state = $getWorkflowStaticData('global');\n  state.sellbird = state.sellbird || {};\n  state.sellbird.leads = state.sellbird.leads || {};\n  state.sellbird.leads[decision.person] = created;\n}\nreturn [{json: {status: 200, reason: 'written'}}];"
+      }
+    },
+    {
+      "id": "sellbird-respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1540, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({status: $json.status, reason: $json.reason}) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "id": "sellbird-optout",
+      "name": "Sellbird Opt-out",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 400],
+      "webhookId": "infinito-sellbird-optout-suitecrm",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "sellbird/optout/suitecrm",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "sellbird-authorize",
+      "name": "Authorize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 400],
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "__SELLBIRD_OPTOUT__\nreturn authorize_items(_items, CONFIG)"
+      }
+    },
+    {
+      "id": "sellbird-authorized",
+      "name": "Authorized",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 400],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sellbird-authorized-status",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sellbird-read",
+      "name": "Read CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "=__CRM_BASE__{{ $json.request.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Accept", "value": "application/vnd.api+json"}
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sellbird-format",
+      "name": "Format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300],
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "__SELLBIRD_OPTOUT__\nreturn format_items(_items, CONFIG)"
+      }
+    },
+    {
+      "id": "sellbird-respond-optout",
+      "name": "Respond Opt-out",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1100, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "sellbird-refuse",
+      "name": "Refuse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 500],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({status: 401}) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Sellbird Event": {
+      "main": [[{"node": "Load State", "type": "main", "index": 0}]]
+    },
+    "Load State": {
+      "main": [[{"node": "Verify", "type": "main", "index": 0}]]
+    },
+    "Verify": {
+      "main": [[{"node": "Save State", "type": "main", "index": 0}]]
+    },
+    "Save State": {
+      "main": [[{"node": "Accepted", "type": "main", "index": 0}]]
+    },
+    "Accepted": {
+      "main": [
+        [{"node": "Write CRM", "type": "main", "index": 0}],
+        [{"node": "Respond", "type": "main", "index": 0}]
+      ]
+    },
+    "Write CRM": {
+      "main": [[{"node": "Remember Lead", "type": "main", "index": 0}]]
+    },
+    "Remember Lead": {
+      "main": [[{"node": "Respond", "type": "main", "index": 0}]]
+    },
+    "Sellbird Opt-out": {
+      "main": [[{"node": "Authorize", "type": "main", "index": 0}]]
+    },
+    "Authorize": {
+      "main": [[{"node": "Authorized", "type": "main", "index": 0}]]
+    },
+    "Authorized": {
+      "main": [
+        [{"node": "Read CRM", "type": "main", "index": 0}],
+        [{"node": "Refuse", "type": "main", "index": 0}]
+      ]
+    },
+    "Read CRM": {
+      "main": [[{"node": "Format", "type": "main", "index": 0}]]
+    },
+    "Format": {
+      "main": [[{"node": "Respond Opt-out", "type": "main", "index": 0}]]
+    }
+  }
+}

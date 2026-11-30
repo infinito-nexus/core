@@ -36,6 +36,14 @@ The deployment bootstrap (`tasks/01_bootstrap.yml`) automatically creates the ow
 ansible-vault view group_vars/web-app-n8n.yml
 ```
 
+## Sellbird CRM Bridge
+
+`services.sellbird_bridge.enabled: true` imports the workflows `files/workflows/sellbird-espocrm.json` and `files/workflows/sellbird-suitecrm.json`, each only when its CRM role is deployed. They take the signed webhooks of [dsk-sellbird](../dsk-sellbird/README.md) on `/webhook/sellbird/events/<crm>`, verify the `Sellbird-Signature` HMAC within a 300 s window, drop repeated `Sellbird-Delivery` ids, answer 429 above `rate_limit` events per user and minute, and write Leads, Notes and Meetings tagged `source=sellbird` through a restricted API user of the CRM. `GET /webhook/sellbird/optout/<crm>` returns the CRM's opted-out addresses and domains to a caller with the user's bearer. `wireguard_only: true` limits both paths to the WireGuard subnet.
+
+Every bridge user is an entry under `services.sellbird_bridge.users` with a `generation` and the CRM user id per CRM (`crm_users.espocrm`, `crm_users.suitecrm`). The webhook secret and the bearer of each user derive from the generated `sellbird_bridge_seed`. Print them with `python3 files/python/provision/sellbird.py credentials --user <name> --generation <n>`, feeding the seed on stdin, and copy both into the workstation inventory as the `webhook_secret` and `bridge_bearer` credentials of `dsk-sellbird`. Raising `generation` rotates one user. The Playwright spec signs as the separate test identity `infinito-e2e`, whose own generated `sellbird_e2e_webhook_secret` and `sellbird_e2e_bridge_bearer` are the only bridge credentials its env carries; map it to a CRM test user under `e2e_crm_users` to run the spec.
+
+The managed MCP server also serves the read-only tools `sellbird_list_leads`, `sellbird_list_replies` and `sellbird_list_meetings` over the records tagged `source=sellbird`, with a bounded page size. Without a bridged CRM they answer an empty list.
+
 ## Developer Notes
 
 Variant matrix: [variants.yml](./meta/variants.yml). Service flags and image pin: [services.yml](./meta/services.yml). Credentials declared in [secrets.yml](./meta/secrets.yml).

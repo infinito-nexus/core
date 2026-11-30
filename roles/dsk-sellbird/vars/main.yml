@@ -1,0 +1,61 @@
+---
+application_id: dsk-sellbird
+sellbird_user: "{{ lookup('users', WORKSTATION_USER).username }}"
+sellbird_user_home: "/home/{{ sellbird_user }}"
+sellbird_home: "{{ [sellbird_user_home, '.local', 'share', 'sellbird'] | path_join }}"
+sellbird_venv: "{{ [sellbird_home, 'venv'] | path_join }}"
+sellbird_python: "{{ [sellbird_venv, 'bin', 'python'] | path_join }}"
+sellbird_bin: "{{ [sellbird_venv, 'bin', 'sellbird'] | path_join }}"
+sellbird_lib: "{{ [sellbird_home, 'lib'] | path_join }}"
+sellbird_config_path: "{{ [sellbird_home, 'sellbird.yaml'] | path_join }}"
+sellbird_local_config_path: "{{ [sellbird_home, 'sellbird.local.yaml'] | path_join }}"
+sellbird_env_path: "{{ [sellbird_home, '.env'] | path_join }}"
+sellbird_local_config_script: "{{ [sellbird_lib, 'local_config.py'] | path_join }}"
+sellbird_cursor_script: "{{ [sellbird_lib, 'cursor_mcp.py'] | path_join }}"
+sellbird_repository: "{{ lookup('config', application_id, 'services.sellbird.repository') }}"
+sellbird_git_ref: "{{ lookup('config', application_id, 'services.sellbird.git_ref') }}"
+sellbird_package: "sellbird @ git+{{ sellbird_repository }}@{{ sellbird_git_ref }}"
+sellbird_python_minimum: "3.11"
+sellbird_commit_probe: >-
+  import json, importlib.metadata as m;
+  print(json.loads(m.distribution('sellbird').read_text('direct_url.json'))['vcs_info']['commit_id'])
+sellbird_dashboard_host: 127.0.0.1
+sellbird_dashboard_port: 5555
+sellbird_sending_enabled: "{{ lookup('config', application_id, 'services.sellbird.sending.enabled') | bool }}"
+sellbird_events_url: "{{ lookup('config', application_id, 'services.sellbird.bridge.events_url') }}"
+sellbird_optout_url: "{{ lookup('config', application_id, 'services.sellbird.bridge.optout_url') }}"
+sellbird_optout_interval: "*:0/15"
+sellbird_smtp_host: "{{ lookup('config', application_id, 'services.sellbird.smtp.host') or lookup('email', key='host') }}"
+sellbird_smtp_port: "{{ lookup('config', application_id, 'services.sellbird.smtp.port') }}"
+sellbird_imap_port: "{{ lookup('config', application_id, 'services.sellbird.smtp.imap_port') }}"
+sellbird_smtp_username: "{{ lookup('config', application_id, 'services.sellbird.smtp.username') }}"
+sellbird_smtp_password: "{{ lookup('config', application_id, 'secrets.credentials.smtp_password') }}"
+sellbird_webhook_secret: "{{ lookup('config', application_id, 'secrets.credentials.webhook_secret') }}"
+sellbird_bridge_bearer: "{{ lookup('config', application_id, 'secrets.credentials.bridge_bearer') }}"
+sellbird_claude_gateway_env: /usr/local/etc/claude-gateway.env
+sellbird_claude_enabled: "{{ lookup('config', application_id, 'services.claude.enabled') | bool }}"
+sellbird_codex_enabled: "{{ lookup('config', application_id, 'services.codex.enabled') | bool }}"
+sellbird_cursor_enabled: "{{ lookup('config', application_id, 'services.cursor.enabled') | bool }}"
+sellbird_pi_enabled: "{{ lookup('config', application_id, 'services.pi.enabled') | bool }}"
+sellbird_cursor_config: "{{ [sellbird_user_home, '.cursor', 'mcp.json'] | path_join }}"
+sellbird_pi_skill_dir: "{{ [sellbird_user_home, '.pi', 'agent', 'skills', 'sellbird'] | path_join }}"
+sellbird_systemd_dir: "{{ [sellbird_user_home, '.config', 'systemd', 'user'] | path_join }}"
+sellbird_runtime_dir: "/run/user/{{ sellbird_uid.stdout }}"
+sellbird_units:
+  - sellbird-dashboard.service
+  - sellbird-optout.service
+  - sellbird-optout.timer
+sellbird_mcp_entry:
+  command: "{{ sellbird_python }}"
+  args: ["-P", "-m", "sellbird", "mcp"]
+  env:
+    SELLBIRD_HOME: "{{ sellbird_home }}"
+sellbird_claude_isolation_flags:
+  - --safe-mode
+  - --setting-sources
+  - --no-session-persistence
+  - --disable-slash-commands
+  - --strict-mcp-config
+  - --tools
+  - --output-format
+sellbird_gateway: "{{ (sellbird_claude_enabled | bool) and sellbird_gateway_env_file.stat.exists }}"

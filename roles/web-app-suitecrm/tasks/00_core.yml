@@ -10,5 +10,9 @@
     - name: "🎨 SuiteCRM corporate design (legacy theme, logo, favicon, system name)"
       include_tasks: 02_design.yml
 
+    - name: "🔗 Give the Sellbird bridge its restricted API client"
+      include_tasks: 04_sellbird.yml
+      when: SUITECRM_SELLBIRD_ENABLED | bool
+
 - name: "🛂 Reconcile the SuiteCRM admin flag with the administrator group"
   include_tasks: 03_rbac.yml

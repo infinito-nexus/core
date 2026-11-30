@@ -97,5 +97,11 @@ SUITECRM_DESIGN_ASSETS_DIR: "{{ lookup('design', application_id).dest }}"
 SUITECRM_DESIGN_SCRIPT: "{{ [role_path, 'files/php/design.php'] | path_join }}"
 SUITECRM_DESIGN_LEGACY_CSS: "legacy.css"
 
+SUITECRM_SELLBIRD_ENABLED: "{{ 'web-app-n8n' in group_names and (lookup('config', 'web-app-n8n', 'services.sellbird_bridge.enabled') | bool) }}"
+SUITECRM_SELLBIRD_USERNAME: "{{ lookup('config', 'web-app-n8n', 'services.sellbird_bridge.api_user') }}"
+SUITECRM_SELLBIRD_ROLE: "Sellbird Bridge"
+SUITECRM_SELLBIRD_CLIENT_ID: "{{ SUITECRM_SELLBIRD_USERNAME }}"
+SUITECRM_SELLBIRD_CLIENT_SECRET: "{{ lookup('config', 'web-app-n8n', 'secrets.credentials.sellbird_suitecrm_client_secret') }}"
+
 SUITECRM_MAX_OLD_SPACE_SIZE: "{{ lookup('node_max_old_space_size', application_id, entity_name) }}"
 SUITECRM_PHP_MEMORY_LIMIT: "{{ lookup('service_memory_mb', application_id, entity_name, 0.25) }}M"

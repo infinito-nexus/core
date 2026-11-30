@@ -30,5 +30,67 @@ N8N_LITELLM_BASE_URL: "{{ LITELLM_OPENAI_BASE_LOCAL_URL }}"
 N8N_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 N8N_LITELLM_CREDENTIAL_NAME: "infinito:litellm"
 
+N8N_SELLBIRD_ENABLED: "{{ lookup('config', application_id, 'services.sellbird_bridge.enabled') | bool }}"
+N8N_SELLBIRD_WIREGUARD_ONLY: "{{ lookup('config', application_id, 'services.sellbird_bridge.wireguard_only') | bool }}"
+N8N_SELLBIRD_ALLOWED_SUBNET: "{{ WIREGUARD_SUBNET_POOL }}"
+N8N_SELLBIRD_LOCATIONS:
+  - /webhook/sellbird/events/
+  - /webhook/sellbird/optout/
+N8N_SELLBIRD_KEY_NAME: "infinito:sellbird"
+N8N_SELLBIRD_SUITECRM_CLIENT_ID: "{{ lookup('config', application_id, 'services.sellbird_bridge.api_user') }}"
+N8N_SELLBIRD_ACTIVE_CRMS: >-
+  {{ ((['espocrm'] if 'web-app-espocrm' in group_names else []) + (['suitecrm'] if 'web-app-suitecrm' in group_names else []))
+     if N8N_SELLBIRD_ENABLED | bool else [] }}
+N8N_SELLBIRD_BASE_URLS:
+  espocrm: "{{ lookup('tls', 'web-app-espocrm', 'url.base') if 'espocrm' in N8N_SELLBIRD_ACTIVE_CRMS else '' }}"
+  suitecrm: "{{ lookup('tls', 'web-app-suitecrm', 'url.base') if 'suitecrm' in N8N_SELLBIRD_ACTIVE_CRMS else '' }}"
+N8N_SELLBIRD_CREDENTIALS:
+  espocrm:
+    name: "infinito:sellbird-espocrm"
+    type: httpHeaderAuth
+    data:
+      name: X-Api-Key
+      value: "{{ lookup('config', application_id, 'secrets.credentials.sellbird_espocrm_api_key') }}"
+  suitecrm:
+    name: "infinito:sellbird-suitecrm"
+    type: oAuth2Api
+    data:
+      grantType: clientCredentials
+      accessTokenUrl: "{{ N8N_SELLBIRD_BASE_URLS.suitecrm | regex_replace('/$', '') }}/legacy/Api/access_token"
+      clientId: "{{ N8N_SELLBIRD_SUITECRM_CLIENT_ID }}"
+      clientSecret: "{{ lookup('config', application_id, 'secrets.credentials.sellbird_suitecrm_client_secret') }}"
+      scope: ""
+      authentication: body
+N8N_SELLBIRD_READ_CRM: "{{ N8N_SELLBIRD_ACTIVE_CRMS[0] if N8N_SELLBIRD_ACTIVE_CRMS | length > 0 else '' }}"
+N8N_SELLBIRD_MCP: >-
+  {{ lookup('file', 'mcp/sellbird-tools.json') | from_json | combine({
+       'crm': N8N_SELLBIRD_READ_CRM,
+       'base_url': N8N_SELLBIRD_BASE_URLS[N8N_SELLBIRD_READ_CRM] if N8N_SELLBIRD_READ_CRM else '',
+       'credential': N8N_SELLBIRD_CREDENTIALS[N8N_SELLBIRD_READ_CRM].name if N8N_SELLBIRD_READ_CRM else ''
+     }) }}
+N8N_SELLBIRD_E2E:
+  name: infinito-e2e
+  secret: "{{ lookup('config', application_id, 'secrets.credentials.sellbird_e2e_webhook_secret') }}"
+  bearer: "{{ lookup('config', application_id, 'secrets.credentials.sellbird_e2e_bridge_bearer') }}"
+  crm_users: "{{ lookup('config', application_id, 'services.sellbird_bridge.e2e_crm_users') }}"
+N8N_SELLBIRD_PAYLOAD:
+  seed: "{{ lookup('config', application_id, 'secrets.credentials.sellbird_bridge_seed') }}"
+  rate_limit: "{{ lookup('config', application_id, 'services.sellbird_bridge.rate_limit') | int }}"
+  users: "{{ lookup('config', application_id, 'services.sellbird_bridge.users') }}"
+  e2e: "{{ N8N_SELLBIRD_E2E }}"
+  modules:
+    bridge: "{{ lookup('file', 'python/sellbird/bridge.py') }}"
+    optout: "{{ lookup('file', 'python/sellbird/optout.py') }}"
+  bridges: >-
+    {{ N8N_SELLBIRD_ACTIVE_CRMS | map('extract', {
+         'espocrm': {'crm': 'espocrm', 'base_url': N8N_SELLBIRD_BASE_URLS.espocrm,
+                     'template': lookup('file', 'workflows/sellbird-espocrm.json') | from_json,
+                     'credential': N8N_SELLBIRD_CREDENTIALS.espocrm},
+         'suitecrm': {'crm': 'suitecrm', 'base_url': N8N_SELLBIRD_BASE_URLS.suitecrm,
+                      'template': lookup('file', 'workflows/sellbird-suitecrm.json') | from_json,
+                      'credential': N8N_SELLBIRD_CREDENTIALS.suitecrm}
+       }) | list }}
+  retired: "{{ ['espocrm', 'suitecrm'] | reject('in', N8N_SELLBIRD_ACTIVE_CRMS) | map('regex_replace', '^', 'infinito:sellbird-') | list }}"
+
 N8N_HOOKS_FILE_HOST: "{{ [ lookup('container', application_id, 'directories.instance'), 'hooks.js' ] | path_join }}"
 N8N_HOOKS_FILE_CONTAINER: "{{ lookup('volume', 'web-app-n8n', 'hooks').target }}" # nocheck: container-var-name-lookup

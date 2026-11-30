@@ -165,3 +165,7 @@
 
 - name: "🎨 Apply the corporate design of {{ application_id }}"
   ansible.builtin.include_tasks: 04_design.yml
+
+- name: "🔗 Give the Sellbird bridge its restricted API user"
+  ansible.builtin.include_tasks: 05_sellbird.yml
+  when: ESPOCRM_SELLBIRD_ENABLED | bool

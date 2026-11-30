@@ -1,0 +1,59 @@
+---
+- name: 🔎 Look for the Claude gateway settings of this workstation
+  ansible.builtin.stat:
+    path: "{{ sellbird_claude_gateway_env }}"
+  register: sellbird_gateway_env_file
+
+- name: 🆔 Read the uid of the workstation user
+  ansible.builtin.command:
+    argv:
+      - id
+      - -u
+      - "{{ sellbird_user }}"
+  register: sellbird_uid
+  changed_when: false
+
+- name: 🔓 Let the user units run without a login session
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - enable-linger
+      - "{{ sellbird_user }}"
+    creates: "/var/lib/systemd/linger/{{ sellbird_user }}"
+  become: true
+
+- name: ⏱️ Install and start the Sellbird user units
+  become: true
+  become_user: "{{ sellbird_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ sellbird_runtime_dir }}"
+  block:
+    - name: 📁 Create the user unit directory
+      ansible.builtin.file:
+        path: "{{ sellbird_systemd_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: 🧩 Render the Sellbird user units
+      ansible.builtin.template: # nocheck: stack-host-template (workstation role; the units belong to the local user and there is no compose stack to gate on)
+        # nocheck: systemd-via-sys-service  user-scope units of the workstation user; sys-service only writes system units
+        src: "systemd/{{ item }}.j2"
+        dest: "{{ [sellbird_systemd_dir, item] | path_join }}"
+        mode: "0644"
+      loop: "{{ sellbird_units }}"
+      register: sellbird_unit_files
+
+    - name: ▶️ Run the loopback dashboard
+      ansible.builtin.systemd_service:
+        name: sellbird-dashboard.service
+        scope: user
+        daemon_reload: "{{ sellbird_unit_files is changed }}"
+        enabled: true
+        state: "{{ 'restarted' if (sellbird_unit_files is changed or sellbird_env_file is changed or sellbird_config is changed) else 'started' }}"
+
+    - name: ⏱️ Schedule the opt-out pull every 15 minutes
+      ansible.builtin.systemd_service:
+        name: sellbird-optout.timer
+        scope: user
+        enabled: "{{ sellbird_optout_url | length > 0 }}"
+        state: "{{ 'started' if sellbird_optout_url | length > 0 else 'stopped' }}"

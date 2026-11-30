@@ -1,0 +1,64 @@
+---
+# nocheck: garbage-collector-required  workstation software; its caches belong to the desktop user, not to a server collector
+# nocheck: dynamic-flag  the desktop base is the premise of every dsk role, not a per-host option
+desktop-base:
+  bond: 1
+  enabled: true
+  shared: true
+sellbird:
+  modes:
+    host:
+      enabled: true
+  lifecycle: alpha
+  repository: https://github.com/ethanplusai/sellbird
+  # nocheck: unwatched-version  the audited upstream commit; a newer one needs the same isolation and licence review before it moves
+  git_ref: 8c743f1c475f61f7b2c04e50501cf6938a126ed6
+  sending:
+    enabled: false
+  bridge:
+    events_url: ""
+    optout_url: ""
+  smtp:
+    host: ""
+    port: 587
+    imap_port: 993
+    username: ""
+  min_storage: "2GB"
+  cpus: "1.0"
+  mem_reservation: "256m"
+  mem_limit: "2g"
+  pids_limit: 512
+# nocheck: playwright-service-flag, dynamic-flag  MCP client on the same workstation, registered when the host deploys it
+claude:
+  bond: 0.5
+  enabled: "{{ 'dsk-gnt-claude' in group_names }}"
+  shared: "{{ 'dsk-gnt-claude' in group_names }}"
+# nocheck: playwright-service-flag, dynamic-flag  MCP client on the same workstation, registered when the host deploys it
+codex:
+  bond: 0.5
+  enabled: "{{ 'dsk-gnt-codex' in group_names }}"
+  shared: "{{ 'dsk-gnt-codex' in group_names }}"
+# nocheck: playwright-service-flag, dynamic-flag  MCP client on the same workstation, registered when the host deploys it
+cursor:
+  bond: 0.5
+  enabled: "{{ 'dsk-gnt-cursor' in group_names }}"
+  shared: "{{ 'dsk-gnt-cursor' in group_names }}"
+# nocheck: playwright-service-flag, dynamic-flag  skill consumer on the same workstation, installed when the host deploys it
+pi:
+  bond: 0.5
+  enabled: "{{ 'dsk-gnt-pi' in group_names }}"
+  shared: "{{ 'dsk-gnt-pi' in group_names }}"
+
+# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
+  status: started

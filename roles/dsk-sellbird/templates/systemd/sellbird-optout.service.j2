@@ -1,0 +1,7 @@
+[Unit]
+Description=Pull the CRM opt-out list into Sellbird's do_not_contact
+
+[Service]
+Type=oneshot
+EnvironmentFile={{ sellbird_env_path }}
+ExecStart={{ sellbird_python }} -I {{ sellbird_local_config_script }} optout {{ sellbird_config_path }} {{ sellbird_local_config_path }} {{ sellbird_optout_url }}

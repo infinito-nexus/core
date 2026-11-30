@@ -58,6 +58,13 @@
     file: utils/ai_gateway.yml
   when: N8N_LITELLM_ENABLED | bool
 
+- name: "🔗 Provision the Sellbird CRM bridge"
+  include_tasks:
+    file: utils/sellbird.yml
+    apply:
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  when: N8N_SELLBIRD_ENABLED | bool
+
 - name: "🔌 Provision the MCP surface"
   include_tasks:
     file: utils/mcp.yml

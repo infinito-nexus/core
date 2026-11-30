@@ -1,0 +1,74 @@
+---
+- name: 🐍 Read the Python version the venv is built from
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - import sys; print('%d.%d' % sys.version_info[:2])
+  register: sellbird_python_version
+  changed_when: false
+
+- name: 🐍 Require the Python version Sellbird supports
+  ansible.builtin.assert:
+    that: sellbird_python_version.stdout is version(sellbird_python_minimum, '>=')
+    fail_msg: "Sellbird needs Python >= {{ sellbird_python_minimum }}, python3 is {{ sellbird_python_version.stdout }}."
+
+- name: 📁 Create the private Sellbird home
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ sellbird_home }}"
+    - "{{ sellbird_lib }}"
+
+- name: 🐍 Create the Sellbird virtualenv
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -m
+      - venv
+      - "{{ sellbird_venv }}"
+    creates: "{{ sellbird_python }}"
+
+- name: 🔎 Read the Sellbird commit installed in the venv
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -c
+      - "{{ sellbird_commit_probe }}"
+  register: sellbird_installed_commit
+  changed_when: false
+  failed_when: false
+
+- name: "📦 Install Sellbird at {{ sellbird_git_ref[:12] }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -m
+      - pip
+      - install
+      - --upgrade
+      - "{{ sellbird_package }}"
+  when: (sellbird_installed_commit.stdout | trim) != sellbird_git_ref
+
+- name: 🔎 Prove the venv runs the pinned Sellbird commit
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -c
+      - "{{ sellbird_commit_probe }}"
+  register: sellbird_pinned_commit
+  changed_when: false
+  failed_when: (sellbird_pinned_commit.stdout | trim) != sellbird_git_ref
+
+- name: 🎭 Install the Chromium Sellbird drives through Playwright
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -m
+      - playwright
+      - install
+      - chromium
+  register: sellbird_chromium
+  changed_when: "'downloaded' in (sellbird_chromium.stdout | lower)"

@@ -1,0 +1,57 @@
+---
+- name: "✅ Require a seed and a CRM user id per bridge user and active CRM"
+  ansible.builtin.assert:
+    that:
+      - N8N_SELLBIRD_PAYLOAD.seed | length >= 48
+      - N8N_SELLBIRD_PAYLOAD.rate_limit | int > 0
+      - N8N_SELLBIRD_PAYLOAD.users is mapping
+      - >-
+        N8N_SELLBIRD_PAYLOAD.users | dict2items
+        | rejectattr('value.generation', 'defined') | list | length == 0
+      - N8N_SELLBIRD_E2E.name not in N8N_SELLBIRD_PAYLOAD.users
+    fail_msg: >-
+      services.sellbird_bridge needs the sellbird_bridge_seed credential, a positive rate_limit,
+      no user named after the test identity {{ N8N_SELLBIRD_E2E.name }} and,
+      for every user, a generation number plus crm_users.<crm> for each deployed CRM.
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "✅ Require each bridge user to name its CRM user on every active CRM"
+  ansible.builtin.assert:
+    that:
+      - (n8n_sellbird_user.value.crm_users | default({})).get(n8n_sellbird_crm, '') | string | length > 0
+    fail_msg: "Sellbird bridge user {{ n8n_sellbird_user.key }} names no {{ n8n_sellbird_crm }} user in crm_users."
+    quiet: true
+  loop: "{{ N8N_SELLBIRD_PAYLOAD.users | dict2items | product(N8N_SELLBIRD_ACTIVE_CRMS) | list }}"
+  loop_control:
+    label: "{{ item.0.key }}/{{ item.1 }}"
+  vars:
+    n8n_sellbird_user: "{{ item.0 }}"
+    n8n_sellbird_crm: "{{ item.1 }}"
+
+- name: "🔍 Resolve the n8n container and its network namespace"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/resolve.yml"
+
+- name: "🔗 Provision the Sellbird CRM bridge workflows"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r N8N_OWNER_PASSWORD && IFS= read -r N8N_SELLBIRD_PAYLOAD &&
+      : "${N8N_OWNER_PASSWORD:?arrived empty on stdin}" && : "${N8N_SELLBIRD_PAYLOAD:?arrived empty on stdin}" &&
+      export N8N_OWNER_PASSWORD N8N_SELLBIRD_PAYLOAD && exec {{ N8N_NETNS_PYTHON | map('quote') | join(' ') }}
+    stdin: |-
+      {{ N8N_OWNER_PASSWORD }}
+      {{ N8N_SELLBIRD_PAYLOAD | to_json }}
+      {{ lookup('file', 'python/provision/sellbird.py') }}
+  environment:
+    N8N_BASE: "{{ N8N_NETNS_API_URL }}"
+    NO_PROXY: "{{ NETWORK_LOOPBACK_HOSTS | join(',') }}"
+    N8N_OWNER_EMAIL: "{{ N8N_OWNER_EMAIL }}"
+    N8N_API_KEY_NAME: "{{ N8N_SELLBIRD_KEY_NAME }}"
+  register: n8n_sellbird_provision
+  retries: 30
+  delay: 10
+  until: n8n_sellbird_provision.rc == 0
+  changed_when: n8n_sellbird_provision.stdout.startswith('CHANGED')
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ N8N_HOST_NODE }}"
+  become: true
+  run_once: true
