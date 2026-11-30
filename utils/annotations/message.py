@@ -59,7 +59,7 @@ def mask(value: str) -> None:
         return
     for line in value.splitlines():
         if line.strip():
-            print(f"::add-mask::{line}", file=sys.stderr, flush=True)
+            print(f"::add-mask::{line}", file=sys.__stderr__, flush=True)
 
 
 def warning(

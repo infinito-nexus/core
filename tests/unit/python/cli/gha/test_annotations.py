@@ -121,17 +121,29 @@ class TestAnnotationsPlainText(unittest.TestCase):
 
 class TestMask(unittest.TestCase):
     def _capture(self, env: dict[str, str], value: str) -> tuple[str, str]:
+        out, _, err = self._capture_redirected(env, value)
+        return out, err
+
+    def _capture_redirected(
+        self, env: dict[str, str], value: str
+    ) -> tuple[str, str, str]:
         with (
             patch.dict(os.environ, env),
             patch("sys.stdout", new_callable=StringIO) as out,
-            patch("sys.stderr", new_callable=StringIO) as err,
+            patch("sys.stderr", new_callable=StringIO) as redirected,
+            patch("sys.__stderr__", new_callable=StringIO) as err,
         ):
             mask(value)
-            return out.getvalue(), err.getvalue()
+            return out.getvalue(), redirected.getvalue(), err.getvalue()
 
     def test_a_secret_is_registered_on_stderr_only(self) -> None:
         out, err = self._capture(GHA_ENV, "s3cr€t")
         self.assertEqual(out, "")
+        self.assertEqual(err, "::add-mask::s3cr€t\n")
+
+    def test_a_redirected_stderr_never_sees_the_secret(self) -> None:
+        out, redirected, err = self._capture_redirected(GHA_ENV, "s3cr€t")
+        self.assertEqual((out, redirected), ("", ""))
         self.assertEqual(err, "::add-mask::s3cr€t\n")
 
     def test_each_line_of_a_multiline_secret_is_registered(self) -> None:
