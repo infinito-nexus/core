@@ -14,7 +14,8 @@ from utils.cache.yaml import load_yaml_any
 from utils.software import SOFTWARE_REPOSITORY
 
 from . import PROJECT_ROOT
-from .test_mirror import CONTEXT, PRODUCTION, TEMPLATE_DIR, TEMPLATE_NAME
+from .test_disc_space import _provisioned_vars
+from .test_mirror import CONTEXT, PRODUCTION, TEMPLATE_DIR, TEMPLATE_NAME, _block
 
 REPLAY = PROJECT_ROOT / "roles" / "web-app-docs" / "files" / "test" / "replay.sh"
 PLACEHOLDER = re.compile(r"<your-[a-z-]+>")
@@ -41,6 +42,76 @@ case "${*: -1}" in
 	;;
 esac
 """
+RECIPE_DOCKER = '#!/usr/bin/env bash\nprintf "%s" "${@: -1}" >"${RECIPE_SCRIPT}"\n'
+HELD_IMAGE = "#!/usr/bin/env bash\nexit 0\n"
+UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
+UNDER_TEST_TAG = "ci-0123456789abcdef"
+UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
+NO_TAG = "is no <repository>:<tag> reference"
+LATEST = "is tagged latest"
+PROVISION_VARS = '--vars "{'
+
+
+def _executable(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _replayed_recipe(published: str, pull_policy: str) -> str:
+    """Args:
+        published: the recipe block as the site publishes it.
+        pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+
+    Returns:
+        The script the block's ``docker run`` handed the recipe container.
+    """
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        source = root / "src"
+        (source / "scripts" / "image").mkdir(parents=True)
+        _executable(source / "scripts" / "image" / "build.sh", RECORDER)
+        key = root / "target"
+        (source / ".env").write_text(
+            "INFINITO_DOMAIN=example.com\n"
+            "INFINITO_SRC_DIR=/opt/src/infinito\n"
+            f"INFINITO_TARGET_KEY={key}\n"
+            "INFINITO_DISTRO=fedora\n",
+            encoding="utf-8",
+        )
+        (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
+        (root / "target.pub").write_text(
+            "ssh-ed25519 AAAA replay@test\n", encoding="utf-8"
+        )
+        block = root / "block.sh"
+        block.write_text(published, encoding="utf-8")
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        _executable(bin_dir / "ssh", TARGET_SSH)
+        _executable(bin_dir / "docker", RECIPE_DOCKER)
+        _executable(bin_dir / "container", HELD_IMAGE)
+        recipe = root / "recipe.sh"
+
+        subprocess.run(
+            ["bash", str(REPLAY), str(block)],
+            check=True,
+            capture_output=True,
+            env={
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                "HOME": str(root),
+                "TMPDIR": str(root),
+                "DOCS_TEST_COUNTRY": "DE",
+                "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
+                "DOCS_TEST_DOMAIN": "example.com",
+                "DOCS_TEST_ROLE": "web-app-semaphore",
+                "DOCS_TEST_SRC_DIR": str(source),
+                "INFINITO_PULL_POLICY": pull_policy,
+                "RECIPE_SCRIPT": str(recipe),
+            },
+            text=True,
+        )
+        return recipe.read_text(
+            encoding="utf-8"
+        )  # nocheck: cache-read -- the docker stub wrote it in this flow
 
 
 def _stage_bodies(dockerfile: str) -> dict[str, str]:
@@ -177,6 +248,60 @@ class TestReplayBuildsTheImageAReaderPulls(unittest.TestCase):
         stages = _stage_bodies(read_text(str(DOCKERFILE)))
         self.assertIn(target, stages)
         self.assertRegex(stages[target], WHOLE_TREE)
+
+
+class TestReplayDeploysTheImageUnderTest(unittest.TestCase):
+    def test_the_recipe_deploy_names_the_replay_image_as_its_own(self) -> None:
+        published = _block(is_host=False).replace(
+            CONTEXT["application_deploy_image"], UNDER_TEST
+        )
+        self.assertIn(UNDER_TEST, published)
+        for pull_policy, build in (("", False), ("never", True)):
+            with self.subTest(pull_policy=pull_policy):
+                provisioned = _provisioned_vars(
+                    _replayed_recipe(published, pull_policy)
+                )
+                self.assertEqual(
+                    provisioned,
+                    {
+                        **_provisioned_vars(published),
+                        "SOFTWARE_IMAGE": UNDER_TEST_REPOSITORY,
+                        "SOFTWARE_IMAGE_TAG": UNDER_TEST_TAG,
+                        "SOFTWARE_IMAGE_BUILD": build,
+                    },
+                )
+
+    def test_a_replay_image_without_a_plain_tag_is_a_failure(self) -> None:
+        for reference, refusal in (
+            (UNDER_TEST_REPOSITORY, NO_TAG),
+            (f"{UNDER_TEST}@sha256:{'0' * 64}", NO_TAG),
+            ("registry.example:5000/core/fedora", NO_TAG),
+            (f"{UNDER_TEST_REPOSITORY}:latest", LATEST),
+        ):
+            with self.subTest(reference=reference):
+                published = _block(is_host=False).replace(
+                    CONTEXT["application_deploy_image"], reference
+                )
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    _replayed_recipe(published, "")
+                self.assertIn(
+                    f"the replay image '{reference}' {refusal}",
+                    raised.exception.stderr,
+                )
+
+    def test_a_block_without_provision_vars_is_a_failure(self) -> None:
+        published = (
+            _block(is_host=False)
+            .replace(CONTEXT["application_deploy_image"], UNDER_TEST)
+            .replace(PROVISION_VARS, '--vars="{')
+        )
+        self.assertNotIn(PROVISION_VARS, published)
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            _replayed_recipe(published, "")
+        self.assertIn(
+            f'the block hands provision no {PROVISION_VARS}...}}"',
+            raised.exception.stderr,
+        )
 
 
 if __name__ == "__main__":
