@@ -49,6 +49,10 @@
         name: sys-service-terminator
         tasks_from: 02_unlock.yml
 
+    - name: "🧊 Mark the timers of this host as unlocked"
+      ansible.builtin.set_fact:
+        deploy_timers_unlocked: true
+
 - name: "⏯️ Apply the persisted pause state of every application as the last step"
   include_role:
     name: sys-svc-app-control

@@ -8,7 +8,7 @@
     "lint:fix": "eslint --fix"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "@playwright/test": "^1.65.1",
