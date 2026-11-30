@@ -291,12 +291,15 @@ def network_context(mode: str) -> dict:
     }
 
 
-def render_compose(compose: str, variables: dict, mode: str, runners: list[dict]):
+def render_compose(
+    compose: str, variables: dict, mode: str, runners: list[dict], **extra
+):
     """Args:
     compose: the role's ``templates/compose.yml.j2``, possibly planted.
     variables: the role's ``vars/main.yml``.
     mode: compose or swarm.
     runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE``.
+    extra: further template variables, resolved by the caller.
 
     Returns:
         The compose file, rendered as ``stack_host_template`` renders it, with
@@ -351,6 +354,7 @@ def render_compose(compose: str, variables: dict, mode: str, runners: list[dict]
         SEMAPHORE_EGRESS_SERVICE=variables["SEMAPHORE_EGRESS_SERVICE"],
         SEMAPHORE_EGRESS_NAME="semaphore-egress",
         SEMAPHORE_SANDBOX_ENTRYPOINT=variables["SEMAPHORE_SANDBOX_ENTRYPOINT"],
+        **extra,
     )
     return load_yaml_str(text)
 
@@ -464,7 +468,9 @@ def sandbox_service_findings(
     elif str(root.get("mode")) != "0711":
         findings.append(f"{SANDBOX_ROOT} has mode {root.get('mode')}")
     for name, service in sorted(services.items()):
-        if name != PROVISION_RUNNER and ("user" in service or "entrypoint" in service):
+        if name in (PROVISION_RUNNER, EGRESS):
+            continue
+        if "user" in service or "entrypoint" in service:
             findings.append(f"{name} no longer starts as the runner uid")
     return findings
 

@@ -520,6 +520,7 @@ SEMAPHORE_EGRESS_SERVICE: "egress"
 SEMAPHORE_EGRESS_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.name') }}"
 SEMAPHORE_EGRESS_CONF_FILE: "{{ lookup('volume', application_id, 'semaphore_egress_squid_conf').target }}"
 SEMAPHORE_EGRESS_HOSTS_FILE: "{{ lookup('volume', application_id, 'semaphore_egress_hosts').target }}"
+SEMAPHORE_EGRESS_LOG_DIR: "{{ lookup('volume', application_id, 'semaphore_egress_logs').target }}"
 SEMAPHORE_WORKSPACE_EGRESS: "{{ SEMAPHORE_EGRESS_SERVICE }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.ports.internal.http') }}"
 SEMAPHORE_RUNNER_PROXY_ENV:
   EGRESS_PROXY: "{{ SEMAPHORE_WORKSPACE_EGRESS }}"
