@@ -26,7 +26,7 @@ typesense:
     retries: 18
   ports:
     local:
-      typesense: 8108
+      typesense: 8600
     internal:
       typesense: 8108
     onion:

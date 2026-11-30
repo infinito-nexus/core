@@ -42,7 +42,7 @@ PORT_BANDS: # nocheck: unused-var  # consumed by the port-allocation plugin outs
   local:
     http:
       start: 8001
-      end: 8107
+      end: 8499
     agent:
       start: 8500
       end: 8599
@@ -74,8 +74,8 @@ PORT_BANDS: # nocheck: unused-var  # consumed by the port-allocation plugin outs
       start: 5672
       end: 5672
     typesense:
-      start: 8108
-      end: 8108
+      start: 8600
+      end: 8600
     qdrant:
       start: 6333
       end: 6333
