@@ -2171,6 +2171,26 @@ class TestCheck(TestCase):
         )
         self.assertEqual(failures, ["wp: php exited 255: boom"])
 
+    def test_a_container_recycled_in_place_during_its_probe_passes(self):
+        answers = [SCRIPT.ProbeError("php exited 137: "), _probe()]
+
+        def recycled(_container_id):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        self.assertEqual(
+            SCRIPT.check(
+                [_container("worker", "shopware", "worker")],
+                {"shopware": ["worker"]},
+                recycled,
+                lambda _container_id: True,
+            ),
+            ([], []),
+        )
+        self.assertEqual(answers, [])
+
     def test_a_container_that_stopped_before_its_probe_is_info_only(self):
         def gone(_container_id):
             raise SCRIPT.ProbeError(

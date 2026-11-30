@@ -498,6 +498,53 @@ def container_running(container_id: str) -> bool:
     return "no such container" not in result.stderr.lower()
 
 
+class ContainerStoppedError(Exception):
+    pass
+
+
+def _probe_once(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The probe result.
+
+    Raises:
+        ProbeError: the probe failed while the container runs.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return probe(container_id)
+    except ProbeError:
+        if not running(container_id):
+            raise ContainerStoppedError(container_id) from None
+        raise
+
+
+def probe_settled(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The result of the first probe, or of a second one when the first
+        failed while the container kept running.
+
+    Raises:
+        ProbeError: both probes failed while the container runs.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return _probe_once(container_id, probe, running)
+    except ProbeError:
+        return _probe_once(container_id, probe, running)
+
+
 def check(
     containers: list[Container],
     hardened: dict,
@@ -530,15 +577,15 @@ def check(
         if not in_hardened_stack:
             continue
         try:
-            result = probe(container.id)
+            result = probe_settled(container.id, probe, running)
         except ProbeError as exc:
-            if running(container.id):
-                failures.append(f"{container.name}: {exc}")
-            else:
-                infos.append(
-                    f"{container.name}: not running when inspected after its "
-                    "probe error, skipped"
-                )
+            failures.append(f"{container.name}: {exc}")
+            continue
+        except ContainerStoppedError:
+            infos.append(
+                f"{container.name}: not running when inspected after its "
+                "probe error, skipped"
+            )
             continue
         if result is None:
             if must_harden:
