@@ -20,27 +20,7 @@ DOCKER_HUB_PREFIXES = (
     "index.docker.io/",
 )
 
-_ALL_REGISTRY_PREFIXES = (
-    *DOCKER_HUB_PREFIXES,
-    "quay.io/",
-    "ghcr.io/",
-    "mcr.microsoft.com/",
-    "registry.opencode.de/",
-    "registry.gitlab.com/",
-)
-
-_MIRRORABLE_REGISTRIES = frozenset(
-    {
-        "docker.io",
-        "registry-1.docker.io",
-        "index.docker.io",
-        "quay.io",
-        "ghcr.io",
-        "mcr.microsoft.com",
-        "registry.opencode.de",
-        "registry.gitlab.com",
-    }
-)
+_PRIVATE_HOST_SUFFIXES = (".local", ".localhost", ".internal")
 RETIRED = "eol"
 
 
@@ -99,22 +79,33 @@ def _detect_registry(image: str) -> str:
     Implicit Docker Hub images (e.g. ``postgres``, ``postgis/postgis``) return
     ``"docker.io"``.
     """
-    image = image.strip()
-    first = image.split("/", 1)[0]
-    if first in ("docker.io", "registry-1.docker.io", "index.docker.io"):
+    host = _registry_host(image)
+    if host is None or f"{host}/" in DOCKER_HUB_PREFIXES:
         return "docker.io"
-    if "." in first or ":" in first:
-        return first  # e.g. "quay.io", "ghcr.io", "mcr.microsoft.com"
-    return "docker.io"  # implicit Docker Hub
+    return host
+
+
+def _registry_host(image: str) -> str | None:
+    """
+    Args:
+        image: an image reference, with or without registry, tag or digest.
+
+    Returns:
+        the registry host the reference names explicitly, ``None`` for an
+        implicit Docker Hub reference such as ``postgres`` or ``postgis/postgis``.
+    """
+    first, slash, _rest = image.strip().partition("/")
+    if slash and ("." in first or ":" in first or first == "localhost"):
+        return first
+    return None
 
 
 def _strip_registry_prefix(image: str) -> str:
     """Remove the registry prefix (if any) from *image*, return bare reference."""
     image = image.strip()
-    for prefix in _ALL_REGISTRY_PREFIXES:
-        if image.startswith(prefix):
-            return image[len(prefix) :]
-    return image
+    if _registry_host(image) is None:
+        return image
+    return image.split("/", 1)[1]
 
 
 def is_docker_hub_image(image: str) -> bool:
@@ -127,7 +118,10 @@ def is_mirrorable_image(image: str) -> bool:
     image = image.strip()
     if not image:
         return False
-    return _detect_registry(image) in _MIRRORABLE_REGISTRIES
+    host = _detect_registry(image).lower()
+    if ":" in host or host == "localhost" or host.endswith(_PRIVATE_HOST_SUFFIXES):
+        return False
+    return not host.replace(".", "").isdigit()
 
 
 def normalize_docker_hub(image: str) -> str:
