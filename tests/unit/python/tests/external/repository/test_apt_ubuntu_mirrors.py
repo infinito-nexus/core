@@ -60,6 +60,9 @@ class TestSlowFirstMirror(unittest.TestCase):
             unittest.mock.patch.object(mirrors, "_measure", side_effect=measure),
             unittest.mock.patch.object(mirrors, "_pinned_hosts", return_value=set()),
             unittest.mock.patch.object(mirrors, "_official_hosts", return_value=None),
+            unittest.mock.patch.object(
+                mirrors, "env_setting", return_value=f"{PRIMARY} {ALIAS}"
+            ),
         ):
             mirrors.TestAptUbuntuMirrors()._check(
                 "INFINITO_APT_UBUNTU_PORTS_MIRRORS", "ports.ubuntu.com"
