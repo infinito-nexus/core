@@ -191,7 +191,7 @@ def render(source: str, inventory: dict[str, tuple[str, ...]]) -> str:
         SYS_SERVICE_BACKUP_VOLUME_2_LOCAL="svc-bkp-volume-2-local.service",
         SYS_TIMEOUT_BACKUP_SERVICES_SECONDS=600,
         ansible_python_interpreter="/usr/bin/python3",
-        playbook_dir="/opt/src/infinito",
+        BKP_VOLUME_2_LOCAL_TEST_SRC_DIR="/opt/src/infinito",
     )
 
 

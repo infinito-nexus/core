@@ -71,12 +71,24 @@ owe_dump() {
 
 MANIFEST_LINES=""
 if MANIFEST_LINES="$(PYTHONPATH="${BKP_TEST_REPO_ROOT}" "${BKP_TEST_PYTHON}" -m utils.recovery.manifest "${GEN_DIR}")"; then
-    FROM_MANIFEST=true
-    echo "OK: generation ${NEWEST_GENERATION} carries a manifest; reading its verdict"
+    MANIFEST_RC=0
 else
-    FROM_MANIFEST=false
-    echo "NOTE: generation ${NEWEST_GENERATION} predates the manifest; judging by the engine footprint"
+    MANIFEST_RC=$?
 fi
+case "${MANIFEST_RC}" in
+    0)
+        FROM_MANIFEST=true
+        echo "OK: generation ${NEWEST_GENERATION} carries a manifest; reading its verdict"
+        ;;
+    2)
+        FROM_MANIFEST=false
+        echo "NOTE: generation ${NEWEST_GENERATION} predates the manifest; judging by the engine footprint"
+        ;;
+    *)
+        echo "FAIL: utils.recovery.manifest from ${BKP_TEST_REPO_ROOT} exited ${MANIFEST_RC} on ${GEN_DIR}, so the manifest's verdict is unreadable; BKP_TEST_REPO_ROOT must be a repository checkout on this host"
+        exit 1
+        ;;
+esac
 
 EMPTY=0
 UNDUMPED=()
