@@ -1,4 +1,15 @@
 ---
+- name: "⏳ Wait until the WordPress entrypoint has copied core and is healthy"
+  shell: >
+    container inspect --type container
+    --format '{% raw %}{{.State.Health.Status}}{% endraw %}'
+    {{ WORDPRESS_CONTAINER_ADDRESS }}
+  register: wordpress_health
+  changed_when: false
+  retries: 120
+  delay: 5
+  until: (wordpress_health.stdout | trim) == 'healthy'
+
 - name: 🔎 Check if {{ WORDPRESS_CONFIG_FILE }} exists in WordPress
   shell: >
     container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }} test -f {{ WORDPRESS_CONFIG_PATH }}
