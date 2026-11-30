@@ -71,7 +71,7 @@ flowchart TD
 | # | Step | Detail |
 | --- | --- | --- |
 | 1️⃣ | 🧪 `test.sh` starts on every host of the deploy | returns early unless this host is the stack host, so a swarm deploy replays once |
-| 2️⃣ | 📖 `extract.py` writes `block.sh` | fetches the role's page over `DOCS_TEST_BASE_URL`; an empty block fails the test, and `bash -n` parses it before anything runs it |
+| 2️⃣ | 📖 `extract.py` writes `block.sh` | fetches the role's page over `DOCS_TEST_BASE_URL`, verifying an https address against `DOCS_TEST_CA_FILE` when set; an empty block fails the test, and `bash -n` parses it before anything runs it |
 | 🪞 | the GHCR mirror is attached | `mirror.sh` rewrites the block's provision call to write `mirrors.yml` and pass `--mirror`, so the replay pulls every application image from the mirror instead of the upstream registry. Outside CI the two GitHub variables are empty and the block is left exactly as published |
 | 🩺 | the stack's runtime severity is carried over | `hlth_runtime.py` puts `applications.sys-ctl-hlth-runtime.services.runtime.severity` with the stack host's own mapping into the block's provision `--vars`, so `sys-ctl-hlth-runtime` in the target acts on findings as the stack host does. It fails when the block's `--vars` already set `applications` |
 | 📏 | the stack's disc-space limit is carried over | `disc_space.sh` puts `SIZE_PERCENT_CLEANUP_DISC_SPACE` with the stack host's own value into the block's provision `--vars`, so `sys-ctl-hlth-disc-space` in the target uses the stack host's limit |
@@ -90,7 +90,8 @@ flowchart TD
 
 | Variable | Source | Use |
 | --- | --- | --- |
-| `DOCS_TEST_BASE_URL` | `templates/test.env.j2` | documentation site the block is read from |
+| `DOCS_TEST_BASE_URL` | `templates/test.env.j2` | documentation site the block is read from: the published local port in compose, the docs vhost in swarm, where `container_ports` publishes no local port and the docs container may run on another node |
+| `DOCS_TEST_CA_FILE` | `templates/test.env.j2` | CA that signs the docs vhost certificate in a swarm round with `TLS_MODE=self_signed`, handed to `extract.py --cafile`; empty otherwise, which keeps the default trust |
 | `DOCS_TEST_ROLE` | `templates/test.env.j2` | role whose page carries the instructions |
 | `DOCS_TEST_STACK_HOST` | `templates/test.env.j2` | `true` on the stack host, the only host that replays |
 | `DOCS_TEST_DISC_SPACE_PERCENT` | `templates/test.env.j2` | the stack host's `SIZE_PERCENT_CLEANUP_DISC_SPACE`, written into the replayed deploy's host vars by `disc_space.sh` |
