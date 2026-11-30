@@ -9,7 +9,9 @@ unproven; when the operator forced a kind it aborts instead, because naming the
 kind rules the live copy out.
 
 Usage:
-    baudolo-snapshot --mode {auto,never,btrfs,zfs} -- baudolo [ARG ...]
+    baudolo-snapshot --mode {auto,never,btrfs,zfs} --state-file NAME
+        --maintenance-bin BIN --maintenance-file FILE --maintenance-seconds N
+        [--stopping APPLICATION ...] -- baudolo [ARG ...]
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import NamedTuple
+
+from hard_restart import without_hard_restart, without_paused_projects
 
 MOUNTINFO = Path("/proc/self/mountinfo")
 BTRFS_SUBVOLUME_INODE = 256
@@ -373,20 +377,22 @@ def guarded_flags(mode: str) -> list[str]:
         return flags
 
 
-def without_hard_restart(command: list[str]) -> list[str]:
-    """Return ``command`` without --hard-restart-projects and its values.
-
-    The flag exists for compose stacks whose database cannot be backed up hot,
-    which is exactly what a snapshot removes, so the restart of a large stack
-    would be paid for nothing. baudolo 3.2.1 rejects the combination outright.
+def announce_maintenance(
+    binary: str, document: str, seconds: int, applications: list[str]
+) -> None:
     """
-    if "--hard-restart-projects" not in command:
-        return command
-    start = command.index("--hard-restart-projects")
-    end = start + 1
-    while end < len(command) and not command[end].startswith("--"):
-        end += 1
-    return command[:start] + command[end:]
+    Args:
+        binary: the baudolo-maintenance command.
+        document: the maintenance document it replaces.
+        seconds: the run's time budget, which bounds the announced window.
+        applications: ids of the applications this run stops.
+    """
+    argv = [binary, "announce", "--file", document, "--seconds", str(seconds)]
+    for application in applications:
+        argv.extend(["--application", application])
+    if run(argv) is None:
+        report(f"aborting, the maintenance signal {document} could not be written")
+        sys.exit(2)
 
 
 def main() -> None:
@@ -401,6 +407,33 @@ def main() -> None:
         help="auto probes the host and falls back to the live copy, never snapshots, "
         "btrfs/zfs state the kind and abort the run when the host cannot deliver it",
     )
+    parser.add_argument(
+        "--state-file",
+        required=True,
+        help="name of the app-control state marker; a project it marks stopped is not hard-restarted",
+    )
+    parser.add_argument(
+        "--maintenance-bin",
+        required=True,
+        help="the baudolo-maintenance command that writes the maintenance signal",
+    )
+    parser.add_argument(
+        "--maintenance-file",
+        required=True,
+        help="the maintenance document announced before the first container stop",
+    )
+    parser.add_argument(
+        "--maintenance-seconds",
+        type=int,
+        required=True,
+        help="the run's time budget, the length of the announced window",
+    )
+    parser.add_argument(
+        "--stopping",
+        action="append",
+        default=[],
+        help="id of an application a live copy stops; repeat per application",
+    )
     argv = sys.argv[1:]
     if "--" not in argv:
         parser.error("the baudolo command must follow a '--' separator")
@@ -409,9 +442,16 @@ def main() -> None:
     command = argv[cut + 1 :]
     if not command:
         parser.error("no baudolo command was given after '--'")
+    command = without_paused_projects(command, args.state_file)
     flags = [] if args.mode == "never" else guarded_flags(args.mode)
     if flags:
         command = without_hard_restart(command) + flags
+    announce_maintenance(
+        args.maintenance_bin,
+        args.maintenance_file,
+        args.maintenance_seconds,
+        [] if flags else args.stopping,
+    )
     os.execvp(command[0], command)  # noqa: S606 - argv comes from the unit file, not from input
 
 

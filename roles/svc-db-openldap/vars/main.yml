@@ -3,7 +3,8 @@ application_id: "svc-db-openldap"
 entity_name: "{{ application_id | entity_name }}"
 
 OPENLDAP_PORT: "{{ lookup('config', application_id, 'services.openldap.ports.local.ldap') }}"
-OPENLDAP_SERVER_URI: "ldap://{{ DOCKER_REACH_HOST }}:{{ OPENLDAP_PORT }}"
+OPENLDAP_SOCKET_PATH_HOST: "{{ [lookup('container', application_id, 'directories.volumes'), 'run'] | path_join }}"
+OPENLDAP_SERVER_URI: "{{ LDAP.SERVER.SOCKET_URI }}"
 
 OPENLDAP_CONFIG_URI: "ldapi:///"
 
@@ -35,6 +36,27 @@ OPENLDAP_PROVISION_USERS: "{{ lookup('config', application_id, 'services.openlda
 OPENLDAP_PROVISION_GROUPS: "{{ lookup('config', application_id, 'services.openldap.provision.groups') }}"
 OPENLDAP_PROVISION_UPDATE: "{{ lookup('config', application_id, 'services.openldap.provision.update') }}"
 OPENLDAP_USERS: "{{ lookup('users_non_reserved') }}"
+OPENLDAP_MAIL_DOMAIN: "{{ DOMAIN_PRIMARY }}"
+OPENLDAP_EMAIL_MAILBOX: >-
+  {{ lookup('config', 'web-app-keycloak', 'services.keycloak.email.policy') == 'mailbox'
+     and lookup('config', 'web-app-keycloak', 'services.ldap.enabled') | bool }}
+OPENLDAP_KEYCLOAK_DEPLOYED: "{{ (groups['web-app-keycloak'] | default([]) | length) > 0 }}"
+OPENLDAP_USER_AUXILIARY_CLASSES: >-
+  {{ (LDAP.USER.OBJECTS.AUXILIARY | dict2items
+      | rejectattr('key', 'equalto', 'INFINITO_MAILBOX_USER')
+      | map(attribute='value') | list)
+     + ([LDAP.USER.OBJECTS.AUXILIARY.INFINITO_MAILBOX_USER] if OPENLDAP_EMAIL_MAILBOX | bool else []) }}
+OPENLDAP_SECONDARY_ADDRESSES: "{{ OPENLDAP_USERS | dict2items | map(attribute='value') | items2dict(key_name='username', value_name='secondary_email') }}"
+OPENLDAP_DN_MEMBER_ATTRIBUTES:
+  - "{{ LDAP.RBAC.MEMBER_ATTRIBUTE }}"
+  - uniqueMember
+OPENLDAP_LOGIN_MEMBER_ATTRIBUTES:
+  - memberUid
+OPENLDAP_MEMBER_ATTRIBUTES: "{{ OPENLDAP_DN_MEMBER_ATTRIBUTES + OPENLDAP_LOGIN_MEMBER_ATTRIBUTES }}"
+OPENLDAP_MEMBER_FILTER: "(|{{ OPENLDAP_MEMBER_ATTRIBUTES | map('regex_replace', '^(.*)$', '(\\1=*)') | join }})"
+OPENLDAP_DIRECTORY_EDITOR_GROUP_DNS:
+  - "cn=web-app-lam-administrator,{{ LDAP.DN.OU.ROLES }}"
+  - "cn=web-app-phpldapadmin-administrator,{{ LDAP.DN.OU.ROLES }}"
 
 OPENLDAP_SCHEMAS:
   - name: nextcloud
@@ -60,9 +82,16 @@ OPENLDAP_SCHEMAS:
         SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 SINGLE-VALUE )"
       - "( 1.3.6.1.4.1.99999.12 NAME 'infinitoTimezone' DESC 'IANA timezone name (Moodle field timezone)' EQUALITY caseExactIA5Match SYNTAX 1.3.6.1.4.1.1466.115.121.1.26
         SINGLE-VALUE )"
+      - "( 1.3.6.1.4.1.99999.15 NAME '{{ LDAP.USER.ATTRIBUTES.SECONDARY_MAIL }}' DESC 'Address outside the mailbox domain that receives the account mail of a user'
+        EQUALITY caseIgnoreIA5Match SUBSTR caseIgnoreIA5SubstringsMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.26{256} SINGLE-VALUE )"
     object_classes:
       - "( 1.3.6.1.4.1.99999.13 NAME 'infinitoMoodleUser' DESC 'Auxiliary class for Moodle-only user attributes' AUXILIARY MAY ( infinitoNamePhoneticGiven $ infinitoNamePhoneticFamily
         $ infinitoTimezone ) )"
+      - "( 1.3.6.1.4.1.99999.14 NAME '{{ LDAP.USER.OBJECTS.AUXILIARY.INFINITO_USER }}' DESC 'Auxiliary class for profile attributes inetOrgPerson lacks' AUXILIARY
+        MAY ( {{ LDAP.USER.ATTRIBUTES.COUNTRY }} $ {{ LDAP.USER.ATTRIBUTES.PHONETIC_GIVEN }} $ {{ LDAP.USER.ATTRIBUTES.PHONETIC_FAMILY }} $ {{ LDAP.USER.ATTRIBUTES.TIMEZONE
+        }} ) )"
+      - "( 1.3.6.1.4.1.99999.16 NAME '{{ LDAP.USER.OBJECTS.AUXILIARY.INFINITO_MAILBOX_USER }}' DESC 'Auxiliary class for the secondary address of a user' AUXILIARY
+        MAY ( {{ LDAP.USER.ATTRIBUTES.SECONDARY_MAIL }} ) )"
 
 OPENLDAP_DB: "{{ lookup('db_instances', application_id) }}"
 OPENLDAP_HA: "{{ OPENLDAP_DB.form == 'ha' }}"

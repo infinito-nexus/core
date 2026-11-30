@@ -48,34 +48,33 @@
     application_id: "svc-db-redis"
     database_consumer_id: "svc-db-redis"
 
-- name: "🟥 REDIS | Standalone readiness"
+- name: "⏳ REDIS | Wait until container is running (not restarting)"
+  ansible.builtin.shell: >
+    container inspect --type container --format '{{ "{{.State.Status}}" }} {{ "{{.State.Restarting}}" }}' {{ REDIS_CONTAINER_ADDRESS }}
+  register: redis_state
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  retries: 120
+  delay: 2
+  until: >
+    (redis_state.stdout is search('running')) and
+    (redis_state.stdout is not search('true'))
+  changed_when: false
   when: REDIS_HA.form != 'ha'
-  block:
-    - name: "⏳ REDIS | Wait until container is running (not restarting)"
-      ansible.builtin.shell: >
-        container inspect --type container --format '{{ "{{.State.Status}}" }} {{ "{{.State.Restarting}}" }}' {{ REDIS_CONTAINER_ADDRESS }}
-      register: redis_state
-      delegate_to: "{{ STACK_HOST }}"
-      run_once: true
-      retries: 120
-      delay: 2
-      until: >
-        (redis_state.stdout is search('running')) and
-        (redis_state.stdout is not search('true'))
-      changed_when: false
 
-    - name: "✅ REDIS | Confirm engine answers PING (authenticated)"
-      ansible.builtin.shell: >
-        {{ REDIS_EXEC_SHELL }}
-        '{{ REDIS_CLI }} ping'
-      register: redis_ping_ready
-      delegate_to: "{{ STACK_HOST }}"
-      run_once: true
-      retries: 30
-      delay: 2
-      until: redis_ping_ready.stdout is search('PONG')
-      changed_when: false
-      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+- name: "✅ REDIS | Confirm engine answers PING (authenticated)"
+  ansible.builtin.shell: >
+    {{ REDIS_EXEC_SHELL }}
+    '{{ REDIS_CLI }} ping'
+  register: redis_ping_ready
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  retries: 30
+  delay: 2
+  until: redis_ping_ready.stdout is search('PONG')
+  changed_when: false
+  when: redis_state is not skipped
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🧮 REDIS | Pick the passwords a rotated REDIS_PASSWORD replaced"
   ansible.builtin.set_fact:

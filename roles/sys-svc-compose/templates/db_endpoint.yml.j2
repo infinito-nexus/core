@@ -27,4 +27,4 @@
 {% include 'roles/sys-svc-container/templates/deploy.yml.j2' %}
 {{ "\n" }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks', internal=true, roles_exclude=[lookup('db_instances', coordination_store=true)]) | indent(4) }}
+    {{ lookup('container_networks', engine_overlay=true, roles_exclude=[lookup('db_instances', coordination_store=true)]) | indent(4) }}

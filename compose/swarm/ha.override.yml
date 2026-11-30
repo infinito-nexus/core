@@ -19,6 +19,9 @@ services:
   backup-host:
     <<: *ha-hosts
 
+  proxmox-host:
+    <<: *ha-hosts
+
   swarm-mgr-02:
     <<: *ha-hosts
     extends:

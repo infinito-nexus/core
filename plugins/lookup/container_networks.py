@@ -11,8 +11,15 @@ Pass the service key for a service that answers to extra names on the role's
 default network; they are read from ``services.<service>.network_aliases`` of
 the rendering role. Pass ``provider_self_alias=False`` for a sidecar service
 that must not carry the provider's own alias, and ``own_network_only=True`` for
-one that must not inherit the networks its provider joins as a consumer.
-``internal=True`` adds the engine-internal overlay; ``roles_only`` /
+one that must not inherit the networks its provider joins as a consumer; add
+``reverse_proxy=True`` when a vhost forwards to it, so it keeps the reverse
+proxy's network. Pass ``internal='<name>'`` for a service whose only network is
+the role-private network ``<name>`` without a route out (``compose_networks``
+defines it), and add ``egress=True`` for the one member that also joins
+``default``.
+
+``engine_overlay=True`` adds the engine-internal overlay, and
+``engine_overlay_aliases=[...]`` names the service there alone; ``roles_only`` /
 ``roles_exclude`` filter the provider overlays by role id;
 ``include_default=False`` drops ``default``.
 """
@@ -61,6 +68,18 @@ class LookupModule(LookupBase):
                     "must be a list of non-empty strings"
                 )
 
+        engine_overlay_aliases = kwargs.get("engine_overlay_aliases")
+        if engine_overlay_aliases is not None and (
+            not isinstance(engine_overlay_aliases, list)
+            or not all(
+                isinstance(alias, str) and alias for alias in engine_overlay_aliases
+            )
+        ):
+            raise AnsibleError(
+                "container_networks lookup: engine_overlay_aliases "
+                "must be a list of non-empty strings"
+            )
+
         return [
             render_container_networks(
                 application_id=str(application_id),
@@ -72,7 +91,11 @@ class LookupModule(LookupBase):
                 provider_self_alias=bool(kwargs.get("provider_self_alias", True)),
                 node_local=bool(kwargs.get("node_local", False)),
                 own_network_only=bool(kwargs.get("own_network_only", False)),
-                internal=bool(kwargs.get("internal", False)),
+                reverse_proxy=bool(kwargs.get("reverse_proxy", False)),
+                internal=kwargs.get("internal"),
+                egress=bool(kwargs.get("egress", False)),
+                engine_overlay=bool(kwargs.get("engine_overlay", False)),
+                engine_overlay_aliases=engine_overlay_aliases,
                 roles_only=kwargs.get("roles_only"),
                 roles_exclude=kwargs.get("roles_exclude"),
                 include_default=bool(kwargs.get("include_default", True)),

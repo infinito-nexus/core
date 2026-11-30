@@ -2,117 +2,107 @@ from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
 
-REGISTRY = {
-    "postgres": {
-        "role": "svc-db-postgres",
-        "entity_name": "postgres",
-        "overlay": {"modes": ["swarm"], "topology": "shared_net"},
-    },
-    "etcd": {
-        "role": "svc-dcs-etcd",
-        "entity_name": "etcd",
-        "overlay": {
-            "modes": ["swarm"],
-            "topology": "shared_net",
-            "consumer": {"kind": "services_flags", "key": "etcd"},
-        },
-    },
-}
+APP = "web-app-semaphore"
+SUBNET = "192.168.216.0/24"
 
 
-def _cfg():
-    return _const_lookup_config(
-        **{
-            "services.etcd.enabled": True,
-            "services.etcd.shared": True,
-            "networks.internal.subnet": "192.168.231.0/27",
-        }
-    )
+def compose(mode, **kwargs):
+    """Args:
+    mode: compose or swarm.
+    kwargs: the internal network arguments of ``compose_networks``.
 
-
-def _container(**kwargs):
-    return render_container_networks(
-        application_id="svc-db-postgres",
-        deployment_mode="swarm",
-        registry=REGISTRY,
+    Returns:
+        The rendered top-level block.
+    """
+    return render_compose_networks(
+        application_id=APP,
+        deployment_mode=mode,
+        registry={},
         entity_name=_entity_name,
-        lookup_config=_cfg(),
+        lookup_config=_const_lookup_config(**{"networks.local.subnet": SUBNET}),
         lookup_database=_const_lookup_database(),
         **kwargs,
     )
 
 
-class TestInternalOverlay(unittest.TestCase):
-    def test_compose_declares_encrypted_internal_overlay_with_subnet(self):
-        rendered = render_compose_networks(
-            application_id="svc-db-postgres",
-            deployment_mode="swarm",
-            registry=REGISTRY,
-            entity_name=_entity_name,
-            lookup_config=_cfg(),
-            lookup_database=_const_lookup_database(),
-            internal=True,
-        )
-        self.assertIn(
-            "  internal:\n    driver: overlay\n    driver_opts:\n"
-            '      encrypted: "true"\n    ipam:\n      driver: default\n'
-            "      config:\n        - subnet: 192.168.231.0/27\n",
-            rendered,
-        )
+def attachment(**kwargs):
+    """Args:
+    kwargs: the internal network arguments of ``container_networks``.
 
-    def test_compose_without_internal_flag_has_no_internal_overlay(self):
-        rendered = render_compose_networks(
-            application_id="svc-db-postgres",
-            deployment_mode="swarm",
-            registry=REGISTRY,
-            entity_name=_entity_name,
-            lookup_config=_cfg(),
-            lookup_database=_const_lookup_database(),
-        )
-        self.assertNotIn("internal:", rendered)
+    Returns:
+        The networks a service joins.
+    """
+    rendered = render_container_networks(
+        application_id=APP,
+        deployment_mode="compose",
+        registry={},
+        entity_name=_entity_name,
+        lookup_config=_const_lookup_config(**{"networks.local.subnet": SUBNET}),
+        lookup_database=_const_lookup_database(),
+        **kwargs,
+    )
+    return load_yaml_str(rendered)["networks"]
 
-    def test_compose_internal_without_subnet_raises(self):
-        with self.assertRaises(ValueError):
-            render_compose_networks(
-                application_id="svc-db-postgres",
-                deployment_mode="swarm",
-                registry=REGISTRY,
-                entity_name=_entity_name,
-                lookup_config=_const_lookup_config(),
-                lookup_database=_const_lookup_database(),
-                internal=True,
+
+class TestInternalNetworks(unittest.TestCase):
+    def test_compose_defines_the_internal_network_after_the_role_networks(self):
+        plain = compose("compose")
+        extended = compose("compose", internal=("export",))
+        self.assertTrue(extended.startswith(plain))
+        networks = load_yaml_str(extended)["networks"]
+        self.assertEqual(networks["export"], {"driver": "bridge", "internal": True})
+        self.assertEqual(networks["default"]["name"], "semaphore")
+
+    def test_swarm_defines_an_encrypted_internal_overlay(self):
+        networks = load_yaml_str(compose("swarm", internal=("export",)))["networks"]
+        self.assertEqual(
+            networks["export"],
+            {
+                "driver": "overlay",
+                "driver_opts": {"encrypted": "true"},
+                "internal": True,
+            },
+        )
+        unencrypted = load_yaml_str(
+            compose("swarm", internal=("export",), swarm_encrypted=False)
+        )["networks"]
+        self.assertEqual(unencrypted["export"]["driver_opts"], {"encrypted": "false"})
+
+    def test_a_project_of_its_own_defines_only_its_internal_network(self):
+        networks = load_yaml_str(
+            compose(
+                "swarm", internal=("workspace",), internal_only=True, node_local=True
             )
-
-    def test_instance_joins_only_internal_and_etcd(self):
-        rendered = _container(
-            internal=True, roles_only=["svc-dcs-etcd"], include_default=False
+        )["networks"]
+        self.assertEqual(
+            networks, {"workspace": {"driver": "bridge", "internal": True}}
         )
-        self.assertIn("  internal:\n    {}", rendered)
-        self.assertIn("  etcd:", rendered)
-        self.assertNotIn("  postgres:", rendered)
-        self.assertNotIn("  default:", rendered)
+        self.assertEqual(compose("compose", internal_only=True), "")
 
-    def test_endpoint_joins_app_facing_and_internal_but_not_etcd(self):
-        rendered = _container(internal=True, roles_exclude=["svc-dcs-etcd"])
-        self.assertIn("  internal:\n    {}", rendered)
-        self.assertIn("  postgres:\n    aliases:\n      - postgres", rendered)
-        self.assertNotIn("  etcd:", rendered)
+    def test_a_member_joins_only_the_internal_network(self):
+        self.assertEqual(attachment(internal="export"), {"export": {}})
 
-    def test_compose_mode_never_attaches_internal(self):
-        rendered = render_container_networks(
-            application_id="svc-db-postgres",
-            deployment_mode="compose",
-            registry=REGISTRY,
-            entity_name=_entity_name,
-            lookup_config=_cfg(),
-            lookup_database=_const_lookup_database(),
-            internal=True,
+    def test_the_egress_member_also_joins_default_without_an_alias(self):
+        self.assertEqual(
+            attachment(internal="export", egress=True), {"export": {}, "default": {}}
         )
-        self.assertNotIn("internal:", rendered)
+
+    def test_negative_control_a_service_without_internal_joins_default(self):
+        self.assertIn("default", attachment())
+        self.assertNotIn("export", attachment(egress=True))
+
+    def test_an_invalid_internal_name_is_refused(self):
+        for name in ("", "default", "a b", "x:y"):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    attachment(internal=name)
+                with self.assertRaises(ValueError):
+                    compose("compose", internal=(name,))
 
 
 if __name__ == "__main__":

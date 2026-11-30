@@ -13,15 +13,17 @@ Two call forms:
     - ``path``           the legacy ``path:`` field, ``''`` if absent
     - ``type``           one of ``volume`` | ``bind`` | ``config`` | ``secret``
                          | ``tmpfs``, defaults to ``volume``
-    - ``source``         for binds / configs / secrets, ``''`` if absent
+    - ``source``         for binds / configs / secrets, ``''`` if absent,
+                         rendered in the caller's templating context
     - ``nfs``            NFS opt-in (bool or dict), ``None`` if absent
-    - ``uid`` / ``gid``  numeric owner of a config or secret, ``None`` if absent
     - ``mounts``         the raw mounts list, ``[]`` if absent
     - ``targets``        ``{service: container path}`` built from ``mounts``
     - ``target``         the one container path this entry mounts at, present
                          only when every mount agrees. An entry that lands at
                          different paths per service omits the key rather than
                          picking one; read ``targets[service]`` there.
+    - ``uid``, ``gid``   the owner a config or secret file is rendered for,
+                         present only when the entry declares them.
 
   ``target`` is what lets ``meta/volumes.yml`` stay the single source of a
   container path: a role defines its constant from the registry
@@ -50,7 +52,7 @@ from ansible.plugins.lookup import LookupBase
 
 # nocheck: lookup-cache-import
 from utils.cache.applications import get_application_defaults, get_canonical_volumes
-from utils.cache.base import _render_with_templar
+from utils.templating.ansible import _trust_as_template
 
 
 class LookupModule(LookupBase):
@@ -96,22 +98,18 @@ class LookupModule(LookupBase):
 
         field = kwargs.get("field")
         if field == "source":
-            source = _render_with_templar(
-                entry.get("source", ""),
-                templar=getattr(self, "_templar", None),
-                variables=variables,
-            )
+            source = self._render_source(application_id, name, entry)
             if not source:
                 raise AnsibleError(
                     f"volume lookup: entry {name!r} of role {application_id!r} "
                     "has no source"
                 )
-            if "{{" in str(source) or "{%" in str(source):
+            if "{{" in source or "{%" in source:
                 raise AnsibleError(
                     f"volume lookup: source of {name!r} in role {application_id!r} "
                     f"did not render: {source}"
                 )
-            return [str(source)]
+            return [source]
         if field is not None:
             raise AnsibleError(f"volume lookup: unknown field {field!r}")
 
@@ -123,17 +121,41 @@ class LookupModule(LookupBase):
             "docker_name": docker_name,
             "path": entry.get("path", ""),
             "type": entry.get("type", "volume"),
-            "source": entry.get("source", ""),
+            "source": self._render_source(application_id, name, entry),
             "nfs": entry.get("nfs", None),
-            "uid": entry.get("uid", None),
-            "gid": entry.get("gid", None),
             "mounts": mounts,
             "targets": _targets(mounts),
         }
         distinct = {t for t in resolved["targets"].values() if t}
         if len(distinct) == 1:
             resolved["target"] = next(iter(distinct))
+        resolved.update({key: entry[key] for key in ("uid", "gid") if key in entry})
         return [resolved]
+
+    def _render_source(
+        self, application_id: str, name: str, entry: dict[str, Any]
+    ) -> str:
+        """Args:
+            application_id: the role the entry belongs to.
+            name: the entry's semantic name.
+            entry: the raw ``meta/volumes.yml`` entry.
+
+        Returns:
+            The entry's ``source``, rendered with the caller's templar when it
+            holds Jinja, since Ansible never renders the Jinja inside a lookup
+            result.
+        """
+        source = str(entry.get("source", ""))
+        templar = getattr(self, "_templar", None)
+        if templar is None or not ("{{" in source or "{%" in source):
+            return source
+        try:
+            return str(templar.template(_trust_as_template(source)))
+        except AnsibleError as exc:
+            raise AnsibleError(
+                f"volume lookup: cannot render the source of {name!r} of "
+                f"{application_id!r}: {exc}"
+            ) from exc
 
 
 def _targets(mounts: Any) -> dict[str, str]:

@@ -7,7 +7,7 @@ import json
 from ansible.errors import AnsibleFilterError
 
 from utils.cache.yaml import load_yaml_str
-from utils.roles.swarm_drift import SwarmDriftError, drift_report, drifted_fields
+from utils.roles.swarm.drift import SwarmDriftError, drift_report, drifted_fields
 
 
 def swarm_drifted_members(stack_config: str, stack: str, inspected) -> list[str]:

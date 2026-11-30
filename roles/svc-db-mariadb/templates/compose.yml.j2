@@ -41,11 +41,12 @@
 
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {% if MARIADB_EXPOSE_LOCAL and not db_instance %}
+    {# nocheck: swarm-loopback-port exec  renders under swarm only with services.mariadb.exposed (variant 0 sets it), where container_ports publishes it in host mode for the node onion when svc-net-tor is deployed, pinned to the stack host, and the prerouting chain of the swarm node baseline drops every packet to it that does not arrive on lo; tasks/00_core.yml waits and tasks/01_init.yml provisions inside the container and applications connect by service name #}
     {{ lookup('container_ports', ['mariadb', 'mariadb', DOCKER_BIND_HOST]) | indent(4) }}
     {% endif %}
     {{ lookup('container_volumes', service_name, instance=db_instance) | indent(4) }}
     {% if db_instance %}
-    {{ lookup('container_networks', internal=true, roles_only=['svc-dcs-etcd'], include_default=false) | indent(4) }}
+    {{ lookup('container_networks', engine_overlay=true, roles_only=['svc-dcs-etcd'], include_default=false) | indent(4) }}
     {% else %}
     {{ lookup('container_networks') | indent(4) }}
     {% endif %}

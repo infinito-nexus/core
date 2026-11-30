@@ -31,8 +31,11 @@ SHARED = {
     "svc-dcs-etcd",
     "svc-net-tor",
     "svc-net-tor-smtp",
+    "svc-prx-openresty",
+    "web-app-cst-cosmos",
     "web-app-dashboard",
     "web-app-discourse",
+    "web-app-email",
     "web-app-keycloak",
     "web-app-matomo",
     "web-app-matrix",
@@ -55,9 +58,9 @@ PINNED = {
     "web-svc-logout": (0, "pin by web-app-matomo#0"),
 }
 GOLDEN = {
-    "web-app-wordpress#0": (28, SHARED | {"web-app-wordpress"}, "round index", PINNED),
+    "web-app-wordpress#0": (31, SHARED | {"web-app-wordpress"}, "round index", PINNED),
     "web-app-nextcloud#7": (
-        28,
+        31,
         SHARED | {"web-app-nextcloud"},
         "default 0: round past its variants",
         PINNED,

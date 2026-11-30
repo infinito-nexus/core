@@ -2,7 +2,7 @@ import json
 import unittest
 
 from plugins.filter.swarm.drifted_members import swarm_drifted_members
-from utils.roles.swarm_drift import SwarmDriftError, drift_report, drifted_fields
+from utils.roles.swarm.drift import SwarmDriftError, drift_report, drifted_fields
 
 STACK = "postgres"
 MEMBER = "postgres-m1"

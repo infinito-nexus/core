@@ -18,7 +18,10 @@ def ctx(**overrides):
         "placement": "",
         "manager_placed": False,
         "managers": ["mgr-01", "mgr-02", "mgr-03"],
+        "onion_host": False,
+        "stack_host_node": None,
         "arch": "",
+        "node_label": "",
         "kata_group": False,
         "kata_enabled": False,
         "update_parallelism": 1,
@@ -39,6 +42,11 @@ def ctx(**overrides):
         },
     }
     return {**base, **overrides}
+
+
+def constraints(block):
+    lines = [line.strip() for line in block.splitlines()]
+    return [line[2:] for line in lines if line.startswith("- node.")]
 
 
 class TestReplicas(unittest.TestCase):
@@ -137,6 +145,83 @@ class TestBlock(unittest.TestCase):
             "          - node.labels.kata-capable == true",
             swarm_deploy(ctx(kata_group=True, kata_enabled=True), "replicas: 2"),
         )
+
+    def test_a_global_service_drops_only_its_node_role_constraints(self):
+        block = swarm_deploy(
+            ctx(
+                placement="manager",
+                manager_placed=True,
+                arch="amd64",
+                kata_group=True,
+            ),
+            "mode: global",
+        )
+        self.assertEqual(
+            constraints(block),
+            ["node.platform.arch == amd64", "node.labels.kata-capable != true"],
+        )
+
+    def test_a_replicated_service_keeps_its_node_role_constraint(self):
+        self.assertEqual(
+            constraints(swarm_deploy(ctx(placement="manager"), "replicas: 3")),
+            ["node.role == manager", "node.labels.infinito.stack_host == true"],
+        )
+
+    def test_an_onion_backend_is_pinned_to_the_stack_host_node(self):
+        self.assertEqual(
+            constraints(
+                swarm_deploy(
+                    ctx(
+                        manager_placed=True,
+                        onion_host=True,
+                        stack_host_node="mgr-01.example.org",
+                    ),
+                    "replicas: 1",
+                )
+            ),
+            [
+                "node.role == manager",
+                "node.labels.infinito.stack_host == true",
+                "node.hostname == mgr-01.example.org",
+            ],
+        )
+
+    def test_a_service_outside_the_onion_backends_is_not_pinned(self):
+        self.assertFalse(
+            [
+                constraint
+                for constraint in constraints(
+                    swarm_deploy(ctx(manager_placed=True), "replicas: 1")
+                )
+                if constraint.startswith("node.hostname")
+            ]
+        )
+
+    def test_a_db_instance_keeps_its_own_host_over_the_onion_pin(self):
+        self.assertEqual(
+            constraints(
+                swarm_deploy(
+                    ctx(
+                        db_instance={"host": "mgr-02"},
+                        onion_host=True,
+                        stack_host_node="mgr-01",
+                    ),
+                    "replicas: 1",
+                )
+            ),
+            ["node.labels.infinito.host_id == mgr-02"],
+        )
+
+    def test_a_node_label_runs_the_service_only_on_the_labelled_nodes(self):
+        self.assertEqual(
+            constraints(
+                swarm_deploy(ctx(node_label="ldap-socket", arch="amd64"), "replicas: 1")
+            ),
+            ["node.platform.arch == amd64", "node.labels.ldap-socket == true"],
+        )
+
+    def test_an_empty_node_label_adds_no_constraint(self):
+        self.assertEqual(constraints(swarm_deploy(ctx(), "replicas: 1")), [])
 
     def test_github_runners_reserve_no_memory_and_the_order_is_kept(self):
         block = swarm_deploy(

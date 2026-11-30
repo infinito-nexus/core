@@ -42,6 +42,14 @@ SCHEMAS = [
         "object_classes": [],
     },
 ]
+EDITOR_GROUP_DNS = [
+    "cn=web-app-lam-administrator,ou=roles,dc=infinito,dc=example",
+    "cn=web-app-phpldapadmin-administrator,ou=roles,dc=infinito,dc=example",
+]
+EDITOR_CLAUSES = (
+    ' by group.exact="cn=web-app-lam-administrator,ou=roles,dc=infinito,dc=example" write'
+    ' by group.exact="cn=web-app-phpldapadmin-administrator,ou=roles,dc=infinito,dc=example" write'
+)
 
 
 def _render(**overrides):
@@ -53,6 +61,7 @@ def _render(**overrides):
         "root_dn": "cn=administrator,dc=infinito,dc=example",
         "schemas": SCHEMAS,
         "uid_max_length": 32,
+        "editor_group_dns": EDITOR_GROUP_DNS,
     }
     kwargs.update(overrides)
     return render_cn_config(**kwargs)
@@ -180,11 +189,24 @@ class TestRenderCnConfig(unittest.TestCase):
         ldif = re.sub(r"(: )\{\d+\}", r"\1", _render(uid_max_length=21))
         for template in sorted(STANDALONE_CONFIGURATION.glob("*.ldif.j2")):
             text = read_text(str(template)).replace(
-                "{{ IAM_USERNAME_MAX_LENGTH }}", "21"
+                "{{ IAM_ACCOUNT_MAX_LENGTH }}", "21"
             )
             for key, value in STANDALONE_SETTING.findall(text):
                 with self.subTest(template=template.name, key=key):
                     self.assertIn(f"{key}: {value}", ldif)
+
+    def test_editor_groups_write_like_the_standalone_acl(self):
+        access = [
+            line for line in _render().splitlines() if line.startswith("olcAccess:")
+        ]
+        password, tree = access[1], access[2]
+        self.assertIn(f"by self write{EDITOR_CLAUSES} by anonymous auth", password)
+        self.assertIn(f"manage{EDITOR_CLAUSES} by * read", tree)
+
+    def test_no_editor_group_grants_no_write(self):
+        ldif = _render(editor_group_dns=[])
+        self.assertNotIn("group.exact", ldif)
+        self.assertIn("by self write by anonymous auth by * none", ldif)
 
     def test_secrets_are_placeholders(self):
         ldif = _render()

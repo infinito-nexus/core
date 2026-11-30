@@ -52,3 +52,4 @@ for node in ${SWARM_LAB_NODES:?run utils/topology/export.sh first}; do
 		cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${node}.yml"
 	fi
 done
+cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${PROXMOX_NODE:?}.yml"

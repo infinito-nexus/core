@@ -83,6 +83,7 @@ def render_cn_config(
     root_dn: str,
     schemas: Sequence[Mapping],
     uid_max_length: int,
+    editor_group_dns: Sequence[str],
 ) -> str:
     """Render one instance's complete ``cn=config`` as LDIF.
 
@@ -97,6 +98,8 @@ def render_cn_config(
         root_dn: data tree root DN; also the syncrepl bind DN.
         schemas: custom schemas, each ``{name, attribute_types, object_classes}``.
         uid_max_length: longest ``uid`` the constraint overlay accepts.
+        editor_group_dns: groupOfNames DNs whose members get write access to
+            the data tree, ``userPassword`` included; empty for none.
     """
     ids = server_ids(host_ids)
     if host_id not in ids:
@@ -108,6 +111,7 @@ def render_cn_config(
         _syncrepl(index, rid, peer_template.format(host=peer), suffix, root_dn)
         for index, (rid, peer) in enumerate(peers)
     ]
+    editors = "".join(f' by group.exact="{dn}" write' for dn in editor_group_dns)
 
     entries = [
         _entry(
@@ -163,10 +167,10 @@ def render_cn_config(
             "olcReadOnly: TRUE",
             'olcLimits: {0}dn.exact="' + root_dn + '" time=unlimited size=unlimited',
             f'olcAccess: {{0}}to attrs=userPassword by dn.exact="{root_dn}" manage '
-            f'by dn.exact="{ROOT_PEERCRED}" manage by self write by anonymous auth '
-            "by * none",
+            f'by dn.exact="{ROOT_PEERCRED}" manage by self write{editors} '
+            "by anonymous auth by * none",
             f'olcAccess: {{1}}to * by dn.exact="{root_dn}" manage '
-            f'by dn.exact="{ROOT_PEERCRED}" manage by * read',
+            f'by dn.exact="{ROOT_PEERCRED}" manage{editors} by * read',
             *syncrepls,
             "olcMultiProvider: TRUE",
         ),

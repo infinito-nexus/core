@@ -1,5 +1,6 @@
 {% set OPENLDAP_DATA_TARGET = lookup('volume', application_id, 'data').target %}
 {% set OPENLDAP_CONFIG_TARGET = lookup('volume', application_id, 'config').target %}
+{% set OPENLDAP_SOCKET_TARGET = lookup('volume', application_id, 'socket').target %}
 ARG OPENLDAP_IMAGE
 ARG OPENLDAP_VERSION
 FROM ${OPENLDAP_IMAGE}:${OPENLDAP_VERSION}
@@ -15,8 +16,8 @@ RUN rm -rf /var/lib/apt/lists/* \
 {% endif %}
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf {{ OPENLDAP_CONFIG_TARGET }}/* {{ OPENLDAP_DATA_TARGET }}/* \
- && mkdir -p /run/slapd {{ OPENLDAP_DATA_TARGET }} {{ OPENLDAP_CONFIG_TARGET }} \
- && chown -R openldap:openldap /run/slapd {{ OPENLDAP_DATA_TARGET }} {{ OPENLDAP_CONFIG_TARGET }}
+ && mkdir -p {{ OPENLDAP_SOCKET_TARGET }} {{ OPENLDAP_DATA_TARGET }} {{ OPENLDAP_CONFIG_TARGET }} \
+ && chown -R openldap:openldap {{ OPENLDAP_SOCKET_TARGET }} {{ OPENLDAP_DATA_TARGET }} {{ OPENLDAP_CONFIG_TARGET }}
 
 {% if OPENLDAP_HA | bool %}
 COPY infinito_elector {{ [DB_ELECTOR_DIR, 'infinito_elector'] | path_join }}

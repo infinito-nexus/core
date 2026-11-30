@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 import importlib.util
+import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase, main, mock
 
 from . import PROJECT_ROOT
 
+BAUDOLO = (
+    PROJECT_ROOT / "roles" / "svc-bkp-volume-2-local" / "files" / "python" / "baudolo"
+)
 MOUNTINFO = (
     "23 1 0:20 / / rw,relatime - btrfs /dev/sda2 rw,subvol=/@\n"
     "31 23 0:20 /@docker /var/lib/docker rw,relatime - btrfs /dev/sda2 rw,subvol=/@docker\n"
@@ -15,17 +19,11 @@ MOUNTINFO = (
 
 
 def load_target_module():
-    script_path = (
-        PROJECT_ROOT
-        / "roles"
-        / "svc-bkp-volume-2-local"
-        / "files"
-        / "python"
-        / "baudolo"
-        / "snapshot.py"
-    )
+    script_path = BAUDOLO / "snapshot.py"
     if not script_path.is_file():
         raise FileNotFoundError(f"Target script not found at: {script_path}")
+    if str(BAUDOLO) not in sys.path:
+        sys.path.append(str(BAUDOLO))
     spec = importlib.util.spec_from_file_location("baudolo_snapshot", script_path)
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
@@ -35,6 +33,14 @@ def load_target_module():
 
 SCRIPT = load_target_module()
 DOCKER = SCRIPT.Subject("/var/lib/docker", Path("/var/lib/docker"))
+MAINTENANCE = [
+    "--maintenance-bin",
+    "/usr/bin/baudolo-maintenance",
+    "--maintenance-file",
+    "/run/infinito/maintenance/backup.json",
+    "--maintenance-seconds",
+    "3600",
+]
 
 
 def mounts():
@@ -200,30 +206,43 @@ class TestSnapshotFlags(TestCase):
 
 
 class TestArgv(TestCase):
-    def test_it_drops_hard_restart_and_its_values(self):
-        command = [
-            "baudolo",
-            "--only-sql",
-            "--hard-restart-projects",
-            "mailu",
-            "nextcloud",
-            "--backups-dir",
-            "/b",
-        ]
-        self.assertEqual(
-            SCRIPT.without_hard_restart(command),
-            ["baudolo", "--only-sql", "--backups-dir", "/b"],
+    def test_a_snapshot_run_drops_the_hard_restart(self):
+        flags = ["--snapshot", "btrfs", "--snapshot-subject", "/var/lib/docker"]
+        with tempfile.TemporaryDirectory() as compose_dir:
+            argv = [
+                "baudolo-snapshot",
+                "--mode",
+                "btrfs",
+                "--state-file",
+                ".app-control-state",
+                *MAINTENANCE,
+                "--",
+                "baudolo",
+                "--compose-dir",
+                compose_dir,
+                "--hard-restart-projects",
+                "mailu",
+                "--only-sql",
+            ]
+            with (
+                mock.patch.object(SCRIPT.sys, "argv", argv),
+                mock.patch.object(SCRIPT, "guarded_flags", return_value=flags),
+                mock.patch.object(SCRIPT, "announce_maintenance"),
+                mock.patch.object(SCRIPT.os, "execvp") as execvp,
+            ):
+                SCRIPT.main()
+        execvp.assert_called_once_with(
+            "baudolo", ["baudolo", "--compose-dir", compose_dir, "--only-sql", *flags]
         )
-
-    def test_it_leaves_a_command_without_hard_restart_alone(self):
-        command = ["baudolo", "--only-sql"]
-        self.assertEqual(SCRIPT.without_hard_restart(command), command)
 
     def test_never_execs_the_command_unchanged(self):
         argv = [
             "baudolo-snapshot",
             "--mode",
             "never",
+            "--state-file",
+            ".app-control-state",
+            *MAINTENANCE,
             "--",
             "baudolo",
             "--only-sql",
@@ -231,16 +250,63 @@ class TestArgv(TestCase):
         with (
             mock.patch.object(SCRIPT.sys, "argv", argv),
             mock.patch.object(SCRIPT, "guarded_flags") as flags,
+            mock.patch.object(SCRIPT, "announce_maintenance"),
             mock.patch.object(SCRIPT.os, "execvp") as execvp,
         ):
             SCRIPT.main()
         flags.assert_not_called()
         execvp.assert_called_once_with("baudolo", ["baudolo", "--only-sql"])
 
+    def test_a_signal_that_cannot_be_written_aborts_before_any_stop(self):
+        argv = [
+            "baudolo-snapshot",
+            "--mode",
+            "never",
+            "--state-file",
+            ".app-control-state",
+            *MAINTENANCE,
+            "--",
+            "baudolo",
+        ]
+        with (
+            mock.patch.object(SCRIPT.sys, "argv", argv),
+            mock.patch.object(SCRIPT, "run", return_value=None),
+            mock.patch.object(SCRIPT.os, "execvp") as execvp,
+            self.assertRaises(SystemExit) as raised,
+        ):
+            SCRIPT.main()
+        self.assertEqual(raised.exception.code, 2)
+        execvp.assert_not_called()
+
+    def test_the_announcement_names_every_stopped_application(self):
+        with mock.patch.object(SCRIPT, "run", return_value="") as run:
+            SCRIPT.announce_maintenance(
+                "/usr/bin/baudolo-maintenance",
+                "/run/infinito/maintenance/backup.json",
+                3600,
+                ["web-app-openbao", "web-svc-seaweedfs"],
+            )
+        run.assert_called_once_with(
+            [
+                "/usr/bin/baudolo-maintenance",
+                "announce",
+                "--file",
+                "/run/infinito/maintenance/backup.json",
+                "--seconds",
+                "3600",
+                "--application",
+                "web-app-openbao",
+                "--application",
+                "web-svc-seaweedfs",
+            ]
+        )
+
     def test_a_missing_separator_is_a_wiring_error(self):
         with (
             mock.patch.object(
-                SCRIPT.sys, "argv", ["baudolo-snapshot", "--mode", "auto"]
+                SCRIPT.sys,
+                "argv",
+                ["baudolo-snapshot", "--mode", "auto", "--state-file", ".s"],
             ),
             self.assertRaises(SystemExit),
         ):

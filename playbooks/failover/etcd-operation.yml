@@ -11,6 +11,11 @@
     etcd_client_port: "{{ lookup('config', 'svc-dcs-etcd', 'services.etcd.ports.internal.client') }}"
     etcd_ca: "{{ lookup('volume', 'svc-dcs-etcd', 'tls_ca').target }}"
     etcd_root_password: "{{ lookup('config', 'svc-dcs-etcd', 'secrets.credentials.ETCD_ROOT_PASSWORD') }}"
+    etcd_login_from_stdin:
+      - sh
+      - -c
+      - 'IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER; exec "$@"'
+      - sh
     etcdctl:
       - etcdctl
       - "--endpoints=https://127.0.0.1:{{ etcd_client_port }}"
@@ -34,9 +39,8 @@
       block:
         - name: "📋 List the members"
           command:
-            argv: "{{ ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['member', 'list', '-w', 'json'] }}"
-          environment:
-            ETCDCTL_USER: "root:{{ etcd_root_password }}"
+            argv: "{{ etcd_login_from_stdin + ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['member', 'list', '-w', 'json'] }}"
+            stdin: "root:{{ etcd_root_password }}"
           register: etcd_op_members
           changed_when: false
           no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
@@ -44,10 +48,9 @@
 
         - name: "👑 Hand the leadership to the member"
           command:
-            argv: "{{ ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['--endpoints=' ~ etcd_op_endpoints, 'move-leader', etcd_op_target]
+            argv: "{{ etcd_login_from_stdin + ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['--endpoints=' ~ etcd_op_endpoints, 'move-leader', etcd_op_target]
               }}"
-          environment:
-            ETCDCTL_USER: "root:{{ etcd_root_password }}"
+            stdin: "root:{{ etcd_root_password }}"
           vars:
             etcd_op_endpoints: >-
               {{ (etcd_op_members.stdout | from_json).members
@@ -65,10 +68,9 @@
     - name: "🗑️ Delete the engine's coordination keys"
       when: failover.op == 'delete-prefix'
       command:
-        argv: "{{ ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['del', '--prefix', lookup('config', failover.engine_role, 'services.etcd.prefix')]
+        argv: "{{ etcd_login_from_stdin + ['docker', 'exec', '-e', 'ETCDCTL_USER', etcd_op_cid.stdout] + etcdctl + ['del', '--prefix', lookup('config', failover.engine_role, 'services.etcd.prefix')]
           }}"
-      environment:
-        ETCDCTL_USER: "root:{{ etcd_root_password }}"
+        stdin: "root:{{ etcd_root_password }}"
       changed_when: true
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
       timeout: 120

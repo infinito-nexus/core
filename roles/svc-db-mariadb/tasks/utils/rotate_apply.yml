@@ -16,16 +16,19 @@
 
 - name: "🔑 MariaDB HA | Rotate passwords on {{ mariadb_rotate_instance.service }}"
   ansible.builtin.shell: |
+    IFS= read -r MYSQL_PWD || :
+    : "${MYSQL_PWD:?arrived empty on stdin}"
+    export MYSQL_PWD
     container exec -i -e MYSQL_PWD {{ lookup('container_address', application_id, entity_name, instance=mariadb_rotate_instance) }} mariadb -uroot -N -B
   args:
     stdin: |
+      {{ _mariadb_previous_root_pwd }}
       SET @root_pwd := {{ MARIADB_ROOT_PWD | mariadb_sql_literal }};
       SET @replication_pwd := {{ MARIADB_REPLICATION_PWD | mariadb_sql_literal }};
       SET @elector_pwd := {{ MARIADB_ELECTOR_PWD | mariadb_sql_literal }};
       {{ lookup('template', role_path ~ '/templates/sql/ha/root.sql.j2') }}
       {{ lookup('template', role_path ~ '/templates/sql/ha/users.sql.j2') }}
   environment:
-    MYSQL_PWD: "{{ _mariadb_previous_root_pwd }}"
     CONTAINER_EXEC_TIMEOUT: "{{ lookup('timeout', 120) }}"
   register: _mariadb_rotate_apply
   until: _mariadb_rotate_apply.rc == 0

@@ -50,7 +50,7 @@ def _render(**variables):
         lstrip_blocks=True,
     )
     env.filters["resource_filter"] = lambda _apps, _app, key, svc, default, **_kw: (
-        default if key == "platform_arch" else f"{svc}-{key}"
+        default if key in ("platform_arch", "node_label") else f"{svc}-{key}"
     )
     env.filters["swarm_restart_condition"] = lambda value: "any"
     env.filters["swarm_deploy"] = swarm_deploy

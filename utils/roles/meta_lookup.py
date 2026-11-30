@@ -23,6 +23,8 @@ Both helpers degrade gracefully:
 from __future__ import annotations
 
 import functools
+import posixpath
+import re
 from pathlib import Path
 
 import yaml
@@ -35,6 +37,8 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_TESTS
 from . import PROJECT_ROOT
 
 PathLike = str | Path
+
+DEVICE_PATH = re.compile(r"/dev/[A-Za-z0-9._+/-]+")
 
 
 class MetaServicesShapeError(ValueError):
@@ -177,6 +181,26 @@ def get_role_lifecycle(role: PathLike, *, role_name: str | None = None) -> str |
     return str(raw).strip().lower() if isinstance(raw, str) else None
 
 
+def get_role_garbage_collector(
+    role: PathLike, *, role_name: str | None = None
+) -> object:
+    """Return the role's raw ``garbage_collector`` declaration, or ``None`` when absent.
+
+    Args:
+        role: role name below ``roles/`` or a role directory.
+        role_name: canonical role name when ``role`` is an arbitrary path.
+
+    Returns:
+        The value of ``meta/services.yml.<primary_entity>.garbage_collector`` unvalidated;
+        :mod:`utils.roles.garbage_collector` owns its schema.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    if primary is None:
+        return None
+    return primary.get("garbage_collector")
+
+
 def get_role_provides(role: PathLike, *, role_name: str | None = None) -> str | None:
     """Return the service the role's primary entity ``provides`` (or ``None``)."""
     role_dir, name = _resolve_role(role, role_name)
@@ -185,41 +209,6 @@ def get_role_provides(role: PathLike, *, role_name: str | None = None) -> str | 
         return None
     raw = primary.get("provides")
     return raw.strip() if isinstance(raw, str) and raw.strip() else None
-
-
-def get_role_ha(role: PathLike, *, role_name: str | None = None) -> dict:
-    """Return the role's primary-entity ``ha`` block, or ``{}`` when absent.
-
-    Args:
-        role: role name (relative to ``roles/``) or absolute role directory.
-        role_name: canonical role name when ``role`` is an arbitrary path.
-    """
-    role_dir, name = _resolve_role(role, role_name)
-    primary = _primary_entry(name, _read_meta_services(role_dir))
-    if primary is None:
-        return {}
-    raw = primary.get("ha")
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise MetaServicesShapeError(
-            f"Invalid ha type in meta/services.yml for role '{name}': "
-            f"expected mapping, got {type(raw).__name__}."
-        )
-    return raw
-
-
-def get_role_service_keys(
-    role: PathLike, *, role_name: str | None = None
-) -> frozenset[str]:
-    """Return the top-level entity keys of the role's ``meta/services.yml``.
-
-    Args:
-        role: role name (relative to ``roles/``) or absolute role directory.
-        role_name: canonical role name when ``role`` is an arbitrary path.
-    """
-    role_dir, _name = _resolve_role(role, role_name)
-    return frozenset(_read_meta_services(role_dir) or {})
 
 
 def get_role_ports(role: PathLike, scope: str, *, role_name: str | None = None) -> dict:
@@ -235,29 +224,6 @@ def get_role_ports(role: PathLike, scope: str, *, role_name: str | None = None) 
     ports = (primary or {}).get("ports") or {}
     scoped = ports.get(scope) if isinstance(ports, dict) else None
     return scoped if isinstance(scoped, dict) else {}
-
-
-@functools.cache
-def _roles_with_ha(base_key: str) -> tuple[str, ...]:
-    matches: list[str] = []
-    for role_dir in sorted(Path(base_key).iterdir()):
-        if not role_dir.is_dir():
-            continue
-        try:
-            block = get_role_ha(role_dir, role_name=role_dir.name)
-        except MetaServicesShapeError:
-            continue
-        if block.get("capable") is True:
-            matches.append(role_dir.name)
-    return tuple(matches)
-
-
-def iter_roles_with_ha(*, roles_dir: PathLike | None = None) -> list[str]:
-    """Sorted role names whose primary entity declares ``ha.capable: true``."""
-    base = Path(roles_dir) if roles_dir is not None else PROJECT_ROOT / "roles"
-    if not base.is_dir():
-        return []
-    return list(_roles_with_ha(str(base.resolve())))
 
 
 MODES: tuple[str, ...] = ("compose", "swarm", "host")
@@ -411,6 +377,73 @@ def get_role_architectures(
             f"{raw!r} (expected a non-empty list drawn from {ARCHITECTURES})."
         )
     return [str(value) for value in raw]
+
+
+def get_role_built_services(
+    role: PathLike, *, role_name: str | None = None
+) -> list[str]:
+    """Args:
+        role: the role directory or name.
+        role_name: the role name when ``role`` is a directory under another name.
+
+    Returns:
+        The sorted keys of ``meta/services.yml`` whose image the role builds
+        itself (``custom``). Their pinned image is only the build's base, so its
+        published architectures bound, but do not state, where the built image
+        runs.
+    """
+    role_dir, _name = _resolve_role(role, role_name)
+    services = _read_meta_services(role_dir) or {}
+    return sorted(
+        str(key)
+        for key, entry in services.items()
+        if isinstance(entry, dict) and entry.get("custom")
+    )
+
+
+def _is_device_list(raw: object) -> bool:
+    """Args:
+        raw: the value of ``requires_devices``.
+
+    Returns:
+        Whether it is a non-empty list of distinct, normalised paths below ``/dev``.
+    """
+    if not isinstance(raw, list) or not raw:
+        return False
+    if not all(isinstance(item, str) for item in raw):
+        return False
+    return len(set(raw)) == len(raw) and all(
+        DEVICE_PATH.fullmatch(item) and posixpath.normpath(item) == item for item in raw
+    )
+
+
+def get_role_requires_devices(
+    role: PathLike, *, role_name: str | None = None
+) -> list[str]:
+    """Args:
+        role: role name below ``roles/`` or a role directory.
+        role_name: canonical role name when ``role`` is an arbitrary path.
+
+    Returns:
+        The host devices ``meta/services.yml.<primary_entity>.requires_devices``
+        names, or ``[]`` when the role declares none. A present key that is not a
+        non-empty list of distinct paths below ``/dev`` raises
+        :class:`MetaServicesShapeError`.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    if primary is None:
+        return []
+    raw = primary.get("requires_devices")
+    if raw is None:
+        return []
+    if not _is_device_list(raw):
+        raise MetaServicesShapeError(
+            f"Invalid requires_devices in meta/services.yml for role '{name}': "
+            f"{raw!r} (expected a non-empty list of distinct device paths below "
+            f"/dev, such as [/dev/kvm])."
+        )
+    return list(raw)
 
 
 def get_role_placement(role: PathLike, *, role_name: str | None = None) -> str | None:

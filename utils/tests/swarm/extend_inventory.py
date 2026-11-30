@@ -37,6 +37,15 @@ from utils.roles.db.instances import ha_engines
 from utils.roles.meta_lookup import get_role_placement
 from utils.tests.swarm.backup_repos import repo_placements
 from utils.tests.swarm.derive_includes import applications_for_round, derive_includes
+from utils.tests.swarm.proxmox_host import (
+    INVENTORY as PROXMOX_INVENTORY,
+)
+from utils.tests.swarm.proxmox_host import (
+    PROXMOX_APP,
+    runs_on_proxmox_host,
+    split_off_proxmox_host,
+)
+from utils.tests.swarm.shape import TOPOLOGY_KEY, node_shape
 
 _DOCKER_VARS: dict[str, str] = {
     "ansible_connection": "docker_cached",
@@ -65,25 +74,22 @@ def lab_shape(topology: str, *, prefix: str) -> tuple[tuple[str, ...], tuple[str
     Returns:
         ``(managers, workers)``; the first manager is the stack host.
     """
-    names = {
-        key: f"{prefix}{_NAMES[f'INFINITO_SWARM_{key}_NAME']}"
-        for key in ("MGR", "MGR2", "MGR3", "WRK1", "WRK2")
-    }
-    if topology == "standalone":
-        return (names["MGR"],), (names["WRK1"], names["WRK2"])
-    if topology == "ha":
-        return (names["MGR"], names["MGR2"], names["MGR3"]), (names["WRK1"],)
-    raise SystemExit(
-        f"extend_inventory: INFINITO_SWARM_DB_TOPOLOGY must be standalone or ha, got {topology!r}"
-    )
+    return node_shape(_NAMES, topology, prefix=prefix)
 
 
 _MANAGERS, _WORKERS = lab_shape(
-    os.environ.get("INFINITO_SWARM_DB_TOPOLOGY")
-    or _NAMES["INFINITO_SWARM_DB_TOPOLOGY"],
+    os.environ.get(TOPOLOGY_KEY) or _NAMES[TOPOLOGY_KEY],
     prefix=_PREFIX,
 )
 _MANAGER = _MANAGERS[0]
+SWARM_NODES = (*_MANAGERS, *_WORKERS)
+PROXMOX_HOST = f"{_PREFIX}{_NAMES['INFINITO_SWARM_PROXMOX_NAME']}"
+
+
+def _on_proxmox_host(app_id: str) -> bool:
+    return app_id == PROXMOX_APP and runs_on_proxmox_host(
+        app_id, applications_for_round()
+    )
 
 
 def _host_topology(
@@ -98,10 +104,24 @@ def _host_topology(
     that may run anywhere joins every node: an HA lab's extra managers carry
     its bind sources as well. A manager-placed app stays on the stack host
     only, because some of them force the compose form there.
+
+    Args:
+        app_id: the round's primary application.
+        managers: the lab's managers, the stack host first.
+        workers: the lab's workers.
+
+    Returns:
+        The ``(group, host)`` pairs.
     """
     nodes = (*managers, *workers)
-    app_hosts: list[tuple[str, str]] = [(app_id, managers[0])]
-    if app_id != "svc-swarm-manager" and get_role_placement(app_id) != "manager":
+    app_hosts: list[tuple[str, str]] = []
+    if not _on_proxmox_host(app_id):
+        app_hosts.append((app_id, managers[0]))
+    if (
+        app_hosts
+        and app_id != "svc-swarm-manager"
+        and get_role_placement(app_id) != "manager"
+    ):
         app_hosts.extend((app_id, n) for n in (*managers[1:], *workers))
     mesh_hosts: list[tuple[str, str]] = []
     if mesh_enabled():
@@ -184,8 +204,22 @@ def main() -> int:
         children.setdefault(group, {}).setdefault("hosts", {})
         children[group]["hosts"][host] = dict(_DOCKER_VARS)
 
+    sibling = (
+        split_off_proxmox_host(children, app_id, PROXMOX_HOST, _DOCKER_VARS)
+        if _on_proxmox_host(app_id)
+        else None
+    )
+
     dump_yaml(str(inv_path), inv)
     print(inv_path.read_text())  # nocheck: cache-read — re-reads the file just written
+
+    if sibling is not None:
+        if mesh_enabled():
+            sibling["svc-net-wireguard"] = {"hosts": {PROXMOX_HOST: dict(_DOCKER_VARS)}}
+        proxmox_path = inv_path.parent / PROXMOX_INVENTORY
+        dump_yaml(str(proxmox_path), {"all": {"children": sibling}})
+        print(proxmox_path.read_text())  # nocheck: cache-read
+        drop_network_mode(inv_path.parent, PROXMOX_HOST)
 
     backup_inv = {
         "all": {
@@ -212,7 +246,16 @@ def drop_backup_network_mode(inv_dir: str | Path) -> None:
     Args:
         inv_dir: the inventory directory holding ``host_vars``.
     """
-    path = Path(inv_dir) / "host_vars" / f"{_BACKUP}.yml"
+    drop_network_mode(inv_dir, _BACKUP)
+
+
+def drop_network_mode(inv_dir: str | Path, host: str) -> None:
+    """
+    Args:
+        inv_dir: the inventory directory holding ``host_vars``.
+        host: a non-swarm lab host whose vars were copied from the manager.
+    """
+    path = Path(inv_dir) / "host_vars" / f"{host}.yml"
     variables = load_yaml_any(str(path), default_if_missing={})
     if variables.pop("NETWORK_MODE", None) is not None:
         dump_yaml(str(path), variables)

@@ -57,7 +57,7 @@ def _lookup_factory(application_id, model):
             return MEMORY_MB
         if name == "volume":
             return {"target": f"/run/{args[-1]}"}
-        if name == "template":
+        if name == "template" and args[0].endswith("/build.yml.j2"):
             return 'build:\n  context: "."\n  dockerfile: Dockerfile'
         instance = kwargs.pop("instance", None)
         if instance is not None:

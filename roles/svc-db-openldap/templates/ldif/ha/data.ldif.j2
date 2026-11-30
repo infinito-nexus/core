@@ -25,14 +25,14 @@ ou: roles
 description: Container for application access profiles
 {% for key, user in OPENLDAP_USERS.items() %}
 
-dn: {{ LDAP.USER.ATTRIBUTES.ID }}={{ key }},{{ LDAP.DN.OU.USERS }}
+dn: {{ user | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) }}
 {% for oc in LDAP.USER.OBJECTS.STRUCTURAL %}
 objectClass: {{ oc }}
 {% endfor %}
 uid: {{ user.username }}
 givenName: {{ user.firstname }}
 sn: {{ user.lastname }}
-cn: {{ user.cn | default(key) }}
+cn: {{ user | ldap_full_name(key) }}
 loginShell: /bin/bash
 homeDirectory: /home/{{ key }}
 uidNumber: {{ user.uid | int }}

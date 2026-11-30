@@ -1,11 +1,12 @@
 ---
 - name: "🔍 ETCD | Ask each running member for the member list"
   ansible.builtin.shell: >
+    IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;
     container exec -e ETCDCTL_USER
     {{ lookup('container_address', application_id, entity_name, instance=item) }}
     {{ ETCDCTL }} member list -w simple
-  environment:
-    ETCDCTL_USER: "root:{{ ETCD_ROOT_PASSWORD }}"
+  args:
+    stdin: "root:{{ ETCD_ROOT_PASSWORD }}"
   register: etcd_join_probe
   delegate_to: "{{ item.host }}"
   loop: "{{ ETCD_INSTANCES.instances }}"
@@ -16,11 +17,12 @@
 
 - name: "🔍 ETCD | Ask again with the root password from before a rotation"
   ansible.builtin.shell: >
+    IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;
     container exec -e ETCDCTL_USER
     {{ lookup('container_address', application_id, entity_name, instance=item) }}
     {{ ETCDCTL }} member list -w simple
-  environment:
-    ETCDCTL_USER: "root:{{ etcd_previous_root_password }}"
+  args:
+    stdin: "root:{{ etcd_previous_root_password }}"
   register: etcd_join_probe_previous
   delegate_to: "{{ item.host }}"
   loop: "{{ ETCD_INSTANCES.instances }}"
@@ -54,11 +56,12 @@
 
 - name: "➕ ETCD | Register each replacement member before it starts"
   ansible.builtin.shell: >
+    IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;
     container exec -e ETCDCTL_USER
     {{ lookup('container_address', application_id, entity_name, instance=etcd_join_live.item) }}
     {{ ETCDCTL }} member add {{ item | quote }}
     --peer-urls={{ ('https://' ~ item ~ ':' ~ ETCD_PEER_PORT) | quote }}
-  environment:
-    ETCDCTL_USER: "root:{{ etcd_cluster_root_password }}"
+  args:
+    stdin: "root:{{ etcd_cluster_root_password }}"
   delegate_to: "{{ etcd_join_live.item.host }}"
   loop: "{{ etcd_join_unregistered }}"

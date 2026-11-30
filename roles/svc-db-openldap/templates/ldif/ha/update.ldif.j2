@@ -1,11 +1,16 @@
 {% for key, user in OPENLDAP_USERS.items() %}
-{% set _dn = LDAP.USER.ATTRIBUTES.ID ~ '=' ~ key ~ ',' ~ LDAP.DN.OU.USERS %}
+{% set _dn = user | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) %}
 dn: {{ _dn }}
 changetype: modify
 replace: mail
 mail: {{ user.email }}
 
-{% for oc in LDAP.USER.OBJECTS.STRUCTURAL %}
+dn: {{ _dn }}
+changetype: modify
+replace: {{ LDAP.USER.ATTRIBUTES.ID }}
+{{ LDAP.USER.ATTRIBUTES.ID }}: {{ user.username }}
+
+{% for oc in LDAP.USER.OBJECTS.STRUCTURAL + OPENLDAP_USER_AUXILIARY_CLASSES %}
 dn: {{ _dn }}
 changetype: modify
 add: objectClass

@@ -16,13 +16,15 @@
 
 - name: "🔑 ETCD | Authenticate as root with the password the cluster holds"
   ansible.builtin.set_fact:
-    etcd_admin_env: "{{ {'ETCDCTL_USER': 'root:' ~ etcd_cluster_root_password} if (etcd_auth_enabled | bool) else {} }}"
+    etcd_admin_login: "{{ ('root:' ~ etcd_cluster_root_password) if (etcd_auth_enabled | bool) else '' }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📖 ETCD | Read users"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }} user list
-  environment: "{{ etcd_admin_env }}"
+  args:
+    stdin: "{{ etcd_admin_login }}"
   register: etcd_users
   delegate_to: "{{ ETCD_EXEC_HOST }}"
   changed_when: false
@@ -30,8 +32,10 @@
 
 - name: "📖 ETCD | Read roles"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }} role list
-  environment: "{{ etcd_admin_env }}"
+  args:
+    stdin: "{{ etcd_admin_login }}"
   register: etcd_roles
   delegate_to: "{{ ETCD_EXEC_HOST }}"
   changed_when: false
@@ -39,8 +43,10 @@
 
 - name: "🔧 ETCD | Create root and consumer roles"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }} role add {{ item | quote }}
-  environment: "{{ etcd_admin_env }}"
+  args:
+    stdin: "{{ etcd_admin_login }}"
   loop: "{{ ['root'] + (ETCD_CONSUMERS | map(attribute='user') | list) }}"
   when: item not in etcd_roles.stdout_lines
   delegate_to: "{{ ETCD_EXEC_HOST }}"
@@ -48,9 +54,11 @@
 
 - name: "🔧 ETCD | Restrict each consumer role to its key prefix"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     role grant-permission --prefix=true {{ item.user | quote }} readwrite {{ item.prefix | quote }}
-  environment: "{{ etcd_admin_env }}"
+  args:
+    stdin: "{{ etcd_admin_login }}"
   loop: "{{ ETCD_CONSUMERS }}"
   loop_control:
     label: "{{ item.user }} -> {{ item.prefix }}"
@@ -60,11 +68,11 @@
 
 - name: "👤 ETCD | Create missing users"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -i -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     user add {{ item.user | quote }} --interactive=false
   args:
-    stdin: "{{ item.password }}"
-  environment: "{{ etcd_admin_env }}"
+    stdin: "{{ (etcd_admin_login ~ '\\n' ~ item.password) if etcd_admin_login else item.password }}"
   loop: "{{ [{'user': 'root', 'password': ETCD_ROOT_PASSWORD}] + ETCD_CONSUMERS }}"
   loop_control:
     label: "{{ item.user }}"
@@ -74,7 +82,7 @@
 
 - name: "🔍 ETCD | Check which existing users still log in with their declared password"
   ansible.builtin.shell: >
-    IFS= read -r ETCDCTL_USER && export ETCDCTL_USER &&
+    IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     get --keys-only --limit 1 /
   args:
@@ -94,11 +102,11 @@
 
 - name: "🔑 ETCD | Reconcile passwords of existing users"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -i -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     user passwd {{ item.item.user | quote }} --interactive=false
   args:
-    stdin: "{{ item.item.password }}"
-  environment: "{{ etcd_admin_env }}"
+    stdin: "{{ (etcd_admin_login ~ '\\n' ~ item.item.password) if etcd_admin_login else item.item.password }}"
   loop: "{{ etcd_password_probe.results }}"
   loop_control:
     label: "{{ item.item.user }}"
@@ -111,14 +119,16 @@
 
 - name: "🔑 ETCD | Authenticate as root with the reconciled password"
   ansible.builtin.set_fact:
-    etcd_admin_env: "{{ {'ETCDCTL_USER': 'root:' ~ ETCD_ROOT_PASSWORD} if (etcd_auth_enabled | bool) else {} }}"
+    etcd_admin_login: "{{ ('root:' ~ ETCD_ROOT_PASSWORD) if (etcd_auth_enabled | bool) else '' }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔗 ETCD | Grant each user its role"
   ansible.builtin.shell: >
+    {% if etcd_admin_login %}IFS= read -r ETCDCTL_USER || :; : "${ETCDCTL_USER:?arrived empty on stdin}"; export ETCDCTL_USER;{% endif %}
     container exec -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     user grant-role {{ item | quote }} {{ item | quote }}
-  environment: "{{ etcd_admin_env }}"
+  args:
+    stdin: "{{ etcd_admin_login }}"
   loop: "{{ ['root'] + (ETCD_CONSUMERS | map(attribute='user') | list) }}"
   delegate_to: "{{ ETCD_EXEC_HOST }}"
   changed_when: false

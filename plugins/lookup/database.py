@@ -18,6 +18,7 @@ from utils.roles.applications.services.database import (
 from utils.roles.db.instances import DbInstancesError
 from utils.roles.db.primary import (
     client_command,
+    ha_client_service,
     ha_primary_address,
     resolver_subshell,
 )
@@ -47,6 +48,11 @@ class LookupModule(LookupBase):
     Notes:
       - want-path is optional and MUST be the second positional argument if used
       - kwarg want= is NOT supported (use positional want-path)
+      - client_service, client_host, client_port: valid in every form; the
+        swarm service whose local container runs the engine client and the
+        host and port that client connects to. Standalone: service_name and
+        two empty strings (local socket). HA form: the instance service on
+        STACK_HOST (else the first instance) and the write endpoint.
     """
 
     def run(
@@ -128,6 +134,9 @@ class LookupModule(LookupBase):
                 "image": "",
                 "version": "",
                 "reach_host": "127.0.0.1",
+                "client_service": "",
+                "client_host": "",
+                "client_port": "",
                 "client": "",
             }
             return [resolved if want == "all" else resolved.get(want, "")]
@@ -278,12 +287,27 @@ class LookupModule(LookupBase):
         except DbInstancesError as exc:
             raise AnsibleError(f"database: {exc}") from exc
         reach_host = "127.0.0.1"
+        client_service = service_name
+        client_host = ""
+        client_port = ""
         if primary is not None:
             if want in HA_UNAVAILABLE:
                 raise AnsibleError(
                     f"database: {want} is unavailable for {db_id} in HA form; "
                     f"{HA_UNAVAILABLE[want]}"
                 )
+            try:
+                client_service = ha_client_service(
+                    db_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    stack=db_stack,
+                    stack_host=_templated(vars_.get("STACK_HOST", "")),
+                )
+            except DbInstancesError as exc:
+                raise AnsibleError(f"database: {exc}") from exc
+            client_host = host
+            client_port = str(port)
             address = primary
             container = ""
             reach_host = ""
@@ -318,6 +342,9 @@ class LookupModule(LookupBase):
             "image": image,
             "version": version,
             "reach_host": reach_host,
+            "client_service": client_service,
+            "client_host": client_host,
+            "client_port": client_port,
             "client": client_command(
                 dbtype,
                 address=address,

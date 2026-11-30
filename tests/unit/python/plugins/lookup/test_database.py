@@ -600,6 +600,28 @@ class DatabaseLookupTests(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             self._resolve_want(self._ha_vars(), "reach_host")
 
+    def test_standalone_client_runs_in_the_engine_service_over_its_socket(self):
+        out = self._resolve(self._mode_vars(True, DEPLOYMENT_MODE="swarm"))
+        self.assertEqual(out["client_service"], out["service_name"])
+        self.assertEqual((out["client_host"], out["client_port"]), ("", ""))
+
+    def test_ha_client_runs_in_the_stack_hosts_instance_against_the_endpoint(self):
+        vars_ = self._ha_vars(STACK_HOST="m2")
+        vars_["applications"]["svc-db-postgres"]["services"]["postgres"]["ports"][
+            "local"
+        ]["postgres"] = "5432"
+        for want, expected in (
+            ("client_service", "postgres_postgres-m2"),
+            ("client_host", "postgres"),
+            ("client_port", "5432"),
+        ):
+            with self.subTest(want=want):
+                self.assertEqual(self._resolve_want(vars_, want), expected)
+
+    def test_ha_client_falls_back_to_the_first_instance(self):
+        out = self._resolve(self._ha_vars(STACK_HOST="elsewhere"))
+        self.assertEqual(out["client_service"], "postgres_postgres-m1")
+
     def test_single_host_swarm_keeps_standalone_values(self):
         ha_off = self._resolve(self._ha_vars(hosts=("m1",)))
         plain = self._resolve(self._mode_vars(True, DEPLOYMENT_MODE="swarm"))

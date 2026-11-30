@@ -46,6 +46,7 @@
   vars:
     package_name: "psycopg2-binary"
     global_install: true
+  when: POSTGRES_EXPOSE_LOCAL | bool
 
 - name: "🐘 POSTGRES | Standalone readiness and superuser password"
   when: not (POSTGRES_HA | bool)

@@ -1,4 +1,5 @@
 ---
+# nocheck: garbage-collector-required  coordination store; the keys belong to the consuming engines, whose leader keys and member records expire through their own leases
 etcd:
   modes:
     compose:
@@ -47,3 +48,11 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  shared coordination store the HA engines consume, so pausing it would take their leader election down with it
+  status: started

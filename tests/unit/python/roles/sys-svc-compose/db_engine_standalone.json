@@ -41,15 +41,13 @@
             "parallelism": 1
           }
         },
-        "logging": {
-          "driver": "journald"
-        },
         "x-compose_only": "[\"compose_only\", [\"container_name\", \"\"], {}]",
         "x-compose_restart": "[\"compose_restart\", [\"always\"], {}]",
         "x-container_healthcheck": "[\"container_healthcheck\", [\"mariadb\"], {}]",
         "x-container_image": "[\"container_image\", [\"svc-db-mariadb\", \"mariadb\"], {}]",
         "x-container_networks": "[\"container_networks\", [], {}]",
-        "x-container_volumes": "[\"container_volumes\", [\"mariadb\"], {}]"
+        "x-container_volumes": "[\"container_volumes\", [\"mariadb\"], {}]",
+        "x-template": "[\"template\", [\"roles/sys-svc-container/templates/logging.yml.j2\"], {}]"
       }
     },
     "x-compose_networks": "[\"compose_networks\", [], {}]",
@@ -92,14 +90,12 @@
             "parallelism": 1
           }
         },
-        "logging": {
-          "driver": "journald"
-        },
         "x-compose_only": "[\"compose_only\", [\"container_name\", \"\"], {}]",
         "x-compose_restart": "[\"compose_restart\", [\"always\"], {}]",
         "x-container_image": "[\"container_image\", [\"svc-db-openldap\", \"openldap\"], {}]",
         "x-container_networks": "[\"container_networks\", [], {}]",
-        "x-container_volumes": "[\"container_volumes\", [\"openldap\"], {}]"
+        "x-container_volumes": "[\"container_volumes\", [\"openldap\"], {}]",
+        "x-template": "[\"template\", [\"roles/sys-svc-container/templates/logging.yml.j2\"], {}]"
       }
     },
     "x-compose_networks": "[\"compose_networks\", [], {}]",
@@ -125,7 +121,13 @@
           "-c",
           "maintenance_work_mem=",
           "-c",
-          "max_locks_per_transaction="
+          "max_locks_per_transaction=",
+          "-c",
+          "tcp_keepalives_idle=",
+          "-c",
+          "tcp_keepalives_interval=",
+          "-c",
+          "tcp_keepalives_count="
         ],
         "deploy": {
           "placement": {
@@ -153,15 +155,13 @@
             "parallelism": 1
           }
         },
-        "logging": {
-          "driver": "journald"
-        },
         "x-compose_only": "[\"compose_only\", [\"container_name\", \"\"], {}]",
         "x-compose_restart": "[\"compose_restart\", [\"always\"], {}]",
         "x-container_healthcheck": "[\"container_healthcheck\", [\"postgres\"], {}]",
         "x-container_image": "[\"container_image\", [\"svc-db-postgres\", \"postgres\"], {}]",
         "x-container_networks": "[\"container_networks\", [], {}]",
-        "x-container_volumes": "[\"container_volumes\", [\"postgres\"], {}]"
+        "x-container_volumes": "[\"container_volumes\", [\"postgres\"], {}]",
+        "x-template": "[\"template\", [\"roles/sys-svc-container/templates/logging.yml.j2\"], {}]"
       }
     },
     "x-compose_networks": "[\"compose_networks\", [], {}]",
@@ -201,15 +201,13 @@
             "parallelism": 1
           }
         },
-        "logging": {
-          "driver": "journald"
-        },
         "x-compose_only": "[\"compose_only\", [\"container_name\", \"\"], {}]",
         "x-compose_restart": "[\"compose_restart\", [\"always\"], {}]",
         "x-container_healthcheck": "[\"container_healthcheck\", [\"redis\"], {}]",
         "x-container_image": "[\"container_image\", [\"svc-db-redis\", \"redis\"], {}]",
         "x-container_networks": "[\"container_networks\", [], {}]",
-        "x-container_volumes": "[\"container_volumes\", [\"redis\"], {}]"
+        "x-container_volumes": "[\"container_volumes\", [\"redis\"], {}]",
+        "x-template": "[\"template\", [\"roles/sys-svc-container/templates/logging.yml.j2\"], {}]"
       }
     },
     "x-compose_networks": "[\"compose_networks\", [], {}]",

@@ -34,12 +34,13 @@
 
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {% if REDIS_EXPOSE_LOCAL and not db_instance %}
+    {# nocheck: swarm-loopback-port overlay  consumers connect through lookup('engine') by service name and container port #}
     {{ lookup('container_ports', ['redis', 'redis', DOCKER_BIND_HOST]) | indent(4) }}
     {% endif %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_volumes', service_name, instance=db_instance) | indent(4) }}
     {% if db_instance %}
-    {{ lookup('container_networks', internal=true, roles_only=[], include_default=false) | indent(4) }}
+    {{ lookup('container_networks', engine_overlay=true, roles_only=[], include_default=false) | indent(4) }}
     {% else %}
     {{ lookup('container_networks') | indent(4) }}
     {% endif %}
@@ -73,7 +74,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_volumes', service_name, instance=db_instance) | indent(4) }}
-    {{ lookup('container_networks', internal=true, roles_only=[], include_default=false) | indent(4) }}
+    {{ lookup('container_networks', engine_overlay=true, roles_only=[], include_default=false) | indent(4) }}
   {% endfor %}
   {% set service_name = 'redis' %}
 {% include 'roles/sys-svc-compose/templates/db_endpoint.yml.j2' %}

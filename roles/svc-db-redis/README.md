@@ -16,7 +16,7 @@ The standalone central stack (`templates/compose.yml.j2`) runs `redis:alpine` fr
 - A `maxmemory` ceiling derived from the service `mem_limit` with an `allkeys-lru` policy.
 - A bind on `127.0.0.1:6379` plus the shared cross-stack overlay network for consumers.
 
-A shared consumer resolves its connection via `lookup('engine', 'redis', <consumer>, ...)`, which hands every consumer the `default` user, the `REDIS_PASSWORD` credential and the key prefix `{entity}`. There are no per-consumer ACL users: `sys-svc-engine` provisions no Redis consumer, so `tasks/01_init.yml` runs on no deploy path.
+A shared consumer resolves its connection via `lookup('engine', 'redis', <consumer>, ...)`, which hands every consumer the `default` user, the `REDIS_PASSWORD` credential and the key prefix `{entity}`. There are no per-consumer ACL users: `sys-svc-engine` provisions no Redis consumer, and the role provisions no ACL user per consumer.
 
 A changed `REDIS_PASSWORD` restarts the standalone engine, and the restart drops every password but the new one while the consumers deployed later in the same pass still hold the old one. `tasks/00_core.yml` therefore reads the password hashes a healthy engine accepts before the restart and adds the replaced ones back after it. Once every server role has redeployed, `tasks/stages/02_server.yml` runs `tasks/utils/rotation/retire.yml` before the end-to-end tests: it leaves only the current password, empties the `ACL LOG` and disconnects every client. After the tests, `tasks/utils/rotation/verify.yml` fails the pass on every authentication Redis refused since then, so a consumer that never picked up the new secret fails loudly even when no test exercises it. The check runs only in the test runtimes, like the end-to-end tests. The HA form renders its ACL users from `infinito.conf` on every run and skips this carry.
 
@@ -43,7 +43,7 @@ Networks: the application-facing overlay with the `redis-central` alias is joine
 
 Sizing: an instance reserves 128 MiB (limit 512 MiB), a Sentinel 32 MiB (limit 64 MiB), HAProxy 64 MiB (limit 128 MiB). The per-node arithmetic for all engines is in the `svc-db-postgres` README.
 
-### Guarantee
+### Failover target
 
 | Engine | Tier | One node lost | Partitioned old master |
 |---|---|---|---|

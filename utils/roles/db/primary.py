@@ -10,6 +10,7 @@ from utils.roles.db.instances import (
     DbInstancesError,
     data_engines,
     engine_model,
+    instance_service,
 )
 
 if TYPE_CHECKING:
@@ -113,6 +114,31 @@ def resolver_subshell(bin_resolver: str, stack: str, key: str) -> str:
         key: service key in that stack, or the engine word for the primary.
     """
     return f'"$({shlex.quote(bin_resolver)} {shlex.quote(stack)} {shlex.quote(key)})"'
+
+
+def ha_client_service(
+    application_id: str,
+    groups: Mapping[str, Sequence[str]] | None,
+    deployment_mode: str,
+    *,
+    stack: str,
+    stack_host: str,
+) -> str:
+    """Return the swarm service of the HA instance an engine client runs in.
+
+    Args:
+        application_id: engine role, e.g. ``svc-db-postgres``.
+        groups: Ansible ``groups``.
+        deployment_mode: ``DEPLOYMENT_MODE``.
+        stack: swarm stack of the engine.
+        stack_host: ``STACK_HOST``; its instance is taken, else the first one.
+    """
+    instances = engine_model(application_id, groups, deployment_mode)["instances"]
+    chosen = next(
+        (instance for instance in instances if instance["host"] == stack_host),
+        instances[0],
+    )
+    return f"{stack}_{instance_service(application_id, chosen)}"
 
 
 def ha_primary_address(

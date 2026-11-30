@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from utils.roles.entity.name import entity_name
-from utils.roles.meta_lookup import (
+from utils.roles.ha_lookup import (
     get_role_ha,
     get_role_service_keys,
     iter_roles_with_ha,

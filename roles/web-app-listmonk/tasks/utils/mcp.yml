@@ -7,6 +7,7 @@
 
 - name: "🔑 Converge the read-only Listmonk API identity the MCP adapter presents"
   ansible.builtin.shell: >-
+    IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
     {{ LISTMONK_EXEC_DATABASE }}
     -v role_name={{ LISTMONK_MCP_UPSTREAM_ROLE | quote }}
     -v username={{ LISTMONK_MCP_UPSTREAM_USER | quote }}
@@ -14,8 +15,9 @@
     -v ON_ERROR_STOP=1
     -f -
   args:
-    stdin: "{{ lookup('file', 'sql/mcp_identity.sql') }}"
-  environment: "{{ LISTMONK_EXEC_DATABASE_ENV }}"
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('file', 'sql/mcp_identity.sql') }}
   register: listmonk_mcp_identity
   changed_when: "'INSERT 0 1' in listmonk_mcp_identity.stdout_lines or 'UPDATE 1' in listmonk_mcp_identity.stdout_lines"
   failed_when: >-

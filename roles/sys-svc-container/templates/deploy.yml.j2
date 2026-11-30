@@ -3,6 +3,7 @@
 {% set _service = service_name | default('') %}
 {% set _sizing = service_sizing_application_id | default(application_id) %}
 {% set _applications = lookup('applications') %}
+{% set _onion_host = SWARM_ONION_HOST_BACKENDS | default([]) | selectattr('application', 'equalto', application_id) | selectattr('service', 'equalto', _service) | list | length > 0 %}
 {% set _deploy = {
   'db_instance': db_instance,
   'seeded_after_converge': db_instance and lookup('config', application_id, 'services.' ~ service_name ~ '.ha.seeded_after_converge', false),
@@ -13,7 +14,10 @@
   'placement': _applications | resource_filter(application_id, 'placement', _service, ''),
   'manager_placed': application_id in lookup('roles_with_placement', 'manager'),
   'managers': groups['svc-swarm-manager'] | default([]),
+  'onion_host': _onion_host,
+  'stack_host_node': STACK_HOST_NODE if _onion_host else none,
   'arch': _applications | resource_filter(application_id, 'platform_arch', _service, ''),
+  'node_label': _applications | resource_filter(application_id, 'node_label', _service, ''),
   'kata_group': groups['svc-virt-kata'] is defined,
   'kata_enabled': groups['svc-virt-kata'] is defined and (lookup('config', application_id, 'services.kata.enabled', false) | bool),
   'update_parallelism': service_update_parallelism | default(1),

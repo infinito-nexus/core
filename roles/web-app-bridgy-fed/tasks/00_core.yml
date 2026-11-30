@@ -1,22 +1,20 @@
 ---
-- name: "🧩 Load docker and front proxy for {{ application_id }}"
-  include_role:
-    name: sys-stk-full
-  vars:
-    domain: "{{ lookup('domain',application_id) }}"
-    http_port: "{{ lookup('config', application_id, 'services.bridgy-fed.ports.local.http') }}"
-    compose_handlers_flush: false
-
-- name: "🎬 Stage the oauth_dropins link script for {{ application_id }}"
-  stack_host_copy:
-    src: "python/link_oauth_dropins_static.py"
-    dest: "{{ [ lookup('container', application_id, 'directories.instance'), 'link_oauth_dropins_static.py' ] | path_join }}"
-    mode: "0644"
+- name: "🧱 Rebuild the stack when the staged link script changed"
+  ansible.builtin.debug:
+    msg: "Staged build context changed for {{ application_id }}"
+  changed_when: true
   notify:
     - compose-build
     - compose-up
+  when: bridgy_fed_link_script_copy is changed
 
-- name: "🚿 Flush compose handlers for {{ application_id }}"
+- name: "📂 Re-own the compose handler topics before the flush"
+  ansible.builtin.include_role:
+    name: sys-svc-compose
+    tasks_from: none.yml
+    handlers_from: main
+
+- name: "🚿 Flush the compose handlers while they still point at '{{ application_id }}'"
   ansible.builtin.meta: flush_handlers
 
 - include_tasks: utils/once/flag.yml

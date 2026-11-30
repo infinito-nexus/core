@@ -1,6 +1,6 @@
 """Ensure the Mattermost OAuth app of Nextcloud's integration_mattermost exists, then print its credentials.
 
-Runs on the Mattermost node's host against the local REST API.
+Runs on the Mattermost node's host inside the Mattermost container's network namespace.
 
 Env:
     MM_LOCAL_URL: internal base URL, e.g. http://localhost:8065.

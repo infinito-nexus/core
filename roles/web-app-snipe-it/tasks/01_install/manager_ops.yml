@@ -21,6 +21,7 @@
     file: ../03_admin.yml
     apply:
       delegate_to: "{{ SNIPE_IT_HOST_NODE }}"
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔧 Configure Snipe-IT trusted-header SSO bridge"
   include_tasks:

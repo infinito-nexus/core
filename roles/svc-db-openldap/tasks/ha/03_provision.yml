@@ -74,10 +74,12 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
     container exec -i {{ OPENLDAP_PRIMARY_CID }}
     ldappasswd -Q -Y EXTERNAL -H ldapi:/// -T /dev/stdin
-    {{ (LDAP.USER.ATTRIBUTES.ID ~ '=' ~ item.key ~ ',' ~ LDAP.DN.OU.USERS) | quote }}
+    {{ _ldap_user_dn | quote }}
   args:
     stdin: "{{ item.value.password }}"
     stdin_add_newline: false
+  vars:
+    _ldap_user_dn: "{{ item.value | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) }}"
   changed_when: true
   delegate_to: "{{ OPENLDAP_PRIMARY_NODE }}"
   run_once: true
@@ -88,7 +90,7 @@
     - OPENLDAP_PROVISION_USERS | bool
     - >-
       (item.value.password_update | default(true) | bool)
-      or ('dn: ' ~ LDAP.USER.ATTRIBUTES.ID ~ '=' ~ item.key ~ ',' ~ LDAP.DN.OU.USERS)
+      or ('dn: ' ~ _ldap_user_dn)
          not in openldap_ha_users_before.stdout_lines
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 

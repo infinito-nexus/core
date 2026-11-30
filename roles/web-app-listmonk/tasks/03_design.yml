@@ -1,9 +1,12 @@
 ---
 - name: "🎨 Carry the corporate design in the Listmonk appearance and branding settings"
   ansible.builtin.shell:
-    cmd: "{{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1"
-    stdin: "{{ lookup('template', 'design/appearance.sql.j2') }}"
-  environment: "{{ LISTMONK_EXEC_DATABASE_ENV }}"
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('template', 'design/appearance.sql.j2') }}
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_design_settings
   changed_when: "'UPDATE 1' in listmonk_design_settings.stdout"

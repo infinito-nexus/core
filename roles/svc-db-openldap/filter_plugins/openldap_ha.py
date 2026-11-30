@@ -22,7 +22,14 @@ def openldap_server_ids(host_ids):
 
 
 def openldap_cn_config(
-    host_id, host_ids, peer_template, suffix, root_dn, schemas, uid_max_length
+    host_id,
+    host_ids,
+    peer_template,
+    suffix,
+    root_dn,
+    schemas,
+    uid_max_length,
+    editor_group_dns,
 ):
     try:
         return render_cn_config(
@@ -33,6 +40,7 @@ def openldap_cn_config(
             root_dn=root_dn,
             schemas=list(schemas),
             uid_max_length=int(uid_max_length),
+            editor_group_dns=list(editor_group_dns),
         )
     except OpenLDAPHAError as exc:
         raise AnsibleFilterError(str(exc)) from exc

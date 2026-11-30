@@ -37,14 +37,14 @@ def _labels(ctx: dict[str, Any]) -> list[str]:
     return labels
 
 
-def _constraints(ctx: dict[str, Any]) -> list[str]:
+def _constraints(ctx: dict[str, Any], replicas_line: str) -> list[str]:
     placement = (ctx["placement"] or "").strip()
     constraints = []
     if ctx["db_instance"]:
         constraints.append(
             f"node.labels.{ctx['host_id_label']} == {ctx['db_instance']['host']}"
         )
-    elif ctx["max_replicas_per_node"] is not None:
+    elif ctx["max_replicas_per_node"] is not None or replicas_line == "mode: global":
         pass
     elif placement:
         constraints.extend(
@@ -58,8 +58,12 @@ def _constraints(ctx: dict[str, Any]) -> list[str]:
                 "manager", ctx["managers"], ctx["stack_host_label"]
             )
         )
+    if ctx["onion_host"] and not ctx["db_instance"]:
+        constraints.append(f"node.hostname == {ctx['stack_host_node']}")
     if ctx["arch"] != "":
         constraints.append(f"node.platform.arch == {ctx['arch']}")
+    if ctx["node_label"]:
+        constraints.append(f"node.labels.{ctx['node_label']} == true")
     if ctx["kata_group"]:
         operator = "==" if ctx["kata_enabled"] else "!="
         constraints.append(f"node.labels.{ctx['sandbox_label']} {operator} true")
@@ -81,7 +85,7 @@ def swarm_deploy(ctx: dict[str, Any], replicas_line: str) -> str:
     if labels:
         lines.append("      labels:")
         lines.extend(f'        {label}: "true"' for label in labels)
-    constraints = _constraints(ctx)
+    constraints = _constraints(ctx, replicas_line)
     if constraints or ctx["max_replicas_per_node"] is not None:
         lines.append("      placement:")
         if ctx["max_replicas_per_node"] is not None:

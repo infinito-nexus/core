@@ -1,6 +1,18 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛑 Refuse public LDAPS on a swarm deploy before OpenLDAP starts"
+  ansible.builtin.assert:
+    that:
+      - not (IS_SWARM_MODE | bool and OPENLDAP_NETWORK_SWITCH_PUBLIC | bool)
+    fail_msg: >-
+      services.openldap.network.public is true on a swarm deploy. Public LDAPS
+      relays through the stream module of openresty, and in swarm that relay is
+      not proven to reach slapd: see the requirement 'OpenLDAP LDAPS through
+      openresty in swarm' under docs/requirements/. Set
+      services.openldap.network.public to false for this swarm deploy.
+    quiet: true
+
 - include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/prepare.yml') }}"
 
 - name: "📁 Create LDIF dirs {{ OPENLDAP_LDIF_PATH_HOST }} before swarm bind-mount"
@@ -8,6 +20,21 @@
     paths: "{{ [OPENLDAP_LDIF_PATH_HOST] | product(OPENLDAP_LDIF_TYPES) | map('join') | list }}"
     mode: "0755"
   when: not OPENLDAP_HA | bool
+
+- name: "📁 Create the ldapi socket dir before the bind-mount"
+  file:
+    path: "{{ OPENLDAP_SOCKET_PATH_HOST }}"
+    state: directory
+    mode: "0755"
+
+- name: "🏷️ Label this swarm node as a holder of the ldapi socket"
+  ansible.builtin.command: >-
+    container node update --label-add {{ LDAP.SERVER.NODE_LABEL }}=true
+    {{ inventory_hostname }}
+  register: openldap_node_label
+  changed_when: openldap_node_label.rc == 0
+  delegate_to: "{{ STACK_HOST }}"
+  when: IS_SWARM_MODE
 
 - name: 🎬 Initialize docker
   include_tasks: 01_docker.yml
@@ -25,6 +52,7 @@
   file:
     path: "{{ lookup('nginx','directories.configuration.streams') }}{{ lookup('domain',application_id) }}.conf"
     state: absent
+  notify: restart-openresty
   when: not OPENLDAP_NETWORK_SWITCH_PUBLIC | bool
 
 - name: "📂 Provision the HA form through the writer"
@@ -32,7 +60,7 @@
   when: OPENLDAP_HA | bool
 
 - name: "📂 Provision the standalone form"
-  include_tasks: 06_standalone.yml
+  include_tasks: 07_standalone.yml
   when: not OPENLDAP_HA | bool
 
 - include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/health_gate.yml') }}"
