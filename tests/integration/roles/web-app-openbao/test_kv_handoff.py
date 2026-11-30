@@ -30,12 +30,12 @@ TWO_HOSTS = {"web-app-openbao": ["bao"], "web-app-semaphore": ["app"]}
 SWARM_TASK = "openbao_openbao.1.k3x9"
 VVV_WITH_MODULE_ARGS = {"ANSIBLE_VERBOSITY": "3", "ANSIBLE_INJECT_INVOCATION": "1"}
 STUB = """#!/bin/sh
+cat >/dev/null
 if [ ! -e "$STUB_DIR/up" ] || [ "$3" != "$STUB_TARGET" ]; then
   echo "Error response from daemon: No such container: $3" >&2
   exit 1
 fi
 shift $(($# - 3))
-cat >/dev/null
 echo "$1 $2 $3" >> "$STUB_DIR/calls"
 """
 RESOLVER = f"""#!/bin/sh
