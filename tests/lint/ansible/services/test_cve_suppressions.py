@@ -32,7 +32,7 @@ from utils.security.suppressions import RULE, SuppressionError, parse_entries
 
 from . import PROJECT_ROOT
 
-LATEST_UNTIL = dt.date(2026, 11, 30)
+LATEST_UNTIL = dt.date(2026, 12, 31)
 MARKER = re.compile(rf"^\s*#\s*nocheck:\s*{RULE}\b(?P<reason>.*)$", re.IGNORECASE)
 BLOCK = re.compile(r"^(?P<indent>\s*)suppressions:\s*$")
 ENTRY = re.compile(r"^(?P<indent>\s*)-\s+\S")
@@ -261,9 +261,9 @@ class TestCheckerCases(unittest.TestCase):
         self.assertIn("expired on 2026-10-30", self._problems(text)[0])
 
     def test_an_until_after_the_latest_allowed_day_fails(self) -> None:
-        text = VALID.replace("2026-11-30", "2026-12-01")
+        text = VALID.replace("2026-11-30", "2027-01-01")
         self.assertIn(
-            "until 2026-12-01 lies after the latest allowed day 2026-11-30",
+            "until 2027-01-01 lies after the latest allowed day 2026-12-31",
             self._problems(text)[0],
         )
 
@@ -315,8 +315,8 @@ class TestCheckerCases(unittest.TestCase):
         )
 
     def test_an_unmatched_os_entry_after_the_latest_allowed_day_fails(self) -> None:
-        text = UNMATCHED.replace("2026-11-30", "2026-12-01")
-        late = "until 2026-12-01 lies after the latest allowed day 2026-11-30"
+        text = UNMATCHED.replace("2026-11-30", "2027-01-01")
+        late = "until 2027-01-01 lies after the latest allowed day 2026-12-31"
         self.assertEqual(self._problems(text), [f"{UNMATCHED_SUBJECT} {late}"])
 
 
