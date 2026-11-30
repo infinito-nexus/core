@@ -31,7 +31,9 @@ def read_script() -> str:
     return next(
         task["vars"]["openbao_kv_script"]
         for task in load_yaml_any(str(KV_TASKS))
-        if "openbao-kv read" in task.get("ansible.builtin.shell", {}).get("cmd", "")
+        if task.get("ansible.builtin.shell", {})
+        .get("cmd", "")
+        .startswith("{{ openbao_kv_exec }} read ")
     )
 
 
