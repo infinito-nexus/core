@@ -37,7 +37,8 @@ PROCEDURE_CHECKER_S = 7200
 
 
 class SamplerLike(Protocol):
-    def stop(self) -> list[Round]: ...
+    def stop(self) -> list[Round]:
+        """Returns: the writer rounds sampled until the stop."""
 
 
 def start_sampler(sample: Callable[[], Round]) -> SamplerLike:

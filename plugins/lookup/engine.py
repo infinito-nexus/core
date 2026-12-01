@@ -71,13 +71,12 @@ def redis_session_path(
         username: ACL user, sent only together with a password.
         password: redis password; empty for an embedded sidecar.
     """
-    path = f"tcp://{host}:{port}?prefix={quote(prefix, safe='')}:session:"
-    if password:
-        path += (
-            f"&auth[user]={quote(username, safe='')}"
-            f"&auth[pass]={quote(password, safe='')}"
-        )
-    return path
+    auth = (
+        f"&auth[user]={quote(username, safe='')}&auth[pass]={quote(password, safe='')}"
+        if password
+        else ""
+    )
+    return f"tcp://{host}:{port}?prefix={quote(prefix, safe='')}:session:{auth}"
 
 
 def qdrant_consumer_key(applications: dict[str, Any], svc_id: str) -> str:

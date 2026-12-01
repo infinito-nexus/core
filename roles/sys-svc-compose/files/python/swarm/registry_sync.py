@@ -21,10 +21,11 @@ WORKERS = 4
 def run(cmd: list[str], timeout: int = 600) -> int:
     print(f">>> {' '.join(cmd)}", file=sys.stderr)
     try:
-        return subprocess.run(cmd, check=False, timeout=timeout).returncode
+        done = subprocess.run(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
         print(f">>> TIMEOUT after {timeout}s: {' '.join(cmd)}", file=sys.stderr)
         return 124
+    return done.returncode
 
 
 def manifest_exists(image: str) -> bool:

@@ -77,10 +77,7 @@ def start_forward(proxy, onion, port):
         threading.Thread(target=_pipe, args=(conn, upstream), daemon=True).start()
         _pipe(upstream, conn)
 
-    listener = socket.socket()
-    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    listener.bind(("127.0.0.1", 0))
-    listener.listen(4)
+    listener = socket.create_server(("127.0.0.1", 0), backlog=4)
 
     def serve():
         while True:

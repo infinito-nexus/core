@@ -102,7 +102,7 @@ class Elector:
                 self.role.become_read_only()
             except RoleError as error:
                 self.holding = False
-                raise FatalError(f"could not turn read-only: {error}") from error
+                raise FatalError(f"cannot turn read-only: {error}") from error
             was_holding, self.holding = self.holding, False
             if was_holding:
                 try:
@@ -142,7 +142,7 @@ class Elector:
             try:
                 self.role.become_read_only()
             except RoleError as error:
-                raise FatalError(f"could not turn read-only: {error}") from error
+                raise FatalError(f"cannot turn read-only: {error}") from error
 
     def _compete(self) -> None:
         self._ensure_read_only()

@@ -21,14 +21,15 @@
       timeout: 120
   tasks:
     - name: "🌱 Seed the marker database through baudolo-seed"
-      command:
+      ansible.builtin.command:
         argv:
           - baudolo-seed
           - "{{ FILE_DATABASE_SECRETS }}"
           - "{{ failover.backup_instance }}"
           - "{{ failover.backup_database }}"
           - "{{ backup_logins[failover.engine].user }}"
-          - "{{ backup_logins[failover.engine].password }}"
+          - --password-stdin
+        stdin: "{{ backup_logins[failover.engine].password | string }}"
       changed_when: true
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
       throttle: 1

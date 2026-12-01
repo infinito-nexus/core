@@ -44,13 +44,16 @@ class Entry(Protocol):
     """
 
     @property
-    def repository(self) -> str: ...
+    def repository(self) -> str:
+        """Returns: the repository in the registry."""
 
     @property
-    def digest(self) -> str: ...
+    def digest(self) -> str:
+        """Returns: the manifest digest for the lab architecture."""
 
     @property
-    def layers(self) -> tuple[str, ...]: ...
+    def layers(self) -> tuple[str, ...]:
+        """Returns: the ordered layer digests."""
 
 
 def seeded_reports(engine: str) -> tuple[str, ...]:

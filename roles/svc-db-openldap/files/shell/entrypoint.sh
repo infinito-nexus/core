@@ -10,6 +10,7 @@ set -euo pipefail
 SLAPD_D_DIR="/etc/ldap/slapd.d"
 DB_DIR="/var/lib/ldap"
 TMP_CONF="/tmp/slapd.conf"
+HA_SECRET_DIR="/run/openldap-ha"
 
 log() { echo "[openldap] $*"; }
 fatal() { echo "[openldap][FATAL] $*" >&2; exit 1; }
@@ -159,10 +160,10 @@ EOF
 
 render_ha_cn_config() {
   local source="/etc/ldap/cn-config.ldif"
-  local target="/run/slapd/cn-config.ldif"
+  local target="${HA_SECRET_DIR}/cn-config.ldif"
   [ -f "${source}" ] || fatal "HA form needs ${source} (the per-instance cn=config)"
   OPENLDAP_UID="$(id -u openldap)" OPENLDAP_GID="$(id -g openldap)" \
-  ROOT_PW_HASH="$(slappasswd -s "${LDAP_ROOT_PW}")" \
+  ROOT_PW_HASH="$(printf '%s' "${LDAP_ROOT_PW}" | slappasswd -T /dev/stdin)" \
   python3 /render_cn_config.py "${source}" "${target}"
   rm -rf "${SLAPD_D_DIR:?}/"*
   log "HA: rebuilding slapd.d from the rendered cn=config (data database read-only)"
@@ -172,10 +173,10 @@ render_ha_cn_config() {
 }
 
 stage_ha_credentials() {
-  install -m 0400 -o openldap -g openldap /dev/null /run/slapd/peer-bind-pw
-  printf '%s' "${LDAP_ROOT_PW}" > /run/slapd/peer-bind-pw
+  install -m 0400 -o openldap -g openldap /dev/null "${HA_SECRET_DIR}/peer-bind-pw"
+  printf '%s' "${LDAP_ROOT_PW}" > "${HA_SECRET_DIR}/peer-bind-pw"
   install -m 0400 -o openldap -g openldap \
-    /run/secrets/elector-etcd-password /run/slapd/elector-etcd-password
+    /run/secrets/elector-etcd-password "${HA_SECRET_DIR}/elector-etcd-password"
 }
 
 peer_has_data() {
@@ -183,7 +184,7 @@ peer_has_data() {
   for peer in ${ELECTOR_PEERS//,/ }; do
     [ "${peer}" = "${ELECTOR_HOST_ID}" ] && continue
     url="ldap://${ELECTOR_PEER_TEMPLATE//\{host\}/${peer}}"
-    if ldapsearch -x -o nettimeout=3 -H "${url}" -D "${LDAP_ROOT_DN}" -y /run/slapd/peer-bind-pw \
+    if ldapsearch -x -o nettimeout=3 -H "${url}" -D "${LDAP_ROOT_DN}" -y "${HA_SECRET_DIR}/peer-bind-pw" \
         -s base -b "${LDAP_SUFFIX}" dn >/dev/null 2>&1; then
       return 0
     fi
@@ -209,6 +210,7 @@ run_ha() {
 
   mkdir -p /run/slapd "${DB_DIR}" "${SLAPD_D_DIR}"
   chown -R openldap:openldap /run/slapd "${DB_DIR}" "${SLAPD_D_DIR}"
+  install -d -m 0700 -o openldap -g openldap "${HA_SECRET_DIR}"
 
   exec 9>"${DB_DIR}/.instance.lock"
   if ! flock -x -n 9; then
@@ -239,8 +241,8 @@ run_ha() {
   ELECTOR_ENGINE=openldap \
   ELECTOR_LDAP_SUFFIX="${LDAP_SUFFIX}" \
   ELECTOR_LDAP_BIND_DN="${LDAP_ROOT_DN}" \
-  ELECTOR_LDAP_BIND_PASSWORD_FILE=/run/slapd/peer-bind-pw \
-  ELECTOR_ETCD_PASSWORD_FILE=/run/slapd/elector-etcd-password \
+  ELECTOR_LDAP_BIND_PASSWORD_FILE="${HA_SECRET_DIR}/peer-bind-pw" \
+  ELECTOR_ETCD_PASSWORD_FILE="${HA_SECRET_DIR}/elector-etcd-password" \
     setpriv --reuid=openldap --regid=openldap --init-groups \
     python3 -m infinito_elector &
   local elector_pid=$!

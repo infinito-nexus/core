@@ -6,6 +6,7 @@ set -euo pipefail
 : "${DEPLOY_SINCE:=}"
 : "${DEPLOYED_SERVICES:=}"
 : "${SEED_WAIT_LABEL:=}"
+: "${SHOW_SERVICE_LOGS:=}"
 
 is_completed_oneshot() {
 	local ps
@@ -234,7 +235,9 @@ if [ -n "$not_running" ]; then
 			echo "waiting: $svc until the one-shot $busy_oneshot completes" >&2
 		elif has_fatal_task "$svc"; then
 			echo "stuck: $svc" >&2
-			timeout 15 docker service logs --no-task-ids --tail 15 "$svc" 2>&1 | sed 's/^/    log: /' >&2 || true # nocheck: shell-or-true -- the log tail is diagnostics only
+			if [ "${SHOW_SERVICE_LOGS}" = "1" ]; then
+				timeout 15 docker service logs --no-task-ids --tail 15 "$svc" 2>&1 | sed 's/^/    log: /' >&2 || true # nocheck: shell-or-true -- the log tail is diagnostics only
+			fi
 			fatal=1
 		fi
 	done

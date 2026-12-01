@@ -420,8 +420,7 @@ def main() -> None:
         cmd, env_passthrough = _build_cmd(
             exec_config, expect_rows=expect_rows, binary=binary, ha=ha
         )
-        env = dict(os.environ)
-        env.update(env_passthrough)
+        env = {**os.environ, **env_passthrough}
         try:
             proc = subprocess.run(
                 cmd,

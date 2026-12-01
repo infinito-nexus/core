@@ -28,6 +28,7 @@
     STACK: "{{ application_id | entity_name }}"
     FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
     SEED_WAIT_LABEL: "{{ SWARM_SERVICE_LABEL_SEED_WAIT }}"
+    SHOW_SERVICE_LOGS: "{{ lookup('debug', 'sys-svc-compose') | ternary('1', '0') }}"
   register: _swarm_tasks_ready
   retries: "{{ swarm_stack_converge_retries }}"
   delay: 2

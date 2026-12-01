@@ -26,7 +26,7 @@
       - -subj
       - "/O={{ SOFTWARE_NAME }}/CN={{ SOFTWARE_NAME }} etcd CA"
       - -addext
-      - "basicConstraints=critical,CA:TRUE"
+      - "basicConstraints=critical,CA:TRUE,pathlen:0"
       - -addext
       - "keyUsage=critical,keyCertSign,cRLSign"
   args:

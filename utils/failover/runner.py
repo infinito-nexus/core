@@ -34,13 +34,26 @@ DUMP_TIMEOUT_S = 300
 
 
 class Lab(Protocol):
-    def prepare(self, injection: str) -> None: ...
-    def start_checker(self, run_id: str, duration_s: int) -> None: ...
-    def checker_log(self) -> str: ...
-    def stop_checker(self, run_id: str) -> None: ...
-    def inject(self, injection: str) -> None: ...
-    def heal(self, injection: str) -> None: ...
-    def writer_round(self) -> Round: ...
+    def prepare(self, injection: str) -> None:
+        """Args: injection: the fault about to be injected."""
+
+    def start_checker(self, run_id: str, duration_s: int) -> None:
+        """Args: run_id: the run's id; duration_s: seconds the checker writes."""
+
+    def checker_log(self) -> str:
+        """Returns: the checker's output so far."""
+
+    def stop_checker(self, run_id: str) -> None:
+        """Args: run_id: the run whose checker stops."""
+
+    def inject(self, injection: str) -> None:
+        """Args: injection: the fault to inject."""
+
+    def heal(self, injection: str) -> None:
+        """Args: injection: the fault to heal."""
+
+    def writer_round(self) -> Round:
+        """Returns: one sample of which instances accept writes."""
 
 
 def collect_checker(

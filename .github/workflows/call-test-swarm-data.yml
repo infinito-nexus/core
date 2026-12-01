@@ -25,15 +25,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: ${{ fromJSON((inputs.engine == 'all' || inputs.engine == '') && '["postgres","mariadb","redis","openldap"]' || format('["{0}"]', inputs.engine)) }}
+        engine: ${{ fromJSON((inputs.engine == 'all' || inputs.engine == '') && '["postgres","mariadb","redis","openldap"]' || format('[{0}]', toJSON(inputs.engine))) }}
         part: [in-place, rebuild]
 
     env:
+      FAILOVER_ENGINE: ${{ matrix.engine }}
+      FAILOVER_PART: ${{ matrix.part }}
       SWARM_NAME: data-${{ matrix.engine }}
       INFINITO_SWARM_DB_TOPOLOGY: ha
       FAILOVER_JUNIT: /tmp/failover-${{ matrix.engine }}-${{ matrix.part }}.xml
 
     steps:
+      - name: "✅ Validate the engine input"
+        shell: bash
+        run: |
+          case "${FAILOVER_ENGINE}" in
+          postgres | mariadb | redis | openldap) ;;
+          *)
+            echo "::error::engine must be all, postgres, mariadb, redis or openldap" >&2
+            exit 1
+            ;;
+          esac
+
       - name: 🧹 Free disk space
         if: ${{ !env.ACT }}
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -83,7 +96,7 @@ jobs:
       - name: "🗄️ Failover suite: ${{ matrix.engine }} ${{ matrix.part }}"
         shell: bash
         timeout-minutes: 350
-        run: make test-swarm-data engine=${{ matrix.engine }} part=${{ matrix.part }} junit="${FAILOVER_JUNIT}" 2>&1 | tee "/tmp/failover-${{ matrix.engine }}.log"
+        run: make test-swarm-data engine="${FAILOVER_ENGINE}" part="${FAILOVER_PART}" junit="${FAILOVER_JUNIT}" 2>&1 | tee "/tmp/failover-${FAILOVER_ENGINE}.log"
 
       - name: "⬆️ Upload JUnit report"
         if: ${{ !cancelled() }}

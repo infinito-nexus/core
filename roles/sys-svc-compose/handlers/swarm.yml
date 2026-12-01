@@ -195,6 +195,7 @@
     DEPLOY_SINCE: "{{ swarm_deploy_result.stdout_lines | default([]) | first | default('') }}"
     DEPLOYED_SERVICES: "{{ swarm_deploy_result | swarm_deployed_services | join(' ') }}"
     SEED_WAIT_LABEL: "{{ SWARM_SERVICE_LABEL_SEED_WAIT }}"
+    SHOW_SERVICE_LOGS: "{{ lookup('debug', 'sys-svc-compose') | ternary('1', '0') }}"
   register: _swarm_stack_ready_handler
   retries: "{{ swarm_stack_converge_retries }}"
   delay: 2
