@@ -693,6 +693,24 @@ def os_releases(raw) -> tuple[OsRelease, ...]:
     return releases
 
 
+def host_excludes(paths: list[str]) -> list[str]:
+    """Args:
+        paths: absolute paths the host scan skips.
+
+    Returns:
+        The paths unchanged.
+
+    Raises:
+        ConfigError: a path is relative or the root itself.
+    """
+    invalid = [
+        path for path in paths if not path.startswith("/") or path == "/" * len(path)
+    ]
+    if invalid:
+        raise ConfigError(f"host_excludes needs absolute paths below /: {invalid}")
+    return paths
+
+
 def scan_config(raw: Mapping) -> ScanConfig:
     """Validate the scan configuration.
 
@@ -2400,6 +2418,7 @@ def main(argv=None) -> int:
     hardened = json.loads(args.hardened)
     try:
         config = scan_config(json.loads(args.scan))
+        excludes = host_excludes(json.loads(args.host_excludes))
     except ConfigError as exc:
         print(f"❌ {exc}")
         return 1
@@ -2421,7 +2440,7 @@ def main(argv=None) -> int:
         suppressions_from_json(json.loads(args.suppressions)),
         Path(args.cache_dir),
         Path(args.database_dir),
-        [*json.loads(args.host_excludes), *remote],
+        [*excludes, *remote],
         json.loads(args.host_exclude_names),
         default_runner,
         run,

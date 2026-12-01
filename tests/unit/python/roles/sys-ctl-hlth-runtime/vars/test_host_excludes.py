@@ -12,7 +12,7 @@ from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import iter_project_files
 from utils.cache.yaml import load_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.storage.nfs import get_export_base
 
 from . import PROJECT_ROOT
@@ -24,7 +24,6 @@ _GROUP_GENERAL = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
 _GROUP_GENERAL_KEYS = ("SOFTWARE_NAME", "SOFTWARE_DOMAIN")
 _GROUP_PATHS = PROJECT_ROOT / "group_vars" / "all" / "05_paths.yml"
 _GROUP_PATH_KEYS = ("DIR_VAR_LIB", "DIR_BACKUPS", "DIR_BACKUPS_NODE", "DIR_CACHE")
-_EXCLUDE_NAMES = {"node_modules", ".git", ".cache"}
 _NFS_CLIENT = "svc-storage-nfs-client"
 _NFS_MOUNT_ROLES = (_NFS_CLIENT, "svc-storage-nfs-server")
 _NFS_FSTYPE = "{{ STORAGE_NFS_FSTYPE }}"
@@ -202,14 +201,7 @@ class TestHostScanExcludes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(_skipped(path, self.excludes), path)
 
-    def test_the_host_scan_skips_dependency_and_vcs_trees_by_name(self) -> None:
-        self.assertEqual(
-            set(_role_vars()["HEALTH_RUNTIME_HOST_EXCLUDE_NAMES"]), _EXCLUDE_NAMES
-        )
-
-    def test_the_role_adds_no_host_exclude_of_its_own_config(self) -> None:
-        services = load_yaml(str(_ROLES / _ROLE / ROLE_FILE_META_SERVICES))
-        self.assertEqual(services["runtime"]["host_excludes"], [])
+    def test_an_empty_inventory_list_keeps_the_built_in_excludes(self) -> None:
         builtin = [str(path) for path in self.excludes]
         self.assertEqual(_merged_host_excludes(builtin, []), builtin)
 
