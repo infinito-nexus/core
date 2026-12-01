@@ -3,7 +3,7 @@ application_id: "web-app-suitecrm"
 entity_name: "{{ application_id | entity_name }}"
 domain: "{{ lookup('domain',application_id) }}"
 
-swarm_stack_converge_retries: 600
+swarm_stack_converge_retries: 960
 
 SUITECRM_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 SUITECRM_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
