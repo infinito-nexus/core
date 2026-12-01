@@ -79,7 +79,7 @@ deploy_mesh() {
 }
 
 INV="${WORK}/full"
-write_layout "${DIR}/layout.yml"
+write_layout "${DIR}/layout/full.yml"
 deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
 
 expect_reach "${HOST_I}" "${HOST_II}" alpha
@@ -90,7 +90,7 @@ expect_isolated "${HOST_I}" "${HOST_III}" beta alpha
 expect_isolated "${HOST_III}" "${HOST_I}" alpha beta
 
 INV="${WORK}/hub"
-write_layout "${DIR}/layout-hub.yml"
+write_layout "${DIR}/layout/hub.yml"
 deploy_mesh "${HOST_I},${HOST_III}"
 deploy_mesh "${HOST_II}"
 
@@ -105,7 +105,7 @@ if [[ -z "${HUB_IPV6}" ]]; then
 fi
 
 INV="${WORK}/hub-ipv6-literal"
-write_layout "${DIR}/layout-ipv6.yml" --endpoint "${HOST_I}=${HUB_IPV6}"
+write_layout "${DIR}/layout/ipv6/literal.yml" --endpoint "${HOST_I}=${HUB_IPV6}"
 deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
 
 expect_ipv6_hub "${HOST_I}" "${HOST_II}" delta 51903 "${HUB_IPV6}"
@@ -118,7 +118,7 @@ for host in "${HOST_II}" "${HOST_III}"; do
 done
 
 INV="${WORK}/hub-ipv6-name"
-write_layout "${DIR}/layout-ipv6-name.yml" --endpoint "${HOST_I}=${HUB_IPV6_NAME}"
+write_layout "${DIR}/layout/ipv6/name.yml" --endpoint "${HOST_I}=${HUB_IPV6_NAME}"
 deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
 
 expect_ipv6_hub "${HOST_I}" "${HOST_II}" epsilon 51904 "${HUB_IPV6}"
