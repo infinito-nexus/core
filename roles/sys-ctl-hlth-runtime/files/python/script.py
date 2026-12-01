@@ -32,6 +32,8 @@ PHP_PROBE = (
     'ini_get("session.upload_progress.enabled"), "\\n";'
 )
 NO_BINARY_EXIT_CODES = frozenset({126, 127})
+KILLED_EXIT_CODE = 137
+RECYCLE_SETTLE_SECONDS = 5
 EXEC_TIMEOUT_SECONDS = 60
 ENABLED_VALUES = frozenset({"1", "on", "yes", "true"})
 
@@ -101,6 +103,10 @@ class PhpProbe:
 
 
 class ProbeError(RuntimeError):
+    pass
+
+
+class ProbeKilledError(ProbeError):
     pass
 
 
@@ -470,7 +476,10 @@ def probe_php(container_id: str) -> PhpProbe | None:
         return None
     if result.returncode != 0:
         output = result.stderr.strip() or result.stdout.strip()
-        raise ProbeError(f"php exited {result.returncode}: {output}")
+        error = (
+            ProbeKilledError if result.returncode == KILLED_EXIT_CODE else ProbeError
+        )
+        raise error(f"php exited {result.returncode}: {output}")
     return parse_probe(result.stdout)
 
 
@@ -509,6 +518,56 @@ def container_running(container_id: str) -> bool:
     return "no such container" not in result.stderr.lower()
 
 
+class ContainerStoppedError(Exception):
+    pass
+
+
+def _probe_once(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The probe result.
+
+    Raises:
+        ProbeError: the probe failed while the container runs.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return probe(container_id)
+    except ProbeError:
+        if not running(container_id):
+            raise ContainerStoppedError(container_id) from None
+        raise
+
+
+def probe_settled(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The result of the first probe, or of a second one taken
+        RECYCLE_SETTLE_SECONDS later when the first was killed while the
+        container kept running.
+
+    Raises:
+        ProbeError: the probe failed while the container runs, killed twice
+            or failed any other way.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return _probe_once(container_id, probe, running)
+    except ProbeKilledError:
+        time.sleep(RECYCLE_SETTLE_SECONDS)
+    return _probe_once(container_id, probe, running)
+
+
 def check(
     containers: list[Container],
     hardened: dict,
@@ -517,7 +576,8 @@ def check(
 ) -> tuple[list[str], list[str]]:
     """Evaluate the PHP hardening of every container.
 
-    A probe error counts as a failure only while the container still runs.
+    A probe error counts as a failure only while the container still runs;
+    a probe killed while the container keeps running is retried once first.
     A container that is stopped or gone when it is inspected after the error,
     as a swarm task that recycles itself is, is reported as info instead,
     even when it stopped only after its probe had failed.
@@ -541,15 +601,15 @@ def check(
         if not in_hardened_stack:
             continue
         try:
-            result = probe(container.id)
+            result = probe_settled(container.id, probe, running)
         except ProbeError as exc:
-            if running(container.id):
-                failures.append(f"{container.name}: {exc}")
-            else:
-                infos.append(
-                    f"{container.name}: not running when inspected after its "
-                    "probe error, skipped"
-                )
+            failures.append(f"{container.name}: {exc}")
+            continue
+        except ContainerStoppedError:
+            infos.append(
+                f"{container.name}: not running when inspected after its "
+                "probe error, skipped"
+            )
             continue
         if result is None:
             if must_harden:
