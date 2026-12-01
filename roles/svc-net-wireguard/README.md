@@ -155,19 +155,22 @@ python3 -m cli.administration.inventory.mesh \
 - A host deployed with its own vault password takes
   `--host-vault-password-file <host>=<file>`, so its private key opens there.
 - Inside the tunnel a mesh is IPv4 only. The underlay that carries the tunnel
-  may be IPv4 or IPv6. Each deploy resolves every endpoint a host dials with
-  `getent ahostsv4` and `getent ahostsv6` on that host, writes the address it
-  picks into `Endpoint`, measures the path MTU against that address and
-  subtracts the tunnel header: 60 bytes over IPv4, 80 over IPv6. An IPv6
+  is IPv4, or IPv6 for a mesh declared with `underlay: ipv6`, and never
+  changes on its own. Each deploy resolves every endpoint a host dials in the
+  family of its mesh, with `getent ahostsv4` or `getent ahostsv6` on that
+  host, writes the address into `Endpoint`, measures the path MTU against it
+  and subtracts the tunnel header: 60 bytes over IPv4, 80 over IPv6. An IPv6
   address is written as `[address]:port`. On an interface that is already up,
   the deploy sets that MTU on the live link as well.
-- A mesh without an `underlay` key dials IPv4 first: an endpoint name with an
-  A record always dials over IPv4, even when it also has an AAAA record. A
-  name with only an AAAA record, or an IPv6 literal passed as `--endpoint`,
-  dials over IPv6.
-- A mesh declared with `underlay: ipv6` dials IPv6 first, and IPv4 only for a
-  name without an AAAA record. Use it when the hub has no public IPv4 address,
-  as behind DS-Lite:
+- A mesh without an `underlay` key dials IPv4 only, exactly as before IPv6
+  support: an endpoint name dials its A record even when it also has an AAAA
+  record, and a name with only an AAAA record, or an IPv6 literal passed as
+  `--endpoint`, fails the deploy. A host whose meshes are all unmarked runs no
+  IPv6 lookup.
+- A mesh declared with `underlay: ipv6` dials IPv6 only: an endpoint name
+  dials its AAAA record even when it also has an A record, and a name with
+  only an A record, or an IPv4 literal passed as `--endpoint`, fails the
+  deploy. Use it when the hub has no public IPv4 address, as behind DS-Lite:
 
   ```yaml
   applications:
@@ -181,18 +184,22 @@ python3 -m cli.administration.inventory.mesh \
             underlay: ipv6
   ```
 
-  The hub of such a mesh dials nobody, so it measures its path MTU against
-  the public IPv6 resolvers in `NETWORK_PUBLIC_DNS_RESOLVERS_IPV6` and
-  subtracts 80 bytes. The hub of an unmarked mesh measures against
-  `NETWORK_PUBLIC_DNS_RESOLVERS` and subtracts 60, so mark the mesh whenever
-  the spokes reach the hub over IPv6. Open the hub's UDP port on IPv6 as well
-  as on IPv4. Spokes need IPv6 connectivity of their own to dial it.
-- A name with neither an A nor an AAAA record, an unreachable resolver, or a
-  host with no address of either family fails the deploy before the interface
-  is rendered; pass the peer's address as `--endpoint` instead. A host that
-  dials an IPv6 address it has no IPv6 route to fails at the same point. A
-  host with an IPv4 address but no IPv4 route to the peer fails at the
-  handshake gate. When the hub's address changes, redeploy every spoke.
+  The hub of such a mesh dials nobody on it, so it measures its path MTU
+  against the public IPv6 resolvers in `NETWORK_PUBLIC_DNS_RESOLVERS_IPV6`,
+  as the hub of an unmarked mesh measures against
+  `NETWORK_PUBLIC_DNS_RESOLVERS`. Open the hub's UDP port on IPv6. Spokes
+  need IPv6 connectivity of their own to dial it.
+- A host carries one MTU on every interface. Each of its meshes adds the
+  addresses the host dials on it, or the public resolvers of the mesh's
+  family where it dials nobody, and one IPv6 target among them makes the
+  host subtract 80 bytes everywhere.
+- An endpoint without an address in its mesh's family, an unreachable
+  resolver, or a host with no address of that family fails the deploy before
+  the interface is rendered, naming the endpoint and the family; pass the
+  peer's address as `--endpoint` instead. A host that dials an IPv6 address
+  it has no IPv6 route to fails at the same point. A host with an IPv4
+  address but no IPv4 route to the peer fails at the handshake gate. When
+  the hub's address changes, redeploy every spoke.
 
 Inspect a live interface on any member:
 
