@@ -32,6 +32,8 @@ PHP_PROBE = (
     'ini_get("session.upload_progress.enabled"), "\\n";'
 )
 NO_BINARY_EXIT_CODES = frozenset({126, 127})
+KILLED_EXIT_CODE = 137
+RECYCLE_SETTLE_SECONDS = 5
 EXEC_TIMEOUT_SECONDS = 60
 ENABLED_VALUES = frozenset({"1", "on", "yes", "true"})
 
@@ -92,6 +94,10 @@ class PhpProbe:
 
 
 class ProbeError(RuntimeError):
+    pass
+
+
+class ProbeKilledError(ProbeError):
     pass
 
 
@@ -459,7 +465,10 @@ def probe_php(container_id: str) -> PhpProbe | None:
         return None
     if result.returncode != 0:
         output = result.stderr.strip() or result.stdout.strip()
-        raise ProbeError(f"php exited {result.returncode}: {output}")
+        error = (
+            ProbeKilledError if result.returncode == KILLED_EXIT_CODE else ProbeError
+        )
+        raise error(f"php exited {result.returncode}: {output}")
     return parse_probe(result.stdout)
 
 
@@ -532,17 +541,20 @@ def probe_settled(container_id: str, probe, running) -> PhpProbe | None:
         running: callable telling whether a container id still runs.
 
     Returns:
-        The result of the first probe, or of a second one when the first
-        failed while the container kept running.
+        The result of the first probe, or of a second one taken
+        RECYCLE_SETTLE_SECONDS later when the first was killed while the
+        container kept running.
 
     Raises:
-        ProbeError: both probes failed while the container runs.
+        ProbeError: the probe failed while the container runs, killed twice
+            or failed any other way.
         ContainerStoppedError: the container no longer runs after a probe error.
     """
     try:
         return _probe_once(container_id, probe, running)
-    except ProbeError:
-        return _probe_once(container_id, probe, running)
+    except ProbeKilledError:
+        time.sleep(RECYCLE_SETTLE_SECONDS)
+    return _probe_once(container_id, probe, running)
 
 
 def check(
@@ -553,7 +565,8 @@ def check(
 ) -> tuple[list[str], list[str]]:
     """Evaluate the PHP hardening of every container.
 
-    A probe error counts as a failure only while the container still runs.
+    A probe error counts as a failure only while the container still runs;
+    a probe killed while the container keeps running is retried once first.
     A container that is stopped or gone when it is inspected after the error,
     as a swarm task that recycles itself is, is reported as info instead,
     even when it stopped only after its probe had failed.

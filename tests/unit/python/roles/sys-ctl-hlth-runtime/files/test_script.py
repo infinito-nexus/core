@@ -2171,25 +2171,68 @@ class TestCheck(TestCase):
         )
         self.assertEqual(failures, ["wp: php exited 255: boom"])
 
-    def test_a_container_recycled_in_place_during_its_probe_passes(self):
-        answers = [SCRIPT.ProbeError("php exited 137: "), _probe()]
+    def _check_with_answers(self, answers, running_states):
+        calls = []
 
-        def recycled(_container_id):
+        def probe(_container_id):
+            calls.append(_container_id)
             answer = answers.pop(0)
             if isinstance(answer, Exception):
                 raise answer
             return answer
 
-        self.assertEqual(
-            SCRIPT.check(
+        with mock.patch.object(SCRIPT.time, "sleep") as sleep:
+            outcome = SCRIPT.check(
                 [_container("worker", "shopware", "worker")],
                 {"shopware": ["worker"]},
-                recycled,
-                lambda _container_id: True,
-            ),
-            ([], []),
+                probe,
+                lambda _container_id: running_states.pop(0),
+            )
+        return outcome, len(calls), sleep
+
+    def test_a_container_recycled_in_place_during_its_probe_passes(self):
+        outcome, probes, sleep = self._check_with_answers(
+            [SCRIPT.ProbeKilledError("php exited 137: "), _probe()], [True]
         )
-        self.assertEqual(answers, [])
+        self.assertEqual(outcome, ([], []))
+        self.assertEqual(probes, 2)
+        sleep.assert_called_once_with(SCRIPT.RECYCLE_SETTLE_SECONDS)
+
+    def test_a_probe_killed_twice_in_a_running_container_is_a_failure(self):
+        outcome, probes, _sleep = self._check_with_answers(
+            [
+                SCRIPT.ProbeKilledError("php exited 137: "),
+                SCRIPT.ProbeKilledError("php exited 137: "),
+            ],
+            [True, True],
+        )
+        self.assertEqual(outcome, (["worker: php exited 137: "], []))
+        self.assertEqual(probes, 2)
+
+    def test_a_container_stopped_after_its_killed_probe_is_info_only(self):
+        outcome, probes, _sleep = self._check_with_answers(
+            [
+                SCRIPT.ProbeKilledError("php exited 137: "),
+                SCRIPT.ProbeError("php exited 1: container is not running"),
+            ],
+            [True, False],
+        )
+        self.assertEqual(
+            outcome,
+            (
+                [],
+                ["worker: not running when inspected after its probe error, skipped"],
+            ),
+        )
+        self.assertEqual(probes, 2)
+
+    def test_a_probe_error_other_than_a_kill_is_not_retried(self):
+        outcome, probes, sleep = self._check_with_answers(
+            [SCRIPT.ProbeError("php did not answer within 60s")], [True]
+        )
+        self.assertEqual(outcome, (["worker: php did not answer within 60s"], []))
+        self.assertEqual(probes, 1)
+        sleep.assert_not_called()
 
     def test_a_container_that_stopped_before_its_probe_is_info_only(self):
         def gone(_container_id):
