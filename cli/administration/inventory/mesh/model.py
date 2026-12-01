@@ -14,7 +14,7 @@ class MeshSpec:
             listens on.
         routed_range: the range a spoke routes through the hub.
         underlay: ``"ipv6"`` when every member dials its peers over IPv6
-            first, ``""`` for IPv4 first.
+            only, ``""`` for IPv4 only.
     """
 
     name: str
