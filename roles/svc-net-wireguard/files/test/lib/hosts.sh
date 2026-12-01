@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Expects from test.sh: COMPOSE_FILE, PREFIX, NETWORK, HOST_I, HOST_II,
-# HOST_III and HOSTS.
+# Expects from test.sh: COMPOSE_FILE, PREFIX, NETWORK, SUBNET_IPV6, HOST_I,
+# HOST_II, HOST_III and HOSTS.
 
 hosts_compose() {
 	HOST_I="${HOST_I}" HOST_II="${HOST_II}" HOST_III="${HOST_III}" NETWORK="${NETWORK}" \
+		SUBNET_IPV6="${SUBNET_IPV6}" \
 		container compose --file "${COMPOSE_FILE}" --project-name "${PREFIX}" "$@"
+}
+
+resolve_only_over_ipv6() {
+	local host="$1" name="$2" address="$3"
+	on "${host}" sh -c "printf '%s %s\n' '${address}' '${name}' >>/etc/hosts"
 }
 
 on() {
