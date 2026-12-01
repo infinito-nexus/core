@@ -192,9 +192,7 @@ class TestTheIpv6Underlay(unittest.TestCase):
         self.assertIn("AllowedIPs = 10.0.0.0/24", rendered)
 
     def test_the_hub_renders_the_same_either_way(self):
-        self.assertEqual(
-            render_interface(HUB, PINS), render_interface(HUB, IPV6_PINS)
-        )
+        self.assertEqual(render_interface(HUB, PINS), render_interface(HUB, IPV6_PINS))
 
 
 class TestTheMtuWiring(unittest.TestCase):
