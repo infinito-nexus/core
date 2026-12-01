@@ -100,6 +100,7 @@ class TestSteps(TestCase):
             sbom=Path("/c/sbom"),
             work=Path("/c/run"),
             excludes=(),
+            exclude_names=(),
         )
         self.target = P.Target(
             "abc",
@@ -267,6 +268,7 @@ class TestScanTree(TestCase):
                 sbom=root / "sbom",
                 work=root / "run",
                 excludes=(),
+                exclude_names=(),
             )
             target = P.Target(
                 "abc",

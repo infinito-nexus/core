@@ -25,7 +25,12 @@ HEALTH_RUNTIME_SHARED_OUTPUTS:
   - "{{ [ DIR_VAR_LIB, 'hlth-runtime', 'report.json' ] | path_join }}"
   - "{{ [ DIR_METRICS_TEXTFILE, 'infinito_hlth_runtime.prom' ] | path_join }}"
 HEALTH_RUNTIME_LOGROTATE_FILE: "{{ [ '/etc/logrotate.d', system_service_id ] | path_join }}"
-HEALTH_RUNTIME_HOST_EXCLUDES:
+HEALTH_RUNTIME_HOST_EXCLUDES: "{{ HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN + lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.host_excludes') }}"
+HEALTH_RUNTIME_HOST_EXCLUDE_NAMES:
+  - node_modules
+  - .git
+  - .cache
+HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN:
   - /proc
   - /sys
   - /dev
@@ -36,6 +41,8 @@ HEALTH_RUNTIME_HOST_EXCLUDES:
   - /var/lib/containerd
   - /mnt
   - /media
+  - "/var/cache/{{ SOFTWARE_DOMAIN }}"
+  - "{{ DIR_CACHE }}"
   - "{{ DIR_BACKUPS }}"
   - "{{ DIR_BACKUPS_NODE }}"
   - "{{ lookup('nfs_export_base') }}"
