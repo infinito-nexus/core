@@ -29,3 +29,7 @@ services:
 networks:
   underlay:
     name: "${NETWORK:?set by test.sh}"
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: "${SUBNET_IPV6:?set by test.sh}"
