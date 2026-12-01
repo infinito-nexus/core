@@ -46,44 +46,33 @@ exports.register = function (shared) {
         waitUntil: "domcontentloaded",
       });
 
-      // First-time editor visit shows a "Welcome to the editor" guide
-      // modal that hides the title textbox from the accessibility tree.
-      // Scope to the dialog and click its Close; a generic /close/i query
-      // also matches unrelated buttons in the editor toolbar.
-      const welcomeDialog = wpPage.getByRole("dialog", {
-        name: /welcome to the editor/i,
-      });
-      if (
-        await welcomeDialog
-          .waitFor({ state: "visible", timeout: resolveTimeout(2_000) })
-          .then(() => true)
-          .catch(() => false)
-      ) {
-        await welcomeDialog
-          .getByRole("button", { name: /^close$/i })
-          .click()
-          .catch(async () => {
-            await wpPage.keyboard.press("Escape");
-          });
+      // Modals can open over the editor at any time and hide it from the
+      // accessibility tree: the first-visit "Welcome to the editor" guide
+      // and, in December and January only, ActivityPub's "Choose a pattern"
+      // picker. A generic /close/i also matches unrelated toolbar buttons.
+      for (const name of [/welcome to the editor/i, /choose a pattern/i]) {
+        const dialog = wpPage.getByRole("dialog", { name });
+        await wpPage.addLocatorHandler(dialog, async () => {
+          await dialog.getByRole("button", { name: /^close$/i }).click();
+        });
       }
 
       // WP Gutenberg 6.3+ wraps the editor in an iframe; fall back to
       // top-level locators for older versions that don't.
-      const editorIframe = wpPage.frameLocator(
-        "iframe[name='editor-canvas']",
-      );
-      const iframedTitleBox = editorIframe
+      const editorCanvas = wpPage.locator("iframe[name='editor-canvas']");
+      const iframedTitleBox = editorCanvas
+        .contentFrame()
         .getByRole("textbox", { name: /add title/i })
         .first();
       const topLevelTitleBox = wpPage
         .getByRole("textbox", { name: /add title/i })
         .first();
-      const titleBox = (await iframedTitleBox
-        .waitFor({ state: "visible", timeout: resolveTimeout(2_000) })
-        .then(() => true)
-        .catch(() => false))
-        ? iframedTitleBox
-        : topLevelTitleBox;
+      await expect(
+        editorCanvas.or(topLevelTitleBox).first(),
+        "Expected the block editor to render"
+      ).toBeVisible({ timeout: resolveTimeout(60_000) });
+      const titleBox =
+        (await editorCanvas.count()) > 0 ? iframedTitleBox : topLevelTitleBox;
       await expect(titleBox, "Expected the post title editor").toBeVisible({
         timeout: resolveTimeout(60_000),
       });
