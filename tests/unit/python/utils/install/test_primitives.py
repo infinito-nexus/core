@@ -123,6 +123,28 @@ class TestDownloadFile(unittest.TestCase):
             primitives.download_file("https://example.test/a", self.target)
         self.assertEqual(opener.call_count, 2)
 
+    def test_expired_github_redirect_jwt_is_retried(self) -> None:
+        opener = mock.Mock(
+            side_effect=[
+                HTTPError(
+                    "https://release-assets.githubusercontent.test/a",
+                    618,
+                    "jwt:expired",
+                    {},
+                    None,
+                ),
+                _FakeResponse(b"ok"),
+            ]
+        )
+        with (
+            mock.patch.object(primitives, "urlopen", opener),
+            mock.patch.object(primitives.time, "sleep"),
+        ):
+            primitives.download_file("https://example.test/a", self.target)
+        self.assertEqual(opener.call_count, 2)
+        written = Path(self.target).read_bytes()  # nocheck: cache-read
+        self.assertEqual(written, b"ok")
+
     def test_exhausted_attempts_reraise(self) -> None:
         opener = mock.Mock(side_effect=RemoteDisconnected())
         with (
