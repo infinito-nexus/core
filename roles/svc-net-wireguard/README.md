@@ -60,6 +60,9 @@ group; outside swarm mode a host the mesh CLI gave no mesh is skipped.
   vault-encrypted in exactly one host's `host_vars`.
 - Forwarding enabled only on the hub, which is the only member with peers in
   every plane.
+- Tunnels over an IPv4 or an IPv6 underlay, so a hub behind DS-Lite without
+  a public IPv4 address stays reachable, while every mesh keeps its IPv4
+  addresses.
 - A hard gate that fails the deploy before swarm initialises when an awaited
   peer has no handshake from the last 180 seconds, WireGuard's session
   lifetime, or the path will not carry a full-size payload. A spoke
@@ -151,18 +154,45 @@ python3 -m cli.administration.inventory.mesh \
   `networks.interfaces: [{name: wg0, host: <host>, address: <address>}]`.
 - A host deployed with its own vault password takes
   `--host-vault-password-file <host>=<file>`, so its private key opens there.
-- A mesh is IPv4 only, on the underlay as inside the tunnel. Each deploy
-  resolves every endpoint a host dials with `getent ahostsv4` on that host,
-  writes the first IPv4 address into `Endpoint`, measures the path MTU against
-  that address and subtracts the 60-byte IPv4 tunnel header. On an interface
-  that is already up, the deploy sets that MTU on the live link as well. An
-  endpoint name with both an A and an AAAA record therefore always dials over
-  IPv4. A name without an A record, an unreachable resolver, an IPv6 literal
-  endpoint or a host whose only IPv4 address is `127.0.0.1` fails the deploy
-  before the interface is rendered; pass the peer's IPv4 address as
-  `--endpoint` instead. A host with an IPv4 address but no IPv4 route to the
-  peer fails at the handshake gate. When the hub's address changes, redeploy
-  every spoke.
+- Inside the tunnel a mesh is IPv4 only. The underlay that carries the tunnel
+  may be IPv4 or IPv6. Each deploy resolves every endpoint a host dials with
+  `getent ahostsv4` and `getent ahostsv6` on that host, writes the address it
+  picks into `Endpoint`, measures the path MTU against that address and
+  subtracts the tunnel header: 60 bytes over IPv4, 80 over IPv6. An IPv6
+  address is written as `[address]:port`. On an interface that is already up,
+  the deploy sets that MTU on the live link as well.
+- A mesh without an `underlay` key dials IPv4 first: an endpoint name with an
+  A record always dials over IPv4, even when it also has an AAAA record. A
+  name with only an AAAA record, or an IPv6 literal passed as `--endpoint`,
+  dials over IPv6.
+- A mesh declared with `underlay: ipv6` dials IPv6 first, and IPv4 only for a
+  name without an AAAA record. Use it when the hub has no public IPv4 address,
+  as behind DS-Lite:
+
+  ```yaml
+  applications:
+    svc-net-wireguard:
+      networks:
+        hub: nas
+        meshes:
+          - name: wg0
+            subnet: 10.0.0.0/24
+            listen_port: 51871
+            underlay: ipv6
+  ```
+
+  The hub of such a mesh dials nobody, so it measures its path MTU against
+  the public IPv6 resolvers in `NETWORK_PUBLIC_DNS_RESOLVERS_IPV6` and
+  subtracts 80 bytes. The hub of an unmarked mesh measures against
+  `NETWORK_PUBLIC_DNS_RESOLVERS` and subtracts 60, so mark the mesh whenever
+  the spokes reach the hub over IPv6. Open the hub's UDP port on IPv6 as well
+  as on IPv4. Spokes need IPv6 connectivity of their own to dial it.
+- A name with neither an A nor an AAAA record, an unreachable resolver, or a
+  host with no address of either family fails the deploy before the interface
+  is rendered; pass the peer's address as `--endpoint` instead. A host that
+  dials an IPv6 address it has no IPv6 route to fails at the same point. A
+  host with an IPv4 address but no IPv4 route to the peer fails at the
+  handshake gate. When the hub's address changes, redeploy every spoke.
 
 Inspect a live interface on any member:
 
