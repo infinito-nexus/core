@@ -1,4 +1,5 @@
 import unittest
+from typing import ClassVar
 
 from utils.networks.mesh import (
     REJECT_AFTER_TIME,
@@ -302,14 +303,12 @@ class TestDialledAddresses(unittest.TestCase):
 
 class TestIpv6Addresses(unittest.TestCase):
     def test_only_the_ipv6_literals_are_kept(self):
-        self.assertEqual(
-            ["2001:db8::1"], ipv6_addresses(["192.0.2.1", "2001:db8::1"])
-        )
+        self.assertEqual(["2001:db8::1"], ipv6_addresses(["192.0.2.1", "2001:db8::1"]))
 
 
 class TestPmtuTargets(unittest.TestCase):
-    V4 = ["198.51.100.1"]
-    V6 = ["2001:db8:53::1"]
+    V4: ClassVar[list[str]] = ["198.51.100.1"]
+    V6: ClassVar[list[str]] = ["2001:db8:53::1"]
 
     def test_a_dialling_host_probes_the_addresses_it_dials(self):
         meshes = {"swarm": V6_SPOKE}
@@ -325,9 +324,7 @@ class TestPmtuTargets(unittest.TestCase):
 
     def test_a_hub_of_an_ipv6_mesh_probes_the_ipv6_resolvers(self):
         meshes = {"swarm": {**HUB, "underlay": "ipv6"}}
-        self.assertEqual(
-            self.V6, pmtu_targets(meshes, {"swarm": {}}, self.V4, self.V6)
-        )
+        self.assertEqual(self.V6, pmtu_targets(meshes, {"swarm": {}}, self.V4, self.V6))
 
     def test_a_hub_of_both_kinds_probes_both_families(self):
         meshes = {"swarm": HUB, "data": {**HUB, "name": "data", "underlay": "ipv6"}}
@@ -359,7 +356,9 @@ class TestEndpointLiteral(unittest.TestCase):
         self.assertEqual("[2001:db8::1]:51820", endpoint_literal("2001:db8::1", 51820))
 
     def test_the_port_may_arrive_as_text(self):
-        self.assertEqual("[2001:db8::1]:51871", endpoint_literal("2001:db8::1", "51871"))
+        self.assertEqual(
+            "[2001:db8::1]:51871", endpoint_literal("2001:db8::1", "51871")
+        )
 
 
 class TestHandshaken(unittest.TestCase):
