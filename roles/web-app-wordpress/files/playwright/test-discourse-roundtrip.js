@@ -50,21 +50,11 @@ exports.register = function (shared) {
       // modal that hides the title textbox from the accessibility tree.
       // Scope to the dialog and click its Close; a generic /close/i query
       // also matches unrelated buttons in the editor toolbar.
-      const welcomeDialog = wpPage.getByRole("dialog", {
-        name: /welcome to the editor/i,
-      });
-      if (
-        await welcomeDialog
-          .waitFor({ state: "visible", timeout: resolveTimeout(2_000) })
-          .then(() => true)
-          .catch(() => false)
-      ) {
-        await welcomeDialog
-          .getByRole("button", { name: /^close$/i })
-          .click()
-          .catch(async () => {
-            await wpPage.keyboard.press("Escape");
-          });
+      for (const name of [/welcome to the editor/i, /choose a pattern/i]) {
+        const dialog = wpPage.getByRole("dialog", { name });
+        await wpPage.addLocatorHandler(dialog, async () => {
+          await dialog.getByRole("button", { name: /^close$/i }).click();
+        });
       }
 
       // WP Gutenberg 6.3+ wraps the editor in an iframe; fall back to
