@@ -15,6 +15,55 @@ The form is selected only by the number of hosts in the engine's inventory group
 
 Every engine role's `compose.yml.j2` branches on `lookup('db_instances').form`, so no role keeps a separate HA template.
 
+## Topology
+
+The HA form is claimed only with 3 managers.
+In the reference layout, which the failover suite's lab also deploys, every engine group lists the same 3 hosts as `svc-swarm-manager`, and the `svc-dcs-etcd` group is left empty so it defaults to them.
+Each manager then carries three independent quorums: the Swarm Raft store, one etcd member and one instance of every engine in HA form.
+Losing any one manager keeps a majority in all three, so Swarm still schedules, etcd still grants leases and each engine elects or keeps one writer.
+The first manager is the stack host, which runs the deploy's delegated tasks; any instance, on any manager, can be the primary.
+
+```mermaid
+flowchart TB
+    APP["Application tasks (any node)"]
+    HAP["HAProxy write endpoint<br/>2 replicas, at most 1 per node<br/>carries the engine's service name"]
+
+    subgraph M1["Manager 1 (stack host)"]
+        R1["Swarm Raft"]
+        E1["etcd member"]
+        I1["one instance per engine<br/>Postgres + Patroni<br/>MariaDB + elector<br/>OpenLDAP + elector<br/>Redis + Sentinel"]
+    end
+    subgraph M2["Manager 2"]
+        R2["Swarm Raft"]
+        E2["etcd member"]
+        I2["one instance per engine"]
+    end
+    subgraph M3["Manager 3"]
+        R3["Swarm Raft"]
+        E3["etcd member"]
+        I3["one instance per engine"]
+    end
+
+    APP -->|"engine host name, application overlay"| HAP
+    HAP -->|"only to the instance whose health route answers primary or writer"| I1
+    HAP -.->|"marked down while not primary"| I2
+    HAP -.->|"marked down while not primary"| I3
+    R1 <-->|Raft| R2
+    R2 <-->|Raft| R3
+    R1 <-->|Raft| R3
+    E1 <-->|"etcd Raft, TLS"| E2
+    E2 <-->|"etcd Raft, TLS"| E3
+    E1 <-->|"etcd Raft, TLS"| E3
+    I1 -->|"replication, engine overlay"| I2
+    I1 -->|"replication, engine overlay"| I3
+    I1 -.->|"leader lease (Patroni, electors)"| E1
+    I2 -.->|"leader lease"| E2
+    I3 -.->|"leader lease"| E3
+```
+
+Redis is the exception to the etcd lease: its Sentinels, one per instance host, elect the master by their own quorum.
+Which instance is primary changes at runtime; the diagram shows manager 1 in that role only as an example.
+
 ## Instance model
 
 - `lookup('db_instances', <role>)` returns `{form, instances, warnings}`.
