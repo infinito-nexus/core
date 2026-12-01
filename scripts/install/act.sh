@@ -27,7 +27,7 @@ fetch() {
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q --tries=3 --waitretry=2 -O "$2" "$1"
+		wget -qO- "$1" >"$2"
 	else
 		echo "[install-act] curl or wget is required to install act" >&2
 		exit 1
