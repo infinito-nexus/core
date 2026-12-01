@@ -139,7 +139,7 @@ install_ldap_plugin() {
   : "${JELLYFIN_LDAP_PLUGIN_VERSION:?missing (set via meta/addons/ldap-authentication.yml)}"
   local tmp
   tmp="$(mktemp -d)"
-  if ! ${HOST_CURL} --max-time 300 -fsSL -o "${tmp}/ldap.zip" "${JELLYFIN_LDAP_PLUGIN_URL}"; then
+  if ! ${HOST_CURL} --max-time 300 --retry 3 --retry-all-errors --retry-delay 2 -fsSL -o "${tmp}/ldap.zip" "${JELLYFIN_LDAP_PLUGIN_URL}"; then
     log "ERROR: failed to download LDAP plugin from ${JELLYFIN_LDAP_PLUGIN_URL}"
     rm -rf "${tmp}"; return 1
   fi
