@@ -64,6 +64,9 @@
     {{ lookup('compose_only', 'container_name', SEMAPHORE_EGRESS_NAME) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "chmod 1777 {{ SEMAPHORE_EGRESS_LOG_DIR }} && exec entrypoint.sh -f {{ SEMAPHORE_EGRESS_CONF_FILE }} -NYC"
     read_only: true
     cap_drop:
       - ALL

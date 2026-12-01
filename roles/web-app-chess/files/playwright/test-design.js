@@ -236,8 +236,10 @@ exports.register = function () {
     requireShowcase();
     await gotoOnion(page, noteUrl("live", 10));
     await noteReady(page);
+    const sky = isServiceEnabled("cosmos");
     for (const mode of MODES) {
       await page.emulateMedia({ colorScheme: mode });
+      if (sky) await assertSky(page, ["html", "body"], [CONTENT_BLOCK], `move note ${mode}`);
       await assertToken(page, NOTE, "background-color", "--design-surface-2", `note ${mode}`);
       await assertToken(page, NOTE, "border-top-color", "--design-border", `note divider ${mode}`);
       await assertToken(page, PREVIOUS, "color", skyLinkToken(), `pager link ${mode}`);
@@ -246,7 +248,7 @@ exports.register = function () {
     await assertLightAndDark(page, NOTE, "chess move note");
     await assertReadable(
       page,
-      isServiceEnabled("cosmos") ? [NOTE, `${NOTE} a.mention`] : ["h3", NOTE, `${NOTE} a.mention`, `${PAGER} a`, FEN],
+      sky ? [NOTE, `${NOTE} a.mention`] : ["h3", NOTE, `${NOTE} a.mention`, `${PAGER} a`, FEN],
       "chess move note",
     );
   });

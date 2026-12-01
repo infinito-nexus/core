@@ -23,6 +23,7 @@ from ._spec_secrets_fakes import (
 )
 
 PIDFILE = f"{NAME}.pid"
+END_SECONDS = 60
 
 FAKE_DOCKER = """\
 import os, pathlib, signal, subprocess, sys, time
@@ -234,7 +235,7 @@ def detached_run(stuck: bool, *replacements, slow: bool = False) -> list[str]:
                 capture_output=True,
                 check=False,
                 env=tool_env(probe, stuck, detach=True, slow=slow),
-                timeout=60,
+                timeout=END_SECONDS,
             )
             return [
                 f"masker {done.returncode}",
@@ -257,7 +258,8 @@ def stopped_run(how: signal.Signals, stuck: bool = False, *replacements) -> list
         In order: the masker's exit code, what the reports dir showed right
         after, the scrub's exit code, whether the container outlived the
         scrub, what the reports dir showed after the scrub: ``none``,
-        ``masked`` or ``leaks``, and how often the masker called ``rm``.
+        ``masked`` or ``leaks``, and how often the masker called ``rm``; only
+        a line naming ``how`` when the masker still ran ``END_SECONDS`` after it.
     """
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -281,10 +283,9 @@ def stopped_run(how: signal.Signals, stuck: bool = False, *replacements) -> list
                 return ["the fake container never started"]
             os.killpg(proc.pid, how)
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=END_SECONDS)
             except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
+                return [f"the masker outlived {how.name} by {END_SECONDS} seconds"]
             junit = reports / "playwright-junit.xml"
             events = [f"masker {proc.returncode}", f"published {state_of(junit)}"]
             removals = scratch_text(probe / "calls").split().count("rm")
@@ -336,7 +337,7 @@ def late_cid_run(*replacements) -> list[str]:
             if (directory / ".cid").exists() or proc.poll() is not None:
                 return ["the masker was not stopped before the container id"]
             proc.send_signal(signal.SIGTERM)
-            code = proc.wait(timeout=60)
+            code = proc.wait(timeout=END_SECONDS)
             return [f"masker {code}", f"container alive {reap(probe / PIDFILE)}"]
         finally:
             with contextlib.suppress(ProcessLookupError):

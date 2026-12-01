@@ -15,7 +15,9 @@
 #                         shared target's key and the path the target mounts the
 #                         stack's checkout at for a host install
 #   INFINITO_PULL_POLICY  never: build the image the block runs from
-#                         DOCS_TEST_SRC_DIR on the stack daemon first
+#                         DOCS_TEST_SRC_DIR on the stack daemon first, and let
+#                         the replayed deploy build that image itself
+#                         (SOFTWARE_IMAGE_BUILD) instead of pulling it
 
 set -euo pipefail
 
@@ -126,6 +128,28 @@ replay_image() {
 	sed -nE '/^[[:space:]]*[^[:space:]]+ bash -c /{s#^[[:space:]]*([^[:space:]]+) bash -c .*#\1#p;q}' "${BLOCK}"
 }
 
+pin_software_image() {
+	local image="$1" vars='--vars "{' build=false entry
+	if ! [[ "${image}" =~ ^([a-z0-9._:-]+/)*[a-z0-9._-]+:[A-Za-z0-9._-]+$ ]]; then
+		echo "the replay image '${image}' is no <repository>:<tag> reference, so the deploy cannot name it as its own image" >&2
+		return 1
+	fi
+	if [ "${image##*:}" = "latest" ]; then
+		echo "the replay image '${image}' is tagged latest, which names no build; publish the guide with INFINITO_IMAGE set to the image under test" >&2
+		return 1
+	fi
+	if ! grep -qF -- "${vars}" "${BLOCK}"; then
+		echo "the block hands provision no ${vars}...}\", so the image under test has nothing to attach to" >&2
+		return 1
+	fi
+	if [ "${INFINITO_PULL_POLICY}" = "never" ]; then
+		build=true
+	fi
+	entry='\\"SOFTWARE_IMAGE\\": \\"'"${image%:*}"'\\", \\"SOFTWARE_IMAGE_TAG\\": \\"'"${image##*:}"'\\", \\"SOFTWARE_IMAGE_BUILD\\": '"${build}"', '
+	echo "=== Deploying ${image} as the deploy's own Infinito.Nexus image ==="
+	sed -i "s#${vars}#${vars}${entry}#" "${BLOCK}"
+}
+
 build_replay_image() {
 	local image="$1" distro
 	distro="$(sed -n 's/^INFINITO_DISTRO=//p' "${ENV_FILE}")"
@@ -139,6 +163,7 @@ replay_over_ssh() {
 	guard_placeholders
 
 	image="$(replay_image)"
+	pin_software_image "${image}"
 	track_image "${image}"
 	if [ "${INFINITO_PULL_POLICY}" = "never" ]; then
 		build_replay_image "${image}"

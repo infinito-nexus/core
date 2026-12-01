@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import unittest
 
+from ansible._internal._datatag._tags import Origin
+
 from plugins.filter.litellm.model_routes import litellm_model_routes
 
 OLLAMA_URL = "http://ollama:11434"
@@ -115,6 +117,15 @@ class TestDeclaredModels(unittest.TestCase):
         declared = dict(REMOTE, max_output_tokens=64000)
         params = by_alias(routes(declared=[declared]))[REMOTE["alias"]]["params"]
         self.assertEqual(params["max_tokens"], 64000)
+
+    def test_an_inventory_bound_as_ansible_tags_it_is_accepted_as_a_plain_int(
+        self,
+    ) -> None:
+        tagged = Origin(path="/inventory.yml").tag(4096)
+        declared = dict(REMOTE, max_output_tokens=tagged)
+        params = by_alias(routes(declared=[declared]))[REMOTE["alias"]]["params"]
+        self.assertIs(type(params["max_tokens"]), int)
+        self.assertEqual(params["max_tokens"], 4096)
 
     def test_an_invalid_output_bound_aborts_instead_of_falling_back(self) -> None:
         for bound in (0, -1, None, "64000", True, 1.5):

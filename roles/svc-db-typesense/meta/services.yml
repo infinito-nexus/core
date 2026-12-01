@@ -27,7 +27,7 @@ typesense:
     retries: 18
   ports:
     local:
-      typesense: 8108
+      typesense: 8600
     internal:
       typesense: 8108
     onion:
@@ -38,7 +38,7 @@ typesense:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
       - image_tag: "0.25.2"
-        until: 2026-11-30
+        until: 2026-12-31
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

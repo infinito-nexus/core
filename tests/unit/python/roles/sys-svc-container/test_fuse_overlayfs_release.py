@@ -10,7 +10,7 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "sys-svc-container"
 FIRST_STABLE_READDIR = (1, 16)
-RELEASES = "https://github.com/containers/fuse-overlayfs/releases/download"
+RELEASES = "https://github.com/containers/fuse-overlayfs/releases"
 VAR_NAMES = (
     "SYS_SVC_CONTAINER_FUSE_OVERLAYFS",
     "SYS_SVC_CONTAINER_FUSE_OVERLAYFS_SHA256",
@@ -100,7 +100,7 @@ class TestFuseOverlayfsRelease(unittest.TestCase):
                 self.assertTrue(runs)
                 self.assertEqual(
                     args["url"],
-                    f"{RELEASES}/v{version}/fuse-overlayfs-{architecture}",
+                    f"{RELEASES}/download/v{version}/fuse-overlayfs-{architecture}",
                 )
                 self.assertRegex(args["checksum"], r"^sha256:[0-9a-f]{64}$")
                 self.assertEqual(args["dest"], "/usr/local/bin/fuse-overlayfs")

@@ -71,7 +71,7 @@ flowchart TD
 | # | Step | Detail |
 | --- | --- | --- |
 | 1️⃣ | 🧪 `test.sh` starts on every host of the deploy | returns early unless this host is the stack host, so a swarm deploy replays once |
-| 2️⃣ | 📖 `extract.py` writes `block.sh` | fetches the role's page over `DOCS_TEST_BASE_URL`; an empty block fails the test, and `bash -n` parses it before anything runs it |
+| 2️⃣ | 📖 `extract.py` writes `block.sh` | fetches the role's page over `DOCS_TEST_BASE_URL`, verifying an https address against `DOCS_TEST_CA_FILE` when set; an empty block fails the test, and `bash -n` parses it before anything runs it |
 | 🪞 | the GHCR mirror is attached | `mirror.sh` rewrites the block's provision call to write `mirrors.yml` and pass `--mirror`, so the replay pulls every application image from the mirror instead of the upstream registry. Outside CI the two GitHub variables are empty and the block is left exactly as published |
 | 🩺 | the stack's runtime severity is carried over | `hlth_runtime.py` puts `applications.sys-ctl-hlth-runtime.services.runtime.severity` with the stack host's own mapping into the block's provision `--vars`, so `sys-ctl-hlth-runtime` in the target acts on findings as the stack host does. It fails when the block's `--vars` already set `applications` |
 | 📏 | the stack's disc-space limit is carried over | `disc_space.sh` puts `SIZE_PERCENT_CLEANUP_DISC_SPACE` with the stack host's own value into the block's provision `--vars`, so `sys-ctl-hlth-disc-space` in the target uses the stack host's limit |
@@ -80,7 +80,8 @@ flowchart TD
 | 5️⃣ | 🔑 placeholders | `<your-ssh-public-key>` and `<your-ssh-private-key-file>` become the two halves of the target's root key; every other placeholder except `HOST` comes from `test.env` |
 | 🔀 | the shape decides where the block runs | `docker run` on the stack host, `git clone` inside the target; step 6️⃣ is the first of the two |
 | 6️⃣ | 🚦 `HOST` is filled and the guard runs | `HOST` becomes the address from `INFINITO_TARGET_KEY.address`; the guard fails on any remaining `<your-` |
-| 🏗️ | the local image is built | with `INFINITO_PULL_POLICY=never`, `scripts/image/build.sh --target full` builds the checkout at `DOCS_TEST_SRC_DIR` on the stack daemon into the self-contained image a reader pulls, tagged with the image the block runs |
+| 🏷️ | the image under test is the deploy's own | `replay.sh` puts `SOFTWARE_IMAGE` and `SOFTWARE_IMAGE_TAG`, split from the image the block runs, and `SOFTWARE_IMAGE_BUILD`, true exactly when `INFINITO_PULL_POLICY=never`, into the block's provision `--vars`, as the development inventory does for the stack's own deploy. A reader's released image names itself through the release tag, but the replayed checkout is not that release, so without them a role that builds on the Infinito.Nexus image, such as the Semaphore runner, would build on the last release instead of the image under test. A host install runs no image to pin and its roles ship no container stack, so its deploy keeps the release tag |
+| 🏗️ | the local image is built | with `INFINITO_PULL_POLICY=never`, `scripts/image/build.sh --target full` builds the checkout at `DOCS_TEST_SRC_DIR` on the stack daemon into the self-contained image a reader pulls, tagged with the image the block runs, so its `docker run` finds that image without a pull. A role that builds on that image, such as the Semaphore runner, then has the replayed deploy build `SOFTWARE_IMAGE:SOFTWARE_IMAGE_TAG` a second time on the target, whose `docker-ce` it installed, from the checkout the target mounts at `INFINITO_SRC_DIR` (see [compose/target](../../../../compose/target/README.md)); the `never` path therefore relies on that shared checkout being the tree under test |
 | 7️⃣ | ▶️ the block executes | the recipe shape runs it on the stack host, where its `docker run` starts the published deploy image on the stack daemon and reaches the target over SSH as `root`; the host install pipes it into `bash -e -s` on the target over SSH. Either way the target receives `docker-ce` and the role |
 | ⏹️ | the evidence of a failed replay | a non-zero block prints `systemctl --failed` and a `journalctl -xeu` per failed unit from the target over SSH, because unit output never reaches the playbook stdout that is the only thing leaving it |
 | 🧹 | teardown | the checkout's `.env` is put back as it was before the replay, because a host install's `make setup` regenerates it inside the target, which mounts that checkout, and the target is neither the stack host nor on CI; the recipe's `$HOME/.infinito.nexus` is removed when the replay created it; the target stays claimed until the stack resets it |
@@ -89,7 +90,8 @@ flowchart TD
 
 | Variable | Source | Use |
 | --- | --- | --- |
-| `DOCS_TEST_BASE_URL` | `templates/test.env.j2` | documentation site the block is read from |
+| `DOCS_TEST_BASE_URL` | `templates/test.env.j2` | documentation site the block is read from: the published local port in compose, the docs vhost in swarm, where `container_ports` publishes no local port and the docs container may run on another node |
+| `DOCS_TEST_CA_FILE` | `templates/test.env.j2` | CA that signs the docs vhost certificate in a swarm round with `TLS_MODE=self_signed`, handed to `extract.py --cafile`; empty otherwise, which keeps the default trust |
 | `DOCS_TEST_ROLE` | `templates/test.env.j2` | role whose page carries the instructions |
 | `DOCS_TEST_STACK_HOST` | `templates/test.env.j2` | `true` on the stack host, the only host that replays |
 | `DOCS_TEST_DISC_SPACE_PERCENT` | `templates/test.env.j2` | the stack host's `SIZE_PERCENT_CLEANUP_DISC_SPACE`, written into the replayed deploy's host vars by `disc_space.sh` |
@@ -115,4 +117,4 @@ flowchart TD
 | `mirror.sh` | points the extracted block's provision call at the GHCR image mirror when CI configured one |
 | `hlth_runtime.py` | hands the extracted block's provision call the stack host's runtime severity |
 | `disc_space.sh` | hands the extracted block's provision call the stack host's disc-space limit |
-| `replay.sh` | target lookup, claim, placeholder fill, `HOST` fill, guard, local image build, replay, failed-unit report |
+| `replay.sh` | target lookup, claim, placeholder fill, `HOST` fill, guard, image under test pinned as the deploy's own, local image build, replay, failed-unit report |

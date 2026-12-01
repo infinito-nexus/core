@@ -18,13 +18,13 @@
 
 - name: "🔍 Read {{ openbao_kv_mount }}/{{ openbao_kv_path }} from OpenBao"
   ansible.builtin.shell:
-    cmd: >- # nocheck: container-exec-resolver  compose container of the first OpenBao host, delegated to that host
-      container exec -i {{ openbao_kv_container | quote }}
-      sh -c {{ openbao_kv_script | quote }} openbao-kv read
-      {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}
+    cmd: "{{ openbao_kv_exec }} read {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}"
     stdin: "{{ openbao_kv_login | to_json }}"
   vars: &openbao_kv_session
-    openbao_kv_container: "{{ lookup('config', 'web-app-openbao', 'services.openbao.name') }}"
+    openbao_kv_node: "{{ OPENBAO_HOST_NODE if OPENBAO_HOST_NODE is defined else groups['web-app-openbao'] | first }}"
+    openbao_kv_exec: >-
+      container exec -i {{ lookup('container_address', 'web-app-openbao', 'openbao') }}
+      sh -c {{ openbao_kv_script | quote }} openbao-kv
     openbao_kv_login:
       role_id: "{{ lookup('config', 'web-app-openbao', 'secrets.credentials.approle_role_id') }}"
       secret_id: "{{ lookup('config', 'web-app-openbao', 'secrets.credentials.approle_secret_id') }}"
@@ -42,7 +42,7 @@
       esac
   register: openbao_kv_read
   changed_when: false
-  delegate_to: "{{ groups['web-app-openbao'] | first }}"
+  delegate_to: "{{ openbao_kv_node }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🧾 Keep what {{ openbao_kv_mount }}/{{ openbao_kv_path }} held"
@@ -54,10 +54,7 @@
 
 - name: "🔐 Write {{ openbao_kv_mount }}/{{ openbao_kv_path }} to OpenBao"
   ansible.builtin.shell:
-    cmd: >- # nocheck: container-exec-resolver  compose container of the first OpenBao host, delegated to that host
-      container exec -i {{ openbao_kv_container | quote }}
-      sh -c {{ openbao_kv_script | quote }} openbao-kv write
-      {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}
+    cmd: "{{ openbao_kv_exec }} write {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}"
     stdin: |-
       {{ openbao_kv_login | to_json }}
       {{ openbao_kv_data | to_json }}
@@ -66,18 +63,15 @@
     - openbao_kv_state == 'present'
     - openbao_kv_current != openbao_kv_data
   changed_when: true
-  delegate_to: "{{ groups['web-app-openbao'] | first }}"
+  delegate_to: "{{ openbao_kv_node }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🗑️ Delete {{ openbao_kv_mount }}/{{ openbao_kv_path }} with every version"
   ansible.builtin.shell:
-    cmd: >- # nocheck: container-exec-resolver  compose container of the first OpenBao host, delegated to that host
-      container exec -i {{ openbao_kv_container | quote }}
-      sh -c {{ openbao_kv_script | quote }} openbao-kv delete
-      {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}
+    cmd: "{{ openbao_kv_exec }} delete {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}"
     stdin: "{{ openbao_kv_login | to_json }}"
   vars: *openbao_kv_session
   when: openbao_kv_state == 'absent'
   changed_when: openbao_kv_current | length > 0
-  delegate_to: "{{ groups['web-app-openbao'] | first }}"
+  delegate_to: "{{ openbao_kv_node }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

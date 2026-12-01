@@ -34,7 +34,7 @@ def login_findings(task: dict) -> list[str]:
     findings = []
     if task.get("ansible.builtin.include_role") != {
         "name": "web-app-openbao",
-        "tasks_from": "utils/kv.yml",
+        "tasks_from": "utils/kv_handoff.yml",
     }:
         findings.append(f"include is {task.get('ansible.builtin.include_role')}")
     wanted = {

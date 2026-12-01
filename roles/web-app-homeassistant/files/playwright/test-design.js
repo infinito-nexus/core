@@ -301,7 +301,7 @@ exports.register = function (shared) {
   test("design: the sign-in page takes surface, primary action and text from the palette", async ({ page }) => {
     skipUnlessServiceEnabled("design");
     for (const mode of MODES) {
-      await page.emulateMedia({ colorScheme: mode });
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
       await shared.openSignIn(page);
       await assertToken(page, "html", "background-color", "--design-surface-1", `sign-in ${mode}`);
       await assertToken(page, "ha-authorize h1", "color", "--design-text", `sign-in ${mode}`);
@@ -311,7 +311,7 @@ exports.register = function (shared) {
       await page.locator(LOG_IN).hover();
       await assertToken(page, LOG_IN, "background-color", "--design-primary-hover", `hovered sign-in ${mode}`);
     }
-    await page.emulateMedia({ colorScheme: null });
+    await page.emulateMedia({ colorScheme: null, reducedMotion: null });
     await assertLightAndDark(page, "ha-authorize", "homeassistant sign-in");
     await assertReadable(page, ["ha-authorize"], "homeassistant sign-in");
   });

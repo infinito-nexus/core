@@ -198,6 +198,9 @@ def render():
         SEMAPHORE_EGRESS_HOSTS_FILE=VOLUMES["semaphore_egress_hosts"]["mounts"][0][
             "target"
         ],
+        SEMAPHORE_EGRESS_LOG_DIR=VOLUMES["semaphore_egress_logs"]["mounts"][0][
+            "target"
+        ],
         SEMAPHORE_WORKSPACE_NETWORK="workspace",
         SEMAPHORE_APPS_JSON=json.dumps(APPS),
     )

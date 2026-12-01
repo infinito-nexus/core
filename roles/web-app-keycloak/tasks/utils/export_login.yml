@@ -2,7 +2,7 @@
 - name: "🔐 Hand the login of the export client to OpenBao"
   ansible.builtin.include_role:
     name: web-app-openbao
-    tasks_from: utils/kv.yml
+    tasks_from: utils/kv_handoff.yml
   vars:
     openbao_kv_state: present
     openbao_kv_mount: "{{ KEYCLOAK_EXPORT_CLIENT_LOGIN.mount }}"

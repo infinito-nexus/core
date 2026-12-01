@@ -64,7 +64,7 @@ services:
       - "no-new-privileges:true"
     tmpfs:
       - /var/spool/squid
-      - /var/log/squid:mode=1777
+      - "{{ SEMAPHORE_EGRESS_LOG_DIR }}:mode=1777"
       - /var/cache/squid
       - /run
     volumes: # nocheck: compose-inline-mount-section  per-workspace host files of a node-local project, not services.yml volumes
