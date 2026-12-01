@@ -32,6 +32,26 @@ class TestGenerateCiMirrorsFile(unittest.TestCase):
         )
         self.assertNotIn("python3 -m cli.contributing.mirror.resolver", called_cmd[2])
 
+    @patch.dict(
+        "os.environ",
+        {
+            "INFINITO_RUNNING_ON_GITHUB": "true",
+            "GITHUB_REPOSITORY_OWNER": "fork-owner",
+            "GITHUB_REPOSITORY": "fork-owner/core",
+            "INFINITO_GHCR_MIRROR_PREFIX": "mirror",
+            "INFINITO_GHCR_MIRROR_REPOSITORY": "Upstream/Hub",
+            "INFINITO_SRC_DIR": "/opt/src/infinito",
+        },
+        clear=True,
+    )
+    def test_the_mirror_repository_override_names_the_namespace(self) -> None:
+        compose = MagicMock()
+
+        generate_ci_mirrors_file(compose, inventory_dir="/tmp/inventory")
+
+        script = compose.exec.call_args.args[0][2]
+        self.assertIn("--ghcr-namespace upstream --ghcr-repository hub ", script)
+
     @patch.dict("os.environ", {}, clear=True)
     def test_raises_on_missing_required_env(self) -> None:
         compose = MagicMock()

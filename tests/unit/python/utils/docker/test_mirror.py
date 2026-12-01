@@ -70,7 +70,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 clear=True,
             ),
         ):
-            self.assertEqual(mirror._owner_and_repository(), ("env-owner", "env-repo"))
+            self.assertEqual(mirror.ghcr_coordinates(), ("env-owner", "env-repo"))
 
     def test_repository_owner_wins_over_the_slug(self) -> None:
         with (
@@ -84,9 +84,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 clear=True,
             ),
         ):
-            self.assertEqual(
-                mirror._owner_and_repository(), ("explicit-owner", "env-repo")
-            )
+            self.assertEqual(mirror.ghcr_coordinates(), ("explicit-owner", "env-repo"))
 
     def test_explicit_mirror_repository_wins_over_the_github_environment(
         self,
@@ -103,7 +101,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 clear=True,
             ),
         ):
-            self.assertEqual(mirror._owner_and_repository(), ("infinito-nexus", "core"))
+            self.assertEqual(mirror.ghcr_coordinates(), ("infinito-nexus", "core"))
 
     def test_github_name_characters_are_accepted(self) -> None:
         with (
@@ -114,9 +112,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 clear=True,
             ),
         ):
-            self.assertEqual(
-                mirror._owner_and_repository(), ("my-org2", "repo_name.v2-x")
-            )
+            self.assertEqual(mirror.ghcr_coordinates(), ("my-org2", "repo_name.v2-x"))
 
     def test_blank_explicit_mirror_repository_falls_through(self) -> None:
         with (
@@ -130,7 +126,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 clear=True,
             ),
         ):
-            self.assertEqual(mirror._owner_and_repository(), ("env-owner", "env-repo"))
+            self.assertEqual(mirror.ghcr_coordinates(), ("env-owner", "env-repo"))
 
     def test_malformed_explicit_mirror_repository_is_refused(self) -> None:
         for value in (
@@ -147,6 +143,11 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
             "owner/.repo",
             "owner/repo.",
             "owner/..",
+            "own--er/repo",
+            "owner/a..b",
+            "owner/a._b",
+            "owner/a___b",
+            "owner/a.-b",
         ):
             with (
                 self.subTest(value=value),
@@ -158,21 +159,21 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 ),
                 self.assertRaisesRegex(ValueError, "INFINITO_GHCR_MIRROR_REPOSITORY"),
             ):
-                mirror._owner_and_repository()
+                mirror.ghcr_coordinates()
 
     def test_ssh_remote_is_parsed(self) -> None:
         with (
             self._with_config(_CONFIG_ORIGIN_ONLY),
             mock.patch.dict(mirror.os.environ, {}, clear=True),
         ):
-            self.assertEqual(mirror._owner_and_repository(), ("upstream-org", "core"))
+            self.assertEqual(mirror.ghcr_coordinates(), ("upstream-org", "core"))
 
     def test_https_remote_is_parsed(self) -> None:
         with (
             self._with_config(_CONFIG_WITH_FORK),
             mock.patch.dict(mirror.os.environ, {}, clear=True),
         ):
-            self.assertEqual(mirror._owner_and_repository(), ("a-user", "a-repo"))
+            self.assertEqual(mirror.ghcr_coordinates(), ("a-user", "a-repo"))
 
 
 class TestMirrorImage(_RepoConfig, unittest.TestCase):
