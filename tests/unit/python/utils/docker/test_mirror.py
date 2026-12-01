@@ -88,6 +88,37 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                 mirror._owner_and_repository(), ("explicit-owner", "env-repo")
             )
 
+    def test_explicit_mirror_repository_wins_over_the_github_environment(
+        self,
+    ) -> None:
+        with (
+            self._with_config(_CONFIG_WITH_FORK),
+            mock.patch.dict(
+                mirror.os.environ,
+                {
+                    "INFINITO_GHCR_MIRROR_REPOSITORY": "Infinito-Nexus/Core",
+                    "GITHUB_REPOSITORY": "infinito-nexus/security",
+                    "GITHUB_REPOSITORY_OWNER": "infinito-nexus",
+                },
+                clear=True,
+            ),
+        ):
+            self.assertEqual(mirror._owner_and_repository(), ("infinito-nexus", "core"))
+
+    def test_malformed_explicit_mirror_repository_is_refused(self) -> None:
+        for value in ("core", "/core", "owner/", "a/b/c"):
+            with (
+                self.subTest(value=value),
+                self._with_config(_CONFIG_WITH_FORK),
+                mock.patch.dict(
+                    mirror.os.environ,
+                    {"INFINITO_GHCR_MIRROR_REPOSITORY": value},
+                    clear=True,
+                ),
+                self.assertRaises(ValueError),
+            ):
+                mirror._owner_and_repository()
+
     def test_ssh_remote_is_parsed(self) -> None:
         with (
             self._with_config(_CONFIG_ORIGIN_ONLY),

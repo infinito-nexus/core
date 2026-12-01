@@ -14,6 +14,7 @@ from utils.cache.files import read_text
 from utils.docker.image.ref import DOCKER_HUB_REGISTRIES, split_registry_and_name
 
 _MIRROR_PREFIX_ENV = "INFINITO_GHCR_MIRROR_PREFIX"
+_MIRROR_REPOSITORY_ENV = "INFINITO_GHCR_MIRROR_REPOSITORY"
 
 
 def mirror_image_base(
@@ -105,7 +106,26 @@ def _remote_url() -> str | None:
 
 
 def _owner_and_repository() -> tuple[str, str] | None:
-    """Return ``(owner, repository)`` for the GHCR namespace, or ``None``."""
+    """Return ``(owner, repository)`` for the GHCR namespace, or ``None``.
+
+    ``INFINITO_GHCR_MIRROR_REPOSITORY`` (``owner/repository``) wins over the
+    GitHub environment: a repository that checks out core and runs its tests
+    has its own ``GITHUB_REPOSITORY``, which hosts no mirror, and GitHub
+    ignores workflow overrides of ``GITHUB_*`` variables.
+
+    Raises:
+        ValueError: ``INFINITO_GHCR_MIRROR_REPOSITORY`` is set but not
+            ``owner/repository``.
+    """
+    explicit = os.environ.get(_MIRROR_REPOSITORY_ENV, "").strip()
+    if explicit:
+        explicit_owner, slash, explicit_repo = explicit.partition("/")
+        if not (slash and explicit_owner and explicit_repo) or "/" in explicit_repo:
+            raise ValueError(
+                f"{_MIRROR_REPOSITORY_ENV}={explicit!r} must be 'owner/repository'"
+            )
+        return explicit_owner.lower(), explicit_repo.lower()
+
     owner = os.environ.get("GITHUB_REPOSITORY_OWNER")
     slug = os.environ.get("GITHUB_REPOSITORY")
     if slug and "/" in slug:
