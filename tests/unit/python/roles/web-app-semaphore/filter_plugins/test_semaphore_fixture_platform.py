@@ -3,7 +3,9 @@ from __future__ import annotations
 import importlib.util
 import unittest
 
+from ansible._internal._datatag._tags import Origin
 from ansible.errors import AnsibleFilterError
+from yaml.representer import RepresenterError
 
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 
@@ -94,6 +96,14 @@ def built(text=PLATFORM_HOST_VARS, references=REFERENCES):
     )
 
 
+def tagged(value):
+    if isinstance(value, dict):
+        return {tagged(key): tagged(item) for key, item in value.items()}
+    if isinstance(value, str):
+        return Origin(path="/inventory.yml").tag(value)
+    return value
+
+
 def devices(*hosts):
     return dump_yaml_str(
         {"all": {"children": {"web-svc-html": {"hosts": {h: {} for h in hosts}}}}}
@@ -170,8 +180,37 @@ class TestHostVars(unittest.TestCase):
                     PLATFORM_HOST_VARS, planted, CONNECTION
                 )
 
+    def test_references_and_connection_as_ansible_passes_them_dump_like_plain_ones(
+        self,
+    ):
+        self.assertEqual(
+            platform.semaphore_fixture_host_vars(
+                PLATFORM_HOST_VARS, tagged(REFERENCES), tagged(CONNECTION)
+            ),
+            platform.semaphore_fixture_host_vars(
+                PLATFORM_HOST_VARS, REFERENCES, CONNECTION
+            ),
+        )
+
+
+class TestAnsibleTaggedValues(unittest.TestCase):
+    def test_negative_control_safe_dump_cannot_represent_a_tagged_string(self):
+        with self.assertRaises(RepresenterError) as raised:
+            dump_yaml_str({"all": {tagged(HOST): {}}})
+        self.assertEqual(raised.exception.args, ("cannot represent an object", HOST))
+
 
 class TestWorkspacesInventory(unittest.TestCase):
+    def test_a_host_as_ansible_passes_it_dumps_like_a_plain_one(self):
+        self.assertEqual(
+            platform.semaphore_fixture_workspaces(
+                PLATFORM_INVENTORY, "localhost", tagged(HOST)
+            ),
+            platform.semaphore_fixture_workspaces(
+                PLATFORM_INVENTORY, "localhost", HOST
+            ),
+        )
+
     def test_the_platform_host_joins_every_group_of_the_platform_inventory(self):
         self.assertEqual(
             load_yaml_str(

@@ -217,6 +217,9 @@
 - name: "♻️ Re-pin the AppRole and record what this deploy applied"
   ansible.builtin.include_tasks: 06_rotate.yml
 
+- name: "📬 Write the OpenBao keys the roles before OpenBao handed off"
+  ansible.builtin.include_tasks: utils/kv_handoff_flush.yml
+
 - name: "🧹 Drop the stored reconciliation token from the container"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec {{ OPENBAO_LOCAL_CID | quote }}

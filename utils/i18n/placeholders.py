@@ -55,5 +55,8 @@ def unmask(
         return Rejected(restored, "lost-token")
     if not restored:
         return Rejected(translated, "empty")
+    body = source.lstrip()
+    lead = source[: len(source) - len(body)]
+    restored = f"{lead}{restored}{body[len(body.rstrip()) :]}"
     broke = reason(source, restored, language)
     return Rejected(restored, broke) if broke else restored

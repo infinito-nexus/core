@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 from cli.administration.deploy.development.deploy import run as deploy_run
+from utils import PROJECT_ROOT
+from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.swarm import deploy as swarm_deploy
 from utils.tests.swarm import matrix as swarm_matrix
 
@@ -108,6 +112,66 @@ class TestSwarmDeployCommands(unittest.TestCase):
         cmd = run.call_args.kwargs["cmd"]
         self.assertIn("cli.administration.deploy.dedicated", cmd)
         self.assertIn("--skip-pull", cmd)
+
+
+def _deploy_is_update(cmd: list[str]) -> bool:
+    """
+    Args:
+        cmd: argv of one swarm deploy pass.
+
+    Returns:
+        DEPLOY_IS_UPDATE as Ansible resolves it from every ``-e`` of the pass,
+        ``@file`` extras included, the last one winning.
+    """
+    value: object = False
+    for flag, arg in itertools.pairwise(cmd):
+        if flag != "-e":
+            continue
+        if arg.startswith("@"):
+            path = Path(arg[1:])
+            extras = load_yaml_any(str(PROJECT_ROOT / path)) or {}
+            value = extras.get("DEPLOY_IS_UPDATE", value)
+        elif arg.startswith("DEPLOY_IS_UPDATE="):
+            value = arg.split("=", 1)[1]
+    return str(value).lower() == "true"
+
+
+class TestSwarmPassFlag(unittest.TestCase):
+    def _is_update(self, extras: dict, *, update_pass: bool) -> bool:
+        with tempfile.TemporaryDirectory() as inv_dir:
+            extras_path = Path(inv_dir) / "extras.yml"
+            dump_yaml(extras_path, extras)
+            with (
+                unittest.mock.patch.dict(
+                    os.environ,
+                    {
+                        **TOPOLOGY,
+                        "INFINITO_IMAGE": "ghcr.io/infinito-nexus/core/arch:ci-0",
+                    },
+                ),
+                unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0"),
+                unittest.mock.patch.object(
+                    swarm_deploy, "run_step", return_value=0
+                ) as run,
+            ):
+                swarm_deploy.deploy_round(
+                    app_id="web-app-semaphore",
+                    inv_dir=inv_dir,
+                    extras_path=str(extras_path),
+                    round_index=0,
+                    total=1,
+                    update_pass=update_pass,
+                )
+            return _deploy_is_update(run.call_args.kwargs["cmd"])
+
+    def test_only_the_second_pass_of_a_round_is_the_update_pass(self) -> None:
+        self.assertFalse(self._is_update({}, update_pass=False))
+        self.assertTrue(self._is_update({}, update_pass=True))
+
+    def test_negative_control_extras_that_set_the_flag_turn_the_first_pass_into_an_update(
+        self,
+    ) -> None:
+        self.assertTrue(self._is_update({"DEPLOY_IS_UPDATE": True}, update_pass=False))
 
 
 class TestSwarmDeployImage(unittest.TestCase):

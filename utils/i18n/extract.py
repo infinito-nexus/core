@@ -287,10 +287,10 @@ def keyed_messages(root: Path, domain: str) -> list[tuple[str, str]]:
 
     Returns:
         ``(msgctxt, msgid)`` pairs in source order, ``msgctxt`` being
-        ``<domain>:<key>``.
+        ``<domain>:<key>`` and ``msgid`` the English text byte for byte.
     """
     return [
-        (f"{domain}:{key}", _text(text))
+        (f"{domain}:{key}", text if isinstance(text, str) else "")
         for key, text in _load(root / LOCALE_DIR / f"{domain}.yml").items()
     ]
 

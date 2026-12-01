@@ -131,6 +131,7 @@ def _layout(*excludes):
         sbom=Path("/var/cache/v/sbom"),
         work=Path("/var/cache/v/run"),
         excludes=excludes,
+        exclude_names=(),
     )
 
 
@@ -171,6 +172,8 @@ def _main(mountinfo, targets):
             str(root / "cache" / "db"),
             "--host-excludes",
             '["/proc"]',
+            "--host-exclude-names",
+            "[]",
             "--environment",
             "production",
             "--host",

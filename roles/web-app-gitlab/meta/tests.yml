@@ -1,5 +1,3 @@
 ---
 cli:
   timeout: 900
-playwright:
-  parallel: [1, 1, 1, 3]

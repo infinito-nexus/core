@@ -417,16 +417,13 @@ class UnifiedClaudeTest(unittest.TestCase):
             self.apply()
         self.assertFalse(self.settings.exists())
 
-    def test_inventory_replaces_manual_settings_and_controls_system_theme_detection(
-        self,
-    ):
+    def test_inventory_owns_cli_auth_and_controls_system_theme_detection(self):
         self.settings.parent.mkdir(parents=True)
-        self.settings.write_text('{"manual":"discard","apiKeyHelper":"old-helper"}')
+        self.settings.write_text('{"manual":"keep","apiKeyHelper":"old-helper"}')
         self.apply()
-        self.assertNotIn(
-            "manual",
-            json.loads(self.settings.read_text()),  # nocheck: cache-read
-        )
+        cli = json.loads(self.settings.read_text())  # nocheck: cache-read
+        self.assertEqual(cli["manual"], "keep")
+        self.assertFalse(cli["apiKeyHelper"])
         self.assertEqual(
             json.loads(
                 (
@@ -483,6 +480,95 @@ class UnifiedClaudeTest(unittest.TestCase):
             json.loads(self.config.read_text())["mode"],  # nocheck: cache-read
             "abo",
         )
+
+    def foreign_cli_settings(self):
+        foreign = {
+            "hooks": {
+                "PermissionRequest": [{"hooks": [{"type": "command", "command": "a"}]}],
+                "PreToolUse": [{"matcher": "Bash", "hooks": []}],
+            },
+            "permissions": {"allow": ["Read"], "deny": ["Bash(rm:*)"]},
+            "sandbox": {"enabled": True},
+            "statusLine": {"type": "command", "command": "status"},
+            "enabledPlugins": {"fixture@market": True},
+            "extraKnownMarketplaces": {"market": {"source": {"source": "directory"}}},
+        }
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text(
+            json.dumps({**foreign, "env": {"FOREIGN_VARIABLE": "keep"}})
+        )
+        return foreign
+
+    def switch(self, mode):
+        with (
+            patch.object(Path, "home", return_value=self.home),
+            patch.object(profiles.sys, "argv", ["claude-mode", mode]),
+            patch("builtins.print"),
+        ):
+            profiles.main()
+        return json.loads(self.settings.read_text())  # nocheck: cache-read
+
+    def test_foreign_cli_settings_survive_deploy_and_mode_switches(self):
+        foreign = self.foreign_cli_settings()
+        unified = self.payload["unified"]
+        self.apply()
+        states = {
+            "deploy": json.loads(self.settings.read_text()),  # nocheck: cache-read
+            "abo": self.switch("abo"),
+            "gateway": self.switch("gateway"),
+        }
+        expected_model = {
+            "deploy": unified["model"],
+            "abo": unified["subscription_model"],
+            "gateway": unified["model"],
+        }
+        for state, cli in states.items():
+            with self.subTest(state=state):
+                self.assertEqual({key: cli[key] for key in foreign}, foreign)
+                self.assertEqual(cli["env"]["FOREIGN_VARIABLE"], "keep")
+                self.assertEqual(cli["model"], expected_model[state])
+                self.assertFalse(cli["apiKeyHelper"])
+                for key, value in unified["settings"].items():
+                    self.assertEqual(cli[key], value)
+                self.assertEqual(state != "abo", "modelPicker" in cli)
+        self.assertEqual(
+            states["gateway"]["env"]["ANTHROPIC_AUTH_TOKEN"],
+            self.payload["gateway_key"],
+        )
+        self.assertEqual(states["abo"]["env"]["ANTHROPIC_AUTH_TOKEN"], "")
+
+    def test_redeploy_over_foreign_cli_settings_writes_nothing(self):
+        self.foreign_cli_settings()
+        self.assertTrue(self.apply())
+        before = (
+            self.settings.read_bytes(),  # nocheck: cache-read
+            self.settings.stat().st_mtime_ns,
+        )
+        self.assertFalse(self.apply())
+        self.assertEqual(
+            (
+                self.settings.read_bytes(),  # nocheck: cache-read
+                self.settings.stat().st_mtime_ns,
+            ),
+            before,
+        )
+
+    def test_invalid_cli_settings_are_replaced_by_owned_settings(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text("{invalid")
+        self.assertTrue(self.apply())
+        cli = json.loads(self.settings.read_text())  # nocheck: cache-read
+        self.assertEqual(cli["model"], self.payload["unified"]["model"])
+        self.assertIn("modelPicker", cli)
+
+    def test_setting_dropped_from_inventory_is_removed_but_foreign_keys_stay(self):
+        foreign = self.foreign_cli_settings()
+        self.apply()
+        self.payload["unified"]["settings"] = {}
+        self.apply()
+        cli = json.loads(self.settings.read_text())  # nocheck: cache-read
+        self.assertNotIn("alwaysThinkingEnabled", cli)
+        self.assertEqual({key: cli[key] for key in foreign}, foreign)
 
 
 if __name__ == "__main__":

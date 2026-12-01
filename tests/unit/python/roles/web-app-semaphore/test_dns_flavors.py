@@ -189,8 +189,8 @@ def credential_write_findings(writes, util):
     for task in writes:
         name = task.get("name", "")
         include = task.get("ansible.builtin.include_role", {})
-        if include != {"name": "web-app-openbao", "tasks_from": "utils/kv.yml"}:
-            findings.append(f"{name}: writes past web-app-openbao utils/kv.yml")
+        if include != {"name": "web-app-openbao", "tasks_from": "utils/kv_handoff.yml"}:
+            findings.append(f"{name}: writes past web-app-openbao utils/kv_handoff.yml")
         if task.get("vars", {}).get("openbao_kv_state") != "present":
             findings.append(f"{name}: no state present")
         label = str(task.get("loop_control", {}).get("label", ""))

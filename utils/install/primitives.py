@@ -37,7 +37,10 @@ def run_privileged(cmd: Sequence[str]) -> None:
 
 
 _DOWNLOAD_ATTEMPTS = 4
-_RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+_GITHUB_EXPIRED_REDIRECT_JWT = 618
+_RETRYABLE_STATUS = frozenset(
+    {408, 429, 500, 502, 503, 504, _GITHUB_EXPIRED_REDIRECT_JWT}
+)
 
 
 def ensure_dir_on_path(directory: str) -> None:

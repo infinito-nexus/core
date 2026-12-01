@@ -140,6 +140,118 @@ class TestSend(unittest.TestCase):
         self.assertEqual(smtp.call_count, _M.POLL_ATTEMPTS)
 
 
+_DOMAIN = "main.example.org"
+_ROUTING_ENV = {
+    "MAIL_DOMAIN": _DOMAIN,
+    "ADMIN_EMAIL": f"platformadmin@{_DOMAIN}",
+    "NO_REPLY_EMAIL": f"no-reply@{_DOMAIN}",
+    "NO_REPLY_SMTP_PASSWORD": "no reply pa ss",
+    "STALWART_ALIASES_JSON": json.dumps(
+        [
+            {
+                "address": f"team@{_DOMAIN}",
+                "local": True,
+                "destinations": [f"biber@{_DOMAIN}"],
+            }
+        ]
+    ),
+    "STALWART_FORWARDS_JSON": json.dumps(
+        [
+            {
+                "address": f"platformadmin@{_DOMAIN}",
+                "destinations": [f"administrator@{_DOMAIN}"],
+            }
+        ]
+    ),
+}
+
+
+class _Stalwart122:
+    def __init__(self):
+        self.aliases = {
+            a["address"]: a["destinations"]
+            for a in json.loads(_ROUTING_ENV["STALWART_ALIASES_JSON"])
+        }
+        self.forwards = {
+            f["address"]: f["destinations"]
+            for f in json.loads(_ROUTING_ENV["STALWART_FORWARDS_JSON"])
+        }
+        self.inbox: dict[str, set[str]] = {}
+        self.sessions: list[tuple[int, str, str]] = []
+        stalwart = self
+
+        class Session:
+            def __init__(self, *args, **_kwargs):
+                self.port, self.user = args[1], ""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def login(self, user, *_args):
+                self.user = user
+
+            def send_message(self, mail, *_args, **kwargs):
+                stalwart.sessions.append((self.port, self.user, mail["From"]))
+                stalwart.deliver(mail, bool(self.user), kwargs["to_addrs"])
+
+        self.session = Session
+
+    def deliver(self, mail, authenticated, recipients):
+        subject = mail["Subject"]
+        aligned = mail["From"].rpartition("@")[2] == _DOMAIN
+        for recipient in recipients:
+            targets = self.aliases.get(recipient, [recipient])
+            if recipient in self.forwards and (authenticated or not aligned):
+                targets = [*targets, *self.forwards[recipient]]
+            for target in targets:
+                self.inbox.setdefault(target, set()).add(subject)
+
+    def received(self, address, subject):
+        return subject in self.inbox.get(address, set())
+
+
+class TestRoutingForward(unittest.TestCase):
+    def setUp(self):
+        self.stalwart = _Stalwart122()
+        for patcher in (
+            mock.patch.dict(_M.os.environ, _ROUTING_ENV),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M.smtplib, "SMTP", self.stalwart.session),
+            mock.patch.object(_M.smtplib, "SMTP_SSL", self.stalwart.session),
+            mock.patch.object(_M, "received", self.stalwart.received),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _routing(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            result = _M.routing()
+        return result, err.getvalue()
+
+    def test_the_forward_copy_survives_stalwarts_aligned_from_redirect_guard(self):
+        result, err = self._routing()
+        self.assertEqual(err, "")
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            self.stalwart.inbox[f"administrator@{_DOMAIN}"],
+            self.stalwart.inbox[f"platformadmin@{_DOMAIN}"],
+        )
+
+    def test_the_forward_probe_submits_authenticated_and_aliases_stay_anonymous(self):
+        self._routing()
+        self.assertEqual(
+            sorted(self.stalwart.sessions),
+            [
+                (_M.SMTP_PORT, "", f"platformadmin@{_DOMAIN}"),
+                (_M.SMTPS_PORT, f"no-reply@{_DOMAIN}", f"no-reply@{_DOMAIN}"),
+            ],
+        )
+
+
 class TestHttp(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(_M.os.environ, _ENV)

@@ -127,11 +127,11 @@ def litellm_model_routes(
             }
             if "max_output_tokens" in model:
                 bound = model["max_output_tokens"]
-                if type(bound) is not int or bound <= 0:
+                if isinstance(bound, bool) or not isinstance(bound, int) or bound <= 0:
                     raise ValueError(
                         "Declared model max_output_tokens must be a positive integer"
                     )
-                params["max_tokens"] = bound
+                params["max_tokens"] = int(bound)
             if "api_base" in model:
                 if not isinstance(model["api_base"], str) or not model["api_base"]:
                     raise ValueError(

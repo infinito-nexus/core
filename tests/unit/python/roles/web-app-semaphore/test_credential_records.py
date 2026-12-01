@@ -19,7 +19,8 @@ INCLUDES = (
     "ansible.builtin.include_role",
     "include_role",
 )
-WRITER_MARKS = ("utils/kv.yml", "bao kv put")
+KV_HELPERS = ("utils/kv.yml", "utils/kv_handoff.yml")
+WRITER_MARKS = (*KV_HELPERS, "bao kv put")
 EXPRESSION = re.compile(r"\{\{ ?([A-Za-z_][\w.]*) ?\}\}")
 DICT_KEY = re.compile(r"'(\w+)':")
 BAO_PUT = re.compile(r"bao kv put -mount=(\{\{.*?\}\}|\S+) (\{\{.*?\}\}|\S+) -")
@@ -137,7 +138,10 @@ def _data_fields(data, facts):
 def _writes(task, facts):
     variables = task.get("vars") or {}
     included = [str(task.get(key, "")) for key in INCLUDES]
-    kv = any("web-app-openbao" in text and "utils/kv.yml" in text for text in included)
+    kv = any(
+        "web-app-openbao" in text and any(helper in text for helper in KV_HELPERS)
+        for text in included
+    )
     if kv and "present" in str(variables.get("openbao_kv_state", "")):
         data = _data_fields(variables.get("openbao_kv_data"), facts)
         yield variables["openbao_kv_mount"], variables["openbao_kv_path"], data

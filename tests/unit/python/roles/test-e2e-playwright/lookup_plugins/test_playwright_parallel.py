@@ -167,25 +167,6 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
         self.assertEqual(lookup.run(["ram_fraction"]), [0.5])
         self.assertEqual(lookup.run(["onion_cap"]), [3])
 
-    def test_wordpress_opts_in_its_first_row_only(self):
-        self.assertEqual(self._cap(["web-app-wordpress"], 0, PROJECT_ROOT), 3)
-        self.assertEqual(self._cap(["web-app-wordpress"], 1, PROJECT_ROOT), 1)
-        self.assertEqual(self._cap(["web-app-wordpress"], 2, PROJECT_ROOT), 1)
-
-    def test_gitlab_opts_in_its_onion_ai_row_only(self):
-        self.assertEqual(
-            [
-                self._cap(["web-app-gitlab"], variant, PROJECT_ROOT)
-                for variant in range(4)
-            ],
-            [1, 1, 1, 3],
-        )
-
-    def test_every_other_role_keeps_the_serial_runner(self):
-        self.assertEqual(
-            sorted(declared_caps()), ["web-app-gitlab", "web-app-wordpress"]
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

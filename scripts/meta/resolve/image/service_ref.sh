@@ -58,7 +58,19 @@ if [[ "${source_kind}" == mirror ]] && ! command -v docker >/dev/null 2>&1; then
 	exit 0
 fi
 
-if ! namespace="$("${repo_root}/scripts/meta/resolve/repository/owner.sh")" ||
+override="${INFINITO_GHCR_MIRROR_REPOSITORY:-}"
+override="${override#"${override%%[![:space:]]*}"}"
+override="${override%"${override##*[![:space:]]}"}"
+if [[ -n "${override}" ]]; then
+	if [[ ! "${override}" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*/[A-Za-z0-9]+((\.|_|__|-+)[A-Za-z0-9]+)*$ ]]; then
+		echo "INFINITO_GHCR_MIRROR_REPOSITORY='${override}' must be 'owner/repository'" >&2
+		exit 1
+	fi
+	namespace="${override%%/*}"
+	repository="${override#*/}"
+	namespace="${namespace,,}"
+	repository="${repository,,}"
+elif ! namespace="$("${repo_root}/scripts/meta/resolve/repository/owner.sh")" ||
 	! repository="$("${repo_root}/scripts/meta/resolve/repository/name.sh")"; then
 	if [[ "${source_kind}" == mirror-only ]]; then
 		echo "Could not resolve the GHCR namespace/repository for ${upstream}" >&2

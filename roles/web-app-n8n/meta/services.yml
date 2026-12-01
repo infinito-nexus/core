@@ -79,11 +79,11 @@ n8n:
       enabled: true
   backup:
     stop_required: true
-  image: docker.n8n.io/n8nio/n8n
-  version: "3.4.1"
+  image: n8nio/n8n
+  version: "3.5.0"
   update:
     type: registry_tags
-    image: docker.n8n.io/n8nio/n8n
+    image: n8nio/n8n
   name: n8n
   min_storage: 422MB
   cpus: "1.0"

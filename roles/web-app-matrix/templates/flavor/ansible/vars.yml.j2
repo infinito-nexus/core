@@ -145,6 +145,7 @@ matrix_synapse_ldap_enabled: {{ MATRIX_LDAP_ENABLED | string | lower }}
 {% if MATRIX_LDAP_ENABLED %}
 matrix_synapse_ext_password_provider_ldap_enabled: true
 matrix_synapse_ext_password_provider_ldap_uri: "ldap://{{ LDAP.SERVER.DOMAIN }}:{{ LDAP.SERVER.PORT }}"
+matrix_synapse_ext_password_provider_ldap_start_tls: {{ ((LDAP.SERVER.SECURITY | upper) == 'TLS') | string | lower }}
 matrix_synapse_ext_password_provider_ldap_base: "{{ LDAP.DN.OU.USERS }}"
 matrix_synapse_ext_password_provider_ldap_bind_dn: "{{ LDAP.DN.ADMINISTRATOR.DATA }}"
 matrix_synapse_ext_password_provider_ldap_bind_password: "{{ LDAP.BIND_CREDENTIAL }}"

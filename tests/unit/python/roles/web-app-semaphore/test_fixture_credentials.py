@@ -220,7 +220,7 @@ class TestFixtureWriter(unittest.TestCase):
                 include = task["ansible.builtin.include_role"]
                 self.assertEqual(
                     (include["name"], include["tasks_from"]),
-                    ("web-app-openbao", "utils/kv.yml"),
+                    ("web-app-openbao", "utils/kv_handoff.yml"),
                 )
                 variables = task["vars"]
                 self.assertEqual(variables["openbao_kv_state"], "present")

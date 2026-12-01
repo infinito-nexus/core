@@ -316,7 +316,7 @@ class TestExportEnvironment(unittest.TestCase):
         )
         task = mail_login_task()
         self.assertEqual(
-            task["ansible.builtin.include_role"]["tasks_from"], "utils/kv.yml"
+            task["ansible.builtin.include_role"]["tasks_from"], "utils/kv_handoff.yml"
         )
         self.assertEqual(export_logins_gate(), "SEMAPHORE_WORKSPACES_ENABLED | bool")
 
@@ -337,7 +337,7 @@ class TestExportEnvironment(unittest.TestCase):
         ]
         self.assertEqual(
             task["ansible.builtin.include_role"],
-            {"name": "web-app-openbao", "tasks_from": "utils/kv.yml"},
+            {"name": "web-app-openbao", "tasks_from": "utils/kv_handoff.yml"},
         )
         self.assertEqual(task["vars"]["openbao_kv_state"], "present")
         self.assertEqual(export_logins_gate(), "SEMAPHORE_WORKSPACES_ENABLED | bool")

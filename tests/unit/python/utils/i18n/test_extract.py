@@ -278,13 +278,32 @@ class TestKeyedMessages(unittest.TestCase):
     def test_only_the_named_domain_is_read_under_its_own_context(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root, "locale/team.yml", "title: ' The team '\nbuilt: 'Built:'\n")
+            _write(root, "locale/team.yml", "title: The team\nbuilt: 'Built:'\n")
             _write(root, "locale/other.yml", "title: Elsewhere\n")
 
             messages = keyed_messages(root, "team")
 
         self.assertEqual(
             messages, [("team:title", "The team"), ("team:built", "Built:")]
+        )
+
+    def test_a_padded_text_reaches_its_msgid_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "locale/store.yml",
+                '" Edit": " Edit"\n"Alias: {editorAlias} · ": "Alias: {editorAlias} · "\n',
+            )
+
+            messages = keyed_messages(root, "store")
+
+        self.assertEqual(
+            messages,
+            [
+                ("store: Edit", " Edit"),
+                ("store:Alias: {editorAlias} · ", "Alias: {editorAlias} · "),
+            ],
         )
 
 
@@ -308,6 +327,17 @@ class TestKeyedTranslatable(unittest.TestCase):
             ),
             ["meta:resources.cpu", "meta:resources.disk"],
             "the marker keeps only the key below it; RAM stays a token",
+        )
+
+    def test_a_marked_quoted_key_stays_in_the_template(self):
+        self.assertEqual(
+            self._template(
+                '# nocheck: untranslatable\n"BYO": "BYO"\n'
+                "# nocheck: untranslatable\n'CSV': 'CSV'\n"
+                '"PDF": "PDF"\n'
+            ),
+            ["meta:BYO", "meta:CSV"],
+            "both quote styles carry the marker; the unmarked PDF stays a token",
         )
 
     def test_without_the_marker_the_same_key_vanishes_from_the_template(self):

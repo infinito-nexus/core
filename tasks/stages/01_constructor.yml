@@ -29,6 +29,11 @@
   ansible.builtin.include_role:
     name: sys-version
 
+- name: "⏹️ Stop services and lock timers before the first deploy work"
+  ansible.builtin.include_role:
+    name: sys-service
+  when: run_once_sys_service is not defined
+
 - name: 🎬 init root user
   ansible.builtin.include_role:
     name: user-root

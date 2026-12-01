@@ -87,6 +87,45 @@ class TestIterRoleImagesMetaServices(unittest.TestCase):
         self.assertEqual(ref.registry, "gcr.io")
         self.assertEqual(ref.source, "gcr.io/etcd-development/etcd:v3.6.15")
 
+    def test_any_public_registry_is_discovered_without_a_list(self):
+        refs = self._run(
+            {
+                f"roles/web-app-n8n/{ROLE_FILE_META_SERVICES}": """
+                n8n:
+                  image: docker.n8n.io/n8nio/n8n
+                  version: "2.0.0"
+            """,
+            }
+        )
+        self.assertEqual(
+            [(r.registry, r.name, r.source) for r in refs],
+            [("docker.n8n.io", "n8nio/n8n", "docker.n8n.io/n8nio/n8n:2.0.0")],
+        )
+
+    def test_private_registries_are_not_mirrored(self):
+        for image in (
+            "localhost/app",
+            "localhost:5000/app",
+            "registry:5000/app",
+            "10.0.0.5/app",
+            "registry.local/app",
+            "builder.internal/app",
+            "registry.LOCAL/app",
+            "app.LocalHost/app",
+            "builder.Internal/app",
+        ):
+            with self.subTest(image=image):
+                refs = self._run(
+                    {
+                        f"roles/some-role/{ROLE_FILE_META_SERVICES}": f"""
+                        app:
+                          image: {image}
+                          version: "1.0"
+                    """,
+                    }
+                )
+                self.assertEqual(refs, [])
+
     def test_missing_image_or_version_is_skipped(self):
         refs = self._run(
             {
