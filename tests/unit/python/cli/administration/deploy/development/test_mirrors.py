@@ -14,6 +14,7 @@ class TestGenerateCiMirrorsFile(unittest.TestCase):
             "GITHUB_REPOSITORY_OWNER": "kevinveenbirkenbach",
             "GITHUB_REPOSITORY": "kevinveenbirkenbach/infinito-nexus",
             "INFINITO_GHCR_MIRROR_PREFIX": "mirror",
+            "INFINITO_GHCR_MIRROR_REPOSITORY": "",
         },
         clear=False,
     )
@@ -47,7 +48,7 @@ class TestGenerateCiMirrorsFile(unittest.TestCase):
     def test_the_mirror_repository_override_names_the_namespace(self) -> None:
         compose = MagicMock()
 
-        generate_ci_mirrors_file(compose, inventory_dir="/tmp/inventory")
+        generate_ci_mirrors_file(compose, inventory_dir="/inventory")
 
         script = compose.exec.call_args.args[0][2]
         self.assertIn("--ghcr-namespace upstream --ghcr-repository hub ", script)

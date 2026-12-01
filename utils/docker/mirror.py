@@ -144,10 +144,15 @@ def ghcr_coordinates() -> tuple[str, str] | None:
         ValueError: ``INFINITO_GHCR_MIRROR_REPOSITORY`` is set but not a valid
             ``owner/repository``.
     """
-    explicit = _explicit_owner_and_repository()
-    if explicit is not None:
-        return explicit
+    return _explicit_owner_and_repository() or _owner_and_repository()
 
+
+def _owner_and_repository() -> tuple[str, str] | None:
+    """
+    Returns:
+        ``(owner, repository)`` from the GitHub environment, else the git
+        remote; ``None`` when neither names it.
+    """
     owner = os.environ.get("GITHUB_REPOSITORY_OWNER")
     slug = os.environ.get("GITHUB_REPOSITORY")
     if slug and "/" in slug:

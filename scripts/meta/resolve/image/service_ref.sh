@@ -58,7 +58,8 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 override="${INFINITO_GHCR_MIRROR_REPOSITORY:-}"
-override="${override//[[:space:]]/}"
+override="${override#"${override%%[![:space:]]*}"}"
+override="${override%"${override##*[![:space:]]}"}"
 if [[ -n "${override}" ]]; then
 	if [[ ! "${override}" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*/[A-Za-z0-9]+((\.|_|__|-+)[A-Za-z0-9]+)*$ ]]; then
 		echo "INFINITO_GHCR_MIRROR_REPOSITORY='${override}' must be 'owner/repository'" >&2
