@@ -42,6 +42,28 @@ expect_roaming() {
 	check "${roamer} does not listen on ${mesh}" not conf_has "${roamer}" "${mesh}" '^ListenPort'
 }
 
+expect_dual_stack() {
+	local from="$1" name="$2"
+	check "${name} resolves to an IPv4 and an IPv6 address on ${from}" dual_stack "${from}" "${name}"
+}
+
+expect_sized() {
+	local host="$1" mesh="$2" header="$3"
+	check "${host} sizes ${mesh} for the ${header}-byte tunnel header" mtu_leaves "${host}" "${mesh}" "${header}"
+}
+
+expect_refused() {
+	local description="$1" pattern="$2" hosts="$3"
+	shift 3
+	check "${description}" deploy_fails_with "${pattern}" "${hosts}" "$@"
+}
+
+expect_ipv4_hub() {
+	local hub="$1" spoke="$2" mesh="$3" port="$4" address="$5"
+	check "${spoke} dials ${hub} at ${address}:${port} on ${mesh}" conf_has "${spoke}" "${mesh}" "^Endpoint = ${address//./\\.}:${port}$"
+	check "${hub} holds a handshake from ${spoke} that arrived over IPv4 on ${mesh}" arrives_over_ipv4 "${hub}" "${spoke}" "${mesh}"
+}
+
 expect_ipv6_hub() {
 	local hub="$1" spoke="$2" mesh="$3" port="$4" address="$5"
 	check "${spoke} dials ${hub} at [${address}]:${port} on ${mesh}" conf_has "${spoke}" "${mesh}" "^Endpoint = \[${address}\]:${port}$"
