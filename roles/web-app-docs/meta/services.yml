@@ -32,8 +32,8 @@ docs:
   follow: requires-python
   custom: true
   source_repository: "{{ SOFTWARE_REPOSITORY }}"
-  mermaid_version: 12.4.0
-  mermaid_sha256: c0891e4c0413d0710ad193b431d8cbbe9d031636e51c467d11daa4721ba22094
+  mermaid_version: 12.4.1
+  mermaid_sha256: 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820
   update:
     - key: mermaid_version
       type: npm
