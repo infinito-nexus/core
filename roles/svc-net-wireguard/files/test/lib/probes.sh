@@ -32,6 +32,24 @@ underlay_ipv4() {
 	on "$1" getent ahostsv4 "$2" | awk 'NR == 1 { print $1 }'
 }
 
+underlay_ipv6() {
+	on "$1" getent ahostsv6 "$2" | awk 'NR == 1 { print $1 }'
+}
+
+arrives_over_ipv6() {
+	local hub="$1" spoke="$2" mesh="$3" key
+	key="$(on "${spoke}" wg show "${mesh}" public-key)"
+	on "${hub}" wg show "${mesh}" endpoints |
+		awk -v key="${key}" '$1 == key && $2 ~ /^\[/ { found = 1 } END { exit !found }'
+}
+
+mtu_leaves() {
+	local host="$1" mesh="$2" header="$3" link tunnel
+	link="$(on "${host}" cat /sys/class/net/eth0/mtu)"
+	tunnel="$(on "${host}" cat "/sys/class/net/${mesh}/mtu")"
+	[[ -n "${link}" && "${tunnel}" == "$((link - header))" ]]
+}
+
 pings() {
 	on "$1" ping -c "${PING_COUNT}" -W 2 "$2" >/dev/null 2>&1
 }
