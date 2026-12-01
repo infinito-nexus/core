@@ -50,7 +50,7 @@ mattermost:
   version: 13.8-slim
   custom: true
   repository: https://github.com/mattermost/mattermost.git
-  ref: v12.1.0
+  ref: v12.1.1
   min_storage: 659MB
   backup:
     stop_required: false
