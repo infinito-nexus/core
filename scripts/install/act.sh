@@ -25,9 +25,9 @@ esac
 
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$1"
+		curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -qO- "$1"
+		wget -qO- "$1" >"$2"
 	else
 		echo "[install-act] curl or wget is required to install act" >&2
 		exit 1
@@ -38,7 +38,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
 echo "[install-act] installing act (${asset}) into ${bin_dir}"
-fetch "https://github.com/nektos/act/releases/latest/download/${asset}" >"${tmp}/act.tgz"
+fetch "https://github.com/nektos/act/releases/latest/download/${asset}" "${tmp}/act.tgz"
 tar -xzf "${tmp}/act.tgz" -C "${tmp}" act
 ${sudo} install -m 0755 "${tmp}/act" "${bin_dir}/act"
 
