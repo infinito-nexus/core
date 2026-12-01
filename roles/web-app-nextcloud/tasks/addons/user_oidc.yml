@@ -1,7 +1,10 @@
 ---
-- name: "🔐 Register or converge the Keycloak provider of user_oidc"
+- name: "🔐 Pin user_oidc and converge its Keycloak provider"
   when: IS_STACK_HOST | bool
   block:
+    - name: "🩹 Run user_oidc with the pinned upstream fix"
+      ansible.builtin.include_tasks: user_oidc_pin.yml
+
     - name: "🔍 Look the Keycloak provider of user_oidc up by its identifier"
       ansible.builtin.command:
         cmd: "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} user_oidc:provider {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}"

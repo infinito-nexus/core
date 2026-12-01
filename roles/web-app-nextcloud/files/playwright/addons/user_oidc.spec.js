@@ -85,10 +85,6 @@ for (const javaScriptEnabled of [true, false]) {
     test.setTimeout(resolveTimeout(600_000));
     const keycloakLogoutUrl = requireDotenvValue(process.env.KEYCLOAK_LOGOUT_URL, "KEYCLOAK_LOGOUT_URL");
 
-    // One browser signed in on both networks holds one Keycloak session, and user_oidc v8.13.0 keeps only the
-    // last Nextcloud session per Keycloak sid (SessionMapper::createOrUpdateSession: "If there are multiple
-    // Nextcloud logins using the same IdP session, we only store the last one"; https://github.com/nextcloud/user_oidc/issues/1585),
-    // so each network signs in from its own browser until upstream stores every session.
     for (const url of nextcloudUrls) {
       const signIn = await browser.newContext({ ignoreHTTPSErrors: true });
       let logout;
@@ -118,6 +114,53 @@ for (const javaScriptEnabled of [true, false]) {
         await logout?.close().catch(() => {});
         await signIn.close().catch(() => {});
       }
+    }
+  });
+
+  test(`addon user_oidc: a logout on one network ends the Nextcloud session on every network (javaScriptEnabled: ${javaScriptEnabled})`, async ({
+    browser,
+  }) => {
+    skipUnlessAddonEnabled("user_oidc");
+    skipUnlessServiceEnabled("sso");
+    const nextcloudUrls = decodeDotenvJsonList(process.env.NEXTCLOUD_URLS_JSON, "NEXTCLOUD_URLS_JSON");
+    test.skip(
+      !isOnionTarget() || nextcloudUrls.length < 2,
+      "only the onion pass reaches Nextcloud on the clearnet and the onion network: the clearnet pass has no Tor proxy, or Nextcloud has no onion sibling",
+    );
+    test.setTimeout(resolveTimeout(600_000));
+    const keycloakLogoutUrl = requireDotenvValue(process.env.KEYCLOAK_LOGOUT_URL, "KEYCLOAK_LOGOUT_URL");
+
+    const signIn = await browser.newContext({ ignoreHTTPSErrors: true });
+    let logout;
+    try {
+      const page = await signIn.newPage();
+      for (const url of nextcloudUrls) {
+        await shared.loginToStandaloneNextcloud(page, shared.env.biberUsername, shared.env.biberPassword, url);
+        const account = await nextcloudAccount(signIn.request, url);
+        expect(account.status, `${url}: biber must be signed in before the logout`).toBe(200);
+      }
+
+      logout = await browser.newContext({
+        ignoreHTTPSErrors: true,
+        javaScriptEnabled,
+        storageState: await signIn.storageState(),
+      });
+      const logoutPage = await logout.newPage();
+      await gotoOnion(logoutPage, keycloakLogoutUrl);
+      await logoutPage.locator("#kc-logout").click({ timeout: resolveTimeout(30_000) });
+      await logoutPage.waitForLoadState("load", { timeout: resolveTimeout(60_000) });
+
+      for (const url of nextcloudUrls) {
+        await expect
+          .poll(async () => (await nextcloudAccount(signIn.request, url)).status, {
+            timeout: resolveTimeout(60_000),
+            message: `${url}: Keycloak's back-channel logout must end every Nextcloud session of the Keycloak session, so the next request asks for a login`,
+          })
+          .toBe(401);
+      }
+    } finally {
+      await logout?.close().catch(() => {});
+      await signIn.close().catch(() => {});
     }
   });
 }
