@@ -2,8 +2,8 @@
 # shellcheck shell=bash
 #
 # Expects from test.sh: BULK_BYTES, PING_COUNT, SSH_TIMEOUT, PYTHON,
-# REPO_ROOT, DIR and INV, the inventory of the running scenario, and on()
-# from lib/hosts.sh.
+# REPO_ROOT, DIR, WORK, INV, the inventory of the running scenario,
+# deploy_mesh(), and on() from lib/hosts.sh.
 
 SSH_ARGS=()
 
@@ -36,11 +36,32 @@ underlay_ipv6() {
 	on "$1" getent ahostsv6 "$2" | awk 'NR == 1 { print $1 }'
 }
 
-arrives_over_ipv6() {
-	local hub="$1" spoke="$2" mesh="$3" key
+dual_stack() {
+	[[ -n "$(underlay_ipv4 "$1" "$2")" && -n "$(underlay_ipv6 "$1" "$2")" ]]
+}
+
+arrives_over() {
+	local hub="$1" spoke="$2" mesh="$3" shape="$4" key
 	key="$(on "${spoke}" wg show "${mesh}" public-key)"
 	on "${hub}" wg show "${mesh}" endpoints |
-		awk -v key="${key}" '$1 == key && $2 ~ /^\[/ { found = 1 } END { exit !found }'
+		awk -v key="${key}" -v shape="${shape}" '$1 == key && $2 ~ shape { found = 1 } END { exit !found }'
+}
+
+arrives_over_ipv4() {
+	arrives_over "$1" "$2" "$3" '^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+:'
+}
+
+arrives_over_ipv6() {
+	arrives_over "$1" "$2" "$3" '^[[]'
+}
+
+deploy_fails_with() {
+	local pattern="$1" hosts="$2" log="${WORK}/refused-deploy.log"
+	shift 2
+	if deploy_mesh "${hosts}" "$@" 2>&1 | tee "${log}"; then
+		return 1
+	fi
+	sed -E 's/\x1b\[[0-9;]*m//g' "${log}" | tr -s '[:space:]' ' ' | grep -q -F -- "${pattern}"
 }
 
 mtu_leaves() {
