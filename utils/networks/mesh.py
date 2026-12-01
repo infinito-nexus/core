@@ -12,6 +12,8 @@ HUB_KEY = "hub"
 ROAMING_KEY = "roaming"
 UNDERLAY_KEY = "underlay"
 IPV6_UNDERLAY = "ipv6"
+IPV4_FAMILY = 4
+IPV6_FAMILY = 6
 REJECT_AFTER_TIME = 180
 
 
@@ -179,7 +181,7 @@ def underlay_ipv6(lookups: Iterable[Mapping[str, Any]]) -> dict[str, str]:
 
 
 def underlay_of(interface: Mapping[str, Any]) -> str:
-    """The underlay an interface prefers, ``"ipv6"`` or ``""`` for IPv4 first.
+    """The underlay an interface travels, ``"ipv6"`` or ``""`` for IPv4.
 
     Args:
         interface: one entry of this role's ``networks.interfaces``, or one
@@ -191,9 +193,49 @@ def underlay_of(interface: Mapping[str, Any]) -> str:
     if value != IPV6_UNDERLAY:
         raise ValueError(
             f"mesh '{interface.get('name')}' sets {UNDERLAY_KEY} to {value!r}; "
-            f"only {IPV6_UNDERLAY!r} is accepted, or leave it out for IPv4 first"
+            f"only {IPV6_UNDERLAY!r} is accepted, or leave it out for IPv4"
         )
     return IPV6_UNDERLAY
+
+
+def family_of(interface: Mapping[str, Any]) -> int:
+    """The IP version an interface's tunnel travels, 6 or 4.
+
+    Args:
+        interface: one entry of this role's ``networks.interfaces``.
+    """
+    return IPV6_FAMILY if underlay_of(interface) else IPV4_FAMILY
+
+
+def _of_family(
+    meshes: Mapping[str, Mapping[str, Any]], family: int
+) -> list[tuple[str, Mapping[str, Any]]]:
+    if int(family) not in (IPV4_FAMILY, IPV6_FAMILY):
+        raise ValueError(f"family is {IPV4_FAMILY} or {IPV6_FAMILY}, got {family!r}")
+    return [
+        (str(name), interface)
+        for name, interface in sorted(meshes.items())
+        if family_of(interface) == int(family)
+    ]
+
+
+def dialled_endpoints(
+    meshes: Mapping[str, Mapping[str, Any]], family: int
+) -> list[str]:
+    """The endpoints this host dials on the meshes of one family, once each.
+
+    Args:
+        meshes: mesh name to this host's interface on it.
+        family: 4 for the meshes without ``underlay``, 6 for those marked
+            ``underlay: ipv6``.
+    """
+    return list(
+        dict.fromkeys(
+            str(peer["endpoint"])
+            for _, interface in _of_family(meshes, family)
+            for peer in dialled_peers(interface)
+        )
+    )
 
 
 def pins(
@@ -205,38 +247,40 @@ def pins(
 
     Args:
         meshes: mesh name to this host's interface on it.
-        ipv4: endpoint name to its IPv4 address, from ``underlay``.
-        ipv6: endpoint name to its IPv6 address, from ``underlay_ipv6``;
-            consulted first on a mesh whose underlay is ``"ipv6"``, otherwise
-            only for a name without an IPv4 address. An endpoint neither
-            resolves is left out.
+        ipv4: endpoint name to its IPv4 address, from ``underlay``; the only
+            source of a mesh without ``underlay``.
+        ipv6: endpoint name to its IPv6 address, from ``underlay_ipv6``; the
+            only source of a mesh marked ``underlay: ipv6``. An endpoint its
+            mesh's family did not resolve is left out.
     """
     pinned: dict[str, dict[str, str]] = {}
     for name, interface in sorted(meshes.items()):
-        order = (ipv6, ipv4) if underlay_of(interface) else (ipv4, ipv6)
-        pinned[str(name)] = {}
-        for peer in dialled_peers(interface):
-            endpoint = str(peer["endpoint"])
-            for family in order:
-                if endpoint in family:
-                    pinned[str(name)][endpoint] = family[endpoint]
-                    break
+        resolved = ipv6 if family_of(interface) == IPV6_FAMILY else ipv4
+        pinned[str(name)] = {
+            str(peer["endpoint"]): resolved[str(peer["endpoint"])]
+            for peer in dialled_peers(interface)
+            if str(peer["endpoint"]) in resolved
+        }
     return pinned
 
 
 def unpinned(
-    meshes: Mapping[str, Mapping[str, Any]], pinned: Mapping[str, Mapping[str, str]]
+    meshes: Mapping[str, Mapping[str, Any]],
+    pinned: Mapping[str, Mapping[str, str]],
+    family: int,
 ) -> list[str]:
-    """The dialled endpoints that resolved to no address, sorted.
+    """The endpoints dialled on the meshes of one family that stayed unpinned.
 
     Args:
         meshes: mesh name to this host's interface on it.
         pinned: the result of ``pins`` for the same meshes.
+        family: 4 for the meshes without ``underlay``, 6 for those marked
+            ``underlay: ipv6``.
     """
     return sorted(
         {
             str(peer["endpoint"])
-            for name, interface in meshes.items()
+            for name, interface in _of_family(meshes, family)
             for peer in dialled_peers(interface)
             if str(peer["endpoint"]) not in pinned.get(name, {})
         }
@@ -277,26 +321,29 @@ def pmtu_targets(
     ipv4_resolvers: Iterable[str],
     ipv6_resolvers: Iterable[str],
 ) -> list[str]:
-    """The addresses whose path MTU bounds this host's tunnels.
+    """The addresses whose path MTU bounds this host's tunnels, once each.
+
+    Every mesh contributes the addresses this host dials on it, or, where it
+    dials nobody, the public resolvers of the mesh's family.
 
     Args:
         meshes: mesh name to this host's interface on it.
         pinned: the result of ``pins`` for the same meshes.
-        ipv4_resolvers: public IPv4 addresses a host that dials nobody probes
-            for a mesh whose underlay is IPv4.
-        ipv6_resolvers: public IPv6 addresses it probes for a mesh whose
-            underlay is ``"ipv6"``.
+        ipv4_resolvers: public IPv4 addresses probed for a mesh without
+            ``underlay`` this host dials nobody on.
+        ipv6_resolvers: public IPv6 addresses probed for a mesh marked
+            ``underlay: ipv6`` this host dials nobody on.
     """
-    dialled = dialled_addresses(pinned)
-    if dialled:
-        return dialled
-    underlays = {underlay_of(interface) for interface in meshes.values()}
     targets: list[str] = []
-    if "" in underlays:
-        targets += list(ipv4_resolvers)
-    if IPV6_UNDERLAY in underlays:
-        targets += list(ipv6_resolvers)
-    return targets
+    for name, interface in sorted(meshes.items()):
+        dialled = list(pinned.get(str(name), {}).values())
+        if dialled:
+            targets += dialled
+        elif family_of(interface) == IPV6_FAMILY:
+            targets += list(ipv6_resolvers)
+        else:
+            targets += list(ipv4_resolvers)
+    return list(dict.fromkeys(targets))
 
 
 def tunnel_overhead(targets: Iterable[str], ipv4_bytes: int, ipv6_bytes: int) -> int:
