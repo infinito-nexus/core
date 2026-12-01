@@ -63,8 +63,35 @@ def line_level(old: str, new: str) -> str:
     return "major"
 
 
-def _digest_only(old: str, new: str) -> bool:
-    return _DIGEST_RE.sub("", old) == _DIGEST_RE.sub("", new)
+def _strip_digests(line: str) -> str:
+    return _DIGEST_RE.sub("", line)
+
+
+def _digest_swap(old: str, new: str) -> bool:
+    return bool(
+        _DIGEST_RE.search(old)
+        and _DIGEST_RE.search(new)
+        and _strip_digests(old) == _strip_digests(new)
+    )
+
+
+def hunk_levels(removed: list[str], added: list[str]) -> list[str]:
+    """Return the level of every line pair one ``-U0`` hunk rewrites.
+
+    Args:
+        removed: the hunk's removed lines, without the ``-`` prefix.
+        added: the hunk's added lines, without the ``+`` prefix.
+
+    Returns:
+        One level per pair, compared with sha256 digests stripped; a pair
+        that only swaps a digest takes no level when another pair of the hunk
+        changes; ``major`` alone when the sides differ in length.
+    """
+    if len(removed) != len(added):
+        return ["major"]
+    pairs = list(zip(removed, added, strict=True))
+    bumps = [pair for pair in pairs if not _digest_swap(*pair)] or pairs
+    return [line_level(_strip_digests(o), _strip_digests(n)) for o, n in bumps]
 
 
 def diff_level(diff: str) -> str:
@@ -74,22 +101,16 @@ def diff_level(diff: str) -> str:
         diff: output of ``git diff -U0``.
 
     Returns:
-        The highest level; a pair that only swaps a sha256 digest takes no
-        level of its own; ``major`` when a hunk removes and adds a different
-        number of lines or the diff rewrites nothing else.
+        The highest level of every hunk's pairs (see ``hunk_levels``);
+        ``major`` when the diff rewrites nothing.
     """
     levels: list[str] = []
     removed: list[str] = []
     added: list[str] = []
 
     def flush() -> None:
-        if len(removed) != len(added):
-            levels.append("major")
-        levels.extend(
-            line_level(o, n)
-            for o, n in zip(removed, added, strict=False)
-            if not _digest_only(o, n)
-        )
+        if removed or added:
+            levels.extend(hunk_levels(removed, added))
         removed.clear()
         added.clear()
 

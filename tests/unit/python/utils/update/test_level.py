@@ -79,6 +79,35 @@ class TestDiffLevel(unittest.TestCase):
         diff = f"@@ -36 +36 @@\n-  sha256: {DIGEST_A}\n+  sha256: {DIGEST_B}\n"
         self.assertEqual(diff_level(diff), "major")
 
+    def test_a_dropped_digest_is_major(self) -> None:
+        diff = (
+            "@@ -35,2 +35,2 @@\n"
+            "-  mermaid_version: 12.4.0\n"
+            f"-  mermaid_sha256: {DIGEST_A}\n"
+            "+  mermaid_version: 12.4.1\n"
+            "+  mermaid_sha256:\n"
+        )
+        self.assertEqual(diff_level(diff), "major")
+
+    def test_a_digest_in_another_hunk_is_major(self) -> None:
+        diff = (
+            "@@ -3 +3 @@\n"
+            "-  version: 1.0.0\n"
+            "+  version: 1.0.1\n"
+            "@@ -9 +9 @@\n"
+            f"-  other_sha256: {DIGEST_A}\n"
+            f"+  other_sha256: {DIGEST_B}\n"
+        )
+        self.assertEqual(diff_level(diff), "major")
+
+    def test_a_digest_on_the_version_line_takes_the_version_level(self) -> None:
+        diff = (
+            "@@ -3 +3 @@\n"
+            f"-  image: app:1.2.3@sha256:{DIGEST_A}\n"
+            f"+  image: app:1.2.4@sha256:{DIGEST_B}\n"
+        )
+        self.assertEqual(diff_level(diff), "patch")
+
 
 if __name__ == "__main__":
     unittest.main()
