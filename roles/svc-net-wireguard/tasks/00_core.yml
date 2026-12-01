@@ -37,7 +37,7 @@
       - getent
       - ahostsv4
       - "{{ endpoint }}"
-  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS }}"
+  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS_IPV4 }}"
   loop_control:
     loop_var: endpoint
   register: wireguard_underlay_lookup
@@ -50,7 +50,7 @@
       - getent
       - ahostsv6
       - "{{ endpoint }}"
-  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS }}"
+  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS_IPV6 }}"
   loop_control:
     loop_var: endpoint
   register: wireguard_underlay_lookup_ipv6
@@ -65,17 +65,31 @@
                      wireguard_underlay_lookup_ipv6.results | mesh_underlay_ipv6) }}
   changed_when: false
 
-- name: "🛑 Fail when a dialled endpoint has no address on this host"
+- name: "🛑 Fail when a dialled endpoint has no IPv4 address on this host"
   ansible.builtin.fail:
     msg: >-
-      {{ unresolved | join(', ') }} resolved to neither an IPv4 nor an IPv6
-      address on {{ inventory_hostname }}. Give the name an A or AAAA record
-      this host's resolver answers, give the host an address of that family,
-      or pass the peer's address as --endpoint to
-      cli.administration.inventory.mesh.
+      {{ unresolved_ipv4 | join(', ') }} resolved to no IPv4 address on
+      {{ inventory_hostname }}. The mesh underlay is IPv4: give the name an A
+      record this host's resolver answers, give the host an IPv4 address,
+      pass the peer's IPv4 address as --endpoint to
+      cli.administration.inventory.mesh, or mark the mesh underlay: ipv6 to
+      dial it over IPv6.
   vars:
-    unresolved: "{{ WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins) }}"
-  when: unresolved | length > 0
+    unresolved_ipv4: "{{ WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins, 4) }}"
+  when: unresolved_ipv4 | length > 0
+
+- name: "🛑 Fail when a dialled endpoint has no IPv6 address on this host"
+  ansible.builtin.fail:
+    msg: >-
+      {{ unresolved_ipv6 | join(', ') }} resolved to no IPv6 address on
+      {{ inventory_hostname }}. The mesh is marked underlay: ipv6 and dials
+      over IPv6 only: give the name an AAAA record this host's resolver
+      answers, give the host an IPv6 address, pass the peer's IPv6 address as
+      --endpoint to cli.administration.inventory.mesh, or drop underlay: ipv6
+      from the mesh to dial it over IPv4.
+  vars:
+    unresolved_ipv6: "{{ WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins, 6) }}"
+  when: unresolved_ipv6 | length > 0
 
 - name: "🔍 Look up the route to every IPv6 endpoint this host dials"
   ansible.builtin.command:
@@ -97,8 +111,8 @@
     msg: >-
       {{ inventory_hostname }} has no IPv6 route to
       {{ unrouted | map(attribute='address') | join(', ') }}, which it dials
-      over IPv6. Give the host an IPv6 default route, or dial that peer over
-      IPv4 by leaving its mesh unmarked and giving it an A record.
+      over IPv6. Give the host an IPv6 route to it, or dial that peer over
+      IPv4 by dropping underlay: ipv6 from its mesh.
   vars:
     unrouted: "{{ wireguard_underlay_route_ipv6.results | rejectattr('rc', 'equalto', 0) | list }}"
   when: unrouted | length > 0
