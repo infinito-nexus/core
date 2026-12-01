@@ -15,6 +15,7 @@ import sys
 LEVELS = ("patch", "minor", "major")
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _VERSION_TOKEN_RE = re.compile(r"[0-9a-f]{40}|\d+(?:\.\d+)*")
+_DIGEST_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 
 
 def bump_level(old: str, new: str) -> str:
@@ -62,6 +63,10 @@ def line_level(old: str, new: str) -> str:
     return "major"
 
 
+def _digest_only(old: str, new: str) -> bool:
+    return _DIGEST_RE.sub("", old) == _DIGEST_RE.sub("", new)
+
+
 def diff_level(diff: str) -> str:
     """Return the highest level of every line pair a ``-U0`` diff rewrites.
 
@@ -69,8 +74,9 @@ def diff_level(diff: str) -> str:
         diff: output of ``git diff -U0``.
 
     Returns:
-        The highest level; ``major`` when a hunk removes and adds a different
-        number of lines or the diff rewrites nothing.
+        The highest level; a pair that only swaps a sha256 digest takes no
+        level of its own; ``major`` when a hunk removes and adds a different
+        number of lines or the diff rewrites nothing else.
     """
     levels: list[str] = []
     removed: list[str] = []
@@ -79,7 +85,11 @@ def diff_level(diff: str) -> str:
     def flush() -> None:
         if len(removed) != len(added):
             levels.append("major")
-        levels.extend(line_level(o, n) for o, n in zip(removed, added, strict=False))
+        levels.extend(
+            line_level(o, n)
+            for o, n in zip(removed, added, strict=False)
+            if not _digest_only(o, n)
+        )
         removed.clear()
         added.clear()
 

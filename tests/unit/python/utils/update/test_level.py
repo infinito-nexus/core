@@ -6,6 +6,8 @@ from utils.update.level import bump_level, diff_level, line_level
 
 SHA_A = "3fa19f8b6d3eecbacbdbf79406e0f877ebe11e26"
 SHA_B = "dc95a4d7e7e5531b1fdaa59528121afcffb8b3f0"
+DIGEST_A = "c0891e4c0413d0710ad193b431d8cbbe9d031636e51c467d11daa4721ba22094"
+DIGEST_B = "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820"
 
 
 class TestBumpLevel(unittest.TestCase):
@@ -62,6 +64,20 @@ class TestDiffLevel(unittest.TestCase):
 
     def test_an_empty_diff_is_major(self) -> None:
         self.assertEqual(diff_level(""), "major")
+
+    def test_a_digest_next_to_its_version_takes_the_version_level(self) -> None:
+        diff = (
+            "@@ -35,2 +35,2 @@\n"
+            "-  mermaid_version: 12.4.0\n"
+            f"-  mermaid_sha256: {DIGEST_A}\n"
+            "+  mermaid_version: 12.4.1\n"
+            f"+  mermaid_sha256: {DIGEST_B}\n"
+        )
+        self.assertEqual(diff_level(diff), "patch")
+
+    def test_a_digest_alone_is_major(self) -> None:
+        diff = f"@@ -36 +36 @@\n-  sha256: {DIGEST_A}\n+  sha256: {DIGEST_B}\n"
+        self.assertEqual(diff_level(diff), "major")
 
 
 if __name__ == "__main__":
