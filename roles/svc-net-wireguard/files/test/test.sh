@@ -70,11 +70,13 @@ write_layout() {
 
 deploy_mesh() {
 	local hosts="$1"
+	shift
 	echo "[INFO] deploying svc-net-wireguard onto ${hosts}"
 	"$(dirname "${PYTHON}")/ansible-playbook" \
 		-i "${INV}/devices.yml" \
 		--vault-password-file "${WORK}/.password" \
 		--limit "${hosts}" \
+		"$@" \
 		playbooks/lab/mesh.yml
 }
 
@@ -94,22 +96,29 @@ write_layout "${DIR}/layout/hub.yml"
 deploy_mesh "${HOST_I},${HOST_III}"
 deploy_mesh "${HOST_II}"
 
+expect_dual_stack "${HOST_II}" "${HOST_I}"
 expect_roaming "${HOST_I}" "${HOST_II}" gamma 51902
 expect_reach "${HOST_II}" "${HOST_III}" gamma
 expect_reach "${HOST_III}" "${HOST_II}" gamma
 
+HUB_IPV4="$(underlay_ipv4 "${HOST_II}" "${HOST_I}")"
 HUB_IPV6="$(underlay_ipv6 "${HOST_II}" "${HOST_I}")"
-if [[ -z "${HUB_IPV6}" ]]; then
-	echo "[FATAL] ${HOST_I} holds no IPv6 address on ${NETWORK}" >&2
+SPOKE_IPV4="$(underlay_ipv4 "${HOST_I}" "${HOST_II}")"
+SPOKE_IPV6="$(underlay_ipv6 "${HOST_I}" "${HOST_II}")"
+if [[ -z "${HUB_IPV4}" || -z "${HUB_IPV6}" || -z "${SPOKE_IPV4}" || -z "${SPOKE_IPV6}" ]]; then
+	echo "[FATAL] ${HOST_I} and ${HOST_II} need an IPv4 and an IPv6 address on ${NETWORK}" >&2
 	exit 1
 fi
+PROBE_ON_THE_UNDERLAY="$(printf '{"NETWORK_PUBLIC_DNS_RESOLVERS": ["%s"], "NETWORK_PUBLIC_DNS_RESOLVERS_IPV6": ["%s"]}' \
+	"${SPOKE_IPV4}" "${SPOKE_IPV6}")"
 
 INV="${WORK}/hub-ipv6-literal"
 write_layout "${DIR}/layout/ipv6/literal.yml" --endpoint "${HOST_I}=${HUB_IPV6}"
-deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
+deploy_mesh "${HOST_I},${HOST_II},${HOST_III}" --extra-vars "${PROBE_ON_THE_UNDERLAY}"
 
 expect_ipv6_hub "${HOST_I}" "${HOST_II}" delta 51903 "${HUB_IPV6}"
 expect_ipv6_hub "${HOST_I}" "${HOST_III}" delta 51903 "${HUB_IPV6}"
+expect_sized "${HOST_I}" delta 80
 expect_reach "${HOST_II}" "${HOST_III}" delta
 expect_reach "${HOST_III}" "${HOST_II}" delta
 
@@ -119,12 +128,46 @@ done
 
 INV="${WORK}/hub-ipv6-name"
 write_layout "${DIR}/layout/ipv6/name.yml" --endpoint "${HOST_I}=${HUB_IPV6_NAME}"
-deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
+deploy_mesh "${HOST_I},${HOST_II},${HOST_III}" --extra-vars "${PROBE_ON_THE_UNDERLAY}"
 
 expect_ipv6_hub "${HOST_I}" "${HOST_II}" epsilon 51904 "${HUB_IPV6}"
 expect_ipv6_hub "${HOST_I}" "${HOST_III}" epsilon 51904 "${HUB_IPV6}"
+expect_sized "${HOST_I}" epsilon 80
 expect_reach "${HOST_II}" "${HOST_III}" epsilon
 expect_reach "${HOST_III}" "${HOST_II}" epsilon
+
+INV="${WORK}/hub-mixed"
+write_layout "${DIR}/layout/ipv6/mixed.yml"
+deploy_mesh "${HOST_I},${HOST_II},${HOST_III}" --extra-vars "${PROBE_ON_THE_UNDERLAY}"
+
+expect_dual_stack "${HOST_III}" "${HOST_I}"
+for spoke in "${HOST_II}" "${HOST_III}"; do
+	expect_ipv4_hub "${HOST_I}" "${spoke}" zeta 51905 "${HUB_IPV4}"
+	expect_ipv6_hub "${HOST_I}" "${spoke}" eta 51906 "${HUB_IPV6}"
+done
+for host in "${HOSTS[@]}"; do
+	expect_sized "${host}" zeta 80
+done
+expect_sized "${HOST_I}" eta 80
+expect_reach "${HOST_II}" "${HOST_III}" zeta
+expect_reach "${HOST_III}" "${HOST_II}" eta
+
+INV="${WORK}/refused-ipv4-mesh-aaaa-only"
+write_layout "${DIR}/layout/hub.yml" --endpoint "${HOST_I}=${HUB_IPV6_NAME}"
+expect_refused "${HOST_III} refuses the AAAA-only ${HUB_IPV6_NAME} on the IPv4 mesh gamma" \
+	"${HUB_IPV6_NAME} resolved to no IPv4 address" "${HOST_III}"
+
+INV="${WORK}/refused-ipv6-mesh-ipv4-endpoint"
+write_layout "${DIR}/layout/ipv6/literal.yml" --endpoint "${HOST_I}=${HUB_IPV4}"
+expect_refused "${HOST_III} refuses the IPv4 endpoint ${HUB_IPV4} on the IPv6 mesh delta" \
+	"${HUB_IPV4} resolved to no IPv6 address" "${HOST_III}"
+
+INV="${WORK}/refused-ipv6-mesh-no-route"
+write_layout "${DIR}/layout/ipv6/literal.yml" --endpoint "${HOST_I}=${HUB_IPV6}"
+without_ipv6_route "${HOST_III}" "${HUB_IPV6}"
+expect_refused "${HOST_III} refuses ${HUB_IPV6} on delta while it holds no IPv6 route to it" \
+	"has no IPv6 route to ${HUB_IPV6}" "${HOST_III}"
+with_ipv6_route "${HOST_III}" "${HUB_IPV6}"
 
 if ((failures > 0)); then
 	echo "[FATAL] ${failures} mesh assertion(s) failed" >&2
@@ -133,3 +176,5 @@ fi
 echo "[OK] full meshes: I and II reach each other, II and III reach each other, I and III do not"
 echo "[OK] hub I: it deployed without the roaming II, and II and III reach each other through it"
 echo "[OK] IPv6 hub I: II and III dial its IPv6 literal and its AAAA-only name, and reach each other through it"
+echo "[OK] dual-stack hub I: II and III dial it over IPv4 on zeta and over IPv6 on eta, every host sized for IPv6"
+echo "[OK] refused: an AAAA-only name on an IPv4 mesh, an IPv4 endpoint on an IPv6 mesh, an IPv6 endpoint without a route"
