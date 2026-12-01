@@ -46,7 +46,7 @@
     {% endif %}
     {{ lookup('container_volumes', service_name, instance=db_instance) | indent(4) }}
     {% if db_instance %}
-    {{ lookup('container_networks', engine_overlay=true, roles_only=['svc-dcs-etcd'], include_default=false) | indent(4) }}
+    {{ lookup('container_networks', engine_overlay=true, engine_overlay_aliases=[MARIADB_ELECTOR_PEER_TEMPLATE | replace('{host}', db_instance.host_id)], roles_only=['svc-dcs-etcd'], include_default=false) | indent(4) }}
     {% else %}
     {{ lookup('container_networks') | indent(4) }}
     {% endif %}

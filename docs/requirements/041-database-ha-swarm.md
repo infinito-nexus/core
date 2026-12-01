@@ -149,9 +149,10 @@ This requirement covers:
   - `host` is the write endpoint's name (today's name);
   - `address` and `container` resolve to the current primary at call time, through the primary resolver;
   - `service_name` raises, because the endpoint is not one engine service;
-  - `reach_host` raises, because nothing is published.
+  - `reach_host` raises, because nothing is published;
+  - `client_service`, `client_host` and `client_port` name the swarm service whose local container runs the engine client and the endpoint it connects to: the instance service on `STACK_HOST` (else the first instance) and the write endpoint. Standalone form returns `service_name` and two empty strings, so the client keeps the local socket.
 
-  Standalone form keeps today's values.
+  Standalone form keeps today's values. A database RBAC hook runs in the `client_service` container, so on HA its periodic sync pauses while that node or instance is down.
 - [ ] The 65 `database_query` tasks work unchanged through `address`. The 11 direct `address`/`container` lookups are audited, and a lint stops new direct `container` uses.
 - [x] There is no read endpoint in v1. Reads also go to the write endpoint.
 
@@ -193,7 +194,7 @@ This requirement covers:
 - [ ] The version stays on the role's rolling 13.x pin, with the same image in both forms. There is no downgrade.
 - [x] Provisioning in HA form renders `01_init.yml` (database, user, grant, character set and collation from `MARIADB_ENCODING` / `MARIADB_COLLATION`) as idempotent SQL, applied by exec into the primary over the local socket. Credentials come from a mounted defaults file, never argv.
 - [x] `02_reset_root_password.yml` (which scales the service to 0 and back) is not supported in HA form. A root password change is an `ALTER USER` on the primary, which replicates.
-- [x] On a re-run, an instance with an empty volume is seeded by Ansible: a `mariadb-backup` stream from a healthy replica (or the primary if none is healthy), then `gtid_slave_pos` and `CHANGE MASTER TO … MASTER_USE_GTID=slave_pos`. Its elector competes only after it has caught up.
+- [x] An instance with an empty volume seeds itself through the same path as a diverged one: it asks a healthy replica's elector (or the primary's if no replica is healthy) for a `mariadb-backup` stream, then sets `gtid_slave_pos` and runs `CHANGE MASTER TO … MASTER_USE_GTID=slave_pos`. Ansible streams nothing; it waits until the instance is ready and has caught up, and reports its replication errors when it does not.
 - [ ] New credentials for the replication user and the elector's SQL user are declared in `roles/svc-db-mariadb/meta/secrets.yml` `credentials:` and read once in `vars/main.yml`. The elector's etcd password is read from `svc-dcs-etcd`.
 
 #### Alternatives considered
@@ -252,7 +253,7 @@ This requirement covers:
   5. runs `SENTINEL RESET` on the Sentinels;
   6. chains into the normal deploy re-run.
 - [ ] The re-run explicitly removes the instance services whose host left an engine group. It does not use a global `docker stack deploy --prune`.
-- [x] Adding a replacement host to an engine group and re-running creates its instance, which clones itself: Patroni with `pg_basebackup`, Redis with a full resync, OpenLDAP with a syncrepl refresh behind its readiness gate, MariaDB with Ansible's `mariadb-backup` seeding.
+- [x] Adding a replacement host to an engine group and re-running creates its instance, which clones itself: Patroni with `pg_basebackup`, Redis with a full resync, OpenLDAP with a syncrepl refresh behind its readiness gate, MariaDB with a `mariadb-backup` seed it requests from a healthy peer.
 - [x] The documentation states the Swarm-specific behaviour:
   - getting back to 3 instances always means listing a host in the engine group; there is no automatic self-healing and no node reaper;
   - between a loss and its replacement the engine runs 2 of 3, and the HA promise covers the first loss only.
@@ -447,7 +448,7 @@ Explicitly out of scope for this requirement, and tracked for later:
 
 ## Procedure
 
-The implementation follows the [Compose Loop](../agents/action/iteration/compose.md) for role changes and the [Workflow Loop](../agents/action/iteration/workflow.md) for workflow changes. It is delivered as one pull request, built in six stages, in this order:
+The implementation follows the [Compose Loop](../../agents/skills/i8-iterate-compose/SKILL.md) for role changes and the [Workflow Loop](../../agents/skills/i8-iterate-workflow/SKILL.md) for workflow changes. It is delivered as one pull request, built in six stages, in this order:
 
 1. The foundation: the manager-count validator, the single `IS_STACK_HOST`, the Raft checks, the instance model and its renderer, the 3+1 lab, and the failover suite's core with the Swarm adapter and its required check, which runs only the standalone scenario until the Postgres pilot lands.
 2. The coordination store, the write endpoint and the primary resolver.
@@ -465,8 +466,8 @@ The following rules apply for the entire run:
 ## See Also
 
 - [023 - Docker Swarm Deployment with NFS-backed Shared Volumes](023-docker-swarm-nfs.md)
-- [Compose Loop](../agents/action/iteration/compose.md)
-- [Workflow Loop](../agents/action/iteration/workflow.md)
+- [Compose Loop](../../agents/skills/i8-iterate-compose/SKILL.md)
+- [Workflow Loop](../../agents/skills/i8-iterate-workflow/SKILL.md)
 - [Per-Role Meta Layout](../contributing/design/role/services/layout.md)
 - [requirements.md (contributor guide)](../contributing/requirements.md)
-- [requirements.md (agent guide)](../agents/action/requirements.md)
+- [requirements.md (agent guide)](../../agents/skills/i8-requirement-implement/SKILL.md)

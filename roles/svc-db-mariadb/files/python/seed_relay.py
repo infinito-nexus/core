@@ -14,7 +14,8 @@ from typing import BinaryIO
 CHUNK = 1 << 20
 NONCE_BYTES = 32
 DIGEST_BYTES = hashlib.sha256().digest_size
-HANDSHAKE_TIMEOUT = 10.0
+HANDSHAKE_TIMEOUT = 2.0
+SENDER_LABEL = b"sender:"
 RECEIVER_LABEL = b"receiver:"
 
 
@@ -37,17 +38,20 @@ def read_secret(path: str) -> bytes:
     return secret
 
 
-def answer(secret: bytes, nonce: bytes) -> bytes:
+def answer(secret: bytes, label: bytes, address: str, nonce: bytes) -> bytes:
     """Compute the handshake answer.
 
     Args:
         secret: shared secret.
-        nonce: challenge the receiver sent.
+        label: ``SENDER_LABEL`` or ``RECEIVER_LABEL``.
+        address: the challenger's address as the answering side sees it.
+        nonce: the challenge, ``NONCE_BYTES`` long.
 
     Returns:
-        HMAC-SHA256 of *nonce* under *secret*.
+        HMAC-SHA256 of *label* + *address* + *nonce* under *secret*.
     """
-    return hmac.new(secret, nonce, hashlib.sha256).digest()
+    message = label + address.encode() + nonce
+    return hmac.new(secret, message, hashlib.sha256).digest()
 
 
 def read_exact(conn: socket.socket, size: int) -> bytes:
@@ -97,12 +101,13 @@ def authenticated(conn: socket.socket, secret: bytes) -> bool:
     nonce = secrets.token_bytes(NONCE_BYTES)
     try:
         conn.settimeout(HANDSHAKE_TIMEOUT)
+        own = conn.getsockname()[0]
         conn.sendall(nonce)
         reply = read_exact(conn, DIGEST_BYTES)
     except OSError:
         return False
     conn.settimeout(None)
-    return hmac.compare_digest(reply, answer(secret, nonce))
+    return hmac.compare_digest(reply, answer(secret, SENDER_LABEL, own, nonce))
 
 
 def proved_receiver(conn: socket.socket, secret: bytes) -> bool:
@@ -114,10 +119,11 @@ def proved_receiver(conn: socket.socket, secret: bytes) -> bool:
     """
     try:
         conn.settimeout(HANDSHAKE_TIMEOUT)
+        sender = conn.getpeername()[0]
         nonce = read_exact(conn, NONCE_BYTES)
         if len(nonce) != NONCE_BYTES:
             return False
-        conn.sendall(answer(secret, RECEIVER_LABEL + nonce))
+        conn.sendall(answer(secret, RECEIVER_LABEL, sender, nonce))
     except OSError:
         return False
     conn.settimeout(None)
@@ -177,13 +183,14 @@ def send(
     for _ in range(attempts):
         try:
             conn = socket.create_connection((host, port), timeout=HANDSHAKE_TIMEOUT)
+            receiver, own = conn.getpeername()[0], conn.getsockname()[0]
             nonce = read_exact(conn, NONCE_BYTES)
             if len(nonce) != NONCE_BYTES:
                 conn.close()
                 raise ConnectionError(
                     "seed_relay: receiver closed before its challenge"
                 )
-            conn.sendall(answer(secret, nonce))
+            conn.sendall(answer(secret, SENDER_LABEL, receiver, nonce))
         except OSError as error:
             last = error
             time.sleep(delay)
@@ -194,7 +201,9 @@ def send(
             reply = read_exact(conn, DIGEST_BYTES)
         except OSError:
             reply = b""
-        if not hmac.compare_digest(reply, answer(secret, RECEIVER_LABEL + challenge)):
+        if not hmac.compare_digest(
+            reply, answer(secret, RECEIVER_LABEL, own, challenge)
+        ):
             conn.close()
             raise ReceiverRejectedError(
                 f"seed_relay: {host}:{port} did not prove the shared secret"
@@ -206,12 +215,12 @@ def send(
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) in (3, 4) and argv[0] == "recv":
+    if len(argv) == 4 and argv[0] == "recv":
         receive(
             int(argv[1]),
             sys.stdout.buffer,
             read_secret(argv[2]),
-            accept_timeout=float(argv[3]) if len(argv) == 4 else None,
+            accept_timeout=float(argv[3]),
         )
         return 0
     if len(argv) == 4 and argv[0] == "send":

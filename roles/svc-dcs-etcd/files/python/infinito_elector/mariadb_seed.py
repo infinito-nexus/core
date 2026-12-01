@@ -8,6 +8,7 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,24 +26,27 @@ TOKEN_WINDOW_SECONDS = 60
 REQUEST_TIMEOUT_SECONDS = 5
 
 
-def token(secret: bytes, host: str, stamp: int) -> str:
+def token(secret: bytes, host: str, donor: str, stamp: int) -> str:
     """Sign a seed request.
 
     Args:
         secret: the shared seed secret.
         host: host id of the instance asking for a seed.
+        donor: host id of the instance the token is valid for.
         stamp: request time in epoch seconds.
     """
-    return hmac.new(secret, f"{host}:{stamp}".encode(), hashlib.sha256).hexdigest()
+    message = json.dumps(["seed", host, donor, stamp]).encode()
+    return hmac.new(secret, message, hashlib.sha256).hexdigest()
 
 
-def verify(secret: bytes, request: object, now: float) -> str | None:
+def verify(secret: bytes, request: object, now: float, donor: str) -> str | None:
     """Return the requesting host id when *request* is signed and fresh.
 
     Args:
         secret: the shared seed secret.
         request: the decoded JSON body.
         now: current epoch seconds.
+        donor: host id of the verifying instance.
     """
     if not isinstance(request, dict):
         return None
@@ -51,7 +55,8 @@ def verify(secret: bytes, request: object, now: float) -> str | None:
         return None
     if abs(now - stamp) > TOKEN_WINDOW_SECONDS:
         return None
-    return host if hmac.compare_digest(mac, token(secret, host, stamp)) else None
+    expected = token(secret, host, donor, stamp)
+    return host if hmac.compare_digest(mac.encode(), expected.encode()) else None
 
 
 def backup_argv(user: str, socket: str, *, replica: bool) -> list[str]:
@@ -83,6 +88,7 @@ class Donor:
     and an instance waiting for its seed is not healthy yet.
 
     Args:
+        host_id: this instance's host id.
         role: the local instance, asked whether it may donate.
         secret_file: file holding the shared seed secret.
         seed_port: port the requesting instance receives the stream on.
@@ -96,6 +102,7 @@ class Donor:
     def __init__(
         self,
         *,
+        host_id: str,
         role: MariaDBRole,
         secret_file: str,
         seed_port: int,
@@ -105,6 +112,7 @@ class Donor:
         popen: Callable[..., subprocess.Popen] = subprocess.Popen,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        self._host_id = host_id
         self._role = role
         self._secret_file = secret_file
         self._port = seed_port
@@ -115,6 +123,7 @@ class Donor:
         self._clock = clock
         self._running: list[subprocess.Popen] = []
         self._used: dict[str, int] = {}
+        self._lock = threading.Lock()
 
     def handle(self, body: bytes, peer: str) -> int:
         """Start a stream for a valid request.
@@ -132,9 +141,13 @@ class Donor:
             request = json.loads(body or b"null")
         except ValueError:
             return 400
+        with self._lock:
+            return self._start(request, peer)
+
+    def _start(self, request: object, peer: str) -> int:
         secret = Path(self._secret_file).read_bytes().strip()
         now = self._clock()
-        host = verify(secret, request, now)
+        host = verify(secret, request, now, self._host_id)
         if host is None:
             return 403
         self._used = {
@@ -215,7 +228,7 @@ def request_seed(
             body: Mapping[str, object] = {
                 "host": host_id,
                 "stamp": stamp,
-                "token": token(secret, host_id, stamp),
+                "token": token(secret, host_id, peer, stamp),
                 "replica_only": replica_only,
             }
             url = f"http://{address(peer)}:{port}/seed"

@@ -271,9 +271,14 @@ class MariaDBRole(Role):
         restart, a former writer's ``gtid_slave_pos`` predates its own writes,
         and asking the new writer for them again breaks ``gtid_strict_mode``,
         so it starts from ``gtid_current_pos`` instead.
+
+        Raises:
+            RoleError: *writer* is not a configured peer.
         """
         if writer is None or writer in (self.host_id, self._following):
             return
+        if writer not in self.peers:
+            raise RoleError(f"lease holder {writer!r} is not a configured peer")
         former_writer = not self._slave_status()
         if former_writer and not Path(self._recovered_marker).exists():
             open(self._recovered_marker, "w").close()  # noqa: PTH123 - touch

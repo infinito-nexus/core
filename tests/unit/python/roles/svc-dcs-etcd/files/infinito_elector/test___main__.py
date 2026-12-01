@@ -7,6 +7,7 @@ from infinito_elector_src.__main__ import build_donor
 def _args(**overrides):
     values = {
         "engine": "mariadb",
+        "host_id": "m1",
         "seed_port": 4444,
         "seed_relay": "relay:4445",
         "replication_password_file": "/run/secrets/repl",

@@ -26,6 +26,15 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
+def _connect(port: int) -> socket.socket:
+    for _ in range(100):
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=1)
+        except OSError:
+            threading.Event().wait(0.05)
+    raise ConnectionError(f"127.0.0.1:{port} never listened")
+
+
 def _start_receiver(port: int, sink: io.BytesIO) -> threading.Thread:
     receiver = threading.Thread(
         target=seed_relay.receive, args=(port, sink, SECRET, "127.0.0.1")
@@ -126,6 +135,66 @@ class TestSeedRelay(unittest.TestCase):
             )
         thread.join(timeout=5)
 
+    def test_a_nonce_relayed_from_a_third_address_fails(self):
+        receiver_port, relay_port = _free_port(), _free_port()
+        sink = io.BytesIO()
+        receiver = _start_receiver(receiver_port, sink)
+        listening = threading.Event()
+
+        def relay():
+            with socket.create_server(("127.0.0.2", relay_port)) as server:
+                listening.set()
+                sender, _ = server.accept()
+                with (
+                    sender,
+                    _connect(receiver_port) as upstream,
+                    contextlib.suppress(OSError),
+                ):
+                    sender.settimeout(5)
+                    upstream.settimeout(5)
+                    nonce = seed_relay.read_exact(upstream, seed_relay.NONCE_BYTES)
+                    sender.sendall(nonce)
+                    upstream.sendall(
+                        seed_relay.read_exact(sender, seed_relay.DIGEST_BYTES)
+                    )
+                    upstream.sendall(
+                        seed_relay.read_exact(sender, seed_relay.NONCE_BYTES)
+                    )
+                    reply = seed_relay.read_exact(upstream, seed_relay.DIGEST_BYTES)
+                    if len(reply) != seed_relay.DIGEST_BYTES:
+                        return
+                    sender.sendall(reply)
+                    while chunk := sender.recv(4096):
+                        upstream.sendall(chunk)
+
+        thread = threading.Thread(target=relay, daemon=True)
+        thread.start()
+        self.assertTrue(listening.wait(5))
+        with self.assertRaises(seed_relay.ReceiverRejectedError):
+            seed_relay.send(
+                "127.0.0.2", relay_port, io.BytesIO(b"relayed"), SECRET, delay=0.05
+            )
+        thread.join(timeout=5)
+        self.assertTrue(receiver.is_alive())
+        self.assertEqual(sink.getvalue(), b"")
+        seed_relay.send(
+            "127.0.0.1", receiver_port, io.BytesIO(b"genuine"), SECRET, delay=0.05
+        )
+        receiver.join(timeout=10)
+        self.assertEqual(sink.getvalue(), b"genuine")
+
+    def test_the_two_directions_never_share_an_answer(self):
+        nonce = b"n" * seed_relay.NONCE_BYTES
+        sender = seed_relay.answer(SECRET, seed_relay.SENDER_LABEL, "10.0.9.7", nonce)
+        self.assertNotEqual(
+            sender,
+            seed_relay.answer(SECRET, seed_relay.RECEIVER_LABEL, "10.0.9.7", nonce),
+        )
+        self.assertNotEqual(
+            sender,
+            seed_relay.answer(SECRET, seed_relay.SENDER_LABEL, "10.0.9.8", nonce),
+        )
+
     def test_send_gives_up(self):
         with self.assertRaises(ConnectionError):
             seed_relay.send(
@@ -142,9 +211,29 @@ class TestSeedRelay(unittest.TestCase):
                 _free_port(), io.BytesIO(), SECRET, "127.0.0.1", accept_timeout=0.2
             )
 
+    def test_the_accept_timeout_does_not_cut_a_slow_transfer(self):
+        class SlowSource(io.BytesIO):
+            def read(self, *_args, **_kwargs):
+                threading.Event().wait(0.2)
+                return super().read(1024)
+
+        port = _free_port()
+        payload = bytes(range(256)) * 16
+        sink = io.BytesIO()
+        receiver = threading.Thread(
+            target=seed_relay.receive,
+            args=(port, sink, SECRET, "127.0.0.1"),
+            kwargs={"accept_timeout": 0.5},
+        )
+        receiver.start()
+        seed_relay.send("127.0.0.1", port, SlowSource(payload), SECRET, delay=0.05)
+        receiver.join(timeout=10)
+        self.assertEqual(sink.getvalue(), payload)
+
     def test_usage(self):
         self.assertEqual(seed_relay.main(["bogus"]), 64)
         self.assertEqual(seed_relay.main(["recv", "4444"]), 64)
+        self.assertEqual(seed_relay.main(["recv", "4444", "/absent/secret"]), 64)
 
 
 if __name__ == "__main__":

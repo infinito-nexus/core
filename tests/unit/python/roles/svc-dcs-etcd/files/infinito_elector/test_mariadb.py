@@ -254,6 +254,13 @@ class TestTransitions(unittest.TestCase):
             role.follow("m2")
             self.assertTrue(any(s.startswith("CHANGE") for _, s in run.calls))
 
+    def test_a_lease_holder_outside_the_peers_is_refused(self) -> None:
+        role, run = _role({"local": {}})
+        with self.assertRaises(RoleError):
+            role.follow("rogue")
+        self.assertEqual(run.calls, [])
+        self.assertIsNone(role._following)
+
     def test_a_running_replica_keeps_its_slave_position(self) -> None:
         role, run = _role({"local": {"SHOW SLAVE STATUS": "Master_Host: mariadb-m3"}})
         role.follow("m2")

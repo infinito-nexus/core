@@ -17,7 +17,7 @@
 
 - name: "🔍 MariaDB HA | Read each instance's seeding state"
   ansible.builtin.shell: |
-    container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} sh -c 'if test -e {{ MARIADB_HA_READY_MARKER }}; then echo ready; elif test -d {{ MARIADB_HA_DATADIR }}/mysql; then echo data; else echo empty; fi'
+    container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} sh -c 'if test -e {{ MARIADB_HA_READY_MARKER }}; then echo ready; elif test -d {{ MARIADB_HA_DATADIR }}/mysql && ! test -e {{ MARIADB_HA_RESEED_MARKER }}; then echo data; else echo empty; fi'
   register: _mariadb_ha_state
   until: _mariadb_ha_state.rc == 0
   retries: 30
@@ -83,7 +83,7 @@
     primary_application_id: "{{ application_id }}"
     primary_output_prefix: "MARIADB"
 
-- name: "🌱 MariaDB HA | Seed and attach the remaining instances"
+- name: "🌱 MariaDB HA | Wait for the remaining instances to seed and catch up"
   include_tasks: 05_seed.yml
   loop: >-
     {{ (_mariadb_ha_pending | rejectattr('item.service', 'equalto', _mariadb_ha_bootstrap.service) | list)

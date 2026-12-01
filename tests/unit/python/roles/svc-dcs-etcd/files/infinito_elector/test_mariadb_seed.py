@@ -16,11 +16,17 @@ from infinito_elector_src.mariadb_seed import (
 
 SECRET = b"seed-secret"
 PEER = "10.0.9.7"
+DONOR = "m1"
 
 
-def _request(host: str = "m3", stamp: int = 1000, **extra) -> bytes:
+def _request(host: str = "m3", stamp: int = 1000, donor: str = DONOR, **extra) -> bytes:
     return json.dumps(
-        {"host": host, "stamp": stamp, "token": token(SECRET, host, stamp), **extra}
+        {
+            "host": host,
+            "stamp": stamp,
+            "token": token(SECRET, host, donor, stamp),
+            **extra,
+        }
     ).encode()
 
 
@@ -48,16 +54,25 @@ class FakeRole:
 
 class TestToken(unittest.TestCase):
     def test_a_fresh_signed_request_names_its_host(self) -> None:
-        self.assertEqual(verify(SECRET, json.loads(_request()), 1030), "m3")
+        self.assertEqual(verify(SECRET, json.loads(_request()), 1030, DONOR), "m3")
 
     def test_a_stale_request_is_refused(self) -> None:
-        self.assertIsNone(verify(SECRET, json.loads(_request()), 1061))
+        self.assertIsNone(verify(SECRET, json.loads(_request()), 1061, DONOR))
 
     def test_a_wrong_secret_is_refused(self) -> None:
-        self.assertIsNone(verify(b"other", json.loads(_request()), 1000))
+        self.assertIsNone(verify(b"other", json.loads(_request()), 1000, DONOR))
 
     def test_a_malformed_request_is_refused(self) -> None:
-        self.assertIsNone(verify(SECRET, ["m3"], 1000))
+        self.assertIsNone(verify(SECRET, ["m3"], 1000, DONOR))
+
+    def test_a_token_outside_ascii_is_refused(self) -> None:
+        request = {**json.loads(_request()), "token": "é"}
+        self.assertIsNone(verify(SECRET, request, 1000, DONOR))
+
+    def test_a_token_for_donor_a_is_refused_by_donor_b(self) -> None:
+        request = json.loads(_request(donor="m1"))
+        self.assertEqual(verify(SECRET, request, 1000, "m1"), "m3")
+        self.assertIsNone(verify(SECRET, request, 1000, "m2"))
 
 
 class TestDonor(unittest.TestCase):
@@ -77,6 +92,7 @@ class TestDonor(unittest.TestCase):
             return process
 
         return Donor(
+            host_id=DONOR,
             role=FakeRole(kind),
             secret_file=str(self.secret_file),
             seed_port=4444,
@@ -120,6 +136,10 @@ class TestDonor(unittest.TestCase):
         self.assertEqual(self._donor(None).handle(_request(), PEER), 409)
         self.assertEqual(self.started, [])
 
+    def test_a_token_minted_for_another_donor_is_forbidden(self) -> None:
+        self.assertEqual(self._donor("replica").handle(_request(donor="m2"), PEER), 403)
+        self.assertEqual(self.started, [])
+
     def test_an_unsigned_request_is_forbidden(self) -> None:
         self.assertEqual(self._donor("replica").handle(b'{"host": "m3"}', PEER), 403)
         self.assertEqual(self._donor("replica").handle(b"{", PEER), 400)
@@ -154,6 +174,27 @@ class TestRequest(unittest.TestCase):
                 ("http://mariadb-m1:8008/seed", False),
             ],
         )
+
+    def test_each_donor_gets_a_token_valid_only_for_itself(self) -> None:
+        bodies: dict[str, dict] = {}
+
+        def post(url: str, body: bytes) -> int:
+            bodies[url.split("//", 1)[1].split(":", 1)[0]] = json.loads(body)
+            return 409
+
+        request_seed(
+            host_id="m3",
+            peers=["m1", "m2", "m3"],
+            address=str,
+            port=8008,
+            secret=SECRET,
+            post=post,
+            clock=lambda: 1000.0,
+        )
+        self.assertNotEqual(bodies["m1"]["token"], bodies["m2"]["token"])
+        self.assertEqual(verify(SECRET, bodies["m1"], 1000, "m1"), "m3")
+        self.assertIsNone(verify(SECRET, bodies["m1"], 1000, "m2"))
+        self.assertEqual(verify(SECRET, bodies["m2"], 1000, "m2"), "m3")
 
     def test_no_donor_returns_none(self) -> None:
         self.assertIsNone(

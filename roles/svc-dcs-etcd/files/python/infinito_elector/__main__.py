@@ -32,6 +32,7 @@ def build_donor(
     from .mariadb_seed import Donor
 
     return Donor(
+        host_id=args.host_id,
         role=role,
         secret_file=args.replication_password_file,
         seed_port=args.seed_port,
