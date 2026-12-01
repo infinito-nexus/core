@@ -705,7 +705,7 @@ def host_excludes(paths: object) -> list[str]:
         paths: absolute paths the host scan skips.
 
     Returns:
-        The paths unchanged.
+        The paths with repeated and trailing separators collapsed.
 
     Raises:
         ConfigError: not a list of strings, or a path is relative, the root
@@ -716,7 +716,7 @@ def host_excludes(paths: object) -> list[str]:
     invalid = [path for path in paths if not _below_root(path)]
     if invalid:
         raise ConfigError(f"host_excludes needs absolute paths below /: {invalid}")
-    return paths
+    return ["/" + "/".join(part for part in path.split("/") if part) for path in paths]
 
 
 def scan_config(raw: Mapping) -> ScanConfig:

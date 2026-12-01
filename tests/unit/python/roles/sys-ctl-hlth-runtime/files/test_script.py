@@ -671,6 +671,12 @@ class TestScanConfig(TestCase):
             SCRIPT.host_excludes(["/home", "/srv/models"]), ["/home", "/srv/models"]
         )
 
+    def test_repeated_and_trailing_separators_collapse(self):
+        self.assertEqual(
+            SCRIPT.host_excludes(["//srv//models/", "/home/"]),
+            ["/srv/models", "/home"],
+        )
+
 
 class TestTrivyOsArgs(TestCase):
     def setUp(self):
