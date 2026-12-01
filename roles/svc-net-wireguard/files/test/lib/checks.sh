@@ -42,6 +42,13 @@ expect_roaming() {
 	check "${roamer} does not listen on ${mesh}" not conf_has "${roamer}" "${mesh}" '^ListenPort'
 }
 
+expect_ipv6_hub() {
+	local hub="$1" spoke="$2" mesh="$3" port="$4" address="$5"
+	check "${spoke} dials ${hub} at [${address}]:${port} on ${mesh}" conf_has "${spoke}" "${mesh}" "^Endpoint = \[${address}\]:${port}$"
+	check "${hub} holds a handshake from ${spoke} that arrived over IPv6 on ${mesh}" arrives_over_ipv6 "${hub}" "${spoke}" "${mesh}"
+	check "${spoke} sizes ${mesh} for the 80-byte IPv6 tunnel header" mtu_leaves "${spoke}" "${mesh}" 80
+}
+
 expect_isolated() {
 	local from="$1" to="$2" mesh="$3" via="$4" target
 	target="$(address "${to}" "${mesh}")"
