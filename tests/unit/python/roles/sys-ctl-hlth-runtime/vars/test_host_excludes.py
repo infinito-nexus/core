@@ -8,17 +8,23 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
+from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import iter_project_files
 from utils.cache.yaml import load_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 from utils.storage.nfs import get_export_base
 
 from . import PROJECT_ROOT
 
 _ROLES = PROJECT_ROOT / "roles"
+_ROLE = "sys-ctl-hlth-runtime"
+_HOST_EXCLUDES_KEY = "services.runtime.host_excludes"
+_GROUP_GENERAL = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
+_GROUP_GENERAL_KEYS = ("SOFTWARE_NAME", "SOFTWARE_DOMAIN")
 _GROUP_PATHS = PROJECT_ROOT / "group_vars" / "all" / "05_paths.yml"
-_GROUP_PATH_KEYS = ("DIR_VAR_LIB", "DIR_BACKUPS", "DIR_BACKUPS_NODE")
+_GROUP_PATH_KEYS = ("DIR_VAR_LIB", "DIR_BACKUPS", "DIR_BACKUPS_NODE", "DIR_CACHE")
+_EXCLUDE_NAMES = {"node_modules", ".git", ".cache"}
 _NFS_CLIENT = "svc-storage-nfs-client"
 _NFS_MOUNT_ROLES = (_NFS_CLIENT, "svc-storage-nfs-server")
 _NFS_FSTYPE = "{{ STORAGE_NFS_FSTYPE }}"
@@ -51,10 +57,14 @@ def _render(template: str, context: Mapping[str, Any]) -> str:
 
 
 def _context() -> dict[str, str]:
-    paths = load_yaml(str(_GROUP_PATHS))
     context: dict[str, str] = {}
-    for key in _GROUP_PATH_KEYS:
-        context[key] = _render(paths[key], context)
+    for source, keys in (
+        (_GROUP_GENERAL, _GROUP_GENERAL_KEYS),
+        (_GROUP_PATHS, _GROUP_PATH_KEYS),
+    ):
+        group_vars = load_yaml(str(source))
+        for key in keys:
+            context[key] = _render(group_vars[key], context)
     for role in _NFS_MOUNT_ROLES:
         role_vars = load_yaml(str(_ROLES / role / ROLE_FILE_VARS_MAIN))
         context.update(
@@ -116,11 +126,39 @@ def _local_bind_paths(context: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _role_vars() -> Mapping[str, Any]:
+    return load_yaml(str(_ROLES / _ROLE / ROLE_FILE_VARS_MAIN))
+
+
 def _host_excludes(context: Mapping[str, Any]) -> list[PurePosixPath]:
-    declared = load_yaml(str(_ROLES / "sys-ctl-hlth-runtime" / ROLE_FILE_VARS_MAIN))[
-        "HEALTH_RUNTIME_HOST_EXCLUDES"
-    ]
+    declared = _role_vars()["HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN"]
     return [PurePosixPath(_render(str(entry), context)) for entry in declared]
+
+
+def _merged_host_excludes(builtin: list[str], inventory: Any) -> Any:
+    """
+    Args:
+        builtin: the rendered built-in host excludes of the role.
+        inventory: what ``lookup('config', ...)`` returns for the role's
+            ``host_excludes`` key.
+
+    Returns:
+        ``HEALTH_RUNTIME_HOST_EXCLUDES`` rendered to its native value.
+    """
+
+    def lookup(name: str, *terms: str) -> Any:
+        if (name, *terms) == ("config", _ROLE, _HOST_EXCLUDES_KEY):
+            return inventory
+        raise KeyError(f"no stub for lookup({name!r}, {terms!r})")
+
+    env = NativeEnvironment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    env.globals["lookup"] = lookup
+    return env.from_string(_role_vars()["HEALTH_RUNTIME_HOST_EXCLUDES"]).render(
+        HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN=builtin
+    )
 
 
 def _skipped(path: str, excludes: list[PurePosixPath]) -> bool:
@@ -155,6 +193,32 @@ class TestHostScanExcludes(unittest.TestCase):
                     _skipped(path, self.excludes),
                     f"{path} holds installed packages the host scan must read",
                 )
+
+    def test_the_host_scan_skips_the_infinito_caches(self) -> None:
+        for path in (
+            f"/var/cache/{self.context['SOFTWARE_DOMAIN']}/vulnerability/db",
+            f"{self.context['DIR_CACHE']}/models/s1",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(_skipped(path, self.excludes), path)
+
+    def test_the_host_scan_skips_dependency_and_vcs_trees_by_name(self) -> None:
+        self.assertEqual(
+            set(_role_vars()["HEALTH_RUNTIME_HOST_EXCLUDE_NAMES"]), _EXCLUDE_NAMES
+        )
+
+    def test_the_role_adds_no_host_exclude_of_its_own_config(self) -> None:
+        services = load_yaml(str(_ROLES / _ROLE / ROLE_FILE_META_SERVICES))
+        self.assertEqual(services["runtime"]["host_excludes"], [])
+        builtin = [str(path) for path in self.excludes]
+        self.assertEqual(_merged_host_excludes(builtin, []), builtin)
+
+    def test_inventory_host_excludes_extend_the_built_in_ones(self) -> None:
+        builtin = [str(path) for path in self.excludes]
+        self.assertEqual(
+            _merged_host_excludes(builtin, ["/home", "/srv/models"]),
+            [*builtin, "/home", "/srv/models"],
+        )
 
 
 if __name__ == "__main__":

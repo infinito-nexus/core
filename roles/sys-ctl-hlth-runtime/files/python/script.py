@@ -341,6 +341,11 @@ def parse_args(argv=None):
         help="JSON: absolute host paths the host scan skips",
     )
     parser.add_argument(
+        "--host-exclude-names",
+        required=True,
+        help="JSON: directory names the host scan skips at any depth",
+    )
+    parser.add_argument(
         "--environment", required=True, help="Deployment environment of the node"
     )
     parser.add_argument(
@@ -1394,6 +1399,7 @@ class Layout:
         sbom: the SBOM directory.
         work: the per-run scratch directory.
         excludes: absolute host paths the host scan skips.
+        exclude_names: directory names the host scan skips at any depth.
     """
 
     runtime: tuple[str, ...]
@@ -1401,6 +1407,7 @@ class Layout:
     sbom: Path
     work: Path
     excludes: tuple[str, ...]
+    exclude_names: tuple[str, ...]
 
 
 def run_argv(
@@ -1469,7 +1476,17 @@ def glob_literal(path: str) -> str:
 
 
 def _relative_excludes(layout: Layout) -> list[str]:
-    return [f"./{glob_literal(path.strip('/'))}" for path in layout.excludes]
+    return [
+        *(f"./{glob_literal(path.strip('/'))}" for path in layout.excludes),
+        *(f"./**/{glob_literal(name)}" for name in layout.exclude_names),
+    ]
+
+
+def _trivy_excludes(layout: Layout) -> list[str]:
+    return [
+        *(glob_literal(f"{HOST_ROOT}{path}") for path in layout.excludes),
+        *(f"{HOST_ROOT}/**/{glob_literal(name)}" for name in layout.exclude_names),
+    ]
 
 
 def db_steps(engine: str, layout: Layout, image: str) -> list[Step]:
@@ -1635,8 +1652,8 @@ def trivy_args(
     if not config.db_update:
         args += ["--cache-backend", "memory"]
     if target.kind == "host":
-        for path in layout.excludes:
-            quoted = glob_literal(f"{HOST_ROOT}{path}").replace('"', '""')
+        for pattern in _trivy_excludes(layout):
+            quoted = pattern.replace('"', '""')
             args += ["--skip-dirs", f'"{quoted}"']
         args.append(HOST_ROOT)
     else:
@@ -2325,6 +2342,7 @@ def vulnerability_check(
     cache: Path,
     databases: Path,
     excludes: Sequence[str],
+    exclude_names: Sequence[str],
     runner: Runner,
     run: Run,
 ) -> tuple[list[Target], list[Verdict], list[str]]:
@@ -2353,6 +2371,7 @@ def vulnerability_check(
             excludes=tuple(
                 sorted({*excludes, str(cache), str(databases), docker_root()})
             ),
+            exclude_names=tuple(sorted(set(exclude_names))),
         )
         findings, errors = scan(targets, config, images, layout, runner)
         prune_sboms(
@@ -2403,6 +2422,7 @@ def main(argv=None) -> int:
         Path(args.cache_dir),
         Path(args.database_dir),
         [*json.loads(args.host_excludes), *remote],
+        json.loads(args.host_exclude_names),
         default_runner,
         run,
     )
