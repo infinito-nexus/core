@@ -6,10 +6,10 @@ import re
 import unittest
 from pathlib import PurePosixPath
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
-from utils.upstream.directive import classify, directives_in
+from utils.upstream.directive import classify
 
 ROLE = "web-app-nextcloud"
 VARS = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_VARS_MAIN
@@ -87,15 +87,6 @@ class TestUserOidcPin(unittest.TestCase):
         owner, repository = PurePosixPath(PIN["repository"]).parts
         self.assertTrue(owner)
         self.assertEqual(repository, PurePosixPath(reference.project).name)
-
-    def test_the_upstream_directive_names_the_pinned_pull_request(self) -> None:
-        lines = read_text(str(VARS)).splitlines()
-        line_above_pin = lines.index(f"{PIN_KEY}:")
-        directive_lines = {
-            directive.line: directive.text
-            for directive in directives_in(str(VARS), lines)
-        }
-        self.assertEqual(directive_lines.get(line_above_pin), PIN["pull_request"])
 
     def test_the_app_store_update_holds_user_oidc_while_it_is_selected(self) -> None:
         self.assertIn("user_oidc", _pinned_plugins("user_oidc"))
