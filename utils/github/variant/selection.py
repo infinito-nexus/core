@@ -31,9 +31,11 @@ something else or nothing at all.
 from __future__ import annotations
 
 import re
+import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 from utils.github.variant.axes import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
+from utils.github.variant.pools import ENGINES
 from utils.networks.reachability import NODE_MODES
 from utils.roles.display import VARIANT_SEPARATOR, display_names
 from utils.symbol_glossary import to_emoji
@@ -58,7 +60,7 @@ NETWORK_WORDS = tuple(NODE_MODES)
 
 VPN_WORDS = {"vpn": True, "direct": False}
 
-_STRIPPED_GLYPHS = ("priority", "test_host")
+_STRIPPED_GLYPHS = ("priority", "test_host", "instructions", *ENGINES)
 
 _VARIATION = re.compile("[︎️]")
 
@@ -376,3 +378,23 @@ def apply(
                 f"check the variant index and the run's lifecycle/mode filters"
             )
     return kept
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Print a ``whitelist``/``priority`` input in ASCII form.
+
+    Args:
+        argv: ``['<tokens>']``, each in label or ASCII form.
+
+    Returns:
+        Exit status 0; a usage error or an unparsable token exits non-zero.
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) != 1:
+        raise SystemExit("usage: python -m utils.github.variant.selection '<tokens>'")
+    print(" ".join(describe(pin) for pin in parse_list(argv[0])))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
