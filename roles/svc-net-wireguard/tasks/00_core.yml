@@ -44,22 +44,64 @@
   changed_when: false
   failed_when: wireguard_underlay_lookup.rc not in [0, 2]
 
-- name: "🔧 Pin every dialled endpoint to the IPv4 address it resolved to"
+- name: "🔍 Resolve every endpoint this host dials to its IPv6 address"
+  ansible.builtin.command:
+    argv:
+      - getent
+      - ahostsv6
+      - "{{ endpoint }}"
+  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS }}"
+  loop_control:
+    loop_var: endpoint
+  register: wireguard_underlay_lookup_ipv6
+  changed_when: false
+  failed_when: wireguard_underlay_lookup_ipv6.rc not in [0, 2]
+
+- name: "🔧 Pin every dialled endpoint to the address its mesh dials"
   ansible.builtin.set_fact:
-    wireguard_underlay: "{{ wireguard_underlay_lookup.results | mesh_underlay }}"
+    wireguard_pins: >-
+      {{ WIREGUARD_ACTIVE_MESHES
+         | mesh_pins(wireguard_underlay_lookup.results | mesh_underlay,
+                     wireguard_underlay_lookup_ipv6.results | mesh_underlay_ipv6) }}
   changed_when: false
 
-- name: "🛑 Fail when a dialled endpoint has no IPv4 address on this host"
+- name: "🛑 Fail when a dialled endpoint has no address on this host"
   ansible.builtin.fail:
     msg: >-
-      {{ unresolved | join(', ') }} resolved to no IPv4 address on
-      {{ inventory_hostname }}. The mesh underlay is IPv4: give the name an A
-      record this host's resolver answers, give the host an IPv4 address, or
-      pass the peer's IPv4 address as --endpoint to
+      {{ unresolved | join(', ') }} resolved to neither an IPv4 nor an IPv6
+      address on {{ inventory_hostname }}. Give the name an A or AAAA record
+      this host's resolver answers, give the host an address of that family,
+      or pass the peer's address as --endpoint to
       cli.administration.inventory.mesh.
   vars:
-    unresolved: "{{ WIREGUARD_DIALLED_ENDPOINTS | reject('in', wireguard_underlay) | list }}"
+    unresolved: "{{ WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins) }}"
   when: unresolved | length > 0
+
+- name: "🔍 Look up the route to every IPv6 endpoint this host dials"
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -6
+      - route
+      - get
+      - "{{ address }}"
+  loop: "{{ WIREGUARD_DIALLED_IPV6 }}"
+  loop_control:
+    loop_var: address
+  register: wireguard_underlay_route_ipv6
+  changed_when: false
+  failed_when: false
+
+- name: "🛑 Fail when this host has no IPv6 route to an endpoint it dials"
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }} has no IPv6 route to
+      {{ unrouted | map(attribute='address') | join(', ') }}, which it dials
+      over IPv6. Give the host an IPv6 default route, or dial that peer over
+      IPv4 by leaving its mesh unmarked and giving it an A record.
+  vars:
+    unrouted: "{{ wireguard_underlay_route_ipv6.results | rejectattr('rc', 'equalto', 0) | list }}"
+  when: unrouted | length > 0
 
 - name: "🔍 Detect the path MTU the tunnel has to fit inside"
   ansible.builtin.command:
@@ -86,10 +128,10 @@
 
 - name: "🔧 Derive the tunnel and overlay MTUs from the measured path"
   ansible.builtin.set_fact:
-    wireguard_mtu: "{{ wireguard_pmtu.stdout | int - WIREGUARD_HEADER_BYTES | int }}"
+    wireguard_mtu: "{{ wireguard_pmtu.stdout | int - WIREGUARD_TUNNEL_HEADER_BYTES | int }}"
     wireguard_overlay_mtu: >-
       {{ wireguard_pmtu.stdout | int
-         - WIREGUARD_HEADER_BYTES | int
+         - WIREGUARD_TUNNEL_HEADER_BYTES | int
          - WIREGUARD_VXLAN_HEADER_BYTES | int }}
   changed_when: false
 
