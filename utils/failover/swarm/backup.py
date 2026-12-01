@@ -14,8 +14,10 @@ from utils.failover.swarm.commands import (
     backup_repo_name,
     backup_search_root,
 )
+from utils.failover.swarm.diagnostics import guarded, unit_failure
 
 BUSY_UNIT_STATES = ("active", "activating", "reloading", "deactivating")
+BACKUP_REPORT_PREFIXES = ("baudolo-ha-gate: ", "baudolo-snapshot: ")
 
 
 class Backup:
@@ -69,10 +71,14 @@ class Backup:
         stamp = f"/tmp/failover-backup-{secrets.token_hex(4)}"  # noqa: S108 - scratch stamp inside the DinD node
         shell.run(["docker", "exec", node, "touch", stamp])
         for unit in names:
-            shell.run(
-                ["docker", "exec", node, "systemctl", "start", unit],
-                timeout=BACKUP_TIMEOUT_S,
-            )
+            try:
+                shell.run(
+                    ["docker", "exec", node, "systemctl", "start", unit],
+                    timeout=BACKUP_TIMEOUT_S,
+                )
+            except RuntimeError as exc:
+                why = guarded(unit, unit_failure, node, unit, BACKUP_REPORT_PREFIXES)
+                raise RuntimeError(f"{exc} | {' | '.join(why)}") from exc
         return stamp
 
     def new_backup_files(self, node: str, stamp: str, *, pattern: str) -> list[str]:

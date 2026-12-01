@@ -1,5 +1,7 @@
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -83,6 +85,24 @@ class TestProbe(TestCase):
         with self.assertRaises(ValueError):
             GATE.probe_role({**PG, "probe": "patroni"}, runner_for())
 
+    def test_unknown_answer_reports_the_probe_exit_code(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(GATE.probe_role(PG, runner_for(probe_rc=2)), GATE.UNKNOWN)
+        self.assertIn(f"the probe of {PG['service']} exited 2", err.getvalue())
+
+    def test_probe_that_cannot_run_is_unknown_and_reported(self):
+        def missing(argv):
+            raise FileNotFoundError(argv[0])
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(GATE.probe_role(PG, missing), GATE.UNKNOWN)
+        self.assertIn(
+            f"the probe of {PG['service']} could not run: FileNotFoundError",
+            err.getvalue(),
+        )
+
 
 class TestPlan(TestCase):
     def test_only_confirmed_primary_dumps(self):
@@ -154,6 +174,21 @@ class TestMissingDumps(TestCase):
         self.assertEqual(GATE.newest_generation(root, "hash", "repo"), gen)
         GATE.purge_file_copies(gen, ["postgres_data"])
         self.assertFalse(files.exists())
+
+    def test_a_manifest_path_outside_the_volume_is_not_purged(self):
+        root, gen = self._generation({})
+        (gen / "postgres_data").mkdir()
+        outside = root / "keep"
+        outside.mkdir()
+        # nocheck: project-root-import  hostile manifest values, not paths
+        for files_dir in ("../../../../keep", str(outside), "..", ["files"]):
+            with self.subTest(files_dir=files_dir):
+                (gen / GATE.MANIFEST_FILE).write_text(
+                    json.dumps({"layout": {"files_dir": files_dir}})
+                )
+                GATE.purge_file_copies(gen, ["postgres_data"])
+                self.assertTrue(outside.exists())
+                self.assertTrue((gen / GATE.MANIFEST_FILE).exists())
 
 
 class TestMachineScope(TestCase):
@@ -284,6 +319,25 @@ class TestMain(TestCase):
         ]
         with mock.patch.object(GATE.subprocess, "run", return_value=done(5)):
             self.assertEqual(GATE.main(argv, runner_for()), 5)
+
+    def test_baudolo_failure_is_reported_on_the_gate_line(self):
+        argv = [
+            "--config",
+            "/nonexistent.json",
+            "--backups-dir",
+            tempfile.mkdtemp(),
+            "--repo-name",
+            "repo",
+            "--",
+            "baudolo",
+        ]
+        err = io.StringIO()
+        with (
+            mock.patch.object(GATE.subprocess, "run", return_value=done(5)),
+            contextlib.redirect_stderr(err),
+        ):
+            GATE.main(argv, runner_for())
+        self.assertIn("baudolo-ha-gate: the backup command exited 5", err.getvalue())
 
 
 if __name__ == "__main__":

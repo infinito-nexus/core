@@ -346,12 +346,19 @@ def forget_reclone(lab, engine: str, env: Env, result: CaseResult) -> None:
             result.failures.append(f"memberOf differs across instances: {views}")
 
 
+def deployed(lab, result: CaseResult, what: str) -> bool:
+    if need_ok(result, lab.redeploy(), what):
+        return True
+    result.notes.extend(lab.deploy_diagnostics())
+    return False
+
+
 def standalone(lab, engine: str, env: Env, result: CaseResult) -> None:
     hosts = lab.live_managers()
     lab.wipe_engine()
     lab.purge_consumers()
     lab.set_engine_hosts(hosts[:1])
-    if not need_ok(result, lab.redeploy(), "standalone deploy"):
+    if not deployed(lab, result, "standalone deploy"):
         return
     if lab.form() != "standalone":
         result.failures.append("one listed host did not render the standalone form")
@@ -368,7 +375,7 @@ def migration(lab, engine: str, env: Env, result: CaseResult) -> None:
         result.failures.append("the standalone case left no seeded marker to migrate")
         return
     lab.set_engine_hosts(lab.live_managers())
-    if not need_ok(result, lab.redeploy(), "migration deploy"):
+    if not deployed(lab, result, "migration deploy"):
         return
     if lab.form() != "ha":
         result.failures.append("growing the group did not render the HA form")

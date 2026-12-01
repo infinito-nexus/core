@@ -12,7 +12,6 @@ missing, 4 when a local instance could not be probed, 64 on bad usage,
 from __future__ import annotations
 
 import argparse
-import contextlib
 import hashlib
 import json
 import shutil
@@ -65,13 +64,19 @@ def probe_role(instance: dict, runner: Runner = _run) -> str:
     probe = instance.get("probe")
     if not isinstance(probe, list) or not probe:
         raise ValueError(f"no probe argv for {instance.get('service')!r}")
-    answer = runner(probe)
+    service = instance.get("service")
+    try:
+        answer = runner(probe)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        report(f"the probe of {service} could not run: {type(exc).__name__}")
+        return UNKNOWN
     if answer.returncode == 0:
         return PRIMARY
     if answer.returncode == PROBE_REPLICA_RC:
         return REPLICA
     if answer.returncode == PROBE_ABSENT_RC:
         return ABSENT
+    report(f"the probe of {service} exited {answer.returncode}")
     return UNKNOWN
 
 
@@ -166,10 +171,18 @@ def purge_file_copies(generation: Path | None, volumes: Sequence[str]) -> None:
     """Remove the file-level fallback baudolo wrote for undumped volumes."""
     if generation is None:
         return
-    files_dir = FILES_DIR
-    with contextlib.suppress(OSError, json.JSONDecodeError):
+    try:
         manifest = json.loads((generation / MANIFEST_FILE).read_text("utf-8"))
+    except (OSError, json.JSONDecodeError):
+        files_dir = FILES_DIR
+    else:
         files_dir = manifest.get("layout", {}).get("files_dir") or FILES_DIR
+    if (
+        not isinstance(files_dir, str)
+        or Path(files_dir).name != files_dir
+        or files_dir == ".."
+    ):
+        files_dir = FILES_DIR
     for volume in volumes:
         shutil.rmtree(generation / volume / files_dir, ignore_errors=True)
 
@@ -203,7 +216,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
     unknown = sorted(s for s, role in roles.items() if role == UNKNOWN)
     if unknown:
         report(
-            "could not tell primary from replica for "
+            "cannot tell primary and replica apart for "
             + ", ".join(unknown)
             + "; refusing to run so no primary goes unbacked."
         )
@@ -212,6 +225,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
 
     result = subprocess.run(with_excluded(command, skip), check=False)
     if result.returncode != 0:
+        report(f"the backup command exited {result.returncode}")
         return result.returncode
 
     generation = newest_generation(

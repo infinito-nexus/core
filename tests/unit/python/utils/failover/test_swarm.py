@@ -516,6 +516,50 @@ class TestFireBackup(unittest.TestCase):
         )
         self.assertEqual(calls[-1][-2:], ["start", "svc-bkp-volume-2-local.service"])
 
+    def test_a_failed_unit_raises_with_its_credential_free_journal_lines(self):
+        lab = SwarmLab(
+            engine="postgres",
+            managers=["m1"],
+            spare="w1",
+            network="lab",
+            node_ips={},
+        )
+        unit = "svc-bkp-volume-2-local.service"
+        journal = "\n".join(
+            [
+                "baudolo-ha-gate: postgres_postgres-m3 is unknown",
+                "an arbitrary line a dump tool leaked",
+                f"{unit}: Main process exited, code=exited, status=4/NOPERMISSION",
+            ]
+        )
+
+        def run(argv, **_):
+            if "list-unit-files" in argv:
+                return f"{unit} enabled\n"
+            if "is-active" in argv:
+                return "inactive"
+            if "start" in argv:
+                raise RuntimeError("systemctl start: rc=1 Job failed")
+            if "show" in argv:
+                return "Result=exit-code\nExecMainStatus=4\n"
+            if "journalctl" in argv:
+                return journal
+            return ""
+
+        with (
+            mock.patch.object(shell, "run", side_effect=run),
+            mock.patch.object(
+                shell, "wait_until", side_effect=lambda pred, **_: pred()
+            ),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            lab.fire_backup("m3")
+        message = str(raised.exception)
+        self.assertIn("Result=exit-code", message)
+        self.assertIn("baudolo-ha-gate: postgres_postgres-m3 is unknown", message)
+        self.assertIn("status=4/NOPERMISSION", message)
+        self.assertNotIn("leaked", message)
+
 
 class TestTopologyCleanup(unittest.TestCase):
     def _lab(self) -> SwarmLab:

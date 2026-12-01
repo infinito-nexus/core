@@ -412,6 +412,17 @@ class TestDeployProcedures(unittest.TestCase):
             ],
         )
 
+    def test_a_failed_standalone_deploy_records_the_lab_diagnostics(self):
+        lab = _FakeLab(
+            form="standalone",
+            redeploy=2,
+            deploy_diagnostics=["m1 hlth-msmtp.service: Result=exit-code"],
+        )
+        result = _run(lab, "standalone")
+        self.assertEqual(result.failures, ["standalone deploy failed rc=2"])
+        self.assertIn("m1 hlth-msmtp.service: Result=exit-code", result.notes)
+        self.assertEqual(lab.calls[-1], "deploy_diagnostics")
+
     def test_migration_without_a_standalone_marker_fails(self):
         result = _run(_FakeLab(), "migration")
         self.assertTrue(result.failures)
