@@ -15,6 +15,14 @@ resolve_only_over_ipv6() {
 	on "${host}" sh -c "printf '%s %s\n' '${address}' '${name}' >>/etc/hosts"
 }
 
+without_ipv6_route() {
+	on "$1" ip -6 route add unreachable "$2/128"
+}
+
+with_ipv6_route() {
+	on "$1" ip -6 route del unreachable "$2/128"
+}
+
 on() {
 	local host="$1"
 	shift
