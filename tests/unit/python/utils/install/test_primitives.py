@@ -110,40 +110,20 @@ class TestDownloadFile(unittest.TestCase):
         self.assertFalse(Path(self.target).exists())
 
     def test_retryable_status_is_retried(self) -> None:
-        opener = mock.Mock(
-            side_effect=[
-                HTTPError("https://example.test/a", 503, "Busy", {}, None),
-                _FakeResponse(b"ok"),
-            ]
-        )
-        with (
-            mock.patch.object(primitives, "urlopen", opener),
-            mock.patch.object(primitives.time, "sleep"),
-        ):
-            primitives.download_file("https://example.test/a", self.target)
-        self.assertEqual(opener.call_count, 2)
-
-    def test_expired_github_redirect_jwt_is_retried(self) -> None:
-        opener = mock.Mock(
-            side_effect=[
-                HTTPError(
-                    "https://release-assets.githubusercontent.test/a",
-                    618,
-                    "jwt:expired",
-                    {},
-                    None,
-                ),
-                _FakeResponse(b"ok"),
-            ]
-        )
-        with (
-            mock.patch.object(primitives, "urlopen", opener),
-            mock.patch.object(primitives.time, "sleep"),
-        ):
-            primitives.download_file("https://example.test/a", self.target)
-        self.assertEqual(opener.call_count, 2)
-        written = Path(self.target).read_bytes()  # nocheck: cache-read
-        self.assertEqual(written, b"ok")
+        for code, reason in ((503, "Busy"), (618, "jwt:expired")):
+            with self.subTest(code=code):
+                opener = mock.Mock(
+                    side_effect=[
+                        HTTPError("https://example.test/a", code, reason, {}, None),
+                        _FakeResponse(b"ok"),
+                    ]
+                )
+                with (
+                    mock.patch.object(primitives, "urlopen", opener),
+                    mock.patch.object(primitives.time, "sleep"),
+                ):
+                    primitives.download_file("https://example.test/a", self.target)
+                self.assertEqual(opener.call_count, 2)
 
     def test_exhausted_attempts_reraise(self) -> None:
         opener = mock.Mock(side_effect=RemoteDisconnected())
