@@ -6,8 +6,10 @@ from utils.networks.mesh import (
     awaited_keys,
     awaited_peers,
     dialled_addresses,
+    dialled_endpoints,
     dialled_peers,
     endpoint_literal,
+    family_of,
     handshaken,
     ipv6_addresses,
     is_full,
@@ -216,11 +218,14 @@ IPV4 = {"mgr": "192.0.2.1", "wrk": "192.0.2.11", "nfs": "192.0.2.12"}
 IPV6 = {"mgr": "2001:db8::1", "wrk": "2001:db8::11"}
 
 
+V6_FULL = {**FULL, "name": "data", "underlay": "ipv6"}
+
+
 class TestUnderlayOf(unittest.TestCase):
-    def test_a_silent_interface_dials_ipv4_first(self):
+    def test_a_silent_interface_travels_ipv4(self):
         self.assertEqual("", underlay_of(SPOKE))
 
-    def test_an_empty_value_dials_ipv4_first(self):
+    def test_an_empty_value_travels_ipv4(self):
         self.assertEqual("", underlay_of({**SPOKE, "underlay": ""}))
 
     def test_ipv6_is_accepted(self):
@@ -232,37 +237,64 @@ class TestUnderlayOf(unittest.TestCase):
                 underlay_of({**SPOKE, "underlay": value})
 
 
+class TestFamilyOf(unittest.TestCase):
+    def test_an_unmarked_interface_is_ipv4(self):
+        self.assertEqual(4, family_of(SPOKE))
+
+    def test_a_marked_interface_is_ipv6(self):
+        self.assertEqual(6, family_of(V6_SPOKE))
+
+
+class TestDialledEndpoints(unittest.TestCase):
+    MESHES: ClassVar[dict] = {"swarm": SPOKE, "data": V6_FULL, "extra": FULL}
+
+    def test_the_ipv4_lookups_cover_only_the_unmarked_meshes(self):
+        self.assertEqual(["wrk", "nfs", "mgr"], dialled_endpoints(self.MESHES, 4))
+
+    def test_the_ipv6_lookups_cover_only_the_marked_meshes(self):
+        self.assertEqual(["wrk", "nfs"], dialled_endpoints(self.MESHES, 6))
+
+    def test_an_ipv4_only_host_looks_nothing_up_over_ipv6(self):
+        self.assertEqual([], dialled_endpoints({"swarm": SPOKE, "alpha": FULL}, 6))
+
+    def test_a_hub_looks_nothing_up(self):
+        self.assertEqual([], dialled_endpoints({"swarm": HUB}, 4))
+
+    def test_the_family_may_arrive_as_text(self):
+        self.assertEqual(["mgr"], dialled_endpoints({"swarm": SPOKE}, "4"))
+
+    def test_any_other_family_is_refused(self):
+        with self.assertRaises(ValueError):
+            dialled_endpoints({"swarm": SPOKE}, 5)
+
+
 class TestPins(unittest.TestCase):
     def test_an_unmarked_mesh_dials_a_dual_stack_name_over_ipv4(self):
         self.assertEqual(
             {"swarm": {"mgr": "192.0.2.1"}}, pins({"swarm": SPOKE}, IPV4, IPV6)
         )
 
-    def test_an_unmarked_mesh_falls_back_to_ipv6_without_an_a_record(self):
-        self.assertEqual(
-            {"swarm": {"mgr": "2001:db8::1"}}, pins({"swarm": SPOKE}, {}, IPV6)
-        )
+    def test_an_unmarked_mesh_never_dials_over_ipv6(self):
+        self.assertEqual({"swarm": {}}, pins({"swarm": SPOKE}, {}, IPV6))
 
     def test_a_mesh_marked_ipv6_dials_a_dual_stack_name_over_ipv6(self):
         self.assertEqual(
             {"swarm": {"mgr": "2001:db8::1"}}, pins({"swarm": V6_SPOKE}, IPV4, IPV6)
         )
 
-    def test_a_mesh_marked_ipv6_falls_back_to_ipv4_without_an_aaaa_record(self):
-        self.assertEqual(
-            {"swarm": {"mgr": "192.0.2.1"}}, pins({"swarm": V6_SPOKE}, IPV4, {})
-        )
+    def test_a_mesh_marked_ipv6_never_dials_over_ipv4(self):
+        self.assertEqual({"swarm": {}}, pins({"swarm": V6_SPOKE}, IPV4, {}))
 
-    def test_one_endpoint_may_be_dialled_differently_per_mesh(self):
+    def test_one_endpoint_is_dialled_in_each_mesh_s_own_family(self):
         self.assertEqual(
             {"data": {"mgr": "2001:db8::1"}, "swarm": {"mgr": "192.0.2.1"}},
             pins({"swarm": SPOKE, "data": {**V6_SPOKE, "name": "data"}}, IPV4, IPV6),
         )
 
-    def test_a_full_mesh_member_pins_every_peer(self):
+    def test_a_full_mesh_member_pins_every_peer_it_resolved(self):
         self.assertEqual(
-            {"alpha": {"wrk": "192.0.2.11", "nfs": "2001:db8::12"}},
-            pins({"alpha": FULL}, {"wrk": "192.0.2.11"}, {"nfs": "2001:db8::12"}),
+            {"alpha": {"wrk": "192.0.2.11", "nfs": "192.0.2.12"}},
+            pins({"alpha": FULL}, IPV4, IPV6),
         )
 
     def test_the_hub_pins_nothing(self):
@@ -275,16 +307,22 @@ class TestPins(unittest.TestCase):
 class TestUnpinned(unittest.TestCase):
     def test_every_resolved_endpoint_passes(self):
         meshes = {"alpha": FULL}
-        self.assertEqual([], unpinned(meshes, pins(meshes, IPV4, IPV6)))
+        self.assertEqual([], unpinned(meshes, pins(meshes, IPV4, IPV6), 4))
 
-    def test_an_endpoint_neither_family_resolved_is_named(self):
-        meshes = {"alpha": FULL}
-        self.assertEqual(
-            ["nfs"], unpinned(meshes, pins(meshes, {"wrk": "192.0.2.11"}, {}))
-        )
+    def test_an_aaaa_only_name_on_an_unmarked_mesh_is_named_for_ipv4(self):
+        meshes = {"swarm": SPOKE}
+        pinned = pins(meshes, {}, IPV6)
+        self.assertEqual(["mgr"], unpinned(meshes, pinned, 4))
+        self.assertEqual([], unpinned(meshes, pinned, 6))
+
+    def test_an_a_only_name_on_a_marked_mesh_is_named_for_ipv6(self):
+        meshes = {"data": V6_FULL}
+        pinned = pins(meshes, IPV4, IPV6)
+        self.assertEqual(["nfs"], unpinned(meshes, pinned, 6))
+        self.assertEqual([], unpinned(meshes, pinned, 4))
 
     def test_the_hub_dials_nothing_to_resolve(self):
-        self.assertEqual([], unpinned({"swarm": HUB}, {"swarm": {}}))
+        self.assertEqual([], unpinned({"swarm": HUB}, {"swarm": {}}, 4))
 
 
 class TestDialledAddresses(unittest.TestCase):
@@ -329,8 +367,36 @@ class TestPmtuTargets(unittest.TestCase):
     def test_a_hub_of_both_kinds_probes_both_families(self):
         meshes = {"swarm": HUB, "data": {**HUB, "name": "data", "underlay": "ipv6"}}
         self.assertEqual(
-            self.V4 + self.V6,
+            self.V6 + self.V4,
             pmtu_targets(meshes, {"swarm": {}, "data": {}}, self.V4, self.V6),
+        )
+
+    def test_a_host_dialling_over_ipv4_still_probes_for_its_ipv6_hub_mesh(self):
+        meshes = {"swarm": SPOKE, "data": {**HUB, "name": "data", "underlay": "ipv6"}}
+        self.assertEqual(
+            [*self.V6, "192.0.2.1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
+        )
+
+    def test_a_host_dialling_over_ipv6_still_probes_for_its_ipv4_hub_mesh(self):
+        meshes = {"swarm": V6_SPOKE, "data": {**HUB, "name": "data"}}
+        self.assertEqual(
+            [*self.V4, "2001:db8::1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
+        )
+
+    def test_a_host_dialling_on_every_mesh_probes_only_what_it_dials(self):
+        meshes = {"swarm": SPOKE, "alpha": FULL}
+        self.assertEqual(
+            ["192.0.2.11", "192.0.2.12", "192.0.2.1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
+        )
+
+    def test_an_address_dialled_on_two_meshes_is_probed_once(self):
+        meshes = {"swarm": SPOKE, "extra": {**SPOKE, "name": "extra"}}
+        self.assertEqual(
+            ["192.0.2.1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
         )
 
 
