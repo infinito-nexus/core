@@ -651,12 +651,20 @@ class TestScanConfig(TestCase):
             )
 
     def test_a_host_exclude_of_the_root_or_a_relative_path_is_rejected(self):
-        for path in ("/", "//", "srv/models"):
+        for path in ("/", "//", "srv/models", "/.", "/./", "/..", "/srv/../etc"):
             with (
                 self.subTest(path=path),
                 self.assertRaisesRegex(SCRIPT.ConfigError, "host_excludes"),
             ):
                 SCRIPT.host_excludes(["/home", path])
+
+    def test_host_excludes_that_are_no_list_of_strings_are_rejected(self):
+        for value in ("/home", None, ["/home", 7]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "list of path strings"),
+            ):
+                SCRIPT.host_excludes(value)
 
     def test_absolute_host_excludes_pass_unchanged(self):
         self.assertEqual(

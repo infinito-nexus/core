@@ -693,7 +693,14 @@ def os_releases(raw) -> tuple[OsRelease, ...]:
     return releases
 
 
-def host_excludes(paths: list[str]) -> list[str]:
+def _below_root(path: str) -> bool:
+    parts = [part for part in path.split("/") if part]
+    return (
+        path.startswith("/") and bool(parts) and all(part.strip(".") for part in parts)
+    )
+
+
+def host_excludes(paths: object) -> list[str]:
     """Args:
         paths: absolute paths the host scan skips.
 
@@ -701,11 +708,12 @@ def host_excludes(paths: list[str]) -> list[str]:
         The paths unchanged.
 
     Raises:
-        ConfigError: a path is relative or the root itself.
+        ConfigError: not a list of strings, or a path is relative, the root
+            itself or holds a dot segment.
     """
-    invalid = [
-        path for path in paths if not path.startswith("/") or path == "/" * len(path)
-    ]
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        raise ConfigError("host_excludes must be a list of path strings")
+    invalid = [path for path in paths if not _below_root(path)]
     if invalid:
         raise ConfigError(f"host_excludes needs absolute paths below /: {invalid}")
     return paths
