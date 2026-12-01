@@ -14,7 +14,7 @@ from ansible.module_utils.urls import open_url
 from ansible.plugins.action import ActionBase
 
 ZONES = "https://api.cloudflare.com/client/v4/zones"
-REVIEWED_COMMUNITY_GENERAL = "14.0.1"
+REVIEWED_COMMUNITY_GENERAL = "14.1.0"
 PAGE_SIZE = 5000
 ARGUMENTS = frozenset({"api_token", "records", "timeout"})
 JUDGED_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "SRV")
@@ -200,7 +200,9 @@ def expected(record: Any) -> dict[str, Any] | None:
     if not (isinstance(raw, str) and raw):
         return None
 
-    if rtype in LOWERED_TYPES:
+    if rtype == "MX" and raw == ".":
+        content = raw
+    elif rtype in LOWERED_TYPES:
         content = raw.rstrip(".").lower()
     elif rtype == "AAAA":
         content = raw.lower()
