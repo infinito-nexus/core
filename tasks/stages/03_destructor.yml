@@ -22,7 +22,8 @@
     that:
       - openbao_kv_handoff | default([]) | length == 0
     fail_msg: >-
-      {{ openbao_kv_handoff | default([]) | map(attribute='mount') | zip(openbao_kv_handoff | default([]) | map(attribute='path')) | map('join', '/') | join(', ') }}
+      {{ openbao_kv_handoff | default([]) | map(attribute='mount') | zip(openbao_kv_handoff | default([]) | map(attribute='path')) | map('join', '/') | join(', ')
+      }}
       waited for a web-app-openbao run later in this play, which never came, so OpenBao does not hold them.
     quiet: true
 

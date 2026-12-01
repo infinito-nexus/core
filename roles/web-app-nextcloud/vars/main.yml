@@ -67,7 +67,7 @@ NEXTCLOUD_CNODE_PLUGIN_TASKS_PATH: "{{ [role_path, 'tasks/addons/'] | path_join 
 # upstream: https://github.com/nextcloud/user_oidc/pull/1652
 NEXTCLOUD_USER_OIDC_PIN:
   pull_request: "https://github.com/nextcloud/user_oidc/pull/1652"
-  source: "https://raw.githubusercontent.com/kevinveenbirkenbach/user_oidc"
+  repository: "kevinveenbirkenbach/user_oidc"
   commit: "8aa43931a1585ea88270bfda82fcbf1cc9a06c47"
   base_version: "8.13.0"
   files:

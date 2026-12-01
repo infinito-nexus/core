@@ -285,9 +285,7 @@ class TestEgressLogs(unittest.TestCase):
                 self.assertEqual(
                     start(render_egress(mode))[1], [*IMAGE_ENTRYPOINT, *IMAGE_COMMAND]
                 )
-        self.assertEqual(
-            role_variable("SEMAPHORE_EGRESS_CONF_FILE"), IMAGE_COMMAND[1]
-        )
+        self.assertEqual(role_variable("SEMAPHORE_EGRESS_CONF_FILE"), IMAGE_COMMAND[1])
 
     def test_negative_control_a_tmpfs_mode_without_the_chmod_fails_in_swarm(self):
         config = render("squid.conf", [])

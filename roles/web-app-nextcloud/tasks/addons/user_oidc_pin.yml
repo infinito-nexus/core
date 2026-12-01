@@ -8,7 +8,7 @@
 
 - name: "⬇️ Stage the user_oidc files of the pinned fix commit, verified by sha256"
   get_url_retry:
-    url: "{{ [NEXTCLOUD_USER_OIDC_PIN.source, NEXTCLOUD_USER_OIDC_PIN.commit, item.key] | join('/') }}"
+    url: "https://raw.githubusercontent.com/{{ NEXTCLOUD_USER_OIDC_PIN.repository }}/{{ NEXTCLOUD_USER_OIDC_PIN.commit }}/{{ item.key }}"
     dest: "{{ [NEXTCLOUD_USER_OIDC_PIN_STAGE, item.key] | path_join }}"
     checksum: "sha256:{{ item.value }}"
     mode: "0644"

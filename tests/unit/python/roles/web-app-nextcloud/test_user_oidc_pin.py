@@ -5,7 +5,6 @@ import posixpath
 import re
 import unittest
 from pathlib import PurePosixPath
-from urllib.parse import urlsplit
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
@@ -20,7 +19,6 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 MIGRATION = re.compile(r"Version(\d{2})(\d{2})(\d{2})Date\d{14}\.php")
-RAW_HOST = "raw.githubusercontent.com"
 
 
 def _release(version: str) -> tuple[int, int, int]:
@@ -86,10 +84,7 @@ class TestUserOidcPin(unittest.TestCase):
     def test_the_files_come_from_a_fork_of_the_pull_request_repository(self) -> None:
         reference = classify(PIN["pull_request"])
         self.assertIsNotNone(reference)
-        source = urlsplit(PIN["source"])
-        self.assertEqual(source.scheme, "https")
-        self.assertEqual(source.hostname, RAW_HOST)
-        owner, repository = PurePosixPath(source.path.strip("/")).parts
+        owner, repository = PurePosixPath(PIN["repository"]).parts
         self.assertTrue(owner)
         self.assertEqual(repository, PurePosixPath(reference.project).name)
 
