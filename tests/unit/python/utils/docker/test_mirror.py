@@ -105,8 +105,49 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
         ):
             self.assertEqual(mirror._owner_and_repository(), ("infinito-nexus", "core"))
 
+    def test_github_name_characters_are_accepted(self) -> None:
+        with (
+            self._with_config(_CONFIG_WITH_FORK),
+            mock.patch.dict(
+                mirror.os.environ,
+                {"INFINITO_GHCR_MIRROR_REPOSITORY": " My-Org2/repo_name.v2-x \n"},
+                clear=True,
+            ),
+        ):
+            self.assertEqual(
+                mirror._owner_and_repository(), ("my-org2", "repo_name.v2-x")
+            )
+
+    def test_blank_explicit_mirror_repository_falls_through(self) -> None:
+        with (
+            self._with_config(_CONFIG_WITH_FORK),
+            mock.patch.dict(
+                mirror.os.environ,
+                {
+                    "INFINITO_GHCR_MIRROR_REPOSITORY": "  ",
+                    "GITHUB_REPOSITORY": "Env-Owner/Env-Repo",
+                },
+                clear=True,
+            ),
+        ):
+            self.assertEqual(mirror._owner_and_repository(), ("env-owner", "env-repo"))
+
     def test_malformed_explicit_mirror_repository_is_refused(self) -> None:
-        for value in ("core", "/core", "owner/", "a/b/c"):
+        for value in (
+            "core",
+            "/core",
+            "owner/",
+            "a/b/c",
+            "owner / repo",
+            "owner/repo:tag",
+            "own_er/repo",
+            "own.er/repo",
+            "-owner/repo",
+            "owner-/repo",
+            "owner/.repo",
+            "owner/repo.",
+            "owner/..",
+        ):
             with (
                 self.subTest(value=value),
                 self._with_config(_CONFIG_WITH_FORK),
@@ -115,7 +156,7 @@ class TestOwnerAndRepository(_RepoConfig, unittest.TestCase):
                     {"INFINITO_GHCR_MIRROR_REPOSITORY": value},
                     clear=True,
                 ),
-                self.assertRaises(ValueError),
+                self.assertRaisesRegex(ValueError, "INFINITO_GHCR_MIRROR_REPOSITORY"),
             ):
                 mirror._owner_and_repository()
 
