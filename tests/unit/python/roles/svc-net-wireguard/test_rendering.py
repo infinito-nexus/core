@@ -70,10 +70,13 @@ FULL_MEMBER = {
 }
 
 
-UNDERLAY = {
-    "vpn.example.org": "192.0.2.1",
-    "host-2": "192.0.2.12",
-    "host-3": "192.0.2.13",
+PINS = {
+    "wg0": {"vpn.example.org": "192.0.2.1"},
+    "alpha": {"host-2": "192.0.2.12", "host-3": "192.0.2.13"},
+}
+IPV6_PINS = {
+    "wg0": {"vpn.example.org": "2001:db8::1"},
+    "alpha": {"host-2": "2001:db8::12", "host-3": "192.0.2.13"},
 }
 
 
@@ -91,11 +94,12 @@ def _as_bool(value: Any) -> bool:
     return str(value).strip().lower() in ("true", "1", "yes")
 
 
-def render_interface(mesh: dict) -> str:
+def render_interface(mesh: dict, pins: dict) -> str:
     """The wg-quick file the role renders for one interface.
 
     Args:
         mesh: one entry of ``networks.interfaces``.
+        pins: mesh name to each dialled endpoint and the address it dials.
     """
     env = Environment(
         loader=FileSystemLoader(str(ROLE / "templates")),
@@ -108,7 +112,7 @@ def render_interface(mesh: dict) -> str:
         mesh=mesh,
         WIREGUARD_PRIVATE_KEY="private-key-stub",
         wireguard_mtu=1360,
-        wireguard_underlay=UNDERLAY,
+        wireguard_pins=pins,
     )
 
 
@@ -126,7 +130,7 @@ def _peer_blocks(rendered: str) -> dict[str, str]:
 
 class TestTheComposeHub(unittest.TestCase):
     def setUp(self):
-        self.rendered = render_interface(HUB)
+        self.rendered = render_interface(HUB, PINS)
 
     def test_it_listens_on_the_chosen_port(self):
         self.assertIn("ListenPort = 51871", self.rendered)
@@ -143,7 +147,7 @@ class TestTheComposeHub(unittest.TestCase):
 
 class TestTheRoamingSpoke(unittest.TestCase):
     def setUp(self):
-        self.rendered = render_interface(ROAMER)
+        self.rendered = render_interface(ROAMER, PINS)
 
     def test_it_does_not_listen(self):
         self.assertNotIn("ListenPort", self.rendered)
@@ -160,7 +164,7 @@ class TestTheRoamingSpoke(unittest.TestCase):
 
 class TestTheFullMeshMember(unittest.TestCase):
     def setUp(self):
-        self.rendered = render_interface(FULL_MEMBER)
+        self.rendered = render_interface(FULL_MEMBER, PINS)
 
     def test_it_listens(self):
         self.assertIn("ListenPort = 51900", self.rendered)
@@ -169,6 +173,95 @@ class TestTheFullMeshMember(unittest.TestCase):
         peers = _peer_blocks(self.rendered)
         self.assertIn("Endpoint = 192.0.2.12:51900", peers["k2"])
         self.assertIn("Endpoint = 192.0.2.13:51900", peers["k3"])
+
+
+class TestTheIpv6Underlay(unittest.TestCase):
+    def test_a_roaming_spoke_dials_the_hub_at_its_bracketed_ipv6_address(self):
+        rendered = render_interface(ROAMER, IPV6_PINS)
+        self.assertIn("Endpoint = [2001:db8::1]:51871", rendered)
+        self.assertIn("PersistentKeepalive = 25", rendered)
+
+    def test_a_full_mesh_member_dials_each_peer_in_its_own_family(self):
+        peers = _peer_blocks(render_interface(FULL_MEMBER, IPV6_PINS))
+        self.assertIn("Endpoint = [2001:db8::12]:51900", peers["k2"])
+        self.assertIn("Endpoint = 192.0.2.13:51900", peers["k3"])
+
+    def test_the_tunnel_inside_stays_ipv4(self):
+        rendered = render_interface(ROAMER, IPV6_PINS)
+        self.assertIn("Address = 10.0.0.5/24", rendered)
+        self.assertIn("AllowedIPs = 10.0.0.0/24", rendered)
+
+    def test_the_hub_renders_the_same_either_way(self):
+        self.assertEqual(
+            render_interface(HUB, PINS), render_interface(HUB, IPV6_PINS)
+        )
+
+
+class TestTheMtuWiring(unittest.TestCase):
+    VARS: ClassVar[dict]
+    V4_RESOLVERS: ClassVar[list] = ["198.51.100.1"]
+    V6_RESOLVERS: ClassVar[list] = ["2001:db8:53::1"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.VARS = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)
+
+    def _render(self, name: str, **context) -> Any:
+        env = NativeEnvironment(undefined=StrictUndefined)
+        env.filters.update(_filters())
+        return env.from_string(self.VARS[name]).render(**context)
+
+    def _overhead(self, meshes: dict, pins: dict) -> tuple[list, int]:
+        targets = self._render(
+            "WIREGUARD_PMTU_TARGETS",
+            WIREGUARD_ACTIVE_MESHES=meshes,
+            wireguard_pins=pins,
+            NETWORK_PUBLIC_DNS_RESOLVERS=self.V4_RESOLVERS,
+            NETWORK_PUBLIC_DNS_RESOLVERS_IPV6=self.V6_RESOLVERS,
+        )
+        overhead = self._render(
+            "WIREGUARD_TUNNEL_HEADER_BYTES",
+            WIREGUARD_PMTU_TARGETS=targets,
+            WIREGUARD_HEADER_BYTES=self.VARS["WIREGUARD_HEADER_BYTES"],
+            WIREGUARD_HEADER_BYTES_IPV6=self.VARS["WIREGUARD_HEADER_BYTES_IPV6"],
+        )
+        return targets, overhead
+
+    def test_the_header_sizes_are_the_ipv4_and_ipv6_tunnel_overheads(self):
+        self.assertEqual(60, self.VARS["WIREGUARD_HEADER_BYTES"])
+        self.assertEqual(80, self.VARS["WIREGUARD_HEADER_BYTES_IPV6"])
+
+    def test_an_ipv4_spoke_measures_its_hub_and_subtracts_60(self):
+        self.assertEqual(
+            (["192.0.2.1"], 60), self._overhead({"wg0": ROAMER}, {"wg0": PINS["wg0"]})
+        )
+
+    def test_an_ipv6_spoke_measures_its_hub_and_subtracts_80(self):
+        self.assertEqual(
+            (["2001:db8::1"], 80),
+            self._overhead({"wg0": ROAMER}, {"wg0": IPV6_PINS["wg0"]}),
+        )
+
+    def test_an_ipv4_hub_measures_the_ipv4_resolvers_and_subtracts_60(self):
+        self.assertEqual(
+            (self.V4_RESOLVERS, 60), self._overhead({"wg0": HUB}, {"wg0": {}})
+        )
+
+    def test_the_hub_of_an_ipv6_mesh_measures_the_ipv6_resolvers_and_subtracts_80(
+        self,
+    ):
+        self.assertEqual(
+            (self.V6_RESOLVERS, 80),
+            self._overhead({"wg0": {**HUB, "underlay": "ipv6"}}, {"wg0": {}}),
+        )
+
+    def test_only_dialled_ipv6_addresses_need_a_route_check(self):
+        self.assertEqual(
+            ["2001:db8::12"],
+            self._render(
+                "WIREGUARD_DIALLED_IPV6", wireguard_pins={"alpha": IPV6_PINS["alpha"]}
+            ),
+        )
 
 
 class TestTheGateWiring(unittest.TestCase):
