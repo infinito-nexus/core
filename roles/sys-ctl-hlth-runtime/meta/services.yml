@@ -16,6 +16,7 @@ runtime:
   db_update: true
   cache_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability"
   database_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/db"
+  host_excludes: []
 # nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
 trivy:
   image: ghcr.io/aquasecurity/trivy
