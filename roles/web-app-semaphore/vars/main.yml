@@ -1,8 +1,8 @@
 ---
 application_id: "web-app-semaphore"
-container_port: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 
 SEMAPHORE_SERVICE: "semaphore"
+SEMAPHORE_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 SEMAPHORE_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.name') }}"
 SEMAPHORE_SERVER_IMAGE: >-
   {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version')
@@ -100,7 +100,7 @@ SEMAPHORE_LDAP_SEARCH_FILTER: >-
   }}=cn={{ application_id }}-{{ semaphore_login_role }},{{ LDAP.DN.OU.ROLES }}){% endfor %}))
 
 SEMAPHORE_PROJECT_NAME: "{{ SOFTWARE_NAME }}"
-SEMAPHORE_API_URL: "http://127.0.0.1:{{ container_port }}/api"
+SEMAPHORE_API_URL: "http://127.0.0.1:{{ SEMAPHORE_CONTAINER_PORT }}/api"
 SEMAPHORE_API_TOKEN_NAME: "{{ SOFTWARE_DOMAIN }}-deploy"
 SEMAPHORE_API_TOKEN_MINUTES: 30
 SEMAPHORE_PLATFORM_RUNNER_TAGS:
@@ -212,7 +212,7 @@ SEMAPHORE_RUNNER_SOURCE_GLOBS:
 SEMAPHORE_RUNNER_SOURCES: >-
   {{ query('fileglob', *(SEMAPHORE_RUNNER_SOURCE_GLOBS | map('regex_replace', '^', SEMAPHORE_RUNNER_SOURCE_DIR ~ '/') | list))
      | sort }}
-SEMAPHORE_RUNNER_SERVER_URL: "http://{{ SEMAPHORE_SERVICE }}:{{ container_port }}"
+SEMAPHORE_RUNNER_SERVER_URL: "http://{{ SEMAPHORE_SERVICE }}:{{ SEMAPHORE_CONTAINER_PORT }}"
 SEMAPHORE_RUNNER_TMP: "{{ lookup('volume', application_id, 'semaphore_runner_work').target }}"
 SEMAPHORE_RUNNER_REPOSITORY: "/opt/app-control"
 SEMAPHORE_RUNNER_BASE_ARG: "SEMAPHORE_RUNNER_BASE_IMAGE"
