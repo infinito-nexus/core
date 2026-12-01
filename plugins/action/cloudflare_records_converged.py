@@ -14,7 +14,6 @@ from ansible.module_utils.urls import open_url
 from ansible.plugins.action import ActionBase
 
 ZONES = "https://api.cloudflare.com/client/v4/zones"
-REVIEWED_COMMUNITY_GENERAL = "14.1.0"
 PAGE_SIZE = 5000
 ARGUMENTS = frozenset({"api_token", "records", "timeout"})
 JUDGED_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "SRV")
