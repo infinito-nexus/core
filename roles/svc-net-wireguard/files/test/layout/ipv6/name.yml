@@ -5,6 +5,7 @@ meshes:
     subnet: 10.100.204.0/24
     listen_port: 51904
     routed_range: 10.100.204.0/24
+    underlay: ipv6
 
 members:
   I: []
