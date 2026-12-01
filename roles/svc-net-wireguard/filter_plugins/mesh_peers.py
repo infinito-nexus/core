@@ -3,6 +3,7 @@ from __future__ import annotations
 from utils.networks.mesh import (
     awaited_keys,
     dialled_addresses,
+    dialled_endpoints,
     dialled_peers,
     endpoint_literal,
     handshaken,
@@ -22,6 +23,7 @@ class FilterModule:
         return {
             "mesh_awaited_keys": awaited_keys,
             "mesh_dialled_addresses": dialled_addresses,
+            "mesh_dialled_endpoints": dialled_endpoints,
             "mesh_dialled_peers": dialled_peers,
             "mesh_endpoint": endpoint_literal,
             "mesh_handshaken": handshaken,
