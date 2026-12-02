@@ -1,0 +1,3 @@
+docker==7.1.0
+urllib3==2.8.0
+requests==2.33.1

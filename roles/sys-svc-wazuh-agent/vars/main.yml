@@ -117,11 +117,10 @@ WAZUH_AGENT_DOCKER_LISTENER_WAIT_DELAY: 5
 WAZUH_AGENT_DOCKER_LISTENER_VENV: "/opt/wazuh-agent/docker-listener-venv"
 WAZUH_AGENT_DOCKER_LISTENER_PYTHON: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_VENV, 'bin', 'python3' ] | path_join }}"
 WAZUH_AGENT_DOCKER_LISTENER_DROPIN: "{{ [ WAZUH_AGENT_DROPIN_DIR, 'docker-listener-venv.conf' ] | path_join }}"
-WAZUH_AGENT_DOCKER_LISTENER_PIP: "pip==26.2.1"
-WAZUH_AGENT_DOCKER_LISTENER_PIP_PACKAGES:
-  - docker==7.1.0
-  - urllib3==2.8.0
-  - requests==2.33.1
+WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR: "/opt/wazuh-agent/docker-listener-requirements"
+WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS:
+  pip: "requirements-pip.txt"
+  packages: "requirements.txt"
 
 WAZUH_AGENT_RULESET: "{{ lookup('wazuh_ruleset', scope='host') }}"
 WAZUH_AGENT_JOURNALD_SYSTEM_TAGS: "{{ WAZUH_AGENT_RULESET.system_tags }}"

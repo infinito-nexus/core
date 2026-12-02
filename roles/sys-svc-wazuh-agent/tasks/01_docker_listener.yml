@@ -20,9 +20,26 @@
     state: absent
   when: wazuh_agent_docker_listener_venv_check.rc != 0
 
-- name: "📦 Create the Docker listener venv with {{ WAZUH_AGENT_DOCKER_LISTENER_PIP }}"
+- name: "📁 Create the Docker listener requirements directory"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "📄 Copy the Docker listener's pinned requirements"
+  ansible.builtin.copy:
+    src: "docker_listener/{{ item }}"
+    dest: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, item ] | path_join }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.values() | list }}"
+
+- name: "📦 Create the Docker listener venv with its pinned pip"
   ansible.builtin.pip:
-    name: "{{ WAZUH_AGENT_DOCKER_LISTENER_PIP }}"
+    requirements: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.pip ] | path_join }}"
     virtualenv: "{{ WAZUH_AGENT_DOCKER_LISTENER_VENV }}"
     virtualenv_command: "python3 -m venv"
   register: wazuh_agent_docker_listener_pip_self
@@ -32,7 +49,7 @@
 
 - name: "📦 Install the Docker listener's pinned Python packages into its venv"
   ansible.builtin.pip:
-    name: "{{ WAZUH_AGENT_DOCKER_LISTENER_PIP_PACKAGES }}"
+    requirements: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.packages ] | path_join }}"
     virtualenv: "{{ WAZUH_AGENT_DOCKER_LISTENER_VENV }}"
     virtualenv_command: "python3 -m venv"
   register: wazuh_agent_docker_listener_pip
