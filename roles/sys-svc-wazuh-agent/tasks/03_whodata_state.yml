@@ -19,19 +19,11 @@
         and (not (WAZUH_AGENT_FIM_WHODATA_ACTIVE | bool)
              or wazuh_agent_whodata_log.stdout is search(WAZUH_AGENT_WHODATA_CODES_PATTERN)))
 
-- name: "🧭 Resolve the who-data state"
-  ansible.builtin.set_fact:
-    wazuh_agent_whodata_state: >-
-      {%- set log = wazuh_agent_whodata_log.stdout -%}
-      {%- set verdicts = WAZUH_AGENT_WHODATA_CODES | dict2items | selectattr('key', 'in', log | regex_findall('[(]([0-9]+)[)]')) | map(attribute='value') | list -%}
-      {%- if WAZUH_AGENT_FIM_WHODATA_MODE == 'auto' and not (WAZUH_AGENT_FIM_WHODATA_ACTIVE | bool) -%}whodata=unavailable reason=no-bpf-lsm
-      {%- elif not (WAZUH_AGENT_FIM_WHODATA_ACTIVE | bool) -%}whodata=unavailable reason=switched-off
-      {%- elif WAZUH_AGENT_SYSCHECK_STARTED not in log -%}whodata=unknown reason=no-syscheckd-start-in-log
-      {%- elif verdicts -%}{{ verdicts | first }}
-      {%- else -%}whodata=unknown reason=no-verdict-in-log
-      {%- endif -%}
-
 - name: "🚩 Log the who-data state for the manager"
   ansible.builtin.command:
-    argv: [logger, -t, "{{ WAZUH_AGENT_RULESET.fim.program }}", "{{ wazuh_agent_whodata_state }}"]
+    argv:
+      - logger
+      - -t
+      - "{{ WAZUH_AGENT_RULESET.fim.program }}"
+      - "{{ lookup('wazuh_agent_whodata_state', wazuh_agent_whodata_log.stdout) }}"
   changed_when: false
