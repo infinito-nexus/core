@@ -172,6 +172,7 @@ until moodle_code_dir_is_current; do
   fi
   exec 9>&-
 done
+rm -rf "${MOODLE_BOOTSTRAP_STAGE}"
 
 moodle_refresh_config
 
