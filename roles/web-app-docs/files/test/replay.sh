@@ -188,7 +188,7 @@ replay_in_target() {
 	sed -i -E '/^git clone /d; /^cd core$/d' "${BLOCK}"
 
 	echo "=== Replaying the instructions inside the shared target ==="
-	if ! target "cd '${INFINITO_SRC_DIR}' && bash -e -s" <"${BLOCK}"; then
+	if ! target "cd '${INFINITO_SRC_DIR}' && kept=\$(mktemp) && cp -p .env \"\${kept}\" && { bash -e -s; rc=\$?; cp -p \"\${kept}\" .env && exit \"\${rc}\"; }" <"${BLOCK}"; then
 		report_failed_units
 		return 1
 	fi

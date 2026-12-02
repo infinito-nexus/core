@@ -18,6 +18,7 @@ import unittest.mock as mock
 from collections import OrderedDict
 from pathlib import Path
 
+from utils.cache import ROLES_DIR
 from utils.cache import base as cache_base
 from utils.cache import tokens as cache_tokens
 from utils.cache import users as cache_users
@@ -27,6 +28,7 @@ from utils.cache.carrier import (
     merged_users_cache_key,
 )
 from utils.cache.reset import _reset_cache_for_tests
+from utils.cache.users.accounts import holds_directory_only
 from utils.cache.yaml import dump_yaml_str
 from utils.domains.default_primary import default_domain_primary
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_USERS
@@ -219,6 +221,51 @@ class TestBuildUsers(unittest.TestCase):
         self.assertEqual(users["empty"]["accounts"], [])
         self.assertEqual(users["plain"]["forward"], "")
         self.assertEqual(users["pinned"]["forward"], "adminuser")
+
+    def test_a_directory_only_record_takes_no_uid_an_existing_record_holds(self):
+        existing = OrderedDict([("alice", {}), ("carol", {"accounts": []})])
+        added = OrderedDict(
+            [
+                ("alice", {}),
+                ("probe", {"accounts": ["directory"]}),
+                ("carol", {"accounts": []}),
+            ]
+        )
+        before = cache_users._build_users(
+            existing, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        after = cache_users._build_users(
+            added, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        self.assertEqual(
+            {key: user["uid"] for key, user in before.items()},
+            {key: after[key]["uid"] for key in before},
+        )
+        self.assertNotIn(after["probe"]["uid"], {u["uid"] for u in before.values()})
+
+    def test_the_directory_only_records_shift_no_uid_of_the_role_tree(self):
+        defs = cache_users._load_user_defs(Path(ROLES_DIR))
+        directory_only = [
+            key
+            for key, overrides in defs.items()
+            if holds_directory_only(overrides.get("accounts") or [])
+        ]
+        self.assertTrue(directory_only, "the role tree declares no directory record")
+        without = OrderedDict(
+            (key, overrides)
+            for key, overrides in defs.items()
+            if key not in directory_only
+        )
+        before = cache_users._build_users(
+            without, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        after = cache_users._build_users(
+            defs, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        shifted = sorted(
+            key for key in before if before[key]["uid"] != after[key]["uid"]
+        )
+        self.assertEqual([], shifted, "adding a directory record moved these uids")
 
     def test_forward_to_an_unknown_user_raises(self):
         defs = OrderedDict([("pinned", {"accounts": [], "forward": "nobody"})])

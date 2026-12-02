@@ -9,6 +9,7 @@ from cli.administration.deploy.development.profile import Profile
 from cli.contributing.mirror.providers import GHCRProvider
 from utils.cache.yaml import dump_yaml
 from utils.docker.image.discovery import iter_runner_images
+from utils.docker.mirror import ghcr_coordinates
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,11 +23,10 @@ def mirrored_images(repo_root: Path) -> dict[tuple[str, str], str]:
     Args:
         repo_root: repository root the runner images are declared under.
     """
-    provider = GHCRProvider(
-        os.environ["GITHUB_REPOSITORY_OWNER"],
-        os.environ["GITHUB_REPOSITORY"].split("/", 1)[-1],
-        os.environ["INFINITO_GHCR_MIRROR_PREFIX"],
-    )
+    coordinates = ghcr_coordinates()
+    if coordinates is None:
+        raise RuntimeError("the GHCR mirror namespace is not resolvable")
+    provider = GHCRProvider(*coordinates, os.environ["INFINITO_GHCR_MIRROR_PREFIX"])
     return {
         (
             image.source_file,

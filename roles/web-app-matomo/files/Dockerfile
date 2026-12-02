@@ -9,7 +9,7 @@ ARG MATOMO_RELEASE_DIR
 RUN install -d -o www-data -g www-data /var/www/html/tmp
 
 RUN set -eux; \
-	curl -fsSL --connect-timeout 5 --max-time 300 -o /tmp/oidc-plugin.tar.gz "${MATOMO_OIDC_PLUGIN_ARCHIVE}"; \
+	curl -fsSL --connect-timeout 5 --max-time 300 --retry 3 --retry-all-errors --retry-delay 2 -o /tmp/oidc-plugin.tar.gz "${MATOMO_OIDC_PLUGIN_ARCHIVE}"; \
 	install -d "${MATOMO_OIDC_PLUGIN_SOURCE}"; \
 	tar --strip-components=1 -xzf /tmp/oidc-plugin.tar.gz -C "${MATOMO_OIDC_PLUGIN_SOURCE}"; \
 	rm /tmp/oidc-plugin.tar.gz; \

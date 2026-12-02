@@ -25,7 +25,7 @@
         set -euo pipefail
         rm -rf "$1"
         mkdir -p "$1/tree"
-        curl -fsSL --retry 3 --connect-timeout 10 --max-time 600 -o "$1/package.tar.gz" "$2"
+        curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 600 -o "$1/package.tar.gz" "$2"
         echo "$3  $1/package.tar.gz" | sha256sum -c -
         tar -xzf "$1/package.tar.gz" -C "$1/tree" --no-same-owner
       - bash

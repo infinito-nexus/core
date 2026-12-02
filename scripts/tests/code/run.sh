@@ -34,6 +34,7 @@ _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile
 read -r -a _targets <<<"${test_paths:-${_suite_dir}}"
 if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	mkdir -p build/test-reports
+	: "${INFINITO_WORKER_CPU:?INFINITO_WORKER_CPU must be set (provided by default.env via the env loader)}"
 	if [[ "${INFINITO_RUNNING_ON_GITHUB}" == "true" ]]; then
 		export PYTHONDONTWRITEBYTECODE=1
 	else
@@ -47,7 +48,8 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 		unset _scratch_root
 		export PYTHONPYCACHEPREFIX
 	fi
-	"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p no:cacheprovider \
+	"${PYTHON}" -m utils.tests.cpu_pin "${INFINITO_WORKER_CPU}" \
+		"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p no:cacheprovider \
 		--import-mode=importlib \
 		--junitxml="${_junit_report}" \
 		-o consider_namespace_packages=true \

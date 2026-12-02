@@ -205,7 +205,13 @@ def synced_groups(payload: dict, options: list[str]) -> list[str] | None:
 
 
 def registration_block() -> dict:
-    (block,) = load_yaml_str(read_text(str(ROLE_DIR / "tasks/addons/user_oidc.yml")))
+    (block,) = [
+        task
+        for task in load_yaml_str(
+            read_text(str(ROLE_DIR / "tasks/addons/user_oidc.yml"))
+        )
+        if "block" in task
+    ]
     return block
 
 
@@ -402,7 +408,8 @@ class TestUserOidcProvider(unittest.TestCase):
     def test_the_registration_is_one_idempotent_upsert(self) -> None:
         block = registration_block()
         self.assertEqual("IS_STACK_HOST | bool", block["when"])
-        lookup, upsert = block["block"]
+        pin, lookup, upsert = block["block"]
+        self.assertEqual("user_oidc_pin.yml", pin["ansible.builtin.include_tasks"])
         self.assertEqual(
             "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} user_oidc:provider"
             " {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}",

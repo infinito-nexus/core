@@ -7,13 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
 
 SAMPLER = (
     PROJECT_ROOT / "scripts" / "tests" / "deploy" / "ci" / "host-metrics-sampler.sh"
 )
 WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
+LIVE_LOG = "${RUNNER_TEMP}/host-metrics-live.log"
 
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z ")
 
@@ -50,7 +51,26 @@ PS_ROWS = [
 ]
 
 
-def _sample() -> tuple[list[str], str]:
+def _stub(stub_dir: Path, name: str, body: str) -> None:
+    stub = stub_dir / name
+    stub.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    stub.chmod(0o755)
+
+
+def _stub_path(tmp: str) -> dict[str, str]:
+    stub_dir = Path(tmp) / "bin"
+    stub_dir.mkdir()
+    _stub(
+        stub_dir,
+        "ps",
+        "printf 'ps-argv:%s\\n' \"$*\" >&2\n"
+        "printf '%s\\n' " + " ".join(f"'{row}'" for row in PS_ROWS) + "\n",
+    )
+    _stub(stub_dir, "sleep", 'kill -TERM "$PPID"\n')
+    return {**os.environ, "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}"}
+
+
+def _sample(pipeline: str) -> tuple[list[str], str]:
     with tempfile.TemporaryDirectory() as tmp:
         proc_root = Path(tmp) / "proc"
         (proc_root / "pressure").mkdir(parents=True)
@@ -60,21 +80,11 @@ def _sample() -> tuple[list[str], str]:
         (proc_root / "pressure" / "memory").write_text(
             MEMORY_PRESSURE, encoding="utf-8"
         )
-        stub_dir = Path(tmp) / "bin"
-        stub_dir.mkdir()
-        stub = stub_dir / "ps"
-        stub.write_text(
-            "#!/bin/sh\n"
-            "printf 'ps-argv:%s\\n' \"$*\" >&2\n"
-            "printf '%s\\n' " + " ".join(f"'{row}'" for row in PS_ROWS) + "\n",
-            encoding="utf-8",
-        )
-        stub.chmod(0o755)
         proc = subprocess.run(
             [
                 "sh",
                 "-c",
-                'HOST_METRICS_SAMPLER_LIB=1 . "$1" && sample_once "$2"',
+                f'HOST_METRICS_SAMPLER_LIB=1 . "$1" && {pipeline}',
                 "sh",
                 str(SAMPLER),
                 str(proc_root),
@@ -82,7 +92,7 @@ def _sample() -> tuple[list[str], str]:
             capture_output=True,
             text=True,
             check=True,
-            env={**os.environ, "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}"},
+            env=_stub_path(tmp),
         )
     return proc.stdout.splitlines(), proc.stderr
 
@@ -90,7 +100,7 @@ def _sample() -> tuple[list[str], str]:
 class SampleBlockTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.lines, cls.stderr = _sample()
+        cls.lines, cls.stderr = _sample('sample_once "$2"')
 
     def test_every_line_opens_with_one_shared_utc_stamp(self) -> None:
         stamps = {line[:21] for line in self.lines}
@@ -145,6 +155,53 @@ class SampleBlockTests(unittest.TestCase):
         )
 
 
+class SummaryLineTests(unittest.TestCase):
+    def test_one_line_carries_memory_memory_pressure_and_the_three_largest(
+        self,
+    ) -> None:
+        lines, _ = _sample('sample_once "$2" | summary_line')
+        self.assertEqual(len(lines), 1, lines)
+        self.assertRegex(lines[0], STAMP)
+        self.assertEqual(
+            STAMP.sub("", lines[0]),
+            "host-metrics mem MemTotal_kB=16384000 MemAvailable_kB=4096000 "
+            "SwapTotal_kB=16777212 SwapFree_kB=9647000 "
+            "psi memory some avg10=30.10 avg60=22.40 full avg10=18.20 avg60=11.00 "
+            "top_rss_kB dockerd=2345678 beam.smp=1800000 gunicorn=1500000",
+        )
+
+
+class SamplerLoopTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "rescue" / "host-metrics.log"
+            proc = subprocess.run(
+                ["sh", str(SAMPLER), str(log)],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env=_stub_path(tmp),
+            )
+            cls.stdout = proc.stdout.splitlines()
+            cls.block = read_text(str(log)).splitlines()
+
+    def test_stdout_streams_exactly_one_summary_line_per_sample(self) -> None:
+        self.assertEqual(len(self.stdout), 1, self.stdout)
+        self.assertRegex(
+            self.stdout[0],
+            STAMP.pattern + r"host-metrics mem MemTotal_kB=\d+ .* psi memory .* "
+            r"top_rss_kB dockerd=2345678 beam\.smp=1800000 gunicorn=1500000$",
+        )
+
+    def test_the_log_file_keeps_the_full_block_without_the_summary(self) -> None:
+        self.assertEqual(
+            [STAMP.sub("", line).split(" ")[0] for line in self.block],
+            ["mem", "load", "psi", "psi", "psi"] + ["top"] * 10,
+        )
+
+
 class WorkflowWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -162,9 +219,53 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(
             self.runs[self.sampler],
             "nohup ./scripts/tests/deploy/ci/host-metrics-sampler.sh "
-            '"${INFINITO_RESCUE_DIAGNOSTICS_BASE}/host-metrics.log" >/dev/null 2>&1 &',
+            '"${INFINITO_RESCUE_DIAGNOSTICS_BASE}/host-metrics.log" '
+            f'>"{LIVE_LOG}" 2>&1 &',
         )
         self.assertEqual(self.steps[self.sampler].get("if"), "${{ !env.ACT }}")
+
+    def _run_prelude(self, needle: str, tail: str) -> subprocess.CompletedProcess:
+        lines = self.runs[self._index(needle)].splitlines()
+        prelude = [line for line in lines if needle not in line]
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "host-metrics-live.log").write_text(
+                "stamp host-metrics mem MemAvailable_kB=1\n", encoding="utf-8"
+            )
+            return subprocess.run(
+                [
+                    "bash",
+                    "--noprofile",
+                    "--norc",
+                    "-eo",
+                    "pipefail",
+                    "-c",
+                    "\n".join([*prelude, "sleep 1", tail]),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env={**os.environ, "RUNNER_TEMP": tmp},
+            )
+
+    def test_both_deploy_steps_stream_the_live_summary(self) -> None:
+        for needle in ("00_one.sh", "ci/all.sh"):
+            with self.subTest(step=needle):
+                proc = self._run_prelude(needle, "true | tee /dev/null")
+                self.assertIn("host-metrics mem MemAvailable_kB=1", proc.stdout)
+
+    def test_the_streaming_tail_never_changes_the_step_exit_status(self) -> None:
+        cases = {
+            "green": ("true | tee /dev/null", 0),
+            "red": ("false | tee /dev/null", 1),
+            "green, tail gone": ('kill "$!"\nwait "$!" || true\ntrue', 0),
+            "red, tail gone": ('kill "$!"\nwait "$!" || true\nfalse', 1),
+        }
+        for needle in ("00_one.sh", "ci/all.sh"):
+            for name, (tail, expected) in cases.items():
+                with self.subTest(step=needle, case=name):
+                    proc = self._run_prelude(needle, tail)
+                    self.assertEqual(proc.returncode, expected, proc.stderr)
 
     def test_the_sampler_starts_after_the_rescue_base_and_before_any_deploy(
         self,

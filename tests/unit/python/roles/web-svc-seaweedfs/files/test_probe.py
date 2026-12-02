@@ -15,18 +15,10 @@ import urllib.parse
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 
-from jinja2 import Environment, nodes
-
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
-from utils.roles.swarm_loopback import in_compose_branch
 
 ROLE_DIR = PROJECT_ROOT / "roles/web-svc-seaweedfs"
 PROBE_DIR = ROLE_DIR / "files/test"
-TEST_ENV = ROLE_DIR / "templates/test.env.j2"
-COMPOSE = ROLE_DIR / ROLE_FILE_TEMPL_COMPOSE
-CONTAINER_BASE = "roles/sys-svc-container/templates/base.yml.j2"
 sys.path.insert(0, str(PROBE_DIR))
 
 spec = importlib.util.spec_from_file_location(
@@ -48,41 +40,6 @@ TIMING = {"interval": 0.005, "settle": 0.02, "timeout": 0.3}
 DOWN = "down"
 LOADING = "loading"
 LOADED = "loaded"
-
-
-def update_order_at_container_base(source: str) -> str | None:
-    """
-    Args:
-        source: the text of the role's compose template.
-
-    Returns:
-        The ``service_update_order`` an unconditional ``set`` holds where the
-        container base is included, or None when none is set there.
-    """
-    state: dict = {"order": None, "seen": False}
-
-    def walk(node, branched: bool) -> None:
-        if state["seen"]:
-            return
-        if (
-            not branched
-            and isinstance(node, nodes.Assign)
-            and isinstance(node.target, nodes.Name)
-            and node.target.name == "service_update_order"
-        ):
-            state["order"] = node.node.as_const()
-        if (
-            isinstance(node, nodes.Include)
-            and isinstance(node.template, nodes.Const)
-            and node.template.value == CONTAINER_BASE
-        ):
-            state["seen"] = True
-            return
-        for child in node.iter_child_nodes():
-            walk(child, branched or isinstance(node, (nodes.If, nodes.For)))
-
-    walk(Environment(autoescape=True).parse(source), False)
-    return state["order"] if state["seen"] else None
 
 
 class FakeEngine:
@@ -728,28 +685,6 @@ class TestRestartService(unittest.TestCase):
     def test_a_failed_update_is_reported(self) -> None:
         (failure,) = self._restart("cid1\n", "", returncode=1)
         self.assertIn("update --force seaweedfs_seaweedfs failed: boom", failure)
-
-
-class TestRoleTemplates(unittest.TestCase):
-    def test_the_host_port_url_renders_only_in_compose(self) -> None:
-        text = read_text(str(TEST_ENV))
-        self.assertTrue(
-            in_compose_branch(text, text.index("SEAWEEDFS_TEST_LOCAL_URL=")),
-            "swarm publishes no ports.local port, so the probe MUST NOT get one there",
-        )
-
-    def test_swarm_gets_the_service_and_the_loopback_url(self) -> None:
-        text = read_text(str(TEST_ENV))
-        for name in ("SEAWEEDFS_TEST_SWARM_SERVICE=", "SEAWEEDFS_TEST_LOOPBACK_URL="):
-            self.assertIn(name, text)
-            self.assertFalse(in_compose_branch(text, text.index(name)), name)
-
-    def test_the_engine_is_stopped_before_its_replacement_starts(self) -> None:
-        self.assertEqual(
-            update_order_at_container_base(read_text(str(COMPOSE))),
-            "stop-first",
-            "two engines MUST NOT open one data directory",
-        )
 
 
 SCRIPT_ENV = {

@@ -54,6 +54,14 @@ path "{{ OPENBAO_TENANT_MOUNT }}/data/*" {
   capabilities = ["create", "read", "update"]
 }
 
+path "{{ OPENBAO_TENANT_MOUNT }}/config" {
+  capabilities = ["read", "update"]
+}
+
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/{{ OPENBAO_FIXTURE_PREFIX }}/*" {
+  capabilities = ["create", "read", "update"]
+}
+
 path "{{ OPENBAO_PLATFORM_MOUNT }}/data/workspaces/route53" {
   capabilities = ["create", "read", "update"]
 }

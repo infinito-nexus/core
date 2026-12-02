@@ -2,12 +2,10 @@
 # Matrix-deploy variant overrides for web-app-gitlab.
 # See docs/contributing/artefact/files/role/variants.md for the file format.
 #
-# nocheck: sso-variant-tor — variant 1 alone drops the onion: it carries the
+# nocheck: sso-variant-tor variant 1 alone drops the onion: it carries the
 # matrix pairing, whose reciprocating web-app-matrix#1 refuses the onion for
-# jitsi, so its SSO runs on clearnet. Variant 3 repeats it without matrix over
-# the onion, and every other variant keeps tor on.
-# nocheck: variant-limit — variant 3 exists so the SSO and AI partners of
-# variant 1 keep their onion coverage while variant 1 carries the matrix pairing.
+# jitsi, so its SSO runs on clearnet. Variant 2 carries openwebui over the
+# onion, and every other variant keeps tor on.
 
 # variant pinning every dynamic services.yml flag to true so the
 # matrix exercises the in-group_names branch of web-app-gitlab.
@@ -97,7 +95,7 @@
     seaweedfs:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
-    tor: # nocheck: variant-tor-off, variant-tor-collateral web-app-matrix#1 is the only homeserver round that switches gitlab back on and it refuses the onion for jitsi, so this round's partners ride clearnet with the matrix pairing; variant 3 carries the same partners without matrix over the onion
+    tor: # nocheck: variant-tor-off, variant-tor-collateral web-app-matrix#1 is the only homeserver round that switches gitlab back on and it refuses the onion for jitsi, so this round's partners ride clearnet with the matrix pairing; variant 2 carries openwebui over the onion
       enabled: false
     openwebui:
       enabled: true
@@ -156,8 +154,8 @@
     tor:
       enabled: true
     openwebui:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     hermes:
       enabled: false
       shared: false
@@ -167,55 +165,6 @@
     jenkins:
       enabled: true
       shared: true
-    matrix:
-      enabled: false
-      shared: false
-    mattermost:
-      enabled: false
-      shared: false
-- services:
-    # nocheck: mem-limit-budget  the 2 GB ceiling of svc-prx-openresty, which always served this round, joins the sum since every vhost role declares openresty (045)
-    container_backup:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    dashboard:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    email:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    logout:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    matomo:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    sso:
-      enabled: true
-      shared: true
-    prometheus:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    design:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    seaweedfs:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
-    tor:
-      enabled: true
-    openwebui:
-      enabled: true
-      shared: true
-    hermes:
-      enabled: true
-      shared: true
-    openclaw:
-      enabled: true
-      shared: true
-    jenkins:
-      enabled: false
-      shared: false
     matrix:
       enabled: false
       shared: false

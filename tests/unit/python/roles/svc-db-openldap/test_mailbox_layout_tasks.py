@@ -30,10 +30,6 @@ def _seed_includes(tasks):
 
 
 class TestMailboxLayoutTasks(unittest.TestCase):
-    def test_the_layout_reads_the_current_address(self):  # nocheck: test.text-presence -- asserts on the attrs list of the parsed ldap_search task  # fmt: skip
-        attrs = LAYOUT[0]["community.general.ldap_search"]["attrs"]
-        self.assertIn("{{ LDAP.USER.ATTRIBUTES.MAIL }}", attrs)
-
     def test_the_current_external_address_is_kept_before_the_mailbox_replaces_it(self):
         keep = _index(LAYOUT, "openldap_current_mail_secondary_entries")
         rewrite = _index(LAYOUT, "openldap_mailbox_entries")

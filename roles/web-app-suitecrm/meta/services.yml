@@ -47,8 +47,8 @@ suitecrm:
     stop_required: true
   healthcheck:
     flavor: curl
-    # nocheck: healthcheck-timing-override  boots slower than the ten minute window; the value predates this default and has not been measured against it
-    start_period: 20m
+    # nocheck: healthcheck-timing-override  measured 21.5 min cold leader boot on a three-node vpn swarm (run 46505065135) plus the waiters booting one after another behind it
+    start_period: 30m
   modes:
     compose:
       enabled: true
