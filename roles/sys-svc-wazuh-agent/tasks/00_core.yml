@@ -189,11 +189,6 @@
 - name: "📂 Include dependency 'sys-ctl-hlth-wazuh-agent'"
   include_role:
     name: sys-ctl-hlth-wazuh-agent
-  vars:
-    HLTH_WAZUH_AGENT_MANAGER_ROLE: "{{ WAZUH_AGENT_MANAGER_ROLE }}"
-    HLTH_WAZUH_AGENT_SERVICE: "{{ WAZUH_AGENT_SERVICE }}"
-    HLTH_WAZUH_AGENT_RUN_DIR: "{{ WAZUH_AGENT_RUN_DIR }}"
-    HLTH_WAZUH_AGENT_WAIT_FILE: "{{ WAZUH_AGENT_WAIT_FILE }}"
   when: run_once_sys_ctl_hlth_wazuh_agent is not defined
 
 - name: "📂 Include dependency 'sys-ctl-hlth-deployed-code'"
