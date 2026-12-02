@@ -6,7 +6,7 @@
 #   J  only an opted-in tag is forwarded, also after its container is recreated; the
 #      Wazuh containers' own logs never are
 #   I  synthetic credentials sent through the app's request paths appear nowhere in Wazuh
-#   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.sh)
+#   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.py)
 #
 # Env (all required; the role's test.env carries them):
 #   ALERTS_INDEX              the indexer's alert index pattern
@@ -14,7 +14,7 @@
 #   APP_URL, APP_HOST         that app's local HTTP port and its Host header
 #   APP_SERVICE               that app's swarm service; empty in compose mode
 #   CANARY_MARKER, CANARY_RULE  the canary text and the self-test canary rule
-#   DEPLOYED_CODE_PROOF, DEPLOYED_CODE_SCRIPT, DEPLOYED_CODE_TAG  see deployed_code.sh
+#   DEPLOYED_CODE_PROOF, DEPLOYED_CODE_SCRIPT, DEPLOYED_CODE_TAG  see deployed_code.py
 #   FOREIGN_ENTITY            a role's entity that is not opted in
 #   OPTED_ENTITIES            every opted-in entity, space separated; empty skips the test
 #   INDEXER_URL, INDEXER_USER, INDEXER_PASSWORD  the indexer API
@@ -197,4 +197,4 @@ check_secrets() {
 check_identical_text
 check_per_app_switch
 check_secrets
-ALERTS="${ALERTS}" bash "$(dirname "${BASH_SOURCE[0]}")/deployed_code.sh"
+ALERTS="${ALERTS}" python3 "$(dirname "${BASH_SOURCE[0]}")/deployed_code.py"
