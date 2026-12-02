@@ -22,7 +22,7 @@
 - name: "🧩 Configure the agents of the installed editor"
   when: code_install is not skipped
   block:
-    - name: "🧩 Install the extension of an agent this host deploys"
+    - name: "🧩 Install the extension of every enabled extension add-on"
       ansible.builtin.command:
         cmd: "{{ code_binary }} --install-extension {{ item.value.config.extension_id }} --force"
       become: true
@@ -42,9 +42,11 @@
         - code_addons['claude-code'].enabled | bool
         - (code_addons['claude-code'].config.profiles | length > 0) or (code_addons['claude-code'].config.unified | length > 0)
 
-    - name: 🛡️ Guard the editor against the Python extension's file-search storm
-      ansible.builtin.include_tasks: addons/python.yml
-      when: code_addons.python.enabled | bool
+    - name: 🛠️ Merge the inventory's editor settings into the desktop user's settings
+      ansible.builtin.include_tasks: 03_settings.yml
+      when:
+        - code_addons['claude-code'].config.unified | length == 0
+        - code_settings | length > 0
 
 - name: 🛡️ Shield Code - OSS from the OOM killer and its ripgrep storms
   ansible.builtin.include_tasks: 02_protect.yml
