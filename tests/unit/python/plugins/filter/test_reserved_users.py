@@ -35,6 +35,11 @@ class TestReservedUsersFilters(unittest.TestCase):
                 "username": "noaccounts",
                 "uid": 5001,
             },
+            "probe": {
+                "username": "probe",
+                "accounts": ["directory"],
+                "uid": 6001,
+            },
             "not_a_dict": "invalid",
         }
 
@@ -90,6 +95,26 @@ class TestReservedUsersFilters(unittest.TestCase):
     def test_non_reserved_users_empty_dict(self):
         result = reserved_users.non_reserved_users({})
         self.assertEqual(result, {})
+
+    def test_a_directory_only_user_stays_reserved_and_out_of_keycloak(self):
+        self.assertIn("probe", reserved_users.reserved_usernames(self.users))
+        self.assertNotIn("probe", reserved_users.non_reserved_users(self.users))
+
+    def test_directory_users_hold_identity_and_directory_accounts_only(self):
+        self.assertEqual(
+            set(reserved_users.directory_users(self.users)), {"kevin", "probe"}
+        )
+
+    def test_directory_users_requires_dict(self):
+        with self.assertRaises(AnsibleFilterError):
+            reserved_users.directory_users("not-a-dict")
+
+    def test_only_a_directory_account_without_identity_is_directory_only(self):
+        self.assertTrue(reserved_users.is_directory_only({"accounts": ["directory"]}))
+        self.assertFalse(
+            reserved_users.is_directory_only({"accounts": ["directory", "identity"]})
+        )
+        self.assertFalse(reserved_users.is_directory_only({"accounts": ["identity"]}))
 
     def test_filtermodule_registers_filters(self):
         fm = reserved_users.FilterModule()

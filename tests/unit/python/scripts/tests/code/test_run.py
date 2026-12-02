@@ -67,6 +67,7 @@ class TestRunBytecode(unittest.TestCase):
             "INFINITO_RUNNING_ON_GITHUB": on_github,
             "INFINITO_TEST_PATTERN": "test*.py",
             "INFINITO_TEST_TYPE": "unit",  # nocheck: makefile-supplied
+            "INFINITO_WORKER_CPU": "1",
             "PYTHON": str(self.root / "bin" / "python"),
             "TMPDIR": str(tmpdir),
         }

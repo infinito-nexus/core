@@ -26,6 +26,7 @@ from utils.cache.base import (
     _stable_variables_signature,
 )
 from utils.cache.carrier import _carried_users, merged_users_cache_key
+from utils.cache.users.accounts import holds_directory_only
 from utils.cache.users.email_policy import apply_email_policy as _apply_email_policy
 from utils.cache.users.email_policy import (
     drop_mail_domain_secondaries as _drop_mail_domain_secondaries,
@@ -164,6 +165,14 @@ def _build_users(
         next_uid += 1
         return free_uid
 
+    allocated = {
+        key: overrides["uid"] if "uid" in overrides else allocate_uid()
+        for key, overrides in sorted(
+            defs.items(),
+            key=lambda item: holds_directory_only(item[1].get("accounts") or []),
+        )
+    }
+
     for key, overrides in defs.items():
         username = overrides.get("username", key)
         firstname = overrides.get("firstname", f"{username}")
@@ -185,7 +194,7 @@ def _build_users(
         tokens = overrides.get("tokens", {})
         authorized_keys = overrides.get("authorized_keys", [])
 
-        uid = overrides["uid"] if "uid" in overrides else allocate_uid()
+        uid = allocated[key]
         gid = overrides.get("gid", uid)
 
         users[key] = {
