@@ -1,9 +1,3 @@
-"""INFINITO_WORKER_CPU: CPU-count base for the worker SPOT chain.
-
-Resolves to 95 % of ``os.cpu_count()``, rounded up, when
-``INFINITO_WORKER_ENABLED`` is truthy, otherwise to ``1`` (sequential).
-"""
-
 from __future__ import annotations
 
 import math

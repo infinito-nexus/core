@@ -32,7 +32,3 @@ class CpuPinTests(unittest.TestCase):
 
     def test_the_command_exit_status_is_passed_through(self) -> None:
         self.assertEqual(_pinned(1, "raise SystemExit(3)").returncode, 3)
-
-
-if __name__ == "__main__":  # pragma: no cover
-    unittest.main()

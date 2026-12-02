@@ -42,7 +42,3 @@ class TestWorkerCpu(unittest.TestCase):
     def test_an_explicit_value_wins(self) -> None:
         with patch.dict(os.environ, {handler.KEY: "7"}):
             self.assertEqual(_apply("true", 20), "7")
-
-
-if __name__ == "__main__":  # pragma: no cover
-    unittest.main()

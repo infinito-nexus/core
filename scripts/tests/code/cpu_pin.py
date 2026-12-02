@@ -1,8 +1,6 @@
-"""Run a command pinned to the first N CPUs this process may use.
-
-Args:
-    argv[1]: CPU count N (INFINITO_WORKER_CPU); more than allowed keeps all.
-    argv[2:]: the command, exec'd in place so its exit status is the caller's.
+"""Args:
+argv[1]: CPU count N (INFINITO_WORKER_CPU); the command runs on the first N CPUs it may use, all of them when N is larger.
+argv[2:]: the command, exec'd in place so its exit status is the caller's.
 """
 
 import os
