@@ -10,7 +10,7 @@ SetEnvIf Request_URI "^/password/reset/" infinito_nolog
 SetEnvIf Request_URI "^/i/confirm-email/" infinito_nolog
 
 <VirtualHost *:80>
-	ServerAdmin webmaster@localhost
+	ServerAdmin {{ PIXELFED_ADMIN_EMAIL }}
 	DocumentRoot /var/www/html
 	ErrorLog ${APACHE_LOG_DIR}/error.log
 	CustomLog ${APACHE_LOG_DIR}/access.log infinito_redacted env=!infinito_nolog
