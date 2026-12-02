@@ -41,7 +41,7 @@ openwebui:
   backup:
     stop_required: false
   image: ghcr.io/open-webui/open-webui
-  version: 0.11.0
+  version: 0.11.1
   name: open-webui
   min_storage: 2026MB
   offline_mode: false

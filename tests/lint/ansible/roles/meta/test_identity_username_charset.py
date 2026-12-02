@@ -4,6 +4,7 @@ import re
 import unittest
 
 from utils.cache.users import get_user_defaults
+from utils.cache.users.accounts import DIRECTORY_ACCOUNT, IDENTITY_ACCOUNT
 from utils.roles import account_policy
 
 from . import PROJECT_ROOT
@@ -31,7 +32,7 @@ def offenders(users: dict, maximum: int) -> list[str]:
     pattern = re.compile(rf"^[a-z1-9]{{3,{maximum}}}$")
     out: list[str] = []
     for key, entry in sorted(users.items()):
-        if not {"identity", "directory"} & set(entry.get("accounts") or []):
+        if not {IDENTITY_ACCOUNT, DIRECTORY_ACCOUNT} & set(entry.get("accounts") or []):
             continue
         username = str(entry.get("username", ""))
         if not pattern.match(username):

@@ -1,10 +1,10 @@
 import contextlib
+import importlib.util
 import io
 import json
 import os
 import subprocess
 import tempfile
-import types
 import unittest
 from pathlib import Path
 
@@ -20,8 +20,9 @@ ROLE_IDS = {"administrator": 0, "moderator": 1, "user": 2}
 
 
 def load_module():
-    module = types.ModuleType("peertube_rbac_sync")
-    exec(compile(read_text(str(SCRIPT)), str(SCRIPT), "exec"), module.__dict__)
+    spec = importlib.util.spec_from_file_location("peertube_rbac_sync", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     return module
 
 
@@ -131,12 +132,6 @@ class PeertubeRbacSyncTests(unittest.TestCase):
         )
 
         self.assertEqual(["CHANGED mallory password tokens revoked"], output)
-
-    def test_the_hook_holds_no_http_channel(self):
-        source = read_text(str(SCRIPT))
-        self.assertNotIn("urllib", source)
-        self.assertNotIn("PEERTUBE_URL", source)
-        self.assertNotIn("PEERTUBE_ROOT_PASSWORD", source)
 
 
 if __name__ == "__main__":

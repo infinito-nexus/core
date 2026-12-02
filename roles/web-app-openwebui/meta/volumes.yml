@@ -5,13 +5,6 @@ openwebui_data:
   mounts:
     - service: openwebui
       target: /app/backend/data
-openwebui_sitecustomize:
-  type: config
-  source: "{{ [lookup('container', 'web-app-openwebui', 'directories.config'), 'sitecustomize.py'] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: openwebui
-      target: /etc/openwebui/sitecustomize.py
 design_css:
   type: config
   source: "{{ [lookup('container', 'web-app-openwebui', 'directories.volumes'), 'custom.css'] | path_join }}"
