@@ -10,7 +10,6 @@ MOODLE_SOURCE_DIR: "/opt/moodle-source"
 MOODLE_ENTRYPOINT_PATH: "/usr/local/bin/moodle-entrypoint.sh"
 MOODLE_BOOTSTRAP_STAGE: "{{ [MOODLE_CODE_DIR, '.bootstrap.stage'] | path_join }}"
 MOODLE_BOOTSTRAP_SENTINEL: "{{ [MOODLE_CODE_DIR, '.bootstrap.done'] | path_join }}"
-# a live copy writes into the stage without pause, so a stage without a write for this long counts as dead.
 MOODLE_BOOTSTRAP_STAGE_IDLE_MINUTES: 5
 MOODLE_RELEASE_LIB: "/usr/local/bin/moodle-release.sh"
 MOODLE_TRANSIT_DIR: "/opt/moodle-transit"
