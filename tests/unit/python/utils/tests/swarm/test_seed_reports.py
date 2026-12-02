@@ -123,6 +123,7 @@ class TestSeedReports(unittest.TestCase):
             sbom=self.root,
             work=self.root,
             excludes=(),
+            exclude_names=(),
         )
         other_node_target = p.Target(
             "e" * 64, "container", "sha256:" + "e" * 64, "x", (), ()

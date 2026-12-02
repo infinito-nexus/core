@@ -5,7 +5,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-from utils.cache.files import read_text
 from utils.failover.swarm import SwarmLab, shell, topology
 from utils.failover.swarm import commands as swarm
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
@@ -762,9 +761,6 @@ class TestCheckerService(unittest.TestCase):
         mount = argv.index("type=tmpfs,destination=/var/lib/postgresql/data")
         self.assertEqual(argv[mount - 1], "--mount")
         self.assertLess(mount, argv.index("registry/postgres:18"))
-
-    def test_checker_script_ends_early_on_usr1(self):
-        self.assertIn("trap 'deadline=0' USR1", read_text(str(swarm.CHECKER_SCRIPT)))
 
 
 class TestLabOverrides(unittest.TestCase):

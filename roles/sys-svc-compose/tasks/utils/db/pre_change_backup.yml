@@ -58,7 +58,8 @@
     quiet: true
   vars:
     db_pre_change_backup_unit_line: >-
-      ^({{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}: |Failed to start {{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}|baudolo-ha-gate: |baudolo-snapshot: )
+      ^({{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}: |Failed to start {{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}|baudolo-ha-gate: |baudolo-snapshot:
+      )
     db_pre_change_backup_why: >-
       {{ (db_pre_change_backup_journal.stdout_lines | default([]) | select('match', db_pre_change_backup_unit_line) | list)[-20:] }}
   run_once: true

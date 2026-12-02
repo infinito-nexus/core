@@ -79,7 +79,7 @@ class TestPrimaryNodeDelegateDefault(unittest.TestCase):
         ]
         self.assertEqual(_unguarded(tasks, gated=False), [])
 
-    def test_no_unguarded_primary_node_delegation(self) -> None:
+    def test_no_unguarded_primary_node_delegation(self) -> None:  # nocheck: test.text-presence -- repository-wide scan of every role's parsed task trees for unguarded primary-node delegation  # fmt: skip
         found = _violations()
         if found:
             self.fail(

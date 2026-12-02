@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
@@ -57,11 +58,16 @@ class TestEngineOverlay(unittest.TestCase):
             lookup_database=_const_lookup_database(),
             engine_overlay=True,
         )
-        self.assertIn(
-            "  internal:\n    driver: overlay\n    driver_opts:\n"
-            '      encrypted: "true"\n    ipam:\n      driver: default\n'
-            "      config:\n        - subnet: 192.168.231.0/27\n",
-            rendered,
+        self.assertEqual(
+            load_yaml_str(rendered)["networks"]["internal"],
+            {
+                "driver": "overlay",
+                "driver_opts": {"encrypted": "true"},
+                "ipam": {
+                    "driver": "default",
+                    "config": [{"subnet": "192.168.231.0/27"}],
+                },
+            },
         )
 
     def test_compose_without_engine_overlay_flag_has_no_internal_overlay(self):

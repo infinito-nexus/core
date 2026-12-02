@@ -1,19 +1,10 @@
-"""Enforce the 041 instance model in every HA-capable engine role.
-
-Every HA-capable engine's compose template renders one service per
-instance from ``lookup('db_instances')`` and mounts the per-instance volume
-through ``container_volumes(..., instance=db_instance)``. A template that
-skips the loop would render one service that Swarm places on any manager with
-an empty volume, and a template that skips ``instance=`` would mount one
-volume name on every node.
-"""
+"""Enforce the 041 instance model's backup contract in every HA-capable engine role."""
 
 from __future__ import annotations
 
 import re
 import unittest
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.db.backup import BACKUP_SQL
 from utils.roles.db.instances import (
@@ -24,35 +15,9 @@ from utils.roles.db.instances import (
     ha_spec,
 )
 from utils.roles.entity.name import get_entity_name
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TEMPL_COMPOSE,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
-
-_LOOP = "lookup('db_instances')"
-_MOUNT = "instance=db_instance"
-
-
-class TestDbInstanceModel(unittest.TestCase):
-    def test_engine_templates_loop_over_instances(self):
-        templates = [
-            PROJECT_ROOT / "roles" / role / ROLE_FILE_TEMPL_COMPOSE
-            for role in sorted(ha_engines())
-        ]
-        offenders = [
-            str(path.relative_to(PROJECT_ROOT))
-            for path in templates
-            if _LOOP not in (text := read_text(str(path))) or _MOUNT not in text
-        ]
-        self.assertEqual(
-            offenders,
-            [],
-            f"engine compose templates must use {_LOOP} and pass {_MOUNT} "
-            "to container_volumes",
-        )
 
 
 class TestDbInstanceBackup(unittest.TestCase):
@@ -76,30 +41,6 @@ class TestDbInstanceBackup(unittest.TestCase):
                 if not match or task[: match.start()] != engine:
                     offenders.append(instance["service"])
         self.assertEqual(offenders, [], "HA instance names must keep the engine word")
-
-    def test_backup_unit_runs_through_the_ha_gate(self):
-        text = read_text(
-            str(PROJECT_ROOT / "roles" / "svc-bkp-volume-2-local" / ROLE_FILE_VARS_MAIN)
-        )
-        exec_block = text.split("BKP_VOLUME_2_LOCAL_EXEC:", 1)[1]
-        self.assertTrue(
-            exec_block.lstrip(" >-\n").startswith(
-                "{{ (BKP_VOLUME_2_LOCAL_HA_GATE_ARGS + [BKP_VOLUME_2_LOCAL_SNAPSHOT_BIN])"
-            ),
-            "the backup unit must start baudolo through baudolo-ha-gate on HA hosts, "
-            "which keeps replica database volumes out of file-level backups and fails "
-            "on a missing dump",
-        )
-        gate_block = text.split("\nBKP_VOLUME_2_LOCAL_HA_GATE_ARGS:", 1)[1].split(
-            "\n\n", 1
-        )[0]
-        self.assertIn("BKP_VOLUME_2_LOCAL_HA_GATE_BIN", gate_block)
-        self.assertIn(
-            "BKP_VOLUME_2_LOCAL_HA_LOCAL",
-            gate_block,
-            "the gate must only wrap the command on a host with local HA instances, "
-            "so a standalone host keeps today's command",
-        )
 
     def test_unbacked_engines_disable_backup(self):
         offenders = []

@@ -164,6 +164,7 @@ def seed_reports(
             sbom=work,
             work=work,
             excludes=(),
+            exclude_names=(),
         )
         config = node_config()
         ids = {

@@ -123,7 +123,7 @@ def _scanned_files():
 
 
 class TestNoInlineMultilinePython(unittest.TestCase):
-    def test_no_inline_python_bodies(self) -> None:
+    def test_no_inline_python_bodies(self) -> None:  # nocheck: test.text-presence -- repository-wide scan of every file for inline Python bodies  # fmt: skip
         offenders: list[str] = []
         for path in _scanned_files():
             try:

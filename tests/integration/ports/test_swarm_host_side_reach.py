@@ -123,14 +123,24 @@ class TestMariadbInit(unittest.TestCase):
         init = _tasks("roles/svc-db-mariadb/tasks/01_init.yml")
         host = _with(init, "ansible.mariadb.mariadb_db")
         cli = _with(init, "ansible.builtin.shell", "container exec")
-        self.assertEqual((1, 1, 1), (len(waits), len(host), len(cli)))
-        for mode, exposed in product(MODES, (True, False)):
-            variables = {**MODES[mode], "MARIADB_EXPOSE_LOCAL": exposed}
-            through_port = mode == "compose" and exposed
-            with self.subTest(mode=mode, exposed=exposed):
+        self.assertEqual((1, 1, 2), (len(waits), len(host), len(cli)))
+        standalone, ha = cli
+        for mode, exposed, ha_form in product(MODES, (True, False), (True, False)):
+            if ha_form and mode != "swarm":
+                continue
+            variables = {
+                **MODES[mode],
+                "MARIADB_EXPOSE_LOCAL": exposed,
+                "MARIADB_HA": ha_form,
+            }
+            through_port = mode == "compose" and exposed and not ha_form
+            with self.subTest(mode=mode, exposed=exposed, ha=ha_form):
                 self.assertEqual(through_port, _runs(waits[0], variables))
                 self.assertEqual(through_port, _runs(host[0], variables))
-                self.assertEqual(not through_port, _runs(cli[0], variables))
+                self.assertEqual(
+                    not through_port and not ha_form, _runs(standalone, variables)
+                )
+                self.assertEqual(ha_form, _runs(ha, variables))
 
 
 class TestRbacDirectorySearch(unittest.TestCase):

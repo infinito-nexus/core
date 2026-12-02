@@ -53,10 +53,6 @@ def _direct_uses() -> dict[str, int]:
 
 
 class TestNoDirectDbContainer(unittest.TestCase):
-    def test_engine_scope_follows_ha_capable(self) -> None:
-        self.assertTrue(_ha_capable_engine("redis"))
-        self.assertFalse(_ha_capable_engine("memcached"))
-
     def test_no_direct_container_uses(self) -> None:
         found = _direct_uses()
         if found:

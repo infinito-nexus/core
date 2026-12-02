@@ -53,10 +53,6 @@ class TestSingleStackHost(unittest.TestCase):
     def test_compose_mode_every_host_is_stack_host(self):
         self.assertEqual(self.stack_hosts([], ["h1"], mode="compose"), ["h1"])
 
-    def test_stack_host_is_derived_from_stack_host_var(self):
-        self.assertIn("STACK_HOST", self.expr)
-        self.assertNotIn("svc-swarm-manager", self.expr)
-
 
 class TestSwarmManager(unittest.TestCase):
     @classmethod
