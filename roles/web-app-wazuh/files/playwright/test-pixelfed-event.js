@@ -1,12 +1,12 @@
 const { test, expect } = require("@playwright/test");
-const { runAdminFlow, gotoOnion, decodeDotenvQuotedValue, normalizeBaseUrl } = require("./personas");
+const { runAdminFlow, gotoOnion, decodeDotenvQuotedValue, normalizeBaseUrl, requireDotenvValue } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const shared = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const pixelfedBaseUrl = normalizeBaseUrl(process.env.PIXELFED_BASE_URL || "");
+const pixelfedBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.PIXELFED_BASE_URL, "PIXELFED_BASE_URL"));
 const canaryMarker = decodeDotenvQuotedValue(process.env.CANARY_MARKER);
 const httpCanaryRuleId = decodeDotenvQuotedValue(process.env.HTTP_CANARY_RULE_ID);
 const alertsIndex = decodeDotenvQuotedValue(process.env.ALERTS_INDEX);

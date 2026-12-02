@@ -9,6 +9,6 @@ deployed-code:
     github:
       api_url: "https://api.github.com"
     gitea:
-      api_url: "{{ (lookup('tls', 'web-app-gitea', 'url.base') ~ '/api/v1') if (groups['web-app-gitea'] | default([]) | length > 0) else '' }}"
+      api_url: "{{ (lookup('tls', 'web-app-gitea', 'url.origin') ~ '/api/v1') if (groups['web-app-gitea'] | default([]) | length > 0) else '' }}"
     gitlab:
-      api_url: "{{ (lookup('tls', 'web-app-gitlab', 'url.base') ~ '/api/v4') if (groups['web-app-gitlab'] | default([]) | length > 0) else '' }}"
+      api_url: "{{ (lookup('tls', 'web-app-gitlab', 'url.origin') ~ '/api/v4') if (groups['web-app-gitlab'] | default([]) | length > 0) else '' }}"
