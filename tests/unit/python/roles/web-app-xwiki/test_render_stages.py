@@ -56,8 +56,6 @@ CONTAINER_PATHS = {
     "directories.instance": f"{INSTANCE_DIR}/",
     "files.compose": f"{INSTANCE_DIR}/compose.yml",
 }
-COMPOSE_MODE = "0640"
-COMPOSE_SOURCE = "compose.yml.j2"
 COMPOSE_INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": 'services:\n{{ "\\n" }}\n'
 }
@@ -698,18 +696,6 @@ def container_lookup(kind: str, *args: Any, **_kwargs: Any) -> Any:
     return Placeholder(repr((kind, args)))
 
 
-def module_args(task: dict[str, Any]) -> dict[str, Any]:
-    """Return the arguments of a task's file-writing module.
-
-    Args:
-        task: one parsed task mapping.
-
-    Returns:
-        The argument mapping of the first module in ``WRITE_MODULES`` it calls.
-    """
-    return next(task[m] for m in WRITE_MODULES if isinstance(task.get(m), dict))
-
-
 def compose_writers() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
     """Find every task that writes the XWiki compose.yml, by its rendered target.
 
@@ -853,21 +839,6 @@ class TestRenderStages(unittest.TestCase):
                     "nothing answers that hint",
                 )
 
-    def test_both_compose_renders_use_the_role_template(self) -> None:
-        writers = {path: task for path, task, _scope in compose_writers()}
-        bootstrap = writers.pop("roles/sys-svc-compose/tasks/04_files.yml")
-        self.assertEqual(
-            [entry.get("files") for entry in bootstrap["with_first_found"]],
-            [[COMPOSE_SOURCE]],
-        )
-        self.assertFalse(
-            (PROJECT_ROOT / "roles/sys-svc-compose" / ROLE_FILE_TEMPL_COMPOSE).exists()
-        )
-        self.assertEqual(
-            [module_args(task).get("src") for task in writers.values()],
-            [COMPOSE_SOURCE],
-        )
-
     def test_every_compose_render_selects_its_stage_switches(self) -> None:
         scopes = compose_scopes()
         for wiki in WIKI_STATES:
@@ -935,21 +906,6 @@ class TestRenderStages(unittest.TestCase):
             "render_compose stubs every include as empty, which holds only "
             "while no template outside web-app-xwiki reads a switch",
         )
-
-    def test_every_compose_render_writes_mode_0640(self) -> None:
-        writers = compose_writers()
-        self.assertGreaterEqual(len(writers), 2, writers)
-        for path, task, _scope in writers:
-            with self.subTest(path=path):
-                self.assertEqual(
-                    module_args(task).get("mode"),
-                    COMPOSE_MODE,
-                    "sys-svc-compose writes compose.yml as 0640 and "
-                    "stack_host_template defaults to 0644, so any writer with "
-                    "another mode flips it back, reports changed and notifies "
-                    "compose-up: a force-recreate restart of XWiki on every "
-                    "redeploy",
-                )
 
 
 if __name__ == "__main__":

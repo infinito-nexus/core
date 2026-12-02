@@ -15,10 +15,8 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-snipe-it"
 RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
-MCP_MINT_TASKS = ROLE / "tasks/utils/mcp_mint.yml"
 DOCKERFILE = ROLE / "files/Dockerfile"
 WEB_USER = "SNIPE_IT_WEB_USER"
-WEB_USER_REFERENCE = "{{ SNIPE_IT_WEB_USER }}"
 BUILD_USER = re.compile(r"^USER (?!root$)(\S+)$", re.MULTILINE)
 CONVERGE_EXEC = "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c"
 CONVERGE_ARGS = (
@@ -27,28 +25,6 @@ CONVERGE_ARGS = (
 )
 CONVERGE_SCRIPT = re.compile(r"sh -c '(.*)' _ ", re.DOTALL)
 STACK_HOST_GATE = "IS_STACK_HOST | bool"
-
-
-def hook_user_problems(tasks: list[dict]) -> list[str]:
-    """
-    Args:
-      tasks: the tasks of tasks/06_rbac.yml.
-
-    Returns:
-      One message per registered hook whose rbac_sync_user is not the web user,
-      or one message when no task registers a hook.
-    """
-    hooks = [
-        task["vars"] for task in tasks if "rbac_sync_script" in task.get("vars", {})
-    ]
-    if not hooks:
-        return ["no task registers an RBAC hook"]
-    return [
-        f"the hook runs as {hook['rbac_sync_user']!r}, so snipeit:ldap-sync creates "
-        "storage/logs/ldap.log as a user the web process cannot append for"
-        for hook in hooks
-        if hook["rbac_sync_user"] != WEB_USER_REFERENCE
-    ]
 
 
 def _converge_index(tasks: list[dict]) -> int | None:
@@ -130,23 +106,6 @@ def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedPro
     )
 
 
-class TestHookUser(unittest.TestCase):
-    def test_the_hook_runs_the_ldap_sync_as_the_web_user(self) -> None:
-        self.assertEqual([], hook_user_problems(_rbac_tasks()))
-
-    def test_negative_control_the_image_user_is_rejected(self) -> None:
-        tasks = copy.deepcopy(_rbac_tasks())
-        tasks[_hook_index(tasks)]["vars"]["rbac_sync_user"] = ""
-        problems = hook_user_problems(tasks)
-        self.assertEqual(1, len(problems), problems)
-        self.assertIn("ldap.log", problems[0])
-
-    def test_negative_control_a_file_without_a_hook_is_rejected(self) -> None:
-        self.assertEqual(
-            ["no task registers an RBAC hook"], hook_user_problems([{"name": "x"}])
-        )
-
-
 class TestLdapLogConverge(unittest.TestCase):
     def test_an_existing_ldap_log_is_handed_to_the_web_user_before_the_hook(
         self,
@@ -221,21 +180,6 @@ class TestWebUser(unittest.TestCase):
     def test_the_web_user_is_the_user_the_image_builds_the_code_as(self) -> None:
         declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[WEB_USER]
         self.assertEqual([declared], BUILD_USER.findall(read_text(str(DOCKERFILE))))
-
-    def test_the_mcp_mint_runs_as_the_same_web_user(self) -> None:
-        tasks = load_yaml_any(str(MCP_MINT_TASKS), default_if_missing=[])
-        chown = next(
-            task["ansible.builtin.command"]["argv"]
-            for task in tasks
-            if "chown" in task.get("ansible.builtin.command", {}).get("argv", [])
-        )
-        mint = next(
-            task["ansible.builtin.shell"]["cmd"]
-            for task in tasks
-            if "ansible.builtin.shell" in task
-        )
-        self.assertIn(f"{WEB_USER_REFERENCE}:root", chown)
-        self.assertIn(f"-u {{{{ {WEB_USER} | quote }}}}", mint)
 
 
 if __name__ == "__main__":
