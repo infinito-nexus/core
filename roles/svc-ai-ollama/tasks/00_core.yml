@@ -1,11 +1,34 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "📦 Seed the model store before {{ application_id }} starts"
+  ansible.builtin.include_role:
+    name: svc-ai-models
+  when: run_once_svc_ai_models is not defined
+
+# nocheck: ansible-repeated-when-run  a block guard would be evaluated inside svc-ai-models, whose vars bind its own application_id
+- name: "📦 Seed the preload models of {{ application_id }} into the model store"
+  ansible.builtin.include_role:
+    name: svc-ai-models
+    tasks_from: utils/seed.yml
+  vars:
+    models_seeded: "{{ OLLAMA_PRELOAD_MODELS }}"
+  when: OLLAMA_PRELOAD_MODELS | length > 0
+
+- name: "🛑 Refuse to start {{ application_id }} without its preload models in the store"
+  ansible.builtin.include_role:
+    name: svc-ai-models
+    tasks_from: utils/require.yml
+  vars:
+    models_consumer: "{{ application_id }}"
+    models_required: "{{ OLLAMA_PRELOAD_MODELS }}"
+  when: OLLAMA_PRELOAD_MODELS | length > 0
+
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"
   vars:
     compose_handlers_flush: true
 
-- name: "⬇️ Manager-side model pre-pull on the hosting node"
+- name: "📥 Manager-side model import on the hosting node"
   ansible.builtin.include_tasks: 01_manager_ops.yml
   when: IS_STACK_HOST | bool

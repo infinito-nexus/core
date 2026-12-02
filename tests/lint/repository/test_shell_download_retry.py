@@ -8,7 +8,10 @@ Scope is deliberately narrow to avoid flagging the many status probes and
 local-API calls that legitimately fast-fail:
 
 * curl offender: ``-o <file>`` / ``-O`` / ``--remote-name`` writing to a real
-  path (not ``/dev/null`` or ``-``) without ``--retry-all-errors``.
+  path (not ``/dev/null`` or ``-``) without ``--retry-all-errors``. A
+  variable holding a curl command (``HOST_CURL="curl ..."``) is a curl too:
+  ``${HOST_CURL} -o <file>`` counts as retried when either the call or the
+  variable's definition carries ``--retry-all-errors``.
 * wget offender: ``-O <file>`` writing to a real path (not ``-``), or a plain
   ``wget <url>`` download, without ``--tries=``.
 
@@ -37,6 +40,9 @@ _RULE = "shell-download-retry"
 _CURL_RE = re.compile(r"(?<![\w-])curl\s+(?:-|http)")
 _CURL_OUT_RE = re.compile(
     r"(?:-o|--output)\s+(?!/dev/null\b|-\s)(\S+)|(?:-O\b|--remote-name\b)"
+)
+_CURL_ALIAS_RE = re.compile(
+    r"^\s*(?:(?:local|readonly|export)\s+)?([A-Za-z_]\w*)=[\"']?[^\"'#]*(?<![\w-])curl\s"
 )
 _WGET_RE = re.compile(r"(?<![\w-])wget\s+(?:-|http)")
 _WGET_STDOUT_RE = re.compile(r"-O\s*-|-\w*O-")
@@ -82,6 +88,41 @@ def _retried_lines(lines: list[str]) -> set[int]:
     return retried
 
 
+def _curl_aliases(lines: list[str]) -> dict[str, bool]:
+    """Return the variables a script assigns a curl command to.
+
+    Args:
+        lines: the script's lines.
+
+    Returns:
+        Each variable name mapped to whether its definition already carries
+        ``--retry-all-errors``.
+    """
+    aliases: dict[str, bool] = {}
+    for line in lines:
+        match = _CURL_ALIAS_RE.search(line)
+        if match:
+            aliases[match.group(1)] = "--retry-all-errors" in line
+    return aliases
+
+
+def _alias_call(line: str, aliases: dict[str, bool]) -> bool | None:
+    """Return whether a line invokes a curl alias, and if so its retry state.
+
+    Args:
+        line: one script line.
+        aliases: the result of ``_curl_aliases`` for the script.
+
+    Returns:
+        ``None`` when the line invokes no curl alias, else whether the
+        invoked alias's definition carries ``--retry-all-errors``.
+    """
+    for name, retries in aliases.items():
+        if re.search(rf"\$(?:\{{{name}\}}|{name}(?!\w))", line):
+            return retries
+    return None
+
+
 def _offenders(rel: str, lines: list[str]) -> list[str]:
     """Return one finding per download line that carries no retry.
 
@@ -93,11 +134,15 @@ def _offenders(rel: str, lines: list[str]) -> list[str]:
         ``<rel>:<line>: <code>`` for every unretried download.
     """
     retried = _retried_lines(lines)
+    aliases = _curl_aliases(lines)
     found: list[str] = []
     for no, line in enumerate(lines, start=1):
-        is_curl_dl = _CURL_RE.search(line) and _CURL_OUT_RE.search(line)
+        alias_retries = _alias_call(line, aliases)
+        is_curl = _CURL_RE.search(line) or alias_retries is not None
+        is_curl_dl = is_curl and _CURL_OUT_RE.search(line)
+        curl_retries = "--retry-all-errors" in line or bool(alias_retries)
         is_wget_dl = _WGET_RE.search(line) and not _WGET_STDOUT_RE.search(line)
-        bad = (is_curl_dl and "--retry-all-errors" not in line) or (
+        bad = (is_curl_dl and not curl_retries) or (
             is_wget_dl and "--tries=" not in line and "-t " not in line
         )
         if not bad or no in retried or is_suppressed_at(lines, no, _RULE):
@@ -195,6 +240,30 @@ class TestShellDownloadRetry(unittest.TestCase):
             "done",
         ]
         self.assertEqual(_offenders("x.sh", lines), [f"x.sh:2: {lines[1].strip()}"])
+
+    def test_a_download_through_a_curl_variable_is_flagged(self) -> None:
+        lines = [
+            'HOST_CURL="curl --connect-timeout 5 --max-time 30"',
+            'if ! ${HOST_CURL} -fsSL -o "${tmp}/plugin.zip" "${url}"; then',
+            "fi",
+        ]
+        self.assertEqual(_offenders("x.sh", lines), [f"x.sh:2: {lines[1]}"])
+
+    def test_a_curl_variable_probe_to_dev_null_passes(self) -> None:
+        lines = [
+            'CURL="container exec -i ${CT} curl --max-time 30"',
+            '${CURL} -fsS -o /dev/null "${API}/health" && return 0',
+        ]
+        self.assertEqual(_offenders("x.sh", lines), [])
+
+    def test_retries_on_the_curl_variable_or_its_call_pass(self) -> None:
+        lines = [
+            'GET="curl --retry 3 --retry-all-errors --retry-delay 2"',
+            'HOST_CURL="curl --max-time 30"',
+            '$GET -fsSL -o "${a}" "${url}"',
+            '${HOST_CURL} --retry 3 --retry-all-errors -fsSL -o "${b}" "${url}"',
+        ]
+        self.assertEqual(_offenders("x.sh", lines), [])
 
     def test_a_download_outside_any_loop_is_flagged(self) -> None:
         lines = ['wget -qO "${out}" "${url}"']

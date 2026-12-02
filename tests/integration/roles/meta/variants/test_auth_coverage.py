@@ -1,27 +1,27 @@
 """Integration guard: every role whose `meta/services.yml` declares
-`oidc` / `oauth2` OR `ldap` via the dynamic
+`sso` OR `ldap` via the dynamic
 ``"{{ '<role>' in group_names }}"`` form MUST exercise the auth
 matrix in `meta/variants.yml`.
 
 Three coverage rules apply per role:
 
-1. If `oidc` or `oauth2` is dynamic, `variants.yml` MUST contain at
-   least one variant pinning that service to ``enabled: true`` AND
-   ``shared: true`` together, and at least one pinning it to
-   ``enabled: false`` AND ``shared: false`` together. Mixed-polarity
-   pinning (e.g. ``enabled: true`` with ``shared: false``) does not
-   count toward either side — the deploy modes the variants reflect
-   are "auth fully present" vs. "auth fully absent".
+1. If `sso` is dynamic, `variants.yml` MUST contain at least one
+   variant pinning it to ``enabled: true`` AND ``shared: true``
+   together, and at least one pinning it to ``enabled: false`` AND
+   ``shared: false`` together. Mixed-polarity pinning (e.g.
+   ``enabled: true`` with ``shared: false``) does not count toward
+   either side: the deploy modes the variants reflect are "auth fully
+   present" vs. "auth fully absent". A service with
+   ``mandatory: true`` has no "absent" mode and needs only the true pair.
 2. The same rule applies to `ldap` whenever it is dynamic.
-3. When both an auth service (`oidc` or `oauth2`) AND `ldap` are
-   dynamic in the same role, at least one variant MUST pin the auth
-   service to ``enabled: false`` WHILE pinning ``ldap.enabled: true``.
-   That is the LDAP-only branch; without it, the matrix never
-   exercises the LDAP authentication path in isolation from OIDC and
-   the spec defaults to OIDC-only coverage by accident.
+3. When both `sso` AND `ldap` are dynamic in the same role, at least
+   one variant MUST pin `sso` to ``enabled: false`` WHILE pinning
+   ``ldap.enabled: true``. That is the LDAP-only branch. A role whose
+   ldap only authorizes and offers no login exempts it with
+   ``# nocheck: auth-ldap-only  Reason: ...`` on or directly above its
+   `ldap:` key in `meta/services.yml`.
 
-The check sits next to
-[test_variants_coverage.py](./test_variants_coverage.py), which
+The check sits next to [test_coverage.py](./test_coverage.py), which
 enforces the broader "every dynamic flag needs both polarities"
 contract per individual flag. This test layers the auth-specific
 combinatorial requirement on top.
@@ -32,6 +32,8 @@ from __future__ import annotations
 import unittest
 from typing import TYPE_CHECKING
 
+from utils.annotations.suppress import has_rule_with_reason
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
@@ -42,8 +44,9 @@ if TYPE_CHECKING:
 
 ROLES_DIR = PROJECT_ROOT / "roles"
 
-_AUTH_KEYS: tuple[str, ...] = ("oidc", "oauth2")
+_AUTH_KEYS: tuple[str, ...] = ("sso",)
 _LDAP_KEY: str = "ldap"
+_LDAP_ONLY_RULE: str = "auth-ldap-only"
 
 _MISSING = object()
 
@@ -57,6 +60,20 @@ def _service_is_dynamic(services: dict, key: str) -> bool:
     if not isinstance(entry, dict):
         return False
     return any(_is_dynamic_flag(entry.get(f)) for f in ("enabled", "shared"))
+
+
+def _is_mandatory(services: dict, key: str) -> bool:
+    entry = services.get(key)
+    return isinstance(entry, dict) and entry.get("mandatory") is True
+
+
+def _ldap_only_exempt(services_path: Path) -> bool:
+    lines = read_text(str(services_path)).splitlines()
+    line_no = next(
+        (n for n, line in enumerate(lines, 1) if line.startswith(f"{_LDAP_KEY}:")),
+        None,
+    )
+    return line_no is not None and has_rule_with_reason(lines, line_no, _LDAP_ONLY_RULE)
 
 
 def _load_yaml(path: Path) -> object:
@@ -93,8 +110,7 @@ def _has_pair_polarity(variants: list[dict], service_key: str, polarity: bool) -
 
 def _has_ldap_only_variant(variants: list[dict], auth_keys: list[str]) -> bool:
     """True iff some variant pins ``ldap.enabled: true`` while pinning
-    every dynamic auth service (`oidc` / `oauth2`) to ``enabled:
-    false`` in the SAME entry."""
+    every dynamic auth service to ``enabled: false`` in the SAME entry."""
     for variant in variants:
         if _variant_overrides_for(variant, _LDAP_KEY, "enabled") is not True:
             continue
@@ -106,12 +122,13 @@ def _has_ldap_only_variant(variants: list[dict], auth_keys: list[str]) -> bool:
 
 
 class TestAuthVariantsCoverage(unittest.TestCase):
-    def test_oidc_oauth2_ldap_variants_cover_auth_matrix(self):
+    def test_sso_ldap_variants_cover_auth_matrix(self):  # nocheck: test.text-presence -- repository-wide lint over the parsed services and variants  # fmt: skip
         offenders: list[str] = []
 
         for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir()):
             role_name = role_dir.name
-            services = _load_yaml(role_dir / ROLE_FILE_META_SERVICES)
+            services_path = role_dir / ROLE_FILE_META_SERVICES
+            services = _load_yaml(services_path)
             if not isinstance(services, dict):
                 continue
 
@@ -132,47 +149,39 @@ class TestAuthVariantsCoverage(unittest.TestCase):
                 continue
             variants = [v if isinstance(v, dict) else {} for v in variants_raw]
 
-            for ak in dynamic_auth:
-                if not _has_pair_polarity(variants, ak, True):
+            for key in [*dynamic_auth, *([_LDAP_KEY] if ldap_dynamic else [])]:
+                if not _has_pair_polarity(variants, key, True):
                     offenders.append(
-                        f"{role_name}: services.{ak} is dynamic but no variant "
-                        f"pins ``services.{ak}.enabled: true`` AND "
-                        f"``services.{ak}.shared: true`` together. Add a "
+                        f"{role_name}: services.{key} is dynamic but no variant "
+                        f"pins ``services.{key}.enabled: true`` AND "
+                        f"``services.{key}.shared: true`` together. Add a "
                         f"variant entry with both flags true."
                     )
-                if not _has_pair_polarity(variants, ak, False):
+                if not _is_mandatory(services, key) and not _has_pair_polarity(
+                    variants, key, False
+                ):
                     offenders.append(
-                        f"{role_name}: services.{ak} is dynamic but no variant "
-                        f"pins ``services.{ak}.enabled: false`` AND "
-                        f"``services.{ak}.shared: false`` together. Add a "
+                        f"{role_name}: services.{key} is dynamic but no variant "
+                        f"pins ``services.{key}.enabled: false`` AND "
+                        f"``services.{key}.shared: false`` together. Add a "
                         f"variant entry with both flags false."
                     )
 
-            if ldap_dynamic:
-                if not _has_pair_polarity(variants, _LDAP_KEY, True):
-                    offenders.append(
-                        f"{role_name}: services.ldap is dynamic but no variant "
-                        f"pins ``services.ldap.enabled: true`` AND "
-                        f"``services.ldap.shared: true`` together. Add a "
-                        f"variant entry with both flags true."
-                    )
-                if not _has_pair_polarity(variants, _LDAP_KEY, False):
-                    offenders.append(
-                        f"{role_name}: services.ldap is dynamic but no variant "
-                        f"pins ``services.ldap.enabled: false`` AND "
-                        f"``services.ldap.shared: false`` together. Add a "
-                        f"variant entry with both flags false."
-                    )
-
-            if (dynamic_auth and ldap_dynamic) and not _has_ldap_only_variant(
-                variants, dynamic_auth
+            if (
+                dynamic_auth
+                and ldap_dynamic
+                and not _has_ldap_only_variant(variants, dynamic_auth)
+                and not _ldap_only_exempt(services_path)
             ):
                 auth_list = " / ".join(f"services.{k}" for k in dynamic_auth)
                 offenders.append(
                     f"{role_name}: both ldap and {auth_list} are dynamic, "
                     f"but no variant pins ``ldap.enabled: true`` together "
-                    f"with ``enabled: false`` on the auth service(s) — the "
-                    f"LDAP-only branch is never exercised."
+                    f"with ``enabled: false`` on the auth service(s), so the "
+                    f"LDAP-only branch is never exercised. Add that variant, "
+                    f"or mark the ldap key with "
+                    f"``# nocheck: {_LDAP_ONLY_RULE}  Reason: ...`` when the "
+                    f"role offers no LDAP login."
                 )
 
         if offenders:

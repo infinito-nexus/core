@@ -1,0 +1,14 @@
+---
+mixxx:
+  Archlinux:
+    - mixxx
+  Debian:
+    - mixxx
+  centos:
+    source: flatpak
+    names:
+      - org.mixxx.Mixxx
+    flatpak:
+      command: mixxx
+  fedora:
+    - mixxx

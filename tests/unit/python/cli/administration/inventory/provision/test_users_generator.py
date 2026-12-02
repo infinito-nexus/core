@@ -97,6 +97,21 @@ class TestRequiredUserPolicies(unittest.TestCase):
                 list(required_user_policies(roles_dir, ["web-app-a"])),
             )
 
+    def test_a_directory_only_principal_needs_no_password_resolved_or_not(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roles_dir = Path(tmpdir)
+            _write_role_users(
+                roles_dir,
+                "web-app-a",
+                "probe:\n  accounts: [directory]\n"
+                "both:\n  accounts: [directory, identity]\n",
+            )
+
+            self.assertEqual(["both"], list(required_user_policies(roles_dir, [])))
+            self.assertEqual(
+                ["both"], list(required_user_policies(roles_dir, ["web-app-a"]))
+            )
+
     def test_a_bot_of_an_unresolved_role_is_required(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             roles_dir = Path(tmpdir)
