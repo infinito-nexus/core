@@ -8,9 +8,7 @@
     env_file:
       - "{{ lookup('container', application_id, 'files.env') }}"
 {% endif %}
-{% filter indent(4, True) %}
-{% include 'roles/sys-svc-container/templates/logging.yml.j2' %}
-{% endfilter %}
+    {{ lookup('container_logging') | indent(4) }}
 {% if DEPLOYMENT_MODE == 'compose' %}
 {% filter indent(4, True) %}
 {% include 'roles/sys-svc-container/templates/resource.yml.j2' %}
