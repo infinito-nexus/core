@@ -11,7 +11,22 @@ GATE_VARS = (
     "WAZUH_AGENT_MANAGER_ROLE",
     "WAZUH_AGENT_MANAGER_DEPLOYED",
     "WAZUH_AGENT_MANAGER_LOCAL",
+    "WAZUH_AGENT_ON_HOST",
 )
+
+
+def _conditions(task):
+    when = task.get("when", [])
+    return [when] if isinstance(when, str) else list(when)
+
+
+def _flatten(tasks, inherited=()):
+    for task in tasks:
+        conditions = [*inherited, *_conditions(task)]
+        if "block" in task:
+            yield from _flatten(task["block"], conditions)
+        else:
+            yield {**task, "when": conditions}
 
 
 def _bool(value):
@@ -27,7 +42,7 @@ class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
         self.env = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders Ansible conditions from YAML, never HTML
         self.env.filters["bool"] = _bool
         self.role_vars = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.tasks = load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))
+        self.tasks = list(_flatten(load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))))
 
     def resolve(self, group_names, groups):
         values = {
@@ -40,10 +55,9 @@ class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
         return values
 
     def runs(self, task, values):
-        conditions = [task["when"]] if isinstance(task["when"], str) else task["when"]
         return all(
             _bool(self.env.from_string("{{ " + condition + " }}").render(values))
-            for condition in conditions
+            for condition in task["when"]
             if "run_once" not in condition
         )
 
