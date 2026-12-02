@@ -45,4 +45,8 @@ class LookupModule(LookupBase):
         wazuh_enabled = lookup_loader.get(
             "config", loader=self._loader, templar=self._templar
         ).run([application_id, "services.wazuh.enabled", False], variables=vars_)[0]
-        return [render_logging(get_entity_name(application_id), boolean(wazuh_enabled, strict=False))]
+        return [
+            render_logging(
+                get_entity_name(application_id), boolean(wazuh_enabled, strict=False)
+            )
+        ]
