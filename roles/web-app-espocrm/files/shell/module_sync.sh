@@ -23,5 +23,4 @@ fi
 rm -rf "$module"
 mkdir -p "$(dirname "$module")"
 cp -R "$stage/tree" "$module"
-php command.php clear-cache >/dev/null
 echo CHANGED
