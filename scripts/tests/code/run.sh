@@ -28,7 +28,10 @@ _suite_dir="tests/${INFINITO_TEST_TYPE}"                     # nocheck: makefile
 _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile-supplied
 if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	mkdir -p build/test-reports
-	PYTHONDONTWRITEBYTECODE=1 "${PYTHON}" -m pytest "${_suite_dir}" -q -n auto --dist loadscope -rP -p no:cacheprovider \
+	: "${INFINITO_WORKER_CPU:?INFINITO_WORKER_CPU must be set (provided by default.env via the env loader)}"
+	# make test runs four suites at once, each -n auto: the pin keeps them all on INFINITO_WORKER_CPU CPUs.
+	PYTHONDONTWRITEBYTECODE=1 "${PYTHON}" "$(dirname "${BASH_SOURCE[0]}")/cpu_pin.py" "${INFINITO_WORKER_CPU}" \
+		"${PYTHON}" -m pytest "${_suite_dir}" -q -n auto --dist loadscope -rP -p no:cacheprovider \
 		--import-mode=importlib \
 		--junitxml="${_junit_report}" \
 		-o consider_namespace_packages=true \
