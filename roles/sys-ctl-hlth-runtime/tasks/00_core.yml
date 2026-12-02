@@ -89,6 +89,7 @@
       --cache-dir '{{ HEALTH_RUNTIME_CACHE_DIR }}'
       --database-dir '{{ HEALTH_RUNTIME_DATABASE_DIR }}'
       --host-excludes '{{ HEALTH_RUNTIME_HOST_EXCLUDES | to_json }}'
+      --host-exclude-names '{{ HEALTH_RUNTIME_HOST_EXCLUDE_NAMES | to_json }}'
       --environment '{{ ENVIRONMENT }}'
       --host '{{ HEALTH_RUNTIME_HOST }}'
       --report-dir '{{ DIR_HEALTH_RUNTIME_REPORT }}'

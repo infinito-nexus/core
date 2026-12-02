@@ -34,6 +34,7 @@ The per-variable default + comment lives next to the key in [default.env](../../
 | `INFINITO_PULL_POLICY` | Compose `pull_policy`, also exported into the `infinito` container. Defaults to `never` for local builds, generator overrides to `always` on GHA. |
 | `INFINITO_LINT_RUNNER` | Build-arg naming the stage the image builds on: `docker` adds the lint toolchain through the cached `lint-docker` layer below `COPY .`, `host` builds on `lint-host` without it. The generator defaults it to `host` on GHA and act unless the job sets it, and CI's [push.sh](../../../../scripts/image/push.sh) passes nothing, so CI images stay without the toolchain. |
 | `INFINITO_CONTAINER` | Used directly as `container_name`. Derived from `INFINITO_DISTRO` by [container.py](../../../../utils/env/handlers/infinito/container.py). |
+| `INFINITO_GHCR_MIRROR_REPOSITORY` | Exported into the `infinito` container. Names the `owner/repository` whose GHCR mirror deploys pull from; empty derives it from the GitHub environment or the git remote. See [mirror.md](../image/mirror.md). |
 | `NIX_CONFIG` | Build-arg forwarded to the Dockerfile for Nix configuration. Pass-through if set in the calling shell. |
 
 ### Resource Caps (OOM Reproduction)
