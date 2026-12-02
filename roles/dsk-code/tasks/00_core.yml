@@ -43,12 +43,12 @@
         - (code_addons['claude-code'].config.profiles | length > 0) or (code_addons['claude-code'].config.unified | length > 0)
 
     - name: 🛠️ Merge the inventory's editor settings into the desktop user's settings
-      ansible.builtin.include_tasks: 03_settings.yml
+      ansible.builtin.include_tasks: 02_settings.yml
       when:
         - not (code_addons['claude-code'].enabled | bool) or (code_addons['claude-code'].config.unified | length == 0)
         - code_settings | length > 0
 
 - name: 🛡️ Shield Code - OSS from the OOM killer and its ripgrep storms
-  ansible.builtin.include_tasks: 02_protect.yml
+  ansible.builtin.include_tasks: 03_protect.yml
   vars:
     code_protect: "{{ code_flavor == 'code-oss' and code_install is not skipped }}"

@@ -16,10 +16,10 @@ from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles" / "dsk-code"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 CORE = load_yaml_any(str(ROLE / "tasks" / "00_core.yml"))
-PROTECT = load_yaml_any(str(ROLE / "tasks" / "02_protect.yml"))
-RETIRE = load_yaml_any(str(ROLE / "tasks" / "02_protect" / "retire.yml"))
+PROTECT = load_yaml_any(str(ROLE / "tasks" / "03_protect.yml"))
+RETIRE = load_yaml_any(str(ROLE / "tasks" / "03_protect" / "retire.yml"))
 PROFILES = load_yaml_any(str(ROLE / "tasks" / "01_claude_profiles.yml"))
-GUARD_TASK = load_yaml_any(str(ROLE / "tasks" / "03_settings.yml"))[0]
+GUARD_TASK = load_yaml_any(str(ROLE / "tasks" / "02_settings.yml"))[0]
 PYTHON_ADDON = load_yaml_any(str(ROLE / ROLE_DIR_META_ADDONS / "python.yml"))
 EXCALIDRAW_ADDON = load_yaml_any(str(ROLE / ROLE_DIR_META_ADDONS / "excalidraw.yml"))
 HOME = "/home/administrator"
@@ -134,7 +134,7 @@ class PythonAddonGuardTest(unittest.TestCase):
         self.assertIs(PYTHON_ADDON["enabled"], False)
 
     def test_settings_merge_runs_for_settings_outside_unified_claude_mode(self):
-        task = include("03_settings.yml")
+        task = include("02_settings.yml")
         for enabled, unified, settings, expected in (
             (True, {}, GUARD, True),
             (True, {}, {"excalidraw.theme": "auto"}, True),
@@ -302,7 +302,7 @@ class ExcalidrawAddonTest(unittest.TestCase):
 class CodeOssProtectionTest(unittest.TestCase):
     def protect(self, flavor, install):
         return render(
-            include("02_protect.yml")["vars"]["code_protect"],
+            include("03_protect.yml")["vars"]["code_protect"],
             code_flavor=flavor,
             code_install=install,
         )
@@ -321,7 +321,7 @@ class CodeOssProtectionTest(unittest.TestCase):
     def test_install_and_retirement_never_run_together(self):
         install, retire = PROTECT
         self.assertEqual(
-            retire["ansible.builtin.include_tasks"], "02_protect/retire.yml"
+            retire["ansible.builtin.include_tasks"], "03_protect/retire.yml"
         )
         for wanted in (True, False):
             with self.subTest(wanted=wanted):

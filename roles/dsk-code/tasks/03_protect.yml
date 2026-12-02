@@ -29,4 +29,4 @@
 
 - name: 🧹 Retire the Code - OSS protection from a host without Code - OSS
   when: not (code_protect | bool)
-  ansible.builtin.include_tasks: 02_protect/retire.yml
+  ansible.builtin.include_tasks: 03_protect/retire.yml
