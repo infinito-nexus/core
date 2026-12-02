@@ -25,12 +25,6 @@
 - name: 🔀 Merge variables
   ansible.builtin.include_tasks: ./tasks/utils/constructor/variables.yml
 
-# Exception: roles add constructor work through their own tasks/hooks/constructor.yml instead of being named here, so this stage carries no role logic. It sits after the variable merge, so a hook already sees the merged applications and domains.
-- name: "🪝 Run the constructor hooks"
-  ansible.builtin.include_tasks: ./tasks/utils/hooks/run.yml
-  vars:
-    stage_hook_point: constructor
-
 - name: "💾 Persist {{ SOFTWARE_NAME }} version"
   ansible.builtin.include_role:
     name: sys-version
@@ -39,6 +33,11 @@
   ansible.builtin.include_role:
     name: sys-service
   when: run_once_sys_service is not defined
+
+- name: "🪝 Run the constructor hooks"
+  ansible.builtin.include_tasks: ./tasks/utils/hooks/run.yml
+  vars:
+    stage_hook_point: constructor
 
 - name: 🎬 init root user
   ansible.builtin.include_role:
