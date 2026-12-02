@@ -16,7 +16,7 @@
 #   CANARY_MARKER, CANARY_RULE  the canary text and the self-test canary rule
 #   DEPLOYED_CODE_PROOF, DEPLOYED_CODE_SCRIPT, DEPLOYED_CODE_TAG  see deployed_code.py
 #   FOREIGN_ENTITY            a role's entity that is not opted in
-#   OPTED_ENTITIES            every opted-in entity, space separated; empty skips the test
+#   OPTED_ENTITIES            every opted-in entity, comma separated; empty skips the test
 #   INDEXER_URL, INDEXER_USER, INDEXER_PASSWORD  the indexer API
 #   MANAGER_LOGS_VOLUME       the Docker volume holding the manager's logs
 #   REMOTE_APP_SKIP           why an app on another node is skipped
@@ -24,7 +24,7 @@
 #   SELFTEST_TAG, SELFTEST_DECODER  the reserved self-test tag and its decoder
 #   RETRIES, SLEEP_SECONDS    polling for an alert
 #   TEST_IMAGE                image of the throwaway log containers
-#   WAZUH_CONTAINERS          the Wazuh containers' names, or their service keys with WAZUH_STACK, space separated
+#   WAZUH_CONTAINERS          the Wazuh containers' names, or their service keys with WAZUH_STACK, comma separated
 #   WAZUH_STACK               the Wazuh swarm stack; empty in compose mode
 
 set -euo pipefail
@@ -141,9 +141,9 @@ check_identical_text() {
 
 check_per_app_switch() {
 	local text="J-${RUN}" id name journal
-	[[ " ${OPTED_ENTITIES} " != *" ${FOREIGN_ENTITY} "* ]] ||
+	[[ ",${OPTED_ENTITIES}," != *",${FOREIGN_ENTITY},"* ]] ||
 		fail "J: ${FOREIGN_ENTITY} is opted in, so it cannot stand for an excluded app"
-	[[ " ${OPTED_ENTITIES} " == *" ${APP_ENTITY} "* ]] || fail "J: ${APP_ENTITY} is not opted in"
+	[[ ",${OPTED_ENTITIES}," == *",${APP_ENTITY},"* ]] || fail "J: ${APP_ENTITY} is not opted in"
 	emit "${APP_ENTITY}" j-app "${text} first"
 	emit "${FOREIGN_ENTITY}" j-foreign "${text} first"
 	emit "${APP_ENTITY}" j-app "${text} recreated"
@@ -156,7 +156,7 @@ check_per_app_switch() {
 		fail "J: the opted-in tag ${APP_ENTITY} did not arrive twice"
 	[[ "$(count_lines "${ARCHIVES}" "${text}" "\"program_name\":\"${FOREIGN_ENTITY}\"")" -eq 0 ]] ||
 		fail "J: the excluded tag ${FOREIGN_ENTITY} was forwarded"
-	for name in ${WAZUH_CONTAINERS}; do
+	for name in ${WAZUH_CONTAINERS//,/ }; do
 		id="$(container_id "${name}")"
 		[[ "$(count_lines "${ARCHIVES}" "\"program_name\":\"${id}\"" '"location":"journald"')" -eq 0 ]] ||
 			fail "J: the logs of ${name} were forwarded"

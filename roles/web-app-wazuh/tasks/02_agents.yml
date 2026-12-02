@@ -15,7 +15,7 @@
   until: wazuh_api_token.rc == 0 and wazuh_api_token.stdout.startswith('ey')
 
 - name: "🔍 Read the registered key of each Wazuh agent"
-  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a curl -K option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
+  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a -K config option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
   ansible.builtin.shell:
     cmd: >-
       IFS= read -r WAZUH_API_TOKEN && export WAZUH_API_TOKEN &&
@@ -35,7 +35,7 @@
     wazuh_agent_changes: "{{ WAZUH_AGENTS | wazuh_agent_changes(wazuh_agent_keys.results) }}"
 
 - name: "🗑️ Remove Wazuh agents registered with a different name or key"
-  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a curl -K option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
+  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a -K config option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
   ansible.builtin.shell:
     cmd: >-
       IFS= read -r WAZUH_API_TOKEN && export WAZUH_API_TOKEN &&
@@ -54,7 +54,7 @@
     (wazuh_agent_delete.stdout | from_json).data.total_affected_items != 1
 
 - name: "➕ Register Wazuh agents with their vault key"
-  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a curl -K option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
+  # nocheck: exec-argv-secret WAZUH_API_BEARER_CONFIG is a -K config option that reads $WAZUH_API_TOKEN inside the container; the token itself arrives on stdin
   ansible.builtin.shell:
     cmd: >-
       IFS= read -r WAZUH_API_TOKEN && export WAZUH_API_TOKEN &&
