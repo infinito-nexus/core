@@ -54,6 +54,9 @@ class LookupModule(LookupBase):
                 mode=str(resolve("WAZUH_AGENT_FIM_WHODATA_MODE")),
                 active=boolean(resolve("WAZUH_AGENT_FIM_WHODATA_ACTIVE"), strict=False),
                 started=str(resolve("WAZUH_AGENT_SYSCHECK_STARTED")),
-                codes={str(k): str(v) for k, v in resolve("WAZUH_AGENT_WHODATA_CODES").items()},
+                codes={
+                    str(k): str(v)
+                    for k, v in resolve("WAZUH_AGENT_WHODATA_CODES").items()
+                },
             )
         ]

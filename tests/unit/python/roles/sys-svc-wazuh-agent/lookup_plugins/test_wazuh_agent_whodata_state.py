@@ -39,11 +39,17 @@ class TestWhodataState(unittest.TestCase):
         return self.mod.whodata_state(log, mode, active, self.started, self.codes)
 
     def test_inactive_reports_why(self):
-        self.assertEqual(self.state("", "auto", False), "whodata=unavailable reason=no-bpf-lsm")
-        self.assertEqual(self.state("", "false", False), "whodata=unavailable reason=switched-off")
+        self.assertEqual(
+            self.state("", "auto", False), "whodata=unavailable reason=no-bpf-lsm"
+        )
+        self.assertEqual(
+            self.state("", "false", False), "whodata=unavailable reason=switched-off"
+        )
 
     def test_no_start_line_is_unknown(self):
-        self.assertEqual(self.state("(6048)"), "whodata=unknown reason=no-syscheckd-start-in-log")
+        self.assertEqual(
+            self.state("(6048)"), "whodata=unknown reason=no-syscheckd-start-in-log"
+        )
 
     def test_verdict_comes_from_the_code_in_the_log(self):
         log = f"x (6048) y\n{self.started} (pid: 1)\n"
