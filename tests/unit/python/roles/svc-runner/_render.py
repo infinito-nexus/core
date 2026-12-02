@@ -411,7 +411,6 @@ def renders(flavor: str, role: Path = ROLE) -> dict[str, str]:
         "test_env": render(TEST_ENV, flavor, role=role),
         "sudoers": render(SUDOERS, flavor, role=role),
         "entrypoint": staged_entrypoint(flavor, role),
-        "dockerfile": read_text(str(role / "files" / "Dockerfile")),
     }
 
 
