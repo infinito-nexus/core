@@ -82,7 +82,7 @@ Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (
 
 ## Developer Notes
 
-The diff logic and `--print-current` (against an in-process GitHub API stub, including that a printed state has no drift against itself) are unit-tested in `tests/unit/python/roles/sys-ctl-hlth-git-settings/files/test_script.py`. The deploy test of `web-svc-git-webhook` runs the deployed script against a host-local API stub and waits for each alert.
+The diff logic and `--print-current` (against an in-process GitHub API stub, including that a printed state has no drift against itself) are unit-tested in `tests/unit/python/roles/sys-ctl-hlth-git-settings/files/test_script.py`. `tests/unit/python/roles/sys-ctl-hlth-git-settings/files/test_cli_providers.py` drives the command line with `--provider gitea` and `--provider gitlab` against an in-process API stub: matching settings report only what the provider cannot, and a changed collaborator role is one drift. The deploy test of `web-svc-git-webhook` runs the deployed script for all three providers against a host-local API stub and waits for each alert.
 
 ## Credits
 
