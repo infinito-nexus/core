@@ -20,6 +20,7 @@ from cli.administration.inventory.ruamel_io import (
     vault_value,
 )
 from utils.cache.users import get_user_defaults
+from utils.cache.users.accounts import holds_directory_only
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -126,10 +127,15 @@ def required_user_policies(
         username: _policy(username, declared)
         for username, declared in declarations.items()
     }
+    defaults = get_user_defaults(roles_dir=roles_dir)
     provisioned = _provisioned_users(roles_dir)
 
     required: dict[str, dict[str, str | None]] = {}
     for username, declared in declarations.items():
+        if username in defaults and holds_directory_only(
+            defaults[username]["accounts"]
+        ):
+            continue
         by_resolved_role = any(users_file in resolved for users_file, _ in declared)
         stated = any(
             isinstance(overrides.get("password"), str) for _, overrides in declared

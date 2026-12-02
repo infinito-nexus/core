@@ -62,6 +62,12 @@ asked the client. `templates/casc.yaml.j2` grants that account the `viewer`
 role, or the `developer` role while `mcp.tools.mutating_tools_enabled` is on. Reaching the tool server is gated on the role's `mcp` RBAC
 group, which is a separate grant from administering Jenkins.
 
+The owner is declared in [`meta/users.yml`](./meta/users.yml) as a `directory`
+account: a password-less LDAP entry with no Keycloak account, so nobody can sign
+in as it. Jenkins impersonates every API token holder through its active
+security realm, and the `ldap` realm answers a Jenkins-local user with "not
+found in directory", which rejects the token with 401.
+
 ### Tool scope
 
 The plugin answers `initialize` without credentials, because that call is

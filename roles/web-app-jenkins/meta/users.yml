@@ -1,2 +1,8 @@
 ---
 platform_administrator: {}
+mcp-web-app-jenkins:
+  username: mcpjenkins
+  firstname: Infinito
+  lastname: MCP
+  accounts: [directory]
+  description: Non-login principal the Jenkins MCP API token belongs to; a password-less LDAP entry so the ldap realm can impersonate the token holder, with no Keycloak account

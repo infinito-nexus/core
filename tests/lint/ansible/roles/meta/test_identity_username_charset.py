@@ -31,7 +31,7 @@ def offenders(users: dict, maximum: int) -> list[str]:
     pattern = re.compile(rf"^[a-z1-9]{{3,{maximum}}}$")
     out: list[str] = []
     for key, entry in sorted(users.items()):
-        if "identity" not in (entry.get("accounts") or []):
+        if not {"identity", "directory"} & set(entry.get("accounts") or []):
             continue
         username = str(entry.get("username", ""))
         if not pattern.match(username):
@@ -48,10 +48,11 @@ class TestIdentityUsernameCharset(unittest.TestCase):
         account separator (``<code>0<suffix>``), so a human name never carries
         it.
 
-        Reserved OS and service accounts (those with no ``identity`` account)
-        are exempt: they are never provisioned to Keycloak or LDAP and exist to
-        populate the Keycloak deny pattern, so renaming them would defeat that
-        reservation. Only identity accounts are checked.
+        Reserved OS and service accounts (those with neither an ``identity``
+        nor a ``directory`` account) are exempt: they are never provisioned to
+        Keycloak or LDAP and exist to populate the Keycloak deny pattern, so
+        renaming them would defeat that reservation. A ``directory`` account
+        lands in LDAP, so it is checked like an identity account.
 
         Keycloak's user profile pins the pattern and length and answers a
         violation with "Username is reserved or contains invalid characters";
@@ -72,6 +73,10 @@ class TestIdentityUsernameCharset(unittest.TestCase):
 
     def test_red_fixture_fails(self):
         fixture = {"x": {"accounts": ["identity"], "username": "no-reply"}}
+        self.assertNotEqual(offenders(fixture, 15), [])
+
+    def test_red_directory_fixture_fails(self):
+        fixture = {"x": {"accounts": ["directory"], "username": "no-reply"}}
         self.assertNotEqual(offenders(fixture, 15), [])
 
 
