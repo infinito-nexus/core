@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 
 KEY = "INFINITO_WORKER_CPU"
 COMMENT = "95 % of the host CPUs, rounded up, when INFINITO_WORKER_ENABLED truthy, else 1 (sequential)."
-# Exception: rounding up leaves small CI runners whole (4 -> 4) and keeps one of 20 threads free on agent hosts.
 _SHARE_PERCENT = 95
 
 
