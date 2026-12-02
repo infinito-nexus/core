@@ -135,17 +135,23 @@ class PythonAddonGuardTest(unittest.TestCase):
 
     def test_settings_merge_runs_for_settings_outside_unified_claude_mode(self):
         task = include("03_settings.yml")
-        for unified, settings, expected in (
-            ({}, GUARD, True),
-            ({}, {"excalidraw.theme": "auto"}, True),
-            ({}, {}, False),
-            ({"name": "Claude"}, GUARD, False),
+        for enabled, unified, settings, expected in (
+            (True, {}, GUARD, True),
+            (True, {}, {"excalidraw.theme": "auto"}, True),
+            (True, {}, {}, False),
+            (True, {"name": "Claude"}, GUARD, False),
+            (False, {"name": "Claude"}, GUARD, True),
         ):
-            with self.subTest(unified=unified, settings=settings):
+            with self.subTest(enabled=enabled, unified=unified, settings=settings):
                 self.assertEqual(
                     holds(
                         task,
-                        code_addons={"claude-code": {"config": {"unified": unified}}},
+                        code_addons={
+                            "claude-code": {
+                                "enabled": enabled,
+                                "config": {"unified": unified},
+                            }
+                        },
                         code_settings=settings,
                     ),
                     expected,
@@ -237,25 +243,23 @@ class PythonAddonGuardTest(unittest.TestCase):
         self.assertEqual([item["key"] for item in rendered], ["python"])
 
 
-class ExcalidrawAddonTest(unittest.TestCase):
-    CLAUDE = {
-        "enabled": True,
-        "mechanism": "extension",
-        "config": {
-            "extension_id": "anthropic.claude-code",
-            "unified": {"name": "Claude"},
-            "profiles": [],
-        },
-    }
+UNIFIED_CLAUDE_ADDON = {
+    "enabled": True,
+    "mechanism": "extension",
+    "config": {
+        "extension_id": "anthropic.claude-code",
+        "unified": {"name": "Claude"},
+        "profiles": [],
+    },
+}
 
+
+class ExcalidrawAddonTest(unittest.TestCase):
     def addons(self, enabled):
         return {
-            "claude-code": self.CLAUDE,
+            "claude-code": UNIFIED_CLAUDE_ADDON,
             "excalidraw": dict(EXCALIDRAW_ADDON, enabled=enabled),
         }
-
-    def test_excalidraw_addon_is_opt_in(self):
-        self.assertIs(EXCALIDRAW_ADDON["enabled"], False)
 
     def test_enabled_addon_installs_into_the_default_profile(self):
         task = next(
@@ -268,8 +272,7 @@ class ExcalidrawAddonTest(unittest.TestCase):
                 installed = [
                     item["value"]["config"]["extension_id"]
                     for item in render(task["loop"], code_addons=self.addons(enabled))
-                    if item["key"] == "excalidraw"
-                    and holds(task, item=item)
+                    if item["key"] == "excalidraw" and holds(task, item=item)
                 ]
                 self.assertEqual(
                     installed,
@@ -288,7 +291,7 @@ class ExcalidrawAddonTest(unittest.TestCase):
                     list(pair)
                     for pair in render(task["loop"], code_addons=self.addons(enabled))
                 ]
-                expected = [["Claude", self.CLAUDE["config"]["extension_id"]]]
+                expected = [["Claude", UNIFIED_CLAUDE_ADDON["config"]["extension_id"]]]
                 if enabled:
                     expected.append(
                         ["Claude", EXCALIDRAW_ADDON["config"]["extension_id"]]

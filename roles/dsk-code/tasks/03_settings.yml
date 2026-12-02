@@ -1,5 +1,5 @@
 ---
-- name: 🛠️ Merge the inventory's editor settings and the Python guard into the desktop user's editor settings
+- name: 🛠️ Merge editor settings and the Python guard into User/settings.json
   ansible.builtin.command:
     argv:
       - "{{ ansible_facts.python.executable }}"

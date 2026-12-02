@@ -45,7 +45,7 @@
     - name: 🛠️ Merge the inventory's editor settings into the desktop user's settings
       ansible.builtin.include_tasks: 03_settings.yml
       when:
-        - code_addons['claude-code'].config.unified | length == 0
+        - not (code_addons['claude-code'].enabled | bool) or (code_addons['claude-code'].config.unified | length == 0)
         - code_settings | length > 0
 
 - name: 🛡️ Shield Code - OSS from the OOM killer and its ripgrep storms
