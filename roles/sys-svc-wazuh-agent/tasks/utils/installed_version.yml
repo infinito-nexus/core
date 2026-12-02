@@ -5,7 +5,6 @@
   register: wazuh_agent_version_file
   failed_when: false
 
-# Exception: VERSION.json also carries "stage" (the 4.14.6 package says "rc2"), so only "version" is compared.
 - name: "🔍 Resolve the installed agent version"
   ansible.builtin.set_fact:
     wazuh_agent_installed_version: >-

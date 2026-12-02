@@ -1,5 +1,4 @@
 ---
-# Exception: syscheckd writes its who-data verdict only to ossec.log, so the lines since its last start are read newest first.
 - name: "🔍 Read the who-data verdict since syscheckd last started"
   ansible.builtin.shell:
     cmd: >-
@@ -11,7 +10,6 @@
     executable: /bin/bash
   register: wazuh_agent_whodata_log
   changed_when: false
-  # Exception: a verdict that never appears is reported as whodata=unknown, which alerts, instead of failing the deploy.
   ignore_errors: true
   retries: "{{ WAZUH_AGENT_FIM_STATE_RETRIES }}"
   delay: "{{ WAZUH_AGENT_FIM_STATE_DELAY }}"

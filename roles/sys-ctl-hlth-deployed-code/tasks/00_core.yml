@@ -26,7 +26,6 @@
     label: "{{ item.key }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-# Exception: include_tasks, not include_role, because inside the settings role system_service_id names that role, so HLTH_DEPLOYED_CODE_DIR would resolve to the settings check's directory.
 - name: 📋 Copy the git provider clients next to the check
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-hlth-git-settings/tasks/utils/clients.yml') }}"
   vars:

@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 RULE_BLOCK_MIN = 101000
 RULE_BLOCK_MAX = 118999
 RULE_BLOCK_SIZE = 100
-# Exception: the top IDs of every app block hold the central Docker attribution rules; compose and swarm label the project differently, a health-check exec needs its own level-0 child and an OOM kill its own higher-level child.
 DOCKER_RULE_OFFSETS = {"oom": 96, "healthcheck": 97, "swarm": 98, "compose": 99}
 APP_RULE_LIMIT = min(DOCKER_RULE_OFFSETS.values())
 BASE_RULE_MIN = 100100
@@ -35,10 +34,8 @@ OWN_TAGS = (
     DEPLOYED_CODE_TAG,
 )
 JOURNALD_PROGRAM = "systemd-journald"
-# Exception: Wazuh's default decoder "systemd" claims every program name containing "systemd", so journald's lines use it instead of an own decoder.
 JOURNALD_DECODER = "systemd"
 SAMPLE_PROGRAMS = (*OWN_TAGS, JOURNALD_PROGRAM)
-# Exception: OpenSSH 9.8+ logs sessions and failed logins as sshd-session; the listener still logs as sshd.
 SYSTEM_TAGS = ("sshd", "sshd-session", "sudo")
 CONTAINER_COMM = "dockerd"
 RESERVED_TAGS = (*OWN_TAGS, JOURNALD_PROGRAM, *SYSTEM_TAGS, CONTAINER_COMM)
@@ -138,7 +135,6 @@ def load_samples(path: Path) -> list[dict[str, Any]]:
 
 
 def _parse(path: Path) -> ET.Element:
-    # Exception: Wazuh rule files hold several top-level elements, which plain XML rejects.
     return ET.fromstring(f"<root>{read_text(str(path))}</root>")  # noqa: S314 - parses this repository's own rule files, never external input
 
 

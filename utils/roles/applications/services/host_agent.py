@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-# Exception: these service flags mean "this host's agent collects the role's logs", not "the role uses a shared
-# service users see". They stay literal booleans without `shared`: a `group_names` expression would be false on a
-# host without the provider, which silently drops the opt-in in a multi-host deployment. They have no Playwright surface;
-# the provider's own deploy check verifies them.
 HOST_AGENT_SERVICES: frozenset[str] = frozenset({"wazuh"})
 
 

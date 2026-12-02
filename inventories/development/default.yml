@@ -30,8 +30,6 @@ applications:
   sys-ctl-hlth-deployed-code:
     services:
       deployed-code:
-        # Exception: the dev checkout (INFINITO_SRC_DIR) runs a feature branch, so the deployed code check would alert on every run; dev checks only a throwaway clone the Wazuh CLI test builds.
-        # Exception: under /opt, not DIR_VAR_LIB, because swarm mounts DIR_VAR_LIB over NFS on every node and real-time FIM cannot watch NFS.
         proof_checkout: &deployed_code_proof "/opt/deployed-code-proof/core"
         checkouts:
           - path: *deployed_code_proof

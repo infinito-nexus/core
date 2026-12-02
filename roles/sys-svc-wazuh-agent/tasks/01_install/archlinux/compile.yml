@@ -22,7 +22,6 @@
     group: "{{ WAZUH_AGENT_BUILD_USER }}"
     mode: "0700"
 
-# Exception: GNU tar's --one-top-level does not prefix members that already start with that directory, so the source's own src/ would land at src/ instead of src/src/.
 - name: "📦 Unpack the source"
   ansible.builtin.command:
     argv: [tar, -xzf, source.tar.gz, --strip-components=1, -C, src]
@@ -43,7 +42,6 @@
   until: wazuh_agent_build_deps is succeeded
   changed_when: true
 
-# Exception: make deps verifies nothing it downloads, and Wazuh replaces files under the same deps version, so every top-level entry of the extracted tree is hashed on its own and compared to its pin.
 - name: "🔍 Hash each external dependency"
   ansible.builtin.script:
     cmd: shell/deps_manifest.sh
@@ -103,7 +101,6 @@
     state: stopped
   when: wazuh_agent_installed_version != ''
 
-# Exception: install.sh still reads answers from stdin despite preloaded-vars; the command module gives it none.
 - name: "📦 Install the agent with install.sh"
   ansible.builtin.command:
     argv: [./install.sh]

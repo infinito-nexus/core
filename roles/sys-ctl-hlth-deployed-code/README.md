@@ -22,13 +22,24 @@ Git runs as the checkout's owner, never as root, so the hourly fetch cannot leav
 
 The agent watches each listed checkout in real time, without `report_changes`, so a tampered file alerts within seconds through Wazuh's own FIM rules (for example 550, checksum changed) and no copy of the code is kept on the agent. Each checkout's `.git` is ignored, because the check's own fetch writes there every hour.
 
+## Configuration
+
+All keys live under `services.deployed-code` in [meta/services.yml](meta/services.yml), so the [config lookup](../../plugins/lookup/config.py) is the one place an inventory overrides them, under `applications.sys-ctl-hlth-deployed-code.services.deployed-code`.
+
+| Key | Meaning |
+|---|---|
+| `schedule` | The check's own timer schedule. It lives with this role, not in `group_vars/all/07_schedule.yml`, because no other role runs it. |
+| `checkouts` | The Infinito.Nexus Git working copies this host deploys from, each a mapping of its absolute `path` and the `provider` its origin lives on (`github`, `gitea` or `gitlab`, a key of `providers`). This check and the Wazuh agent's FIM both read the list from here. Empty, the default: no timer and no FIM change. A development checkout that runs feature branches does not belong here, because every run would alert. |
+| `proof_checkout` | A throwaway checkout the Wazuh CLI test MAY wipe and rebuild to prove each rule; it MUST also be listed in `checkouts`. Empty outside dev and CI. |
+| `providers.<provider>.api_url` | Per Git provider, the REST API base URL the signature check asks. Gitea and GitLab default to this deployment's own `web-app-gitea` and `web-app-gitlab` when a host runs them, and are empty otherwise. |
+
 ## Token
 
 The signature check uses the read-only `github_settings_token` of [web-svc-git-webhook](../web-svc-git-webhook/README.md) (it includes Contents read), stored root-only (mode 0600) next to the script. Without it, every run raises 100174 for the `verification` check.
 
 ## Development
 
-The dev checkout (`INFINITO_SRC_DIR`, `/opt/src/infinito`) is not in the list: it runs a feature branch, so the check would alert on every run. The development inventory lists only `services.deployed-code.proof_checkout`, a throwaway clone that the Wazuh role's CLI test (`roles/web-app-wazuh/files/test/deployed_code.sh`) rebuilds from a local origin posing as a GitHub repository. It proves each rule against a local API stub: a clean, verified commit on main raises nothing, a modified tracked file raises 100173 and a FIM alert, a commit only on a feature branch 100172, an unverified commit 100171, and a failing API 100174. The test refuses to rebuild a checkout whose origin is not the proof URL. Real-time FIM cannot watch a directory that is missing when the agent starts (it would only see it at the next full scan, every 12 hours), so `sys-svc-wazuh-agent` creates the proof directory before it starts and restarts the agent when it had to create it. A real checkout listed in `services.deployed-code.checkouts` must likewise exist before the agent starts. Between test runs, the hourly check of the proof clone raises 100174, because the dev token is empty.
+The dev checkout (`INFINITO_SRC_DIR`, `/opt/src/infinito`) is not in the list: it runs a feature branch, so the check would alert on every run. The development inventory lists only `services.deployed-code.proof_checkout`, a throwaway clone that the Wazuh role's CLI test (`roles/web-app-wazuh/files/test/deployed_code.sh`) rebuilds from a local origin posing as a GitHub repository. The proof clone lives under `/opt`, not under `DIR_VAR_LIB`, because swarm mounts `DIR_VAR_LIB` over NFS on every node and real-time FIM cannot watch NFS. It proves each rule against a local API stub: a clean, verified commit on main raises nothing, a modified tracked file raises 100173 and a FIM alert, a commit only on a feature branch 100172, an unverified commit 100171, and a failing API 100174. The test refuses to rebuild a checkout whose origin is not the proof URL. Real-time FIM cannot watch a directory that is missing when the agent starts (it would only see it at the next full scan, every 12 hours), so `sys-svc-wazuh-agent` creates the proof directory before it starts and restarts the agent when it had to create it. A real checkout listed in `services.deployed-code.checkouts` must likewise exist before the agent starts. Between test runs, the hourly check of the proof clone raises 100174, because the dev token is empty.
 
 ## Cosmos
 
