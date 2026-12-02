@@ -38,9 +38,14 @@ source "${DIR}/lib/probes.sh"
 source "${DIR}/lib/checks.sh"
 
 cleanup() {
-	hosts_compose down --remove-orphans >/dev/null 2>&1
-	restore_ipv6_forwarding
+	local status=$? teardown=0
+	hosts_compose down --remove-orphans >/dev/null 2>&1 || teardown=$?
 	rm -rf "${WORK}"
+	restore_ipv6_forwarding
+	if ((teardown != 0)); then
+		echo "[FATAL] tearing down the throwaway hosts exited with ${teardown}" >&2
+		exit $((status != 0 ? status : teardown))
+	fi
 }
 trap cleanup EXIT
 
