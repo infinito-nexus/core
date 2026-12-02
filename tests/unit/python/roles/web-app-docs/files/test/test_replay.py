@@ -35,12 +35,16 @@ PUBLIC_DNS_RESOLVER = load_yaml_any(
 )["NETWORK_PUBLIC_DNS_RESOLVERS"][0]
 TARGET_SSH = """#!/usr/bin/env bash
 case "${*: -1}" in
-*"bash -e -s")
-	cat >/dev/null
-	printf 'INFINITO_INVENTORY_DIR=/root/inventories/localhost\\n' >"${STACK_ENV}"
-	touch "${REPLAYED}"
+*"bash -e -s"*)
+	remote_bash="$(command -v bash)"
+	PATH="${TARGET_BIN}:${PATH}" exec "${remote_bash}" -c "${*: -1}"
 	;;
 esac
+"""
+TARGET_MAKE_SETUP = """#!/bin/sh
+cat >/dev/null
+printf 'INFINITO_INVENTORY_DIR=/root/inventories/localhost\\n' >.env
+touch "${REPLAYED}"
 """
 RECIPE_DOCKER = '#!/usr/bin/env bash\nprintf "%s" "${@: -1}" >"${RECIPE_SCRIPT}"\n'
 HELD_IMAGE = "#!/usr/bin/env bash\nexit 0\n"
@@ -182,60 +186,77 @@ class TestReplayFillsEveryPlaceholder(unittest.TestCase):
         self.assertIn("s#^HOST=.*#HOST=", read_text(str(REPLAY)))
 
 
+def _host_install_replay(
+    root: Path, replay_src: Path, mounted: Path
+) -> tuple[str, str]:
+    """Args:
+        root: scratch directory holding the key, the block and the stubs.
+        replay_src: ``DOCS_TEST_SRC_DIR``, the checkout on the host that runs
+            ``replay.sh``.
+        mounted: the checkout the target mounts at ``INFINITO_SRC_DIR``,
+            where the replayed ``make setup`` rewrites ``.env``.
+
+    Returns:
+        The ``.env`` of *mounted* before and after the replay, which wrote
+        ``<root>/replayed`` when it reached the block.
+    """
+    key = root / "target"
+    original = (
+        "INFINITO_DOMAIN=example.com\n"
+        f"INFINITO_SRC_DIR={mounted}\n"
+        f"INFINITO_TARGET_KEY={key}\n"
+        "INFINITO_INVENTORY_DIR=/home/runner/inventories/github\n"
+    )
+    for checkout in {replay_src, mounted}:
+        checkout.mkdir()
+        (checkout / ".env").write_text(original, encoding="utf-8")
+    (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
+    (root / "target.pub").write_text("ssh-ed25519 AAAA replay@test\n", encoding="utf-8")
+    block = root / "block.sh"
+    block.write_text(HOST_INSTALL, encoding="utf-8")
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    _executable(bin_dir / "ssh", TARGET_SSH)
+    target_bin = root / "target-bin"
+    target_bin.mkdir()
+    _executable(target_bin / "bash", TARGET_MAKE_SETUP)
+
+    subprocess.run(
+        ["bash", str(REPLAY), str(block)],
+        check=True,
+        capture_output=True,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": str(root),
+            "TMPDIR": str(root),
+            "DOCS_TEST_COUNTRY": "DE",
+            "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
+            "DOCS_TEST_DOMAIN": "example.com",
+            "DOCS_TEST_ROLE": "web-svc-legal",
+            "DOCS_TEST_SRC_DIR": str(replay_src),
+            "INFINITO_PULL_POLICY": "",
+            "TARGET_BIN": str(target_bin),
+            "REPLAYED": str(root / "replayed"),
+        },
+        text=True,
+    )
+    after = (mounted / ".env").read_text(
+        encoding="utf-8"
+    )  # nocheck: cache-read -- replay.sh rewrote this tempfile in the same flow
+    return original, after
+
+
 class TestReplayKeepsTheStackEnv(unittest.TestCase):
     def test_a_host_install_leaves_the_mounted_checkout_env_as_it_was(self) -> None:
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "src"
-            source.mkdir()
-            key = root / "target"
-            stack_env = source / ".env"
-            original = (
-                "INFINITO_DOMAIN=example.com\n"
-                "INFINITO_SRC_DIR=/opt/src/infinito\n"
-                f"INFINITO_TARGET_KEY={key}\n"
-                "INFINITO_INVENTORY_DIR=/home/runner/inventories/github\n"
-            )
-            stack_env.write_text(original, encoding="utf-8")
-            (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
-            (root / "target.pub").write_text(
-                "ssh-ed25519 AAAA replay@test\n", encoding="utf-8"
-            )
-            block = root / "block.sh"
-            block.write_text(HOST_INSTALL, encoding="utf-8")
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            ssh = bin_dir / "ssh"
-            ssh.write_text(TARGET_SSH, encoding="utf-8")
-            ssh.chmod(0o755)
-            replayed = root / "replayed"
+        for layout, replay_src in (("compose", "src"), ("swarm", "node")):
+            with self.subTest(layout=layout), TemporaryDirectory() as directory:
+                root = Path(directory)
+                original, after = _host_install_replay(
+                    root, root / replay_src, root / "src"
+                )
 
-            subprocess.run(
-                ["bash", str(REPLAY), str(block)],
-                check=True,
-                capture_output=True,
-                env={
-                    "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                    "HOME": str(root),
-                    "TMPDIR": str(root),
-                    "DOCS_TEST_COUNTRY": "DE",
-                    "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
-                    "DOCS_TEST_DOMAIN": "example.com",
-                    "DOCS_TEST_ROLE": "web-svc-legal",
-                    "DOCS_TEST_SRC_DIR": str(source),
-                    "INFINITO_PULL_POLICY": "",
-                    "STACK_ENV": str(stack_env),
-                    "REPLAYED": str(replayed),
-                },
-                text=True,
-            )
-
-            restored = stack_env.read_text(
-                encoding="utf-8"
-            )  # nocheck: cache-read -- replay.sh rewrote this tempfile in the same flow
-
-            self.assertTrue(replayed.exists())
-            self.assertEqual(restored, original)
+                self.assertTrue((root / "replayed").exists())
+                self.assertEqual(after, original)
 
 
 class TestReplayBuildsTheImageAReaderPulls(unittest.TestCase):

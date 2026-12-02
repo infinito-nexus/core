@@ -320,24 +320,42 @@ def get_role_skip(role: PathLike, *, role_name: str | None = None) -> list[str]:
     ]
 
 
-def get_role_test_skips(role: PathLike, *, role_name: str | None = None) -> list[str]:
-    """Return the deploy modes deactivated for test-deploy discovery via
-    ``meta/tests.yml`` ``skip``, or ``[]`` when absent.
+def get_role_test_skips(
+    role: PathLike, *, role_name: str | None = None, kind: str | None = None
+) -> list[str]:
+    """
+    Args:
+        role: role name or role directory.
+        role_name: canonical name when ``role`` is a path with another basename.
+        kind: a test kind block of ``meta/tests.yml`` (e.g. ``cli``) whose own
+            ``skip`` names the outer deploy modes that kind of test does not
+            run in, each drawn from ``DEPLOY_MODES``; ``None`` reads the
+            role-level ``skip``, each drawn from ``MODES``.
 
-    ``modes`` in ``meta/services.yml`` states where a role RUNS;
-    ``skip`` in ``meta/tests.yml`` deactivates TESTING a mode without
-    touching that capability."""
+    Returns:
+        The modes whose TESTING ``skip`` deactivates, ``[]`` when absent;
+        ``modes`` in ``meta/services.yml`` still states where the role RUNS."""
     role_dir, name = _resolve_role(role, role_name)
     tests = _read_meta_tests(role_dir)
     if tests is None:
         return []
-    raw = tests.get("skip")
+    where = "skip" if kind is None else f"{kind}.skip"
+    allowed = MODES if kind is None else DEPLOY_MODES
+    section = tests if kind is None else tests.get(kind)
+    if section is None:
+        return []
+    if not isinstance(section, dict):
+        raise MetaServicesShapeError(
+            f"Invalid {kind} in meta/tests.yml for role '{name}': "
+            f"expected mapping, got {type(section).__name__}."
+        )
+    raw = section.get("skip")
     if raw is None:
         return []
-    if not isinstance(raw, list) or any(m not in MODES for m in raw):
+    if not isinstance(raw, list) or any(m not in allowed for m in raw):
         raise MetaServicesShapeError(
-            f"Invalid skip in meta/tests.yml for role '{name}': {raw!r} "
-            f"(expected a list drawn from {MODES})."
+            f"Invalid {where} in meta/tests.yml for role '{name}': {raw!r} "
+            f"(expected a list drawn from {allowed})."
         )
     return [str(m) for m in raw]
 

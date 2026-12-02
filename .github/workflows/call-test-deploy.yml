@@ -362,7 +362,7 @@ jobs:
       - name: "📈 Sample host memory, pressure and top RSS into the rescue diagnostics"
         if: ${{ !env.ACT }}
         shell: bash
-        run: nohup ./scripts/tests/deploy/ci/host-metrics-sampler.sh "${INFINITO_RESCUE_DIAGNOSTICS_BASE}/host-metrics.log" >/dev/null 2>&1 &
+        run: nohup ./scripts/tests/deploy/ci/host-metrics-sampler.sh "${INFINITO_RESCUE_DIAGNOSTICS_BASE}/host-metrics.log" >"${RUNNER_TEMP}/host-metrics-live.log" 2>&1 &
 
       - name: "🍇 Restore the Grype database"
         id: grype_db
@@ -490,7 +490,10 @@ jobs:
           network: ${{ matrix.network }}
           INFINITO_SWARM_VPN: ${{ matrix.vpn }}
           INFINITO_SWARM_MESHES: ${{ inputs.meshes }}
-        run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/distros.sh "${{ env.SCRIPTS }}/00_one.sh" 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
+        run: |
+          tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/distros.sh "${{ env.SCRIPTS }}/00_one.sh" 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
 
       - name: 🚀 Deploy app
         if: ${{ matrix.mode != 'swarm' }}
@@ -502,7 +505,10 @@ jobs:
           disable: ${{ format('{0} {1}', matrix.disable, inputs.disable) }}
           network: ${{ matrix.network }}
           ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
-        run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/ci/all.sh 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
+        run: |
+          tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/ci/all.sh 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
 
       - name: 🚫 Fail on deprecation warnings
         if: ${{ always() && matrix.mode != 'swarm' }}

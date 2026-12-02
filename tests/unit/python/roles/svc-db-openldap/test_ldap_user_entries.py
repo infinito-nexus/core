@@ -317,6 +317,39 @@ class TestLdapUserEntries(unittest.TestCase):
         )
         self.assertEqual(entries, [{"dn": "uid=carol,ou=users,dc=x", "passwd": "c-pw"}])
 
+    def test_a_directory_only_user_gets_no_password_even_when_created(self):
+        users = {
+            "probe": {
+                "username": "probe",
+                "password": "p-pw",
+                "accounts": ["directory"],
+            },
+            "both": {
+                "username": "both",
+                "password": "b-pw",
+                "accounts": ["directory", "identity"],
+            },
+        }
+        entries = self.m.openldap_user_passwords(
+            users, "uid", "ou=users,dc=x", ["uid=probe,ou=users,dc=x"]
+        )
+        self.assertEqual(entries, [{"dn": "uid=both,ou=users,dc=x", "passwd": "b-pw"}])
+
+    def test_federated_dns_leave_out_only_the_directory_only_entries(self):
+        users = {
+            "probe": {"username": "probe", "accounts": ["directory"]},
+            "alice": {"username": "alice", "accounts": ["identity"]},
+        }
+        results = [
+            {"dn": "uid=probe,ou=users,dc=x", "uid": "probe"},
+            {"dn": "uid=alice,ou=users,dc=x", "uid": "alice"},
+            {"dn": "uid=manual,ou=users,dc=x", "uid": ["manual", "alias"]},
+        ]
+        self.assertEqual(
+            self.m.openldap_federated_dns(results, users, "uid"),
+            ["uid=alice,ou=users,dc=x", "uid=manual,ou=users,dc=x"],
+        )
+
     def _renames(self, entries, groups, users=None):
         return self.m.openldap_user_renames(
             RENAME_USERS if users is None else users,

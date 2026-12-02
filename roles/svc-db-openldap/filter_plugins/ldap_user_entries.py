@@ -5,6 +5,7 @@ from ansible.module_utils.parsing.convert_bool import boolean
 
 from plugins.filter.ldap.full_name import ldap_full_name
 from plugins.filter.ldap.user_dn import ldap_user_dn
+from plugins.filter.reserved_users import is_directory_only
 from utils import PROJECT_ROOT
 
 _ENTRY_FIELDS = ("username", "firstname", "lastname", "uid", "gid")
@@ -46,7 +47,7 @@ def openldap_user_entries(users, id_attribute, users_dn, structural):
     """Return the ldap_entries entries that create the inventory users.
 
     Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         id_attribute: RDN attribute of a user entry.
         users_dn: DN of the users OU.
         structural: structural object classes of a user entry.
@@ -78,7 +79,7 @@ def openldap_user_class_entries(users, id_attribute, users_dn, structural):
     """Return the ldap_entries entries that keep the object classes current.
 
     Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         id_attribute: RDN attribute of a user entry.
         users_dn: DN of the users OU.
         structural: structural object classes of a user entry.
@@ -96,7 +97,7 @@ def openldap_user_mail_entries(users, id_attribute, users_dn, structural):
     """Return the ldap_entries entries that keep object classes and mail current.
 
     Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         id_attribute: RDN attribute of a user entry.
         users_dn: DN of the users OU.
         structural: structural object classes of a user entry.
@@ -109,7 +110,7 @@ def openldap_user_mail_entries(users, id_attribute, users_dn, structural):
 
 def openldap_user_login_entries(users, id_attribute, users_dn):
     """Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         id_attribute: RDN and login attribute of a user entry.
         users_dn: DN of the users OU.
 
@@ -179,7 +180,7 @@ def openldap_user_renames(
     login_attributes,
 ):
     """Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         entries: ldap_search results of the user entries, each with dn,
             id_attribute, objectClass and homeDirectory.
         groups: ldap_search results of the groups, each with dn and its member attributes.
@@ -340,19 +341,43 @@ def openldap_user_passwords(users, id_attribute, users_dn, created_dns):
     """Return the ldap_passwords entries of the users whose password is managed.
 
     Args:
-        users: mapping of user key to user record, as lookup('users_non_reserved').
+        users: mapping of user key to user record, as directory_users.
         id_attribute: RDN attribute of a user entry.
         users_dn: DN of the users OU.
         created_dns: DNs this run created; such a user gets its password even
             when its record sets password_update to false.
+
+    Returns:
+        No entry for a directory-only user.
     """
     created = set(created_dns)
     entries = []
     for user in users.values():
+        if is_directory_only(user):
+            continue
         dn = ldap_user_dn(user, id_attribute, users_dn)
         if boolean(user.get("password_update", True), strict=False) or dn in created:
             entries.append({"dn": dn, "passwd": user["password"]})
     return entries
+
+
+def openldap_federated_dns(results, users, id_attribute):
+    """Args:
+        results: ldap_search results of the user entries, each with dn and id_attribute.
+        users: mapping of user key to user record, as directory_users.
+        id_attribute: login attribute of a user entry.
+
+    Returns:
+        The DNs of every result except the directory-only users.
+    """
+    directory_only = {
+        str(user["username"]) for user in users.values() if is_directory_only(user)
+    }
+    return [
+        result["dn"]
+        for result in results
+        if not directory_only & {str(value) for value in _values(result, id_attribute)}
+    ]
 
 
 def ldap_dn_entries(dns, attributes):
@@ -377,5 +402,6 @@ class FilterModule:
             "openldap_secondary_mail_entries": openldap_secondary_mail_entries,
             "openldap_current_mail_secondary_entries": openldap_current_mail_secondary_entries,
             "openldap_user_passwords": openldap_user_passwords,
+            "openldap_federated_dns": openldap_federated_dns,
             "ldap_dn_entries": ldap_dn_entries,
         }

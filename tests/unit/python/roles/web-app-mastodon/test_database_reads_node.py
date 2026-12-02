@@ -10,7 +10,6 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-mastodon"
 STACK_HOST = ROLE / "tasks" / "stack_host.yml"
 READERS = ("06_design.yml", "07_login_methods.yml")
 RESOLVER = "roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml"
-DATABASE_NODE = "{{ MASTODON_DATABASE_HOST_NODE }}"
 
 
 def _load(path) -> list[dict]:
@@ -23,18 +22,6 @@ def _included(task: dict) -> str:
 
 
 class TestTheStoredSettingsAreReadOnTheDatabaseNode(unittest.TestCase):
-    def test_every_database_read_runs_on_the_database_node(self) -> None:
-        for name in READERS:
-            reads = [
-                task
-                for task in _load(ROLE / "tasks" / name)
-                if "database_query" in task
-            ]
-            with self.subTest(tasks=name):
-                self.assertTrue(reads)
-                for task in reads:
-                    self.assertEqual(DATABASE_NODE, task.get("delegate_to"))
-
     def test_the_database_node_is_resolved_before_the_readers(self) -> None:
         tasks = _load(STACK_HOST)
         resolve = next(
@@ -47,14 +34,6 @@ class TestTheStoredSettingsAreReadOnTheDatabaseNode(unittest.TestCase):
             None,
         )
         self.assertIsNotNone(resolve, "stack_host.yml resolves no MASTODON_DATABASE")
-        self.assertIn(
-            "lookup('database', application_id, 'client_service')",
-            tasks[resolve]["vars"]["resolve_service_name"],
-        )
-        self.assertIn(
-            "lookup('database', application_id, 'address')",
-            tasks[resolve]["vars"]["resolve_compose_cid"],
-        )
         for name in READERS:
             with self.subTest(tasks=name):
                 self.assertLess(

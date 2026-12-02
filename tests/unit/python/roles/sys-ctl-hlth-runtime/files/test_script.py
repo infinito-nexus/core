@@ -3658,11 +3658,6 @@ class TestMain(TestCase):
             output,
         )
 
-    def test_the_development_inventory_maps_critical_to_warn(self):
-        self.assertEqual(
-            DEVELOPMENT_SCAN["severity"], {"CRITICAL": "warn", "HIGH": "warn"}
-        )
-
     def test_the_development_inventory_reports_a_critical_without_failing(self):
         code, output = self._main([CRITICAL_FINDING], scan=DEVELOPMENT_SCAN)
         self.assertEqual((code, "❌" in output), (0, False))

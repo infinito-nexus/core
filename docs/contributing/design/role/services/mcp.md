@@ -32,6 +32,8 @@ mcp:
 
 `exposure: public` additionally requires a complete `limits` block.
 
+The owner stays non-login. When the provider's LDAP realm must find it to accept its token, declare it in `meta/users.yml` with `accounts: [directory]`: a password-less LDAP entry without Keycloak account, see [users.md](../../../artefact/files/plugins/lookup/users.md).
+
 ## Client shape
 
 A client declares what it can present instead of what it serves:

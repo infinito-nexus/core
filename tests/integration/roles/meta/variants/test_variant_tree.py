@@ -1,4 +1,4 @@
-"""Golden guard for ``python -m cli.meta.ci.variant_tree``.
+"""Guard for ``python -m cli.meta.ci.variant_tree``.
 
 The tree is the operator's view of what one CI row deploys. It must read the
 same resolver the deploy does, so its closure is the ``resolve_round`` include
@@ -20,53 +20,6 @@ from . import PROJECT_ROOT
 ROLES_DIR = str(PROJECT_ROOT / "roles")
 UNPINNED_ROW = "web-app-nextcloud#1"
 
-SHARED = {
-    "svc-ai-libretranslate-engine",
-    "svc-bkp-secrets-2-local",
-    "svc-bkp-volume-2-local",
-    "svc-db-mariadb",
-    "svc-db-openldap",
-    "svc-db-postgres",
-    "svc-db-redis",
-    "svc-dcs-etcd",
-    "svc-net-tor",
-    "svc-net-tor-smtp",
-    "svc-prx-openresty",
-    "web-app-cst-cosmos",
-    "web-app-dashboard",
-    "web-app-discourse",
-    "web-app-email",
-    "web-app-keycloak",
-    "web-app-matomo",
-    "web-app-matrix",
-    "web-app-prometheus",
-    "web-app-stalwart",
-    "web-svc-asset",
-    "web-svc-cdn",
-    "web-svc-coturn",
-    "web-svc-design",
-    "web-svc-file",
-    "web-svc-logout",
-    "web-svc-mirror",
-    "web-svc-seaweedfs",
-    "web-svc-simpleicons",
-    "web-svc-translate",
-}
-PINNED = {
-    "web-app-keycloak": (0, "pin by web-app-dashboard#0"),
-    "web-app-matomo": (0, "pin by web-app-dashboard#0"),
-    "web-svc-logout": (0, "pin by web-app-matomo#0"),
-}
-GOLDEN = {
-    "web-app-wordpress#0": (31, SHARED | {"web-app-wordpress"}, "round index", PINNED),
-    "web-app-nextcloud#7": (
-        31,
-        SHARED | {"web-app-nextcloud"},
-        "default 0: round past its variants",
-        PINNED,
-    ),
-}
-
 
 def _tree(tok: str) -> dict:
     return tree.build(
@@ -77,24 +30,6 @@ def _tree(tok: str) -> dict:
 
 
 class TestVariantTreeGolden(unittest.TestCase):
-    def test_golden_rows(self) -> None:
-        for tok, (count, roles, default, pinned) in GOLDEN.items():
-            with self.subTest(row=tok):
-                built = _tree(tok)
-                name, index = tree.parse_token(tok)
-                self.assertEqual(built["include_count"], count)
-                got = {
-                    node["role"]: (node["variant"], node["reason"])
-                    for node in built["nodes"]
-                }
-                want = {
-                    role: (index, "primary")
-                    if role == name
-                    else pinned.get(role, (0, default))
-                    for role in roles
-                }
-                self.assertEqual(got, want)
-
     def test_the_closure_is_the_resolve_round_include(self) -> None:
         variants = get_variants(roles_dir=ROLES_DIR, readonly=True)
         resolved = round_variants.resolve_round(

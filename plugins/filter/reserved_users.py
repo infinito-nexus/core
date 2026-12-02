@@ -2,6 +2,12 @@ import re
 
 from ansible.errors import AnsibleFilterError
 
+from utils.cache.users.accounts import (
+    DIRECTORY_ACCOUNT,
+    IDENTITY_ACCOUNT,
+    holds_directory_only,
+)
+
 
 def _accounts(user):
     accounts = user.get("accounts", [])
@@ -25,7 +31,7 @@ def reserved_usernames(users_dict):
     for user in users_dict.values():
         if not isinstance(user, dict):
             continue
-        if "identity" in _accounts(user):
+        if IDENTITY_ACCOUNT in _accounts(user):
             continue
         username = user.get("username")
         if username:
@@ -37,20 +43,46 @@ def reserved_usernames(users_dict):
 def non_reserved_users(users_dict):
     """
     Return the subset of users that have an identity-directory account
-    (``identity`` in ``accounts``). This is the set Keycloak/LDAP manage.
+    (``identity`` in ``accounts``). This is the set Keycloak manages.
     """
     if not isinstance(users_dict, dict):
         raise AnsibleFilterError("non_reserved_users expects a dictionary.")
 
-    results = {}
+    return _holding(users_dict, {IDENTITY_ACCOUNT})
 
-    for key, user in users_dict.items():
-        if not isinstance(user, dict):
-            continue
-        if "identity" in _accounts(user):
-            results[key] = user
 
-    return results
+def directory_users(users_dict):
+    """
+    Args:
+        users_dict: mapping of user key to merged user record.
+
+    Returns:
+        The users holding an ``identity`` or a ``directory`` account.
+    """
+    if not isinstance(users_dict, dict):
+        raise AnsibleFilterError("directory_users expects a dictionary.")
+
+    return _holding(users_dict, {IDENTITY_ACCOUNT, DIRECTORY_ACCOUNT})
+
+
+def is_directory_only(user):
+    """
+    Args:
+        user: one merged user record.
+
+    Returns:
+        True when the record holds a ``directory`` account and no ``identity``
+        account.
+    """
+    return holds_directory_only(_accounts(user))
+
+
+def _holding(users_dict, kinds):
+    return {
+        key: user
+        for key, user in users_dict.items()
+        if isinstance(user, dict) and kinds & set(_accounts(user))
+    }
 
 
 class FilterModule:
@@ -60,4 +92,5 @@ class FilterModule:
         return {
             "reserved_usernames": reserved_usernames,
             "non_reserved_users": non_reserved_users,
+            "directory_users": directory_users,
         }
