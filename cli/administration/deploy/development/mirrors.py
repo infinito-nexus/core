@@ -4,7 +4,7 @@ import os
 import shlex
 from pathlib import Path
 
-CONTAINER_REPO_ROOT = Path(os.environ["INFINITO_SRC_DIR"])
+from utils.docker.mirror import ghcr_coordinates
 
 
 def _require_env(name: str) -> str:
@@ -12,6 +12,15 @@ def _require_env(name: str) -> str:
     if val is None or not str(val).strip():
         raise RuntimeError(f"Required environment variable is missing or empty: {name}")
     return str(val).strip()
+
+
+def container_repo_root() -> Path:
+    """Return the repository root inside the deploy container.
+
+    Returns:
+        The path ``INFINITO_SRC_DIR`` names.
+    """
+    return Path(_require_env("INFINITO_SRC_DIR"))
 
 
 def should_use_mirrors() -> bool:
@@ -45,14 +54,16 @@ def generate_ci_mirrors_file(compose, *, inventory_dir: str) -> str:
         raise RuntimeError("inventory_dir must not be empty")
 
     env = _exec_env()
-    ghcr_namespace = env["GITHUB_REPOSITORY_OWNER"].lower()
-    ghcr_repository = env["GITHUB_REPOSITORY"].split("/", 1)[-1].lower()
+    coordinates = ghcr_coordinates()
+    if coordinates is None:
+        raise RuntimeError("the GHCR mirror namespace is not resolvable")
+    ghcr_namespace, ghcr_repository = coordinates
     ghcr_prefix = env["INFINITO_GHCR_MIRROR_PREFIX"].strip().strip("/")
     if not ghcr_prefix:
         raise RuntimeError("INFINITO_GHCR_MIRROR_PREFIX must not be empty")
 
     mirrors_path = f"{inv_root}/mirrors.yml"
-    repo_root = str(CONTAINER_REPO_ROOT)
+    repo_root = str(container_repo_root())
 
     cmd = [
         "bash",

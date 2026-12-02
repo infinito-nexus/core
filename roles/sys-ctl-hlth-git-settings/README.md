@@ -55,19 +55,6 @@ sudo python3 /opt/scripts/systemctl/sys-ctl-hlth-git-settings/script.py --print-
 
 The check reads the `github_settings_token` credential of `web-svc-git-webhook`, stored root-only (mode 0600) next to the script. It must be a fine-grained token of a dedicated bot account, never a personal one, with an expiry date and only these read-only permissions: Administration, Metadata, Contents, Secret scanning alerts, Dependabot alerts (repository) and Members (organization). Renew it before it expires; an expired token makes every hourly run raise rule 100163. See the [GitHub setup](../web-svc-git-webhook/README.md#github-setup) of the webhook role.
 
-## Cosmos
-
-The diagram places GitHub Settings Check in the Infinito.Nexus cosmos: the components it deploys (capabilities), the central services it consumes (dependencies), and its outward reach (federation and bridged external networks).
-
-```mermaid
-flowchart LR
-    subgraph role [sys-ctl-hlth-git-settings 💻]
-        svc_git_settings["git-settings"]
-    end
-```
-
-Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (enabled only in matching deployments); red `0..0` edges are turned off in this role. Node markers show the role's deploy modes (💻 host, 🐳 compose, 🐝 swarm); ❌ marks a service that is explicitly turned off, and ⚙️ an Ansible role dependency declared in `meta/main.yml`.
-
 ## Features
 
 - **State, not only events:** catches settings changed while a webhook delivery was lost.
@@ -83,9 +70,3 @@ Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (
 ## Developer Notes
 
 The diff logic and `--print-current` (against an in-process GitHub API stub, including that a printed state has no drift against itself) are unit-tested in `tests/unit/python/roles/sys-ctl-hlth-git-settings/files/test_script.py`. `tests/unit/python/roles/sys-ctl-hlth-git-settings/files/test_cli_providers.py` drives the command line with `--provider gitea` and `--provider gitlab` against an in-process API stub: matching settings report only what the provider cannot, and a changed collaborator role is one drift. The deploy test of `web-svc-git-webhook` runs the deployed script for all three providers against a host-local API stub and waits for each alert.
-
-## Credits
-
-Implemented by **[Prageeth Panicker](https://github.com/pragepani)**.
-Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code) and maintained by [Kevin Veen-Birkenbach](https://www.veen.world).
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).

@@ -14,7 +14,7 @@ from jinja2 import (
 from plugins.lookup.container_logging import render_logging
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
@@ -130,12 +130,12 @@ class TestServiceJournaldTag(unittest.TestCase):
             autoescape=select_autoescape(),
         )
         env.filters["has_env"] = lambda _app: False
-        env.filters["get_entity_name"] = get_entity_name
+        env.filters["entity_name"] = entity_name
 
         def _lookup(name, *args, **_kwargs):
             if name == "container_logging":
                 return render_logging(
-                    get_entity_name(self.APPLICATION_ID),
+                    entity_name(self.APPLICATION_ID),
                     wazuh_enabled is not _UNSET and wazuh_enabled,
                 )
             if name == "database":
@@ -194,7 +194,7 @@ class TestServiceJournaldTag(unittest.TestCase):
         ):
             role = services_path.parent.parent.name
             wazuh = (load_yaml_str(read_text(str(services_path))) or {}).get("wazuh")
-            if get_entity_name(role) == "wazuh" or not isinstance(wazuh, dict):
+            if entity_name(role) == "wazuh" or not isinstance(wazuh, dict):
                 continue
             if wazuh.get("enabled") is not True:
                 continue

@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import copy
 import glob
-import os
 from collections import OrderedDict
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from utils.cache import base as _base
+from utils.cache import tokens as _tokens
 from utils.cache.base import (
     _RENDER_GUARD,
     _cache_key,
@@ -26,8 +25,9 @@ from utils.cache.base import (
     _resolve_override_mapping,
     _resolve_roles_dir,
     _stable_variables_signature,
-    _tokens_file_signature,
 )
+from utils.cache.carrier import _carried_users, merged_users_cache_key
+from utils.cache.users.forwards import validate_forwards as _validate_forwards
 from utils.cache.users.placeholders import (
     substitute_primary_domain_placeholder as _substitute_primary_domain_placeholder,
 )
@@ -36,6 +36,9 @@ from utils.cache.users.placeholders import (
 )
 from utils.cache.yaml import load_yaml as _load_yaml_cached
 from utils.roles.mapping import ROLE_FILE_META_USERS
+
+if TYPE_CHECKING:
+    import os
 
 _USERS_DEFAULTS_CACHE: dict[str, dict[str, Any]] = {}
 _MERGED_USERS_CACHE: dict[tuple, dict[str, Any]] = {}
@@ -61,9 +64,11 @@ def _derive_accounts(roles: Any) -> list[str]:
 
 
 def _apply_account_defaults(users: dict[str, Any]) -> dict[str, Any]:
-    for user in users.values():
+    for key, user in users.items():
         if not isinstance(user, dict):
             continue
+        if "email" not in user:
+            user["email"] = f"{user.get('username', key)}@{{{{ DOMAIN_PRIMARY }}}}"
         if user.get("accounts") is None:
             user["accounts"] = _derive_accounts(user.get("roles", []))
         if "forward" not in user:
@@ -205,67 +210,8 @@ def _build_users(
         seen_usernames.add(username)
         seen_emails.add(email)
 
+    _validate_forwards(users)
     return users
-
-
-def _load_store_users(file_tokens: str | os.PathLike[str] | None) -> dict[str, Any]:
-    if not file_tokens:
-        return {}
-
-    path = Path(file_tokens)
-    if not path.exists():
-        return {}
-
-    data = _load_yaml_cached(path, default_if_missing={})
-    users = data.get("users", {}) if isinstance(data, dict) else {}
-    return users if isinstance(users, dict) else {}
-
-
-def _resolve_tokens_file(variables: Mapping[str, Any] | None) -> Path:
-    candidates: list[Path] = []
-
-    def _add_candidate(value: Any) -> None:
-        if value is None:
-            return
-        text = str(value).strip()
-        if text:
-            candidates.append(Path(text))
-
-    variables = variables or {}
-    _add_candidate(variables.get("FILE_TOKENS"))
-
-    tokens_name = _base.DEFAULT_TOKENS_FILE.name
-    secrets_name = _base.DEFAULT_TOKENS_FILE.parent.name
-
-    dir_secrets = variables.get("DIR_SECRETS")
-    if dir_secrets:
-        _add_candidate(Path(str(dir_secrets)) / tokens_name)
-
-    dir_var_lib = variables.get("DIR_VAR_LIB")
-    if dir_var_lib:
-        _add_candidate(Path(str(dir_var_lib)) / secrets_name / tokens_name)
-
-    _add_candidate(os.environ.get("FILE_TOKENS"))
-
-    env_dir_secrets = os.environ.get("DIR_SECRETS")
-    if env_dir_secrets:
-        _add_candidate(Path(env_dir_secrets) / tokens_name)
-
-    env_dir_var_lib = os.environ.get("DIR_VAR_LIB")
-    if env_dir_var_lib:
-        _add_candidate(Path(env_dir_var_lib) / secrets_name / tokens_name)
-
-    candidates.append(_base.DEFAULT_TOKENS_FILE)
-
-    seen: set[Path] = set()
-    for candidate in candidates:
-        if candidate in seen:
-            continue
-        seen.add(candidate)
-        if candidate.exists():
-            return candidate
-
-    return candidates[0]
 
 
 def _hydrate_users_tokens(
@@ -308,11 +254,22 @@ def _hydrate_users_tokens(
     return out
 
 
-def _materialize_builtin_user_aliases(
+def _materialize_domain_label_reservations(
     users: Mapping[str, Any] | None,
     variables: Mapping[str, Any] | None,
     templar: Any = None,
 ) -> dict[str, Any]:
+    """Reserve one username per label of the deployment's primary domain.
+
+    Args:
+        users: the users resolved so far.
+        variables: play variables; ``DOMAIN_PRIMARY`` wins over
+            ``SYSTEM_EMAIL_DOMAIN``.
+        templar: optional templar used to render a templated candidate.
+
+    Returns:
+        A copy of ``users`` with one ``domain_label_<n>`` entry per label.
+    """
     from utils.templating.ansible import _templar_render_best_effort
 
     def _normalize_domain_candidate(value: Any) -> str:
@@ -328,49 +285,25 @@ def _materialize_builtin_user_aliases(
             text = parsed.hostname or text
         return text.split("/", 1)[0].split(":", 1)[0].strip()
 
-    def _to_primary_domain(value: Any) -> str:
-        text = _normalize_domain_candidate(value)
-        if not text:
-            return ""
-        labels = [label for label in text.split(".") if label]
-        if len(labels) >= 2:
-            return ".".join(labels[-2:])
-        return text
-
     out: dict[str, Any] = copy.deepcopy(dict(users or {}))
     variables = variables or {}
 
     primary_domain = ""
-    for candidate_key, extractor in (
-        ("DOMAIN_PRIMARY", _normalize_domain_candidate),
-        ("SYSTEM_EMAIL_DOMAIN", _normalize_domain_candidate),
-        ("KEYCLOAK_DOMAIN", _to_primary_domain),
-        ("domain", _to_primary_domain),
-    ):
-        primary_domain = extractor(variables.get(candidate_key))
+    for candidate_key in ("DOMAIN_PRIMARY", "SYSTEM_EMAIL_DOMAIN"):
+        primary_domain = _normalize_domain_candidate(variables.get(candidate_key))
         if primary_domain:
             break
-    if not primary_domain:
-        return out
 
-    labels = [label for label in primary_domain.split(".") if label]
-    alias_values = {
-        "sld": labels[0] if labels else primary_domain,
-        "tld": (labels[1] if len(labels) > 1 else (primary_domain + "_tld ")),
-    }
-
-    for alias_key, alias_value in alias_values.items():
-        raw_user = out.get(alias_key)
-        if not isinstance(raw_user, Mapping):
-            continue
-
-        raw_username = str(raw_user.get("username", ""))
-        if "DOMAIN_PRIMARY.split" not in raw_username:
-            continue
-
-        updated_user = copy.deepcopy(dict(raw_user))
-        updated_user["username"] = alias_value
-        out[alias_key] = updated_user
+    for index, label in enumerate(
+        label for label in primary_domain.split(".") if label
+    ):
+        out[f"domain_label_{index}"] = {
+            "description": (
+                f"Auto generated account reserving the domain label '{label}'"
+            ),
+            "username": label,
+            "accounts": [],
+        }
 
     return out
 
@@ -414,24 +347,37 @@ def get_merged_users(
         variables["DOMAIN_PRIMARY"] = variables["SYSTEM_EMAIL_DOMAIN"]
 
     resolved_roles_dir = _resolve_roles_dir(roles_dir=roles_dir)
-    tokens_file = _resolve_tokens_file(variables)
+    tokens_file = _tokens.resolve_tokens_file(variables)
+    snapshot = _tokens.snapshot(variables)
     cache_key = (
         _cache_key(resolved_roles_dir),
         _stable_variables_signature(source_variables),
-        _tokens_file_signature(tokens_file),
+        _tokens.store_signature(variables, tokens_file),
         templar is not None,
     )
     cached = _MERGED_USERS_CACHE.get(cache_key)
     if cached is not None:
         return cached
 
+    if templar is not None and source_variables:
+        carried = _carried_users(
+            source_variables,
+            merged_users_cache_key(source_variables, roles_dir=resolved_roles_dir),
+        )
+        if carried is not None:
+            _MERGED_USERS_CACHE[cache_key] = carried
+            return carried
+
     defaults = get_user_defaults(roles_dir=roles_dir)
     overrides = _resolve_override_mapping(variables, "users", templar=templar)
 
     merged = _apply_account_defaults(_merge_users(defaults, overrides))
+    _validate_forwards(merged)
     hydrated = _hydrate_users_tokens(
         merged,
-        _load_store_users(tokens_file),
+        dict(snapshot)
+        if snapshot is not None
+        else _tokens.load_store_users(tokens_file),
     )
 
     if getattr(_RENDER_GUARD, "users", False):
@@ -439,7 +385,7 @@ def get_merged_users(
 
     _RENDER_GUARD.users = True
     try:
-        materialized = _materialize_builtin_user_aliases(
+        materialized = _materialize_domain_label_reservations(
             hydrated,
             variables,
             templar=templar,
@@ -466,3 +412,4 @@ def get_merged_users(
 def _reset() -> None:
     _USERS_DEFAULTS_CACHE.clear()
     _MERGED_USERS_CACHE.clear()
+    _tokens._reset()

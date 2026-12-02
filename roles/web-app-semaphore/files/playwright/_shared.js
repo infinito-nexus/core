@@ -1,12 +1,18 @@
 const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, gotoOnion } = require("./personas");
+const {
+  decodeDotenvQuotedValue,
+  gotoOnion,
+  normalizeBaseUrl,
+  performKeycloakLoginForm,
+  requireDotenvValue,
+} = require("./personas");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const oidcEnabled         = isServiceEnabled("sso");
 const ldapEnabled         = isServiceEnabled("ldap");
-const oidcIssuerUrl       = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
+const oidcIssuerUrl       = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
 const semaphoreBaseUrl    = normalizeBaseUrl(process.env.SEMAPHORE_BASE_URL || "");
 const adminUsername       = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword       = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
@@ -57,8 +63,21 @@ async function signInViaLocal(page, username, password, label) {
   await assertAuthenticated(page, label);
 }
 
+async function selectLdapLoginTab(page, label) {
+  const ldapTab = page.locator(".v-btn-toggle").getByRole("button", { name: "LDAP", exact: true });
+  await expect(
+    ldapTab,
+    `${label}: the LDAP tab must render on the Semaphore login page; the default Sign In tab posts method=password and never queries LDAP`,
+  ).toBeVisible({ timeout: resolveTimeout(30_000) });
+  await ldapTab.click({ timeout: resolveTimeout(30_000) });
+  await expect(ldapTab, `${label}: the LDAP tab must be selected before signing in`).toHaveClass(/v-btn--active/);
+}
+
 async function signInViaLdap(page, username, password, label) {
-  await signInViaLocal(page, username, password, label);
+  await gotoLogin(page);
+  await selectLdapLoginTab(page, label);
+  await fillLocalLogin(page, username, password);
+  await assertAuthenticated(page, label);
 }
 
 async function signInViaOidc(page, username, password, label) {

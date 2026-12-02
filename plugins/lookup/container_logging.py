@@ -17,19 +17,19 @@ from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 
 
-def render_logging(entity_name: str, wazuh_enabled: bool) -> str:
+def render_logging(tag: str, wazuh_enabled: bool) -> str:
     """Return the `logging:` block as YAML text.
 
     Args:
-        entity_name: the tag journald gets when `wazuh_enabled` is true.
+        tag: the role's entity name, which journald gets as tag when `wazuh_enabled` is true.
         wazuh_enabled: whether the role opted into Wazuh.
     """
     block = "logging:\n  driver: journald"
     if wazuh_enabled:
-        block += f'\n  options:\n    tag: "{entity_name}"'
+        block += f'\n  options:\n    tag: "{tag}"'
     return block
 
 
@@ -47,6 +47,6 @@ class LookupModule(LookupBase):
         ).run([application_id, "services.wazuh.enabled", False], variables=vars_)[0]
         return [
             render_logging(
-                get_entity_name(application_id), boolean(wazuh_enabled, strict=False)
+                entity_name(application_id), boolean(wazuh_enabled, strict=False)
             )
         ]

@@ -17,7 +17,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from utils.env.builder import BuildContext, EnvBuilder, build_env
+from utils.env.builder import build_env
+from utils.env.context import BuildContext, EnvBuilder
 from utils.env.handlers import ORDERED_HANDLERS, PASSTHROUGH_STATIC_KEYS
 
 
@@ -224,7 +225,7 @@ class TestBuildEnvOrchestration(unittest.TestCase):
             patch("utils.env.handlers.infinito.inventory.run_helper", return_value=""),
         ):
             static = {
-                "INFINITO_BUILD": "0",
+                "INFINITO_BUILD": "1",
                 "INFINITO_DISTRO": "debian",
                 "INFINITO_PULL_POLICY": "never",
                 "INFINITO_DOCKER_VOLUME": "docker",
@@ -232,6 +233,7 @@ class TestBuildEnvOrchestration(unittest.TestCase):
                 "INFINITO_IMAGE_TAG": "latest",
             }
             eb = build_env(static, repo_root=Path("/repo"))
+        self.assertEqual(eb.values["INFINITO_BUILD"], "0")
         self.assertEqual(eb.values["INFINITO_PULL_POLICY"], "always")
         self.assertEqual(eb.values["INFINITO_DOCKER_VOLUME"], "/mnt/docker")
         self.assertEqual(eb.values["GITHUB_REPOSITORY_OWNER"], "owner")
@@ -266,7 +268,7 @@ class TestBuildEnvOrchestration(unittest.TestCase):
                 h.apply = (
                     h.apply.__wrapped__ if hasattr(h.apply, "__wrapped__") else h.apply
                 )  # type: ignore[attr-defined]
-        self.assertEqual(len(called), len(real_handlers))
+        self.assertEqual(set(called), {h.__name__ for h in real_handlers})
 
     def test_returns_envbuilder_instance(self) -> None:
         with (

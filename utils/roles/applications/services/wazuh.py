@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -290,10 +290,10 @@ def tag_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
     owners: dict[str, list[str]] = {}
     for path in sorted(roles_dir.iterdir()):
         if path.is_dir():
-            owners.setdefault(get_entity_name(path.name), []).append(path.name)
+            owners.setdefault(entity_name(path.name), []).append(path.name)
     errors: list[str] = []
     for role in sorted(applications):
-        entity = get_entity_name(role)
+        entity = entity_name(role)
         if entity == PROVIDER_ENTITY or not _opted_in(applications[role]):
             continue
         if not entity:
@@ -331,7 +331,7 @@ def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str
     errors: list[str] = []
     blocks: list[tuple[int, str]] = []
     for role in sorted(applications):
-        entity = get_entity_name(role)
+        entity = entity_name(role)
         directory = wazuh_dir(roles_dir, role)
         if entity == PROVIDER_ENTITY:
             errors.extend(

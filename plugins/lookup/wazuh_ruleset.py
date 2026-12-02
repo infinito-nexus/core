@@ -31,7 +31,7 @@ from utils.roles.applications.services.wazuh import (
     ruleset_file,
     wazuh_dir,
 )
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 
 
 class LookupModule(LookupBase):
@@ -112,7 +112,7 @@ class LookupModule(LookupBase):
         entities: list[dict[str, Any]] = []
         files: list[dict[str, str]] = []
         for role in inventory_roles:
-            entity = get_entity_name(role)
+            entity = entity_name(role)
             if entity == PROVIDER_ENTITY:
                 continue
             enabled = config.run(
@@ -159,7 +159,7 @@ class LookupModule(LookupBase):
         sources = [
             (role, own[SELFTEST_TAG])
             for role in sorted(applications)
-            if get_entity_name(role) == PROVIDER_ENTITY
+            if entity_name(role) == PROVIDER_ENTITY
         ] + [(owners[e["entity"]], e) for e in entities]
         samples = []
         for role, source in sources:

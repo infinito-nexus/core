@@ -31,7 +31,7 @@ openresty:
   mem_reservation: 1g
   mem_limit: 2g
   image: openresty/openresty
-  version: 1.31.8.1-alpine
+  version: 1.31.9.1-alpine
   custom: true
   lifecycle: beta
   pids_limit: 256
@@ -46,3 +46,9 @@ tor:
 container_backup:
   enabled: false
   shared: true
+
+# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"

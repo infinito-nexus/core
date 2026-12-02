@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
 
 from cli.administration.recover import full, paths
+from utils.storage.nfs import get_export_base
 
 
 class PlanTest(unittest.TestCase):
@@ -36,6 +40,30 @@ class PlanTest(unittest.TestCase):
             self.assertTrue(any(s.endswith("pg_data/files") for _, s in steps))
             self.assertTrue(any(s.endswith("redis/files") for _, s in steps))
 
+    def test_a_dump_compressed_or_plain_adds_the_database_step(self):
+        for name in ("zammad.backup.sql.gz", "zammad.backup.sql"):
+            with self.subTest(dump=name), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                self._tree(root)
+                generation = root / "HASH/backup-docker-to-local/20260101000000"
+                (generation / "pg_data/sql").mkdir()
+                (generation / "pg_data/sql" / name).write_bytes(b"")
+                steps, _unreadable = full.plan(root)
+                self.assertEqual(
+                    [t for t, _ in steps],
+                    ["nfs", "volume", "volume", "database", "secrets"],
+                )
+
+    def test_negative_control_a_file_that_is_no_dump_adds_no_database_step(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._tree(root)
+            generation = root / "HASH/backup-docker-to-local/20260101000000"
+            (generation / "pg_data/sql").mkdir()
+            (generation / "pg_data/sql/zammad.backup.sql.tmp").write_bytes(b"")
+            steps, _unreadable = full.plan(root)
+            self.assertNotIn("database", [t for t, _ in steps])
+
     def test_plan_picks_newest_generation(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -49,6 +77,28 @@ class PlanTest(unittest.TestCase):
     def test_plan_empty_root(self):
         with tempfile.TemporaryDirectory() as td:
             self.assertEqual(full.plan(Path(td)), ([], []))
+
+
+class NfsStepTargetTest(unittest.TestCase):
+    def test_nfs_generation_files_restore_onto_the_export_base(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = root / "HASH" / "backup-nfs-to-local" / "20260101000000" / "files"
+            files.mkdir(parents=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                full._recover_under(
+                    root, "localhost", preview=True, service_backup=False
+                )
+        line = next(
+            entry
+            for entry in out.getvalue().splitlines()
+            if entry.startswith("# full nfs")
+        )
+        argv = shlex.split(line.split(": ", 1)[1])
+        self.assertEqual(
+            argv[2:], [str(files), get_export_base(), "--no-safety-backup"]
+        )
 
 
 class DeviceDetectTest(unittest.TestCase):

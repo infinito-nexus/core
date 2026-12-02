@@ -25,7 +25,7 @@ Each deploy therefore leaves one canary alert (level 3) in the index.
 
 ### Per-app canary
 
-After all roles have deployed, the final deploy stage checks the own log path of every opted-in app deployed in this run (`lookup('deployment').running`), in every runtime including production ([05_app_canary.yml](tasks/05_app_canary.yml), run by this role's destructor hook [tasks/hooks/destructor.yml](tasks/hooks/destructor.yml)). The destructor hooks and the CLI tests run in a block whose `always` unlocks the timers, so a failed check still fails the deploy but never leaves the timers stopped. It sends one HTTP request to the app's published local port on its host, with the app's domain as `Host` header, so a host that cannot reach its own public domain still passes: `GET /INFINITO_WAZUH_CANARY%20<entity>-deploy-<timestamp>`. The app's access log writes the decoded path to the container's stdout, journald tags it with the app's tag, and the agent forwards it. The deploy fails unless rule `100111` (`GET /INFINITO_WAZUH_CANARY ` anywhere in the line, under any `infinito` parent) arrives in `wazuh-alerts-*` with the app's parent decoder and this run's marker. Self-test rule `100110` stays anchored at the start of the line. In swarm mode the agent runs only on the manager's node, so an app whose running task (`docker service ps`, desired state running) is on another node skips its canary, and the Pixelfed Playwright spec skips, with "<entity> runs on <node>; Wazuh agents on other hosts are not supported yet, skipping the canary"; a failing node lookup fails the deploy. The CLI test (`files/test/test.sh`) skips check I by the same rule, while checks B and J still run, because they log through containers the test starts on its own node; in swarm it resolves the Wazuh containers through `resolve-container-id`.
+After all roles have deployed, the final deploy stage checks the own log path of every opted-in app deployed in this run (`lookup('deployment').running`), in every runtime including production ([06_app_canary.yml](tasks/06_app_canary.yml), run by this role's destructor hook [tasks/hooks/destructor.yml](tasks/hooks/destructor.yml)). The destructor hooks and the CLI tests run in a block whose `always` unlocks the timers, so a failed check still fails the deploy but never leaves the timers stopped. It sends one HTTP request to the app's published local port on its host, with the app's domain as `Host` header, so a host that cannot reach its own public domain still passes: `GET /INFINITO_WAZUH_CANARY%20<entity>-deploy-<timestamp>`. The app's access log writes the decoded path to the container's stdout, journald tags it with the app's tag, and the agent forwards it. The deploy fails unless rule `100111` (`GET /INFINITO_WAZUH_CANARY ` anywhere in the line, under any `infinito` parent) arrives in `wazuh-alerts-*` with the app's parent decoder and this run's marker. Self-test rule `100110` stays anchored at the start of the line. In swarm mode the agent runs only on the manager's node, so an app whose running task (`docker service ps`, desired state running) is on another node skips its canary, and the Pixelfed Playwright spec skips, with "<entity> runs on <node>; Wazuh agents on other hosts are not supported yet, skipping the canary"; a failing node lookup fails the deploy. The CLI test (`files/test/test.sh`) skips check I by the same rule, while checks B and J still run, because they log through containers the test starts on its own node; in swarm it resolves the Wazuh containers through `resolve-container-id`.
 
 Anyone who can reach the app can send such a request and raise a level 3 canary alert. That is harmless: the deploy accepts only its own run's unique marker, so a forged request cannot make a broken log path look healthy.
 
@@ -132,59 +132,6 @@ This role's own `files/wazuh/samples.yml` holds the samples of the reserved tags
 
 The same lint checks that every sample's rule lies in the role's own block (the base range for this role), that `level` is an integer and `log` a single line, that a list has at least two lines and is used only for a correlation rule (`frequency`, `if_matched_sid`, `if_matched_group`), and that every rule ID in `rules.xml` has at least one sample.
 
-## Cosmos
-
-The diagram places Wazuh in the Infinito.Nexus cosmos: the components it deploys (capabilities), the central services it consumes (dependencies), and its outward reach (federation and bridged external networks).
-
-```mermaid
-flowchart LR
-    subgraph deps [Dependencies]
-        dep_svc_bkp_volume_2_local["svc-bkp-volume-2-local 💻"]
-        dep_svc_db_openldap["svc-db-openldap 🐳🐝"]
-        dep_svc_net_tor["svc-net-tor 🐳🐝"]
-        dep_web_app_dashboard["web-app-dashboard 🐳🐝"]
-        dep_web_app_keycloak["web-app-keycloak 🐳🐝"]
-        dep_web_app_matomo["web-app-matomo 🐳🐝"]
-        dep_web_app_pixelfed["web-app-pixelfed 🐳🐝"]
-        dep_web_app_prometheus["web-app-prometheus 🐳🐝"]
-        dep_web_app_stalwart["web-app-stalwart 🐳🐝"]
-        dep_web_svc_css["web-svc-css 💻"]
-        dep_web_svc_logout["web-svc-logout 🐳🐝"]
-    end
-    subgraph role [web-app-wazuh 🐳🐝]
-        svc_email["email ❌"]
-        svc_sso["sso"]
-        svc_ldap["ldap"]
-        svc_logout["logout"]
-        svc_dashboard["dashboard"]
-        svc_matomo["matomo"]
-        svc_pixelfed["pixelfed"]
-        svc_prometheus["prometheus"]
-        svc_css["css"]
-        svc_container_backup["container_backup"]
-        svc_wazuh["wazuh"]
-        svc_certs_generator["certs_generator"]
-        svc_manager["manager"]
-        svc_indexer["indexer"]
-        svc_console["console"]
-        svc_tor["tor"]
-    end
-    dep_svc_bkp_volume_2_local -. "0..1" .-> svc_container_backup
-    dep_svc_db_openldap -. "0..1" .-> svc_ldap
-    dep_svc_net_tor -. "0..1" .-> svc_tor
-    dep_web_app_dashboard -. "0..1" .-> svc_dashboard
-    dep_web_app_keycloak -. "0..1" .-> svc_sso
-    dep_web_app_matomo -. "0..1" .-> svc_matomo
-    dep_web_app_pixelfed -. "0..1" .-> svc_pixelfed
-    dep_web_app_prometheus -. "0..1" .-> svc_prometheus
-    dep_web_app_stalwart -- "0..0" --> svc_email
-    dep_web_svc_css -. "0..1" .-> svc_css
-    dep_web_svc_logout -. "0..1" .-> svc_logout
-    linkStyle 8 stroke:red;
-```
-
-Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (enabled only in matching deployments); red `0..0` edges are turned off in this role. Node markers show the role's deploy modes (💻 host, 🐳 compose, 🐝 swarm); ❌ marks a service that is explicitly turned off, and ⚙️ an Ansible role dependency declared in `meta/main.yml`.
-
 ## Features
 
 - **Single-node Wazuh stack:** Manager, indexer, and dashboard at the versions pinned in [services.yml](./meta/services.yml).
@@ -192,45 +139,6 @@ Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (
 - **LDAP authorization:** LDAP group membership adds `backend_roles` to an already authenticated user and is never used to verify a password.
 - **Three-tier RBAC:** Administrator, Security Analyst, and Read-only Auditor, declared in [rbac.yml](./meta/rbac.yml) and mapped onto OpenSearch security roles.
 - **Generated credentials:** Every service account password and the manager cluster key come from [secrets.yml](./meta/secrets.yml).
-
-## Quick Setup
-
-### Development
-
-Clone, set up the workstation, and deploy Wazuh onto the local stack:
-
-```bash
-git clone https://github.com/infinito-nexus/core.git
-cd core
-make onboard
-make compose-deploy mode=reinstall apps=web-app-wazuh full_cycle=false
-```
-
-### Production
-
-Run the published image to provision the inventory and deploy Wazuh to a managed server (the mounted volume persists the inventory):
-
-```bash
-APP=web-app-wazuh
-HOST=<your-server>
-DOMAIN=<your-domain>
-TLS_MODE=self_signed
-SSH_PUBLIC_KEY="<your-ssh-public-key>"
-
-docker run --rm -it \
-  -v "$PWD/inventories:/etc/infinito.nexus/inventories" \
-  -e APP="$APP" -e HOST="$HOST" -e DOMAIN="$DOMAIN" -e TLS_MODE="$TLS_MODE" -e SSH_PUBLIC_KEY="$SSH_PUBLIC_KEY" \
-  ghcr.io/infinito-nexus/core/debian bash -c '
-    INVENTORY=/etc/infinito.nexus/inventories/production
-    infinito administration inventory provision "$INVENTORY" \
-      --inventory-file "$INVENTORY/devices.yml" \
-      --host "$HOST" \
-      --include "$APP" \
-      --vars "{\"TLS_MODE\": \"$TLS_MODE\", \"DOMAIN_PRIMARY\": \"$DOMAIN\", \"users\": {\"administrator\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}}}" &&
-    infinito administration deploy dedicated "$INVENTORY/devices.yml" \
-      --password-file "$INVENTORY/.password" \
-      --diff -vv'
-```
 
 ## Auth flow
 
@@ -365,9 +273,4 @@ Variant matrix: [variants.yml](./meta/variants.yml). Service flags and image pin
 - [Wazuh Official Website](https://wazuh.com/)
 - [Wazuh Documentation](https://documentation.wazuh.com/current/)
 - [wazuh-docker GitHub](https://github.com/wazuh/wazuh-docker)
-
-## Credits
-
-Implemented by **[Prageeth Panicker](https://github.com/pragepani)**.
-Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code) and maintained by [Kevin Veen-Birkenbach](https://www.veen.world).
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).
+- [Corporate design review: screenshots in light, dark, desktop and mobile](https://claude.ai/artifact/3LsSm8JzVMq6n9iHGwMLUc)

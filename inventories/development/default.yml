@@ -21,12 +21,36 @@ DOMAIN_PRIMARY: "{{ lookup('env', 'INFINITO_DOMAIN') }}"
 BUILDKIT_ENABLED: "{{ lookup('env', 'INFINITO_BUILDKIT_ENABLED') | bool }}"
 INFINITO_IMAGE_TAG: "{{ lookup('env', 'INFINITO_IMAGE_TAG') | default('latest', true) }}"
 INFINITO_GHCR_MIRROR_PREFIX: "{{ lookup('env', 'INFINITO_GHCR_MIRROR_PREFIX') | default('', true) }}"
+INFINITO_GHCR_MIRROR_REPOSITORY: "{{ lookup('env', 'INFINITO_GHCR_MIRROR_REPOSITORY') }}"
+INFINITO_PULL_POLICY: "{{ lookup('env', 'INFINITO_PULL_POLICY') }}"
 CA_CONTAINER_ENABLED: "{{ lookup('env', 'INFINITO_CONTAINER_CA_ENABLED') | bool }}"
 test_e2e_playwright_keep: "{{ lookup('env', 'INFINITO_PLAYWRIGHT_KEEP') | bool }}"
 MAIL_PRODUCTION_HOST: "{{ lookup('env', 'INFINITO_MAIL_PRODUCTION_HOST') | default('', true) }}"
 MAIL_PRODUCTION_RESOLVER: "{{ lookup('env', 'INFINITO_MAIL_PRODUCTION_RESOLVER') | default('', true) }}"
 SYS_TIMEOUT_CONTAINER_EXEC: "60min"
+networks:
+  internet:
+    ip4: "{{ lookup('env', 'INFINITO_IP4') }}"
+    ip6: "{{ lookup('env', 'INFINITO_IP6') }}"
+    dns: "{{ lookup('env', 'INFINITO_DNS_IP') }}"
+
+DESIGN_BASE_COLOR: "#FFA500"
+
 applications:
+  web-svc-design:
+    services:
+      design:
+        colors:
+          base: "{{ DESIGN_BASE_COLOR }}"
+  svc-cache-package:
+    secrets:
+      credentials:
+        admin_password: "{{ lookup('env', 'INFINITO_CACHE_PACKAGE_ADMIN_PASSWORD') }}"
+  sys-ctl-hlth-runtime:
+    services:
+      runtime:
+        severity:
+          CRITICAL: warn
   sys-ctl-hlth-deployed-code:
     services:
       deployed-code:
@@ -34,16 +58,11 @@ applications:
         checkouts:
           - path: *deployed_code_proof
             provider: github
-networks:
-  internet:
-    ip4: "{{ lookup('env', 'INFINITO_IP4') }}"
-    ip6: "{{ lookup('env', 'INFINITO_IP6') }}"
-    dns: "{{ lookup('env', 'INFINITO_DNS_IP') }}"
 
-design:
-  css:
-    colors:
-      base: "#FFA500"
+service_provider:
+  company:
+    address:
+      country: "Germany"
 
 API:
   openai:
@@ -67,7 +86,6 @@ users:
     firstname: "Harry"
     lastname: "Beaver"
     website: "https://www.infinito.nexus/"
-    email: "biber@{{ DOMAIN_PRIMARY }}"
     gpg: "DUMMY-GPG-KEY-NOT-SET"
     password: "VeryUnsecurePassword!1"
 
@@ -77,6 +95,6 @@ users:
     roles: []
     tokens: {}
     authorized_keys: []
-SIZE_PERCENT_CLEANUP_DISC_SPACE: 99 # Exception: set this high because the DinD CI environment in the GitHub workflow can already sit at ~92% disk usage.
+SIZE_PERCENT_CLEANUP_DISC_SPACE: 99
 
 WORKSTATION_USER: biber

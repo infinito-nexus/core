@@ -13,11 +13,27 @@ from __future__ import annotations
 import unittest
 import unittest.mock as mock
 from typing import Any
-from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
 from plugins.lookup.image import LookupModule
+from utils.cache.yaml import load_yaml_any
+from utils.docker.image.pin import is_digest
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
+
+from . import PROJECT_ROOT
+
+NODE_DIGEST = "sha256:feb76650b7195319268c59cb2d419c732d6c499b13bf5296f16ab59eb1f0a4f3"
+
+
+def _repository_tag_pins():
+    for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SERVICES}")):
+        for service, entry in (load_yaml_any(str(path)) or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            image, version = entry.get("image"), entry.get("version")
+            if image and version and not is_digest(str(version)):
+                yield path.parts[-3], str(service), str(image), str(version)
 
 
 def _apps(
@@ -47,7 +63,7 @@ def _run(
     **kwargs: Any,
 ) -> list[str]:
     apps = applications if applications is not None else _apps()
-    with patch("plugins.lookup.image.lookup_loader") as loader_mock:
+    with mock.patch("plugins.lookup.image.lookup_loader") as loader_mock:
         loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [apps])
         lm = LookupModule()
         lm._loader = mock.MagicMock()
@@ -113,6 +129,8 @@ class TestImageLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "swarm": {"registry": {"host": "", "port": 5000}},
             },
         )
@@ -124,6 +142,8 @@ class TestImageLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "swarm": {"registry": {"host": "registry.example.com", "port": ""}},
             },
         )
@@ -135,6 +155,8 @@ class TestImageLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "compose_mode_force": "compose",
                 "swarm": {
                     "registry": {"host": "registry.example.com", "port": 5000},
@@ -149,6 +171,8 @@ class TestImageLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "swarm": {
                     "registry": {"host": "registry.example.com", "port": 5000},
                 },
@@ -197,7 +221,7 @@ class TestImageLookup(unittest.TestCase):
 
     def test_missing_version_returns_bare_image_with_warning(self):
         apps = _apps(version=None)
-        with patch("plugins.lookup.image._warn") as warn:
+        with mock.patch("plugins.lookup.image._warn") as warn:
             out = _run(
                 "web-app-mattermost",
                 "mattermost",
@@ -209,7 +233,7 @@ class TestImageLookup(unittest.TestCase):
 
     def test_image_override_with_missing_services_version_warns(self):
         apps = _apps(version=None)
-        with patch("plugins.lookup.image._warn") as warn:
+        with mock.patch("plugins.lookup.image._warn") as warn:
             out = _run(
                 "web-app-mattermost",
                 "mattermost",
@@ -226,6 +250,8 @@ class TestImageLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "swarm": {
                     "registry": {"host": "registry.example.com", "port": 5000},
                 },
@@ -235,8 +261,8 @@ class TestImageLookup(unittest.TestCase):
         self.assertEqual(out, ["mattermost/mattermost-team-edition:11.8.0"])
 
     def test_custom_true_uses_entity_name_custom(self):
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -248,8 +274,8 @@ class TestImageLookup(unittest.TestCase):
         self.assertEqual(out, ["mattermost_custom:11.8.0"])
 
     def test_custom_true_with_version_override(self):
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -262,8 +288,8 @@ class TestImageLookup(unittest.TestCase):
         self.assertEqual(out, ["mattermost_custom:local"])
 
     def test_custom_true_with_image_override_image_wins(self):
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ) as get_name:
             out = _run(
@@ -277,8 +303,8 @@ class TestImageLookup(unittest.TestCase):
         get_name.assert_not_called()
 
     def test_custom_true_swarm_prefix_applied(self):
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -286,6 +312,8 @@ class TestImageLookup(unittest.TestCase):
                 "mattermost",
                 variables={
                     "DEPLOYMENT_MODE": "swarm",
+                    "IS_COMPOSE_MODE": False,
+                    "IS_SWARM_MODE": True,
                     "swarm": {
                         "registry": {
                             "host": "registry.example.com",
@@ -302,8 +330,8 @@ class TestImageLookup(unittest.TestCase):
 
     def test_custom_true_ignores_services_image(self):
         apps = _apps(image="mattermost/mattermost-team-edition", version="11.8.0")
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -316,8 +344,8 @@ class TestImageLookup(unittest.TestCase):
         self.assertEqual(out, ["mattermost_custom:11.8.0"])
 
     def test_custom_true_tag_only_returns_bare(self):
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -325,6 +353,8 @@ class TestImageLookup(unittest.TestCase):
                 "mattermost",
                 variables={
                     "DEPLOYMENT_MODE": "swarm",
+                    "IS_COMPOSE_MODE": False,
+                    "IS_SWARM_MODE": True,
                     "swarm": {
                         "registry": {
                             "host": "registry.example.com",
@@ -340,8 +370,8 @@ class TestImageLookup(unittest.TestCase):
     def test_entry_custom_true_used_without_kwarg(self):
         apps = _apps()
         apps["web-app-mattermost"]["services"]["mattermost"]["custom"] = True
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ):
             out = _run(
@@ -380,8 +410,8 @@ class TestImageLookup(unittest.TestCase):
         apps["web-app-mattermost"]["services"]["wb"] = apps["web-app-mattermost"][
             "services"
         ].pop("mattermost")
-        with patch(
-            "plugins.lookup.image.get_entity_name",
+        with mock.patch(
+            "plugins.lookup.image.entity_name",
             return_value="mattermost",
         ) as get_name:
             out = _run(
@@ -404,6 +434,8 @@ class TestImageLookup(unittest.TestCase):
             "wb",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "swarm": {"registry": {"host": "mgr", "port": 5000}},
             },
             applications=apps,
@@ -413,8 +445,8 @@ class TestImageLookup(unittest.TestCase):
 
     def test_custom_true_empty_entity_name_raises(self):
         with (
-            patch(
-                "plugins.lookup.image.get_entity_name",
+            mock.patch(
+                "plugins.lookup.image.entity_name",
                 return_value="",
             ),
             self.assertRaises(AnsibleError),
@@ -425,6 +457,27 @@ class TestImageLookup(unittest.TestCase):
                 variables={"DEPLOYMENT_MODE": "compose"},
                 custom=True,
             )
+
+    def test_a_digest_pin_joins_the_image_with_an_at_sign(self):
+        out = _run(
+            "web-app-mattermost",
+            "mattermost",
+            variables={"DEPLOYMENT_MODE": "compose"},
+            applications=_apps(image="node", version=NODE_DIGEST),
+        )
+        self.assertEqual(out, [f"node@{NODE_DIGEST}"])
+
+    def test_every_tag_pin_of_the_repository_renders_name_colon_version(self):
+        pins = list(_repository_tag_pins())
+        self.assertGreater(len(pins), 100)
+        for role, service, image, version in pins:
+            entry = {"image": image, "version": version}
+            applications = {role: {"services": {service: entry}}}
+            with self.subTest(role=role, service=service):
+                self.assertEqual(
+                    _run(role, service, applications=applications),
+                    [f"{image.strip()}:{version.strip()}"],
+                )
 
 
 if __name__ == "__main__":

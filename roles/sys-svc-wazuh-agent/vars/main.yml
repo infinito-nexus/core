@@ -131,7 +131,7 @@ WAZUH_AGENT_JOURNALD_CONTAINER_COMM: "{{ WAZUH_AGENT_RULESET.container_comm }}"
 WAZUH_AGENT_FIM_DOCKER_UNITS_RESTRICT: "docker.service$|docker.socket$|containerd.service$"
 WAZUH_AGENT_FIM_SYSTEMD_LIB_DIR: "/usr/lib/systemd/system"
 WAZUH_AGENT_FIM_NGINX_DIR: "{{ lookup('nginx', 'files.configuration') | dirname if 'svc-prx-openresty' in group_names else '' }}"
-WAZUH_AGENT_FIM_COMPOSE_VOLUMES: "{{ group_names | map('get_entity_name') | unique | map('regex_replace', '^(.+)$', DIR_COMPOSITIONS ~ '\\1/volumes') | list }}"
+WAZUH_AGENT_FIM_COMPOSE_VOLUMES: "{{ group_names | map('entity_name') | unique | map('regex_replace', '^(.+)$', DIR_COMPOSITIONS ~ '\\1/volumes') | list }}"
 WAZUH_AGENT_FIM_NODIFF: "ssh_host_"
 WAZUH_AGENT_FIM_HASH_DIRS: >-
   {{

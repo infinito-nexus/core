@@ -81,8 +81,9 @@ from utils.roles.applications.services.registry import (
     build_covered_key_to_role,
     build_role_to_primary_service_key,
     build_service_registry_from_roles_dir,
+    is_explicit_truth,
 )
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
@@ -151,9 +152,7 @@ _MAIL_PROVIDER_INDIRECTION = "MAIL_PROVIDER in group_names"
 def _references_role_in_group_names(value, role_name: str) -> bool:
     """Return True iff *value* is a Jinja string of the shape
     ``{{ '<role_name>' in group_names }}`` (single or double quotes)."""
-    if not isinstance(value, str):
-        return False
-    if "in group_names" not in value:
+    if not isinstance(value, str) or not is_explicit_truth(value):
         return False
     return f"'{role_name}'" in value or f'"{role_name}"' in value
 
@@ -175,7 +174,7 @@ def flag_offenders(
         key_to_role: service key to the role that provides it.
     """
     offenders: list[str] = []
-    own_entity = get_entity_name(role_name)
+    own_entity = entity_name(role_name)
     for service_key, entry in data.items():
         if not isinstance(entry, dict):
             continue
@@ -198,7 +197,7 @@ def flag_offenders(
                 and is_host_agent_service(service_key)
             ):
                 continue
-            if not (isinstance(value, str) and "in group_names" in value):
+            if not (isinstance(value, str) and is_explicit_truth(value)):
                 offenders.append(
                     f"{role_name}: services.{service_key}.{flag}={value!r} "
                     f"is literal; replace with a Jinja "

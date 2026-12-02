@@ -134,7 +134,7 @@ flowchart TD
     KC --> MDB["svc-db-mariadb"]
     KC --> LDAP["svc-db-openldap"]
     MAILU --> MDB
-    KC --> CSS["web-svc-css"]
+    KC --> CSS["web-svc-design"]
     KC --> LOGOUT["web-svc-logout"]
     MAT --> DASH["web-app-dashboard"]
     CDN --> FILE["web-svc-file"]
@@ -201,7 +201,7 @@ flowchart LR
 | ------------------------ | --------------- | --------------------------------- |
 | compose `initialize` / `reinstall` | yes | named roots + orphaned closure    |
 | compose `update`         | no              | ansible extra-var only            |
-| compose CI matrix (`legacy_resolver` direct) | no | co-deploy superset, no prune |
+| compose CI matrix (`_resolve_round_include` direct) | no | co-deploy superset, no prune |
 | swarm (`utils.tests.swarm.derive_includes`) | yes | named roots + orphaned closure |
 
 The swarm path applies the same cut through the `blocked` parameter of

@@ -6,3 +6,4 @@ wireguard:
     - wireguard-tools
   RedHat:
     - wireguard-tools
+  batch: false

@@ -106,19 +106,6 @@ Run `make deps` twice in fresh directories and pin the `deps` hash only when bot
 | eBPF and Docker listener files | Proven (`libfimebpf.so`, `modern.bpf.o`, `DockerListener`) | Proven (same three files) | Listener under the venv drop-in, FIM state |
 | systemd unit from `install.sh` | Not proven: the probe container has no systemd and got no unit | Not proven, same reason | Unit present, agent `Active`, canary, idempotent second run without a rebuild |
 
-## Cosmos
-
-The diagram places Wazuh Agent in the Infinito.Nexus cosmos: the components it deploys (capabilities), the central services it consumes (dependencies), and its outward reach (federation and bridged external networks).
-
-```mermaid
-flowchart LR
-    subgraph role [sys-svc-wazuh-agent 💻]
-        svc_svc_wazuh_agent["svc-wazuh-agent"]
-    end
-```
-
-Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (enabled only in matching deployments); red `0..0` edges are turned off in this role. Node markers show the role's deploy modes (💻 host, 🐳 compose, 🐝 swarm); ❌ marks a service that is explicitly turned off, and ⚙️ an Ansible role dependency declared in `meta/main.yml`.
-
 ## Features
 
 - **Pinned to the manager:** the agent version follows `web-app-wazuh`'s manager version, held against upgrades, and never newer than the manager.
@@ -173,9 +160,3 @@ The cases are `normal`, `burst-buffer`, `burst-journald`, `outage-5`, `outage-15
 ## Follow-ups
 
 - **Registry build schema:** the registry pins the Debian and RedHat installs (`version` in `meta/packages.yml`), but its `build` source cannot verify a source tarball and its downloaded dependencies against pinned checksums, so the Arch source build stays in the role.
-
-## Credits
-
-Implemented by **[Prageeth Panicker](https://github.com/pragepani)**.
-Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code) and maintained by [Kevin Veen-Birkenbach](https://www.veen.world).
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).

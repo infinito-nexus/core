@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 from cli.administration.deploy.development.inventory import (
@@ -63,6 +64,44 @@ class TestResolveVariantPayloads(unittest.TestCase):
         self.assertEqual(resolved, {"web-app-multi": {"variant": 0}})
 
 
+@patch(
+    "cli.administration.deploy.development.inventory.payload.build_service_registry_from_roles_dir",
+    autospec=True,
+    return_value={"docs": {"role": "web-app-docs"}},
+)
+@patch(
+    "cli.administration.deploy.development.inventory.payload.get_variant_overrides_only",
+    autospec=True,
+)
+class TestGuideEdgeBake(unittest.TestCase):
+    OVERRIDES: ClassVar[dict] = {
+        "svc-db-postgres": [{"services": {"docs": {"enabled": True}, "tor": {}}}],
+        "web-app-docs": [{}],
+    }
+
+    def test_an_edge_to_an_undeployed_guide_host_is_not_baked(
+        self, get_overrides_mock: MagicMock, _registry: MagicMock
+    ) -> None:
+        get_overrides_mock.return_value = self.OVERRIDES
+        resolved = _resolve_variant_payloads(
+            roles_dir="/roles", include=["svc-db-postgres"], active_variants={}
+        )
+        self.assertEqual(resolved, {"svc-db-postgres": {"services": {"tor": {}}}})
+
+    def test_the_edge_stays_while_the_round_deploys_the_guide_host(
+        self, get_overrides_mock: MagicMock, _registry: MagicMock
+    ) -> None:
+        get_overrides_mock.return_value = self.OVERRIDES
+        resolved = _resolve_variant_payloads(
+            roles_dir="/roles",
+            include=["svc-db-postgres", "web-app-docs"],
+            active_variants={},
+        )
+        self.assertEqual(
+            resolved["svc-db-postgres"]["services"]["docs"], {"enabled": True}
+        )
+
+
 class TestBakeOverrides(unittest.TestCase):
     def test_user_supplied_applications_override_wins_over_variant_payload(self):
         baked = _bake_overrides(
@@ -80,6 +119,38 @@ class TestBakeOverrides(unittest.TestCase):
         self.assertEqual(
             baked["applications"]["web-app-foo"],
             {"feature_flag": True, "image": "v1"},
+        )
+
+    def test_user_supplied_services_merge_into_the_variant_services(self):
+        baked = _bake_overrides(
+            base_overrides={
+                "applications": {
+                    "web-app-foo": {
+                        "services": {
+                            "quality-check": {"scan": True},
+                            "proxy": {"version": "local"},
+                        },
+                    },
+                },
+            },
+            variant_payloads={
+                "web-app-foo": {
+                    "services": {
+                        "docs": {"enabled": True},
+                        "quality-check": {"access": "anonymous"},
+                        "sso": {"enabled": False},
+                    },
+                },
+            },
+        )
+        self.assertEqual(
+            baked["applications"]["web-app-foo"]["services"],
+            {
+                "docs": {"enabled": True},
+                "quality-check": {"access": "anonymous", "scan": True},
+                "sso": {"enabled": False},
+                "proxy": {"version": "local"},
+            },
         )
 
     def test_no_variant_payloads_yields_unchanged_base(self):

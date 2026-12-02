@@ -11,10 +11,11 @@ ollama:
   enabled: true
   shared: true
   backup:
-    no_stop_required: true
+    stop_required: false
   image: ollama/ollama
-  version: 0.40.14
+  version: 0.40.19
   name: ollama
+  gpu: true
   min_storage: 3473MB
   cpus: "4.0"
   mem_reservation: 6g
@@ -25,6 +26,8 @@ ollama:
       http: 11434
   preload_models: "{{ AI_LOCAL_MODELS }}"
   preload_async_time: 3600
+  preload_attempts: 5
+  preload_retry_delay: 15
   keep_alive: "-1"
   lifecycle: beta
 
@@ -33,3 +36,8 @@ container_backup: # nocheck: bond-baseline backup host joins outside the variant
   bond: 1
   enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
   shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"

@@ -7,6 +7,7 @@ the registry probes that read them.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from utils import PROJECT_ROOT
@@ -14,6 +15,11 @@ from utils.cache.files import read_text
 from utils.docker.image.ref import DOCKER_HUB_REGISTRIES, split_registry_and_name
 
 _MIRROR_PREFIX_ENV = "INFINITO_GHCR_MIRROR_PREFIX"
+_MIRROR_REPOSITORY_ENV = "INFINITO_GHCR_MIRROR_REPOSITORY"
+_MIRROR_REPOSITORY_RE = re.compile(
+    r"(?P<owner>[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)"
+    r"/(?P<repository>[A-Za-z0-9]+(?:(?:\.|_|__|-+)[A-Za-z0-9]+)*)"
+)
 
 
 def mirror_image_base(
@@ -104,8 +110,49 @@ def _remote_url() -> str | None:
     return None
 
 
+def _explicit_owner_and_repository() -> tuple[str, str] | None:
+    """
+    Returns:
+        ``INFINITO_GHCR_MIRROR_REPOSITORY`` as the lowercased
+        ``(owner, repository)`` pair, or ``None`` when the variable is unset or blank.
+
+    Raises:
+        ValueError: the value is not ``owner/repository``, where ``owner`` is
+            alphanumeric runs joined by single hyphens and ``repository`` is
+            an OCI path component: alphanumeric runs joined by ``.``, ``_``,
+            ``__`` or hyphens.
+    """
+    explicit = os.environ.get(_MIRROR_REPOSITORY_ENV, "").strip()
+    if not explicit:
+        return None
+    match = _MIRROR_REPOSITORY_RE.fullmatch(explicit)
+    if match is None:
+        raise ValueError(
+            f"{_MIRROR_REPOSITORY_ENV}={explicit!r} must be 'owner/repository'"
+        )
+    return match["owner"].lower(), match["repository"].lower()
+
+
+def ghcr_coordinates() -> tuple[str, str] | None:
+    """
+    Returns:
+        ``(owner, repository)`` of the GHCR namespace the mirror lives in:
+        ``INFINITO_GHCR_MIRROR_REPOSITORY``, else the GitHub environment, else
+        the git remote; ``None`` when none of them names it.
+
+    Raises:
+        ValueError: ``INFINITO_GHCR_MIRROR_REPOSITORY`` is set but not a valid
+            ``owner/repository``.
+    """
+    return _explicit_owner_and_repository() or _owner_and_repository()
+
+
 def _owner_and_repository() -> tuple[str, str] | None:
-    """Return ``(owner, repository)`` for the GHCR namespace, or ``None``."""
+    """
+    Returns:
+        ``(owner, repository)`` from the GitHub environment, else the git
+        remote; ``None`` when neither names it.
+    """
     owner = os.environ.get("GITHUB_REPOSITORY_OWNER")
     slug = os.environ.get("GITHUB_REPOSITORY")
     if slug and "/" in slug:
@@ -133,9 +180,19 @@ def _owner_and_repository() -> tuple[str, str] | None:
 def mirror_image(image: str) -> str | None:
     """Return the mirror repository for *image*, or ``None`` when unresolvable.
 
-    ``None`` means the caller has to address the upstream registry: the image
-    name is malformed, the mirror prefix is not configured, or neither the
-    GitHub environment nor the git remote names the GHCR namespace.
+    Args:
+        image: upstream image reference, e.g. ``postgis/postgis:16``.
+
+    Returns:
+        The GHCR mirror repository without a tag, or ``None`` when the caller
+        has to address the upstream registry: the image name is malformed,
+        ``INFINITO_GHCR_MIRROR_PREFIX`` is not configured, or neither
+        ``INFINITO_GHCR_MIRROR_REPOSITORY``, the GitHub environment nor the
+        git remote names the GHCR namespace.
+
+    Raises:
+        ValueError: ``INFINITO_GHCR_MIRROR_REPOSITORY`` is set but not a valid
+            ``owner/repository``.
     """
     prefix = os.environ.get(_MIRROR_PREFIX_ENV)
     if not prefix or not prefix.strip():
@@ -145,7 +202,7 @@ def mirror_image(image: str) -> str | None:
     if parsed is None:
         return None
 
-    coordinates = _owner_and_repository()
+    coordinates = ghcr_coordinates()
     if coordinates is None:
         return None
 

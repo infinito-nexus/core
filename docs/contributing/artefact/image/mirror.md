@@ -28,6 +28,14 @@ ghcr.io/{namespace}/{repository}/mirror/{registry}/{name}:{version}
 
 Example: `ghcr.io/kevinveenbirkenbach/infinito-nexus-core/mirror/docker.io/nextcloud:production-fpm-alpine`
 
+`utils/docker/mirror.py` resolves `namespace` and `repository` in this order:
+
+1. `INFINITO_GHCR_MIRROR_REPOSITORY`, written as `owner/repository`.
+2. `GITHUB_REPOSITORY`, with `GITHUB_REPOSITORY_OWNER` taking precedence for the owner.
+3. The URL of the git remote the checkout pushes to (`remote.pushDefault`, else `origin`).
+
+Set `INFINITO_GHCR_MIRROR_REPOSITORY` when another repository checks out core and runs its tests. There, `GITHUB_REPOSITORY` names the calling repository, which hosts no mirror, and GitHub ignores workflow overrides of `GITHUB_*` variables. The owner MUST consist of letters, digits and inner hyphens. The repository MUST be an OCI path component: runs of letters and digits joined by a single `.`, a single `_`, `__` or one or more hyphens. Any other non-empty value fails the run instead of silently pulling from the upstream registry: Python raises a `ValueError` naming the variable, [service_ref.sh](../../../../scripts/meta/resolve/image/service_ref.sh) exits 1 with the same message. Its default in [default.env](../../../../default.env) is empty.
+
 ## Components 🧩
 
 ### Image Discovery 🔍
@@ -55,7 +63,7 @@ This file is consumed by the inventory creator to substitute mirror URLs into ho
 
 ### Sync 🔄
 
-`cli/contributing/mirror/sync/__main__.py` copies each image from the upstream source to the GHCR mirror destination using `skopeo copy`. Supports `--only-missing` to skip already-mirrored images and `--images-per-hour` for throttling.
+`cli/contributing/mirror/sync/__main__.py` copies each image from the upstream source to the GHCR mirror destination using `skopeo copy`. Supports `--only-missing` to skip already-mirrored images and `--images-per-hour` for throttling. Under `--only-missing` an existing tag is still re-copied when its manifest digest differs from the upstream tag's, read with HEAD requests on both registries; a failed re-copy keeps the existing copy and does not fail the sync.
 
 ### Wait Script ⏳
 

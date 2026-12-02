@@ -5,7 +5,7 @@
 
 const shared = require("./_shared");
 const { resolveTimeout } = require("./timeouts");
-const { expectHstsWhenTls, gotoOnion } = require("./personas");
+const { expectHstsWhenTls, ownResponseHeaders, gotoOnion } = require("./personas");
 const { test, expect, skipUnlessServiceEnabled, runGuestFlow, runBiberFlow, runAdminFlow, env, penpotOidcLogin } = shared;
 
 test.use({ ignoreHTTPSErrors: true });
@@ -24,7 +24,7 @@ test("baseline: Penpot responds on the canonical domain with TLS", async ({ page
     r.url().includes(env.canonicalDomain),
     `Expected canonical domain "${env.canonicalDomain}" to back the Penpot URL`,
   ).toBe(true);
-  expectHstsWhenTls(r.headers(), env.baseUrl, "Penpot");
+  expectHstsWhenTls(await ownResponseHeaders(r), env.baseUrl, "Penpot");
 });
 
 // Login surfaces — one companion per method × persona.
@@ -34,6 +34,7 @@ require("./test-login-oidc-biber").register(shared);
 require("./test-login-ldap-admin").register(shared);
 require("./test-login-ldap-biber").register(shared);
 require("./test-seaweedfs");
+require("./test-design").register(shared);
 
 test("project: administrator creates a design project", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
@@ -62,8 +63,8 @@ test("asset: administrator uploads an image asset into a design file", async ({ 
   const newFile = page.getByText(/\+\s*New File/i).first();
   await expect(newFile, "Expected a create-file control in Drafts").toBeVisible({ timeout: resolveTimeout(60_000) });
   await newFile.click({ timeout: resolveTimeout(30_000) });
-  await expect.poll(() => page.url(), { timeout: resolveTimeout(90_000), message: "expected to enter the Penpot workspace editor" })
-    .toContain("/workspace");
+  await expect.poll(() => shared.screenOf(page.url()), { timeout: resolveTimeout(90_000), message: "expected to enter the Penpot workspace editor" })
+    .toBe("workspace");
 
   const validPng = shared.validImagePng();
   const fileInput = page.locator("#image-upload");

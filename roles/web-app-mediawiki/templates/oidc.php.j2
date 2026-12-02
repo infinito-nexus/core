@@ -5,8 +5,9 @@
 
 $pa = "$IP/extensions/PluggableAuth/extension.json";
 $oidc = "$IP/extensions/OpenIDConnect/extension.json";
+$oidcVendor = "$IP/extensions/OpenIDConnect/vendor/autoload.php";
 
-if ( file_exists( $pa ) && file_exists( $oidc ) ) {
+if ( file_exists( $pa ) && file_exists( $oidc ) && file_exists( $oidcVendor ) ) {
 
     {% if 'web-svc-logout' in CURRENT_PLAY_APPLICATIONS %}
     $wgPasswordAttemptThrottle = [];
@@ -27,6 +28,9 @@ if ( file_exists( $pa ) && file_exists( $oidc ) ) {
                 'clientID'     => '{{ MEDIAWIKI_OIDC_CLIENT_ID }}',
                 'clientsecret' => '{{ MEDIAWIKI_OIDC_CLIENT_SECRET }}',
                 'scope'        => [ 'openid', 'profile', 'email' ],
+{% if MEDIAWIKI_OIDC_SOCKS_PROXY | length > 0 %}
+                'proxy'        => '{{ MEDIAWIKI_OIDC_SOCKS_PROXY }}',
+{% endif %}
             ],
         ],
     ];

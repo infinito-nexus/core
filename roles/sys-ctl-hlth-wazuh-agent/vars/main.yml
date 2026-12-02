@@ -12,8 +12,8 @@ HLTH_WAZUH_AGENT_MANAGER_NAME: "{{ lookup('config', WAZUH_AGENT_MANAGER_ROLE, 's
 HLTH_WAZUH_AGENT_MANAGER_ARGS: >-
   {{
     ('--manager ' ~ HLTH_WAZUH_AGENT_MANAGER_SERVICE_KEY
-     ~ ' --manager-stack ' ~ (WAZUH_AGENT_MANAGER_ROLE | get_entity_name)
+     ~ ' --manager-stack ' ~ (WAZUH_AGENT_MANAGER_ROLE | entity_name)
      ~ ' --resolver ' ~ BIN_RESOLVE_CONTAINER_ID)
-    if DEPLOYMENT_MODE == 'swarm'
+    if (IS_SWARM_MODE | bool)
     else ('--manager ' ~ HLTH_WAZUH_AGENT_MANAGER_NAME)
   }}

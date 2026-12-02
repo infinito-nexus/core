@@ -1,6 +1,5 @@
 import unittest
 import unittest.mock as mock
-from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
@@ -51,12 +50,12 @@ class TestAddonEnvFlagsLookup(unittest.TestCase):
             "no_required": {"enabled": True},
         }
         self._patchers = [
-            patch(
+            mock.patch(
                 "plugins.lookup.addon_env_flags.lookup_loader",
                 _applications_loader({}),
             ),
-            patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
-            patch(
+            mock.patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
+            mock.patch(
                 "plugins.lookup.addon_env_flags._render_with_templar",
                 side_effect=lambda v, **k: v,
             ),
@@ -74,16 +73,16 @@ class TestAddonEnvFlagsLookup(unittest.TestCase):
         self.assertEqual(f["COLLECTIVES_ADDON_ENABLED"], "true")
         self.assertEqual(f["CONTACTS_ADDON_ENABLED"], "true")
 
-    def test_required_false_skipped_even_if_enabled(self):
-        self.assertEqual(self._flags()["OPTIONAL_ON_ADDON_ENABLED"], "false")
+    def test_required_false_still_gates_on_enabled(self):
+        self.assertEqual(self._flags()["OPTIONAL_ON_ADDON_ENABLED"], "true")
 
     def test_disabled_is_false(self):
         f = self._flags()
         self.assertEqual(f["REQUIRED_OFF_ADDON_ENABLED"], "false")
         self.assertEqual(f["OFF_OPTIONAL_ADDON_ENABLED"], "false")
 
-    def test_missing_required_defaults_false(self):
-        self.assertEqual(self._flags()["NO_REQUIRED_ADDON_ENABLED"], "false")
+    def test_missing_required_does_not_gate(self):
+        self.assertEqual(self._flags()["NO_REQUIRED_ADDON_ENABLED"], "true")
 
     def test_string_flags_coerced(self):
         self.assertEqual(self._flags()["STR_FLAGS_ADDON_ENABLED"], "true")
@@ -108,12 +107,12 @@ class TestNoAddons(unittest.TestCase):
         lookup = LookupModule()
         lookup._loader = mock.MagicMock()
         with (
-            patch(
+            mock.patch(
                 "plugins.lookup.addon_env_flags.lookup_loader",
                 _applications_loader({}),
             ),
-            patch("plugins.lookup.addon_env_flags.get", return_value={}),
-            patch(
+            mock.patch("plugins.lookup.addon_env_flags.get", return_value={}),
+            mock.patch(
                 "plugins.lookup.addon_env_flags._render_with_templar",
                 side_effect=lambda v, **k: v,
             ),
@@ -124,7 +123,7 @@ class TestNoAddons(unittest.TestCase):
 class TestBridgeDeploymentGating(unittest.TestCase):
     """A bridged addon's flag is true only when one of its partner roles is in the
     round's deployed closure (the inventory groups). When the set cannot be
-    resolved the gating is skipped (flag falls back to enabled AND required)."""
+    resolved the gating is skipped (flag falls back to enabled)."""
 
     def setUp(self):
         self.lookup = LookupModule()
@@ -154,12 +153,12 @@ class TestBridgeDeploymentGating(unittest.TestCase):
             },
         }
         self._patchers = [
-            patch(
+            mock.patch(
                 "plugins.lookup.addon_env_flags.lookup_loader",
                 _applications_loader({}),
             ),
-            patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
-            patch(
+            mock.patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
+            mock.patch(
                 "plugins.lookup.addon_env_flags._render_with_templar",
                 side_effect=lambda v, **k: v,
             ),
@@ -231,12 +230,12 @@ class TestBridgeResolvesProviderKey(unittest.TestCase):
             "ca_trust": {"enabled": True, "required": True, "bridges": ["sso"]},
         }
         self._patchers = [
-            patch(
+            mock.patch(
                 "plugins.lookup.addon_env_flags.lookup_loader",
                 _applications_loader(self.applications),
             ),
-            patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
-            patch(
+            mock.patch("plugins.lookup.addon_env_flags.get", return_value=self.addons),
+            mock.patch(
                 "plugins.lookup.addon_env_flags._render_with_templar",
                 side_effect=lambda v, **k: v,
             ),

@@ -8,12 +8,12 @@ Configures `systemd-journald` on every server: persistent storage, a disk cap, a
 
 ## Overview
 
-`journald.conf` sets, on every host that runs the role, each value overridable per host in `defaults/main.yml`:
+`journald.conf` sets, on every host that runs the role, each value overridable per host (`SystemMaxUse` through `services.svc-journalctl.system_max_use_percent` in [meta/services.yml](meta/services.yml), the others in `defaults/main.yml`):
 
 | Setting | Value | Reason |
 |---|---|---|
 | `Storage` | `persistent` | The journal must survive reboots; `auto` depends on whether `/var/log/journal` happens to exist. |
-| `SystemMaxUse` | `4G`, but at most 10 % of the journal's filesystem | A 4G target keeps the forensic window independent of the disk size, and the 10 % bound (journald's own default share) keeps a fixed 4G from taking a large part of a small disk. The role measures the filesystem holding `/var/log` at every deploy (`df`) and writes `4G`, or the 10 % in bytes when that is smaller (`SYS_SVC_JOURNALCTL_SYSTEM_MAX_USE`, `SYS_SVC_JOURNALCTL_SYSTEM_MAX_USE_FS_PERCENT`). |
+| `SystemMaxUse` | `system_max_use_percent` of the journal's filesystem, 2 % by default | Without it journald falls back to 10 % capped at 4 GiB regardless of the host. The role measures the filesystem holding `/var/log/journal` (its parent before the directory exists) at every deploy with `df` and writes the share in MiB. |
 | `SystemKeepFree` | `15%` | journald gives way before the disk fills (upstream default, stated explicitly). |
 | `MaxRetentionSec` | `604800` (7 days) | Upper bound for data minimisation; not a guarantee (see the forensic window). |
 | `RateLimitIntervalSec` / `RateLimitBurst` | `30s` / `10000` | Per-unit limit of every unit without its own (upstream defaults, stated explicitly). |
@@ -27,24 +27,11 @@ systemd hands this limit to journald only when `docker.service` starts, and rest
 
 **Risk: shared budget.** One noisy or compromised container can use up `docker.service`'s budget and get other apps' lines suppressed in the same interval, which can hide an attack (log-flood evasion). journald logs every suppression as `Suppressed N messages from <unit>`; the Wazuh agent forwards exactly those lines (root-only, from journald's own driver transport) and rule `100140` alerts on them at level 7.
 
-**Forensic window.** With a disk cap, the window is min(`MaxRetentionSec`, `SystemMaxUse` ÷ daily volume on disk). In dev, measured before the load tests of step 2.5 (the `only-future-events` probe added about 20,400 test lines afterwards), the last 24 hours held 27,885 entries, 34.5 MB uncompressed (`journalctl --since -24h -o export | wc -c`), and the journal file grew about 26 MB per day on disk (`journalctl --disk-usage`), so 4G would last about 150 days and the 7-day bound decides. On a production host the cap cuts the window below 7 days above about 585 MB per day (4G ÷ 7). The window is therefore **up to 7 days, best effort**: nothing reserves the disk space, and a host's volume decides. Measure a host with the two commands above.
-
-## Cosmos
-
-The diagram places Journalctl in the Infinito.Nexus cosmos: the components it deploys (capabilities), the central services it consumes (dependencies), and its outward reach (federation and bridged external networks).
-
-```mermaid
-flowchart LR
-    subgraph role [sys-svc-journalctl 💻]
-        svc_svc_journalctl["svc-journalctl"]
-    end
-```
-
-Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (enabled only in matching deployments); red `0..0` edges are turned off in this role. Node markers show the role's deploy modes (💻 host, 🐳 compose, 🐝 swarm); ❌ marks a service that is explicitly turned off, and ⚙️ an Ansible role dependency declared in `meta/main.yml`.
+**Forensic window.** With a disk cap, the window is min(`MaxRetentionSec`, `SystemMaxUse` ÷ daily volume on disk). In dev, measured before the load tests of step 2.5 (the `only-future-events` probe added about 20,400 test lines afterwards), the last 24 hours held 27,885 entries, 34.5 MB uncompressed (`journalctl --since -24h -o export | wc -c`), and the journal file grew about 26 MB per day on disk (`journalctl --disk-usage`), so the 7-day bound decides on any journal filesystem of about 9.1 GB or more (7 × 26 MB is 2 % of it). On a production host the cap cuts the window below 7 days once the daily volume exceeds `SystemMaxUse` ÷ 7, for example about 290 MB per day on a 100 GB filesystem at 2 %. The window is therefore **up to 7 days, best effort**: nothing reserves the disk space, and a host's volume decides. Measure a host with the two commands above.
 
 ## Features
 
-- **Persistent, capped journal:** survives reboots, at most 4G and at most 10 % of its filesystem, entries kept up to 7 days.
+- **Persistent, capped journal:** survives reboots, at most `system_max_use_percent` (2 %) of its filesystem, entries kept up to 7 days.
 - **Docker's own rate limit:** a separate budget for all container lines, active from Docker's first start on fresh hosts.
 - **Visible loss:** every suppression becomes a Wazuh alert where the agent runs.
 - Integration with `sys-ctl-hlth-journalctl` for downstream monitoring
@@ -56,9 +43,3 @@ Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (
   roles:
     - role: sys-svc-journalctl
 ```
-
-## Credits
-
-Implemented by **[Kevin Veen-Birkenbach](https://www.veen.world)**.
-Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code) and maintained by [Kevin Veen-Birkenbach](https://www.veen.world).
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).

@@ -9,9 +9,14 @@
   function initLogoutPatch(logoutUrl, debugMode) {
     const DEBUG = !!debugMode;
 
+    function describe(el) {
+      if (!el || !el.tagName) return '';
+      return `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}>`;
+    }
+
     function log(reason, el, extra) {
       if (!DEBUG) return;
-      console.debug('[logoutPatch]', reason, extra || {}, el || null);
+      console.debug(`[logoutPatch] ${reason} ${describe(el)} ${JSON.stringify(extra || {})}`);
     }
 
     function matchesLogout(str) {
@@ -140,6 +145,7 @@
         const tagName = el.tagName.toLowerCase();
         const isPotential = ['a','button','input','use'].includes(tagName);
         if (!isPotential) return;
+        if (el.hasAttribute('data-injected-logout')) return;
 
         // Prevent massive matches on huge containers
         let text = el.innerText;

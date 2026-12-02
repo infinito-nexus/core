@@ -12,7 +12,6 @@ from __future__ import annotations
 import unittest
 import unittest.mock as mock
 from typing import Any
-from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
@@ -37,7 +36,7 @@ def _run(
     applications: dict[str, Any] | None = None,
 ) -> list[str]:
     apps = applications if applications is not None else _apps()
-    with patch("plugins.lookup.container_address.lookup_loader") as loader_mock:
+    with mock.patch("plugins.lookup.container_address.lookup_loader") as loader_mock:
         loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [apps])
         lm = LookupModule()
         lm._loader = mock.MagicMock()
@@ -89,6 +88,8 @@ class TestContainerExecAddrLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "BIN_RESOLVE_CONTAINER_ID": "/usr/bin/resolve-container-id",
             },
         )
@@ -114,6 +115,8 @@ class TestContainerExecAddrLookup(unittest.TestCase):
             "mattermost",
             variables={
                 "DEPLOYMENT_MODE": "swarm",
+                "IS_COMPOSE_MODE": False,
+                "IS_SWARM_MODE": True,
                 "BIN_RESOLVE_CONTAINER_ID": "/opt/scripts/resolve-id",
             },
         )

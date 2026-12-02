@@ -41,19 +41,6 @@ The signature check uses the read-only `github_settings_token` of [web-svc-git-w
 
 The dev checkout (`INFINITO_SRC_DIR`, `/opt/src/infinito`) is not in the list: it runs a feature branch, so the check would alert on every run. The development inventory lists only `services.deployed-code.proof_checkout`, a throwaway clone that the Wazuh role's CLI test (`roles/web-app-wazuh/files/test/deployed_code.py`) rebuilds from a local origin posing as a GitHub repository. The proof clone lives under `/opt`, not under `DIR_VAR_LIB`, because swarm mounts `DIR_VAR_LIB` over NFS on every node and real-time FIM cannot watch NFS. It proves each rule against a local API stub: a clean, verified commit on main raises nothing, a modified tracked file raises 100173 and a FIM alert, a commit only on a feature branch 100172, an unverified commit 100171, and a failing API 100174. The test refuses to rebuild a checkout whose origin is not the proof URL. Real-time FIM cannot watch a directory that is missing when the agent starts (it would only see it at the next full scan, every 12 hours), so `sys-svc-wazuh-agent` creates the proof directory before it starts and restarts the agent when it had to create it. A real checkout listed in `services.deployed-code.checkouts` must likewise exist before the agent starts. Between test runs, the hourly check of the proof clone raises 100174, because the dev token is empty.
 
-## Cosmos
-
-The diagram places Deployed Code Check in the Infinito.Nexus cosmos: the components it deploys (capabilities), the central services it consumes (dependencies), and its outward reach (federation and bridged external networks).
-
-```mermaid
-flowchart LR
-    subgraph role [sys-ctl-hlth-deployed-code 💻]
-        svc_deployed_code["deployed-code"]
-    end
-```
-
-Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (enabled only in matching deployments); red `0..0` edges are turned off in this role. Node markers show the role's deploy modes (💻 host, 🐳 compose, 🐝 swarm); ❌ marks a service that is explicitly turned off, and ⚙️ an Ansible role dependency declared in `meta/main.yml`.
-
 ## Features
 
 - **Reviewed code only:** alerts when the deployed commit is not on the default branch or not signed.
@@ -69,9 +56,3 @@ Solid `1:1` edges are fixed relationships; dashed `0..1` edges are conditional (
 ## Developer Notes
 
 The checks are unit-tested against real temporary Git repositories in `tests/unit/python/roles/sys-ctl-hlth-deployed-code/files/test_script.py`.
-
-## Credits
-
-Implemented by **[Prageeth Panicker](https://github.com/pragepani)**.
-Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code) and maintained by [Kevin Veen-Birkenbach](https://www.veen.world).
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).

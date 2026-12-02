@@ -7,7 +7,7 @@
   register: wazuh_app_self_node
   changed_when: false
   failed_when: wazuh_app_self_node.rc != 0 or (wazuh_app_self_node.stdout | trim) == ''
-  when: DEPLOYMENT_MODE == 'swarm'
+  when: IS_SWARM_MODE | bool
 
 - name: "🔍 Find the nodes of every opted-in app's running tasks"
   ansible.builtin.command:
@@ -25,7 +25,7 @@
   retries: 30
   delay: 2
   until: wazuh_app_nodes.rc == 0 and (wazuh_app_nodes.stdout | trim) != ''
-  loop: "{{ wazuh_app_node_entities if DEPLOYMENT_MODE == 'swarm' else [] }}"
+  loop: "{{ wazuh_app_node_entities if (IS_SWARM_MODE | bool) else [] }}"
   loop_control:
     label: "{{ item.entity }}"
 
@@ -38,5 +38,5 @@
             | map('reject', 'equalto', wazuh_app_self_node.stdout | trim)
             | map('unique') | map('join', ', ')))
          | dict2items | selectattr('value') | items2dict)
-        if DEPLOYMENT_MODE == 'swarm' else {}
+        if (IS_SWARM_MODE | bool) else {}
       }}

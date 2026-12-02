@@ -7,14 +7,15 @@ updates:
   # ------------------------------------------------------------
   - package-ecosystem: "pip"
     directories:
-      - "**"
-      - "**/*"
+      - "/"
+      - "/roles/*/files"
     schedule:
       interval: "daily"
       time: "00:00"
     rebase-strategy: "auto"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "python"
 
   # ------------------------------------------------------------
@@ -29,7 +30,11 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "ci"
+    ignore:
+      - dependency-name: "ossf/scorecard-action"
+        versions: ["2.6.0"]
 
   # ------------------------------------------------------------
   # Docker (Dockerfile)
@@ -43,6 +48,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "docker"
 
   # ------------------------------------------------------------
@@ -57,6 +63,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "docker"
 
   # ------------------------------------------------------------
@@ -75,6 +82,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "ci"
 
   # ------------------------------------------------------------
@@ -90,6 +98,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "javascript"
 
   # ------------------------------------------------------------
@@ -104,6 +113,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "php"
 
   # ------------------------------------------------------------
@@ -188,6 +198,7 @@ updates:
       time: "00:00"
     labels:
       - "dependencies"
+      - "⬆️ update"
       - "ruby"
 
   # cargo: no Cargo.toml found

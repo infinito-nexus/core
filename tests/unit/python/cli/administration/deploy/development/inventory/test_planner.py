@@ -1,6 +1,6 @@
 """Unit tests for `cli.administration.deploy.development.inventory.planner`.
 
-Covers ``plan_dev_inventory_matrix`` (mocking ``legacy_resolver``) and
+Covers ``plan_dev_inventory_matrix`` (mocking the round include) and
 ``filter_plan_to_variants``.
 """
 
@@ -18,13 +18,8 @@ from cli.administration.deploy.development.inventory import (
 
 class TestPlanDevInventoryMatrix(unittest.TestCase):
     @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._resolve_round_include",
+        "utils.roles.applications.variants._resolve_round_include",
         autospec=True,
-    )
-    @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._build_services_overrides_for_round",
-        autospec=True,
-        return_value={},
     )
     @patch(
         "cli.administration.deploy.development.inventory.planner.get_variants",
@@ -33,7 +28,6 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
     def test_single_variant_apps_share_one_unsuffixed_folder(
         self,
         get_variants_mock: MagicMock,
-        _overrides_mock: MagicMock,
         resolve_include_mock: MagicMock,
     ) -> None:
         get_variants_mock.return_value = {
@@ -60,13 +54,8 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
         )
 
     @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._resolve_round_include",
+        "utils.roles.applications.variants._resolve_round_include",
         autospec=True,
-    )
-    @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._build_services_overrides_for_round",
-        autospec=True,
-        return_value={},
     )
     @patch(
         "cli.administration.deploy.development.inventory.planner.get_variants",
@@ -75,7 +64,6 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
     def test_two_variant_primary_drives_two_suffixed_folders(
         self,
         get_variants_mock: MagicMock,
-        _overrides_mock: MagicMock,
         resolve_include_mock: MagicMock,
     ) -> None:
         get_variants_mock.return_value = {
@@ -112,13 +100,8 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
         )
 
     @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._resolve_round_include",
+        "utils.roles.applications.variants._resolve_round_include",
         autospec=True,
-    )
-    @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._build_services_overrides_for_round",
-        autospec=True,
-        return_value={},
     )
     @patch(
         "cli.administration.deploy.development.inventory.planner.get_variants",
@@ -127,7 +110,6 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
     def test_round_count_driven_by_primary_max_variants(
         self,
         get_variants_mock: MagicMock,
-        _overrides_mock: MagicMock,
         resolve_include_mock: MagicMock,
     ) -> None:
         get_variants_mock.return_value = {
@@ -172,13 +154,8 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
         )
 
     @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._resolve_round_include",
+        "utils.roles.applications.variants._resolve_round_include",
         autospec=True,
-    )
-    @patch(
-        "cli.administration.deploy.development.inventory.legacy_resolver._build_services_overrides_for_round",
-        autospec=True,
-        return_value={},
     )
     @patch(
         "cli.administration.deploy.development.inventory.planner.get_variants",
@@ -187,7 +164,6 @@ class TestPlanDevInventoryMatrix(unittest.TestCase):
     def test_purge_set_is_union_when_variants_differ(
         self,
         get_variants_mock: MagicMock,
-        _overrides_mock: MagicMock,
         resolve_include_mock: MagicMock,
     ) -> None:
         get_variants_mock.return_value = {
@@ -253,6 +229,39 @@ class TestFilterPlanToVariants(unittest.TestCase):
     def test_out_of_range_raises_value_error(self):
         with self.assertRaisesRegex(ValueError, r"variants \[7\] out of range"):
             filter_plan_to_variants(self.PLAN, [0, 7])
+
+
+class TestPlanBakesPinnedVariant(unittest.TestCase):
+    @patch(
+        "utils.roles.applications.variants.resolve_pins",
+        autospec=True,
+        return_value={"web-app-bar": 1},
+    )
+    @patch(
+        "utils.roles.applications.variants._resolve_round_include",
+        autospec=True,
+        return_value=("web-app-bar", "web-app-foo"),
+    )
+    @patch(
+        "cli.administration.deploy.development.inventory.planner.get_variants",
+        autospec=True,
+    )
+    def test_round_variants_carry_the_pinned_index(
+        self,
+        get_variants_mock: MagicMock,
+        _include_mock: MagicMock,
+        _pins_mock: MagicMock,
+    ) -> None:
+        get_variants_mock.return_value = {
+            "web-app-foo": [{}],
+            "web-app-bar": [{}, {}],
+        }
+        plan = plan_dev_inventory_matrix(
+            roles_dir="/roles",
+            primary_apps=["web-app-foo"],
+            base_inventory_dir="/srv/inv",
+        )
+        self.assertEqual(plan[0][2], {"web-app-foo": 0, "web-app-bar": 1})
 
 
 if __name__ == "__main__":  # pragma: no cover

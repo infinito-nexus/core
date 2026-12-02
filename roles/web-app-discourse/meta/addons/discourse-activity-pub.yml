@@ -4,10 +4,12 @@ enabled: true
 required: false
 mechanism: plugin
 source: upstream
+bridges:
+  - mastodon
 update:
   monitored: true
   catalog: discourse-meta
   upstream_id: discourse-activity-pub
 config:
   repository: https://github.com/discourse/discourse-activity-pub.git
-  ref: main
+  ref: 6eb217f4399161d8236cf8c316b81ce272dd25d5

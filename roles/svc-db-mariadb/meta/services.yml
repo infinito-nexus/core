@@ -10,20 +10,21 @@ mariadb:
   bond: 1
   enabled: true
   shared: true
-  version: "13.0"
+  version: "13.1"
   custom: true
   image: mariadb
   name: mariadb
   min_storage: 308MB
   backup:
     database_routine: true
+    stop_required: true
   cpus: "2.0"
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 1024
   exposed: false
   healthcheck:
-    test: ["CMD-SHELL", "healthcheck.sh --su-mysql --connect --innodb_initialized"]
+    test: ["CMD-SHELL", "healthcheck.sh --su-mysql --no-defaults --connect --innodb_initialized"]
     retries: 18
   ports:
     local:
@@ -42,3 +43,8 @@ container_backup: # nocheck: bond-baseline backup host joins outside the variant
   bond: 1
   enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
   shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"

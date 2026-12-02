@@ -132,9 +132,33 @@ test("an element already handled is not bound a second time", () => {
   assert.equal(link.listeners.length, 1);
 });
 
+test("a role-injected logout control keeps its own target and click handler", () => {
+  const button = element("A", { "data-injected-logout": "true", href: "/oauth2/sign_out?rd=x", "aria-label": "Logout" });
+  patch([button]);
+
+  assert.equal(button.getAttribute("href"), "/oauth2/sign_out?rd=x");
+  assert.equal(button.dataset._logoutHandled, undefined);
+  assert.equal(button.listeners.length, 0);
+});
+
 test("a text block over 1000 characters is ignored as a match source", () => {
   const link = element("A", {}, `${"x".repeat(1000)} log out`);
   patch([link]);
 
   assert.equal(link.dataset._logoutHandled, undefined);
+});
+
+test("debug mode hands the console one line of text, never the node or an object", () => {
+  const sandbox = patch([]);
+  const lines = [];
+  sandbox.console.debug = (...args) => lines.push(args);
+  const link = element("A", { id: "logout-link" }, "Log out");
+  link.__reactFiber = { stateNode: link };
+  sandbox.document.querySelectorAll = () => [link];
+  sandbox.initLogoutPatch(LOGOUT_URL, true);
+
+  assert.ok(lines.some((args) => args.join(" ").includes("<a#logout-link>")), "the patched node is named in the log");
+  for (const args of lines) {
+    assert.deepEqual(args.map((arg) => typeof arg), ["string"], `console.debug(${args.map(String).join(", ")})`);
+  }
 });

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -67,7 +67,7 @@ def _matches_kind(
         ).strip()
         if direction not in ("client", "both"):
             return False
-        consumer_key = get_entity_name(application_id)
+        consumer_key = entity_name(application_id)
         if (
             lookup_config(application_id, f"services.{consumer_key}.mcp_consumer", None)
             is not True
@@ -201,15 +201,34 @@ def _suppress_default(
     return not bool(lookup_database(application_id, "local"))
 
 
+def _drops_default(
+    application_id: str,
+    attachments: list[dict[str, Any]],
+    lookup_database: Callable[[str, str], Any],
+) -> bool:
+    """
+    Args:
+        application_id: role the compose file belongs to.
+        attachments: what :func:`_compute_attachments` returns for it.
+        lookup_database: database value accessor.
+
+    Returns:
+        Whether its compose file leaves ``default`` out; never for a role that
+        joins no other network, whose start would otherwise fail with ``network
+        <project>_default not found`` on the ``<entity>`` bridge.
+    """
+    return bool(attachments) and _suppress_default(application_id, lookup_database)
+
+
 def _own_shared_net_provider(
     attachments: list[dict[str, Any]],
     own_entity: str,
-    get_entity_name: Callable[[str], str],
+    entity_name: Callable[[str], str],
 ) -> bool:
     return any(
         att["is_provider"]
         and att["topology"] == "shared_net"
-        and get_entity_name(att["role"]) == own_entity
+        and entity_name(att["role"]) == own_entity
         for att in attachments
     )
 
@@ -217,8 +236,8 @@ def _own_shared_net_provider(
 def _shared_network_key(
     attachments: list[dict[str, Any]],
     own_entity: str,
-    get_entity_name: Callable[[str], str],
+    entity_name: Callable[[str], str],
 ) -> str:
-    if _own_shared_net_provider(attachments, own_entity, get_entity_name):
+    if _own_shared_net_provider(attachments, own_entity, entity_name):
         return own_entity
     return "default"

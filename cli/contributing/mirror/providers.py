@@ -4,12 +4,32 @@ import subprocess
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from utils.docker.image.pin import pull_reference
 from utils.docker.mirror import mirror_image_base
+from utils.docker.registry import manifest_digest
 
 if TYPE_CHECKING:
     import argparse
 
-    from .model import ImageRef
+    from utils.docker.image.discovery import ImageRef
+
+
+def _manifest_exists(ref: str) -> bool:
+    """
+    Args:
+        ref: the image reference to probe.
+
+    Returns:
+        True when the registry serves a manifest or index for ``ref``, whatever
+        architectures it holds; False when it is missing or unreachable.
+    """
+    r = subprocess.run(
+        ["skopeo", "inspect", "--raw", f"docker://{ref}"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode == 0
 
 
 class RegistryProvider(ABC):
@@ -24,6 +44,14 @@ class RegistryProvider(ABC):
     @abstractmethod
     def tag_exists(self, image: ImageRef) -> bool:
         pass
+
+    def image_ref(self, image: ImageRef) -> str:
+        """Return the mirror reference of ``image``, pinned like its upstream.
+
+        Args:
+            image: the upstream image, pinned by tag or by digest.
+        """
+        return pull_reference(self.image_base(image), image.version)
 
 
 class GHCRProvider(RegistryProvider):
@@ -54,22 +82,25 @@ class GHCRProvider(RegistryProvider):
         )
 
     def tag_exists(self, image: ImageRef) -> bool:
-        """
-        Return True if the destination tag already exists in GHCR.
+        return _manifest_exists(self.image_ref(image))
 
-        Uses: skopeo inspect docker://<dest>
-        Exit code:
-          - 0 => exists
-          - !=0 => does not exist OR cannot be accessed (auth/network)
+    def is_stale(self, image: ImageRef) -> bool:
+        """Return True if the mirrored tag no longer matches its upstream tag.
+
+        Args:
+            image: the upstream image whose mirror copy is compared.
+
+        Returns:
+            ``True`` only when both registries answer with a digest and the
+            digests differ, i.e. upstream re-pushed the tag after it was
+            mirrored. An unanswered side counts as current, so an upstream
+            outage or a tag deleted upstream never forces a copy.
         """
-        dest = f"{self.image_base(image)}:{image.version}"
-        r = subprocess.run(
-            ["skopeo", "inspect", f"docker://{dest}"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        return r.returncode == 0
+        upstream = manifest_digest(f"{image.registry}/{image.name}", image.version)
+        if upstream is None:
+            return False
+        mirrored = manifest_digest(self.image_base(image), image.version)
+        return mirrored is not None and mirrored != upstream
 
     def _run_copy(self, *, src: str, dest: str, extra: list[str] | None = None) -> None:
         cmd = [
@@ -104,7 +135,7 @@ class GHCRProvider(RegistryProvider):
         )
 
     def mirror(self, image: ImageRef) -> None:
-        dest = f"{self.image_base(image)}:{image.version}"
+        dest = self.image_ref(image)
         src = f"docker://{image.source}"
 
         try:
@@ -142,25 +173,10 @@ class GiteaProvider(RegistryProvider):
         return f"{self.registry}/{self.namespace}/{self.prefix}/{image.registry}/{image.name}"
 
     def tag_exists(self, image: ImageRef) -> bool:
-        """
-        Return True if the destination tag already exists in the target registry.
-
-        Uses: skopeo inspect docker://<dest>
-        Exit code:
-          - 0 => exists
-          - !=0 => does not exist OR cannot be accessed (auth/network)
-        """
-        dest = f"{self.image_base(image)}:{image.version}"
-        r = subprocess.run(
-            ["skopeo", "inspect", f"docker://{dest}"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        return r.returncode == 0
+        return _manifest_exists(self.image_ref(image))
 
     def mirror(self, image: ImageRef) -> None:
-        dest = f"{self.image_base(image)}:{image.version}"
+        dest = self.image_ref(image)
         src = f"docker://{image.source}"
 
         cmd = [

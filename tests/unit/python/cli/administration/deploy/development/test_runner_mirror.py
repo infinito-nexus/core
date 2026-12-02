@@ -16,6 +16,7 @@ GITHUB = {
     "GITHUB_REPOSITORY_OWNER": "Acme",
     "GITHUB_REPOSITORY": "Acme/Core",
     "INFINITO_GHCR_MIRROR_PREFIX": "mirror",
+    "INFINITO_GHCR_MIRROR_REPOSITORY": "",
 }
 
 COMPOSE = """\
@@ -69,6 +70,20 @@ class TestRunnerMirror(unittest.TestCase):
 
     @patch.dict(
         os.environ,
+        {**GITHUB, "INFINITO_GHCR_MIRROR_REPOSITORY": "Upstream/Hub"},
+        clear=False,
+    )
+    def test_the_mirror_repository_override_names_the_namespace(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            reference = runner_mirror.env_image(
+                _repo(Path(tmp)), "INFINITO_CACHE_PACKAGE_FRONTEND_INIT_IMAGE"
+            )
+        self.assertEqual(
+            reference, "ghcr.io/upstream/hub/mirror/docker.io/alpine:latest"
+        )
+
+    @patch.dict(
+        os.environ,
         {
             **GITHUB,
             "INFINITO_RUNNING_ON_GITHUB": "true",
@@ -77,6 +92,9 @@ class TestRunnerMirror(unittest.TestCase):
             "INFINITO_GHCR_MIRROR": "",
             "INFINITO_CACHE_NETWORK": "",
             "INFINITO_PUBLISH_PORTS": "",
+            "INFINITO_GPU_COUNT": "0",
+            "INFINITO_TOOLS_LIBRETRANSLATE_PORT": "",
+            "INFINITO_TOOLS_MODELS_HOST_PATH": "",
         },
         clear=False,
     )

@@ -1,8 +1,7 @@
 ---
-- name: 📦 Install systemd tools (provides systemd-analyze)
-  package_install:
+- name: 📦 Install the systemd tools
+  package_install: # nocheck: package-install sys-service locks the timers through sys-daemon before the batch run
     id: systemd-tools
-  become: true
 
 - name: "♻️ reset (if enabled) for {{ role_name}}"
   include_tasks: 01_reset.yml

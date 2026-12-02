@@ -18,7 +18,6 @@ source "${SCRIPT_DIR}/lib.sh"
 
 branch="${1:?branch name required}"
 base="${2:-}"
-max_slot=255
 
 cd "${REPO_ROOT}"
 
@@ -38,8 +37,8 @@ if [ -e "${path}" ]; then
 fi
 
 slot="$(worktree_next_slot)"
-if [ "${slot}" -gt "${max_slot}" ]; then
-	echo "FAILURE: no free slot left (max ${max_slot}); tear down an existing worktree" >&2
+if [ "${slot}" -gt "${WORKTREE_MAX_SLOT}" ]; then
+	echo "FAILURE: no free slot left (max ${WORKTREE_MAX_SLOT}); tear down an existing worktree" >&2
 	exit 1
 fi
 
@@ -107,10 +106,12 @@ Worktree ready.
   bind IP    127.0.0.$((slot + 1))
   container  infinito_nexus_${slug//[.-]/_}
   cache net  ${cache_network:-<none>}
+  domain     $(awk -F= '$1 == "INFINITO_DOMAIN" { print $2 }' "${path}/.env")
 
 Next:
   cd ${path}
   make compose-up
+  make network-dns-setup   # routes the domain above to the bind IP
 
 Release with:
   make worktree-down branch=${branch}

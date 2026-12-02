@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.entity.name import get_entity_name
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 WAZUH_VARS = PROJECT_ROOT / "roles" / "web-app-wazuh" / ROLE_FILE_VARS_MAIN
@@ -15,7 +15,7 @@ def opted_in_entities():
         role = services.relative_to(roles).parts[0]
         wazuh = (load_yaml_any(str(services)) or {}).get("wazuh") or {}
         if wazuh.get("rule_block"):
-            yield role, get_entity_name(role)
+            yield role, entity_name(role)
 
 
 class TestRulesetFileOrder(unittest.TestCase):

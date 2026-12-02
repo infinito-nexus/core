@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING
 from ruamel.yaml.comments import CommentedMap
 
 from cli.administration.inventory.credentials.vault import is_ruamel_vault
+from cli.administration.inventory.ruamel_io import dump_document, load_document
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_VARS_MAIN
 
 from .credentials_generator import generate_credentials_for_roles
-from .ruamel_io import dump_document, load_document
 from .users_generator import generate_user_passwords, required_user_policies
 
 if TYPE_CHECKING:
@@ -160,7 +160,7 @@ def _drop_user_passwords(
     application_ids: list[str],
     exclude: set[str],
 ) -> int:
-    """Remove the pinned password of every user the resolved roles declare.
+    """Remove the pinned password of every user the deployment needs pinned.
 
     Args:
         document: the host_vars document.
@@ -171,9 +171,9 @@ def _drop_user_passwords(
     Returns:
         How many passwords were removed.
 
-    Only declared users are dropped, because only those get a new password
-    pinned afterwards; a user that exists solely in the inventory would lose
-    its password with nothing to put it back.
+    Only the users ``required_user_policies`` names are dropped, because only
+    those get a new password pinned afterwards; a user that exists solely in
+    the inventory would lose its password with nothing to put it back.
     """
     users = document.get("users")
     if not isinstance(users, CommentedMap):

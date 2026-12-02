@@ -1,7 +1,6 @@
 import sys
 import unittest
 import unittest.mock as mock
-from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
@@ -43,7 +42,7 @@ class TestTlsResolveLookup(unittest.TestCase):
 
             return mock.MagicMock(run=_run)
 
-        loader_patcher = patch("plugins.lookup.tls.lookup_loader")
+        loader_patcher = mock.patch("plugins.lookup.tls.lookup_loader")
         loader_mock = loader_patcher.start()
         loader_mock.get.side_effect = _get
         self.addCleanup(loader_patcher.stop)
@@ -185,6 +184,25 @@ class TestTlsResolveLookup(unittest.TestCase):
         out = self.lookup.run(["web-svc-cdn"], variables=v, mode="app")[0]
         self.assertEqual(out["domain"], "cdn.abc.onion")
         self.assertFalse(out["enabled"])
+
+    def test_explicit_consumer_outranks_application_id(self):
+        class _Templar:
+            def template(self, value):
+                if value == "{{ _provider_role }}":
+                    raise AssertionError("application_id must not be rendered")
+                return value
+
+        self.lookup._templar = _Templar()
+        v = dict(self.base_vars)
+        v["domains"] = {
+            **self.domains,
+            "web-svc-cdn": ["cdn.abc.onion", "cdn.example"],
+        }
+        v["application_id"] = "{{ _provider_role }}"
+        out = self.lookup.run(
+            ["web-svc-cdn"], variables=v, mode="app", consumer="web-app-a"
+        )[0]
+        self.assertEqual(out["domain"], "cdn.example")
 
     def test_term_with_unresolved_jinja_is_templated(self):
         class _FakeTemplar:
