@@ -91,25 +91,23 @@
   register: wazuh_agent_lsm
   failed_when: false
 
-- name: "📦 Install auditd as the who-data fallback for kernels without eBPF"
-  package_install: # nocheck: package-install only where who-data falls back to auditd
-    id:
-      - auditd
-  notify: wazuh-agent-restart
+- name: "🛡️ Run auditd as the who-data fallback for kernels without eBPF"
   when:
     - WAZUH_AGENT_FIM_ENABLED | bool
     - WAZUH_AGENT_FIM_WHODATA_ACTIVE | bool
     - WAZUH_AGENT_FIM_AUDITD_ENABLED | bool
+  block:
+    - name: "📦 Install auditd"
+      package_install: # nocheck: package-install only where who-data falls back to auditd
+        id:
+          - auditd
+      notify: wazuh-agent-restart
 
-- name: "✅ Ensure auditd is enabled and running"
-  ansible.builtin.systemd:
-    name: "{{ WAZUH_AGENT_AUDITD_SERVICE }}"
-    state: started
-    enabled: true
-  when:
-    - WAZUH_AGENT_FIM_ENABLED | bool
-    - WAZUH_AGENT_FIM_WHODATA_ACTIVE | bool
-    - WAZUH_AGENT_FIM_AUDITD_ENABLED | bool
+    - name: "✅ Ensure auditd is enabled and running"
+      ansible.builtin.systemd:
+        name: "{{ WAZUH_AGENT_AUDITD_SERVICE }}"
+        state: started
+        enabled: true
 
 - name: "🔑 Write the pre-registered agent key"
   ansible.builtin.template: # nocheck: stack-host-template (per-host agent key, every host writes its own)
@@ -129,23 +127,24 @@
   notify: wazuh-agent-restart
   when: WAZUH_AGENT_DEPLOYED_CODE_PROOF_CHECKOUT | length > 0
 
-- name: "🔍 Read the filesystem type of each deployed code checkout"
-  ansible.builtin.command:
-    argv: [findmnt, --noheadings, --output, FSTYPE, --target, "{{ item }}"]
-  loop: "{{ WAZUH_AGENT_DEPLOYED_CODE_CHECKOUTS }}"
-  register: wazuh_agent_checkout_fstypes
-  changed_when: false
+- name: "⛔ Keep the deployed code checkouts off network filesystems"
   when: WAZUH_AGENT_FIM_ENABLED | bool
+  block:
+    - name: "🔍 Read the filesystem type of each deployed code checkout"
+      ansible.builtin.command:
+        argv: [findmnt, --noheadings, --output, FSTYPE, --target, "{{ item }}"]
+      loop: "{{ WAZUH_AGENT_DEPLOYED_CODE_CHECKOUTS }}"
+      register: wazuh_agent_checkout_fstypes
+      changed_when: false
 
-- name: "⛔ Refuse deployed code checkouts on a network filesystem"
-  ansible.builtin.assert:
-    that: wazuh_agent_checkout_fstypes.results | network_filesystems | length == 0
-    fail_msg: >-
-      Real-time FIM cannot watch a network filesystem (no inotify events, and syscheck skips them),
-      so changes in these deployed code checkouts would never raise an alert; move them to a local path:
-      {{ wazuh_agent_checkout_fstypes.results | network_filesystems | join(', ') }}
-    quiet: true
-  when: WAZUH_AGENT_FIM_ENABLED | bool
+    - name: "⛔ Refuse deployed code checkouts on a network filesystem"
+      ansible.builtin.assert:
+        that: wazuh_agent_checkout_fstypes.results | network_filesystems | length == 0
+        fail_msg: >-
+          Real-time FIM cannot watch a network filesystem (no inotify events, and syscheck skips them),
+          so changes in these deployed code checkouts would never raise an alert; move them to a local path:
+          {{ wazuh_agent_checkout_fstypes.results | network_filesystems | join(', ') }}
+        quiet: true
 
 - name: "📄 Render the agent configuration"
   ansible.builtin.template: # nocheck: stack-host-template (per-host agent config, every host renders its own)

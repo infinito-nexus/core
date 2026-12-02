@@ -8,21 +8,21 @@
     webserver_vhost_flavour: "basic"
     webserver_client_max_body_size: "{{ GIT_WEBHOOK_PROXY_MAX_BODY }}"
 
-- name: "📋 Copy the webhook receiver"
-  ansible.builtin.copy: # nocheck: stack-host-consumer (already gated by `when: IS_STACK_HOST | bool` below)
-    src: python/receiver.py
-    dest: "{{ GIT_WEBHOOK_RECEIVER_HOST }}"
-    mode: "0444"
+- name: "📋 Put the receiver and its git provider package on the stack host"
   when: IS_STACK_HOST | bool
-  notify: compose-up
+  block:
+    - name: "📋 Copy the webhook receiver"
+      ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
+        src: python/receiver.py
+        dest: "{{ GIT_WEBHOOK_RECEIVER_HOST }}"
+        mode: "0444"
+      notify: compose-up
 
-# Exception: include_tasks, not include_role, so the copy runs in this role's scope and its compose-up handler.
-- name: "📋 Copy the git provider package the receiver imports"
-  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-hlth-git-settings/tasks/utils/clients.yml') }}"
-  vars:
-    git_clients_dest: "{{ lookup('container', application_id, 'directories.instance') }}"
-    git_clients_notify: [compose-up]
-  when: IS_STACK_HOST | bool
+    - name: "📋 Copy the git provider package the receiver imports"
+      include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-hlth-git-settings/tasks/utils/clients.yml') }}"
+      vars:
+        git_clients_dest: "{{ lookup('container', application_id, 'directories.instance') }}"
+        git_clients_notify: [compose-up]
 
 - meta: flush_handlers
 
