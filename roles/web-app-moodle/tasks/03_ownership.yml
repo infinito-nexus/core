@@ -12,7 +12,7 @@
 - name: "⏳ Wait until no container is still bootstrapping the shared code volume"
   shell: >
     container exec --user root {{ MOODLE_CONTAINER_ADDRESS }}
-    sh -c 'test ! -e {{ MOODLE_BOOTSTRAP_STAGE }} && test "$(cat {{ MOODLE_BOOTSTRAP_SENTINEL }} 2>/dev/null)" = "{{ MOODLE_RELEASE }}"'
+    sh -c 'test "$(cat {{ MOODLE_BOOTSTRAP_SENTINEL }} 2>/dev/null)" = "{{ MOODLE_RELEASE }}" && { test ! -e {{ MOODLE_BOOTSTRAP_STAGE }} || test -z "$(find {{ MOODLE_BOOTSTRAP_STAGE }} -mmin -{{ MOODLE_BOOTSTRAP_STAGE_IDLE_MINUTES }} -print -quit)"; }'
   register: moodle_bootstrap_settled
   until: moodle_bootstrap_settled.rc == 0
   retries: 120
