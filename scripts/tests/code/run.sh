@@ -29,7 +29,7 @@ _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile
 if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	mkdir -p build/test-reports
 	: "${INFINITO_WORKER_CPU:?INFINITO_WORKER_CPU must be set (provided by default.env via the env loader)}"
-	PYTHONDONTWRITEBYTECODE=1 "${PYTHON}" "$(dirname "${BASH_SOURCE[0]}")/cpu_pin.py" "${INFINITO_WORKER_CPU}" \
+	PYTHONDONTWRITEBYTECODE=1 "${PYTHON}" -m utils.tests.cpu_pin "${INFINITO_WORKER_CPU}" \
 		"${PYTHON}" -m pytest "${_suite_dir}" -q -n auto --dist loadscope -rP -p no:cacheprovider \
 		--import-mode=importlib \
 		--junitxml="${_junit_report}" \
