@@ -39,6 +39,7 @@ source "${DIR}/lib/checks.sh"
 
 cleanup() {
 	hosts_compose down --remove-orphans >/dev/null 2>&1
+	restore_ipv6_forwarding
 	rm -rf "${WORK}"
 }
 trap cleanup EXIT
@@ -48,6 +49,7 @@ cd "${REPO_ROOT}"
 load_mesh_ssh_args
 
 echo "[INFO] starting three throwaway hosts from $(hosts_compose config --images | sort -u)"
+forward_ipv6
 hosts_compose up --detach --quiet-pull >/dev/null
 for host in "${HOSTS[@]}"; do
 	provision_host "${host}"
