@@ -23,7 +23,7 @@
   until: wazuh_agent_apt_cache is succeeded
 
 - name: "📦 Install {{ WAZUH_AGENT_PACKAGE }} {{ WAZUH_AGENT_VERSION }} past the hold"
-  package_install:
+  package_install: # nocheck: package-install needs the Wazuh repository the role adds first
     id: wazuh-agent
   notify: wazuh-agent-restart
 

@@ -36,7 +36,6 @@ wazuh-agent-build:
   Archlinux:
     - base-devel
     - gcc15
-    - python
   Debian: [] # nocheck: empty - the Debian family installs the Wazuh package, no build
   RedHat: [] # nocheck: empty - the RedHat family installs the Wazuh package, no build
   batch: false

@@ -4,10 +4,6 @@
     name: sys-ctl-alm-compose
   when: run_once_sys_ctl_alm_compose is not defined
 
-- name: 📦 Install git
-  package_install:
-    id: git
-
 - name: "📁 Create {{ HLTH_DEPLOYED_CODE_DIR }}"
   file:
     path: "{{ HLTH_DEPLOYED_CODE_DIR }}"

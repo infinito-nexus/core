@@ -260,6 +260,7 @@ procps:
     - procps
   RedHat:
     - procps-ng
+  batch: false
 
 retext:
   Archlinux:

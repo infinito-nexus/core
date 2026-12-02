@@ -56,7 +56,7 @@
   when: ansible_facts['os_family'] == 'Archlinux'
 
 - name: "📦 Install ps, which wazuh-control needs to start the agent"
-  package_install:
+  package_install: # nocheck: package-install procps is batch false, because svc-net-wireguard installs it ahead of the batch
     id:
       - procps
 
@@ -92,7 +92,7 @@
   failed_when: false
 
 - name: "📦 Install auditd as the who-data fallback for kernels without eBPF"
-  package_install:
+  package_install: # nocheck: package-install only where who-data falls back to auditd
     id:
       - auditd
   notify: wazuh-agent-restart

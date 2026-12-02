@@ -1,6 +1,6 @@
 ---
 - name: "📦 Install the agent build tools"
-  package_install:
+  package_install: # nocheck: package-install only the Arch source build needs them
     id:
       - wazuh-agent-build
       - cmake

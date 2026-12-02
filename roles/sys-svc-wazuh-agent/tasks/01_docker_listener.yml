@@ -1,6 +1,6 @@
 ---
 - name: "📦 Install the Python venv module"
-  package_install:
+  package_install: # nocheck: package-install only on a host that runs the Wazuh agent, which the agent role decides at run time
     id:
       - python3-venv
 
