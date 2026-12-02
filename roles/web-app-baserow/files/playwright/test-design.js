@@ -307,7 +307,7 @@ function signedInViews(ids) {
         await page.locator(TREE_LINK).last().hover();
       },
     },
-    { name: "workspace-menu", url: table, prepare: opened(GRID_ROW, ".sidebar__workspaces-selector") },
+    { name: "workspace-menu", url: table, prepare: opened(GRID_ROW, ".sidebar__workspace-trigger") },
     { name: "create-new", url: `${base}/workspace/${ids.workspace}`, prepare: opened(".dashboard__header", ".sidebar__new") },
     { name: "row-expanded", url: `${table}/${ids.view}/row/${ids.row}`, prepare: shown(".modal__box") },
     view("workspace-members", `/workspace/${ids.workspace}/settings/members`, ".data-table__table"),
@@ -402,7 +402,7 @@ test("design: the signed-in interface takes surfaces, dividers, primary action a
   await gotoOnion(page, `${base}/database/${ids.database}/table/${ids.table}`);
   await shown(GRID_ROW)(page);
   await assertLightAndDark(page, ".grid-view__right .grid-view__row .grid-view__cell", "baserow grid");
-  await assertReadable(page, [TREE_LINK, ".sidebar__workspaces-selector", ".grid-view__right .grid-view__row .grid-view__cell"], "baserow shell");
+  await assertReadable(page, [TREE_LINK, ".sidebar__workspace-name", ".grid-view__right .grid-view__row .grid-view__cell"], "baserow shell");
 });
 
 test("design: the API documentation keeps its example column readable", async ({ page }) => {
@@ -453,7 +453,7 @@ test("design: sign-in page and sidebar show the generated logo", async ({ page }
   await signIn(page);
   await gotoOnion(page, `${base}/all-workspaces`);
   await shown(".all-workspaces")(page);
-  const sidebarLogo = page.locator(".sidebar__logo .logo > img");
+  const sidebarLogo = page.locator(".sidebar__brand .logo > img");
   await expect(sidebarLogo).toHaveCSS("content", `url("${logoUrl}")`);
   const box = await sidebarLogo.boundingBox();
   expect(box.width, "the sidebar logo keeps a wide lockup").toBeGreaterThan(box.height * 3);
@@ -473,7 +473,7 @@ test("design: the collapsed sidebar shows the generated symbol", async ({ page }
   await shown(toggle)(page);
   await hydrated(page);
   await page.locator(toggle).first().click();
-  const symbol = page.locator(".sidebar--collapsed .sidebar__logo .logo > img");
+  const symbol = page.locator(".sidebar--collapsed .sidebar__brand > img");
   await expect(symbol).toHaveCSS("content", `url("${symbolUrl}")`, { timeout: resolveTimeout(10_000) });
   const box = await symbol.boundingBox();
   expect(Math.round(box.width), "the collapsed symbol is square").toBe(Math.round(box.height));
