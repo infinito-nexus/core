@@ -78,6 +78,15 @@
     name: svc-stack
     tasks_from: consumer.yml
 
+- name: "🧭 Stage the interpreter hook for system name resolution"
+  stack_host_copy:
+    src: "{{ lookup('path_absolute', 'roles/web-app-openwebui/files/python/sitecustomize.py') }}"
+    dest: "{{ OPENWEBUI_SITECUSTOMIZE_PATH_HOST }}"
+    mode: "0444"
+  notify:
+    - compose-up
+    - container-recreate
+
 - name: "🎨 Render the in-house custom.css of {{ application_id }}"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
