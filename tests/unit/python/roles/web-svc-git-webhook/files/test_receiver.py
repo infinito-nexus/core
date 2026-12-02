@@ -13,7 +13,7 @@ import types
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
+import unittest.mock
 
 from utils import PROJECT_ROOT
 
@@ -102,7 +102,7 @@ class TestConfig(unittest.TestCase):
     def test_unsupported_fields_are_reported_once_per_start(self):
         with tempfile.TemporaryDirectory() as tmp:
             lines = []
-            with mock.patch.object(receiver, "emit", lines.append):
+            with unittest.mock.patch.object(receiver, "emit", lines.append):
                 receiver.report_unsupported(config(tmp)["endpoints"])
         providers = {line["gh_provider"] for line in lines}
         self.assertEqual(providers, {"gitea", "gitlab"})
@@ -156,8 +156,8 @@ class TestDirectPush(unittest.TestCase):
         endpoint = types.SimpleNamespace(adapter=github, api=object(), token=token)
         lines = []
         with (
-            mock.patch.object(receiver, "emit", lines.append),
-            mock.patch.object(github, "merged_into", merged),
+            unittest.mock.patch.object(receiver, "emit", lines.append),
+            unittest.mock.patch.object(github, "merged_into", merged),
         ):
             receiver.check_direct_push(
                 {"pr_attempts": 2, "pr_delay": 0},
@@ -175,7 +175,7 @@ class TestDirectPush(unittest.TestCase):
         self.assertEqual((line["gh_result"], line["gh_provider"]), ("ok", "github"))
 
     def test_commit_without_pull_request_is_a_direct_push(self):
-        merged = mock.Mock(return_value=False)
+        merged = unittest.mock.Mock(return_value=False)
         line = self.run_check(
             {"commits": [{"id": "a"}], "after": "a", "repository": REPO}, merged
         )
@@ -186,7 +186,7 @@ class TestDirectPush(unittest.TestCase):
         self.assertEqual(merged.call_count, 2)
 
     def test_lookup_asks_for_the_repositorys_own_default_branch(self):
-        merged = mock.Mock(return_value=True)
+        merged = unittest.mock.Mock(return_value=True)
         repo = {"full_name": "o/legacy", "default_branch": "trunk"}
         line = self.run_check({"commits": [{"id": "a"}], "repository": repo}, merged)
         self.assertEqual(merged.call_args.args[-1], "trunk")
@@ -195,7 +195,7 @@ class TestDirectPush(unittest.TestCase):
     def test_late_association_counts_as_merged(self):
         line = self.run_check(
             {"commits": [{"id": "a"}], "after": "a"},
-            mock.Mock(side_effect=[False, True]),
+            unittest.mock.Mock(side_effect=[False, True]),
         )
         self.assertEqual(line["gh_result"], "ok")
 
@@ -225,7 +225,7 @@ class TestHandler(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.cfg = config(self.tmp.name)
         self.lines = []
-        self.patch = mock.patch.object(receiver, "emit", self.lines.append)
+        self.patch = unittest.mock.patch.object(receiver, "emit", self.lines.append)
         self.patch.start()
         store = receiver.DeliveryStore(self.cfg["state_db"], self.cfg["keep_seconds"])
         self.server = ThreadingHTTPServer(

@@ -8,7 +8,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
+import unittest.mock
 from urllib.parse import unquote, urlsplit
 
 from utils import PROJECT_ROOT
@@ -142,8 +142,8 @@ class TestProviderCli(unittest.TestCase):
         ]
         out = io.StringIO()
         with (
-            mock.patch("sys.argv", argv),
-            mock.patch.object(git_core, "syslog"),
+            unittest.mock.patch("sys.argv", argv),
+            unittest.mock.patch.object(git_core, "syslog"),
             contextlib.redirect_stdout(out),
         ):
             script.main()
@@ -177,7 +177,7 @@ class TestProviderCli(unittest.TestCase):
                     drifted[f"projects/{ORG}/core/members"] = [
                         {"username": "bob", "access_level": 40}
                     ]
-                with mock.patch.dict(ANSWERS, {provider: drifted}):
+                with unittest.mock.patch.dict(ANSWERS, {provider: drifted}):
                     events = self.run_cli(provider)
                 drift = [e for e in events if e["gs_kind"] == "drift"]
                 self.assertEqual(

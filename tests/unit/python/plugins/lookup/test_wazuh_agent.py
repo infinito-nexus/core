@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import unittest
 import unittest.mock as mock
-from unittest.mock import patch
 
 from plugins.lookup.wazuh_agent import LookupModule
 from utils.roles.applications.services.wazuh import (
@@ -22,7 +21,7 @@ def _run(hostname: str) -> dict:
     lm = LookupModule()
     lm._loader = mock.MagicMock()
     lm._templar = mock.MagicMock(template=lambda value: value)
-    with patch("plugins.lookup.wazuh_agent.lookup_loader") as loader_mock:
+    with mock.patch("plugins.lookup.wazuh_agent.lookup_loader") as loader_mock:
         loader_mock.get.return_value = mock.MagicMock(run=_config)
         result = lm.run(
             [],

@@ -9,7 +9,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
+import unittest.mock
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
@@ -455,7 +455,7 @@ class TestPrintCurrent(unittest.TestCase):
             "--print-current",
         ]
         out = io.StringIO()
-        with mock.patch("sys.argv", argv), contextlib.redirect_stdout(out):
+        with unittest.mock.patch("sys.argv", argv), contextlib.redirect_stdout(out):
             script.main()
         return out.getvalue()
 

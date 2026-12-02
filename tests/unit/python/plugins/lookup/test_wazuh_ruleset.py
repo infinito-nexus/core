@@ -4,7 +4,6 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
@@ -91,8 +90,8 @@ def _run(
     lm._loader = mock.MagicMock()
     lm._templar = mock.MagicMock()
     with (
-        patch("plugins.lookup.wazuh_ruleset.ROLES_DIR", roles_dir),
-        patch("plugins.lookup.wazuh_ruleset.lookup_loader") as loader_mock,
+        mock.patch("plugins.lookup.wazuh_ruleset.ROLES_DIR", roles_dir),
+        mock.patch("plugins.lookup.wazuh_ruleset.lookup_loader") as loader_mock,
     ):
         loader_mock.get.side_effect = _get
         scope_kwargs = {} if scope is None else {"scope": scope}

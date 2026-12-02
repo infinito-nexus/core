@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
+import unittest.mock
 
 from utils import PROJECT_ROOT
 
@@ -258,7 +258,7 @@ class TestCheckout(unittest.TestCase):
             ],
             "providers": {"github": {}},
         }
-        with mock.patch.object(
+        with unittest.mock.patch.object(
             script, "Forge", lambda name, settings, timeout: FakeForge(FakeApi())
         ):
             events = script.run(config, 30)

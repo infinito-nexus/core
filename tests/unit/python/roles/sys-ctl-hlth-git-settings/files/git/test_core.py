@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
+import unittest.mock
 
 from utils import PROJECT_ROOT
 
@@ -88,8 +88,8 @@ class TestHelpers(unittest.TestCase):
     def test_emit_logs_the_summary_as_info_and_findings_as_warnings(self):
         events = [{"x_kind": "drift", "x_a": "1"}, {"x_kind": "run", "x_n": "1"}]
         with (
-            mock.patch.object(git_core.syslog, "openlog") as openlog,
-            mock.patch.object(git_core.syslog, "syslog") as log,
+            unittest.mock.patch.object(git_core.syslog, "openlog") as openlog,
+            unittest.mock.patch.object(git_core.syslog, "syslog") as log,
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
             git_core.emit("tag-x", events, "x_kind")
@@ -109,7 +109,7 @@ class TestHelpers(unittest.TestCase):
 class TestProviders(unittest.TestCase):
     def sent_headers(self, adapter):
         api = adapter.client("https://api.forge.example", "tok", 5, "agent-x")
-        with mock.patch.object(git_core.urllib.request, "urlopen") as urlopen:
+        with unittest.mock.patch.object(git_core.urllib.request, "urlopen") as urlopen:
             urlopen.return_value.__enter__.return_value.status = 200
             urlopen.return_value.__enter__.return_value.read.return_value = b"{}"
             api.get("/x")

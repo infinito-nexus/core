@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest import mock
+import unittest.mock
 
 from plugins.lookup import container_logging
 from plugins.lookup.container_logging import LookupModule
@@ -13,12 +13,12 @@ class _Templar:
 
 
 def _run(flag):
-    config = mock.Mock()
+    config = unittest.mock.Mock()
     config.run.return_value = [flag]
     lookup = LookupModule()
     lookup._templar = _Templar()
     lookup._loader = None
-    with mock.patch.object(container_logging.lookup_loader, "get", return_value=config):
+    with unittest.mock.patch.object(container_logging.lookup_loader, "get", return_value=config):
         result = lookup.run([], variables={"application_id": "web-app-pixelfed"})
     return result, config.run.call_args.args[0]
 

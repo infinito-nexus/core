@@ -32,7 +32,7 @@ class Git:
             args: the git arguments.
         """
         env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "PATH": os.environ["PATH"],
             "HOME": "/nonexistent",
             "GIT_TERMINAL_PROMPT": "0",
             "LC_ALL": "C",
