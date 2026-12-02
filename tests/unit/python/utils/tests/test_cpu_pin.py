@@ -7,17 +7,25 @@ import unittest
 
 from utils.cache.files import PROJECT_ROOT
 
-PIN = PROJECT_ROOT / "scripts" / "tests" / "code" / "cpu_pin.py"
 ALLOWED = len(os.sched_getaffinity(0))
 
 
 def _pinned(count: int, code: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(PIN), str(count), sys.executable, "-c", code],
+        [
+            sys.executable,
+            "-m",
+            "utils.tests.cpu_pin",
+            str(count),
+            sys.executable,
+            "-c",
+            code,
+        ],
         capture_output=True,
         text=True,
         check=False,
         timeout=30,
+        cwd=PROJECT_ROOT,
     )
 
 
