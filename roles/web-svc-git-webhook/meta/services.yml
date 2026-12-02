@@ -26,7 +26,7 @@ git-webhook:
   pids_limit: 64
   ports:
     local:
-      http: 8100
+      http: 8108
     internal:
       http: 8080
   healthcheck:
@@ -43,6 +43,12 @@ prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag — design consumer, no Playwright surface (provider: web-svc-design)
+# nocheck: design-off  Reason: receives webhook deliveries and answers JSON only, so there is no HTML surface the shared stylesheet could reach
+design:
+  enabled: false
+  shared: false
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

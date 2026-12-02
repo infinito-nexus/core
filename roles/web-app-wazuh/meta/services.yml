@@ -96,7 +96,7 @@ manager:
       agent_registration: 1515
       api: 55000
     local:
-      agent: 8501
+      agent: 8502
     onion:
       # nocheck: onion-flag  agents reach the manager on the stack host itself, and an onion forward would open the event intake to anyone holding the onion address
       agent: false
