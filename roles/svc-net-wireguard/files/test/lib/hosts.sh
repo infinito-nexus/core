@@ -4,6 +4,26 @@
 # Expects from test.sh: COMPOSE_FILE, PREFIX, NETWORK, SUBNET_IPV6, HOST_I,
 # HOST_II, HOST_III and HOSTS.
 
+IPV6_FORWARDING_KNOBS=(/proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv6/conf/default/forwarding)
+IPV6_FORWARDING_BEFORE=()
+
+forward_ipv6() {
+	local knob
+	for knob in "${IPV6_FORWARDING_KNOBS[@]}"; do
+		IPV6_FORWARDING_BEFORE+=("$(<"${knob}")")
+	done
+	for knob in "${IPV6_FORWARDING_KNOBS[@]}"; do
+		printf '1\n' >"${knob}"
+	done
+}
+
+restore_ipv6_forwarding() {
+	local index
+	for index in "${!IPV6_FORWARDING_BEFORE[@]}"; do
+		printf '%s\n' "${IPV6_FORWARDING_BEFORE[${index}]}" >"${IPV6_FORWARDING_KNOBS[${index}]}"
+	done
+}
+
 hosts_compose() {
 	HOST_I="${HOST_I}" HOST_II="${HOST_II}" HOST_III="${HOST_III}" NETWORK="${NETWORK}" \
 		SUBNET_IPV6="${SUBNET_IPV6}" \
