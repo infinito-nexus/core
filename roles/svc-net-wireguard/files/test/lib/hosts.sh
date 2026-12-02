@@ -4,23 +4,33 @@
 # Expects from test.sh: COMPOSE_FILE, PREFIX, NETWORK, SUBNET_IPV6, HOST_I,
 # HOST_II, HOST_III and HOSTS.
 
-IPV6_FORWARDING_KNOBS=(/proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv6/conf/default/forwarding)
+IPV6_FORWARDING_ALL=/proc/sys/net/ipv6/conf/all/forwarding
+IPV6_FORWARDING_DEFAULT=/proc/sys/net/ipv6/conf/default/forwarding
+IPV6_FORWARDING_KNOBS=()
 IPV6_FORWARDING_BEFORE=()
 
 forward_ipv6() {
 	local knob
+	IPV6_FORWARDING_KNOBS=("${IPV6_FORWARDING_ALL}" "${IPV6_FORWARDING_DEFAULT}")
+	for knob in /proc/sys/net/ipv6/conf/*/forwarding; do
+		if [[ "${knob}" != "${IPV6_FORWARDING_ALL}" && "${knob}" != "${IPV6_FORWARDING_DEFAULT}" ]]; then
+			IPV6_FORWARDING_KNOBS+=("${knob}")
+		fi
+	done
 	for knob in "${IPV6_FORWARDING_KNOBS[@]}"; do
 		IPV6_FORWARDING_BEFORE+=("$(<"${knob}")")
 	done
-	for knob in "${IPV6_FORWARDING_KNOBS[@]}"; do
-		printf '1\n' >"${knob}"
-	done
+	printf '1\n' >"${IPV6_FORWARDING_ALL}"
+	printf '1\n' >"${IPV6_FORWARDING_DEFAULT}"
 }
 
 restore_ipv6_forwarding() {
-	local index
+	local index knob
 	for index in "${!IPV6_FORWARDING_BEFORE[@]}"; do
-		printf '%s\n' "${IPV6_FORWARDING_BEFORE[${index}]}" >"${IPV6_FORWARDING_KNOBS[${index}]}"
+		knob="${IPV6_FORWARDING_KNOBS[${index}]}"
+		if [[ -e "${knob}" ]]; then
+			printf '%s\n' "${IPV6_FORWARDING_BEFORE[${index}]}" >"${knob}"
+		fi
 	done
 }
 
