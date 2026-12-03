@@ -44,11 +44,13 @@ def python_dir(role: str) -> Path:
 
 
 def module_dirs(role: str, task: str) -> set[Path]:
-    """Return the directories a role's build context takes modules from.
-
+    """
     Args:
         role: role directory name under ``roles/``.
         task: role-relative path of the task that stages the build context.
+
+    Returns:
+        The directories the role's build context takes modules from.
     """
     text = read_text(str(PROJECT_ROOT / "roles" / role / task))
     shared = re.findall(r"(roles/[\w.-]+/files/python)/[\w.-]+\.py", text)
@@ -57,10 +59,6 @@ def module_dirs(role: str, task: str) -> set[Path]:
 
 def imported_siblings(role: str, entrypoint: str, task: str) -> list[str]:
     """Return the sibling module file names the entrypoint imports by bare name.
-
-    A bare ``import x`` that matches ``x.py`` in the role's ``files/python`` or
-    in another role's ``files/python`` the staging task copies from is a
-    sibling; an import of a standard-library or third-party name is not.
 
     Args:
         role: role directory name under ``roles/``.

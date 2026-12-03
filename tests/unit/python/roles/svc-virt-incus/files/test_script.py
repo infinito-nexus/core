@@ -75,8 +75,7 @@ class FakeHost:
     instances: ``{name: {"state": instance, "snapshots": [snapshot, ...]}}``.
     docker: whether the DOCKER-USER chain exists.
     disk_only: whether the server knows disk-only restore; one that does not
-        ignores the request field and restores everything, as Go's JSON
-        decoding drops unknown fields.
+        ignores the request field and restores everything.
     """
 
     def __init__(

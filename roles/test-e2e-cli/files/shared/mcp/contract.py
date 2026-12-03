@@ -37,9 +37,7 @@ Environment:
         an adapter the CLI test client's own consumer bearer.
     MCP_AUTH_MODE:      ``oidc`` for an adapter that admits the CLI test
         client by Keycloak token only, ``bearer`` for one that accepts
-        MCP_AUTH_HEADER, ``static`` for a provider without an adapter. In
-        ``oidc`` mode MCP_AUTH_HEADER MUST be refused, and the authenticated
-        steps run with a token of the contract client.
+        MCP_AUTH_HEADER, ``static`` for a provider without an adapter.
     MCP_CLIENT_ID:      the test-only contract client, "" outside ``oidc`` mode.
     MCP_CLIENT_SECRET:  its client secret, "" outside ``oidc`` mode.
     MCP_TOKEN_URL:      the realm's token endpoint, "" outside ``oidc`` mode.
@@ -468,11 +466,9 @@ def assert_surface(served):
 
 
 def client_token():
-    """Return an access token of the test-only contract client, or fail the run.
-
-    An ``oidc`` adapter admits no static credential, so without this token the
-    authenticated steps cannot run, and a run that skipped them would pass
-    without proving that the adapter serves anyone at all.
+    """
+    Returns:
+        An access token of the test-only contract client.
     """
     if not (CLIENT_ID and CLIENT_SECRET and TOKEN_URL):
         reject(

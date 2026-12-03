@@ -1,13 +1,4 @@
-"""``OPENAI_API_CONFIGS`` is not read from the environment, so the deploy sets
-``auth_type: system_oauth`` through the admin API: Open WebUI then sends the
-caller's Keycloak access token to that connection instead of a static key.
-
-The same entry pins ``model_ids``. Open WebUI 0.11.1 then builds the
-connection's model list from them and never fetches ``<url>/models``
-(``get_all_models_responses`` in ``backend/open_webui/routers/openai.py``),
-so that endpoint can require a token although the global model refresh runs
-without the user's OAuth session.
-
+"""
 Environment:
     OPENWEBUI_BASE:                     in-container Open WebUI base URL.
     OPENWEBUI_ADMIN_EMAIL:              administrator to take or mint an API key for.

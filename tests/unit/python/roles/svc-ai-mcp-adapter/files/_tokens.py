@@ -23,8 +23,7 @@ def _integer(value: int) -> str:
 
 
 class Realm:
-    """A realm signing key that issues tokens a verifier can check.
-
+    """
     Args:
         kid: the key id the realm publishes its key under.
     """

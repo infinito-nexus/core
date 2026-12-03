@@ -11,9 +11,6 @@ Environment:
     REDIRECT_URI:   redirect URI registered on CLIENT_ID; never followed.
     USERNAME:       realm username.
     PASSWORD_B64:   base64 password of USERNAME.
-
-Runs inside the broker because curl refuses to resolve the .onion Keycloak URL
-of a Tor deployment.
 """
 
 import base64

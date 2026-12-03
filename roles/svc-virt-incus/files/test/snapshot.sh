@@ -1,10 +1,6 @@
 #!/bin/sh
 # shellcheck shell=sh
 #
-# Runs inside an instance through incus exec and drives the Incus API with the
-# instance's snapshot certificate. Prints one "<operation> <HTTP status>" line
-# per call.
-#
 # Args:
 #   $1  mode: own (create and list a snapshot), refused (calls the certificate
 #       must not make), restore (ask the host helper to restore the snapshot)

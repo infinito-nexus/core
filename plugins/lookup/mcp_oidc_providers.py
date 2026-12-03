@@ -20,9 +20,7 @@ def deployed_roles(
     """
     Args:
         groups: the inventory groups, each to its hosts.
-        closure: the roles an ephemeral run deploys (``deploy_closure`` of
-            ``mcp_servers``, the set its server discovery narrows to); empty
-            narrows nothing.
+        closure: the roles an ephemeral run deploys; empty narrows nothing.
 
     Returns:
         Every group that holds at least one host, narrowed to ``closure``.

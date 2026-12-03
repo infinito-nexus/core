@@ -9,9 +9,6 @@ Environment:
     ADMIN_CLIENT_ID:     client the administrator signs in with.
     ADMIN_USERNAME_B64:  base64 administrator username.
     ADMIN_PASSWORD_B64:  base64 administrator password.
-
-Runs inside the broker because curl refuses to resolve the .onion Keycloak URL
-of a Tor deployment.
 """
 
 import base64

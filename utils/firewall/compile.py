@@ -312,8 +312,7 @@ def mcp_policy(resolved: Resolved) -> dict[str, list[dict]]:
 def provider_mcp_policy(
     roles: dict, names: list[str], provider: str
 ) -> dict[str, list[dict]]:
-    """Return the ``mcp_policy`` an agent's adapter on ``provider`` enforces.
-
+    """
     Args:
         roles: the parsed agents/firewall/roles.yml mapping.
         names: the agent's ``firewall_roles``.

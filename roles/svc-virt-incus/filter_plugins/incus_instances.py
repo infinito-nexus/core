@@ -343,8 +343,7 @@ def incus_instance_wanted(
     Returns:
         The body to PUT: the current instance with exactly the declared config
         plus the keys Incus keeps for itself, exactly the declared devices and
-        no profile, so neither a key set out of band nor a profile device
-        survives the reconcile.
+        no profile.
     """
     internal = {
         key: value
@@ -366,7 +365,7 @@ def incus_project_strays(current: dict, wanted: dict) -> list[str]:
 
     Returns:
         The restriction and limit keys the project holds but the role does not
-        render, set out of band; ``features.*`` stay, Incus fixes them at creation.
+        render; ``features.*`` stay.
     """
     return sorted(
         key
@@ -382,7 +381,7 @@ def incus_lan_egress(instances: dict) -> list[dict[str, object]]:
     Returns:
         One ``{"saddr", "daddr", "proto", "port"}`` per declared
         ``lan_egress`` entry: the instance's address may reach that port of
-        that private network, which the bridge's forward filter drops otherwise.
+        that private network.
     """
     return [
         {
@@ -403,7 +402,7 @@ def incus_instance_records(instances: dict) -> str:
 
     Returns:
         One ``name|type|cpu|memory|autostart|gpu|usb|unix_char|image`` record
-        per instance, space separated, for the CLI test.
+        per instance, space separated.
     """
     records = []
     for name, declared in instances.items():
@@ -429,8 +428,7 @@ def incus_snapshot_instances(instances: dict) -> list[str]:
         instances: ``services.incus.instances``.
 
     Returns:
-        The instances whose ``snapshot_certificate`` reads as true, the same
-        way the validator reads it, so ``"true"`` opts in like ``true``.
+        The instances whose ``snapshot_certificate`` reads as true.
     """
     return [
         name

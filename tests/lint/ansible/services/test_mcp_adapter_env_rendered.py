@@ -187,8 +187,7 @@ def render_service(
         origin: the Keycloak origin ``OIDC.CLIENT`` is derived from.
         test_runtime: the value of ``MCP_TEST_RUNTIME``.
         clients_asked: collects ``(application_id, oidc)`` of every
-            ``mcp_adapter_clients`` lookup the include makes, which answers
-            ``STATIC_CLIENTS``.
+            ``mcp_adapter_clients`` lookup the include makes.
 
     Returns:
         Every service key the include renders; ``extra_hosts`` holds the

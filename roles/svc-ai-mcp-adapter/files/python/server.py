@@ -17,8 +17,8 @@ Environment:
                                  ``oidc`` mode.
     ADAPTER_OIDC_GROUPS_CLAIM:   claim carrying the caller's group paths,
                                  ``oidc`` mode.
-    ADAPTER_BEARER:              the provider's own bearer; it authenticates
-                                 nobody and only keys ``auth.consumer_bearer``.
+    ADAPTER_BEARER:              the provider's own bearer; it only keys
+                                 ``auth.consumer_bearer``.
     ADAPTER_CLIENTS:             JSON list of the client application ids that
                                  MAY present their derived consumer bearer.
     ADAPTER_AGENT_TOKENS:       JSON object, agent account to its own bearer,
@@ -403,22 +403,16 @@ def dispatch(request, consumer, correlation_id):
 
 
 class GroupRequiredError(Exception):
-    """A verified caller whose token does not list ``ADAPTER_OIDC_GROUP``."""
+    pass
 
 
 def authenticate(headers):
-    """Return ``(consumer, agent)`` of a caller, or refuse it.
-
+    """
     Args:
         headers: the request headers.
 
-    A consumer of ``ADAPTER_CLIENTS`` presenting its derived bearer is that
-    consumer in both modes, never an agent; the provider's own bearer is no
-    credential. Otherwise, in ``oidc`` mode the caller is the verified token's
-    ``preferred_username``, its token MUST list ``ADAPTER_OIDC_GROUP``, and it
-    is an agent exactly when the token was issued to a client of
-    ``ADAPTER_OIDC_AGENTS``, so ``X-Infinito-Agent`` is ignored. In ``bearer``
-    mode a caller naming an agent MUST present that agent's own bearer.
+    Returns:
+        ``(consumer, agent)`` of the caller.
     """
     authorization = headers.get("Authorization", "")
     agent = "" if VERIFIER is not None else headers.get(AGENT_HEADER, "")

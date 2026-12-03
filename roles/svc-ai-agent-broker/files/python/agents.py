@@ -336,7 +336,7 @@ class Agents:
 
         Args:
             platform: a key of ``platforms``.
-            owner: the caller's owner key, see ``identity.owner_key``.
+            owner: the caller's owner key.
             instance: the agent name part from ``resolve``; the platform when None.
         """
         name = agent_name(instance or platform, owner)
@@ -420,19 +420,23 @@ class Agents:
             self._last_used[name] = time.monotonic()
 
     def exists(self, instance, owner):
-        """Return whether an agent of ``instance`` named for ``owner`` exists.
-
+        """
         Args:
             instance: the agent name part from ``resolve``.
             owner: the owner key the agent would be named for.
+
+        Returns:
+            Whether an agent of ``instance`` named for ``owner`` exists.
         """
         return self.backend.find(agent_name(instance, owner)) is not None
 
     def owner_of(self, detail):
-        """Return the owner label of an agent's engine detail.
-
+        """
         Args:
             detail: an entry of ``backend.list_agents()``.
+
+        Returns:
+            The owner label of that agent.
         """
         return self.backend.labels_of(detail).get(LABEL_OWNER, "")
 

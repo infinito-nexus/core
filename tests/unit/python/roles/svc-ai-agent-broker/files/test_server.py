@@ -53,8 +53,6 @@ with unittest.mock.patch.dict("os.environ", ENVIRONMENT):
 
 
 class OpenModelListHandler(server.Handler):
-    """The broker as it served ``/v1/models`` before any token check."""
-
     def do_GET(self):  # noqa: N802 - overrides BaseHTTPRequestHandler.do_GET
         if self.path == "/v1/models":
             self._json(200, {"object": "list", "data": []})

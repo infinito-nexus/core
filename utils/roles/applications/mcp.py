@@ -456,8 +456,7 @@ def consumer_bearer(base: str, consumer: str) -> str:
 
     Returns:
         ``HMAC-SHA256(base, consumer)`` hex-encoded, the bearer only that one
-        client presents to the provider's adapter; ``auth.consumer_bearer`` of
-        the adapter image derives the same value, and an empty base yields "".
+        client presents to the provider's adapter; "" for an empty base.
     """
     if not base:
         return ""
@@ -473,7 +472,7 @@ def client_token(implementation: object, token: str, consumer: str) -> str:
 
     Returns:
         The consumer bearer of ``consumer`` for an adapter provider, else
-        ``token`` unchanged: a native or plugin provider checks its own token.
+        ``token`` unchanged.
     """
     return consumer_bearer(token, consumer) if implementation == "adapter" else token
 

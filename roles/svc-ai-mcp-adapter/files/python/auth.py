@@ -34,7 +34,7 @@ def consumer_bearer(base: str, consumer: str) -> str:
 
     Returns:
         ``HMAC-SHA256(base, consumer)`` hex-encoded, the bearer of that one
-        consumer (requirement 136); the base itself authenticates nobody.
+        consumer.
     """
     return hmac.new(base.encode(), consumer.encode(), hashlib.sha256).hexdigest()
 
@@ -47,9 +47,7 @@ def authorize_consumer(base: str, consumers: Iterable[str], presented: str) -> s
         presented: the ``Authorization`` header value the caller sent.
 
     Returns:
-        The consumer whose derived bearer was presented. Every admitted
-        consumer is compared in constant time without an early exit, so the
-        answer time does not tell which consumer, if any, matched.
+        The consumer whose derived bearer was presented.
     """
     token = presented_token(presented)
     matched = ""
@@ -68,8 +66,7 @@ def authorize_consumer(base: str, consumers: Iterable[str], presented: str) -> s
 
 
 def authorize_client(expected: str, presented: str) -> None:
-    """Refuse a caller that did not present the expected bearer.
-
+    """
     Args:
         expected: the bearer the caller must present.
         presented: the ``Authorization`` header value the caller sent.

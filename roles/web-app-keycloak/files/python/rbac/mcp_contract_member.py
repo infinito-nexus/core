@@ -1,7 +1,7 @@
 """
 Env:
-    KC_URL: Keycloak base URL reachable from the network namespace the script runs in.
-    KC_PID: host PID of the Keycloak container, whose environment holds the admin credentials.
+    KC_URL: Keycloak base URL.
+    KC_PID: host PID of the Keycloak container.
     KC_REALM: realm holding the client, its service account and the groups.
 
 Stdin: JSON ``{"client": "<clientId>", "groups": ["/<root>/<app>/mcp", ...]}``.

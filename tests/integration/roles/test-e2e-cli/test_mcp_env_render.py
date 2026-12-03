@@ -140,8 +140,7 @@ def _render(
     mode: str = "compose",
     overrides: Mapping[str, object] | None = None,
 ) -> str:
-    """Render the role's own env template the way ``run_one.yml`` does.
-
+    """
     Args:
         application_id: the role whose ``templates/test.env.j2`` renders.
         group_names: the groups of the host, each also an inventory group.

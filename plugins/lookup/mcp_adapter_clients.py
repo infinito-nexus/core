@@ -34,8 +34,7 @@ def mcp_adapter_clients(
     Returns:
         The deployed clients the provider admits that get a consumer bearer of
         their own, sorted: every one in ``bearer`` mode, and in ``oidc`` mode
-        only those whose ``supported_auths`` lack ``oidc``, since a client that
-        presents a token needs no static header.
+        only those whose ``supported_auths`` lack ``oidc``.
     """
     deployed = deployed_roles(groups, closure)
     services_by_role = {

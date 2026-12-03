@@ -49,9 +49,7 @@ def fetched(config):
     """
     Returns:
         The base URLs whose models Open WebUI 0.11.1 fetches from ``<url>/models``:
-        every enabled connection without ``model_ids``, as
-        ``get_all_models_responses`` of ``backend/open_webui/routers/openai.py``
-        decides.
+        every enabled connection without ``model_ids``.
     """
     return [
         url

@@ -7,13 +7,7 @@ Which secret that is depends on ``mcp.credential.source``: an adapter fronts
 its upstream and issues its own bearer under the role's ``secrets.credentials``,
 while a native or plugin provider hands out the token its principal holds in
 the store. Reading the wrong one yields a secret that exists, authenticates
-something, and is rejected by the endpoint under test. An adapter's own bearer
-is only the key every client's consumer bearer is derived from.
-
-The choice is not repeated here: it is ``resolve_credential`` and
-``client_token``, the functions ``mcp_servers`` renders every client's
-connection with, so a test built on this lookup measures the credential the
-deployment actually ships.
+something, and is rejected by the endpoint under test.
 """
 
 from __future__ import annotations

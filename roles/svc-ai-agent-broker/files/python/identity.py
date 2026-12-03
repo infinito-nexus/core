@@ -49,8 +49,7 @@ def caller(headers: Mapping[str, str], verifier: oidc.Verifier) -> Caller:
         verifier: checks the bearer against the realm and the broker audience.
 
     Returns:
-        The caller the verified token names. Every header other than
-        ``Authorization`` is ignored, so no header can name another user.
+        The caller the verified token names.
     """
     claims = verifier.verify(oidc.bearer(headers.get("Authorization") or ""))
     username = claims.get(oidc.USERNAME_CLAIM)
@@ -89,8 +88,7 @@ def subject_key(caller: Caller) -> str:
         caller: the verified caller.
 
     Returns:
-        The owner key derived from the token's immutable ``sub``, so a later
-        account that reuses a deleted username never inherits its agents.
+        The owner key derived from the token's immutable ``sub``.
     """
     return f"{SUBJECT_PREFIX}{caller.subject}"
 
@@ -100,9 +98,8 @@ def owner_of(caller: Caller, aliases: Mapping[str, str]) -> str:
     Args:
         caller: the verified caller.
         aliases: verified e-mail address to the Open WebUI user id that named
-            the caller's agents before the broker verified tokens; matched
-            case-insensitively and only when the token marks the address
-            verified.
+            the caller's agents; matched case-insensitively and only when the
+            token marks the address verified.
 
     Returns:
         The adopted legacy owner id, else :func:`subject_key`.
@@ -120,9 +117,11 @@ def owner_key(
         exists: whether an agent named for an owner key already exists.
 
     Returns:
-        :func:`owner_of`. Raises :class:`OwnerConflictError` when an adopted
-        legacy id applies and an agent under :func:`subject_key` exists too,
-        instead of picking one.
+        :func:`owner_of`.
+
+    Raises:
+        OwnerConflictError: an adopted legacy id applies and an agent under
+            :func:`subject_key` exists too.
     """
     owner = owner_of(caller, aliases)
     if owner != subject_key(caller) and exists(subject_key(caller)):
@@ -133,7 +132,7 @@ def owner_key(
 class NotEntitledError(PermissionError):
     """
     Args:
-        owners: every owner key of the caller, whose running agents stop.
+        owners: every owner key of the caller.
     """
 
     def __init__(self, owners: list[str]) -> None:
@@ -170,9 +169,10 @@ def entitled_owner(
         exists: whether an agent named for an owner key already exists.
 
     Returns:
-        :func:`owner_key`, decided only after the group check, so a caller
-        without the group gets :class:`NotEntitledError` and never an
-        :class:`OwnerConflictError`.
+        :func:`owner_key`.
+
+    Raises:
+        NotEntitledError: the caller lacks ``group_path``.
     """
     if not caller.holds(group_path, groups_claim):
         raise NotEntitledError(owner_keys(caller, aliases))
@@ -187,8 +187,7 @@ def unadopted(owners: Iterable[str], aliases: Mapping[str, str]) -> list[str]:
 
     Returns:
         Every legacy Open WebUI user id that still owns an agent but no alias
-        adopts, so a deploy reports those agents instead of orphaning them
-        silently. Owners of the form :func:`subject_key` are never legacy.
+        adopts. Owners of the form :func:`subject_key` are never legacy.
     """
     adopted = set(aliases.values())
     return sorted({o for o in owners if LEGACY_OWNER.fullmatch(o) and o not in adopted})

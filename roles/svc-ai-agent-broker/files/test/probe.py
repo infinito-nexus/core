@@ -5,7 +5,7 @@ Environment:
     MODEL:    agent platform; empty asks ``GET /v1/models`` instead of a chat.
     TIMEOUT:  seconds the request may take.
     FORGED:   "true" also sends X-OpenWebUI-User headers naming the
-              administrator, which the broker MUST ignore.
+              administrator.
 
 Prints ``STATUS <code>`` and, on 200, ``CONTENT <first 80 chars>`` of a chat
 or ``MODELS <space separated ids>`` of the model list.

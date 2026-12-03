@@ -125,17 +125,15 @@ def client_credentials(
     users: Mapping[str, Any],
     consumer_id: str,
 ) -> dict[str, tuple[str, str, str]]:
-    """Return ``(token, owner, login)`` per provider as this client presents it.
-
+    """
     Args:
         servers: the discovered ``direction=server`` entries.
         applications: the merged applications mapping.
         users: the merged users mapping.
         consumer_id: ``application_id`` of the client doing the discovery.
 
-    An adapter provider's own bearer never reaches a client: each client gets
-    the consumer bearer derived for its own application id, which the adapter
-    admits only while it lists that client in ``ADAPTER_CLIENTS``.
+    Returns:
+        ``(token, owner, login)`` per provider as this client presents it.
     """
     resolved: dict[str, tuple[str, str, str]] = {}
     for server in servers:
@@ -349,13 +347,11 @@ def deploy_closure(loader: Any, templar: Any, vars_: dict[str, Any]) -> set[str]
         vars_: the templating variables.
 
     Returns:
-        The roles an ephemeral run deploys; empty on a persistent host, which
-        narrows nothing.
+        The roles an ephemeral run deploys; empty on a persistent host.
 
     Raises:
         AnsibleError: the ``deployment`` or ``application_closure`` lookup
-            failed, since an empty set would widen the deployed roles to every
-            inventory group.
+            failed.
     """
     try:
         deployment = lookup_loader.get(

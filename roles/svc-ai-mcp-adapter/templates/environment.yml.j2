@@ -4,16 +4,12 @@
     ADAPTER_CONTRACT (mapping, required), ADAPTER_PORT (required), ADAPTER_BEARER (required),
     ADAPTER_UPSTREAM_KEY, ADAPTER_UPSTREAM_AUTH_HEADER, ADAPTER_UPSTREAM_AUTH_FORMAT,
     ADAPTER_UPSTREAM_PATH_KEY, ADAPTER_UPSTREAM_PATH_SUFFIX, ADAPTER_AGENT_TOKENS (mapping), each optional;
-    an upstream key that is present MUST NOT be None, the render fails on it.
+    an upstream key that is present MUST NOT be None.
   Param: application_id - the provider the adapter fronts.
   Param: MCP_ADAPTER_AUTH_MODE - ``oidc`` or ``bearer``, from group_vars/all/16_ai.yml.
   Param: MCP_ADAPTER_AUDIENCE_PREFIX - prefix of every adapter's own token audience, from group_vars/all/16_ai.yml.
   Param: MCP_TEST_RUNTIME, MCP_TEST_CONSUMER - the CLI test client, admitted with its own consumer bearer in a test runtime's bearer mode only.
   Param: MCP_CONTRACT_CLIENT_ID, MCP_CONTRACT_CLIENT_ENABLED - the test-only contract client, admitted only while enabled.
-  Renders the adapter service's whole `environment:` key at the service-body level and,
-  in oidc mode only, its `extra_hosts:` pins (the Keycloak onion host plus the provider's own).
-  ADAPTER_OIDC_AGENTS stays empty until the agent-identity stage of requirement 142
-  provisions agent clients; until then no agent token reaches an adapter.
 #}
 {% set mcp_adapter_oidc = MCP_ADAPTER_AUTH_MODE == 'oidc' %}
 {% set mcp_adapter_tester = [MCP_TEST_CONSUMER] if ((MCP_TEST_RUNTIME | bool) and not mcp_adapter_oidc) else [] %}

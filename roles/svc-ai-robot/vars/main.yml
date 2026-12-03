@@ -15,5 +15,4 @@ ROBOT_ISOLATION_FLAVORS:
 ROBOT_INCUS_INSTANCE_TYPES:
   incus-vm: virtual-machine
   incus-container: container
-# admit.yml loads this file inside the agent role, where application_id names the agent, so the lookup names this role.
 ROBOT_ISOLATION: "{{ lookup('config', 'svc-ai-robot', 'services.robot.isolation') }}"

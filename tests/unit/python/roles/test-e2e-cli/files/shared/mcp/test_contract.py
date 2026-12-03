@@ -104,10 +104,12 @@ OIDC_SSE = {"MCP_AUTH_MODE": "oidc", "MCP_TRANSPORT": "sse"}
 
 
 def sse_admitting(admitted):
-    """Return a fake ``SseSession`` class serving the contract to some credentials.
-
+    """
     Args:
         admitted: the Authorization values the fake stream accepts.
+
+    Returns:
+        A fake ``SseSession`` class serving the contract to ``admitted``.
     """
 
     class Session:

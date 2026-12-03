@@ -46,8 +46,7 @@ def clients_without_auths(blocks):
         blocks: role name -> its ``meta/mcp.yml`` mapping.
 
     Returns:
-        The client-capable roles that declare no ``supported_auths``, so the
-        lookup could not recognise them as static-header clients.
+        The client-capable roles that declare no ``supported_auths``.
     """
     return sorted(
         role

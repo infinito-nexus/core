@@ -53,8 +53,7 @@ class Clock:
 
 
 class KeySet:
-    """Serves the published key sets in turn and counts the reads.
-
+    """
     Args:
         realms: the realm whose key each successive read publishes.
     """
@@ -71,8 +70,6 @@ class KeySet:
 
 
 class Outage:
-    """Serves ``realm``'s key set until ``down`` is set, then fails every read."""
-
     def __init__(self, realm: Realm) -> None:
         self.realm = realm
         self.down = False

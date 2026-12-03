@@ -49,21 +49,17 @@ AUDIENCE_KEY = "included.custom.audience"
 
 
 def kc_retired_adapter_audience_mappers(current, desired, prefix):
-    """Return the live MCP adapter audience mappers the realm dictionary retired.
-
+    """
     Args:
         current: protocol mappers Keycloak holds.
         desired: protocol mappers of the realm dictionary.
-        prefix: ``MCP_ADAPTER_AUDIENCE_PREFIX``; an audience equal to it (the
-            retired shared audience) or starting with ``<prefix>-`` belongs to
-            this repository, any other audience to the operator.
+        prefix: ``MCP_ADAPTER_AUDIENCE_PREFIX``; an audience equal to it or
+            starting with ``<prefix>-`` belongs to this repository, any other
+            audience to the operator.
 
     Returns:
         The ``current`` audience mappers whose audience is an adapter audience
-        that no desired mapper names, and whose name no desired mapper carries,
-        so drift of a still desired mapper stays with
-        ``kc_drifted_protocol_mappers`` and an operator's mapper is never
-        returned.
+        that no desired mapper names, and whose name no desired mapper carries.
     """
     names = {mapper["name"] for mapper in desired}
     audiences = {(mapper.get("config") or {}).get(AUDIENCE_KEY) for mapper in desired}

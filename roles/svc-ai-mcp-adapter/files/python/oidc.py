@@ -1,7 +1,3 @@
-"""The adapter image and the broker image stay dependency-free, so the RS256
-signature is checked with ``pow()`` against the PKCS#1 v1.5 encoding of the
-SHA-256 digest instead of a crypto library."""
-
 from __future__ import annotations
 
 import base64
@@ -92,8 +88,10 @@ def signing_keys(jwks: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
     Returns:
         ``kid`` to ``(n, e)`` of every RSA key meant for signatures; encryption
         keys, keys of another algorithm and moduli below ``MIN_RSA_BITS`` are
-        left out. A key set that is not a JSON Web Key Set raises
-        :class:`UnavailableError`.
+        left out.
+
+    Raises:
+        UnavailableError: the key set is not a JSON Web Key Set.
     """
     keys = {}
     try:
@@ -129,10 +127,7 @@ def transport_secured(url: str) -> bool:
 
     Returns:
         Whether the URL may be fetched: ``https``, or plain ``http`` to an
-        ``.onion`` host. An onion vhost has no TLS, and ``container_extra_hosts``
-        pins that host to the local route, so the key set travels as cleartext
-        over it rather than through Tor; in swarm the pin is the stack host's
-        address, so the fetch crosses the node underlay, not the overlay.
+        ``.onion`` host.
     """
     parts = urllib.parse.urlsplit(url)
     if parts.scheme == "https":
@@ -143,8 +138,7 @@ def transport_secured(url: str) -> bool:
 def fetch_jwks(url: str, opener: urllib.request.OpenerDirector = JWKS_OPENER) -> dict:
     """
     Args:
-        url: the realm's ``/protocol/openid-connect/certs`` endpoint; fetched
-            only when :func:`transport_secured`, and a redirect is refused.
+        url: the realm's ``/protocol/openid-connect/certs`` endpoint.
         opener: performs the request.
 
     Returns:
@@ -172,8 +166,7 @@ class Verifier:
         jwks_url: the realm's key set endpoint.
         audience: the value ``aud`` MUST contain.
         azp: the client ids a token MAY be issued to.
-        agents: agent client id to the one account it MAY speak for; such a
-            token is admitted only for that account and with an ``owner``.
+        agents: agent client id to the one account it MAY speak for.
         fetch: reads the key set from ``jwks_url``.
         clock: returns the current time in seconds.
     """

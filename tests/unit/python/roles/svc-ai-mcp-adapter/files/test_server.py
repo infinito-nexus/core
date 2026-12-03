@@ -46,7 +46,7 @@ def derived_bearer(consumer):
         consumer: the client application id.
 
     Returns:
-        The per-consumer bearer of requirement 136 derived from ``BASE_BEARER``.
+        The per-consumer bearer derived from ``BASE_BEARER``.
     """
     return hmac.new(BASE_BEARER.encode(), consumer.encode(), hashlib.sha256).hexdigest()
 
