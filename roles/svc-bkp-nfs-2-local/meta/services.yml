@@ -19,6 +19,8 @@ nfs-2-local:
   provides: nfs_backup
   run_after:
     - svc-storage-nfs-server
+  guide_companions:
+    - svc-storage-nfs-server
   lifecycle: beta
   min_storage: 0GB
   cpus: "0.5"

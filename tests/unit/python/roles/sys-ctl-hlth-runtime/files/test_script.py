@@ -650,6 +650,33 @@ class TestScanConfig(TestCase):
                 ]
             )
 
+    def test_a_host_exclude_of_the_root_or_a_relative_path_is_rejected(self):
+        for path in ("/", "//", "srv/models", "/.", "/./", "/..", "/srv/../etc"):
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "host_excludes"),
+            ):
+                SCRIPT.host_excludes(["/home", path])
+
+    def test_host_excludes_that_are_no_list_of_strings_are_rejected(self):
+        for value in ("/home", None, ["/home", 7]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "list of path strings"),
+            ):
+                SCRIPT.host_excludes(value)
+
+    def test_absolute_host_excludes_pass_unchanged(self):
+        self.assertEqual(
+            SCRIPT.host_excludes(["/home", "/srv/models"]), ["/home", "/srv/models"]
+        )
+
+    def test_repeated_and_trailing_separators_collapse(self):
+        self.assertEqual(
+            SCRIPT.host_excludes(["//srv//models/", "/home/"]),
+            ["/srv/models", "/home"],
+        )
+
 
 class TestTrivyOsArgs(TestCase):
     def setUp(self):
@@ -661,6 +688,7 @@ class TestTrivyOsArgs(TestCase):
             sbom=root,
             work=root,
             excludes=(),
+            exclude_names=(),
         )
         self.target = CENTOS_TARGET
 
@@ -1170,6 +1198,7 @@ class TestScan(TestCase):
             sbom=root / "sbom",
             work=root / "work",
             excludes=("/proc",),
+            exclude_names=(),
         )
         self.images = {engine: f"{engine}:1" for engine in SCRIPT.ENGINES}
         self.targets = [SCRIPT.host_target("node")]
@@ -1563,6 +1592,7 @@ class TestScratch(TestCase):
             sbom=root / "sbom",
             work=root / "work",
             excludes=("/proc",),
+            exclude_names=(),
             image_mount=True,
         )
         self.images = {engine: f"{engine}:1" for engine in SCRIPT.ENGINES}
@@ -1638,6 +1668,7 @@ class TestScratch(TestCase):
                 _suppressions(),
                 cache,
                 cache / "db",
+                [],
                 [],
                 runner,
                 SCRIPT.Run("id", dt.datetime.now(tz=dt.UTC), "node", "test"),
@@ -1742,6 +1773,7 @@ class TestScratch(TestCase):
                 cache,
                 cache / "db",
                 [],
+                [],
                 None,
                 SCRIPT.Run("id", dt.datetime.now(tz=dt.UTC), "node", "test"),
             )
@@ -1774,6 +1806,7 @@ class TestImageReadsAcrossNodes(TestCase):
             sbom=self.root / node / "sbom",
             work=self.root / node / "work",
             excludes=(),
+            exclude_names=(),
             image_mount=True,
         )
 
@@ -1938,6 +1971,7 @@ class TestSandboxNode(TestCase):
                     _suppressions(),
                     cache,
                     cache / "db",
+                    [],
                     [],
                     runner,
                     SCRIPT.Run("id", dt.datetime.now(tz=dt.UTC), "node", "test"),
@@ -2156,6 +2190,7 @@ class TestCommands(TestCase):
             sbom=Path("/var/cache/v/sbom"),
             work=Path("/var/cache/v/run"),
             excludes=("/proc", "/var/lib/docker"),
+            exclude_names=(),
             image_mount=True,
         )
         self.host = SCRIPT.host_target("node")
@@ -2310,6 +2345,63 @@ class TestCommands(TestCase):
         step = SCRIPT.sbom_step(self.layout, "syft:1", self.host)
         self.assertIn("--override-default-catalogers", step.argv)
         self.assertIn("./var/lib/docker", step.argv)
+
+    def _host_skips(self, exclude_names):
+        layout = dataclasses.replace(self.layout, exclude_names=exclude_names)
+        steps = {
+            "trivy": SCRIPT.trivy_step(layout, "trivy:1", self.host, _config(), []),
+            "syft": SCRIPT.sbom_step(layout, "syft:1", self.host),
+            "grype": SCRIPT.grype_step(
+                layout, "grype:1", self.host, _config(engines=["grype"])
+            ),
+        }
+        flags = {"trivy": "--skip-dirs", "syft": "--exclude", "grype": "--exclude"}
+        return {
+            engine: [
+                step.argv[i + 1]
+                for i, arg in enumerate(step.argv)
+                if arg == flags[engine]
+            ]
+            for engine, step in steps.items()
+        }
+
+    def test_every_host_engine_skips_the_named_directories_at_any_depth(self):
+        skips = self._host_skips(("node_modules", ".git", ".cache"))
+        expected = {
+            "trivy": [
+                '"/host/proc"',
+                '"/host/var/lib/docker"',
+                '"/host/**/node_modules"',
+                '"/host/**/.git"',
+                '"/host/**/.cache"',
+            ],
+            "syft": [
+                "./proc",
+                "./var/lib/docker",
+                "./**/node_modules",
+                "./**/.git",
+                "./**/.cache",
+            ],
+        }
+        expected["grype"] = expected["syft"]
+        self.assertEqual(skips, expected)
+
+    def test_a_named_directory_with_glob_characters_matches_only_that_name(self):
+        skips = self._host_skips(("a[b]*",))
+        self.assertIn('"/host/**/a\\[b\\]\\*"', skips["trivy"])
+        self.assertIn("./**/a\\[b\\]\\*", skips["syft"])
+        self.assertIn("./**/a\\[b\\]\\*", skips["grype"])
+
+    def test_container_scans_ignore_the_named_directories(self):
+        layout = dataclasses.replace(self.layout, exclude_names=("node_modules",))
+        steps = [
+            SCRIPT.trivy_step(layout, "trivy:1", self.container, _config(), []),
+            SCRIPT.sbom_step(layout, "syft:1", self.container),
+        ]
+        for step in steps:
+            with self.subTest(step=step.label):
+                self.assertNotIn("--skip-dirs", step.argv)
+                self.assertNotIn("--exclude", step.argv)
 
     def test_grype_reads_the_sbom_when_syft_runs(self):
         step = SCRIPT.grype_step(self.layout, "grype:1", self.container, _config())
@@ -2479,6 +2571,69 @@ class TestCheck(TestCase):
             lambda _container_id: True,
         )
         self.assertEqual(failures, ["wp: php exited 255: boom"])
+
+    def _check_with_answers(self, answers, running_states):
+        calls = []
+
+        def probe(_container_id):
+            calls.append(_container_id)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with mock.patch.object(SCRIPT.time, "sleep") as sleep:
+            outcome = SCRIPT.check(
+                [_container("worker", "shopware", "worker")],
+                {"shopware": ["worker"]},
+                probe,
+                lambda _container_id: running_states.pop(0),
+            )
+        return outcome, len(calls), sleep
+
+    def test_a_container_recycled_in_place_during_its_probe_passes(self):
+        outcome, probes, sleep = self._check_with_answers(
+            [SCRIPT.ProbeKilledError("php exited 137: "), _probe()], [True]
+        )
+        self.assertEqual(outcome, ([], []))
+        self.assertEqual(probes, 2)
+        sleep.assert_called_once_with(SCRIPT.RECYCLE_SETTLE_SECONDS)
+
+    def test_a_probe_killed_twice_in_a_running_container_is_a_failure(self):
+        outcome, probes, _sleep = self._check_with_answers(
+            [
+                SCRIPT.ProbeKilledError("php exited 137: "),
+                SCRIPT.ProbeKilledError("php exited 137: "),
+            ],
+            [True, True],
+        )
+        self.assertEqual(outcome, (["worker: php exited 137: "], []))
+        self.assertEqual(probes, 2)
+
+    def test_a_container_stopped_after_its_killed_probe_is_info_only(self):
+        outcome, probes, _sleep = self._check_with_answers(
+            [
+                SCRIPT.ProbeKilledError("php exited 137: "),
+                SCRIPT.ProbeError("php exited 1: container is not running"),
+            ],
+            [True, False],
+        )
+        self.assertEqual(
+            outcome,
+            (
+                [],
+                ["worker: not running when inspected after its probe error, skipped"],
+            ),
+        )
+        self.assertEqual(probes, 2)
+
+    def test_a_probe_error_other_than_a_kill_is_not_retried(self):
+        outcome, probes, sleep = self._check_with_answers(
+            [SCRIPT.ProbeError("php did not answer within 60s")], [True]
+        )
+        self.assertEqual(outcome, (["worker: php did not answer within 60s"], []))
+        self.assertEqual(probes, 1)
+        sleep.assert_not_called()
 
     def test_a_container_that_stopped_before_its_probe_is_info_only(self):
         def gone(_container_id):
@@ -2965,6 +3120,8 @@ class TestMain(TestCase):
             str(self.root / "cache" / "db"),
             "--host-excludes",
             "[]",
+            "--host-exclude-names",
+            "[]",
             "--environment",
             "production",
             "--host",
@@ -3006,6 +3163,30 @@ class TestMain(TestCase):
         ):
             code = SCRIPT.main(self._args(scan, suppressions, flags))
         return code, out.getvalue()
+
+    def test_the_host_scan_gets_the_named_directories_of_the_role(self):
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [])
+        argv[argv.index("--host-exclude-names") + 1] = json.dumps(
+            ["node_modules", ".git", "node_modules"]
+        )
+        layouts = []
+
+        def scan(targets, config, images, layout, runner):
+            layouts.append(layout)
+            return [], []
+
+        with (
+            mock.patch.object(SCRIPT, "running_containers", return_value=[]),
+            mock.patch.object(SCRIPT, "check", return_value=([], [])),
+            mock.patch.object(SCRIPT, "docker_root", return_value="/var/lib/docker"),
+            mock.patch.object(SCRIPT, "host_network_mounts", return_value=[]),
+            mock.patch.object(SCRIPT, "scan", side_effect=scan),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            SCRIPT.main(argv)
+        self.assertEqual(
+            [layout.exclude_names for layout in layouts], [(".git", "node_modules")]
+        )
 
     def _report(self):
         path = self.root / "report" / "report.json"

@@ -30,7 +30,7 @@ A compose file is recognized by its content, not its name: a tracked `.yml` or `
 
 A branch name and a short SHA stay as they are. `# nocheck: repository-version` on the line above `ref:` freezes a pin. Each repository is queried once per run and lookup, and a failed query leaves its pins untouched. The `update-repository-refs` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and `tests/external/update/repository/` warns about pending bumps and fails on a commit SHA that a release tag already contains. A pin newer than the newest release keeps following the tip, so no pin moves back to an older release.
 
-Every update PR carries the label `⬆️ update` and one of `🔴 major`, `🟡 minor` or `🟢 patch`: the highest step among its changed versions, read by [level.py](../../../utils/update/level.py). A change that is no number step (a commit SHA, a SHA moving to a tag) counts as `🔴 major`.
+Every update PR carries the label `⬆️ update` and one of `🔴 major`, `🟡 minor` or `🟢 patch`: the highest step among its changed versions, read by [level.py](../../../utils/update/level.py). A change that is no number step (a commit SHA, a SHA moving to a tag) counts as `🔴 major`. A sha256 digest swapped in the same hunk as a version step takes that step's level; a digest changed or dropped on its own counts as `🔴 major`.
 
 ## OpenTofu provider pins
 
@@ -148,13 +148,19 @@ the PRs, and `tests/external/update/source/` warns about them.
 
 ## App credentials
 
-`python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --downloads ~/Downloads`
-walks the operator through the browser steps and stores the results with `gh`.
-It names each menu entry to click, waits for Enter after every browser step and
-offers the `.pem` that appeared in `--downloads` during that step:
-it creates the `updater` environment restricted to `main` when it is missing,
-stores a freshly generated updater key there, waits until the older keys are
-deleted, prefills the form for the separate translation App and stores its
-key as a repository secret. Keys go to `gh` on stdin and are never printed;
-`--skip-updater` resumes after the updater step. See
+`python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --merge-slug infinito-nexus-merger --downloads ~/Downloads`
+reads what is already set up through `gh`, prints a checklist and walks the
+operator through the missing items only, then prints the checklist again.
+It names each menu entry to click, waits for Enter after every browser step,
+checks the result through the API and offers the `.pem` that appeared in
+`--downloads` during that step. It covers the `updater` and `auto-merge`
+environments restricted to `main`, the updater, translation and merge App keys
+and installations, the update-branch ruleset, the hour after the updater key
+rotation (exit code 75 until then), the deletion of older update branches and
+the merge App on the `Main` bypass list. Keys go to `gh` on stdin and are never
+printed; a stored updater key is kept unless `--rotate-updater` is given, it
+predates the translation App's key, or one of `BOT_APP_CLIENT_ID` and
+`BOT_APP_PRIVATE_KEY` is missing; the last two rotate it on its own.
+`--prove <app>` proves an installation with a key of that App you hold and
+writes no secret. See
 [secrets.md](../../../docs/contributing/tools/github/actions/secrets.md).

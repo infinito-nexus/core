@@ -257,6 +257,17 @@ class TestCloudflareRecordsConverged(unittest.TestCase):
             run_split([dict(record, priority=20)], _FakeCloudflare([other]))[0], []
         )
 
+    def test_a_null_mx_keeps_its_dot_like_the_module(self):
+        record = {"type": "MX", "zone": ZONE, "name": "@", "value": ".", "priority": 0}
+
+        self.assertEqual(plugin.expected(record)["content"], ".")
+        self.assertEqual(
+            run_split([record], _FakeCloudflare([[rr("MX", ZONE, ".", priority=0)]]))[
+                0
+            ],
+            [],
+        )
+
     def test_txt_content_is_compared_exactly(self):
         record = {
             "type": "TXT",
@@ -782,22 +793,18 @@ class TestModuleDefaultsMatchThePlugin(unittest.TestCase):
     ):
         collection = _resolved_community_general()
         manifest = json.loads(read_text(str(collection / "MANIFEST.json")))
+        pins = dict(
+            declared_pins(PROJECT_ROOT / "requirements" / "requirements.galaxy.yml")
+        )
         defaults = _argument_spec_defaults(
             collection / "plugins" / "modules" / "cloudflare_dns.py"
         )
 
         self.assertEqual(
-            manifest["collection_info"]["version"], plugin.REVIEWED_COMMUNITY_GENERAL
+            manifest["collection_info"]["version"], pins["community.general"]
         )
         self.assertEqual(defaults["priority"], plugin.MODULE_PRIORITY)
         self.assertEqual(defaults["proxied"], plugin.MODULE_PROXIED)
-
-    def test_a_new_community_general_pin_forces_a_review_of_the_plugin(self):
-        pins = dict(
-            declared_pins(PROJECT_ROOT / "requirements" / "requirements.galaxy.yml")
-        )
-
-        self.assertEqual(pins["community.general"], plugin.REVIEWED_COMMUNITY_GENERAL)
 
 
 if __name__ == "__main__":

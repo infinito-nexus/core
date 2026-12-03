@@ -370,6 +370,7 @@ def main(argv=None) -> int:
             sbom=cache / "sbom",
             work=work,
             excludes=(),
+            exclude_names=(),
         )
         findings, scan_errors = scan_tree(
             p, targets, sources, config, layout, p.default_runner

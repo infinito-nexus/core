@@ -67,7 +67,12 @@ def fetch_databases(
         The error lines of the engines whose download failed.
     """
     layout = p.Layout(
-        runtime=user_runtime(), databases=root, sbom=root, work=root, excludes=()
+        runtime=user_runtime(),
+        databases=root,
+        sbom=root,
+        work=root,
+        excludes=(),
+        exclude_names=(),
     )
     lanes = []
     for engine in engines:

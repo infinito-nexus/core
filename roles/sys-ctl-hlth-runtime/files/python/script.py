@@ -32,6 +32,8 @@ PHP_PROBE = (
     'ini_get("session.upload_progress.enabled"), "\\n";'
 )
 NO_BINARY_EXIT_CODES = frozenset({126, 127})
+KILLED_EXIT_CODE = 137
+RECYCLE_SETTLE_SECONDS = 5
 EXEC_TIMEOUT_SECONDS = 60
 ENABLED_VALUES = frozenset({"1", "on", "yes", "true"})
 
@@ -101,6 +103,10 @@ class PhpProbe:
 
 
 class ProbeError(RuntimeError):
+    pass
+
+
+class ProbeKilledError(ProbeError):
     pass
 
 
@@ -346,6 +352,11 @@ def parse_args(argv=None):
         help="JSON: absolute host paths the host scan skips",
     )
     parser.add_argument(
+        "--host-exclude-names",
+        required=True,
+        help="JSON: directory names the host scan skips at any depth",
+    )
+    parser.add_argument(
         "--environment", required=True, help="Deployment environment of the node"
     )
     parser.add_argument(
@@ -470,7 +481,10 @@ def probe_php(container_id: str) -> PhpProbe | None:
         return None
     if result.returncode != 0:
         output = result.stderr.strip() or result.stdout.strip()
-        raise ProbeError(f"php exited {result.returncode}: {output}")
+        error = (
+            ProbeKilledError if result.returncode == KILLED_EXIT_CODE else ProbeError
+        )
+        raise error(f"php exited {result.returncode}: {output}")
     return parse_probe(result.stdout)
 
 
@@ -509,6 +523,56 @@ def container_running(container_id: str) -> bool:
     return "no such container" not in result.stderr.lower()
 
 
+class ContainerStoppedError(Exception):
+    pass
+
+
+def _probe_once(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The probe result.
+
+    Raises:
+        ProbeError: the probe failed while the container runs.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return probe(container_id)
+    except ProbeError:
+        if not running(container_id):
+            raise ContainerStoppedError(container_id) from None
+        raise
+
+
+def probe_settled(container_id: str, probe, running) -> PhpProbe | None:
+    """
+    Args:
+        container_id: the container to probe.
+        probe: callable returning a :class:`PhpProbe` or ``None`` per id.
+        running: callable telling whether a container id still runs.
+
+    Returns:
+        The result of the first probe, or of a second one taken
+        RECYCLE_SETTLE_SECONDS later when the first was killed while the
+        container kept running.
+
+    Raises:
+        ProbeError: the probe failed while the container runs, killed twice
+            or failed any other way.
+        ContainerStoppedError: the container no longer runs after a probe error.
+    """
+    try:
+        return _probe_once(container_id, probe, running)
+    except ProbeKilledError:
+        time.sleep(RECYCLE_SETTLE_SECONDS)
+    return _probe_once(container_id, probe, running)
+
+
 def check(
     containers: list[Container],
     hardened: dict,
@@ -517,7 +581,8 @@ def check(
 ) -> tuple[list[str], list[str]]:
     """Evaluate the PHP hardening of every container.
 
-    A probe error counts as a failure only while the container still runs.
+    A probe error counts as a failure only while the container still runs;
+    a probe killed while the container keeps running is retried once first.
     A container that is stopped or gone when it is inspected after the error,
     as a swarm task that recycles itself is, is reported as info instead,
     even when it stopped only after its probe had failed.
@@ -541,15 +606,15 @@ def check(
         if not in_hardened_stack:
             continue
         try:
-            result = probe(container.id)
+            result = probe_settled(container.id, probe, running)
         except ProbeError as exc:
-            if running(container.id):
-                failures.append(f"{container.name}: {exc}")
-            else:
-                infos.append(
-                    f"{container.name}: not running when inspected after its "
-                    "probe error, skipped"
-                )
+            failures.append(f"{container.name}: {exc}")
+            continue
+        except ContainerStoppedError:
+            infos.append(
+                f"{container.name}: not running when inspected after its "
+                "probe error, skipped"
+            )
             continue
         if result is None:
             if must_harden:
@@ -637,6 +702,32 @@ def os_releases(raw) -> tuple[OsRelease, ...]:
                 "is no bare major version"
             )
     return releases
+
+
+def _below_root(path: str) -> bool:
+    parts = [part for part in path.split("/") if part]
+    return (
+        path.startswith("/") and bool(parts) and all(part.strip(".") for part in parts)
+    )
+
+
+def host_excludes(paths: object) -> list[str]:
+    """Args:
+        paths: absolute paths the host scan skips.
+
+    Returns:
+        The paths with repeated and trailing separators collapsed.
+
+    Raises:
+        ConfigError: not a list of strings, or a path is relative, the root
+            itself or holds a dot segment.
+    """
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        raise ConfigError("host_excludes must be a list of path strings")
+    invalid = [path for path in paths if not _below_root(path)]
+    if invalid:
+        raise ConfigError(f"host_excludes needs absolute paths below /: {invalid}")
+    return ["/" + "/".join(part for part in path.split("/") if part) for path in paths]
 
 
 def scan_config(raw: Mapping) -> ScanConfig:
@@ -1345,6 +1436,7 @@ class Layout:
         sbom: the SBOM directory.
         work: the per-run scratch directory.
         excludes: absolute host paths the host scan skips.
+        exclude_names: directory names the host scan skips at any depth.
         image_mount: whether Syft reads a container image through a read-only
             image mount instead of exporting it through the Docker socket,
             see :func:`syft_image_mount`.
@@ -1355,6 +1447,7 @@ class Layout:
     sbom: Path
     work: Path
     excludes: tuple[str, ...]
+    exclude_names: tuple[str, ...]
     image_mount: bool = False
 
 
@@ -1433,7 +1526,17 @@ def glob_literal(path: str) -> str:
 
 
 def _relative_excludes(layout: Layout) -> list[str]:
-    return [f"./{glob_literal(path.strip('/'))}" for path in layout.excludes]
+    return [
+        *(f"./{glob_literal(path.strip('/'))}" for path in layout.excludes),
+        *(f"./**/{glob_literal(name)}" for name in layout.exclude_names),
+    ]
+
+
+def _trivy_excludes(layout: Layout) -> list[str]:
+    return [
+        *(glob_literal(f"{HOST_ROOT}{path}") for path in layout.excludes),
+        *(f"{HOST_ROOT}/**/{glob_literal(name)}" for name in layout.exclude_names),
+    ]
 
 
 def db_steps(engine: str, layout: Layout, image: str) -> list[Step]:
@@ -1618,8 +1721,8 @@ def trivy_args(
     if not config.db_update:
         args += ["--cache-backend", "memory"]
     if target.kind == "host":
-        for path in layout.excludes:
-            quoted = glob_literal(f"{HOST_ROOT}{path}").replace('"', '""')
+        for pattern in _trivy_excludes(layout):
+            quoted = pattern.replace('"', '""')
             args += ["--skip-dirs", f'"{quoted}"']
         args.append(HOST_ROOT)
     else:
@@ -2390,6 +2493,7 @@ def vulnerability_check(
     cache: Path,
     databases: Path,
     excludes: Sequence[str],
+    exclude_names: Sequence[str],
     runner: Runner,
     run: Run,
 ) -> tuple[list[Target], list[Verdict], list[str]]:
@@ -2418,6 +2522,7 @@ def vulnerability_check(
             excludes=tuple(
                 sorted({*excludes, str(cache), str(databases), docker_root()})
             ),
+            exclude_names=tuple(sorted(set(exclude_names))),
             image_mount=syft_image_mount(config, targets),
         )
         findings, errors = scan(targets, config, images, layout, runner)
@@ -2447,6 +2552,7 @@ def main(argv=None) -> int:
     hardened = json.loads(args.hardened)
     try:
         config = scan_config(json.loads(args.scan))
+        excludes = host_excludes(json.loads(args.host_excludes))
     except ConfigError as exc:
         print(f"❌ {exc}")
         return 1
@@ -2468,7 +2574,8 @@ def main(argv=None) -> int:
         suppressions_from_json(json.loads(args.suppressions)),
         Path(args.cache_dir),
         Path(args.database_dir),
-        [*json.loads(args.host_excludes), *remote],
+        [*excludes, *remote],
+        json.loads(args.host_exclude_names),
         default_runner,
         run,
     )
