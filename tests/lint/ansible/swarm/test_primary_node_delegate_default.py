@@ -14,11 +14,34 @@ import re
 import unittest
 from pathlib import Path
 
+import jinja2
+import jinja2.meta
+
 from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
-_PRIMARY_NODE = re.compile(r"\b[A-Z][A-Z0-9_]*_PRIMARY_NODE\b")
+_PRIMARY_NODE = re.compile(r"[A-Z][A-Z0-9_]*_PRIMARY_NODE")
+_JINJA = jinja2.Environment(
+    undefined=jinja2.StrictUndefined,
+    autoescape=jinja2.select_autoescape(default_for_string=False),
+)
+
+
+def _fails_when_skipped(delegate: str) -> bool:
+    """Returns:
+    True when the expression cannot render while every *_PRIMARY_NODE fact it
+    reads is unset, as on a skipped block, and every other name is set.
+    """
+    names = jinja2.meta.find_undeclared_variables(_JINJA.parse(delegate))
+    facts = {name for name in names if _PRIMARY_NODE.fullmatch(name)}
+    if not facts:
+        return False
+    try:
+        _JINJA.from_string(delegate).render({name: name for name in names - facts})
+    except jinja2.UndefinedError:
+        return True
+    return False
 
 
 def _unguarded(tasks, gated: bool) -> list[str]:
@@ -32,12 +55,7 @@ def _unguarded(tasks, gated: bool) -> list[str]:
         for key in ("block", "rescue", "always"):
             found.extend(_unguarded(task.get(key), inner_gated))
         delegate = task.get("delegate_to")
-        if (
-            gated
-            and isinstance(delegate, str)
-            and _PRIMARY_NODE.search(delegate)
-            and "default(" not in delegate
-        ):
+        if gated and isinstance(delegate, str) and _fails_when_skipped(delegate):
             found.append(str(task.get("name", delegate)))
     return found
 
@@ -79,7 +97,7 @@ class TestPrimaryNodeDelegateDefault(unittest.TestCase):
         ]
         self.assertEqual(_unguarded(tasks, gated=False), [])
 
-    def test_no_unguarded_primary_node_delegation(self) -> None:  # nocheck: test.text-presence -- repository-wide scan of every role's parsed task trees for unguarded primary-node delegation  # fmt: skip
+    def test_no_unguarded_primary_node_delegation(self) -> None:
         found = _violations()
         if found:
             self.fail(
