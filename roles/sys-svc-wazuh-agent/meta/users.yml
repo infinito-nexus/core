@@ -1,0 +1,5 @@
+---
+wazuh-build:
+  username: wazuh-build
+  accounts: []
+  description: Unprivileged system user that compiles the Wazuh agent from source on Arch

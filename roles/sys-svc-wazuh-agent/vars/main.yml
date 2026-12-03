@@ -91,7 +91,7 @@ WAZUH_AGENT_SOURCE_PINS:
 # Exception: Wazuh recommends GCC 14, which Arch no longer ships; gcc15 (meta/packages.yml) is the closest, with no fallback to Arch's default gcc.
 WAZUH_AGENT_ARCH_CC: "gcc-15"
 WAZUH_AGENT_ARCH_CXX: "g++-15"
-WAZUH_AGENT_BUILD_USER: "wazuh-build"
+WAZUH_AGENT_BUILD_USER: "{{ lookup('users', 'wazuh-build').username }}"
 WAZUH_AGENT_CONFIG: "{{ [ WAZUH_AGENT_DIR, 'etc', 'ossec.conf' ] | path_join }}"
 WAZUH_AGENT_CLIENT_KEYS: "{{ [ WAZUH_AGENT_DIR, 'etc', 'client.keys' ] | path_join }}"
 
