@@ -73,6 +73,7 @@ certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
   name: wazuh-certs-generator
+  min_valid_days: 30
   cpus: "0.2"
   mem_reservation: 64m
   mem_limit: 256m

@@ -1,7 +1,7 @@
 ---
 - name: "⏭️ Skip the Wazuh agent: switched off for this host"
   ansible.builtin.debug:
-    msg: "WAZUH_AGENT_ENABLED is false for {{ inventory_hostname }}; no Wazuh agent is installed or configured."
+    msg: "services.svc-wazuh-agent.agent.enabled is false for {{ inventory_hostname }}; no Wazuh agent is installed or configured."
   when: not (WAZUH_AGENT_ENABLED | bool)
 
 - name: "🛡️ Load the Wazuh agent"

@@ -47,6 +47,7 @@ WAZUH_CERTS_GENERATOR_ENV:
 WAZUH_CERTS_OWNER: "1000:1000"
 WAZUH_CERTS_MANAGER_OWNER: "999:999"
 WAZUH_CERTS_MARKER_NAME: ".certs.sha256"
+WAZUH_CERTS_MIN_VALID_DAYS: "{{ lookup('config', application_id, 'services.certs_generator.min_valid_days') | int }}"
 WAZUH_CERTS_TOOL_VERSION: "{{ lookup('config', application_id, 'services.manager.version') | regex_replace('^(\\d+\\.\\d+).*$', '\\1') }}"
 WAZUH_CERTS_CONFIG_TARGET: "{{ lookup('volume', application_id, 'certs_generator_config').target }}"
 WAZUH_CERTS_DIR_TARGET: "{{ lookup('volume', application_id, 'wazuh_certs_dir').target }}"

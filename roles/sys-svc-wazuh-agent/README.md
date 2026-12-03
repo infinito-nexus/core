@@ -30,7 +30,7 @@ The Docker listener wodle reports container events (start, die, and the others D
 The pins live in [files/docker_listener/requirements.txt](files/docker_listener/requirements.txt), and the venv's own `pip` in [files/docker_listener/requirements-pip.txt](files/docker_listener/requirements-pip.txt), so Dependabot's `pip` entry in [.github/dependabot.yml](../../.github/dependabot.yml) proposes their updates. They differ from Wazuh's documented ones (`docker==7.1.0 urllib3==1.26.20 requests==2.32.2`): `urllib3` 1.26.20 and `requests` 2.32.2 carry known advisories that `pip-audit` reports, so the role uses newer releases that clear them, and upgrades the venv's own `pip` to a pinned release right after creating the venv. The deploy proves the listener still reports events with these versions. `pip-audit` is re-run against the venv on every Wazuh version bump, and the pins follow its result.
 
 Docker labels with dots in their key arrive nested in the event: the label `com.example.app=web` is `data.docker.Actor.Attributes.com.example.app`, an object path, not one flat key. Rules that attribute container events to apps by label must match the nested path.
-The listener is on by default; set `WAZUH_AGENT_DOCKER_LISTENER_ENABLED: false` for a host to leave it out of that host's `ossec.conf`.
+The listener is on by default; set `docker_listener.enabled: false` for a host to leave it out of that host's `ossec.conf`.
 
 **Accepted exposure:** the listener reads the Docker socket, which is root-equivalent access to the host. The agent already runs as root, so the listener adds no privilege the agent does not have.
 
@@ -50,12 +50,12 @@ Data that changes all the time is outside every watched path (`/var/lib/docker` 
 The real-time paths need about one inotify watch per directory, a few hundred on a full server, far below the kernel's `fs.inotify.max_user_watches`, so no sysctl is changed.
 Real-time FIM needs local paths: a network filesystem raises no inotify events for changes, and syscheck skips NFS and CIFS by default. The deploy therefore checks every path in `services.deployed-code.checkouts` of `sys-ctl-hlth-deployed-code` with `findmnt` and fails when one is on a network filesystem (`nfs`, `nfs4`, `cifs`, `smb3`, `fuse.sshfs` and the others in `filter_plugins/network_filesystems.py`). In swarm, `DIR_VAR_LIB` is an NFS mount on every node, so the dev and CI proof checkout lives under `/opt` instead.
 
-**Who-data** names the user and process behind a change. The default, `WAZUH_AGENT_FIM_WHODATA_ENABLED: auto`, switches it on only where the kernel runs BPF LSM (`bpf` in `/sys/kernel/security/lsm`), because Wazuh's eBPF who-data provider in kprobe mode (the mode on kernels without BPF LSM, which is most stock kernels) misses every change made by rename: Ansible's `template` and `copy`, `sed -i` and most editors write a temporary file and rename it over the original. With who-data on, such a change shows up only at the next scheduled scan, without user and process; plain real time (inotify) sees it at once. Detection comes first, so real time is the default on every path. Upstream: [wazuh/wazuh#37023](https://github.com/wazuh/wazuh/pull/37023) adds the missing `vfs_rename` hook, [wazuh/wazuh#39708](https://github.com/wazuh/wazuh/pull/39708) reports remaining rename loss in kprobe mode; re-test on each Wazuh version bump. That BPF LSM mode sees renames is how the provider is built, not something this repository has tested yet: none of the hosts it tests on runs BPF LSM, so on them auto mode keeps real time and reports `whodata=unavailable reason=no-bpf-lsm`.
-A host can force who-data on with `WAZUH_AGENT_FIM_WHODATA_ENABLED: true`, or off with `false`. The role then uses the eBPF provider, which needs no `auditd`; where eBPF does not start (no BTF or ring buffer), Wazuh falls back to `auditd`, which the role installs only on hosts that also set `WAZUH_AGENT_FIM_AUDITD_ENABLED: true`. Without either, the paths stay in real time.
+**Who-data** names the user and process behind a change. The default, `fim.whodata: auto`, switches it on only where the kernel runs BPF LSM (`bpf` in `/sys/kernel/security/lsm`), because Wazuh's eBPF who-data provider in kprobe mode (the mode on kernels without BPF LSM, which is most stock kernels) misses every change made by rename: Ansible's `template` and `copy`, `sed -i` and most editors write a temporary file and rename it over the original. With who-data on, such a change shows up only at the next scheduled scan, without user and process; plain real time (inotify) sees it at once. Detection comes first, so real time is the default on every path. Upstream: [wazuh/wazuh#37023](https://github.com/wazuh/wazuh/pull/37023) adds the missing `vfs_rename` hook, [wazuh/wazuh#39708](https://github.com/wazuh/wazuh/pull/39708) reports remaining rename loss in kprobe mode; re-test on each Wazuh version bump. That BPF LSM mode sees renames is how the provider is built, not something this repository has tested yet: none of the hosts it tests on runs BPF LSM, so on them auto mode keeps real time and reports `whodata=unavailable reason=no-bpf-lsm`.
+A host can force who-data on with `fim.whodata: true`, or off with `false`. The role then uses the eBPF provider, which needs no `auditd`; where eBPF does not start (no BTF or ring buffer), Wazuh falls back to `auditd`, which the role installs only on hosts that also set `fim.auditd: true`. Without either, the paths stay in real time.
 Without who-data, FIM alerts still have context: the `sudo` and `sshd`/`sshd-session` logs, which cannot be forged by a local user, show who became root or logged in, and the deploy markers show which changes came from a deploy.
 After every deploy the role reads syscheckd's verdict from the agent log and writes it to journald under `infinito-fim`: `whodata=ebpf` or `whodata=audit` stay silent, while `whodata=unavailable` (no BPF LSM in auto mode, switched off, or fell back to real time) and `whodata=unknown` (no verdict in the current log) raise an alert, so missing attribution is never silent. Each FIM alert also carries `syscheck.mode` (`whodata`, `realtime` or `scheduled`).
 
-Per-host switches: `WAZUH_AGENT_FIM_ENABLED` (default `true`), `WAZUH_AGENT_FIM_WHODATA_ENABLED` (default `auto`) and `WAZUH_AGENT_FIM_AUDITD_ENABLED` (default `false`).
+Per-host switches: `fim.enabled` (default `true`), `fim.whodata` (default `auto`) and `fim.auditd` (default `false`).
 
 **Deploy markers.** On a host that runs an agent, every deploy writes `deploy start run=<id>` at its beginning (constructor hook) and `deploy end run=<id>` once every role, the destructor checks and the CLI tests have passed (destructor_post hook), to journald under `infinito-deploy`, and both become level 3 alerts. FIM alerts keep their normal level; a change whose time falls between the two markers of one run came from that deploy. A deploy that fails or is aborted writes no end marker: a start marker without its end is the signal.
 The deploy that first ships rules `100120`/`100121` to the manager logs its start marker before those rules exist, so that one start marker reaches the archive but raises no alert; its end marker does.
@@ -106,6 +106,24 @@ Run `make deps` twice in fresh directories and pin the `deps` hash only when bot
 | eBPF and Docker listener files | Proven (`libfimebpf.so`, `modern.bpf.o`, `DockerListener`) | Proven (same three files) | Listener under the venv drop-in, FIM state |
 | systemd unit from `install.sh` | Not proven: the probe container has no systemd and got no unit | Not proven, same reason | Unit present, agent `Active`, canary, idempotent second run without a rebuild |
 
+## Configuration
+
+Every switch lives in [meta/services.yml](meta/services.yml) under `svc-wazuh-agent`. A host overrides one through its inventory, for example `applications.sys-svc-wazuh-agent.services.svc-wazuh-agent.fim.auditd: true` in its host vars.
+
+| Key | Default | Effect |
+|---|---|---|
+| `agent.enabled` | `true` | Installs and runs the agent; `false` skips the role on that host. |
+| `docker_listener.enabled` | `true` | Runs the Docker listener for container lifecycle events. |
+| `docker_listener.interval` | `60` | Seconds between two runs of the Docker listener. |
+| `fim.enabled` | `true` | File integrity monitoring (syscheck). |
+| `fim.whodata` | `auto` | Who-data on real-time FIM: `true`, `false`, or `auto` (on only with BPF LSM). |
+| `fim.auditd` | `false` | Installs `auditd` as the who-data fallback. |
+| `fim.frequency` | `43200` | Seconds between two full scheduled scans. |
+| `fim.scheduled_dirs` | `/etc`, `/usr/bin`, `/usr/sbin`, `/boot` | Directories the scheduled scan hashes. |
+| `fim.scheduled_ignore` | `mtab`, `resolv.conf`, `hosts`, `hostname`, `adjtime` under `/etc` | Files in those directories that change in normal operation. |
+| `fim.diff_dirs` | `/etc/ssh`, `/etc/sudoers.d`, `authorized_keys` under `/root/.ssh` and `/home/*/.ssh` | `{path, restrict}` entries reported with a diff. `report_changes` keeps a plain copy of each file on the agent, so only files that cannot hold credentials belong here. |
+| `buffer.queue_size`, `buffer.events_per_second` | `100000`, `1000` | The agent's client buffer toward the manager. |
+
 ## Features
 
 - **Pinned to the manager:** the agent version follows `web-app-wazuh`'s manager version, held against upgrades, and never newer than the manager.
@@ -125,7 +143,7 @@ This is a `sys-svc` role, so other roles include it; it runs at most once per ho
 1. Its backend hook ([tasks/hooks/backend.yml](tasks/hooks/backend.yml)), which `sys-stk-backend` runs for every app, includes it for every role that opts in with `services.wazuh: {enabled: true, rule_block: ...}`, so the opt-in alone puts the agent on that role's host.
 2. `web-app-wazuh` includes it for its own host.
 
-Set `WAZUH_AGENT_ENABLED: false` for a host (host or group vars) to switch its agent off; the role then skips with a message.
+Set `agent.enabled: false` for a host to switch its agent off; the role then skips with a message.
 When `web-app-wazuh` has no host in the deployment, for example in an opted-in app's own CI, the role skips itself with a message before it sets up a repository or installs anything.
 
 Limits:

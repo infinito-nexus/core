@@ -1,4 +1,15 @@
 ---
+WAZUH_AGENT_ENABLED: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.agent.enabled') }}"
+WAZUH_AGENT_DOCKER_LISTENER_ENABLED: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.docker_listener.enabled') }}"
+WAZUH_AGENT_DOCKER_LISTENER_INTERVAL: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.docker_listener.interval') | int }}"
+WAZUH_AGENT_FIM_ENABLED: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.enabled') }}"
+WAZUH_AGENT_FIM_WHODATA_ENABLED: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.whodata') }}"
+WAZUH_AGENT_FIM_AUDITD_ENABLED: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.auditd') }}"
+WAZUH_AGENT_FIM_FREQUENCY: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.frequency') }}"
+WAZUH_AGENT_FIM_SCHEDULED_DIRS: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.scheduled_dirs') }}"
+WAZUH_AGENT_FIM_SCHEDULED_IGNORE: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.scheduled_ignore') }}"
+WAZUH_AGENT_FIM_DIFF_DIRS: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.fim.diff_dirs') }}"
+
 WAZUH_AGENT_MANAGER_ROLE: "web-app-wazuh"
 WAZUH_AGENT_MANAGER_DEPLOYED: "{{ WAZUH_AGENT_MANAGER_ROLE in groups and groups[WAZUH_AGENT_MANAGER_ROLE] | length > 0 }}"
 WAZUH_AGENT_MANAGER_LOCAL: "{{ WAZUH_AGENT_MANAGER_ROLE in group_names }}"
@@ -166,5 +177,5 @@ WAZUH_AGENT_WHODATA_CODES_PATTERN: "\\(({{ WAZUH_AGENT_WHODATA_CODES | list | jo
 WAZUH_AGENT_SYSCHECK_CODES_PATTERN: "\\(({{ (WAZUH_AGENT_WHODATA_CODES | list + [WAZUH_AGENT_SYSCHECK_READY_CODE]) | join('|') }})\\)"
 WAZUH_AGENT_AUDITD_SERVICE: "auditd.service"
 
-WAZUH_AGENT_BUFFER_QUEUE_SIZE: 100000
-WAZUH_AGENT_BUFFER_EVENTS_PER_SECOND: 1000
+WAZUH_AGENT_BUFFER_QUEUE_SIZE: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.buffer.queue_size') }}"
+WAZUH_AGENT_BUFFER_EVENTS_PER_SECOND: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.buffer.events_per_second') }}"
