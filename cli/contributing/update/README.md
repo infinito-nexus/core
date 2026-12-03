@@ -4,7 +4,7 @@ Repository-side version maintenance: scan role configuration files for declared 
 
 ## Scope
 
-Every role-scoped updater (`docker`, `source`, `pip`, `repository`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) carries `updates: false` in [meta/lifecycles.yml](../../../meta/lifecycles.yml), today `deprecated` and `eol`: CI no longer deploys such a role, so no update PR is opened for it and no external test warns about its pins.
+Every role-scoped updater (`docker`, `source`, `pip`, `repository`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) is `eol`: no update PR is opened for it and no external test warns about its pins.
 
 ## Docker images
 

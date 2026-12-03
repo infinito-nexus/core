@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from utils.cache.yaml import load_yaml_any as _load_yaml_cached
 from utils.docker.image.architecture_tags import architecture_tags
 from utils.docker.image.pin import pull_reference
+from utils.roles import lifecycle
 from utils.roles.custom import resolve_role_version
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update.base import is_maintained
@@ -204,6 +205,22 @@ def canonical_image_name(image: str) -> str:
     return base
 
 
+def role_lifecycle(services: dict) -> str:
+    """The role's lifecycle stage, empty when no service names one.
+
+    Args:
+        services: the parsed ``meta/services.yml`` of one role.
+
+    Returns:
+        The stage of the one entry that carries a ``lifecycle`` field, which
+        is the role's primary service.
+    """
+    for entry in services.values():
+        if isinstance(entry, dict) and entry.get("lifecycle"):
+            return str(entry["lifecycle"])
+    return ""
+
+
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     """
     Yield all ImageRef entries discovered across all roles in ``repo_root``.
@@ -216,12 +233,9 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     can never be mirrored. ``<entity>.architecture_tags`` yields one ref per
     rewritten architecture the same way, carrying that architecture.
 
-    A role the updaters do not maintain (``is_maintained``) is left out: a
-    retired role (``deprecated`` or ``eol``) sits outside the lifecycle envelope
-    ``default.env`` tests, so no deploy can reach its images, an update of them
-    would pass CI untested, and its upstream is free to withdraw them. MinIO's quay tags
-    answer 401 to anonymous pulls and exist nowhere else, which failed the
-    mirror job on every run while nothing could have consumed the result.
+    Two kinds of role are left out. One the updaters do not maintain
+    (``is_maintained``), and one whose lifecycle status lacks the
+    ``image-mirror`` action in ``meta/lifecycle.yml``.
 
     See docs/contributing/artefact/image.md for the full format reference.
     """
@@ -235,6 +249,11 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
         services = load_yaml(services_file)
 
         if not isinstance(services, dict):
+            continue
+
+        if role_lifecycle(services) in lifecycle.load().without_action(
+            lifecycle.IMAGE_MIRROR
+        ):
             continue
 
         for service_name, service in services.items():

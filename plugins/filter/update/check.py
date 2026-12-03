@@ -26,8 +26,8 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
+from utils.roles import lifecycle
 from utils.roles.entity.name import get_entity_name
-from utils.roles.lifecycle import LIFECYCLES
 from utils.update_check import network, storage
 from utils.update_check.common import AREAS, FAIL, OK, WARN, Report
 
@@ -35,7 +35,6 @@ BACKUP_WARN_HOURS = 36
 BACKUP_FAIL_HOURS = 24 * 7
 DISK_WARN_PERCENT = 85
 DISK_FAIL_PERCENT = 95
-_LIFECYCLE_SEVERITY = {"warn": WARN, "fail": FAIL}
 
 
 def _records(state: str) -> dict[str, list[list[str]]]:
@@ -81,20 +80,16 @@ def _inventory(report, applications, group_names, deployed, schemas, rc, output)
                 group,
                 "no application role of this name in the current code",
             )
+    statuses = lifecycle.load()
     for app in deployed:
         primary = (applications[app].get("services") or {}).get(get_entity_name(app))
-        lifecycle = (primary or {}).get("lifecycle")
-        if isinstance(lifecycle, dict):
-            lifecycle = lifecycle.get("stage")
-        stage = LIFECYCLES.get(lifecycle) or {}
-        severity = _LIFECYCLE_SEVERITY.get(stage.get("inventory"))
-        if severity:
-            report.add(
-                severity,
-                "inventory",
-                app,
-                f"role is {lifecycle}: {stage['description']}",
-            )
+        status = (primary or {}).get("lifecycle")
+        if isinstance(status, dict):
+            status = status.get("stage")
+        if status in statuses.with_action(lifecycle.UPDATE_CHECK_FAIL):
+            report.add(FAIL, "inventory", app, "role is end of life")
+        elif status in statuses.with_action(lifecycle.UPDATE_CHECK_WARN):
+            report.add(WARN, "inventory", app, "role is deprecated")
         if app not in schemas:
             continue
         credentials = (applications[app].get("secrets") or {}).get("credentials") or {}
