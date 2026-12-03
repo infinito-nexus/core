@@ -185,14 +185,16 @@ python3 -m cli.administration.inventory.mesh \
   ```
 
   The hub of such a mesh dials nobody on it, so it measures its path MTU
-  against the public IPv6 resolvers in `NETWORK_PUBLIC_DNS_RESOLVERS_IPV6`,
-  as the hub of an unmarked mesh measures against
-  `NETWORK_PUBLIC_DNS_RESOLVERS`. Open the hub's UDP port on IPv6. Spokes
-  need IPv6 connectivity of their own to dial it.
+  against the public IPv6 resolvers in `services.wireguard.pmtu_resolvers_ipv6`
+  of this role's [meta/services.yml](meta/services.yml), as the hub of an
+  unmarked mesh measures against `NETWORK_PUBLIC_DNS_RESOLVERS`. Open the
+  hub's UDP port on IPv6. Spokes need IPv6 connectivity of their own to dial
+  it.
 - A host carries one MTU on every interface. Each of its meshes adds the
-  addresses the host dials on it, or the public resolvers of the mesh's
-  family where it dials nobody, and one IPv6 target among them makes the
-  host subtract 80 bytes everywhere.
+  addresses the host dials on it. A mesh it dials nobody on adds the public
+  resolvers of its family, unless the host already dials an address of that
+  family on another mesh. One IPv6 target among them makes the host subtract
+  80 bytes everywhere.
 - An endpoint without an address in its mesh's family, an unreachable
   resolver, or a host with no address of that family fails the deploy before
   the interface is rendered, naming the endpoint and the family; pass the
