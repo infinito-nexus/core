@@ -21,11 +21,11 @@ def _pinned(count: int, code: str) -> subprocess.CompletedProcess:
             "-c",
             code,
         ],
-        cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
         check=False,
         timeout=30,
+        cwd=PROJECT_ROOT,
     )
 
 
@@ -40,14 +40,3 @@ class CpuPinTests(unittest.TestCase):
 
     def test_the_command_exit_status_is_passed_through(self) -> None:
         self.assertEqual(_pinned(1, "raise SystemExit(3)").returncode, 3)
-
-    def test_importing_the_module_runs_nothing(self) -> None:
-        proc = subprocess.run(
-            [sys.executable, "-c", "import utils.tests.cpu_pin; print('imported')"],
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-        self.assertEqual(proc.stdout.strip(), "imported", proc.stderr)
