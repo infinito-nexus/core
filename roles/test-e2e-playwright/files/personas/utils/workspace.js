@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("../../timeouts");
 const { requireDotenvValue } = require("./dotenv");
+const { apiFetchOnion } = require("./onion");
 
 const TASK_FINISHED = new Set(["success", "error", "stopped", "rejected"]);
 const WORKSPACE_TEMPLATE = "workspace";
@@ -51,8 +52,86 @@ function workspaceSurvey(workspace, action) {
 
 /**
  * Args:
+ *   request: a Playwright request context.
+ *   url: the Semaphore API URL.
+ *   options: `method`, `headers` and `data` of the call.
+ *
+ * Returns:
+ *   The response, whatever its status; a failed call throws only the first
+ *   line of its error, since the call log below it lists the Authorization header.
+ */
+async function semaphoreFetch(request, url, options) {
+  try {
+    return await apiFetchOnion(request, url, { ...options, failOnStatusCode: false, timeout: resolveTimeout(REQUEST_MS) });
+  } catch (error) {
+    // eslint-disable-next-line preserve-caught-error -- the call log of the cause lists the Authorization header
+    throw new Error(`Semaphore ${options.method} ${new URL(url).pathname} failed: ${String(error.message).split("\n")[0]}`);
+  }
+}
+
+/**
+ * The call names `method: "password"`: without it Semaphore tries LDAP first
+ * and an LDAP dial, bind or search error refuses the local account with 401.
+ * Semaphore answers 401 to every password login while
+ * SEMAPHORE_PASSWORD_LOGIN_DISABLED is set.
+ *
+ * Args:
+ *   request: a Playwright request context, signed in to Semaphore by this call.
+ *   baseUrl: the base URL of Semaphore.
+ *   username: the local login name.
+ *   password: the local password.
+ */
+async function semaphorePasswordSignIn(request, baseUrl, username, password) {
+  const login = await semaphoreFetch(request, `${baseUrl}/api/auth/login`, {
+    method: "POST",
+    data: { auth: username, password, method: "password" },
+  });
+  expect(login.status(), `Semaphore must sign the local account ${username} in with its password`).toBe(204);
+}
+
+/**
+ * Args:
+ *   request: a Playwright request context.
+ *   baseUrl: the base URL of Semaphore.
+ *   token: an API token minted with `semaphore user token create`.
+ *
+ * Returns:
+ *   Semaphore's record of the account the token belongs to.
+ */
+async function semaphoreTokenAccount(request, baseUrl, token) {
+  expect(Boolean(token), "the deploy must hand over the break-glass API token from `semaphore user token create`").toBe(true);
+  const me = await semaphoreFetch(request, `${baseUrl}/api/user`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(me.status(), "Semaphore must accept the break-glass API token on /api/user").toBe(200);
+  return me.json();
+}
+
+/**
+ * Args:
+ *   request: a Playwright request context, signed in to Semaphore by this call.
+ *   account: `baseUrl`, and the break-glass `username`, `password` and `token`.
+ *
+ * Returns:
+ *   The headers every later Semaphore API call of the session sends.
+ */
+async function signInSemaphoreBreakglass(request, account) {
+  const options = await semaphoreFetch(request, `${account.baseUrl}/api/auth/login`, { method: "GET" });
+  expect(options.status(), "Semaphore must describe its login options").toBe(200);
+  if ((await options.json()).login_with_password) {
+    await semaphorePasswordSignIn(request, account.baseUrl, account.username, account.password);
+    return {};
+  }
+  const me = await semaphoreTokenAccount(request, account.baseUrl, account.token);
+  expect(me.username, "the break-glass API token must belong to the break-glass account").toBe(account.username);
+  return { Authorization: `Bearer ${account.token}` };
+}
+
+/**
+ * Args:
  *   request: a Playwright request context, signed in by this call.
- *   account: `baseUrl`, `username` and `password` of the Semaphore break-glass account.
+ *   account: the account of `signInSemaphoreBreakglass`.
  *   projectName: the Semaphore project the session works in.
  *   templateName: the template of that project the session runs.
  *
@@ -61,23 +140,13 @@ function workspaceSurvey(workspace, action) {
  *   that is not ok, with the `projectId` and `templateId` of the named template.
  */
 async function breakglassSession(request, account, projectName, templateName) {
+  const headers = await signInSemaphoreBreakglass(request, account);
   const call = async (method, route, data) => {
-    const response = await request.fetch(`${account.baseUrl}/api${route}`, {
-      method,
-      data,
-      failOnStatusCode: false,
-      timeout: resolveTimeout(REQUEST_MS),
-    });
+    const response = await semaphoreFetch(request, `${account.baseUrl}/api${route}`, { method, headers, data });
     expect(response.ok(), `Semaphore ${method} /api${route} answered ${response.status()}`).toBe(true);
     const body = await response.text();
     return body ? JSON.parse(body) : null;
   };
-  const login = await request.post(`${account.baseUrl}/api/auth/login`, {
-    data: { auth: account.username, password: account.password },
-    failOnStatusCode: false,
-    timeout: resolveTimeout(REQUEST_MS),
-  });
-  expect(login.status(), "Semaphore must sign the break-glass admin in").toBe(204);
   const project = (await call("GET", "/projects")).find((candidate) => candidate.name === projectName);
   expect(project, `Semaphore must hold the project ${projectName}`).toBeTruthy();
   const template = (await call("GET", `/project/${project.id}/templates`)).find(
@@ -192,7 +261,8 @@ async function openbaoRead(request, openbao, mount, path) {
  *   templateName: the template of that project the session runs.
  *
  * Returns:
- *   The `breakglassSession` of the break-glass login OpenBao holds.
+ *   The `breakglassSession` of the break-glass login OpenBao holds: its
+ *   `username` and `password`, and its API `token` while the deploy minted one.
  */
 async function vaultedBreakglassSession(request, openbao, semaphore, projectName, templateName) {
   const login = await openbaoRead(request, openbao, openbao.mount, semaphore.breakglassPath);
@@ -250,6 +320,10 @@ module.exports = {
   openbaoRead,
   runTemplateTask,
   runWorkspaceTask,
+  semaphoreFetch,
+  semaphorePasswordSignIn,
+  semaphoreTokenAccount,
+  signInSemaphoreBreakglass,
   sshEd25519PublicLine,
   strictFlag,
   targetAddressIn,
