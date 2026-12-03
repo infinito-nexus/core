@@ -262,9 +262,22 @@ class TestGithubFlavor(unittest.TestCase):
             key for key, text in local.items() if text != render.fixture()[key]
         )
         self.assertEqual(
-            changed,
-            ["compose", "compose_swarm", "entrypoint", "instance_env", "test_env"],
+            changed, ["compose", "compose_swarm", "instance_env", "test_env"]
         )
+
+    def test_each_flavor_stages_its_own_declared_entrypoint(self) -> None:
+        flavors = render.role_vars()["RUNNER_FLAVORS"]
+        staged = {
+            flavor: render.staged_entrypoint(flavor) for flavor in ("github", "local")
+        }
+        declared = {
+            flavor: read_text(
+                str(render.ROLE / "files" / flavors[flavor]["entrypoint"])
+            )
+            for flavor in staged
+        }
+        self.assertEqual(staged, declared)
+        self.assertNotEqual(staged["github"], staged["local"])
 
 
 class TestLocalFlavor(unittest.TestCase):

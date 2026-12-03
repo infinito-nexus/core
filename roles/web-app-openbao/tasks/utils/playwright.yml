@@ -64,7 +64,7 @@
 - name: "🔑 Register the Playwright SecretID while the role holds none"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec -i {{ OPENBAO_LOCAL_CID | quote }}
-    sh -c 'held=$(bao list -format=json auth/approle/role/{{ OPENBAO_PLAYWRIGHT_APPROLE }}/secret-id 2>&1) && exit 0;
+    sh -c 'held=$(bao list auth/approle/role/{{ OPENBAO_PLAYWRIGHT_APPROLE }}/secret-id 2>&1) && exit 0;
     case "$held" in *"No value found"*) ;; *) echo "$held" >&2; exit 1 ;; esac;
     bao write auth/approle/role/{{ OPENBAO_PLAYWRIGHT_APPROLE }}/custom-secret-id secret_id=- >/dev/null && echo OPENBAO_CHANGED'
   args:
