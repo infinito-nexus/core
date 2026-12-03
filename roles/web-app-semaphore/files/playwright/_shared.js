@@ -68,10 +68,6 @@ const TASK_FAILURE_CONTEXT_LINES = 6;
 const RBAC_SYNC_CONVERGENCE_MS = 5 * 60_000;
 const TASK_RUN_MS = 10 * 60_000;
 
-function onLoginPage(page) {
-  return page.url().includes(LOGIN_PATH);
-}
-
 async function gotoLogin(page) {
   await gotoOnion(page, `${semaphoreBaseUrl}${LOGIN_PATH}`, { waitUntil: "domcontentloaded" });
 }
@@ -580,7 +576,6 @@ module.exports = {
   RBAC_SYNC_CONVERGENCE_MS,
   TASK_RUN_MS,
   gotoLogin,
-  onLoginPage,
   assertAuthenticated,
   currentUser,
   oidcButton,
