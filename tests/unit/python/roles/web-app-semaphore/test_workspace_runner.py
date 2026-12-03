@@ -158,6 +158,14 @@ def proxy_env(egress):
     }
 
 
+def image_env():
+    """Returns:
+    ``SEMAPHORE_RUNNER_IMAGE_ENV`` of ``vars/main.yml``.
+    """
+    variables = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
+    return variables["SEMAPHORE_RUNNER_IMAGE_ENV"]
+
+
 def render():
     """Returns:
     The compose project of one workspace runner, parsed.
@@ -191,6 +199,7 @@ def render():
         SEMAPHORE_RUNNER_TOKEN_FILE=TOKEN,
         SEMAPHORE_WORKSPACE_EGRESS=EGRESS,
         SEMAPHORE_RUNNER_PROXY_ENV=proxy_env(EGRESS),
+        SEMAPHORE_RUNNER_IMAGE_ENV=image_env(),
         SEMAPHORE_EGRESS_SERVICE="egress",
         SEMAPHORE_EGRESS_CONF_FILE=VOLUMES["semaphore_egress_squid_conf"]["mounts"][0][
             "target"
