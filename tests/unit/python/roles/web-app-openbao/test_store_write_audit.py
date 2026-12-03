@@ -15,12 +15,14 @@ from .test_audit_device import FAKE_CONTAINER, ROLE_DIR, hashed, jinja_env, role
 PROBE_PATH = "ws-audit-probe/1730000000-4242"
 PROBE_VALUE = "store-audit-0123456789abcdef0123456789abcdef"
 FAKE_BAO = """#!/bin/sh
-printf '%s\\n' "$*" >>"$BAO_FAKE_CALLS"
+printf '%s|%s\\n' "${BAO_TOKEN:-}" "$*" >>"$BAO_FAKE_CALLS"
 case "$*" in
   *"-format=json -f auth/approle/role/store/secret-id"*)
     printf '{\\n  "data": {\\n    "secret_id": "sid-1",\\n    "secret_id_accessor": "acc-1"\\n  }\\n}\\n' ;;
   *"auth/approle/role/store/role-id"*) printf 'rid-1' ;;
-  *"auth/approle/login"*) cat >"$BAO_FAKE_STDIN"; printf 'store-token' ;;
+  *"auth/approle/login"*)
+    cat >"$BAO_FAKE_STDIN"
+    printf '{\\n  "auth": {\\n    "client_token": "store-token",\\n    "accessor": "tok-acc-1"\\n  }\\n}\\n' ;;
 esac
 """
 
@@ -180,10 +182,17 @@ class TestTheProbeScript(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         path, value = completed.stdout.split()
         self.assertTrue(path.startswith("ws-audit-probe/"))
-        self.assertIn(f"kv put -mount=tenant {path} value={value}", calls)
-        self.assertIn(f"kv metadata delete -mount=tenant {path}", calls)
-        self.assertIn("token revoke -self", calls)
+        self.assertIn(f"store-token|kv put -mount=tenant {path} value={value}", calls)
+        self.assertIn(f"store-token|kv metadata delete -mount=tenant {path}", calls)
         self.assertIn("secret_id_accessor=acc-1", calls)
+
+    def test_the_deploy_token_revokes_the_store_token_the_store_policy_cannot(
+        self,
+    ) -> None:
+        completed, calls, _ = self.run_probe()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        revokes = [line for line in calls.splitlines() if "token revoke" in line]
+        self.assertEqual(revokes, ["|token revoke -accessor tok-acc-1"])
 
     def test_the_secret_id_reaches_the_login_on_stdin_only(self) -> None:
         completed, calls, stdin = self.run_probe()
