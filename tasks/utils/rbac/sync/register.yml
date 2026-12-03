@@ -20,53 +20,56 @@
     rbac_sync_swarm_service: "{{ hostvars[STACK_HOST].rbac_sync_swarm_service }}"
   when: rbac_sync_mode == 'swarm'
 
-- name: "📁 Create the RBAC hook directory of {{ rbac_sync_application_id }}"
-  ansible.builtin.file:
-    path: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id ] | path_join }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
+- name: "📋 Write the RBAC hook of {{ rbac_sync_application_id }} once into the shared state"
+  when: IS_SHARED_STATE_WRITER | bool
+  block:
+    - name: "📁 Create the RBAC hook directory of {{ rbac_sync_application_id }}"
+      ansible.builtin.file:
+        path: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id ] | path_join }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
 
-- name: "📋 Register the RBAC hook files of {{ rbac_sync_application_id }}"
-  ansible.builtin.copy:
-    content: "{{ item.content }}"
-    dest: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id, item.name ] | path_join }}"
-    owner: root
-    group: root
-    mode: "0600"
-  loop: >-
-    {{
-      [{'name': 'hook.json', 'content': rbac_sync_hook | to_nice_json}]
-      + ([{'name': rbac_sync_script_name, 'content': rbac_sync_script}] if (rbac_sync_script | length > 0) else [])
-      + rbac_sync_modules
-    }}
-  loop_control:
-    label: "{{ item.name }}"
-  vars:
-    rbac_sync_script_name: "{{ 'main.py' if rbac_sync_kind == 'host' else 'script' }}"
-    rbac_sync_hook:
-      application_id: "{{ rbac_sync_application_id }}"
-      kind: "{{ rbac_sync_kind }}"
-      roles: "{{ rbac_sync_roles }}"
-      attributes: "{{ rbac_sync_attributes }}"
-      container: >-
+    - name: "📋 Register the RBAC hook files of {{ rbac_sync_application_id }}"
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id, item.name ] | path_join }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: >-
         {{
-          {'swarm_service': rbac_sync_swarm_service}
-          if rbac_sync_mode == 'swarm' else {'name': rbac_sync_container}
+          [{'name': 'hook.json', 'content': rbac_sync_hook | to_nice_json}]
+          + ([{'name': rbac_sync_script_name, 'content': rbac_sync_script}] if (rbac_sync_script | length > 0) else [])
+          + rbac_sync_modules
         }}
-      user: "{{ rbac_sync_user }}"
-      argv: "{{ rbac_sync_argv }}"
-      script: "{{ rbac_sync_script_name if (rbac_sync_script | length > 0) else '' }}"
-      env: "{{ rbac_sync_env }}"
-      members_env: "{{ rbac_sync_members_env }}"
-      skip_unchanged: "{{ rbac_sync_skip_unchanged | bool }}"
-      paused_marker: >-
-        {{
-          ([ lookup('container', rbac_sync_application_id, 'directories.instance'), APP_CONTROL_STATE_FILE ] | path_join)
-          if (lookup('config', rbac_sync_application_id, 'services.semaphore.control') | bool) else ''
-        }}
-  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      loop_control:
+        label: "{{ item.name }}"
+      vars:
+        rbac_sync_script_name: "{{ 'main.py' if rbac_sync_kind == 'host' else 'script' }}"
+        rbac_sync_hook:
+          application_id: "{{ rbac_sync_application_id }}"
+          kind: "{{ rbac_sync_kind }}"
+          roles: "{{ rbac_sync_roles }}"
+          attributes: "{{ rbac_sync_attributes }}"
+          container: >-
+            {{
+              {'swarm_service': rbac_sync_swarm_service}
+              if rbac_sync_mode == 'swarm' else {'name': rbac_sync_container}
+            }}
+          user: "{{ rbac_sync_user }}"
+          argv: "{{ rbac_sync_argv }}"
+          script: "{{ rbac_sync_script_name if (rbac_sync_script | length > 0) else '' }}"
+          env: "{{ rbac_sync_env }}"
+          members_env: "{{ rbac_sync_members_env }}"
+          skip_unchanged: "{{ rbac_sync_skip_unchanged | bool }}"
+          paused_marker: >-
+            {{
+              ([ lookup('container', rbac_sync_application_id, 'directories.instance'), APP_CONTROL_STATE_FILE ] | path_join)
+              if (lookup('config', rbac_sync_application_id, 'services.semaphore.control') | bool) else ''
+            }}
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "👥 Start the member map of {{ rbac_sync_application_id }}"
   ansible.builtin.set_fact:
