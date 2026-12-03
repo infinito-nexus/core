@@ -385,6 +385,23 @@ class TestPmtuTargets(unittest.TestCase):
             pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
         )
 
+    def test_an_ipv4_spoke_that_hubs_another_ipv4_mesh_probes_only_its_hub(self):
+        meshes = {"swarm": SPOKE, "data": {**HUB, "name": "data"}}
+        self.assertEqual(
+            ["192.0.2.1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
+        )
+
+    def test_an_ipv6_spoke_that_hubs_another_ipv6_mesh_probes_only_its_hub(self):
+        meshes = {
+            "swarm": V6_SPOKE,
+            "data": {**HUB, "name": "data", "underlay": "ipv6"},
+        }
+        self.assertEqual(
+            ["2001:db8::1"],
+            pmtu_targets(meshes, pins(meshes, IPV4, IPV6), self.V4, self.V6),
+        )
+
     def test_a_host_dialling_on_every_mesh_probes_only_what_it_dials(self):
         meshes = {"swarm": SPOKE, "alpha": FULL}
         self.assertEqual(
