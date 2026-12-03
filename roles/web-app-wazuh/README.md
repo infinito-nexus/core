@@ -8,6 +8,7 @@
 
 This role deploys the single-node Wazuh stack (`wazuh.manager`, `wazuh.indexer`, `wazuh.dashboard`) with Docker Compose or Docker Swarm.
 A one-shot `wazuh-certs-generator` job creates the internal TLS material before the manager and the indexer start.
+It renews the certificates when `certs.yml` or the tool version changed, a file is missing, or a certificate expires within `services.certs_generator.min_valid_days` (30). In swarm the role makes the same expiry check on the host before the stack deploys ([tasks/certs/swarm.yml](tasks/certs/swarm.yml)), and refuses to rotate the CA under a running stack.
 The indexer is the stack's own datastore and holds the OpenSearch security configuration, so the role needs no shared database.
 The manager's agent event port is published on `DOCKER_BIND_HOST` only. The enrollment service (`1515`) is on, because the manager API registers agents through it, but it requires the vault password `authd_password` and is reachable only inside the stack; agents are pre-registered through the manager API.
 Each deploy registers the host's agent (id `001`) with its vault key `agent_key` and replaces the registration when the name or key differs, so rotating `agent_key` and redeploying revokes the old key.
