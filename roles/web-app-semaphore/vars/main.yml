@@ -202,6 +202,7 @@ SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphor
 SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
+  - "shell/runner/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"

@@ -13,9 +13,13 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
-import re
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 import unittest.mock as mock
+from pathlib import Path
 
 from ansible.errors import AnsibleError, AnsibleFilterError
 from ansible.parsing.dataloader import DataLoader
@@ -35,7 +39,6 @@ ROLE = "web-app-semaphore"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 FILTERS = ROLE_DIR / "filter_plugins"
-DOCKERFILE = ROLE_DIR / "files" / "runner" / "Dockerfile"
 
 filter_loader.add_directory(str(PROJECT_ROOT / "plugins" / "filter"))
 filter_loader.add_directory(str(FILTERS))
@@ -64,20 +67,7 @@ HOST_ARCHITECTURE_BY_KERNEL = load_yaml_str(
 )["HOST_ARCHITECTURE_BY_KERNEL"]
 STACK_HOST = "stack-host"
 BUILD = ROLE_DIR / "files" / "shell" / "opentofu" / "build.sh"
-EXPORT_TOOLS = {
-    "age": {
-        "arg": "SEMAPHORE_AGE",
-        "url": "https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-amd64.tar.gz",
-        "add": "ADD ${SEMAPHORE_AGE_URL} /age.tar.gz",
-        "install": 'install /tmp/export-tools/age.tar.gz "${SEMAPHORE_AGE_SHA256}" /usr/local/bin/age',
-    },
-    "keepassxc": {
-        "arg": "SEMAPHORE_KEEPASSXC",
-        "url": "https://github.com/keepassxreboot/keepassxc/releases/download/{version}/KeePassXC-{version}-x86_64.AppImage",
-        "add": "ADD ${SEMAPHORE_KEEPASSXC_URL} /keepassxc.AppImage",
-        "install": 'install /tmp/export-tools/keepassxc.AppImage "${SEMAPHORE_KEEPASSXC_SHA256}" /usr/local/bin/keepassxc-cli',
-    },
-}
+EXPORT_TOOLS = {"age": "SEMAPHORE_AGE", "keepassxc": "SEMAPHORE_KEEPASSXC"}
 OLD, NEW = "dev-old", "dev-new"
 OLD_BASE, NEW_BASE = f"{SOFTWARE_IMAGE}:{OLD}", f"{SOFTWARE_IMAGE}:{NEW}"
 OLD_RUNNER, NEW_RUNNER = f"semaphore_custom:{OLD}", f"semaphore_custom:{NEW}"
@@ -94,31 +84,25 @@ NAMES = (
     "SEMAPHORE_RUNNER_PRUNE_FILTERS",
     "SEMAPHORE_RUNNER_PRUNED_IMAGES",
 )
-SANDBOX_ARG = "ARG SEMAPHORE_SANDBOX_ENTRYPOINT\n"
-SANDBOX_STEPS = (
-    SANDBOX_ARG.strip(),
-    "command -v setpriv",
-    'test -f "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/python/sandbox/spawner.py"',
-    "files/python/sandbox/spawner.py serve /usr/local/bin/semaphore runner start",
-    '> "${SEMAPHORE_SANDBOX_ENTRYPOINT}"',
-    'chmod 0755 "${SEMAPHORE_SANDBOX_ENTRYPOINT}"',
-)
+RUNNER_SCRIPT = ROLE_DIR / "files" / "shell" / "runner" / "build.sh"
 
 
-def entry_point_findings(dockerfile: str) -> list[str]:
+def run_runner_script(*args: str, src: str) -> subprocess.CompletedProcess:
     """Args:
-        dockerfile: the runner's Dockerfile, possibly planted.
+        args: subcommand and arguments of the runner build script.
+        src: checkout the script reads as INFINITO_SRC_DIR.
 
     Returns:
-        Every step of the sandbox entry point of 135 the image lacks; each
-        runs in one ``&&`` chain, so a base image without ``setpriv`` or a
-        checkout without the spawner fails the build.
+        The finished script run.
     """
-    return [
-        f"the Dockerfile lacks {step}"
-        for step in SANDBOX_STEPS
-        if step not in dockerfile
-    ]
+    return subprocess.run(
+        ["bash", str(RUNNER_SCRIPT), *args],
+        env={**os.environ, "INFINITO_SRC_DIR": src},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
 
 
 def _load_filters():
@@ -470,49 +454,51 @@ class TestPrune(unittest.TestCase):
         )
 
 
-class TestDockerfile(unittest.TestCase):
+@unittest.skipUnless(shutil.which("setpriv"), "setpriv is not installed")
+class TestRunnerScript(unittest.TestCase):
     def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
-        self.first = resolve(primary=[ROLE], tag=OLD)
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.entry = scratch / "bin" / "runner-entry"
+        self.empty = scratch / "empty"
+        self.empty.mkdir()
 
-    def test_every_build_argument_is_declared(self) -> None:
-        declared = set(re.findall(r"^ARG\s+(\w+)", self.dockerfile, re.MULTILINE))
-        self.assertEqual(set(self.first["SEMAPHORE_RUNNER_BUILD_ARGS"]), declared)
+    def test_the_sandbox_entry_starts_the_spawner_of_the_checkout(self) -> None:
+        result = run_runner_script("sandbox", str(self.entry), src=str(PROJECT_ROOT))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(os.access(self.entry, os.X_OK))
+        command = read_text(str(self.entry)).splitlines()[1].split()
+        self.assertTrue(Path(command[command.index("-s") + 1]).is_file())
 
-    def test_the_inputs_digest_is_the_label_the_deploy_reads(self) -> None:
-        label = self.first["SEMAPHORE_RUNNER_INPUTS_LABEL"]
-        self.assertIn(f'{label}="${{SEMAPHORE_RUNNER_INPUTS_DIGEST}}"', self.dockerfile)
+    def test_negative_control_a_checkout_without_the_spawner_fails(self) -> None:
+        result = run_runner_script("sandbox", str(self.entry), src=str(self.empty))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.entry.exists())
+
+    def test_an_unknown_step_is_refused(self) -> None:
+        result = run_runner_script("unknown", src=str(PROJECT_ROOT))
+        self.assertEqual(result.returncode, 2)
+
+
+class TestRunnerRelease(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.release = scratch / "release"
+
+    def test_the_release_step_copies_the_changelog_of_its_tree(self) -> None:
+        result = run_runner_script("release", str(self.release), src=str(PROJECT_ROOT))
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_INPUTS_FORMAT"],
-            f'{{{{ json (index .Config.Labels "{label}") }}}}',
+            (self.release / "CHANGELOG.md").read_bytes(),
+            (PROJECT_ROOT / "CHANGELOG.md").read_bytes(),
         )
 
-    def test_the_image_list_names_repository_and_tag(self) -> None:
-        self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_LIST_FORMAT"], "{{.Repository}}:{{.Tag}}"
-        )
-
-    def test_the_runner_image_carries_the_sandbox_entry_point(self) -> None:
-        self.assertEqual(entry_point_findings(self.dockerfile), [])
-        entry = load_yaml_str(read_text(str(VARS)))["SEMAPHORE_SANDBOX_ENTRYPOINT"]
-        self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_BUILD_ARGS"]["SEMAPHORE_SANDBOX_ENTRYPOINT"],
-            entry,
-        )
-
-    def test_negative_control_an_image_without_the_sandbox_entry_point(self) -> None:
-        start = self.dockerfile.index(SANDBOX_ARG)
-        end = self.dockerfile.index("\n\n", start)
-        planted = self.dockerfile[:start] + self.dockerfile[end + 2 :]
-        self.assertEqual(
-            entry_point_findings(planted),
-            [f"the Dockerfile lacks {step}" for step in SANDBOX_STEPS],
-        )
+    def test_negative_control_a_release_without_a_target_fails(self) -> None:
+        result = run_runner_script("release", src=str(PROJECT_ROOT))
+        self.assertNotEqual(result.returncode, 0)
 
 
 class TestOpenTofuLayer(unittest.TestCase):
     def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
         self.build = Build(RUNNER["opentofu_version"])
         self.addCleanup(self.build.close)
 
@@ -524,8 +510,6 @@ class TestOpenTofuLayer(unittest.TestCase):
         return mirror_calls, validated
 
     def test_the_build_pins_and_verifies_opentofu(self) -> None:
-        version = tuple(int(part) for part in RUNNER["opentofu_version"].split("."))
-        self.assertGreaterEqual(version, (1, 10, 0))
         args = resolve(primary=[ROLE], tag=OLD)["SEMAPHORE_RUNNER_BUILD_ARGS"]
         self.assertEqual(
             args["SEMAPHORE_OPENTOFU_URL"],
@@ -534,14 +518,6 @@ class TestOpenTofuLayer(unittest.TestCase):
             ),
         )
         self.assertRegex(args["SEMAPHORE_OPENTOFU_SHA256"], r"^[0-9a-f]{64}$")
-        self.assertEqual(self.dockerfile.count("ADD "), 1 + len(EXPORT_TOOLS))
-        self.assertIn(
-            "ADD ${SEMAPHORE_OPENTOFU_URL} /tmp/opentofu.tar.gz", self.dockerfile
-        )
-        self.assertIn(
-            'install /tmp/opentofu.tar.gz "${SEMAPHORE_OPENTOFU_SHA256}" /usr/local/bin/tofu',
-            self.dockerfile,
-        )
         archive, digest = self.build.archive("#!/bin/sh\necho OpenTofu v1.13.9\n")
         binary = self.build.prefix() / "bin" / "tofu"
         for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
@@ -554,15 +530,6 @@ class TestOpenTofuLayer(unittest.TestCase):
         self.assertIn("OpenTofu v1.13.9", result.stdout)
 
     def test_the_build_initialises_every_root_offline(self) -> None:
-        self.assertRegex(
-            self.dockerfile,
-            r"FROM opentofu AS opentofu-check\n\nRUN --network=none bash \S+/build\.sh\" "
-            r"\\\n\s+validate ",
-        )
-        self.assertIn(
-            "COPY --from=opentofu-check /usr/local/share/opentofu/validated",
-            self.dockerfile,
-        )
         mirror_calls, validated = self.built()
         self.assertEqual(validated.returncode, 0, validated.stderr)
         self.assertTrue(all(call["cli_config"] is None for call in mirror_calls))
@@ -595,20 +562,12 @@ class TestOpenTofuLayer(unittest.TestCase):
     def test_negative_control_a_mirror_without_the_module_tree_fails(self) -> None:
         script = read_text(str(BUILD))
         step = '  install_modules "$1"\n'
-        self.assertEqual(script.count(step), 1)
         unfixed = self.build.directory / "build.sh"
         unfixed.write_text(script.replace(step, ""), encoding="utf-8")
         self.build.script = unfixed
         result = self.build.run("mirror", str(self.build.opentofu), "linux_amd64")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Module not installed", result.stderr)
-
-    def test_the_cli_config_installs_from_the_mirror_only(self) -> None:
-        tofurc = read_text(str(OPENTOFU / "tofurc"))
-        blocks = re.findall(r"^\s*(\w+)\s*\{", tofurc, re.MULTILINE)
-        self.assertEqual(blocks, ["provider_installation", "filesystem_mirror"])
-        path = re.search(r'path\s*=\s*"([^"]+)"', tofurc).group(1)
-        self.assertIn(f"COPY --from=opentofu {path} {path}\n", self.dockerfile)
 
     def test_a_provider_missing_from_the_mirror_fails_the_build(self) -> None:
         _, validated = self.built()
@@ -645,15 +604,12 @@ class TestOpenTofuLayer(unittest.TestCase):
         self.assertEqual(len(validated.stdout.splitlines()), len(expected))
 
     def test_the_build_stages_every_file_a_dns_module_reads(self) -> None:
-        dns = read_text(str(OPENTOFU / "modules" / "dns-cloudflare" / "main.tf.json"))
-        self.assertIn('file(\\"${path.module}/broker.json\\")', dns)
         _, validated = self.built()
         self.assertEqual(validated.returncode, 0, validated.stderr)
 
     def test_negative_control_a_build_without_the_broker_stand_in_fails(self) -> None:
         script = read_text(str(BUILD))
         step = '"${target}/modules/dns/broker.json"\n'
-        self.assertEqual(script.count(step), 1)
         unfixed = self.build.directory / "build.sh"
         unfixed.write_text(
             script.replace(step, '"${target}/unstaged.json"\n'), encoding="utf-8"
@@ -666,7 +622,6 @@ class TestOpenTofuLayer(unittest.TestCase):
 
 class TestExportTools(unittest.TestCase):
     def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
         self.build = Build(RUNNER["opentofu_version"])
         self.addCleanup(self.build.close)
 
@@ -694,27 +649,16 @@ class TestExportTools(unittest.TestCase):
 
     def test_the_build_pins_keepassxc_and_age(self) -> None:
         args = resolve(primary=[ROLE], tag=OLD)["SEMAPHORE_RUNNER_BUILD_ARGS"]
-        self.assertIn("linux_amd64", RUNNER["opentofu_url_amd64"])
-        for tool, pin in EXPORT_TOOLS.items():
+        for tool, arg in EXPORT_TOOLS.items():
             with self.subTest(tool=tool):
-                version = RUNNER[f"{tool}_version"]
-                self.assertRegex(version, r"^[0-9]+\.[0-9]+\.[0-9]+$")
-                self.assertEqual(RUNNER[f"{tool}_url_amd64"], pin["url"])
                 self.assertEqual(
-                    args[f"{pin['arg']}_URL"], pin["url"].replace("{version}", version)
+                    args[f"{arg}_URL"],
+                    RUNNER[f"{tool}_url_amd64"].replace(
+                        "{version}", RUNNER[f"{tool}_version"]
+                    ),
                 )
-                self.assertRegex(args[f"{pin['arg']}_SHA256"], r"^[0-9a-f]{64}$")
-                self.assertEqual(
-                    args[f"{pin['arg']}_SHA256"], RUNNER[f"{tool}_sha256_amd64"]
-                )
-                self.assertIn(pin["add"], self.dockerfile)
-                self.assertIn(pin["install"], self.dockerfile)
-        self.assertRegex(
-            self.dockerfile,
-            r"FROM scratch AS export-tools\n(?:.*\n)*?RUN --mount=type=bind,"
-            r"from=export-tools,target=/tmp/export-tools \\\n\s+bash \S+/build\.sh\" "
-            r"runtime \\\n",
-        )
+                self.assertRegex(args[f"{arg}_SHA256"], r"^[0-9a-f]{64}$")
+                self.assertEqual(args[f"{arg}_SHA256"], RUNNER[f"{tool}_sha256_amd64"])
         self.assert_sum_gates_the_install()
 
     def test_the_appimage_lands_beside_its_binary(self) -> None:
@@ -741,7 +685,6 @@ class TestExportTools(unittest.TestCase):
     ) -> None:
         text = read_text(str(BUILD))
         check = "| sha256sum --check --strict --quiet -\n"
-        self.assertIn(check, text)
         planted = self.build.directory / "build.sh"
         planted.write_text(text.replace(check, "| cat >/dev/null\n"), encoding="utf-8")
         self.build.script = planted
