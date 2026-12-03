@@ -24,8 +24,12 @@ address() {
 	mesh_helper address "${INV}/host_vars" "$1" "$2"
 }
 
+conf_path() {
+	printf '/etc/wireguard/%s.conf' "$1"
+}
+
 conf_has() {
-	on "$1" grep -q -E "$3" "/etc/wireguard/$2.conf"
+	on "$1" grep -q -E "$3" "$(conf_path "$2")"
 }
 
 underlay_ipv4() {
