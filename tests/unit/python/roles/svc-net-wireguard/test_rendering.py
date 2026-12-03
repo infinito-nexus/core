@@ -81,6 +81,77 @@ IPV6_PINS = {
 IPV6_ROAMER = {**ROAMER, "underlay": "ipv6"}
 IPV6_FULL_MEMBER = {**FULL_MEMBER, "underlay": "ipv6"}
 
+HUB_CONF = """[Interface]
+Address = 10.0.0.1/24
+PrivateKey = private-key-stub
+MTU = 1360
+
+ListenPort = 51871
+
+
+
+
+[Peer]
+PublicKey = key-echo
+AllowedIPs = 10.0.0.11/32
+
+
+
+[Peer]
+PublicKey = key-laptop
+AllowedIPs = 10.0.0.5/32
+
+
+
+"""
+ROAMER_CONF = """[Interface]
+Address = 10.0.0.5/24
+PrivateKey = private-key-stub
+MTU = 1360
+
+
+
+
+[Peer]
+PublicKey = key-galaxy
+AllowedIPs = 10.0.0.0/24
+
+Endpoint = 192.0.2.1:51871
+PersistentKeepalive = 25
+
+
+
+"""
+FULL_MEMBER_CONF = """[Interface]
+Address = 10.100.200.11/24
+PrivateKey = private-key-stub
+MTU = 1360
+
+ListenPort = 51900
+
+
+
+
+[Peer]
+PublicKey = k2
+AllowedIPs = 10.0.0.11/32
+
+Endpoint = 192.0.2.12:51900
+PersistentKeepalive = 25
+
+
+
+[Peer]
+PublicKey = k3
+AllowedIPs = 10.0.0.11/32
+
+Endpoint = 192.0.2.13:51900
+PersistentKeepalive = 25
+
+
+
+"""
+
 
 def _filters() -> dict:
     spec = importlib.util.spec_from_file_location(
@@ -177,6 +248,17 @@ class TestTheFullMeshMember(unittest.TestCase):
         self.assertIn("Endpoint = 192.0.2.13:51900", peers["k3"])
 
 
+class TestAnUnmarkedMeshRendersByteForByteAsBefore(unittest.TestCase):
+    def test_the_hub(self):
+        self.assertEqual(HUB_CONF, render_interface(HUB, PINS))
+
+    def test_the_roaming_spoke(self):
+        self.assertEqual(ROAMER_CONF, render_interface(ROAMER, PINS))
+
+    def test_the_full_mesh_member(self):
+        self.assertEqual(FULL_MEMBER_CONF, render_interface(FULL_MEMBER, PINS))
+
+
 class TestTheIpv6Underlay(unittest.TestCase):
     def test_a_roaming_spoke_dials_the_hub_at_its_bracketed_ipv6_address(self):
         rendered = render_interface(IPV6_ROAMER, IPV6_PINS)
@@ -217,18 +299,18 @@ class TestTheMtuWiring(unittest.TestCase):
             WIREGUARD_ACTIVE_MESHES=meshes,
             wireguard_pins=pins,
             NETWORK_PUBLIC_DNS_RESOLVERS=self.V4_RESOLVERS,
-            NETWORK_PUBLIC_DNS_RESOLVERS_IPV6=self.V6_RESOLVERS,
+            WIREGUARD_PMTU_RESOLVERS_IPV6=self.V6_RESOLVERS,
         )
         overhead = self._render(
             "WIREGUARD_TUNNEL_HEADER_BYTES",
             WIREGUARD_PMTU_TARGETS=targets,
-            WIREGUARD_HEADER_BYTES=self.VARS["WIREGUARD_HEADER_BYTES"],
+            WIREGUARD_HEADER_BYTES_IPV4=self.VARS["WIREGUARD_HEADER_BYTES_IPV4"],
             WIREGUARD_HEADER_BYTES_IPV6=self.VARS["WIREGUARD_HEADER_BYTES_IPV6"],
         )
         return targets, overhead
 
     def test_the_header_sizes_are_the_ipv4_and_ipv6_tunnel_overheads(self):
-        self.assertEqual(60, self.VARS["WIREGUARD_HEADER_BYTES"])
+        self.assertEqual(60, self.VARS["WIREGUARD_HEADER_BYTES_IPV4"])
         self.assertEqual(80, self.VARS["WIREGUARD_HEADER_BYTES_IPV6"])
 
     def test_an_ipv4_spoke_measures_its_hub_and_subtracts_60(self):
@@ -247,6 +329,13 @@ class TestTheMtuWiring(unittest.TestCase):
         self.assertEqual(
             ([*self.V6_RESOLVERS, "192.0.2.1"], 80),
             self._overhead(meshes, {"wg0": PINS["wg0"], "v6": {}}),
+        )
+
+    def test_an_ipv4_spoke_that_hubs_another_ipv4_mesh_measures_only_its_hub(self):
+        meshes = {"wg0": ROAMER, "v4": {**HUB, "name": "v4"}}
+        self.assertEqual(
+            (["192.0.2.1"], 60),
+            self._overhead(meshes, {"wg0": PINS["wg0"], "v4": {}}),
         )
 
     def _endpoints(self, name: str, meshes: dict) -> list:
