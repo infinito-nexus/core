@@ -21,7 +21,6 @@ DOCKER_HUB_PREFIXES = (
 )
 
 _PRIVATE_HOST_SUFFIXES = (".local", ".localhost", ".internal")
-RETIRED = "eol"
 
 
 @dataclass(frozen=True)
@@ -205,22 +204,6 @@ def canonical_image_name(image: str) -> str:
     return base
 
 
-def role_lifecycle(services: dict) -> str:
-    """The role's lifecycle stage, empty when no service names one.
-
-    Args:
-        services: the parsed ``meta/services.yml`` of one role.
-
-    Returns:
-        The stage of the one entry that carries a ``lifecycle`` field, which
-        is the role's primary service.
-    """
-    for entry in services.values():
-        if isinstance(entry, dict) and entry.get("lifecycle"):
-            return str(entry["lifecycle"])
-    return ""
-
-
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     """
     Yield all ImageRef entries discovered across all roles in ``repo_root``.
@@ -233,10 +216,10 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     can never be mirrored. ``<entity>.architecture_tags`` yields one ref per
     rewritten architecture the same way, carrying that architecture.
 
-    Two kinds of role are left out. One the updaters do not maintain
-    (``is_maintained``), and one whose lifecycle is ``eol``: a retired role sits
-    outside the lifecycle envelope ``default.env`` tests, so no deploy can reach
-    its images, and its upstream is free to withdraw them. MinIO's quay tags
+    A role the updaters do not maintain (``is_maintained``) is left out: a
+    retired role (``deprecated`` or ``eol``) sits outside the lifecycle envelope
+    ``default.env`` tests, so no deploy can reach its images, an update of them
+    would pass CI untested, and its upstream is free to withdraw them. MinIO's quay tags
     answer 401 to anonymous pulls and exist nowhere else, which failed the
     mirror job on every run while nothing could have consumed the result.
 
@@ -252,9 +235,6 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
         services = load_yaml(services_file)
 
         if not isinstance(services, dict):
-            continue
-
-        if role_lifecycle(services) == RETIRED:
             continue
 
         for service_name, service in services.items():

@@ -27,6 +27,7 @@ import yaml
 
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_str
+from utils.roles.lifecycle import STAGES
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
     ROLE_FILE_META_SERVICES,
@@ -37,17 +38,7 @@ from . import PROJECT_ROOT
 
 ROLES_DIR = PROJECT_ROOT / "roles"
 
-ALLOWED_LIFECYCLES = {
-    "planned",
-    "pre-alpha",
-    "alpha",
-    "beta",
-    "rc",
-    "stable",
-    "maintenance",
-    "deprecated",
-    "eol",
-}
+ALLOWED_LIFECYCLES = frozenset(STAGES)
 
 LEGACY_PORT_ALLOWLIST = {
     ("web-app-bigbluebutton", "bigbluebutton", "local", "http"): {48087},

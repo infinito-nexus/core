@@ -66,14 +66,15 @@ class TestIsMaintained(unittest.TestCase):
             services_path.write_text(services, encoding="utf-8")
         return roles_root
 
-    def test_an_eol_role_is_not_maintained(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            roles_root = self._roles(tmp, "demo:\n  lifecycle: eol\n")
+    def test_a_retired_role_is_not_maintained(self) -> None:
+        for stage in ("deprecated", "eol"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
+                roles_root = self._roles(tmp, f"demo:\n  lifecycle: {stage}\n")
 
-            self.assertFalse(is_maintained(roles_root, "web-app-demo"))
+                self.assertFalse(is_maintained(roles_root, "web-app-demo"))
 
     def test_every_other_stage_is_maintained(self) -> None:
-        for stage in ("pre-alpha", "beta", "maintenance", "deprecated"):
+        for stage in ("pre-alpha", "beta", "maintenance"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
                 roles_root = self._roles(tmp, f"demo:\n  lifecycle: {stage}\n")
 

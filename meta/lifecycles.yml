@@ -1,0 +1,42 @@
+---
+#   description  one line, shown wherever a report explains the stage
+#   updates      the version updaters bump the role's images, refs and pins
+#   inventory    what the update check reports for a deployed role of the
+#                stage: ok, warn or fail
+
+planned:
+  description: on the roadmap, no code yet
+  updates: true
+  inventory: ok
+pre-alpha:
+  description: scaffolding, too unstable to test
+  updates: true
+  inventory: ok
+alpha:
+  description: deploys end-to-end with a smoke spec
+  updates: true
+  inventory: ok
+beta:
+  description: documented integrations tested
+  updates: true
+  inventory: ok
+rc:
+  description: burn-in on production, intends stable
+  updates: true
+  inventory: ok
+stable:
+  description: shipped in a release without a hotfix
+  updates: true
+  inventory: ok
+maintenance:
+  description: stable coverage, feature-frozen
+  updates: true
+  inventory: ok
+deprecated:
+  description: kept for compatibility, untested, do not adopt
+  updates: false
+  inventory: warn
+eol:
+  description: "end of life: shipped but not tested or maintained"
+  updates: false
+  inventory: fail

@@ -8,6 +8,7 @@ For general documentation rules such as links, writing style, RFC 2119 keywords,
 ## Overview 🗺️
 
 A role's lifecycle value sits on a single linear axis from `planned` (no code yet) to `eol` (end of life).
+[meta/lifecycles.yml](../../../../../meta/lifecycles.yml) is the SPOT for the stages, their order and the properties code reads per stage (report description, whether the version updaters bump the role, the update check's severity); this page holds the criteria.
 A subset of stages is the **tested** envelope: roles in those stages MUST be exercised by the project's automated test suite on every change, and a failing test blocks the release.
 Stages outside that envelope MAY ship without automated coverage.
 
@@ -101,6 +102,7 @@ A `deprecated` role:
 
 - MUST be tagged with a "Deprecated" banner in its `README.md` pointing at the successor.
 - MUST NOT be exercised by the matrix-deploy, and a failure in it MUST NOT block any release.
+- Is skipped by the version updaters, because no CI deploy would test a bump (see [cli/contributing/update](../../../../../cli/contributing/update/README.md)).
 - SHOULD be removed within a small number of releases.
 
 ### eol 🪦

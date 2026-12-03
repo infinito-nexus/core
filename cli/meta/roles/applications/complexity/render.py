@@ -7,6 +7,7 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import dump_yaml_str
+from utils.roles.lifecycle import LIFECYCLES, STAGES
 from utils.symbol_glossary import to_emoji
 
 if TYPE_CHECKING:
@@ -40,18 +41,7 @@ def _variant_cell(row: ComplexityRow) -> str:
     return "" if row.variant is None else str(row.variant)
 
 
-_LIFECYCLE_STAGES = (
-    "planned",
-    "pre-alpha",
-    "alpha",
-    "beta",
-    "rc",
-    "stable",
-    "maintenance",
-    "deprecated",
-    "eol",
-)
-_LIFECYCLE_SYMBOLS: dict[str, str] = {s: to_emoji(s) for s in _LIFECYCLE_STAGES}
+_LIFECYCLE_SYMBOLS: dict[str, str] = {s: to_emoji(s) for s in STAGES}
 
 _HEADER_NAMES = (
     "row",
@@ -130,15 +120,7 @@ _COLUMN_DOC: dict[str, str] = {
 }
 
 _LIFECYCLE_DOC: dict[str, str] = {
-    "planned": "on the roadmap, no code yet",
-    "pre-alpha": "scaffolding, too unstable to test",
-    "alpha": "deploys end-to-end with a smoke spec",
-    "beta": "documented integrations tested",
-    "rc": "burn-in on production, intends stable",
-    "stable": "shipped in a release without a hotfix",
-    "maintenance": "stable coverage, feature-frozen",
-    "deprecated": "kept for compatibility, untested, do not adopt",
-    "eol": "end of life: shipped but not tested or maintained",
+    stage: entry["description"] for stage, entry in LIFECYCLES.items()
 }
 
 

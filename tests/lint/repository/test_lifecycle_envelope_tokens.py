@@ -10,10 +10,10 @@ No role sits at that stage today, so the typo cost nothing - and the first
 promotion to it would have dropped silently out of the tested envelope, with a
 green pipeline and an untested role.
 
-The valid set is not restated here. It is ``ALLOWED_LIFECYCLES`` from
-``tests.lint.ansible.roles.meta.test_layout``, the same set that lint holds
-every role's ``meta/services.yml.<entity>.lifecycle`` to, so a stage added
-there reaches this rule in the same commit.
+The valid set is not restated here. It is ``STAGES`` from
+``utils.roles.lifecycle``, the same set the layout lint holds every role's
+``meta/services.yml.<entity>.lifecycle`` to, so a stage added there reaches
+this rule in the same commit.
 
 The envelope is split the way the Python consumer splits it:
 ``utils.roles.lifecycle.tested_lifecycles`` calls ``str.split``, so whitespace
@@ -42,13 +42,13 @@ from __future__ import annotations
 
 import unittest
 
-from tests.lint.ansible.roles.meta.test_layout import ALLOWED_LIFECYCLES
 from utils.env.parser import parse_static_env
 from utils.roles import lifecycle
 
 from . import PROJECT_ROOT
 
 _KEY = "INFINITO_LIFECYCLES"
+ALLOWED_LIFECYCLES = frozenset(lifecycle.STAGES)
 
 _TESTED_STAGES = frozenset({"alpha", "beta", "rc", "stable", "maintenance"})
 _UNTESTED_STAGES = frozenset(ALLOWED_LIFECYCLES) - _TESTED_STAGES
