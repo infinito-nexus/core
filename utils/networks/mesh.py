@@ -323,8 +323,9 @@ def pmtu_targets(
 ) -> list[str]:
     """The addresses whose path MTU bounds this host's tunnels, once each.
 
-    Every mesh contributes the addresses this host dials on it, or, where it
-    dials nobody, the public resolvers of the mesh's family.
+    Every mesh contributes the addresses this host dials on it. A mesh it
+    dials nobody on contributes the public resolvers of its family, unless
+    the host already dials an address of that family on another mesh.
 
     Args:
         meshes: mesh name to this host's interface on it.
@@ -334,15 +335,18 @@ def pmtu_targets(
         ipv6_resolvers: public IPv6 addresses probed for a mesh marked
             ``underlay: ipv6`` this host dials nobody on.
     """
+    resolvers = {IPV4_FAMILY: list(ipv4_resolvers), IPV6_FAMILY: list(ipv6_resolvers)}
+    dialled_families = {
+        ipaddress.ip_address(address).version
+        for address in dialled_addresses(pinned)
+    }
     targets: list[str] = []
     for name, interface in sorted(meshes.items()):
         dialled = list(pinned.get(str(name), {}).values())
         if dialled:
             targets += dialled
-        elif family_of(interface) == IPV6_FAMILY:
-            targets += list(ipv6_resolvers)
-        else:
-            targets += list(ipv4_resolvers)
+        elif family_of(interface) not in dialled_families:
+            targets += resolvers[family_of(interface)]
     return list(dict.fromkeys(targets))
 
 
