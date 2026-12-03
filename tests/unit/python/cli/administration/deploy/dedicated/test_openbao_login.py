@@ -143,6 +143,40 @@ class TestTheDeployLogsInToOpenBao(unittest.TestCase):
         self.assertEqual(self.stub.login_count, logins)
         runner.assert_called_once()
 
+    def test_the_vars_of_a_host_another_inventory_declares_need_no_login(
+        self,
+    ) -> None:
+        self.inventory.write_text(
+            "all:\n  hosts:\n    target.example: {}\n", encoding="utf-8"
+        )
+        logins = self.stub.login_count
+        runner, _, stderr, status = self.deploy({"BAO_ADDR": ""})
+        self.assertEqual(status, 0, stderr)
+        self.assertEqual(self.stub.login_count, logins)
+        runner.assert_called_once()
+
+    def test_the_vars_of_a_child_group_host_are_read(self) -> None:
+        self.inventory.write_text(
+            "all:\n  children:\n    web:\n      hosts:\n        host.example: {}\n",
+            encoding="utf-8",
+        )
+        runner, _, stderr, status = self.deploy({"BAO_ADDR": ""})
+        self.assertEqual(status, 1, stderr)
+        runner.assert_not_called()
+
+    def test_the_vars_behind_a_host_pattern_or_a_plugin_are_read(self) -> None:
+        for inventory in (
+            "all:\n  hosts:\n    host.example:2222: {}\n",
+            "all:\n  hosts:\n    host.exampl[d:e]: {}\n",
+            "all:\n  hosts:\n    !unsafe host.example: {}\n",
+            "plugin: constructed\n",
+        ):
+            with self.subTest(inventory=inventory):
+                self.inventory.write_text(inventory, encoding="utf-8")
+                runner, _, stderr, status = self.deploy({"BAO_ADDR": ""})
+                self.assertEqual(status, 1, stderr)
+                runner.assert_not_called()
+
     def test_a_missing_path_stops_before_the_play(self) -> None:
         self.write_host_vars(
             HOST_VARS.format(role=ROLE).replace("/ssh#private_key", "/gone#private_key")
@@ -236,7 +270,7 @@ class TestTheReferenceNames(unittest.TestCase):
                 encoding="utf-8",
             )
             inventory = root / "devices.yml"
-            inventory.write_text("all: {}\n", encoding="utf-8")
+            inventory.write_text("all:\n  hosts:\n    h: {}\n", encoding="utf-8")
             with self.assertRaises(command.OpenBaoPreflightError) as caught:
                 command.openbao_prepare(str(inventory), {})
         self.assertIn("web-app-foo.secrets.credentials.ssh", str(caught.exception))
