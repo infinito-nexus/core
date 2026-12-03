@@ -284,6 +284,25 @@ class TestMain(unittest.TestCase):
         )
         self.assertEqual(code, 0)
 
+    def test_a_selection_the_planner_refuses_fails_the_run(self) -> None:
+        with mock.patch.object(
+            validate.matrix, "candidates", side_effect=SystemExit("refused")
+        ):
+            code, _out, err = self._main(["--whitelist", "web-app-a#0@swarm+tor"])
+        self.assertEqual(code, 1)
+        self.assertIn("refuses them: refused", err)
+
+    def test_a_whitelist_pin_the_priority_line_leads_passes(self) -> None:
+        code, _out, err = self._main(
+            [
+                "--priority",
+                "web-app-a#0@swarm+tor",
+                "--whitelist",
+                "web-app-a#0@compose web-app-a#1",
+            ]
+        )
+        self.assertEqual((code, err), (0, ""))
+
     def test_a_warning_alone_does_not_fail_the_run(self) -> None:
         code, out, _err = self._main(["--whitelist", "web-app-gone"])
         self.assertEqual(code, 0)
