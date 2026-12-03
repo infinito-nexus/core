@@ -83,7 +83,7 @@
   changed_when: false
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-- name: "🔐 Hand each login to the Playwright AppRole, keeping fields another role adds, such as Semaphore's break-glass token"
+- name: "🔐 Hand each login to the Playwright AppRole, keeping fields other roles add"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec -i {{ OPENBAO_LOCAL_CID | quote }}
     bao kv put -mount={{ OPENBAO_PLAYWRIGHT_CONFIG.mount | quote }} {{ OPENBAO_PLAYWRIGHT_CONFIG.logins[item.item] | quote }} -

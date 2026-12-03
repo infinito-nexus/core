@@ -34,7 +34,7 @@
   changed_when: "'PRUNED' in semaphore_breakglass_token_prune.stdout"
   delegate_to: "{{ SEMAPHORE_DATABASE_HOST_NODE }}"
 
-- name: "🎟️ Mint the break-glass API token the E2E run signs in with while the password login is off"
+- name: "🎟️ Mint the break-glass API token for E2E while password login is off"
   ansible.builtin.command:
     argv:
       - container
@@ -57,7 +57,7 @@
   delegate_to: "{{ SEMAPHORE_HOST_NODE }}"
   when: SEMAPHORE_BREAKGLASS_TOKEN_ENABLED | bool
 
-- name: "🔐 Hand the break-glass login to OpenBao, with the API token only while one was minted"
+- name: "🔐 Hand the break-glass login to OpenBao, with the token only if minted"
   ansible.builtin.include_role:
     name: web-app-openbao
     tasks_from: utils/kv_handoff.yml
