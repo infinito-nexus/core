@@ -14,6 +14,7 @@ from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.networks.mesh import (
     APPLICATION_ID,
     INTERFACES_KEY,
+    UNDERLAY_KEY,
     interfaces,
     owned_interface,
 )
@@ -191,6 +192,10 @@ def write_mesh(
         entry["address"] = member.address
         entry["subnet"] = mesh.spec.subnet
         entry["listen_port"] = mesh.spec.listen_port
+        if mesh.spec.underlay:
+            entry[UNDERLAY_KEY] = mesh.spec.underlay
+        else:
+            entry.pop(UNDERLAY_KEY, None)
         entry["is_hub"] = member.is_hub
         entry["primary"] = is_primary
         entry["public_key"] = member.public_key
