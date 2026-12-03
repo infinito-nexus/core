@@ -1,0 +1,22 @@
+---
+- name: "⏱️ Install the host helper of the persistent instances"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_on_calendar: "{{ INCUS_HELPER_SCHEDULE }}"
+    system_service_timer_enabled: true
+    system_service_tpl_after: docker.service
+    system_service_tpl_wanted_by: docker.service
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ INCUS_HELPER_ARGS | join(' ') }}"
+  when: INCUS_INSTANCES | length > 0
+
+- name: "🔍 Look for the host helper of the persistent instances"
+  ansible.builtin.stat:
+    path: "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id)] | path_join }}"
+  register: svc_virt_incus_helper_unit
+
+- name: "🗑️ Retire the host helper once no instance is declared"
+  ansible.builtin.include_tasks: helper/retire.yml
+  when:
+    - INCUS_INSTANCES | length == 0
+    - svc_virt_incus_helper_unit.stat.exists

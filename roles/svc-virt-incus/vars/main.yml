@@ -1,5 +1,6 @@
 ---
 application_id: "svc-virt-incus"
+system_service_id: "{{ application_id }}"
 
 INCUS_OS_FAMILIES:
   - Archlinux
@@ -25,10 +26,45 @@ INCUS_PROJECT_CONFIG:
   restricted.virtual-machines.lowlevel: block
   limits.instances: "{{ (INCUS_MAX_RUNNING | int) + (INCUS_AGENTS.warm_pool | int) }}"
   limits.disk: "{{ INCUS_STORAGE_POOL.size }}"
+INCUS_INSTANCES: "{{ lookup('config', application_id, 'services.incus.instances') }}"
+INCUS_INSTANCE_NETWORK: "{{ lookup('config', application_id, 'services.incus.instance_network') }}"
+INCUS_INSTANCE_PROJECT_PREFIX: home-
+INCUS_KVM_REQUIRED: >-
+  {{ (INCUS_AGENTS.enabled | bool) or (INCUS_WORKSPACES.enabled | bool)
+     or ('virtual-machine' in (INCUS_INSTANCES | dict2items | map(attribute='value.type') | list)) }}
+INCUS_SNAPSHOT_INSTANCES: "{{ INCUS_INSTANCES | incus_snapshot_instances }}"
+INCUS_SNAPSHOT_SOURCES: >-
+  {{ INCUS_INSTANCES | dict2items | selectattr('key', 'in', INCUS_SNAPSHOT_INSTANCES)
+     | map(attribute='value.ipv4') | list }}
+INCUS_SNAPSHOT_CERT_PREFIX: snap-
+INCUS_SNAPSHOT_CERT_DIR: /etc/infinito/incus-snapshot
+INCUS_SNAPSHOT_CERT_DAYS: 3650
+INCUS_SNAPSHOT_MARKER: "infinito:svc-virt-incus:snapshot"
+INCUS_SNAPSHOT_OWNER_LINE: "OWNER = \"{{ INCUS_SNAPSHOT_MARKER }}\""
+INCUS_SNAPSHOT_RESTORE_PREFIX: restore-to-
+INCUS_SNAPSHOT_DISK_ONLY: instance_snapshot_disk_only_restore
+INCUS_INSTANCE_UPLINK: "{{ ansible_facts['default_ipv4']['interface'] }}"
+INCUS_INSTANCE_PRIVATE_RANGES:
+  ipv4: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+  ipv6: ["fc00::/7", "fe80::/10"]
+INCUS_HELPER_SCHEDULE: "*-*-* *:*:00"
+INCUS_HELPER_PAUSE_FILE: "/run/{{ system_service_id }}.pause"
+INCUS_HELPER_ARGS: >-
+  {{ ['--bridge', INCUS_INSTANCE_NETWORK.name, '--uplink', INCUS_INSTANCE_UPLINK]
+     + (['--marker', INCUS_SNAPSHOT_MARKER, '--certificate-prefix', INCUS_SNAPSHOT_CERT_PREFIX,
+         '--project-prefix', INCUS_INSTANCE_PROJECT_PREFIX, '--request-prefix', INCUS_SNAPSHOT_RESTORE_PREFIX,
+         '--disk-only-extension', INCUS_SNAPSHOT_DISK_ONLY, '--pause-file', INCUS_HELPER_PAUSE_FILE]
+        if INCUS_SNAPSHOT_INSTANCES | length > 0 else []) }}
+INCUS_SNAPSHOT_GRANTS: >-
+  {{ INCUS_SNAPSHOT_INSTANCES | incus_snapshot_grants(svc_virt_incus_snapshot_trust.stdout | from_json,
+     INCUS_INSTANCE_PROJECT_PREFIX, INCUS_SNAPSHOT_CERT_PREFIX, INCUS_SNAPSHOT_MARKER) }}
+INCUS_AUTHORIZATION_CONFIG:
+  authorization.client.tls-restricted: "{{ 'scriptlet' if INCUS_SNAPSHOT_INSTANCES | length > 0 else '' }}"
+  authorization.scriptlet: "{{ lookup('template', 'authorization.star.j2') | trim if INCUS_SNAPSHOT_INSTANCES | length > 0 else '' }}"
 INCUS_API: "{{ lookup('config', application_id, 'services.incus.api') }}"
 INCUS_API_PORT: "{{ INCUS_API.listen | api_listener_port('services.incus.api.listen') }}"
 INCUS_API_ENDPOINT: "https://{{ 'host.docker.internal' if inventory_hostname in NETWORK_LOOPBACK_HOSTS else inventory_hostname }}:{{ INCUS_API_PORT }}"
-INCUS_API_SOURCES: "{{ INCUS_API.allowed_sources | api_listener_sources('services.incus.api.allowed_sources') }}"
+INCUS_API_SOURCES: "{{ (INCUS_API.allowed_sources + INCUS_SNAPSHOT_SOURCES) | api_listener_sources('services.incus.api.allowed_sources') }}"
 INCUS_SERVER_CONFIG:
   core.https_address: "{{ INCUS_API.listen if INCUS_API.enabled | bool else '' }}"
   core.remote_token_expiry: "{{ lookup('config', application_id, 'services.incus.remote_token_expiry') }}"
@@ -39,14 +75,24 @@ INCUS_WORKSPACE_CERT_DAYS: 3650
 INCUS_PROVISION_MOUNT: platform
 INCUS_PROVISION_PATH: "provision/incus-{{ inventory_hostname }}"
 INCUS_TENANT_MOUNT: tenant
+INCUS_AGENT_BRIDGE:
+  name: "{{ INCUS_NETWORK.name }}"
+  type: bridge
+  config:
+    ipv4.address: "{{ INCUS_NETWORK.ipv4 }}"
+    ipv4.nat: "false"
+    ipv6.address: none
+INCUS_INSTANCE_BRIDGE:
+  name: "{{ INCUS_INSTANCE_NETWORK.name }}"
+  type: bridge
+  config:
+    ipv4.address: "{{ INCUS_INSTANCE_NETWORK.ipv4 }}"
+    ipv4.nat: "{{ INCUS_INSTANCE_NETWORK.nat | bool | string | lower }}"
+    ipv6.address: none
 INCUS_PRESEED:
-  networks:
-    - name: "{{ INCUS_NETWORK.name }}"
-      type: bridge
-      config:
-        ipv4.address: "{{ INCUS_NETWORK.ipv4 }}"
-        ipv4.nat: "false"
-        ipv6.address: none
+  networks: >-
+    {{ ([INCUS_AGENT_BRIDGE] if INCUS_AGENTS.enabled | bool else [])
+       + ([INCUS_INSTANCE_BRIDGE] if INCUS_INSTANCES | length > 0 else []) }}
   storage_pools:
     - name: "{{ INCUS_STORAGE_POOL.name }}"
       driver: "{{ INCUS_STORAGE_POOL.driver }}"

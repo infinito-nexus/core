@@ -16,6 +16,51 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-virt-kata/tasks/utils/assert/kvm.yml') }}"
   vars:
     assert_kvm_consumer: "{{ application_id }}"
+  when: INCUS_KVM_REQUIRED | bool
+
+- name: "🛑 Refuse an invalid persistent instance"
+  ansible.builtin.assert:
+    that:
+      - INCUS_INSTANCES | incus_instance_errors | length == 0
+    fail_msg: >-
+      {{ INCUS_INSTANCES | incus_instance_errors | join('; ') }}
+    quiet: true
+
+- name: "🔍 Look for the shared directories of the persistent instances"
+  ansible.builtin.stat:
+    path: "{{ item.value.shared_directory.source }}"
+  loop: "{{ INCUS_INSTANCES | dict2items | selectattr('value.shared_directory', 'defined') | selectattr('value.shared_directory') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: svc_virt_incus_shared_sources
+  become: true
+
+- name: "🛑 Refuse a shared directory {{ inventory_hostname }} does not hold"
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isdir
+    fail_msg: >-
+      services.incus.instances.{{ item.item.key }}.shared_directory.source
+      {{ item.item.value.shared_directory.source }} is no directory on
+      {{ inventory_hostname }}. Create it first, or drop the shared directory.
+    quiet: true
+  loop: "{{ svc_virt_incus_shared_sources.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: "🛑 Refuse a snapshot certificate next to workspaces or without the API"
+  ansible.builtin.assert:
+    that:
+      - (INCUS_SNAPSHOT_INSTANCES | length == 0) or not (INCUS_WORKSPACES.enabled | bool)
+      - (INCUS_SNAPSHOT_INSTANCES | length == 0) or (INCUS_API.enabled | bool)
+    fail_msg: >-
+      {{ INCUS_SNAPSHOT_INSTANCES | join(', ') }} opt in to snapshot_certificate. The
+      authorization scriptlet it needs judges every restricted certificate, so it
+      cannot run next to services.incus.workspaces.enabled, and the instance
+      reaches Incus only through services.incus.api.enabled. Turn workspaces off
+      and the API on, or drop snapshot_certificate.
+    quiet: true
 
 - name: "🛑 Refuse a storage driver without copy-on-write clones"
   ansible.builtin.assert:
@@ -45,7 +90,9 @@
   register: svc_virt_incus_socket
 
 - name: "🔍 Read what the running Incus daemon already holds"
-  when: svc_virt_incus_socket.stat.exists
+  when:
+    - INCUS_AGENTS.enabled | bool
+    - svc_virt_incus_socket.stat.exists
   become: true
   block:
     - name: "🔍 Read the agent VMs that run in {{ INCUS_PROJECT }}"
@@ -81,6 +128,7 @@
       cpus: 0
       memory: 0
     vm_capacity_limits: {}
+  when: INCUS_AGENTS.enabled | bool
 
 - name: "🚀 Start the Incus daemon"
   ansible.builtin.systemd_service:
@@ -134,7 +182,7 @@
     name: svc-net-firewall
   vars:
     FIREWALL_FRAGMENT_ROLE: svc-virt-incus
-  when: (INCUS_API.enabled | bool) or (INCUS_WORKSPACES.enabled | bool)
+  when: (INCUS_API.enabled | bool) or (INCUS_WORKSPACES.enabled | bool) or (INCUS_INSTANCES | length > 0)
 
 - name: "📇 Record the API endpoint and the server certificate in OpenBao"
   when:
@@ -159,49 +207,50 @@
           fingerprint: "{{ (svc_virt_incus_server.stdout | from_json).environment.certificate_fingerprint }}"
           certificate: "{{ (svc_virt_incus_server.stdout | from_json).environment.certificate }}"
 
-- name: "🔍 Read the projects of the agent instance"
-  ansible.builtin.command: incus project list --format csv --columns n
-  register: svc_virt_incus_projects
+- name: "🤖 Apply the agent project"
+  ansible.builtin.include_tasks: agents.yml
+  when: INCUS_AGENTS.enabled | bool
+
+- name: "🔍 Read the API extensions of the Incus daemon"
+  ansible.builtin.command:
+    argv: [incus, query, /1.0]
+  register: svc_virt_incus_extensions
   changed_when: false
   become: true
+  when: INCUS_SNAPSHOT_INSTANCES | length > 0
 
-- name: "🗂️ Create the agent project"
-  ansible.builtin.command: incus project create {{ INCUS_PROJECT }}
-  when: INCUS_PROJECT not in svc_virt_incus_projects.stdout_lines
-  changed_when: true
-  become: true
+- name: "🛑 Refuse snapshot certificates on an Incus without disk-only restore"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (INCUS_SNAPSHOT_INSTANCES | length == 0)
+        or (INCUS_SNAPSHOT_DISK_ONLY in ((svc_virt_incus_extensions.stdout | from_json).api_extensions))
+    fail_msg: >-
+      {{ INCUS_SNAPSHOT_INSTANCES | join(', ') }} opt in to snapshot_certificate,
+      and the host helper restores a snapshot's disk only, so a revoked device
+      never comes back. The Incus daemon on {{ inventory_hostname }} lacks the
+      API extension {{ INCUS_SNAPSHOT_DISK_ONLY }}, shipped with Incus 6.22 and
+      the LTS 6.0.6. Install such an Incus (Debian 13 ships 6.0.4), or drop
+      snapshot_certificate.
+    quiet: true
 
-- name: "🔍 Read the restrictions and limits of {{ INCUS_PROJECT }}"
-  ansible.builtin.command: incus project get {{ INCUS_PROJECT }} {{ item.key }}
-  loop: "{{ INCUS_PROJECT_CONFIG | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  register: svc_virt_incus_project_config
-  changed_when: false
-  become: true
+- name: "🔍 Look for the timer of the host helper"
+  ansible.builtin.stat:
+    path: "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id, suffix='.timer')] | path_join }}"
+  register: svc_virt_incus_helper_timer
 
-- name: "🔐 Reconcile the restrictions and limits of {{ INCUS_PROJECT }}"
-  ansible.builtin.command: >-
-    incus project set {{ INCUS_PROJECT }} {{ item.item.key }}={{ item.item.value }}
-  loop: "{{ svc_virt_incus_project_config.results }}"
-  loop_control:
-    label: "{{ item.item.key }}"
-  when: (item.stdout | trim) != (item.item.value | string)
-  changed_when: true
-  become: true
+- name: "⏸️ Apply instances and trust while the host helper is paused"
+  block:
+    - name: "⏸️ Pause the host helper and wait out its running pass"
+      ansible.builtin.include_tasks: helper/pause.yml
+      when: svc_virt_incus_helper_timer.stat.exists
 
-- name: "🔍 Read the secure boot setting of {{ INCUS_PROJECT }}"
-  ansible.builtin.command: >-
-    incus profile get default security.secureboot --project {{ INCUS_PROJECT }}
-  register: svc_virt_incus_secureboot
-  changed_when: false
-  become: true
+    - name: "📦 Route, apply and grant the persistent instances"
+      ansible.builtin.include_tasks: converge.yml
+  always:
+    - name: "▶️ Release the pause and resume the host helper"
+      ansible.builtin.include_tasks: helper/resume.yml
+      when: svc_virt_incus_helper_timer.stat.exists
 
-- name: "🔐 Set secure boot for the agent VMs of {{ INCUS_PROJECT }}"
-  ansible.builtin.command: >-
-    incus profile set default
-    security.secureboot={{ INCUS_AGENTS.secure_boot | bool | string | lower }}
-    --project {{ INCUS_PROJECT }}
-  when: (svc_virt_incus_secureboot.stdout | trim) != (INCUS_AGENTS.secure_boot | bool | string | lower)
-  changed_when: true
-  become: true
+- name: "⏱️ Reconcile the host helper of the persistent instances"
+  ansible.builtin.include_tasks: helper.yml

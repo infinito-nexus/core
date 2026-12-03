@@ -26,7 +26,13 @@ incus:
   network:
     name: agentbr0
     ipv4: 192.168.243.1/24
+  instances: {}
+  instance_network:
+    name: instbr0
+    ipv4: 192.168.244.1/24
+    nat: true
   agents:
+    enabled: true
     warm_pool: 1
     reserve:
       memory: 2GiB

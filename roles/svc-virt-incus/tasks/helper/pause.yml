@@ -1,0 +1,33 @@
+---
+- name: "⏸️ Hold the pause file every new pass of the host helper honours"
+  ansible.builtin.file:
+    path: "{{ INCUS_HELPER_PAUSE_FILE }}"
+    state: touch
+    mode: "0600"
+  become: true
+
+- name: "⏸️ Stop the timer of the host helper"
+  ansible.builtin.systemd_service:
+    name: "{{ lookup('unit_name', system_service_id, suffix='.timer') }}"
+    state: stopped
+  become: true
+
+- name: "⏳ Wait until a running pass of the host helper has finished"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - --property=ActiveState
+      - --value
+      - "{{ lookup('unit_name', system_service_id) }}"
+  register: svc_virt_incus_helper_run
+  until: (svc_virt_incus_helper_run.stdout | trim) in ['inactive', 'failed']
+  retries: 60
+  delay: 5
+  changed_when: false
+
+- name: "⏹️ Stop the host helper and drop a start job queued behind docker"
+  ansible.builtin.systemd_service:
+    name: "{{ lookup('unit_name', system_service_id) }}"
+    state: stopped
+  become: true

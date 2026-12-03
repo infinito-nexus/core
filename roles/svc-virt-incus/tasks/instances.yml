@@ -1,0 +1,36 @@
+---
+- name: "🔍 Read the projects, instances and trust entries of {{ inventory_hostname }}"
+  ansible.builtin.command:
+    argv: [incus, query, "{{ item }}"]
+  loop:
+    - /1.0/projects?recursion=1
+    - /1.0/instances?recursion=1&all-projects=true
+    - /1.0/certificates?recursion=1
+  register: svc_virt_incus_home_state
+  changed_when: false
+  become: true
+
+- name: "🧾 Name what the instance projects already hold"
+  ansible.builtin.set_fact:
+    svc_virt_incus_home_projects: "{{ svc_virt_incus_home_state.results[0].stdout | from_json }}"
+    svc_virt_incus_home_instances: >-
+      {{ svc_virt_incus_home_state.results[1].stdout | from_json
+         | selectattr('project', 'match', '^' ~ INCUS_INSTANCE_PROJECT_PREFIX) | list }}
+    svc_virt_incus_home_trust: "{{ svc_virt_incus_home_state.results[2].stdout | from_json }}"
+
+- name: "📣 Report the instances that left the inventory"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.project }}/{{ item.name }} is no longer declared in
+      services.incus.instances. The deploy never deletes an instance; remove it
+      with incus delete --project {{ item.project }} {{ item.name }} once its data is safe.
+  loop: "{{ svc_virt_incus_home_instances | rejectattr('name', 'in', INCUS_INSTANCES.keys() | list) | list }}"
+  loop_control:
+    label: "{{ item.project }}/{{ item.name }}"
+
+- name: "📦 Apply each persistent instance"
+  ansible.builtin.include_tasks: instances/apply.yml
+  loop: "{{ INCUS_INSTANCES | dict2items }}"
+  loop_control:
+    loop_var: svc_virt_incus_instance
+    label: "{{ svc_virt_incus_instance.key }}"

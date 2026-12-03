@@ -1,4 +1,3 @@
----
 # Admission checks for embodied mode, included by the agent role BEFORE it
 # deploys. They cannot live in svc-ai-robot's own tasks: the agent is a shared
 # service, so sys-service-loader preloads it in the constructor stage while the
@@ -15,6 +14,15 @@
       list every device the agent may drive (e.g. /dev/gpiomem, /dev/i2c-1, /dev/video0).
       An empty list means deny-all, so there is nothing to deploy.
 
+- name: "🔍 Load the isolation flavors of svc-ai-robot"
+  ansible.builtin.include_vars:
+    file: "{{ lookup('path_absolute', 'roles/svc-ai-robot/vars/main.yml') }}"
+    name: admit_robot
+
+- name: "🧭 Publish the isolation flavor to {{ admit_agent_role }}"
+  ansible.builtin.set_fact:
+    ROBOT_ISOLATION: "{{ admit_robot.ROBOT_ISOLATION }}"
+
 - name: "🔍 Collect the applications sharing this device"
   ansible.builtin.set_fact:
     _admit_foreign_apps: >-
@@ -26,13 +34,57 @@
       }}
   changed_when: false
 
+- name: "🛑 Refuse an unknown isolation flavor"
+  ansible.builtin.assert:
+    that:
+      - ROBOT_ISOLATION in admit_robot.ROBOT_ISOLATION_FLAVORS
+    fail_msg: >-
+      svc-ai-robot: services.robot.isolation is '{{ ROBOT_ISOLATION }}'. Pick one of
+      {{ admit_robot.ROBOT_ISOLATION_FLAVORS | join(', ') }}, ordered from strictest to weakest.
+
 - name: "🛑 Refuse privileged hardware access on a shared device"
   ansible.builtin.assert:
     that:
-      - _admit_foreign_apps | length == 0
+      - ROBOT_ISOLATION != 'docker' or (_admit_foreign_apps | length == 0)
       - (groups['svc-swarm-node'] | default([])) | length <= 1
     fail_msg: >-
-      svc-ai-robot grants {{ admit_agent_role }} direct hardware access, so it MUST own a
-      dedicated, single-tenant, network-segmented device. This host also runs
+      svc-ai-robot grants {{ admit_agent_role }} direct hardware access in the
+      '{{ ROBOT_ISOLATION }}' flavor, so it MUST own a dedicated, single-tenant,
+      network-segmented device. This host also runs
       {{ _admit_foreign_apps | join(', ') or 'a multi-node swarm' }}. Move the robot to its own
-      device instead of widening the blast radius of the cluster.
+      device, or pick an isolating flavor (incus-vm, kata, incus-container) instead of widening
+      the blast radius of the cluster.
+
+- name: "🛑 Refuse the kata flavor without the Kata runtime"
+  ansible.builtin.assert:
+    that:
+      - "'svc-virt-kata' in group_names"
+      - SANDBOX_RUNTIME == 'kata'
+    fail_msg: >-
+      svc-ai-robot: the kata flavor runs {{ admit_agent_role }} under the Kata runtime, but
+      {{ inventory_hostname }} {{ 'runs SANDBOX_RUNTIME ' ~ SANDBOX_RUNTIME if 'svc-virt-kata' in group_names
+      else 'does not carry svc-virt-kata' }}. Add svc-virt-kata on a host with /dev/kvm, or pick
+      another flavor.
+  when: ROBOT_ISOLATION == 'kata'
+
+- name: "🛑 Refuse an Incus flavor outside its declared instance"
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == 'community.general.incus'
+      - ROBOT_PARENT_HOST is defined
+      - ROBOT_PARENT_HOST in hostvars
+      - "'svc-virt-incus' in hostvars[ROBOT_PARENT_HOST].group_names"
+      - >-
+        (hostvars[ROBOT_PARENT_HOST].get('applications', {}).get('svc-virt-incus', {})
+        .get('services', {}).get('incus', {}).get('instances', {})
+        .get(inventory_hostname, {}).get('type'))
+        == admit_robot.ROBOT_INCUS_INSTANCE_TYPES[ROBOT_ISOLATION]
+    fail_msg: >-
+      svc-ai-robot: the {{ ROBOT_ISOLATION }} flavor runs {{ admit_agent_role }} inside the Incus
+      instance {{ inventory_hostname }}. Reach this host with ansible_connection
+      community.general.incus, name its Incus host in ROBOT_PARENT_HOST, put svc-virt-incus on
+      that host and declare services.incus.instances.{{ inventory_hostname }} there with type
+      {{ admit_robot.ROBOT_INCUS_INSTANCE_TYPES[ROBOT_ISOLATION] }}. An inventory that ran the
+      robot as a plain container before keeps that by setting
+      applications.svc-ai-robot.services.robot.isolation to docker.
+  when: ROBOT_ISOLATION in admit_robot.ROBOT_INCUS_INSTANCE_TYPES

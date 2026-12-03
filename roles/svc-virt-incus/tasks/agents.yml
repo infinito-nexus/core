@@ -1,0 +1,47 @@
+---
+- name: "🔍 Read the projects of the agent instance"
+  ansible.builtin.command: incus project list --format csv --columns n
+  register: svc_virt_incus_projects
+  changed_when: false
+  become: true
+
+- name: "🗂️ Create the agent project"
+  ansible.builtin.command: incus project create {{ INCUS_PROJECT }}
+  when: INCUS_PROJECT not in svc_virt_incus_projects.stdout_lines
+  changed_when: true
+  become: true
+
+- name: "🔍 Read the restrictions and limits of {{ INCUS_PROJECT }}"
+  ansible.builtin.command: incus project get {{ INCUS_PROJECT }} {{ item.key }}
+  loop: "{{ INCUS_PROJECT_CONFIG | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: svc_virt_incus_project_config
+  changed_when: false
+  become: true
+
+- name: "🔐 Reconcile the restrictions and limits of {{ INCUS_PROJECT }}"
+  ansible.builtin.command: >-
+    incus project set {{ INCUS_PROJECT }} {{ item.item.key }}={{ item.item.value }}
+  loop: "{{ svc_virt_incus_project_config.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: (item.stdout | trim) != (item.item.value | string)
+  changed_when: true
+  become: true
+
+- name: "🔍 Read the secure boot setting of {{ INCUS_PROJECT }}"
+  ansible.builtin.command: >-
+    incus profile get default security.secureboot --project {{ INCUS_PROJECT }}
+  register: svc_virt_incus_secureboot
+  changed_when: false
+  become: true
+
+- name: "🔐 Set secure boot for the agent VMs of {{ INCUS_PROJECT }}"
+  ansible.builtin.command: >-
+    incus profile set default
+    security.secureboot={{ INCUS_AGENTS.secure_boot | bool | string | lower }}
+    --project {{ INCUS_PROJECT }}
+  when: (svc_virt_incus_secureboot.stdout | trim) != (INCUS_AGENTS.secure_boot | bool | string | lower)
+  changed_when: true
+  become: true

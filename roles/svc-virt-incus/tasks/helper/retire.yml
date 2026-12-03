@@ -1,0 +1,40 @@
+---
+- name: "⏹️ Stop and disable the host helper"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - disable
+      - --now
+      - "{{ lookup('unit_name', system_service_id, suffix='.timer') }}"
+      - "{{ lookup('unit_name', system_service_id) }}"
+  changed_when: true
+  failed_when: false
+  become: true
+
+- name: "🧹 Remove the egress rules of the host helper"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter }}"
+      - "{{ system_service_id | get_service_script_path('py') }}"
+      - --bridge
+      - "{{ INCUS_INSTANCE_NETWORK.name }}"
+      - --uplink
+      - "{{ INCUS_INSTANCE_UPLINK }}"
+      - --retire
+  changed_when: true
+  become: true
+
+- name: "🗑️ Remove the units and the script of the host helper"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id, suffix='.timer')] | path_join }}"
+    - "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id)] | path_join }}"
+    - "{{ system_service_id | get_service_script_path('py') | dirname }}"
+  become: true
+
+- name: "🔄 Reload systemd after retiring the host helper"
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true

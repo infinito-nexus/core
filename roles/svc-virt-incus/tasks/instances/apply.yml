@@ -1,0 +1,104 @@
+---
+# Param svc_virt_incus_instance: one item of services.incus.instances, {key: name, value: declaration}.
+- name: "🧾 Name the project of {{ svc_virt_incus_instance.key }}"
+  ansible.builtin.set_fact:
+    svc_virt_incus_home_name: "{{ svc_virt_incus_instance.key }}"
+    svc_virt_incus_home_project: "{{ INCUS_INSTANCE_PROJECT_PREFIX ~ svc_virt_incus_instance.key }}"
+
+- name: "🧾 Render the project, config and devices of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.set_fact:
+    svc_virt_incus_home_project_config: "{{ svc_virt_incus_home_name | incus_instance_project(svc_virt_incus_instance.value, INCUS_INSTANCE_NETWORK) }}"
+    svc_virt_incus_home_config: "{{ svc_virt_incus_home_name | incus_instance_config(svc_virt_incus_instance.value) }}"
+    svc_virt_incus_home_devices: >-
+      {{ svc_virt_incus_home_name | incus_instance_devices(svc_virt_incus_instance.value, INCUS_INSTANCE_NETWORK, INCUS_STORAGE_POOL.name) }}
+    svc_virt_incus_home_project_current: >-
+      {{ (svc_virt_incus_home_projects | items2dict(key_name='name', value_name='config'))
+         .get(svc_virt_incus_home_project, {}) }}
+
+- name: "🗂️ Create the project {{ svc_virt_incus_home_project }}"
+  ansible.builtin.command:
+    argv: [incus, project, create, "{{ svc_virt_incus_home_project }}"]
+  when: svc_virt_incus_home_project not in (svc_virt_incus_home_projects | map(attribute='name') | list)
+  changed_when: true
+  become: true
+
+- name: "🔓 Grant {{ svc_virt_incus_home_project }} its declared devices"
+  ansible.builtin.command:
+    argv: [incus, project, set, "{{ svc_virt_incus_home_project }}", "{{ item.key }}={{ item.value }}"]
+  loop: "{{ svc_virt_incus_home_project_config | dict2items | rejectattr('value', 'in', ['block', 'managed', '']) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: (svc_virt_incus_home_project_current.get(item.key, '') | string) != item.value
+  changed_when: true
+  become: true
+
+- name: "📦 Create {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['incus', 'init', svc_virt_incus_instance.value.image, svc_virt_incus_home_name,
+          '--project', svc_virt_incus_home_project, '--no-profiles',
+          '--storage', INCUS_STORAGE_POOL.name, '--network', INCUS_INSTANCE_NETWORK.name]
+         + (['--vm'] if svc_virt_incus_instance.value.type == 'virtual-machine' else []) }}
+  when: >-
+    svc_virt_incus_home_name not in (svc_virt_incus_home_instances
+      | selectattr('project', 'equalto', svc_virt_incus_home_project) | map(attribute='name') | list)
+  register: svc_virt_incus_home_created
+  changed_when: true
+  become: true
+
+- name: "🔍 Read the config and devices of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv: [incus, query, "/1.0/instances/{{ svc_virt_incus_home_name }}?project={{ svc_virt_incus_home_project }}"]
+  register: svc_virt_incus_home_current
+  changed_when: false
+  become: true
+
+- name: "🎛️ Reconcile config, devices and profiles of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - query
+      - --wait
+      - -X
+      - PUT
+      - "/1.0/instances/{{ svc_virt_incus_home_name }}?project={{ svc_virt_incus_home_project }}"
+      - --data
+      - "{{ svc_virt_incus_home_wanted | to_json }}"
+  vars:
+    svc_virt_incus_home_now: "{{ svc_virt_incus_home_current.stdout | from_json }}"
+    svc_virt_incus_home_wanted: >-
+      {{ svc_virt_incus_home_now | incus_instance_wanted(svc_virt_incus_home_config, svc_virt_incus_home_devices) }}
+  when: svc_virt_incus_home_wanted != svc_virt_incus_home_now
+  changed_when: true
+  become: true
+
+- name: "🔐 Withdraw the undeclared grants of {{ svc_virt_incus_home_project }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['incus', 'project']
+         + (['set', svc_virt_incus_home_project, item.key ~ '=' ~ item.value] if item.value | length > 0
+            else ['unset', svc_virt_incus_home_project, item.key]) }}
+  loop: "{{ svc_virt_incus_home_project_config | dict2items | selectattr('value', 'in', ['block', 'managed', '']) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: (svc_virt_incus_home_project_current.get(item.key, '') | string) != item.value
+  changed_when: true
+  become: true
+
+- name: "🔐 Unset the out-of-band restrictions of {{ svc_virt_incus_home_project }}"
+  ansible.builtin.command:
+    argv: [incus, project, unset, "{{ svc_virt_incus_home_project }}", "{{ item }}"]
+  loop: "{{ svc_virt_incus_home_project_current | incus_project_strays(svc_virt_incus_home_project_config) }}"
+  changed_when: true
+  become: true
+
+- name: "🚀 Start {{ svc_virt_incus_home_name }} after its creation"
+  ansible.builtin.command:
+    argv: [incus, start, "{{ svc_virt_incus_home_name }}", --project, "{{ svc_virt_incus_home_project }}"]
+  when: svc_virt_incus_home_created is changed
+  changed_when: true
+  become: true
+
+- name: "🔑 Issue the snapshot certificate of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.include_tasks: certificate.yml
+  when: svc_virt_incus_home_name in INCUS_SNAPSHOT_INSTANCES

@@ -1,0 +1,22 @@
+{{ INCUS_SNAPSHOT_OWNER_LINE }}
+GRANTS = {
+{% for grant in INCUS_SNAPSHOT_GRANTS %}
+    "{{ grant.fingerprint }}": ("{{ grant.project }}", "{{ grant.instance }}"),
+{% endfor %}
+}
+
+PROJECT_ENTITLEMENTS = ["can_view"]
+
+INSTANCE_ENTITLEMENTS = ["can_view", "can_manage_snapshots"]
+
+
+def authorize(details, object, entitlement):
+    grant = GRANTS.get(details.Username)
+    if grant == None:
+        return False
+    project, instance = grant
+    if object == "project:" + project:
+        return entitlement in PROJECT_ENTITLEMENTS
+    if object == "instance:" + project + "/" + instance:
+        return entitlement in INSTANCE_ENTITLEMENTS
+    return False

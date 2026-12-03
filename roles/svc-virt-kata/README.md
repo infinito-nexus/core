@@ -16,3 +16,4 @@ This role provisions the isolating runtime layer of a container host. It install
 - **Swarm default runtime:** `docker stack deploy` drops the per-service `runtime:` key, so a swarm worker carries the sandbox as its daemon-wide `default-runtime` instead. The stack host keeps the shared kernel for the platform's own services.
 - **Node labelling:** In swarm mode the node is labelled `kata-capable=true`, and sandboxed services are constrained to that label. A deploy without a single such node is refused rather than left pending.
 - **Runtime pinning:** In compose mode Hermes Agent and OpenClaw pin `SANDBOX_RUNTIME` on their service directly.
+- **Embodied agent flavor:** The `kata` isolation flavor of `svc-ai-robot` requires this role on the host and `SANDBOX_RUNTIME` `kata`; the agent then keeps the Kata runtime next to its allowlisted devices.

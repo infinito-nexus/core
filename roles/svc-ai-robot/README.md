@@ -8,7 +8,41 @@
 
 ## Overview
 
-Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else, and the kernel-isolating runtime is dropped, because a microVM between the agent and hardware it is supposed to drive defeats the purpose. The trust boundary moves outward to the machine, but only as far as the listed devices: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way.
+Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way. How far the agent is isolated from the rest of the device follows the isolation flavor below.
+
+## Isolation Flavors
+
+`services.robot.isolation` picks the flavor, ordered from strictest to weakest in `ROBOT_ISOLATION_FLAVORS`; the default is the strictest, `incus-vm`, and a lint keeps it so.
+
+| Flavor | Where the agent runs | Next to other web apps |
+|---|---|---|
+| `incus-vm` | In an Incus virtual machine with its own kernel, declared in `services.incus.instances` of `svc-virt-incus` | Admitted |
+| `kata` | In its container under the Kata runtime on the host, with the allowlisted devices | Admitted |
+| `incus-container` | In an unprivileged Incus system container, declared like the VM | Admitted |
+| `docker` | In a plain container on a dedicated device | Refused |
+
+For both Incus flavors the agent's host is its own inventory host, named like the instance, with `ansible_connection: community.general.incus`, `ansible_incus_project: home-<name>` and `ROBOT_PARENT_HOST` naming the Incus host. The matrix variants pin `docker`, because the CI runner hosts no nested instance.
+
+The controller needs the `community.general` collection and an `incus` client whose remote reaches the parent host: either the controller is the Incus host, or `incus remote add <parent> https://<parent>:<port>` with a trusted client certificate, and `ansible_incus_remote: <parent>` on the instance host. The connection plugin runs `incus exec` through that remote, so it acts as an unrestricted client of the parent.
+
+Example, not a default: a Raspberry Pi 5 whose agent needs the GPU picks `incus-container`, because `/dev/dri` cannot be passed into a virtual machine.
+
+The `kata` flavor passes devices into a lightweight VM, not a namespace: whether a host character device works inside depends on the Kata guest kernel and the device, and is not verified for every device on the allowlist. The CLI test proves each allowlisted device inside the agent container; an agent whose devices fail there picks `incus-container`.
+
+**Migration:** the default changed from a plain container to `incus-vm`. An inventory that ran an embodied agent before keeps its behaviour with `applications.svc-ai-robot.services.robot.isolation: docker`; the admission guard names that key when it refuses an Incus flavor.
+
+## Admission Guard
+
+`tasks/utils/admit.yml` refuses, before the agent deploys:
+
+- an empty `ROBOT_DEVICE_ALLOWLIST`;
+- a swarm of more than one node;
+- a flavor outside `ROBOT_ISOLATION_FLAVORS`;
+- the `docker` flavor on a host that also runs another `web-app-*`;
+- the `kata` flavor without `svc-virt-kata` in the host's groups and `SANDBOX_RUNTIME` `kata`;
+- an Incus flavor whose host is not reached through `community.general.incus`, whose `ROBOT_PARENT_HOST` is unknown or does not carry `svc-virt-incus`, or whose parent declares no instance of the matching type (`virtual-machine` for `incus-vm`, `container` for `incus-container`).
+
+The guard publishes the flavor as `ROBOT_ISOLATION` to the agent role, which keeps `runtime: kata` next to the allowlisted devices in the `kata` flavor.
 
 Because that grant is irreversible once the container starts, the checks run inside the agent role before it deploys, not afterwards in this role: the agent is a shared service, so the service loader brings it up in the constructor stage while `svc-ai` roles only run at the following step. A check placed here would sit behind the deployment it exists to prevent.
 
@@ -16,12 +50,13 @@ Which agent embodies the device follows from the deployment itself: whichever of
 
 ## Blast radius
 
-The agent can do anything the granted devices allow. A GPIO or I2C grant means it can drive whatever is wired to those pins; a video grant means it can watch the room; a serial grant means it can talk to whatever sits on the bus. The allowlist is the entire boundary, which is why an empty one is refused and why the device must be dedicated, single-tenant and network-segmented.
+The agent can do anything the granted devices allow. A GPIO or I2C grant means it can drive whatever is wired to those pins; a video grant means it can watch the room; a serial grant means it can talk to whatever sits on the bus. The allowlist is the entire boundary, which is why an empty one is refused; in the `docker` flavor the device must also be dedicated, single-tenant and network-segmented.
 
 ## Features
 
 - **Declared hardware access:** Every device the agent may drive is listed by the operator and bound into the container; an empty list is refused rather than silently treated as deny-all-but-deployable.
-- **Dedicated-device guard:** Deployment aborts when another application shares the host or when the device is part of a multi-node swarm, naming the offender.
+- **Strictest isolation by default:** The agent runs in an Incus VM unless the inventory picks a weaker flavor, and only the `docker` flavor needs a device of its own.
+- **Dedicated-device guard:** In the `docker` flavor, deployment aborts when another application shares the host; in every flavor it aborts when the device is part of a multi-node swarm, naming the offender.
 - **Checks precede the grant:** The admission checks run inside the agent role before it deploys, so a refusal prevents the embodied container rather than following it.
 - **Selectable agent:** Whichever agent role the deployment carries embodies the device, Hermes Agent taking precedence; the matrix deploys both so neither path rots.
 - **Agent reuse:** The embodied deployment is the agent role itself, so image, configuration and model routing stay identical to the isolated deployments.
