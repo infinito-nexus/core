@@ -3,20 +3,22 @@
 #
 # web-app-wazuh role test, dev and CI only (criteria B, I, J):
 #   B  the same message text from the self-test tag and an app tag stays two alerts, one per tag
-#   J  only an opted-in tag is forwarded, also after its container is recreated; the
-#      Wazuh containers' own logs never are
+#   J  only an opted-in tag is forwarded, also after its container is recreated; an excluded
+#      tag and the Wazuh containers' own logs never are
 #   I  synthetic credentials sent through the app's request paths appear nowhere in Wazuh
 #   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.py)
+# Without an opted-in app, B, I and J's opted-in half skip; the self-test canary, J's
+# exclusions and G still run, in compose and in swarm.
 #
 # Env (all required; the role's test.env carries them):
 #   ALERTS_INDEX              the indexer's alert index pattern
-#   APP_ENTITY, APP_DECODER   an opted-in app's journald tag and parent decoder
+#   APP_ENTITY, APP_DECODER   an opted-in app's journald tag and parent decoder; set only with one
 #   APP_URL, APP_HOST         that app's local HTTP port and its Host header
 #   APP_SERVICE               that app's swarm service; empty in compose mode
 #   CANARY_MARKER, CANARY_RULE  the canary text and the self-test canary rule
 #   DEPLOYED_CODE_PROOF, DEPLOYED_CODE_SCRIPT, DEPLOYED_CODE_TAG  see deployed_code.py
 #   FOREIGN_ENTITY            a role's entity that is not opted in
-#   OPTED_ENTITIES            every opted-in entity, comma separated; empty skips the test
+#   OPTED_ENTITIES            every opted-in entity, comma separated; empty skips the app checks
 #   INDEXER_URL, INDEXER_USER, INDEXER_PASSWORD  the indexer API
 #   MANAGER_LOGS_VOLUME       the Docker volume holding the manager's logs
 #   REMOTE_APP_SKIP           why an app on another node is skipped
@@ -29,20 +31,19 @@
 
 set -euo pipefail
 
-: "${OPTED_ENTITIES?}"
-if [[ -z "${OPTED_ENTITIES}" ]]; then
-	echo "SKIP: no opted-in app"
-	exit 0
-fi
-
-: "${ALERTS_INDEX:?}" "${APP_ENTITY:?}" "${APP_DECODER:?}" "${APP_URL:?}" "${APP_HOST:?}"
-: "${CANARY_MARKER:?}" "${CANARY_RULE:?}" "${FOREIGN_ENTITY:?}" "${OPTED_ENTITIES:?}"
+: "${ALERTS_INDEX:?}" "${CANARY_MARKER:?}" "${CANARY_RULE:?}" "${FOREIGN_ENTITY:?}"
 : "${INDEXER_URL:?}" "${INDEXER_USER:?}" "${INDEXER_PASSWORD:?}" "${MANAGER_LOGS_VOLUME:?}"
 : "${SELFTEST_TAG:?}" "${SELFTEST_DECODER:?}" "${RETRIES:?}" "${SLEEP_SECONDS:?}"
 : "${TEST_IMAGE:?}" "${WAZUH_CONTAINERS:?}" "${REMOTE_APP_SKIP:?}"
-: "${APP_SERVICE?}" "${RESOLVE_CONTAINER_ID?}" "${WAZUH_STACK?}"
+: "${OPTED_ENTITIES?}" "${RESOLVE_CONTAINER_ID?}" "${WAZUH_STACK?}"
 if [[ -n "${WAZUH_STACK}" ]]; then
-	: "${APP_SERVICE:?}" "${RESOLVE_CONTAINER_ID:?}"
+	: "${RESOLVE_CONTAINER_ID:?}"
+fi
+if [[ -n "${OPTED_ENTITIES}" ]]; then
+	: "${APP_ENTITY:?}" "${APP_DECODER:?}" "${APP_URL:?}" "${APP_HOST:?}" "${APP_SERVICE?}"
+	if [[ -n "${WAZUH_STACK}" ]]; then
+		: "${APP_SERVICE:?}"
+	fi
 fi
 
 RUN="$(date -u +%Y%m%dT%H%M%S)-$$"
@@ -72,11 +73,14 @@ emit() {
 
 # Exception: swarm names a task container <stack>_<key>.<slot>.<task>, so the ID comes from the running task, not the compose name.
 container_id() {
+	local id
 	if [[ -z "${WAZUH_STACK}" ]]; then
-		container inspect --type container -f '{{.Id}}' "$1" | cut -c1-12
+		id="$(container inspect --type container -f '{{.Id}}' "$1" | cut -c1-12)" || id=""
 	else
-		"${RESOLVE_CONTAINER_ID}" "${WAZUH_STACK}" "$1"
+		id="$("${RESOLVE_CONTAINER_ID}" "${WAZUH_STACK}" "$1")" || id=""
 	fi
+	[[ -n "${id}" ]] || fail "could not resolve the running container of $1"
+	echo "${id}"
 }
 
 # Exception: the agent reads only this node's journal, so an app task on another node never reaches Wazuh.
@@ -143,17 +147,23 @@ check_per_app_switch() {
 	local text="J-${RUN}" id name journal
 	[[ ",${OPTED_ENTITIES}," != *",${FOREIGN_ENTITY},"* ]] ||
 		fail "J: ${FOREIGN_ENTITY} is opted in, so it cannot stand for an excluded app"
-	[[ ",${OPTED_ENTITIES}," == *",${APP_ENTITY},"* ]] || fail "J: ${APP_ENTITY} is not opted in"
-	emit "${APP_ENTITY}" j-app "${text} first"
+	if [[ -n "${OPTED_ENTITIES}" ]]; then
+		[[ ",${OPTED_ENTITIES}," == *",${APP_ENTITY},"* ]] || fail "J: ${APP_ENTITY} is not opted in"
+		emit "${APP_ENTITY}" j-app "${text} first"
+	fi
 	emit "${FOREIGN_ENTITY}" j-foreign "${text} first"
-	emit "${APP_ENTITY}" j-app "${text} recreated"
+	if [[ -n "${OPTED_ENTITIES}" ]]; then
+		emit "${APP_ENTITY}" j-app "${text} recreated"
+	fi
 	emit "${FOREIGN_ENTITY}" j-foreign "${text} recreated"
 	journal="$(journalctl --since -10min -o cat "SYSLOG_IDENTIFIER=${FOREIGN_ENTITY}" | grep -cF "${text}")" ||
 		fail "J: the excluded tag ${FOREIGN_ENTITY} wrote nothing to journald"
 	[[ "${journal}" -eq 2 ]] || fail "J: expected two journald lines from ${FOREIGN_ENTITY}, found ${journal}"
 	barrier j
-	[[ "$(count_lines "${ARCHIVES}" "${text}" "\"program_name\":\"${APP_ENTITY}\"")" -eq 2 ]] ||
-		fail "J: the opted-in tag ${APP_ENTITY} did not arrive twice"
+	if [[ -n "${OPTED_ENTITIES}" ]]; then
+		[[ "$(count_lines "${ARCHIVES}" "${text}" "\"program_name\":\"${APP_ENTITY}\"")" -eq 2 ]] ||
+			fail "J: the opted-in tag ${APP_ENTITY} did not arrive twice"
+	fi
 	[[ "$(count_lines "${ARCHIVES}" "${text}" "\"program_name\":\"${FOREIGN_ENTITY}\"")" -eq 0 ]] ||
 		fail "J: the excluded tag ${FOREIGN_ENTITY} was forwarded"
 	for name in ${WAZUH_CONTAINERS//,/ }; do
@@ -161,7 +171,12 @@ check_per_app_switch() {
 		[[ "$(count_lines "${ARCHIVES}" "\"program_name\":\"${id}\"" '"location":"journald"')" -eq 0 ]] ||
 			fail "J: the logs of ${name} were forwarded"
 	done
-	pass "J: only ${APP_ENTITY} is forwarded, also after recreation; ${FOREIGN_ENTITY} and the Wazuh containers are not"
+	if [[ -n "${OPTED_ENTITIES}" ]]; then
+		pass "J: only ${APP_ENTITY} is forwarded, also after recreation; ${FOREIGN_ENTITY} and the Wazuh containers are not"
+	else
+		echo "SKIP: J: no opted-in app, so only the exclusions were checked"
+		pass "J: ${FOREIGN_ENTITY} and the Wazuh containers are not forwarded"
+	fi
 }
 
 check_secrets() {
@@ -194,7 +209,13 @@ check_secrets() {
 	pass "I: no synthetic credential reached the archives, the alerts or the indexer"
 }
 
-check_identical_text
+if [[ -n "${OPTED_ENTITIES}" ]]; then
+	check_identical_text
+else
+	echo "SKIP: B and I: no opted-in app"
+fi
 check_per_app_switch
-check_secrets
+if [[ -n "${OPTED_ENTITIES}" ]]; then
+	check_secrets
+fi
 ALERTS="${ALERTS}" python3 "$(dirname "${BASH_SOURCE[0]}")/deployed_code.py"

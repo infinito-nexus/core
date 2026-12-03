@@ -42,6 +42,8 @@ In dev and CI only (`RUNTIME` `dev`, `act` or `github`), `test-e2e-cli` runs [fi
 | J | The opted-in tag and the tag of a role that is not opted in (picked from the inventory's roles and asserted not opted in) each print a line, are recreated and print again; only the opted-in tag arrives, twice. No archived journald event carries a Wazuh container's ID as its tag |
 | I | Synthetic credentials go to the app as login password, bearer token, `access_token` query parameter, password-reset and e-mail-confirm path token and Referer; none of them may appear in `archives.json`, `alerts.json` or any `wazuh-*` index |
 
+Without an opted-in app, B, I and the opted-in half of J skip, while the barrier canary, J's exclusions and the deployed code proof still run, in compose and in swarm. In swarm every Wazuh container is resolved through the stack's running task, and one that does not resolve fails the test.
+
 Known limits of I: it covers these credential types, not every possible secret. Rule `101003` keeps Laravel's SQL errors including their bound values, by decision, so a value in a failing query reaches Wazuh; the test causes no database error. The front proxy's own access log still holds query strings and token routes (issue #1192); Wazuh does not collect it.
 
 ## Custom ruleset
