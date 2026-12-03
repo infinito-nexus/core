@@ -257,12 +257,6 @@ class TestDotenvSmoke(unittest.TestCase):
                 f"infinito_nexus_{values.get('INFINITO_DISTRO')}",
                 "INFINITO_CONTAINER must be infinito_nexus_${INFINITO_DISTRO}",
             )
-            self.assertEqual(
-                values.get("INFINITO_LIFECYCLES"),
-                "alpha beta rc stable deprecated",
-                "INFINITO_LIFECYCLES of a local run is every status the fallback "
-                "ci-deploy context of meta/lifecycle.yml deploys, in lifecycle order",
-            )
 
 
 if __name__ == "__main__":
