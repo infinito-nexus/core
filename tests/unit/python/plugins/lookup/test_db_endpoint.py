@@ -5,9 +5,12 @@ from ansible.errors import AnsibleError
 
 from plugins.lookup import db_endpoint
 from plugins.lookup.db_endpoint import LookupModule
+from utils.cache.yaml import load_yaml_any
+from utils.roles import PROJECT_ROOT
 from utils.roles.db.endpoint import KEEPALIVE_SYSCTLS
 from utils.roles.db.instances import engine_word
-from utils.roles.meta_lookup import get_role_ports
+from utils.roles.entity.name import entity_name
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 HOSTS = ["m1", "m2", "m3"]
 ENGINES = (
@@ -19,14 +22,17 @@ ENGINES = (
 )
 
 
+def _ports(role):
+    services = load_yaml_any(
+        str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES)
+    )
+    return services[entity_name(role)]["ports"]["internal"]
+
+
 def _applications(overrides=None):
     applications = {
         app: {
-            "services": {
-                engine_word(app): {
-                    "ports": {"internal": dict(get_role_ports(app, "internal"))}
-                }
-            }
+            "services": {engine_word(app): {"ports": {"internal": dict(_ports(app))}}}
         }
         for app in ENGINES
     }
@@ -48,7 +54,7 @@ def _run(terms, kwargs=None, ports=None, **variables):
 
 class TestDbEndpointLookup(unittest.TestCase):
     def test_ha_postgres(self):
-        ports = get_role_ports("svc-db-postgres", "internal")
+        ports = _ports("svc-db-postgres")
         cfg = _run(
             ["svc-db-postgres"],
             DEPLOYMENT_MODE="swarm",
@@ -60,7 +66,7 @@ class TestDbEndpointLookup(unittest.TestCase):
         )
 
     def test_elector_check_port_comes_from_meta(self):
-        ports = get_role_ports("svc-db-mariadb", "internal")
+        ports = _ports("svc-db-mariadb")
         cfg = _run(
             [],
             application_id="svc-db-mariadb",
@@ -92,7 +98,7 @@ class TestDbEndpointLookup(unittest.TestCase):
         self.assertIn("AUTH\\ probe-user\\ Secret123", cfg)
 
     def test_sysctls_for_a_privileged_port(self):
-        ports = get_role_ports("svc-db-openldap", "internal")
+        ports = _ports("svc-db-openldap")
         self.assertEqual(
             _run(["svc-db-openldap"], {"field": "sysctls"}),
             {**KEEPALIVE_SYSCTLS, "net.ipv4.ip_unprivileged_port_start": ports["ldap"]},

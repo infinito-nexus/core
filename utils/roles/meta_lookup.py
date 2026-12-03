@@ -211,21 +211,6 @@ def get_role_provides(role: PathLike, *, role_name: str | None = None) -> str | 
     return raw.strip() if isinstance(raw, str) and raw.strip() else None
 
 
-def get_role_ports(role: PathLike, scope: str, *, role_name: str | None = None) -> dict:
-    """Return ``ports.<scope>`` of the role's primary entity, or ``{}``.
-
-    Args:
-        role: role name (relative to ``roles/``) or absolute role directory.
-        scope: port scope, e.g. ``internal``.
-        role_name: canonical role name when ``role`` is an arbitrary path.
-    """
-    role_dir, name = _resolve_role(role, role_name)
-    primary = _primary_entry(name, _read_meta_services(role_dir))
-    ports = (primary or {}).get("ports") or {}
-    scoped = ports.get(scope) if isinstance(ports, dict) else None
-    return scoped if isinstance(scoped, dict) else {}
-
-
 MODES: tuple[str, ...] = ("compose", "swarm", "host")
 """Every deploy mode a role's primary entity may toggle. ``compose``/``swarm``
 target stack roles (own container stack); ``host`` targets invokable roles that

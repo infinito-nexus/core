@@ -1,5 +1,7 @@
 import unittest
 
+from utils.cache.yaml import load_yaml_any
+from utils.roles import PROJECT_ROOT
 from utils.roles.db.endpoint import (
     KEEPALIVE_SYSCTLS,
     DbEndpointError,
@@ -8,7 +10,8 @@ from utils.roles.db.endpoint import (
     render_haproxy_cfg,
     unprivileged_port_start,
 )
-from utils.roles.meta_lookup import get_role_ports
+from utils.roles.entity.name import entity_name
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 
 def _timings(fall):
@@ -27,7 +30,10 @@ def _instances(engine):
 
 
 def _ports(role):
-    return get_role_ports(role, "internal")
+    services = load_yaml_any(
+        str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES)
+    )
+    return services[entity_name(role)]["ports"]["internal"]
 
 
 class TestEndpointSettings(unittest.TestCase):
