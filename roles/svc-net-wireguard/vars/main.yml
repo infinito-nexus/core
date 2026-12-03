@@ -36,17 +36,19 @@ WIREGUARD_DIALLED_ENDPOINTS_IPV4: "{{ WIREGUARD_ACTIVE_MESHES | mesh_dialled_end
 
 WIREGUARD_DIALLED_ENDPOINTS_IPV6: "{{ WIREGUARD_ACTIVE_MESHES | mesh_dialled_endpoints(6) }}"
 
-WIREGUARD_HEADER_BYTES: 60
+WIREGUARD_HEADER_BYTES_IPV4: 60
 WIREGUARD_HEADER_BYTES_IPV6: 80
 WIREGUARD_VXLAN_HEADER_BYTES: 50
+
+WIREGUARD_PMTU_RESOLVERS_IPV6: "{{ lookup('config', application_id, 'services.wireguard.pmtu_resolvers_ipv6') }}"
 
 WIREGUARD_PMTU_TARGETS: >-
   {{ WIREGUARD_ACTIVE_MESHES
      | mesh_pmtu_targets(wireguard_pins, NETWORK_PUBLIC_DNS_RESOLVERS,
-                         NETWORK_PUBLIC_DNS_RESOLVERS_IPV6) }}
+                         WIREGUARD_PMTU_RESOLVERS_IPV6) }}
 
 WIREGUARD_TUNNEL_HEADER_BYTES: >-
   {{ WIREGUARD_PMTU_TARGETS
-     | mesh_tunnel_overhead(WIREGUARD_HEADER_BYTES, WIREGUARD_HEADER_BYTES_IPV6) }}
+     | mesh_tunnel_overhead(WIREGUARD_HEADER_BYTES_IPV4, WIREGUARD_HEADER_BYTES_IPV6) }}
 
 WIREGUARD_DIALLED_IPV6: "{{ wireguard_pins | mesh_dialled_addresses | mesh_ipv6_addresses }}"
