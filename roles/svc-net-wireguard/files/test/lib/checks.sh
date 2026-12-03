@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Expects from test.sh: BULK_BYTES, and the probes from lib/probes.sh.
+# Expects from test.sh: BULK_BYTES, the probes from lib/probes.sh, and on()
+# from lib/hosts.sh.
 
 failures=0
 
@@ -53,9 +54,15 @@ expect_sized() {
 }
 
 expect_refused() {
-	local description="$1" pattern="$2" hosts="$3"
-	shift 3
-	check "${description}" deploy_fails_with "${pattern}" "${hosts}" "$@"
+	local description="$1" pattern="$2" host="$3" mesh="$4" conf
+	shift 4
+	conf="$(conf_path "${mesh}")"
+	check "${host} holds a rendered ${mesh} before the refused deploy" on "${host}" mv "${conf}" "${conf}.held"
+	check "${description}" deploy_fails_with "${pattern}" "${host}" "$@"
+	check "the refused deploy rendered no ${mesh} on ${host}" not on "${host}" test -e "${conf}"
+	if on "${host}" test -e "${conf}.held"; then
+		on "${host}" mv -f "${conf}.held" "${conf}"
+	fi
 }
 
 expect_ipv4_hub() {
