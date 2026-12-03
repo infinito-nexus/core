@@ -1,0 +1,17 @@
+---
+hub: I
+meshes:
+  - name: zeta
+    subnet: 10.100.205.0/24
+    listen_port: 51905
+    routed_range: 10.100.205.0/24
+  - name: eta
+    subnet: 10.100.206.0/24
+    listen_port: 51906
+    routed_range: 10.100.206.0/24
+    underlay: ipv6
+
+members:
+  I: []
+  II: [zeta, eta]
+  III: [zeta, eta]
