@@ -836,8 +836,10 @@ function registerWorkspaceTasks() {
       const kc = keycloakAdmin(api);
       const sem = await semaphoreSession(api);
       await removeSemaphoreProbes(sem);
-      const biber = await userNamed(kc, biberUsername);
-      expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
+      const biber = emailMailbox ? null : await userNamed(kc, biberUsername);
+      if (!emailMailbox) {
+        expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
+      }
       const membersClient = await clientNamed(kc, membersClientId);
       const serviceAccount = await kc.json(
         "GET",
