@@ -20,7 +20,7 @@
     rbac_sync_swarm_service: "{{ hostvars[STACK_HOST].rbac_sync_swarm_service }}"
   when: rbac_sync_mode == 'swarm'
 
-- name: "📋 Write the RBAC hook of {{ rbac_sync_application_id }} once into the shared state"
+- name: "📋 Write the RBAC hook of {{ rbac_sync_application_id }} once"
   when: IS_SHARED_STATE_WRITER | bool
   block:
     - name: "📁 Create the RBAC hook directory of {{ rbac_sync_application_id }}"

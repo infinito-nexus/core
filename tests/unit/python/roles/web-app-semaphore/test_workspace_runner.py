@@ -270,7 +270,8 @@ def recorded_version(script, pyproject):
             check=True,
             timeout=30,
         )
-        return (release / Path(CORE_VERSION_FILE).name).read_text().strip()
+        version = release / Path(CORE_VERSION_FILE).name
+        return version.read_text().strip()  # nocheck: cache-read tempdir
 
 
 def workspace_runner_image(variables, version, base):

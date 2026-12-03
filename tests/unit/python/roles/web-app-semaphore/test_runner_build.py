@@ -487,9 +487,10 @@ class TestRunnerRelease(unittest.TestCase):
     def test_the_release_step_copies_the_changelog_of_its_tree(self) -> None:
         result = run_runner_script("release", str(self.release), src=str(PROJECT_ROOT))
         self.assertEqual(result.returncode, 0, result.stderr)
+        copy = self.release / "CHANGELOG.md"
         self.assertEqual(
-            (self.release / "CHANGELOG.md").read_bytes(),
-            (PROJECT_ROOT / "CHANGELOG.md").read_bytes(),
+            copy.read_text(),  # nocheck: cache-read tempdir
+            read_text(str(PROJECT_ROOT / "CHANGELOG.md")),
         )
 
     def test_negative_control_a_release_without_a_target_fails(self) -> None:

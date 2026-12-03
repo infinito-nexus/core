@@ -32,7 +32,6 @@ account() {
 }
 
 roles() {
-  # The base image's login shell resets PATH on Debian and Ubuntu, which drops the virtualenv, so the CLI is called by its path.
   "${INFINITO_VENV_DIR:?INFINITO_VENV_DIR must be set by the base image}/bin/infinito" administration roles pull
   find "${SRC}/roles" -mindepth 1 -maxdepth 1 -name 'web-app-cst-*' -exec chmod -R a+rX {} +
   rm -rf "${SRC}/build/custom-roles"

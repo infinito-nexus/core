@@ -465,5 +465,5 @@ class TestTheHubForwards(unittest.TestCase):
         self.assertEqual("WIREGUARD_IS_HUB | bool", self.TASK["when"])
 
     def test_a_spoke_sends_the_whole_subnet_to_the_hub(self):
-        hub = _peer_blocks(render_interface(ROAMER))["key-galaxy"]
+        hub = _peer_blocks(render_interface(ROAMER, PINS))["key-galaxy"]
         self.assertIn("AllowedIPs = 10.0.0.0/24", hub)

@@ -337,8 +337,7 @@ def pmtu_targets(
     """
     resolvers = {IPV4_FAMILY: list(ipv4_resolvers), IPV6_FAMILY: list(ipv6_resolvers)}
     dialled_families = {
-        ipaddress.ip_address(address).version
-        for address in dialled_addresses(pinned)
+        ipaddress.ip_address(address).version for address in dialled_addresses(pinned)
     }
     targets: list[str] = []
     for name, interface in sorted(meshes.items()):
