@@ -1,0 +1,44 @@
+{# nocheck: compose-environment-from-env-file  the adapter is a sidecar in its provider's compose project; the role's env.j2 belongs to the provider container, and sharing it would hand the provider's secrets to the adapter and the adapter's bearer to the provider #}
+{#
+  Param: mcp_adapter (mapping) - the provider's values, keyed by the variable they render:
+    ADAPTER_CONTRACT (mapping, required), ADAPTER_PORT (required), ADAPTER_BEARER (required),
+    ADAPTER_UPSTREAM_KEY, ADAPTER_UPSTREAM_AUTH_HEADER, ADAPTER_UPSTREAM_AUTH_FORMAT,
+    ADAPTER_UPSTREAM_PATH_KEY, ADAPTER_UPSTREAM_PATH_SUFFIX, ADAPTER_AGENT_TOKENS (mapping), each optional;
+    an upstream key that is present MUST NOT be None, the render fails on it.
+  Param: application_id - the provider the adapter fronts.
+  Param: MCP_ADAPTER_AUTH_MODE - ``oidc`` or ``bearer``, from group_vars/all/16_ai.yml.
+  Param: MCP_ADAPTER_AUDIENCE_PREFIX - prefix of every adapter's own token audience, from group_vars/all/16_ai.yml.
+  Param: MCP_TEST_RUNTIME, MCP_TEST_CONSUMER - the CLI test client, admitted with its own consumer bearer in a test runtime's bearer mode only.
+  Param: MCP_CONTRACT_CLIENT_ID, MCP_CONTRACT_CLIENT_ENABLED - the test-only contract client, admitted only while enabled.
+  Renders the adapter service's whole `environment:` key at the service-body level and,
+  in oidc mode only, its `extra_hosts:` pins (the Keycloak onion host plus the provider's own).
+  ADAPTER_OIDC_AGENTS stays empty until the agent-identity stage of requirement 142
+  provisions agent clients; until then no agent token reaches an adapter.
+#}
+{% set mcp_adapter_oidc = MCP_ADAPTER_AUTH_MODE == 'oidc' %}
+{% set mcp_adapter_tester = [MCP_TEST_CONSUMER] if ((MCP_TEST_RUNTIME | bool) and not mcp_adapter_oidc) else [] %}
+    environment:
+      ADAPTER_CONTRACT: {{ mcp_adapter.ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
+      ADAPTER_PORT: "{{ mcp_adapter.ADAPTER_PORT }}"
+      ADAPTER_AUTH_MODE: "{{ MCP_ADAPTER_AUTH_MODE }}"
+      ADAPTER_BEARER: {{ mcp_adapter.ADAPTER_BEARER | to_json | replace('$', '$$') }}
+      ADAPTER_CLIENTS: {{ (lookup('mcp_adapter_clients', application_id, oidc=mcp_adapter_oidc) + mcp_adapter_tester) | unique | sort | to_json | to_json | replace('$', '$$') }}
+{% if mcp_adapter_oidc %}
+      ADAPTER_OIDC_ISSUER: {{ OIDC.CLIENT.ISSUER_URL | to_json }}
+      ADAPTER_OIDC_JWKS_URL: {{ OIDC.CLIENT.CERTS | to_json }}
+      ADAPTER_OIDC_AUDIENCE: {{ (MCP_ADAPTER_AUDIENCE_PREFIX ~ '-' ~ application_id) | to_json }}
+      ADAPTER_OIDC_AZP: {{ ([lookup('config', 'svc-ai-agent-broker', 'services.sso.oidc.clients.broker')] + ([MCP_CONTRACT_CLIENT_ID] if (MCP_CONTRACT_CLIENT_ENABLED | bool) else [])) | to_json | to_json }}
+      ADAPTER_OIDC_AGENTS: {{ {} | to_json | to_json }}
+      ADAPTER_OIDC_GROUP: {{ ('/' ~ lookup('rbac_group_path', application_id=application_id, role='mcp')) | to_json }}
+      ADAPTER_OIDC_GROUPS_CLAIM: {{ RBAC.GROUP.CLAIM | to_json }}
+{% else %}
+      ADAPTER_AGENT_TOKENS: {{ (mcp_adapter.ADAPTER_AGENT_TOKENS if 'ADAPTER_AGENT_TOKENS' in mcp_adapter else {}) | to_json | to_json | replace('$', '$$') }}
+{% endif %}
+      ADAPTER_AGENT_POLICIES: {{ lookup('mcp_agent_policies', application_id) | to_json | to_json | replace('$', '$$') }}
+{% for mcp_adapter_upstream in ['ADAPTER_UPSTREAM_KEY', 'ADAPTER_UPSTREAM_AUTH_HEADER', 'ADAPTER_UPSTREAM_AUTH_FORMAT', 'ADAPTER_UPSTREAM_PATH_KEY', 'ADAPTER_UPSTREAM_PATH_SUFFIX'] if mcp_adapter_upstream in mcp_adapter %}
+      {{ mcp_adapter_upstream }}: {{ (mcp_adapter[mcp_adapter_upstream] if mcp_adapter[mcp_adapter_upstream] is not none else undef()) | mandatory(msg='mcp_adapter.' ~ mcp_adapter_upstream ~ ' is None; leave the key out instead') | string | to_json | replace('$', '$$') }}
+{% endfor %}
+{% if mcp_adapter_oidc %}
+    {{ lookup('container_extra_hosts', onion_peers=[OIDC.CLIENT.CERTS]) | indent(4) }}
+{% endif %}
+{{ "\n" }}

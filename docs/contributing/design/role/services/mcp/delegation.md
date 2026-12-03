@@ -51,9 +51,49 @@ so every provider declares `auth_subject: service_account`.
 
 ## The renderable path
 
-`svc-ai-mcp-adapter` validates the platform's OIDC access token, so an
-adapter-backed provider is the one surface that can declare
-`auth: oidc` with `auth_subject: user`. Only Open WebUI can consume it:
+`svc-ai-mcp-adapter` authenticates its callers in one of two modes, chosen by
+`ADAPTER_AUTH_MODE` from the shared
+[`environment.yml.j2`](../../../../../../roles/svc-ai-mcp-adapter/templates/environment.yml.j2):
+
+- `oidc`, the default for every adapter provider while `web-app-keycloak` is
+  deployed (an inventory host, narrowed to an ephemeral run's closure like
+  `lookup('mcp_servers')`), unless the provider opts out with the literal
+  `mcp.adapter.oidc: false` (`MCP_ADAPTER_OIDC_PROVIDERS`):
+  [`oidc.py`](../../../../../../roles/svc-ai-mcp-adapter/files/python/oidc.py)
+  verifies the caller's Keycloak access token. It checks the RS256 signature
+  against the realm JWKS, `iss`, `aud` containing the adapter's own audience
+  `mcp-adapter-<application_id>`, `exp` and `nbf` with 30 s leeway,
+  `typ: Bearer`, and `azp` against an explicit client list:
+  `ADAPTER_OIDC_AZP` (the `agent-broker` client, plus `mcp-contract-test`
+  while `MCP_CONTRACT_CLIENT_ENABLED` holds) and `ADAPTER_OIDC_AGENTS`
+  (agent client to the one account it speaks for, accepted only with an
+  `owner` claim). No client is trusted by its name. The token MUST also list
+  the provider's `/roles/<application_id>/mcp` group, else the adapter answers
+  `403`. A token for another adapter's audience is refused.
+- `bearer`, without Keycloak: no user identity exists in this mode.
+
+In both modes a client that can only render a static header presents a
+consumer bearer of its own, `HMAC-SHA256(ADAPTER_BEARER, <client
+application_id>)` of
+[requirement 136](../../../../../requirements/136-mcp-adapter-per-consumer-bearers.md),
+and the adapter admits exactly the clients `ADAPTER_CLIENTS` lists: in `oidc`
+mode the deployed admitted clients whose `supported_auths` lack `oidc`. The
+provider's own `ADAPTER_BEARER` authenticates nobody.
+
+Audiences are separate per hop: an Open WebUI token names only
+`agent-broker`, so no token the broker accepts is accepted by an adapter,
+and a token of the `agent-broker` client itself names no adapter either.
+`ADAPTER_OIDC_AGENTS` stays empty until the agent-identity stage of
+[requirement 142](../../../../../requirements/142-personal-assistant-zero-trust-agents.md)
+provisions agent clients.
+
+In both modes the adapter never forwards the caller's `Authorization` header
+upstream; it presents the provider's own credential.
+
+Until the broker exchanges a user token for an adapter's own audience, no
+client holds a user token an adapter accepts, so no provider declares
+`auth: oidc` with `auth_subject: user` yet. The rendering rules for that
+future surface stay:
 
 - [`mcp_authorization`](../../../../../../plugins/filter/mcp/authorization.py)
   raises for `auth: oidc`, because a rendered config cannot carry a caller's

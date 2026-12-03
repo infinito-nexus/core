@@ -152,3 +152,54 @@
     openclaw:
       enabled: false
       shared: false
+- mcp:
+    adapter:
+      oidc: true
+  services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    dashboard:
+      enabled: false
+      shared: false
+    email:
+      enabled: false
+      shared: false
+    ldap:
+      enabled: false
+      shared: false
+    logout:
+      enabled: false
+      shared: false
+    mariadb:
+      shared: true
+    redis:
+      shared: true
+    matomo:
+      enabled: false
+      shared: false
+    sso:
+      enabled: true
+      shared: true
+    prometheus:
+      enabled: false
+      shared: false
+    seaweedfs:
+      enabled: false
+      shared: false
+    design:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
+    openwebui:
+      enabled: false
+      shared: false
+    hermes:
+      enabled: false
+      shared: false
+    openclaw:
+      enabled: false
+      shared: false

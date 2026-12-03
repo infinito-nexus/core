@@ -1,0 +1,40 @@
+{
+  "name": "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.scopes.agent_identity') }}",
+  "description": "Owner and broker audience of an agent token; a default scope of agent clients only. Each agent client adds the audiences of exactly the adapters it may reach.",
+  "protocol": "openid-connect",
+  "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+  },
+  "protocolMappers": [
+    {
+      "name": "owner",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-usermodel-attribute-mapper",
+      "consentRequired": false,
+      "config": {
+        "user.attribute": "agent_owner",
+        "claim.name": "owner",
+        "jsonType.label": "String",
+        "access.token.claim": "true",
+        "id.token.claim": "false",
+        "userinfo.token.claim": "false",
+        "introspection.token.claim": "true"
+      }
+    },
+{% for kc_agent_audience in [lookup('config', 'svc-ai-agent-broker', 'services.sso.oidc.clients.broker')] %}
+    {
+      "name": "audience {{ kc_agent_audience }}",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": "{{ kc_agent_audience }}",
+        "access.token.claim": "true",
+        "id.token.claim": "false",
+        "introspection.token.claim": "true"
+      }
+    }{{ '' if loop.last else ',' }}
+{% endfor %}
+  ]
+}

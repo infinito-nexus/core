@@ -60,7 +60,11 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
-from utils.roles.applications.mcp import DEFAULT_MCP_TRANSPORT, resolve_credential
+from utils.roles.applications.mcp import (
+    DEFAULT_MCP_TRANSPORT,
+    client_token,
+    resolve_credential,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -115,12 +119,47 @@ def role_credentials_of(
     ) or {}
 
 
+def client_credentials(
+    servers: Sequence[Mapping[str, Any]],
+    applications: Mapping[str, Any],
+    users: Mapping[str, Any],
+    consumer_id: str,
+) -> dict[str, tuple[str, str, str]]:
+    """Return ``(token, owner, login)`` per provider as this client presents it.
+
+    Args:
+        servers: the discovered ``direction=server`` entries.
+        applications: the merged applications mapping.
+        users: the merged users mapping.
+        consumer_id: ``application_id`` of the client doing the discovery.
+
+    An adapter provider's own bearer never reaches a client: each client gets
+    the consumer bearer derived for its own application id, which the adapter
+    admits only while it lists that client in ``ADAPTER_CLIENTS``.
+    """
+    resolved: dict[str, tuple[str, str, str]] = {}
+    for server in servers:
+        server_id = str(server.get("id") or "")
+        token, owner, login = resolve_credential(
+            server, users, role_credentials_of(applications, server_id)
+        )
+        implementation = ((applications.get(server_id) or {}).get("mcp") or {}).get(
+            "implementation"
+        )
+        resolved[server_id] = (
+            client_token(implementation, token, consumer_id),
+            owner,
+            login,
+        )
+    return resolved
+
+
 def select_deployed(
     servers: list[dict[str, Any]] | None, closure: set[str] | None
 ) -> list[dict[str, Any]]:
     """Drop providers this run does not deploy.
 
-    An empty or unresolvable closure filters nothing: discovery that silently
+    An empty closure (a persistent host) filters nothing: discovery that silently
     dropped every provider would look exactly like a deployment without any,
     which is the failure this module refuses to produce elsewhere.
     """
@@ -302,23 +341,49 @@ def resolve_consumer_id(vars_: Mapping[str, Any], templar: Any) -> str:
     return consumer_id
 
 
-class LookupModule(LookupBase):
-    def _deploy_closure(self, templar: Any, vars_: dict[str, Any]) -> set[str]:
-        """Roles an ephemeral run deploys; empty on a persistent host or when unresolvable."""
-        try:
-            deployment = lookup_loader.get(
-                "deployment", loader=self._loader, templar=templar
-            ).run([], variables=vars_)[0]
-            if not deployment["ephemeral"]:
-                return set()
-            return set(
-                lookup_loader.get(
-                    "application_closure", loader=self._loader, templar=templar
-                ).run([deployment["whitelist"]], variables=vars_)[0]
-            )
-        except (AnsibleError, KeyError, IndexError, TypeError):
-            return set()
+def deploy_closure(loader: Any, templar: Any, vars_: dict[str, Any]) -> set[str]:
+    """
+    Args:
+        loader: the calling lookup's loader.
+        templar: the calling lookup's templar.
+        vars_: the templating variables.
 
+    Returns:
+        The roles an ephemeral run deploys; empty on a persistent host, which
+        narrows nothing.
+
+    Raises:
+        AnsibleError: the ``deployment`` or ``application_closure`` lookup
+            failed, since an empty set would widen the deployed roles to every
+            inventory group.
+    """
+    try:
+        deployment = lookup_loader.get(
+            "deployment", loader=loader, templar=templar
+        ).run([], variables=vars_)[0]
+        ephemeral = bool(deployment["ephemeral"])
+        whitelist = deployment["whitelist"]
+    except (AnsibleError, KeyError, IndexError, TypeError) as error:
+        raise AnsibleError(
+            f"deploy_closure: the deployment lookup failed, so the roles this run "
+            f"deploys are unknown: {error}"
+        ) from error
+    if not ephemeral:
+        return set()
+    try:
+        return set(
+            lookup_loader.get(
+                "application_closure", loader=loader, templar=templar
+            ).run([whitelist], variables=vars_)[0]
+        )
+    except (AnsibleError, KeyError, IndexError, TypeError) as error:
+        raise AnsibleError(
+            f"deploy_closure: application_closure of the whitelist {whitelist!r} "
+            f"failed, so the roles this ephemeral run deploys are unknown: {error}"
+        ) from error
+
+
+class LookupModule(LookupBase):
     def run(
         self,
         terms: Sequence[Any] | None,
@@ -347,7 +412,7 @@ class LookupModule(LookupBase):
             scope="deployment",
         )[0]
 
-        servers = select_deployed(servers, self._deploy_closure(templar, vars_))
+        servers = select_deployed(servers, deploy_closure(self._loader, templar, vars_))
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
@@ -360,13 +425,7 @@ class LookupModule(LookupBase):
             users = lookup_loader.get(
                 "users", loader=self._loader, templar=templar
             ).run([], variables=vars_)[0]
-            resolved = {}
-            for server in servers:
-                server_id = str(server.get("id") or "")
-                role_credentials = role_credentials_of(applications, server_id)
-                resolved[server_id] = resolve_credential(
-                    server, users, role_credentials
-                )
+            resolved = client_credentials(servers, applications, users, consumer_id)
 
         discovery = build_mcp_discovery(servers, consumer_id, consumer, resolved)
         assert_authorized_are_renderable(

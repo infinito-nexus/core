@@ -61,6 +61,8 @@ own ``meta/services.yml``. ``derive_allowed_consumers`` resolves the pair.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from typing import TYPE_CHECKING, Any
 
 from utils.roles.entity.name import entity_name
@@ -212,6 +214,7 @@ MCP_ADAPTER_KEYS = frozenset(
         "upstream_transport",
         "upstream_path",
         "upstream_credential",
+        "oidc",
     }
 )
 
@@ -443,6 +446,36 @@ def delegation_is_proven(mcp: object) -> bool:
     if not str(delegation.get("source_url") or "").strip():
         return False
     return all(delegation.get(key) is True for key in MCP_DELEGATION_PROOF_KEYS)
+
+
+def consumer_bearer(base: str, consumer: str) -> str:
+    """
+    Args:
+        base: the adapter provider's own bearer, the derivation key.
+        consumer: the client's application id.
+
+    Returns:
+        ``HMAC-SHA256(base, consumer)`` hex-encoded, the bearer only that one
+        client presents to the provider's adapter; ``auth.consumer_bearer`` of
+        the adapter image derives the same value, and an empty base yields "".
+    """
+    if not base:
+        return ""
+    return hmac.new(base.encode(), consumer.encode(), hashlib.sha256).hexdigest()
+
+
+def client_token(implementation: object, token: str, consumer: str) -> str:
+    """
+    Args:
+        implementation: the provider's ``mcp.implementation``.
+        token: the provider credential ``resolve_credential`` returned.
+        consumer: the client's application id.
+
+    Returns:
+        The consumer bearer of ``consumer`` for an adapter provider, else
+        ``token`` unchanged: a native or plugin provider checks its own token.
+    """
+    return consumer_bearer(token, consumer) if implementation == "adapter" else token
 
 
 def resolve_credential(

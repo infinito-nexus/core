@@ -89,6 +89,9 @@ keycloak:
   scopes:
     nextcloud: nextcloud
     moodle: moodle
+    agent_identity: agent-identity
+  audiences:
+    mcp_adapter: mcp-adapter
   accounts:
     system:
       username: "{{ SOFTWARE_NAME | replace('.', '_') | lower }}"

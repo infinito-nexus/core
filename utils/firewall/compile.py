@@ -11,6 +11,7 @@ unit-tested here.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 from dataclasses import dataclass
@@ -306,6 +307,32 @@ def mcp_policy(resolved: Resolved) -> dict[str, list[dict]]:
         ]
         for verdict in VERDICTS
     }
+
+
+def provider_mcp_policy(
+    roles: dict, names: list[str], provider: str
+) -> dict[str, list[dict]]:
+    """Return the ``mcp_policy`` an agent's adapter on ``provider`` enforces.
+
+    Args:
+        roles: the parsed agents/firewall/roles.yml mapping.
+        names: the agent's ``firewall_roles``.
+        provider: the provider application id the adapter fronts.
+
+    Returns:
+        Per verdict, every mcp rule of the named roles whose target's provider
+        segment matches ``provider``, in role and rule order; an empty mapping
+        when the roles carry no such rule.
+    """
+    merged: dict[str, list[dict]] = {verdict: [] for verdict in VERDICTS}
+    for name in names:
+        for verdict, entries in mcp_policy(resolve(roles, name)).items():
+            merged[verdict].extend(
+                entry
+                for entry in entries
+                if fnmatch.fnmatchcase(provider, entry["target"].split("/", 1)[0])
+            )
+    return merged if any(merged.values()) else {}
 
 
 def ldap_groups(resolved: Resolved) -> list[str]:

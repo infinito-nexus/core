@@ -61,6 +61,7 @@ def load(tools=None, *, mutating=False, transport=None):
             contract["upstream_transport"] = transport
         env = {
             "ADAPTER_CONTRACT": json.dumps(contract),
+            "ADAPTER_AUTH_MODE": "bearer",
             "ADAPTER_BEARER": "real",
             "ADAPTER_PORT": "8080",
         }

@@ -22,7 +22,9 @@ report the first answer whatever it is handed.
 
 from __future__ import annotations
 
+import copy
 import json
+import secrets
 import subprocess
 import unittest
 from collections.abc import Mapping
@@ -132,8 +134,23 @@ def _role_scoped_vars(application_id: str) -> dict:
     return loaded
 
 
-def _render(application_id: str, group_names: list[str], mode: str = "compose") -> str:
-    """Render the role's own env template the way ``run_one.yml`` does."""
+def _render(
+    application_id: str,
+    group_names: list[str],
+    mode: str = "compose",
+    overrides: Mapping[str, object] | None = None,
+) -> str:
+    """Render the role's own env template the way ``run_one.yml`` does.
+
+    Args:
+        application_id: the role whose ``templates/test.env.j2`` renders.
+        group_names: the groups of the host, each also an inventory group.
+        mode: the deployment mode.
+        overrides: variables that replace the ``group_vars/all`` layer.
+
+    Returns:
+        The rendered env file.
+    """
     role_template = PROJECT_ROOT / "roles" / application_id / "templates/test.env.j2"
     variables = {
         **_group_vars_all(),
@@ -141,6 +158,7 @@ def _render(application_id: str, group_names: list[str], mode: str = "compose") 
         "applications": get_application_defaults(roles_dir=PROJECT_ROOT / "roles"),
         "application_id": application_id,
         "group_names": group_names,
+        "groups": {name: ["stack-host"] for name in group_names},
         "CLI_HOST_NODE": "stack-host",
         "CLI_LOCAL_CID": f"{application_id}-container",
         "playbook_dir": str(PROJECT_ROOT),
@@ -150,6 +168,7 @@ def _render(application_id: str, group_names: list[str], mode: str = "compose") 
         "PRIMARY_DOMAIN": _DOMAIN,
         "DOMAIN_PRIMARY": _DOMAIN,
         "SYSTEM_EMAIL_DOMAIN": _DOMAIN,
+        **(overrides or {}),
     }
     templar = Templar(loader=DataLoader(), variables=variables)
     with _fingerprint_scope():
@@ -340,6 +359,54 @@ class _ClientEnvRender:
         for mode, rendered in self.rendered.items():
             with self.subTest(mode=mode):
                 self.assertIn(_entries(rendered)["MCP_TEST_ENABLED"], ("true", "false"))
+
+
+_OIDC_PROVIDER = "web-app-gitea"
+_CONTRACT_KEYS = ("MCP_CLIENT_ID", "MCP_CLIENT_SECRET", "MCP_TOKEN_URL")
+_THROWAWAY_SECRET = secrets.token_hex(16)
+
+
+def _render_opted_in(runtime: str) -> dict[str, str]:
+    """
+    Args:
+        runtime: the value of ``RUNTIME``.
+
+    Returns:
+        The env entries of a provider that opted in to ``oidc``, with a
+        throwaway contract client secret in the Keycloak credentials.
+    """
+    applications = copy.deepcopy(
+        get_application_defaults(roles_dir=PROJECT_ROOT / "roles")
+    )
+    credentials = applications["web-app-keycloak"]["secrets"]["credentials"]
+    credentials["mcp_contract_client_secret"] = _THROWAWAY_SECRET
+    return _entries(
+        _render(
+            _OIDC_PROVIDER,
+            ["web-app-keycloak", _OIDC_PROVIDER],
+            overrides={
+                "applications": applications,
+                "MCP_ADAPTER_OIDC_PROVIDERS": [_OIDC_PROVIDER],
+                "RUNTIME": runtime,
+            },
+        )
+    )
+
+
+class TestMcpOidcEnvRender(unittest.TestCase):
+    def test_a_test_runtime_hands_the_harness_a_working_client(self) -> None:
+        entries = _render_opted_in("github")
+        self.assertEqual("oidc", entries["MCP_AUTH_MODE"])
+        self.assertEqual(_THROWAWAY_SECRET, entries["MCP_CLIENT_SECRET"].strip("'"))
+        self.assertEqual([], [k for k in _CONTRACT_KEYS if not entries[k].strip("'")])
+        token_url = urlparse(entries["MCP_TOKEN_URL"])
+        self.assertTrue(token_url.netloc)
+        self.assertTrue(token_url.path.endswith("/token"))
+
+    def test_negative_control_a_production_runtime_hands_out_no_client(self) -> None:
+        entries = _render_opted_in("host")
+        self.assertEqual("oidc", entries["MCP_AUTH_MODE"])
+        self.assertEqual([], [k for k in _CONTRACT_KEYS if entries[k].strip("'")])
 
 
 def _register(base: type, name: str, **attributes: object) -> None:

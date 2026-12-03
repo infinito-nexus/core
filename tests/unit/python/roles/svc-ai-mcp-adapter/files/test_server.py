@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import importlib.util
 import json
 import sys
@@ -9,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from . import PROJECT_ROOT
+from ._tokens import ISSUER, JWKS_URL, NOW, Realm, claims
 
 FILES_DIR = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python"
 MODULE_PATH = FILES_DIR / "server.py"
@@ -28,14 +31,37 @@ LIMITS = {
     "stream_seconds": 300,
 }
 
+BASE_BEARER = "real"
+CLIENT = "web-app-openwebui"
+BEARER_ENV = {
+    "ADAPTER_AUTH_MODE": "bearer",
+    "ADAPTER_BEARER": BASE_BEARER,
+    "ADAPTER_CLIENTS": json.dumps([CLIENT]),
+}
 
-def load(**overrides):
+
+def derived_bearer(consumer):
+    """
+    Args:
+        consumer: the client application id.
+
+    Returns:
+        The per-consumer bearer of requirement 136 derived from ``BASE_BEARER``.
+    """
+    return hmac.new(BASE_BEARER.encode(), consumer.encode(), hashlib.sha256).hexdigest()
+
+
+CLIENT_AUTHORIZATION = f"Bearer {derived_bearer(CLIENT)}"
+
+
+def load(auth_env=None, **overrides):
     """Import the adapter server the way the image lays it out.
 
     ``server.py`` imports ``policy`` as a sibling, so its own directory has to
     be importable before the module body runs.
 
     Args:
+        auth_env: authentication variables replacing the ``bearer`` mode ones.
         overrides: contract keys added to or replacing the default contract.
     """
     spec = importlib.util.spec_from_file_location("adapter_server", MODULE_PATH)
@@ -55,8 +81,8 @@ def load(**overrides):
         }
         env = {
             "ADAPTER_CONTRACT": json.dumps(contract),
-            "ADAPTER_BEARER": "real",
             "ADAPTER_PORT": "8080",
+            **(auth_env or BEARER_ENV),
         }
         with patch.dict("os.environ", env, clear=False):
             spec.loader.exec_module(module)
@@ -100,7 +126,7 @@ class TestNotificationHandling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _self, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTHORIZATION,
         }
         handler.do_POST()
         return recorder
@@ -237,7 +263,7 @@ class TestConcurrencyCeiling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTHORIZATION,
         }
 
         def _dispatch(*_args):
@@ -389,7 +415,7 @@ class TestContentLength(unittest.TestCase):
         )()
         handler.headers = {
             "Content-Length": content_length,
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTHORIZATION,
         }
         handler.do_POST()
         return recorder.status, reads
@@ -399,6 +425,299 @@ class TestContentLength(unittest.TestCase):
 
     def test_a_non_numeric_length_is_refused_before_any_read(self):
         self.assertEqual(self._handle("abc"), (400, []))
+
+
+AUDIENCE = "mcp-adapter-web-app-example"
+OTHER_AUDIENCE = "mcp-adapter-web-app-other"
+OIDC_ENV = {
+    "ADAPTER_AUTH_MODE": "oidc",
+    "ADAPTER_OIDC_ISSUER": ISSUER,
+    "ADAPTER_OIDC_JWKS_URL": JWKS_URL,
+    "ADAPTER_OIDC_AUDIENCE": AUDIENCE,
+    "ADAPTER_OIDC_AZP": json.dumps(["agent-broker"]),
+    "ADAPTER_OIDC_AGENTS": json.dumps({"agent-mant0a": "mant0a"}),
+    "ADAPTER_OIDC_GROUP": "/roles/web-app-example/mcp",
+    "ADAPTER_OIDC_GROUPS_CLAIM": "groups",
+    "ADAPTER_BEARER": BASE_BEARER,
+    "ADAPTER_CLIENTS": json.dumps([CLIENT]),
+}
+APP_GROUP = OIDC_ENV["ADAPTER_OIDC_GROUP"]
+CALLER = "agent-broker"
+OPENWEBUI = "openwebui"
+
+
+def oidc_module(realm, audience=AUDIENCE):
+    """
+    Args:
+        realm: the realm whose key the module's verifier trusts.
+        audience: the audience the module's verifier checks.
+
+    Returns:
+        The server loaded in ``oidc`` mode, its key set served from ``realm``
+        and its clock fixed at the tokens' issue time.
+    """
+    module = load(auth_env=OIDC_ENV)
+    module.VERIFIER = module.oidc.Verifier(
+        ISSUER,
+        JWKS_URL,
+        audience,
+        json.loads(OIDC_ENV["ADAPTER_OIDC_AZP"]),
+        json.loads(OIDC_ENV["ADAPTER_OIDC_AGENTS"]),
+        fetch=lambda _url: realm.jwks(),
+        clock=lambda: NOW,
+    )
+    module.CONTRACT["limits"]["request_bytes"] = 4096
+    return module
+
+
+def call(module, authorization, tool="example_list", extra=None, opener=None):
+    """
+    Args:
+        module: the loaded server.
+        authorization: the ``Authorization`` header value.
+        tool: the tool the caller asks for.
+        extra: further request headers.
+        opener: stands in for the upstream opener; answers ``{}`` by default.
+
+    Returns:
+        The recorder of the handled ``tools/call``.
+    """
+    handler = module.Handler.__new__(module.Handler)
+    recorder = Recorder()
+    handler.send_response = recorder.send_response
+    handler.send_header = recorder.send_header
+    handler.end_headers = recorder.end_headers
+    written = []
+    handler.wfile = type("W", (), {"write": lambda _s, data: written.append(data)})()
+    handler.path = module.ENDPOINT
+    payload = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": {}},
+        }
+    ).encode()
+    handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
+    handler.headers = {
+        "Content-Length": str(len(payload)),
+        "Authorization": authorization,
+        **(extra or {}),
+    }
+    fake = opener or (lambda *_a, **_k: FakeResponse())
+    with patch.object(module.OPENER, "open", fake):
+        handler.do_POST()
+    recorder.body = b"".join(written)
+    return recorder
+
+
+class TestAuthModes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.realm = Realm()
+
+    def user_token(self, audience=AUDIENCE, client=CALLER, **overrides):
+        values = {"groups": [APP_GROUP], **overrides}
+        return self.realm.token(claims(audience, client, **values))
+
+    def test_oidc_mode_accepts_a_verified_keycloak_token(self):
+        module = oidc_module(self.realm)
+        self.assertEqual(200, call(module, f"Bearer {self.user_token()}").status)
+
+    def test_an_openwebui_user_token_is_refused(self):
+        module = oidc_module(self.realm)
+        for name, token in (
+            ("even with the adapter audience", self.user_token(client=OPENWEBUI)),
+            (
+                "as Open WebUI forwards it to the broker",
+                self.user_token(audience="agent-broker", client=OPENWEBUI),
+            ),
+        ):
+            with self.subTest(token=name):
+                self.assertEqual(401, call(module, f"Bearer {token}").status)
+
+    def test_a_caller_without_the_app_group_is_refused(self):
+        module = oidc_module(self.realm)
+        outsider = self.user_token(groups=["/roles/web-app-other/mcp"])
+        self.assertEqual(403, call(module, f"Bearer {outsider}").status)
+
+    def test_the_group_check_catches_an_adapter_without_it(self):
+        module = oidc_module(self.realm)
+        outsider = self.user_token(groups=[])
+        with patch.object(module.oidc, "holds_group", lambda *_args: True):
+            self.assertEqual(
+                200,
+                call(module, f"Bearer {outsider}").status,
+                "the outsider would pass an adapter without the group check",
+            )
+
+    def test_a_malformed_key_set_answers_503(self):
+        module = oidc_module(self.realm)
+        module.VERIFIER._fetch = lambda _url: [{"kty": "RSA"}]
+        self.assertEqual(503, call(module, f"Bearer {self.user_token()}").status)
+
+    def test_oidc_mode_requires_the_group_settings(self):
+        with self.assertRaises(ValueError):
+            load(auth_env={**OIDC_ENV, "ADAPTER_OIDC_GROUP": ""})
+
+    def test_oidc_mode_refuses_the_base_and_every_unadmitted_bearer(self):
+        module = oidc_module(self.realm)
+        for name, bearer in (
+            ("own base bearer", BASE_BEARER),
+            ("bearer of a consumer not admitted", derived_bearer("web-app-flowise")),
+        ):
+            with self.subTest(bearer=name):
+                self.assertEqual(401, call(module, f"Bearer {bearer}").status)
+
+    def test_oidc_mode_admits_a_static_consumer_by_its_own_bearer(self):
+        module = oidc_module(self.realm)
+        events = []
+        with patch.object(module, "log", events.append):
+            recorder = call(
+                module,
+                CLIENT_AUTHORIZATION,
+                extra={"X-Infinito-Consumer": "web-app-forged"},
+            )
+        self.assertEqual(200, recorder.status)
+        self.assertEqual([CLIENT], [event["consumer"] for event in events])
+
+    def test_negative_control_an_adapter_admitting_the_base_is_caught(self):
+        module = oidc_module(self.realm)
+        with patch.object(module.auth, "consumer_bearer", lambda base, _c: base):
+            self.assertEqual(200, call(module, f"Bearer {BASE_BEARER}").status)
+
+    def test_a_consumer_bearer_works_through_a_keycloak_outage(self):
+        module = oidc_module(self.realm)
+        module.VERIFIER._fetch = lambda _url: [{"kty": "RSA"}]
+        self.assertEqual(200, call(module, CLIENT_AUTHORIZATION).status)
+        self.assertEqual(503, call(module, f"Bearer {self.user_token()}").status)
+
+    def test_oidc_mode_refuses_a_token_for_the_broker(self):
+        module = oidc_module(self.realm)
+        token = self.user_token(audience="agent-broker")
+        self.assertEqual(401, call(module, f"Bearer {token}").status)
+
+    def test_a_token_for_another_adapter_is_refused(self):
+        module = oidc_module(self.realm)
+        token = self.user_token(audience=OTHER_AUDIENCE)
+        self.assertEqual(401, call(module, f"Bearer {token}").status)
+
+    def test_negative_control_a_shared_audience_lets_the_token_through(self):
+        module = oidc_module(self.realm, audience=OTHER_AUDIENCE)
+        token = self.user_token(audience=OTHER_AUDIENCE)
+        self.assertEqual(200, call(module, f"Bearer {token}").status)
+
+    def test_bearer_mode_admits_derived_bearers_only(self):
+        module = load()
+        module.CONTRACT["limits"]["request_bytes"] = 4096
+        self.assertEqual(200, call(module, CLIENT_AUTHORIZATION).status)
+        for name, authorization in (
+            ("base bearer", f"Bearer {BASE_BEARER}"),
+            ("keycloak token", f"Bearer {self.user_token()}"),
+            ("unadmitted consumer", f"Bearer {derived_bearer('web-app-flowise')}"),
+        ):
+            with self.subTest(authorization=name):
+                self.assertEqual(401, call(module, authorization).status)
+
+    def test_a_consumer_bearer_with_an_agent_header_is_refused(self):
+        module = load()
+        module.CONTRACT["limits"]["request_bytes"] = 4096
+        recorder = call(
+            module, CLIENT_AUTHORIZATION, extra={module.AGENT_HEADER: CLIENT}
+        )
+        self.assertEqual(401, recorder.status)
+
+    def test_malformed_clients_refuse_to_start(self):
+        for clients in ('{"a": 1}', '["", "x"]', "[1]"):
+            with self.subTest(clients=clients), self.assertRaises(ValueError):
+                load(auth_env={**BEARER_ENV, "ADAPTER_CLIENTS": clients})
+
+    def test_an_unknown_mode_refuses_to_start(self):
+        with self.assertRaises(ValueError):
+            load(auth_env={"ADAPTER_AUTH_MODE": "none"})
+
+    def test_an_agent_header_cannot_turn_a_user_into_an_agent(self):
+        module = oidc_module(self.realm)
+        module.AGENT_POLICIES = {"mant0a": AGENT_POLICY}
+        events = []
+        with patch.object(module, "log", events.append):
+            call(
+                module,
+                f"Bearer {self.user_token()}",
+                extra={module.AGENT_HEADER: "mant0a"},
+            )
+        self.assertEqual(["biber"], [event["consumer"] for event in events])
+
+
+class TestAgentTokens(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.realm = Realm()
+
+    def setUp(self):
+        self.module = oidc_module(self.realm)
+        self.module.AGENT_POLICIES = {"mant0a": AGENT_POLICY}
+
+    def agent_call(self, tool):
+        token = self.realm.token(
+            claims(
+                AUDIENCE,
+                "agent-mant0a",
+                username="mant0a",
+                owner="uid=biber,ou=users,dc=example",
+                groups=[APP_GROUP],
+            )
+        )
+        return call(self.module, f"Bearer {token}", tool)
+
+    def test_an_agent_token_reaches_a_granted_tool(self):
+        self.assertEqual(200, self.agent_call("example_list").status)
+
+    def test_an_agent_token_is_held_to_its_firewall(self):
+        recorder = self.agent_call("example_get")
+        self.assertEqual(403, recorder.status)
+        self.assertIn("firewall_refused", recorder.body.decode())
+
+
+def upstream_carries(module, token):
+    """
+    Args:
+        module: the server loaded in ``oidc`` mode.
+        token: the caller's access token, presented to the adapter.
+
+    Returns:
+        Whether the call reached the upstream and any header of that upstream
+        request carries ``token``.
+    """
+    seen = []
+
+    def fake_open(request, **_kwargs):
+        seen.extend(str(value) for _name, value in request.header_items())
+        return FakeResponse()
+
+    status = call(module, f"Bearer {token}", opener=fake_open).status
+    if status != 200 or not seen:
+        raise AssertionError(f"the call never reached the upstream: {status}")
+    return any(token in value for value in seen)
+
+
+class TestNoTokenPassthrough(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.realm = Realm()
+
+    def setUp(self):
+        self.module = oidc_module(self.realm)
+        self.module.UPSTREAM_KEY = "upstream-service-key"
+        self.token = self.realm.token(claims(AUDIENCE, CALLER, groups=[APP_GROUP]))
+
+    def test_the_caller_token_never_goes_upstream(self):
+        self.assertFalse(upstream_carries(self.module, self.token))
+
+    def test_the_passthrough_check_catches_a_forwarding_adapter(self):
+        forwarding = {"Authorization": f"Bearer {self.token}"}
+        with patch.object(self.module, "upstream_headers", lambda: forwarding):
+            self.assertTrue(upstream_carries(self.module, self.token))
 
 
 if __name__ == "__main__":

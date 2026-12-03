@@ -1,0 +1,63 @@
+{#
+  Param: account (str) - the agent account, so the client is agent-<account>.
+  Param: public_jwk (mapping) - the account's EC P-256 public key as a JWK.
+  Param: default_scopes (list) - the agent-identity scope and the RBAC groups scope.
+  Param: adapter_audiences (list) - the own audience of every MCP adapter this agent may reach, and no other.
+#}
+{% macro agent_client(account, public_jwk, default_scopes, adapter_audiences) %}
+{
+  "clientId": "agent-{{ account }}",
+  "name": "Agent {{ account }}",
+  "description": "Signs in exactly the agent account {{ account }}, with private_key_jwt and the JWT authorization grant only.",
+  "enabled": true,
+  "surrogateAuthRequired": false,
+  "alwaysDisplayInConsole": false,
+  "clientAuthenticatorType": "client-jwt",
+  "redirectUris": [],
+  "webOrigins": [],
+  "notBefore": 0,
+  "bearerOnly": false,
+  "consentRequired": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "publicClient": false,
+  "frontchannelLogout": false,
+  "protocol": "openid-connect",
+  "attributes": {
+    "use.jwks.url": "false",
+    "use.jwks.string": "true",
+    "jwks.string": {{ {'keys': [public_jwk]} | to_json | to_json }},
+    "token.endpoint.auth.signing.alg": "ES256",
+    "access.token.lifespan": "300",
+    "standard.token.exchange.enabled": "false",
+    "oauth2.jwt.authorization.grant.enabled": "true",
+    "oauth2.jwt.authorization.grant.idp": "agent-{{ account }}",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "oidc.ciba.grant.enabled": "false",
+    "display.on.consent.screen": "false"
+  },
+  "authenticationFlowBindingOverrides": {},
+  "fullScopeAllowed": false,
+  "nodeReRegistrationTimeout": -1,
+  "protocolMappers": [
+{% for agent_audience in adapter_audiences %}
+    {
+      "name": {{ ('audience ' ~ agent_audience) | to_json }},
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": {{ agent_audience | to_json }},
+        "access.token.claim": "true",
+        "id.token.claim": "false",
+        "introspection.token.claim": "true"
+      }
+    }{{ '' if loop.last else ',' }}
+{% endfor %}
+  ],
+  "defaultClientScopes": {{ default_scopes | to_json }},
+  "optionalClientScopes": []
+}
+{% endmacro %}

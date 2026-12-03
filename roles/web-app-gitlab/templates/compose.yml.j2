@@ -123,10 +123,12 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file gitlabmcp overrides docker_compose_env with mcp/upstream.env, so this role's env.j2 never reaches it and these keys would instead leak into the six GitLab services
-      ADAPTER_CONTRACT: {{ GITLAB_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ GITLAB_MCP_BEARER | to_json }}
-      ADAPTER_PORT: "{{ GITLAB_MCP_PORT }}"
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': GITLAB_MCP_CONTRACT,
+         'ADAPTER_BEARER': GITLAB_MCP_BEARER,
+         'ADAPTER_PORT': GITLAB_MCP_PORT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ GITLAB_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}

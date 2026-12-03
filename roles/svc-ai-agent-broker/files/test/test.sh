@@ -2,9 +2,12 @@
 # shellcheck shell=bash
 #
 # Env (rendered into test.env from templates/test.env.j2):
+#   ADMIN_CLIENT_ID, ADMIN_REALM  client and realm the Keycloak administrator signs in with
+#   ADMIN_USERNAME_B64            base64 Keycloak administrator username
+#   ADMIN_PASSWORD_B64            base64 Keycloak administrator password
+#   AGENT_BROKER_CLIENT_ID        Keycloak client of the broker
 #   AGENT_BROKER_CONTAINER        resolved broker container (CLI_LOCAL_CID)
 #   AGENT_BROKER_PORT             broker port inside the container
-#   AGENT_BROKER_KEY_B64          base64 broker key
 #   AGENT_RUNTIME                 runtime every agent must run under
 #   AGENT_DATA_DIR                state mount of a hermes agent
 #   AGENT_PORT                    API port of a hermes agent
@@ -14,18 +17,23 @@
 #   AGENT_OPENCLAW_GROUP_PATH     Keycloak path of the openclaw agent-user group
 #   AGENT_PLATFORMS_OFFERED       comma-separated platforms the broker serves
 #   DEPLOYMENT_MODE               compose or swarm
+#   FOREIGN_CLIENT_ID             Keycloak client whose tokens do not name the broker
+#   FOREIGN_REDIRECT_URI          redirect URI of FOREIGN_CLIENT_ID
 #   IDLE_STOP, IDLE_MINUTES       lifecycle settings the broker must run with
+#   KEYCLOAK_AUTHORIZE_URL        authorization endpoint of the realm
+#   KEYCLOAK_REALM                realm of the users
+#   KEYCLOAK_TOKEN_URL            token endpoint of the realm
+#   KEYCLOAK_URL                  Keycloak base URL
 #   MAX_RUNNING                   bound on concurrently running agents
-#   USER_A_NAME, USER_A_EMAIL     first entitled user
-#   USER_B_NAME, USER_B_EMAIL     second user, refused before being entitled
+#   OPENWEBUI_CLIENT_ID           public Open WebUI client the users sign in with
+#   OPENWEBUI_REDIRECT_URI        redirect URI of OPENWEBUI_CLIENT_ID
+#   USER_A_NAME, USER_A_PASSWORD_B64  first entitled user
+#   USER_B_NAME, USER_B_PASSWORD_B64  second user, refused before being entitled
 #   REQUEST_TIMEOUT               seconds a probe waits for its agent
 
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BROKER_KEY="$(printf '%s' "${AGENT_BROKER_KEY_B64}" | base64 -d)"
-OWNER_A="cli-isolation-a"
-OWNER_B="cli-isolation-b"
 FAILED=0
 
 for required in hermes openclaw; do
@@ -49,25 +57,64 @@ agent_name() {
 	printf 'agent-%s-%s' "$1" "$(printf '%s' "$2" | sha256sum | cut -c1-16)"
 }
 
+# Param: $@  options of the throwaway container; the Python script comes on stdin.
+beside_broker() {
+	local image
+	image="$(container inspect --type container --format '{{.Config.Image}}' "${AGENT_BROKER_CONTAINER}")" || return 1
+	container run --rm -i --network "container:${AGENT_BROKER_CONTAINER}" "$@" --entrypoint python3 "${image}" -
+}
+
 kc_membership() {
-	# nocheck: container-exec-resolver  address resolved by the caller and passed in
-	container exec -i \
+	ADMIN_USERNAME_B64="${ADMIN_USERNAME_B64}" ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64}" beside_broker \
 		-e "MEMBER=$1" \
 		-e "METHOD=$2" \
 		-e "GROUP_PATH=$3" \
-		"${AGENT_BROKER_CONTAINER}" python3 - <"${here}/membership.py"
+		-e "KEYCLOAK_URL=${KEYCLOAK_URL}" \
+		-e "MEMBER_REALM=${KEYCLOAK_REALM}" \
+		-e "ADMIN_REALM=${ADMIN_REALM}" \
+		-e "ADMIN_CLIENT_ID=${ADMIN_CLIENT_ID}" \
+		-e ADMIN_USERNAME_B64 \
+		-e ADMIN_PASSWORD_B64 \
+		<"${here}/membership.py"
+}
+
+keycloak_token() {
+	PASSWORD_B64="$5" beside_broker \
+		-e "GRANT=$1" \
+		-e "CLIENT_ID=$2" \
+		-e "REDIRECT_URI=$3" \
+		-e "USERNAME=$4" \
+		-e PASSWORD_B64 \
+		-e "AUTHORIZE_URL=${KEYCLOAK_AUTHORIZE_URL}" \
+		-e "TOKEN_URL=${KEYCLOAK_TOKEN_URL}" \
+		<"${here}/token.py"
+}
+
+user_token() {
+	if [ "$1" = "A" ]; then
+		keycloak_token code "${OPENWEBUI_CLIENT_ID}" "${OPENWEBUI_REDIRECT_URI}" "${USER_A_NAME}" "${USER_A_PASSWORD_B64}"
+	else
+		keycloak_token code "${OPENWEBUI_CLIENT_ID}" "${OPENWEBUI_REDIRECT_URI}" "${USER_B_NAME}" "${USER_B_PASSWORD_B64}"
+	fi
+}
+
+owner_key() {
+	printf '%s\n' 'import base64, json, os; p = os.environ["TOKEN"].split(".")[1]; print("sub:" + json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))["sub"])' |
+		TOKEN="$1" beside_broker -e TOKEN
 }
 
 probe() {
-	# nocheck: container-exec-resolver  address resolved by the caller and passed in
-	KEY="$1" container exec -i \
+	TOKEN="$1" beside_broker \
 		-e "PORT=${AGENT_BROKER_PORT}" \
-		-e KEY \
-		-e "OWNER=$2" \
-		-e "EMAIL=$3" \
-		-e "MODEL=$4" \
+		-e TOKEN \
+		-e "FORGED=$2" \
+		-e "MODEL=$3" \
 		-e "TIMEOUT=${REQUEST_TIMEOUT}" \
-		"${AGENT_BROKER_CONTAINER}" python3 - <"${here}/probe.py"
+		<"${here}/probe.py"
+}
+
+ok() {
+	echo "[OK] $*"
 }
 
 status_of() {
@@ -131,17 +178,64 @@ cleanup() {
 	done
 }
 
+OWNER_A="$(owner_key "$(user_token A)")" || {
+	echo "[FAIL] ${USER_A_NAME} got no token to derive its owner key from" >&2
+	exit 1
+}
+OWNER_B="$(owner_key "$(user_token B)")" || {
+	echo "[FAIL] ${USER_B_NAME} got no token to derive its owner key from" >&2
+	exit 1
+}
 NAME_A="$(agent_name hermes "${OWNER_A}")"
 NAME_B="$(agent_name hermes "${OWNER_B}")"
 NAME_CLAW="$(agent_name openclaw "${OWNER_A}")"
 trap cleanup EXIT
 
-output="$(probe "" "${OWNER_A}" "${USER_A_EMAIL}" hermes)"
-[ "$(status_of "${output}")" = "401" ] || fail "a request without the broker key answered $(status_of "${output}"), not 401"
+output="$(probe "" false "")"
+if [ "$(status_of "${output}")" = "401" ]; then
+	ok "broker refuses its model list without a token"
+else
+	fail "the broker's model list without a token answered $(status_of "${output}"), not 401"
+fi
+
+output="$(probe "$(user_token A)" false "")"
+listed="$(printf '%s\n' "${output}" | sed -n 's/^MODELS //p')"
+if [ "$(status_of "${output}")" = "200" ] && [[ " ${listed} " == *" hermes "* ]]; then
+	ok "broker lists its models to a verified token"
+else
+	fail "the broker's model list with a token answered $(status_of "${output}") naming '${listed}', not hermes"
+fi
+
+output="$(probe "" true hermes)"
+if [ "$(status_of "${output}")" = "401" ]; then
+	ok "broker refuses a missing token, whatever user headers name"
+else
+	fail "a request without a token answered $(status_of "${output}"), not 401"
+fi
+
+foreign="$(keycloak_token code "${FOREIGN_CLIENT_ID}" "${FOREIGN_REDIRECT_URI}" "${USER_A_NAME}" "${USER_A_PASSWORD_B64}")" ||
+	fail "${USER_A_NAME} got no ${FOREIGN_CLIENT_ID} token"
+output="$(probe "${foreign}" false hermes)"
+if [ "$(status_of "${output}")" = "401" ]; then
+	ok "broker refuses a foreign audience"
+else
+	fail "a ${FOREIGN_CLIENT_ID} token answered $(status_of "${output}"), not 401"
+fi
+
+output="$(keycloak_token password "${OPENWEBUI_CLIENT_ID}" "" "${USER_A_NAME}" "${USER_A_PASSWORD_B64}")"
+if [ "$(printf '%s\n' "${output}" | sed -n 's/^ERROR //p')" = "unauthorized_client" ]; then
+	ok "the Open WebUI client has the password grant off"
+else
+	fail "a password grant at ${OPENWEBUI_CLIENT_ID} answered '$(printf '%s\n' "${output}" | sed -n 's/^ERROR //p')', not unauthorized_client"
+fi
 
 kc_membership "${USER_B_NAME}" DELETE "${AGENT_GROUP_PATH}"
-output="$(probe "${BROKER_KEY}" "${OWNER_B}" "${USER_B_EMAIL}" hermes)"
-[ "$(status_of "${output}")" = "403" ] || fail "${USER_B_NAME} outside the group answered $(status_of "${output}"), not 403"
+output="$(probe "$(user_token B)" false hermes)"
+if [ "$(status_of "${output}")" = "403" ]; then
+	ok "broker refuses a caller without the profile group"
+else
+	fail "${USER_B_NAME} outside the group answered $(status_of "${output}"), not 403"
+fi
 if container docker inspect --type container "${NAME_B}" >/dev/null 2>&1 ||
 	container docker service inspect "${NAME_B}" >/dev/null 2>&1; then
 	fail "the refused request still created ${NAME_B}"
@@ -164,15 +258,19 @@ kc_membership "${USER_B_NAME}" PUT "${AGENT_GROUP_PATH}" || fail "could not gran
 kc_membership "${USER_A_NAME}" PUT "${AGENT_OPENCLAW_GROUP_PATH}" || fail "could not grant ${USER_A_NAME} ${AGENT_OPENCLAW_GROUP_PATH}"
 
 since="$(date +%s)"
-output="$(probe "${BROKER_KEY}" "${OWNER_A}" "${USER_A_EMAIL}" hermes)"
+output="$(probe "$(user_token A)" false hermes)"
 echo "${output}"
-[ "$(status_of "${output}")" = "200" ] || fail "${USER_A_NAME}'s agent answered $(status_of "${output}"), not 200"
+if [ "$(status_of "${output}")" = "200" ]; then
+	ok "broker serves the profile group"
+else
+	fail "${USER_A_NAME}'s agent answered $(status_of "${output}"), not 200"
+fi
 relayed "${since}" "${OWNER_A}" hermes || fail "${USER_A_NAME}'s hermes agent never got a model answer through the relay"
-output="$(probe "${BROKER_KEY}" "${OWNER_B}" "${USER_B_EMAIL}" hermes)"
+output="$(probe "$(user_token B)" false hermes)"
 echo "${output}"
 [ "$(status_of "${output}")" = "200" ] || fail "${USER_B_NAME}'s agent answered $(status_of "${output}"), not 200"
 relayed "${since}" "${OWNER_B}" hermes || fail "${USER_B_NAME}'s hermes agent never got a model answer through the relay"
-output="$(probe "${BROKER_KEY}" "${OWNER_A}" "${USER_A_EMAIL}" openclaw)"
+output="$(probe "$(user_token A)" false openclaw)"
 echo "${output}"
 [ "$(status_of "${output}")" = "200" ] || fail "${USER_A_NAME}'s openclaw agent answered $(status_of "${output}"), not 200"
 relayed "${since}" "${OWNER_A}" openclaw || fail "${USER_A_NAME}'s openclaw agent never got a model answer through the relay"
@@ -188,7 +286,7 @@ done
 if [ "${DEPLOYMENT_MODE}" = "swarm" ]; then
 	container docker service inspect "${NAME_A}" "${NAME_B}" >/dev/null || fail "the two agent services are missing"
 	tasks_before="$(container docker service ps -q "${NAME_A}")"
-	output="$(probe "${BROKER_KEY}" "${OWNER_A}" "${USER_A_EMAIL}" hermes)"
+	output="$(probe "$(user_token A)" false hermes)"
 	[ "$(status_of "${output}")" = "200" ] || fail "${USER_A_NAME}'s second prompt answered $(status_of "${output}"), not 200"
 	[ "$(container docker service ps -q "${NAME_A}")" = "${tasks_before}" ] ||
 		fail "the second prompt replaced the task of ${NAME_A} instead of reusing it"
@@ -224,13 +322,13 @@ fi
 
 started_before="$(started_at "${NAME_A}")"
 id_before="$(container docker inspect --type container -f '{{.Id}}' "${NAME_A}")"
-output="$(probe "${BROKER_KEY}" "${OWNER_A}" "${USER_A_EMAIL}" hermes)"
+output="$(probe "$(user_token A)" false hermes)"
 [ "$(status_of "${output}")" = "200" ] || fail "${USER_A_NAME}'s second prompt answered $(status_of "${output}"), not 200"
 [ "$(started_at "${NAME_A}")" = "${started_before}" ] ||
 	fail "the second prompt restarted ${NAME_A} instead of reusing the running agent"
 
 container docker stop "${NAME_A}" >/dev/null || fail "could not stop ${NAME_A} for the restart check"
-output="$(probe "${BROKER_KEY}" "${OWNER_A}" "${USER_A_EMAIL}" hermes)"
+output="$(probe "$(user_token A)" false hermes)"
 [ "$(status_of "${output}")" = "200" ] || fail "the prompt after a stop answered $(status_of "${output}"), not 200"
 [ "$(container docker inspect --type container -f '{{.Id}}' "${NAME_A}")" = "${id_before}" ] ||
 	fail "the stopped agent was replaced instead of started again"

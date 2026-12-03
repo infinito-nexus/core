@@ -32,12 +32,14 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file  jenkinsmcp-only keys; this service overrides env_file with upstream.env, and the role's templates/env.j2 feeds the primary jenkins container, which must not receive ADAPTER_BEARER
-      ADAPTER_CONTRACT: {{ JENKINS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ JENKINS_MCP_BEARER | to_json }}
-      ADAPTER_PORT: "{{ JENKINS_MCP_PORT }}"
-      ADAPTER_UPSTREAM_AUTH_HEADER: {{ JENKINS_MCP_UPSTREAM_AUTH_HEADER | to_json }}
-      ADAPTER_UPSTREAM_AUTH_FORMAT: {{ JENKINS_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': JENKINS_MCP_CONTRACT,
+         'ADAPTER_BEARER': JENKINS_MCP_BEARER,
+         'ADAPTER_PORT': JENKINS_MCP_PORT,
+         'ADAPTER_UPSTREAM_AUTH_HEADER': JENKINS_MCP_UPSTREAM_AUTH_HEADER,
+         'ADAPTER_UPSTREAM_AUTH_FORMAT': JENKINS_MCP_UPSTREAM_AUTH_FORMAT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ JENKINS_MCP_PORT }}"
     {{ lookup('container_healthcheck', 'jenkinsmcp') | indent(4) }}

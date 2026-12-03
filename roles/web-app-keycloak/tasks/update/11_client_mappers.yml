@@ -8,8 +8,22 @@
   register: kc_mapper_client_lookup
   changed_when: false
 
+- name: "🧭 Resolve the protocol mapper path and target of '{{ kc_mapper_client_id }}'"
+  ansible.builtin.set_fact:
+    kc_client_mappers_path: "clients/{{ (kc_mapper_client_lookup.stdout | kcadm_json | first).id }}/protocol-mappers/models"
+    kc_client_mappers_desired: "{{ (KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'equalto', kc_mapper_client_id) | list | first).protocolMappers }}"
+
 - name: "🔄 Converge the protocol mappers of '{{ kc_mapper_client_id }}'"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/converge/protocol_mappers.yml"
   vars:
-    kc_mappers_path: "clients/{{ (kc_mapper_client_lookup.stdout | kcadm_json | first).id }}/protocol-mappers/models"
-    kc_mappers_desired: "{{ (KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'equalto', kc_mapper_client_id) | list | first).protocolMappers }}"
+    kc_mappers_path: "{{ kc_client_mappers_path }}"
+    kc_mappers_desired: "{{ kc_client_mappers_desired }}"
+
+- name: "🗑️ Delete the retired MCP adapter audience mappers of '{{ kc_mapper_client_id }}'"
+  ansible.builtin.shell: >
+    {{ KEYCLOAK_EXEC_KCADM }} delete {{ kc_client_mappers_path }}/{{ kc_mapper.id }} -r {{ KEYCLOAK_REALM }}
+  loop: "{{ kc_mappers_current.stdout | kcadm_json | kc_retired_adapter_audience_mappers(kc_client_mappers_desired, MCP_ADAPTER_AUDIENCE_PREFIX) }}"
+  loop_control:
+    loop_var: kc_mapper
+    label: "{{ kc_mapper.name }}"
+  changed_when: true

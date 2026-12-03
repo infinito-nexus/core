@@ -33,7 +33,16 @@ Environment:
     MCP_URL:            endpoint to probe.
     MCP_TRANSPORT:      ``streamable_http`` or ``sse``.
     MCP_PATH_KEY:       credential carried in the URL path, or "" for none.
-    MCP_AUTH_HEADER:    Authorization header value the provider expects.
+    MCP_AUTH_HEADER:    Authorization header value the provider expects; for
+        an adapter the CLI test client's own consumer bearer.
+    MCP_AUTH_MODE:      ``oidc`` for an adapter that admits the CLI test
+        client by Keycloak token only, ``bearer`` for one that accepts
+        MCP_AUTH_HEADER, ``static`` for a provider without an adapter. In
+        ``oidc`` mode MCP_AUTH_HEADER MUST be refused, and the authenticated
+        steps run with a token of the contract client.
+    MCP_CLIENT_ID:      the test-only contract client, "" outside ``oidc`` mode.
+    MCP_CLIENT_SECRET:  its client secret, "" outside ``oidc`` mode.
+    MCP_TOKEN_URL:      the realm's token endpoint, "" outside ``oidc`` mode.
     MCP_EXPECTED_TOOLS: JSON list of the exact tool names the platform permits.
     MCP_UPSTREAM_SERVES: JSON list of what the upstream offers at the pinned
         version, when that differs from the permitted set; "[]" when it does
@@ -60,6 +69,11 @@ URL = os.environ["MCP_URL"]
 TRANSPORT = os.environ["MCP_TRANSPORT"]
 PATH_KEY = os.environ.get("MCP_PATH_KEY", "")
 AUTH = os.environ["MCP_AUTH_HEADER"]
+AUTH_MODE = os.environ["MCP_AUTH_MODE"]
+AUTH_MODES = ("oidc", "bearer", "static")
+CLIENT_ID = os.environ["MCP_CLIENT_ID"]
+CLIENT_SECRET = os.environ["MCP_CLIENT_SECRET"]
+TOKEN_URL = os.environ["MCP_TOKEN_URL"]
 EXPECTED = sorted(json.loads(os.environ.get("MCP_EXPECTED_TOOLS", "[]")))
 UPSTREAM_SERVES = sorted(json.loads(os.environ.get("MCP_UPSTREAM_SERVES", "[]")))
 READ_TOOL = os.environ.get("MCP_READ_TOOL", "")
@@ -376,24 +390,28 @@ class SseSession:
 def probe_sse():
     """Prove an SSE provider is guarded, then drive a real session through it."""
     guarded = unguarded_url()
-    for label, authorization in (
-        ("unauthenticated", None),
-        ("wrong-credential", WRONG_CREDENTIAL),
-    ):
-        session = SseSession(guarded, authorization).open()
+    probes = [
+        ("unauthenticated", None, guarded),
+        ("wrong-credential", WRONG_CREDENTIAL, guarded),
+    ]
+    if AUTH_MODE == "oidc":
+        probes.append(("static-bearer", AUTH, URL))
+    for label, authorization, url in probes:
+        session = SseSession(url, authorization).open()
         status, content_type, endpoint = (
             session.status,
             session.content_type,
             session.endpoint,
         )
         if status == 0:
-            unreachable(f"{label} probe could not reach {guarded}: {session.error}")
+            unreachable(f"{label} probe could not reach {url}: {session.error}")
         if status < 400:
             reject(f"{label} probe answered {status} {content_type}")
         if endpoint:
             reject(f"{label} probe was served a session at {endpoint}")
 
-    session = SseSession(URL, AUTH).open()
+    authorization = f"Bearer {client_token()}" if AUTH_MODE == "oidc" else AUTH
+    session = SseSession(URL, authorization).open()
     if session.status == 0:
         unreachable(f"authenticated probe could not reach {URL}: {session.error}")
     if session.status != 200 or "text/event-stream" not in session.content_type:
@@ -449,7 +467,45 @@ def assert_surface(served):
         reject(f"server serves {served} but the contract declares {EXPECTED}")
 
 
+def client_token():
+    """Return an access token of the test-only contract client, or fail the run.
+
+    An ``oidc`` adapter admits no static credential, so without this token the
+    authenticated steps cannot run, and a run that skipped them would pass
+    without proving that the adapter serves anyone at all.
+    """
+    if not (CLIENT_ID and CLIENT_SECRET and TOKEN_URL):
+        reject(
+            "an oidc adapter needs the contract client's token, but MCP_CLIENT_ID, "
+            "MCP_CLIENT_SECRET or MCP_TOKEN_URL is empty; the realm renders that "
+            "client only while MCP_CONTRACT_CLIENT_ENABLED is true"
+        )
+    request = urllib.request.Request(  # noqa: S310 the realm's own token endpoint
+        TOKEN_URL,
+        data=urllib.parse.urlencode(
+            {
+                "grant_type": "client_credentials",
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+            }
+        ).encode(),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 the realm's own token endpoint
+            return json.loads(response.read())["access_token"]
+    except urllib.error.HTTPError as error:
+        reject(f"the token endpoint refused the contract client with {error.code}")
+    except OSError as error:
+        unreachable(f"the token endpoint {TOKEN_URL} is unreachable: {error}")
+    except (ValueError, KeyError):
+        reject("the token endpoint answered without an access token")
+    return ""
+
+
 def main():
+    if AUTH_MODE not in AUTH_MODES:
+        reject(f"MCP_AUTH_MODE {AUTH_MODE!r} is none of {list(AUTH_MODES)}")
 
     if TRANSPORT == "sse":
         probe_sse()
@@ -459,7 +515,12 @@ def main():
     assert_refused("unauthenticated", None, guarded)
     assert_refused("wrong-credential", WRONG_CREDENTIAL, guarded)
 
-    status, body = rpc("initialize", INITIALIZE, authorization=AUTH)
+    authorization = AUTH
+    if AUTH_MODE == "oidc":
+        assert_refused("static-bearer", AUTH)
+        authorization = f"Bearer {client_token()}"
+
+    status, body = rpc("initialize", INITIALIZE, authorization=authorization)
     if status == 0:
         unreachable(f"authenticated probe could not reach {URL}: {body}")
     if status != 200:
@@ -468,9 +529,9 @@ def main():
     result = json.loads(body).get("result") or {}
     SESSION["protocol"] = result.get("protocolVersion", "")
 
-    rpc("notifications/initialized", authorization=AUTH, notification=True)
+    rpc("notifications/initialized", authorization=authorization, notification=True)
 
-    status, body = rpc("tools/list", authorization=AUTH)
+    status, body = rpc("tools/list", authorization=authorization)
     if status != 200:
         reject(f"authenticated tools/list answered {status}: {body[:200]}")
     reject_error("authenticated tools/list", rpc_error(body))
@@ -486,7 +547,7 @@ def main():
         status, body = rpc(
             "tools/call",
             {"name": READ_TOOL, "arguments": READ_ARGUMENTS},
-            authorization=AUTH,
+            authorization=authorization,
         )
         assert_read_call(status, body)
         reject_error(f"read call {READ_TOOL}", rpc_error(body))

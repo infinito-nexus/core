@@ -316,6 +316,15 @@ class TestNaming(unittest.TestCase):
             agents.agent_name("hermes", "u1"), agents.agent_name("openclaw", "u1")
         )
 
+    def test_an_adopted_legacy_key_finds_the_existing_agent(self):
+        legacy = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"
+        name = agents.agent_name("hermes", legacy)
+        broker = make_agents(
+            FakeStartBackend({name: {"Name": f"/{name}", "running": False}})
+        )
+        self.assertTrue(broker.exists("hermes", legacy))
+        self.assertFalse(broker.exists("hermes", "biber"))
+
 
 class TestConfigs(unittest.TestCase):
     def test_hermes_points_its_custom_provider_at_the_relay(self):

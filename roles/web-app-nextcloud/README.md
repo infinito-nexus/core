@@ -111,7 +111,7 @@ Nextcloud serves a Model Context Protocol endpoint through the AppAPI proxy of t
 | Container-network URL | `http://contextagentmcp:8080/mcp` |
 | Transport | Streamable HTTP |
 | Exposure | internal (the sidecar is reachable on the container network only; the hub's own MCP route is not published to clients) |
-| Auth | `credentials.mcp_bearer`, sent as `Authorization: Bearer <bearer>` |
+| Auth | each client's own consumer bearer derived from `credentials.mcp_bearer`, or a Keycloak token in `oidc` mode, sent as `Authorization: Bearer <bearer>` |
 | Identity | the Nextcloud account the app password belongs to; every tool call the adapter forwards runs with that account's permissions |
 | Implementation | adapter (`svc-ai-mcp-adapter` in `mcp_passthrough` mode, fronting the `context_agent` ExApp) |
 | Default state | off; `mcp.enabled` turns on when `web-app-hermes`, `web-app-openclaw` or `web-app-openwebui` is deployed |
@@ -136,7 +136,7 @@ The adapter is what bounds that. [`files/mcp/tools.json`](./files/mcp/tools.json
 
 The hub keeps all its categories. Nextcloud's own Assistant is unaffected by the bound: it reads the same `tool_status`, and nothing here narrows it.
 
-The app password never reaches a client. Clients present `credentials.mcp_bearer` to the sidecar; the sidecar presents the app password upstream. Revoking one does not revoke the other.
+The app password never reaches a client. Clients present their own consumer bearer, derived from `credentials.mcp_bearer`, or a Keycloak token to the sidecar; the sidecar presents the app password upstream. Revoking one does not revoke the other.
 
 ```bash
 occ app_api:app:config:get context_agent tool_status
@@ -151,7 +151,7 @@ The sidecar is reachable on the container network only, so a client probes it fr
 
 ```bash
 curl -i -X POST \
-  -H 'Authorization: Bearer <credentials.mcp_bearer>' \
+  -H 'Authorization: Bearer <consumer bearer of the calling client>' \
   -H 'Accept: application/json, text/event-stream' \
   -H 'Content-Type: application/json' \
   --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli","version":"1"}}}' \

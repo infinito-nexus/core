@@ -1,18 +1,29 @@
-"""Streamable-HTTP MCP server fronting one provider application.
-
-Implements the three methods a tools-only server needs — ``initialize``,
-``tools/list`` and ``tools/call`` — over JSON-RPC on a single endpoint. A
-tools-only server never has to stream, so every response is a plain JSON body
-and no SSE session state exists to get wrong.
-
-Every decision lives in :mod:`policy` and :mod:`firewall`; this module only moves bytes.
-
+"""
 Environment:
     ADAPTER_CONTRACT:            the rendered contract JSON.
-    ADAPTER_BEARER:              bearer a client MUST present to this adapter.
-    ADAPTER_AGENT_TOKENS:        JSON object, agent account to its own bearer;
-                                 a caller naming an agent in X-Infinito-Agent
-                                 MUST present that agent's bearer.
+    ADAPTER_AUTH_MODE:           ``oidc`` accepts the Keycloak access tokens
+                                 :mod:`oidc` verifies; ``bearer`` accepts the
+                                 agent bearers below instead. Both accept the
+                                 consumer bearers of ``ADAPTER_CLIENTS``.
+    ADAPTER_OIDC_ISSUER:         realm issuer, ``oidc`` mode.
+    ADAPTER_OIDC_JWKS_URL:       realm key set endpoint, ``oidc`` mode.
+    ADAPTER_OIDC_AUDIENCE:       this adapter's own audience, which a token
+                                 MUST name, ``oidc`` mode.
+    ADAPTER_OIDC_AZP:            JSON list of clients a token MAY be issued
+                                 to, ``oidc`` mode.
+    ADAPTER_OIDC_AGENTS:         JSON object, agent client to the one account
+                                 it speaks for, ``oidc`` mode.
+    ADAPTER_OIDC_GROUP:          group path every caller's token MUST list,
+                                 ``oidc`` mode.
+    ADAPTER_OIDC_GROUPS_CLAIM:   claim carrying the caller's group paths,
+                                 ``oidc`` mode.
+    ADAPTER_BEARER:              the provider's own bearer; it authenticates
+                                 nobody and only keys ``auth.consumer_bearer``.
+    ADAPTER_CLIENTS:             JSON list of the client application ids that
+                                 MAY present their derived consumer bearer.
+    ADAPTER_AGENT_TOKENS:       JSON object, agent account to its own bearer,
+                                 ``bearer`` mode: a caller naming an agent in
+                                 X-Infinito-Agent MUST present that bearer.
     ADAPTER_AGENT_POLICIES:      JSON object, agent account to its compiled
                                  firewall ``mcp_policy``.
     ADAPTER_UPSTREAM_KEY:        credential this adapter presents to the provider.
@@ -39,6 +50,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
 import firewall
+import oidc
 import passthrough
 import policy
 import sse
@@ -59,8 +71,31 @@ UPSTREAM_TRANSPORT = (
     if UPSTREAM_IS_MCP
     else passthrough.TRANSPORT_STREAMABLE
 )
+AUTH_MODE_OIDC = "oidc"
+AUTH_MODE_BEARER = "bearer"
+AUTH_MODE = os.environ["ADAPTER_AUTH_MODE"]
+if AUTH_MODE not in (AUTH_MODE_OIDC, AUTH_MODE_BEARER):
+    raise ValueError(f"ADAPTER_AUTH_MODE {AUTH_MODE!r} is neither oidc nor bearer")
+VERIFIER = None
+GROUP = ""
+GROUPS_CLAIM = ""
+AGENT_TOKENS = {}
+if AUTH_MODE == AUTH_MODE_OIDC:
+    VERIFIER = oidc.from_environment(os.environ, "ADAPTER_OIDC")
+    GROUP = os.environ["ADAPTER_OIDC_GROUP"]
+    GROUPS_CLAIM = os.environ["ADAPTER_OIDC_GROUPS_CLAIM"]
+    if not GROUP or not GROUPS_CLAIM:
+        raise ValueError(
+            "ADAPTER_OIDC_GROUP and ADAPTER_OIDC_GROUPS_CLAIM are required"
+        )
+else:
+    AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
 BEARER = os.environ.get("ADAPTER_BEARER", "")
-AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
+CLIENTS = json.loads(os.environ.get("ADAPTER_CLIENTS") or "[]")
+if not isinstance(CLIENTS, list) or not all(
+    isinstance(client, str) and client for client in CLIENTS
+):
+    raise ValueError("ADAPTER_CLIENTS is not a JSON list of application ids")
 AGENT_POLICIES = json.loads(os.environ.get("ADAPTER_AGENT_POLICIES") or "{}")
 AGENT_HEADER = "X-Infinito-Agent"
 UPSTREAM_KEY = os.environ.get("ADAPTER_UPSTREAM_KEY", "")
@@ -367,6 +402,45 @@ def dispatch(request, consumer, correlation_id):
     }
 
 
+class GroupRequiredError(Exception):
+    """A verified caller whose token does not list ``ADAPTER_OIDC_GROUP``."""
+
+
+def authenticate(headers):
+    """Return ``(consumer, agent)`` of a caller, or refuse it.
+
+    Args:
+        headers: the request headers.
+
+    A consumer of ``ADAPTER_CLIENTS`` presenting its derived bearer is that
+    consumer in both modes, never an agent; the provider's own bearer is no
+    credential. Otherwise, in ``oidc`` mode the caller is the verified token's
+    ``preferred_username``, its token MUST list ``ADAPTER_OIDC_GROUP``, and it
+    is an agent exactly when the token was issued to a client of
+    ``ADAPTER_OIDC_AGENTS``, so ``X-Infinito-Agent`` is ignored. In ``bearer``
+    mode a caller naming an agent MUST present that agent's own bearer.
+    """
+    authorization = headers.get("Authorization", "")
+    agent = "" if VERIFIER is not None else headers.get(AGENT_HEADER, "")
+    if not agent:
+        try:
+            return auth.authorize_consumer(BEARER, CLIENTS, authorization), ""
+        except PermissionError:
+            if VERIFIER is None:
+                raise
+    if VERIFIER is not None:
+        claims = VERIFIER.verify(oidc.bearer(authorization))
+        username = str(claims.get(oidc.USERNAME_CLAIM) or "")
+        if not username:
+            raise oidc.RefusedError(f"{oidc.BEARER_ERROR}: no username")
+        if not oidc.holds_group(claims, GROUP, GROUPS_CLAIM):
+            raise GroupRequiredError(GROUP)
+        is_agent = VERIFIER.is_agent(str(claims.get("azp") or ""))
+        return username, username if is_agent else ""
+    auth.authorize_agent(AGENT_TOKENS, agent, authorization)
+    return agent, agent
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -397,16 +471,16 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(404, {"error": "not_found"})
             return
 
-        agent = self.headers.get(AGENT_HEADER, "")
         try:
-            if agent:
-                auth.authorize_agent(
-                    AGENT_TOKENS, agent, self.headers.get("Authorization", "")
-                )
-            else:
-                auth.authorize_client(BEARER, self.headers.get("Authorization", ""))
+            consumer, agent = authenticate(self.headers)
         except PermissionError:
             self._respond(401, {"error": auth.DENY_UNAUTHENTICATED})
+            return
+        except GroupRequiredError:
+            self._respond(403, {"error": "rbac_group_required"})
+            return
+        except oidc.UnavailableError:
+            self._respond(503, {"error": "key_set_unavailable"})
             return
 
         length = policy.request_length(self.headers.get("Content-Length"))
@@ -423,7 +497,6 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(400, {"error": "invalid_json"})
             return
 
-        consumer = agent or self.headers.get("X-Infinito-Consumer", "unknown")
         correlation_id = self.headers.get("X-Correlation-Id") or str(uuid.uuid4())
 
         if "id" not in request:

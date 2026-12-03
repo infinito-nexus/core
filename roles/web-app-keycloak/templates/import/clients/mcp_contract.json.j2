@@ -1,0 +1,50 @@
+{
+  "clientId": {{ MCP_CONTRACT_CLIENT_ID | to_json }},
+  "name": "MCP contract test",
+  "description": "Test-only client whose service account holds the mcp role group of every OIDC MCP provider; the CLI contract test signs in with the client credentials grant.",
+  "surrogateAuthRequired": false,
+  "enabled": true,
+  "alwaysDisplayInConsole": false,
+  "clientAuthenticatorType": "client-secret",
+  "secret": {{ KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET | to_json }},
+  "redirectUris": [],
+  "webOrigins": [],
+  "notBefore": 0,
+  "bearerOnly": false,
+  "consentRequired": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": true,
+  "publicClient": false,
+  "frontchannelLogout": false,
+  "protocol": "openid-connect",
+  "attributes": {
+    "realm_client": "false",
+    "oidc.ciba.grant.enabled": "false",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "standard.token.exchange.enabled": "false",
+    "display.on.consent.screen": "false"
+  },
+  "authenticationFlowBindingOverrides": {},
+  "fullScopeAllowed": false,
+  "nodeReRegistrationTimeout": -1,
+  "protocolMappers": [
+{% for kc_mcp_audience in MCP_ADAPTER_AUDIENCES %}
+    {
+      "name": {{ ('audience ' ~ kc_mcp_audience) | to_json }},
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.client.audience": {{ kc_mcp_audience | to_json }},
+        "id.token.claim": "false",
+        "access.token.claim": "true",
+        "introspection.token.claim": "true"
+      }
+    }{{ '' if loop.last else ',' }}
+{% endfor %}
+  ],
+  "defaultClientScopes": {{ ['service_account', 'basic', KEYCLOAK_RBAC_GROUP_CLAIM] | to_json }},
+  "optionalClientScopes": []
+}

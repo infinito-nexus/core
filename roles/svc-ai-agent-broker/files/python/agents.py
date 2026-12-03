@@ -264,7 +264,7 @@ class Agents:
             if self.backend.is_running(detail)
         )
 
-    def _remember(self, detail):
+    def _register_key(self, detail):
         labels = self.backend.labels_of(detail)
         key = _env_value(self.backend.env_of(detail), KEY_ENV)
         if key:
@@ -336,7 +336,7 @@ class Agents:
 
         Args:
             platform: a key of ``platforms``.
-            owner: Open WebUI user id of the caller.
+            owner: the caller's owner key, see ``identity.owner_key``.
             instance: the agent name part from ``resolve``; the platform when None.
         """
         name = agent_name(instance or platform, owner)
@@ -347,7 +347,7 @@ class Agents:
                 self.backend.network_for(
                     name, labels, self.self_container, self.broker_alias
                 )
-                key = self._remember(detail)
+                key = self._register_key(detail)
             else:
                 self._acquire_slot(name)
                 try:
@@ -361,7 +361,7 @@ class Agents:
                             ),
                             network_id,
                         )
-                    key = self._remember(detail)
+                    key = self._register_key(detail)
                     if not self.backend.is_running(detail):
                         self.backend.start(detail, network_id)
                 finally:
@@ -404,7 +404,7 @@ class Agents:
                     and now - self._keys_refreshed >= KEYS_REFRESH_SECONDS
                 ):
                     for detail in self.backend.list_agents():
-                        self._remember(detail)
+                        self._register_key(detail)
                     self._keys_refreshed = now
         return self._keys.get(key)
 
@@ -418,6 +418,23 @@ class Agents:
         with self._locks_guard:
             self._busy[name] = max(self._busy.get(name, 1) - 1, 0)
             self._last_used[name] = time.monotonic()
+
+    def exists(self, instance, owner):
+        """Return whether an agent of ``instance`` named for ``owner`` exists.
+
+        Args:
+            instance: the agent name part from ``resolve``.
+            owner: the owner key the agent would be named for.
+        """
+        return self.backend.find(agent_name(instance, owner)) is not None
+
+    def owner_of(self, detail):
+        """Return the owner label of an agent's engine detail.
+
+        Args:
+            detail: an entry of ``backend.list_agents()``.
+        """
+        return self.backend.labels_of(detail).get(LABEL_OWNER, "")
 
     def stop_owner(self, platform, owner):
         detail = self.backend.find(agent_name(platform, owner))

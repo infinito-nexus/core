@@ -90,11 +90,17 @@ class TestSelectDeployed(unittest.TestCase):
         self.assertEqual([], plugin_module.select_deployed(None, {"web-app-hermes"}))
 
 
+def _fails(*_args, **_kwargs):
+    raise AnsibleError("lookup broke")
+
+
 class TestDeployClosure(unittest.TestCase):
-    def closure(self, deployment):
+    def closure(self, deployment, failing=""):
         def get(name, **kwargs):
             plugin = MagicMock()
-            if name == "deployment":
+            if name == failing:
+                plugin.run.side_effect = _fails
+            elif name == "deployment":
                 plugin.run.return_value = [deployment]
             else:
                 plugin.run.side_effect = lambda terms, variables=None: [
@@ -103,7 +109,7 @@ class TestDeployClosure(unittest.TestCase):
             return plugin
 
         with patch.object(plugin_module.lookup_loader, "get", side_effect=get):
-            return plugin_module.LookupModule()._deploy_closure(None, {})
+            return plugin_module.deploy_closure(None, None, {})
 
     def test_a_partial_run_on_a_persistent_host_narrows_nothing(self):
         self.assertEqual(
@@ -116,6 +122,23 @@ class TestDeployClosure(unittest.TestCase):
             {"web-app-hermes", "svc-db-postgres"},
             self.closure({"ephemeral": True, "whitelist": ["web-app-hermes"]}),
         )
+
+    def test_a_failed_lookup_fails_loud_naming_it(self):
+        ephemeral = {"ephemeral": True, "whitelist": ["web-app-hermes"]}
+        for failing in ("deployment", "application_closure"):
+            with (
+                self.subTest(failing=failing),
+                self.assertRaisesRegex(AnsibleError, failing),
+            ):
+                self.closure(ephemeral, failing)
+
+    def test_negative_control_a_swallowed_failure_widens_to_every_group(self):
+        groups = {"web-app-keycloak": ["h"], "web-app-gitea": ["h"]}
+        deployed_roles = importlib.import_module(
+            "plugins.lookup.mcp_oidc_providers"
+        ).deployed_roles
+        self.assertEqual({"web-app-gitea"}, deployed_roles(groups, {"web-app-gitea"}))
+        self.assertEqual(set(groups), deployed_roles(groups, set()))
 
 
 class TestBuildMcpDiscovery(unittest.TestCase):

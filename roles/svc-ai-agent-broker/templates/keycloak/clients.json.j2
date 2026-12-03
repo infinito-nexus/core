@@ -1,0 +1,37 @@
+{
+  "clientId": "{{ lookup('config', 'svc-ai-agent-broker', 'services.sso.oidc.clients.broker') }}",
+  "name": "Agent broker",
+  "description": "The broker's own client: private_key_jwt only, no browser or password flow, and no MCP adapter audience, so no broker token reaches any adapter.",
+  "enabled": true,
+  "surrogateAuthRequired": false,
+  "alwaysDisplayInConsole": false,
+  "clientAuthenticatorType": "client-jwt",
+  "redirectUris": [],
+  "webOrigins": [],
+  "notBefore": 0,
+  "bearerOnly": false,
+  "consentRequired": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "publicClient": false,
+  "frontchannelLogout": false,
+  "protocol": "openid-connect",
+  "attributes": {
+    "token.endpoint.auth.signing.alg": "ES256",
+    "standard.token.exchange.enabled": "true",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "oidc.ciba.grant.enabled": "false",
+    "display.on.consent.screen": "false"
+  },
+  "authenticationFlowBindingOverrides": {},
+  "fullScopeAllowed": false,
+  "nodeReRegistrationTimeout": -1,
+  "protocolMappers": [],
+  "defaultClientScopes": [
+    "basic",
+    "{{ KEYCLOAK_RBAC_GROUP_CLAIM }}"
+  ],
+  "optionalClientScopes": []
+}

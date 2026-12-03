@@ -43,6 +43,10 @@
         dest: "{{ [mcp_adapter_instance_dir, 'policy.py'] | path_join }}"
         mode: "0644"
         notify: []
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/files/python/oidc.py') }}"
+        dest: "{{ [mcp_adapter_instance_dir, 'oidc.py'] | path_join }}"
+        mode: "0644"
+        notify: []
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/files/python/passthrough.py') }}"
         dest: "{{ [mcp_adapter_instance_dir, 'passthrough.py'] | path_join }}"
         mode: "0644"

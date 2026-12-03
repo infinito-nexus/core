@@ -23,9 +23,20 @@ ENV = {
     "MCP_TRANSPORT": "streamable_http",
     "MCP_PATH_KEY": "",
     "MCP_AUTH_HEADER": "Bearer real",
+    "MCP_AUTH_MODE": "bearer",
+    "MCP_CLIENT_ID": "",
+    "MCP_CLIENT_SECRET": "",
+    "MCP_TOKEN_URL": "",
     "MCP_EXPECTED_TOOLS": json.dumps(["a_get", "a_list"]),
     "MCP_READ_TOOL": "a_list",
     "MCP_READ_ARGUMENTS": "{}",
+}
+
+
+OIDC_CLIENT = {
+    "MCP_CLIENT_ID": "contract-client",
+    "MCP_CLIENT_SECRET": "throwaway",
+    "MCP_TOKEN_URL": "http://auth.invalid/token",
 }
 
 
@@ -89,10 +100,159 @@ def erroring_at(step):
     return rpc
 
 
+OIDC_SSE = {"MCP_AUTH_MODE": "oidc", "MCP_TRANSPORT": "sse"}
+
+
+def sse_admitting(admitted):
+    """Return a fake ``SseSession`` class serving the contract to some credentials.
+
+    Args:
+        admitted: the Authorization values the fake stream accepts.
+    """
+
+    class Session:
+        def __init__(self, url, authorization):
+            self.accepted = authorization in admitted
+            self.status = 200 if self.accepted else 401
+            self.content_type = "text/event-stream" if self.accepted else "text/plain"
+            self.endpoint = "/messages" if self.accepted else ""
+            self.error = ""
+
+        def open(self):
+            return self
+
+        def call(self, method, params=None, request_id=1):
+            if method == "tools/list":
+                return {"result": {"tools": [{"name": "a_get"}, {"name": "a_list"}]}}
+            return {"result": {}}
+
+    return Session
+
+
 class TestProbeContract(unittest.TestCase):
     def test_a_conforming_provider_passes(self):
         module = load()
         with patch.object(module, "rpc", ok()):
+            module.main()
+
+    def test_an_oidc_adapter_serves_the_contract_clients_token_only(self):
+        module = load({**OIDC_CLIENT, "MCP_AUTH_MODE": "oidc"})
+        honest = ok()
+        calls = []
+
+        def rpc(method, params=None, authorization=None, url=None, notification=False):
+            calls.append((method, authorization))
+            if authorization != "Bearer realm-token":
+                return 401, '{"error":"unauthenticated"}'
+            return honest(method, params, "Bearer real")
+
+        with (
+            patch.object(module, "rpc", rpc),
+            patch.object(module, "client_token", lambda: "realm-token"),
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+        ):
+            module.main()
+        self.assertIn(("tools/list", "Bearer realm-token"), calls)
+        self.assertIn(("initialize", "Bearer real"), calls)
+        self.assertIn("OK", stdout.getvalue())
+
+    def test_an_oidc_adapter_still_admitting_the_static_bearer_fails(self):
+        module = load({**OIDC_CLIENT, "MCP_AUTH_MODE": "oidc"})
+        with (
+            patch.object(module, "rpc", ok()),
+            patch.object(module, "client_token", lambda: "realm-token"),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(SystemExit),
+        ):
+            module.main()
+        self.assertIn("REJECTED static-bearer", stderr.getvalue())
+
+    def test_an_oidc_sse_adapter_serves_the_contract_clients_token_only(self):
+        module = load({**OIDC_CLIENT, **OIDC_SSE})
+        with (
+            patch.object(module, "SseSession", sse_admitting(["Bearer realm-token"])),
+            patch.object(module, "client_token", lambda: "realm-token"),
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+        ):
+            module.main()
+        self.assertIn("OK", stdout.getvalue())
+
+    def test_negative_control_an_oidc_sse_adapter_admitting_the_static_bearer_fails(
+        self,
+    ):
+        module = load({**OIDC_CLIENT, **OIDC_SSE})
+        admitting = sse_admitting(["Bearer realm-token", "Bearer real"])
+        with (
+            patch.object(module, "SseSession", admitting),
+            patch.object(module, "client_token", lambda: "realm-token"),
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(SystemExit),
+        ):
+            module.main()
+        self.assertNotIn("OK", stdout.getvalue())
+        self.assertIn("REJECTED static-bearer", stderr.getvalue())
+
+    def test_oidc_mode_without_the_contract_client_fails_and_never_prints_ok(self):
+        module = load({"MCP_AUTH_MODE": "oidc"})
+
+        def rpc(method, params=None, authorization=None, url=None, notification=False):
+            return 401, '{"error":"unauthenticated"}'
+
+        with (
+            patch.object(module, "rpc", rpc),
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(SystemExit),
+        ):
+            module.main()
+        self.assertNotIn("OK", stdout.getvalue())
+        self.assertIn("REJECTED", stderr.getvalue())
+        self.assertIn("MCP_CLIENT_ID", stderr.getvalue())
+
+    def test_the_contract_client_signs_in_with_the_client_credentials_grant(self):
+        module = load({**OIDC_CLIENT, "MCP_AUTH_MODE": "oidc"})
+        sent = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def urlopen(request, timeout=None):
+            sent.append(urllib.parse.parse_qs(request.data.decode()))
+            return Answer(json.dumps({"access_token": "realm-token"}).encode())
+
+        with patch.object(module.urllib.request, "urlopen", urlopen):
+            self.assertEqual("realm-token", module.client_token())
+        self.assertEqual(["client_credentials"], sent[0]["grant_type"])
+        self.assertEqual([OIDC_CLIENT["MCP_CLIENT_ID"]], sent[0]["client_id"])
+
+    def test_a_refused_contract_client_fails_the_run(self):
+        module = load({**OIDC_CLIENT, "MCP_AUTH_MODE": "oidc"})
+
+        def urlopen(request, timeout=None):
+            raise module.urllib.error.HTTPError(
+                request.full_url, 401, "unauthorized", {}, None
+            )
+
+        with (
+            patch.object(module.urllib.request, "urlopen", urlopen),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(SystemExit),
+        ):
+            module.client_token()
+        self.assertIn("REJECTED", stderr.getvalue())
+
+    def test_an_unknown_auth_mode_fails_closed(self):
+        module = load({"MCP_AUTH_MODE": "none"})
+        with (
+            patch.object(module, "rpc", ok()),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
             module.main()
 
     def test_an_endpoint_that_answers_without_a_credential_fails(self):

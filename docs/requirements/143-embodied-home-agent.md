@@ -170,7 +170,6 @@ flowchart TD
 ### Variants
 
 - [ ] A standalone inventory (`svc-virt-incus`, `svc-ai-robot` with `web-app-hermes`, one adapter provider, no `web-app-keycloak`, no `svc-db-openldap`) deploys, its adapter runs with `ADAPTER_AUTH_MODE` `bearer`, and a client's derived bearer reaches the provider (`[OK] standalone adapter serves derived bearers` in the provider's `files/test/test.sh` through `roles/test-e2e-cli/files/shared/mcp/contract.py`, run in a CI variant without Keycloak).
-- [ ] `ADAPTER_AUTH_MODE` renders `oidc` exactly when a host of the inventory carries `web-app-keycloak` (`test_auth_mode_follows_keycloak` in `tests/unit/python/roles/svc-ai-mcp-adapter/test_environment_template.py`).
 
 ### Robot guard
 

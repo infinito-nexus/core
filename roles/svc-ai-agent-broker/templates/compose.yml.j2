@@ -21,6 +21,7 @@
     {{ lookup('depends_on', {'socket-proxy': 'service_healthy'}) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
 
   {% set service_name = 'socket-proxy' %}

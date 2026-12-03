@@ -34,6 +34,20 @@
   "authenticationFlowBindingOverrides": {},
   "fullScopeAllowed": true,
   "nodeReRegistrationTimeout": -1,
+  "protocolMappers": [
+    {
+      "name": "audience agent broker",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": "{{ lookup('config', 'svc-ai-agent-broker', 'services.sso.oidc.clients.broker') }}",
+        "access.token.claim": "true",
+        "id.token.claim": "false",
+        "introspection.token.claim": "true"
+      }
+    }
+  ],
   "defaultClientScopes": [
     "web-origins",
     "acr",

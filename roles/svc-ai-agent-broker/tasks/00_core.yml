@@ -5,6 +5,14 @@
   vars:
     handler_role_name: "sys-svc-compose"
 
+- name: "🛑 Refuse a broker without Keycloak to verify its callers"
+  ansible.builtin.assert:
+    that:
+      - (groups.get('web-app-keycloak') or []) | length > 0
+    fail_msg: "svc-ai-agent-broker accepts only Keycloak access tokens and no inventory host carries web-app-keycloak, so every caller would be refused. Deploy
+      web-app-keycloak alongside the broker."
+    quiet: true
+
 - name: "🔐 Verify the gateway contract for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/consumer_contract.yml') }}"
 
@@ -44,16 +52,20 @@
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
     role_templates:
-      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/access.py') }}"
-        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'access.py'] | path_join }}"
-        mode: "0644"
-        notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/agents.py') }}"
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'agents.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/engine.py') }}"
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'engine.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/identity.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'identity.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/files/python/oidc.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'oidc.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/server.py') }}"

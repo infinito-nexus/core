@@ -102,3 +102,7 @@
 - name: "🤖 Grant the gateway models to all users and each agent model to its group"
   ansible.builtin.include_tasks: utils/agent_models.yml
   when: OPENWEBUI_MODEL_GRANTS_ENABLED | bool
+
+- name: "🔐 Forward each user's own token to the agent broker"
+  ansible.builtin.include_tasks: utils/connection_auth.yml
+  when: OPENWEBUI_AGENT_BROKER_ENABLED | bool

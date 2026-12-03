@@ -15,6 +15,10 @@ BASE_ENV = {
     "MCP_URL": "http://example:8080/mcp",
     "MCP_TRANSPORT": "streamable_http",
     "MCP_AUTH_HEADER": "Bearer token",
+    "MCP_AUTH_MODE": "bearer",
+    "MCP_CLIENT_ID": "",
+    "MCP_CLIENT_SECRET": "",
+    "MCP_TOKEN_URL": "",
 }
 
 

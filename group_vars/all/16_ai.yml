@@ -136,6 +136,15 @@ LITELLM_LOCAL_CHAT_MODEL: "{{ (((lookup('config', 'svc-ai-ollama', 'services.oll
 
 AI_AGENT_MODEL: "{{ AI_MOCK_ALIASES | first | default(LITELLM_CHAT_MODEL, true) }}"
 
+AI_AGENT_CONTEXT: "{{ AI_MODEL_CONTEXTS[lookup('config', 'svc-ai-agent-broker', 'services.agent-broker.agents.model')] | default('', true) }}"
+
+AI_AGENT_MIN_CONTEXTS:
+  hermes: "{{ lookup('config', 'web-app-hermes', 'services.hermes.min_context') }}"
+
+AI_AGENT_PLATFORMS_REFUSED: >-
+  {{ (AI_AGENT_MIN_CONTEXTS | dict2items | selectattr('value', 'gt', AI_AGENT_CONTEXT | int) | map(attribute='key') | list)
+     if (AI_AGENT_CONTEXT | string | length) > 0 else [] }}
+
 LITELLM_CHAT_MODEL_SERVED: >-
   {{ ((LITELLM_OLLAMA_BACKEND | bool)
       and ((lookup('config', 'svc-ai-ollama', 'services.ollama.preload_models')
@@ -151,3 +160,11 @@ LITELLM_USABLE: "{{ ((LITELLM_GATEWAY_URL | length > 0) and (LITELLM_GATEWAY_KEY
 MCP_DISCOVERY: "{{ lookup('mcp_servers') }}"
 MCP_DISCOVERED_SERVERS: "{{ MCP_DISCOVERY.selected }}"
 MCP_RECONCILE_STRICT: false
+MCP_ADAPTER_OIDC_PROVIDERS: "{{ lookup('mcp_oidc_providers') }}"
+MCP_ADAPTER_AUTH_MODE: "{{ 'oidc' if application_id in MCP_ADAPTER_OIDC_PROVIDERS else 'bearer' }}"
+MCP_ADAPTER_AUDIENCE_PREFIX: "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.audiences.mcp_adapter') }}"
+MCP_ADAPTER_AUDIENCES: "{{ MCP_ADAPTER_OIDC_PROVIDERS | map('regex_replace', '^', MCP_ADAPTER_AUDIENCE_PREFIX ~ '-') | list }}"
+MCP_TEST_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+MCP_TEST_CONSUMER: test-e2e-cli
+MCP_CONTRACT_CLIENT_ID: mcp-contract-test
+MCP_CONTRACT_CLIENT_ENABLED: "{{ (MCP_ADAPTER_OIDC_PROVIDERS | length > 0) and (MCP_TEST_RUNTIME | bool) }}"

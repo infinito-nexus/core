@@ -97,11 +97,13 @@
     security_opt:
       - no-new-privileges:true
     # nocheck: compose-environment-from-env-file the role's single env_file reaches all six services, so ADAPTER_BEARER would leak into prometheus, blackbox-exporter, alertmanager, cadvisor and node-exporter
-    environment:
-      ADAPTER_CONTRACT: {{ PROMETHEUS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ PROMETHEUS_MCP_BEARER | to_json }}
-      ADAPTER_PORT: "{{ PROMETHEUS_MCP_PORT }}"
-      ADAPTER_UPSTREAM_KEY: {{ PROMETHEUS_MCP_UPSTREAM_KEY | to_json }}
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': PROMETHEUS_MCP_CONTRACT,
+         'ADAPTER_BEARER': PROMETHEUS_MCP_BEARER,
+         'ADAPTER_PORT': PROMETHEUS_MCP_PORT,
+         'ADAPTER_UPSTREAM_KEY': PROMETHEUS_MCP_UPSTREAM_KEY,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ PROMETHEUS_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}

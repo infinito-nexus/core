@@ -216,6 +216,7 @@ KEYCLOAK_RECONCILED_REQUIRED_ACTIONS: ["UPDATE_EMAIL", "CONFIGURE_TOTP"]
 KEYCLOAK_REGISTRATION_ALLOWED: false
 
 KEYCLOAK_MOODLE_ENABLED: "{{ 'web-app-moodle' in group_names }}"
+KEYCLOAK_AGENT_IDENTITY_ENABLED: "{{ (groups['svc-ai-agent-broker'] | default([]) | length) > 0 }}"
 
 KEYCLOAK_CONSOLE_ROLE_CLIENT: "realm-management"
 KEYCLOAK_CONSOLE_ROLE_GRANTS: "{{ lookup('config', application_id, 'rbac.roles') | dict2items | selectattr('value.realm_management', 'defined') | list }}"
@@ -276,11 +277,15 @@ KEYCLOAK_PROXY_CLIENTS: "{{ lookup('applications') | kc_proxy_clients(lookup('de
 KEYCLOAK_PROXY_CLIENT_IDS: "{{ KEYCLOAK_PROXY_CLIENTS | map(attribute='client_id') | list }}"
 KEYCLOAK_SAML_CLIENT_IDS: "{{ KEYCLOAK_DICTIONARY_REALM.clients | selectattr('protocol', 'equalto', 'saml') | map(attribute='clientId') | list }}"
 KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS: >-
-  {{ KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'in', KEYCLOAK_DECLARED_CLIENT_IDS + KEYCLOAK_PROXY_CLIENT_IDS)
+  {{ KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'in', KEYCLOAK_DECLARED_CLIENT_IDS + KEYCLOAK_PROXY_CLIENT_IDS + KEYCLOAK_MCP_CONTRACT_CLIENT_IDS)
      | selectattr('protocolMappers', 'defined') | map(attribute='clientId') | list }}
 KEYCLOAK_CLIENT_ROLE_GRANTS: "{{ lookup('applications') | kc_declared_client_role_grants(KEYCLOAK_REALM_ROLE_GRANT_APP_IDS, KEYCLOAK_RBAC_GROUP_NAME) }}"
+KEYCLOAK_AUDIENCE_CLIENT_IDS: "{{ KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | select('in', MCP_ADAPTER_AUDIENCES) | list }}"
+KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.mcp_contract_client_secret') }}"
+KEYCLOAK_MCP_CONTRACT_CLIENT_IDS: "{{ KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | select('equalto', MCP_CONTRACT_CLIENT_ID) | list }}"
 KEYCLOAK_SETTINGS_CLIENT_IDS: >-
-  {{ ([KEYCLOAK_CLIENT_ID] + KEYCLOAK_DECLARED_CLIENT_IDS + KEYCLOAK_PROXY_CLIENT_IDS + KEYCLOAK_SAML_CLIENT_IDS + KEYCLOAK_WORKSPACE_CLIENT_IDS)
+  {{ ([KEYCLOAK_CLIENT_ID] + KEYCLOAK_AUDIENCE_CLIENT_IDS + KEYCLOAK_MCP_CONTRACT_CLIENT_IDS + KEYCLOAK_DECLARED_CLIENT_IDS + KEYCLOAK_PROXY_CLIENT_IDS
+      + KEYCLOAK_SAML_CLIENT_IDS + KEYCLOAK_WORKSPACE_CLIENT_IDS)
      | unique | list }}
 KEYCLOAK_SETTINGS_MISSING_CLIENT_IDS: "{{ KEYCLOAK_SETTINGS_CLIENT_IDS | reject('in', KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | list) | list
   }}"

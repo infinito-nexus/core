@@ -62,10 +62,12 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file  docker_compose_env points this service at the generated upstream.env, so env.j2 never reaches it
-      ADAPTER_CONTRACT: {{ GITEA_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ GITEA_MCP_BEARER | to_json }}
-      ADAPTER_PORT: "{{ GITEA_MCP_PORT }}"
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': GITEA_MCP_CONTRACT,
+         'ADAPTER_BEARER': GITEA_MCP_BEARER,
+         'ADAPTER_PORT': GITEA_MCP_PORT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ GITEA_MCP_PORT }}"
     {{ lookup('depends_on', {GITEA_MCP_SIDECAR_SERVICE_KEY: 'service_healthy'}) }}

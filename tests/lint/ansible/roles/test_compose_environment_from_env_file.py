@@ -42,6 +42,7 @@ from . import PROJECT_ROOT
 RULE = "compose-environment-from-env-file"
 COMPOSE_GLOB = f"roles/*/{ROLE_FILE_TEMPL_COMPOSE}"
 EXTRA_COMPOSE_GLOB = "roles/*/templates/*compose*.yml.j2"
+ENVIRONMENT_INCLUDE_GLOB = "roles/*/templates/environment.yml.j2"
 _ENVIRONMENT_RE = re.compile(r"^(?P<indent>\s*)environment:(?P<rest>.*)$")
 _NOCHECK_RE = re.compile(rf"#\s*nocheck:\s*{re.escape(RULE)}\b")
 _COMMENT_RE = re.compile(r"#.*$")
@@ -113,13 +114,23 @@ def _violations(path) -> list[Violation]:
     return found
 
 
+def _scanned() -> list:
+    """
+    Returns:
+        Every compose template, and every ``environment.yml.j2`` include a
+        compose template pulls its ``environment:`` block from, sorted.
+    """
+    return sorted(
+        path
+        for glob in (COMPOSE_GLOB, EXTRA_COMPOSE_GLOB, ENVIRONMENT_INCLUDE_GLOB)
+        for path in PROJECT_ROOT.glob(glob)
+    )
+
+
 class TestComposeEnvironmentFromEnvFile(unittest.TestCase):
     def test_compose_templates_keep_their_environment_in_env_j2(self) -> None:
-        paths = set(PROJECT_ROOT.glob(COMPOSE_GLOB)) | set(
-            PROJECT_ROOT.glob(EXTRA_COMPOSE_GLOB)
-        )
         offenders: list[Violation] = []
-        for path in sorted(paths):
+        for path in _scanned():
             offenders.extend(_violations(path))
 
         report = "\n".join(f"  - {v.file}:{v.line_no}" for v in offenders)
@@ -133,6 +144,25 @@ class TestComposeEnvironmentFromEnvFile(unittest.TestCase):
             "needs no environment: key.\n"
             f"Suppress with `# nocheck: {RULE}` where a key cannot live there.",
         )
+
+
+class TestScope(unittest.TestCase):
+    INCLUDE = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/templates/environment.yml.j2"
+
+    def test_the_adapter_environment_include_is_scanned(self) -> None:
+        self.assertIn(self.INCLUDE, _scanned())
+
+    def test_negative_control_the_include_would_offend_without_its_marker(
+        self,
+    ) -> None:
+        lines = [
+            line
+            for line in read_text(str(self.INCLUDE)).splitlines()
+            if not _NOCHECK_RE.search(line)
+        ]
+        index = next(i for i, line in enumerate(lines) if _ENVIRONMENT_RE.match(line))
+        self.assertTrue(_opens_block(lines, index, "    "))
+        self.assertFalse(_suppressed(lines, index))
 
 
 class TestSuppression(unittest.TestCase):

@@ -92,7 +92,7 @@ consumer ──Bearer──> baserowmcp (adapter) ──endpoint-key in URL─�
 | Property | Value |
 | --- | --- |
 | Client transport | `streamable_http` at `http://baserowmcp:<http>/mcp` |
-| Client auth | `Authorization: Bearer <credentials.mcp_bearer>` |
+| Client auth | `Authorization: Bearer <the client's own consumer bearer>`, derived from `credentials.mcp_bearer`, or a Keycloak token in `oidc` mode |
 | Upstream transport | HTTP+SSE (`adapter.upstream_transport: sse`) |
 | Upstream stream | `GET http://baserow:80/mcp/<endpoint-key>/sse` |
 | Upstream messages | `POST http://baserow:80/mcp/messages/?session_id=<id>` |
@@ -104,7 +104,7 @@ and the message POST may land on different replicas.
 
 Two credentials, in two directions.
 
-Client to adapter: `credentials.mcp_bearer`, owned by `mcp-web-app-baserow`.
+Client to adapter: each client's own consumer bearer, derived from `credentials.mcp_bearer` (owned by `mcp-web-app-baserow`), or a Keycloak token in `oidc` mode.
 The adapter refuses any request that does not present it, so a caller on the
 container network is no longer implicitly trusted.
 

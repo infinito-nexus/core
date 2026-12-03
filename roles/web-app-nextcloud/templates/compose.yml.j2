@@ -284,10 +284,12 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file this service sets docker_compose_env to upstream.env, so env.j2 never reaches it and the keys would land only in the five services that do read it
-      ADAPTER_CONTRACT: {{ NEXTCLOUD_MCP_ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ NEXTCLOUD_MCP_ADAPTER_BEARER | to_json }}
-      ADAPTER_PORT: "{{ container_port }}"
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': NEXTCLOUD_MCP_ADAPTER_CONTRACT,
+         'ADAPTER_BEARER': NEXTCLOUD_MCP_ADAPTER_BEARER,
+         'ADAPTER_PORT': container_port,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     expose:
       - "{{ container_port }}"

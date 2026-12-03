@@ -29,13 +29,15 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file  checkmkmcp-only keys; the role's single env_file also feeds the primary checkmk container, which must not receive ADAPTER_BEARER or ADAPTER_UPSTREAM_KEY
-      ADAPTER_CONTRACT: {{ CHECKMK_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ CHECKMK_MCP_BEARER | to_json }}
-      ADAPTER_PORT: "{{ CHECKMK_MCP_PORT }}"
-      ADAPTER_UPSTREAM_KEY: {{ CHECKMK_MCP_UPSTREAM_KEY | to_json }}
-      ADAPTER_UPSTREAM_AUTH_HEADER: {{ CHECKMK_MCP_UPSTREAM_AUTH_HEADER | to_json }}
-      ADAPTER_UPSTREAM_AUTH_FORMAT: {{ CHECKMK_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': CHECKMK_MCP_CONTRACT,
+         'ADAPTER_BEARER': CHECKMK_MCP_BEARER,
+         'ADAPTER_PORT': CHECKMK_MCP_PORT,
+         'ADAPTER_UPSTREAM_KEY': CHECKMK_MCP_UPSTREAM_KEY,
+         'ADAPTER_UPSTREAM_AUTH_HEADER': CHECKMK_MCP_UPSTREAM_AUTH_HEADER,
+         'ADAPTER_UPSTREAM_AUTH_FORMAT': CHECKMK_MCP_UPSTREAM_AUTH_FORMAT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ CHECKMK_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}

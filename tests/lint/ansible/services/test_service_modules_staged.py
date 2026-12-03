@@ -43,16 +43,31 @@ def python_dir(role: str) -> Path:
     return PROJECT_ROOT / "roles" / role / "files" / "python"
 
 
-def imported_siblings(role: str, entrypoint: str) -> list[str]:
+def module_dirs(role: str, task: str) -> set[Path]:
+    """Return the directories a role's build context takes modules from.
+
+    Args:
+        role: role directory name under ``roles/``.
+        task: role-relative path of the task that stages the build context.
+    """
+    text = read_text(str(PROJECT_ROOT / "roles" / role / task))
+    shared = re.findall(r"(roles/[\w.-]+/files/python)/[\w.-]+\.py", text)
+    return {python_dir(role)} | {PROJECT_ROOT / path for path in shared}
+
+
+def imported_siblings(role: str, entrypoint: str, task: str) -> list[str]:
     """Return the sibling module file names the entrypoint imports by bare name.
 
-    A bare ``import x`` that matches ``files/python/x.py`` is a sibling; an
-    import of a standard-library or third-party name is not.
+    A bare ``import x`` that matches ``x.py`` in the role's ``files/python`` or
+    in another role's ``files/python`` the staging task copies from is a
+    sibling; an import of a standard-library or third-party name is not.
 
     Args:
         role: role directory name under ``roles/``.
         entrypoint: file name of the module the image runs.
+        task: role-relative path of the task that stages the build context.
     """
+    directories = module_dirs(role, task)
     source = python_dir(role) / entrypoint
     tree = ast.parse(read_text(str(source)))
     found = set()
@@ -65,7 +80,7 @@ def imported_siblings(role: str, entrypoint: str) -> list[str]:
             continue
         for name in names:
             head = name.split(".")[0]
-            if (python_dir(role) / f"{head}.py").is_file():
+            if any((directory / f"{head}.py").is_file() for directory in directories):
                 found.add(f"{head}.py")
     return sorted(found)
 
@@ -96,10 +111,12 @@ def staged_modules(role: str, task: str) -> set[str]:
 
 class TestServiceModulesStaged(unittest.TestCase):
     def test_every_imported_sibling_is_copied_into_the_image(self) -> None:
-        for role, entrypoint, target, _task in _SUBJECTS:
+        for role, entrypoint, target, task in _SUBJECTS:
             with self.subTest(role=role):
                 copied = copied_modules(role, target)
-                missing = sorted(set(imported_siblings(role, entrypoint)) - copied)
+                missing = sorted(
+                    set(imported_siblings(role, entrypoint, task)) - copied
+                )
                 self.assertEqual(
                     [],
                     missing,
@@ -111,7 +128,9 @@ class TestServiceModulesStaged(unittest.TestCase):
         for role, entrypoint, _target, task in _SUBJECTS:
             with self.subTest(role=role):
                 staged = staged_modules(role, task)
-                missing = sorted(set(imported_siblings(role, entrypoint)) - staged)
+                missing = sorted(
+                    set(imported_siblings(role, entrypoint, task)) - staged
+                )
                 self.assertEqual(
                     [],
                     missing,
@@ -120,11 +139,13 @@ class TestServiceModulesStaged(unittest.TestCase):
                 )
 
     def test_nothing_is_copied_that_the_entrypoint_never_imports(self) -> None:
-        for role, entrypoint, target, _task in _SUBJECTS:
+        for role, entrypoint, target, task in _SUBJECTS:
             with self.subTest(role=role):
                 copied = copied_modules(role, target)
                 stray = sorted(
-                    copied - set(imported_siblings(role, entrypoint)) - {entrypoint}
+                    copied
+                    - set(imported_siblings(role, entrypoint, task))
+                    - {entrypoint}
                 )
                 self.assertEqual(
                     [],
@@ -134,10 +155,10 @@ class TestServiceModulesStaged(unittest.TestCase):
                 )
 
     def test_the_scan_finds_imported_siblings(self) -> None:
-        for role, entrypoint, _target, _task in _SUBJECTS:
+        for role, entrypoint, _target, task in _SUBJECTS:
             with self.subTest(role=role):
                 self.assertTrue(
-                    imported_siblings(role, entrypoint),
+                    imported_siblings(role, entrypoint, task),
                     f"the {role} entrypoint imports no sibling module, so every "
                     "rule here would pass vacuously; check that the parse still "
                     "reaches it",

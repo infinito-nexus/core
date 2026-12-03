@@ -4,7 +4,9 @@ entity_name: "{{ application_id | entity_name }}"
 
 AGENT_BROKER_CONTAINER: "{{ lookup('config', application_id, 'services.agent-broker.name') }}"
 AGENT_BROKER_PORT: "{{ lookup('config', application_id, 'services.agent-broker.ports.internal.http') }}"
-AGENT_BROKER_KEY: "{{ lookup('config', application_id, 'secrets.credentials.api_key') }}"
+AGENT_BROKER_AUDIENCE: "{{ lookup('config', application_id, 'services.sso.oidc.clients.broker') }}"
+AGENT_BROKER_CALLER_CLIENTS:
+  - "{{ lookup('config', 'web-app-openwebui', 'services.sso.oidc.clients.web') }}"
 AGENT_BROKER_LITELLM_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 AGENT_BROKER_BASE_IMAGE: "{{ lookup('config', application_id, 'services.agent-broker.image') }}"
 AGENT_BROKER_BASE_VERSION: "{{ lookup('config', application_id, 'services.agent-broker.version') }}"
@@ -12,7 +14,7 @@ AGENT_BROKER_BUILD_DIR: "{{ lookup('container', application_id, 'directories.ins
 AGENT_BROKER_REQUEST_TIMEOUT: "{{ lookup('config', application_id, 'services.agent-broker.request_timeout') }}"
 AGENT_BROKER_AGENTS: "{{ lookup('config', application_id, 'services.agent-broker.agents') }}"
 AGENT_BROKER_MODEL: "{{ AGENT_BROKER_AGENTS.model }}"
-AGENT_BROKER_CONTEXT: "{{ AI_MODEL_CONTEXTS[AGENT_BROKER_MODEL] | default('', true) }}"
+AGENT_BROKER_CONTEXT: "{{ AI_AGENT_CONTEXT }}"
 AGENT_BROKER_RUNTIME: "{{ SANDBOX_RUNTIME }}"
 AGENT_BROKER_CONSTRAINT: "node.labels.{{ SANDBOX_NODE_LABEL }} == true"
 AGENT_BROKER_NETWORK_PREFIX: "{{ entity_name }}-agent"
@@ -45,7 +47,7 @@ AGENT_BROKER_PLATFORMS_DECLARED:
       mcp_servers: {}
     key_env: API_SERVER_KEY
     request_model: hermes-agent
-    min_context: "{{ lookup('config', 'web-app-hermes', 'services.hermes.min_context') }}"
+    min_context: "{{ AI_AGENT_MIN_CONTEXTS.hermes }}"
     env:
       HERMES_SKIP_CONFIG_MIGRATION: "true"
       API_SERVER_ENABLED: "true"
@@ -109,8 +111,7 @@ AGENT_BROKER_PLATFORMS_DECLARED:
     mem_reservation: "{{ lookup('config', 'web-app-openclaw', 'services.openclaw.mem_reservation') | upper | human_to_bytes }}"
     pids_limit: "{{ lookup('config', 'web-app-openclaw', 'services.openclaw.pids_limit') }}"
 
-AGENT_BROKER_PLATFORMS_REFUSED: "{{ (AGENT_BROKER_PLATFORMS_DECLARED | dict2items | selectattr('value.min_context', 'defined') | selectattr('value.min_context', 'gt',
-  AGENT_BROKER_CONTEXT | int) | map(attribute='key') | list) if (AGENT_BROKER_CONTEXT | string | length) > 0 else [] }}"
+AGENT_BROKER_PLATFORMS_REFUSED: "{{ AI_AGENT_PLATFORMS_REFUSED }}"
 
 AGENT_BROKER_PLATFORMS: "{{ AGENT_BROKER_PLATFORMS_DECLARED | dict2items | rejectattr('key', 'in', AGENT_BROKER_PLATFORMS_REFUSED) | items2dict }}"
 

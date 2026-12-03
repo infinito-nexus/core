@@ -1,8 +1,14 @@
-# nocheck: mirrored-unit-test - builds its engine, agents and access clients from the environment at import and is exercised end to end by files/test/test.sh
 """
 Environment:
     BROKER_PORT:              port to listen on.
-    BROKER_KEY:               bearer Open WebUI presents.
+    BROKER_OIDC_ISSUER:       realm issuer every caller token MUST name.
+    BROKER_OIDC_JWKS_URL:     realm key set endpoint.
+    BROKER_OIDC_AUDIENCE:     audience a caller token MUST name.
+    BROKER_OIDC_AZP:          JSON list of clients a caller token MAY be issued to.
+    BROKER_OIDC_AGENTS:       JSON object, agent client to the account it speaks for.
+    BROKER_GROUPS_CLAIM:      claim carrying the caller's RBAC group paths.
+    AGENT_OWNER_ALIASES:      JSON object, verified e-mail to the Open WebUI user
+                              id whose agents that caller adopts.
     BROKER_ALIAS:             name agents resolve the broker by.
     ENGINE_SOCKET:            filtered engine socket of the socket proxy.
     ENGINE_MODE:              ``compose`` or ``swarm``.
@@ -15,11 +21,6 @@ Environment:
     AGENT_CONTEXT:            context window of that model in tokens; empty leaves it to the agent.
     AGENT_PLATFORMS:          JSON platform name -> spec.
     AGENT_ROLES:              JSON agent role of agents/roles/ -> its runtime, listed as agent/<role>.
-    KEYCLOAK_URL:             Keycloak base URL.
-    KEYCLOAK_REALM:           realm of the platform users.
-    KEYCLOAK_ADMIN_USERNAME:  master-realm administrator.
-    KEYCLOAK_ADMIN_PASSWORD:  its password.
-    KEYCLOAK_EMAIL_ATTRIBUTE: user attribute the realm's email claim is mapped from.
     IDLE_STOP:                ``true`` stops idle agents.
     IDLE_MINUTES:             idle time before a stop.
     MAX_RUNNING:              bound on concurrently running agents.
@@ -39,7 +40,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from access import AccessError, Keycloak
+import identity
+import oidc
 from engine import ComposeBackend, Engine, EngineError
 from swarm import SwarmBackend
 
@@ -55,15 +57,21 @@ from agents import (
 
 ENV = os.environ
 PORT = int(ENV["BROKER_PORT"])
-BROKER_KEY = ENV["BROKER_KEY"]
+VERIFIER = oidc.from_environment(ENV, "BROKER_OIDC")
+GROUPS_CLAIM = ENV["BROKER_GROUPS_CLAIM"]
 LITELLM = urllib.parse.urlsplit(ENV["LITELLM_URL"])
 LITELLM_KEY = ENV["LITELLM_KEY"]
 REQUEST_TIMEOUT = float(ENV["REQUEST_TIMEOUT"])
 PLATFORMS = json.loads(ENV["AGENT_PLATFORMS"])
 PROFILES = profile_catalog(json.loads(ENV["AGENT_ROLES"]))
-USER_ID_HEADER = "X-OpenWebUI-User-Id"
-USER_EMAIL_HEADER = "X-OpenWebUI-User-Email"
+OWNER_ALIASES = json.loads(ENV["AGENT_OWNER_ALIASES"])
+MAX_BODY_BYTES = 16 * 1024 * 1024
 HOP_BY_HOP = {"connection", "transfer-encoding", "keep-alive", "content-length"}
+OWNER_CONFLICT_MESSAGE = (
+    "Two agents of this kind exist for your account: one from before the "
+    "upgrade and a new one. Ask your administrator to keep one of them; "
+    "the broker log entry owner_conflict names both."
+)
 
 
 def log(event, **fields):
@@ -97,19 +105,10 @@ AGENTS = Agents(
     queue_timeout=REQUEST_TIMEOUT,
     log=log,
 )
-ACCESS = Keycloak(
-    ENV["KEYCLOAK_URL"],
-    ENV["KEYCLOAK_REALM"],
-    ENV["KEYCLOAK_ADMIN_USERNAME"],
-    ENV["KEYCLOAK_ADMIN_PASSWORD"],
-    timeout=15,
-    email_attribute=ENV["KEYCLOAK_EMAIL_ATTRIBUTE"],
-)
 
 
 def bearer(headers):
-    value = headers.get("Authorization") or ""
-    return value[7:] if value.startswith("Bearer ") else ""
+    return oidc.bearer(headers.get("Authorization") or "")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -130,7 +129,22 @@ class Handler(BaseHTTPRequestHandler):
         self._json(status, {"error": {"message": message, "type": "agent_broker"}})
 
     def _body(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        """
+        Returns:
+            The request body, or None once a ``400`` or ``413`` answered a
+            malformed or oversized ``Content-Length``.
+        """
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._error(400, "malformed Content-Length")
+            return None
+        if length < 0:
+            self._error(400, "malformed Content-Length")
+            return None
+        if length > MAX_BODY_BYTES:
+            self._error(413, f"body exceeds {MAX_BODY_BYTES} bytes")
+            return None
         return self.rfile.read(length) if length else b""
 
     def _proxy(self, host, port, path, body, headers):
@@ -157,8 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/llm/"):
             self._relay()
             return
-        if bearer(self.headers) != BROKER_KEY:
-            self._error(401, "invalid broker key")
+        if self._caller() is None:
             return
         if self.path == "/v1/models":
             self._json(200, {"object": "list", "data": model_list(PLATFORMS, PROFILES)})
@@ -169,22 +182,39 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/llm/"):
             self._relay()
             return
-        if bearer(self.headers) != BROKER_KEY:
-            self._error(401, "invalid broker key")
+        caller = self._caller()
+        if caller is None:
             return
         if self.path != "/v1/chat/completions":
             self._error(404, "unknown path")
             return
-        self._chat()
+        if caller.is_agent:
+            log("refused", owner=caller.username, reason="delegation_disabled")
+            self._error(403, "delegation_disabled")
+            return
+        self._chat(caller)
 
-    def _chat(self):
-        owner = (self.headers.get(USER_ID_HEADER) or "").strip()
-        email = (self.headers.get(USER_EMAIL_HEADER) or "").strip()
-        if not owner:
-            self._error(401, f"{USER_ID_HEADER} missing")
+    def _caller(self):
+        """
+        Returns:
+            The verified caller, or None once a ``401`` or ``503`` answered.
+        """
+        try:
+            return identity.caller(self.headers, VERIFIER)
+        except oidc.RefusedError as error:
+            log("token_refused", error=str(error))
+            self._error(401, oidc.BEARER_ERROR)
+        except oidc.UnavailableError as error:
+            log("key_set_unavailable", error=str(error))
+            self._error(503, "token check unavailable")
+        return None
+
+    def _chat(self, caller):
+        body = self._body()
+        if body is None:
             return
         try:
-            payload = json.loads(self._body() or b"{}")
+            payload = json.loads(body or b"{}")
         except ValueError:
             self._error(400, "body is not JSON")
             return
@@ -199,15 +229,27 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         try:
-            allowed = ACCESS.allows(email, PLATFORMS[platform]["group"])
-        except AccessError as error:
-            log("access_unavailable", platform=platform, error=str(error))
-            self._error(503, "access check unavailable")
-            return
-        if not allowed:
-            log("refused", platform=platform, owner=owner)
-            AGENTS.stop_owner(instance, owner)
+            owner = identity.entitled_owner(
+                caller,
+                PLATFORMS[platform]["group"],
+                GROUPS_CLAIM,
+                OWNER_ALIASES,
+                lambda key: AGENTS.exists(instance, key),
+            )
+        except identity.NotEntitledError as refusal:
+            log("refused", platform=platform, owner=caller.username)
+            for owner in refusal.owners:
+                AGENTS.stop_owner(instance, owner)
             self._error(403, f"not entitled to the {platform} agent")
+            return
+        except identity.OwnerConflictError as error:
+            log(
+                "owner_conflict",
+                owner=caller.username,
+                legacy=str(error),
+                current=identity.subject_key(caller),
+            )
+            self._error(409, OWNER_CONFLICT_MESSAGE)
             return
         try:
             address, key = AGENTS.ensure(platform, owner, instance)
@@ -221,7 +263,13 @@ class Handler(BaseHTTPRequestHandler):
         payload["model"] = AGENTS.agent_model(platform, address, key)
         payload["user"] = owner
         target = urllib.parse.urlsplit(address)
-        log("forward", platform=platform, owner=owner, model=requested)
+        log(
+            "forward",
+            platform=platform,
+            owner=owner,
+            client=caller.client,
+            model=requested,
+        )
         name = AGENTS.begin(instance, owner)
         try:
             self._proxy(
@@ -247,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(404, "path is not relayed")
             return
         body = self._body()
+        if body is None:
+            return
         if body and self.command == "POST":
             try:
                 payload = json.loads(body)
@@ -277,6 +327,14 @@ def reaper():
 def main():
     threading.Thread(target=reaper, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - listens only on the broker's container networks
+    try:
+        owners = [AGENTS.owner_of(detail) for detail in BACKEND.list_agents()]
+    except (EngineError, OSError) as error:
+        log("orphan_check_degraded", error=str(error))
+    else:
+        orphaned = identity.unadopted(owners, OWNER_ALIASES)
+        if orphaned:
+            log("legacy_agents_unadopted", owners=orphaned)
     log("listening", port=PORT, mode=ENV["ENGINE_MODE"])
     try:
         server.serve_forever()
