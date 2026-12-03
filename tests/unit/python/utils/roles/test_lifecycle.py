@@ -6,16 +6,6 @@ from unittest.mock import patch
 
 from utils.roles import lifecycle
 
-_AXIS = (
-    "planned",
-    "pre-alpha",
-    "alpha",
-    "beta",
-    "rc",
-    "stable",
-    "deprecated",
-    "eol",
-)
 _UPSTREAM = "infinito-nexus/core"
 _MAIN = "refs/heads/main"
 _CONTEXTS = {
@@ -161,26 +151,33 @@ class TestContextValidation(unittest.TestCase):
 
 class TestReferenceRule(unittest.TestCase):
     def setUp(self) -> None:
-        self.spot = lifecycle.load()
+        statuses = {
+            "draft": _status(),
+            "live": {**_status("draft"), "flags": [lifecycle.PRODUCTION]},
+            "legacy": _status("live"),
+            "gone": {**_status("legacy"), "flags": [lifecycle.RETIRED]},
+        }
+        self.spot, errors = lifecycle.parse(
+            {"contexts": _CONTEXTS, "statuses": statuses}
+        )
+        self.assertEqual([], errors)
 
     def test_nobody_may_reference_a_retired_role(self) -> None:
-        for consumer in (*_AXIS, None):
+        for consumer in (*self.spot.order, None):
             with self.subTest(consumer=consumer):
-                self.assertIsNotNone(self.spot.forbidden(consumer, "eol"))
+                self.assertIsNotNone(self.spot.forbidden(consumer, "gone"))
 
-    def test_a_production_role_may_not_reference_a_deprecated_one(self) -> None:
-        for consumer in ("beta", "rc", "stable"):
-            with self.subTest(consumer=consumer):
-                self.assertIsNotNone(self.spot.forbidden(consumer, "deprecated"))
+    def test_a_production_role_may_not_reference_one_beyond_production(self) -> None:
+        self.assertIsNotNone(self.spot.forbidden("live", "legacy"))
 
-    def test_a_non_production_role_may_reference_a_deprecated_one(self) -> None:
-        for consumer in ("planned", "pre-alpha", "alpha", "deprecated", None):
+    def test_a_non_production_role_may_reference_one_beyond_production(self) -> None:
+        for consumer in ("draft", "legacy", None):
             with self.subTest(consumer=consumer):
-                self.assertIsNone(self.spot.forbidden(consumer, "deprecated"))
+                self.assertIsNone(self.spot.forbidden(consumer, "legacy"))
 
     def test_a_production_role_may_reference_an_earlier_status(self) -> None:
-        self.assertIsNone(self.spot.forbidden("stable", "pre-alpha"))
-        self.assertIsNone(self.spot.forbidden("beta", None))
+        self.assertIsNone(self.spot.forbidden("live", "draft"))
+        self.assertIsNone(self.spot.forbidden("live", None))
 
 
 class TestEnvelope(unittest.TestCase):
