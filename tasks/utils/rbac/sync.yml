@@ -23,7 +23,7 @@
     state: absent
   when:
     - not (rbac_sync_enabled | bool)
-    - inventory_hostname == STACK_HOST or 'svc-storage-nfs-client' not in group_names
+    - IS_SHARED_STATE_WRITER | bool
 
 - name: "🛂 Register and run the RBAC hook of {{ rbac_sync_application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/rbac/sync/register.yml') }}"

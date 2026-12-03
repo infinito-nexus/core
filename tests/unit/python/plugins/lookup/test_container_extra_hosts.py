@@ -391,6 +391,49 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
     def test_no_peers_add_nothing(self):
         self.assertEqual(self._run_peers([]), [])
 
+    def _run_proxy_peers(self, proxy_peers, **overrides):
+        variables = {
+            "application_id": "web-svc-access-request",
+            "_sso_enabled": True,
+            "_provider_domain": "auth.example.org",
+            "DEPLOYMENT_MODE": "compose",
+            **overrides,
+        }
+        return self.lookup.run(
+            None, variables=variables, proxy_peers=proxy_peers, entries_only=True
+        )
+
+    def test_compose_pins_a_clearnet_proxy_peer_to_the_host_gateway(self):
+        self.assertEqual(
+            self._run_proxy_peers(["auth.example.org"]),
+            ["auth.example.org:host-gateway"],
+        )
+
+    def test_swarm_pins_a_clearnet_proxy_peer_to_the_stack_host_not_the_local_node(
+        self,
+    ):
+        self.assertEqual(
+            self._run_proxy_peers(
+                ["https://auth.example.org/realms/main"],
+                DEPLOYMENT_MODE="swarm",
+                ansible_facts={"default_ipv4": {"address": "10.0.0.7"}},
+            ),
+            ["auth.example.org:10.0.0.7"],
+        )
+
+    def test_an_onion_provider_named_as_proxy_peer_keeps_one_pin(self):
+        self.assertEqual(
+            self._run_proxy_peers([ONION], _provider_domain=ONION),
+            ["host.docker.internal:host-gateway", f"{ONION}:host-gateway"],
+        )
+
+    def test_swarm_proxy_peer_without_facts_raises(self):
+        with self.assertRaises(AnsibleError):
+            self._run_proxy_peers(["auth.example.org"], DEPLOYMENT_MODE="swarm")
+
+    def test_no_proxy_peers_add_nothing(self):
+        self.assertEqual(self._run_proxy_peers(None), [])
+
 
 if __name__ == "__main__":
     unittest.main()

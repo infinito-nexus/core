@@ -105,9 +105,17 @@ def candidates(
         )
         if (row["name"], row.get("variant")) not in pinned
     ]
+    unled = [
+        pin
+        for pin in keep
+        if not pin.variants
+        or any((pin.app, variant) not in pinned for variant in pin.variants)
+    ]
+    if keep and not unled:
+        return rows
     return rows + [
         {**row, "priority": False, "modes": query.row_modes(row, modes)}
-        for row in selection.apply(regular, keep)
+        for row in selection.apply(regular, unled)
     ]
 
 

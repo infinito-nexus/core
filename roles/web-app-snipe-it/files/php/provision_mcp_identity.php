@@ -77,7 +77,8 @@ if (!file_exists(storage_path("oauth-private.key"))) {
     $changed = true;
 }
 
-if (!DB::table("oauth_personal_access_clients")->exists()) {
+$personalClients = Laravel\Passport\Passport::client()->newQuery()->where("revoked", false)->get();
+if (!$personalClients->contains(fn ($client) => $client->hasGrantType("personal_access"))) {
     Artisan::call("passport:client", [
         "--personal" => true,
         "--name" => "Infinito personal access client",
@@ -123,7 +124,8 @@ $revoked = DB::table("oauth_access_tokens")
     ->update(["revoked" => 1]);
 $changed = $changed || $revoked > 0;
 
-$token = $user->createToken($tokenName)->accessToken;
+// TODO: mint without the "*" scope once a Snipe-IT release carries the fix for https://github.com/grokability/snipe-it/issues/20215
+$token = $user->createToken($tokenName, ["*"])->accessToken;
 
 $status = apiStatus($token, $apiHost);
 if ($status !== 200) {

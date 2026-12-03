@@ -206,6 +206,7 @@ SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphor
 SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
+  - "shell/runner/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"
@@ -538,6 +539,8 @@ SEMAPHORE_RUNNER_PROXY_ENV:
   HTTPS_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   HTTP_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   NO_PROXY: ""
+SEMAPHORE_RUNNER_IMAGE_ENV:
+  - INFINITO_SRC_DIR
 SEMAPHORE_WORKSPACE_NETWORK: "workspace"
 SEMAPHORE_EGRESS_CLOSED: >-
   {{ (SEMAPHORE_WORKSPACE_CLOSED

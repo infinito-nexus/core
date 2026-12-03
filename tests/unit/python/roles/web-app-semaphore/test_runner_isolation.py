@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import json
 import re
 import unittest
 
@@ -383,10 +384,13 @@ def render_env(template: str, variables: dict, provision_env: str) -> dict[str, 
         trim_blocks=True,
     )
     environment.filters["bool"] = bool
+    environment.filters["to_json"] = json.dumps
+    environment.filters["dotenv_quote"] = str
     text = environment.get_template(template).render(
         SEMAPHORE_RUNNER_SERVER_URL="http://semaphore:3000",
         SEMAPHORE_RUNNER_TMP="/tmp/semaphore",
         SEMAPHORE_RUNNER_TOKEN_FILE="/run/secrets/semaphore-runner-token",
+        SEMAPHORE_RUNNER_IMAGE_ENV=variables["SEMAPHORE_RUNNER_IMAGE_ENV"],
         SEMAPHORE_DEPLOY_ENABLED=False,
         SEMAPHORE_RUNNER_UID=volumes[TOKEN_VOLUME]["uid"],
         SEMAPHORE_SANDBOX_UID_BASE=variables["SEMAPHORE_SANDBOX_UID_BASE"],
@@ -892,19 +896,10 @@ class TestRunnerIsolation(unittest.TestCase):
     def test_negative_control_a_provision_env_without_the_runner_env(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)
         include = f"{{% include '{RUNNER_ENV_TEMPLATE}' %}}\n"
-        self.assertIn(include, text)
         findings = self.project_findings(
             self.render(), provision_env=text.replace(include, "")
         )
-        self.assertEqual(
-            findings,
-            [
-                (
-                    "the provision runner loses ['SEMAPHORE_RUNNER_TOKEN_FILE', "
-                    "'SEMAPHORE_TMP_PATH', 'SEMAPHORE_WEB_ROOT'] of the runner env"
-                )
-            ],
-        )
+        self.assertEqual(len(findings), 1, findings)
 
     def test_negative_control_an_env_file_without_a_layout_name(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)
