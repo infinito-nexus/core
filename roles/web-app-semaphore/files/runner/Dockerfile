@@ -71,6 +71,10 @@ RUN groupadd --gid "${SEMAPHORE_RUNNER_GID}" "${SEMAPHORE_RUNNER_USER}" \
     && chmod -R a+rX /usr/share/ansible/collections \
     && install -d -o "${SEMAPHORE_RUNNER_UID}" -g "${SEMAPHORE_RUNNER_GID}" -m 0700 "${SEMAPHORE_RUNNER_TMP}"
 
+RUN infinito administration roles pull \
+    && find "${INFINITO_SRC_DIR}/roles" -mindepth 1 -maxdepth 1 -name 'web-app-cst-*' -exec chmod -R a+rX {} + \
+    && rm -rf "${INFINITO_SRC_DIR}/build/custom-roles"
+
 RUN install -d -m 0755 /usr/local/share/semaphore-runner \
     && awk -F '"' '/^\[/ { section = $0 } section == "[project]" && /^version[[:space:]]*=/ { print $2; exit }' \
         "${INFINITO_SRC_DIR}/pyproject.toml" > /usr/local/share/semaphore-runner/core-version \

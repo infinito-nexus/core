@@ -35,7 +35,7 @@ from .marker import MARKER_FILE, custom_entries, is_placed, provenance, write_ma
 from .source import check, stage
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from .declaration import Source
 
@@ -77,6 +77,9 @@ def pull(inventory: Path | None, roles_dir: Path, work_dir: Path) -> list[str]:
     declared = {**pinned, **declared}
     if not declared and not custom_entries(roles_dir):
         return []
+    unchanged = _unchanged(declared, roles_dir)
+    if unchanged is not None:
+        return unchanged
     with _locked(work_dir):
         return _place(declared, roles_dir, work_dir, prune=True)
 
@@ -114,21 +117,44 @@ def _refuse(errors: list[str]) -> None:
 
 
 def _sync(pinned: dict[str, Source], roles_dir: Path, work_dir: Path) -> list[str]:
-    if not pinned:
-        return []
+    if not any(_due(roles_dir / group, source) for group, source in pinned.items()):
+        return _kept(pinned, roles_dir)
     with _locked(work_dir):
         due = {
             group: source
             for group, source in pinned.items()
             if _due(roles_dir / group, source)
         }
-        kept = [
-            f"{group}: kept as placed, {provenance(roles_dir / group)}"
-            for group in sorted(pinned)
-            if group not in due
-        ]
+        kept = _kept([group for group in pinned if group not in due], roles_dir)
         placed = _place(due, roles_dir, work_dir, prune=False) if due else []
     return sorted([*kept, *placed])
+
+
+def _kept(groups: Iterable[str], roles_dir: Path) -> list[str]:
+    return [
+        f"{group}: kept as placed, {provenance(roles_dir / group)}"
+        for group in sorted(groups)
+    ]
+
+
+def _unchanged(declared: dict[str, Source], roles_dir: Path) -> list[str] | None:
+    current = all(
+        source.pinned_commit is not None
+        and is_placed(roles_dir / group)
+        and provenance(roles_dir / group) == source.provenance(source.pinned_commit)
+        for group, source in declared.items()
+    )
+    undeclared = [
+        entry for entry in custom_entries(roles_dir) if entry.name not in declared
+    ]
+    if not current or any(is_placed(entry) for entry in undeclared):
+        return None
+    return sorted(
+        [
+            *_kept(declared, roles_dir),
+            *(f"{entry.name}: {_LEFT}" for entry in undeclared),
+        ]
+    )
 
 
 def _due(entry: Path, source: Source) -> bool:

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import stat
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -176,6 +178,37 @@ class TestManifestPrecedence(_ManifestFixture, unittest.TestCase):
         self.pull_inventory({}, ())
         self.assertEqual("release: v1\n", self.release())
         self.assertTrue(provenance(self.roles / ROLE).endswith(PINNED_BY))
+
+
+class TestManifestPullOnReadOnlyCheckout(_ManifestFixture, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        pull(None, self.roles, self.work)
+        shutil.rmtree(self.work.parent)
+        core = self.roles.parent
+        for directory in (core, self.roles):
+            self.addCleanup(directory.chmod, stat.S_IMODE(directory.stat().st_mode))
+            directory.chmod(0o555)
+
+    def assert_no_write(self, lines: list[str]) -> None:
+        self.assertEqual(1, len(lines))
+        self.assertIn(f"{ROLE}: kept as placed", lines[0])
+        self.assertFalse(self.work.parent.exists())
+        self.assertEqual("release: v1\n", self.release())
+
+    def test_inventory_pull_keeps_the_pinned_role_without_a_work_directory(self):
+        with mock.patch.object(placement, "stage") as stage:
+            lines = self.pull_inventory({}, (ROLE,))
+        stage.assert_not_called()
+        self.assert_no_write(lines)
+
+    def test_pull_without_an_inventory_keeps_the_pinned_role_without_a_work_directory(
+        self,
+    ):
+        with mock.patch.object(placement, "stage") as stage:
+            lines = pull(None, self.roles, self.work)
+        stage.assert_not_called()
+        self.assert_no_write(lines)
 
 
 if __name__ == "__main__":
