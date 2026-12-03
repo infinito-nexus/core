@@ -83,17 +83,20 @@
   changed_when: false
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-- name: "🔐 Hand each login to the Playwright AppRole"
+- name: "🔐 Hand each login to the Playwright AppRole, keeping fields other roles add"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec -i {{ OPENBAO_LOCAL_CID | quote }}
     bao kv put -mount={{ OPENBAO_PLAYWRIGHT_CONFIG.mount | quote }} {{ OPENBAO_PLAYWRIGHT_CONFIG.logins[item.item] | quote }} -
   args:
-    stdin: "{{ OPENBAO_PLAYWRIGHT_LOGINS[item.item] | to_json }}"
+    stdin: "{{ openbao_playwright_login_stored | combine(OPENBAO_PLAYWRIGHT_LOGINS[item.item]) | to_json }}"
+  vars:
+    openbao_playwright_login_stored: "{{ (item.stdout | from_json).data.data if item.stdout | trim | length > 0 else {} }}"
   loop: "{{ openbao_playwright_logins_read.results }}"
   loop_control:
     label: "{{ item.item }}"
   when: >-
-    ((item.stdout | from_json).data.data if item.stdout | trim | length > 0 else {})
+    openbao_playwright_login_stored | dict2items
+    | selectattr('key', 'in', OPENBAO_PLAYWRIGHT_LOGINS[item.item] | list) | items2dict
     != OPENBAO_PLAYWRIGHT_LOGINS[item.item]
   changed_when: true
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

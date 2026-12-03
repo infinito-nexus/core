@@ -43,6 +43,13 @@ SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').us
 SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
 SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
+SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+SEMAPHORE_BREAKGLASS_TOKEN_ENABLED: "{{ SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME | bool and not (SEMAPHORE_LOGIN_FORM | bool) }}"
+SEMAPHORE_BREAKGLASS_TOKEN_NAME: "e2e-breakglass"
+SEMAPHORE_BREAKGLASS_TOKEN_TTL: "24h"
+SEMAPHORE_BREAKGLASS_TOKEN_VAULTED: >-
+  {{ (groups.get('web-app-openbao') or []) | length > 0
+     and lookup('config', 'web-app-openbao', 'services.semaphore.enabled') | bool }}
 
 SEMAPHORE_OIDC_ADMIN_LOGIN: "{{ lookup('users', 'platform_administrator').username }}"
 SEMAPHORE_OIDC_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"

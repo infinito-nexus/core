@@ -91,25 +91,33 @@ release_takeover_guard() {
 }
 
 _heartbeat=""
+_have_lock=0
 release_boot_lock() {
-  rmdir "$BOOT_LOCK" 2>/dev/null || true  # nocheck: shell-or-true -- a signal trap and the EXIT trap may both release, the second finds the lock gone
+  if [ "$_have_lock" = "1" ]; then
+    _have_lock=0
+    rmdir "$BOOT_LOCK" 2>/dev/null || true  # nocheck: shell-or-true -- a leader frozen past the stale window finds its lock taken over and gone
+  fi
   kill "$_heartbeat" 2>/dev/null || true  # nocheck: shell-or-true -- an INT to the process group may have ended the heartbeat already
 }
 
-_have_lock=0
 _waited=0
+took_boot_lock() {
+  if [ "$_waited" = "1" ] && boot_settled; then
+    rmdir "$BOOT_LOCK"
+  else
+    _have_lock=1
+  fi
+}
+
 _lock_tries=0
 trap 'release_takeover_guard' EXIT
 trap 'release_takeover_guard; exit 143' TERM INT
 while :; do
   if mkdir "$BOOT_LOCK" 2>/dev/null; then
-    if [ "$_waited" = "1" ] && boot_settled; then
-      rmdir "$BOOT_LOCK"
-      break
-    fi
-    _have_lock=1
+    took_boot_lock
     break
   fi
+  _waited=1
   _lock_mtime=$(stat -c %Y "$BOOT_LOCK" 2>/dev/null || echo 0)
   if lock_is_stale "$_lock_mtime" && take_takeover_guard; then
     _have_guard=1
@@ -118,13 +126,12 @@ while :; do
       rm -rf "$BOOT_LOCK"
       if mkdir "$BOOT_LOCK" 2>/dev/null; then
         release_takeover_guard
-        _have_lock=1
+        took_boot_lock
         break
       fi
     fi
     release_takeover_guard
   fi
-  _waited=1
   _lock_tries=$((_lock_tries + 1))
   if [ "$_lock_tries" -ge 420 ]; then
     log "ERROR: timed out waiting for the boot lock or install flag."
