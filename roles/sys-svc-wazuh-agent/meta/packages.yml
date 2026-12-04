@@ -31,11 +31,11 @@ wazuh-agent:
     version: "{{ lookup('config', 'web-app-wazuh', 'services.manager.version') }}-1"
   batch: false
 
-# Exception: gcc15 because Wazuh recommends GCC 14, which Arch no longer ships; vars WAZUH_AGENT_ARCH_CC/_CXX name its binaries, and a missing gcc15 fails this install. cmake comes from its shared id, and curl ships with every Arch host as a pacman dependency.
+# Exception: cmake comes from its shared id, and curl ships with every Arch host as a pacman dependency.
 wazuh-agent-build:
   Archlinux:
     - base-devel
-    - gcc15
+    - gcc
   Debian: [] # nocheck: empty - the Debian family installs the Wazuh package, no build
   RedHat: [] # nocheck: empty - the RedHat family installs the Wazuh package, no build
   batch: false

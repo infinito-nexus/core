@@ -5,7 +5,7 @@
       - wazuh-agent-build
       - cmake
 
-- name: "🔍 Require the pinned compiler {{ WAZUH_AGENT_ARCH_CC }}"
+- name: "🔍 Require the compiler {{ WAZUH_AGENT_ARCH_CC }}"
   ansible.builtin.command:
     argv: ["{{ WAZUH_AGENT_ARCH_CC }}", --version]
   changed_when: false
