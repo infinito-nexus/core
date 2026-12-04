@@ -11,6 +11,7 @@ Repository variables are set under **Settings → Secrets and variables → Acti
 | `CI_SYNC_MAIN_SOURCE_REPOSITORY` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Syncs `main` from `infinito-nexus/core` before CI scope discovery | `<owner>/<repo>` to use another source, or `false`, empty, or the current repository to skip |
 | `CI_RUN_ON_MAIN` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Pushes to `main` skip CI | `true` to run CI on `main` pushes too |
 | `CI_ENABLE_AUTO_UPDATES` | [cron-update.yml](../../../../../.github/workflows/cron-update.yml), [entry-pr-open-dependabot-close.yml](../../../../../.github/workflows/entry-pr-open-dependabot-close.yml), [entry-pr-change-dependabot-label.yml](../../../../../.github/workflows/entry-pr-change-dependabot-label.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Update jobs skipped; Dependabot PRs auto-closed; no update PR is labelled or merged automatically | `true` to allow update PRs (workflow-driven and Dependabot) and their automatic merge |
+| `CI_AUTO_MERGE_RULES` | [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Every update PR runs the deploy matrix and merges only on its deploy proof | A JSON array of fast-lane rules, see [below](#ci_auto_merge_rules-); needs `CI_ENABLE_AUTO_UPDATES=true` |
 | `CI_ENABLE_AUTO_TRANSLATIONS` | [entry-pr-translate.yml](../../../../../.github/workflows/entry-pr-translate.yml) | Pull requests against `main` open no translation PRs | `true` to machine-translate the entries a PR leaves empty or fuzzy, one PR per language |
 | `PLAYWRIGHT_KEEP_ALL` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Playwright keeps trace, screenshot and video only when a test fails | `true` to keep them for every test (passing runs included); the workflow forwards it as `INFINITO_PLAYWRIGHT_KEEP` |
 | `API_OPENAI_KEY` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | The gateway publishes no `openai/*` model, and the CLI test asserts their absence | An OpenAI key, to deploy and test the route |
@@ -170,9 +171,42 @@ An update PR merges itself only when all of these hold; otherwise the job prints
 1. Its `🔀 Pull Request` run of the `pull_request` event concluded `success`.
 2. `infinito-nexus-updater[bot]` opened it from `update/*`, or `dependabot[bot]` from `dependabot/*`, in this repository, against the default branch, not as a draft, and it carries the `⬆️ update` label.
 3. Every latest check run on its head commit completed as `success`, `skipped` or `neutral`, and every commit status is `success`. A check still running counts as not green; no later run retries the merge.
-4. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing.
+4. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing. A PR on the [`CI_AUTO_MERGE_RULES`](#ci_auto_merge_rules-) fast lane skips this condition.
 
 The merge goes through `PUT /repos/{owner}/{repo}/pulls/{number}/merge` with `merge_method=merge` and the tested head `sha`, so a commit pushed after the run makes it fail instead of merging untested code. `gh pr merge` is not used because it refuses a PR the ruleset still blocks before the server can apply the App's bypass. The token comes from the separate merge App in the `auto-merge` environment, which becomes a bypass actor of the `Main` ruleset in `pull_request` mode only once the [prerequisites](secrets.md#prerequisites-for-the-bypass-) hold; until then the merge step fails and the PR stays open for a manual merge. Setup: [secrets.md](secrets.md#merge_app_client_id-and-merge_app_private_key-).
+
+After every merge the job comments on the PR with the merged commit, why it merged and a link to this page.
+
+## `CI_AUTO_MERGE_RULES` 🚀
+
+Declares which update PRs take the fast lane: they skip the deploy matrix and merge as soon as everything else is green. The idea is that a patch release should never break a system, so waiting hours for the deploy matrix buys little; the push run on `main` still deploys the change afterwards.
+
+**Default behaviour (variable not set or empty):** no fast lane. Every update PR runs the full pipeline and merges only on its deploy proof, as [Automatic merge](#automatic-merge-) describes.
+
+**Format:** a JSON array of rules. A rule matches a PR that its `author` opened and that carries every label in `labels`; the first matching rule wins.
+
+```json
+[{"author": "infinito-nexus-updater[bot]", "labels": ["⬆️ update", "🟢 patch"]}]
+```
+
+Set it from the CLI:
+
+```bash
+gh variable set CI_AUTO_MERGE_RULES --repo infinito-nexus/core \
+  --body '[{"author":"infinito-nexus-updater[bot]","labels":["⬆️ update","🟢 patch"]}]'
+```
+
+Delete the variable, or set it to an empty value, to turn the fast lane off again.
+
+**Safety:**
+
+- `author` must be one of the update bots the merger knows (`infinito-nexus-updater[bot]`, `dependabot[bot]`). Any other author makes the variable invalid. The rule is matched against the PR author, not against whoever added a label, so a label put on a human PR never takes the fast lane.
+- A matching PR must still pass every other condition of [Automatic merge](#automatic-merge-): the bot's branch prefix, this repository, no draft, the default branch as base, the `⬆️ update` label, and every remaining check green at the tested head `sha`.
+- The fast lane only applies while `CI_ENABLE_AUTO_UPDATES` is `true`. The PR workflow never skips the deploy matrix for a PR the merger would not merge.
+- An invalid value fails the merge job loudly and merges nothing. The PR workflow prints a warning and runs the full pipeline for every PR, so a typo never turns unrelated PRs red.
+- Labels are read when the PR's run starts. The updater labels a PR right after opening it, so the first run can still miss the labels and run the full pipeline; that only costs time, the PR still merges on its deploy proof.
+
+**How it works:** the `🔎 Detect PR scope` job of [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml) runs `python3 -m cli.contributing.update.lane`. On a match it passes `deploy: false` to [call-orchestrator.yml](../../../../../.github/workflows/call-orchestrator.yml), which skips deploy batches 0 to 3. Lint, tests, CodeQL, the image builds, the mirror and the DNS test still run. [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) then matches the same rules, skips the role deploy proof for that PR, merges it and comments with the rule that matched.
 
 ## `INFINITO_PLAYWRIGHT_KEEP` 🎬
 
