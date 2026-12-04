@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from utils.env.builder import BuildContext, EnvBuilder
+from utils.env.handlers.infinito.worker import cpu as handler
+
+CTX = BuildContext(
+    static={},
+    static_comments={},
+    repo_root=Path("/repo"),
+    on_gha=False,
+    on_act=False,
+)
+
+
+def _apply(enabled: str, cpus: int) -> str:
+    eb = EnvBuilder()
+    eb.set("INFINITO_WORKER_ENABLED", enabled)
+    with patch.object(handler.os, "cpu_count", return_value=cpus):
+        handler.apply(eb, CTX)
+    return eb.values[handler.KEY]
+
+
+@patch.dict(os.environ, {handler.KEY: ""})
+class TestWorkerCpu(unittest.TestCase):
+    def test_a_twenty_thread_host_keeps_one_thread_free(self) -> None:
+        self.assertEqual(_apply("true", 20), "19")
+
+    def test_a_four_cpu_ci_runner_keeps_every_cpu(self) -> None:
+        self.assertEqual(_apply("true", 4), "4")
+
+    def test_a_single_cpu_host_keeps_its_cpu(self) -> None:
+        self.assertEqual(_apply("true", 1), "1")
+
+    def test_disabled_workers_run_sequentially(self) -> None:
+        self.assertEqual(_apply("false", 20), "1")
+
+    def test_an_explicit_value_wins(self) -> None:
+        with patch.dict(os.environ, {handler.KEY: "7"}):
+            self.assertEqual(_apply("true", 20), "7")
