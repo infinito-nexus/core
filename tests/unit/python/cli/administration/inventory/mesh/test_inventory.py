@@ -64,6 +64,45 @@ class TestDeclarations(unittest.TestCase):
     def test_a_silent_declaration_routes_the_platform_pool(self):
         self.assertEqual("10.100.0.0/16", specs_of(DECLARED, [])[0].routed_range)
 
+    def test_a_silent_declaration_dials_ipv4_first(self):
+        self.assertEqual(["", ""], [s.underlay for s in specs_of(DECLARED, [])])
+
+    def test_a_mesh_may_dial_over_ipv6_first(self):
+        declared = {
+            "svc-net-wireguard": {
+                "networks": {
+                    "meshes": [
+                        {
+                            "name": "wg0",
+                            "subnet": "10.100.10.0/24",
+                            "listen_port": 51830,
+                            "underlay": "ipv6",
+                        }
+                    ]
+                }
+            }
+        }
+        self.assertEqual("ipv6", specs_of(declared, [])[0].underlay)
+
+    def test_an_unknown_underlay_is_refused(self):
+        declared = {
+            "svc-net-wireguard": {
+                "networks": {
+                    "meshes": [
+                        {
+                            "name": "wg0",
+                            "subnet": "10.100.10.0/24",
+                            "listen_port": 51830,
+                            "underlay": "ipv4",
+                        }
+                    ]
+                }
+            }
+        }
+        with self.assertRaises(ValueError) as raised:
+            specs_of(declared, [])
+        self.assertIn("underlay", str(raised.exception))
+
     def test_an_inventory_without_declarations_is_refused(self):
         with self.assertRaises(ValueError) as raised:
             specs_of({}, [])
