@@ -1218,6 +1218,11 @@ class FakeEngines:
                 self.active -= 1
 
     def _write(self, argv):
+        mounts = {
+            argv[index + 1].split(":")[1]: Path(argv[index + 1].split(":")[0])
+            for index, arg in enumerate(argv)
+            if arg == "-v"
+        }
         for index, arg in enumerate(argv):
             if arg in ("--output", "--file", "--output-file"):
                 name = Path(argv[index + 1]).name
@@ -1226,9 +1231,9 @@ class FakeEngines:
                     json.dumps(report), encoding="utf-8"
                 )
             if arg.startswith(("syft-json=", "cyclonedx-json=")):
-                name = Path(arg.split("=", 1)[1]).name
-                document = SYFT_PHP_IMAGE if name.endswith("syft.json") else CYCLONEDX
-                (self.layout.sbom / name).write_text(
+                written = Path(arg.split("=", 1)[1])
+                document = SYFT_PHP_IMAGE if arg.startswith("syft") else CYCLONEDX
+                (mounts[str(written.parent)] / written.name).write_text(
                     json.dumps(document), encoding="utf-8"
                 )
 
@@ -1450,14 +1455,18 @@ class TestScan(TestCase):
                 len([call for call in runner.calls if "rootfs" in call]), 1
             )
 
-    def test_the_reused_trivy_report_survives_the_sbom_prune(self):
+    def test_a_reused_trivy_report_survives_the_prune_until_it_ages_out(self):
         self.targets = [CENTOS_TARGET]
         self._provide_trivy_database()
         self._pinned_container_scan(trivy_id="sha256:trivy-1")
-        SCRIPT.prune_sboms(self.layout, [CENTOS_TARGET])
-        self.assertTrue(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).is_file())
-        SCRIPT.prune_sboms(self.layout, [])
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        report = SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET)
+        _age(report)
+        self._pinned_container_scan(trivy_id="sha256:trivy-1")
+        SCRIPT.prune_sboms(self.layout)
+        self.assertTrue(report.is_file())
+        _age(report)
+        SCRIPT.prune_sboms(self.layout)
+        self.assertFalse(report.exists())
 
     def _provide_sbom_databases(self):
         grype = self.layout.databases / "grype" / SCRIPT.DB_MARKERS["grype"][0]
@@ -1466,6 +1475,17 @@ class TestScan(TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("db", encoding="utf-8")
         return osv
+
+    def _syft_image_ids(self):
+        return {self.images["syft"]: _engine_layers("sha256:syft-1")}
+
+    def _published(self):
+        return dataclasses.replace(
+            self.layout,
+            sbom_tag=SCRIPT.sbom_fingerprint(
+                self.layout, SCRIPT.layer_key(["sha256:syft-1"])
+            ),
+        )
 
     def _sbom_scan(self, engines, fail=(), osv_report=None):
         for stale in self.layout.work.iterdir():
@@ -1476,6 +1496,7 @@ class TestScan(TestCase):
                 {"json": osv_report or {"results": []}},
                 fail=fail,
                 image_ids={
+                    **self._syft_image_ids(),
                     self.images["grype"]: _engine_layers("sha256:grype-1"),
                     self.images["osv"]: _engine_layers("sha256:osv-1"),
                 },
@@ -1511,10 +1532,16 @@ class TestScan(TestCase):
     def test_an_unchanged_sbom_reuses_its_grype_report(self):
         self.targets = [CENTOS_TARGET]
         self._provide_sbom_databases()
-        self._sbom_scan(["syft", "grype"])
+        sbom = SCRIPT.sbom_paths(self._published(), CENTOS_TARGET)[0].name
+        _findings, _errors, first = self._sbom_scan(["syft", "grype"])
         _findings, errors, runner = self._sbom_scan(["syft", "grype"])
         self.assertEqual(
-            (self._calls(runner, "sbom:/sbom/abc.syft.json"), errors), ([], [])
+            (
+                len(self._calls(first, f"sbom:/sbom/{sbom}")),
+                self._calls(runner, f"sbom:/sbom/{sbom}"),
+                errors,
+            ),
+            (1, [], []),
         )
 
     def test_a_refreshed_osv_database_scans_the_sboms_again(self):
@@ -1541,7 +1568,7 @@ class TestScan(TestCase):
         self.assertEqual((len(self._calls(runner, "osv.cdx.json")), errors), (1, []))
 
     def _rewrite_sbom(self, index, change):
-        path = SCRIPT.sbom_paths(self.layout, CENTOS_TARGET)[index]
+        path = SCRIPT.sbom_paths(self._published(), CENTOS_TARGET)[index]
         document = SCRIPT._read_json(path)
         change(document)
         path.write_text(json.dumps(document), encoding="utf-8")
@@ -1618,7 +1645,7 @@ class TestScan(TestCase):
         _findings, _errors, runner = self._sbom_scan(["syft", "osv"])
         self.assertEqual(len(self._calls(runner, "osv.cdx.json")), 1)
 
-    def test_the_reused_sbom_reports_survive_the_sbom_prune(self):
+    def test_the_reused_sbom_reports_survive_the_sbom_prune_until_they_age_out(self):
         self.targets = [CENTOS_TARGET]
         self._provide_sbom_databases()
         self._sbom_scan(["syft", "osv"])
@@ -1626,9 +1653,12 @@ class TestScan(TestCase):
             SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, name)
             for name in ("osv", "runtime.grype")
         ]
-        SCRIPT.prune_sboms(self.layout, [CENTOS_TARGET])
+        _age(*cached)
+        self._sbom_scan(["syft", "osv"])
+        SCRIPT.prune_sboms(self.layout)
         self.assertTrue(all(path.is_file() for path in cached))
-        SCRIPT.prune_sboms(self.layout, [])
+        _age(*cached)
+        SCRIPT.prune_sboms(self.layout)
         self.assertFalse(any(path.exists() for path in cached))
 
     def _seed(self, layers, recorded):
@@ -1654,6 +1684,7 @@ class TestScan(TestCase):
                 ),
                 {},
                 image_ids={
+                    **self._syft_image_ids(),
                     self.images["grype"]: _engine_layers("sha256:grype-1"),
                     **image_ids,
                 },
@@ -1667,7 +1698,7 @@ class TestScan(TestCase):
         errors, runner, out = self._layered_scan(
             {CENTOS_TARGET.ref: json.dumps(SEED_LAYERS)}
         )
-        syft_json, cyclonedx = SCRIPT.sbom_paths(self.layout, CENTOS_TARGET)
+        syft_json, cyclonedx = SCRIPT.sbom_paths(self._published(), CENTOS_TARGET)
         self.assertEqual(
             (
                 self._calls(runner, f"docker:{CENTOS_TARGET.ref}"),
@@ -1806,7 +1837,7 @@ class TestScan(TestCase):
     def test_a_centos_10_image_runs_trivy_on_its_library_packages_only(self):
         self.targets = [CENTOS_TARGET]
         for path, document in zip(
-            SCRIPT.sbom_paths(self.layout, CENTOS_TARGET),
+            SCRIPT.sbom_paths(self._published(), CENTOS_TARGET),
             (SYFT_PHP_IMAGE, CENTOS_10),
             strict=True,
         ):
@@ -1816,7 +1847,9 @@ class TestScan(TestCase):
         ]
         with contextlib.redirect_stdout(io.StringIO()):
             _findings, errors, runner = self._scan(
-                _config(targets=["container"], trivy_unmatched_os=unmatched), {}
+                _config(targets=["container"], trivy_unmatched_os=unmatched),
+                {},
+                image_ids=self._syft_image_ids(),
             )
         (trivy,) = [call for call in runner.calls if "--image-src" in call]
         self.assertEqual(
@@ -1909,6 +1942,12 @@ class TestScan(TestCase):
 
         errors = self._lane([_step("trivy host node")], hung)
         self.assertEqual(errors, ["trivy host node: no result within 5s"])
+
+
+def _age(*paths):
+    unused = Path(paths[0]).stat().st_mtime - SCRIPT.SBOM_RETENTION_SECONDS - 60
+    for path in paths:
+        os.utime(path, (unused, unused))
 
 
 def _step(label, *, accept=SCRIPT.SUCCESS, scratch="tmp-x", reads_image=False):
@@ -2019,9 +2058,11 @@ class TestScratch(TestCase):
                 )
                 self.assertEqual(errors, [])
                 self.assertEqual(runner.exports, 0)
-                self.assertEqual(
-                    sorted(path.name for path in self.layout.sbom.glob("*.cdx.json")),
-                    ["a.cdx.json", "b.cdx.json", "c.cdx.json", "host.cdx.json"],
+                self.assertTrue(
+                    all(
+                        (self.layout.work / f"{key}.cdx.json").is_file()
+                        for key in ("a", "b", "c", "host")
+                    )
                 )
                 self.assertEqual(self._left_on_disk(), [])
 
@@ -2048,6 +2089,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -2152,6 +2194,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -2351,6 +2394,7 @@ class TestSandboxNode(TestCase):
                     {engine: f"{engine}:1" for engine in SCRIPT.ENGINES},
                     _suppressions(),
                     cache,
+                    cache / "sbom",
                     cache / "db",
                     [],
                     [],
@@ -3510,8 +3554,10 @@ class TestMain(TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _args(self, scan, suppressions, metrics):
+    def _args(self, scan, suppressions, metrics, phase):
         return [
+            "--phase",
+            phase,
             "--scan",
             json.dumps(scan),
             "--hardened",
@@ -3522,6 +3568,8 @@ class TestMain(TestCase):
             json.dumps(suppressions),
             "--cache-dir",
             str(self.root / "cache"),
+            "--sbom-dir",
+            str(self.root / "cache" / "sbom"),
             "--database-dir",
             str(self.root / "cache" / "db"),
             "--host-excludes",
@@ -3544,8 +3592,22 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT.subprocess, "run", side_effect=side_effect),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, []))
+            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, [], "probe"))
         return code, out.getvalue()
+
+    def _run(self, argv):
+        """
+        Args:
+            argv: the arguments of :meth:`_args` for the scan phase.
+
+        Returns:
+            The exit code of the scan phase, after the probe phase kept the
+            containers for it.
+        """
+        probe = list(argv)
+        probe[probe.index("--phase") + 1] = "probe"
+        self.assertEqual(SCRIPT.main(probe), 0)
+        return SCRIPT.main(argv)
 
     def _main(
         self,
@@ -3567,11 +3629,11 @@ class TestMain(TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, suppressions, flags))
+            code = self._run(self._args(scan, suppressions, flags, "scan"))
         return code, out.getvalue()
 
     def test_the_host_scan_gets_the_named_directories_of_the_role(self):
-        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
         argv[argv.index("--host-exclude-names") + 1] = json.dumps(
             ["node_modules", ".git", "node_modules"]
         )
@@ -3589,7 +3651,7 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT, "scan", side_effect=scan),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            SCRIPT.main(argv)
+            self._run(argv)
         self.assertEqual(
             [layout.exclude_names for layout in layouts], [(".git", "node_modules")]
         )
@@ -3612,6 +3674,71 @@ class TestMain(TestCase):
         )
         self.assertEqual((code, len(output.splitlines())), (1, 1))
         self.assertIn("timed out after 60 seconds", output)
+
+    def _phase(self, argv, containers, verdict, scanned):
+        """
+        Args:
+            argv: the arguments of one phase.
+            containers: what ``container ps`` lists, or an exception it raises.
+            verdict: what the PHP probe finds, or an exception it raises.
+            scanned: collects the image of every container target the
+                engines get.
+
+        Returns:
+            The phase's exit code and output.
+        """
+
+        def scan(targets, *_engine_context):
+            scanned.extend(t.ref for t in targets if t.kind == "container")
+            return [], []
+
+        with (
+            mock.patch.object(SCRIPT, "running_containers", side_effect=containers),
+            mock.patch.object(SCRIPT, "check", side_effect=verdict),
+            mock.patch.object(SCRIPT, "docker_root", return_value="/var/lib/docker"),
+            mock.patch.object(SCRIPT, "host_network_mounts", return_value=[]),
+            mock.patch.object(SCRIPT, "syft_image_mount", return_value=False),
+            mock.patch.object(SCRIPT, "scan", side_effect=scan),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = SCRIPT.main(argv)
+        return code, out.getvalue()
+
+    def test_a_container_stopped_after_the_probe_is_still_judged(self):
+        scan = {**MAIN_SCAN, "targets": ["container"]}
+        listed = [
+            _container("web", "app", "web", "sha256:web"),
+            _container("db", "app", "db", "sha256:db"),
+        ]
+        scanned: list[str] = []
+        unexpected = AssertionError("the scan phase lists and probes nothing")
+
+        probed = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "probe"),
+            [listed],
+            [(["web: expose_php is on"], ["db: no php"])],
+            scanned,
+        )
+        code, output = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "scan"),
+            unexpected,
+            unexpected,
+            scanned,
+        )
+
+        self.assertEqual(probed, (0, ""))
+        self.assertEqual((code, sorted(scanned)), (1, ["sha256:db", "sha256:web"]))
+        self.assertIn("❌ web: expose_php is on", output)
+        self.assertIn("ℹ️ db: no php", output)
+
+    def test_a_scan_without_the_probe_of_its_run_fails(self):
+        first, _ = self._main([])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
+
+        code, output = self._phase(argv, [[]], [([], [])], [])
+
+        self.assertEqual((first, code), (0, 1))
+        self.assertIn("no probe of this run to scan", output)
 
     def test_a_finding_mapped_to_fail_fails_the_run(self):
         code, output = self._main([CRITICAL_FINDING])

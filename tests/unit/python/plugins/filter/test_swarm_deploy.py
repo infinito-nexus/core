@@ -18,7 +18,7 @@ def ctx(**overrides):
         "placement": "",
         "manager_placed": False,
         "managers": ["mgr-01", "mgr-02", "mgr-03"],
-        "onion_host": False,
+        "pin_stack_host": False,
         "stack_host_node": None,
         "arch": "",
         "node_label": "",
@@ -167,13 +167,13 @@ class TestBlock(unittest.TestCase):
             ["node.role == manager", "node.labels.infinito.stack_host == true"],
         )
 
-    def test_an_onion_backend_is_pinned_to_the_stack_host_node(self):
+    def test_a_stack_host_pin_targets_the_stack_host_node(self):
         self.assertEqual(
             constraints(
                 swarm_deploy(
                     ctx(
                         manager_placed=True,
-                        onion_host=True,
+                        pin_stack_host=True,
                         stack_host_node="mgr-01.example.org",
                     ),
                     "replicas: 1",
@@ -197,13 +197,13 @@ class TestBlock(unittest.TestCase):
             ]
         )
 
-    def test_a_db_instance_keeps_its_own_host_over_the_onion_pin(self):
+    def test_a_db_instance_keeps_its_own_host_over_the_stack_host_pin(self):
         self.assertEqual(
             constraints(
                 swarm_deploy(
                     ctx(
                         db_instance={"host": "mgr-02"},
-                        onion_host=True,
+                        pin_stack_host=True,
                         stack_host_node="mgr-01",
                     ),
                     "replicas: 1",

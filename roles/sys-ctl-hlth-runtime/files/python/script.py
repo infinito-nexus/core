@@ -20,9 +20,9 @@ import time
 import urllib.parse
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 PROBE_MARKER = "INFINITO-RUNTIME-PROBE"
@@ -36,6 +36,8 @@ KILLED_EXIT_CODE = 137
 RECYCLE_SETTLE_SECONDS = 5
 EXEC_TIMEOUT_SECONDS = 60
 ENABLED_VALUES = frozenset({"1", "on", "yes", "true"})
+PHASES = ("probe", "scan")
+SNAPSHOT = "probe.json"
 
 SCANNERS = ("trivy", "grype", "osv")
 SBOM_BUILDER = "syft"
@@ -77,10 +79,10 @@ CACHE = "/cache"
 DOCKER_SOCKET = "/var/run/docker.sock"
 SHARED_KERNEL_RUNTIME = "runc"
 JOB_TIMEOUT_SECONDS = 4 * 3600
+SBOM_RETENTION_SECONDS = 7 * 24 * 3600
 RUN_PREFIX = "run-"
 DB_ATTEMPTS = 3
 DB_RETRY_SECONDS = 30
-CACHED_REPORTS = ("trivy", "grype", "runtime.grype", "osv")
 SBOM_SEED = "sbom-seed"
 DB_MARKERS = {
     "trivy": ("db/trivy.db", "java-db/trivy-java.db"),
@@ -278,6 +280,11 @@ class Step:
             image, through an image mount or by exporting it into its
             scratch, or it is the OSV-Scanner SBOM run; such runs take turns,
             see :class:`ImageSlot`.
+        publish: ``(staged, final)`` host paths of the files the run writes
+            into a directory other scans read: a successful run renames each
+            staged file onto its final path, any other run removes it, and
+            a run whose final paths all hold whole JSON documents when its
+            turn comes is not started; empty for a run that publishes none.
     """
 
     label: str
@@ -285,6 +292,7 @@ class Step:
     accept: frozenset[int]
     scratch: str
     reads_image: bool
+    publish: tuple[tuple[Path, Path], ...] = ()
 
     @property
     def container(self) -> str | None:
@@ -323,6 +331,15 @@ def parse_args(argv=None):
         description="Check the PHP hardening and the vulnerabilities of this node."
     )
     parser.add_argument(
+        "--phase",
+        required=True,
+        choices=PHASES,
+        help=(
+            f"{PHASES[0]}: list and probe the running containers into {SNAPSHOT} "
+            f"under --cache-dir; {PHASES[1]}: scan and judge that snapshot"
+        ),
+    )
+    parser.add_argument(
         "--hardened",
         required=True,
         help='JSON: {"<stack>": ["<service mounting php_hardening>", ...]}',
@@ -345,7 +362,12 @@ def parse_args(argv=None):
         required=True,
         help='JSON: {"containers": {stack: {service: [..]}}, "host": {engine: [..]}}',
     )
-    parser.add_argument("--cache-dir", required=True, help="SBOM cache and scratch")
+    parser.add_argument("--cache-dir", required=True, help="Scratch of every run")
+    parser.add_argument(
+        "--sbom-dir",
+        required=True,
+        help="Container SBOMs and Trivy reports by image id, shareable by nodes",
+    )
     parser.add_argument(
         "--database-dir", required=True, help="Vulnerability databases, one per scanner"
     )
@@ -1330,6 +1352,15 @@ def _label_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
 
 
+def staged_path(path: Path) -> Path:
+    """
+    Returns:
+        A name beside ``path``, unique to the caller, to write the file under
+        before it is renamed onto ``path``.
+    """
+    return path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+
+
 def write_atomic(path: Path, text: str) -> None:
     """Replace a file through a staged file beside it.
 
@@ -1337,7 +1368,7 @@ def write_atomic(path: Path, text: str) -> None:
         path: the file to replace.
         text: its new content.
     """
-    staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    staged = staged_path(path)
     handle = staged.open("x", encoding="utf-8")
     try:
         with handle:
@@ -1436,13 +1467,17 @@ class Layout:
     Args:
         runtime: the command that starts a container, e.g. ``container run``.
         databases: the database root, one directory per scanner.
-        sbom: the SBOM directory.
-        work: the per-run scratch directory.
+        sbom: the directory of the container SBOMs and Trivy reports by
+            image id, which the nodes of a cluster may share.
+        work: the per-run scratch directory, which also holds the host SBOM.
         excludes: absolute host paths the host scan skips.
         exclude_names: directory names the host scan skips at any depth.
         image_mount: whether Syft reads a container image through a read-only
             image mount instead of exporting it through the Docker socket,
             see :func:`syft_image_mount`.
+        sbom_tag: :func:`sbom_fingerprint` of the Syft that builds the
+            container SBOMs, part of each one's name so no other Syft build
+            reuses it; ``None`` names them by image id alone.
     """
 
     runtime: tuple[str, ...]
@@ -1452,6 +1487,7 @@ class Layout:
     excludes: tuple[str, ...]
     exclude_names: tuple[str, ...]
     image_mount: bool = False
+    sbom_tag: str | None = None
 
 
 def run_argv(
@@ -1589,11 +1625,63 @@ def db_steps(engine: str, layout: Layout, image: str) -> list[Step]:
     return []
 
 
+SBOM_FORMATS = ("syft", "cdx")
+SBOM_OUTPUTS = ("syft-json", "cyclonedx-json")
+
+
+def sbom_dirs(layout: Layout, target: Target) -> tuple[Path, str]:
+    """
+    Returns:
+        ``(host directory, engine directory)`` of the target's SBOM: the
+        node's own work directory for the host, :attr:`Layout.sbom` for a
+        container image.
+    """
+    if target.kind == "host":
+        return layout.work, WORK
+    return layout.sbom, SBOM
+
+
 def sbom_paths(layout: Layout, target: Target) -> tuple[Path, Path]:
-    return (
-        layout.sbom / f"{target.key}.syft.json",
-        layout.sbom / f"{target.key}.cdx.json",
-    )
+    directory, _ = sbom_dirs(layout, target)
+    stem = target.key
+    if target.kind == "container" and layout.sbom_tag is not None:
+        stem = f"{target.key}.{layout.sbom_tag}"
+    syft, cyclonedx = (directory / f"{stem}.{kind}.json" for kind in SBOM_FORMATS)
+    return syft, cyclonedx
+
+
+def sbom_fingerprint(layout: Layout, image_id: str | None) -> str | None:
+    """
+    Args:
+        layout: where the run keeps its files, how Syft reads images among them.
+        image_id: the :func:`engine_identity` of the Syft image.
+
+    Returns:
+        A digest of the Syft image id and of how it reads a container image,
+        ``None`` when the image id is missing.
+    """
+    if image_id is None:
+        return None
+    mode = [image_id, layout.image_mount, IMAGE_CATALOGERS]
+    return hashlib.sha256(json.dumps(mode).encode()).hexdigest()[:16]
+
+
+def sbom_layout(layout: Layout, image: str, runner: Runner) -> Layout:
+    """
+    Args:
+        layout: where the run keeps its files.
+        image: the Syft image reference.
+        runner: runs one command.
+
+    Returns:
+        ``layout`` with the container SBOMs named by :func:`sbom_fingerprint`;
+        when the Syft image does not resolve, with the run's own work
+        directory as SBOM directory, so no SBOM of an unknown Syft is shared.
+    """
+    tag = sbom_fingerprint(layout, engine_identity(layout, image, runner))
+    if tag is None:
+        return replace(layout, sbom=layout.work)
+    return replace(layout, sbom_tag=tag)
 
 
 def layer_key(layers: Sequence[str]) -> str:
@@ -1678,7 +1766,9 @@ def sbom_step(layout: Layout, image: str, target: Target) -> Step:
             through the read-only image mount of :func:`run_argv` with
             :data:`IMAGE_CATALOGERS`, the catalogers Syft picks for an image
             source, and every path reported relative to the image root,
-            without it Syft exports the image through the Docker socket.
+            without it Syft exports the image through the Docker socket. A
+            container target's SBOM is written under a staged name and
+            published by :attr:`Step.publish`.
         image: the Syft image.
         target: the target.
     """
@@ -1696,24 +1786,29 @@ def sbom_step(layout: Layout, image: str, target: Target) -> Step:
         ]
     else:
         source = [f"docker:{target.ref}"]
-    args = [
-        "scan",
-        *source,
-        "-o",
-        f"syft-json={SBOM}/{target.key}.syft.json",
-        "-o",
-        f"cyclonedx-json={SBOM}/{target.key}.cdx.json",
-        "-q",
-    ]
+    finals = sbom_paths(layout, target)
+    shared = target.kind == "container"
+    written = tuple(staged_path(final) for final in finals) if shared else finals
+    _, mount = sbom_dirs(layout, target)
+    args = ["scan", *source]
+    for output, path in zip(SBOM_OUTPUTS, written, strict=True):
+        args += ["-o", f"{output}={mount}/{path.name}"]
     scratch = scratch_of("syft", target.key)
     return Step(
         f"syft {target.kind} {target.label}",
         run_argv(
-            layout, "syft", image, args, target=target, extra_env={}, scratch=scratch
+            layout,
+            "syft",
+            image,
+            [*args, "-q"],
+            target=target,
+            extra_env={},
+            scratch=scratch,
         ),
         SUCCESS,
         scratch,
-        target.kind == "container",
+        shared,
+        tuple(zip(written, finals, strict=True)) if shared else (),
     )
 
 
@@ -1876,7 +1971,7 @@ def cached_trivy_report(
     """
     Returns:
         The Trivy report of an earlier run on the same image, arguments and
-        database, ``None`` when there is none.
+        database, marked used, ``None`` when there is none.
     """
     path = trivy_cache_path(layout, target)
     if fingerprint is None or not path.is_file():
@@ -1885,7 +1980,7 @@ def cached_trivy_report(
         cached = _read_json(path)
     except (OSError, ValueError):
         return None
-    if cached.get("fingerprint") != fingerprint:
+    if cached.get("fingerprint") != fingerprint or not mark_used([path]):
         return None
     return cached.get("report")
 
@@ -2017,9 +2112,13 @@ def cached_report(
     """
     Returns:
         The *name* report of an earlier run with the same fingerprint,
-        ``None`` when there is none.
+        marked used, ``None`` when there is none.
     """
-    return _report_with(report_cache_path(layout, target, name), fingerprint)
+    path = report_cache_path(layout, target, name)
+    report = _report_with(path, fingerprint)
+    if report is None or not mark_used([path]):
+        return None
+    return report
 
 
 def reuse_seed_report(
@@ -2081,7 +2180,8 @@ def store_report(
 
 def grype_args(layout: Layout, target: Target, config: ScanConfig) -> list[str]:
     if config.reads_sbom("grype"):
-        source = [f"sbom:{SBOM}/{target.key}.syft.json"]
+        name = sbom_paths(layout, target)[0].name
+        source = [f"sbom:{sbom_dirs(layout, target)[1]}/{name}"]
     elif target.kind == "host":
         source = [f"dir:{HOST_ROOT}"]
         for path in _relative_excludes(layout):
@@ -2213,25 +2313,48 @@ def _remove(step: Step, runner: Runner) -> None:
         runner((step.argv[0], "rm", "--force", step.container))
 
 
+def _run_step(step: Step, runner: Runner) -> list[str]:
+    try:
+        result = runner(step.argv)
+    except subprocess.TimeoutExpired as exc:
+        _remove(step, runner)
+        return [f"{step.label}: no result within {exc.timeout}s"]
+    except BaseException:
+        _remove(step, runner)
+        raise
+    missing = OSV_MISSING_DB.findall(f"{result.stdout}\n{result.stderr}")
+    if missing:
+        return [f"{step.label}: no OSV database for {', '.join(sorted(set(missing)))}"]
+    if result.returncode not in step.accept:
+        output = _tail(result.stderr) or _tail(result.stdout)
+        return [f"{step.label}: exited {result.returncode}: {output}"]
+    for staged, final in step.publish:
+        if staged.exists():
+            staged.replace(final)
+    return []
+
+
 def _run_steps(steps: Sequence[Step], runner: Runner) -> list[str]:
     for step in steps:
         try:
-            result = runner(step.argv)
-        except subprocess.TimeoutExpired as exc:
-            _remove(step, runner)
-            return [f"{step.label}: no result within {exc.timeout}s"]
-        except BaseException:
-            _remove(step, runner)
-            raise
-        missing = OSV_MISSING_DB.findall(f"{result.stdout}\n{result.stderr}")
-        if missing:
-            return [
-                f"{step.label}: no OSV database for {', '.join(sorted(set(missing)))}"
-            ]
-        if result.returncode not in step.accept:
-            output = _tail(result.stderr) or _tail(result.stdout)
-            return [f"{step.label}: exited {result.returncode}: {output}"]
+            errors = _run_step(step, runner)
+        finally:
+            for staged, _final in step.publish:
+                staged.unlink(missing_ok=True)
+        if errors:
+            return errors
     return []
+
+
+def _published(steps: Sequence[Step]) -> bool:
+    """
+    Returns:
+        Whether every step publishes and another scan already published all of
+        it, see :attr:`Step.publish`.
+    """
+    return all(step.publish for step in steps) and reusable(
+        [final for step in steps for _staged, final in step.publish]
+    )
 
 
 class SlotError(RuntimeError):
@@ -2301,7 +2424,9 @@ def run_lane(
         images: held by a group of steps sharing a scratch directory while
             one of them has :attr:`Step.reads_image`, from its creation to the removal
             of it and of a container left behind; a :class:`SlotError` taking
-            it fails the lane with one line instead of the whole scan.
+            it fails the lane with one line instead of the whole scan. A group
+            whose files another scan published while it waited for its turn
+            does not run, see :func:`_published`.
 
     Returns:
         Error lines, empty when every step succeeded.
@@ -2315,6 +2440,9 @@ def run_lane(
         )
         try:
             with gate:
+                if _published(steps):
+                    print(f"ℹ️ {steps[0].label}: another scan built it meanwhile")
+                    continue
                 directory = work / scratch
                 directory.mkdir(parents=True, exist_ok=True)
                 try:
@@ -2369,6 +2497,50 @@ def _readable_json(path: Path) -> bool:
     except UNREADABLE_JSON:
         return False
     return True
+
+
+CACHE_LOCK = ".lock"
+
+
+@contextlib.contextmanager
+def cache_lock(directory: Path, operation: int) -> Iterator[None]:
+    """Hold :data:`CACHE_LOCK` of a cache directory every node may share.
+
+    Args:
+        directory: the cache directory.
+        operation: ``fcntl.LOCK_SH`` to reuse a cached file, ``fcntl.LOCK_EX``
+            to prune, so no prune takes a file between a reuse's check and
+            its :func:`mark_used`.
+    """
+    handle = os.open(directory / CACHE_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(handle, operation)
+        yield
+    finally:
+        os.close(handle)
+
+
+def mark_used(paths: Iterable[Path]) -> bool:
+    """Set the modification time of cached files to now, see :func:`prune_sboms`.
+
+    Returns:
+        Whether every file was marked.
+    """
+    try:
+        for path in paths:
+            os.utime(path)
+    except OSError:
+        return False
+    return True
+
+
+def reusable(paths: Sequence[Path]) -> bool:
+    """
+    Returns:
+        Whether every path holds a whole JSON document, each then marked used.
+    """
+    with cache_lock(paths[0].parent, fcntl.LOCK_SH):
+        return all(_readable_json(path) for path in paths) and mark_used(paths)
 
 
 def missing_databases(engine: str, databases: Path) -> list[str]:
@@ -2469,6 +2641,85 @@ def runtime_step(layout: Layout, image: str, target: Target) -> Step:
     )
 
 
+def unbuilt(targets: Sequence[Target], layout: Layout) -> list[Target]:
+    """Args:
+        targets: the targets of the run.
+        layout: the layout the SBOMs are read through.
+
+    Returns:
+        Every host target and every container target without a reusable SBOM.
+    """
+    return [
+        target
+        for target in targets
+        if target.kind == "host" or not reusable(sbom_paths(layout, target))
+    ]
+
+
+def seed_sboms(
+    targets: Sequence[Target], layout: Layout, runner: Runner
+) -> dict[str, str]:
+    """Args:
+        targets: the targets still without an SBOM, each looked up in the
+            SBOM seed by :func:`seed_sbom`.
+        layout: where the run keeps its files.
+        runner: runs one command.
+
+    Returns:
+        The :func:`layer_key` of every seeded target by target key.
+    """
+    seeded: dict[str, str] = {}
+    for target in targets:
+        layer = seed_sbom(layout, target, runner)
+        if layer is not None:
+            seeded[target.key] = layer
+    if seeded:
+        print(f"ℹ️ syft: {len(seeded)} SBOM(s) taken from the SBOM seed")
+    return seeded
+
+
+def build_sboms(
+    targets: Sequence[Target],
+    image: str,
+    layout: Layout,
+    runner: Runner,
+    workers: int,
+) -> tuple[Layout, dict[str, str], set[str], list[str]]:
+    """Build every SBOM the Syft at hand has not published yet.
+
+    An SBOM the SBOM seed holds for the target's image is taken from there,
+    see :func:`seed_sbom`, instead of running Syft.
+
+    Args:
+        targets: the targets of the run.
+        image: the Syft image.
+        layout: where the run keeps its files.
+        runner: runs one command.
+        workers: how many Syft runs go at a time.
+
+    Returns:
+        ``(layout, seeded, failed, errors)``: the layout every SBOM is read
+        through, see :func:`sbom_layout`, the :func:`layer_key` of every
+        target taken from the seed by target key, the keys of the targets
+        without an SBOM, and the error lines.
+    """
+    if any(target.kind == "container" for target in targets):
+        layout = sbom_layout(layout, image, runner)
+    pending = unbuilt(targets, layout)
+    seeded = seed_sboms(pending, layout, runner)
+    pending = [target for target in pending if target.key not in seeded]
+    results = run_lanes(
+        [[sbom_step(layout, image, target)] for target in pending],
+        runner,
+        workers,
+        layout,
+    )
+    failed = {
+        target.key for target, lines in zip(pending, results, strict=True) if lines
+    }
+    return layout, seeded, failed, _flat(results)
+
+
 def scan(
     targets: Sequence[Target],
     config: ScanConfig,
@@ -2488,33 +2739,15 @@ def scan(
     scanners = [engine for engine in config.scanners() if engine in usable]
     runtime = config.runtime_pass() and RUNTIME_ENGINE in usable
 
-    sbom_ready = list(targets)
+    sboms: Layout = layout
     seeded: dict[str, str] = {}
+    failed: set[str] = set()
     if runtime or any(config.reads_sbom(engine) for engine in scanners):
-        pending = [
-            target
-            for target in targets
-            if target.kind == "host"
-            or not all(_readable_json(path) for path in sbom_paths(layout, target))
-        ]
-        for target in pending:
-            layer = seed_sbom(layout, target, runner)
-            if layer is not None:
-                seeded[target.key] = layer
-        if seeded:
-            print(f"ℹ️ syft: {len(seeded)} SBOM(s) taken from the SBOM seed")
-        pending = [target for target in pending if target.key not in seeded]
-        results = run_lanes(
-            [[sbom_step(layout, images[SBOM_BUILDER], target)] for target in pending],
-            runner,
-            config.workers,
-            layout,
+        sboms, seeded, failed, sbom_errors = build_sboms(
+            targets, images[SBOM_BUILDER], layout, runner, config.workers
         )
-        errors += _flat(results)
-        failed = {
-            target.key for target, lines in zip(pending, results, strict=True) if lines
-        }
-        sbom_ready = [target for target in targets if target.key not in failed]
+        errors += sbom_errors
+    sbom_ready = [target for target in targets if target.key not in failed]
 
     lanes: list[list[Step]] = []
     today = dt.datetime.now(tz=dt.UTC).date()
@@ -2533,7 +2766,7 @@ def scan(
                 layout,
                 target,
                 config,
-                trivy_os_args(layout, target, scanners, config, today)
+                trivy_os_args(sboms, target, scanners, config, today)
                 if target in sbom_ready
                 else [],
             )
@@ -2577,8 +2810,8 @@ def scan(
                     layout,
                     "grype",
                     grype_id,
-                    match_args(grype_args(layout, target, config)),
-                    read_syft_identity(sbom_paths(layout, target)[0]),
+                    match_args(grype_args(sboms, target, config)),
+                    read_syft_identity(sbom_paths(sboms, target)[0]),
                 )
                 if config.reads_sbom("grype")
                 else None
@@ -2593,9 +2826,9 @@ def scan(
                 continue
             if fingerprint is not None:
                 fresh.append((len(lanes), target, "grype", fingerprint))
-            lanes.append([grype_step(layout, images["grype"], target, config)])
+            lanes.append([grype_step(sboms, images["grype"], target, config)])
     for target in sbom_ready if runtime else ():
-        reduced = runtime_sbom(_read_json(sbom_paths(layout, target)[0]))
+        reduced = runtime_sbom(_read_json(sbom_paths(sboms, target)[0]))
         if reduced is None:
             continue
         source = layout.work / f"{target.key}.runtime.syft.json"
@@ -2625,7 +2858,7 @@ def scan(
         queued = []
         for target in sbom_ready:
             source = layout.work / f"{target.key}.osv.cdx.json"
-            rewritten = osv_sbom(_read_json(sbom_paths(layout, target)[1]))
+            rewritten = osv_sbom(_read_json(sbom_paths(sboms, target)[1]))
             source.write_text(json.dumps(rewritten), encoding="utf-8")
             fingerprint = sbom_report_fingerprint(
                 layout, "osv", osv_id, osv_args(config, ""), osv_identity(rewritten)
@@ -2703,19 +2936,23 @@ def scan(
     return findings, errors
 
 
-def prune_sboms(layout: Layout, targets: Iterable[Target]) -> None:
-    """Drop the cached SBOMs and reports of images no container runs any more."""
-    keep = {
-        path
-        for target in targets
-        for path in (
-            *sbom_paths(layout, target),
-            *(report_cache_path(layout, target, name) for name in CACHED_REPORTS),
-        )
-    }
-    for path in layout.sbom.glob("*.json"):
-        if path not in keep:
-            path.unlink()
+def prune_sboms(layout: Layout) -> None:
+    """Drop every cached file no scan has used for :data:`SBOM_RETENTION_SECONDS`.
+
+    Other nodes may share :attr:`Layout.sbom` and read a file this node does
+    not need, so only age removes one; each scan marks what it reuses, see
+    :func:`mark_used`, under the shared :func:`cache_lock` this prune takes
+    exclusively. The retention outlasts every scan, so no scan loses a file
+    it marked before it is done reading it, and it outlasts a missed daily
+    run, so no SBOM in use is built again.
+    """
+    cutoff = time.time() - SBOM_RETENTION_SECONDS
+    with cache_lock(layout.sbom, fcntl.LOCK_EX):
+        for path in layout.sbom.iterdir():
+            if path.name == CACHE_LOCK or not path.is_file():
+                continue
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
 
 
 def docker_root() -> str:
@@ -2878,6 +3115,7 @@ def vulnerability_check(
     images: Mapping[str, str],
     suppressions: Suppressions,
     cache: Path,
+    sbom: Path,
     databases: Path,
     excludes: Sequence[str],
     exclude_names: Sequence[str],
@@ -2895,7 +3133,7 @@ def vulnerability_check(
         targets += container_targets(containers)
     if "host" in config.targets:
         targets.append(host_target(run.host))
-    sbom = cache / "sbom"
+    cache.mkdir(parents=True, exist_ok=True)
     sbom.mkdir(parents=True, exist_ok=True)
     for stale in cache.glob(f"{RUN_PREFIX}*"):
         shutil.rmtree(stale, ignore_errors=True)
@@ -2907,15 +3145,15 @@ def vulnerability_check(
             sbom=sbom,
             work=work,
             excludes=tuple(
-                sorted({*excludes, str(cache), str(databases), docker_root()})
+                sorted(
+                    {*excludes, str(cache), str(sbom), str(databases), docker_root()}
+                )
             ),
             image_mount=syft_image_mount(config, targets),
             exclude_names=tuple(sorted(set(exclude_names))),
         )
         findings, errors = scan(targets, config, images, layout, runner)
-        prune_sboms(
-            layout, [target for target in targets if target.kind == "container"]
-        )
+        prune_sboms(layout)
     finally:
         shutil.rmtree(work)
     judged = verdicts(
@@ -2926,6 +3164,53 @@ def vulnerability_check(
         run.started.date(),
     )
     return targets, judged, errors
+
+
+def snapshot_containers(snapshot: Path, hardened: dict) -> int:
+    """
+    Args:
+        snapshot: the file the scan phase reads the probed containers back from.
+        hardened: ``{stack: [service, ...]}`` that must run hardened PHP.
+
+    Returns:
+        ``1`` when the containers cannot be listed, else ``0``; a hardening
+        failure travels in the snapshot and fails the scan phase.
+    """
+    snapshot.unlink(missing_ok=True)
+    try:
+        containers = running_containers()
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        print(f"❌ listing the running containers failed: {exc}")
+        return 1
+    failures, infos = check(containers, hardened, probe_php, container_running)
+    write_atomic(
+        snapshot,
+        json.dumps(
+            {
+                "containers": [asdict(container) for container in containers],
+                "failures": failures,
+                "infos": infos,
+            }
+        ),
+    )
+    return 0
+
+
+def take_snapshot(snapshot: Path) -> tuple[list[Container], list[str], list[str]]:
+    """
+    Args:
+        snapshot: the file the probe phase of this run wrote; it is removed.
+
+    Returns:
+        ``(containers, failures, infos)`` as :func:`snapshot_containers` found them.
+    """
+    kept = _read_json(snapshot)
+    snapshot.unlink()
+    return (
+        [Container(**container) for container in kept["containers"]],
+        kept["failures"],
+        kept["infos"],
+    )
 
 
 def main(argv=None) -> int:
@@ -2943,12 +3228,14 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         print(f"❌ {exc}")
         return 1
+    snapshot = Path(args.cache_dir) / SNAPSHOT
+    if args.phase == PHASES[0]:
+        return snapshot_containers(snapshot, hardened)
     try:
-        containers = running_containers()
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-        print(f"❌ listing the running containers failed: {exc}")
+        containers, failures, infos = take_snapshot(snapshot)
+    except UNREADABLE_JSON as exc:
+        print(f"❌ no probe of this run to scan: {exc}")
         return 1
-    failures, infos = check(containers, hardened, probe_php, container_running)
     remote = host_network_mounts() if "host" in config.targets else []
     infos += [
         f"host scan skips the network or automounted filesystem at {printable(point)}"
@@ -2960,6 +3247,7 @@ def main(argv=None) -> int:
         json.loads(args.images),
         suppressions_from_json(json.loads(args.suppressions)),
         Path(args.cache_dir),
+        Path(args.sbom_dir),
         Path(args.database_dir),
         [*excludes, *remote],
         json.loads(args.host_exclude_names),

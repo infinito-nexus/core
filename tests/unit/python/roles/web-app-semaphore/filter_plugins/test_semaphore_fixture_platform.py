@@ -90,9 +90,34 @@ applications:
 """
 
 
-def built(text=PLATFORM_HOST_VARS, references=REFERENCES):
+CONTROLLER_HOST_VARS = """
+DOMAIN_PRIMARY: "{{ lookup('env', 'INFINITO_DOMAIN') }}"
+RUNTIME: github
+networks:
+  internet:
+    ip4: "{{ lookup('env', 'INFINITO_IP4') }}"
+    dns: "{{ lookup('env', 'INFINITO_DNS_IP') }}"
+  local:
+    subnet: 192.168.0.0/24
+API:
+  openai:
+    api_key: "{{ lookup('env', 'INFINITO_API_OPENAI_KEY') }}"
+    model: gpt
+"""
+PINNED = {
+    "DOMAIN_PRIMARY": "pinned.example",
+    "networks": {"internet": {"ip4": "10.1.0.2", "dns": "10.1.0.3"}},
+}
+UNPINNED = ["API.*.api_key"]
+
+
+def built(
+    text=PLATFORM_HOST_VARS, references=REFERENCES, pinned=None, unpinned=UNPINNED
+):
     return load_yaml_str(
-        platform.semaphore_fixture_host_vars(text, references, CONNECTION)
+        platform.semaphore_fixture_host_vars(
+            text, references, CONNECTION, pinned or {}, unpinned
+        )
     )
 
 
@@ -125,7 +150,7 @@ class TestHostVars(unittest.TestCase):
 
     def test_no_credential_value_and_no_ciphertext_survive(self):
         text = platform.semaphore_fixture_host_vars(
-            PLATFORM_HOST_VARS, REFERENCES, CONNECTION
+            PLATFORM_HOST_VARS, REFERENCES, CONNECTION, PINNED, UNPINNED
         )
         for leaked in (LIVE, "ANSIBLE_VAULT", "3132"):
             with self.subTest(leaked=leaked):
@@ -157,12 +182,16 @@ class TestHostVars(unittest.TestCase):
                 self.subTest(planted=planted.splitlines()[0]),
                 self.assertRaises(AnsibleFilterError),
             ):
-                platform.semaphore_fixture_host_vars(planted, REFERENCES, CONNECTION)
+                platform.semaphore_fixture_host_vars(
+                    planted, REFERENCES, CONNECTION, PINNED, UNPINNED
+                )
 
     def test_negative_control_secrets_beside_the_credentials_are_refused(self):
         planted = "applications:\n  web-app-keycloak:\n    secrets:\n      tokens:\n        api: x\n"
         with self.assertRaises(AnsibleFilterError):
-            platform.semaphore_fixture_host_vars(planted, REFERENCES, CONNECTION)
+            platform.semaphore_fixture_host_vars(
+                planted, REFERENCES, CONNECTION, PINNED, UNPINNED
+            )
 
     def test_negative_control_a_credential_value_in_the_references_is_refused(self):
         for planted in (
@@ -177,7 +206,7 @@ class TestHostVars(unittest.TestCase):
         ):
             with self.subTest(planted=planted), self.assertRaises(AnsibleFilterError):
                 platform.semaphore_fixture_host_vars(
-                    PLATFORM_HOST_VARS, planted, CONNECTION
+                    PLATFORM_HOST_VARS, planted, CONNECTION, PINNED, UNPINNED
                 )
 
     def test_references_and_connection_as_ansible_passes_them_dump_like_plain_ones(
@@ -185,12 +214,57 @@ class TestHostVars(unittest.TestCase):
     ):
         self.assertEqual(
             platform.semaphore_fixture_host_vars(
-                PLATFORM_HOST_VARS, tagged(REFERENCES), tagged(CONNECTION)
+                PLATFORM_HOST_VARS,
+                tagged(REFERENCES),
+                tagged(CONNECTION),
+                tagged(PINNED),
+                UNPINNED,
             ),
             platform.semaphore_fixture_host_vars(
-                PLATFORM_HOST_VARS, REFERENCES, CONNECTION
+                PLATFORM_HOST_VARS, REFERENCES, CONNECTION, PINNED, UNPINNED
             ),
         )
+
+    def test_pinned_values_replace_what_the_controller_environment_would_supply(
+        self,
+    ):
+        host_vars = built(CONTROLLER_HOST_VARS, pinned=PINNED)
+        self.assertEqual(host_vars["DOMAIN_PRIMARY"], PINNED["DOMAIN_PRIMARY"])
+        self.assertEqual(
+            host_vars["networks"],
+            {
+                "internet": PINNED["networks"]["internet"],
+                "local": {"subnet": "192.168.0.0/24"},
+            },
+        )
+        self.assertEqual(host_vars["RUNTIME"], "github")
+
+    def test_an_unpinned_credential_stays_unresolved(self):
+        host_vars = built(CONTROLLER_HOST_VARS, pinned=PINNED)
+        self.assertEqual(host_vars["API"]["openai"]["model"], "gpt")
+        self.assertRegex(
+            host_vars["API"]["openai"]["api_key"], platform.ENV_LOOKUP.pattern
+        )
+
+    def test_negative_control_an_env_read_without_pin_or_unpinned_entry_is_refused(
+        self,
+    ):
+        cases = {
+            "no pins": ({}, UNPINNED, "DOMAIN_PRIMARY"),
+            "no unpinned entries": (PINNED, [], "API.openai.api_key"),
+        }
+        for label, (pinned, unpinned, path) in cases.items():
+            with (
+                self.subTest(label),
+                self.assertRaisesRegex(AnsibleFilterError, path),
+            ):
+                platform.semaphore_fixture_host_vars(
+                    CONTROLLER_HOST_VARS, REFERENCES, CONNECTION, pinned, unpinned
+                )
+
+    def test_negative_control_a_credential_value_in_the_pins_is_refused(self):
+        with self.assertRaises(AnsibleFilterError):
+            built(pinned={"users": {"biber": {"password": LIVE}}})
 
 
 class TestAnsibleTaggedValues(unittest.TestCase):

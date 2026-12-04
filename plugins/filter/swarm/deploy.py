@@ -58,7 +58,7 @@ def _constraints(ctx: dict[str, Any], replicas_line: str) -> list[str]:
                 "manager", ctx["managers"], ctx["stack_host_label"]
             )
         )
-    if ctx["onion_host"] and not ctx["db_instance"]:
+    if ctx["pin_stack_host"] and not ctx["db_instance"]:
         constraints.append(f"node.hostname == {ctx['stack_host_node']}")
     if ctx["arch"] != "":
         constraints.append(f"node.platform.arch == {ctx['arch']}")

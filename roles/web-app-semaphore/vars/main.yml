@@ -429,6 +429,7 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   SEMAPHORE_DB_PORT: "{{ lookup('database', application_id, 'port') }}"
   SEMAPHORE_DB: "{{ lookup('database', application_id, 'name') }}"
   SEMAPHORE_DB_USER: "{{ lookup('database', application_id, 'username') }}"
+SEMAPHORE_RUNNER_ONION_PEERS: "{{ [SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR] if SEMAPHORE_WORKSPACES_ENABLED | bool else [] }}"
 SEMAPHORE_PROVISION_VARIABLES:
   BAO_ADDR: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
   PROVISION_CA_FILE: "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
@@ -468,14 +469,19 @@ SEMAPHORE_EXPORT_S3_LOGIN:
     secret_key: "{{ lookup('config', application_id, 'secrets.credentials.export_s3_secret_key') }}"
 SEMAPHORE_EXPORT_EGRESS:
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_HOST }}"
     port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_PORT }}"
+    connect: true
 SEMAPHORE_EXPORT_PROXY: "{{ SEMAPHORE_EXPORT_EGRESS }}"
+SEMAPHORE_EXPORT_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_EXPORT_PROXY | map(attribute='host') | list, entries_only=True, resolved=True) }}"
 SEMAPHORE_STORE_ACCOUNT:
   username: "store"
   name: "Store"
@@ -552,13 +558,18 @@ SEMAPHORE_WORKSPACE_CLOSED:
   - "0.0.0.0/8"
 SEMAPHORE_WORKSPACE_PLATFORM:
   - host: "{{ SEMAPHORE_DOMAIN }}"
-    port: 443
+    port: "{{ SEMAPHORE_WEB_ROOT | origin_port }}"
+    connect: "{{ (SEMAPHORE_WEB_ROOT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
-    port: 443
+    port: "{{ lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | origin_port }}"
+    connect: "{{ (lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
     port: "{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}" # nocheck: lookup-config-path  read only when SEMAPHORE_WORKSPACES_ENABLED, which needs Gitea for the workspace repositories
+    connect: true
   - host: "{{ lookup('domain', 'web-app-openbao') }}"
-    port: 443
+    port: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
+SEMAPHORE_WORKSPACE_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_WORKSPACE_PLATFORM | map(attribute='host') | list, entries_only=True, resolved=True) }}"
 
 SEMAPHORE_DEPLOY_FIXTURE_ENABLED: >-
   {{ RUNTIME in ['dev', 'act', 'github']
@@ -570,12 +581,13 @@ SEMAPHORE_DEPLOY_FIXTURE_APPLICATION: "web-svc-html"
 SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_ROLES:
   - "{{ SEMAPHORE_DEPLOY_FIXTURE_APPLICATION }}"
   - "web-app-keycloak"
+SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE: "{{ lookup('config', 'svc-net-tor', 'services.tor.node', '') }}"
 SEMAPHORE_DEPLOY_FIXTURE_KEYCLOAK:
   realm: "{{ SOFTWARE_DOMAIN }}"
   admin_username: "{{ OIDC.ADMIN.USERNAME }}"
-  host_label: "{{ lookup('domain', 'web-app-keycloak') | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}"
+  host_label: "{{ lookup('domain', 'web-app-keycloak') | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}"
 # nocheck: literal-protocol-lookup  SEMAPHORE_DEPLOY_FIXTURE_VARS pins TLS_MODE self_signed on the target, so it serves https whatever TLS posture this stack runs
-SEMAPHORE_DEPLOY_FIXTURE_URL: "https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION) }}"
+SEMAPHORE_DEPLOY_FIXTURE_URL: "https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION) | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) }}"
 SEMAPHORE_DEPLOY_FIXTURE_MARKER: ".infinito-fixture"
 SEMAPHORE_DEPLOY_FIXTURE_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_REPOSITORY_PATH: "{{ SEMAPHORE_DEPLOY_REPOSITORY_URL | urlsplit('path') | regex_replace('^/', '') | regex_replace('[.]git$', '') }}"
@@ -606,6 +618,26 @@ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST: "platform"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION:
   ansible_host: "{{ SEMAPHORE_APP_CONTROL_HOST }}"
   ansible_connection: "ssh"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED:
+  DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+  networks:
+    internet:
+      ip4: "{{ networks.internet.ip4 }}"
+      ip6: "{{ networks.internet.ip6 }}"
+      dns: "{{ networks.internet.dns }}"
+  BUILDKIT_ENABLED: "{{ BUILDKIT_ENABLED | bool }}"
+  CA_CONTAINER_ENABLED: "{{ CA_CONTAINER_ENABLED | bool }}"
+  SOFTWARE_IMAGE: "{{ SOFTWARE_IMAGE }}"
+  INFINITO_IMAGE_TAG: "{{ INFINITO_IMAGE_TAG }}"
+  INFINITO_PULL_POLICY: "{{ INFINITO_PULL_POLICY }}"
+  INFINITO_GHCR_MIRROR_PREFIX: "{{ INFINITO_GHCR_MIRROR_PREFIX }}"
+  INFINITO_GHCR_MIRROR_REPOSITORY: "{{ INFINITO_GHCR_MIRROR_REPOSITORY }}"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED:
+  - "API.*.api_key"
+  - "MAIL_PRODUCTION_*"
+  - "test_e2e_playwright_keep"
+  - "applications.*.services.*.artefact_base"
+  - "applications.*.services.*.package_cache"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_ssh_key') }}"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_workspace_ssh_key') }}"

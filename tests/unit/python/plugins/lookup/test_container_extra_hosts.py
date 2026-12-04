@@ -391,6 +391,58 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
     def test_no_peers_add_nothing(self):
         self.assertEqual(self._run_peers([]), [])
 
+    def _run_resolved(self, **overrides):
+        variables = {
+            "application_id": "web-app-semaphore",
+            "_sso_enabled": True,
+            "_provider_domain": ONION,
+            "DEPLOYMENT_MODE": "compose",
+            "ansible_facts": {
+                "docker0": {"ipv4": {"address": "172.17.0.1"}},
+                "default_ipv4": {"address": "10.0.0.7"},
+            },
+            **overrides,
+        }
+        return self.lookup.run(
+            None,
+            variables=variables,
+            onion_peers=[f"http://{PEER_ONION}/v1", "https://git.example.org"],
+            entries_only=True,
+            resolved=True,
+        )
+
+    def test_resolved_pins_carry_the_bridge_address_a_hosts_file_can_hold(self):
+        self.assertEqual(
+            self._run_resolved(),
+            [f"{ONION}:172.17.0.1", f"{PEER_ONION}:172.17.0.1"],
+        )
+
+    def test_resolved_swarm_pins_carry_the_stack_host_address_not_the_local_one(
+        self,
+    ):
+        self.assertEqual(
+            self._run_resolved(
+                DEPLOYMENT_MODE="swarm",
+                STACK_HOST="manager-1",
+                hostvars={
+                    "manager-1": {
+                        "ansible_facts": {"default_ipv4": {"address": "10.0.0.9"}}
+                    }
+                },
+            ),
+            [f"{ONION}:10.0.0.9", f"{PEER_ONION}:10.0.0.9"],
+        )
+
+    def test_resolved_swarm_pins_without_stack_host_facts_are_refused(self):
+        with self.assertRaises(AnsibleError):
+            self._run_resolved(
+                DEPLOYMENT_MODE="swarm", STACK_HOST="manager-1", hostvars={}
+            )
+
+    def test_resolved_pins_without_a_bridge_fact_are_refused(self):
+        with self.assertRaises(AnsibleError):
+            self._run_resolved(ansible_facts={})
+
     def _run_proxy_peers(self, proxy_peers, **overrides):
         variables = {
             "application_id": "web-svc-access-request",

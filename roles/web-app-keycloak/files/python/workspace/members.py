@@ -17,7 +17,7 @@ Env:
     WORKSPACE_ROLE: Owner, Admin, Operator, Billing or Viewer, for role.
     INVITE_KEY: the store's lowercase UUID key of a staged invitation, for invite and uninvite.
     KC_INVITE_CLIENT_ID: the store's client id an invitee returns to, for invite.
-    BAO_ADDR: https URL of OpenBao, for invite.
+    BAO_ADDR: origin of OpenBao that checked_origin accepts, for invite.
     BAO_TOKEN_FILE: file holding the task's own OpenBao token, for invite.
     KC_RBAC_GROUP_ROOT: path of the RBAC group root, for remove.
     KC_SIGN_IN_GROUP: path of the RBAC group a member needs to sign in to

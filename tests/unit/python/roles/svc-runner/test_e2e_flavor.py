@@ -231,5 +231,46 @@ class TestNestedCacheStackLocal(TestNestedCacheStackGithub):
     flavor = "local"
 
 
+class TestNestedDeployOncePerCluster(_Suite):
+    flavor = "local"
+
+    def nested_installs(self, host: str) -> list[str]:
+        rendered = render.env_values(
+            render.render(
+                render.TEST_ENV,
+                self.flavor,
+                overrides={"inventory_hostname": host, "STACK_HOST": "manager-1"},
+            )
+        )
+        self.env["RUNNER_NESTED_DEPLOY"] = rendered["RUNNER_NESTED_DEPLOY"]
+        run = self.run_suite()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("ALL CHECKS PASSED", run.stdout)
+        return [call for call in self.calls() if "make install" in call]
+
+    def test_the_stack_host_runs_the_nested_deploy(self) -> None:
+        self.assertEqual(len(self.nested_installs("manager-1")), 1)
+
+    def test_a_second_manager_skips_the_nested_deploy(self) -> None:
+        self.assertEqual(self.nested_installs("manager-2"), [])
+
+    def test_a_worker_node_skips_the_nested_deploy(self) -> None:
+        self.assertEqual(self.nested_installs("worker-1"), [])
+
+    def test_negative_control_without_the_gate_every_node_deploys(self) -> None:
+        script = self.stage / "local.sh"
+        source = read_text(str(script))
+        gate = '"${RUNNER_NESTED_DEPLOY:?}" != "true"'
+        self.assertIn(gate, source)
+        script.write_text(source.replace(gate, '"x" == "y"'))
+        self.assertEqual(len(self.nested_installs("worker-1")), 1)
+
+    def test_the_suite_without_the_gate_value_aborts(self) -> None:
+        self.env.pop("RUNNER_NESTED_DEPLOY", None)
+        run = self.run_suite()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("RUNNER_NESTED_DEPLOY", run.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+# nocheck: project-root-import  the role starts this script by path with ansible_playbook_python, so only its own folder is on sys.path; the origin policy lives in utils.tls.client of the core tree, four folders up
+sys.path.insert(1, str(Path(__file__).resolve().parents[4]))
+
+from utils.tls.client import checked_origin
+
 TIMEOUT = 30
 PAGE = 100
 REQUEST_KEYS = frozenset(
@@ -49,20 +54,26 @@ def opener(*handlers: urllib.request.BaseHandler) -> urllib.request.OpenerDirect
     return director
 
 
-def tls_opener(cafile: str) -> urllib.request.OpenerDirector:
+def origin_opener(cafile: str, url: str) -> urllib.request.OpenerDirector:
     """
     Args:
         cafile: the deployment CA trusted instead of the system store, or empty.
+        url: the Keycloak origin, one ``checked_origin`` accepts.
 
     Returns:
-        An https-only opener through the proxy of the environment, verifying
-        certificate and host name, TLS 1.2 or newer.
+        An opener through the proxy of the environment, verifying certificate
+        and host name, TLS 1.2 or newer; it also opens plain http only when
+        the origin is the http origin of a network without TLS.
     """
     context = ssl.create_default_context(cafile=cafile or None)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    return opener(
-        urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context)
-    )
+    handlers = [
+        urllib.request.ProxyHandler(),
+        urllib.request.HTTPSHandler(context=context),
+    ]
+    if checked_origin(url).scheme == "http":
+        handlers.append(urllib.request.HTTPHandler())
+    return opener(*handlers)
 
 
 def active(user: dict, admin: str) -> bool:
@@ -161,8 +172,14 @@ def validated(raw: str) -> dict:
     if not HOST.match(str(request["host"])):
         raise UsageError("the host is malformed")
     request["enabled"] = str(request["enabled"]).lower() == "true"
-    if request["enabled"] and not str(request["url"]).startswith("https://"):
-        raise UsageError("the Keycloak origin is no https origin")
+    if request["enabled"]:
+        try:
+            checked_origin(str(request["url"]))
+        except ValueError:
+            raise UsageError(
+                "the Keycloak origin is no https origin and no http origin "
+                "of a network without TLS"
+            ) from None
     return request
 
 
@@ -171,8 +188,8 @@ def main(argv: list[str], stdin=sys.stdin) -> int:
     Args:
         argv: the command line; takes no argument.
         stdin: one JSON object: ``enabled`` (the host's usage client switch),
-            ``host`` (the inventory host), ``url`` (the https origin of
-            Keycloak), ``realm`` (the application realm), ``client_id`` and
+            ``host`` (the inventory host), ``url`` (the origin of Keycloak,
+            one ``checked_origin`` accepts), ``realm`` (the application realm), ``client_id`` and
             ``secret`` (the usage client, the secret empty while it is off),
             ``admin`` (the master realm's technical administrator),
             ``cafile`` (the deployment CA, or empty) and ``result_dir``.
@@ -189,7 +206,7 @@ def main(argv: list[str], stdin=sys.stdin) -> int:
     try:
         request = validated(stdin.read())
         active_users = (
-            count(request, tls_opener(request["cafile"]))
+            count(request, origin_opener(request["cafile"], request["url"]))
             if request["enabled"]
             else None
         )

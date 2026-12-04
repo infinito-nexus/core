@@ -150,6 +150,7 @@ class LookupModule(LookupBase):
                 "upstream_domain": "",
                 "upstream_scheme": "",
                 "reach_host": "127.0.0.1",
+                "object_acl": False,
             }
             return [resolved if want == "all" else resolved.get(want, "")]
 
@@ -184,6 +185,7 @@ class LookupModule(LookupBase):
         secret_key = _config(consumer_id, f"{OVERRIDE_SECTION}.objstore_secret_key", "")
         bucket = consumer_entity
         public = bool(_config(consumer_id, f"services.{engine}.public", False))
+        object_acl = bool(_config(consumer_id, f"services.{engine}.object_acl", False))
 
         image = _config(
             provider_role,
@@ -267,6 +269,7 @@ class LookupModule(LookupBase):
             "container": container,
             "bucket": bucket,
             "public": public,
+            "object_acl": object_acl,
             "access_key": access_key,
             "secret_key": secret_key,
             "image": image,

@@ -347,6 +347,7 @@ export-runner:
 egress:
   image: ubuntu/squid
   version: "6.6-24.04_beta"
+  stack_host: true
   name: semaphore-egress
   ports:
     internal:

@@ -44,7 +44,16 @@ BASE = {
 }
 
 
-def _render(**overrides) -> str:
+def _render(resources=None, **overrides) -> str:
+    """Args:
+    resources: per resource key the value ``resource_filter`` answers for
+        every service, "" for any key it does not hold.
+    **overrides: template variables beside ``BASE``.
+
+    Returns:
+        The rendered ``deploy.yml.j2``.
+    """
+    answers = resources or {}
     environment = Environment(
         loader=FileSystemLoader(str(TEMPLATES)),
         trim_blocks=True,
@@ -53,7 +62,9 @@ def _render(**overrides) -> str:
         autoescape=select_autoescape(),
     )
     environment.filters["bool"] = bool
-    environment.filters["resource_filter"] = lambda _apps, *_a, **_k: ""
+    environment.filters["resource_filter"] = lambda _apps, _app, key, *_a, **_k: (
+        answers.get(key, "")
+    )
     environment.filters["swarm_restart_condition"] = lambda value: value
     environment.filters["swarm_deploy"] = swarm_deploy
     environment.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
@@ -108,6 +119,19 @@ class TestOnionStackHostPin(unittest.TestCase):
     def test_without_onion_backends_nothing_is_pinned(self) -> None:
         constraints = _constraints(_render())
         self.assertFalse([c for c in constraints if c.startswith("node.hostname")])
+
+    def test_a_service_declaring_stack_host_runs_only_on_the_stack_host(self) -> None:
+        for declared, pinned in ((True, True), ("", False)):
+            with self.subTest(declared=declared):
+                constraints = _constraints(
+                    _render(
+                        resources={"stack_host": declared},
+                        STACK_HOST_NODE="mgr-01",
+                        application_id="web-app-semaphore",
+                        service_name="egress",
+                    )
+                )
+                self.assertEqual("node.hostname == mgr-01" in constraints, pinned)
 
     def test_the_stack_host_node_is_its_full_kernel_nodename(self) -> None:
         environment = Environment(autoescape=select_autoescape())

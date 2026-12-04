@@ -21,4 +21,5 @@
       - path: "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST ~ '.yml'] | path_join }}"
         content: >-
           {{ semaphore_deploy_fixture_platform_sources.results[1].content | b64decode
-             | semaphore_fixture_host_vars(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION) }}
+             | semaphore_fixture_host_vars(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION,
+                                           SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED) }}

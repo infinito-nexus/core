@@ -34,6 +34,60 @@ const deployProjectName = requireDotenvValue(process.env.SEMAPHORE_DEPLOY_PROJEC
 const deployTemplateName = requireDotenvValue(process.env.SEMAPHORE_DEPLOY_TEMPLATE_NAME, "SEMAPHORE_DEPLOY_TEMPLATE_NAME");
 const targetHost = requireDotenvValue(process.env.SEMAPHORE_DEPLOY_TARGET_HOST, "SEMAPHORE_DEPLOY_TARGET_HOST");
 
+/**
+ * Open the deployed application in a browser that resolves its domain to
+ * the shared target and require the answer of its vhost. The context drops
+ * the proxy the config hands every context: through the Tor SOCKS proxy the
+ * domain resolves inside Tor, past the resolver rule, and reaches the
+ * platform's onion service instead of the shared target.
+ *
+ * Args:
+ *   address: the address of the shared target.
+ *   targetUrl: the URL of the deployed application.
+ *   label: the persona label the assertion messages name.
+ */
+async function assertTargetAnswers(address, targetUrl, label) {
+  const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${targetUrl.hostname} ${address}`] });
+  try {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, proxy: undefined });
+    const page = await context.newPage();
+    let response;
+    await expect
+      .poll(
+        async () => {
+          try {
+            response = await gotoOnion(page, targetUrl.href, {
+              waitUntil: "domcontentloaded",
+              timeout: resolveTimeout(TARGET_REQUEST_MS),
+            });
+            return response.status();
+          } catch (error) {
+            return String(error.message).split("\n")[0];
+          }
+        },
+        {
+          timeout: resolveTimeout(TARGET_ANSWER_MS),
+          intervals: [5_000],
+          message: `${label}: ${targetUrl.href} must answer from the shared target "${targetHost}" (${address}) after the deploy`,
+        },
+      )
+      .toEqual(expect.any(Number));
+    expect(ANSWER_STATUSES, `${label}: ${targetUrl.href} on the shared target answered HTTP ${response.status()}`).toContain(
+      response.status(),
+    );
+    const headers = response.headers();
+    expect(headers["content-type"], `${label}: ${targetUrl.href} on the shared target must answer with HTML`).toContain(
+      "text/html",
+    );
+    expect(
+      headers["content-security-policy"],
+      `${label}: the deployed vhost of ${targetUrl.hostname} must emit its Content-Security-Policy`,
+    ).toBeTruthy();
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 exports.register = function (shared) {
   const label = "administrator-deploy";
 
@@ -96,56 +150,6 @@ exports.register = function (shared) {
     return { project, template };
   }
 
-  /**
-   * Open the deployed application in a browser that resolves its domain to
-   * the shared target and require the answer of its vhost.
-   *
-   * Args:
-   *   address: the address of the shared target.
-   *   targetUrl: the URL of the deployed application.
-   */
-  async function assertTargetAnswers(address, targetUrl) {
-    const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${targetUrl.hostname} ${address}`] });
-    try {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true });
-      const page = await context.newPage();
-      let response;
-      await expect
-        .poll(
-          async () => {
-            try {
-              response = await gotoOnion(page, targetUrl.href, {
-                waitUntil: "domcontentloaded",
-                timeout: resolveTimeout(TARGET_REQUEST_MS),
-              });
-              return response.status();
-            } catch (error) {
-              return String(error.message).split("\n")[0];
-            }
-          },
-          {
-            timeout: resolveTimeout(TARGET_ANSWER_MS),
-            intervals: [5_000],
-            message: `${label}: ${targetUrl.href} must answer from the shared target "${targetHost}" (${address}) after the deploy`,
-          },
-        )
-        .toEqual(expect.any(Number));
-      expect(ANSWER_STATUSES, `${label}: ${targetUrl.href} on the shared target answered HTTP ${response.status()}`).toContain(
-        response.status(),
-      );
-      const headers = response.headers();
-      expect(headers["content-type"], `${label}: ${targetUrl.href} on the shared target must answer with HTML`).toContain(
-        "text/html",
-      );
-      expect(
-        headers["content-security-policy"],
-        `${label}: the deployed vhost of ${targetUrl.hostname} must emit its Content-Security-Policy`,
-      ).toBeTruthy();
-    } finally {
-      await browser.close().catch(() => {});
-    }
-  }
-
   test("administrator: the foreign-server deploy template deploys onto the shared target and the deployed application answers there", async ({
     page,
   }) => {
@@ -198,6 +202,7 @@ exports.register = function (shared) {
     await assertTargetAnswers(
       address,
       new URL(requireDotenvValue(process.env.SEMAPHORE_DEPLOY_TARGET_URL, "SEMAPHORE_DEPLOY_TARGET_URL")),
+      label,
     );
 
     await shared.logout(page, label);
