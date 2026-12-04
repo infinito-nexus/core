@@ -106,6 +106,26 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
     def upgrade_calls(self):
         return [call for call in self.php_calls() if "suitecrm:app:upgrade" in call]
 
+    def cache_clears(self):
+        return [call for call in self.php_calls() if "cache:clear" in call]
+
+    def extension_config(self, content):
+        config = self.code / "extensions/site/config/packages/session.yaml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(content)
+        return config
+
+    def booted_with_cache(self, content):
+        self.install(PINNED)
+        (self.code / "cache/prod").mkdir(parents=True)
+        config = self.extension_config(content)
+        self.start()
+        self.php_log.write_text("")
+        return config
+
+    def hold_boot_lock(self):
+        (self.code / "tmp/.suitecrm-boot.lock.d").mkdir(parents=True)
+
     def test_a_fresh_volume_is_seeded_and_stamped_with_the_seeded_version(self):
         self.start()
         self.assertEqual(self.text("VERSION"), PINNED)
@@ -162,6 +182,39 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.assertFalse(any("suitecrm:app:install" in c for c in self.php_calls()))
         self.assertEqual(self.upgrade_calls(), [UPGRADE, UPGRADE, FINALIZE])
         self.assertTrue((self.code / "public/installed.flag").is_file())
+
+    def test_a_restart_with_the_same_extension_config_keeps_the_prod_cache(self):
+        config = self.booted_with_cache("handler: redis\n")
+        os.utime(config, (config.stat().st_mtime + 600,) * 2)
+        self.start()
+        self.assertEqual(self.cache_clears(), [])
+
+    def test_a_changed_extension_config_refreshes_the_prod_cache(self):
+        self.booted_with_cache("handler: redis\n")
+        self.extension_config("handler: files\n")
+        self.start()
+        self.assertEqual(len(self.cache_clears()), 1)
+
+    def test_a_replica_waits_while_the_boot_pass_of_another_still_runs(self):
+        self.booted_with_cache("handler: redis\n")
+        (self.code / ".boot-pass-complete").unlink(missing_ok=True)
+        self.hold_boot_lock()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            subprocess.run(
+                ["sh", str(ENTRYPOINT), "true"],
+                cwd=self.code,
+                env=self.env,
+                capture_output=True,
+                timeout=3,
+                check=False,
+            )
+
+    def test_a_replica_skips_the_boot_pass_once_another_completed_it(self):
+        self.booted_with_cache("handler: redis\n")
+        self.hold_boot_lock()
+        done = self.start()
+        self.assertIn("installed by another replica", done.stderr)
+        self.assertEqual(self.php_calls(), [])
 
 
 if __name__ == "__main__":
