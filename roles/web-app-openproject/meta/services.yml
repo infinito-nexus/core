@@ -168,11 +168,11 @@ openproject:
     rest: true
     avatars:
       local: true
-      gravatar: false
+      gravatar: true
   oauth:
     loopback_clients:
       infinito-hub:
-        name: Infinito.Nexus Hub
+        name: "{{ SOFTWARE_NAME }} Hub"
         scopes: api_v3
         redirect_uris:
           - http://localhost:8737/api/connect/openproject/callback
