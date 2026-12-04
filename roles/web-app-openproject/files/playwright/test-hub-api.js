@@ -7,13 +7,15 @@ const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const clients = decodeDotenvJsonList(process.env.OPENPROJECT_LOOPBACK_CLIENTS_JSON, "OPENPROJECT_LOOPBACK_CLIENTS_JSON");
-const hub = clients[0];
-if (!hub) {
-  throw new Error("OPENPROJECT_LOOPBACK_CLIENTS_JSON lists no loopback OAuth client");
-}
-const clientId = hub.key;
-const redirect = hub.value.redirect_uris[0];
+const [hub] = decodeDotenvJsonList(process.env.OPENPROJECT_LOOPBACK_CLIENTS_JSON, "OPENPROJECT_LOOPBACK_CLIENTS_JSON");
+const clientId = hub?.key;
+const redirect = hub?.value.redirect_uris[0];
+
+test.beforeEach(() => {
+  if (!hub) {
+    throw new Error("OPENPROJECT_LOOPBACK_CLIENTS_JSON lists no loopback OAuth client");
+  }
+});
 
 /**
  * Args:
