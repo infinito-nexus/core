@@ -168,6 +168,8 @@ def _main(mountinfo, targets):
             json.dumps(NO_SUPPRESSIONS),
             "--cache-dir",
             str(root / "cache"),
+            "--sbom-dir",
+            str(root / "cache" / "sbom"),
             "--database-dir",
             str(root / "cache" / "db"),
             "--host-excludes",

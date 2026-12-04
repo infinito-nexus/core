@@ -1171,6 +1171,11 @@ class FakeEngines:
                 self.active -= 1
 
     def _write(self, argv):
+        mounts = {
+            argv[index + 1].split(":")[1]: Path(argv[index + 1].split(":")[0])
+            for index, arg in enumerate(argv)
+            if arg == "-v"
+        }
         for index, arg in enumerate(argv):
             if arg in ("--output", "--file", "--output-file"):
                 name = Path(argv[index + 1]).name
@@ -1179,9 +1184,9 @@ class FakeEngines:
                     json.dumps(report), encoding="utf-8"
                 )
             if arg.startswith(("syft-json=", "cyclonedx-json=")):
-                name = Path(arg.split("=", 1)[1]).name
-                document = SYFT_PHP_IMAGE if name.endswith("syft.json") else CYCLONEDX
-                (self.layout.sbom / name).write_text(
+                written = Path(arg.split("=", 1)[1])
+                document = SYFT_PHP_IMAGE if arg.startswith("syft") else CYCLONEDX
+                (mounts[str(written.parent)] / written.name).write_text(
                     json.dumps(document), encoding="utf-8"
                 )
 
@@ -1403,14 +1408,18 @@ class TestScan(TestCase):
                 len([call for call in runner.calls if "rootfs" in call]), 1
             )
 
-    def test_the_reused_trivy_report_survives_the_sbom_prune(self):
+    def test_a_reused_trivy_report_survives_the_prune_until_it_ages_out(self):
         self.targets = [CENTOS_TARGET]
         self._provide_trivy_database()
         self._pinned_container_scan(trivy_id="sha256:trivy-1")
-        SCRIPT.prune_sboms(self.layout, [CENTOS_TARGET])
-        self.assertTrue(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).is_file())
-        SCRIPT.prune_sboms(self.layout, [])
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        report = SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET)
+        _age(report)
+        self._pinned_container_scan(trivy_id="sha256:trivy-1")
+        SCRIPT.prune_sboms(self.layout)
+        self.assertTrue(report.is_file())
+        _age(report)
+        SCRIPT.prune_sboms(self.layout)
+        self.assertFalse(report.exists())
 
     def test_the_provided_trivy_database_is_read_from_memory_cache(self):
         step = SCRIPT.trivy_step(
@@ -1424,8 +1433,12 @@ class TestScan(TestCase):
 
     def test_a_centos_10_image_runs_trivy_on_its_library_packages_only(self):
         self.targets = [CENTOS_TARGET]
+        syft_id = "sha256:syft-1"
+        published = dataclasses.replace(
+            self.layout, sbom_tag=SCRIPT.sbom_fingerprint(self.layout, syft_id)
+        )
         for path, document in zip(
-            SCRIPT.sbom_paths(self.layout, CENTOS_TARGET),
+            SCRIPT.sbom_paths(published, CENTOS_TARGET),
             (SYFT_PHP_IMAGE, CENTOS_10),
             strict=True,
         ):
@@ -1435,7 +1448,9 @@ class TestScan(TestCase):
         ]
         with contextlib.redirect_stdout(io.StringIO()):
             _findings, errors, runner = self._scan(
-                _config(targets=["container"], trivy_unmatched_os=unmatched), {}
+                _config(targets=["container"], trivy_unmatched_os=unmatched),
+                {},
+                image_ids={self.images["syft"]: syft_id},
             )
         (trivy,) = [call for call in runner.calls if "--image-src" in call]
         self.assertEqual(
@@ -1528,6 +1543,12 @@ class TestScan(TestCase):
 
         errors = self._lane([_step("trivy host node")], hung)
         self.assertEqual(errors, ["trivy host node: no result within 5s"])
+
+
+def _age(*paths):
+    unused = Path(paths[0]).stat().st_mtime - SCRIPT.SBOM_RETENTION_SECONDS - 60
+    for path in paths:
+        os.utime(path, (unused, unused))
 
 
 def _step(label, *, accept=SCRIPT.SUCCESS, scratch="tmp-x", reads_image=False):
@@ -1638,9 +1659,11 @@ class TestScratch(TestCase):
                 )
                 self.assertEqual(errors, [])
                 self.assertEqual(runner.exports, 0)
-                self.assertEqual(
-                    sorted(path.name for path in self.layout.sbom.glob("*.cdx.json")),
-                    ["a.cdx.json", "b.cdx.json", "c.cdx.json", "host.cdx.json"],
+                self.assertTrue(
+                    all(
+                        (self.layout.work / f"{key}.cdx.json").is_file()
+                        for key in ("a", "b", "c", "host")
+                    )
                 )
                 self.assertEqual(self._left_on_disk(), [])
 
@@ -1667,6 +1690,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -1771,6 +1795,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -1970,6 +1995,7 @@ class TestSandboxNode(TestCase):
                     {engine: f"{engine}:1" for engine in SCRIPT.ENGINES},
                     _suppressions(),
                     cache,
+                    cache / "sbom",
                     cache / "db",
                     [],
                     [],
@@ -3116,6 +3142,8 @@ class TestMain(TestCase):
             json.dumps(suppressions),
             "--cache-dir",
             str(self.root / "cache"),
+            "--sbom-dir",
+            str(self.root / "cache" / "sbom"),
             "--database-dir",
             str(self.root / "cache" / "db"),
             "--host-excludes",

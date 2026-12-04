@@ -87,6 +87,7 @@
       --images '{{ HEALTH_RUNTIME_IMAGES | to_json }}'
       --suppressions '{{ HEALTH_RUNTIME_SUPPRESSIONS | to_json }}'
       --cache-dir '{{ HEALTH_RUNTIME_CACHE_DIR }}'
+      --sbom-dir '{{ HEALTH_RUNTIME_SBOM_DIR }}'
       --database-dir '{{ HEALTH_RUNTIME_DATABASE_DIR }}'
       --host-excludes '{{ HEALTH_RUNTIME_HOST_EXCLUDES | to_json }}'
       --host-exclude-names '{{ HEALTH_RUNTIME_HOST_EXCLUDE_NAMES | to_json }}'
