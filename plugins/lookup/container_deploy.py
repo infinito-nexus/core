@@ -20,7 +20,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from plugins.filter.swarm.placement import swarm_placement_constraints
+from plugins.filter.swarm.placement import swarm_placement_rules
 from utils.roles.meta_lookup import get_role_placement
 
 
@@ -72,7 +72,7 @@ class LookupModule(LookupBase):
             label = vars_.get("SWARM_NODE_LABEL_STACK_HOST", "")
             if templar is not None and label:
                 label = templar.template(label)
-            constraints = swarm_placement_constraints(
+            constraints = swarm_placement_rules(
                 placement,
                 (vars_.get("groups") or {}).get("svc-swarm-manager") or [],
                 label,

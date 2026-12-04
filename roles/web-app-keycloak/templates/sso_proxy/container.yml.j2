@@ -30,7 +30,7 @@
     deploy:
       placement:
         constraints:
-{% for _constraint in 'manager' | swarm_placement_constraints(groups['svc-swarm-manager'] | default([]), SWARM_NODE_LABEL_STACK_HOST) %}
+{% for _constraint in 'manager' | swarm_placement_rules(groups['svc-swarm-manager'] | default([]), SWARM_NODE_LABEL_STACK_HOST) %}
           - {{ _constraint }}
 {% endfor %}
       update_config:

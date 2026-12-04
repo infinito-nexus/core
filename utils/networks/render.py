@@ -317,6 +317,46 @@ def render_compose_networks(
     )
 
 
+def _alias_lines(aliases: list[str] | None) -> list[str]:
+    """Args:
+        aliases: the names of a service on one network.
+
+    Returns:
+        The lines under the network key: the aliases, or ``{}`` for none.
+    """
+    if not aliases:
+        return ["    {}"]
+    return ["    aliases:", *(f"      - {alias}" for alias in aliases)]
+
+
+def _joins(
+    att: dict[str, Any],
+    own_network_only: bool,
+    reverse_proxy: bool,
+    roles_only: list[str] | None,
+    roles_exclude: list[str] | None,
+) -> bool:
+    """Args:
+        att: one attachment of ``_compute_attachments``.
+        own_network_only, reverse_proxy, roles_only, roles_exclude: as in
+            :func:`render_container_networks`.
+
+    Returns:
+        Whether the service joins the attachment's network.
+    """
+    if att["is_provider"] and att["topology"] == "default_net":
+        return False
+    if (
+        own_network_only
+        and not att["is_provider"]
+        and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
+    ):
+        return False
+    if roles_only is not None and att["role"] not in roles_only:
+        return False
+    return not (roles_exclude and att["role"] in roles_exclude)
+
+
 def render_container_networks(
     *,
     application_id: str,
@@ -386,34 +426,15 @@ def render_container_networks(
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
     lines: list[str] = ["networks:"]
     if engine_overlay and deployment_mode == "swarm":
-        lines.append("  internal:")
-        if engine_overlay_aliases:
-            lines.append("    aliases:")
-            lines.extend(f"      - {alias}" for alias in engine_overlay_aliases)
-        else:
-            lines.append("    {}")
+        lines += ["  internal:", *_alias_lines(engine_overlay_aliases)]
     for att in attachments:
-        if att["is_provider"] and att["topology"] == "default_net":
+        if not _joins(att, own_network_only, reverse_proxy, roles_only, roles_exclude):
             continue
-        if (
-            own_network_only
-            and not att["is_provider"]
-            and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
-        ):
-            continue
-        if roles_only is not None and att["role"] not in roles_only:
-            continue
-        if roles_exclude and att["role"] in roles_exclude:
-            continue
-        lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
-        aliases = att["aliases"]
-        if att["is_provider"] and not provider_self_alias:
-            aliases = []
-        if aliases:
-            lines.append("    aliases:")
-            lines.extend(f"      - {alias}" for alias in aliases)
-        else:
-            lines.append("    {}")
+        shown = [] if att["is_provider"] and not provider_self_alias else att["aliases"]
+        lines += [
+            f"  {att.get('network') or entity_name(att['role'])}:",
+            *_alias_lines(shown),
+        ]
 
     if isinstance(serves, str):
         raise TypeError(f"serves must list network names, not the string {serves!r}")
@@ -429,12 +450,9 @@ def render_container_networks(
     if include_default and not _drops_default(
         application_id, attachments, lookup_database
     ):
+        lines.append("  default:")
         if default_aliases:
-            lines.append("  default:")
-            lines.append("    aliases:")
-            lines.extend(f"      - {alias}" for alias in default_aliases)
-        else:
-            lines.append("  default:")
+            lines += _alias_lines(default_aliases)
 
     if len(lines) == 1:
         return ""

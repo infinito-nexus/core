@@ -37,6 +37,38 @@ from utils.networks.render import render_container_networks
 from utils.roles.entity.name import entity_name
 
 
+def _names(value: Any, what: str) -> list[str]:
+    """Args:
+        value: the option or config value to check.
+        what: how the error message names it.
+
+    Returns:
+        value, once it is a list of non-empty strings; AnsibleError otherwise.
+    """
+    if not isinstance(value, list) or not all(
+        isinstance(name, str) and name for name in value
+    ):
+        raise AnsibleError(
+            f"container_networks lookup: {what} must be a list of non-empty strings"
+        )
+    return value
+
+
+def _serves(value: Any) -> tuple[str, ...]:
+    """Args:
+        value: the ``serves`` option, a list of network names or None.
+
+    Returns:
+        The names as a tuple; AnsibleError for a single string.
+    """
+    if isinstance(value, str):
+        raise AnsibleError(
+            "container_networks lookup: serves must list network names, "
+            f"not the string {value!r}"
+        )
+    return tuple(value or ())
+
+
 class LookupModule(LookupBase):
     def run(
         self,
@@ -57,36 +89,17 @@ class LookupModule(LookupBase):
                 "container_networks lookup: application_id is required in variables"
             )
 
-        serves = kwargs.get("serves") or ()
-        if isinstance(serves, str):
-            raise AnsibleError(
-                "container_networks lookup: serves must list network names, "
-                f"not the string {serves!r}"
-            )
-        serves = tuple(serves)
-
         aliases = None
         if terms:
             path = f"services.{terms[0]}.network_aliases"
-            aliases = ctx.lookup_config(str(application_id), path, None)
-            if not isinstance(aliases, list) or not all(
-                isinstance(alias, str) and alias for alias in aliases
-            ):
-                raise AnsibleError(
-                    f"container_networks lookup: {application_id} {path} "
-                    "must be a list of non-empty strings"
-                )
-
-        engine_overlay_aliases = kwargs.get("engine_overlay_aliases")
-        if engine_overlay_aliases is not None and (
-            not isinstance(engine_overlay_aliases, list)
-            or not all(
-                isinstance(alias, str) and alias for alias in engine_overlay_aliases
+            aliases = _names(
+                ctx.lookup_config(str(application_id), path, None),
+                f"{application_id} {path}",
             )
-        ):
-            raise AnsibleError(
-                "container_networks lookup: engine_overlay_aliases "
-                "must be a list of non-empty strings"
+        engine_overlay_aliases = kwargs.get("engine_overlay_aliases")
+        if engine_overlay_aliases is not None:
+            engine_overlay_aliases = _names(
+                engine_overlay_aliases, "engine_overlay_aliases"
             )
 
         return [
@@ -103,7 +116,7 @@ class LookupModule(LookupBase):
                 reverse_proxy=bool(kwargs.get("reverse_proxy", False)),
                 internal=kwargs.get("internal"),
                 egress=bool(kwargs.get("egress", False)),
-                serves=serves,
+                serves=_serves(kwargs.get("serves")),
                 engine_overlay=bool(kwargs.get("engine_overlay", False)),
                 engine_overlay_aliases=engine_overlay_aliases,
                 roles_only=kwargs.get("roles_only"),

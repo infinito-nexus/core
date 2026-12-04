@@ -1,6 +1,7 @@
 import unittest
 
 import jinja2
+from ansible.plugins.filter.core import to_bool
 
 from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from utils import PROJECT_ROOT
@@ -53,6 +54,7 @@ def _render(**variables):
         default if key in ("platform_arch", "node_label") else f"{svc}-{key}"
     )
     env.filters["swarm_restart_condition"] = lambda value: "any"
+    env.filters["bool"] = to_bool
     env.filters["swarm_deploy"] = swarm_deploy
     env.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
     env.globals["lookup"] = _lookup

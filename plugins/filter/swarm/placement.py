@@ -1,4 +1,4 @@
-"""Swarm placement constraints of a placement class such as ``manager``."""
+"""Placement rules of a swarm service for a placement class such as ``manager``."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-def swarm_placement_constraints(
+def swarm_placement_rules(
     placement, managers: Sequence[str], stack_host_label: str
 ) -> list[str]:
     """Return the constraints that pin a service to its placement class.
@@ -31,4 +31,4 @@ def swarm_placement_constraints(
 
 class FilterModule:
     def filters(self):
-        return {"swarm_placement_constraints": swarm_placement_constraints}
+        return {"swarm_placement_rules": swarm_placement_rules}

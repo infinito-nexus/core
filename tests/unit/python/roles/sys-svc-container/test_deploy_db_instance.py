@@ -1,9 +1,10 @@
 import unittest
 
 import jinja2
+from ansible.plugins.filter.core import to_bool
 
 from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
-from plugins.filter.swarm.placement import swarm_placement_constraints
+from plugins.filter.swarm.placement import swarm_placement_rules
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
 
@@ -35,7 +36,8 @@ def _render(**variables):
         default
     )
     env.filters["swarm_restart_condition"] = lambda value: "any"
-    env.filters["swarm_placement_constraints"] = swarm_placement_constraints
+    env.filters["bool"] = to_bool
+    env.filters["swarm_placement_rules"] = swarm_placement_rules
     env.filters["swarm_deploy"] = swarm_deploy
     env.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
     env.globals["lookup"] = _lookup

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from plugins.filter.swarm.placement import swarm_placement_constraints
+from plugins.filter.swarm.placement import swarm_placement_rules
 
 
 def swarm_deploy_replicas(ctx: dict[str, Any]) -> Any:
@@ -48,13 +48,13 @@ def _constraints(ctx: dict[str, Any], replicas_line: str) -> list[str]:
         pass
     elif placement:
         constraints.extend(
-            swarm_placement_constraints(
+            swarm_placement_rules(
                 placement, ctx["managers"], ctx["stack_host_label"]
             )
         )
     elif ctx["manager_placed"]:
         constraints.extend(
-            swarm_placement_constraints(
+            swarm_placement_rules(
                 "manager", ctx["managers"], ctx["stack_host_label"]
             )
         )

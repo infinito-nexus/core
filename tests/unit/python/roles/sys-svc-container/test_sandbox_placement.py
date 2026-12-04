@@ -4,7 +4,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
-from plugins.filter.swarm.placement import swarm_placement_constraints
+from plugins.filter.swarm.placement import swarm_placement_rules
 from utils import PROJECT_ROOT
 
 TEMPLATES = Path(PROJECT_ROOT) / "roles" / "sys-svc-container" / "templates"
@@ -57,7 +57,7 @@ class TestSandboxPlacement(unittest.TestCase):
         env.filters["bool"] = _ansible_bool
         env.filters["resource_filter"] = lambda _apps, *_a, **_k: ""
         env.filters["swarm_restart_condition"] = lambda value: value
-        env.filters["swarm_placement_constraints"] = swarm_placement_constraints
+        env.filters["swarm_placement_rules"] = swarm_placement_rules
         env.filters["swarm_deploy"] = swarm_deploy
         env.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
 
