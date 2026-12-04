@@ -14,6 +14,7 @@ from utils.roles.lifecycle import tested_lifecycles
 from utils.roles.meta_lookup import (
     MetaServicesShapeError,
     get_role_test_skips,
+    services_lifecycle,
 )
 from utils.roles.validation.invokable import list_invokables_by_type
 
@@ -199,10 +200,8 @@ def _role_lifecycle(role_variants: Any) -> str:
         services = (
             variant_config.get("services") if isinstance(variant_config, dict) else None
         )
-        if isinstance(services, dict):
-            for entry in services.values():
-                if isinstance(entry, dict) and entry.get("lifecycle"):
-                    return str(entry["lifecycle"])
+        if isinstance(services, dict) and (stage := services_lifecycle(services)):
+            return stage
     return ""
 
 
