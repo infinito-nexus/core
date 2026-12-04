@@ -24,6 +24,9 @@
       - --vars
       - "{{ SEMAPHORE_DEPLOY_FIXTURE_VARS | to_json }}"
     chdir: "{{ lookup('path_absolute') }}"
+  environment:
+    network: ""
+    disable: ""
   changed_when: true
   delegate_to: localhost
   become: false
