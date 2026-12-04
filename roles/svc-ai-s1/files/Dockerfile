@@ -12,11 +12,13 @@ ARG S1_JEFF_MODEL_PATH
 ARG S1_JEFF_IMAGE_MODEL_PATH
 
 COPY build.sh entrypoint.sh /usr/local/bin/
+COPY requirements.txt /opt/s1/requirements.txt
 
 RUN bash /usr/local/bin/build.sh
 
 ENV S1_FLAVOR=${S1_FLAVOR}
 ENV S1_JEFF_MODEL_PATH=${S1_JEFF_MODEL_PATH}
 ENV S1_JEFF_IMAGE_MODEL_PATH=${S1_JEFF_IMAGE_MODEL_PATH}
+ENV OTEL_PYTHON_LOGGER_PROVIDER=default_logger_provider
 
 ENTRYPOINT ["bash", "/usr/local/bin/entrypoint.sh"]

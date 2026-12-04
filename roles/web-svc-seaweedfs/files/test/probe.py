@@ -17,9 +17,12 @@ Env (rendered into test.env from templates/test.env.j2):
     SEAWEEDFS_TEST_PRIMARY_ACCESS_KEY_B64 base64 that consumer's access key
     SEAWEEDFS_TEST_PRIMARY_SECRET_KEY_B64 base64 that consumer's secret key
     SEAWEEDFS_TEST_OTHER_BUCKET           a second consumer's bucket, or empty
-    SEAWEEDFS_TEST_PUBLIC_BUCKET          a public consumer's bucket, or empty
+    SEAWEEDFS_TEST_PUBLIC_BUCKET          a public consumer's bucket without object_acl, or empty
     SEAWEEDFS_TEST_PUBLIC_ACCESS_KEY_B64  base64 that consumer's access key
     SEAWEEDFS_TEST_PUBLIC_SECRET_KEY_B64  base64 that consumer's secret key
+    SEAWEEDFS_TEST_ACL_BUCKET             a public object_acl consumer's bucket, or empty
+    SEAWEEDFS_TEST_ACL_ACCESS_KEY_B64     base64 that consumer's access key
+    SEAWEEDFS_TEST_ACL_SECRET_KEY_B64     base64 that consumer's secret key
 """
 
 from __future__ import annotations
@@ -62,6 +65,7 @@ class Engine:
         payload: bytes = b"",
         access_key: str = "",
         secret_key: str = "",
+        extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, bytes, dict[str, str]]:
         """Perform one request and return its status, body and headers.
 
@@ -72,6 +76,7 @@ class Engine:
             payload: Request body.
             access_key: Identity to sign as; unsigned when empty.
             secret_key: Matching secret; never logged.
+            extra_headers: Further headers, signed along when signing.
 
         Returns:
             The status code, the body and the response headers. A transport
@@ -80,7 +85,7 @@ class Engine:
         url = f"{self.scheme}://{self.host}{path}"
         if query:
             url = f"{url}?{sigv4.canonical_query(query)}"
-        headers = {"Host": self.host}
+        headers = {"Host": self.host, **(extra_headers or {})}
         if access_key:
             headers = sigv4.sign(
                 method,
@@ -91,6 +96,7 @@ class Engine:
                 secret_key=secret_key,
                 query=query,
                 payload=payload,
+                extra_headers=extra_headers,
             )
         if not url.startswith(("http://", "https://")):
             raise ValueError(f"refusing a non-HTTP S3 endpoint: {self.scheme}:")
@@ -238,6 +244,40 @@ def check_anonymous_reads_public(
     return []
 
 
+def check_object_acl_polarity(
+    engine: Engine, consumer: tuple[str, str], bucket: str, key: str, blob: bytes
+) -> list[str]:
+    ak, sk = consumer
+    failures = []
+    for acl, expected in (("public-read", 200), ("private", 403)):
+        object_key = f"{key}-{acl}"
+        status, body, _ = engine.request(
+            "PUT",
+            f"/{bucket}/{object_key}",
+            payload=blob,
+            access_key=ak,
+            secret_key=sk,
+            extra_headers={"x-amz-acl": acl},
+        )
+        if status not in (200, 204):
+            failures.append(
+                f"D2b: consumer could not write {bucket}/{object_key} with ACL {acl}: "
+                f"{status} {body[:200]!r}"
+            )
+            continue
+        status, body, _ = engine.request("GET", f"/{bucket}/{object_key}")
+        if status != expected:
+            failures.append(
+                f"D2b: unsigned read of {bucket}/{object_key} (ACL {acl}) answered {status}, "
+                f"expected {expected}: the object ACL does not decide anonymous reads"
+            )
+        elif expected == 200 and body != blob:
+            failures.append(
+                f"D2b: {bucket}/{object_key} read back {len(body)} bytes, wrote {len(blob)}"
+            )
+    return failures
+
+
 def check_console_ports_unpublished(engine: Engine, ports: dict[str, int]) -> list[str]:
     host = engine.host.rsplit(":", 1)[0]
     failures = []
@@ -269,9 +309,14 @@ def main() -> int:
         _b64("SEAWEEDFS_TEST_PUBLIC_ACCESS_KEY_B64"),
         _b64("SEAWEEDFS_TEST_PUBLIC_SECRET_KEY_B64"),
     )
+    acl_consumer = (
+        _b64("SEAWEEDFS_TEST_ACL_ACCESS_KEY_B64"),
+        _b64("SEAWEEDFS_TEST_ACL_SECRET_KEY_B64"),
+    )
     primary_bucket = os.environ.get("SEAWEEDFS_TEST_PRIMARY_BUCKET", "")
     other_bucket = os.environ.get("SEAWEEDFS_TEST_OTHER_BUCKET", "")
     public_bucket = os.environ.get("SEAWEEDFS_TEST_PUBLIC_BUCKET", "")
+    acl_bucket = os.environ.get("SEAWEEDFS_TEST_ACL_BUCKET", "")
 
     run_id = secrets.token_hex(8)
     probe_key = f"{KEY_PREFIX}{run_id}"
@@ -327,6 +372,24 @@ def main() -> int:
                 secret_key=public[1],
             )
 
+    if not acl_bucket:
+        print(
+            "SKIP: no object_acl consumer on this host; per-object ACL reads unverified"
+        )
+    else:
+        try:
+            failures += check_object_acl_polarity(
+                engine, acl_consumer, acl_bucket, probe_key, blob
+            )
+        finally:
+            for acl in ("public-read", "private"):
+                engine.request(
+                    "DELETE",
+                    f"/{acl_bucket}/{probe_key}-{acl}",
+                    access_key=acl_consumer[0],
+                    secret_key=acl_consumer[1],
+                )
+
     failures += check_console_ports_unpublished(
         engine,
         {
@@ -341,7 +404,7 @@ def main() -> int:
         return 1
     print(
         "[OK]   seaweedfs engine: unsigned refused, admin round-trip, bucket scoping, "
-        "anonymous polarity, console ports unpublished"
+        "anonymous polarity, object ACL polarity, console ports unpublished"
     )
     return 0
 
