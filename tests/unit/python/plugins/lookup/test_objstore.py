@@ -296,12 +296,29 @@ class ObjstoreLookupTests(unittest.TestCase):
 
         self.assertEqual(out["secret_key"], "s3cr3t")
         self.assertTrue(out["public"])
+        self.assertFalse(out["object_acl"])
         self.assertEqual(out["access_key"], "foo")
         self.assertEqual(out["bucket"], "foo")
 
         self.assertEqual(
             self._run(["web-app-foo", "secret_key"], applications)[0], "s3cr3t"
         )
+
+    def test_object_acl_passthrough(self):
+        applications = {
+            "web-app-foo": {
+                "services": {
+                    "seaweedfs": {
+                        "enabled": True,
+                        "shared": False,
+                        "public": True,
+                        "object_acl": True,
+                    }
+                },
+            }
+        }
+
+        self.assertTrue(self._run(["web-app-foo"], applications)[0]["object_acl"])
 
 
 class ObjstoreSameOriginProxyTests(unittest.TestCase):

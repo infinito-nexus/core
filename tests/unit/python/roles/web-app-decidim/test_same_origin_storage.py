@@ -111,7 +111,7 @@ def _objstore(served_on: list[str]) -> dict:
                     "seaweedfs": {
                         "enabled": True,
                         "shared": True,
-                        "public": SERVICES["seaweedfs"]["public"],
+                        "public": SERVICES["seaweedfs"].get("public", False),
                     }
                 },
                 "secrets": {"credentials": {"objstore_secret_key": "sk"}},
