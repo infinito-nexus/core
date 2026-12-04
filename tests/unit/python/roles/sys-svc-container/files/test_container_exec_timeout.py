@@ -4,6 +4,7 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from . import PROJECT_ROOT
@@ -161,9 +162,13 @@ class TestStdinExhausted(unittest.TestCase):
         self.assertFalse(container.stdin_exhausted(self._pipe(b"", close_writer=False)))
 
     def test_dev_null_is_exhausted(self):
-        fd = os.open(os.devnull, os.O_RDONLY)
-        self.addCleanup(os.close, fd)
-        self.assertTrue(container.stdin_exhausted(fd))
+        with Path(os.devnull).open("rb") as handle:
+            self.assertTrue(container.stdin_exhausted(handle.fileno()))
+
+    def test_a_procfs_file_reporting_size_zero_is_not(self):
+        with Path("/proc/self/stat").open("rb") as handle:
+            self.assertEqual(os.fstat(handle.fileno()).st_size, 0)
+            self.assertFalse(container.stdin_exhausted(handle.fileno()))
 
     def test_a_regular_file_is_exhausted_only_at_its_end(self):
         with tempfile.TemporaryFile() as handle:

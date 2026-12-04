@@ -484,7 +484,10 @@ def stdin_exhausted(fd: int = 0) -> bool:
     except OSError:
         return True
     if stat.S_ISREG(st.st_mode):
-        return os.lseek(fd, 0, os.SEEK_CUR) >= st.st_size
+        try:
+            return not os.pread(fd, 1, os.lseek(fd, 0, os.SEEK_CUR))
+        except OSError:
+            return False
     if stat.S_ISCHR(st.st_mode):
         return os.path.samestat(st, Path(os.devnull).stat())
     if not stat.S_ISFIFO(st.st_mode):
