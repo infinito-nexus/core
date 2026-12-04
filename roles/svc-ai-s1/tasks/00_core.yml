@@ -36,6 +36,10 @@
         dest: "{{ [S1_BUILD_DIR, 'entrypoint.sh'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements.txt') }}"
+        dest: "{{ [S1_BUILD_DIR, 'requirements.txt'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
 
 # nocheck: ansible-repeated-when-run  a block guard would be evaluated inside svc-ai-models, whose vars bind its own application_id
 - name: "📦 Seed the model store before {{ application_id }} starts"

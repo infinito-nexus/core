@@ -23,6 +23,8 @@ apt-get $APT_OPTS update
 apt-get $APT_OPTS install -y --no-install-recommends git
 rm -rf "${APT_LISTS}"
 
+requirements=/opt/s1/requirements.txt
+
 if [ "${S1_GPU}" = "true" ]; then
 	pip install --no-cache-dir "${TORCH}"
 	laya_extras="serve,fast"
@@ -32,7 +34,7 @@ else
 fi
 
 if [ "${S1_FLAVOR}" = "laya" ]; then
-	pip install --no-cache-dir "${TORCH}" "laya[${laya_extras}]" huggingface_hub
+	pip install --no-cache-dir "${TORCH}" "laya[${laya_extras}]" huggingface_hub -r "${requirements}"
 	IFS=',' read -ra checkpoints <<<"${S1_LAYA_CHECKPOINTS}"
 	for checkpoint in "${checkpoints[@]}"; do
 		hf download "${checkpoint}"
@@ -45,7 +47,7 @@ if [ "${S1_FLAVOR}" = "onnx" ]; then
 	extra="[onnx]"
 fi
 
-pip install --no-cache-dir "${TORCH}" "jeff${extra} @ git+${S1_JEFF_REPOSITORY}@${S1_JEFF_REF}" huggingface_hub
+pip install --no-cache-dir "${TORCH}" "jeff${extra} @ git+${S1_JEFF_REPOSITORY}@${S1_JEFF_REF}" huggingface_hub -r "${requirements}"
 hf download "${S1_JEFF_MODEL_REPO}" --local-dir "${S1_JEFF_IMAGE_MODEL_PATH}"
 
 if [ "${S1_FLAVOR}" = "onnx" ]; then
