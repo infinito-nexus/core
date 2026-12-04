@@ -53,9 +53,10 @@ FINALIZE_PHASE_ROLES = frozenset(
     {"sys-svc-compose", "sys-service-terminator", "test-e2e-cli"}
 )
 FAILING_PHASES = {
-    "decommission": ([], "0123456789ab"),
-    "finalize": (["finalize"], "finalize failed"),
-    "cli": (["finalize", "cli"], "cli failed"),
+    "decommission": (["await"], "0123456789ab"),
+    "finalize": (["finalize", "await"], "finalize failed"),
+    "cli": (["finalize", "cli", "await"], "cli failed"),
+    "await": (["finalize", "cli", "await"], "await failed"),
 }
 KEPT_LABELS = {
     "project": ("com.docker.compose.project=mailu", False),
@@ -84,6 +85,7 @@ STUB_ROLES = {
         *_logged("finalize", "stale_stack.stat.exists or FAILING == 'finalize'"),
     ],
     ("sys-service-terminator", "02_unlock.yml"): _logged("unlock"),
+    ("sys-service-terminator", "03_await.yml"): _logged("await", "FAILING == 'await'"),
     ("test-e2e-cli", "main.yml"): _logged("cli", "FAILING == 'cli'"),
 }
 
@@ -409,6 +411,7 @@ class TestTheStagePlay(unittest.TestCase):
                 f"--chdir {root}/mailu down --remove-orphans",
                 "finalize",
                 "cli",
+                "await",
                 "unlock",
             ],
             "the finalized health checks flag every running container, so a "
@@ -448,6 +451,23 @@ class _AFailingPhase(_PerTest):
         )
 
 
+class TestAFailureOnOneHost(_PerTest, unittest.TestCase):
+    def test_every_other_host_still_awaits_and_unlocks(self):
+        roots, result = self.box.stage_play({"cli": "cli", "calm": ""})
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(
+            _lines(self.box.stage_log("calm")),
+            [
+                f"--chdir {roots['calm']}/mailu down --remove-orphans",
+                "finalize",
+                "cli",
+                "await",
+                "unlock",
+            ],
+        )
+
+
 class TestTheTimersUnlock(unittest.TestCase):
     def test_the_timers_unlock_even_when_the_decommission_fails(self):
         stage = _stage()
@@ -457,7 +477,7 @@ class TestTheTimersUnlock(unittest.TestCase):
             [task["include_role"]["name"] for task in stage[position + 1 :]],
             ["sys-svc-app-control", "web-app-semaphore"],
         )
-        self.assertTrue(_includes(block["always"], "02_unlock.yml"))
+        self.assertTrue(_includes(list(_walk(block["always"])), "02_unlock.yml"))
         self.assertFalse(
             _includes([task for task in stage if task is not block], "02_unlock.yml")
         )

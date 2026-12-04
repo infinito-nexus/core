@@ -3130,8 +3130,10 @@ class TestMain(TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _args(self, scan, suppressions, metrics):
+    def _args(self, scan, suppressions, metrics, phase):
         return [
+            "--phase",
+            phase,
             "--scan",
             json.dumps(scan),
             "--hardened",
@@ -3166,8 +3168,22 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT.subprocess, "run", side_effect=side_effect),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, []))
+            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, [], "probe"))
         return code, out.getvalue()
+
+    def _run(self, argv):
+        """
+        Args:
+            argv: the arguments of :meth:`_args` for the scan phase.
+
+        Returns:
+            The exit code of the scan phase, after the probe phase kept the
+            containers for it.
+        """
+        probe = list(argv)
+        probe[probe.index("--phase") + 1] = "probe"
+        self.assertEqual(SCRIPT.main(probe), 0)
+        return SCRIPT.main(argv)
 
     def _main(
         self,
@@ -3189,11 +3205,11 @@ class TestMain(TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, suppressions, flags))
+            code = self._run(self._args(scan, suppressions, flags, "scan"))
         return code, out.getvalue()
 
     def test_the_host_scan_gets_the_named_directories_of_the_role(self):
-        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
         argv[argv.index("--host-exclude-names") + 1] = json.dumps(
             ["node_modules", ".git", "node_modules"]
         )
@@ -3211,7 +3227,7 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT, "scan", side_effect=scan),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            SCRIPT.main(argv)
+            self._run(argv)
         self.assertEqual(
             [layout.exclude_names for layout in layouts], [(".git", "node_modules")]
         )
@@ -3234,6 +3250,71 @@ class TestMain(TestCase):
         )
         self.assertEqual((code, len(output.splitlines())), (1, 1))
         self.assertIn("timed out after 60 seconds", output)
+
+    def _phase(self, argv, containers, verdict, scanned):
+        """
+        Args:
+            argv: the arguments of one phase.
+            containers: what ``container ps`` lists, or an exception it raises.
+            verdict: what the PHP probe finds, or an exception it raises.
+            scanned: collects the image of every container target the
+                engines get.
+
+        Returns:
+            The phase's exit code and output.
+        """
+
+        def scan(targets, *_engine_context):
+            scanned.extend(t.ref for t in targets if t.kind == "container")
+            return [], []
+
+        with (
+            mock.patch.object(SCRIPT, "running_containers", side_effect=containers),
+            mock.patch.object(SCRIPT, "check", side_effect=verdict),
+            mock.patch.object(SCRIPT, "docker_root", return_value="/var/lib/docker"),
+            mock.patch.object(SCRIPT, "host_network_mounts", return_value=[]),
+            mock.patch.object(SCRIPT, "syft_image_mount", return_value=False),
+            mock.patch.object(SCRIPT, "scan", side_effect=scan),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = SCRIPT.main(argv)
+        return code, out.getvalue()
+
+    def test_a_container_stopped_after_the_probe_is_still_judged(self):
+        scan = {**MAIN_SCAN, "targets": ["container"]}
+        listed = [
+            _container("web", "app", "web", "sha256:web"),
+            _container("db", "app", "db", "sha256:db"),
+        ]
+        scanned: list[str] = []
+        unexpected = AssertionError("the scan phase lists and probes nothing")
+
+        probed = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "probe"),
+            [listed],
+            [(["web: expose_php is on"], ["db: no php"])],
+            scanned,
+        )
+        code, output = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "scan"),
+            unexpected,
+            unexpected,
+            scanned,
+        )
+
+        self.assertEqual(probed, (0, ""))
+        self.assertEqual((code, sorted(scanned)), (1, ["sha256:db", "sha256:web"]))
+        self.assertIn("❌ web: expose_php is on", output)
+        self.assertIn("ℹ️ db: no php", output)
+
+    def test_a_scan_without_the_probe_of_its_run_fails(self):
+        first, _ = self._main([])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
+
+        code, output = self._phase(argv, [[]], [([], [])], [])
+
+        self.assertEqual((first, code), (0, 1))
+        self.assertIn("no probe of this run to scan", output)
 
     def test_a_finding_mapped_to_fail_fails_the_run(self):
         code, output = self._main([CRITICAL_FINDING])

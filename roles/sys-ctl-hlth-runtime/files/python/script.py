@@ -22,7 +22,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 PROBE_MARKER = "INFINITO-RUNTIME-PROBE"
@@ -36,6 +36,8 @@ KILLED_EXIT_CODE = 137
 RECYCLE_SETTLE_SECONDS = 5
 EXEC_TIMEOUT_SECONDS = 60
 ENABLED_VALUES = frozenset({"1", "on", "yes", "true"})
+PHASES = ("probe", "scan")
+SNAPSHOT = "probe.json"
 
 SCANNERS = ("trivy", "grype", "osv")
 SBOM_BUILDER = "syft"
@@ -325,6 +327,15 @@ class Run:
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Check the PHP hardening and the vulnerabilities of this node."
+    )
+    parser.add_argument(
+        "--phase",
+        required=True,
+        choices=PHASES,
+        help=(
+            f"{PHASES[0]}: list and probe the running containers into {SNAPSHOT} "
+            f"under --cache-dir; {PHASES[1]}: scan and judge that snapshot"
+        ),
     )
     parser.add_argument(
         "--hardened",
@@ -2735,6 +2746,53 @@ def vulnerability_check(
     return targets, judged, errors
 
 
+def snapshot_containers(snapshot: Path, hardened: dict) -> int:
+    """
+    Args:
+        snapshot: the file the scan phase reads the probed containers back from.
+        hardened: ``{stack: [service, ...]}`` that must run hardened PHP.
+
+    Returns:
+        ``1`` when the containers cannot be listed, else ``0``; a hardening
+        failure travels in the snapshot and fails the scan phase.
+    """
+    snapshot.unlink(missing_ok=True)
+    try:
+        containers = running_containers()
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        print(f"❌ listing the running containers failed: {exc}")
+        return 1
+    failures, infos = check(containers, hardened, probe_php, container_running)
+    write_atomic(
+        snapshot,
+        json.dumps(
+            {
+                "containers": [asdict(container) for container in containers],
+                "failures": failures,
+                "infos": infos,
+            }
+        ),
+    )
+    return 0
+
+
+def take_snapshot(snapshot: Path) -> tuple[list[Container], list[str], list[str]]:
+    """
+    Args:
+        snapshot: the file the probe phase of this run wrote; it is removed.
+
+    Returns:
+        ``(containers, failures, infos)`` as :func:`snapshot_containers` found them.
+    """
+    kept = _read_json(snapshot)
+    snapshot.unlink()
+    return (
+        [Container(**container) for container in kept["containers"]],
+        kept["failures"],
+        kept["infos"],
+    )
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     run = Run(
@@ -2750,12 +2808,14 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         print(f"❌ {exc}")
         return 1
+    snapshot = Path(args.cache_dir) / SNAPSHOT
+    if args.phase == PHASES[0]:
+        return snapshot_containers(snapshot, hardened)
     try:
-        containers = running_containers()
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-        print(f"❌ listing the running containers failed: {exc}")
+        containers, failures, infos = take_snapshot(snapshot)
+    except UNREADABLE_JSON as exc:
+        print(f"❌ no probe of this run to scan: {exc}")
         return 1
-    failures, infos = check(containers, hardened, probe_php, container_running)
     remote = host_network_mounts() if "host" in config.targets else []
     infos += [
         f"host scan skips the network or automounted filesystem at {printable(point)}"

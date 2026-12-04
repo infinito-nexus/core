@@ -6,6 +6,13 @@
   failed_when: false
   when: IS_SWARM_MODE
 
+- name: "🧾 Await the end of {{ system_service_run_unit }} after the CLI tests"
+  ansible.builtin.set_fact:
+    system_service_run_awaited: "{{ (system_service_run_awaited | default([])) + [system_service_run_unit] }}"
+  when:
+    - IS_COMPOSE_MODE or system_service_run_unit_present.rc == 0
+    - system_service_run_unit in (system_service_run_detached_list | default([]))
+
 - name: "🔄 Apply state, retried unless the unit runs once"
   ansible.builtin.systemd:
     name: "{{ system_service_run_unit }}"
