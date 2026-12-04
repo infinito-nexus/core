@@ -23,7 +23,7 @@
       {{ lookup('file', 'ruby/apply_settings.rb') }}
       {{ lookup('file', 'ruby/ensure_admin_user.rb') }}
       {{ lookup('file', 'ruby/lock_seeded_admin.rb') }}
-      {{ lookup('file', 'ruby/ensure_loopback_clients.rb') }}
+      {{ lookup('file', 'ruby/register_loopback_clients.rb') }}
       {% if OPENPROJECT_HEADER_SSO_ENABLED | bool %}{{ lookup('file', 'ruby/link_admin_to_ldap.rb') }}{% endif %}
   delegate_to: "{{ OPENPROJECT_WEB_HOST_NODE }}"
   register: openproject_rails_runner

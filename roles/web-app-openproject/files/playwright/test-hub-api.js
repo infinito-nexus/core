@@ -1,23 +1,19 @@
 const crypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 
-const { apiFetchOnion, apiGetOnion, decodeDotenvJsonList, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
-const { withAdminSession } = require("./_shared");
+const { apiFetchOnion, apiGetOnion, decodeDotenvJsonList, gotoOnion } = require("./personas");
+const { adminUsername, base, withAdminSession } = require("./_shared");
 const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const base = normalizeBaseUrl(
-  requireDotenvValue(
-    process.env.OPENPROJECT_BASE_URL || process.env.APP_BASE_URL,
-    "OPENPROJECT_BASE_URL or APP_BASE_URL"
-  )
-).replace(/\/$/, "");
-const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const clients = decodeDotenvJsonList(process.env.OPENPROJECT_LOOPBACK_CLIENTS_JSON, "OPENPROJECT_LOOPBACK_CLIENTS_JSON");
 const hub = clients[0];
-const clientId = hub ? hub.key : "";
-const redirect = hub ? hub.value.redirect_uris[0] : "";
+if (!hub) {
+  throw new Error("OPENPROJECT_LOOPBACK_CLIENTS_JSON lists no loopback OAuth client");
+}
+const clientId = hub.key;
+const redirect = hub.value.redirect_uris[0];
 
 /**
  * Args:
@@ -58,7 +54,6 @@ function tokenRequest(request, form) {
 }
 
 test("hub api: the loopback client is public, its id alone reaches the code check", async ({ request }) => {
-  test.skip(!clientId, "no loopback OAuth client is configured");
   const form = { grant_type: "authorization_code", code: "not-a-code", redirect_uri: redirect, code_verifier: base64url(crypto.randomBytes(32)) };
   const known = await tokenRequest(request, { ...form, client_id: clientId });
   expect(known.status(), "a known public client without a secret is authenticated and only the code fails").toBe(400);
@@ -69,7 +64,6 @@ test("hub api: the loopback client is public, its id alone reaches the code chec
 });
 
 test("hub api: PKCE login on the registered loopback redirect yields an api_v3 bearer, other redirects are refused", async ({ page, playwright }) => {
-  test.skip(!clientId, "no loopback OAuth client is configured");
   const registered = new URL(redirect);
   const refused = {
     portless: `${registered.protocol}//${registered.hostname}${registered.pathname}`,

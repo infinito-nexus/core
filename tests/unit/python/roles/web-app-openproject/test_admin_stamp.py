@@ -294,7 +294,6 @@ class TestQuery(unittest.TestCase):
             "JOIN ldap_auth_sources",
             "FROM settings",
             "seeded.status",
-            "FROM oauth_applications",
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, sql)

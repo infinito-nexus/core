@@ -62,7 +62,7 @@ OPENPROJECT_ADMIN_SOURCES:
   - "{{ [role_path, 'files/ruby/apply_settings.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/ensure_admin_user.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/lock_seeded_admin.rb'] | path_join }}"
-  - "{{ [role_path, 'files/ruby/ensure_loopback_clients.rb'] | path_join }}"
+  - "{{ [role_path, 'files/ruby/register_loopback_clients.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/link_admin_to_ldap.rb'] | path_join }}"
 
 OPENPROJECT_CACHE_CONTAINER: "{{ lookup('config', application_id, 'services.cache.name') }}"
