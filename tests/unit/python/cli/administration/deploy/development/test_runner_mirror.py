@@ -104,9 +104,9 @@ class TestRunnerMirror(unittest.TestCase):
     )
     def test_the_mirror_repository_override_names_the_namespace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            reference = runner_mirror.env_image(
-                _repo(Path(tmp)), "INFINITO_CACHE_PACKAGE_FRONTEND_INIT_IMAGE"
-            )
+            reference = runner_mirror.mirrored_images(_repo(Path(tmp)))[
+                ("default.env", "INFINITO_CACHE_PACKAGE_FRONTEND_INIT_IMAGE")
+            ]
         self.assertEqual(
             reference, "ghcr.io/upstream/hub/mirror/docker.io/alpine:latest"
         )

@@ -14,7 +14,8 @@ TASKS = PROJECT_ROOT / "tasks/utils/rbac/sync/register.yml"
 
 def _written_names() -> list[str]:
     tasks = DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
-    copy = next(task for task in tasks if "ansible.builtin.copy" in task)
+    flat = [inner for task in tasks for inner in task.get("block", [task])]
+    copy = next(task for task in flat if "ansible.builtin.copy" in task)
     variables = {
         "rbac_sync_script_name": "main.py",
         "rbac_sync_script": "print('hook')",

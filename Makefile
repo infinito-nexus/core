@@ -61,9 +61,9 @@ agents-stop:
 
 .PHONY: agents-verify
 # Run call-test-agents-local.yml through act (the file the CI runs): deploy the agents bundle and play every agent scenario, printing the result table (id, mode, result, duration, log).
-# Usage: make agents-verify [mode=compose|swarm] [scenario=<id>]
+# Usage: make agents-verify [mode=compose] [scenario=<id>]
 # Example: make agents-verify scenario=hacker-bruteforce
-# Param mode: compose | swarm; omitted runs both in sequence; swarm needs a worktree slot in 3..10
+# Param mode: compose (default); swarm is refused until a swarm path deploys the agents bundle
 # Param scenario: a single scenario id replayed against the already-running stack (no act, no redeploy)
 agents-verify: $(if $(scenario),,install-act)
 	@mode='$(mode)' scenario='$(scenario)' bash scripts/agents/verify.sh
@@ -181,6 +181,16 @@ cache-status:
 # Print the operator prompt cheatsheet from docs/contributing/tools/agents/cheatsheet.md.
 cheat:
 	@bash scripts/make/cheatsheet.sh
+
+.PHONY: ci-retrigger
+# Retrigger the hard-failed selections of the branch's runs axis-exact as the priority line: print it, or dispatch it and append the run to the ledger.
+# Usage: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]
+# Param ledger: JSON run ledger of the branch; its chain, most recent first, joins the source runs and a dispatch appends to it
+# Param runs: run URLs or ids read ahead of the ledger chain; the first one carries the configuration and the offset
+# Param dispatch: true dispatches (gh workflow run, an operator row); empty prints the line on stdout and the summary on stderr
+ci-retrigger:
+	@test -n '$(ledger)' || { echo 'ledger must be set: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.administration.deploy.ci.trigger --failed --strict --ledger '$(ledger)' $(foreach run,$(runs),--run '$(run)') $(if $(filter true,$(dispatch)),,--print)
 
 .PHONY: ci-wait
 # Wait for an external CI state (a job log, a run end or a check) with a fixed poll interval and timeout, so no routine needs its own shell loop.

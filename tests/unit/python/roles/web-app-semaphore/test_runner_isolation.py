@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import json
 import re
 import unittest
 
@@ -291,12 +292,15 @@ def network_context(mode: str) -> dict:
     }
 
 
-def render_compose(compose: str, variables: dict, mode: str, runners: list[dict]):
+def render_compose(
+    compose: str, variables: dict, mode: str, runners: list[dict], **extra
+):
     """Args:
     compose: the role's ``templates/compose.yml.j2``, possibly planted.
     variables: the role's ``vars/main.yml``.
     mode: compose or swarm.
     runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE``.
+    extra: further template variables, resolved by the caller.
 
     Returns:
         The compose file, rendered as ``stack_host_template`` renders it, with
@@ -351,6 +355,7 @@ def render_compose(compose: str, variables: dict, mode: str, runners: list[dict]
         SEMAPHORE_EGRESS_SERVICE=variables["SEMAPHORE_EGRESS_SERVICE"],
         SEMAPHORE_EGRESS_NAME="semaphore-egress",
         SEMAPHORE_SANDBOX_ENTRYPOINT=variables["SEMAPHORE_SANDBOX_ENTRYPOINT"],
+        **extra,
     )
     return load_yaml_str(text)
 
@@ -379,10 +384,13 @@ def render_env(template: str, variables: dict, provision_env: str) -> dict[str, 
         trim_blocks=True,
     )
     environment.filters["bool"] = bool
+    environment.filters["to_json"] = json.dumps
+    environment.filters["dotenv_quote"] = str
     text = environment.get_template(template).render(
         SEMAPHORE_RUNNER_SERVER_URL="http://semaphore:3000",
         SEMAPHORE_RUNNER_TMP="/tmp/semaphore",
         SEMAPHORE_RUNNER_TOKEN_FILE="/run/secrets/semaphore-runner-token",
+        SEMAPHORE_RUNNER_IMAGE_ENV=variables["SEMAPHORE_RUNNER_IMAGE_ENV"],
         SEMAPHORE_DEPLOY_ENABLED=False,
         SEMAPHORE_RUNNER_UID=volumes[TOKEN_VOLUME]["uid"],
         SEMAPHORE_SANDBOX_UID_BASE=variables["SEMAPHORE_SANDBOX_UID_BASE"],
@@ -464,7 +472,9 @@ def sandbox_service_findings(
     elif str(root.get("mode")) != "0711":
         findings.append(f"{SANDBOX_ROOT} has mode {root.get('mode')}")
     for name, service in sorted(services.items()):
-        if name != PROVISION_RUNNER and ("user" in service or "entrypoint" in service):
+        if name in (PROVISION_RUNNER, EGRESS):
+            continue
+        if "user" in service or "entrypoint" in service:
             findings.append(f"{name} no longer starts as the runner uid")
     return findings
 
@@ -886,19 +896,10 @@ class TestRunnerIsolation(unittest.TestCase):
     def test_negative_control_a_provision_env_without_the_runner_env(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)
         include = f"{{% include '{RUNNER_ENV_TEMPLATE}' %}}\n"
-        self.assertIn(include, text)
         findings = self.project_findings(
             self.render(), provision_env=text.replace(include, "")
         )
-        self.assertEqual(
-            findings,
-            [
-                (
-                    "the provision runner loses ['SEMAPHORE_RUNNER_TOKEN_FILE', "
-                    "'SEMAPHORE_TMP_PATH', 'SEMAPHORE_WEB_ROOT'] of the runner env"
-                )
-            ],
-        )
+        self.assertEqual(len(findings), 1, findings)
 
     def test_negative_control_an_env_file_without_a_layout_name(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)

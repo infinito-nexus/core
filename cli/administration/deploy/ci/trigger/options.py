@@ -7,6 +7,7 @@ _FAILED_ONLY = {
     "roles_only": "--roles-only",
     "any_axes": "--any-axes",
     "print_only": "--print",
+    "ledger": "--ledger",
 }
 _REFUSALS = (
     (
@@ -24,6 +25,10 @@ _REFUSALS = (
     (
         lambda args: any(not ref.strip() for ref in args.runs or ()),
         "--run was empty",
+    ),
+    (
+        lambda args: args.ledger is not None and not args.ledger.strip(),
+        "--ledger was empty",
     ),
     (
         lambda args: args.apps is not None and not args.apps.split(),
@@ -58,8 +63,10 @@ _SOURCE_ARGUMENTS = (
             "behind the green stretch the run added to the offset it was "
             "given. Every mode is read, and each failed job comes back as the "
             "exact selection that failed -- variant, deploy mode and onion "
-            "state included. A leftover scope argument is accepted and "
-            "ignored."
+            "state included. A token whose one pinned axis the role no longer "
+            "offers is remapped to that axis' nearest value that deploys, or "
+            "dropped when none does; stderr names each. A leftover scope "
+            "argument is accepted and ignored."
         ),
     ),
     _arg(
@@ -86,6 +93,18 @@ _ARGUMENTS = (
             "line is the union of every run's failed selections, while the "
             "configuration and the offset come from the first --run. The "
             "dispatch always targets the current branch's repo."
+        ),
+    ),
+    _arg(
+        "--ledger",
+        default=None,
+        metavar="PATH",
+        help=(
+            "With --failed: JSON run ledger of the current branch. Its chain, "
+            "every dispatched run and the runs its line was built from, most "
+            "recent first, joins the source runs after any --run; a dispatch "
+            "appends its run, sources and token count. A missing file is an "
+            "empty ledger."
         ),
     ),
     _arg(
@@ -145,7 +164,8 @@ _ARGUMENTS = (
             "the planner would plan for it, the offset and the carried "
             "configuration. The line is validated offline first. stdout "
             "holds the line only on exit 0; otherwise it stays empty and the "
-            "status says why: 1 a token cannot deploy on the branch, 2 an "
+            "status says why: 1 a token cannot deploy on the branch and no "
+            "remap or drop repairs it, 2 an "
             "argument error, 3 nothing failed, 4 the planner aborted on the "
             "line, 5 no deploy run was found, 6 a source run could not be "
             "read (a gh call failed or the URL is malformed)."

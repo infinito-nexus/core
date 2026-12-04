@@ -2522,8 +2522,8 @@ def vulnerability_check(
             excludes=tuple(
                 sorted({*excludes, str(cache), str(databases), docker_root()})
             ),
-            exclude_names=tuple(sorted(set(exclude_names))),
             image_mount=syft_image_mount(config, targets),
+            exclude_names=tuple(sorted(set(exclude_names))),
         )
         findings, errors = scan(targets, config, images, layout, runner)
         prune_sboms(

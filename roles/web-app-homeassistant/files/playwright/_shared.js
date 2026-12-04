@@ -14,6 +14,8 @@ const env = {
 const AUTH_FLOW = "ha-authorize ha-auth-flow";
 const LOGIN_FLOW_PATH = "/auth/login_flow";
 const SIGN_IN_FORM = `${AUTH_FLOW} form`;
+const USERNAME_FIELD = 'input[name="username"]';
+const PASSWORD_FIELD = 'input[name="password"]';
 const SIGN_IN_ERROR = "ha-authorize ha-alert";
 const PROVIDER_CHOICE = "ha-authorize ha-pick-auth-provider ha-list-item";
 const LOG_OUT_DIALOG = "dialog-box";
@@ -25,7 +27,10 @@ const SHELL = "home-assistant-main";
  */
 async function openSignIn(page) {
   await gotoOnion(page, `${env.baseUrl}/`);
-  await expect(page.locator(SIGN_IN_FORM)).toBeVisible({ timeout: resolveTimeout(60_000) });
+  await expect(
+    page.locator(SIGN_IN_FORM).locator(USERNAME_FIELD),
+    "the sign-in form must show the flow of its default provider before it is used",
+  ).toBeVisible({ timeout: resolveTimeout(60_000) });
 }
 
 /**
@@ -36,9 +41,9 @@ async function openSignIn(page) {
  */
 async function submitSignIn(page, username, password) {
   const form = page.locator(SIGN_IN_FORM);
-  await form.locator('input[name="username"]').fill(username);
-  await form.locator('input[name="password"]').fill(password);
-  await form.locator('input[name="password"]').press("Enter");
+  await form.locator(USERNAME_FIELD).fill(username);
+  await form.locator(PASSWORD_FIELD).fill(password);
+  await form.locator(PASSWORD_FIELD).press("Enter");
 }
 
 /**

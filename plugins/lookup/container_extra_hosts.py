@@ -50,6 +50,9 @@ class LookupModule(LookupBase):
           extra_hosts:    additional `name:address` entries from the caller.
           onion_peers:    URLs or hosts the container calls; each onion one is
                           pinned to the proxy like the SSO provider.
+          proxy_peers:    URLs or hosts the container calls by the public name
+                          this stack's proxy serves; each one is pinned to that
+                          proxy on every network, clearnet included.
           host_alias:     also pin `host.docker.internal` to the gateway.
           docker_flags:   emit `--add-host=` flags for a `docker run` command
                           line instead of a compose `extra_hosts:` block.
@@ -78,6 +81,7 @@ class LookupModule(LookupBase):
             self._sso_pins(application_id)
             + self._mail_pins(application_id)
             + self._onion_peer_pins(kwargs.get("onion_peers"))
+            + self._proxy_peer_pins(kwargs.get("proxy_peers"))
         )
         if _to_bool(self._render(kwargs.get("host_alias", False)), strict=False):
             entries.append(
@@ -156,18 +160,45 @@ class LookupModule(LookupBase):
             onion_peers: one URL or host, a list of them, or None. A clearnet
                 peer is left to DNS, so the result is empty off onion.
         """
-        if not onion_peers:
-            return []
-        if isinstance(onion_peers, str):
-            onion_peers = [onion_peers]
+        return [
+            f"{host}:{self._gateway_address(host)}"
+            for host in self._peer_hosts(onion_peers)
+            if is_network(host, TOR)
+        ]
 
-        pins: list[str] = []
-        for peer in onion_peers:
+    def _proxy_peer_pins(self, proxy_peers: Any) -> list[str]:
+        """
+        Args:
+            proxy_peers: one URL or host, a list of them, or None.
+
+        Returns:
+            One pin per peer to this stack's proxy, on every network.
+        """
+        return [
+            f"{host}:{self._gateway_address(host)}"
+            for host in self._peer_hosts(proxy_peers)
+        ]
+
+    def _peer_hosts(self, peers: Any) -> list[str]:
+        """
+        Args:
+            peers: one URL or host, a list of them, or None.
+
+        Returns:
+            The host of each peer, those that render empty dropped.
+        """
+        if not peers:
+            return []
+        if isinstance(peers, str):
+            peers = [peers]
+
+        hosts: list[str] = []
+        for peer in peers:
             text = str(self._render(peer) or "").strip()
             host = urlsplit(text).hostname if "://" in text else text
-            if host and is_network(host, TOR):
-                pins.append(f"{host}:{self._gateway_address(host)}")
-        return pins
+            if host:
+                hosts.append(host)
+        return hosts
 
     def _caller_entries(self, extra_hosts: Any) -> list[str]:
         """Normalise the ``extra_hosts=`` argument to a list of mappings.

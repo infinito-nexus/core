@@ -21,9 +21,13 @@ which auto-adds:
 
 import argparse
 import os
+import re
 import subprocess
 import syslog
 import time
+
+COMPOSE_PROJECT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+COMPOSE_WORKING_DIR = re.compile(r"/[A-Za-z0-9._/-]*")
 
 # ---------------------------
 # Shell helpers
@@ -165,6 +169,14 @@ def get_compose_project_info(container: str) -> tuple[str, str]:
     if not workdir:
         raise RuntimeError(
             f"No compose working_dir label found for container {container}"
+        )
+    if not COMPOSE_PROJECT_NAME.fullmatch(project):
+        raise RuntimeError(
+            f"Compose project label of container {container} is not a compose project name"
+        )
+    if not COMPOSE_WORKING_DIR.fullmatch(workdir):
+        raise RuntimeError(
+            f"Compose working_dir label of container {container} is not a plain absolute path"
         )
 
     return project, workdir

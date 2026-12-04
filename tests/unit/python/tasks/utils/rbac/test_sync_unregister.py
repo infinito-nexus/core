@@ -10,6 +10,7 @@ from utils.templating.ansible import _trust_as_template
 from . import PROJECT_ROOT
 
 TASKS = PROJECT_ROOT / "tasks/utils/rbac/sync.yml"
+SWARM_VARS = PROJECT_ROOT / "group_vars/all/18_swarm.yml"
 NFS = "svc-storage-nfs-client"
 STACK_HOST = "swarm-mgr-01"
 MANAGERS = (STACK_HOST, "swarm-mgr-02", "swarm-mgr-03")
@@ -40,6 +41,9 @@ def _unregistering_hosts(
     """
     when = _unregister_task()["when"]
     conditions = [when] if isinstance(when, str) else list(when)
+    writer = DataLoader().load_from_file(str(SWARM_VARS), trusted_as_template=True)[
+        "IS_SHARED_STATE_WRITER"
+    ]
     hosts = set()
     for host, flag in enabled.items():
         variables = {
@@ -47,7 +51,7 @@ def _unregistering_hosts(
             "inventory_hostname": host,
             "STACK_HOST": stack_host,
             "group_names": [NFS] if host in nfs_clients else [],
-            "IS_STACK_HOST": host in MANAGERS or host == stack_host,
+            "IS_SHARED_STATE_WRITER": writer,
         }
         templar = Templar(loader=DataLoader(), variables=variables)
         if all(

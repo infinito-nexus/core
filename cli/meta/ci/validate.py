@@ -59,6 +59,7 @@ def problems(
     lifecycles: str,
     label: str,
     priority: bool = False,
+    discovered_for: str = "",
 ) -> tuple[list[str], list[str]]:
     """Every reason the tokens of one input cannot deploy on this branch.
 
@@ -81,6 +82,9 @@ def problems(
         lifecycles: the run's lifecycle envelope.
         label: the input's name, for the messages.
         priority: whether the tokens lead the priority line.
+        discovered_for: a line holding every role of *tokens*, whose
+            discovery is queried instead, so checks of single tokens of one
+            line share one query; empty queries *tokens* alone.
 
     Returns:
         ``(errors, warnings)``; every warning names a token whose role the
@@ -90,15 +94,20 @@ def problems(
     if not pins:
         return [], []
 
+    queried = (
+        selection.parse_list(display_names().decode_list(discovered_for))
+        if discovered_for
+        else pins
+    )
     discovered = {
         (row["name"], row["variant"]): row
         for row in query.discover_rows(
-            modes, whitelist=selection.names(pins), lifecycles=lifecycles
+            modes, whitelist=selection.names(queried), lifecycles=lifecycles
         )
     }
     rows = {key: query.row_modes(row, modes) for key, row in discovered.items()}
     discovered_apps = {app for app, _variant in rows}
-    declared = get_variants()
+    declared = get_variants(readonly=True)
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -186,6 +195,33 @@ def problems(
     return errors, warnings
 
 
+def planner_refusals(
+    whitelist: str, priority: str, *, modes: tuple[str, ...], lifecycles: str
+) -> list[str]:
+    """Args:
+        whitelist: whitelist value of the run.
+        priority: priority line of the run.
+        modes: deploy modes the run draws from.
+        lifecycles: lifecycle envelope of the run.
+
+    Returns:
+        the planner's refusal as one error, or nothing when it plans the lists.
+    """
+    if not (whitelist.split() or priority.split()):
+        return []
+    codec = display_names()
+    try:
+        matrix.candidates(
+            modes=modes,
+            whitelist=codec.decode_list(whitelist),
+            priority=codec.decode_list(priority),
+            lifecycles=lifecycles,
+        )
+    except SystemExit as refusal:
+        return [f"whitelist + priority: the deploy planner refuses them: {refusal}"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate a run's selection inputs against this branch."
@@ -215,21 +251,29 @@ def main(argv: list[str] | None = None) -> int:
 
     errors: list[str] = []
     warnings: list[str] = []
-    for label, tokens in (("whitelist", args.whitelist), ("priority", args.priority)):
-        found, warned = problems(
-            tokens,
-            modes=modes,
-            network_input=network_input,
-            vpn_mode=vpn_mode,
-            distros=distros,
-            filesystems=filesystems,
-            architectures=architectures,
-            lifecycles=args.lifecycles,
-            label=label,
-            priority=label == "priority",
-        )
-        errors += found
-        warnings += warned
+    with query.memoized():
+        for label, tokens in (
+            ("whitelist", args.whitelist),
+            ("priority", args.priority),
+        ):
+            found, warned = problems(
+                tokens,
+                modes=modes,
+                network_input=network_input,
+                vpn_mode=vpn_mode,
+                distros=distros,
+                filesystems=filesystems,
+                architectures=architectures,
+                lifecycles=args.lifecycles,
+                label=label,
+                priority=label == "priority",
+            )
+            errors += found
+            warnings += warned
+        if not errors:
+            errors = planner_refusals(
+                args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
+            )
 
     undiscovered: list[str] = []
     if args.require_discovery:

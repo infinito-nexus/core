@@ -43,6 +43,9 @@ class WorkspacePreflightTests(ScriptCase, unittest.TestCase):
         host_vars = self.checkout / "host_vars"
         host_vars.mkdir()
         (host_vars / "platform.yml").write_text(HOST_VARS, encoding="utf-8")
+        (self.checkout / "devices.yml").write_text(
+            "all:\n  hosts:\n    platform: {}\n", encoding="utf-8"
+        )
         self.logins = self.stub.login_count
 
     def login_env(self, **overrides):

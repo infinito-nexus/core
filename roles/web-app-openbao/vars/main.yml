@@ -167,6 +167,14 @@ OPENBAO_RAFT_SNAPSHOT_DIR: "{{ [DIR_BACKUPS, application_id, 'raft'] | path_join
 OPENBAO_RAFT_SNAPSHOT_KEEP: "{{ lookup('config', application_id, 'services.openbao.workspaces.raft_snapshots') }}"
 OPENBAO_TRANSIT_RECORD_PREFIX: "provision/transit"
 OPENBAO_ZONE_TOKEN_PATH: "provision/cloudflare-zones"
+OPENBAO_KV_HANDOFF_HOST: "{{ groups['web-app-openbao'] | first }}"
+OPENBAO_KV_HANDOFF_PENDING: >-
+  {{ hostvars[OPENBAO_KV_HANDOFF_HOST].openbao_kv_flushed is not defined
+     and OPENBAO_KV_HANDOFF_HOST in ansible_play_hosts_all
+     and 'web-app-openbao' in hostvars[OPENBAO_KV_HANDOFF_HOST].group_names
+     and (lookup('deployment').whitelist | length == 0
+          or 'web-app-openbao' in (hostvars[OPENBAO_KV_HANDOFF_HOST]._preload_closure
+                                   | default(lookup('deployment').whitelist))) }}
 OPENBAO_OWNER_RECORD_PREFIX: "export/owners"
 OPENBAO_DNS_SCOPE_PREFIX: "provision/dns-scope"
 OPENBAO_PROVISION_SECRETS:

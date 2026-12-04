@@ -99,9 +99,9 @@ class TestMain(unittest.TestCase):
             doc.write_text(f"# T\n{BEGIN}\n{END}\n", encoding="utf-8")
             self.assertEqual(0, main(["--doc", str(doc)]))
             written = doc.read_text(encoding="utf-8")  # nocheck: cache-read
-        self.assertIn("flowchart LR", written)
-        self.assertIn("c_upstream_main -.-> s_beta", written)
-        self.assertNotIn("c_upstream_main -.-> s_alpha", written)
+        self.assertEqual(
+            replace_block(f"# T\n{BEGIN}\n{END}\n", render(lifecycle.load())), written
+        )
 
 
 if __name__ == "__main__":

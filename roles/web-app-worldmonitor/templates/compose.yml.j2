@@ -5,6 +5,7 @@
     build:
       context: "{{ compose_repository_path }}"
       dockerfile: "{{ WORLDMONITOR_APP_DOCKERFILE }}"
+      args: {{ WORLDMONITOR_APP_BUILD_ARGS | to_json }}
       additional_contexts:
         "{{ WORLDMONITOR_NODE_FROM }}": "docker-image://{{ WORLDMONITOR_NODE_IMAGE }}"
     {{ lookup('container_image', application_id, service_name, version=WORLDMONITOR_REF) }}
@@ -76,6 +77,7 @@
       context: "{{ compose_repository_path }}"
       dockerfile: "{{ WORLDMONITOR_APP_DOCKERFILE }}"
       target: "{{ WORLDMONITOR_SEEDER_TARGET }}"
+      args: {{ WORLDMONITOR_APP_BUILD_ARGS | to_json }}
       additional_contexts:
         "{{ WORLDMONITOR_NODE_FROM }}": "docker-image://{{ WORLDMONITOR_NODE_IMAGE }}"
     {{ lookup('container_image', application_id, service_name, version=WORLDMONITOR_REF) }}

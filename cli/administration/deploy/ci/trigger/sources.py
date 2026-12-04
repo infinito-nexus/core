@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import sys
 from typing import TYPE_CHECKING, TypeVar
 
 from cli.administration.deploy.ci import gh, runs, selections
+from cli.administration.deploy.ci.trigger import ledger
 from utils.github import run_name
 
 if TYPE_CHECKING:
@@ -75,6 +77,20 @@ def _reading(ref: str, read: Callable[[], T]) -> T:
         raise SourceError(ref, exc) from exc
 
 
+def refs(args: argparse.Namespace, branch: str, repo: str) -> list[str]:
+    """Args:
+    args: the parsed arguments.
+    branch: the current branch.
+    repo: ``owner/repo`` of the current branch.
+
+    Returns:
+        every ``--run`` in command-line order, then the ledger chain of the
+        branch, deduplicated.
+    """
+    chained = ledger.chain(args.ledger, repo, branch) if args.ledger else []
+    return list(dict.fromkeys([*(args.runs or ()), *chained]))
+
+
 def load(args: argparse.Namespace, branch: str, repo: str) -> list[Source] | None:
     """Args:
     args: the parsed arguments.
@@ -83,10 +99,11 @@ def load(args: argparse.Namespace, branch: str, repo: str) -> list[Source] | Non
         against.
 
     Returns:
-        every source run in command-line order, empty when none is read,
+        every source run in :func:`refs` order, empty when none is read,
         ``None`` when ``--failed`` found no deploy run on the branch.
     """
-    if args.runs:
+    named = refs(args, branch, repo)
+    if named:
         return [
             _reading(
                 ref,
@@ -94,7 +111,7 @@ def load(args: argparse.Namespace, branch: str, repo: str) -> list[Source] | Non
                     ref, gh.run_repo(ref, repo), gh.fetch_run_ref(ref, repo)
                 ),
             )
-            for ref in args.runs
+            for ref in named
         ]
     if args.failed is None:
         return []
@@ -106,7 +123,7 @@ def load(args: argparse.Namespace, branch: str, repo: str) -> list[Source] | Non
         return None
     return [
         Source(
-            "latest deploy run",
+            run.get("url") or "latest deploy run",
             repo,
             {"jobs": run["_jobs"], "displayTitle": run.get("displayTitle", "")},
         )
@@ -187,6 +204,21 @@ def carried(
         if value is not None:
             config[name] = value
     return config, carried_offset, carried_whitelist
+
+
+def seed(sources: list[Source]) -> str:
+    """Args:
+    sources: the source runs, the first one anchoring the offset.
+
+    Returns:
+        the first run's id, which CI seeds that run's discovery order with,
+        or ``""`` when no run or no id is known.
+    """
+    if not sources:
+        return ""
+    ref = sources[0].ref
+    found = re.search(r"/runs/(\d+)", ref)
+    return ref if ref.isdigit() else found.group(1) if found else ""
 
 
 def proven(sources: list[Source]) -> tuple[set[str], set[str]]:

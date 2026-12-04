@@ -21,7 +21,6 @@ const env = {
 const KEYCLOAK_AUTH_RE = /openid-connect\/auth/;
 const API_PROBE_PATH = "/api/sidecar-health";
 const MAP_STATE_URL_RE = /[?&]view=/;
-const EXPECTED_CSP_BLOCKS = { expected: [{ host: "abacus.worldmonitor.app", directive: "script-src" }] };
 
 async function expectKeycloakLogin(page, label) {
   await expect(page, label).toHaveURL(KEYCLOAK_AUTH_RE, { timeout: resolveTimeout(60_000) });
@@ -80,7 +79,6 @@ module.exports = {
   env,
   KEYCLOAK_AUTH_RE,
   API_PROBE_PATH,
-  EXPECTED_CSP_BLOCKS,
   expectKeycloakLogin,
   expectDashboard,
   openApp,

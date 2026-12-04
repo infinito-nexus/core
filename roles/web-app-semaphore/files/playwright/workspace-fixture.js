@@ -465,7 +465,7 @@ async function openWorkspace(shared, browser, fixture, targets, label) {
   skipWithoutPlatformHost();
   fixture.context = await browser.newContext({ ignoreHTTPSErrors: true });
   fixture.page = await fixture.context.newPage();
-  await shared.signInViaBreakglassApi(fixture.page, shared.env.breakglassUsername, shared.env.breakglassPassword, label);
+  await shared.signInAsAdministrator(fixture.page, label);
   fixture.applying = true;
   fixture.result = await workspaceOperation(
     shared,

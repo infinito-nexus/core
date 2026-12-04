@@ -2,7 +2,7 @@
 - name: "🔐 Hand the zone token of the zone templates to OpenBao from stdin"
   ansible.builtin.include_role:
     name: web-app-openbao
-    tasks_from: utils/kv.yml
+    tasks_from: utils/kv_handoff.yml
   vars:
     openbao_kv_state: "{{ SEMAPHORE_CLOUDFLARE_ZONES_WRITE.state }}"
     openbao_kv_mount: "{{ SEMAPHORE_CLOUDFLARE_ZONES_WRITE.mount }}"
@@ -12,7 +12,7 @@
 - name: "🔐 Hand the mail relay login of the export announcements to OpenBao"
   ansible.builtin.include_role:
     name: web-app-openbao
-    tasks_from: utils/kv.yml
+    tasks_from: utils/kv_handoff.yml
   vars:
     openbao_kv_state: "{{ 'present' if SEMAPHORE_EMAIL.auth | bool else 'absent' }}"
     openbao_kv_mount: "{{ SEMAPHORE_EXPORT_MAIL_LOGIN.mount }}"
@@ -22,7 +22,7 @@
 - name: "🔐 Hand the S3 keys of the export identity to OpenBao"
   ansible.builtin.include_role:
     name: web-app-openbao
-    tasks_from: utils/kv.yml
+    tasks_from: utils/kv_handoff.yml
   vars:
     openbao_kv_state: present
     openbao_kv_mount: "{{ SEMAPHORE_EXPORT_S3_LOGIN.mount }}"

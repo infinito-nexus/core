@@ -7,6 +7,7 @@ from ansible.errors import AnsibleFilterError
 
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.handler.vault import VaultScalar
+from utils.templating.ansible import to_plain
 
 APPLICATIONS_KEY = "applications"
 USERS_KEY = "users"
@@ -136,8 +137,8 @@ def semaphore_fixture_host_vars(
             built[key] = {name: _without_password(user) for name, user in value.items()}
         else:
             built[key] = value
-    built = _merge(built, references)
-    built.update(connection)
+    built = _merge(built, to_plain(references))
+    built.update(to_plain(connection))
     refused = sorted(_vaulted(built, "") + _value_findings(built))
     if refused:
         raise AnsibleFilterError(
@@ -182,7 +183,11 @@ def semaphore_fixture_workspaces(text: str, platform_hostname: str, host: str) -
             f"the platform inventory puts {platform_hostname} in no group"
         )
     return dump_yaml_str(
-        {"all": {"children": {name: {"hosts": {host: {}}} for name in groups}}}
+        {
+            "all": {
+                "children": {name: {"hosts": {to_plain(host): {}}} for name in groups}
+            }
+        }
     )
 
 

@@ -4,16 +4,18 @@
     name: sys-ctl-alm-compose
   when: run_once_sys_ctl_alm_compose is not defined
 
-- name: "📁 Create the root-only RBAC sync directories"
+- name: "📁 Create the root-only RBAC sync directories on every node"
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ item.1 }}"
     state: directory
     owner: root
     group: root
     mode: "0700"
-  loop:
-    - "{{ DIR_RBAC_SYNC }}"
-    - "{{ RBAC_SYNC_HOOKS_DIR }}"
+  delegate_to: "{{ item.0 }}"
+  loop: "{{ query('node_hosts') | product([DIR_RBAC_SYNC, RBAC_SYNC_HOOKS_DIR]) | list }}"
+  loop_control:
+    label: "{{ item.0 }}: {{ item.1 }}"
+  run_once: "{{ IS_SWARM_MODE | bool }}"
 
 - name: "📁 Create the RBAC sync script directory on every node"
   ansible.builtin.file:
@@ -43,6 +45,7 @@
     group: root
     mode: "0600"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  when: IS_SHARED_STATE_WRITER | bool
 
 - name: "🔎 Check whether an earlier deploy applied the mailbox layout"
   ansible.builtin.stat:

@@ -220,20 +220,34 @@ class TestCandidates(unittest.TestCase):
         _row("web-app-b", 1),
     ]
 
-    def _candidates(self, priority: str) -> list[dict]:
+    def _candidates(self, priority: str, whitelist: str = "") -> list[dict]:
         with mock.patch.object(
             matrix.query, "discover_rows", return_value=list(self._DISCOVERED)
         ):
             return matrix.candidates(
-                modes=("compose",), whitelist="", priority=priority, lifecycles=""
+                modes=("compose",),
+                whitelist=whitelist,
+                priority=priority,
+                lifecycles="",
             )
 
-    def _regular(self, priority: str) -> set[tuple[str, int]]:
+    def _regular(self, priority: str, whitelist: str = "") -> set[tuple[str, int]]:
         return {
             (row["name"], row["variant"])
-            for row in self._candidates(priority)
+            for row in self._candidates(priority, whitelist)
             if not row["priority"]
         }
+
+    def test_a_whitelist_the_priority_line_fully_leads_adds_no_regular_row(
+        self,
+    ) -> None:
+        self.assertEqual(self._regular("web-app-b#0", "web-app-b#0@compose"), set())
+
+    def test_a_whitelist_pin_the_priority_line_leads_is_planned_once(self) -> None:
+        self.assertEqual(
+            self._regular("web-app-b#0", "web-app-b#0@compose web-app-b#1"),
+            {("web-app-b", 1)},
+        )
 
     def test_a_pinned_variant_leaves_its_siblings_in_the_regular_line(self) -> None:
         self.assertEqual(

@@ -45,6 +45,7 @@ def run_trigger(
     fetched: dict | Callable[..., dict] | None = None,
     inputs: dict[str, str] | None = None,
     entries: list[dict] | mock.Mock | None = None,
+    dispatch_output: str = "",
 ) -> Trial:
     """Args:
     argv: the trigger's command line.
@@ -52,12 +53,20 @@ def run_trigger(
     fetched: the run ``gh.fetch_run`` answers, or a function of its arguments.
     inputs: the inputs every job log records.
     entries: the rows ``matrix.entries_of`` answers, or a stub of it.
+    dispatch_output: what ``runs.dispatch_workflow`` answers.
 
     Returns:
         the trial, with every stub the trigger reached the network through.
     """
     dispatched: list[dict] = []
     out, err = io.StringIO(), io.StringIO()
+
+    def dispatch(*args: str, **kwargs: object) -> str:
+        dispatched.append(
+            {"workflow": args[0], "ref": args[1], "whitelist": args[2], **kwargs}
+        )
+        return dispatch_output
+
     answer = {"side_effect" if callable(fetched) else "return_value": fetched}
     if not isinstance(entries, mock.Mock):
         entries = mock.Mock(return_value=entries or [])
@@ -70,13 +79,7 @@ def run_trigger(
             runs, "inputs_from_jobs", return_value=inputs or {}
         ) as read_logs,
         mock.patch.object(matrix, "entries_of", entries),
-        mock.patch.object(
-            runs,
-            "dispatch_workflow",
-            side_effect=lambda *args, **kwargs: dispatched.append(
-                {"workflow": args[0], "ref": args[1], "whitelist": args[2], **kwargs}
-            ),
-        ),
+        mock.patch.object(runs, "dispatch_workflow", side_effect=dispatch),
         redirect_stdout(out),
         redirect_stderr(err),
     ):

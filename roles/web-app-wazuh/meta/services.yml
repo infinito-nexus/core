@@ -10,6 +10,7 @@ sso: # nocheck: login-methods  Reason: each mode offers one entry only; with sso
   shared: "{{ 'web-app-keycloak' in group_names }}"
   flavor: oidc
 # nocheck: playwright-service-flag  authorization backend of the indexer's OpenSearch security plugin, no LDAP UI surface to probe.
+# nocheck: auth-ldap-only  Reason: ldap only authorizes the indexer's OpenSearch security plugin; without sso the dashboard logs in through its internal basicauth accounts, so no LDAP login mode exists to exercise
 ldap:
   bond: 1
   enabled: "{{ 'svc-db-openldap' in group_names }}"

@@ -460,20 +460,24 @@ class TestOdoo(_EnforcementCase, unittest.TestCase):
             for task in self._tasks()
             if "ansible.builtin.debug" in task
         }
-        reasons = {
-            "ODOO_LOGIN_2FA_ENFORCEMENT | bool and not ODOO_EMAIL_ENABLED | bool": (
-                "web-app-email is not deployed"
-            ),
-            "'MAIL=failed' in odoo_two_factor_policy.stdout": (
-                "could not open an SMTP session"
-            ),
-        }
-        self.assertEqual(set(reasons), set(notices))
-        for when, reason in reasons.items():
-            with self.subTest(when=when):
-                self.assertTrue(notices[when]["name"].startswith("⚠️ "))
-                self.assertIn(reason, notices[when]["ansible.builtin.debug"]["msg"])
-        self.assertFalse(any("ansible.builtin.fail" in t for t in self._tasks()))
+        held = "ODOO_LOGIN_2FA_ENFORCEMENT | bool and not ODOO_EMAIL_ENABLED | bool"
+        self.assertEqual({held}, set(notices))
+        self.assertTrue(notices[held]["name"].startswith("⚠️ "))
+        self.assertIn(
+            "web-app-email is not deployed",
+            notices[held]["ansible.builtin.debug"]["msg"],
+        )
+
+    def test_a_failed_smtp_probe_fails_the_deploy(self) -> None:
+        failures = [task for task in self._tasks() if "ansible.builtin.fail" in task]
+        self.assertEqual(
+            ["'MAIL=failed' in odoo_two_factor_policy.stdout"],
+            [task["when"] for task in failures],
+        )
+        self.assertIn(
+            "could not open an SMTP session",
+            failures[0]["ansible.builtin.fail"]["msg"],
+        )
 
     def test_the_policy_runs_on_every_deploy_through_the_orm_applier(self) -> None:
         task = self._policy_task()

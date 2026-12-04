@@ -77,7 +77,7 @@ Each box is ticked in its own repository line.
 - [ ] cosmos: its interface strings live in `locale/<domain>.yml` with catalogs per language and translate through the shared stack.
 - [ ] quality: its interface strings live in `locale/<domain>.yml` with catalogs per language and translate through the shared stack.
 - [ ] gui and store: the own LibreTranslate container, its compose file and the LibreTranslate path of the i18n script and workflow are gone; the catalogs translate through the shared stack.
-- [ ] security: the runtime translation calls go to the `web-svc-translate` gateway instead of `web-svc-libretranslate`, and any static strings translate through the shared stack.
+- [x] security: the runtime translation calls go to the `web-svc-translate` gateway instead of `web-svc-libretranslate`, and any static strings translate through the shared stack. (infinito-nexus/security main, merge `9b331fb`: runtime `f34c3fd`, catalogs `c79b17e` in `locale/security.yml` and `locale/<lang>/LC_MESSAGES/security.po`.)
 
 ### Documentation
 

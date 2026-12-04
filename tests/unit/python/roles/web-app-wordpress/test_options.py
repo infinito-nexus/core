@@ -638,6 +638,9 @@ class TestManagedOptionsGuard(unittest.TestCase):
 
     def test_the_values_reach_the_container_before_any_wordpress_command(self):
         self.assertEqual(
+            0, _position("Wait until the WordPress entrypoint has copied core")
+        )
+        self.assertEqual(
             1, _position("Wait until the image entrypoint handed over to Apache")
         )
         self.assertEqual(2, _position(self.TASK))

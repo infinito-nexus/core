@@ -208,6 +208,34 @@ class TestRunnerAndMain(unittest.TestCase):
             self.assertEqual(scenarios.main(["--mode", "compose"], runner=runner), 1)
         self.assertRegex(out.getvalue(), r"probe\s+compose\s+failed")
 
+    def _main_over_compose_only(self, argv: list[str]) -> tuple[int, str, str, list]:
+        loaded = [parse_scenario(TWO_STEPS, "<inline>")]
+        runner = Recording({})
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(scenarios, "load_scenarios", return_value=loaded),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = scenarios.main(argv, runner=runner)
+        return code, out.getvalue(), err.getvalue(), runner.ran
+
+    def test_a_mode_without_scenarios_fails_instead_of_an_empty_green_table(self):
+        code, out, err, ran = self._main_over_compose_only(["--mode", "swarm"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("no scenario plays in mode swarm", err)
+        self.assertEqual(ran, [])
+
+    def test_listing_an_empty_selection_still_succeeds(self):
+        code, out, _err, _ran = self._main_over_compose_only(
+            ["--mode", "swarm", "--list"]
+        )
+        self.assertEqual((code, out), (0, ""))
+
+    def test_the_real_compose_selection_the_ci_plays_is_not_empty(self):
+        self.assertTrue(select(load_scenarios(), mode="compose"))
+
     def test_a_runner_failing_every_step_passes_no_real_scenario(self):
         def failing(_command: str) -> tuple[int, str]:
             return 1, ""

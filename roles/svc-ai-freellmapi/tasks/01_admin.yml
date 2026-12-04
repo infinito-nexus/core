@@ -1,10 +1,28 @@
 ---
+- name: "⏳ Wait until FreeLLMAPI has migrated its database and answers HTTP"
+  ansible.builtin.command:
+    argv:
+      - container
+      - inspect
+      - --type
+      - container
+      - --format
+      - "{% raw %}{{.State.Health.Status}}{% endraw %}"
+      - "{{ FREELLMAPI_CONTAINER }}" # nocheck: container-exec-resolver  Compose-only role runs on its inventory host
+  register: freellmapi_health
+  until: freellmapi_health.stdout | trim == 'healthy'
+  retries: 60
+  delay: 5
+  changed_when: false
+
 - name: "🔐 Reconcile dashboard administrator and verify HTTP login"
   ansible.builtin.command:
     argv:
       - container
       - exec
       - -i
+      - --user
+      - "{{ FREELLMAPI_RUNTIME_USER }}"
       - "{{ FREELLMAPI_CONTAINER }}" # nocheck: container-exec-resolver  Compose-only role runs on its inventory host
       - node
       - --input-type=commonjs

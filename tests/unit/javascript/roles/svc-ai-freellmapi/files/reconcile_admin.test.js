@@ -141,6 +141,24 @@ test("missing issued key rejects the deploy and still logs out", async () => {
   assert.ok(http.requests.at(-1).url.endsWith("/logout"));
 });
 
+test("an unstaged failure names its error class instead of hiding it", async () => {
+  const { failureStage } = await modulePromise;
+  const sqlite = Object.assign(new Error("unable to open database file"), { name: "SqliteError", code: "SQLITE_CANTOPEN" });
+  const refused = new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ECONNREFUSED" }) });
+  assert.equal(failureStage(sqlite), "unexpected_SQLITE_CANTOPEN");
+  assert.equal(failureStage(refused), "unexpected_ECONNREFUSED");
+  assert.equal(failureStage(new RangeError("boom")), "unexpected_RangeError");
+  assert.equal(failureStage(Object.assign(new Error("x"), { stage: "db_connect", code: "SQLITE_CANTOPEN" })), "db_connect");
+});
+
+test("an error class that could carry free text never reaches the stage", async () => {
+  const { failureStage } = await modulePromise;
+  const hostile = { code: "key=s3cr3t value", name: "Bearer abc.def" };
+  assert.equal(failureStage(hostile), "unexpected");
+  assert.equal(failureStage(undefined), "unexpected");
+  assert.equal(failureStage("plain string"), "unexpected");
+});
+
 test("wrong HTTP identity rejects the deploy and still logs out", async () => {
   const { validateLogin } = await modulePromise;
   const http = httpFixture("wrong@example.test");

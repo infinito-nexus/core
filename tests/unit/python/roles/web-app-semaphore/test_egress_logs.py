@@ -1,16 +1,39 @@
 from __future__ import annotations
 
+import copy
 import posixpath
+import shlex
 import unittest
 
-from .test_workspace_egress import VOLUMES, render
+from jinja2 import Environment, select_autoescape
 
+from plugins.lookup.container_volumes import container_volumes
+from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_str
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+
+from .test_runner_isolation import ACTIVE_RUNNERS, ROLE, render_compose
+from .test_workspace_egress import VOLUMES, render
+from .test_workspace_runner import render as render_workspace
+
+ROLE_ID = "web-app-semaphore"
+PLANTED_ROLE = "x-planted-semaphore"
 SERVICE = "egress"
+LOG_VOLUME = "semaphore_egress_logs"
+OTHERS_WRITE = 0o002
 LOG_DIRECTIVES = ("access_log", "cache_log")
 ENTRYPOINT_FORWARDED = frozenset(
     {"/var/log/squid/access.log", "/var/log/squid/cache.log"}
 )
 STDIO_LINES = ("access_log stdio:/dev/stdout", "cache_log stdio:/dev/stderr")
+IMAGE_MOUNTPOINT_MODE = 0o755
+IMAGE_ENTRYPOINT = ["entrypoint.sh"]
+IMAGE_COMMAND = ["-f", "/etc/squid/squid.conf", "-NYC"]
+SHELL = ["/bin/sh", "-c"]
+MODE_DROPPED = frozenset({"swarm"})
+MODES = ("compose", "swarm")
+VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
+COMPOSE = read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
 
 
 def log_paths(config):
@@ -44,6 +67,146 @@ def tmpfs_targets(volumes=VOLUMES, service=SERVICE):
         for mount in entry.get("mounts") or []
         if mount.get("service") == service
     }
+
+
+def role_variable(name, volumes=VOLUMES):
+    """Args:
+    name: a ``vars/main.yml`` key that reads a single-target volume.
+    volumes: the parsed ``meta/volumes.yml``.
+
+    Returns:
+        The value of ``name``, its ``lookup('volume', ...)`` resolved against
+        ``volumes``.
+    """
+
+    def lookup(*terms):
+        targets = {mount["target"] for mount in volumes[terms[-1]]["mounts"]}
+        return {"target": next(iter(targets))} if len(targets) == 1 else {}
+
+    environment = Environment(autoescape=select_autoescape(default_for_string=False))
+    environment.globals["lookup"] = lookup
+    return environment.from_string(VARIABLES[name]).render(application_id=ROLE_ID)
+
+
+def render_egress(mode):
+    """Args:
+    mode: compose or swarm.
+
+    Returns:
+        The egress service of the role's ``compose.yml.j2``.
+    """
+    project = render_compose(
+        COMPOSE,
+        VARIABLES,
+        mode,
+        ACTIVE_RUNNERS,
+        SEMAPHORE_EGRESS_LOG_DIR=role_variable("SEMAPHORE_EGRESS_LOG_DIR"),
+        SEMAPHORE_EGRESS_CONF_FILE=role_variable("SEMAPHORE_EGRESS_CONF_FILE"),
+    )
+    return project["services"][SERVICE]
+
+
+def egress_mounts(volumes=None):
+    """Args:
+    volumes: a planted ``meta/volumes.yml``, the role's own when ``None``.
+
+    Returns:
+        The ``volumes`` block ``container_volumes`` renders for the egress.
+    """
+    application_id = ROLE_ID if volumes is None else PLANTED_ROLE
+    applications = {} if volumes is None else {PLANTED_ROLE: {"volumes": volumes}}
+    block = container_volumes(
+        applications,
+        application_id,
+        SERVICE,
+        render_jinja=lambda expression: (
+            "True" if ".enabled') | bool" in expression else "/planted"
+        ),
+    )
+    return load_yaml_str(block).get("volumes", [])
+
+
+def start(egress):
+    """Args:
+    egress: the rendered egress service.
+
+    Returns:
+        ``(chmods, argv)``: ``{directory: mode}`` its start command sets
+        before it execs, and the argv it execs.
+    """
+    entrypoint = egress.get("entrypoint")
+    if entrypoint is None:
+        return {}, [*IMAGE_ENTRYPOINT, *(egress.get("command") or IMAGE_COMMAND)]
+    if entrypoint != SHELL or len(egress.get("command") or []) != 1:
+        return {}, [*entrypoint, *(egress.get("command") or [])]
+    *steps, last = [shlex.split(step) for step in egress["command"][0].split("&&")]
+    chmods = {
+        step[2]: int(step[1], 8)
+        for step in steps
+        if len(step) == 3 and step[0] == "chmod"
+    }
+    return chmods, last[1:] if last[:1] == ["exec"] else last
+
+
+def started_modes(egress, mounts, mode):
+    """Args:
+    egress: the rendered egress service.
+    mounts: :func:`egress_mounts`.
+    mode: compose or swarm.
+
+    Returns:
+        ``{target: octal mode}`` of every egress tmpfs as Squid finds it: the
+        mount's mode where the deploy keeps it, else the image mountpoint's,
+        which runc copies onto a tmpfs without one, then the start command's
+        chmod.
+    """
+    chmods, _ = start(egress)
+    modes = {}
+    for mount in mounts:
+        if not isinstance(mount, dict) or mount.get("type") != "tmpfs":
+            continue
+        declared = (mount.get("tmpfs") or {}).get("mode")
+        kept = (
+            declared
+            if declared is not None and mode not in MODE_DROPPED
+            else IMAGE_MOUNTPOINT_MODE
+        )
+        modes[mount["target"]] = f"{chmods.get(mount['target'], kept):o}"
+    return modes
+
+
+def workspace_tmpfs_modes(project):
+    """Args:
+    project: the parsed compose project of a workspace runner.
+
+    Returns:
+        ``{target: mode}`` of every short-form tmpfs of its egress, ``None``
+        where the entry sets no mode.
+    """
+    modes = {}
+    for entry in project["services"][SERVICE].get("tmpfs") or []:
+        target, _, options = entry.partition(":")
+        fields = dict(
+            option.split("=", 1) for option in options.split(",") if "=" in option
+        )
+        modes[target] = fields.get("mode")
+    return modes
+
+
+def log_dir_findings(config, modes):
+    """Args:
+    config: a rendered ``squid.conf``.
+    modes: :func:`started_modes` or :func:`workspace_tmpfs_modes`.
+
+    Returns:
+        Every log directory the ``proxy`` user Squid drops to cannot write.
+    """
+    findings = []
+    for directory in sorted({posixpath.dirname(p) for p in log_paths(config).values()}):
+        mode = modes.get(directory)
+        if mode is None or not int(str(mode), 8) & OTHERS_WRITE:
+            findings.append(f"{directory} is a tmpfs of mode {mode} proxy cannot write")
+    return findings
 
 
 def log_findings(config, volumes=VOLUMES):
@@ -106,6 +269,61 @@ class TestEgressLogs(unittest.TestCase):
                 "access_log writes /var/log/squid/access.log outside a tmpfs of the egress",
                 "cache_log writes /var/log/squid/cache.log outside a tmpfs of the egress",
             ],
+        )
+
+    def test_the_proxy_user_writes_the_stack_egress_logs_in_both_modes(self):
+        config = render("squid.conf", [])
+        mounts = egress_mounts()
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                modes = started_modes(render_egress(mode), mounts, mode)
+                self.assertEqual(log_dir_findings(config, modes), [])
+
+    def test_the_stack_egress_start_execs_the_image_entrypoint(self):
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    start(render_egress(mode))[1], [*IMAGE_ENTRYPOINT, *IMAGE_COMMAND]
+                )
+        self.assertEqual(role_variable("SEMAPHORE_EGRESS_CONF_FILE"), IMAGE_COMMAND[1])
+
+    def test_negative_control_a_tmpfs_mode_without_the_chmod_fails_in_swarm(self):
+        config = render("squid.conf", [])
+        volumes = copy.deepcopy(VOLUMES)
+        volumes[LOG_VOLUME]["mounts"][0]["mode"] = "1777"
+        mounts = egress_mounts(volumes)
+        egress = render_egress("swarm")
+        egress.pop("entrypoint")
+        egress.pop("command")
+        self.assertEqual(
+            log_dir_findings(config, started_modes(egress, mounts, "compose")), []
+        )
+        self.assertEqual(
+            log_dir_findings(config, started_modes(egress, mounts, "swarm")),
+            ["/var/log/squid is a tmpfs of mode 755 proxy cannot write"],
+        )
+
+    def test_the_proxy_user_writes_the_workspace_egress_logs(self):
+        self.assertEqual(
+            log_dir_findings(
+                render("squid.conf", []), workspace_tmpfs_modes(render_workspace())
+            ),
+            [],
+        )
+
+    def test_negative_control_a_workspace_log_tmpfs_without_a_mode_is_reported(self):
+        project = render_workspace()
+        egress = project["services"][SERVICE]
+        egress["tmpfs"] = [entry.split(":")[0] for entry in egress["tmpfs"]]
+        self.assertEqual(
+            log_dir_findings(render("squid.conf", []), workspace_tmpfs_modes(project)),
+            ["/var/log/squid is a tmpfs of mode None proxy cannot write"],
+        )
+
+    def test_negative_control_a_log_tmpfs_closed_to_others_is_reported(self):
+        self.assertEqual(
+            log_dir_findings(render("squid.conf", []), {"/var/log/squid": "0755"}),
+            ["/var/log/squid is a tmpfs of mode 0755 proxy cannot write"],
         )
 
 

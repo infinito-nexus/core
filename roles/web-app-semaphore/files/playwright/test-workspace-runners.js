@@ -644,8 +644,7 @@ function hostSurvey(template, probe) {
 }
 
 exports.register = function (shared) {
-  const signIn = (page) =>
-    shared.signInViaBreakglassApi(page, shared.env.breakglassUsername, shared.env.breakglassPassword, LABEL);
+  const signIn = (page) => shared.signInAsAdministrator(page, LABEL);
 
   /**
    * Args:

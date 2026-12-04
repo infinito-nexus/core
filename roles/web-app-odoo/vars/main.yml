@@ -29,6 +29,7 @@ ODOO_LANGUAGE: "{{ HOST_LL_CC }}"
 ODOO_LANGUAGE_SCRIPT: "{{ [role_path, 'files/python/apply/language.py'] | path_join }}"
 ODOO_SIGNUP_PORTAL_SCRIPT: "{{ [role_path, 'files/python/apply/signup_portal.py'] | path_join }}"
 ODOO_TWO_FACTOR_POLICY_SCRIPT: "{{ [role_path, 'files/python/apply/two_factor_policy.py'] | path_join }}"
+ODOO_MAIL_SERVER_SCRIPT: "{{ [role_path, 'files/python/apply/mail_server.py'] | path_join }}"
 
 ODOO_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 
@@ -100,7 +101,8 @@ ODOO_SMTP_HOST: "{{ ODOO_EMAIL.host }}"
 ODOO_SMTP_PORT: "{{ ODOO_EMAIL.port | default(587) }}"
 ODOO_SMTP_USER: "{{ ODOO_EMAIL.username }}"
 ODOO_SMTP_PASSWORD: "{{ ODOO_EMAIL.password }}"
-ODOO_SMTP_SSL: "{{ lookup('tls', application_id, 'enabled') }}"
+ODOO_SMTP_ENCRYPTION: "{{ 'starttls' if ODOO_EMAIL.start_tls | bool else ('ssl' if ODOO_EMAIL.tls | bool else 'none') }}"
+ODOO_SMTP_SSL: "{{ ODOO_SMTP_ENCRYPTION == 'starttls' }}"
 
 ODOO_LDAP_MANAGED: "{{ lookup('config', application_id, 'services.odoo.directory.managed') }}"
 ODOO_LDAP_SERVER: "{{ lookup('config', application_id, 'services.odoo.directory.servers') | first }}"

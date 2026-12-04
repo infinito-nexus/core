@@ -1,8 +1,8 @@
 ---
 application_id: "web-app-semaphore"
-container_port: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 
 SEMAPHORE_SERVICE: "semaphore"
+SEMAPHORE_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 SEMAPHORE_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.name') }}"
 SEMAPHORE_SERVER_IMAGE: >-
   {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version')
@@ -39,6 +39,13 @@ SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').us
 SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
 SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
+SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+SEMAPHORE_BREAKGLASS_TOKEN_ENABLED: "{{ SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME | bool and not (SEMAPHORE_LOGIN_FORM | bool) }}"
+SEMAPHORE_BREAKGLASS_TOKEN_NAME: "e2e-breakglass"
+SEMAPHORE_BREAKGLASS_TOKEN_TTL: "24h"
+SEMAPHORE_BREAKGLASS_TOKEN_VAULTED: >-
+  {{ (groups.get('web-app-openbao') or []) | length > 0
+     and lookup('config', 'web-app-openbao', 'services.semaphore.enabled') | bool }}
 
 SEMAPHORE_OIDC_ADMIN_LOGIN: "{{ lookup('users', 'platform_administrator').username }}"
 SEMAPHORE_OIDC_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
@@ -100,7 +107,7 @@ SEMAPHORE_LDAP_SEARCH_FILTER: >-
   }}=cn={{ application_id }}-{{ semaphore_login_role }},{{ LDAP.DN.OU.ROLES }}){% endfor %}))
 
 SEMAPHORE_PROJECT_NAME: "{{ SOFTWARE_NAME }}"
-SEMAPHORE_API_URL: "http://127.0.0.1:{{ container_port }}/api"
+SEMAPHORE_API_URL: "http://127.0.0.1:{{ SEMAPHORE_CONTAINER_PORT }}/api"
 SEMAPHORE_API_TOKEN_NAME: "{{ SOFTWARE_DOMAIN }}-deploy"
 SEMAPHORE_API_TOKEN_MINUTES: 30
 SEMAPHORE_PLATFORM_RUNNER_TAGS:
@@ -195,6 +202,7 @@ SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphor
 SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
+  - "shell/runner/*"
   - "python/*"
   - "python/bao/*"
   - "python/monitoring/*"
@@ -214,7 +222,7 @@ SEMAPHORE_RUNNER_SOURCE_GLOBS:
 SEMAPHORE_RUNNER_SOURCES: >-
   {{ query('fileglob', *(SEMAPHORE_RUNNER_SOURCE_GLOBS | map('regex_replace', '^', SEMAPHORE_RUNNER_SOURCE_DIR ~ '/') | list))
      | sort }}
-SEMAPHORE_RUNNER_SERVER_URL: "http://{{ SEMAPHORE_SERVICE }}:{{ container_port }}"
+SEMAPHORE_RUNNER_SERVER_URL: "http://{{ SEMAPHORE_SERVICE }}:{{ SEMAPHORE_CONTAINER_PORT }}"
 SEMAPHORE_RUNNER_TMP: "{{ lookup('volume', application_id, 'semaphore_runner_work').target }}"
 SEMAPHORE_RUNNER_REPOSITORY: "/opt/app-control"
 SEMAPHORE_RUNNER_BASE_ARG: "SEMAPHORE_RUNNER_BASE_IMAGE"
@@ -551,12 +559,15 @@ SEMAPHORE_EGRESS_SERVICE: "egress"
 SEMAPHORE_EGRESS_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.name') }}"
 SEMAPHORE_EGRESS_CONF_FILE: "{{ lookup('volume', application_id, 'semaphore_egress_squid_conf').target }}"
 SEMAPHORE_EGRESS_HOSTS_FILE: "{{ lookup('volume', application_id, 'semaphore_egress_hosts').target }}"
+SEMAPHORE_EGRESS_LOG_DIR: "{{ lookup('volume', application_id, 'semaphore_egress_logs').target }}"
 SEMAPHORE_WORKSPACE_EGRESS: "{{ SEMAPHORE_EGRESS_SERVICE }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.ports.internal.http') }}"
 SEMAPHORE_RUNNER_PROXY_ENV:
   EGRESS_PROXY: "{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   HTTPS_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   HTTP_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   NO_PROXY: ""
+SEMAPHORE_RUNNER_IMAGE_ENV:
+  - INFINITO_SRC_DIR
 SEMAPHORE_WORKSPACE_NETWORK: "workspace"
 SEMAPHORE_EGRESS_CLOSED: >-
   {{ (SEMAPHORE_WORKSPACE_CLOSED

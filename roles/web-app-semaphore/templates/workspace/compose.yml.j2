@@ -45,7 +45,7 @@ services:
       {% for proxy_name, proxy_value in SEMAPHORE_RUNNER_PROXY_ENV | dictsort %}
       {{ proxy_name }}: {{ proxy_value | to_json }}
       {% endfor %}
-      SEMAPHORE_FORWARDED_ENV_VARS: {{ SEMAPHORE_RUNNER_PROXY_ENV | list | sort | to_json | to_json }}
+      SEMAPHORE_FORWARDED_ENV_VARS: {{ (SEMAPHORE_RUNNER_PROXY_ENV | list + SEMAPHORE_RUNNER_IMAGE_ENV) | sort | to_json | to_json }}
     volumes: # nocheck: compose-inline-mount-section  per-workspace host files of a node-local project, not services.yml volumes
       - "{{ semaphore_workspace_dir }}/runner.token:{{ SEMAPHORE_RUNNER_TOKEN_FILE }}:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
     {{ lookup('container_networks', internal=SEMAPHORE_WORKSPACE_NETWORK) | indent(4) }}
@@ -64,7 +64,7 @@ services:
       - "no-new-privileges:true"
     tmpfs:
       - /var/spool/squid
-      - /var/log/squid
+      - "{{ SEMAPHORE_EGRESS_LOG_DIR }}:mode=1777"
       - /var/cache/squid
       - /run
     volumes: # nocheck: compose-inline-mount-section  per-workspace host files of a node-local project, not services.yml volumes

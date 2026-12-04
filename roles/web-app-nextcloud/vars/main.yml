@@ -32,7 +32,8 @@ NEXTCLOUD_PINNED_PLUGINS: >-
   {{ NEXTCLOUD_PLUGIN_ITEMS
      | selectattr('value.config.archive', 'defined')
      | selectattr('value.enabled', 'true')
-     | map(attribute='key') | list }}
+     | map(attribute='key') | list
+     + (['user_oidc'] if lookup('sso_oidc_plugin') == 'user_oidc' else []) }}
 NEXTCLOUD_PLUGINS_PINNED: "{{ NEXTCLOUD_PINNED_PLUGINS | length > 0 }}"
 NEXTCLOUD_PLUGINS_ENABLED: "{{ lookup('config', application_id, 'services.nextcloud.plugins_enabled') }}"
 NEXTCLOUD_LOGIN_2FA: "{{ lookup('config', application_id, 'services.nextcloud.login.method.2fa.enabled') | bool }}"
@@ -62,6 +63,18 @@ NEXTCLOUD_HOST_FPM_POOL_PATH: "{{ [ lookup('container', application_id, 'directo
 
 NEXTCLOUD_CNODE_PLUGIN_TASKS_PATH: "{{ [role_path, 'tasks/addons/'] | path_join }}"
 
+# Exception: temporary pin, user_oidc 8.13.0 keeps one Nextcloud session per IdP sid until a release ships the fix of this pull request.
+# upstream: https://github.com/nextcloud/user_oidc/pull/1652
+NEXTCLOUD_USER_OIDC_PIN:
+  pull_request: "https://github.com/nextcloud/user_oidc/pull/1652"
+  repository: "kevinveenbirkenbach/user_oidc"
+  commit: "8aa43931a1585ea88270bfda82fcbf1cc9a06c47"
+  base_version: "8.13.0"
+  files:
+    lib/Controller/LoginController.php: "773b9fadb9b6f493cbeb8b35a2c2ec0fe063197f1c0c509bf0d697bd71937b32"
+    lib/Db/SessionMapper.php: "b618483b2814d13d971213241521a86800331b732304b0cbd6d274a44bf518e7"
+    lib/Migration/Version081301Date20261201120000.php: "db386d959fd3e6de6138338b68ae2faffe0b16158bf9581e14a7daa571b49000"
+NEXTCLOUD_USER_OIDC_PIN_STAGE: "/tmp/nextcloud-plugin-user_oidc-overlay"
 NEXTCLOUD_USER_OIDC_PROVIDER: "{{ lookup('config', application_id, 'services.sso.oidc.backchannel_logout_path') | basename }}"
 NEXTCLOUD_USER_OIDC_OPTIONS:
   - "--clientid={{ lookup('config', application_id, 'services.sso.oidc.clients').user_oidc }}"

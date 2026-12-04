@@ -305,6 +305,9 @@ def format_table(results: list[ScenarioResult]) -> str:
 def main(argv: list[str] | None = None, *, runner: Runner = stack_runner) -> int:
     """Play the selected scenarios and print the result table.
 
+    Returns 1 when a scenario fails or when the selection plays no scenario
+    at all, so an empty table never reads as a green run.
+
     Args:
         argv: the command line, ``sys.argv[1:]`` when None.
         runner: runs one step command against the stack.
@@ -320,6 +323,13 @@ def main(argv: list[str] | None = None, *, runner: Runner = stack_runner) -> int
         for scenario in scenarios:
             print(scenario.id)
         return 0
+    if not scenarios:
+        print(
+            f"cli.agents.scenarios: no scenario plays in mode {args.mode or 'any'}; "
+            "an empty run proves nothing",
+            file=sys.stderr,
+        )
+        return 1
 
     inventory = load_yaml(str(PROJECT_ROOT / DEV_INVENTORY_VARS_FILE))
     results = run_all(

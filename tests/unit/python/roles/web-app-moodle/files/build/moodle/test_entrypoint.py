@@ -209,6 +209,14 @@ class TestMoodleEntrypoint(unittest.TestCase):
         self.assertFalse(self.stage.exists())
         self.assertEqual(read_text(str(self.sentinel)), "5.3")
 
+    def test_a_stage_a_killed_bootstrapper_left_is_dropped_on_the_next_start(self):
+        self.ship(LAYOUT_5)
+        self.start("5.3")
+        self.write(self.stage, LAYOUT_5)
+        self.start("5.3")
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(self.shipped_files_in_the_volume(), set(LAYOUT_5))
+
     def test_an_image_older_than_the_recorded_release_refuses_to_replace_it(self):
         self.upgrade_path.write_text("5.10.0 4.4.0\n")
         self.ship(LAYOUT_5)

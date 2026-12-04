@@ -221,7 +221,7 @@ exports.register = function (shared) {
 
   /**
    * Args:
-   *   page: a page carrying the break-glass session.
+   *   page: a page carrying an administrator session.
    *
    * Returns:
    *   The app-control `project` and its template `start all` as the API returns it.
@@ -237,7 +237,7 @@ exports.register = function (shared) {
 
   /**
    * Args:
-   *   page: a page carrying the break-glass session.
+   *   page: a page carrying an administrator session.
    *   projectId: the app-control project.
    *
    * Returns:
@@ -249,7 +249,7 @@ exports.register = function (shared) {
 
   /**
    * Args:
-   *   page: a page carrying the break-glass session.
+   *   page: a page carrying an administrator session.
    *   projectId: the app-control project.
    */
   async function dropMarkers(page, projectId) {
@@ -261,7 +261,7 @@ exports.register = function (shared) {
   test("locked template: a deploy realigns a template changed by hand", async ({ page }) => {
     const updatePass = strictFlag(process.env.DEPLOY_IS_UPDATE, "DEPLOY_IS_UPDATE");
     test.setTimeout(resolveTimeout(SIGN_IN_MS + 20 * REQUEST_MS));
-    await shared.signInViaBreakglassApi(page, shared.env.breakglassUsername, shared.env.breakglassPassword, LABEL);
+    await shared.signInAsAdministrator(page, LABEL);
     const { project, template } = await startAll(page);
 
     if (!updatePass) {

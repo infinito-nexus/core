@@ -164,11 +164,15 @@ semaphore_egress_scratch:
       target: /var/spool/squid
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
     - service: egress
-      target: /var/log/squid
-      when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
-    - service: egress
       target: /var/cache/squid
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
     - service: egress
       target: /run
+      when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
+
+semaphore_egress_logs:
+  type: tmpfs
+  mounts:
+    - service: egress
+      target: /var/log/squid
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
