@@ -17,7 +17,7 @@
   loop: "{{ WAZUH_CERTS_REQUIRED_FILES }}"
   register: wazuh_certs_files
 
-- name: "🔍 Check every Wazuh certificate stays valid for {{ WAZUH_CERTS_MIN_VALID_DAYS }} more days"
+- name: "🔍 Check each Wazuh cert stays valid {{ WAZUH_CERTS_MIN_VALID_DAYS }} more days"
   ansible.builtin.command:
     argv:
       - openssl
