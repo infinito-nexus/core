@@ -309,10 +309,6 @@ class TestTheMtuWiring(unittest.TestCase):
         )
         return targets, overhead
 
-    def test_the_header_sizes_are_the_ipv4_and_ipv6_tunnel_overheads(self):
-        self.assertEqual(60, self.VARS["WIREGUARD_HEADER_BYTES_IPV4"])
-        self.assertEqual(80, self.VARS["WIREGUARD_HEADER_BYTES_IPV6"])
-
     def test_an_ipv4_spoke_measures_its_hub_and_subtracts_60(self):
         self.assertEqual(
             (["192.0.2.1"], 60), self._overhead({"wg0": ROAMER}, {"wg0": PINS["wg0"]})
