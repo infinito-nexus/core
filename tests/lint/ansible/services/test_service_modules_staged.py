@@ -58,12 +58,14 @@ def module_dirs(role: str, task: str) -> set[Path]:
 
 
 def imported_siblings(role: str, entrypoint: str, task: str) -> list[str]:
-    """Return the sibling module file names the entrypoint imports by bare name.
-
+    """
     Args:
         role: role directory name under ``roles/``.
         entrypoint: file name of the module the image runs.
         task: role-relative path of the task that stages the build context.
+
+    Returns:
+        The sibling module file names the entrypoint imports by bare name.
     """
     directories = module_dirs(role, task)
     source = python_dir(role) / entrypoint

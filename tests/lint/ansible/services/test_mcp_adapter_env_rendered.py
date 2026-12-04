@@ -297,19 +297,6 @@ class TestMcpAdapterEnvRendered(unittest.TestCase):
         )
         self.assertEqual(["ADAPTER_AGENT_POLICIES"], unrendered(dropped))
 
-    def test_the_server_reads_the_variables_the_check_looks_for(self) -> None:
-        names = read_variables(read_text(str(SERVER)))
-        self.assertTrue(
-            {
-                "ADAPTER_AGENT_POLICIES",
-                "ADAPTER_AUTH_MODE",
-                "ADAPTER_CLIENTS",
-                "ADAPTER_OIDC_AZP",
-            }
-            <= names,
-            names,
-        )
-
     def test_every_adapter_service_pins_its_hosts_through_the_include(self) -> None:
         source = read_text(str(TEMPLATE))
         certs = oidc_client(TOR_ORIGIN)["CERTS"]

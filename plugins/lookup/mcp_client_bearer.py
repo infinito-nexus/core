@@ -1,13 +1,7 @@
-"""Lookup ``mcp_client_bearer``: the secret one client presents to a provider.
-
+"""
+Usage:
     "{{ lookup('mcp_client_bearer', 'web-app-gitea', 'test-e2e-cli') }}"
     -> the bearer that client sends, or "" when none is minted yet
-
-Which secret that is depends on ``mcp.credential.source``: an adapter fronts
-its upstream and issues its own bearer under the role's ``secrets.credentials``,
-while a native or plugin provider hands out the token its principal holds in
-the store. Reading the wrong one yields a secret that exists, authenticates
-something, and is rejected by the endpoint under test.
 """
 
 from __future__ import annotations
@@ -25,13 +19,15 @@ from utils.roles.applications.mcp import client_token, resolve_credential
 def resolve_provider_credential(
     lookup: LookupBase, application_id: str, variables: dict[str, Any]
 ) -> tuple[str, str, str]:
-    """Return ``(token, owner, login)`` as every client renderer resolves them.
-
+    """
     Args:
         lookup: the lookup instance whose loader and templar run the
             ``config`` and ``users`` sub-lookups.
         application_id: the provider role whose credential is wanted.
         variables: the templar variables in scope for those sub-lookups.
+
+    Returns:
+        ``(token, owner, login)`` of the provider credential.
     """
     templar = getattr(lookup, "_templar", None)
     config = lookup_loader.get("config", loader=lookup._loader, templar=templar)

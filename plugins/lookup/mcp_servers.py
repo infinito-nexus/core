@@ -155,11 +155,13 @@ def client_credentials(
 def select_deployed(
     servers: list[dict[str, Any]] | None, closure: set[str] | None
 ) -> list[dict[str, Any]]:
-    """Drop providers this run does not deploy.
+    """
+    Args:
+        servers: the provider entries.
+        closure: the application ids this run deploys; empty filters nothing.
 
-    An empty closure (a persistent host) filters nothing: discovery that silently
-    dropped every provider would look exactly like a deployment without any,
-    which is the failure this module refuses to produce elsewhere.
+    Returns:
+        The entries whose ``id`` the closure holds.
     """
     if not servers:
         return list(servers or [])
