@@ -23,7 +23,7 @@
       changed_when: true
 
 - name: "🪣 Configure the object store as attachment storage before the `-u all` boot"
-  include_tasks: 07_objstore.yml
+  include_tasks: 03_install_modules/objstore.yml
   when: ODOO_OBJSTORE_ENABLED | bool
 
 - name: "📝 Flag Odoo for an offline `-u all` on the next boot"
@@ -42,7 +42,7 @@
   when: IS_SWARM_MODE
 
 - name: "🔍 Re-resolve Odoo hosting node + container id after the update restart"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ ODOO_SERVICE }}"
     resolve_output_prefix: ODOO
@@ -59,3 +59,6 @@
   retries: 60
   delay: 10
   until: odoo_health_after_update.rc == 0
+
+- name: "🌐 Activate the platform language"
+  include_tasks: 03_install_modules/language.yml

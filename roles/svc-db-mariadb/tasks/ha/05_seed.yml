@@ -1,0 +1,101 @@
+---
+# Param: mariadb_seed  one `_mariadb_ha_state` result: `.item` is the instance, `.stdout` its state (`empty`: it seeds itself from a peer, or `data`)
+- name: "🔧 MariaDB HA | Remember {{ mariadb_seed.item.service }} and the writer"
+  ansible.builtin.set_fact:
+    _mariadb_seed_target: "{{ mariadb_seed.item }}"
+    _mariadb_seed_primary: "{{ MARIADB_INSTANCES.instances | selectattr('service', 'equalto', MARIADB_PRIMARY_INSTANCE) | first }}"
+
+- name: "⏳ MariaDB HA | Wait until {{ mariadb_seed.item.service }} seeded itself"
+  when: mariadb_seed.stdout == 'empty'
+  block:
+    - name: "⏳ MariaDB HA | Wait for the ready marker of {{ mariadb_seed.item.service }}"
+      ansible.builtin.shell: |
+        container exec {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} test -e {{ MARIADB_HA_READY_MARKER | quote }}
+      register: _mariadb_seed_ready
+      until: _mariadb_seed_ready.rc == 0
+      retries: "{{ (MARIADB_HA_PRIMARY_SEED_TIMEOUT | int) // 10 }}"
+      delay: 10
+      changed_when: false
+      delegate_to: "{{ _mariadb_seed_target.host }}"
+
+    - name: "🔑 MariaDB HA | Carry rotated passwords into {{ mariadb_seed.item.service }}"
+      include_tasks:
+        file: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/utils/rotate_apply.yml') }}"
+        apply:
+          delegate_to: "{{ _mariadb_seed_target.host }}"
+      vars:
+        mariadb_rotate_instance: "{{ _mariadb_seed_target }}"
+
+- name: "⏳ MariaDB HA | Wait until {{ _mariadb_seed_target.service }} accepts root"
+  ansible.builtin.shell: |
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} {{ MARIADB_HA_SQL }}
+  args:
+    stdin: "{{ lookup('file', role_path ~ '/files/sql/health_probe.sql') }}"
+  register: _mariadb_seed_up
+  until: _mariadb_seed_up.rc == 0
+  retries: 120
+  delay: 5
+  changed_when: false
+  delegate_to: "{{ _mariadb_seed_target.host }}"
+
+- name: "🔗 MariaDB HA | Point {{ _mariadb_seed_target.service }} at the writer"
+  ansible.builtin.shell: |
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} {{ MARIADB_HA_SQL }}
+  args:
+    stdin: |
+      STOP SLAVE;
+      CHANGE MASTER TO
+        MASTER_HOST = '{{ MARIADB_ELECTOR_PEER_TEMPLATE | replace('{host}', _mariadb_seed_primary.host_id) }}',
+        MASTER_USER = {{ MARIADB_REPLICATION_USER | mariadb_sql_literal }},
+        MASTER_PASSWORD = {{ MARIADB_REPLICATION_PWD | mariadb_sql_literal }},
+        MASTER_USE_GTID = slave_pos,
+        MASTER_CONNECT_RETRY = 1;
+      START SLAVE;
+  delegate_to: "{{ _mariadb_seed_target.host }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  changed_when: true
+  when: mariadb_seed.stdout == 'data'
+
+- name: "🔍 MariaDB HA | Read the writer's binlog position"
+  ansible.builtin.shell: >
+    container exec -i {{ MARIADB_PRIMARY_CID | quote }}
+    {{ MARIADB_HA_SQL }}
+  args:
+    stdin: "SELECT @@GLOBAL.gtid_binlog_pos;"
+  register: _mariadb_seed_writer_pos
+  changed_when: false
+  delegate_to: "{{ MARIADB_PRIMARY_NODE }}"
+
+- name: "⏳ MariaDB HA | Wait until {{ _mariadb_seed_target.service }} has caught up"
+  ansible.builtin.shell: |
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} {{ MARIADB_HA_SQL }}
+  args:
+    stdin: "SELECT MASTER_GTID_WAIT('{{ _mariadb_seed_writer_pos.stdout | trim }}', 600);"
+  register: _mariadb_seed_caught_up
+  failed_when: false
+  changed_when: false
+  delegate_to: "{{ _mariadb_seed_target.host }}"
+
+- name: "🛑 MariaDB HA | Report {{ _mariadb_seed_target.service }} that did not catch up"
+  when: (_mariadb_seed_caught_up.stdout | trim) != '0'
+  block:
+    - name: "🔍 MariaDB HA | Replication errors of {{ _mariadb_seed_target.service }}"
+      ansible.builtin.shell: |
+        set -o pipefail
+        printf 'SHOW SLAVE STATUS\\G\n' | container exec -i {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} {{ MARIADB_HA_SQL }} | grep -E '_Running:|Last_(IO|SQL)_Error:' || true
+      args:
+        executable: /bin/bash
+      register: _mariadb_seed_replica_errors
+      changed_when: false
+      delegate_to: "{{ _mariadb_seed_target.host }}"
+
+    - name: "🛑 MariaDB HA | {{ _mariadb_seed_target.service }} did not catch up"
+      ansible.builtin.fail:
+        msg: "MASTER_GTID_WAIT returned {{ _mariadb_seed_caught_up.stdout | trim }}: {{ _mariadb_seed_replica_errors.stdout | default('') }}"
+
+- name: "🏁 MariaDB HA | Let {{ _mariadb_seed_target.service }}'s elector compete"
+  ansible.builtin.shell: |
+    container exec {{ lookup('container_address', application_id, entity_name, instance=_mariadb_seed_target) }} touch {{ MARIADB_HA_READY_MARKER | quote }}
+  delegate_to: "{{ _mariadb_seed_target.host }}"
+  changed_when: true
+  when: mariadb_seed.stdout == 'data'

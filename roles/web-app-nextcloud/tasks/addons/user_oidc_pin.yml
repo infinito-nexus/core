@@ -1,0 +1,47 @@
+---
+- name: "📁 Create the staging directories of the user_oidc overlay"
+  ansible.builtin.file:
+    path: "{{ [NEXTCLOUD_USER_OIDC_PIN_STAGE, item] | path_join }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ NEXTCLOUD_USER_OIDC_PIN.files | map('dirname') | unique | list }}"
+
+- name: "⬇️ Stage the user_oidc files of the pinned fix commit, verified by sha256"
+  get_url_retry:
+    url: "https://raw.githubusercontent.com/{{ NEXTCLOUD_USER_OIDC_PIN.repository }}/{{ NEXTCLOUD_USER_OIDC_PIN.commit }}/{{ item.key }}"
+    dest: "{{ [NEXTCLOUD_USER_OIDC_PIN_STAGE, item.key] | path_join }}"
+    checksum: "sha256:{{ item.value }}"
+    mode: "0644"
+  loop: "{{ NEXTCLOUD_USER_OIDC_PIN.files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: "🩹 Overlay the pinned fix on user_oidc {{ NEXTCLOUD_USER_OIDC_PIN.base_version }}"
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    tar -C {{ NEXTCLOUD_USER_OIDC_PIN_STAGE | quote }} -cf - {{ NEXTCLOUD_USER_OIDC_PIN.files | map('quote') | join(' ') }}
+    | {{ NEXTCLOUD_DOCKER_EXEC_INTERACTIVE }}
+    sh -c {{ lookup('file', 'shell/utils/overlay_pinned_app.sh') | quote }}
+    overlay_pinned_app.sh {{ NEXTCLOUD_APPS_DIRECTORY | quote }} user_oidc {{ NEXTCLOUD_USER_OIDC_PIN.base_version | quote }}
+  args:
+    executable: /bin/bash
+  register: nextcloud_user_oidc_overlay
+  changed_when: "'[CHANGED]' in nextcloud_user_oidc_overlay.stdout"
+  failed_when: nextcloud_user_oidc_overlay.rc not in [0, 3]
+
+- name: "🛑 Refuse to overlay a user_oidc release the pin was not made for"
+  ansible.builtin.fail:
+    msg: >-
+      user_oidc {{ nextcloud_user_oidc_overlay.stderr | replace('[VERSION]', '') | trim }}
+      is installed, but NEXTCLOUD_USER_OIDC_PIN in roles/web-app-nextcloud/vars/main.yml overlays commit
+      {{ NEXTCLOUD_USER_OIDC_PIN.commit }} of {{ NEXTCLOUD_USER_OIDC_PIN.pull_request }} on
+      {{ NEXTCLOUD_USER_OIDC_PIN.base_version }}. When the installed release contains that fix, remove the
+      pin and return to the plain app-store user_oidc; otherwise rebuild the pin for the installed release.
+  when: nextcloud_user_oidc_overlay.rc == 3
+
+- name: "🗃️ Run the user_oidc migrations the overlay brings"
+  ansible.builtin.command:
+    cmd: "{{ NEXTCLOUD_DOCKER_EXEC_INTERACTIVE }} php -- {{ NEXTCLOUD_DOCKER_WORK_DIRECTORY | quote }} user_oidc"
+    stdin: "{{ lookup('file', 'php/utils/migrate_app.php') }}"
+  register: nextcloud_user_oidc_migrations
+  changed_when: "'MIGRATED []' not in nextcloud_user_oidc_migrations.stdout"

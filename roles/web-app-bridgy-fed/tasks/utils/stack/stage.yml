@@ -1,0 +1,7 @@
+---
+- name: "🎬 Stage the oauth_dropins link script of the {{ application_id }} build context"
+  stack_host_copy:
+    src: "python/link_oauth_dropins_static.py"
+    dest: "{{ [ lookup('container', application_id, 'directories.instance'), 'link_oauth_dropins_static.py' ] | path_join }}"
+    mode: "0644"
+  register: bridgy_fed_link_script_copy

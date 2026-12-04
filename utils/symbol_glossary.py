@@ -45,6 +45,8 @@ SYMBOLS: dict[str, str] = {
     "grype": "🍇",
     "osv": "🐙",
     "stack": "🥞",
+    "ha": "🔱",
+    "standalone": "☝️",
     "host": "💻",
     "row": "🔢",
     "id": "🆔",
@@ -75,7 +77,6 @@ SYMBOLS: dict[str, str] = {
     "beta": "🌿",
     "rc": "🚦",
     "stable": "🟢",
-    "maintenance": "🔧",
     "deprecated": "🚫",
     "eol": "🪦",
 }

@@ -30,6 +30,22 @@ if command -v apt-get >/dev/null 2>&1; then
 	fi
 fi
 
+# Param: $1 sysctl key, $2 lowest value the lab needs
+raise_sysctl() {
+	local have
+	have="$(sysctl -n "$1" 2>/dev/null || echo 0)"
+	[ "${have}" -lt "$2" ] || return 0
+	if [ "$(id -u)" -eq 0 ]; then
+		sysctl -qw "$1=$2"
+	else
+		sudo sysctl -qw "$1=$2"
+	fi
+	echo "==> raised $1 from ${have} to $2"
+}
+raise_sysctl fs.inotify.max_user_instances 8192
+raise_sysctl fs.inotify.max_user_watches 524288
+raise_sysctl fs.inotify.max_queued_events 65536
+
 if docker exec "${INFINITO_CONTAINER}" docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'tor'; then
 	echo "==> quiescing CI compose tor (competing onion publisher)"
 	docker exec "${INFINITO_CONTAINER}" docker stop tor
@@ -37,14 +53,24 @@ fi
 
 bash "${SCRIPT_DIR}/../utils/unmount/nfs_mounts.sh" "${NFS_SERVER}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 bash "${SCRIPT_DIR}/../utils/unmount/host_state.sh" "${INFINITO_DIR_VAR_LIB:?}"
-for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
+read -ra all_nodes <<<"${SWARM_LAB_ALL_NODES:?run utils/topology/export.sh first}"
+for node in "${all_nodes[@]}"; do
 	docker rm -f "${node}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 done
 docker volume rm "${SWARM_NAME}_nfs-export" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
+read -ra LAB_NODES <<<"${SWARM_LAB_NODES:?run utils/topology/export.sh first}"
+LAB_PROFILES=(--profile drill)
+proxmox_profile="$(PYTHONPATH="${REPO_ROOT}" python3 -m utils.tests.swarm.proxmox_host "${APP_ID}")"
+if [ -n "${proxmox_profile}" ]; then
+	echo "==> ${APP_ID} deploys a flavor that runs alone on ${PROXMOX_NODE}; bringing it up"
+	LAB_NODES+=("${PROXMOX_NODE}")
+	LAB_PROFILES+=(--profile "${proxmox_profile}")
+fi
+LAB_BAND="${#all_nodes[@]}"
 if [ -z "${INFINITO_IMAGE:-}" ]; then
-	INFINITO_IMAGE="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/local.sh"):${INFINITO_IMAGE_TAG:?}"
+	INFINITO_IMAGE="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/local.sh")"
 	export INFINITO_IMAGE
 	if ! docker image inspect "${INFINITO_IMAGE}" >/dev/null 2>&1; then
 		echo "==> building local infinito image ${INFINITO_IMAGE} for distro ${INFINITO_DISTRO}"
@@ -54,35 +80,37 @@ fi
 
 COMPOSE_FILE="${SCRIPT_DIR}/../../../../../compose/swarm/compose.yml"
 COMPOSE_ARGS=(-f "${COMPOSE_FILE}")
-CACHE_FRONTEND="infinito-package-cache-frontend"
-REGISTRY_CACHE="infinito-registry-cache"
-CACHE_NET=""
-if docker inspect "${CACHE_FRONTEND}" >/dev/null 2>&1; then
-	CACHE_NET="$(docker inspect "${CACHE_FRONTEND}" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' | head -n1)"
-	echo "==> package-cache detected on ${CACHE_NET}; wiring swarm nodes to it"
-	registry_ca_src="$(docker inspect "${REGISTRY_CACHE}" \
-		--format '{{range .Mounts}}{{if eq .Destination "/ca"}}{{.Source}}{{end}}{{end}}' 2>/dev/null || true)"
-	if [ -z "${registry_ca_src}" ]; then
-		echo "FAILURE: ${CACHE_FRONTEND} is up but ${REGISTRY_CACHE} exposes no /ca bind; the nodes cannot learn its MITM CA" >&2
-		exit 1
-	fi
-	export INFINITO_CACHE_REGISTRY_CA_HOST_PATH="${registry_ca_src}"
-	echo "==> registry-cache CA source: ${INFINITO_CACHE_REGISTRY_CA_HOST_PATH}"
+if [ "${INFINITO_SWARM_DB_TOPOLOGY:?run utils/topology/export.sh first}" = "ha" ]; then
+	COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ha.override.yml")
+fi
+CACHE_NET="$(cd "${REPO_ROOT}" && python3 -m cli.administration.infra attach)"
+if [ -n "${CACHE_NET}" ]; then
+	echo "==> infra runner attached on ${CACHE_NET}; wiring swarm nodes to it"
+	echo "==> registry-cache CA source: ${INFINITO_CACHE_REGISTRY_CA_HOST_PATH:?Run 'make dotenv' to generate the .env single source of truth}"
 	python3 -m cli.meta.cache
 	COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/cache.override.yml")
+	if [ "${INFINITO_SWARM_DB_TOPOLOGY}" = "ha" ]; then
+		COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ha/cache.override.yml")
+	fi
 	if [ -n "${INFINITO_CACHE_SHARED_HOST_PATH:-}" ]; then
 		echo "==> shared package cache ${INFINITO_CACHE_SHARED_HOST_PATH} mounted into every node"
 		COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/shared-cache.override.yml")
+		if [ "${INFINITO_SWARM_DB_TOPOLOGY}" = "ha" ]; then
+			COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ha/shared-cache.override.yml")
+		fi
 		if [ -n "${INFINITO_CACHE_HOST_PACMAN_PATH:-}" ]; then
 			echo "==> host pacman cache ${INFINITO_CACHE_HOST_PACMAN_PATH} mounted read-only into every node"
 			COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/pacman.override.yml")
+			if [ "${INFINITO_SWARM_DB_TOPOLOGY}" = "ha" ]; then
+				COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ha/pacman.override.yml")
+			fi
 		fi
 	fi
 fi
 
 build_attempts=3
 for attempt in $(seq 1 "${build_attempts}"); do
-	docker compose "${COMPOSE_ARGS[@]}" -p "${SWARM_NAME}" --profile drill build && break
+	docker compose "${COMPOSE_ARGS[@]}" -p "${SWARM_NAME}" "${LAB_PROFILES[@]}" build && break
 	if [ "${attempt}" -eq "${build_attempts}" ]; then
 		echo "FAILURE: node image build failed after ${build_attempts} attempts" >&2
 		exit 1
@@ -90,7 +118,7 @@ for attempt in $(seq 1 "${build_attempts}"); do
 	sleep $((attempt * 5))
 done
 
-docker compose "${COMPOSE_ARGS[@]}" -p "${SWARM_NAME}" --profile drill up -d
+docker compose "${COMPOSE_ARGS[@]}" -p "${SWARM_NAME}" "${LAB_PROFILES[@]}" up -d
 
 if [ -n "${CACHE_NET}" ]; then
 	cache_subnet="$(docker network inspect "${CACHE_NET}" \
@@ -105,14 +133,14 @@ if [ -n "${CACHE_NET}" ]; then
 	esac
 	cache_prefix="${cache_subnet%.0/24}"
 
-	node_octet=$((200 + INFINITO_INSTANCE * 5))
+	node_octet=$((200 + INFINITO_INSTANCE * LAB_BAND))
 	pin_nodes=true
-	if [ "$((node_octet + 4))" -gt 254 ]; then
+	if [ "$((node_octet + LAB_BAND - 1))" -gt 254 ]; then
 		echo "==> INFINITO_INSTANCE=${INFINITO_INSTANCE} leaves no pinned node band in ${cache_prefix}.0/24; Docker assigns the node addresses from ${CACHE_NET}'s pool" >&2
 		pin_nodes=false
 	fi
 
-	for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
+	for node in "${LAB_NODES[@]}"; do
 		connect_args=()
 		if [ "${pin_nodes}" = true ]; then
 			connect_args=(--ip "${cache_prefix}.${node_octet}")
@@ -133,6 +161,9 @@ if [ -n "${CACHE_NET}" ]; then
 fi
 
 ansible-playbook \
-	-i "${MGR},${WRK1},${WRK2},${NFS_SERVER},${BACKUP_NODE}," \
+	-i "$(
+		IFS=,
+		echo "${LAB_NODES[*]}"
+	)," \
 	-c docker \
 	"${SCRIPT_DIR}/../../../../../compose/swarm/playbook.yml"

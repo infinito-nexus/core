@@ -9,7 +9,7 @@
 #   EXT_TARBALL                node-side path to the downloaded .tar.gz
 #   MEDIAWIKI_HTML_DIR         target directory inside the container
 #   MEDIAWIKI_USER             unix user to own extracted files inside the container
-#   MW_CID                     resolved container id (resolve_host_cid), local to this node
+#   MW_CID                     resolved container id (swarm/resolve/host_cid.yml), local to this node
 set -euo pipefail
 
 ADDRESS="${MW_CID:?MW_CID env var (resolved container id) required}"
