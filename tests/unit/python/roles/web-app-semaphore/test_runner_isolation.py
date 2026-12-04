@@ -50,6 +50,7 @@ BLOCK_FORBIDDEN = (
 SIDECAR_CAPABILITIES = ["SETUID", "SETGID"]
 EXPORT_RUNNER = "export-runner"
 EGRESS = "egress"
+SERVER = "semaphore"
 EXPORT_NETWORK = "export"
 EXPORT_ENV_FILE = "/opt/compose/semaphore/env/export-runner.env"
 RUNNER_ENV_FILE = "/opt/compose/semaphore/env/task-runner.env"
@@ -515,8 +516,9 @@ def export_shape_findings(project: dict) -> list[str]:
 
     Returns:
         Why the export runner lacks the workspace runner shape, has a route
-        out beside its egress proxy, or why another member of its network
-        has one.
+        out beside its egress proxy, why a member beyond the runner, the
+        proxy and the server it polls joins its network, or why the runner
+        or the proxy has another route.
     """
     services = project["services"]
     runner = services[EXPORT_RUNNER]
@@ -536,9 +538,11 @@ def export_shape_findings(project: dict) -> list[str]:
         for name, service in services.items()
         if EXPORT_NETWORK in (service.get("networks") or {})
     )
-    if members != sorted([EXPORT_RUNNER, EGRESS]):
+    if members != sorted([EXPORT_RUNNER, EGRESS, SERVER]):
         findings.append(f"the export network holds {members}")
     for name in members:
+        if name == SERVER:
+            continue
         outside = sorted(set(services[name].get("networks") or {}) - {EXPORT_NETWORK})
         expected = ["default"] if name == EGRESS else []
         if outside != expected:
@@ -838,16 +842,24 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             export_shape_findings(project),
             [
-                "the export network holds ['egress', 'export-runner', 'task-runner']",
+                "the export network holds ['egress', 'export-runner', 'semaphore', 'task-runner']",
                 "task-runner joins ['default'] beside the export network",
             ],
         )
 
-    def test_the_export_runner_polls_through_its_proxy_one_task_at_a_time(self):
+    def test_negative_control_a_server_outside_the_export_network_is_reported(self):
+        project = self.render()
+        del project["services"][SERVER]["networks"][EXPORT_NETWORK]
+        self.assertEqual(
+            export_shape_findings(project),
+            ["the export network holds ['egress', 'export-runner']"],
+        )
+
+    def test_the_export_runner_polls_the_server_on_its_network_one_task_at_a_time(self):
         env = _text(EXPORT_RUNNER_ENV)
         self.assertEqual(runner_env_findings(env), [])
         for line in (
-            "SEMAPHORE_WEB_ROOT={{ SEMAPHORE_WEB_ROOT }}",
+            "SEMAPHORE_WEB_ROOT={{ SEMAPHORE_RUNNER_SERVER_URL }}",
             "SEMAPHORE_RUNNER_ONE_OFF=true",
             "SEMAPHORE_RUNNER_MAX_PARALLEL_TASKS=1",
         ):

@@ -134,8 +134,11 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
             inv_calls,
             "Expected inventory validation call (... validate/__main__.py ...)",
         )
-        for _call_cmd, kw in inv_calls:
+        for call_cmd, kw in inv_calls:
             self.assertEqual(kw.get("cwd"), repo_root)
+            self.assertEqual(
+                call_cmd[call_cmd.index("--inventory-file") + 1], inventory_path
+            )
 
         self.assertGreaterEqual(len(calls), 1)
         last_cmd, last_kw = calls[-1]

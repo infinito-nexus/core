@@ -53,6 +53,11 @@ TASK_DIR = "/tmp/semaphore"
 TOKEN = "/run/secrets/semaphore-runner-token"
 WORKSPACE_DIR = f"/opt/compose/semaphore/workspaces/{ALIAS}"
 UID = 64201
+CA_TRUST = {
+    "cert_host": "/etc/infinito.nexus/ca/root-ca.crt",
+    "inject_cert_container": "/tmp/infinito/ca/root-ca.crt",
+}
+CA_MOUNT = f"{CA_TRUST['cert_host']}:{CA_TRUST['inject_cert_container']}:ro"
 EGRESS = "egress:3128"
 NETWORK_CONTEXT = {
     "application_id": "web-app-semaphore",
@@ -165,9 +170,12 @@ def image_env():
     return variables["SEMAPHORE_RUNNER_IMAGE_ENV"]
 
 
-def render():
-    """Returns:
-    The compose project of one workspace runner, parsed.
+def render(injected=True):
+    """Args:
+    injected: what ``lookup('ca_injected', application_id)`` answers.
+
+    Returns:
+        The compose project of one workspace runner, parsed.
     """
     environment = Environment(
         autoescape=select_autoescape(default_for_string=False),
@@ -176,9 +184,12 @@ def render():
     )
     environment.filters["combine"] = lambda base, extra: {**base, **extra}
     environment.filters["to_json"] = json.dumps
-    environment.globals["lookup"] = lookup
+    environment.globals["lookup"] = lambda name, *terms, **kwargs: (
+        injected if name == "ca_injected" else lookup(name, *terms, **kwargs)
+    )
     text = environment.from_string(read_text(str(COMPOSE))).render(
         application_id="web-app-semaphore",
+        CA_TRUST=CA_TRUST,
         semaphore_workspace_alias=ALIAS,
         semaphore_workspace_dir=WORKSPACE_DIR,
         semaphore_workspace_runner_image_tag=IMAGE_TAG,
@@ -400,7 +411,8 @@ def lockdown_findings(project):
         findings.append("the runner has extra hosts")
     if runner.get("privileged"):
         findings.append("the runner is privileged")
-    if runner.get("volumes") != [f"{WORKSPACE_DIR}/runner.token:{TOKEN}:ro"]:
+    token = f"{WORKSPACE_DIR}/runner.token:{TOKEN}:ro"
+    if runner.get("volumes") not in ([token], [token, CA_MOUNT]):
         findings.append(f"the runner mounts {runner.get('volumes')}")
     if sorted(runner.get("networks") or {}) != ["workspace"]:
         findings.append(f"the runner joins {runner.get('networks')}")
@@ -778,6 +790,11 @@ class TestWorkspaceRunner(unittest.TestCase):
             "docker socket": lambda r, p: r["volumes"].append(
                 "/var/run/docker.sock:/var/run/docker.sock"
             ),
+            "writable ca": lambda r, p: r.update(
+                volumes=[
+                    v.removesuffix(":ro") if v == CA_MOUNT else v for v in r["volumes"]
+                ]
+            ),
             "second network": lambda r, p: r["networks"].update(default={}),
             "routed network": lambda r, p: p["networks"]["workspace"].pop("internal"),
         }
@@ -788,6 +805,13 @@ class TestWorkspaceRunner(unittest.TestCase):
                 self.assertEqual(
                     len(lockdown_findings(project)), 1, lockdown_findings(project)
                 )
+
+    def test_the_runner_holds_the_ca_its_tasks_are_pointed_at(self):
+        self.assertIn(CA_MOUNT, self.project["services"]["runner"]["volumes"])
+        self.assertEqual(lockdown_findings(render(injected=False)), [])
+        self.assertNotIn(
+            CA_MOUNT, render(injected=False)["services"]["runner"]["volumes"]
+        )
 
     def test_the_egress_proxy_alone_has_a_route_out(self):
         self.assertEqual(egress_findings(self.project), [])
