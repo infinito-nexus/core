@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,42 +14,49 @@ from . import PROJECT_ROOT
 TEST_SH = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "test.sh"
 ONION = f"mirror.node{network(TOR).suffix}"
 TOR_CURL = """\
-import os
-import sys
-from pathlib import Path
-
-args = sys.argv[1:]
-proxies = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg in ("--proxy", "--socks5-hostname")]
-if not proxies:
-    print(200, end="")
-    sys.exit(0)
-authority = proxies[-1].split("://", 1)[-1]
-isolation = authority.rpartition("@")[0]
-dead = Path(os.environ["DEAD_CIRCUITS"])
-known = dead.read_text(encoding="utf-8").splitlines() if dead.exists() else []
-if os.environ["TOR_ANSWERS"] == "never" or isolation in known:
-    print("000", end="")
-    sys.exit(28)
-if not known:
-    dead.write_text(isolation + "\\n", encoding="utf-8")
-    print("000", end="")
-    sys.exit(28)
-print(200, end="")
+proxy=""
+while [[ "$#" -gt 0 ]]; do
+	case "$1" in
+	--proxy | --socks5-hostname)
+		proxy="$2"
+		shift 2
+		;;
+	*) shift ;;
+	esac
+done
+if [[ -z "${proxy}" ]]; then
+	printf 200
+	exit 0
+fi
+authority="${proxy#*://}"
+isolation=""
+[[ "${authority}" == *@* ]] && isolation="${authority%@*}"
+if [[ "${TOR_ANSWERS}" == never ]] || grep -qxF -- "${isolation}" "${DEAD_CIRCUITS}" 2>/dev/null; then
+	printf 000
+	exit 28
+fi
+if [[ ! -s "${DEAD_CIRCUITS}" ]]; then
+	printf '%s\\n' "${isolation}" >"${DEAD_CIRCUITS}"
+	printf 000
+	exit 28
+fi
+printf 200
 """
+
+
+def _stub(path: Path, body: str) -> None:
+    path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
 
 
 def _run(tor_answers: str) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copy(TEST_SH, root / "test.sh")
-        (root / "onion_ports.py").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        (root / "onion_ports.py").chmod(0o755)
+        _stub(root / "onion_ports.py", "exit 0")
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        (bin_dir / "curl").write_text(
-            f"#!{sys.executable}\n{TOR_CURL}", encoding="utf-8"
-        )
-        (bin_dir / "curl").chmod(0o755)
+        _stub(bin_dir / "curl", TOR_CURL)
         return subprocess.run(
             ["bash", str(root / "test.sh"), ONION],
             env={

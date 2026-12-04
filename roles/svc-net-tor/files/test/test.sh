@@ -52,7 +52,7 @@ fi
 
 echo "[INFO] probing ${#domains[@]} domain(s); onion via socks5://${TOR_SOCKS}"
 
-# Probe one domain with retries. Echoes the final HTTP code; returns 0 on success.
+# Args: $1 domain. Prints the last HTTP code; exit 0 on a 2xx-4xx answer.
 probe() {
 	local domain="$1" scheme="https" onion=0 curl_proxy=() attempt=1 code isolation
 	if [[ "${domain}" == *"${ONION_SUFFIX}" ]]; then
