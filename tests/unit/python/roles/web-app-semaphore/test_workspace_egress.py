@@ -159,9 +159,8 @@ def export_proxy(declared=None):
 
     Returns:
         ``(pairs, allowed)``: the rendered proxy list of the export runner and
-        the five pairs it must hold, the four task endpoints of
-        ``SEMAPHORE_EXPORT_EGRESS`` and the Semaphore server at
-        ``SEMAPHORE_WEB_ROOT``, each as ``(host, port)``.
+        the four task endpoints of ``SEMAPHORE_EXPORT_EGRESS`` it must hold,
+        each as ``(host, port)``.
     """
     engine, stubs = templar()
     variables = engine.available_variables
@@ -171,10 +170,8 @@ def export_proxy(declared=None):
             if declared is None
             else trust_as_template(declared)
         )
-        server = urlsplit(engine.template(variables["SEMAPHORE_WEB_ROOT"]))
     egress, _ = export_egress()
-    allowed = [*egress, (server.hostname, server.port or 443)]
-    return [(pair["host"], int(pair["port"])) for pair in pairs], allowed
+    return [(pair["host"], int(pair["port"])) for pair in pairs], egress
 
 
 def export_proxy_findings(pairs, allowed):
@@ -190,7 +187,7 @@ def export_proxy_findings(pairs, allowed):
         for host, port in allowed
         if (host, port) not in pairs
     ] + [
-        f"{host}:{port} is no export or server pair"
+        f"{host}:{port} is no export pair"
         for host, port in pairs
         if (host, port) not in allowed
     ]
@@ -525,35 +522,38 @@ class TestWorkspaceEgress(unittest.TestCase):
             export_egress_findings(egress, variables), ["the mail relay is missing"]
         )
 
-    def test_the_export_proxy_lets_through_exactly_the_tasks_and_the_server(self):
+    def test_the_export_proxy_lets_through_exactly_the_tasks(self):
         pairs, allowed = export_proxy()
         self.assertEqual(export_proxy_findings(pairs, allowed), [])
-        self.assertEqual(len(pairs), 5)
-        self.assertIn(("web-app-semaphore.example.org", 443), pairs)
+        self.assertEqual(len(pairs), 4)
+        self.assertNotIn(("web-app-semaphore.example.org", 443), pairs)
         config = render(
             "squid.conf", [], platform=[{"host": h, "port": p} for h, p in pairs]
         )
         self.assertEqual(connect_pairs(config), pairs)
         self.assertEqual(order_findings(config), [])
 
-    def test_negative_control_a_sixth_proxy_pair_is_reported(self):
+    def test_negative_control_a_fifth_proxy_pair_is_reported(self):
         declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
         planted = declared["SEMAPHORE_EXPORT_PROXY"].replace(
-            "[SEMAPHORE_SERVER_EGRESS]",
-            "[SEMAPHORE_SERVER_EGRESS, SEMAPHORE_WORKSPACE_PLATFORM[1]]",
+            "SEMAPHORE_EXPORT_EGRESS",
+            "SEMAPHORE_EXPORT_EGRESS + [SEMAPHORE_WORKSPACE_PLATFORM[1]]",
         )
         self.assertNotEqual(planted, declared["SEMAPHORE_EXPORT_PROXY"])
         pairs, allowed = export_proxy(planted)
         self.assertEqual(
             export_proxy_findings(pairs, allowed),
-            ["web-app-gitea.example.org:443 is no export or server pair"],
+            ["web-app-gitea.example.org:443 is no export pair"],
         )
 
-    def test_negative_control_a_proxy_list_without_the_server_is_reported(self):
-        pairs, allowed = export_proxy("{{ SEMAPHORE_EXPORT_EGRESS }}")
+    def test_negative_control_a_proxy_list_with_the_server_is_reported(self):
+        pairs, allowed = export_proxy(
+            "{{ SEMAPHORE_EXPORT_EGRESS + [{'host': SEMAPHORE_WEB_ROOT"
+            " | urlsplit('hostname'), 'port': 443}] }}"
+        )
         self.assertEqual(
             export_proxy_findings(pairs, allowed),
-            ["web-app-semaphore.example.org:443 is missing"],
+            ["web-app-semaphore.example.org:443 is no export pair"],
         )
 
     def test_every_render_closes_the_addresses_of_every_swarm_node(self):
