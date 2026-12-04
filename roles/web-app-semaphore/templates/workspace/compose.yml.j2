@@ -48,6 +48,9 @@ services:
       SEMAPHORE_FORWARDED_ENV_VARS: {{ (SEMAPHORE_RUNNER_PROXY_ENV | list + SEMAPHORE_RUNNER_IMAGE_ENV) | sort | to_json | to_json }}
     volumes: # nocheck: compose-inline-mount-section  per-workspace host files of a node-local project, not services.yml volumes
       - "{{ semaphore_workspace_dir }}/runner.token:{{ SEMAPHORE_RUNNER_TOKEN_FILE }}:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      {% if lookup('ca_injected', application_id) %}
+      - "{{ CA_TRUST.cert_host }}:{{ CA_TRUST.inject_cert_container }}:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      {% endif %}
     {{ lookup('container_networks', internal=SEMAPHORE_WORKSPACE_NETWORK) | indent(4) }}
   {% set service_name = SEMAPHORE_EGRESS_SERVICE %}
   {{ service_name }}:

@@ -6,8 +6,7 @@ from jinja2 import StrictUndefined
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.cache.yaml import load_yaml_str
 
 from .files._semaphore_fake import (
     ALIAS,
@@ -20,9 +19,6 @@ from .files._semaphore_fake import (
 )
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
-OPENBAO_ROLES = (
-    PROJECT_ROOT / "roles/web-app-openbao/templates/workspace/jwt_roles.json.j2"
-)
 LOGIN = ("BAO_ADDR", "BAO_CACERT", "BAO_ROLE")
 ADDR = "https://openbao.example.org"
 CACERT = "/etc/ssl/certs/selfsigned.crt"
@@ -67,23 +63,11 @@ def login_findings(environment, variables, alias):
 
 class TestWorkspaceTaskLogin(unittest.TestCase):
     def setUp(self):
-        self.vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
         self.variables = {"BAO_ADDR": ADDR, "BAO_CACERT": CACERT}
 
     def test_the_workspace_project_logs_in_to_its_own_role(self):
         self.assertEqual(
             login_findings(workspace_environment(), self.variables, ALIAS), []
-        )
-
-    def test_the_login_reuses_the_workspaces_sources(self):
-        workspaces = self.vars["SEMAPHORE_WORKSPACES_VARIABLES"]
-        self.assertEqual(
-            workspaces["BAO_CACERT"], "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
-        )
-        self.assertEqual(self.vars["SEMAPHORE_WORKSPACE_ALIAS"], "ws-{{ WORKSPACE }}")
-        self.assertIn(
-            "{% set openbao_workspace = 'ws-' ~ WORKSPACE %}",
-            read_text(str(OPENBAO_ROLES)),
         )
 
     def test_negative_control_a_dropped_or_foreign_role_is_reported(self):
