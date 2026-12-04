@@ -88,7 +88,8 @@ def inspect(gh):
 
 
 def update(gh):
-    return branch_main.update(gh, REPO, 7, SHA, sleep=lambda _: None)
+    with patch.object(branch_github.time, "sleep"):
+        return branch_main.update(gh, REPO, 7, SHA)
 
 
 class TestInspect(unittest.TestCase):

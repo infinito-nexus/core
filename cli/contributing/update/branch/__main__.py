@@ -5,7 +5,6 @@ import argparse
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -14,7 +13,7 @@ from cli.contributing.update.merge import github as merge_github
 from . import github
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from cli.contributing.update.merge.github import Gh
 
@@ -88,13 +87,7 @@ def inspect(gh: Gh, repo: str, sha: str, run_id: int) -> Verdict:
     return Verdict(UPDATE, f"it lags {base_ref} by {count} commit(s)", pr, base_sha)
 
 
-def update(
-    gh: Gh,
-    repo: str,
-    number: int,
-    sha: str,
-    sleep: Callable[[float], None] = time.sleep,
-) -> str:
+def update(gh: Gh, repo: str, number: int, sha: str) -> str:
     """
     Returns:
         ``MERGED`` once the head moved past *sha* after GitHub accepted the
@@ -107,13 +100,13 @@ def update(
         github.update_branch(gh, repo, number, sha)
     except subprocess.CalledProcessError as error:
         print((error.stderr or b"").decode("utf-8", errors="replace"), file=sys.stderr)
-        pr = github.settled_pull_request(gh, repo, number, sleep)
+        pr = github.settled_pull_request(gh, repo, number)
         if pr["state"] != "open" or pr["head"]["sha"] != sha:
             return STALE
         if pr["mergeable"] is False:
             return CONFLICT
         return MANUAL
-    pr = github.moved_pull_request(gh, repo, number, sha, sleep)
+    pr = github.moved_pull_request(gh, repo, number, sha)
     if pr["state"] != "open":
         return STALE
     if pr["head"]["sha"] == sha:

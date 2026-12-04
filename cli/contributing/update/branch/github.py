@@ -77,43 +77,27 @@ def _poll_pull_request(
     repo: str,
     number: int,
     done: Callable[[dict[str, Any]], bool],
-    sleep: Callable[[float], None],
 ) -> dict[str, Any]:
     pr = pull_request(gh, repo, number)
     for _ in range(POLL_ATTEMPTS - 1):
         if done(pr):
             break
-        sleep(POLL_WAIT_SECONDS)
+        time.sleep(POLL_WAIT_SECONDS)
         pr = pull_request(gh, repo, number)
     return pr
 
 
-def settled_pull_request(
-    gh: Gh,
-    repo: str,
-    number: int,
-    sleep: Callable[[float], None] = time.sleep,
-) -> dict[str, Any]:
+def settled_pull_request(gh: Gh, repo: str, number: int) -> dict[str, Any]:
     """GitHub computes ``mergeable`` in the background and serves ``null`` until done."""
-    return _poll_pull_request(
-        gh, repo, number, lambda pr: pr["mergeable"] is not None, sleep
-    )
+    return _poll_pull_request(gh, repo, number, lambda pr: pr["mergeable"] is not None)
 
 
-def moved_pull_request(
-    gh: Gh,
-    repo: str,
-    number: int,
-    head_sha: str,
-    sleep: Callable[[float], None] = time.sleep,
-) -> dict[str, Any]:
-    """Returns: the pull request once its head left *head_sha* or it closed, else the last of ``POLL_ATTEMPTS`` reads."""
+def moved_pull_request(gh: Gh, repo: str, number: int, head_sha: str) -> dict[str, Any]:
     return _poll_pull_request(
         gh,
         repo,
         number,
         lambda pr: pr["state"] != "open" or pr["head"]["sha"] != head_sha,
-        sleep,
     )
 
 
