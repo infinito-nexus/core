@@ -90,6 +90,10 @@ The PR-scope short-circuits in [scope.sh](../../../../scripts/meta/resolve/pr/sc
 
 The reverse closure is implemented in [affected resolver](../../../../cli/meta/roles/applications/resolution/affected/__main__.py) and invoked from [affected_roles.sh](../../../../scripts/meta/resolve/diff/affected_roles.sh). The workflow glue lives in [effective_whitelist.sh](../../../../scripts/github/resolve/effective_whitelist.sh).
 
+#### Migration rows ⏫
+
+The deploy matrix carries a `migration` axis (⏫) next to mode, network and mesh. A row whose role has a baseline release, as [cli.meta.ci.baseline](../../../../cli/meta/ci/baseline.py) resolves it from the release tags and the role's `meta/services.yml`, may deploy that release first with its own tooling and then upgrade the same stack, volumes and inventory credentials kept, from the tree under test. This proves the major upgrades [042](../../../requirements/042-automatic-major-upgrades.md) automates before they reach an operator, in host, compose and swarm mode alike. The `migration` input of [call-test-deploy.yml](../../../../.github/workflows/call-test-deploy.yml), [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml) and [entry-manual-steer.yml](../../../../.github/workflows/entry-manual-steer.yml) is `auto` (rotated, never random), `enabled` or `disabled`; the workflow [README](../../../../.github/workflows/README.md) documents the baseline rule, the rotation and the token syntax.
+
 #### Subset label 🧩
 
 Add a `## Roles` section with a fenced `roles:` YAML list to the PR body and apply the `🧩 Subset` label:

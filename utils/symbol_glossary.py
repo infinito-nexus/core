@@ -40,6 +40,7 @@ SYMBOLS: dict[str, str] = {
     "multi": "🌈",
     "vpn": "🚇",
     "direct": "🛣️",
+    "migration": "⏫",
     "vulnerability_engine": "🔬",
     "trivy": "🔺",
     "grype": "🍇",

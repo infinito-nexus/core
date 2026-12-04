@@ -58,11 +58,17 @@ import os
 from typing import TYPE_CHECKING
 
 from utils.github.variant import instructions
+from utils.github.variant.baseline import baseline_tag
 from utils.github.variant.label import (
     LABEL_RE,
     LOCAL_GLYPH,
     artifact_slug,
+    migration_prefix,
     parse_label,
+)
+from utils.github.variant.migration import (
+    pinned_migration_states,
+    rotated_migration,
 )
 from utils.github.variant.network import (
     NETWORK_DEPLOY_MODES,
@@ -115,7 +121,7 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from typing import Any
 
 
@@ -175,6 +181,8 @@ def assign(
     architectures: Sequence[str] = ARCHITECTURES,
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    migration_mode: str = "disabled",
+    baselines: Callable[[str], str] = baseline_tag,
 ) -> list[dict[str, str]]:
     """Turn ordered discovery rows into CI matrix entries.
 
@@ -201,6 +209,11 @@ def assign(
             ``auto`` rotates.
         variants_per_app: rendered variant configs per app, so a variant that
             switches the tor gate off is never offered a Tor network mode.
+        migration_mode: ``auto`` rotates the migration axis over the rows
+            whose role has a baseline, ``enabled`` migrates all of them,
+            ``disabled`` none and never resolves a baseline. A row's
+            ``pin_migration`` pins it like the other pins.
+        baselines: the baseline tag of a role, empty when it has none.
 
     Returns:
         one entry per (row, mode, network) the run deploys, each stamped with
@@ -216,7 +229,9 @@ def assign(
         ``NETWORK_MODE`` the deploy runs with, ``vpn`` whether a swarm row
         runs meshed, and ``disable`` carries the provider tokens the deploy
         drill switches off; a ``clearnet`` row disables the Tor provider so no
-        dependency edge can pull it back into the closure.
+        dependency edge can pull it back into the closure. ``migration`` says
+        whether the row deploys ``baseline`` first, ``baseline`` is empty on
+        every other row.
     """
     codec = display_names()
     entries: list[dict[str, str]] = []
@@ -235,6 +250,8 @@ def assign(
         pin_filesystem = row.get("pin_filesystem")
         pin_architecture = row.get("pin_architecture")
         pin_vpn = row.get("pin_vpn")
+        pin_migration = row.get("pin_migration")
+        baseline = "" if migration_mode == "disabled" else baselines(app)
         offered_architectures = row_architectures(
             app, architectures, row.get("services", ())
         )
@@ -249,6 +266,8 @@ def assign(
             pin_filesystem=pin_filesystem,
             pin_architecture=pin_architecture,
             pin_vpn=pin_vpn,
+            pin_migration=pin_migration if migration_mode != "disabled" else None,
+            baseline=baseline,
             states=states,
             network_input=network_input,
             vpn_mode=vpn_mode,
@@ -258,15 +277,21 @@ def assign(
             pairs=pairs,
         )
         if priority:
-            picked = priority_picks(
-                offered,
-                pin_mode=pin_mode,
-                pin_network=pin_network,
-                pin_vpn=pin_vpn,
-                states=states,
-                network_input=network_input,
-                vpn_mode=vpn_mode,
-            )
+            picked = [
+                (mode, state, meshed, migrated)
+                for mode, state, meshed in priority_picks(
+                    offered,
+                    pin_mode=pin_mode,
+                    pin_network=pin_network,
+                    pin_vpn=pin_vpn,
+                    states=states,
+                    network_input=network_input,
+                    vpn_mode=vpn_mode,
+                )
+                for migrated in pinned_migration_states(
+                    baseline, pin=pin_migration, migration_mode=migration_mode
+                )
+            ]
         else:
             modes = _offering(
                 offered, pin_network, states=states, network_input=network_input
@@ -283,6 +308,13 @@ def assign(
                         pin=pin_vpn,
                         vpn_mode=vpn_mode,
                     ),
+                    rotated_migration(
+                        baseline,
+                        position=position,
+                        sweep=sweep,
+                        pin=pin_migration,
+                        migration_mode=migration_mode,
+                    ),
                 )
                 for state in (
                     _rotated_network(
@@ -298,7 +330,7 @@ def assign(
                 )
             ]
         label = codec.encode(app, variant_csv)
-        for step, (mode, state, meshed) in enumerate(picked):
+        for step, (mode, state, meshed, migrated) in enumerate(picked):
             distro, architecture = draw_pair(
                 pairs,
                 distros,
@@ -315,7 +347,8 @@ def assign(
                 ENGINES, (position + step) // (len(distros) * len(filesystems)), sweep
             )
             glyphs = (
-                to_emoji(mode)
+                (migration_prefix(baseline) if migrated else "")
+                + to_emoji(mode)
                 + (to_emoji(state) if mode in NETWORK_DEPLOY_MODES else LOCAL_GLYPH)
                 + (
                     to_emoji("vpn" if meshed else "direct")
@@ -334,6 +367,8 @@ def assign(
                     "mode": mode,
                     "network": state,
                     "vpn": "true" if meshed else "false",
+                    "migration": "true" if migrated else "false",
+                    "baseline": baseline if migrated else "",
                     "distro": distro,
                     "filesystem": filesystem,
                     "architecture": architecture,
@@ -357,6 +392,7 @@ def assign(
                         filesystem,
                         architecture,
                         meshed,
+                        migrated,
                     ),
                     "label": f"{glyphs}{label}",
                 }

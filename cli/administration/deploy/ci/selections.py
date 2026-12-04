@@ -90,6 +90,7 @@ def failed_selections(jobs: list[dict], *, strict: bool = False) -> list[str]:
                         app, variants, label.distro, label.architecture
                     ),
                     vpn=label.vpn if label.mode in VPN_DEPLOY_MODES else None,
+                    migration=label.migration or None,
                 )
             )
         )

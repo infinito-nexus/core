@@ -53,6 +53,8 @@ def check_pins(
     pin_filesystem: str | None,
     pin_architecture: str | None = None,
     pin_vpn: bool | None = None,
+    pin_migration: bool | None = None,
+    baseline: str = "",
     states: Sequence[str],
     network_input: str,
     vpn_mode: str = "auto",
@@ -70,6 +72,13 @@ def check_pins(
     one check each. ``pairs`` (:func:`row_pairs`) adds the distro and
     architecture combinations the row's packages are published for.
     """
+    if pin_migration and not baseline:
+        _reject(
+            app,
+            variant,
+            "pinned migration is impossible here: the role has no baseline "
+            "release (python -m cli.meta.ci.baseline names why)",
+        )
     if pin_mode is not None and pin_mode not in offered:
         _reject(
             app,

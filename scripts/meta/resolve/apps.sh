@@ -16,6 +16,7 @@ set -euo pipefail
 #   INFINITO_WHITELIST             optional space-separated app ids to keep
 #   INFINITO_PRIORITY              optional space-separated app ids to lead
 #   INFINITO_NETWORK               auto|clearnet|tor|multi
+#   INFINITO_MIGRATION             auto|enabled|disabled (read by cli.meta.ci.matrix)
 #   INFINITO_DISTROS               distro pool the rows are spread over; empty: all
 #   INFINITO_DOCKER_FILESYSTEM_ALLOWED  filesystem pool; empty: all
 #   INFINITO_ARCHITECTURES         architecture pool; empty: amd64 and arm64

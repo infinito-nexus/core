@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from utils.github.variant import baseline
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
+
+_TAGS = ("v1.0.0", "v1.1.0", "v2.0.0", "v2.1.0", "v3.0.0")
+
+
+def _image(version: str, name: str = "postgres") -> dict:
+    return {"db": {"image": name, "version": version}}
+
+
+def _reader(history: dict[str, dict | None]):
+    return history.get
+
+
+class TestMajor(unittest.TestCase):
+    def test_reads_the_leading_number_of_a_semver_or_a_suffixed_tag(self) -> None:
+        self.assertEqual(baseline.major("v3.0.39"), 3)
+        self.assertEqual(baseline.major("33-fpm-alpine"), 33)
+        self.assertEqual(baseline.major("19"), 19)
+
+    def test_rejects_words_dates_digests_and_shas(self) -> None:
+        for version in (
+            "latest",
+            "stable-11031",
+            "2026.11",
+            "sha256:0123abcd",
+            "34b32f99a727c47b679adde33f4702a001e02979",
+        ):
+            with self.subTest(version=version):
+                self.assertIsNone(baseline.major(version))
+
+
+class TestDependencies(unittest.TestCase):
+    def test_finds_images_and_repositories_at_any_depth(self) -> None:
+        found = baseline.dependencies(
+            {
+                "app": {"image": "nextcloud", "version": "33"},
+                "tool": {
+                    "repository": "https://example.org/x.git",
+                    "ref": "v1.0.0",
+                    "nested": {"image": "redis", "version": "7"},
+                },
+                "bond": {"enabled": True},
+            }
+        )
+        self.assertEqual(sorted(found), ["app", "tool", "tool.nested"])
+        self.assertEqual(found["tool"].name, "https://example.org/x.git")
+
+    def test_an_image_without_a_version_is_no_dependency(self) -> None:
+        self.assertEqual(baseline.dependencies({"app": {"image": "nextcloud"}}), {})
+
+
+class TestResolve(unittest.TestCase):
+    def test_a_multi_major_jump_takes_the_newest_tag_below_the_current_major(
+        self,
+    ) -> None:
+        history = {
+            "v1.0.0": _image("16"),
+            "v1.1.0": _image("16"),
+            "v2.0.0": _image("17"),
+            "v2.1.0": _image("17"),
+            "v3.0.0": _image("19"),
+        }
+        result = baseline.resolve("svc-db", _image("19"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "v2.1.0")
+        self.assertEqual(
+            [(s.baseline, s.current) for s in result.selections], [("17", "19")]
+        )
+
+    def test_the_oldest_candidate_across_dependencies_wins(self) -> None:
+        def doc(pg: str, redis: str) -> dict:
+            return {
+                "db": {"image": "postgres", "version": pg},
+                "cache": {"image": "redis", "version": redis},
+            }
+
+        history = {
+            "v1.0.0": doc("16", "6"),
+            "v1.1.0": doc("17", "6"),
+            "v2.0.0": doc("17", "7"),
+            "v2.1.0": doc("17", "7"),
+            "v3.0.0": doc("18", "7"),
+        }
+        result = baseline.resolve("app", doc("18", "7"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "v1.1.0")
+        self.assertEqual(
+            {s.dependency: s.tag for s in result.selections},
+            {"cache": "v1.1.0", "db": "v2.1.0"},
+        )
+
+    def test_versions_without_a_major_and_unchanged_majors_are_ignored(self) -> None:
+        history = {tag: _image("latest") for tag in _TAGS}
+        self.assertEqual(
+            baseline.resolve("app", _image("latest"), _TAGS, _reader(history)).tag, ""
+        )
+        history = {tag: _image("17.1") for tag in _TAGS}
+        self.assertEqual(
+            baseline.resolve("app", _image("17.4"), _TAGS, _reader(history)).tag, ""
+        )
+
+    def test_a_renamed_image_is_not_compared_across_names(self) -> None:
+        history = {tag: _image("10", name="mysql") for tag in _TAGS}
+        result = baseline.resolve("app", _image("11", "mariadb"), _TAGS, history.get)
+        self.assertEqual(result.tag, "")
+
+    def test_no_baseline_once_the_role_is_absent_from_a_tag(self) -> None:
+        history = {
+            "v1.0.0": _image("16"),
+            "v1.1.0": None,
+            "v2.0.0": _image("19"),
+            "v2.1.0": _image("19"),
+            "v3.0.0": _image("19"),
+        }
+        result = baseline.resolve("app", _image("19"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "")
+        self.assertIn("no baseline", baseline.render(result))
+
+    def test_tags_that_are_no_release_are_skipped(self) -> None:
+        history = {"latest": _image("1"), "v1.0.0": _image("2")}
+        result = baseline.resolve(
+            "app", _image("3"), ("latest", "v1.0.0"), _reader(history)
+        )
+        self.assertEqual(result.tag, "v1.0.0")
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        env={
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.org",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.org",
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(cwd),
+        },
+    )
+
+
+class TestServicesInTags(unittest.TestCase):
+    def test_reads_each_tag_and_marks_a_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _git(root, "init", "-q")
+            (root / "README").write_text("x\n")
+            _git(root, "add", "README")
+            _git(root, "commit", "-q", "-m", "a")
+            _git(root, "tag", "v1.0.0")
+            services = root / "roles" / "app" / ROLE_FILE_META_SERVICES
+            services.parent.mkdir(parents=True)
+            services.write_text("db:\n  image: postgres\n  version: '17'\n")
+            _git(root, "add", "roles")
+            _git(root, "commit", "-q", "-m", "b")
+            _git(root, "tag", "v2.0.0")
+            documents = baseline.services_in_tags("app", ("v2.0.0", "v1.0.0"), root)
+            self.assertEqual(baseline.release_tags(root), ("v1.0.0", "v2.0.0"))
+        self.assertEqual(
+            documents["v2.0.0"], {"db": {"image": "postgres", "version": "17"}}
+        )
+        self.assertIsNone(documents["v1.0.0"])
+
+
+if __name__ == "__main__":
+    unittest.main()

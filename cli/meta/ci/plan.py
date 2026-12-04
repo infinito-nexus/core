@@ -37,7 +37,7 @@ import sys
 
 from cli.meta.ci import matrix, query, slots
 from cli.meta.roles.applications.complexity.render import _dwidth
-from utils.github.variant import axes, instructions, network, pools, vpn
+from utils.github.variant import axes, instructions, migration, network, pools, vpn
 from utils.roles.display import display_names
 from utils.symbol_glossary import keycap, to_emoji
 
@@ -57,6 +57,7 @@ _COLUMNS = (
     "architecture",
     "network",
     "vpn",
+    "migration",
     "triggered",
     "covered_by",
     "instructions",
@@ -89,6 +90,7 @@ def _key(entry: dict[str, str]) -> tuple[str, ...]:
         entry["mode"],
         entry["network"],
         entry["vpn"],
+        entry["migration"],
         entry["distro"],
         entry["filesystem"],
         entry["architecture"],
@@ -136,6 +138,9 @@ def cells(
                 to_emoji(entry["architecture"]),
                 to_emoji(entry["network"]),
                 to_emoji("vpn" if entry["vpn"] == "true" else "direct"),
+                f"{to_emoji('migration')}{entry['baseline']}"
+                if entry["migration"] == "true"
+                else "",
                 status,
                 positions.get(covered, covered) if covered not in ("", "0") else "",
                 to_emoji(entry["instructions"]) if entry["instructions"] else "",
@@ -194,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--network", default=None)
     parser.add_argument("--vpn", default=None)
+    parser.add_argument("--migration", default=None)
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
     parser.add_argument("--offset", default=None)
@@ -216,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         distros=pools.resolve_distros(args.distros),
         filesystems=pools.resolve_filesystems(args.filesystem),
         architectures=pools.resolve_architectures(args.architectures),
+        migration_mode=migration.resolve_migration_mode(args.migration),
     )
     plan = matrix.chunks_of(entries, matrix.resolve_offset(args.offset))
     rows = cells(entries, plan)

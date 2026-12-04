@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# Param:
+#   INFINITO_MIGRATION_BASELINE  baseline release tag (vX.Y.Z); empty: not a migration row
+#   RUNNER_TEMP                  directory the baseline checkout lands in
+#   GITHUB_STEP_SUMMARY          optional; both passes append their outcome
+
+_migration_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+
+# Output: path of a detached checkout of the baseline tag
+migration_checkout() {
+	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
+	local dir="${RUNNER_TEMP:?RUNNER_TEMP is required}/infinito-baseline-${tag}"
+	if ! [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "[ERROR] baseline '${tag}' is not a release tag vX.Y.Z" >&2
+		return 2
+	fi
+	if ! git -C "${_migration_root}" rev-parse -q --verify "refs/tags/${tag}^{commit}" >/dev/null; then
+		git -C "${_migration_root}" fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" >&2
+	fi
+	if [[ ! -d "${dir}" ]]; then
+		git -C "${_migration_root}" worktree add --detach "${dir}" "refs/tags/${tag}" >&2
+	fi
+	printf '%s\n' "${dir}"
+}
+
+# Param: $1 pass label, $2 outcome
+_migration_summary() {
+	[[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+	# shellcheck disable=SC2016  # backticks are markdown, not expansion
+	printf -- '- ⏫ `%s` %s: %s\n' "${INFINITO_MIGRATION_BASELINE}" "$1" "$2" >>"${GITHUB_STEP_SUMMARY}"
+}
+
+# Param: $1.. the baseline's deploy command, run from the root of its checkout
+migration_pass1() {
+	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
+	local dir rc=0
+	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling"
+	dir="$(migration_checkout)" || rc=$?
+	if ((rc == 0)); then
+		(
+			unset INFINITO_MIGRATION_BASELINE
+			# shellcheck source=/dev/null
+			cd "${dir}" && source scripts/meta/env/load.sh && "$@"
+		) || rc=$?
+	fi
+	if ((rc != 0)); then
+		echo "::error title=Baseline deploy failed (${tag})::migration pass 1 failed: deploying the baseline release ${tag} with its own tooling exited rc=${rc}; the upgrade to the tree under test never ran" >&2
+		_migration_summary "pass 1: baseline deploy" "failed (rc=${rc})"
+		return "${rc}"
+	fi
+	_migration_summary "pass 1: baseline deploy" "passed"
+}
+
+# Param: $1.. the deploy command of the tree under test
+migration_pass2() {
+	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
+	local rc=0
+	echo ">>> MIGRATION PASS 2: upgrade the ${tag} stack to the tree under test"
+	"$@" || rc=$?
+	if ((rc != 0)); then
+		echo "::error title=Upgrade deploy failed (from ${tag})::migration pass 2 failed: upgrading the stack the baseline ${tag} deployed to the tree under test exited rc=${rc}; the baseline deploy itself passed" >&2
+		_migration_summary "pass 2: upgrade to HEAD" "failed (rc=${rc})"
+		return "${rc}"
+	fi
+	_migration_summary "pass 2: upgrade to HEAD" "passed"
+}
