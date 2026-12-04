@@ -2,7 +2,8 @@
 # Args:
 #   install <archive> <sha256> <binary>  verify a pinned .tar.gz or .AppImage release, install its file named like <binary> as <binary>
 #   runtime                              install the libraries the KeePassXC AppImage takes from the distribution
-#   mirror <opentofu-dir> <platform>     mirror every provider each root locks for <platform> into the mirror tofurc names
+#   mirror <opentofu-dir> <platform>     mirror every provider each root locks for <platform> into the mirror tofurc names;
+#                                        a pair but the last skips the download once the mirror holds all its root locks
 #   validate <opentofu-dir>              init every root offline from that mirror and validate it once per DNS flavor
 #   lock <opentofu-dir> <root> <platform>...  rewrite the lock file of <root> for every platform
 set -euo pipefail
@@ -122,8 +123,27 @@ install_modules() {
   env -u TF_CLI_CONFIG_FILE tofu -chdir="$1" get
 }
 
+locked_providers() {
+  awk '/^provider "/ { split($0, part, "\""); address = part[2] }
+    address != "" && /^[[:space:]]*version[[:space:]]*=/ { split($0, part, "\""); print address, part[2]; address = "" }' "$1"
+}
+
+mirror_holds_lock() {
+  local lock="$1/.terraform.lock.hcl" address version pinned=0
+  [[ -f "${lock}" ]] || return 1
+  while read -r address version; do
+    pinned=1
+    [[ -f "${MIRROR}/${address}/terraform-provider-${address##*/}_${version}_${PLATFORM}.zip" ]] || return 1
+  done < <(locked_providers "${lock}")
+  ((pinned))
+}
+
 mirror_one() {
   install_modules "$1"
+  if [[ "$2/$3" != "${FINAL_PAIR}" ]] && mirror_holds_lock "$1"; then
+    printf 'mirror holds every provider %s locks for %s, skipped with %s\n' "$2" "${PLATFORM}" "$3"
+    return 0
+  fi
   env -u TF_CLI_CONFIG_FILE tofu -chdir="$1" providers mirror -platform="${PLATFORM}" "${MIRROR}"
 }
 
@@ -167,6 +187,8 @@ main() {
       fi
       PLATFORM="$3"
       MIRROR="$(mirror_path "$2")"
+      FINAL_PAIR="$(roots "$2" | tail -n 1)"
+      FINAL_PAIR="${FINAL_PAIR##*/}/${FLAVORS[-1]}"
       mkdir -p "${MIRROR}"
       each_root_and_flavor "$2" mirror_one
       ;;

@@ -17,6 +17,10 @@ ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 OPENTOFU = ROLE_DIR / "files" / "opentofu"
 BUILD = ROLE_DIR / "files" / "shell" / "opentofu" / "build.sh"
 FLAVORS = ("knot", "route53", "cloudflare")
+SKIP_DOWNLOAD = (
+    '  if [[ "$2/$3" != "${FINAL_PAIR}" ]] && mirror_holds_lock "$1"; then\n'
+)
+EXTRA_PROVIDER = "registry.opentofu.org/example/extra"
 MIRROR_LINE = re.compile(r'^(\s*path\s*=\s*)"[^"]+"(\s*)$', re.MULTILINE)
 FAKE_TOFU = """#!{python}
 import json, os, pathlib, re, sys
@@ -56,9 +60,46 @@ if command == "validate":
         if not (cwd / "modules" / "dns" / name).is_file():
             print(f'no file exists at "modules/dns/{{name}}"', file=sys.stderr)
             sys.exit(1)
+def required(directory):
+    found = set()
+    for path in directory.glob("*.tf.json"):
+        block = json.loads(path.read_text()).get("terraform", {{}})
+        for spec in block.get("required_providers", {{}}).values():
+            found.add("registry.opentofu.org/" + spec["source"])
+    return found
+def locked():
+    pins, current = {{}}, None
+    for line in lock.splitlines():
+        if line.startswith('provider "'):
+            current = line.split('"')[1]
+        elif current and line.strip().startswith("version"):
+            pins[current] = line.split('"')[1]
+            current = None
+    return pins
 if args[:2] == ["providers", "mirror"]:
-    for provider in providers:
-        (pathlib.Path(args[-1]) / provider).mkdir(parents=True, exist_ok=True)
+    platform = next(a.split("=", 1)[1] for a in args if a.startswith("-platform="))
+    out, pins, fetched = pathlib.Path(args[-1]), locked(), set()
+    wanted = required(cwd)
+    for spec in modules.values():
+        wanted |= required(cwd / spec["source"])
+    for provider in sorted(wanted):
+        if provider not in pins:
+            print(f"Failed to find {{provider}} in the lock file", file=sys.stderr)
+            sys.exit(1)
+        name = f"terraform-provider-{{provider.rsplit('/', 1)[1]}}_{{pins[provider]}}_{{platform}}.zip"
+        (out / provider).mkdir(parents=True, exist_ok=True)
+        (out / provider / name).write_text(f"{{provider}} {{pins[provider]}} {{platform}}")
+        fetched.add(provider)
+        with open(os.environ["FAKE_TOFU_LOG"] + ".downloads", "a") as handle:
+            handle.write(f"{{provider}} {{pins[provider]}} {{platform}}\\n")
+    indexes = {{}}
+    for archive in out.glob("*/*/*/terraform-provider-*.zip"):
+        provider = str(archive.parent.relative_to(out))
+        _, version, *target = archive.stem.split("_")
+        hashes = "computed" if provider in fetched else "fallback"
+        indexes.setdefault(archive.parent / f"{{version}}.json", {{}})["_".join(target)] = hashes
+    for index, archives in indexes.items():
+        index.write_text(json.dumps(archives, sort_keys=True))
 if command == "init":
     config = pathlib.Path(os.environ["TF_CLI_CONFIG_FILE"]).read_text()
     mirror = pathlib.Path(re.search(r'path\\s*=\\s*"([^"]+)"', config).group(1))
@@ -110,6 +151,7 @@ class Build:
             The finished process; :meth:`calls` then holds its calls only.
         """
         self.log.unlink(missing_ok=True)
+        self.log.with_name(self.log.name + ".downloads").unlink(missing_ok=True)
         return subprocess.run(
             ["bash", str(self.script), *arguments],
             env={
@@ -130,6 +172,26 @@ class Build:
             return []
         lines = self.log.read_text().splitlines()  # nocheck: cache-read  stub call log
         return [json.loads(line) for line in lines]
+
+    def downloads(self):
+        """Returns:
+        One ``provider version platform`` line per package the last run fetched.
+        """
+        path = self.log.with_name(self.log.name + ".downloads")
+        if not path.is_file():
+            return []
+        return path.read_text().splitlines()  # nocheck: cache-read  stub download log
+
+    def mirrored(self):
+        """Returns:
+        ``{path relative to the mirror: text}`` of every file in the mirror.
+        """
+        found = {}
+        for path in sorted(self.mirror.glob("*/*/*/*")):
+            if path.is_file():
+                text = path.read_text()  # nocheck: cache-read  stub mirror files
+                found[str(path.relative_to(self.mirror))] = text
+        return found
 
     def archive(self, script, member="tofu"):
         """Args:
@@ -174,6 +236,21 @@ class Build:
 
     def close(self):
         shutil.rmtree(self.directory, ignore_errors=True)
+
+
+def plant_flavor_provider(opentofu, provider):
+    """Args:
+    opentofu: a copy of the ``files/opentofu`` tree.
+    provider: ``registry.opentofu.org/<namespace>/<type>`` the ``route53`` module alone requires.
+    """
+    module = opentofu / "modules" / "dns-route53" / "main.tf.json"
+    config = json.loads(read_text(str(module)))
+    source = provider.split("/", 1)[1]
+    config["terraform"]["required_providers"]["extra"] = {"source": source}
+    module.write_text(json.dumps(config), encoding="utf-8")
+    for root in [*(opentofu / "roots").iterdir(), opentofu / "records"]:
+        with (root / ".terraform.lock.hcl").open("a", encoding="utf-8") as lock:
+            lock.write(f'\nprovider "{provider}" {{\n  version     = "1.0.0"\n}}\n')
 
 
 def roots():
