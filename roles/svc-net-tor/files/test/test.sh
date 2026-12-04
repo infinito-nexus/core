@@ -54,14 +54,19 @@ echo "[INFO] probing ${#domains[@]} domain(s); onion via socks5://${TOR_SOCKS}"
 
 # Probe one domain with retries. Echoes the final HTTP code; returns 0 on success.
 probe() {
-	local domain="$1" scheme curl_proxy=() attempt=1 code
+	local domain="$1" scheme="https" onion=0 curl_proxy=() attempt=1 code isolation
 	if [[ "${domain}" == *"${ONION_SUFFIX}" ]]; then
 		scheme="http"
-		curl_proxy=(--socks5-hostname "${TOR_SOCKS}")
-	else
-		scheme="https"
+		onion=1
 	fi
 	while [[ "${attempt}" -le "${RETRIES}" ]]; do
+		# Tor pins an onion stream to the rendezvous circuit of its SOCKS
+		# isolation until SocksTimeout, so retries sharing one isolation all
+		# wait on the same dead circuit; fresh credentials force a new one.
+		if [[ "${onion}" -eq 1 ]]; then
+			isolation="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+			curl_proxy=(--proxy "socks5h://${isolation}:${isolation}@${TOR_SOCKS}")
+		fi
 		code="$(curl "${curl_proxy[@]}" --silent --show-error --location \
 			--insecure --max-time 60 \
 			-o /dev/null -w '%{http_code}' \
