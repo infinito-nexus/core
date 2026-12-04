@@ -12,6 +12,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+# nocheck: project-root-import  the repository scripts start this file by path with python3 -E -s, so only files/python is on sys.path; provision/remote.py takes its origin policy from utils.tls.client of the core tree, four folders up
+sys.path.insert(1, str(Path(__file__).resolve().parents[4]))
+
 from provision import inputs, opentofu, provider_env, remote, sandbox, zone
 from provision.session import (
     BROKER,

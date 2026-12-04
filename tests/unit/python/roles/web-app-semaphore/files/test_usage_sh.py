@@ -36,7 +36,7 @@ class PlainHTTPS(urllib.request.HTTPHandler):
     https_request = urllib.request.AbstractHTTPHandler.do_request_
     def https_open(self, req):
         return self.do_open(http.client.HTTPConnection, req)
-usage.tls_opener = lambda cafile: usage.opener(PlainHTTPS())
+usage.origin_opener = lambda cafile, url: usage.opener(PlainHTTPS())
 secret = Path(os.environ["SHIM_KC_SECRET_FILE"]).read_text()
 limit = args[args.index("--limit") + 1].split(",")
 code = 0
@@ -230,8 +230,12 @@ class UsageScriptTests(unittest.TestCase):
         )
         self.assertNotEqual(planted, source)
         with tempfile.TemporaryDirectory() as scratch:
-            (Path(scratch) / "usage.py").write_text(planted, encoding="utf-8")
-            run = self.run_usage({HOST: (self.fake(), True)}, python_dir=Path(scratch))
+            core = Path(scratch)
+            python_dir = core / kc.PYTHON_DIR.relative_to(kc.PROJECT_ROOT)
+            python_dir.mkdir(parents=True)
+            (core / "utils").symlink_to(kc.PROJECT_ROOT / "utils")
+            (python_dir / "usage.py").write_text(planted, encoding="utf-8")
+            run = self.run_usage({HOST: (self.fake(), True)}, python_dir=python_dir)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(leaks(run, self.runner.calls(), kc.SECRET), ["stdout"])
 

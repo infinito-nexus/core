@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import json
 import sys
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+
+from tests.utils.openbao_stub import OpenBaoStub
 
 from . import PROJECT_ROOT
 
@@ -34,63 +35,48 @@ class StagedCase(unittest.TestCase):
 
 
 class TestStaged(StagedCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub = OpenBaoStub(tokens={SECRET: ["platform/store/invites/"]}, logins={})
+        self.addCleanup(self.stub.close)
+        self.stub.put(
+            f"platform/store/invites/{WS}/{KEY}",
+            {"email": " NewComer@Example.com", "role": "Admin"},
+        )
+        self.env = {
+            **self.env,
+            "BAO_ADDR": self.stub.addr,
+            "BAO_CACERT": self.stub.cafile,
+        }
+
     def test_the_staged_invitation_comes_from_the_store_path_with_the_task_token(
         self,
     ) -> None:
-        requests = []
-
-        class Connection:
-            def __init__(self, host, port, timeout, context):
-                requests.append((host, port))
-
-            def request(self, method, path, headers):
-                requests.append((method, path, headers))
-
-            def getresponse(self):
-                response = mock.Mock(status=200)
-                response.read.return_value = json.dumps(
-                    {
-                        "data": {
-                            "data": {"email": " NewComer@Example.com", "role": "Admin"}
-                        }
-                    }
-                ).encode()
-                return response
-
-            def close(self):
-                return None
-
-        with mock.patch.object(m.http.client, "HTTPSConnection", Connection):
-            self.assertEqual(m.staged(self.env, WS, KEY), (INVITEE, "Admin"))
+        self.assertEqual(m.staged(self.env, WS, KEY), (INVITEE, "Admin"))
         self.assertEqual(
-            requests,
-            [
-                ("openbao.example.com", 443),
-                (
-                    "GET",
-                    f"/v1/platform/data/store/invites/{WS}/{KEY}",
-                    {"X-Vault-Token": SECRET},
-                ),
-            ],
+            self.stub.requests[-1][1], f"platform/data/store/invites/{WS}/{KEY}"
         )
-        with self.assertRaises(ValueError):
-            m.staged({**self.env, "BAO_ADDR": "http://openbao.example.com"}, WS, KEY)
 
-    def test_the_staged_read_trusts_the_deployment_ca(self) -> None:
-        cafiles = []
+    def test_a_missing_denied_or_untrusted_read_is_a_refusal(self) -> None:
+        other = Path(self.env["BAO_TOKEN_FILE"]).with_name("other-token")
+        other.write_text("s.other", encoding="utf-8")
+        self.stub.tokens["s.other"] = ["platform/store/other/"]
+        for name, env, key in (
+            ("missing", self.env, KEY2),
+            ("denied", {**self.env, "BAO_TOKEN_FILE": str(other)}, KEY),
+            ("untrusted", {**self.env, "BAO_CACERT": ""}, KEY),
+        ):
+            with self.subTest(name), self.assertRaises(ValueError) as caught:
+                m.staged(env, WS, key)
+            self.assertNotIn(SECRET, str(caught.exception))
 
-        def context(cafile=None):
-            cafiles.append(cafile)
-            raise OSError("stop before the request")
-
-        with mock.patch.object(m.ssl, "create_default_context", context):
-            for extra, expected in (
-                ({"BAO_CACERT": "/etc/ca.pem"}, "/etc/ca.pem"),
-                ({}, None),
-            ):
-                with self.subTest(cafile=expected), self.assertRaises(OSError):
-                    m.staged({**self.env, **extra}, WS, KEY)
-        self.assertEqual(cafiles, ["/etc/ca.pem", None])
+    def test_plain_http_is_refused_off_a_network_without_tls(self) -> None:
+        for addr in ("http://openbao.example.com", "http://openbao.onion.example.com"):
+            with self.subTest(addr=addr), self.assertRaises(ValueError):
+                m.staged({**self.env, "BAO_ADDR": addr}, WS, KEY)
+        self.assertEqual(
+            [request for request in self.stub.requests if "invites" in request[1]], []
+        )
 
 
 class TestPendingKeys(unittest.TestCase):

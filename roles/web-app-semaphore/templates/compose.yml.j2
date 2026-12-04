@@ -52,7 +52,7 @@
       - "no-new-privileges:true"
     {{ lookup('container_networks', internal=SEMAPHORE_EXPORT_NETWORK) | indent(4) }}
     {% else %}
-    {{ lookup('container_extra_hosts', host_alias=True) | indent(4) }}
+    {{ lookup('container_extra_hosts', host_alias=True, onion_peers=SEMAPHORE_RUNNER_ONION_PEERS) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {% endif %}
   {% endfor %}

@@ -425,6 +425,7 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   SEMAPHORE_DB_PORT: "{{ lookup('database', application_id, 'port') }}"
   SEMAPHORE_DB: "{{ lookup('database', application_id, 'name') }}"
   SEMAPHORE_DB_USER: "{{ lookup('database', application_id, 'username') }}"
+SEMAPHORE_RUNNER_ONION_PEERS: "{{ [SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR] if SEMAPHORE_WORKSPACES_ENABLED | bool else [] }}"
 SEMAPHORE_PROVISION_VARIABLES:
   BAO_ADDR: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
   PROVISION_CA_FILE: "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
@@ -464,14 +465,19 @@ SEMAPHORE_EXPORT_S3_LOGIN:
     secret_key: "{{ lookup('config', application_id, 'secrets.credentials.export_s3_secret_key') }}"
 SEMAPHORE_EXPORT_EGRESS:
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_HOST }}"
     port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_PORT }}"
+    connect: true
 SEMAPHORE_EXPORT_PROXY: "{{ SEMAPHORE_EXPORT_EGRESS }}"
+SEMAPHORE_EXPORT_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_EXPORT_PROXY | map(attribute='host') | list, entries_only=True, resolved=True) }}"
 SEMAPHORE_STORE_ACCOUNT:
   username: "store"
   name: "Store"
@@ -548,13 +554,18 @@ SEMAPHORE_WORKSPACE_CLOSED:
   - "0.0.0.0/8"
 SEMAPHORE_WORKSPACE_PLATFORM:
   - host: "{{ SEMAPHORE_DOMAIN }}"
-    port: 443
+    port: "{{ SEMAPHORE_WEB_ROOT | origin_port }}"
+    connect: "{{ (SEMAPHORE_WEB_ROOT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
-    port: 443
+    port: "{{ lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | origin_port }}"
+    connect: "{{ (lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
     port: "{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}" # nocheck: lookup-config-path  read only when SEMAPHORE_WORKSPACES_ENABLED, which needs Gitea for the workspace repositories
+    connect: true
   - host: "{{ lookup('domain', 'web-app-openbao') }}"
-    port: 443
+    port: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
+SEMAPHORE_WORKSPACE_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_WORKSPACE_PLATFORM | map(attribute='host') | list, entries_only=True, resolved=True) }}"
 
 SEMAPHORE_DEPLOY_FIXTURE_ENABLED: >-
   {{ RUNTIME in ['dev', 'act', 'github']
