@@ -146,6 +146,8 @@ class TestServiceJournaldTag(unittest.TestCase):
         rendered = env.get_template(template).render(
             application_id=self.APPLICATION_ID,
             DEPLOYMENT_MODE=mode,
+            IS_COMPOSE_MODE=mode == "compose",
+            IS_SWARM_MODE=mode == "swarm",
             DOCKER_RESTART_POLICY="unless-stopped",
         )
         prefix, key = self.TEMPLATES[template]
