@@ -209,6 +209,36 @@ class TestMeshShapeOnDisk(MeshOnDisk, unittest.TestCase):
                 with self.subTest(mesh=spec.name, peer=peer["host"]):
                     self.assertEqual(peer["host"], peer["endpoint"])
 
+    def test_an_unmarked_mesh_writes_no_underlay(self):
+        self._write_all()
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    self.assertNotIn("underlay", entry)
+
+    def test_a_mesh_marked_ipv6_carries_it_to_every_member(self):
+        self.specs = [replace(self.specs[0], underlay="ipv6"), *self.specs[1:]]
+        self._write_all()
+        marked = self.specs[0].name
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    if entry["name"] == marked:
+                        self.assertEqual("ipv6", entry["underlay"])
+                    else:
+                        self.assertNotIn("underlay", entry)
+
+    def test_unmarking_a_mesh_drops_its_underlay(self):
+        unmarked = list(self.specs)
+        self.specs = [replace(spec, underlay="ipv6") for spec in unmarked]
+        self._write_all()
+        self.specs = unmarked
+        self._write_all()
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    self.assertNotIn("underlay", entry)
+
     def test_the_hub_pins_each_spoke_to_a_single_address(self):
         self._write_all()
         for spec in self.specs:

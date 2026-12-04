@@ -1,0 +1,13 @@
+---
+hub: I
+meshes:
+  - name: delta
+    subnet: 10.100.203.0/24
+    listen_port: 51903
+    routed_range: 10.100.203.0/24
+    underlay: ipv6
+
+members:
+  I: []
+  II: [delta]
+  III: [delta]

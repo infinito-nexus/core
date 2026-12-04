@@ -38,3 +38,4 @@ Its scope is user stories and acceptance criteria that define what the project m
 - 037 - svc-net-wireguard: WireGuard Transport for Swarm Deployments
 - 038 - svc-net-wireguard: Full-Mesh WireGuard for Compose Deployments
 - 038 - web-svc-api
+- 072 - WireGuard IPv6 Underlay

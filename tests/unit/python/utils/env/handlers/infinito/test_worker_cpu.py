@@ -27,8 +27,8 @@ def _apply(enabled: str, cpus: int) -> str:
 
 @patch.dict(os.environ, {handler.KEY: ""})
 class TestWorkerCpu(unittest.TestCase):
-    def test_a_twenty_thread_host_keeps_one_thread_free(self) -> None:
-        self.assertEqual(_apply("true", 20), "19")
+    def test_a_twenty_thread_host_keeps_two_threads_free(self) -> None:
+        self.assertEqual(_apply("true", 20), "18")
 
     def test_a_four_cpu_ci_runner_keeps_every_cpu(self) -> None:
         self.assertEqual(_apply("true", 4), "4")
