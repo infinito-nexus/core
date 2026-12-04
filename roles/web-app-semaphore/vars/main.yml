@@ -603,6 +603,26 @@ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST: "platform"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION:
   ansible_host: "{{ SEMAPHORE_APP_CONTROL_HOST }}"
   ansible_connection: "ssh"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED:
+  DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+  networks:
+    internet:
+      ip4: "{{ networks.internet.ip4 }}"
+      ip6: "{{ networks.internet.ip6 }}"
+      dns: "{{ networks.internet.dns }}"
+  BUILDKIT_ENABLED: "{{ BUILDKIT_ENABLED | bool }}"
+  CA_CONTAINER_ENABLED: "{{ CA_CONTAINER_ENABLED | bool }}"
+  SOFTWARE_IMAGE: "{{ SOFTWARE_IMAGE }}"
+  INFINITO_IMAGE_TAG: "{{ INFINITO_IMAGE_TAG }}"
+  INFINITO_PULL_POLICY: "{{ INFINITO_PULL_POLICY }}"
+  INFINITO_GHCR_MIRROR_PREFIX: "{{ INFINITO_GHCR_MIRROR_PREFIX }}"
+  INFINITO_GHCR_MIRROR_REPOSITORY: "{{ INFINITO_GHCR_MIRROR_REPOSITORY }}"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED:
+  - "API.*.api_key"
+  - "MAIL_PRODUCTION_*"
+  - "test_e2e_playwright_keep"
+  - "applications.*.services.*.artefact_base"
+  - "applications.*.services.*.package_cache"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_ssh_key') }}"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_workspace_ssh_key') }}"

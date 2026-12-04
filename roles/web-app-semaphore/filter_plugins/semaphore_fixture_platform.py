@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
+from fnmatch import fnmatchcase
 from typing import Any
 
 from ansible.errors import AnsibleFilterError
@@ -16,6 +18,7 @@ SECRETS_KEY = "secrets"
 CREDENTIALS_KEY = "credentials"
 CONNECTION_PREFIX = "ansible_"
 REFERENCE_KEY = "openbao"
+ENV_LOOKUP = re.compile(r"""lookup\(\s*['"]env['"]""")
 
 
 def _load_mapping(text: str, what: str) -> Mapping:
@@ -107,8 +110,43 @@ def _vaulted(node: Any, path: str) -> list[str]:
     return []
 
 
+def _leaf_paths(node: Any, path: str) -> list[tuple[str, Any]]:
+    if isinstance(node, Mapping):
+        return [
+            leaf
+            for key, value in node.items()
+            for leaf in _leaf_paths(value, f"{path}.{key}" if path else str(key))
+        ]
+    if isinstance(node, list):
+        return [
+            leaf
+            for index, value in enumerate(node)
+            for leaf in _leaf_paths(value, f"{path}[{index}]")
+        ]
+    return [(path, node)]
+
+
+def _unclassified_env_reads(
+    built: Mapping, pinned: Mapping[str, Any], unpinned: Iterable[str]
+) -> list[str]:
+    pinned_paths = {path for path, _ in _leaf_paths(pinned, "")}
+    patterns = [str(pattern) for pattern in unpinned]
+    return [
+        path
+        for path, value in _leaf_paths(built, "")
+        if isinstance(value, str)
+        and ENV_LOOKUP.search(value)
+        and path not in pinned_paths
+        and not any(fnmatchcase(path, pattern) for pattern in patterns)
+    ]
+
+
 def semaphore_fixture_host_vars(
-    text: str, references: Mapping[str, Any], connection: Mapping[str, Any]
+    text: str,
+    references: Mapping[str, Any],
+    connection: Mapping[str, Any],
+    pinned: Mapping[str, Any],
+    unpinned: Iterable[str],
 ) -> str:
     """Args:
     text: the host_vars file of the platform host, as its inventory holds it.
@@ -116,12 +154,20 @@ def semaphore_fixture_host_vars(
         ``{users: {<name>: {password: ref}}, applications: {<id>: {secrets:
         {credentials: {<field>: ref}}}}}``.
     connection: the ``ansible_*`` variables the runner reaches that host with.
+    pinned: platform variables as the platform deploy rendered them, for
+        values ``text`` reads from the deploying controller's environment,
+        which the runner does not have.
+    unpinned: dotted path patterns (``fnmatch``) of the values reading that
+        environment which the runner gets unresolved, every credential among
+        them.
 
     Returns:
         The host_vars of the platform host in the fixture as YAML: the
         platform's own variables without any credential value or ``ansible_*``
-        variable, overlaid with ``references`` and ``connection``. A vaulted
-        value or a credential that is no reference is refused, naming its path.
+        variable, overlaid with ``references``, ``pinned`` and ``connection``.
+        A value reading the controller's environment that neither ``pinned``
+        nor ``unpinned`` covers, a vaulted value or a credential that is no
+        reference is refused, naming its path.
     """
     loaded = _load_mapping(text, "the host_vars of the platform host")
     built: dict[str, Any] = {}
@@ -137,7 +183,15 @@ def semaphore_fixture_host_vars(
             built[key] = {name: _without_password(user) for name, user in value.items()}
         else:
             built[key] = value
+    unclassified = _unclassified_env_reads(built, to_plain(pinned), unpinned)
+    if unclassified:
+        raise AnsibleFilterError(
+            "the host_vars of the platform host read the deploying controller's environment, "
+            "which the runner lacks, without a pin or an unpinned entry: "
+            + ", ".join(unclassified)
+        )
     built = _merge(built, to_plain(references))
+    built = _merge(built, to_plain(pinned))
     built.update(to_plain(connection))
     refused = sorted(_vaulted(built, "") + _value_findings(built))
     if refused:
