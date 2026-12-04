@@ -3,6 +3,7 @@ import os
 import pwd
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -38,6 +39,21 @@ ZIP_STUB = """#!/usr/bin/env bash
 pwd > "${4}"
 """
 
+POSIX_MKDIR = f"""#!{sys.executable}
+import os
+import sys
+
+parents = sys.argv[1:2] == ["-p"]
+for path in sys.argv[1 + parents :]:
+    try:
+        if parents:
+            os.makedirs(path, exist_ok=True)
+        else:
+            os.mkdir(path)
+    except OSError as error:
+        sys.exit(f"mkdir: cannot create directory '{{path}}': {{error.strerror}}")
+"""
+
 TOUCH_FAILING_ONCE = """#!/usr/bin/env bash
 if [ ! -e "${STUB_ONCE}" ]; then : > "${STUB_ONCE}"; exit 1; fi
 exec /usr/bin/touch "$@"
@@ -68,7 +84,7 @@ if [ "$*" = "${STUB_GUARD}" ] && [ ! -e "${STUB_BARRIER}/${PPID}" ]; then
     sleep 0.05
   done
 fi
-exec /usr/bin/mkdir "$@"
+exec "${STUB_POSIX_MKDIR}" "$@"
 """
 
 
@@ -85,7 +101,11 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.php_log.touch()
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        for name, body in {"php": PHP_STUB, "zip": ZIP_STUB}.items():
+        for name, body in {
+            "php": PHP_STUB,
+            "zip": ZIP_STUB,
+            "mkdir": POSIX_MKDIR,
+        }.items():
             stub = bin_dir / name
             stub.write_text(body)
             stub.chmod(0o755)
@@ -106,6 +126,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             "SUITECRM_DB_NAME": "suitecrm",
             "SUITECRM_URL": "https://suitecrm.example",
             "STUB_PHP_LOG": str(self.php_log),
+            "STUB_POSIX_MKDIR": str(bin_dir / "mkdir"),
             "STUB_UPGRADE_RC": "0",
             "STUB_FINALIZE_RC": "0",
             "STUB_WARMUP_SECONDS": "0",

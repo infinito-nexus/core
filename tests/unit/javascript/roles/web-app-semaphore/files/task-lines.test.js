@@ -34,6 +34,20 @@ test("a failed ansible step reports its banner and host, never its result body",
   assert.doesNotMatch(report, /s3cr3t/);
 });
 
+test("a failed loop item reports its banner, host and item, never its result body", () => {
+  const report = picked(
+    "TASK [web-app-semaphore : 🔑 Store the runner token] ***",
+    'failed: [main] (item=runner-1) => {"ansible_loop_var": "item", "msg": "token=s3cr3t"}',
+  );
+  assert.equal(report, "TASK [web-app-semaphore : 🔑 Store the runner token] *** failed: [main] (item=runner-1)");
+  assert.doesNotMatch(report, /s3cr3t/);
+});
+
+test("a script's own failed line still reaches the report", () => {
+  const line = "failed 2 organizations carry the marker of ws-1";
+  assert.equal(picked(line), line);
+});
+
 test("negative control: ordinary output and result bodies stay out", () => {
   assert.equal(picked('ok: [main] => {"password": "hunter2"}', "changed: [main]", "PLAY RECAP ***"), "(none)");
 });
