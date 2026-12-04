@@ -4,6 +4,8 @@
     path: "{{ INCUS_HELPER_PAUSE_FILE }}"
     state: touch
     mode: "0600"
+    modification_time: preserve
+    access_time: preserve
   become: true
 
 - name: "⏸️ Stop the timer of the host helper"

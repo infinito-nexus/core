@@ -43,6 +43,7 @@ INCUS_SNAPSHOT_MARKER: "infinito:svc-virt-incus:snapshot"
 INCUS_SNAPSHOT_OWNER_LINE: "OWNER = \"{{ INCUS_SNAPSHOT_MARKER }}\""
 INCUS_SNAPSHOT_RESTORE_PREFIX: restore-to-
 INCUS_SNAPSHOT_DISK_ONLY: instance_snapshot_disk_only_restore
+# nocheck: host-local-fact  read only by the nftables fragment and the host helper, both rendered for and loaded on the Incus host whose default route this names
 INCUS_INSTANCE_UPLINK: "{{ ansible_facts['default_ipv4']['interface'] }}"
 INCUS_INSTANCE_PRIVATE_RANGES:
   ipv4: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]

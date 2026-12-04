@@ -123,8 +123,11 @@ def _expand(tasks: list, files: dict) -> list:
         flat.append(task)
         for section in ("block", "rescue", "always"):
             flat += _expand(task.get(section, []), files)
-        if "ansible.builtin.include_tasks" in task:
-            flat += _expand(_tasks(task["ansible.builtin.include_tasks"], files), files)
+        include = task.get("ansible.builtin.include_tasks")
+        if isinstance(include, dict):
+            include = include["file"]
+        if include:
+            flat += _expand(_tasks(include, files), files)
     return flat
 
 

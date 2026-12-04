@@ -331,7 +331,7 @@ if [ "${#SNAPSHOT_NAMES[@]}" -eq 0 ]; then
 			-out "${WORK_DIR}/ws.crt" -subj "/CN=cli-${workspace}" -days 1 >/dev/null 2>&1
 		incus config trust add-certificate "${WORK_DIR}/ws.crt" --name "cli-${workspace}" --restricted --projects "${workspace}" ||
 			fail "could not trust a restricted certificate for ${workspace}"
-		status="$(curl -sk -o /dev/null -w '%{http_code}' --cert "${WORK_DIR}/ws.crt" --key "${WORK_DIR}/ws.key" \
+		status="$(curl -sk --connect-timeout 5 --max-time 30 -o /dev/null -w '%{http_code}' --cert "${WORK_DIR}/ws.crt" --key "${WORK_DIR}/ws.key" \
 			-X POST -H 'Content-Type: application/json' \
 			-d '{"name": "cli-ws-probe", "type": "virtual-machine", "source": {"type": "none"}}' \
 			"https://${INCUS_LOCAL_API_ADDRESS}/1.0/instances?project=${workspace}")"

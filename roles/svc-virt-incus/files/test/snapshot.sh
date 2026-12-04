@@ -30,10 +30,10 @@ pool="${10}"
 
 call() {
 	if [ -n "${3:-}" ]; then
-		curl -sk -o /dev/null -w '%{http_code}' --cert "${dir}/client.crt" --key "${dir}/client.key" \
+		curl -sk --connect-timeout 5 --max-time 30 -o /dev/null -w '%{http_code}' --cert "${dir}/client.crt" --key "${dir}/client.key" \
 			-X "$1" -H 'Content-Type: application/json' -d "$3" "${api}$2"
 	else
-		curl -sk -o /dev/null -w '%{http_code}' --cert "${dir}/client.crt" --key "${dir}/client.key" \
+		curl -sk --connect-timeout 5 --max-time 30 -o /dev/null -w '%{http_code}' --cert "${dir}/client.crt" --key "${dir}/client.key" \
 			-X "$1" "${api}$2"
 	fi
 }

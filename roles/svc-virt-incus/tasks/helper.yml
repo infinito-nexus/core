@@ -16,7 +16,10 @@
   register: svc_virt_incus_helper_unit
 
 - name: "🗑️ Retire the host helper once no instance is declared"
-  ansible.builtin.include_tasks: helper/retire.yml
+  ansible.builtin.include_tasks:
+    file: helper/retire.yml
+    apply:
+      become: true
   when:
     - INCUS_INSTANCES | length == 0
     - svc_virt_incus_helper_unit.stat.exists

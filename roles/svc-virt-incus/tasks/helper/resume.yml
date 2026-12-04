@@ -3,11 +3,9 @@
   ansible.builtin.file:
     path: "{{ INCUS_HELPER_PAUSE_FILE }}"
     state: absent
-  become: true
 
 - name: "▶️ Resume the timer of the host helper"
   ansible.builtin.systemd_service:
     name: "{{ lookup('unit_name', system_service_id, suffix='.timer') }}"
     state: started
   when: INCUS_INSTANCES | length > 0
-  become: true

@@ -208,7 +208,10 @@
           certificate: "{{ (svc_virt_incus_server.stdout | from_json).environment.certificate }}"
 
 - name: "🤖 Apply the agent project"
-  ansible.builtin.include_tasks: agents.yml
+  ansible.builtin.include_tasks:
+    file: agents.yml
+    apply:
+      become: true
   when: INCUS_AGENTS.enabled | bool
 
 - name: "🔍 Read the API extensions of the Incus daemon"
@@ -249,7 +252,10 @@
       ansible.builtin.include_tasks: converge.yml
   always:
     - name: "▶️ Release the pause and resume the host helper"
-      ansible.builtin.include_tasks: helper/resume.yml
+      ansible.builtin.include_tasks:
+        file: helper/resume.yml
+        apply:
+          become: true
       when: svc_virt_incus_helper_timer.stat.exists
 
 - name: "⏱️ Reconcile the host helper of the persistent instances"

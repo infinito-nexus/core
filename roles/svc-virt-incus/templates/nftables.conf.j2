@@ -16,8 +16,11 @@ table inet {{ FIREWALL_TABLE }} {
     meta nfproto ipv4 tcp dport {{ INCUS_API_PORT }} ip saddr != @api_ipv4 drop
     meta nfproto ipv6 tcp dport {{ INCUS_API_PORT }} ip6 saddr != @api_ipv6 drop
 {% if INCUS_INSTANCES | length > 0 %}
+{# nocheck: firewall-fragment-accept  skips the instance bridge drop below #}
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" ct state established,related accept
+{# nocheck: firewall-fragment-accept  skips the instance bridge drop below #}
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" udp dport { 53, 67 } accept
+{# nocheck: firewall-fragment-accept  skips the instance bridge drop below #}
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" tcp dport { 53, {{ INCUS_API_PORT }} } accept
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" drop
 {% endif %}
@@ -32,6 +35,7 @@ table inet {{ FIREWALL_TABLE }} {
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" oifname != "{{ INCUS_INSTANCE_UPLINK }}" drop
     oifname "{{ INCUS_INSTANCE_NETWORK.name }}" iifname != "{{ INCUS_INSTANCE_UPLINK }}" drop
 {% for rule in INCUS_INSTANCES | incus_lan_egress %}
+{# nocheck: firewall-fragment-accept  skips the private range drops below #}
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" ip saddr {{ rule.saddr }} ip daddr {{ rule.daddr }} {{ rule.proto }} dport {{ rule.port }} accept
 {% endfor %}
     iifname "{{ INCUS_INSTANCE_NETWORK.name }}" ip daddr { {{ INCUS_INSTANCE_PRIVATE_RANGES.ipv4 | join(', ') }} } drop

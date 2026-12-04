@@ -9,7 +9,6 @@
       - "{{ lookup('unit_name', system_service_id) }}"
   changed_when: true
   failed_when: false
-  become: true
 
 - name: "🧹 Remove the egress rules of the host helper"
   ansible.builtin.command:
@@ -22,7 +21,6 @@
       - "{{ INCUS_INSTANCE_UPLINK }}"
       - --retire
   changed_when: true
-  become: true
 
 - name: "🗑️ Remove the units and the script of the host helper"
   ansible.builtin.file:
@@ -32,9 +30,7 @@
     - "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id, suffix='.timer')] | path_join }}"
     - "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id)] | path_join }}"
     - "{{ system_service_id | get_service_script_path('py') | dirname }}"
-  become: true
 
 - name: "🔄 Reload systemd after retiring the host helper"
   ansible.builtin.systemd_service:
     daemon_reload: true
-  become: true

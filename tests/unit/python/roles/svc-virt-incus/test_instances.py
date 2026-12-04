@@ -414,7 +414,7 @@ LAN_ALLOWED = {"cidr": "192.168.1.10/32", "proto": "tcp", "port": 1883}
 def _check_lan(case: unittest.TestCase, text: str) -> None:
     bridge = NETWORK["name"]
     for label, saddr, daddr, port, family, refused in (
-        ("internet", OPTED_IP, "1.1.1.1", 443, "ipv4", False),
+        ("internet", OPTED_IP, "203.0.113.10", 443, "ipv4", False),
         ("the declared lan port", OPTED_IP, "192.168.1.10", 1883, "ipv4", False),
         ("another port of that host", OPTED_IP, "192.168.1.10", 22, "ipv4", True),
         ("another lan host", OPTED_IP, "192.168.1.20", 1883, "ipv4", True),
