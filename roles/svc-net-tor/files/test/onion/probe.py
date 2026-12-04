@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Usage: onion_probe.py <domain>. Prints the last HTTP code; exits 0 on 200-499, 1 otherwise.
+"""Args:
+    domain: the only positional argument, the host to probe.
+
+Returns:
+    Prints the last HTTP code; exit 0 on 200-499, 1 otherwise.
 
 Env:
     TOR_SOCKS      SOCKS proxy for onion domains, host:port
@@ -100,7 +104,7 @@ def probe(
 
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
-        raise SystemExit("usage: onion_probe.py <domain>")
+        raise SystemExit("usage: probe.py <domain>")
     answered, code = probe(
         argv[0],
         onion_suffix=_required("ONION_SUFFIX", "the tor network suffix"),

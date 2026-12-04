@@ -28,8 +28,8 @@ def _run(
         if unreadable:
             (nodes / unreadable / "torrc").mkdir(parents=True)
         shutil.copy(TEST_SH, root / "test.sh")
-        shutil.copy(TEST_SH.parent / "onion_ports.py", root / "onion_ports.py")
-        shutil.copy(FIXTURES / "onion_probe.py", root / "onion_probe.py")
+        shutil.copytree(TEST_SH.parent / "onion", root / "onion")
+        shutil.copy(FIXTURES / "probe.py", root / "onion" / "probe.py")
         bin_dir = root / "bin"
         bin_dir.mkdir()
         shutil.copy(FIXTURES / "container.sh", bin_dir / "container")

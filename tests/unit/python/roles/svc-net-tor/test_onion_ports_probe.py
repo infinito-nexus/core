@@ -17,7 +17,7 @@ from . import PROJECT_ROOT
 
 
 def _load_probe():
-    path = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "onion_ports.py"
+    path = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "onion" / "ports.py"
     spec = importlib.util.spec_from_file_location("onion_ports_probe", str(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

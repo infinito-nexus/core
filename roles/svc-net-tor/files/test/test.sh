@@ -27,7 +27,7 @@ TOR_DNSMASQ_CONF="${TOR_DNSMASQ_CONF:?pass TOR_DNSMASQ_CONF as env (the dnsmasq 
 TOR_CONTAINER="${TOR_CONTAINER:?pass TOR_CONTAINER as env (address of the tor container, from svc-net-tor test.env)}"
 TOR_FLAVOR="${TOR_FLAVOR:?pass TOR_FLAVOR as env (public or chutney, from svc-net-tor test.env)}"
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
-PROBE="${SCRIPT_DIR}/onion_probe.py"
+PROBE="${SCRIPT_DIR}/onion/probe.py"
 
 discover_domains() {
 	find "${NGINX_SERVERS_DIR}/http" "${NGINX_SERVERS_DIR}/https" \
@@ -77,7 +77,7 @@ done
 
 echo "[INFO] ${#domains[@]} probed, ${failed} failed"
 
-"${SCRIPT_DIR}/onion_ports.py" || failed=$((failed + 1))
+"${SCRIPT_DIR}/onion/ports.py" || failed=$((failed + 1))
 
 if [[ "${TOR_FLAVOR}" == "chutney" ]]; then
 	status=0
