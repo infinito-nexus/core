@@ -100,6 +100,23 @@ def merge_comment(repo: str, sha: str, rule: Rule | None) -> str:
     )
 
 
+def _fast_lane(value: str) -> tuple[Rule, ...]:
+    """
+    Args:
+        value: the ``CI_AUTO_MERGE_RULES`` JSON.
+
+    Returns:
+        The parsed fast-lane rules.
+
+    Raises:
+        argparse.ArgumentTypeError: the value is no valid rule list.
+    """
+    try:
+        return rules.parsed(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -119,6 +136,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--rules",
         required=True,
+        type=_fast_lane,
         help=f"Value of {rules.RULES_VARIABLE}; empty declares no fast lane",
     )
     parser.add_argument(
@@ -136,11 +154,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not _SHA.fullmatch(args.sha):
         parser.error(f"--sha is no full commit SHA: {args.sha!r}")
-    try:
-        fast_lane = rules.parsed(args.rules)
-    except ValueError as error:
-        parser.error(str(error))
-
     pr, refusals, rule = evaluate(
         github.run_gh,
         args.repo,
@@ -148,7 +161,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.run_id,
         args.own_run_id,
         args.base,
-        fast_lane,
+        args.rules,
     )
     merge = pr is not None and not refusals
     label = f"#{pr['number']}" if pr is not None else args.sha
