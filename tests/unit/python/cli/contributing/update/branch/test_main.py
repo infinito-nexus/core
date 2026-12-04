@@ -10,13 +10,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 import cli.contributing.update.branch.__main__ as branch_main
-from cli.contributing.update.branch.github import MAIN_MERGED_STEP
+from cli.contributing.update.branch import github as branch_github
+from cli.contributing.update.branch.github import MAIN_MERGED_STEP, POLL_ATTEMPTS
 from cli.contributing.update.merge import github as merge_github
 
 REPO = "infinito-nexus/core"
 SHA = "a" * 40
 BASE_SHA = "b" * 40
+MERGE_SHA = "d" * 40
 RUN_ID = 111
+
+
+def base(ref):
+    return {"ref": ref, "repo": {"full_name": REPO, "default_branch": "main"}}
 
 
 def pull_request(**overrides):
@@ -26,7 +32,7 @@ def pull_request(**overrides):
         "draft": False,
         "mergeable": None,
         "head": {"sha": SHA, "ref": "feature/x", "repo": {"full_name": REPO}},
-        "base": {"ref": "main"},
+        "base": base("main"),
     }
     pr.update(overrides)
     return pr
@@ -66,7 +72,7 @@ class FakeGh:
                 f"repos/{REPO}/commits/{SHA}/pulls": self.prs,
             }[route]
             return "\n".join(json.dumps(item) for item in found).encode()
-        if args[1] == f"repos/{REPO}/compare/main...{SHA}":
+        if args[1].startswith(f"repos/{REPO}/compare/") and args[1].endswith(SHA):
             return json.dumps({"behind_by": self.behind_by, "base": BASE_SHA}).encode()
         if args[1] == f"repos/{REPO}/pulls/7":
             return json.dumps(self.reads.pop(0)).encode()
@@ -118,12 +124,32 @@ class TestInspect(unittest.TestCase):
         gone = pull_request(head={"sha": SHA, "ref": "main", "repo": None})
         self.assertEqual(inspect(FakeGh(prs=[gone])).action, branch_main.MANUAL)
 
+    def test_a_pull_request_retargeted_off_the_default_branch_is_not_updated(self):
+        retargeted = pull_request(base=base("writer/branch"))
+        self.assertEqual(inspect(FakeGh(prs=[retargeted])).action, branch_main.MANUAL)
+
+
+def moved(**overrides):
+    return pull_request(head={"sha": MERGE_SHA, "repo": None}, **overrides)
+
 
 class TestUpdate(unittest.TestCase):
     def test_an_accepted_merge_pins_the_failed_head(self):
-        gh = FakeGh()
+        gh = FakeGh(reads=[moved()])
+        update(gh)
+        self.assertIn(f"expected_head_sha={SHA}", gh.calls[0])
+
+    def test_an_accepted_merge_is_merged_once_the_head_moved(self):
+        gh = FakeGh(reads=[pull_request(), moved()])
         self.assertEqual(update(gh), branch_main.MERGED)
-        self.assertIn(f"expected_head_sha={SHA}", gh.calls[-1])
+
+    def test_an_accepted_merge_that_never_lands_asks_for_a_manual_merge(self):
+        gh = FakeGh(reads=[pull_request()] * POLL_ATTEMPTS)
+        self.assertEqual(update(gh), branch_main.MANUAL)
+
+    def test_a_pull_request_closed_after_an_accepted_merge_is_stale(self):
+        gh = FakeGh(reads=[pull_request(state="closed")])
+        self.assertEqual(update(gh), branch_main.STALE)
 
     def test_an_unmergeable_pull_request_is_a_conflict_once_github_computed_it(self):
         reads = [pull_request(), pull_request(mergeable=False)]
@@ -186,6 +212,11 @@ class TestMain(unittest.TestCase):
     def test_an_unexplained_refusal_comments_and_fails_the_job(self):
         gh = FakeGh(reads=[pull_request(mergeable=True)], update_fails=True)
         self.assertEqual(self.update_main(gh), (1, "kind=manual\n"))
+
+    def test_an_accepted_merge_that_never_lands_comments_and_fails_the_job(self):
+        gh = FakeGh(reads=[pull_request()] * POLL_ATTEMPTS)
+        with patch.object(branch_github, "POLL_WAIT_SECONDS", 0):
+            self.assertEqual(self.update_main(gh), (1, "kind=manual\n"))
 
     def test_a_stale_head_neither_comments_nor_fails(self):
         moved = pull_request(mergeable=False, head={"sha": "c" * 40, "repo": None})

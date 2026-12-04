@@ -76,7 +76,31 @@ class TestReads(unittest.TestCase):
         gh = Mock(return_value=unknown)
         pr = github.settled_pull_request(gh, REPO, 7, lambda _: None)
         self.assertIsNone(pr["mergeable"])
-        self.assertEqual(gh.call_count, github.MERGEABLE_ATTEMPTS)
+        self.assertEqual(gh.call_count, github.POLL_ATTEMPTS)
+
+    def test_moved_pull_request_waits_until_the_head_left_the_sha(self):
+        reads = [
+            {"state": "open", "head": {"sha": SHA}},
+            {"state": "open", "head": {"sha": "d" * 40}},
+        ]
+        gh = Mock(side_effect=[json.dumps(read).encode() for read in reads])
+        waits = []
+        self.assertEqual(
+            github.moved_pull_request(gh, REPO, 7, SHA, waits.append), reads[-1]
+        )
+        self.assertEqual(len(waits), 1)
+
+    def test_moved_pull_request_stops_at_a_closed_pull_request(self):
+        closed = {"state": "closed", "head": {"sha": SHA}}
+        gh = Mock(return_value=json.dumps(closed).encode())
+        github.moved_pull_request(gh, REPO, 7, SHA, lambda _: None)
+        self.assertEqual(gh.call_count, 1)
+
+    def test_moved_pull_request_gives_up_after_the_last_attempt(self):
+        unmoved = json.dumps({"state": "open", "head": {"sha": SHA}}).encode()
+        gh = Mock(return_value=unmoved)
+        github.moved_pull_request(gh, REPO, 7, SHA, lambda _: None)
+        self.assertEqual(gh.call_count, github.POLL_ATTEMPTS)
 
 
 if __name__ == "__main__":

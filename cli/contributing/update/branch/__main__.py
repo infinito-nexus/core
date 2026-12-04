@@ -61,9 +61,9 @@ def inspect(gh: Gh, repo: str, sha: str, run_id: int) -> Verdict:
     Returns:
         ``UPDATE`` when the run failed on ``MAIN_MERGED_STEP``, *sha* is still
         the head of exactly one open pull request of this repository, that
-        pull request is no draft and its head still lags its base;
-        ``MANUAL`` when the same holds for a draft or a fork; ``SKIP``
-        otherwise, with the reason.
+        pull request is no draft, targets the default branch and its head
+        still lags that base; ``MANUAL`` when the same holds for a draft, a
+        fork or another base; ``SKIP`` otherwise, with the reason.
     """
     if github.MAIN_MERGED_STEP not in github.failed_steps(gh, repo, run_id):
         return Verdict(SKIP, f"run {run_id} did not fail on the base merge assertion")
@@ -80,6 +80,11 @@ def inspect(gh: Gh, repo: str, sha: str, run_id: int) -> Verdict:
     head_repo = (pr["head"].get("repo") or {}).get("full_name")
     if head_repo != repo:
         return Verdict(MANUAL, f"its head lives in {head_repo}", pr, base_sha)
+    default_branch = pr["base"]["repo"]["default_branch"]
+    if base_ref != default_branch:
+        return Verdict(
+            MANUAL, f"it targets {base_ref}, not {default_branch}", pr, base_sha
+        )
     return Verdict(UPDATE, f"it lags {base_ref} by {count} commit(s)", pr, base_sha)
 
 
@@ -92,10 +97,11 @@ def update(
 ) -> str:
     """
     Returns:
-        ``MERGED`` once GitHub accepted the merge; ``STALE`` when the pull
-        request closed or moved past *sha* meanwhile; ``CONFLICT`` when
-        GitHub reports it unmergeable; ``MANUAL`` when the merge failed for
-        any other reason.
+        ``MERGED`` once the head moved past *sha* after GitHub accepted the
+        merge; ``STALE`` when the pull request closed or a refused merge found
+        it moved past *sha* meanwhile; ``CONFLICT`` when GitHub reports it
+        unmergeable; ``MANUAL`` when the merge failed for any other reason or
+        the head did not move within the polling window.
     """
     try:
         github.update_branch(gh, repo, number, sha)
@@ -106,6 +112,11 @@ def update(
             return STALE
         if pr["mergeable"] is False:
             return CONFLICT
+        return MANUAL
+    pr = github.moved_pull_request(gh, repo, number, sha, sleep)
+    if pr["state"] != "open":
+        return STALE
+    if pr["head"]["sha"] == sha:
         return MANUAL
     return MERGED
 

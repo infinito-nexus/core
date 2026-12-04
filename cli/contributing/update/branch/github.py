@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 MAIN_MERGED_STEP = "🔀 Assert the event's base commit is merged into the PR head"
 MARKER = "<!-- infinito-nexus:base-merge -->"
 COMMENT_AUTHOR = "github-actions[bot]"
-MERGEABLE_ATTEMPTS = 10
-MERGEABLE_WAIT_SECONDS = 3.0
+POLL_ATTEMPTS = 10
+POLL_WAIT_SECONDS = 3.0
 
 
 def failed_steps(gh: Gh, repo: str, run_id: int) -> set[str]:
@@ -72,6 +72,22 @@ def update_branch(gh: Gh, repo: str, number: int, head_sha: str) -> None:
     )
 
 
+def _poll_pull_request(
+    gh: Gh,
+    repo: str,
+    number: int,
+    done: Callable[[dict[str, Any]], bool],
+    sleep: Callable[[float], None],
+) -> dict[str, Any]:
+    pr = pull_request(gh, repo, number)
+    for _ in range(POLL_ATTEMPTS - 1):
+        if done(pr):
+            break
+        sleep(POLL_WAIT_SECONDS)
+        pr = pull_request(gh, repo, number)
+    return pr
+
+
 def settled_pull_request(
     gh: Gh,
     repo: str,
@@ -79,13 +95,26 @@ def settled_pull_request(
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """GitHub computes ``mergeable`` in the background and serves ``null`` until done."""
-    pr = pull_request(gh, repo, number)
-    for _ in range(MERGEABLE_ATTEMPTS - 1):
-        if pr["mergeable"] is not None:
-            break
-        sleep(MERGEABLE_WAIT_SECONDS)
-        pr = pull_request(gh, repo, number)
-    return pr
+    return _poll_pull_request(
+        gh, repo, number, lambda pr: pr["mergeable"] is not None, sleep
+    )
+
+
+def moved_pull_request(
+    gh: Gh,
+    repo: str,
+    number: int,
+    head_sha: str,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Returns: the pull request once its head left *head_sha* or it closed, else the last of ``POLL_ATTEMPTS`` reads."""
+    return _poll_pull_request(
+        gh,
+        repo,
+        number,
+        lambda pr: pr["state"] != "open" or pr["head"]["sha"] != head_sha,
+        sleep,
+    )
 
 
 def upsert_comment(gh: Gh, repo: str, number: int, body: str) -> None:
