@@ -59,7 +59,7 @@ def _rule(index: int, entry: Any) -> Rule:
     if not isinstance(entry, dict) or set(entry) != _RULE_KEYS:
         raise RulesError(f"{where} must be an object with exactly author and labels")
     author, labels = entry["author"], entry["labels"]
-    if author not in BOT_BRANCH_PREFIXES:
+    if not isinstance(author, str) or author not in BOT_BRANCH_PREFIXES:
         bots = ", ".join(sorted(BOT_BRANCH_PREFIXES))
         raise RulesError(f"{where}: author {author!r} is no update bot ({bots})")
     if (

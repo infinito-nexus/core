@@ -88,9 +88,10 @@ def merge_comment(repo: str, sha: str, rule: Rule | None) -> str:
     else:
         why = (
             f"it matches the `{rules.RULES_VARIABLE}` fast-lane rule for "
-            f"{rule.describe()}, so the deploy matrix was skipped on purpose. "
-            "Every other check on the head is green; the push run on the "
-            "default branch deploys the change."
+            f"{rule.describe()}, which waives the deploy proof of the roles "
+            "it changes. Every check on the head is green. The push run on "
+            "the default branch deploys the change only while `CI_RUN_ON_MAIN` "
+            "is `true`."
         )
     return (
         f"🔀 Merged automatically at {sha}.\n\n"

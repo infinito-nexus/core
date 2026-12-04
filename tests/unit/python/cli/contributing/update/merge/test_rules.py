@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from cli.contributing.update.merge.rules import Rule, matching, parsed
+from cli.contributing.update.merge.rules import Rule, RulesError, matching, parsed
 
 UPDATER = "infinito-nexus-updater[bot]"
 PATCH_LABELS = ("⬆️ update", "🟢 patch")
@@ -31,6 +31,12 @@ class TestParsed(unittest.TestCase):
                 Rule("dependabot[bot]", frozenset({"⬆️ update", "🟡 minor"})),
             ),
         )
+
+    def test_an_unhashable_author_is_refused_as_rules_error(self):
+        for author in ([UPDATER], {"login": UPDATER}):
+            text = json.dumps([{"author": author, "labels": ["🟢 patch"]}])
+            with self.subTest(author=author), self.assertRaises(RulesError):
+                parsed(text)
 
     def test_invalid_values_are_refused(self):
         for text in (

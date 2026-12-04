@@ -179,7 +179,7 @@ After every merge the job comments on the PR with the merged commit, why it merg
 
 ## `CI_AUTO_MERGE_RULES` 🚀
 
-Declares which update PRs take the fast lane: they skip the deploy matrix and merge as soon as everything else is green. The idea is that a patch release should never break a system, so waiting hours for the deploy matrix buys little; the push run on `main` still deploys the change afterwards.
+Declares which update PRs take the fast lane: the merger waives the deploy proof of their changed roles, and their PR run skips the deploy matrix when the rule already matches as the run starts, so they merge as soon as everything else is green. The idea is that a patch release should never break a system, so waiting hours for the deploy matrix buys little. The push run on `main` deploys the change afterwards only while [`CI_RUN_ON_MAIN`](#ci_run_on_main-) is `true`; with it unset, a fast-lane change is deployed by no CI run at all.
 
 **Default behaviour (variable not set or empty):** no fast lane. Every update PR runs the full pipeline and merges only on its deploy proof, as [Automatic merge](#automatic-merge-) describes.
 
@@ -204,7 +204,7 @@ Delete the variable, or set it to an empty value, to turn the fast lane off agai
 - A matching PR must still pass every other condition of [Automatic merge](#automatic-merge-): the bot's branch prefix, this repository, no draft, the default branch as base, the `⬆️ update` label, and every remaining check green at the tested head `sha`.
 - The fast lane only applies while `CI_ENABLE_AUTO_UPDATES` is `true`. The PR workflow never skips the deploy matrix for a PR the merger would not merge.
 - An invalid value fails the merge job loudly and merges nothing. The PR workflow prints a warning and runs the full pipeline for every PR, so a typo never turns unrelated PRs red.
-- Labels are read when the PR's run starts. The updater labels a PR right after opening it, so the first run can still miss the labels and run the full pipeline; that only costs time, the PR still merges on its deploy proof.
+- The PR workflow reads the labels when its run starts; the merger reads them again when it decides. The updater labels a PR right after opening it, so the run can still miss the labels and run the full deploy matrix; that only costs time. The merger then matches the rule and waives the role deploy proof, but the deploy jobs that did run must still be green like every other check.
 
 **How it works:** the `🔎 Detect PR scope` job of [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml) runs `python3 -m cli.contributing.update.lane`. On a match it passes `deploy: false` to [call-orchestrator.yml](../../../../../.github/workflows/call-orchestrator.yml), which skips deploy batches 0 to 3. Lint, tests, CodeQL, the image builds, the mirror and the DNS test still run. [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) then matches the same rules, skips the role deploy proof for that PR, merges it and comments with the rule that matched.
 
