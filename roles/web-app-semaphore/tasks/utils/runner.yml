@@ -59,6 +59,8 @@
       - bash
       - "{{ lookup('path_absolute', 'scripts/image/build.sh') }}"
       - --missing
+      - --target
+      - full
       - --tag
       - "{{ SEMAPHORE_RUNNER_BASE_IMAGE }}"
       - --label
