@@ -214,6 +214,20 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
     def upgrade_calls(self):
         return [call for call in self.php_calls() if "suitecrm:app:upgrade" in call]
 
+    def extension_config(self, content):
+        config = self.code / "extensions/site/config/packages/session.yaml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(content)
+        return config
+
+    def booted_with_cache(self, content):
+        self.install(PINNED)
+        (self.code / "cache/prod").mkdir(parents=True)
+        config = self.extension_config(content)
+        self.start()
+        self.php_log.write_text("")
+        return config
+
     def test_a_fresh_volume_is_seeded_and_stamped_with_the_seeded_version(self):
         self.start()
         self.assertEqual(self.text("VERSION"), PINNED)
@@ -431,13 +445,6 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.start()
         self.assertNotEqual(self.cache_clears(), [])
 
-    def test_a_completed_boot_keeps_its_prod_cache(self):
-        self.install(PINNED)
-        self.finish_boot()
-        (self.code / "cache/prod").mkdir(parents=True)
-        self.start()
-        self.assertEqual(self.cache_clears(), [])
-
     def test_the_leader_withdraws_the_boot_marker_until_its_boot_is_done(self):
         self.install(PINNED)
         self.finish_boot()
@@ -464,6 +471,26 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         _, err = proc.communicate(timeout=20)
         self.assertEqual(proc.returncode, 0, err)
         self.assertFalse(lock.exists())
+
+    def test_a_restart_with_the_same_extension_config_keeps_the_prod_cache(self):
+        config = self.booted_with_cache("handler: redis\n")
+        os.utime(config, (config.stat().st_mtime + 600,) * 2)
+        self.start()
+        self.assertEqual(self.cache_clears(), [])
+
+    def test_a_changed_extension_config_refreshes_the_prod_cache(self):
+        self.booted_with_cache("handler: redis\n")
+        self.extension_config("handler: files\n")
+        self.start()
+        self.assertEqual(len(self.cache_clears()), 1)
+
+    def test_a_changed_mounted_backend_class_refreshes_the_prod_cache(self):
+        self.booted_with_cache("handler: redis\n")
+        backend = self.code / "extensions/site/backend/Sync.php"
+        backend.parent.mkdir(parents=True)
+        backend.write_text("<?php\n")
+        self.start()
+        self.assertEqual(len(self.cache_clears()), 1)
 
 
 if __name__ == "__main__":
