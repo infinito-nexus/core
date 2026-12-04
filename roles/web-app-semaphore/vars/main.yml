@@ -565,7 +565,10 @@ SEMAPHORE_WORKSPACE_PLATFORM:
   - host: "{{ lookup('domain', 'web-app-openbao') }}"
     port: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | origin_port }}"
     connect: "{{ (SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
-SEMAPHORE_WORKSPACE_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_WORKSPACE_PLATFORM | map(attribute='host') | list, entries_only=True, resolved=True) }}"
+SEMAPHORE_WORKSPACE_PINS: >-
+  {{ query('container_extra_hosts',
+           onion_peers=SEMAPHORE_WORKSPACE_PLATFORM | map(attribute='host') | list,
+           entries_only=True, resolved=True) }}
 
 SEMAPHORE_DEPLOY_FIXTURE_ENABLED: >-
   {{ RUNTIME in ['dev', 'act', 'github']
@@ -581,9 +584,13 @@ SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE: "{{ lookup('config', 'svc-net-tor', 'services
 SEMAPHORE_DEPLOY_FIXTURE_KEYCLOAK:
   realm: "{{ SOFTWARE_DOMAIN }}"
   admin_username: "{{ OIDC.ADMIN.USERNAME }}"
-  host_label: "{{ lookup('domain', 'web-app-keycloak') | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}"
-# nocheck: literal-protocol-lookup  SEMAPHORE_DEPLOY_FIXTURE_VARS pins TLS_MODE self_signed on the target, so it serves https whatever TLS posture this stack runs
-SEMAPHORE_DEPLOY_FIXTURE_URL: "https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION) | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) }}"
+  host_label: >-
+    {{ lookup('domain', 'web-app-keycloak')
+       | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE)
+       | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}
+SEMAPHORE_DEPLOY_FIXTURE_URL: >-  # nocheck: literal-protocol-lookup  SEMAPHORE_DEPLOY_FIXTURE_VARS pins TLS_MODE self_signed on the target, so it serves https whatever TLS posture this stack runs
+  https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION)
+  | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) }}
 SEMAPHORE_DEPLOY_FIXTURE_MARKER: ".infinito-fixture"
 SEMAPHORE_DEPLOY_FIXTURE_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_REPOSITORY_PATH: "{{ SEMAPHORE_DEPLOY_REPOSITORY_URL | urlsplit('path') | regex_replace('^/', '') | regex_replace('[.]git$', '') }}"
