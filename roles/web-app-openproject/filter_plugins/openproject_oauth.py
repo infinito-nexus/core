@@ -52,6 +52,27 @@ def _refuse(uid, problem):
     raise AnsibleFilterError(f"openproject_loopback_clients: client {uid!r} {problem}")
 
 
+def _client_redirect_uris(uid, uris):
+    """
+    Args:
+        uid: client id.
+        uris: the client's ``redirect_uris`` value.
+
+    Returns:
+        ``uris`` once it is a non-empty list of accepted loopback URIs.
+
+    Raises:
+        AnsibleFilterError: see ``openproject_loopback_clients``.
+    """
+    if not isinstance(uris, list) or not uris:
+        _refuse(uid, "names no redirect URI")
+    for uri in uris:
+        refusal = openproject_loopback_redirect_refusal(uri)
+        if refusal:
+            _refuse(uid, f"redirect {uri!r} {refusal}")
+    return uris
+
+
 def _client_record(uid, client):
     """
     Args:
@@ -72,13 +93,7 @@ def _client_record(uid, client):
     scopes = str(client.get("scopes") or "").split()
     if not scopes or not set(scopes) <= PUBLIC_CLIENT_SCOPES:
         _refuse(uid, f"asks for scopes {scopes!r}, a public client gets only {sorted(PUBLIC_CLIENT_SCOPES)!r}")
-    uris = client.get("redirect_uris")
-    if not isinstance(uris, list) or not uris:
-        _refuse(uid, "names no redirect URI")
-    for uri in uris:
-        refusal = openproject_loopback_redirect_refusal(uri)
-        if refusal:
-            _refuse(uid, f"redirect {uri!r} {refusal}")
+    uris = _client_redirect_uris(uid, client.get("redirect_uris"))
     return {
         "uid": str(uid),
         "name": name,
