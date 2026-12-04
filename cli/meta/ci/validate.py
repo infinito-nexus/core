@@ -195,6 +195,33 @@ def problems(
     return errors, warnings
 
 
+def planner_refusals(
+    whitelist: str, priority: str, *, modes: tuple[str, ...], lifecycles: str
+) -> list[str]:
+    """Args:
+        whitelist: whitelist value of the run.
+        priority: priority line of the run.
+        modes: deploy modes the run draws from.
+        lifecycles: lifecycle envelope of the run.
+
+    Returns:
+        the planner's refusal as one error, or nothing when it plans the lists.
+    """
+    if not (whitelist.split() or priority.split()):
+        return []
+    codec = display_names()
+    try:
+        matrix.candidates(
+            modes=modes,
+            whitelist=codec.decode_list(whitelist),
+            priority=codec.decode_list(priority),
+            lifecycles=lifecycles,
+        )
+    except SystemExit as refusal:
+        return [f"whitelist + priority: the deploy planner refuses them: {refusal}"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate a run's selection inputs against this branch."
@@ -224,21 +251,29 @@ def main(argv: list[str] | None = None) -> int:
 
     errors: list[str] = []
     warnings: list[str] = []
-    for label, tokens in (("whitelist", args.whitelist), ("priority", args.priority)):
-        found, warned = problems(
-            tokens,
-            modes=modes,
-            network_input=network_input,
-            vpn_mode=vpn_mode,
-            distros=distros,
-            filesystems=filesystems,
-            architectures=architectures,
-            lifecycles=args.lifecycles,
-            label=label,
-            priority=label == "priority",
-        )
-        errors += found
-        warnings += warned
+    with query.memoized():
+        for label, tokens in (
+            ("whitelist", args.whitelist),
+            ("priority", args.priority),
+        ):
+            found, warned = problems(
+                tokens,
+                modes=modes,
+                network_input=network_input,
+                vpn_mode=vpn_mode,
+                distros=distros,
+                filesystems=filesystems,
+                architectures=architectures,
+                lifecycles=args.lifecycles,
+                label=label,
+                priority=label == "priority",
+            )
+            errors += found
+            warnings += warned
+        if not errors:
+            errors = planner_refusals(
+                args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
+            )
 
     undiscovered: list[str] = []
     if args.require_discovery:

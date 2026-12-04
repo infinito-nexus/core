@@ -39,6 +39,13 @@ SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').us
 SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
 SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
+SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+SEMAPHORE_BREAKGLASS_TOKEN_ENABLED: "{{ SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME | bool and not (SEMAPHORE_LOGIN_FORM | bool) }}"
+SEMAPHORE_BREAKGLASS_TOKEN_NAME: "e2e-breakglass"
+SEMAPHORE_BREAKGLASS_TOKEN_TTL: "24h"
+SEMAPHORE_BREAKGLASS_TOKEN_VAULTED: >-
+  {{ (groups.get('web-app-openbao') or []) | length > 0
+     and lookup('config', 'web-app-openbao', 'services.semaphore.enabled') | bool }}
 
 SEMAPHORE_OIDC_ADMIN_LOGIN: "{{ lookup('users', 'platform_administrator').username }}"
 SEMAPHORE_OIDC_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
@@ -195,6 +202,7 @@ SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphor
 SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
+  - "shell/runner/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"
@@ -527,6 +535,8 @@ SEMAPHORE_RUNNER_PROXY_ENV:
   HTTPS_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   HTTP_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   NO_PROXY: ""
+SEMAPHORE_RUNNER_IMAGE_ENV:
+  - INFINITO_SRC_DIR
 SEMAPHORE_WORKSPACE_NETWORK: "workspace"
 SEMAPHORE_EGRESS_CLOSED: >-
   {{ (SEMAPHORE_WORKSPACE_CLOSED

@@ -1,6 +1,7 @@
 import grp
 import os
 import pwd
+import signal
 import subprocess
 import tempfile
 import time
@@ -40,6 +41,34 @@ pwd > "${4}"
 TOUCH_FAILING_ONCE = """#!/usr/bin/env bash
 if [ ! -e "${STUB_ONCE}" ]; then : > "${STUB_ONCE}"; exit 1; fi
 exec /usr/bin/touch "$@"
+"""
+
+PAUSE_ONCE = """
+[ -e "${STUB_ONCE}" ] && exit 0
+: > "${STUB_ONCE}"
+for _ in $(seq 400); do [ -e "${STUB_GO}" ] && exit 0; sleep 0.05; done
+"""
+
+RM_PAUSING_AFTER_THE_TAKEOVER = f"""#!/usr/bin/env bash
+/usr/bin/rm "$@" || exit
+[ "$*" = "-rf ${{STUB_LOCK}}" ] || exit 0
+{PAUSE_ONCE}"""
+
+RMDIR_PAUSING_AFTER_THE_RELEASE = f"""#!/usr/bin/env bash
+/usr/bin/rmdir "$@" || exit
+[ "$*" = "${{STUB_LOCK}}" ] || exit 0
+{PAUSE_ONCE}"""
+
+MKDIR_GUARD_BARRIER = """#!/usr/bin/env bash
+if [ "$*" = "${STUB_GUARD}" ] && [ ! -e "${STUB_BARRIER}/${PPID}" ]; then
+  : > "${STUB_BARRIER}/${PPID}"
+  for _ in $(seq 400); do
+    arrived=("${STUB_BARRIER}"/*)
+    [ "${#arrived[@]}" -ge "${STUB_CONTENDERS}" ] && break
+    sleep 0.05
+  done
+fi
+exec /usr/bin/mkdir "$@"
 """
 
 
@@ -128,7 +157,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             os.utime(lock, (stamp, stamp))
         return lock
 
-    def spawn(self, marker, **env):
+    def spawn(self, marker, new_session=False, **env):
         proc = subprocess.Popen(
             ["sh", str(ENTRYPOINT), "touch", str(marker)],
             cwd=self.code,
@@ -136,10 +165,17 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
+            start_new_session=new_session,
         )
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         return proc
+
+    def wait_until(self, ready):
+        deadline = time.monotonic() + 20
+        while not ready():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
 
     def start(self, **env):
         done = self.run_entrypoint(**env)
@@ -288,14 +324,63 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
     def test_contenders_for_a_stale_lock_elect_one_leader(self):
         self.install(PINNED)
         self.hold_lock(age=300)
+        barrier = self.root / "barrier"
+        barrier.mkdir()
+        env = {
+            **self.stubbed(mkdir=MKDIR_GUARD_BARRIER),
+            "STUB_GUARD": str(self.code / BOOT_GUARD),
+            "STUB_BARRIER": str(barrier),
+            "STUB_CONTENDERS": "3",
+        }
         markers = [self.root / f"served-{n}" for n in range(3)]
-        procs = [self.spawn(marker) for marker in markers]
+        procs = [self.spawn(marker, **env) for marker in markers]
         for proc in procs:
             _, err = proc.communicate(timeout=40)
             self.assertEqual(proc.returncode, 0, err)
+        self.assertEqual(len(list(barrier.iterdir())), 3)
         self.assertTrue(all(marker.exists() for marker in markers))
         self.assertEqual(len(self.cache_clears()), 1)
         self.assertFalse((self.code / BOOT_GUARD).exists())
+
+    def test_a_takeover_that_finds_the_boot_done_meanwhile_runs_no_second_pass(self):
+        self.install(PINNED)
+        lock = self.hold_lock(age=300)
+        go = self.root / "go"
+        contender = self.spawn(
+            self.root / "served",
+            STUB_LOCK=str(lock),
+            STUB_GO=str(go),
+            **self.stubbed(rm=RM_PAUSING_AFTER_THE_TAKEOVER),
+        )
+        self.wait_until((self.root / "stub-once").exists)
+        self.start()
+        go.touch()
+        _, err = contender.communicate(timeout=20)
+        self.assertEqual(contender.returncode, 0, err)
+        self.assertEqual(len(self.cache_clears()), 1)
+        self.assertEqual(self.text(BOOT_DONE), PINNED)
+        self.assertFalse(lock.exists())
+
+    def test_a_leader_stopped_mid_boot_removes_only_its_own_lock(self):
+        self.install(PINNED)
+        lock = self.code / BOOT_LOCK
+        go = self.root / "go"
+        leader = self.spawn(
+            self.root / "served",
+            new_session=True,
+            STUB_WARMUP_SECONDS="30",
+            STUB_LOCK=str(lock),
+            STUB_GO=str(go),
+            **self.stubbed(rmdir=RMDIR_PAUSING_AFTER_THE_RELEASE),
+        )
+        self.wait_until(lambda: any("cache:warmup" in c for c in self.php_calls()))
+        os.killpg(leader.pid, signal.SIGTERM)
+        self.wait_until((self.root / "stub-once").exists)
+        lock.mkdir()
+        go.touch()
+        _, err = leader.communicate(timeout=20)
+        self.assertEqual(leader.returncode, 143, err)
+        self.assertTrue(lock.is_dir())
 
     def test_a_failed_warmup_serves_without_the_boot_marker(self):
         self.install(PINNED)

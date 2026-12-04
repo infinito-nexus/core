@@ -12,6 +12,7 @@ const {
 } = require("./personas");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const keycloakAdmin = require("./personas/utils/keycloak");
+const { semaphorePasswordSignIn } = require("./personas/utils/workspace");
 
 const oidcEnabled         = isServiceEnabled("sso");
 const loginMethodLdap     = process.env.LOGIN_METHOD_LDAP_ENABLED === "true";
@@ -23,6 +24,7 @@ const adminUsername       = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword       = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 const breakglassUsername  = decodeDotenvQuotedValue(process.env.BREAKGLASS_USERNAME);
 const breakglassPassword  = decodeDotenvQuotedValue(process.env.BREAKGLASS_PASSWORD);
+const breakglassToken     = decodeDotenvQuotedValue(process.env.BREAKGLASS_TOKEN);
 const biberUsername       = decodeDotenvQuotedValue(process.env.BIBER_USERNAME);
 const biberPassword       = decodeDotenvQuotedValue(process.env.BIBER_PASSWORD);
 const biberEmail          = decodeDotenvQuotedValue(process.env.BIBER_EMAIL);
@@ -68,10 +70,6 @@ const TASK_FAILURE_CONTEXT_LINES = 6;
 const RBAC_SYNC_CONVERGENCE_MS = 5 * 60_000;
 const TASK_RUN_MS = 10 * 60_000;
 
-function onLoginPage(page) {
-  return page.url().includes(LOGIN_PATH);
-}
-
 async function gotoLogin(page) {
   await gotoOnion(page, `${semaphoreBaseUrl}${LOGIN_PATH}`, { waitUntil: "domcontentloaded" });
 }
@@ -108,9 +106,10 @@ async function signInViaLocal(page, username, password, label) {
 }
 
 /**
- * Sign the break-glass account in through Semaphore's login API, which keeps
- * accepting local passwords while SEMAPHORE_PASSWORD_LOGIN_DISABLED hides the
- * form, and open the app with the session cookie it sets.
+ * Sign the break-glass account in through Semaphore's login API and open the
+ * app with the session cookie it sets. This path is open only while the native
+ * or LDAP method shows the form; otherwise the break-glass path is an API token
+ * minted with `semaphore user token create`, see `semaphoreTokenAccount`.
  *
  * Args:
  *   page: the Playwright page whose context receives the session cookie.
@@ -119,13 +118,7 @@ async function signInViaLocal(page, username, password, label) {
  *   label: the persona label the assertion messages name.
  */
 async function signInViaBreakglassApi(page, username, password, label) {
-  const response = await apiFetchOnion(page.request, `${semaphoreBaseUrl}/api/auth/login`, {
-    method: "POST",
-    data: { auth: username, password },
-    failOnStatusCode: false,
-    timeout: resolveTimeout(30_000),
-  });
-  expect(response.status(), `${label}: Semaphore's login API must accept the break-glass account`).toBe(204);
+  await semaphorePasswordSignIn(page.request, semaphoreBaseUrl, username, password);
   await gotoOnion(page, `${semaphoreBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await assertAuthenticated(page, label);
 }
@@ -256,6 +249,19 @@ async function signInPrimary(page, username, password, label) {
     return;
   }
   await signInViaLdap(page, username, password, label);
+}
+
+/**
+ * Args:
+ *   page: the Playwright page to sign in on.
+ *   label: the persona label the assertion messages name.
+ */
+async function signInAsAdministrator(page, label) {
+  if (passwordFormShown) {
+    await signInViaBreakglassApi(page, breakglassUsername, breakglassPassword, label);
+    return;
+  }
+  await signInViaOidc(page, adminUsername, adminPassword, label);
 }
 
 /**
@@ -560,6 +566,7 @@ module.exports = {
     adminPassword,
     breakglassUsername,
     breakglassPassword,
+    breakglassToken,
     biberUsername,
     biberPassword,
     biberEmail,
@@ -580,7 +587,6 @@ module.exports = {
   RBAC_SYNC_CONVERGENCE_MS,
   TASK_RUN_MS,
   gotoLogin,
-  onLoginPage,
   assertAuthenticated,
   currentUser,
   oidcButton,
@@ -589,6 +595,7 @@ module.exports = {
   signInViaLdap,
   signInViaOidc,
   signInPrimary,
+  signInAsAdministrator,
   submitLdapLogin,
   withBiberInGroup,
   withBiberInRoleGroup,

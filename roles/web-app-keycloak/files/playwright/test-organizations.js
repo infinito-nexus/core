@@ -10,7 +10,14 @@ const {
   waitForEmailInMailbox,
   webmailSsoLogin,
 } = require("./personas");
-const { TASK_FINISHED, WORKSPACE_RESULT_LINE, WORKSPACE_RUN_MS, workspaceSurvey } = require("./personas/utils/workspace");
+const {
+  TASK_FINISHED,
+  WORKSPACE_RESULT_LINE,
+  WORKSPACE_RUN_MS,
+  semaphoreFetch,
+  signInSemaphoreBreakglass,
+  workspaceSurvey,
+} = require("./personas/utils/workspace");
 
 const issuerBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.ISSUER_BASE_URL, "ISSUER_BASE_URL"));
 const realmName = requireDotenvValue(process.env.KEYCLOAK_REALM_NAME, "KEYCLOAK_REALM_NAME");
@@ -569,24 +576,13 @@ async function playwrightLogin(request, path) {
 
 async function semaphoreSession(request) {
   const breakglass = await playwrightLogin(request, playwrightLogins.semaphore);
+  const headers = await signInSemaphoreBreakglass(request, { ...breakglass, baseUrl: semaphoreBaseUrl });
   const call = async (method, route, data) => {
-    const response = await apiFetchOnion(request, `${semaphoreBaseUrl}/api${route}`, {
-      method,
-      data,
-      failOnStatusCode: false,
-      timeout: resolveTimeout(CALL_MS),
-    });
+    const response = await semaphoreFetch(request, `${semaphoreBaseUrl}/api${route}`, { method, headers, data });
     expect(response.ok(), `Semaphore ${method} /api${route} answered ${response.status()}`).toBe(true);
     const body = await response.text();
     return body ? JSON.parse(body) : null;
   };
-  const login = await apiFetchOnion(request, `${semaphoreBaseUrl}/api/auth/login`, {
-    method: "POST",
-    data: { auth: breakglass.username, password: breakglass.password },
-    failOnStatusCode: false,
-    timeout: resolveTimeout(CALL_MS),
-  });
-  expect(login.status(), "Semaphore must sign the break-glass account in").toBe(204);
   const project = (await call("GET", "/projects")).find((candidate) => candidate.name === workspacesProject);
   expect(project, `Semaphore must hold the project ${workspacesProject}`).toBeTruthy();
   const templates = Object.fromEntries(
@@ -840,8 +836,10 @@ function registerWorkspaceTasks() {
       const kc = keycloakAdmin(api);
       const sem = await semaphoreSession(api);
       await removeSemaphoreProbes(sem);
-      const biber = await userNamed(kc, biberUsername);
-      expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
+      const biber = emailMailbox ? null : await userNamed(kc, biberUsername);
+      if (!emailMailbox) {
+        expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
+      }
       const membersClient = await clientNamed(kc, membersClientId);
       const serviceAccount = await kc.json(
         "GET",

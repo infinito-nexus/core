@@ -12,7 +12,7 @@ ListenPort = {{ mesh.listen_port | int }}
 PublicKey = {{ peer.public_key }}
 AllowedIPs = {{ peer.allowed_ips }}
 {% if peer.host in dialled %}
-Endpoint = {{ wireguard_underlay[peer.endpoint] }}:{{ mesh.listen_port | int }}
+Endpoint = {{ wireguard_pins[mesh.name][peer.endpoint] | mesh_endpoint(mesh.listen_port) }}
 PersistentKeepalive = 25
 {% endif %}
 

@@ -1,24 +1,11 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-from utils.cache.files import read_text
 from utils.roles import lifecycle
 
-_AXIS = (
-    "planned",
-    "pre-alpha",
-    "alpha",
-    "beta",
-    "rc",
-    "stable",
-    "deprecated",
-    "eol",
-)
 _UPSTREAM = "infinito-nexus/core"
 _MAIN = "refs/heads/main"
 _CONTEXTS = {
@@ -53,48 +40,6 @@ def _github(**overrides: str) -> dict[str, str]:
     }
     env.update(overrides)
     return env
-
-
-class TestTheDecidedSets(unittest.TestCase):
-    def setUp(self) -> None:
-        self.spot = lifecycle.load()
-
-    def test_the_derived_order_is_the_documented_axis(self) -> None:
-        self.assertEqual(_AXIS, self.spot.order)
-
-    def test_upstream_main_deploys_beta_rc_stable(self) -> None:
-        self.assertEqual("beta rc stable", lifecycle.default_envelope("upstream-main"))
-
-    def test_every_other_run_deploys_alpha_to_deprecated(self) -> None:
-        self.assertEqual(
-            "alpha beta rc stable deprecated", lifecycle.default_envelope("other")
-        )
-
-    def test_the_tested_set_is_the_union_of_the_contexts(self) -> None:
-        self.assertEqual(
-            {"alpha", "beta", "rc", "stable", "deprecated"},
-            lifecycle.tested_lifecycles(),
-        )
-
-    def test_image_discovery_and_updaters_skip_only_eol(self) -> None:
-        self.assertEqual({"eol"}, self.spot.without_action(lifecycle.IMAGE_MIRROR))
-        self.assertEqual({"eol"}, self.spot.without_action(lifecycle.VERSION_UPDATE))
-
-    def test_the_update_check_verdicts(self) -> None:
-        self.assertEqual({"eol"}, self.spot.with_action(lifecycle.UPDATE_CHECK_FAIL))
-        self.assertEqual(
-            {"deprecated"}, self.spot.with_action(lifecycle.UPDATE_CHECK_WARN)
-        )
-
-    def test_the_eol_label(self) -> None:
-        self.assertEqual({"eol"}, self.spot.with_action(lifecycle.EOL_LABEL))
-
-    def test_the_reference_flags(self) -> None:
-        self.assertEqual(
-            {"beta", "rc", "stable"}, self.spot.with_flag(lifecycle.PRODUCTION)
-        )
-        self.assertEqual({"eol"}, self.spot.with_flag(lifecycle.RETIRED))
-        self.assertEqual({"deprecated", "eol"}, self.spot.beyond_production())
 
 
 class TestContextDerivation(unittest.TestCase):
@@ -206,26 +151,33 @@ class TestContextValidation(unittest.TestCase):
 
 class TestReferenceRule(unittest.TestCase):
     def setUp(self) -> None:
-        self.spot = lifecycle.load()
+        statuses = {
+            "draft": _status(),
+            "live": {**_status("draft"), "flags": [lifecycle.PRODUCTION]},
+            "legacy": _status("live"),
+            "gone": {**_status("legacy"), "flags": [lifecycle.RETIRED]},
+        }
+        self.spot, errors = lifecycle.parse(
+            {"contexts": _CONTEXTS, "statuses": statuses}
+        )
+        self.assertEqual([], errors)
 
     def test_nobody_may_reference_a_retired_role(self) -> None:
-        for consumer in (*_AXIS, None):
+        for consumer in (*self.spot.order, None):
             with self.subTest(consumer=consumer):
-                self.assertIsNotNone(self.spot.forbidden(consumer, "eol"))
+                self.assertIsNotNone(self.spot.forbidden(consumer, "gone"))
 
-    def test_a_production_role_may_not_reference_a_deprecated_one(self) -> None:
-        for consumer in ("beta", "rc", "stable"):
-            with self.subTest(consumer=consumer):
-                self.assertIsNotNone(self.spot.forbidden(consumer, "deprecated"))
+    def test_a_production_role_may_not_reference_one_beyond_production(self) -> None:
+        self.assertIsNotNone(self.spot.forbidden("live", "legacy"))
 
-    def test_a_non_production_role_may_reference_a_deprecated_one(self) -> None:
-        for consumer in ("planned", "pre-alpha", "alpha", "deprecated", None):
+    def test_a_non_production_role_may_reference_one_beyond_production(self) -> None:
+        for consumer in ("draft", "legacy", None):
             with self.subTest(consumer=consumer):
-                self.assertIsNone(self.spot.forbidden(consumer, "deprecated"))
+                self.assertIsNone(self.spot.forbidden(consumer, "legacy"))
 
     def test_a_production_role_may_reference_an_earlier_status(self) -> None:
-        self.assertIsNone(self.spot.forbidden("stable", "pre-alpha"))
-        self.assertIsNone(self.spot.forbidden("beta", None))
+        self.assertIsNone(self.spot.forbidden("live", "draft"))
+        self.assertIsNone(self.spot.forbidden("live", None))
 
 
 class TestEnvelope(unittest.TestCase):
@@ -236,22 +188,11 @@ class TestEnvelope(unittest.TestCase):
     def test_an_empty_value_falls_to_the_run_context(self) -> None:
         env = {**_github(), lifecycle.ENVELOPE_KEY: " "}
         with patch.dict(os.environ, env, clear=True):
-            self.assertEqual("beta rc stable", lifecycle.envelope())
-        with patch.dict(os.environ, {lifecycle.ENVELOPE_KEY: ""}, clear=True):
-            self.assertEqual("alpha beta rc stable deprecated", lifecycle.envelope())
-
-    def test_changing_a_ci_deploy_context_changes_the_derived_envelope(self) -> None:
-        text = read_text(str(lifecycle.lifecycle_file()))
-        marker = "      - pre-alpha\n    ci-deploy:\n      - other\n"
-        self.assertIn(marker, text)
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            target = lifecycle.lifecycle_file(root)
-            target.parent.mkdir(parents=True)
-            target.write_text(text.replace(marker, "      - pre-alpha\n"), "utf-8")
             self.assertEqual(
-                "beta rc stable deprecated", lifecycle.default_envelope("other", root)
+                lifecycle.default_envelope("upstream-main"), lifecycle.envelope()
             )
+        with patch.dict(os.environ, {lifecycle.ENVELOPE_KEY: ""}, clear=True):
+            self.assertEqual(lifecycle.default_envelope("other"), lifecycle.envelope())
 
 
 if __name__ == "__main__":

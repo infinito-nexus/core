@@ -168,7 +168,7 @@ class TestSuppliedCredentials(unittest.TestCase):
                 encoding="utf-8",
             )
             inventory = root / "devices.yml"
-            inventory.write_text("all: {}\n", encoding="utf-8")
+            inventory.write_text("all:\n  hosts:\n    h: {}\n", encoding="utf-8")
             with self.assertRaises(OpenBaoPreflightError) as caught:
                 prepare(
                     str(inventory),
