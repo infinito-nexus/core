@@ -13,10 +13,7 @@
 # Env (all required; the role's test.env carries them):
 #   TOR_SOCKS         SOCKS proxy for .onion (127.0.0.1:<svc-net-tor
 #                     services.tor.ports.local.socks>)
-#   ONION_SUFFIX      host suffix of the tor network, from the network registry
 #   NGINX_SERVERS_DIR the deployed OpenResty servers dir from the nginx lookup
-#   RETRIES           attempts per domain
-#   SLEEP_SECONDS     wait between attempts
 #   TOR_DNSMASQ_CONF  the dnsmasq drop-in path; its directory is scanned for
 #                     upstreams when a probe fails
 #   TOR_CONTAINER     address of the tor container
@@ -25,13 +22,12 @@
 set -uo pipefail
 
 TOR_SOCKS="${TOR_SOCKS:?pass TOR_SOCKS as env (127.0.0.1:<svc-net-tor services.tor.ports.local.socks>)}"
-ONION_SUFFIX="${ONION_SUFFIX:?pass ONION_SUFFIX as env (the tor network suffix, from svc-net-tor test.env)}"
 NGINX_SERVERS_DIR="${NGINX_SERVERS_DIR:?pass NGINX_SERVERS_DIR as env (the deployed OpenResty vhost servers dir from the nginx lookup, e.g. /etc/nginx/conf.d/servers)}"
-RETRIES="${RETRIES:?pass RETRIES as env (attempts per domain, from svc-net-tor test.env)}"
-SLEEP_SECONDS="${SLEEP_SECONDS:?pass SLEEP_SECONDS as env (wait between attempts, from svc-net-tor test.env)}"
 TOR_DNSMASQ_CONF="${TOR_DNSMASQ_CONF:?pass TOR_DNSMASQ_CONF as env (the dnsmasq drop-in path, from svc-net-tor vars)}"
 TOR_CONTAINER="${TOR_CONTAINER:?pass TOR_CONTAINER as env (address of the tor container, from svc-net-tor test.env)}"
 TOR_FLAVOR="${TOR_FLAVOR:?pass TOR_FLAVOR as env (public or chutney, from svc-net-tor test.env)}"
+SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
+PROBE="${SCRIPT_DIR}/onion_probe.py"
 
 discover_domains() {
 	find "${NGINX_SERVERS_DIR}/http" "${NGINX_SERVERS_DIR}/https" \
@@ -52,33 +48,6 @@ fi
 
 echo "[INFO] probing ${#domains[@]} domain(s); onion via socks5://${TOR_SOCKS}"
 
-# Args: $1 domain. Prints the last HTTP code; exit 0 on a 2xx-4xx answer.
-probe() {
-	local domain="$1" scheme="https" onion=0 curl_proxy=() attempt=1 code isolation
-	if [[ "${domain}" == *"${ONION_SUFFIX}" ]]; then
-		scheme="http"
-		onion=1
-	fi
-	while [[ "${attempt}" -le "${RETRIES}" ]]; do
-		if [[ "${onion}" -eq 1 ]]; then
-			isolation="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-			curl_proxy=(--proxy "socks5h://${isolation}:${isolation}@${TOR_SOCKS}")
-		fi
-		code="$(curl "${curl_proxy[@]}" --silent --show-error --location \
-			--insecure --max-time 60 \
-			-o /dev/null -w '%{http_code}' \
-			"${scheme}://${domain}/")"
-		if [[ "${code}" =~ ^[234][0-9][0-9]$ ]]; then
-			echo "${code}"
-			return 0
-		fi
-		attempt=$((attempt + 1))
-		[[ "${attempt}" -le "${RETRIES}" ]] && sleep "${SLEEP_SECONDS}"
-	done
-	echo "${code:-000}"
-	return 1
-}
-
 diagnose() {
 	local domain="$1" upstream upstreams=()
 	echo "       resolv: $(grep -v '^#' /etc/resolv.conf 2>/dev/null | tr '\n' ' ')"
@@ -96,7 +65,7 @@ diagnose() {
 
 failed=0
 for domain in "${domains[@]}"; do
-	if code="$(probe "${domain}")"; then
+	if code="$("${PROBE}" "${domain}")"; then
 		printf '[OK]   %-60s HTTP %s\n' "${domain}" "${code}"
 	else
 		addr="$(getent hosts "${domain}" 2>/dev/null | head -n1)"
@@ -108,7 +77,7 @@ done
 
 echo "[INFO] ${#domains[@]} probed, ${failed} failed"
 
-"$(dirname "${BASH_SOURCE[0]}")/onion_ports.py" || failed=$((failed + 1))
+"${SCRIPT_DIR}/onion_ports.py" || failed=$((failed + 1))
 
 if [[ "${TOR_FLAVOR}" == "chutney" ]]; then
 	status=0
