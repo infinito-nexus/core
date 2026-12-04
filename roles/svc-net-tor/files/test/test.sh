@@ -60,9 +60,6 @@ probe() {
 		onion=1
 	fi
 	while [[ "${attempt}" -le "${RETRIES}" ]]; do
-		# Tor pins an onion stream to the rendezvous circuit of its SOCKS
-		# isolation until SocksTimeout, so retries sharing one isolation all
-		# wait on the same dead circuit; fresh credentials force a new one.
 		if [[ "${onion}" -eq 1 ]]; then
 			isolation="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 			curl_proxy=(--proxy "socks5h://${isolation}:${isolation}@${TOR_SOCKS}")
