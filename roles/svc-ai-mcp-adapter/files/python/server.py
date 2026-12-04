@@ -13,6 +13,10 @@ Environment:
                                  to, ``oidc`` mode.
     ADAPTER_OIDC_AGENTS:         JSON object, agent client to the one account
                                  it speaks for, ``oidc`` mode.
+    ADAPTER_OIDC_ONION_SUFFIX:   tor host suffix, rendered from
+                                 ``network_suffix``; a plain ``http`` key set
+                                 is fetched only from such a host, ``oidc``
+                                 mode.
     ADAPTER_OIDC_GROUP:          group path every caller's token MUST list,
                                  ``oidc`` mode.
     ADAPTER_OIDC_GROUPS_CLAIM:   claim carrying the caller's group paths,
@@ -42,7 +46,6 @@ import os
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -50,12 +53,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
 import firewall
+import mcp_upstream
 import oidc
 import passthrough
 import policy
 import sse
 
-PROTOCOL_VERSION = "2025-06-18"
 ENDPOINT = "/mcp"
 HEALTH = "/health"
 
@@ -193,131 +196,12 @@ def call_upstream(method, path, arguments):
     return parsed
 
 
-UPSTREAM_SESSION = {"id": "", "ready": False}
-SSE = {"session": None}
-SESSION_HEADER = "Mcp-Session-Id"
-
-
-def post_upstream(envelope):
-    """Return ``(parsed, status)`` of one JSON-RPC POST to the upstream.
-
-    Args:
-        envelope: the JSON-RPC request object to send.
-    """
-    request = urllib.request.Request(  # noqa: S310 - fixed http:// base from the contract, no user-supplied scheme
-        UPSTREAM_URL,
-        data=json.dumps(envelope).encode(),
-        method="POST",
-    )
-    request.add_header("Content-Type", "application/json")
-    request.add_header("Accept", "application/json, text/event-stream")
-    request.add_header("MCP-Protocol-Version", PROTOCOL_VERSION)
-    if UPSTREAM_SESSION["id"]:
-        request.add_header(SESSION_HEADER, UPSTREAM_SESSION["id"])
-    add_upstream_headers(request)
-
-    with OPENER.open(
-        request, timeout=CONTRACT["limits"]["timeout_seconds"]
-    ) as response:
-        body = response.read(CONTRACT["limits"]["response_bytes"] + 1)
-        content_type = response.headers.get("Content-Type", "")
-        session = response.headers.get(SESSION_HEADER)
-        status = response.status
-
-    if session:
-        UPSTREAM_SESSION["id"] = session
-    if len(body) > CONTRACT["limits"]["response_bytes"]:
-        raise ValueError("response_too_large")
-    return passthrough.decode_jsonrpc(body, content_type), status
-
-
-def sse_session():
-    """Return the open SSE session, opening it on first use.
-
-    The stream is the response channel, so it stays open for the life of the
-    adapter rather than being reopened per call.
-    """
-    if SSE["session"] is None:
-        SSE["session"] = sse.SseSession(
-            UPSTREAM_URL,
-            headers=upstream_headers(),
-            timeout=CONTRACT["limits"]["timeout_seconds"],
-        ).open()
-    return SSE["session"]
-
-
-def exchange(envelope):
-    """Return ``(parsed, status)`` of one JSON-RPC exchange with the upstream.
-
-    Args:
-        envelope: the JSON-RPC request object to send.
-
-    Classic SSE carries the response on a stream the adapter already holds
-    open, so it reports the status the caller compares against rather than one
-    a POST returned.
-    """
-    if UPSTREAM_TRANSPORT != passthrough.TRANSPORT_SSE:
-        return post_upstream(envelope)
-
-    session = sse_session()
-    if "id" not in envelope:
-        session.notify(envelope["method"], envelope.get("params"))
-        return None, 202
-    return (
-        session.call(envelope["method"], envelope.get("params"), envelope["id"]),
-        200,
-    )
-
-
-def handshake_upstream():
-    if UPSTREAM_SESSION["ready"]:
-        return
-    parsed, _ = exchange(
-        {
-            "jsonrpc": "2.0",
-            "id": str(uuid.uuid4()),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "infinito-mcp-adapter", "version": "1"},
-            },
-        }
-    )
-    if isinstance(parsed, dict) and parsed.get("error"):
-        raise ValueError(f"upstream_error: initialize {str(parsed['error'])[:160]}")
-    exchange({"jsonrpc": "2.0", "method": "notifications/initialized"})
-    UPSTREAM_SESSION["ready"] = True
-
-
-def call_upstream_mcp(name, arguments):
-    """Return the result of one ``tools/call`` against an MCP upstream.
-
-    Args:
-        name: the tool name, already authorised against the contract.
-        arguments: client arguments, forwarded unchanged.
-    """
-    handshake_upstream()
-    envelope = {
-        "jsonrpc": "2.0",
-        "id": str(uuid.uuid4()),
-        "method": "tools/call",
-        "params": {"name": name, "arguments": arguments or {}},
-    }
-    try:
-        parsed, status = exchange(envelope)
-    except (urllib.error.HTTPError, sse.SseError):
-        UPSTREAM_SESSION["ready"] = False
-        UPSTREAM_SESSION["id"] = ""
-        SSE["session"] = None
-        handshake_upstream()
-        parsed, status = exchange(envelope)
-
-    if isinstance(parsed, dict) and parsed.get("error"):
-        raise passthrough.UpstreamError(
-            f"upstream_error: {str(parsed['error'])[:200]}", status=status
-        )
-    return parsed.get("result") if isinstance(parsed, dict) else None
+MCP_UPSTREAM = mcp_upstream.McpUpstream(
+    mcp_upstream.Endpoint(UPSTREAM_URL, UPSTREAM_TRANSPORT),
+    CONTRACT["limits"],
+    OPENER,
+    upstream_headers,
+)
 
 
 def tool_descriptors():
@@ -345,7 +229,7 @@ def dispatch(request, consumer, correlation_id):
 
     if method == "initialize":
         return {
-            "protocolVersion": PROTOCOL_VERSION,
+            "protocolVersion": mcp_upstream.PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": CONTRACT["provider"], "version": "1"},
         }
@@ -367,7 +251,7 @@ def dispatch(request, consumer, correlation_id):
     started = time.monotonic()
     try:
         payload = (
-            call_upstream_mcp(tool, arguments)
+            MCP_UPSTREAM.call_tool(tool, arguments)
             if UPSTREAM_IS_MCP
             else call_upstream(upstream_method, path, arguments)
         )

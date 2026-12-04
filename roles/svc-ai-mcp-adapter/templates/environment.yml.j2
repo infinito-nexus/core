@@ -12,6 +12,7 @@
   Param: MCP_CONTRACT_CLIENT_ID, MCP_CONTRACT_CLIENT_ENABLED - the test-only contract client, admitted only while enabled.
 #}
 {% set mcp_adapter_oidc = MCP_ADAPTER_AUTH_MODE == 'oidc' %}
+{% set mcp_adapter_provider = application_id %}
 {% set mcp_adapter_tester = [MCP_TEST_CONSUMER] if ((MCP_TEST_RUNTIME | bool) and not mcp_adapter_oidc) else [] %}
     environment:
       ADAPTER_CONTRACT: {{ mcp_adapter.ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
@@ -25,7 +26,8 @@
       ADAPTER_OIDC_AUDIENCE: {{ (MCP_ADAPTER_AUDIENCE_PREFIX ~ '-' ~ application_id) | to_json }}
       ADAPTER_OIDC_AZP: {{ ([lookup('config', 'svc-ai-agent-broker', 'services.sso.oidc.clients.broker')] + ([MCP_CONTRACT_CLIENT_ID] if (MCP_CONTRACT_CLIENT_ENABLED | bool) else [])) | to_json | to_json }}
       ADAPTER_OIDC_AGENTS: {{ {} | to_json | to_json }}
-      ADAPTER_OIDC_GROUP: {{ ('/' ~ lookup('rbac_group_path', application_id=application_id, role='mcp')) | to_json }}
+      ADAPTER_OIDC_ONION_SUFFIX: {{ 'tor' | network_suffix | to_json }}
+      ADAPTER_OIDC_GROUP: {{ ('/' ~ lookup('rbac_group_path', application_id=mcp_adapter_provider, role='mcp')) | to_json }}
       ADAPTER_OIDC_GROUPS_CLAIM: {{ RBAC.GROUP.CLAIM | to_json }}
 {% else %}
       ADAPTER_AGENT_TOKENS: {{ (mcp_adapter.ADAPTER_AGENT_TOKENS if 'ADAPTER_AGENT_TOKENS' in mcp_adapter else {}) | to_json | to_json | replace('$', '$$') }}

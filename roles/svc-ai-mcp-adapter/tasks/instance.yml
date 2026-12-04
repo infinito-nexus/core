@@ -39,6 +39,10 @@
         dest: "{{ [mcp_adapter_instance_dir, 'firewall.py'] | path_join }}"
         mode: "0644"
         notify: []
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/files/python/mcp_upstream.py') }}"
+        dest: "{{ [mcp_adapter_instance_dir, 'mcp_upstream.py'] | path_join }}"
+        mode: "0644"
+        notify: []
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/files/python/policy.py') }}"
         dest: "{{ [mcp_adapter_instance_dir, 'policy.py'] | path_join }}"
         mode: "0644"

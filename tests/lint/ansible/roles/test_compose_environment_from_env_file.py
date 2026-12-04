@@ -31,8 +31,10 @@ instance.
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from dataclasses import dataclass
+from pathlib import Path
 
 from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
@@ -96,8 +98,13 @@ def _opens_block(lines: list[str], index: int, indent: str) -> bool:
     return False
 
 
-def _violations(path) -> list[Violation]:
-    rel = str(path.relative_to(PROJECT_ROOT))
+def _violations(path, root=PROJECT_ROOT) -> list[Violation]:
+    """
+    Args:
+        path: the template to scan.
+        root: the tree the reported path is relative to.
+    """
+    rel = str(path.relative_to(root))
     lines = read_text(str(path)).splitlines()
     found = []
     for index, line in enumerate(lines):
@@ -155,14 +162,19 @@ class TestScope(unittest.TestCase):
     def test_negative_control_the_include_would_offend_without_its_marker(
         self,
     ) -> None:
-        lines = [
+        unmarked = "\n".join(
             line
             for line in read_text(str(self.INCLUDE)).splitlines()
             if not _NOCHECK_RE.search(line)
-        ]
-        index = next(i for i, line in enumerate(lines) if _ENVIRONMENT_RE.match(line))
-        self.assertTrue(_opens_block(lines, index, "    "))
-        self.assertFalse(_suppressed(lines, index))
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / self.INCLUDE.relative_to(PROJECT_ROOT)
+            copy.parent.mkdir(parents=True)
+            copy.write_text(unmarked, encoding="utf-8")
+            offenders = _violations(copy, root=Path(tmp))
+
+        self.assertEqual([], _violations(self.INCLUDE))
+        self.assertEqual(1, len(offenders))
 
 
 class TestSuppression(unittest.TestCase):

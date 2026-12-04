@@ -19,7 +19,7 @@
     kc_mappers_path: "{{ kc_client_mappers_path }}"
     kc_mappers_desired: "{{ kc_client_mappers_desired }}"
 
-- name: "🗑️ Delete the retired MCP adapter audience mappers of '{{ kc_mapper_client_id }}'"
+- name: "🗑️ Delete retired MCP adapter audience mappers of '{{ kc_mapper_client_id }}'"
   ansible.builtin.shell: >
     {{ KEYCLOAK_EXEC_KCADM }} delete {{ kc_client_mappers_path }}/{{ kc_mapper.id }} -r {{ KEYCLOAK_REALM }}
   loop: "{{ kc_mappers_current.stdout | kcadm_json | kc_retired_adapter_audience_mappers(kc_client_mappers_desired, MCP_ADAPTER_AUDIENCE_PREFIX) }}"

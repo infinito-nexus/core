@@ -191,30 +191,27 @@ class TestEnvironmentTemplate(unittest.TestCase):
     def test_a_tor_keycloak_origin_renders_a_key_set_the_verifier_fetches(
         self,
     ) -> None:
-        checker = oidc.from_environment(
-            render(
-                read_text(str(TEMPLATE)),
-                "oidc",
-                PROVIDER_VALUES,
-                origin=TOR_ORIGIN,
-            ),
-            "ADAPTER_OIDC",
+        env = render(
+            read_text(str(TEMPLATE)), "oidc", PROVIDER_VALUES, origin=TOR_ORIGIN
         )
-        self.assertTrue(oidc.transport_secured(checker.jwks_url))
+        checker = oidc.from_environment(env, "ADAPTER_OIDC")
+        self.assertTrue(
+            oidc.transport_secured(checker.jwks_url, env["ADAPTER_OIDC_ONION_SUFFIX"])
+        )
 
     def test_negative_control_a_plain_http_clearnet_origin_is_not_fetched(
         self,
     ) -> None:
-        checker = oidc.from_environment(
-            render(
-                read_text(str(TEMPLATE)),
-                "oidc",
-                PROVIDER_VALUES,
-                origin="http://auth.example",
-            ),
-            "ADAPTER_OIDC",
+        env = render(
+            read_text(str(TEMPLATE)),
+            "oidc",
+            PROVIDER_VALUES,
+            origin="http://auth.example",
         )
-        self.assertFalse(oidc.transport_secured(checker.jwks_url))
+        checker = oidc.from_environment(env, "ADAPTER_OIDC")
+        self.assertFalse(
+            oidc.transport_secured(checker.jwks_url, env["ADAPTER_OIDC_ONION_SUFFIX"])
+        )
 
     def test_agent_tokens_render_only_in_bearer_mode(self) -> None:
         source = read_text(str(TEMPLATE))

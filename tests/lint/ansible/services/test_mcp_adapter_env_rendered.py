@@ -17,6 +17,7 @@ from jinja2 import (
     select_autoescape,
 )
 
+from plugins.filter.network_of import network_suffix
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_TEMPL_COMPOSE
@@ -220,6 +221,7 @@ def render_service(
     environment.filters["to_json"] = json.dumps
     environment.filters["bool"] = bool
     environment.filters["mandatory"] = _mandatory
+    environment.filters["network_suffix"] = network_suffix
     environment.globals["undef"] = StrictUndefined
     text = environment.from_string(source).render(
         mcp_adapter=dict(values),

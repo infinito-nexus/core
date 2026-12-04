@@ -11,10 +11,13 @@ import urllib.error
 import urllib.request
 from unittest.mock import patch
 
+from utils.networks.reachability import TOR, network
+
 from . import PROJECT_ROOT
 from ._tokens import ISSUER, JWKS_URL, NOW, Realm, claims
 
 MODULE_PATH = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python/oidc.py"
+ONION_SUFFIX = network(TOR).suffix
 
 PROXY_ENVIRONMENT = {
     "http_proxy": "socks5h://127.0.0.1:9050",
@@ -339,6 +342,7 @@ class TestEnvironment(unittest.TestCase):
             "ADAPTER_OIDC_AUDIENCE": AUDIENCE,
             "ADAPTER_OIDC_AZP": '"agent-broker"',
             "ADAPTER_OIDC_AGENTS": "{}",
+            "ADAPTER_OIDC_ONION_SUFFIX": ONION_SUFFIX,
         }
         with self.assertRaises(ValueError):
             oidc.from_environment(environ, "ADAPTER_OIDC")
@@ -350,13 +354,26 @@ class TestEnvironment(unittest.TestCase):
             "ADAPTER_OIDC_AUDIENCE": AUDIENCE,
             "ADAPTER_OIDC_AZP": '["agent-broker"]',
             "ADAPTER_OIDC_AGENTS": '["agent-asst0biber"]',
+            "ADAPTER_OIDC_ONION_SUFFIX": ONION_SUFFIX,
+        }
+        with self.assertRaises(ValueError):
+            oidc.from_environment(environ, "ADAPTER_OIDC")
+
+    def test_an_empty_onion_suffix_refuses_to_start(self) -> None:
+        environ = {
+            "ADAPTER_OIDC_ISSUER": ISSUER,
+            "ADAPTER_OIDC_JWKS_URL": JWKS_URL,
+            "ADAPTER_OIDC_AUDIENCE": AUDIENCE,
+            "ADAPTER_OIDC_AZP": '["agent-broker"]',
+            "ADAPTER_OIDC_AGENTS": "{}",
+            "ADAPTER_OIDC_ONION_SUFFIX": "",
         }
         with self.assertRaises(ValueError):
             oidc.from_environment(environ, "ADAPTER_OIDC")
 
     def test_an_empty_issuer_refuses_to_start(self) -> None:
         with self.assertRaises(ValueError):
-            oidc.Verifier("", JWKS_URL, AUDIENCE, [CLIENT])
+            oidc.Verifier("", JWKS_URL, AUDIENCE, [CLIENT], fetch=lambda _url: {})
 
 
 class Opener:
@@ -412,13 +429,20 @@ class TestFetch(unittest.TestCase):
             with self.subTest(url=url):
                 opener = Opener(AssertionError("fetched"))
                 with self.assertRaises(oidc.UnavailableError):
-                    oidc.fetch_jwks(url, opener)
+                    oidc.fetch_jwks(url, opener, onion_suffix=ONION_SUFFIX)
                 self.assertEqual(0, opener.opened)
 
     def test_negative_control_a_plain_http_onion_key_set_is_fetched(self) -> None:
         opener = Serving(b'{"keys": []}')
-        self.assertEqual({"keys": []}, oidc.fetch_jwks(ONION_JWKS_URL, opener))
+        self.assertEqual(
+            {"keys": []},
+            oidc.fetch_jwks(ONION_JWKS_URL, opener, onion_suffix=ONION_SUFFIX),
+        )
         self.assertEqual([ONION_JWKS_URL], opener.urls)
+
+    def test_an_empty_onion_suffix_admits_no_plain_http_host(self) -> None:
+        self.assertFalse(oidc.transport_secured(ONION_JWKS_URL, ""))
+        self.assertFalse(oidc.transport_secured("http://x/c", ""))
 
     def test_a_broken_response_is_unavailable_not_a_crash(self) -> None:
         for failure in (
@@ -429,7 +453,7 @@ class TestFetch(unittest.TestCase):
                 self.subTest(failure=type(failure).__name__),
                 self.assertRaises(oidc.UnavailableError),
             ):
-                oidc.fetch_jwks(JWKS_URL, Opener(failure))
+                oidc.fetch_jwks(JWKS_URL, Opener(failure), onion_suffix=ONION_SUFFIX)
 
     def test_a_redirect_is_refused(self) -> None:
         request = types.SimpleNamespace(full_url=JWKS_URL)
@@ -456,7 +480,10 @@ class TestFetch(unittest.TestCase):
             ),
         ):
             fresh = load_oidc()
-            self.assertEqual({"keys": []}, fresh.fetch_jwks(ONION_JWKS_URL))
+            self.assertEqual(
+                {"keys": []},
+                fresh.fetch_jwks(ONION_JWKS_URL, onion_suffix=ONION_SUFFIX),
+            )
 
     def test_negative_control_an_opener_honouring_the_proxy_fails(self) -> None:
         with (
@@ -470,7 +497,7 @@ class TestFetch(unittest.TestCase):
             fresh = load_oidc()
             proxied = urllib.request.build_opener(fresh._NoRedirect)
             with self.assertRaises(fresh.UnavailableError):
-                fresh.fetch_jwks(ONION_JWKS_URL, proxied)
+                fresh.fetch_jwks(ONION_JWKS_URL, proxied, onion_suffix=ONION_SUFFIX)
 
     def test_a_key_below_the_minimum_size_is_left_out(self) -> None:
         weak = {

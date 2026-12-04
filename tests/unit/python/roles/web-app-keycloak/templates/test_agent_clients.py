@@ -8,6 +8,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from .test_realm_import_json import (
     CLIENT_APPS,
@@ -135,9 +136,9 @@ def keycloak_var(name: str) -> str:
     Returns:
         Its raw, unrendered value.
     """
-    return load_yaml_any(str(PROJECT_ROOT / "roles/web-app-keycloak/vars/main.yml"))[
-        name
-    ]
+    return load_yaml_any(
+        str(PROJECT_ROOT / "roles" / "web-app-keycloak" / ROLE_FILE_VARS_MAIN)
+    )[name]
 
 
 def on_keycloak_host(expression: str, groups: dict) -> str:

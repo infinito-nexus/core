@@ -10,6 +10,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from utils.networks.reachability import TOR, network
+
 from . import PROJECT_ROOT
 from ._tokens import ISSUER, JWKS_URL, NOW, Realm, claims
 
@@ -436,6 +438,7 @@ OIDC_ENV = {
     "ADAPTER_OIDC_AUDIENCE": AUDIENCE,
     "ADAPTER_OIDC_AZP": json.dumps(["agent-broker"]),
     "ADAPTER_OIDC_AGENTS": json.dumps({"agent-mant0a": "mant0a"}),
+    "ADAPTER_OIDC_ONION_SUFFIX": network(TOR).suffix,
     "ADAPTER_OIDC_GROUP": "/roles/web-app-example/mcp",
     "ADAPTER_OIDC_GROUPS_CLAIM": "groups",
     "ADAPTER_BEARER": BASE_BEARER,

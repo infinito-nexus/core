@@ -7,6 +7,8 @@ import sys
 import unittest
 import unittest.mock
 
+from utils.networks.reachability import TOR, network
+
 from . import PROJECT_ROOT
 
 ADAPTER_PYTHON = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python"
@@ -18,6 +20,7 @@ ENVIRONMENT = {
     "BROKER_OIDC_AUDIENCE": "agent-broker",
     "BROKER_OIDC_AZP": json.dumps(["openwebui-web"]),
     "BROKER_OIDC_AGENTS": json.dumps({}),
+    "BROKER_OIDC_ONION_SUFFIX": network(TOR).suffix,
     "BROKER_GROUPS_CLAIM": "groups",
     "LITELLM_URL": "http://litellm:4000",
     "LITELLM_KEY": "throwaway",
@@ -48,8 +51,16 @@ def _load(name, path):
 
 sys.path.insert(0, str(BROKER_PYTHON))
 _load("oidc", ADAPTER_PYTHON / "oidc.py")
-with unittest.mock.patch.dict("os.environ", ENVIRONMENT):
-    server = _load("broker_server", BROKER_PYTHON / "server.py")
+_REPOSITORY_AGENTS = sys.modules.get("agents")
+try:
+    _load("agents", BROKER_PYTHON / "agents.py")
+    with unittest.mock.patch.dict("os.environ", ENVIRONMENT):
+        server = _load("broker_server", BROKER_PYTHON / "server.py")
+finally:
+    if _REPOSITORY_AGENTS is None:
+        sys.modules.pop("agents", None)
+    else:
+        sys.modules["agents"] = _REPOSITORY_AGENTS
 
 
 class OpenModelListHandler(server.Handler):

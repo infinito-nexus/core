@@ -136,7 +136,7 @@ LITELLM_LOCAL_CHAT_MODEL: "{{ (((lookup('config', 'svc-ai-ollama', 'services.oll
 
 AI_AGENT_MODEL: "{{ AI_MOCK_ALIASES | first | default(LITELLM_CHAT_MODEL, true) }}"
 
-AI_AGENT_CONTEXT: "{{ AI_MODEL_CONTEXTS[lookup('config', 'svc-ai-agent-broker', 'services.agent-broker.agents.model')] | default('', true) }}"
+AI_AGENT_CONTEXT: "{{ AI_MODEL_CONTEXTS.get(lookup('config', 'svc-ai-agent-broker', 'services.agent-broker.agents.model')) or '' }}"
 
 AI_AGENT_MIN_CONTEXTS:
   hermes: "{{ lookup('config', 'web-app-hermes', 'services.hermes.min_context') }}"

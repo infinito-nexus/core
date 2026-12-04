@@ -24,8 +24,9 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export MCP_PATH_KEY MCP_AUTH_HEADER MCP_CLIENT_SECRET
 
-container run --rm -i \
+container run --rm \
     --network "${MCP_TEST_NETWORK}" \
+    --volume "${here}:/opt/mcp-contract:ro" \
     -e "MCP_URL=${MCP_URL}" \
     -e "MCP_TRANSPORT=${MCP_TRANSPORT}" \
     -e MCP_PATH_KEY \
@@ -40,4 +41,4 @@ container run --rm -i \
     -e "MCP_READ_ARGUMENTS=${MCP_READ_ARGUMENTS}" \
     -e "MCP_HOST_HEADER=${MCP_HOST_HEADER}" \
     "${MCP_TEST_IMAGE}" \
-    python3 - <"${here}/contract.py"
+    python3 /opt/mcp-contract/contract.py

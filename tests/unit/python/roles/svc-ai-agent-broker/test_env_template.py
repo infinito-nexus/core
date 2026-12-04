@@ -7,6 +7,7 @@ import unittest
 
 from jinja2 import ChainableUndefined, DictLoader, Environment, select_autoescape
 
+from plugins.filter.network_of import network_suffix
 from tests.lint.ansible.services.test_mcp_adapter_env_rendered import (
     OIDC,
     PROJECT_ROOT,
@@ -40,6 +41,7 @@ def rendered(origin: str) -> dict[str, str]:
     environment.filters["dotenv_quote"] = DOTENV.dotenv_quote
     environment.filters["to_json"] = lambda value: json.dumps(value, default=str)
     environment.filters["bool"] = bool
+    environment.filters["network_suffix"] = network_suffix
     text = environment.from_string(read_text(str(ENV))).render(
         OIDC={"CLIENT": oidc_client(origin)},
         AGENT_BROKER_AUDIENCE="agent-broker",
@@ -53,14 +55,20 @@ class TestBrokerEnvTemplate(unittest.TestCase):
     def test_a_tor_keycloak_origin_renders_a_key_set_the_verifier_fetches(
         self,
     ) -> None:
-        checker = oidc.from_environment(rendered(TOR_ORIGIN), "BROKER_OIDC")
-        self.assertTrue(oidc.transport_secured(checker.jwks_url))
+        env = rendered(TOR_ORIGIN)
+        checker = oidc.from_environment(env, "BROKER_OIDC")
+        self.assertTrue(
+            oidc.transport_secured(checker.jwks_url, env["BROKER_OIDC_ONION_SUFFIX"])
+        )
 
     def test_negative_control_a_plain_http_clearnet_origin_is_not_fetched(
         self,
     ) -> None:
-        checker = oidc.from_environment(rendered("http://auth.example"), "BROKER_OIDC")
-        self.assertFalse(oidc.transport_secured(checker.jwks_url))
+        env = rendered("http://auth.example")
+        checker = oidc.from_environment(env, "BROKER_OIDC")
+        self.assertFalse(
+            oidc.transport_secured(checker.jwks_url, env["BROKER_OIDC_ONION_SUFFIX"])
+        )
 
 
 if __name__ == "__main__":

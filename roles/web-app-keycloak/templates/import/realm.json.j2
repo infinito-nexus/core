@@ -853,10 +853,10 @@
     },
     {% include "clients/default.json.j2" %}
 {% for kc_mcp_audience in MCP_ADAPTER_AUDIENCES %}
-    ,{% include "clients/mcp_adapter.json.j2" %}
+    ,{% include "clients/mcp/adapter.json.j2" %}
 {% endfor %}
 {% if MCP_CONTRACT_CLIENT_ENABLED | bool %}
-    ,{% include "clients/mcp_contract.json.j2" %}
+    ,{% include "clients/mcp/contract.json.j2" %}
 {% endif %}
 {% if KEYCLOAK_USAGE_CLIENT_ENABLED | bool %}
     ,{% include "clients/usage.json.j2" %}

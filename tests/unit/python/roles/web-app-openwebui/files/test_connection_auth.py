@@ -6,11 +6,12 @@ import unittest
 from jinja2 import Environment
 
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
 SCRIPT_PATH = PROJECT_ROOT / "roles/web-app-openwebui/files/python/connection_auth.py"
-ROLE_VARS = PROJECT_ROOT / "roles/web-app-openwebui/vars/main.yml"
+ROLE_VARS = PROJECT_ROOT / "roles" / "web-app-openwebui" / ROLE_FILE_VARS_MAIN
 BROKER = "http://agent-broker:8000/v1"
 LITELLM = "http://litellm:4000/v1"
 AGENT_MODELS = ["hermes", "openclaw"]

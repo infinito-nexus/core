@@ -11,6 +11,7 @@
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, run_once delegated to the hosting node
       IFS= read -r OPENWEBUI_ADMIN_PASSWORD && IFS= read -r OPENWEBUI_SYSTEM_OAUTH_CONNECTIONS &&
       : "${OPENWEBUI_ADMIN_PASSWORD:?arrived empty on stdin}" &&
+      : "${OPENWEBUI_SYSTEM_OAUTH_CONNECTIONS:?arrived empty on stdin}" &&
       export OPENWEBUI_ADMIN_PASSWORD OPENWEBUI_SYSTEM_OAUTH_CONNECTIONS && container exec -i
       -e ENABLE_DB_MIGRATIONS=false
       -e OPENWEBUI_BASE=http://localhost:{{ OPENWEBUI_INTERNAL_HTTP_PORT | quote }}

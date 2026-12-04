@@ -5,14 +5,12 @@ from typing import Any
 
 from ansible.errors import AnsibleError
 from ansible.module_utils.parsing.convert_bool import boolean
+from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from plugins.lookup.mcp_oidc_providers import deployed_roles
 from plugins.lookup.mcp_servers import deploy_closure
-from utils.cache.applications import get_merged_applications
 from utils.roles.applications.mcp import MCP_DELEGATED_AUTHS, derive_allowed_consumers
-
-CLIENT_PATHS = (("mcp",), ("services",))
 
 
 def mcp_adapter_clients(
@@ -74,9 +72,9 @@ class LookupModule(LookupBase):
         except TypeError as error:
             raise AnsibleError("mcp_adapter_clients: oidc must be a boolean") from error
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
-        applications = get_merged_applications(
-            variables=vars_, templar=self._templar, paths=CLIENT_PATHS
-        )
+        applications = lookup_loader.get(
+            "applications", loader=self._loader, templar=self._templar
+        ).run([], variables=vars_)[0]
         return [
             mcp_adapter_clients(
                 str(terms[0]).strip(),

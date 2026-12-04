@@ -19,10 +19,13 @@ def agent_roles(agents_dir) -> list[str]:
         agents_dir: the ``agents`` directory.
 
     Returns:
-        Every agent role that has an ``agent.yml``, sorted.
+        Every agent role directory, sorted; ``agent_config`` refuses one
+        without a configuration.
     """
     return sorted(
-        path.parent.name for path in (agents_dir / "roles").glob("*/agent.yml")
+        path.name
+        for path in (agents_dir / "roles").iterdir()
+        if path.is_dir() and not path.name.startswith(("_", "."))
     )
 
 

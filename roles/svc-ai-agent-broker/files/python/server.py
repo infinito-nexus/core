@@ -6,6 +6,7 @@ Environment:
     BROKER_OIDC_AUDIENCE:     audience a caller token MUST name.
     BROKER_OIDC_AZP:          JSON list of clients a caller token MAY be issued to.
     BROKER_OIDC_AGENTS:       JSON object, agent client to the account it speaks for.
+    BROKER_OIDC_ONION_SUFFIX: tor host suffix, rendered from ``network_suffix``.
     BROKER_GROUPS_CLAIM:      claim carrying the caller's RBAC group paths.
     AGENT_OWNER_ALIASES:      JSON object, verified e-mail to the Open WebUI user
                               id whose agents that caller adopts.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import hmac
 import http.client
@@ -27,7 +28,14 @@ OWNER_CLAIM = "owner"
 USERNAME_CLAIM = "preferred_username"
 SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 BEARER_ERROR = "invalid_token"
-ENVIRONMENT_SUFFIXES = ("ISSUER", "JWKS_URL", "AUDIENCE", "AZP", "AGENTS")
+ENVIRONMENT_SUFFIXES = (
+    "ISSUER",
+    "JWKS_URL",
+    "AUDIENCE",
+    "AZP",
+    "AGENTS",
+    "ONION_SUFFIX",
+)
 BASE64URL = str.maketrans("-_", "+/")
 
 
@@ -117,34 +125,46 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 JWKS_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-ONION_SUFFIX = ".onion"
 
 
-def transport_secured(url: str) -> bool:
+def transport_secured(url: str, onion_suffix: str) -> bool:
     """
     Args:
         url: a key set URL.
+        onion_suffix: host suffix of the tor network, rendered from the
+            network registry.
 
     Returns:
-        Whether the URL may be fetched: ``https``, or plain ``http`` to an
-        ``.onion`` host.
+        Whether the URL may be fetched: ``https``, or plain ``http`` to a host
+        carrying ``onion_suffix``.
     """
     parts = urllib.parse.urlsplit(url)
     if parts.scheme == "https":
         return True
-    return parts.scheme == "http" and (parts.hostname or "").endswith(ONION_SUFFIX)
+    return (
+        parts.scheme == "http"
+        and bool(onion_suffix)
+        and (parts.hostname or "").endswith(onion_suffix)
+    )
 
 
-def fetch_jwks(url: str, opener: urllib.request.OpenerDirector = JWKS_OPENER) -> dict:
+def fetch_jwks(
+    url: str,
+    opener: urllib.request.OpenerDirector = JWKS_OPENER,
+    *,
+    onion_suffix: str,
+) -> dict:
     """
     Args:
         url: the realm's ``/protocol/openid-connect/certs`` endpoint.
         opener: performs the request.
+        onion_suffix: host suffix of the tor network, see
+            :func:`transport_secured`.
 
     Returns:
         The parsed key set.
     """
-    if not transport_secured(url):
+    if not transport_secured(url, onion_suffix):
         raise UnavailableError(f"key set URL {url} is neither https nor onion")
     request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310 - scheme checked by transport_secured above
     try:
@@ -178,7 +198,8 @@ class Verifier:
         audience: str,
         azp: Iterable[str],
         agents: Mapping[str, str] | None = None,
-        fetch: Callable[[str], Mapping[str, Any]] = fetch_jwks,
+        *,
+        fetch: Callable[[str], Mapping[str, Any]],
         clock: Callable[[], float] = time.time,
     ) -> None:
         if not issuer or not jwks_url or not audience:
@@ -379,15 +400,18 @@ def from_environment(environ: Mapping[str, str], prefix: str) -> Verifier:
         environ: the process environment.
         prefix: ``ADAPTER_OIDC`` or ``BROKER_OIDC``; the variables
             ``<prefix>_ISSUER``, ``_JWKS_URL``, ``_AUDIENCE``, ``_AZP`` (a
-            JSON list of client ids) and ``_AGENTS`` (a JSON object of agent
-            client id to account) configure the verifier.
+            JSON list of client ids), ``_AGENTS`` (a JSON object of agent
+            client id to account) and ``_ONION_SUFFIX`` (the tor host suffix,
+            rendered from ``network_suffix``) configure the verifier.
 
     Returns:
         The configured verifier.
     """
-    issuer, jwks_url, audience, azp, agents = (
+    issuer, jwks_url, audience, azp, agents, onion_suffix = (
         environ[f"{prefix}_{suffix}"] for suffix in ENVIRONMENT_SUFFIXES
     )
+    if not onion_suffix:
+        raise ValueError(f"{prefix}_ONION_SUFFIX is empty")
     allowed = json.loads(azp)
     if not isinstance(allowed, list) or not all(isinstance(c, str) for c in allowed):
         raise ValueError(f"{prefix}_AZP is not a JSON list of client ids")
@@ -396,4 +420,11 @@ def from_environment(environ: Mapping[str, str], prefix: str) -> Verifier:
         isinstance(k, str) and isinstance(v, str) and v for k, v in accounts.items()
     ):
         raise ValueError(f"{prefix}_AGENTS is not a JSON object of client to account")
-    return Verifier(issuer, jwks_url, audience, allowed, accounts)
+    return Verifier(
+        issuer,
+        jwks_url,
+        audience,
+        allowed,
+        accounts,
+        fetch=functools.partial(fetch_jwks, onion_suffix=onion_suffix),
+    )

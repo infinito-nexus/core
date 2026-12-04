@@ -74,8 +74,7 @@ so every provider declares `auth_subject: service_account`.
 
 In both modes a client that can only render a static header presents a
 consumer bearer of its own, `HMAC-SHA256(ADAPTER_BEARER, <client
-application_id>)` of
-[requirement 136](../../../../../requirements/136-mcp-adapter-per-consumer-bearers.md),
+application_id>)`,
 and the adapter admits exactly the clients `ADAPTER_CLIENTS` lists: in `oidc`
 mode the deployed admitted clients whose `supported_auths` lack `oidc`. The
 provider's own `ADAPTER_BEARER` authenticates nobody.
@@ -83,8 +82,7 @@ provider's own `ADAPTER_BEARER` authenticates nobody.
 Audiences are separate per hop: an Open WebUI token names only
 `agent-broker`, so no token the broker accepts is accepted by an adapter,
 and a token of the `agent-broker` client itself names no adapter either.
-`ADAPTER_OIDC_AGENTS` stays empty until the agent-identity stage of
-[requirement 142](../../../../../requirements/142-personal-assistant-zero-trust-agents.md)
+`ADAPTER_OIDC_AGENTS` stays empty until the agent-identity stage
 provisions agent clients.
 
 In both modes the adapter never forwards the caller's `Authorization` header

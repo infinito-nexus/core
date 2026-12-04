@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import queue
+import sys
 import threading
 import time
 import unittest
@@ -43,8 +44,12 @@ OIDC_CLIENT = {
 def load(overrides=None):
     spec = importlib.util.spec_from_file_location("probe_contract", MODULE_PATH)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict("os.environ", {**ENV, **(overrides or {})}, clear=False):
-        spec.loader.exec_module(module)
+    sys.path.insert(0, str(MODULE_PATH.parent))
+    try:
+        with patch.dict("os.environ", {**ENV, **(overrides or {})}, clear=False):
+            spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(MODULE_PATH.parent))
     return module
 
 
