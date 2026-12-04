@@ -8,8 +8,8 @@ if TYPE_CHECKING:
     from utils.env.context import BuildContext, EnvBuilder
 
 KEY = "INFINITO_WORKER_CPU"
-COMMENT = "95 % of the host CPUs, rounded up, when INFINITO_WORKER_ENABLED truthy, else 1 (sequential)."
-_SHARE_PERCENT = 95
+COMMENT = "90 % of the host CPUs, rounded up, when INFINITO_WORKER_ENABLED truthy, else 1 (sequential)."
+_SHARE_PERCENT = 90
 
 
 def apply(eb: EnvBuilder, ctx: BuildContext) -> None:

@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
+import select
 import shlex
+import stat
+import struct
 import subprocess
 import sys
+import termios
 from pathlib import Path
 
 
@@ -459,6 +464,65 @@ def exec_timeout_prefix() -> list[str]:
     return ["timeout", "--foreground", "--kill-after=15", str(seconds)]
 
 
+_EXEC_VALUE_OPTIONS = frozenset(
+    {"-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir", "--detach-keys"}
+)
+
+
+def stdin_exhausted(fd: int = 0) -> bool:
+    """Whether *fd* can deliver no byte to `docker exec -i`.
+
+    Args:
+        fd: the descriptor to probe without consuming it.
+
+    Returns:
+        True for a closed descriptor, /dev/null, a regular file read to its
+        end, or a pipe whose writer closed with nothing left in it.
+    """
+    try:
+        st = os.fstat(fd)
+    except OSError:
+        return True
+    if stat.S_ISREG(st.st_mode):
+        try:
+            return not os.pread(fd, 1, os.lseek(fd, 0, os.SEEK_CUR))
+        except OSError:
+            return False
+    if stat.S_ISCHR(st.st_mode):
+        return os.path.samestat(st, Path(os.devnull).stat())
+    if not stat.S_ISFIFO(st.st_mode):
+        return False
+    poller = select.poll()
+    poller.register(fd, select.POLLIN)
+    events = dict(poller.poll(0)).get(fd, 0)
+    pending = struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0" * 4))[0]
+    return bool(events & select.POLLHUP) and pending == 0
+
+
+def drop_interactive(args: list[str]) -> list[str]:
+    """Remove `-i`/`--interactive` from the options of a `docker exec` argv.
+
+    Args:
+        args: the arguments after `exec`: options, container, command.
+
+    Returns:
+        *args* without the interactive flag among the options; the container
+        and the command stay untouched.
+    """
+    kept: list[str] = []
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        option = args[index]
+        index += 1
+        if option in ("-i", "--interactive"):
+            continue
+        kept.append(option)
+        if option in _EXEC_VALUE_OPTIONS and index < len(args):
+            kept.append(args[index])
+            index += 1
+    return kept + args[index:]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="container",
@@ -497,6 +561,8 @@ def main() -> int:
         return exec_docker(["docker", *args], debug=debug)
 
     if cmd == "exec":
+        if stdin_exhausted():
+            args = drop_interactive(args)
         return exec_docker(
             [*exec_timeout_prefix(), "docker", "exec", *args], debug=debug
         )
