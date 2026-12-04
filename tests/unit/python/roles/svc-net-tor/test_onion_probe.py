@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import unittest
+import unittest.mock
 
 from utils.networks.reachability import TOR, network
 
@@ -41,15 +42,17 @@ class _FakeCurl:
         self.sleeps.append(seconds)
 
     def probe(self, domain: str) -> tuple[bool, str]:
-        return PROBE.probe(
-            domain,
-            onion_suffix=SUFFIX,
-            socks=SOCKS,
-            retries=RETRIES,
-            sleep_seconds=0,
-            runner=self.run,
-            sleeper=self.sleep,
-        )
+        with (
+            unittest.mock.patch.object(PROBE.subprocess, "run", side_effect=self.run),
+            unittest.mock.patch.object(PROBE.time, "sleep", side_effect=self.sleep),
+        ):
+            return PROBE.probe(
+                domain,
+                onion_suffix=SUFFIX,
+                socks=SOCKS,
+                retries=RETRIES,
+                sleep_seconds=0,
+            )
 
 
 def _proxy(argv: list[str]) -> str | None:

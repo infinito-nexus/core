@@ -71,8 +71,6 @@ def probe(
     socks: str,
     retries: int,
     sleep_seconds: float,
-    runner,
-    sleeper,
 ) -> tuple[bool, str]:
     """Args:
         domain: host to probe.
@@ -80,15 +78,13 @@ def probe(
         socks: SOCKS proxy for onion domains, host:port.
         retries: attempts before giving up.
         sleep_seconds: wait between attempts.
-        runner: runs one argv and returns a CompletedProcess with text stdout.
-        sleeper: waits the given seconds.
 
     Returns:
         Whether the domain answered, and the last HTTP code seen.
     """
     code = _NO_ANSWER
     for attempt in range(1, retries + 1):
-        result = runner(
+        result = subprocess.run(
             curl_argv(domain, onion_suffix=onion_suffix, socks=socks),
             stdout=subprocess.PIPE,
             text=True,
@@ -98,7 +94,7 @@ def probe(
         if _ANSWERED.fullmatch(code):
             return True, code
         if attempt < retries:
-            sleeper(sleep_seconds)
+            time.sleep(sleep_seconds)
     return False, code
 
 
@@ -111,8 +107,6 @@ def main(argv: list[str]) -> int:
         socks=_required("TOR_SOCKS", "host:port of the node SOCKS proxy"),
         retries=int(_required("RETRIES", "attempts per domain")),
         sleep_seconds=float(_required("SLEEP_SECONDS", "wait between attempts")),
-        runner=subprocess.run,
-        sleeper=time.sleep,
     )
     print(code)
     return 0 if answered else 1
