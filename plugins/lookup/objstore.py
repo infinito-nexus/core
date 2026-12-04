@@ -125,6 +125,7 @@ class LookupModule(LookupBase):
                 "upstream_domain": "",
                 "upstream_scheme": "",
                 "reach_host": "127.0.0.1",
+                "object_acl": False,
             }
             return [resolved if want == "all" else resolved.get(want, "")]
 
@@ -186,6 +187,15 @@ class LookupModule(LookupBase):
                 applications,
                 consumer_id,
                 f"services.{engine}.public",
+                strict=False,
+                default=False,
+            )
+        )
+        object_acl = bool(
+            get(
+                applications,
+                consumer_id,
+                f"services.{engine}.object_acl",
                 strict=False,
                 default=False,
             )
@@ -294,6 +304,7 @@ class LookupModule(LookupBase):
             "container": container,
             "bucket": bucket,
             "public": public,
+            "object_acl": object_acl,
             "access_key": access_key,
             "secret_key": secret_key,
             "image": image,

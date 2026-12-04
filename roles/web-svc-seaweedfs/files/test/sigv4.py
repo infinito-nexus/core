@@ -13,7 +13,6 @@ from urllib.parse import quote
 
 _ALGORITHM = "AWS4-HMAC-SHA256"
 _SERVICE = "s3"
-_UNSIGNED_HEADERS = ("host", "x-amz-content-sha256", "x-amz-date")
 
 
 def _sign(key: bytes, message: str) -> bytes:
@@ -56,6 +55,7 @@ def sign(
     query: dict[str, str] | None = None,
     payload: bytes = b"",
     now: datetime | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> dict[str, str]:
     """Return the headers that authenticate one path-style S3 request.
 
@@ -69,6 +69,7 @@ def sign(
         query: Query parameters to canonicalize, unencoded.
         payload: Exact request body the signature commits to.
         now: Signing timestamp; defaults to the current UTC time.
+        extra_headers: Further headers to send and sign, such as x-amz-acl.
 
     Returns:
         A header mapping to merge into the request.
@@ -78,10 +79,17 @@ def sign(
     date_stamp = stamp.strftime("%Y%m%d")
     payload_hash = hashlib.sha256(payload).hexdigest()
 
-    canonical_headers = (
-        f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n"
-    )
-    signed_headers = ";".join(_UNSIGNED_HEADERS)
+    extra = {
+        name.lower(): value.strip() for name, value in (extra_headers or {}).items()
+    }
+    signed = {
+        "host": host,
+        "x-amz-content-sha256": payload_hash,
+        "x-amz-date": amz_date,
+        **extra,
+    }
+    canonical_headers = "".join(f"{name}:{signed[name]}\n" for name in sorted(signed))
+    signed_headers = ";".join(sorted(signed))
     canonical_request = "\n".join(
         [
             method,
@@ -112,6 +120,7 @@ def sign(
         "Host": host,
         "x-amz-content-sha256": payload_hash,
         "x-amz-date": amz_date,
+        **extra,
         "Authorization": (
             f"{_ALGORITHM} Credential={access_key}/{scope}, "
             f"SignedHeaders={signed_headers}, Signature={signature}"
