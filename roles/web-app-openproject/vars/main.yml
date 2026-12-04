@@ -62,6 +62,7 @@ OPENPROJECT_ADMIN_SOURCES:
   - "{{ [role_path, 'files/ruby/apply_settings.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/ensure_admin_user.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/lock_seeded_admin.rb'] | path_join }}"
+  - "{{ [role_path, 'files/ruby/ensure_loopback_clients.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/link_admin_to_ldap.rb'] | path_join }}"
 
 OPENPROJECT_CACHE_CONTAINER: "{{ lookup('config', application_id, 'services.cache.name') }}"
@@ -78,6 +79,13 @@ OPENPROJECT_RAILS_SETTINGS:
   smtp_user_name: "{{ OPENPROJECT_EMAIL.username }}"
   smtp_password: "{{ OPENPROJECT_EMAIL.password }}"
   smtp_ssl: false
+  rest_api_enabled: "{{ lookup('config', application_id, 'services.openproject.api.rest') | bool }}"
+  plugin_openproject_avatars:
+    enable_gravatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.gravatar') | bool }}"
+    enable_local_avatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.local') | bool }}"
+
+OPENPROJECT_OAUTH_LOOPBACK_CLIENTS: "{{ lookup('config', application_id, 'services.openproject.oauth.loopback_clients') | openproject_loopback_clients }}"
+OPENPROJECT_OAUTH_LOOPBACK_UIDS: "{{ OPENPROJECT_OAUTH_LOOPBACK_CLIENTS | map(attribute='uid') | list }}"
 
 OPENPROJECT_SSO_PROXY_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
 OPENPROJECT_SSO_HEADER: "X-Remote-User"
