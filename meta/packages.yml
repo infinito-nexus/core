@@ -114,6 +114,18 @@ gamemode:
   fedora:
     - gamemode
 
+gcc:
+  Archlinux:
+    - gcc
+    - gcc-libs
+  Debian:
+    - gcc
+    - libstdc++6
+  RedHat:
+    - gcc
+    - libstdc++
+  batch: false
+
 gimp:
   Archlinux:
     - gimp

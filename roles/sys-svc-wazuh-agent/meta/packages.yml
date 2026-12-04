@@ -31,11 +31,10 @@ wazuh-agent:
     version: "{{ lookup('config', 'web-app-wazuh', 'services.manager.version') }}-1"
   batch: false
 
-# Exception: cmake comes from its shared id, and curl ships with every Arch host as a pacman dependency.
+# Exception: cmake and gcc come from their shared ids, and curl ships with every Arch host as a pacman dependency.
 wazuh-agent-build:
   Archlinux:
     - base-devel
-    - gcc
   Debian: [] # nocheck: empty - the Debian family installs the Wazuh package, no build
   RedHat: [] # nocheck: empty - the RedHat family installs the Wazuh package, no build
   batch: false

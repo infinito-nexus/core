@@ -4,6 +4,7 @@
     id:
       - wazuh-agent-build
       - cmake
+      - gcc
 
 - name: "🔍 Require the compiler {{ WAZUH_AGENT_ARCH_CC }}"
   ansible.builtin.command:
