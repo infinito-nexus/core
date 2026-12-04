@@ -1,43 +1,30 @@
-"""The baseline checkout of a migration row fails where its git step fails."""
-
 from __future__ import annotations
 
 import os
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
 
 HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh"
+FIXTURES = Path(__file__).parent / "fixtures"
 TAG = "v1.2.3"
-
-CHECKOUT = """\
-. "$1"
-git() {
-	case "$3" in
-	rev-parse) [ "${HAVE_TAG}" = true ] ;;
-	"${FAIL}") return 1 ;;
-	*) return 0 ;;
-	esac
-}
-rc=0
-out="$(migration_checkout)" || rc=$?
-printf '%s|%s\\n' "${rc}" "${out}"
-"""
 
 
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as runner_temp:
         env = {
             **os.environ,
+            "PATH": f"{FIXTURES / 'bin'}{os.pathsep}{os.environ['PATH']}",
             "INFINITO_MIGRATION_BASELINE": TAG,
             "RUNNER_TEMP": runner_temp,
             "HAVE_TAG": "true" if have_tag else "false",
             "FAIL": fail,
         }
         result = subprocess.run(
-            ["bash", "-c", CHECKOUT, "checkout", str(HELPER)],
+            ["bash", str(FIXTURES / "checkout.sh"), str(HELPER)],
             env=env,
             capture_output=True,
             text=True,
