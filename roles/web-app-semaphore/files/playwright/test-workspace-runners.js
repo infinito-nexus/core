@@ -44,6 +44,7 @@ const {
   vaultRead,
   withWorkspace,
 } = require("./workspace-fixture");
+const { BANNER, safeLines } = require("./task-lines");
 
 const LABEL = "workspace-runners";
 const SIGN_IN_MS = 2 * 60_000;
@@ -65,7 +66,6 @@ const PROBE_HOST = "192.0.2.1";
 const ZERO_COMMIT = "0".repeat(40);
 const TOKEN_PREFIX_LENGTH = 8;
 const MEMBER_BRANCH = "member";
-const SAFE_LINES_MAX = 40;
 const PLATFORM_MOUNT = "platform";
 const STORE_SEMAPHORE_PATH = "store/semaphore";
 const STORE_GITEA_PATH = "store/gitea";
@@ -84,7 +84,6 @@ const STORE_TEMPLATES = ["members", "user", "workspace"];
 const RUN_AND_READ = 1 | 128;
 const WORKSPACE_PROJECT = /^ws-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFUSED_INPUT = "pw-not-a-uuid";
-const BANNER = /^TASK \[(.+)\]/;
 const ROLE_BANNER = /^TASK \[([a-z0-9-]+) : /;
 const STEP_RESULT = /^(ok|changed|skipping|fatal|failed|ignored): \[/;
 const SUMMARY = /summary created=(\d+) deleted=(\d+) unchanged=(\d+) gone=(\d+)/;
@@ -295,9 +294,6 @@ const AGENT_LEFTOVER_SCRIPT = [
   "if [ \"${found}\" = 0 ]; then printf 'PROBE leftover-agent refused 0\\n'; else printf 'PROBE leftover-agent allowed %s\\n' \"${found}\"; fi",
   "",
 ].join("\n");
-const SAFE_LINE =
-  /^(?:failed|fatal: (?!\[)|(?:workspace|members|deploy|host|directory)\.sh: |semaphore_members\.py: |\{"workspace":"[0-9a-f-]+","refused":"[a-z_]+"\}$)/;
-
 function firstLine(error) {
   return String(error && error.message).split("\n")[0];
 }
@@ -337,31 +333,6 @@ async function withCleanup(body) {
     throw new Error(`${LABEL}: cleanup failed: ${problems.join("; ")}`);
   }
   return outcome.value;
-}
-
-/**
- * Args:
- *   run: a finished task from `awaitTask`.
- *
- * Returns:
- *   The refusal lines of the scripts and the failed Ansible steps, never the
- *   result body of a step, which may carry credentials.
- */
-function safeLines(run) {
-  const picked = [];
-  run.lines.forEach((line, index) => {
-    const trimmed = line.trim();
-    const bare = trimmed.replace(/^- /, "").replace(/^["']|["']$/g, "");
-    if (SAFE_LINE.test(bare)) {
-      picked.push(bare);
-      return;
-    }
-    if (/^fatal: \[/.test(trimmed)) {
-      const banner = run.lines.slice(0, index).reverse().find((candidate) => BANNER.test(candidate.trim()));
-      picked.push(`${banner ? banner.trim() : "TASK [unknown]"} ${trimmed.split("=>")[0].trim()}`);
-    }
-  });
-  return picked.slice(-SAFE_LINES_MAX).join("\n") || "(none)";
 }
 
 function expectStatus(run, status) {
