@@ -11,6 +11,7 @@ Repository variables are set under **Settings → Secrets and variables → Acti
 | `CI_SYNC_MAIN_SOURCE_REPOSITORY` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Syncs `main` from `infinito-nexus/core` before CI scope discovery | `<owner>/<repo>` to use another source, or `false`, empty, or the current repository to skip |
 | `CI_RUN_ON_MAIN` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Pushes to `main` skip CI | `true` to run CI on `main` pushes too |
 | `CI_ENABLE_AUTO_UPDATES` | [cron-update.yml](../../../../../.github/workflows/cron-update.yml), [entry-pr-open-dependabot-close.yml](../../../../../.github/workflows/entry-pr-open-dependabot-close.yml), [entry-pr-change-dependabot-label.yml](../../../../../.github/workflows/entry-pr-change-dependabot-label.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Update jobs skipped; Dependabot PRs auto-closed; no update PR is labelled or merged automatically | `true` to allow update PRs (workflow-driven and Dependabot) and their automatic merge |
+| `CI_ENABLE_AUTO_BASE_MERGE` | [entry-pr-red-base-merge.yml](../../../../../.github/workflows/entry-pr-red-base-merge.yml) | A pull request whose validation fails for lagging its base stays red until someone merges the base | `true` to merge the base into such a pull request automatically, or comment when that cannot happen |
 | `CI_ENABLE_AUTO_TRANSLATIONS` | [entry-pr-translate.yml](../../../../../.github/workflows/entry-pr-translate.yml) | Pull requests against `main` open no translation PRs | `true` to machine-translate the entries a PR leaves empty or fuzzy, one PR per language |
 | `PLAYWRIGHT_KEEP_ALL` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Playwright keeps trace, screenshot and video only when a test fails | `true` to keep them for every test (passing runs included); the workflow forwards it as `INFINITO_PLAYWRIGHT_KEEP` |
 | `API_OPENAI_KEY` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | The gateway publishes no `openai/*` model, and the CLI test asserts their absence | An OpenAI key, to deploy and test the route |
@@ -173,6 +174,29 @@ An update PR merges itself only when all of these hold; otherwise the job prints
 4. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing.
 
 The merge goes through `PUT /repos/{owner}/{repo}/pulls/{number}/merge` with `merge_method=merge` and the tested head `sha`, so a commit pushed after the run makes it fail instead of merging untested code. `gh pr merge` is not used because it refuses a PR the ruleset still blocks before the server can apply the App's bypass. The token comes from the separate merge App in the `auto-merge` environment, which becomes a bypass actor of the `Main` ruleset in `pull_request` mode only once the [prerequisites](secrets.md#prerequisites-for-the-bypass-) hold; until then the merge step fails and the PR stays open for a manual merge. Setup: [secrets.md](secrets.md#merge_app_client_id-and-merge_app_private_key-).
+
+## `CI_ENABLE_AUTO_BASE_MERGE` 🔀
+
+Controls whether [entry-pr-red-base-merge.yml](../../../../../.github/workflows/entry-pr-red-base-merge.yml) merges the base branch into a pull request whose `🔀 Pull Request` run failed because the head lags its base: the step of [call-validation.yml](../../../../../.github/workflows/call-validation.yml) that runs [main_merged.sh](../../../../../scripts/git/assert/main_merged.sh) failed. The workflow recognises that step by its name, which [test_base_merge_step_name.py](../../../../../tests/integration/meta/workflows/test_base_merge_step_name.py) keeps in step with the CLI.
+
+**Default behaviour (variable not set or set to any value other than `true`):**
+Every job is skipped. Nothing is merged and nothing is commented.
+
+**To enable:** create the repository variable `CI_ENABLE_AUTO_BASE_MERGE` with the value `true`, as described for the other variables above. The merge additionally needs the `BOT_APP_CLIENT_ID` and `BOT_APP_PRIVATE_KEY` secrets of the `updater` environment, see [secrets.md](secrets.md).
+
+**How it works:**
+
+The workflow listens on `workflow_run` of `🔀 Pull Request`, so it runs `main`'s own code with `main`'s secrets and never checks out the pull request. It acts only on a run of the `pull_request` event that concluded `failure`, in three jobs:
+
+1. `inspect` reads with the read-only `GITHUB_TOKEN` through [cli.contributing.update.branch](../../../../../cli/contributing/update/branch/__main__.py). It goes on only when the jobs API lists the assertion step above as failed in the run's latest attempt, the run's head commit is still the head of exactly one open pull request, and the compare API still counts base commits the head lacks. A draft or a pull request from a fork gets the manual comment only.
+2. `update` mints an updater App token narrowed to `contents` and `pull-requests` write and calls `PUT /repos/{owner}/{repo}/pulls/{number}/update-branch` with the failed head as `expected_head_sha`, so a push made meanwhile wins. The App's merge commit fires `synchronize`, so CI restarts on its own. When GitHub refuses the merge, the job reads the pull request again: a moved head or a closed pull request ends silently, `mergeable: false` is a conflict, any other refusal gets the manual comment and fails the job.
+3. `comment` writes one sticky comment per pull request with `GITHUB_TOKEN`, found by a hidden marker among the comments `github-actions[bot]` wrote and edited on every later event. It names the base commit and either announces the automatic merge or asks for a manual one, calling out a conflict when GitHub reports one.
+
+| Variable value | Behaviour |
+|---|---|
+| *(not set / empty)* | Skipped ✓ |
+| `true` | Base merged or comment written ✓ |
+| any other value | Skipped ✓ |
 
 ## `INFINITO_PLAYWRIGHT_KEEP` 🎬
 

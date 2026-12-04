@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+import unittest
+from unittest.mock import Mock
+
+from cli.contributing.update.branch import github
+
+REPO = "infinito-nexus/core"
+SHA = "a" * 40
+
+
+def lines(*objects):
+    return "\n".join(json.dumps(item) for item in objects).encode()
+
+
+def comment(comment_id, body, login=github.COMMENT_AUTHOR):
+    return {"id": comment_id, "body": body, "login": login}
+
+
+class TestUpsertComment(unittest.TestCase):
+    def upsert(self, *existing):
+        gh = Mock(side_effect=[lines(*existing), b"{}"])
+        github.upsert_comment(gh, REPO, 7, "hello")
+        return gh.call_args_list[-1].args[0]
+
+    def test_the_own_marked_comment_is_edited_in_place(self):
+        call = self.upsert(comment(1, "unrelated"), comment(2, f"{github.MARKER}\nold"))
+        self.assertEqual(
+            call[:4], ["api", "--method", "PATCH", f"repos/{REPO}/issues/comments/2"]
+        )
+        self.assertEqual(call[-1], f"body={github.MARKER}\nhello")
+
+    def test_without_a_marked_comment_a_new_one_is_posted(self):
+        call = self.upsert(comment(1, "unrelated"))
+        self.assertEqual(
+            call[:4], ["api", "--method", "POST", f"repos/{REPO}/issues/7/comments"]
+        )
+
+    def test_a_person_quoting_the_marker_keeps_their_comment(self):
+        call = self.upsert(comment(3, f"{github.MARKER} quoted", login="octocat"))
+        self.assertEqual(call[2], "POST")
+
+
+class TestReads(unittest.TestCase):
+    def test_failed_steps_name_every_failed_step_of_the_latest_attempt(self):
+        gh = Mock(return_value=lines({"name": github.MAIN_MERGED_STEP}, {"name": "x"}))
+        self.assertEqual(
+            github.failed_steps(gh, REPO, 5), {github.MAIN_MERGED_STEP, "x"}
+        )
+        self.assertIn("filter=latest", gh.call_args.args[0][2])
+
+    def test_behind_compares_the_base_tip_against_the_head(self):
+        gh = Mock(return_value=json.dumps({"behind_by": 2, "base": "b" * 40}).encode())
+        self.assertEqual(github.behind(gh, REPO, "release/1.x", SHA), (2, "b" * 40))
+        self.assertEqual(
+            gh.call_args.args[0][1], f"repos/{REPO}/compare/release/1.x...{SHA}"
+        )
+
+    def test_a_base_ref_cannot_smuggle_a_query_into_the_path(self):
+        gh = Mock(return_value=json.dumps({"behind_by": 0, "base": "b" * 40}).encode())
+        github.behind(gh, REPO, "main?x=1#y", SHA)
+        self.assertNotIn("?", gh.call_args.args[0][1])
+
+    def test_settled_pull_request_waits_while_mergeable_is_unknown(self):
+        reads = [{"mergeable": None}, {"mergeable": None}, {"mergeable": True}]
+        gh = Mock(side_effect=[json.dumps(read).encode() for read in reads])
+        waits = []
+        self.assertEqual(
+            github.settled_pull_request(gh, REPO, 7, waits.append), reads[-1]
+        )
+        self.assertEqual(len(waits), 2)
+
+    def test_settled_pull_request_gives_up_after_the_last_attempt(self):
+        unknown = json.dumps({"mergeable": None}).encode()
+        gh = Mock(return_value=unknown)
+        pr = github.settled_pull_request(gh, REPO, 7, lambda _: None)
+        self.assertIsNone(pr["mergeable"])
+        self.assertEqual(gh.call_count, github.MERGEABLE_ATTEMPTS)
+
+
+if __name__ == "__main__":
+    unittest.main()
