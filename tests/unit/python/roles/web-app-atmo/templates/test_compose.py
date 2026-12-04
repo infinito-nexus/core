@@ -75,12 +75,7 @@ def render(bridge_enabled: bool) -> dict:
 
 PACKAGE_MANAGER = "pnpm@10.4.1"
 STUBBED = ("git", "node", "npm", "pnpm", "rm")
-STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "${0##*/} $*" >>"${STUB_LOG}"\n'
-    '[ "${0##*/} ${1-}" != "${STUB_FAIL-}" ] || exit 1\n'
-    '[ "${0##*/}" != node ] || printf "%s\\n" "${STUB_PACKAGE_MANAGER}"\n'
-)
+STUB = Path(__file__).parent / "fixtures" / "tool.sh"
 SETTINGS = "apps/web/src/lib/atproto/settings.ts"
 UPSTREAM_SIGNUP = "https://selfhosted.social/"
 UPSTREAM_SETTINGS = (
@@ -138,8 +133,7 @@ def _build(
         workdir.mkdir()
         log.touch()
         for name in STUBBED:
-            (bin_dir / name).write_text(STUB, encoding="utf-8")
-            (bin_dir / name).chmod(0o755)
+            (bin_dir / name).symlink_to(STUB)
         for relative, text in files.items():
             (workdir / relative).parent.mkdir(parents=True, exist_ok=True)
             (workdir / relative).write_text(text, encoding="utf-8")

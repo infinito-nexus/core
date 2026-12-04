@@ -12,9 +12,7 @@ SERVED_PROFILE = f"{CONFIG_DIR}/lam.conf"
 SAMPLE_PROFILE = f"{CONFIG_DIR}/unix.sample.conf"
 PATCHER = "/usr/local/share/infinito-lam/login_search.php"
 
-PHP_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$@" > "${STUB_PHP_LOG}"
-"""
+PHP_STUB = Path(__file__).parent / "fixtures" / "php.sh"
 
 
 class TestLamEntrypoint(unittest.TestCase):
@@ -24,9 +22,7 @@ class TestLamEntrypoint(unittest.TestCase):
         root = Path(tmp.name)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        stub = bin_dir / "php"
-        stub.write_text(PHP_STUB)
-        stub.chmod(0o755)
+        (bin_dir / "php").symlink_to(PHP_STUB)
         self.php_log = root / "php.log"
         self.env = {
             **os.environ,

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import fcntl
 import json
-import sys
+import shutil
 import unittest
+from pathlib import Path
 
 from utils.cache.files import read_text
 
@@ -42,23 +43,9 @@ HELD = {
         }
     },
 }
-ECHOING_TOFU = """#!/bin/sh
-echo "$CLOUDFLARE_API_TOKEN" >&2
-exec {python} {real} "$@"
-"""
-LOCK_PROBING_TOFU = """#!/bin/sh
-{python} -c '
-import fcntl, sys
-for path in sys.argv[1:]:
-    with open(path, "a") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            print("free", path, file=sys.stderr)
-        except BlockingIOError:
-            print("held", path, file=sys.stderr)
-' {own} {other}
-exec {python} {real} "$@"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+ECHOING_TOFU = FIXTURES / "zone-echoing-tofu.sh"
+LOCK_PROBING_TOFU = FIXTURES / "zone-lock-probing-tofu.sh"
 DELETE = {"ZONE_ACTION": "delete"}
 UNLOCK = {"ZONE_ACTION": "unlock"}
 SHOW = {"ZONE_ACTION": "show", "DOMAIN": DOMAIN}
@@ -134,13 +121,14 @@ class ZoneCase(unittest.TestCase):
         plan["outputs"].update(outputs or {})
         self.sandbox.set_plan(plan)
 
-    def wrap_tofu(self, template, **fields):
+    def wrap_tofu(self, fixture, *locks):
         tofu = self.sandbox.bin / "tofu"
-        real = self.sandbox.bin / "tofu-real"
-        tofu.rename(real)
-        text = template.format(python=sys.executable, real=real, **fields)
-        tofu.write_text(text, encoding="utf-8")
+        tofu.rename(self.sandbox.bin / "tofu-real")
+        shutil.copy(fixture, tofu)
         tofu.chmod(0o755)
+        (self.sandbox.bin / "probed-locks").write_text(
+            "".join(f"{lock}\n" for lock in locks), encoding="utf-8"
+        )
 
     def line_lock(self, line):
         locks = self.sandbox.tmp / "provision-locks"
@@ -438,7 +426,7 @@ class TestZoneState(ZoneCase):
 class TestLineLock(ZoneCase):
     def test_a_zone_task_holds_its_line_lock_while_tofu_runs(self):
         own, other = self.line_lock(1), self.line_lock(2)
-        self.wrap_tofu(LOCK_PROBING_TOFU, own=own, other=other)
+        self.wrap_tofu(LOCK_PROBING_TOFU, own, other)
         for action, values in (("create", CREATE), ("delete", DELETE)):
             with self.subTest(action=action):
                 result = self.sandbox.run("zone", **values)

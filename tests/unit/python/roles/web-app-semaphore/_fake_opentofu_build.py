@@ -108,12 +108,7 @@ if command == "init":
             print(f"provider {{provider}} is not in the mirror", file=sys.stderr)
             sys.exit(1)
 """
-FAKE_APPIMAGE = """#!/bin/sh
-[ "$1" = "--appimage-extract" ] || exit 64
-mkdir -p squashfs-root/usr/bin
-printf '%s' '{script}' > squashfs-root/usr/bin/{name}
-chmod 0755 squashfs-root/usr/bin/{name}
-"""
+FAKE_APPIMAGE = Path(__file__).parent / "fixtures" / "appimage.sh"
 
 
 class Build:
@@ -229,7 +224,7 @@ class Build:
         Returns:
             ``(path, sha256)`` of an AppImage that extracts like a release.
         """
-        text = FAKE_APPIMAGE.format(name=name, script=script)
+        text = f"{read_text(str(FAKE_APPIMAGE))}{name}\n{script}"
         path = self.directory / f"{name}.AppImage"
         path.write_text(text, encoding="utf-8")
         return path, hashlib.sha256(text.encode()).hexdigest()

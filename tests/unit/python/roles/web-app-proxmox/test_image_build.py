@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import stat
 import subprocess
 import tempfile
 import tomllib
@@ -15,7 +14,8 @@ from utils.cache.files import read_text
 
 from ._render import DOCKERFILE, PROXMOX, ROLE, render
 
-LAUNCHER = read_text(str(ROLE / "files" / "shell" / "proxmox-launcher.sh"))
+LAUNCHER_PATH = ROLE / "files" / "shell" / "proxmox-launcher.sh"
+LAUNCHER = read_text(str(LAUNCHER_PATH))
 ANSWER = read_text(str(ROLE / "files" / "image" / "answer.toml"))
 FIRST_BOOT = read_text(str(ROLE / "files" / "shell" / "first-boot.sh"))
 PLACEHOLDER = "@ROOT_PASSWORD_HASHED@"
@@ -23,13 +23,7 @@ FAKE_HASH = "$6$fakesalt$fakehash"
 RESERVED = "example.invalid"
 ISO_BYTES = b"proxmox installer iso\n"
 
-_FAKES = {
-    "curl": 'out=""; while [ "$#" -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done; cp "$FAKE_ISO" "$out"\n',
-    "proxmox-auto-install-assistant": 'printf "%s\\n" "$*" >> "$FAKE_LOG"; [ "$1" = "validate-answer" ] && cp "$2" "$FAKE_ANSWER"; [ "$1" = prepare-iso ] && : > "$FAKE_DIR/prepared"; exit 0\n',
-    "openssl": f"cat >/dev/null; printf '%s\\n' '{FAKE_HASH}'\n",
-    "qemu-img": 'printf "qemu-img %s\\n" "$*" >> "$FAKE_LOG"; case "$1" in create) : > "$5";; info) printf \'{"actual-size": 4294967296}\\n\';; esac\n',
-    "qemu-system-x86_64": 'printf "qemu %s\\n" "$*" >> "$FAKE_LOG"\n',
-}
+FAKES = Path(__file__).parent / "fixtures" / "image_build"
 
 
 @dataclass
@@ -61,10 +55,8 @@ def _share(root: Path, pin: str, answer: str = ANSWER) -> Path:
 def _tools(root: Path) -> Path:
     tools = root / "bin"
     tools.mkdir()
-    for name, body in _FAKES.items():
-        tool = tools / name
-        tool.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
-        tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    for fake in FAKES.glob("*.sh"):
+        (tools / fake.stem).symlink_to(fake)
     return tools
 
 
@@ -107,6 +99,7 @@ def run_build(script: str, iso: bytes, pin: str) -> Build:
                 "FAKE_LOG": str(root / "log"),
                 "FAKE_ANSWER": str(root / "validated.toml"),
                 "FAKE_DIR": str(root),
+                "FAKE_HASH": FAKE_HASH,
             },
         )
         return Build(
@@ -212,7 +205,7 @@ class TestImageBuild(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 share = _share(Path(tmp), pin, answer)
                 result = subprocess.run(
-                    ["sh", "-c", LAUNCHER, "proxmox-launcher", "tag"],
+                    ["sh", str(LAUNCHER_PATH), "tag"],
                     capture_output=True,
                     text=True,
                     check=True,

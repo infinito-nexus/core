@@ -14,6 +14,7 @@ LAUNCHER = (
     PROJECT_ROOT
     / "roles/web-app-nextcloud/files/shell/addons/notify_push/notify-push.sh"
 )
+DAEMON = Path(__file__).parent / "fixtures" / "notify_push.sh"
 
 
 def _arch() -> str:
@@ -43,7 +44,7 @@ def _run(app_directory: Path, port: int, *args: str, timeout: float = 10):
 def _place_binary(app_directory: Path, mode: int) -> None:
     binary = app_directory / "bin" / _arch() / "notify_push"
     binary.parent.mkdir(parents=True)
-    binary.write_text('#!/bin/sh\necho "daemon on port $PORT"\n')
+    shutil.copyfile(DAEMON, binary)
     binary.chmod(mode)
 
 

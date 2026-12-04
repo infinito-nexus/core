@@ -11,7 +11,6 @@ import jinja2
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.software import SOFTWARE_REPOSITORY
 
 from . import PROJECT_ROOT
 from .test_disc_space import _provisioned_vars
@@ -24,41 +23,23 @@ SERVER = "<your-server>"
 DOCKERFILE = PROJECT_ROOT / "Dockerfile"
 STAGE = re.compile(r"^FROM\s+\S+\s+AS\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 WHOLE_TREE = re.compile(r"^COPY\s+\.\s+\$\{INFINITO_SRC_DIR\}\s*$", re.MULTILINE)
-RECORDER = '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >"${0%/*}/args"\n'
-BUILD_ONLY = (
-    'set -euo pipefail; source <(sed -n "/^build_replay_image() {/,/^}/p" "$1"); '
-    "build_replay_image probe/debian:replay"
-)
-HOST_INSTALL = f"git clone {SOFTWARE_REPOSITORY}\ncd core\nmake setup\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+RECORDER = FIXTURES / "replay_recorder.sh"
+BUILD_ONLY = FIXTURES / "replay_build_only.sh"
+HOST_INSTALL = FIXTURES / "replay_host_install.sh"
 PUBLIC_DNS_RESOLVER = load_yaml_any(
     str(PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml")
 )["NETWORK_PUBLIC_DNS_RESOLVERS"][0]
-TARGET_SSH = """#!/usr/bin/env bash
-case "${*: -1}" in
-*"bash -e -s"*)
-	remote_bash="$(command -v bash)"
-	PATH="${TARGET_BIN}:${PATH}" exec "${remote_bash}" -c "${*: -1}"
-	;;
-esac
-"""
-TARGET_MAKE_SETUP = """#!/bin/sh
-cat >/dev/null
-printf 'INFINITO_INVENTORY_DIR=/root/inventories/localhost\\n' >.env
-touch "${REPLAYED}"
-"""
-RECIPE_DOCKER = '#!/usr/bin/env bash\nprintf "%s" "${@: -1}" >"${RECIPE_SCRIPT}"\n'
-HELD_IMAGE = "#!/usr/bin/env bash\nexit 0\n"
+TARGET_SSH = FIXTURES / "replay_ssh.sh"
+TARGET_MAKE_SETUP = FIXTURES / "replay_target_bash.sh"
+RECIPE_DOCKER = FIXTURES / "replay_recipe_docker.sh"
+HELD_IMAGE = FIXTURES / "replay_held_image.sh"
 UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
 UNDER_TEST_TAG = "ci-0123456789abcdef"
 UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
 NO_TAG = "is no <repository>:<tag> reference"
 LATEST = "is tagged latest"
 PROVISION_VARS = '--vars "{'
-
-
-def _executable(path: Path, text: str) -> None:
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
 
 
 def _replayed_recipe(published: str, pull_policy: str) -> str:
@@ -73,7 +54,7 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
         root = Path(directory)
         source = root / "src"
         (source / "scripts" / "image").mkdir(parents=True)
-        _executable(source / "scripts" / "image" / "build.sh", RECORDER)
+        (source / "scripts" / "image" / "build.sh").symlink_to(RECORDER)
         key = root / "target"
         (source / ".env").write_text(
             "INFINITO_DOMAIN=example.com\n"
@@ -90,9 +71,9 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
         block.write_text(published, encoding="utf-8")
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        _executable(bin_dir / "ssh", TARGET_SSH)
-        _executable(bin_dir / "docker", RECIPE_DOCKER)
-        _executable(bin_dir / "container", HELD_IMAGE)
+        (bin_dir / "ssh").symlink_to(TARGET_SSH)
+        (bin_dir / "docker").symlink_to(RECIPE_DOCKER)
+        (bin_dir / "container").symlink_to(HELD_IMAGE)
         recipe = root / "recipe.sh"
 
         subprocess.run(
@@ -132,10 +113,10 @@ def _built_target() -> str | None:
         checkout = Path(tmp)
         scripts = checkout / "scripts" / "image"
         scripts.mkdir(parents=True)
-        (scripts / "build.sh").write_text(RECORDER, encoding="utf-8")
+        (scripts / "build.sh").symlink_to(RECORDER)
         (checkout / ".env").write_text("INFINITO_DISTRO=debian\n", encoding="utf-8")
         subprocess.run(
-            ["bash", "-c", BUILD_ONLY, "_", str(REPLAY)],
+            ["bash", str(BUILD_ONLY), str(REPLAY)],
             check=True,
             capture_output=True,
             text=True,
@@ -213,13 +194,13 @@ def _host_install_replay(
     (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
     (root / "target.pub").write_text("ssh-ed25519 AAAA replay@test\n", encoding="utf-8")
     block = root / "block.sh"
-    block.write_text(HOST_INSTALL, encoding="utf-8")
+    block.write_text(read_text(str(HOST_INSTALL)), encoding="utf-8")
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    _executable(bin_dir / "ssh", TARGET_SSH)
+    (bin_dir / "ssh").symlink_to(TARGET_SSH)
     target_bin = root / "target-bin"
     target_bin.mkdir()
-    _executable(target_bin / "bash", TARGET_MAKE_SETUP)
+    (target_bin / "bash").symlink_to(TARGET_MAKE_SETUP)
 
     subprocess.run(
         ["bash", str(REPLAY), str(block)],

@@ -54,88 +54,25 @@ INIT_IMAGE_KEY = "INFINITO_CACHE_PACKAGE_FRONTEND_INIT_IMAGE"
 RESOLVED_INIT_IMAGE = "ghcr.io/acme/core/mirror/docker.io/alpine:3.24"
 LOCAL_INIT_IMAGE = "registry.example/local-init:1.0"
 
-INFRA_ARMS = f"""cache-name)
-	case "$4" in
-	package) echo {NEXUS} ;;
-	*) echo {FRONTEND} ;;
-	esac
-	;;
-cache-port) [[ "$4 $5" == "package http" ]] && echo {NEXUS_PORT} ;;
-running) [[ -z "$STUB_RUNNER_DOWN" ]] || exit {RUNNER_DOWN} ;;
-docker)
-	[[ -z "$STUB_RUNNER_DOWN" ]] || exit 1
-	shift 3
-	exec docker "$@"
-	;;"""
-
-PYTHON_STUB = f"""#!/usr/bin/env bash
-printf 'python %s %s\\n' "$PWD" "$*" >>"$STUB_LOG"
-case "$3" in
-read)
-	if [[ ! -s "$STUB_SHA_FILE" ]]; then
-		echo "[cache-pin] no cache pin at x; the declarer runs \\`make cache-declare ref=<commit>\\`" >&2
-		exit 3
-	fi
-	cat "$STUB_SHA_FILE"
-	;;
-env) printf '%s\\n' {" ".join(f"'{line}'" for line in PIN_ENV)} ;;
-{INIT_IMAGE_KEY}) [[ "$2" == {runner_mirror.__name__} ]] && echo "${{STUB_MIRROR_IMAGE-{RESOLVED_INIT_IMAGE}}}" ;;
-{INFRA_ARMS}
-esac
-"""
-
-DECLARE_PYTHON_STUB = f"""#!/usr/bin/env bash
-printf 'python %s %s\\n' "$PWD" "$*" >>"$STUB_LOG"
-if [[ "$2" == cli.meta.cache && -z "$3" ]]; then
-	mkdir -p "$(dirname "$INFINITO_CACHE_PACKAGE_FRONTEND_CONF")"
-	echo "rendered map" >"$INFINITO_CACHE_PACKAGE_FRONTEND_CONF"
-	exit 0
-fi
-case "$3" in
-resolve) git rev-parse --verify --quiet "$4^{{commit}}" ;;
-declare)
-	mkdir -p "$(dirname "$INFINITO_CACHE_PIN_FILE")"
-	echo "$4" >"$INFINITO_CACHE_PIN_FILE"
-	;;
-{INFRA_ARMS}
-esac
-"""
-
-DOCKER_STUB = """#!/usr/bin/env bash
-printf 'docker %s\\n' "$*" >>"$STUB_LOG"
-case "$1" in
-ps)
-	if [[ -n "$STUB_DOCKER_FAILS" ]]; then
-		echo "Cannot connect to the Docker daemon" >&2
-		exit 1
-	fi
-	[[ -n "$STUB_MOUNTED" ]] && echo infinito-package-cache-frontend
-	;;
-inspect)
-	if [[ -n "$STUB_INSPECT_FAILS" ]]; then
-		echo "Error: No such object" >&2
-		exit 1
-	fi
-	[[ -n "$STUB_NO_MAP" ]] || echo "$STUB_MOUNTED"
-	;;
-esac
-exit 0
-"""
-
-ROLE_STUB = """#!/usr/bin/env bash
-printf '%s %s %s %s init=%s\\n' "$(basename "$0")" "$PWD" "$INFINITO_CACHE_TLS_HOSTS" "$INFINITO_CACHE_UPSTREAMS" "${INFINITO_CACHE_PACKAGE_FRONTEND_INIT_IMAGE:-}" >>"$STUB_LOG"
-"""
-
-BOOTSTRAP_STUB = f"""{ROLE_STUB}printf 'nexus %s:%s\\n' "$INFINITO_CACHE_PACKAGE_REST_HOST" "$INFINITO_CACHE_PACKAGE_PORT" >>"$STUB_LOG"
-docker exec "$INFINITO_CACHE_PACKAGE_CONTAINER" true
-"""
-
-INTERRUPTED_CP_STUB = """#!/usr/bin/env bash
-: >"${@: -1}"
-kill -INT $$
-export PATH="${PATH#*:}"
-exec cp "$@"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+PYTHON_STUB = FIXTURES / "apply_python.sh"
+DECLARE_PYTHON_STUB = FIXTURES / "apply_declare_python.sh"
+DOCKER_STUB = FIXTURES / "apply_docker.sh"
+ROLE_STUB = FIXTURES / "apply_certs.sh"
+BOOTSTRAP_STUB = FIXTURES / "apply_bootstrap.sh"
+INTERRUPTED_CP_STUB = FIXTURES / "apply_cp.sh"
+INSTALL_MAP = FIXTURES / "apply_install_map.sh"
+MATERIALIZE = FIXTURES / "apply_materialize.sh"
+STUB_ENV = {
+    "STUB_NEXUS": NEXUS,
+    "STUB_FRONTEND": FRONTEND,
+    "STUB_NEXUS_PORT": NEXUS_PORT,
+    "STUB_RUNNER_DOWN_EXIT": str(RUNNER_DOWN),
+    "STUB_PIN_ENV": "\n".join(PIN_ENV),
+    "STUB_INIT_IMAGE_KEY": INIT_IMAGE_KEY,
+    "STUB_MIRROR_MODULE": runner_mirror.__name__,
+    "STUB_RESOLVED_INIT_IMAGE": RESOLVED_INIT_IMAGE,
+}
 
 RENDER_STUB = """import os
 import pathlib
@@ -161,10 +98,9 @@ GIT_ENV = {
 }
 
 
-def _executable(path: Path, content: str) -> Path:
+def _executable(path: Path, fixture: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
-    path.chmod(0o755)
+    path.symlink_to(fixture)
     return path
 
 
@@ -235,6 +171,7 @@ class ApplyRun:
         )
         self.env = _clean_env()
         self.env.update(
+            STUB_ENV,
             PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             STUB_LOG=str(self.log),
             STUB_SHA_FILE=str(self.sha_file),
@@ -524,9 +461,7 @@ class TestMapInstall(unittest.TestCase):
             done = subprocess.run(
                 [
                     "bash",
-                    "-c",
-                    'set -euo pipefail; source "$1"; cache_pin_install_map "$2" "$3"',
-                    "install-map",
+                    str(INSTALL_MAP),
                     str(PIN_SH),
                     str(root / "pinned"),
                     str(target),
@@ -579,13 +514,7 @@ class TempRepo:
 
     def materialize(self, root: str, **env: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [
-                "bash",
-                "-c",
-                f'source "{PIN_SH}"; cache_pin_materialize "$1" && echo "$CACHE_PIN_CHECKOUT"',
-                "_",
-                self.sha,
-            ],
+            ["bash", str(MATERIALIZE), str(PIN_SH), self.sha],
             cwd=self.repo,
             env={
                 **os.environ,
@@ -700,6 +629,7 @@ class DeclareRun:
         env = _clean_env()
         env.update(
             GIT_ENV,
+            **STUB_ENV,
             PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             STUB_LOG=str(self.log),
         )

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
-from ._probe import run_probe
+from ._probe import FIXTURES, run_probe
 
 if TYPE_CHECKING:
     import subprocess
@@ -17,69 +17,12 @@ WILDCARD = f"*.user.blog.{ONION}"
 PROBED = f"http://probe.user.blog.{ONION}/"
 SITE = f"http://blog.{ONION}/"
 NO_FOLLOW = "\t\tfollow=()\n"
-CURL_STUB = """\
-url="${@: -1}"
-follow=no
-case " $* " in
-*" --location "*) follow=yes ;;
-esac
-printf '%s follow=%s\\n' "${url}" "${follow}" >&2
-case "${url}" in
-*'*'*)
-	printf 000
-	exit 6
-	;;
-*://probe.*)
-	if [ "${follow}" = yes ]; then
-		printf 000
-		exit 6
-	fi
-	printf 302
-	;;
-*) printf 200 ;;
-esac
-"""
+CURL_STUB = FIXTURES / "probe_curl_wildcard.sh"
 SHOP = f"shop.{ONION}"
 ERP = f"odoo.erp.{ONION}"
 CLEARNET = "odoo.erp.example.com"
 ONION_NO_FOLLOW = "\t\t\tfollow=()\n"
-ROUTED_CURL = """\
-url="${@: -1}"
-fmt=""
-prev=""
-follow=no
-for arg in "$@"; do
-	if [ "${prev}" = -w ]; then fmt="${arg}"; fi
-	if [ "${arg}" = --location ]; then follow=yes; fi
-	prev="${arg}"
-done
-code=000
-target=""
-rc=0
-while true; do
-	printf '%s follow=%s\\n' "${url}" "${follow}" >&2
-	case "${url}" in
-ROUTES
-	*)
-		target=""
-		rc=28
-		break
-		;;
-	esac
-	code="${answer%% *}"
-	target="${answer#* }"
-	if [ "${follow}" = no ] || [ "${code#3}" = "${code}" ]; then break; fi
-	hops=$((${hops:-0} + 1))
-	if [ "${hops}" -gt 50 ]; then
-		rc=47
-		break
-	fi
-	url="${target}"
-done
-out="${fmt//'%{http_code}'/${code}}"
-printf '%s' "${out//'%{redirect_url}'/${target}}"
-exit "${rc}"
-"""
+ROUTED_CURL = FIXTURES / "probe_curl_routed.sh"
 
 
 def _routed(
@@ -96,10 +39,8 @@ def _routed(
         The finished probe. The curl stub honours --location and the -w
         format, and reports every request it serves on stderr.
     """
-    cases = "\n".join(
-        f"\t'{url}') answer='{answer}' ;;" for url, answer in routes.items()
-    )
-    return run_probe(script, (vhost,), ROUTED_CURL.replace("ROUTES", cases), retries)
+    table = "\n".join(f"{url}\t{answer}" for url, answer in routes.items())
+    return run_probe(script, (vhost,), ROUTED_CURL, retries, {"PROBE_ROUTES": table})
 
 
 def _requests(result: subprocess.CompletedProcess[str]) -> list[str]:
@@ -116,7 +57,7 @@ def _run(script: str) -> subprocess.CompletedProcess[str]:
         name Tor cannot resolve, so following it ends in HTTP 000, and reports
         every request with whether it followed redirects on stderr.
     """
-    return run_probe(script, (f"blog.{ONION}", WILDCARD), CURL_STUB, 1)
+    return run_probe(script, (f"blog.{ONION}", WILDCARD), CURL_STUB, 1, {})
 
 
 class TestTheWildcardVhostAnswersForItself(unittest.TestCase):

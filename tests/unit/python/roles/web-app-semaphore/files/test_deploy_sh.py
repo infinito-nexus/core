@@ -28,16 +28,7 @@ PASSWORD = "vault-password-4711"
 OTHER_WORKSPACE = "11111111-2222-4333-8444-555555555555"
 
 
-FAKE_INFINITO = """#!/usr/bin/env bash
-printf '%s\\n' "$@" > "$FAKE_INFINITO_ARGS"
-previous=""
-for arg in "$@"; do
-  if [ "$previous" = --password-file ]; then
-    cat "$arg" > "$FAKE_INFINITO_PASSWORD"
-  fi
-  previous="$arg"
-done
-"""
+FAKE_INFINITO = Path(__file__).parent / "fixtures" / "deploy-infinito.sh"
 VAULTED = """applications:
   web-app-foo:
     secrets:
@@ -244,9 +235,7 @@ class TestDeployShVaultPassword(unittest.TestCase):
             )
             bin_dir = root / "bin"
             bin_dir.mkdir()
-            fake = bin_dir / "infinito"
-            fake.write_text(FAKE_INFINITO, encoding="utf-8")
-            fake.chmod(0o755)
+            (bin_dir / "infinito").symlink_to(FAKE_INFINITO)
             (root / "home").mkdir()
             env = {
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",

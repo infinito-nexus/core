@@ -11,24 +11,15 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 
 RUN_SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "code" / "run.sh"
-PYTHON_STUB = """#!/usr/bin/env bash
-if [ "$1" = "-c" ]; then
-\texec @PYTHON@ "$@"
-fi
-if [ "$1" = "-m" ]; then
-\tprintf 'PYTHONPYCACHEPREFIX=%s\\n' "${PYTHONPYCACHEPREFIX-<unset>}"
-\tprintf 'PYTHONDONTWRITEBYTECODE=%s\\n' "${PYTHONDONTWRITEBYTECODE-<unset>}"
-fi
-exit 0
-""".replace("@PYTHON@", sys.executable)
-NO_OP = "#!/usr/bin/env bash\nexit 0\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+PYTHON_STUB = FIXTURES / "run_python.sh"
+NO_OP = FIXTURES / "run_noop.sh"
 UNSET = "<unset>"
 
 
-def _executable(path: Path, text: str) -> None:
+def _executable(path: Path, fixture: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    path.chmod(0o755)
+    path.symlink_to(fixture)
 
 
 def _printed(output: str) -> dict[str, str]:
@@ -51,7 +42,9 @@ class TestRunBytecode(unittest.TestCase):
         code = self.root / "scripts" / "tests" / "code"
         code.mkdir(parents=True)
         shutil.copy(RUN_SCRIPT, code / "run.sh")
-        _executable(self.root / "scripts" / "meta" / "env" / "load.sh", ":\n")
+        loader = self.root / "scripts" / "meta" / "env" / "load.sh"
+        loader.parent.mkdir(parents=True)
+        loader.write_text(":\n")
         _executable(self.root / "scripts" / "install" / "dev-extras.sh", NO_OP)
         _executable(self.root / "bin" / "make", NO_OP)
         _executable(self.root / "bin" / "python", PYTHON_STUB)
@@ -69,6 +62,7 @@ class TestRunBytecode(unittest.TestCase):
             "INFINITO_TEST_TYPE": "unit",  # nocheck: makefile-supplied
             "INFINITO_WORKER_CPU": "1",
             "PYTHON": str(self.root / "bin" / "python"),
+            "STUB_PYTHON": sys.executable,
             "TMPDIR": str(tmpdir),
         }
         proc = subprocess.run(

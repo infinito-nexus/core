@@ -27,7 +27,7 @@ BUILD_CONTEXT = "build:\n  context: .\n  dockerfile: Dockerfile"
 COMPOSE_BASE = {"roles/sys-svc-compose/templates/base.yml.j2": "services:\n"}
 TORCH_TOKEN = re.compile(r"^torch(?:[=<>!~\[]|$)")
 STUBBED = ("apt-get", "hf", "mkdir", "pip", "python", "rm")
-STUB = '#!/usr/bin/env bash\nprintf "%s\\n" "${0##*/} $*" >>"${STUB_LOG}"\n'
+STUB = Path(__file__).parent / "fixtures" / "log_call.sh"
 BUILDS = {
     "svc-ai-nllb-engine": [
         {"NLLB_SERVICE": "nllb-engine", "NLLB_GPU": gpu} for gpu in ("true", "false")
@@ -135,8 +135,7 @@ def _build(
         log.touch()
         script.write_text(texts["build"], encoding="utf-8")
         for name in STUBBED:
-            (bin_dir / name).write_text(STUB, encoding="utf-8")
-            (bin_dir / name).chmod(0o755)
+            (bin_dir / name).symlink_to(STUB)
         done = subprocess.run(
             ["bash", str(script)],
             cwd=root,

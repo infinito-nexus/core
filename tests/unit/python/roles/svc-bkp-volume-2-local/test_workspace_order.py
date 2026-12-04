@@ -7,6 +7,7 @@ import subprocess
 import sys
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
 from ansible.plugins.filter.core import FilterModule as CoreFilters
 from ansible.plugins.filter.mathstuff import FilterModule as MathFilters
@@ -40,7 +41,7 @@ REMOTE_INCUS = {STACK_HOST: (*PARTNERS, APPLICATION), TARGET_HOST: (INCUS,)}
 NO_INCUS = {STACK_HOST: (*PARTNERS, APPLICATION)}
 GATE = "BKP_TEST_WORKSPACES"
 ORDER = "BKP_TEST_WORKSPACE_ORDER"
-SOURCED = "set -a && . /dev/stdin && set +a && env -0"
+SOURCED = Path(__file__).parent / "fixtures" / "source_env.sh"
 STUB = "stub"
 CATALOGS = "/opt/compose/semaphore/catalogs"
 CATALOG_VOLUME = ("web-app-semaphore", "semaphore_provision_catalogs")
@@ -203,7 +204,7 @@ def sourced(rendered: str) -> dict[str, str]:
         The variables bash holds after sourcing it the way test-e2e-cli does.
     """
     result = subprocess.run(
-        ["bash", "-c", SOURCED],
+        ["bash", str(SOURCED)],
         input=rendered,
         capture_output=True,
         text=True,

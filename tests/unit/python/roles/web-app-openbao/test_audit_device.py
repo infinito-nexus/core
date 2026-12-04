@@ -28,7 +28,7 @@ AUDIT_STANZA = re.compile(
 POLICY_PATH = re.compile(
     r'path "(?P<path>[^"]+)" \{\s*capabilities = \[(?P<caps>[^\]]*)\]'
 )
-FAKE_CONTAINER = '#!/bin/sh\n[ "$1" = logs ] || exit 99\ncat "$OPENBAO_FAKE_LOG"\n'
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container_logs.sh"
 
 
 def role_vars() -> dict[str, Any]:
@@ -174,9 +174,7 @@ def run_log_check(register: str, log_lines: list[str]) -> dict[str, Any]:
         )
     )
     with tempfile.TemporaryDirectory() as scratch:
-        container = Path(scratch, "container")
-        container.write_text(FAKE_CONTAINER, encoding="utf-8")
-        container.chmod(0o755)
+        Path(scratch, "container").symlink_to(FAKE_CONTAINER)
         log = Path(scratch, "container.log")
         log.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
         completed = subprocess.run(

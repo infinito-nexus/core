@@ -28,10 +28,13 @@ def _repo(root: Path, role: str, body: str) -> Path:
     return root
 
 
-def _program(directory: Path, name: str, body: str) -> None:
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _program(directory: Path, name: str, fixture: str) -> None:
     path = directory / name
-    path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
-    path.chmod(0o755)
+    path.unlink(missing_ok=True)
+    path.symlink_to(FIXTURES / f"{fixture}.sh")
 
 
 class _Scratch(unittest.TestCase):
@@ -124,9 +127,7 @@ class TestInstalledVersion(_Scratch):
         os.environ["CODEX_HOME"] = str(self.caller_home)
 
     def test_reports_the_version_codex_prints(self) -> None:
-        _program(
-            self.bin, "codex", 'touch "$CODEX_HOME/aliases"\necho "codex-cli 9.8.7"\n'
-        )
+        _program(self.bin, "codex", "codex_touches_home")
         self.assertEqual(codex_mod.installed_version(), "9.8.7")
         self.assertEqual(list(self.caller_home.iterdir()), [])
 
@@ -135,11 +136,11 @@ class TestInstalledVersion(_Scratch):
         self.assertEqual(codex_mod.installed_version(), "")
 
     def test_a_failing_probe_reports_nothing(self) -> None:
-        _program(self.bin, "codex", "echo 'codex-cli 9.8.7'\nexit 1\n")
+        _program(self.bin, "codex", "codex_fails")
         self.assertEqual(codex_mod.installed_version(), "")
 
     def test_a_hanging_probe_reports_nothing(self) -> None:
-        _program(self.bin, "codex", "sleep 3\necho 'codex-cli 9.8.7'\n")
+        _program(self.bin, "codex", "codex_hangs")
         with mock.patch.object(codex_mod, "PROBE_TIMEOUT_SECONDS", 0.2):
             self.assertEqual(codex_mod.installed_version(), "")
 
@@ -155,27 +156,23 @@ class TestEnsurePublished(_Scratch):
         return str(caught.exception)
 
     def test_a_published_pin_passes(self) -> None:
-        _program(
-            self.bin,
-            "npm",
-            '[ "$*" = "view client@1.0.0 version" ] || exit 9\necho 1.0.0\n',
-        )
+        _program(self.bin, "npm", "codex_npm_published")
         codex_mod.ensure_published("client", "1.0.0")
 
     def test_an_unreachable_registry_names_the_network_cause(self) -> None:
-        _program(self.bin, "npm", "echo 'npm error code ENOTFOUND' >&2\nexit 1\n")
+        _program(self.bin, "npm", "codex_npm_unreachable")
         message = self._check()
         self.assertIn("cannot resolve client@1.0.0 through its registry", message)
         self.assertIn("ENOTFOUND", message)
 
     def test_a_silent_registry_names_the_network_cause(self) -> None:
-        _program(self.bin, "npm", "sleep 3\necho 1.0.0\n")
+        _program(self.bin, "npm", "codex_npm_silent")
         with mock.patch.object(codex_mod, "PROBE_TIMEOUT_SECONDS", 0.2):
             message = self._check()
         self.assertIn("cannot reach its registry", message)
 
     def test_a_version_missing_upstream_is_refused(self) -> None:
-        _program(self.bin, "npm", "exit 0\n")
+        _program(self.bin, "npm", "codex_npm_unpublished")
         self.assertIn("client@1.0.0 is not published", self._check())
 
 
@@ -213,10 +210,10 @@ class TestEnsureCodexPresent(_Scratch):
 
     def test_a_client_whose_probe_fails_is_reinstalled(self) -> None:
         os.environ["PATH"] = f"{self.bin}{os.pathsep}{os.environ['PATH']}"
-        _program(self.bin, "codex", "exit 1\n")
+        _program(self.bin, "codex", "codex_broken")
 
         def install(_spec: str) -> None:
-            _program(self.bin, "codex", "echo 'codex-cli 0.166.0'\n")
+            _program(self.bin, "codex", "codex_at_pin")
 
         with mock.patch.object(
             codex_mod, "npm_install_global", side_effect=install

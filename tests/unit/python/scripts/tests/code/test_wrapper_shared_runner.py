@@ -31,52 +31,15 @@ RUNNER_CHANGES = ("docker run ", "docker start ", "docker rm ")
 RUN_SCRIPT = "scripts/tests/code/run.sh"
 STACK_FLAGS_MODULE = "cli.administration.deploy.development.stack"
 
-DOCKER_STUB = """#!/usr/bin/env bash
-printf 'docker %s\\n' "$*" >>"${STUB_LOG}"
-case "$1" in
-image)
-\t[ -z "${STUB_IMAGE_MISSING:-}" ] || exit 1
-\tprintf 'sha256:parent\\n'
-\t;;
-builder)
-\t[ "$3" = "--help" ] && printf '      --max-used-space bytes\\n'
-\t;;
-inspect)
-\t[ -n "${STUB_RUNNER_STATE:-}" ] || exit 1
-\tcase "$*" in
-\t*State.Running*) printf '%s\\n' "${STUB_RUNNER_STATE}" ;;
-\t*Labels*) printf '%s\\n' "${STUB_RUNNER_ROOTS}" ;;
-\tesac
-\t;;
-compose)
-\tcase "$*" in *" ps -q infinito"*) printf '%s' "${STUB_COMPOSE_PS:-}" ;; esac
-\t;;
-esac
-exit 0
-"""
-
-MAKE_STUB = """#!/usr/bin/env bash
-printf 'make %s\\n' "$*" >>"${STUB_LOG}"
-"""
-
-PYTHON_SHIM = f"""#!/usr/bin/env bash
-if [ "$1 $2 $3" = "-m cli.administration.infra attach" ]; then
-\tprintf 'python %s\\n' "$*" >>"${{STUB_LOG}}"
-\t[ -z "${{STUB_INFRA_NETWORK:-}}" ] || printf '%s\\n' "${{STUB_INFRA_NETWORK}}"
-\texit 0
-fi
-if [ "$1 $2" = "-m {STACK_FLAGS_MODULE}" ]; then
-\tprintf -- '-p\\n%s\\n-f\\ncompose.yml\\n' "${{INFINITO_STACK_NAME}}"
-\texit 0
-fi
-exec {sys.executable} "$@"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+DOCKER_STUB = FIXTURES / "wrapper_docker.sh"
+MAKE_STUB = FIXTURES / "wrapper_make.sh"
+PYTHON_SHIM = FIXTURES / "wrapper_python.sh"
 
 
-def _executable(path: Path, text: str) -> None:
+def _executable(path: Path, fixture: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    path.chmod(0o755)
+    path.symlink_to(fixture)
 
 
 class TestWrapperSharedRunner(unittest.TestCase):
@@ -117,6 +80,8 @@ class TestWrapperSharedRunner(unittest.TestCase):
             INFINITO_TEST_RUNNER="docker",
             INFINITO_TEST_TYPE="unit",
             INFINITO_LINT_RUNNER="docker",
+            STUB_PYTHON=sys.executable,
+            STUB_STACK_FLAGS_MODULE=STACK_FLAGS_MODULE,
         )
         env.update(overrides)
         log = Path(env["STUB_LOG"])

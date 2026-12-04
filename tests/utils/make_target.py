@@ -11,32 +11,11 @@ from utils.cache.files import read_text
 
 MAKEFILE = PROJECT_ROOT / "Makefile"
 LOADER = Path("scripts") / "meta" / "env" / "load.sh"
-SUDO = '#!/usr/bin/env bash\nexec "$@"\n'
-
-
-def _logging(name: str, status: str, logged_env: bool) -> str:
-    """
-    Args:
-        name: the name the stub logs its call under.
-        status: the shell expression of its exit status.
-        logged_env: whether it also logs the variables STUB_ENV names.
-
-    Returns:
-        The body of a stub that appends one line per call to STUB_LOG.
-    """
-    env = (
-        'for name in ${STUB_ENV-}; do line="${line} ${name}=${!name-}"; done\n'
-        if logged_env
-        else ""
-    )
-    return (
-        "#!/usr/bin/env bash\n"
-        f'line="{name}"\n'
-        'for arg in "$@"; do line="${line} $(printf %q "${arg}")"; done\n'
-        f"{env}"
-        'printf "%s\\n" "${line}" >>"${STUB_LOG}"\n'
-        f'exit "{status}"\n'
-    )
+FIXTURES = Path(__file__).parent / "fixtures"
+PYTHON_STUB = FIXTURES / "make_target_python.sh"
+MAKE_STUB = FIXTURES / "make_target_make.sh"
+SCRIPT_STUB = FIXTURES / "make_target_script.sh"
+SUDO = FIXTURES / "make_target_sudo.sh"
 
 
 def run_target(
@@ -66,19 +45,18 @@ def run_target(
         bin_dir = root / ".stub-bin"
         log = root / ".stub-calls.log"
         log.touch()
-        python = _logging("python", "${STUB_PYTHON_RC:-0}", False)
+        (root / LOADER).parent.mkdir(parents=True)
+        (root / LOADER).write_text("", encoding="utf-8")
         stubs = {
-            bin_dir / "python": python,
-            bin_dir / "python3": python,
-            bin_dir / "make": _logging("make", "0", False),
+            bin_dir / "python": PYTHON_STUB,
+            bin_dir / "python3": PYTHON_STUB,
+            bin_dir / "make": MAKE_STUB,
             bin_dir / "sudo": SUDO,
-            root / LOADER: "",
-            **{root / script: _logging(script, "0", True) for script in scripts},
+            **{root / script: SCRIPT_STUB for script in scripts},
         }
-        for path, body in stubs.items():
+        for path, fixture in stubs.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(body, encoding="utf-8")
-            path.chmod(0o755)
+            path.symlink_to(fixture)
         done = subprocess.run(
             [
                 "make",
@@ -98,6 +76,7 @@ def run_target(
                 "BASH_ENV": "",
                 "PYTHON": str(bin_dir / "python"),
                 "STUB_LOG": str(log),
+                "STUB_ROOT": str(root),
                 **env,
             },
             capture_output=True,

@@ -21,6 +21,7 @@ EXPORTED = "2468m"
 CUSTOM = "97531m"
 PREVIOUS = "@previous"
 LOADER_DIR = Path(PROJECT_ROOT) / "scripts" / "meta" / "env"
+LOAD_STEPS = Path(__file__).parent / "fixtures" / "load_steps.sh"
 CACHE_PROBE = """
 import os, sys
 from pathlib import Path
@@ -83,15 +84,16 @@ class TestRegenerateInPlace(unittest.TestCase):
 
     def regenerate(
         self,
-        steps: str,
+        steps: list[str],
         custom: str = "",
         cache_argv: list[str] | None = None,
         key: str = KEY,
     ) -> str:
         """
         Args:
-            steps: bash run in the checkout before the generator; ``load``
-                sources the loader, as BASH_ENV does for every recipe.
+            steps: run in the checkout before the generator, in order; ``load``
+                sources the loader, as BASH_ENV does for every recipe, and
+                ``KEY=VALUE`` exports that value.
             custom: the content of the checkout's custom.env, empty for none.
             cache_argv: when given, the arguments of the cache render that
                 runs next in the same recipe env, as `make dotenv` does;
@@ -119,11 +121,7 @@ class TestRegenerateInPlace(unittest.TestCase):
         if custom:
             (checkout / "custom.env").write_text(custom, encoding="utf-8")
         proc = subprocess.run(
-            [
-                "bash",
-                "-c",
-                f"load() {{ source scripts/meta/env/load.sh; }}\n{steps}\nenv -0",
-            ],
+            ["bash", str(LOAD_STEPS), *steps],
             env=clean_env(),
             cwd=checkout,
             capture_output=True,
@@ -161,33 +159,31 @@ class TestRegenerateInPlace(unittest.TestCase):
         )
 
     def test_a_value_only_the_old_dotenv_carried_follows_the_new_default(self) -> None:
-        self.assertEqual(self.regenerate("load"), NEW)
+        self.assertEqual(self.regenerate(["load"]), NEW)
 
     def test_an_exported_value_wins(self) -> None:
-        self.assertEqual(self.regenerate(f"export {KEY}={EXPORTED}\nload"), EXPORTED)
+        self.assertEqual(self.regenerate([f"{KEY}={EXPORTED}", "load"]), EXPORTED)
 
     def test_an_export_equal_to_the_old_value_wins(self) -> None:
-        self.assertEqual(
-            self.regenerate(f"export {KEY}={self.old()}\nload"), self.old()
-        )
+        self.assertEqual(self.regenerate([f"{KEY}={self.old()}", "load"]), self.old())
 
     def test_a_value_exported_after_the_load_wins(self) -> None:
         self.assertEqual(
-            self.regenerate(f"load\nexport {KEY}={EXPORTED}\nload"), EXPORTED
+            self.regenerate(["load", f"{KEY}={EXPORTED}", "load"]), EXPORTED
         )
 
     def test_a_custom_env_value_wins(self) -> None:
-        self.assertEqual(self.regenerate("load", f"{KEY}={CUSTOM}\n"), CUSTOM)
+        self.assertEqual(self.regenerate(["load"], f"{KEY}={CUSTOM}\n"), CUSTOM)
 
     def test_the_cache_render_of_make_dotenv_sees_the_regenerated_value(self) -> None:
         self.assertEqual(
-            self.regenerate("load", cache_argv=["--fresh-dotenv", PREVIOUS]), NEW
+            self.regenerate(["load"], cache_argv=["--fresh-dotenv", PREVIOUS]), NEW
         )
 
     def test_the_cache_render_keeps_an_exported_value(self) -> None:
         self.assertEqual(
             self.regenerate(
-                f"export {KEY}={EXPORTED}\nload",
+                [f"{KEY}={EXPORTED}", "load"],
                 cache_argv=["--fresh-dotenv", PREVIOUS],
             ),
             EXPORTED,
@@ -196,7 +192,7 @@ class TestRegenerateInPlace(unittest.TestCase):
     def test_the_cache_render_keeps_a_value_exported_after_the_load(self) -> None:
         self.assertEqual(
             self.regenerate(
-                f"load\nexport {KEY}={EXPORTED}\nload",
+                ["load", f"{KEY}={EXPORTED}", "load"],
                 cache_argv=["--fresh-dotenv", PREVIOUS],
             ),
             EXPORTED,
@@ -206,7 +202,7 @@ class TestRegenerateInPlace(unittest.TestCase):
         self.assertNotEqual(self.old(CONF_KEY), "/caller/upstreams.conf")
         self.assertEqual(
             self.regenerate(
-                f"load\nexport {CONF_KEY}=/caller/upstreams.conf\nload",
+                ["load", f"{CONF_KEY}=/caller/upstreams.conf", "load"],
                 cache_argv=["--fresh-dotenv", PREVIOUS],
                 key=CONF_KEY,
             ),
@@ -216,14 +212,14 @@ class TestRegenerateInPlace(unittest.TestCase):
     def test_the_cache_render_keeps_a_host_owned_dotenv(self) -> None:
         self.assertEqual(
             self.regenerate(
-                "export INFINITO_DOTENV_HOST_OWNED=true\nload",
+                ["INFINITO_DOTENV_HOST_OWNED=true", "load"],
                 cache_argv=["--fresh-dotenv", PREVIOUS],
             ),
             self.old(),
         )
 
     def test_a_cache_render_without_the_flag_keeps_the_process_env(self) -> None:
-        self.assertEqual(self.regenerate("load", cache_argv=[]), self.old())
+        self.assertEqual(self.regenerate(["load"], cache_argv=[]), self.old())
 
 
 if __name__ == "__main__":

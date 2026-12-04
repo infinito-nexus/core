@@ -26,6 +26,7 @@ from utils.cache.yaml import load_yaml_any
 from . import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles/sys-svc-rdbms/files/shell/patch_persisted_password.sh"
+SED_STUB = Path(__file__).parent / "fixtures" / "sed.sh"
 PASSWORD_STDIN = "NEWPW\n"
 
 CONSUMERS: ClassVar = {
@@ -232,17 +233,17 @@ class TestPatchPersistedPassword(unittest.TestCase):
         bindir = self.tmp / "bin"
         argv_log = self.tmp / "sed-argv.log"
         _write_stub(bindir, {_caller_vars("kix")["patch_volume"]: self.tmp / "mount"})
-        sed_stub = bindir / "sed"
-        sed_stub.write_text(
-            f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{argv_log}"\nexec "{real_sed}" "$@"\n'
-        )
-        sed_stub.chmod(0o755)
+        (bindir / "sed").symlink_to(SED_STUB)
         target = self.tmp / "mount" / _caller_vars("kix")["patch_config_rel"]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(CONSUMERS["kix"])
         proc = subprocess.run(
             ["/bin/bash", str(SCRIPT)],
-            env=_script_env("kix", bindir),
+            env={
+                **_script_env("kix", bindir),
+                "STUB_SED_LOG": str(argv_log),
+                "STUB_REAL_SED": real_sed,
+            },
             input=PASSWORD_STDIN,
             capture_output=True,
             text=True,

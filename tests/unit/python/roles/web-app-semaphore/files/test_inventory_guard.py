@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,9 @@ from . import PROJECT_ROOT
 GUARD = PROJECT_ROOT / "roles/web-app-semaphore/files/python/inventory_guard.py"
 LIB = PROJECT_ROOT / "roles/web-app-semaphore/files/shell/repository/lib.sh"
 BIN = Path(sys.executable).parent
+FIXTURES = Path(__file__).parent / "fixtures"
+GUARD_FIXTURE = FIXTURES / "guard-workspace-inventory.sh"
+EXECUTABLE_INVENTORY = FIXTURES / "executable-inventory.sh"
 SECRET = "s3cr3t-{{-value"
 PLAIN = {
     "_meta": {
@@ -180,14 +184,7 @@ class GuardWorkspaceInventoryTests(unittest.TestCase):
             The completed process of the guard.
         """
         return subprocess.run(
-            [
-                "bash",
-                "-c",
-                'SCRIPT=test; source "$1"; guard_workspace_inventory "$2"',
-                "-",
-                str(LIB),
-                str(self.inventory),
-            ],
+            ["bash", str(GUARD_FIXTURE), str(LIB), str(self.inventory)],
             cwd=self.checkout,
             env={**self.env, "INFINITO_SRC_DIR": str(src)},
             capture_output=True,
@@ -249,9 +246,7 @@ class GuardWorkspaceInventoryTests(unittest.TestCase):
             self.assertTrue(self.ran())
 
     def test_an_executable_inventory_is_refused_and_never_run(self):
-        self.inventory.write_text(
-            f"#!/bin/sh\ntouch {self.marker}\necho '{{}}'\n", encoding="utf-8"
-        )
+        shutil.copy(EXECUTABLE_INVENTORY, self.inventory)
         self.inventory.chmod(0o755)
         done = self.guard()
         self.assertEqual(done.returncode, 2)

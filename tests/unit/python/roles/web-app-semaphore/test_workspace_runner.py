@@ -355,11 +355,9 @@ def destroyed_images(shell, variables, listed, failing=""):
         root = Path(scratch)
         stubs = root / "bin"
         stubs.mkdir()
-        (stubs / "container").write_text(CONTAINER_STUB)
-        (stubs / "container").chmod(0o755)
+        (stubs / "container").symlink_to(CONTAINER_STUB)
         if failing == "grep":
-            (stubs / "grep").write_text(FAILING_GREP)
-            (stubs / "grep").chmod(0o755)
+            (stubs / "grep").symlink_to(FAILING_GREP)
         (root / "listed").write_text("".join(f"{image}\n" for image in listed))
         status = subprocess.run(
             ["bash", "-c", script],
@@ -611,16 +609,9 @@ OTHER_RUNNERS = [
 ]
 LISTED_RUNNERS = [RELEASE_RUNNER, OWN_RUNNER, *OTHER_RUNNERS]
 NO_MATCH_GUARD = ' || [ "$?" -eq 1 ]; }'
-CONTAINER_STUB = """#!/bin/sh
-if [ "$1 $2" = "image ls" ]; then
-  [ "$FAILING" = ls ] && exit 1
-  exec cat "$LISTED"
-fi
-[ "$FAILING" = rm ] && exit 1
-shift 2
-printf '%s\\n' "$@" >> "$REMOVED"
-"""
-FAILING_GREP = "#!/bin/sh\ncat >/dev/null\nexit 2\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+CONTAINER_STUB = FIXTURES / "workspace-runner-container.sh"
+FAILING_GREP = FIXTURES / "workspace-runner-failing-grep.sh"
 
 
 class TestWorkspaceRunnerBase(unittest.TestCase):

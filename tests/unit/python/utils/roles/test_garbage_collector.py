@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,24 +11,12 @@ from utils.roles.garbage_collector import (
 )
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TASKS_MAIN
 
-VALID_SCRIPT = """#!/bin/bash
-case "${1:-}" in
-routine) age=2 ;;
-pressure) age=1 ;;
-*)
-	echo "usage" >&2
-	exit 64
-	;;
-esac
-"""
-
-BOUNDED_EXEC = """container exec -u git "${GARBAGE_COLLECTOR_ADDRESS:?}" timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT:?}" \\
-	find /data -mmin "+${age}" -delete
-"""
-UNBOUNDED_EXEC_LINE = """# container exec in a comment is no command
-container exec -u git "${GARBAGE_COLLECTOR_ADDRESS:?}" \\
-	find /data -mmin "+${age}" -delete
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+VALID_SCRIPT = FIXTURES / "gc_valid.sh"
+BOUNDED_EXEC_SCRIPT = FIXTURES / "gc_bounded_exec.sh"
+UNBOUNDED_EXEC_SCRIPT = FIXTURES / "gc_unbounded_exec.sh"
+ANY_MODE_SCRIPT = FIXTURES / "gc_any_mode.sh"
+NO_PRESSURE_SCRIPT = FIXTURES / "gc_no_pressure.sh"
 
 INSTALLER_TASK = f"""---
 - include_tasks: "{{{{ lookup('path_absolute', '{GARBAGE_COLLECTOR_INSTALLER}') }}}}"
@@ -48,10 +37,10 @@ class GcFindingsCase:
             "---\n" + head + "demo:\n  lifecycle: beta\n" + block
         )
 
-    def ship(self, body: str = VALID_SCRIPT, mode: int = 0o755) -> None:
+    def ship(self, fixture: Path = VALID_SCRIPT, mode: int = 0o755) -> None:
         script = self.role / GARBAGE_COLLECTOR_SCRIPT
         script.parent.mkdir(parents=True)
-        script.write_text(body)
+        shutil.copyfile(fixture, script)
         script.chmod(mode)
 
     def register(self) -> None:
@@ -84,7 +73,7 @@ class TestGcDeclarationsThatPass(GcFindingsCase, unittest.TestCase):
 
     def test_a_container_exec_under_the_in_container_timeout_passes(self) -> None:
         self.declare("  garbage_collector:\n    type: script\n")
-        self.ship(VALID_SCRIPT + BOUNDED_EXEC)
+        self.ship(BOUNDED_EXEC_SCRIPT)
         self.register()
         self.assertEqual(self.findings(), [])
 
@@ -183,7 +172,7 @@ class TestGcDeclarationsThatFail(GcFindingsCase, unittest.TestCase):
 
     def test_a_script_accepting_any_mode_fails(self) -> None:
         self.declare("  garbage_collector:\n    type: script\n")
-        self.ship('#!/bin/bash\ncase "$1" in\nroutine) ;;\npressure) ;;\n*) ;;\nesac\n')
+        self.ship(ANY_MODE_SCRIPT)
         self.register()
         self.assertEqual(
             self.findings(),
@@ -192,7 +181,7 @@ class TestGcDeclarationsThatFail(GcFindingsCase, unittest.TestCase):
 
     def test_a_script_missing_the_pressure_mode_fails(self) -> None:
         self.declare("  garbage_collector:\n    type: script\n")
-        self.ship(VALID_SCRIPT.replace("pressure) age=1 ;;\n", ""))
+        self.ship(NO_PRESSURE_SCRIPT)
         self.register()
         self.assertEqual(
             self.findings(),
@@ -207,7 +196,7 @@ class TestGcDeclarationsThatFail(GcFindingsCase, unittest.TestCase):
 
     def test_a_container_exec_without_the_in_container_timeout_fails(self) -> None:
         self.declare("  garbage_collector:\n    type: script\n")
-        self.ship(VALID_SCRIPT + UNBOUNDED_EXEC_LINE)
+        self.ship(UNBOUNDED_EXEC_SCRIPT)
         self.register()
         self.assertEqual(self.findings(), [UNBOUNDED_EXEC])
 

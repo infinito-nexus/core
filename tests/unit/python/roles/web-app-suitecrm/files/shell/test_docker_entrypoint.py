@@ -20,24 +20,13 @@ PACKAGE = f"SuiteCRM-{PINNED}"
 UPGRADE = f"bin/console suitecrm:app:upgrade -n -t {PACKAGE}"
 FINALIZE = f"bin/console suitecrm:app:upgrade-finalize -n -t {PACKAGE} -m keep"
 
-PHP_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "${STUB_PHP_LOG}"
-case "$*" in
-  *suitecrm:app:upgrade-finalize*) exit "${STUB_FINALIZE_RC}" ;;
-  *"suitecrm:app:upgrade "*)
-    compgen -G "tmp/package/upgrade/*.zip" > /dev/null || exit 9
-    cp "${SUITECRM_SEED_DIR}/VERSION" VERSION
-    rm -f public/installed.flag .tree-seeded
-    exit "${STUB_UPGRADE_RC}"
-    ;;
-  *cache:warmup*) sleep "${STUB_WARMUP_SECONDS}"; exit "${STUB_WARMUP_RC}" ;;
-esac
-exit 0
-"""
-
-ZIP_STUB = """#!/usr/bin/env bash
-pwd > "${4}"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+PHP_STUB = FIXTURES / "php.sh"
+ZIP_STUB = FIXTURES / "zip.sh"
+TOUCH_FAILING_ONCE = FIXTURES / "touch-failing-once.sh"
+RM_PAUSING_AFTER_THE_TAKEOVER = FIXTURES / "rm-pausing-after-the-takeover.sh"
+RMDIR_PAUSING_AFTER_THE_RELEASE = FIXTURES / "rmdir-pausing-after-the-release.sh"
+MKDIR_GUARD_BARRIER = FIXTURES / "mkdir-guard-barrier.sh"
 
 POSIX_MKDIR = f"""#!{sys.executable}
 import os
@@ -54,39 +43,6 @@ for path in sys.argv[1 + parents :]:
         sys.exit(f"mkdir: cannot create directory '{{path}}': {{error.strerror}}")
 """
 
-TOUCH_FAILING_ONCE = """#!/usr/bin/env bash
-if [ ! -e "${STUB_ONCE}" ]; then : > "${STUB_ONCE}"; exit 1; fi
-exec /usr/bin/touch "$@"
-"""
-
-PAUSE_ONCE = """
-[ -e "${STUB_ONCE}" ] && exit 0
-: > "${STUB_ONCE}"
-for _ in $(seq 400); do [ -e "${STUB_GO}" ] && exit 0; sleep 0.05; done
-"""
-
-RM_PAUSING_AFTER_THE_TAKEOVER = f"""#!/usr/bin/env bash
-/usr/bin/rm "$@" || exit
-[ "$*" = "-rf ${{STUB_LOCK}}" ] || exit 0
-{PAUSE_ONCE}"""
-
-RMDIR_PAUSING_AFTER_THE_RELEASE = f"""#!/usr/bin/env bash
-/usr/bin/rmdir "$@" || exit
-[ "$*" = "${{STUB_LOCK}}" ] || exit 0
-{PAUSE_ONCE}"""
-
-MKDIR_GUARD_BARRIER = """#!/usr/bin/env bash
-if [ "$*" = "${STUB_GUARD}" ] && [ ! -e "${STUB_BARRIER}/${PPID}" ]; then
-  : > "${STUB_BARRIER}/${PPID}"
-  for _ in $(seq 400); do
-    arrived=("${STUB_BARRIER}"/*)
-    [ "${#arrived[@]}" -ge "${STUB_CONTENDERS}" ] && break
-    sleep 0.05
-  done
-fi
-exec "${STUB_POSIX_MKDIR}" "$@"
-"""
-
 
 class TestSuiteCrmEntrypoint(unittest.TestCase):
     def setUp(self):
@@ -101,14 +57,11 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.php_log.touch()
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        for name, body in {
-            "php": PHP_STUB,
-            "zip": ZIP_STUB,
-            "mkdir": POSIX_MKDIR,
-        }.items():
-            stub = bin_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        (bin_dir / "php").symlink_to(PHP_STUB)
+        (bin_dir / "zip").symlink_to(ZIP_STUB)
+        mkdir = bin_dir / "mkdir"
+        mkdir.write_text(POSIX_MKDIR)
+        mkdir.chmod(0o755)
         self.env = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -145,13 +98,11 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
     def finish_boot(self):
         (self.code / BOOT_DONE).write_text(f"{PINNED}\n")
 
-    def stubbed(self, **bodies):
+    def stubbed(self, **fixtures):
         stub_dir = self.root / "stubs"
         stub_dir.mkdir()
-        for name, body in bodies.items():
-            stub = stub_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in fixtures.items():
+            (stub_dir / name).symlink_to(fixture)
         return {
             "PATH": f"{stub_dir}{os.pathsep}{self.env['PATH']}",
             "STUB_ONCE": str(self.root / "stub-once"),

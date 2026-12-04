@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     Probe = Callable[[Sequence[str]], subprocess.CompletedProcess]
 
 SYNC = (
-    'cd "$RUNNER_SRC_DIR" && PYTHONPATH="$RUNNER_SRC_DIR" '
-    'exec python3 -m cli.administration.deploy.pool.sync "$1"'
+    'exec env -C "$RUNNER_SRC_DIR" PYTHONPATH="$RUNNER_SRC_DIR" '
+    'python3 -m cli.administration.deploy.pool.sync "$1"'
 )
 
 

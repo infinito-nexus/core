@@ -4,23 +4,30 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.networks.reachability import TOR, network
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
-def stub(path: Path, body: str) -> None:
-    path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
-    path.chmod(0o755)
+FIXTURES = Path(__file__).parent / "fixtures"
+ONION_PORTS = FIXTURES / "probe_onion_ports.sh"
 
 
 def run_probe(
-    script: str, vhosts: tuple[str, ...], curl: str, retries: int
+    script: str,
+    vhosts: tuple[str, ...],
+    curl: Path,
+    retries: int,
+    curl_env: Mapping[str, str],
 ) -> subprocess.CompletedProcess[str]:
     """Args:
         script: the text of test.sh to run.
         vhosts: the vhost names the scratch servers dir holds under http/.
-        curl: the body of the curl stub; it finds its own directory in "$0".
+        curl: the curl stub fixture; it finds its own directory in "$0".
         retries: RETRIES of the run.
+        curl_env: extra environment variables the curl stub reads.
 
     Returns:
         The finished probe of public Tor, run from a scratch directory whose
@@ -32,13 +39,14 @@ def run_probe(
         for vhost in vhosts:
             (root / "http" / f"{vhost}.conf").write_text("", encoding="utf-8")
         (root / "test.sh").write_text(script, encoding="utf-8")
-        stub(root / "onion_ports.py", "exit 0")
+        (root / "onion_ports.py").symlink_to(ONION_PORTS)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        stub(bin_dir / "curl", curl)
+        (bin_dir / "curl").symlink_to(curl)
         return subprocess.run(
             ["bash", str(root / "test.sh")],
             env={
+                **curl_env,
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "TOR_SOCKS": "tor:9050",
                 "ONION_SUFFIX": network(TOR).suffix,
