@@ -35,8 +35,6 @@ MIGRATION_RE = re.compile(re.escape(MIGRATION_GLYPH) + r"(?P<baseline>v\d+\.\d+\
 
 
 def migration_prefix(baseline: str) -> str:
-    # Ahead of the mode glyph: LABEL_RE's greedy lead swallows it, after the
-    # glyphs it would break the name match.
     return f"{MIGRATION_GLYPH}{baseline} "
 
 

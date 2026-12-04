@@ -44,6 +44,7 @@ _VALUES = {
     "architectures": "arm64",
     "network": "tor",
     "vpn": "enforced",
+    "migration": "enabled",
     "meshes": "inventories/examples/wireguard-three-meshes/wireguard.yml",
     "offset": "40",
     "chunk_size": "25",

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
-# At most three digits, so a date version such as 2026.11 reads as no major.
+# Exception: at most three digits, so a date version such as 2026.11 reads as no major.
 _MAJOR = re.compile(r"^v?(\d{1,3})(?=[.\-_+]|$)")
 
 DEPENDENCY_FIELDS = (("image", "version"), ("repository", "ref"))
@@ -160,8 +160,6 @@ def services_in_tags(
     """
     path = f"roles/{role}/{ROLE_FILE_META_SERVICES}"
     request = "".join(f"{tag}:{path}\n" for tag in tags).encode()
-    # cat-file --batch instead of one `git show` per tag: a full sweep reads
-    # every row's role against every release.
     output = subprocess.run(
         ["git", "cat-file", "--batch"],
         cwd=root,

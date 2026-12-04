@@ -78,8 +78,8 @@ def problems(
         lifecycles: the run's lifecycle envelope.
         label: the input's name, for the messages.
         priority: whether the tokens lead the priority line.
-        migration_mode: the run's migration axis; ``disabled`` holds every
-            row fresh, so a pinned migration is not checked against a baseline.
+        migration_mode: the run's migration axis; ``enabled`` or
+            ``disabled`` refuses a migration pin that contradicts it.
 
     Returns:
         ``(errors, warnings)``.
@@ -167,8 +167,9 @@ def problems(
                     pin_filesystem=pin.filesystem,
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
-                    pin_migration=pin.migration if migrating else None,
+                    pin_migration=pin.migration,
                     baseline=baseline_tag(pin.app) if migrating else "",
+                    migration_mode=migration_mode,
                     states=states_of(pin.app, variant),
                     network_input=network_input,
                     vpn_mode=vpn_mode,

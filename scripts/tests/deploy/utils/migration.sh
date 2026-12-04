@@ -17,10 +17,16 @@ migration_checkout() {
 		return 2
 	fi
 	if ! git -C "${_migration_root}" rev-parse -q --verify "refs/tags/${tag}^{commit}" >/dev/null; then
-		git -C "${_migration_root}" fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" >&2
+		if ! git -C "${_migration_root}" fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" >&2; then
+			echo "[ERROR] cannot fetch baseline tag ${tag} from origin" >&2
+			return 1
+		fi
 	fi
 	if [[ ! -d "${dir}" ]]; then
-		git -C "${_migration_root}" worktree add --detach "${dir}" "refs/tags/${tag}" >&2
+		if ! git -C "${_migration_root}" worktree add --detach "${dir}" "refs/tags/${tag}" >&2; then
+			echo "[ERROR] cannot check out baseline ${tag} into ${dir}" >&2
+			return 1
+		fi
 	fi
 	printf '%s\n' "${dir}"
 }

@@ -338,5 +338,5 @@ class TestFailedSelectionsOfMigrationRows(unittest.TestCase):
     def test_a_failed_migration_row_is_replayed_as_a_migration(self) -> None:
         self.assertTrue(self._replay(label.migration_prefix("v9.1.0")).migration)
 
-    def test_a_failed_fresh_row_leaves_the_axis_open(self) -> None:
-        self.assertIsNone(self._replay("").migration)
+    def test_a_failed_fresh_row_is_replayed_as_fresh(self) -> None:
+        self.assertIs(self._replay("").migration, False)

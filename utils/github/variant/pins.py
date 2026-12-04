@@ -55,6 +55,7 @@ def check_pins(
     pin_vpn: bool | None = None,
     pin_migration: bool | None = None,
     baseline: str = "",
+    migration_mode: str,
     states: Sequence[str],
     network_input: str,
     vpn_mode: str = "auto",
@@ -67,11 +68,25 @@ def check_pins(
 
     The offered modes are already narrowed by the run's ``--modes`` input, the
     network modes by its ``--network`` input, the mesh states by its ``--vpn``
-    input and the two pools by ``--distros`` and ``--filesystem``, so this
-    catches a pin that fights the role, the variant, or the run's own axes with
-    one check each. ``pairs`` (:func:`row_pairs`) adds the distro and
-    architecture combinations the row's packages are published for.
+    input, the migration state by its ``--migration`` input and the two pools
+    by ``--distros`` and ``--filesystem``, so this catches a pin that fights
+    the role, the variant, or the run's own axes with one check each.
+    ``pairs`` (:func:`row_pairs`) adds the distro and architecture
+    combinations the row's packages are published for.
     """
+    held = {"enabled": True, "disabled": False}.get(migration_mode)
+    if (
+        pin_migration is not None
+        and held is not None
+        and pin_migration != held
+        and (pin_migration or baseline)
+    ):
+        _reject(
+            app,
+            variant,
+            f"pinned migration {'on' if pin_migration else 'off'} contradicts "
+            f"this run's migration axis {migration_mode!r}",
+        )
     if pin_migration and not baseline:
         _reject(
             app,

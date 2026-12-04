@@ -118,6 +118,28 @@ class TestAssign(unittest.TestCase):
         )
         self.assertEqual([e["migration"] for e in entries], ["true"])
 
+    def test_a_pin_against_the_held_axis_is_refused(self) -> None:
+        for mode, pin in (("enabled", False), ("disabled", True)):
+            with (
+                self.subTest(mode=mode),
+                self.assertRaisesRegex(SystemExit, "contradicts"),
+            ):
+                _assign([_row("web-app-old", pin_migration=pin)], migration_mode=mode)
+
+    def test_a_pin_matching_the_held_axis_deploys(self) -> None:
+        for mode, pin in (("enabled", True), ("disabled", False)):
+            with self.subTest(mode=mode):
+                (entry,) = _assign(
+                    [_row("web-app-old", pin_migration=pin)], migration_mode=mode
+                )
+                self.assertEqual(entry["migration"], "true" if pin else "false")
+
+    def test_an_off_pin_on_a_role_without_baseline_deploys_when_enabled(self) -> None:
+        (entry,) = _assign(
+            [_row("web-app-new", pin_migration=False)], migration_mode="enabled"
+        )
+        self.assertEqual(entry["migration"], "false")
+
     def test_a_pinned_migration_without_baseline_is_refused(self) -> None:
         with self.assertRaises(SystemExit):
             _assign([_row("web-app-new", pin_migration=True)], migration_mode="auto")
