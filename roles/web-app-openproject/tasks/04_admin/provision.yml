@@ -12,6 +12,7 @@
       container exec -i
       -e {{ ('OPENPROJECT_ADMIN_LOGIN=' ~ OPENPROJECT_ADMINISTRATOR_USERNAME) | quote }}
       -e {{ ('OPENPROJECT_ADMIN_EMAIL=' ~ OPENPROJECT_ADMINISTRATOR_EMAIL) | quote }}
+      -e {{ ('OPENPROJECT_OAUTH_LOOPBACK_CLIENTS=' ~ (OPENPROJECT_OAUTH_LOOPBACK_CLIENTS | to_json)) | quote }}
       {% if OPENPROJECT_HEADER_SSO_ENABLED | bool %}-e {{ ('OPENPROJECT_LDAP_NAME=' ~ OPENPROJECT_ADMIN_LDAP_NAME) | quote }}{% endif %}
       {{ OPENPROJECT_WEB_LOCAL_CID | quote }}
       sh -c 'IFS= read -r OPENPROJECT_ADMIN_PASSWORD; IFS= read -r OPENPROJECT_RAILS_SETTINGS; export OPENPROJECT_ADMIN_PASSWORD OPENPROJECT_RAILS_SETTINGS; exec
@@ -22,6 +23,7 @@
       {{ lookup('file', 'ruby/apply_settings.rb') }}
       {{ lookup('file', 'ruby/ensure_admin_user.rb') }}
       {{ lookup('file', 'ruby/lock_seeded_admin.rb') }}
+      {{ lookup('file', 'ruby/register_loopback_clients.rb') }}
       {% if OPENPROJECT_HEADER_SSO_ENABLED | bool %}{{ lookup('file', 'ruby/link_admin_to_ldap.rb') }}{% endif %}
   delegate_to: "{{ OPENPROJECT_WEB_HOST_NODE }}"
   register: openproject_rails_runner
