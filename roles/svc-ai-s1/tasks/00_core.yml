@@ -20,7 +20,7 @@
     state: directory
     recurse: true
     owner: "{{ S1_UID }}"
-    group: "{{ S1_UID }}"
+    group: "{{ S1_GID }}"
     mode: "u=rwX,g=rX,o=rX"
   delegate_to: "{{ item }}"
   run_once: true

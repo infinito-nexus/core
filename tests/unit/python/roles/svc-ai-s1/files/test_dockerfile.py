@@ -70,29 +70,25 @@ def _commands(run: str) -> list[list[str]]:
     return [command for command in commands if command]
 
 
-def _runtime_user() -> str | None:
+def _runtime_uid() -> str | None:
     users = [rest for keyword, rest in _final_stage() if keyword == "USER"]
     return users[-1].split(":")[0] if users else None
 
 
-def _uid_arg_of(user: str) -> str | None:
-    """
-    Args:
-        user: login name of the runtime user.
-
-    Returns:
-        The build ARG the final stage hands ``useradd`` as the user's uid.
-    """
+def _useradd_uid() -> str | None:
     for keyword, rest in _final_stage():
         if keyword != "RUN":
             continue
         for command in _commands(rest):
-            if command[0] != "useradd" or command[-1] != user:
-                continue
-            options = dict(pairwise(command[1:-1]))
-            uid = options.get("--uid") or options.get("-u") or ""
-            if uid.startswith("${") and uid.endswith("}"):
-                return uid[2:-1]
+            if command[0] == "useradd":
+                options = dict(pairwise(command[1:-1]))
+                return options.get("--uid") or options.get("-u")
+    return None
+
+
+def _arg_name(value: str) -> str | None:
+    if value.startswith("${") and value.endswith("}"):
+        return value[2:-1]
     return None
 
 
@@ -112,25 +108,26 @@ def _models_dir_task() -> dict:
 
 class TestRuntimeUser(unittest.TestCase):
     def test_the_final_stage_runs_as_a_non_root_user(self) -> None:
-        user = _runtime_user()
-        self.assertIsNotNone(user, "without USER the decider runs as root")
-        self.assertNotIn(user, ROOT_USERS)
+        uid = _runtime_uid()
+        self.assertIsNotNone(uid, "without USER the decider runs as root")
+        self.assertNotIn(uid, ROOT_USERS)
 
-    def test_the_runtime_user_takes_the_uid_the_role_passes_in(self) -> None:
-        uid_arg = _uid_arg_of(_runtime_user() or "")
+    def test_the_runtime_uid_is_the_one_the_role_passes_in(self) -> None:
+        uid = _runtime_uid() or ""
+        uid_arg = _arg_name(uid)
         self.assertIsNotNone(
             uid_arg,
-            "the final stage must create the runtime user with a uid from a build "
-            "arg, or the host cannot hand the model mount to that uid",
+            "the final stage must run as a uid from a build arg, or the host "
+            "cannot hand the model mount to that uid",
         )
         self.assertIn(uid_arg, _compose_build_args())
+        self.assertEqual(_useradd_uid(), uid)
 
     def test_the_model_mount_is_handed_to_the_runtime_uid(self) -> None:
-        uid_arg = _uid_arg_of(_runtime_user() or "")
+        uid_arg = _arg_name(_runtime_uid() or "")
         task = _models_dir_task()
         owner = _environment().from_string(str(task.get("owner", ""))).render()
         self.assertEqual(owner, _compose_build_args().get(uid_arg))
-        self.assertEqual(task.get("group"), task.get("owner"))
 
 
 if __name__ == "__main__":
