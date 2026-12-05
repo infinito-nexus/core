@@ -38,11 +38,20 @@ _migration_summary() {
 	printf -- '- ⏫ `%s` %s: %s\n' "${INFINITO_MIGRATION_BASELINE}" "$1" "$2" >>"${GITHUB_STEP_SUMMARY}"
 }
 
+# Output: comma-separated names of the compat fixups the node image carries
+_migration_compat() {
+	local -a names
+	mapfile -t names < <(bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" list)
+	local IFS=,
+	printf '%s\n' "${names[*]:-none}"
+}
+
 # Param: $1.. the baseline's deploy command, run from the root of its checkout
 migration_pass1() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
-	local dir rc=0
-	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling"
+	local dir compat rc=0
+	compat="$(_migration_compat)"
+	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling on the node image of the tree under test (compat fixups: ${compat})"
 	dir="$(migration_checkout)" || rc=$?
 	if ((rc == 0)); then
 		(
@@ -53,10 +62,10 @@ migration_pass1() {
 	fi
 	if ((rc != 0)); then
 		echo "::error title=Baseline deploy failed (${tag})::migration pass 1 failed: deploying the baseline release ${tag} with its own tooling exited rc=${rc}; the upgrade to the tree under test never ran" >&2
-		_migration_summary "pass 1: baseline deploy" "failed (rc=${rc})"
+		_migration_summary "pass 1: baseline deploy" "failed (rc=${rc}, compat fixups: ${compat})"
 		return "${rc}"
 	fi
-	_migration_summary "pass 1: baseline deploy" "passed"
+	_migration_summary "pass 1: baseline deploy" "passed (compat fixups: ${compat})"
 }
 
 # Param: $1.. the deploy command of the tree under test

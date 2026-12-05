@@ -9,8 +9,28 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT
 
 HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh"
+COMPAT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "compat.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 TAG = "v1.2.3"
+
+
+def _compat(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(COMPAT), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def _apply_pacman_conf(content: str | None) -> str | None:
+    with tempfile.TemporaryDirectory() as root:
+        conf = Path(root) / "etc" / "pacman.conf"
+        if content is not None:
+            conf.parent.mkdir()
+            conf.write_text(content, encoding="utf-8")
+        _compat("apply", root)
+        return conf.read_text(encoding="utf-8") if conf.exists() else None
 
 
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
@@ -51,6 +71,51 @@ class TestMigrationCheckout(unittest.TestCase):
         rc, out, _ = _checkout(have_tag=True, fail="none")
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith(f"/infinito-baseline-{TAG}"))
+
+
+class TestMigrationCompat(unittest.TestCase):
+    SANDBOX_OFF = "[options]\nDisableSandbox\nDownloadUser = alpm\n"
+
+    def test_download_user_is_dropped_where_the_sandbox_is_off(self) -> None:
+        lines = _apply_pacman_conf(self.SANDBOX_OFF).splitlines()
+        self.assertFalse([line for line in lines if line.startswith("DownloadUser")])
+        self.assertIn("DisableSandbox", lines)
+
+    def test_apply_is_idempotent(self) -> None:
+        once = _apply_pacman_conf(self.SANDBOX_OFF)
+        self.assertEqual(_apply_pacman_conf(once), once)
+
+    def test_download_user_stays_where_the_sandbox_is_on(self) -> None:
+        conf = "[options]\nDownloadUser = alpm\n"
+        self.assertEqual(_apply_pacman_conf(conf), conf)
+
+    def test_a_system_without_pacman_is_left_alone(self) -> None:
+        self.assertIsNone(_apply_pacman_conf(None))
+
+    def test_pass1_summary_names_every_compat_fixup(self) -> None:
+        fixups = _compat("list").stdout.split()
+        self.assertTrue(fixups)
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = Path(tmp) / "baseline"
+            (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
+            (baseline / "scripts" / "meta" / "env" / "load.sh").touch()
+            summary = Path(tmp) / "summary.md"
+            env = {
+                **os.environ,
+                "INFINITO_MIGRATION_BASELINE": TAG,
+                "BASELINE_DIR": str(baseline),
+                "GITHUB_STEP_SUMMARY": str(summary),
+            }
+            subprocess.run(
+                ["bash", str(FIXTURES / "pass1.sh"), str(HELPER)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            line = summary.read_text(encoding="utf-8")
+        for fixup in fixups:
+            self.assertIn(fixup, line)
 
 
 if __name__ == "__main__":
