@@ -337,8 +337,7 @@ def pmtu_targets(
     """
     resolvers = {IPV4_FAMILY: list(ipv4_resolvers), IPV6_FAMILY: list(ipv6_resolvers)}
     dialled_families = {
-        ipaddress.ip_address(address).version
-        for address in dialled_addresses(pinned)
+        ipaddress.ip_address(address).version for address in dialled_addresses(pinned)
     }
     targets: list[str] = []
     for name, interface in sorted(meshes.items()):
@@ -439,5 +438,22 @@ def primary_address(applications: Any, host: str) -> str:
         if entry.get("primary") and entry.get("host") == host:
             address = entry.get("address")
             if isinstance(address, str) and address:
+                return address
+    return ""
+
+
+def peer_address(applications: Any, host: str, peer: str) -> str:
+    """The address ``host``'s own interfaces list for ``peer``, primary first.
+
+    Args:
+        applications: ``host``'s ``applications`` block.
+        host: the host whose interfaces are read.
+        peer: the inventory hostname of the peer.
+    """
+    owned = [entry for entry in interfaces(applications) if entry.get("host") == host]
+    for entry in sorted(owned, key=lambda entry: not entry.get("primary")):
+        for listed in _peers(entry):
+            address = listed.get("address")
+            if listed.get("host") == peer and isinstance(address, str) and address:
                 return address
     return ""

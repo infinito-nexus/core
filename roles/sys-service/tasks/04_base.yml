@@ -31,3 +31,12 @@
             | unique
           }}
       when: system_service_run_once | bool
+
+    - name: "➕ sys-service | Await the end of '{{ system_service_name }}' after the CLI tests"
+      ansible.builtin.set_fact:
+        system_service_run_detached_list: >-
+          {{
+            (system_service_run_detached_list | default([]) + [system_service_name])
+            | unique
+          }}
+      when: system_service_run_detached | bool

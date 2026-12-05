@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 HOST_PATH_ENV = "INFINITO_VULNERABILITY_DB_HOST_PATH"
 TARGET_DIR_ENV = "INFINITO_VULNERABILITY_DB_DIR"
+SBOM_PATH_ENV = "INFINITO_VULNERABILITY_SBOM_HOST_PATH"
 
 
 def provided_databases(root: Path, engine: str) -> None:
@@ -72,7 +73,9 @@ def inventory_overrides(
         errors = refresher(root, databases_for(engine))
         if errors:
             raise SystemExit("\n".join(errors))
-    return deploy_overrides(engine, os.environ[TARGET_DIR_ENV])
+    return deploy_overrides(
+        engine, os.environ[TARGET_DIR_ENV], os.environ[SBOM_PATH_ENV]
+    )
 
 
 def refresh_shared(root: Path, engines: list[str]) -> list[str]:

@@ -43,6 +43,7 @@ module exposes three resolvers:
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -212,11 +213,17 @@ def is_suppressed_for_key(lines: Sequence[str], key: str, rule: str) -> bool:
 
     Args:
         lines: the file's lines.
-        key: the YAML key, matched as ``<key>:`` after stripping indentation.
+        key: the YAML key, matched after stripping indentation as ``<key>:``,
+            ``'<key>':`` or ``"<key>":`` in the escaping of its quote style.
         rule: the rule to look for.
     """
+    spellings = (
+        f"{key}:",
+        "'{}':".format(key.replace("'", "''")),
+        f"{json.dumps(key, ensure_ascii=False)}:",
+    )
     number = next(
-        (n for n, line in enumerate(lines, 1) if line.strip().startswith(f"{key}:")),
+        (n for n, line in enumerate(lines, 1) if line.strip().startswith(spellings)),
         None,
     )
     return number is not None and is_suppressed_at(lines, number, rule)

@@ -8,6 +8,7 @@ from utils.annotations.suppress import (
     has_rule_with_reason,
     is_suppressed_anywhere,
     is_suppressed_at,
+    is_suppressed_for_key,
     is_suppressed_in_head,
     line_has_rule,
     suppressed_line_numbers,
@@ -151,6 +152,32 @@ class TestSuppressedLineNumbers(unittest.TestCase):
         ]
         self.assertEqual(suppressed_line_numbers(lines, "url"), {2, 3})
         self.assertEqual(suppressed_line_numbers(lines, "shared"), {4})
+
+
+class TestIsSuppressedForKey(unittest.TestCase):
+    def test_an_unquoted_key_is_found(self):
+        lines = ["# nocheck: untranslatable", "BYO: BYO"]
+        self.assertTrue(is_suppressed_for_key(lines, "BYO", "untranslatable"))
+
+    def test_a_double_quoted_key_is_found(self):
+        lines = ["# nocheck: untranslatable", '"BYO": "BYO"']
+        self.assertTrue(is_suppressed_for_key(lines, "BYO", "untranslatable"))
+
+    def test_a_single_quoted_key_is_found_in_its_own_escaping(self):
+        lines = ["# nocheck: untranslatable", "'it''s': \"it's\""]
+        self.assertTrue(is_suppressed_for_key(lines, "it's", "untranslatable"))
+
+    def test_a_double_quoted_key_is_found_in_its_own_escaping(self):
+        lines = ['  "say \\"hi\\"": x  # nocheck: untranslatable']
+        self.assertTrue(is_suppressed_for_key(lines, 'say "hi"', "untranslatable"))
+
+    def test_a_quoted_key_without_the_marker_stays_unsuppressed(self):
+        lines = ["# nocheck: untranslatable", '"CSV": "CSV"', '"BYO": "BYO"']
+        self.assertFalse(is_suppressed_for_key(lines, "BYO", "untranslatable"))
+
+    def test_a_longer_key_sharing_the_prefix_is_not_the_key(self):
+        lines = ['"BYOK": x  # nocheck: untranslatable']
+        self.assertFalse(is_suppressed_for_key(lines, "BYO", "untranslatable"))
 
 
 class TestHasRuleWithReason(unittest.TestCase):
