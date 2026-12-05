@@ -66,6 +66,7 @@ test("hub api: the loopback client is public, its id alone reaches the code chec
 });
 
 test("hub api: PKCE login on the registered loopback redirect yields an api_v3 bearer, other redirects are refused", async ({ page, playwright }) => {
+  test.setTimeout(resolveTimeout(120_000)); // Exception: the admin login, the OIDC round-trip and the token exchange over the onion outrun the 30 s default
   const registered = new URL(redirect);
   const refused = {
     portless: `${registered.protocol}//${registered.hostname}${registered.pathname}`,
@@ -114,7 +115,17 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
         expect(String((await me.json()).login).toLowerCase()).toBe(adminUsername.toLowerCase());
       } finally {
         for (const token of [tokens.access_token, tokens.refresh_token]) {
-          await apiFetchOnion(session.request, `${base}/oauth/revoke`, { method: "POST", form: { token, client_id: clientId } });
+          let timer;
+          const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error("timed out")), resolveTimeout(15_000));
+          });
+          try {
+            await Promise.race([apiFetchOnion(session.request, `${base}/oauth/revoke`, { method: "POST", form: { token, client_id: clientId } }), deadline]);
+          } catch (error) {
+            console.warn(`hub api: revoking a token failed: ${error.message}`);
+          } finally {
+            clearTimeout(timer);
+          }
         }
       }
     });
