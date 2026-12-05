@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import functools
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -11,7 +13,8 @@ from cli.meta.env.__main__ import HOST_OWNED_KEY
 from utils.cache.files import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
-ACT_STUB = '#!/usr/bin/env bash\nprintf \'%s\\0\' "$@" >"${STUB_LOG}"\n'
+RESOLVER = PROJECT_ROOT / "scripts" / "meta" / "resolve" / "image" / "service_ref.sh"
+FIXTURES = Path(__file__).parent / "fixtures"
 DB_ENV = "INFINITO_VULNERABILITY_DB_HOST_PATH"
 HOST_OWNED = f"{HOST_OWNED_KEY}=true"
 EXTRA_VARS = json.dumps(
@@ -24,15 +27,32 @@ EXTRA_VARS = json.dumps(
 )
 
 
+@functools.cache
+def upstream_ref() -> str:
+    """
+    Returns:
+        The act runner image ``make dotenv`` writes to ``ACT_PLATFORM_IMAGE``.
+    """
+    return subprocess.run(
+        ["bash", str(RESOLVER), "svc-runner", "act-runner", "upstream"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
 def run_act(
     db_host_path: str | None,
     act_env: str = "",
     *,
     act_bind: str | None = None,
     custom_role: bool = False,
+    ghcr_mirror: bool = False,
+    mirror_untagged: bool = False,
+    pull_fails: bool = False,
+    event_log: Path | None = None,
 ) -> tuple[subprocess.CompletedProcess, list[str], Path, bool]:
-    """Run the wrapper against an ``act`` stub that records its argv.
-
+    """
     Args:
         db_host_path: value of ``INFINITO_VULNERABILITY_DB_HOST_PATH`` below a
             scratch directory, or None to leave it unset.
@@ -40,6 +60,11 @@ def run_act(
         act_bind: value of ``ACT_BIND``, or None to leave it unset.
         custom_role: run the wrapper from a scratch checkout that holds a
             pulled ``roles/web-app-cst-*`` role instead of this repository.
+        ghcr_mirror: value of ``INFINITO_GHCR_MIRROR``.
+        mirror_untagged: the GHCR mirror lacks the runner image tag.
+        pull_fails: ``docker pull`` fails.
+        event_log: file the stubs append one line per docker or act call to,
+            in call order, or None for a scratch file.
 
     Returns:
         The finished process, the argv act received (one list item per
@@ -53,13 +78,14 @@ def run_act(
             (root / "roles" / "web-app-cst-demo").mkdir(parents=True)
             (root / ".github" / "workflows").mkdir(parents=True)
             script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
-            script.parent.mkdir(parents=True)
-            script.symlink_to(SCRIPT)
-        stub = Path(tmp) / "act"
-        stub.write_text(ACT_STUB)
-        stub.chmod(0o755)
+            script.parent.parent.mkdir(parents=True)
+            script.parent.symlink_to(SCRIPT.parent)
+        shutil.copy(FIXTURES / "act.sh", Path(tmp) / "act")
+        shutil.copy(FIXTURES / "docker.sh", Path(tmp) / "docker")
         log = Path(tmp) / "act.argv"
         log.touch()
+        events = event_log or Path(tmp) / "events"
+        events.touch()
         workflow = Path(tmp) / "call-test-deploy.yml"
         workflow.write_text("on: workflow_dispatch\njobs: {}\n")
         env = {
@@ -72,11 +98,16 @@ def run_act(
         env.update(
             PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
             STUB_LOG=str(log),
+            EVENT_LOG=str(events),
+            DOCKER_MIRROR_TAGGED=str(not mirror_untagged).lower(),
+            DOCKER_PULL_OK=str(not pull_fails).lower(),
+            INFINITO_GHCR_MIRROR=str(ghcr_mirror).lower(),
+            INFINITO_GHCR_MIRROR_REPOSITORY="infinito-nexus/core",
             ACT_WORKFLOW=str(workflow),
             ACT_ENV=act_env,
             ACT_ACTION_CACHE_PATH=str(Path(tmp) / "actcache"),
             INFINITO_CONTAINER="infinito-test",
-            ACT_PLATFORM_IMAGE="catthehacker/ubuntu:act-latest",
+            ACT_PLATFORM_IMAGE=upstream_ref(),
         )
         shared = Path(tmp) / "cache" / (db_host_path or "unset")
         if db_host_path is not None:
@@ -203,6 +234,65 @@ class TestBoundCheckoutKeepsTheHostDotenv(unittest.TestCase):
         done, argv, _shared, _created = run_act("vulnerability-db", act_bind="false")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual("--bind" in argv, HOST_OWNED in option(argv, "--env"))
+
+
+def mirrored_run(
+    ghcr_mirror: bool, *, mirror_untagged: bool = False, pull_fails: bool = False
+) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
+    """
+    Args:
+        ghcr_mirror: value of ``INFINITO_GHCR_MIRROR``.
+        mirror_untagged: the GHCR mirror lacks the runner image tag.
+        pull_fails: ``docker pull`` fails.
+
+    Returns:
+        The finished process, the argv act received, and the docker and act
+        calls in order (``docker <args>`` or ``act``).
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        events = Path(tmp) / "events"
+        done, argv, _shared, _created = run_act(
+            "vulnerability-db",
+            ghcr_mirror=ghcr_mirror,
+            mirror_untagged=mirror_untagged,
+            pull_fails=pull_fails,
+            event_log=events,
+        )
+        calls = events.read_text()  # nocheck: cache-read  stub event log
+        return done, argv, calls.splitlines()
+
+
+def pulls(events: list[str]) -> list[str]:
+    return [line.split()[2] for line in events if line.startswith("docker pull ")]
+
+
+class TestPlatformImageFromTheGhcrMirror(unittest.TestCase):
+    def test_the_mirror_copy_is_tagged_as_the_platform_image_before_act_starts(
+        self,
+    ) -> None:
+        done, _argv, events = mirrored_run(True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [pulled] = pulls(events)
+        self.assertNotEqual(pulled, upstream_ref())
+        tag = f"docker tag {pulled} {upstream_ref()}"
+        self.assertLess(events.index(tag), events.index("act"))
+
+    def test_an_untagged_mirror_leaves_the_upstream_pull_to_act(self) -> None:
+        done, argv, events = mirrored_run(True, mirror_untagged=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(pulls(events), [])
+        self.assertIn(f"ubuntu-latest={upstream_ref()}", option(argv, "-P"))
+
+    def test_a_failed_mirror_pull_still_starts_act_on_upstream(self) -> None:
+        done, argv, events = mirrored_run(True, pull_fails=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(any(line.startswith("docker tag ") for line in events))
+        self.assertIn(f"ubuntu-latest={upstream_ref()}", option(argv, "-P"))
+
+    def test_mirror_off_keeps_docker_untouched(self) -> None:
+        done, _argv, events = mirrored_run(False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(events, ["act"])
 
 
 if __name__ == "__main__":
