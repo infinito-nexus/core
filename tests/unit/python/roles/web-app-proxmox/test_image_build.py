@@ -10,7 +10,7 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
-from utils.cache.files import read_text
+from utils.cache.files import iter_project_files, read_text
 
 from ._render import DOCKERFILE, PROXMOX, ROLE, render
 
@@ -55,7 +55,10 @@ def _share(root: Path, pin: str, answer: str = ANSWER) -> Path:
 def _tools(root: Path) -> Path:
     tools = root / "bin"
     tools.mkdir()
-    for fake in FAKES.rglob("*.sh"):
+    for path in iter_project_files(extensions=(".sh",)):
+        fake = Path(path)
+        if not fake.is_relative_to(FAKES):
+            continue
         name = "-".join(fake.relative_to(FAKES).with_suffix("").parts)
         (tools / name).symlink_to(fake)
     return tools
