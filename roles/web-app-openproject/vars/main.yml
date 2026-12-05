@@ -79,7 +79,6 @@ OPENPROJECT_RAILS_SETTINGS:
   smtp_user_name: "{{ OPENPROJECT_EMAIL.username }}"
   smtp_password: "{{ OPENPROJECT_EMAIL.password }}"
   smtp_ssl: false
-  rest_api_enabled: "{{ lookup('config', application_id, 'services.openproject.api.rest') | bool }}"
   plugin_openproject_avatars:
     enable_gravatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.gravatar') | bool }}"
     enable_local_avatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.local') | bool }}"

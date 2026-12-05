@@ -160,7 +160,6 @@ openproject:
     service_key: web
     internal_port: 8080
   api:
-    rest: true
     avatars:
       local: true
       gravatar: true
