@@ -15,6 +15,7 @@ import importlib.util
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -259,6 +260,31 @@ def rendered(deploy: dict) -> str:
     return dump_yaml_str(
         {"services": {"semaphore": {}, "task-runner": runner}}, sort_keys=True
     )
+
+
+INSTALLATION = re.compile(r"\bprovider_installation\s*\{")
+INSTALLATION_METHOD = re.compile(r"(\w+)\s*\{([^{}]*)\}")
+MIRROR_PATH = re.compile(r'^\s*path\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
+
+
+def installation_methods(config: str | None) -> list[tuple[str, str | None]]:
+    """Args:
+        config: the text of the CLI configuration a ``tofu`` call read, or ``None``.
+
+    Returns:
+        ``(method, path)`` of every provider installation method it offers, in order.
+    """
+    start = INSTALLATION.search(config or "")
+    if start is None:
+        return []
+    depth, end = 1, start.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(config[end], 0)
+        end += 1
+    return [
+        (kind, next(iter(MIRROR_PATH.findall(body)), None))
+        for kind, body in INSTALLATION_METHOD.findall(config[start.end() : end - 1])
+    ]
 
 
 class TestDecision(unittest.TestCase):
@@ -554,6 +580,18 @@ class TestOpenTofuLayer(unittest.TestCase):
         for call in inits:
             self.assertIn("-backend=false", call["argv"])
             self.assertIn("-lockfile=readonly", call["argv"])
+
+    def test_the_cli_config_installs_from_the_mirror_only(self) -> None:
+        _, validated = self.built()
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+        self.assertTrue(self.build.mirrored())
+        inits = [c for c in self.build.calls() if c["argv"][0] == "init"]
+        self.assertTrue(inits)
+        for call in inits:
+            self.assertEqual(
+                installation_methods(call["cli_config_text"]),
+                [("filesystem_mirror", str(self.build.mirror))],
+            )
 
     def test_the_mirror_installs_the_module_tree_of_every_root_first(self) -> None:
         mirror_calls, _ = self.built()

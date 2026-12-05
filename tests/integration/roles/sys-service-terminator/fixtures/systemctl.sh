@@ -32,7 +32,7 @@ start|restart)
     [ -n "$FAKE_SYSTEMCTL_GONE" ] && echo not-found > "$state/$unit.load"
     (
       waited=0
-      while [ "$waited" -lt 50 ] && ! grep -qx "$FAKE_SYSTEMCTL_RELEASE" "$log"; do
+      while [ "$waited" -lt 600 ] && ! grep -qx "$FAKE_SYSTEMCTL_RELEASE" "$log"; do
         sleep 0.2
         waited=$((waited + 1))
       done

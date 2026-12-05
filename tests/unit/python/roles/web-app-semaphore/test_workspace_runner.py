@@ -12,6 +12,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from jinja2 import Environment, select_autoescape
+from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup.compose_restart import LookupModule as ComposeRestart
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -596,6 +597,88 @@ def core_version_findings(tasks, image):
     return findings
 
 
+UID_CHECK_PROJECT = f"semaphore-{ALIAS}"
+UID_CHECK_PEERS = {
+    "nextcloud": ("nextcloud", "application", ["33"]),
+    "runner-b": ("semaphore-ws-b", "runner", [str(UID + 1)]),
+}
+
+
+def uid_check_apply(tasks, started):
+    """Args:
+    tasks: the parsed tasks of ``tasks/utils/workspace/runner/up.yml``.
+    started: the containers the bring-up starts, name to compose service and
+        process UIDs.
+
+    Returns:
+        The ``fail_msg`` of the first assert that stops the apply, or ``None``
+        when it passes, walked in task order over a fake ``container`` CLI on a
+        host that runs ``UID_CHECK_PEERS`` before the bring-up.
+    """
+    host = dict(UID_CHECK_PEERS)
+    text = Environment(autoescape=select_autoescape(default_for_string=False))
+    native = NativeEnvironment()
+    for environment in (text, native):
+        environment.filters.update(load_filters().FilterModule().filters())
+        environment.tests["search"] = lambda value, pattern: (
+            re.search(pattern, value) is not None
+        )
+        environment.globals["lookup"] = image_lookup
+    facts = {**CORE_CHECK_CONTEXT, "semaphore_workspace_runner_uid": UID}
+
+    def container(argv):
+        if argv[1] == "compose" and "up" in argv:
+            host.update(
+                (name, (UID_CHECK_PROJECT, service, uids))
+                for name, (service, uids) in started.items()
+            )
+        if argv[1] == "run":
+            return {"rc": 0, "stdout": f"{SELECTED}\n", "stderr": ""}
+        if argv[1] == "ps":
+            lines = [f"{name} {p} {s}" for name, (p, s, _) in host.items()]
+            return {"rc": 0, "stdout_lines": lines, "stderr": ""}
+        if argv[1] == "top" and argv[2] not in host:
+            return {"rc": 1, "stderr": f"Error: No such container: {argv[2]}"}
+        if argv[1] == "top":
+            return {"rc": 0, "stdout_lines": ["UID", *host[argv[2]][2]], "stderr": ""}
+        return {"rc": 0, "stdout": "", "stderr": ""}
+
+    def run(task, scope):
+        argv = task["ansible.builtin.command"]["argv"]
+        return container([text.from_string(item).render(scope) for item in argv])
+
+    for task in tasks:
+        if "ansible.builtin.assert" in task:
+            scope = {
+                **facts,
+                **{
+                    key: native.from_string(value).render(facts)
+                    for key, value in task.get("vars", {}).items()
+                },
+            }
+            check = task["ansible.builtin.assert"]
+            that = check["that"]
+            if not all(
+                text.compile_expression(condition)(scope)
+                for condition in ([that] if isinstance(that, str) else that)
+            ):
+                return text.from_string(check["fail_msg"]).render(scope)
+            continue
+        if "loop" not in task:
+            facts[task["register"]] = run(task, facts)
+            continue
+        var = task["loop_control"]["loop_var"]
+        results = [
+            {**run(task, {**facts, var: item}), var: item}
+            for item in native.from_string(task["loop"]).render(facts)
+        ]
+        failed = text.compile_expression(task.get("failed_when", "false"))
+        if any(failed({**facts, task["register"]: result}) for result in results):
+            return f"{task['register']} failed"
+        facts[task["register"]] = {"results": results}
+    return None
+
+
 OWN_TAG = "ci-0123abcd"
 OWN_BUILD = f"registry.local:5000/infinito-nexus/core:{OWN_TAG}"
 RELEASE_ONLY_BASE = "{{ SOFTWARE_IMAGE }}:v{{ WORKSPACE_CORE_VERSION }}"
@@ -932,6 +1015,18 @@ class TestWorkspaceRunner(unittest.TestCase):
         self.assertEqual(
             filters.semaphore_workspace_uid_findings(clash, UID),
             [f"runner-b runs a process as UID {UID}"],
+        )
+
+    def test_the_apply_asserts_the_uid_check_after_the_bring_up(self):
+        tasks = load_yaml_str(read_text(str(RUNNER_UP_TASKS)))
+        runner = f"{UID_CHECK_PROJECT}-runner-1"
+        egress = f"{UID_CHECK_PROJECT}-egress-1"
+        clean = {runner: ("runner", [str(UID)]), egress: ("egress", ["13"])}
+        self.assertIsNone(uid_check_apply(tasks, clean))
+        started_clash = {**clean, egress: ("egress", ["13", str(UID)])}
+        self.assertEqual(
+            uid_check_apply(tasks, started_clash),
+            f"{egress} runs a process as UID {UID}",
         )
 
     def test_the_apply_asserts_the_core_version_the_runner_image_records(self):

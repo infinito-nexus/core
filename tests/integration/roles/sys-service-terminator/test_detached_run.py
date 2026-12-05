@@ -16,7 +16,9 @@ from . import PROJECT_ROOT
 SCAN = "scan.test.service"
 PLAIN = "plain.test.service"
 NEXT_STEP = "next step"
+AWAITING = "awaiting"
 AWAITED = "awaited"
+PLAY_ENDED = "play ended"
 UNLOCKED = "unlocked"
 SCAN_RUN_SECONDS = 3
 SETTLE_SECONDS = 20
@@ -54,6 +56,7 @@ class _Sandbox:
                     "tasks": [
                         {"include_role": {"name": "sys-service-terminator"}},
                         self._marker(NEXT_STEP),
+                        self._marker(AWAITING),
                         self._await(),
                         self._marker(AWAITED),
                     ],
@@ -76,6 +79,7 @@ class _Sandbox:
                                 self._marker(NEXT_STEP),
                             ],
                             "always": [
+                                self._marker(AWAITING),
                                 {
                                     "block": [self._await()],
                                     "always": [
@@ -83,7 +87,7 @@ class _Sandbox:
                                             f"{UNLOCKED} {{{{ inventory_hostname }}}}"
                                         )
                                     ],
-                                }
+                                },
                             ],
                         }
                     ],
@@ -167,7 +171,7 @@ class _Sandbox:
                 "FAKE_SYSTEMCTL_LOG": str(self.log),
                 "FAKE_SYSTEMCTL_STATE": str(self.state),
                 "FAKE_SYSTEMCTL_EXEC": SCAN,
-                "FAKE_SYSTEMCTL_RELEASE": NEXT_STEP,
+                "FAKE_SYSTEMCTL_RELEASE": AWAITING,
                 "FAKE_SYSTEMCTL_RUN_SECONDS": str(SCAN_RUN_SECONDS),
                 "FAKE_SYSTEMCTL_FAIL": fail,
                 **env,
@@ -187,6 +191,8 @@ class _Sandbox:
             text=True,
             check=False,
         )
+        with self.log.open("a") as log:
+            log.write(f"{PLAY_ENDED}\n")
         self.settle(f"done {SCAN}@{STARTED}" if fatal else f"done {SCAN}")
         return self.markers(), result
 
@@ -223,7 +229,7 @@ class TestADetachedUnit(unittest.TestCase):
             "",
             SINGLE,
             {"SYS_SERVICE_RUNNER_DETACHED_TIME": 5},
-            {"FAKE_SYSTEMCTL_RUN_SECONDS": "15"},
+            {"FAKE_SYSTEMCTL_RELEASE": PLAY_ENDED},
         )
 
         self.assertNotEqual(result.returncode, 0, result.stdout)

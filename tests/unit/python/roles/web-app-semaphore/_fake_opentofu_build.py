@@ -37,10 +37,12 @@ def text(name):
     return path.read_text() if path.is_file() else None
 lock = text(".terraform.lock.hcl") or ""
 providers = re.findall(r'^provider "([^"]+)"', lock, re.MULTILINE)
+cli_config = pathlib.Path(os.environ.get("TF_CLI_CONFIG_FILE", ""))
 record = {{
     "argv": args,
     "main": text("main.tf.json"),
     "cli_config": os.environ.get("TF_CLI_CONFIG_FILE"),
+    "cli_config_text": cli_config.read_text() if cli_config.is_file() else None,
     "dns": text("modules/dns/main.tf.json"),
     "workspace": text("workspace.json"),
     "catalog": text("catalog.json"),
