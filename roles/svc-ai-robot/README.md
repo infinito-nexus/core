@@ -38,7 +38,7 @@ The `kata` flavor passes devices into a lightweight VM, not a namespace: whether
 - an empty `ROBOT_DEVICE_ALLOWLIST`;
 - a swarm of more than one node;
 - a flavor outside `ROBOT_ISOLATION_FLAVORS`;
-- the `docker` flavor on a host that also runs another `web-app-*`;
+- every flavor but `kata` on a host that also runs another `web-app-*`; for an Incus flavor that host is the instance, so web apps on the Incus host itself stay allowed;
 - the `kata` flavor without `svc-virt-kata` in the host's groups and `SANDBOX_RUNTIME` `kata`;
 - an Incus flavor whose host is not reached through `community.general.incus`, whose `ROBOT_PARENT_HOST` is unknown or does not carry `svc-virt-incus`, or whose parent declares no instance of the matching type (`virtual-machine` for `incus-vm`, `container` for `incus-container`).
 
@@ -50,7 +50,7 @@ Which agent embodies the device follows from the deployment itself: whichever of
 
 ## Blast radius
 
-The agent can do anything the granted devices allow. A GPIO or I2C grant means it can drive whatever is wired to those pins; a video grant means it can watch the room; a serial grant means it can talk to whatever sits on the bus. The allowlist is the entire boundary, which is why an empty one is refused; in the `docker` flavor the device must also be dedicated, single-tenant and network-segmented.
+The agent can do anything the granted devices allow. A GPIO or I2C grant means it can drive whatever is wired to those pins; a video grant means it can watch the room; a serial grant means it can talk to whatever sits on the bus. The allowlist is the entire boundary, which is why an empty one is refused; in every flavor but `kata` the device or Incus instance must also be dedicated, single-tenant and network-segmented.
 
 ## Features
 

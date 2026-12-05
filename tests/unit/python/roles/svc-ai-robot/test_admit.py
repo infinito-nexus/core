@@ -17,6 +17,7 @@ TASKS = load_yaml_any(
 ROBOT_VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 AGENT_HOST = "pi-agent"
 PARENT_HOST = "pi"
+ALONE = ["svc-ai-robot", "web-app-hermes"]
 
 
 def _environment() -> Environment:
@@ -105,64 +106,82 @@ def _incus_scope(instance_type: str | None, **overrides) -> dict:
     )
 
 
+KATA = ["svc-ai-robot", "svc-virt-kata", "web-app-hermes", "web-app-nextcloud"]
+CASES = (
+    (
+        "incus-vm next to a web app",
+        "incus-vm",
+        _incus_scope("virtual-machine"),
+        False,
+    ),
+    (
+        "incus-container next to a web app",
+        "incus-container",
+        _incus_scope("container"),
+        False,
+    ),
+    (
+        "incus-vm alone",
+        "incus-vm",
+        _incus_scope("virtual-machine", group_names=ALONE),
+        True,
+    ),
+    (
+        "incus-container alone",
+        "incus-container",
+        _incus_scope("container", group_names=ALONE),
+        True,
+    ),
+    (
+        "kata next to a web app",
+        "kata",
+        _scope(group_names=KATA, SANDBOX_RUNTIME="kata"),
+        True,
+    ),
+    ("docker next to a web app", "docker", _scope(), False),
+    ("docker alone", "docker", _scope(group_names=ALONE), True),
+    ("kata without the kata runtime", "kata", _scope(group_names=KATA), False),
+    ("kata without svc-virt-kata", "kata", _scope(SANDBOX_RUNTIME="kata"), False),
+    (
+        "incus-vm in a container instance",
+        "incus-vm",
+        _incus_scope("container", group_names=ALONE),
+        False,
+    ),
+    (
+        "incus-container without an instance",
+        "incus-container",
+        _incus_scope(None, group_names=ALONE),
+        False,
+    ),
+    (
+        "incus-vm over ssh",
+        "incus-vm",
+        _incus_scope("virtual-machine", group_names=ALONE, ansible_connection="ssh"),
+        False,
+    ),
+    (
+        "incus-vm without a parent host",
+        "incus-vm",
+        _scope(group_names=ALONE, ansible_connection="community.general.incus"),
+        False,
+    ),
+    ("unknown flavor", "chroot", _scope(group_names=ALONE), False),
+    (
+        "multi-node swarm",
+        "incus-vm",
+        _incus_scope(
+            "virtual-machine",
+            group_names=ALONE,
+            groups={"svc-swarm-node": ["a", "b"]},
+        ),
+        False,
+    ),
+)
+
+
 def _check(case: unittest.TestCase, tasks: list) -> None:
-    kata = ["svc-ai-robot", "svc-virt-kata", "web-app-hermes", "web-app-nextcloud"]
-    alone = ["svc-ai-robot", "web-app-hermes"]
-    for label, flavor, scope, admitted in (
-        (
-            "incus-vm next to a web app",
-            "incus-vm",
-            _incus_scope("virtual-machine"),
-            True,
-        ),
-        (
-            "incus-container next to a web app",
-            "incus-container",
-            _incus_scope("container"),
-            True,
-        ),
-        (
-            "kata next to a web app",
-            "kata",
-            _scope(group_names=kata, SANDBOX_RUNTIME="kata"),
-            True,
-        ),
-        ("docker next to a web app", "docker", _scope(), False),
-        ("docker alone", "docker", _scope(group_names=alone), True),
-        ("kata without the kata runtime", "kata", _scope(group_names=kata), False),
-        ("kata without svc-virt-kata", "kata", _scope(SANDBOX_RUNTIME="kata"), False),
-        (
-            "incus-vm in a container instance",
-            "incus-vm",
-            _incus_scope("container"),
-            False,
-        ),
-        (
-            "incus-container without an instance",
-            "incus-container",
-            _incus_scope(None),
-            False,
-        ),
-        (
-            "incus-vm over ssh",
-            "incus-vm",
-            _incus_scope("virtual-machine", ansible_connection="ssh"),
-            False,
-        ),
-        (
-            "incus-vm without a parent host",
-            "incus-vm",
-            _scope(ansible_connection="community.general.incus"),
-            False,
-        ),
-        ("unknown flavor", "chroot", _scope(group_names=alone), False),
-        (
-            "multi-node swarm",
-            "incus-vm",
-            _incus_scope("virtual-machine", groups={"svc-swarm-node": ["a", "b"]}),
-            False,
-        ),
-    ):
+    for label, flavor, scope, admitted in CASES:
         case.assertEqual(_admitted(tasks, flavor, scope), admitted, label)
 
 
@@ -178,8 +197,21 @@ class TestAdmit(unittest.TestCase):
         with self.assertRaises(AssertionError):
             _check(self, broken)
 
+    def test_guarding_only_docker_fails_the_check(self):
+        broken = copy.deepcopy(TASKS)
+        for task in broken:
+            that = task.get("ansible.builtin.assert", {}).get("that", [])
+            if "_admit_foreign_apps | length == 0" in str(that):
+                that[0] = (
+                    "ROBOT_ISOLATION != 'docker' or (_admit_foreign_apps | length == 0)"
+                )
+        with self.assertRaises(AssertionError):
+            _check(self, broken)
+
     def test_an_empty_device_grant_is_refused(self):
-        scope = _incus_scope("virtual-machine", ROBOT_DEVICE_ALLOWLIST=[])
+        scope = _incus_scope(
+            "virtual-machine", group_names=ALONE, ROBOT_DEVICE_ALLOWLIST=[]
+        )
         self.assertFalse(_admitted(TASKS, "incus-vm", scope))
 
 

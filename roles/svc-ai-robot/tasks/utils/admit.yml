@@ -45,15 +45,15 @@
 - name: "🛑 Refuse privileged hardware access on a shared device"
   ansible.builtin.assert:
     that:
-      - ROBOT_ISOLATION != 'docker' or (_admit_foreign_apps | length == 0)
+      - ROBOT_ISOLATION == 'kata' or (_admit_foreign_apps | length == 0)
       - (groups['svc-swarm-node'] | default([])) | length <= 1
     fail_msg: >-
-      svc-ai-robot grants {{ admit_agent_role }} direct hardware access in the
+      svc-ai-robot grants {{ admit_agent_role }} hardware access in the
       '{{ ROBOT_ISOLATION }}' flavor, so it MUST own a dedicated, single-tenant,
-      network-segmented device. This host also runs
+      network-segmented device or instance. This host also runs
       {{ _admit_foreign_apps | join(', ') or 'a multi-node swarm' }}. Move the robot to its own
-      device, or pick an isolating flavor (incus-vm, kata, incus-container) instead of widening
-      the blast radius of the cluster.
+      device or Incus instance, or pick the kata flavor, which runs it in its own micro-VM,
+      instead of widening the blast radius of the cluster.
 
 - name: "🛑 Refuse the kata flavor without the Kata runtime"
   ansible.builtin.assert:
