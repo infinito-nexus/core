@@ -12,7 +12,7 @@ Consumers read it through [utils/roles/lifecycle.py](../../../../../utils/roles/
 The linear order below is derived from the predecessor graph, which MUST be acyclic, have exactly one entry, reach every status and sort into exactly one order; [test_lifecycle_spot.py](../../../../../tests/lint/repository/test_lifecycle_spot.py) enforces that.
 
 A role's lifecycle value sits on a single linear axis from `planned` (no code yet) to `eol` (end of life).
-Which stages CI deploys by default depends on the trigger context of the run: a push to or a schedule on `main` of the upstream repository deploys `beta`, `rc` and `stable`; every other run (a fork with its `main`, a pull request, any other branch, an act run, a local run) deploys `alpha`, `beta`, `rc`, `stable` and `deprecated`.
+Which stages CI deploys by default depends on the trigger context of the run: a push to or a schedule on `main` of the upstream repository deploys `beta`, `rc` and `stable`; every other run (a fork with its `main`, a pull request, any other branch, an act run, a local run) deploys `alpha`, `beta`, `rc` and `stable`.
 An explicit `INFINITO_LIFECYCLES` from the caller environment, a CI dispatch input or `custom.env` overrides that default for one run.
 Stages no context deploys MAY ship without automated coverage.
 
@@ -87,13 +87,13 @@ The role meets every `rc` criterion AND has shipped in at least one tagged relea
 
 ### deprecated ⚠️
 
-The role still ships, but operators MUST migrate away from it, and the upstream `main` CI no longer deploys it.
+The role still ships, but operators MUST migrate away from it, and no CI run deploys it by default.
 
 A `deprecated` role:
 
 - MUST be tagged with a "Deprecated" banner in its `README.md` pointing at the successor.
-- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and the upstream `main` runs production roles ship from never deploy it.
-- Is deployed by default by every run outside upstream `main` (forks, pull requests, other branches, local runs), so its migration path stays exercised until it is removed.
+- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and no default CI run deploys it.
+- Is left out of every default CI envelope, so no run pulls its images past the mirror; an explicit `lifecycles: deprecated` workflow dispatch still deploys it standalone.
 - Is skipped by the version updaters and left out of image discovery, so no update PR bumps its pins and neither the image mirror nor the image scan covers it.
 - SHOULD be removed within a small number of releases.
 
@@ -121,7 +121,7 @@ The generated integration matrix (`roles/web-app-docs/files/python/infinito_docs
 
 Each status's `ci-deploy` list in `meta/lifecycle.yml` names the CI trigger `contexts` that deploy it.
 `contexts` are tried in file order: `upstream-main` matches a real GitHub Actions run whose `GITHUB_REPOSITORY` is `infinito-nexus/core`, whose `GITHUB_REF` is `refs/heads/main` and whose `GITHUB_EVENT_NAME` is `push` or `schedule`; `other` declares no criteria and takes every remaining run, act and local runs included.
-The `INFINITO_LIFECYCLES` env handler derives its default from the run's context in lifecycle order: `beta rc stable` on upstream `main`, `alpha beta rc stable deprecated` everywhere else; a caller environment, a CI dispatch input or `custom.env` still overrides it.
+The `INFINITO_LIFECYCLES` env handler derives its default from the run's context in lifecycle order: `beta rc stable` on upstream `main`, `alpha beta rc stable` everywhere else; a caller environment, a CI dispatch input or `custom.env` still overrides it.
 The union over all contexts is the **tested envelope** that the README overview, the design queue, the Playwright coverage sweep and the complexity filter's default read.
 The matrix-deploy + Playwright pipeline (see [variants.md](../../variants.md) and [inventory.md](../../inventory.md)) MUST exercise every role its run's context deploys.
 A regression in any deployed role blocks the merge that introduced it.

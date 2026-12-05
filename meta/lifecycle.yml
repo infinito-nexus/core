@@ -100,13 +100,11 @@ statuses:
       - image-mirror
       - version-update
   deprecated:
-    description: "The role still ships while operators migrate away, so only branch runs still deploy it and no production role may depend on it."
+    description: "The role still ships while operators migrate away, so no CI run deploys it by default and no production role may depend on it."
     predecessors:
       - beta
       - rc
       - stable
-    ci-deploy:
-      - other
     actions:
       - update-check-warn
   eol:
