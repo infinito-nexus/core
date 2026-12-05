@@ -44,7 +44,7 @@ stalwart:
   placement: manager
   image: stalwartlabs/stalwart
   webui_version: "v2.1.3"
-  version: "v1.2.2"
+  version: "v1.2.3"
   update:
     - key: webui_version
       type: git_tags
@@ -149,7 +149,7 @@ stalwart_migrate:
   enabled: false
   shared: false
   image: stalwartlabs/stalwart-migrate
-  version: "1.0.9"
+  version: "1.1.0"
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
