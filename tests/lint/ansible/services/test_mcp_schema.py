@@ -716,8 +716,9 @@ class TestMcpSchema(unittest.TestCase):
         if "oidc" in adapter and not isinstance(adapter["oidc"], bool):
             flag(
                 "oidc",
-                f"{prefix}.adapter.oidc must be a literal boolean; true opts the "
-                f"adapter into Keycloak tokens, omit it to keep the bearer",
+                f"{prefix}.adapter.oidc must be a literal boolean; the adapter "
+                f"takes Keycloak tokens wherever Keycloak is deployed, false keeps "
+                f"it on consumer bearers, true demands Keycloak",
             )
 
         if (

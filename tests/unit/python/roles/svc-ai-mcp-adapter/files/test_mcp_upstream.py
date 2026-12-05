@@ -10,8 +10,6 @@ from .test_server_passthrough import load
 
 
 class FakeSseSession:
-    """Stands in for an open SSE session, recording what was driven through it."""
-
     def __init__(self, *_args, **kwargs):
         self.headers = kwargs.get("headers") or {}
         self.calls = []
@@ -31,8 +29,6 @@ class FakeSseSession:
 
 
 class TestSseUpstream(unittest.TestCase):
-    """A contract may name the classic HTTP+SSE transport instead of POST."""
-
     def _sse_module(self):
         module = load(transport="sse")
         made = []

@@ -128,19 +128,23 @@ VERIFIED = server.identity.Caller(
 )
 
 
+def _check_tokenless_refused(case: unittest.TestCase, handler_class) -> None:
+    for method, path in (
+        ("GET", "/v1/models"),
+        ("GET", "/v1/other"),
+        ("POST", "/v1/chat/completions"),
+    ):
+        sent = answers(method, path, handler_class=handler_class)
+        case.assertEqual([401], statuses(sent), (method, path))
+
+
 class TestTokenEdge(unittest.TestCase):
     def test_every_call_without_a_token_is_refused(self) -> None:
-        for method, path in (
-            ("GET", "/v1/models"),
-            ("GET", "/v1/other"),
-            ("POST", "/v1/chat/completions"),
-        ):
-            with self.subTest(method=method, path=path):
-                self.assertEqual([401], statuses(answers(method, path)))
+        _check_tokenless_refused(self, server.Handler)
 
     def test_negative_control_an_open_model_list_is_caught(self) -> None:
-        sent = answers("GET", "/v1/models", handler_class=OpenModelListHandler)
-        self.assertEqual([200], statuses(sent))
+        with self.assertRaises(AssertionError):
+            _check_tokenless_refused(self, OpenModelListHandler)
 
     def test_a_verified_caller_gets_the_model_list(self) -> None:
         with unittest.mock.patch.object(
