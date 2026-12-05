@@ -46,6 +46,7 @@ dev = [
   "pathspec",
   "sphinx",
   "sphinxawesome-theme",
+  "starlark-pyo3",
 ]
 fuzz = [
   "atheris==3.1.0",

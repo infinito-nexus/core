@@ -3,6 +3,8 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
+import starlark
+
 from utils.cache.files import read_text
 
 from ._incus import ROLE, VARS, render
@@ -46,11 +48,25 @@ VIEW = {
 }
 
 
-def _authorize_starlark_as_python(template: str, grants: list = GRANTS):
-    namespace: dict = {}
+STARLARK = starlark.Globals.extended_by([starlark.LibraryExtension.StructType])
+CALL = "\nauthorize(struct(Username=USERNAME, Method=METHOD, Path=PATH), OBJECT, ENTITLEMENT)\n"
+
+
+def _scriptlet(template: str, grants: list):
     scope = {"INCUS_SNAPSHOT_GRANTS": grants, "INCUS_SNAPSHOT_OWNER_LINE": OWNER_LINE}
-    exec(compile(render(template, scope), "scriptlet", "exec"), namespace)
-    return namespace["authorize"]
+    source = render(template, scope) + CALL
+
+    def authorize(details, entry, entitlement):
+        module = starlark.Module()
+        module["USERNAME"] = details.Username
+        module["METHOD"] = details.Method
+        module["PATH"] = details.Path
+        module["OBJECT"] = entry
+        module["ENTITLEMENT"] = entitlement
+        parsed = starlark.parse("scriptlet", source, starlark.Dialect.standard())
+        return starlark.eval(module, parsed, STARLARK)
+
+    return authorize
 
 
 SNAPSHOTS = f"/1.0/instances/{INSTANCE}/snapshots"
@@ -78,20 +94,20 @@ class TestSnapshotScriptlet(unittest.TestCase):
     def test_the_scriptlet_allows_creating_snapshots_of_one_instance(self):
         _check(
             self,
-            _authorize_starlark_as_python(TEMPLATE),
+            _scriptlet(TEMPLATE, GRANTS),
             CREATE,
             VIEW | {(f"instance:{PROJECT}/{INSTANCE}", "can_manage_snapshots")},
         )
 
     def test_no_snapshot_is_deleted_renamed_or_edited(self):
-        authorize = _authorize_starlark_as_python(TEMPLATE)
+        authorize = _scriptlet(TEMPLATE, GRANTS)
         for change, (method, path) in CHANGES.items():
             with self.subTest(change=change):
                 details = SimpleNamespace(Username=GRANTED, Method=method, Path=path)
                 _check(self, authorize, details, VIEW)
 
     def test_a_scriptlet_that_allows_can_edit_fails_the_check(self):
-        real = _authorize_starlark_as_python(TEMPLATE)
+        real = _scriptlet(TEMPLATE, GRANTS)
 
         def broken(details, entry, entitlement):
             return entitlement == "can_edit" or real(details, entry, entitlement)
@@ -100,7 +116,7 @@ class TestSnapshotScriptlet(unittest.TestCase):
             _check(self, broken, CREATE, VIEW)
 
     def test_a_scriptlet_that_ignores_the_method_fails_the_check(self):
-        real = _authorize_starlark_as_python(TEMPLATE)
+        real = _scriptlet(TEMPLATE, GRANTS)
 
         def broken(details, entry, entitlement):
             return real(CREATE, entry, entitlement)
@@ -112,14 +128,14 @@ class TestSnapshotScriptlet(unittest.TestCase):
             _check(self, broken, deleting, VIEW)
 
     def test_every_other_restricted_fingerprint_is_denied(self):
-        authorize = _authorize_starlark_as_python(TEMPLATE)
+        authorize = _scriptlet(TEMPLATE, GRANTS)
         details = SimpleNamespace(Username=OTHER, Method="POST", Path=SNAPSHOTS)
         for entry in OBJECTS:
             for entitlement in ENTITLEMENTS:
                 self.assertFalse(authorize(details, entry, entitlement))
 
     def test_no_grant_denies_everyone(self):
-        authorize = _authorize_starlark_as_python(TEMPLATE, [])
+        authorize = _scriptlet(TEMPLATE, [])
         self.assertFalse(authorize(CREATE, f"project:{PROJECT}", "can_view"))
 
 
