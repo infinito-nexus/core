@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import read_text
+from utils.docker.image.discovery import RUNNER_ROLE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.update import docker
 from utils.update.docker import (
+    DockerImageVersionEntry,
     _registry_cursor,
     collect_entries,
     sourced_services,
@@ -116,6 +120,58 @@ nginx:
             update_config_versions(config_path, {"penpot": "2.18.6"})
 
             self.assertEqual(read_text(str(config_path)), expected)
+
+
+ALL_PLATFORMS = {"linux/amd64", "linux/arm64"}
+REDIS = DockerImageVersionEntry(
+    role=RUNNER_ROLE,
+    service="redis",
+    image="redis",
+    version="8.12.0-alpine",
+    config_path=Path("compose.yml"),
+)
+
+
+def _published(platforms: dict[str, set[str] | None]):
+    def _lookup(_image: str, reference: str) -> set[str] | None:
+        return platforms.get(reference)
+
+    return (
+        mock.patch.object(docker, "upstream_platforms", side_effect=_lookup),
+        mock.patch.object(docker, "manifest_platforms", side_effect=_lookup),
+    )
+
+
+class TestUnpublishedTagsAreWithheld(unittest.TestCase):
+    def _outdated(self, latest: set[str] | None):
+        upstream, mirrored = _published(
+            {"8.12.0-alpine": ALL_PLATFORMS, "8.12.1-alpine": latest}
+        )
+        with (
+            upstream,
+            mirrored,
+            mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "1"}),
+            mock.patch.object(
+                docker,
+                "fetch_dockerhub_tags",
+                return_value=["8.12.0-alpine", "8.12.1-alpine"],
+            ),
+        ):
+            return [update.latest for update in docker.outdated([REDIS])]
+
+    def test_a_tag_listed_before_its_manifest_is_pushed_is_withheld(self) -> None:
+        self.assertEqual(self._outdated(None), [])
+
+    def test_a_tag_missing_a_platform_of_the_pin_is_withheld(self) -> None:
+        self.assertEqual(self._outdated({"linux/arm64"}), [])
+
+    def test_a_tag_on_every_platform_of_the_pin_moves(self) -> None:
+        self.assertEqual(self._outdated(ALL_PLATFORMS), ["8.12.1-alpine"])
+
+    def test_an_indeterminate_pin_needs_only_a_published_tag(self) -> None:
+        upstream, mirrored = _published({"2.0": {"linux/amd64"}})
+        with upstream, mirrored:
+            self.assertTrue(docker.publishes_every_platform("app", "1.0", "2.0"))
 
 
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"

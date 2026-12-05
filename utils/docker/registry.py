@@ -416,6 +416,19 @@ def manifest_platforms(image: str, reference: str) -> set[str] | None:
     return manifest_platforms_probed(image, reference)[0]
 
 
+def upstream_platforms(image: str, reference: str) -> set[str] | None:
+    """Args:
+        image: image name, with or without registry host.
+        reference: tag or digest.
+
+    Returns:
+        As :func:`manifest_platforms`, but read from the upstream registry
+        alone and never cached: a tag still being pushed answers a partial set
+        that must not outlive the push, and a mirror may hold such a set.
+    """
+    return _platforms_at(image, reference)
+
+
 def manifest_platforms_probed(
     image: str, reference: str
 ) -> tuple[set[str] | None, str]:

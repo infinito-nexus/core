@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import re
+import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -36,7 +37,11 @@ from utils.docker.image.discovery import (
     iter_role_images,
 )
 from utils.docker.image.ref import is_dockerhub
-from utils.docker.registry import fetch_registry_tags
+from utils.docker.registry import (
+    fetch_registry_tags,
+    manifest_platforms,
+    upstream_platforms,
+)
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
 from utils.update.base import (
@@ -284,10 +289,37 @@ def outdated(entries: list[DockerImageVersionEntry]) -> list[DockerImageVersionU
             version_depth(entry.version),
             version_flavor(entry.version),
         )
-        if latest and version_key(entry.version) < version_key(latest):
-            updates.append(DockerImageVersionUpdate(entry=entry, latest=latest))
+        if not latest or version_key(entry.version) >= version_key(latest):
+            continue
+        if not publishes_every_platform(entry.image, entry.version, latest):
+            print(
+                f"[docker] WARN {entry.role}/{entry.service}: {entry.image}:{latest} "
+                f"does not publish every platform of {entry.version} yet; "
+                "withholding the bump",
+                file=sys.stderr,
+            )
+            continue
+        updates.append(DockerImageVersionUpdate(entry=entry, latest=latest))
 
     return _held_to_release_groups(entries, updates, image_tags)
+
+
+def publishes_every_platform(image: str, current: str, latest: str) -> bool:
+    """Args:
+        image: image name, with or without registry host.
+        current: the pinned tag.
+        latest: the candidate tag.
+
+    Returns:
+        ``False`` when the upstream registry gives no platform for *latest*
+        (a tag listed before its manifest is pushed answers 404) or a smaller
+        set than *current* publishes (a multi-arch push still in flight);
+        ``True`` otherwise, also when *current* is indeterminate.
+    """
+    offered = upstream_platforms(image, latest)
+    if offered is None:
+        return False
+    return (manifest_platforms(image, current) or set()) <= offered
 
 
 def _held_to_release_groups(
