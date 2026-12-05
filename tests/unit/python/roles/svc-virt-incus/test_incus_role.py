@@ -13,9 +13,18 @@ from utils.roles.mapping import (
     ROLE_FILE_VARS_MAIN,
 )
 
-from ._incus import evaluate, render
+from ._incus import INCUS, INSTANCE_FILTERS, PI, evaluate, render
 
 ROLE = PROJECT_ROOT / "roles" / "svc-virt-incus"
+APPLY = load_yaml_any(
+    str(ROLE / "tasks" / "instances" / "apply.yml"), default_if_missing=[]
+)
+GRANT = next(task for task in APPLY if task["name"].startswith("🔓 Grant"))
+WITHDRAW = {
+    "vars": {},
+    **next(task for task in APPLY if task["name"].startswith("🔐 Withdraw")),
+}
+PATHS = "restricted.devices.disk.paths"
 TASKS = ROLE / "tasks" / "00_core.yml"
 TASK_LIST = load_yaml_any(str(TASKS), default_if_missing=[])
 AGENT_TASK_LIST = load_yaml_any(
@@ -247,6 +256,59 @@ class TestIncusHost(unittest.TestCase):
             {DISTRO_FAMILY.get(key, key) for key in incus.mapping},
             set(VARS["INCUS_OS_FAMILIES"]),
         )
+
+
+def _project(source: str) -> dict:
+    declared = {**PI, "shared_directory": {"source": source, "path": "/mnt/pi"}}
+    return INSTANCE_FILTERS.incus_instance_project(
+        "pi", declared, INCUS["instance_network"]
+    )
+
+
+def _applied(task: dict, project: dict, current: dict, wanted: dict) -> dict:
+    scope = {
+        "svc_virt_incus_home_project": "home-pi",
+        "svc_virt_incus_home_project_current": current,
+        "svc_virt_incus_home_project_config": wanted,
+        "INCUS_PROJECT_LIST_KEYS": VARS["INCUS_PROJECT_LIST_KEYS"],
+    }
+    result = dict(project)
+    for item in evaluate(task["loop"], scope):
+        local = {**scope, "item": item}
+        if not _runs(task, local):
+            continue
+        local |= {key: evaluate(value, local) for key, value in task["vars"].items()}
+        argv = task["ansible.builtin.command"]["argv"]
+        if isinstance(argv, str):
+            argv = evaluate(argv, local)
+        else:
+            argv = [render(str(part), local) for part in argv]
+        key, _, value = argv[-1].partition("=")
+        if argv[2] == "set":
+            result[key] = value
+        else:
+            result.pop(key)
+    return result
+
+
+def _check_moved_source(case: unittest.TestCase, grant: dict) -> None:
+    old, new = _project("/srv/a"), _project("/srv/b")
+    during = _applied(grant, old, old, new)
+    case.assertEqual(sorted(during[PATHS].split(",")), ["/srv/a", "/srv/b"])
+    case.assertEqual(_applied(WITHDRAW, during, old, new)[PATHS], "/srv/b")
+
+
+class TestProjectSourceChange(unittest.TestCase):
+    def test_a_moved_shared_directory_admits_both_until_the_put(self):
+        _check_moved_source(self, GRANT)
+
+    def test_a_grant_that_narrows_before_the_put_fails_the_check(self):
+        narrowing = {
+            **GRANT,
+            "vars": {"svc_virt_incus_home_granted": "{{ item.value }}"},
+        }
+        with self.assertRaises(AssertionError):
+            _check_moved_source(self, narrowing)
 
 
 if __name__ == "__main__":

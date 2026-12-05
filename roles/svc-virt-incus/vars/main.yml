@@ -29,6 +29,9 @@ INCUS_PROJECT_CONFIG:
 INCUS_INSTANCES: "{{ lookup('config', application_id, 'services.incus.instances') }}"
 INCUS_INSTANCE_NETWORK: "{{ lookup('config', application_id, 'services.incus.instance_network') }}"
 INCUS_INSTANCE_PROJECT_PREFIX: home-
+INCUS_PROJECT_LIST_KEYS:
+  - restricted.devices.disk.paths
+  - restricted.networks.access
 INCUS_KVM_REQUIRED: >-
   {{ (INCUS_AGENTS.enabled | bool) or (INCUS_WORKSPACES.enabled | bool)
      or ('virtual-machine' in (INCUS_INSTANCES | dict2items | map(attribute='value.type') | list)) }}

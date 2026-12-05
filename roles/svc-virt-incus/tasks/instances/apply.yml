@@ -24,7 +24,11 @@
 
 - name: "🔓 Grant {{ svc_virt_incus_home_project }} its declared devices"
   ansible.builtin.command:
-    argv: [incus, project, set, "{{ svc_virt_incus_home_project }}", "{{ item.key }}={{ item.value }}"]
+    argv: [incus, project, set, "{{ svc_virt_incus_home_project }}", "{{ item.key }}={{ svc_virt_incus_home_granted }}"]
+  vars:
+    svc_virt_incus_home_granted: >-
+      {{ ((svc_virt_incus_home_project_current.get(item.key, '') | string).split(',') + item.value.split(','))
+         | select | unique | join(',') if item.key in INCUS_PROJECT_LIST_KEYS else item.value }}
   loop: "{{ svc_virt_incus_home_project_config | dict2items | rejectattr('value', 'in', ['block', 'managed', '']) | list }}"
   loop_control:
     label: "{{ item.key }}"
@@ -78,7 +82,10 @@
       {{ ['incus', 'project']
          + (['set', svc_virt_incus_home_project, item.key ~ '=' ~ item.value] if item.value | length > 0
             else ['unset', svc_virt_incus_home_project, item.key]) }}
-  loop: "{{ svc_virt_incus_home_project_config | dict2items | selectattr('value', 'in', ['block', 'managed', '']) | list }}"
+  loop: >-
+    {{ (svc_virt_incus_home_project_config | dict2items | selectattr('value', 'in', ['block', 'managed', '']) | list)
+       + (svc_virt_incus_home_project_config | dict2items | selectattr('key', 'in', INCUS_PROJECT_LIST_KEYS)
+          | rejectattr('value', 'in', ['block', 'managed', '']) | list) }}
   loop_control:
     label: "{{ item.key }}"
   when: (svc_virt_incus_home_project_current.get(item.key, '') | string) != item.value
