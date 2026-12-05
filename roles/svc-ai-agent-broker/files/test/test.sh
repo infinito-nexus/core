@@ -139,6 +139,15 @@ agent_key_digest() {
 	fi
 }
 
+# Param: $1 - agent name.
+agent_state() {
+	if [ "${DEPLOYMENT_MODE}" = "swarm" ]; then
+		container docker service inspect -f '{{.ID}} {{.Version.Index}}' "$1" 2>/dev/null
+	else
+		container docker inspect --type container -f '{{.Id}} {{.State.StartedAt}}' "$1" 2>/dev/null
+	fi
+}
+
 started_at() {
 	container docker inspect --type container -f '{{.State.StartedAt}}' "$1"
 }
@@ -230,16 +239,15 @@ else
 fi
 
 kc_membership "${USER_B_NAME}" DELETE "${AGENT_GROUP_PATH}"
+state_b="$(agent_state "${NAME_B}")"
 output="$(probe "$(user_token B)" false hermes)"
 if [ "$(status_of "${output}")" = "403" ]; then
 	ok "broker refuses a caller without the profile group"
 else
 	fail "${USER_B_NAME} outside the group answered $(status_of "${output}"), not 403"
 fi
-if container docker inspect --type container "${NAME_B}" >/dev/null 2>&1 ||
-	container docker service inspect "${NAME_B}" >/dev/null 2>&1; then
-	fail "the refused request still created ${NAME_B}"
-fi
+[ "$(agent_state "${NAME_B}")" = "${state_b}" ] ||
+	fail "the refused request created or restarted ${NAME_B}"
 
 proxy_output="$(proxy_probe)"
 echo "${proxy_output}"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import tempfile
 import unittest
@@ -529,6 +530,58 @@ def groups_claim_findings(realm: dict, client: dict) -> list[str]:
     ]
 
 
+ADAPTER_OIDC = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python/oidc.py"
+
+
+def adapter_username_claim() -> str:
+    """
+    Returns:
+        The claim the MCP adapter refuses a token without.
+    """
+    spec = importlib.util.spec_from_file_location("adapter_oidc", ADAPTER_OIDC)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.USERNAME_CLAIM
+
+
+def token_claims(realm: dict, client: dict) -> set[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+        client: a client of that realm.
+
+    Returns:
+        Every claim a mapper of the client or of its default scopes writes into
+        its access token.
+    """
+    scopes = [
+        s for s in realm["clientScopes"] if s["name"] in client["defaultClientScopes"]
+    ]
+    mappers = [
+        *client.get("protocolMappers", []),
+        *(m for s in scopes for m in s.get("protocolMappers", [])),
+    ]
+    return {
+        m["config"].get("claim.name")
+        for m in mappers
+        if m["config"].get("access.token.claim") == "true"
+    }
+
+
+def username_findings(realm: dict, client: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+        client: the contract client.
+
+    Returns:
+        Why the client's access token would lack the username the adapter needs.
+    """
+    if adapter_username_claim() in token_claims(realm, client):
+        return []
+    return ["the access token carries no username for the adapter"]
+
+
 def contract_findings(realm: dict) -> list[str]:
     """
     Args:
@@ -573,6 +626,7 @@ def contract_findings(realm: dict) -> list[str]:
         if len(clients_of(realm, audience)) != 1
     )
     findings.extend(groups_claim_findings(realm, client))
+    findings.extend(username_findings(realm, client))
     accounts = [
         u for u in realm["users"] if u.get("serviceAccountClientId") == MCP_CONTRACT
     ]
@@ -637,6 +691,13 @@ class TestMcpContractClient(unittest.TestCase):
         )
         account["groups"] = ["/roles/web-app-example/mcp"]
         self.assertTrue(contract_findings(planted))
+
+    def test_negative_control_the_contract_check_catches_a_missing_username(
+        self,
+    ) -> None:
+        planted = copy.deepcopy(self.enabled)
+        clients_of(planted, MCP_CONTRACT)[0]["defaultClientScopes"].remove("profile")
+        self.assertEqual(1, len(contract_findings(planted)))
 
 
 class TestMembersClient(unittest.TestCase):

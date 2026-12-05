@@ -45,6 +45,6 @@
     }{{ '' if loop.last else ',' }}
 {% endfor %}
   ],
-  "defaultClientScopes": {{ ['service_account', 'basic', KEYCLOAK_RBAC_GROUP_CLAIM] | to_json }},
+  "defaultClientScopes": {{ ['service_account', 'basic', 'profile', KEYCLOAK_RBAC_GROUP_CLAIM] | to_json }},
   "optionalClientScopes": []
 }

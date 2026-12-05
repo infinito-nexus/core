@@ -42,6 +42,7 @@ agent-broker:
     - svc-ai-litellm
   guide_companions:
     - svc-ai-ollama
+    - web-app-keycloak
   lifecycle: beta
 
 # nocheck: shared
@@ -81,6 +82,11 @@ hermes:
   shared: true
 # nocheck: playwright-service-flag, dynamic-flag
 openclaw:
+  bond: 1
+  enabled: true
+  shared: true
+# nocheck: playwright-service-flag, dynamic-flag  Open WebUI is the broker's only caller client, so a broker without it accepts no token
+openwebui:
   bond: 1
   enabled: true
   shared: true
