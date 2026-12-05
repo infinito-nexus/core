@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: pull_runner_image.sh <image-ref>
-#   image-ref  the act runner image act or docker build reads from the local image store
 set -euo pipefail
 
 ref="${1:?Usage: pull_runner_image.sh <image-ref>}"

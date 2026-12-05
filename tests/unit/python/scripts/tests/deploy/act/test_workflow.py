@@ -41,16 +41,71 @@ def upstream_ref() -> str:
     ).stdout.strip()
 
 
+def scratch_script(tmp: Path, custom_role: bool) -> Path:
+    """
+    Args:
+        tmp: scratch directory of the run.
+        custom_role: build a scratch checkout that holds a pulled
+            ``roles/web-app-cst-*`` role instead of using this repository.
+
+    Returns:
+        The ``workflow.sh`` the run invokes.
+    """
+    if not custom_role:
+        return SCRIPT
+    root = tmp / "repo"
+    (root / "roles" / "web-app-cst-demo").mkdir(parents=True)
+    (root / ".github" / "workflows").mkdir(parents=True)
+    script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
+    script.parent.parent.mkdir(parents=True)
+    script.parent.symlink_to(SCRIPT.parent)
+    return script
+
+
+def stub_env(tmp: Path, act_env: str, act_bind: str | None) -> dict[str, str]:
+    """
+    Args:
+        tmp: scratch directory holding the ``act`` and ``docker`` stubs.
+        act_env: value of ``ACT_ENV``.
+        act_bind: value of ``ACT_BIND``, or None to leave it unset.
+
+    Returns:
+        The wrapper's environment: no mirror, a tagged mirror and working
+        pulls for the docker stub, and scratch logs for both stubs.
+    """
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("BASH_ENV", DB_ENV, "ACT_CONTAINER_OPTIONS", "ACT_BIND")
+    }
+    if act_bind is not None:
+        env["ACT_BIND"] = act_bind
+    workflow = tmp / "call-test-deploy.yml"
+    workflow.write_text("on: workflow_dispatch\njobs: {}\n")
+    env.update(
+        PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
+        STUB_LOG=str(tmp / "act.argv"),
+        EVENT_LOG=str(tmp / "events"),
+        DOCKER_MIRROR_TAGGED="true",
+        DOCKER_PULL_OK="true",
+        INFINITO_GHCR_MIRROR="false",
+        INFINITO_GHCR_MIRROR_REPOSITORY="infinito-nexus/core",
+        ACT_WORKFLOW=str(workflow),
+        ACT_ENV=act_env,
+        ACT_ACTION_CACHE_PATH=str(tmp / "actcache"),
+        INFINITO_CONTAINER="infinito-test",
+        ACT_PLATFORM_IMAGE=upstream_ref(),
+    )
+    return env
+
+
 def run_act(
     db_host_path: str | None,
     act_env: str = "",
     *,
     act_bind: str | None = None,
     custom_role: bool = False,
-    ghcr_mirror: bool = False,
-    mirror_untagged: bool = False,
-    pull_fails: bool = False,
-    event_log: Path | None = None,
+    overrides: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess, list[str], Path, bool]:
     """
     Args:
@@ -60,56 +115,25 @@ def run_act(
         act_bind: value of ``ACT_BIND``, or None to leave it unset.
         custom_role: run the wrapper from a scratch checkout that holds a
             pulled ``roles/web-app-cst-*`` role instead of this repository.
-        ghcr_mirror: value of ``INFINITO_GHCR_MIRROR``.
-        mirror_untagged: the GHCR mirror lacks the runner image tag.
-        pull_fails: ``docker pull`` fails.
-        event_log: file the stubs append one line per docker or act call to,
-            in call order, or None for a scratch file.
+        overrides: environment entries that replace the ``stub_env`` ones,
+            or None to keep them.
 
     Returns:
         The finished process, the argv act received (one list item per
         argument), the shared database directory the run was given, and
         whether it existed afterwards.
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        script = SCRIPT
-        if custom_role:
-            root = Path(tmp) / "repo"
-            (root / "roles" / "web-app-cst-demo").mkdir(parents=True)
-            (root / ".github" / "workflows").mkdir(parents=True)
-            script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
-            script.parent.parent.mkdir(parents=True)
-            script.parent.symlink_to(SCRIPT.parent)
-        shutil.copy(FIXTURES / "act.sh", Path(tmp) / "act")
-        shutil.copy(FIXTURES / "docker.sh", Path(tmp) / "docker")
-        log = Path(tmp) / "act.argv"
+    with tempfile.TemporaryDirectory() as scratch:
+        tmp = Path(scratch)
+        script = scratch_script(tmp, custom_role)
+        shutil.copy(FIXTURES / "act.sh", tmp / "act")
+        shutil.copy(FIXTURES / "docker.sh", tmp / "docker")
+        env = stub_env(tmp, act_env, act_bind)
+        env.update(overrides or {})
+        log = Path(env["STUB_LOG"])
         log.touch()
-        events = event_log or Path(tmp) / "events"
-        events.touch()
-        workflow = Path(tmp) / "call-test-deploy.yml"
-        workflow.write_text("on: workflow_dispatch\njobs: {}\n")
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("BASH_ENV", DB_ENV, "ACT_CONTAINER_OPTIONS", "ACT_BIND")
-        }
-        if act_bind is not None:
-            env["ACT_BIND"] = act_bind
-        env.update(
-            PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
-            STUB_LOG=str(log),
-            EVENT_LOG=str(events),
-            DOCKER_MIRROR_TAGGED=str(not mirror_untagged).lower(),
-            DOCKER_PULL_OK=str(not pull_fails).lower(),
-            INFINITO_GHCR_MIRROR=str(ghcr_mirror).lower(),
-            INFINITO_GHCR_MIRROR_REPOSITORY="infinito-nexus/core",
-            ACT_WORKFLOW=str(workflow),
-            ACT_ENV=act_env,
-            ACT_ACTION_CACHE_PATH=str(Path(tmp) / "actcache"),
-            INFINITO_CONTAINER="infinito-test",
-            ACT_PLATFORM_IMAGE=upstream_ref(),
-        )
-        shared = Path(tmp) / "cache" / (db_host_path or "unset")
+        Path(env["EVENT_LOG"]).touch()
+        shared = tmp / "cache" / (db_host_path or "unset")
         if db_host_path is not None:
             env[DB_ENV] = str(shared)
         done = subprocess.run(
@@ -253,10 +277,12 @@ def mirrored_run(
         events = Path(tmp) / "events"
         done, argv, _shared, _created = run_act(
             "vulnerability-db",
-            ghcr_mirror=ghcr_mirror,
-            mirror_untagged=mirror_untagged,
-            pull_fails=pull_fails,
-            event_log=events,
+            overrides={
+                "EVENT_LOG": str(events),
+                "INFINITO_GHCR_MIRROR": str(ghcr_mirror).lower(),
+                "DOCKER_MIRROR_TAGGED": str(not mirror_untagged).lower(),
+                "DOCKER_PULL_OK": str(not pull_fails).lower(),
+            },
         )
         calls = events.read_text()  # nocheck: cache-read  stub event log
         return done, argv, calls.splitlines()
