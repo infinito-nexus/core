@@ -18,13 +18,12 @@ SUITE = render.ROLE / "files" / "test"
 EXTERNAL_MARK = "EXTERNAL RAN"
 CACHE_KEY = "INFINITO_CACHE_STACK"
 CACHE_PIN = f"{CACHE_KEY}=false"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _executable(path: Path, body: str) -> Path:
+def _install(fixture: str, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/usr/bin/env bash\n{body}\n")
-    path.chmod(0o755)
-    return path
+    shutil.copy(FIXTURES / fixture, path)
 
 
 class _Suite(unittest.TestCase):
@@ -36,27 +35,22 @@ class _Suite(unittest.TestCase):
         self.stage.mkdir()
         shutil.copy(SUITE / "test.sh", self.stage / "test.sh")
         shutil.copy(SUITE / "local.sh", self.stage / "local.sh")
-        _executable(self.stage / "external.sh", f'echo "{EXTERNAL_MARK}"')
+        _install("external.sh", self.stage / "external.sh")
         self.log = self.root / "container.log"
         self.missing = self.root / "missing"
         self.missing.write_text("")
         stubs = self.root / "bin"
-        _executable(
-            stubs / "container",
-            f'printf "%s\\n" "$*" >> "{self.log}"\n'
-            'if [[ "$1" == "inspect" ]]; then echo running; exit 0; fi\n'
-            'if [[ "$1" == "exec" && "$3" == "test" && "$4" == "-d" ]]; then\n'
-            f'    if grep -qxF -- "$5" "{self.missing}"; then exit 1; fi\n'
-            "fi\n"
-            "exit 0",
-        )
-        _executable(stubs / "docker", "exit 0")
+        _install("container.sh", stubs / "container")
+        _install("noop.sh", stubs / "docker")
         self.install = self.root / "install"
         self.env = {
             "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(self.root),
             **render.env_values(render.render(render.TEST_ENV, self.flavor)),
             "RUNNER_INSTALL_DIR": str(self.install),
+            "STUB_LOG": str(self.log),
+            "STUB_MISSING": str(self.missing),
+            "STUB_EXTERNAL_MARK": EXTERNAL_MARK,
         }
 
     def run_suite(self) -> subprocess.CompletedProcess:
@@ -133,7 +127,7 @@ class TestGithubFlavorSuite(_Suite):
     flavor = "github"
 
     def test_the_suite_copies_the_checkout_and_runs_external(self) -> None:
-        _executable(self.install / "1" / "run.sh", "exit 0")
+        _install("noop.sh", self.install / "1" / "run.sh")
         run = self.run_suite()
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn(EXTERNAL_MARK, run.stdout)
@@ -158,27 +152,18 @@ class TestNestedCacheStackGithub(_Suite):
         stubs = self.root / "bin"
         base = stubs / "container-base"
         (stubs / "container").rename(base)
-        _executable(
-            stubs / "container",
-            'if [[ "$1 $2 $3 $5 $6" == "exec --user root bash -c" ]]; then\n'
-            f'    printf "%s\\n" "$*" >> "{self.log}"\n'
-            '    exec bash -c "$7"\n'
-            "fi\n"
-            f'exec "{base}" "$@"',
-        )
+        _install("container_nested.sh", stubs / "container")
         self.copied = self.root / "copied.env"
-        _executable(
-            stubs / "tar",
-            'if [[ "$3" == "-xf" ]]; then\n'
-            "    cat >/dev/null\n"
-            f'    if [[ -e "{self.copied}" || -L "{self.copied}" ]]; then\n'
-            f'        cp -P "{self.copied}" "$2/{CUSTOM_ENV}"\n'
-            "    fi\n"
-            "fi\n"
-            "exit 0",
+        _install("tar.sh", stubs / "tar")
+        _install("noop.sh", stubs / "chown")
+        _install("noop.sh", self.install / "1" / "run.sh")
+        self.env.update(
+            {
+                "STUB_CONTAINER_BASE": str(base),
+                "STUB_COPIED": str(self.copied),
+                "STUB_CUSTOM_ENV": CUSTOM_ENV,
+            }
         )
-        _executable(stubs / "chown", "exit 0")
-        _executable(self.install / "1" / "run.sh", "exit 0")
         self.nested = self.install / "1" / "nested-src"
 
     def deploy(self) -> None:

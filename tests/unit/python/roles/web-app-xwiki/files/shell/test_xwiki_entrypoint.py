@@ -14,7 +14,7 @@ AUTHCLASS = "xwiki.authentication.authclass"
 CONTRIB_LDAP_AUTHCLASS = "org.xwiki.contrib.ldap.XWikiLDAPAuthServiceImpl"
 LEGACY_LDAP_AUTHCLASS = "com.xpn.xwiki.user.impl.LDAP.XWikiLDAPAuthServiceImpl"
 STOCK_CFG = f"# {AUTHCLASS}=com.xpn.xwiki.user.impl.xwiki.XWikiAuthServiceImpl\n"
-STUB = "#!/bin/sh\nexit 0\n"
+STUB = Path(__file__).parent / "fixtures" / "docker-entrypoint.sh"
 LDAP_ENV = {
     "XWIKI_CFG_LDAP_SERVER": "openldap",
     "XWIKI_CFG_LDAP_PORT": "389",
@@ -45,9 +45,7 @@ class TestXWikiEntrypointLdapSwitch(unittest.TestCase):
             cfg.write_text(STOCK_CFG)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        stub = bin_dir / "docker-entrypoint.sh"
-        stub.write_text(STUB)
-        stub.chmod(0o755)
+        (bin_dir / "docker-entrypoint.sh").symlink_to(STUB)
         self.env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "XWIKI_PROPERTIES_SOURCE": str(root / "absent/xwiki.properties"),

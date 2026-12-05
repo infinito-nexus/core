@@ -85,8 +85,9 @@ elif write_out:
     sys.stdout.write("204" if method == "PUT" or url.endswith("/v1/system/eula") else "201")
 """
 
-DRAIN = "#!/usr/bin/env bash\ncat >/dev/null\n"
-NOOP = "#!/usr/bin/env bash\nexit 0\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+DRAIN = FIXTURES / "drain.sh"
+NOOP = FIXTURES / "noop.sh"
 
 
 def _bootstrap(
@@ -112,14 +113,10 @@ def _bootstrap(
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        for name, body in (
-            ("curl", FAKE_CURL),
-            ("sh", DRAIN),
-            ("touch", NOOP),
-            ("sleep", NOOP),
-        ):
-            (bin_dir / name).write_text(body)
-            (bin_dir / name).chmod(0o755)
+        (bin_dir / "curl").write_text(FAKE_CURL)
+        (bin_dir / "curl").chmod(0o755)
+        for name, fixture in (("sh", DRAIN), ("touch", NOOP), ("sleep", NOOP)):
+            (bin_dir / name).symlink_to(fixture)
         log = Path(tmp) / "requests"
         env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",

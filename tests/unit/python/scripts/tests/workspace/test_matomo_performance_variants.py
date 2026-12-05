@@ -2,25 +2,27 @@ from __future__ import annotations
 
 import subprocess
 import unittest
+from pathlib import Path
 
 from cli.administration.deploy.development.variant_select import parse_variant_csv
 from utils.cache.applications import get_variants
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 
 COMMON = PROJECT_ROOT / "scripts" / "tests" / "workspace" / "utils" / "common.sh"
 ROLES_DIR = str(PROJECT_ROOT / "roles")
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def shell_value(script: str, name: str) -> str:
+def shell_value(fixture: str, argument: str) -> str:
     """Args:
-        script: bash text that defines *name* and may derive from it.
-        name: the variable to print after *script* ran.
+        fixture: the fixture script that prints the value.
+        argument: the single argument the fixture takes.
 
     Returns:
-        The variable's value as bash expands it.
+        The value as bash expands it.
     """
     result = subprocess.run(
-        ["bash", "-c", f'{script}\nprintf "%s" "${{{name}}}"'],
+        ["bash", str(FIXTURES / fixture), argument],
         capture_output=True,
         text=True,
         check=True,
@@ -35,21 +37,12 @@ def performance_rounds(pins: str) -> tuple[list[int], int]:
     Returns:
         The rounds 02_performance deploys and the round 03_reuse redeploys.
     """
-    last = shell_value(
-        f'MATOMO_PERFORMANCE_VARIANTS="{pins}"\n'
-        'last_variant="${MATOMO_PERFORMANCE_VARIANTS##*,}"',
-        "last_variant",
-    )
+    last = shell_value("last_variant.sh", pins)
     return parse_variant_csv(pins), int(last)
 
 
 def pinned_value() -> str:
-    lines = [
-        line
-        for line in read_text(str(COMMON)).splitlines()
-        if line.startswith("MATOMO_PERFORMANCE_VARIANTS=")
-    ]
-    return shell_value(lines[0], "MATOMO_PERFORMANCE_VARIANTS")
+    return shell_value("pinned_variants.sh", str(COMMON))
 
 
 def findings(pins: str, declared: int) -> list[str]:

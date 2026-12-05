@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -19,29 +17,10 @@ from . import PROJECT_ROOT
 
 LAYOUT = (".env", "config", "services", "volumes")
 
-FAKE_COMPOSE = """#!/bin/sh
-printf '%s\\n' "$*" >> "$FAKE_COMPOSE_LOG"
-"""
-
-HOST_COMPOSE = """#!/bin/sh
-printf '%s\\n' "$*" >> {log}
-"""
-
-FAKE_CONTAINER = """#!/bin/sh
-printf '%s\\n' "$*" >> "$FAKE_CONTAINER_LOG"
-case "$3" in
---quiet)
-  if grep -qxF -- "${5#label=}" "$FAKE_CONTAINER_LEFTOVERS"; then
-    echo 0123456789ab
-  fi
-  ;;
---filter)
-  name=$(printf '%s' "$4" | sed -e 's/^name=^\\/?//' -e 's/\\$$//')
-  grep -E "^$name " "$FAKE_CONTAINER_NAMESAKES"
-  ;;
-esac
-exit 0
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_COMPOSE = FIXTURES / "compose.sh"
+HOST_COMPOSE = FIXTURES / "host-compose.sh"
+FAKE_CONTAINER = FIXTURES / "container.sh"
 
 _RECAP = re.compile(
     r"^(?P<host>\S+)\s*:\s*ok=\d+\s+changed=(?P<changed>\d+)\s+"
@@ -160,11 +139,6 @@ def _lines(path: Path) -> list[str]:
     return path.read_text().splitlines()  # nocheck: cache-read tempdir log
 
 
-def _executable(path: Path, content: str) -> None:
-    path.write_text(content)
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
 def _instance(root: Path, name: str, *, layout: bool = True, compose: bool = True):
     instance = root / name
     instance.mkdir(parents=True)
@@ -194,8 +168,8 @@ class _Sandbox:
         self.bin = work / "bin"
         self.bin.mkdir()
         self.fake_compose = self.bin / "compose"
-        _executable(self.fake_compose, FAKE_COMPOSE)
-        _executable(self.bin / "container", FAKE_CONTAINER)
+        self.fake_compose.symlink_to(FAKE_COMPOSE)
+        (self.bin / "container").symlink_to(FAKE_CONTAINER)
         self.compose_log = work / "compose.log"
         self.container_log = work / "container.log"
         self.leftovers = work / "leftovers"
@@ -265,6 +239,7 @@ class _Sandbox:
                 "FAKE_CONTAINER_LOG": str(self.container_log),
                 "FAKE_CONTAINER_LEFTOVERS": str(self.leftovers),
                 "FAKE_CONTAINER_NAMESAKES": str(self.namesakes),
+                "STAGE_LOG_DIR": str(self.work),
             }
         )
         return subprocess.run(
@@ -350,7 +325,7 @@ class _Sandbox:
             log = self.stage_log(host)
             log.write_text("")
             compose = self.bin / f"compose-{host}"
-            _executable(compose, HOST_COMPOSE.format(log=shlex.quote(str(log))))
+            compose.symlink_to(HOST_COMPOSE)
             roots[host], hosts[host] = self.host(
                 host,
                 RUNTIME="dev",

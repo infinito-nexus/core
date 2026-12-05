@@ -11,7 +11,7 @@ from . import PROJECT_ROOT
 
 PKGBUILD = PROJECT_ROOT / "packaging" / "arch" / "PKGBUILD"
 ROLE_PACKAGES = PROJECT_ROOT / "roles" / "sys-svc-container" / "meta" / "packages.yml"
-SOURCE_DEPENDS = 'source "$1"; printf "%s\\n" "${depends[@]}"'
+SOURCE_DEPENDS = Path(__file__).parent / "fixtures" / "pkgbuild_depends.sh"
 ROLE_SET = {"docker-cli": {"Archlinux": ["docker", "docker-buildx", "docker-compose"]}}
 
 
@@ -23,7 +23,7 @@ def pkgbuild_depends(path: Path) -> list[str]:
         Its ``depends`` array as makepkg reads it, by sourcing the file in bash.
     """
     result = subprocess.run(
-        ["bash", "-c", SOURCE_DEPENDS, "pkgbuild", str(path)],
+        ["bash", str(SOURCE_DEPENDS), str(path)],
         capture_output=True,
         text=True,
         check=True,

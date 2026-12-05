@@ -16,24 +16,9 @@ SHARED = "INFINITO_CACHE_SHARED_HOST_PATH"
 SHARED_PATH = "/var/cache/infinito/core/cache/shared"
 DB_ENV = "INFINITO_VULNERABILITY_DB_HOST_PATH"
 DB_PATH = "vulnerability-db"
-ACT_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf \'%s\\0\' "$@" >"${STUB_LOG}"\n'
-    'while [ "$#" -gt 0 ]; do\n'
-    '\tif [ "$1" = -W ]; then cp "$2" "${STUB_WORKFLOW}"; fi\n'
-    "\tshift\n"
-    "done\n"
-)
-INFRA = "-m cli.administration.infra"
-FRONTEND = "stub-package-cache-frontend"
-PYTHON_STUB = (
-    "#!/usr/bin/env bash\n"
-    'case "$*" in\n'
-    f'"{INFRA} cache-name frontend") echo {FRONTEND} ;;\n'
-    f'"{INFRA} docker inspect {FRONTEND}") [ -n "${{STUB_FRONTEND}}" ] ;;\n'
-    "*) exit 1 ;;\n"
-    "esac\n"
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+ACT_STUB = FIXTURES / "act.sh"
+PYTHON_STUB = FIXTURES / "python.sh"
 WORKFLOW = """on: workflow_dispatch
 jobs:
   deploy:
@@ -96,10 +81,8 @@ def run_act(
             script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
             script.parent.mkdir(parents=True)
             script.symlink_to(SCRIPT)
-        for name, body in (("act", ACT_STUB), ("python-stub", PYTHON_STUB)):
-            stub = Path(tmp) / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in (("act", ACT_STUB), ("python-stub", PYTHON_STUB)):
+            (Path(tmp) / name).symlink_to(fixture)
         workflow = Path(tmp) / "call-test-deploy.yml"
         workflow.write_text(WORKFLOW)
         log = Path(tmp) / "act.argv"

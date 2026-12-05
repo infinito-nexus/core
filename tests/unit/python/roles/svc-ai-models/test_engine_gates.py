@@ -32,7 +32,7 @@ ROUTINE = ("tasks", "roles/sys-svc-compose/tasks/utils/network/routine.yml")
 OFFLINE = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
 INCLUDE_ROLE = ("include_role", "ansible.builtin.include_role")
 INCLUDE_TASKS = ("include_tasks", "ansible.builtin.include_tasks")
-ARGV_STUB = '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >"${STUB_LOG}"\n'
+ARGV_STUB = Path(__file__).parent / "fixtures" / "argv.sh"
 ENGINES = {
     "svc-ai-s1": {
         "prefix": "S1",
@@ -273,8 +273,7 @@ def command_argv(dockerfile: str, program: str, env: dict[str, str]) -> list[str
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir, log = Path(tmp) / "bin", Path(tmp) / "argv"
         bin_dir.mkdir()
-        (bin_dir / program).write_text(ARGV_STUB, encoding="utf-8")
-        (bin_dir / program).chmod(0o755)
+        (bin_dir / program).symlink_to(ARGV_STUB)
         subprocess.run(
             command,
             env={

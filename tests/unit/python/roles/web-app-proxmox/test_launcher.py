@@ -4,7 +4,6 @@ import importlib.util
 import ipaddress
 import os
 import re
-import stat
 import subprocess
 import tempfile
 import unittest
@@ -94,20 +93,9 @@ GUEST_SECRETS = {
     "the machine id": MACHINE_ID,
     "the root password hash": ROOT_HASH,
 }
-_GUEST_FAKES = {
-    "ssh-keygen": (
-        "kind=${2##*ssh_host_}; kind=${kind%_key.pub}; "
-        "printf '256 SHA256:%s root@pve (%s)\\n' "
-        '"$(sha256sum <"$2" | cut -c1-43)" '
-        '"$(printf %s "$kind" | tr "[:lower:]" "[:upper:]")"\n'
-    ),
-    "openssl": (
-        '[ -r "$6" ] || exit 1; '
-        "printf 'sha256 Fingerprint=%s\\n' "
-        '"$(sha256sum <"$6" | cut -c1-64 | tr a-f A-F | sed \'s/../&:/g; s/:$//\')"\n'
-    ),
-    "getent": 'grep "^$2:" "$FAKE_ROOT/etc/shadow"\n',
-}
+FIXTURES = Path(__file__).parent / "fixtures"
+GUEST_FAKES = FIXTURES / "launcher"
+MEASURE = FIXTURES / "measure.sh"
 IMAGE_MEASURE = 'image_digests="$(measure image)"'
 DEPLOYED_MEASURE = "\tmeasure deployed\n"
 ADMIT_LAUNCHER = ">>/root/.ssh/authorized_keys"
@@ -177,16 +165,18 @@ def measured(hook: str, files: dict[str, str]) -> dict[str, str]:
             path.write_text(content, encoding="utf-8")
         tools = Path(tmp) / "bin"
         tools.mkdir()
-        for name, body in _GUEST_FAKES.items():
-            tool = tools / name
-            tool.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
-            tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+        for fake in GUEST_FAKES.glob("*.sh"):
+            (tools / fake.stem).symlink_to(fake)
         result = subprocess.run(
-            ["sh", "-c", f"set -eu\n{functions}measure image\n"],
+            ["sh", str(MEASURE)],
             capture_output=True,
             text=True,
             check=True,
-            env={"PATH": f"{tools}:{os.environ['PATH']}", "FAKE_ROOT": str(guest)},
+            env={
+                "PATH": f"{tools}:{os.environ['PATH']}",
+                "FAKE_ROOT": str(guest),
+                "MEASURE_FUNCTIONS": functions,
+            },
         )
     return dict(line.split("=", 1) for line in result.stdout.splitlines())
 

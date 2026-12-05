@@ -94,6 +94,10 @@ NAMES = (
     "SEMAPHORE_RUNNER_PRUNED_IMAGES",
 )
 RUNNER_SCRIPT = ROLE_DIR / "files" / "shell" / "runner" / "build.sh"
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_TOFU = read_text(str(FIXTURES / "tofu.sh"))
+FAKE_AGE = read_text(str(FIXTURES / "age.sh"))
+FAKE_KEEPASSXC = read_text(str(FIXTURES / "keepassxc-cli.sh"))
 
 
 def run_runner_script(*args: str, src: str) -> subprocess.CompletedProcess:
@@ -528,7 +532,7 @@ class TestOpenTofuLayer(unittest.TestCase):
             ),
         )
         self.assertRegex(args["SEMAPHORE_OPENTOFU_SHA256"], r"^[0-9a-f]{64}$")
-        archive, digest = self.build.archive("#!/bin/sh\necho OpenTofu v1.13.9\n")
+        archive, digest = self.build.archive(FAKE_TOFU)
         binary = self.build.prefix() / "bin" / "tofu"
         for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
             with self.subTest(sum=wrong):
@@ -738,8 +742,8 @@ class TestExportTools(unittest.TestCase):
         ``{tool: (archive, sha256, binary, version line)}`` of release-shaped fakes.
         """
         prefix = self.build.prefix()
-        age, age_sum = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
-        kpx, kpx_sum = self.build.appimage("keepassxc-cli", "#!/bin/sh\necho 2.8.0\n")
+        age, age_sum = self.build.archive(FAKE_AGE, "age/age")
+        kpx, kpx_sum = self.build.appimage("keepassxc-cli", FAKE_KEEPASSXC)
         return {
             "age": (age, age_sum, prefix / "bin" / "age", "v1.3.2"),
             "keepassxc": (kpx, kpx_sum, prefix / "bin" / "keepassxc-cli", "2.8.0"),
@@ -796,7 +800,7 @@ class TestExportTools(unittest.TestCase):
         planted = self.build.directory / "build.sh"
         planted.write_text(text.replace(check, "| cat >/dev/null\n"), encoding="utf-8")
         self.build.script = planted
-        archive, _digest = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
+        archive, _digest = self.build.archive(FAKE_AGE, "age/age")
         binary = self.build.prefix() / "bin" / "age"
         result = self.build.run("install", str(archive), "0" * 64, str(binary))
         self.assertEqual(result.returncode, 0, result.stderr)

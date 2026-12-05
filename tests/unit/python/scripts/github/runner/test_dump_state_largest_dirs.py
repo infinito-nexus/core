@@ -1,44 +1,25 @@
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "scripts" / "github" / "runner" / "dump_state.sh"
-FUNCTION_RE = re.compile(r"^largest_dirs\(\) \{\n.*?^\}\n", re.MULTILINE | re.DOTALL)
+FIXTURES = Path(__file__).parent / "fixtures" / "dump_state"
+LARGEST_DIRS = FIXTURES / "largest-dirs.sh"
 TOP_DIRS = 2
 SUB_DIRS = 4
 SLOW_S = 1
 SERIAL_S = TOP_DIRS * SUB_DIRS * SLOW_S
 DEADLINE_S = 30
 SERIAL_LISTING = 'du -xh --max-depth=2 "$1" 2>/dev/null | sort -h | tail -15'
-PASS_THROUGH_SUDO = '#!/usr/bin/env bash\nexec "$@"\n'
-SLOW_WARM_UP_DU = (
-    "#!/usr/bin/env bash\n"
-    'if [ "$1" = -xs ]; then\n'
-    '\tprintf "%s\\n" "$2" >>"${STUB_WARM_LOG}"\n'
-    '\tsleep "${STUB_SLOW_S}"\n'
-    "fi\n"
-    'PATH="${STUB_REAL_PATH}" exec du "$@"\n'
-)
-
-
-def largest_dirs_source() -> str:
-    """Cut the largest_dirs function out of dump_state.sh.
-
-    Returns:
-        The function definition as bash source.
-    """
-    match = FUNCTION_RE.search(read_text(str(SCRIPT)))
-    if match is None:
-        raise AssertionError(f"{SCRIPT} defines no largest_dirs function")
-    return match.group(0)
+PASS_THROUGH_SUDO = FIXTURES / "sudo.sh"
+SLOW_WARM_UP_DU = FIXTURES / "slow-warm-up-du.sh"
 
 
 class LargestDirsCase(unittest.TestCase):
@@ -64,16 +45,14 @@ class LargestDirsCase(unittest.TestCase):
             "STUB_SLOW_S": str(SLOW_S),
         }
 
-    def stub(self, name: str, body: str) -> None:
+    def stub(self, name: str, fixture: Path) -> None:
         """Put an executable stub in front of PATH.
 
         Args:
             name: command the stub replaces.
-            body: the stub's bash source.
+            fixture: the stub script.
         """
-        path = self.bin / name
-        path.write_text(body)
-        path.chmod(0o755)
+        (self.bin / name).symlink_to(fixture)
 
     def largest_dirs(self) -> subprocess.CompletedProcess[str]:
         """Run the function from dump_state.sh over the test tree.
@@ -81,9 +60,8 @@ class LargestDirsCase(unittest.TestCase):
         Returns:
             The finished bash process.
         """
-        program = f'set -euo pipefail\n{largest_dirs_source()}largest_dirs "$1"\n'
         return subprocess.run(
-            ["bash", "-c", program, "_", str(self.tree)],
+            ["bash", str(LARGEST_DIRS), str(SCRIPT), str(self.tree)],
             env=self.env,
             capture_output=True,
             text=True,

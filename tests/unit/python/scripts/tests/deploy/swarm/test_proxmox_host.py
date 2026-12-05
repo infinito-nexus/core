@@ -33,22 +33,10 @@ SWARM_VARS = PROJECT_ROOT / "group_vars" / "all" / "18_swarm.yml"
 WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
 KEYCLOAK = "web-app-keycloak"
 PVE = ei.PROXMOX_HOST
-TOPOLOGY = (
-    "MGR=mgr\nWRK1=wrk1\nWRK2=wrk2\nNFS_SERVER=nfs\nBACKUP_NODE=backup\n"
-    "PROXMOX_NODE=pve\n"
-    'SWARM_LAB_NODES="mgr wrk1 wrk2 nfs backup"\n'
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+TOPOLOGY = FIXTURES / "proxmox" / "topology.sh"
 MANAGER_VARS = "manager: true\n"
-PROVISION_STUB = (
-    "#!/usr/bin/env bash\n"
-    'case "$2" in\n'
-    "utils.tests.swarm.derive_includes) echo web-app-proxmox ;;\n"
-    "cli.administration.inventory.provision)\n"
-    '\tmkdir -p "$3/host_vars"\n'
-    f"\tprintf '{MANAGER_VARS}' >\"$3/host_vars/mgr.yml\"\n"
-    "\t;;\n"
-    "esac\n"
-)
+PROVISION_STUB = FIXTURES / "proxmox" / "python3.sh"
 
 _spec = importlib.util.spec_from_file_location(
     "proxmox_cohosted", PROXMOX_ROLE / "filter_plugins" / "proxmox_cohosted.py"
@@ -284,10 +272,8 @@ class TestProxmoxLab(unittest.TestCase):
                 (root / folder).mkdir()
             script = root / "routine" / PROVISION.name
             script.symlink_to(PROVISION)
-            (root / "utils" / "_context.sh").write_text(TOPOLOGY, encoding="utf-8")
-            stub = root / "bin" / "python3"
-            stub.write_text(PROVISION_STUB, encoding="utf-8")
-            stub.chmod(0o755)
+            (root / "utils" / "_context.sh").symlink_to(TOPOLOGY)
+            (root / "bin" / "python3").symlink_to(PROVISION_STUB)
             inventory = root / "inv"
             done = subprocess.run(
                 ["bash", str(script)],
@@ -296,6 +282,7 @@ class TestProxmoxLab(unittest.TestCase):
                     "INFINITO_INVENTORY_DIR": str(inventory),
                     "INFINITO_INVENTORY_VARS_FILE": "vars.yml",
                     "INFINITO_GHCR_MIRROR": "false",
+                    "STUB_MANAGER_VARS": MANAGER_VARS,
                 },
                 capture_output=True,
                 text=True,

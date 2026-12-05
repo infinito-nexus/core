@@ -22,9 +22,7 @@ from utils.cache.yaml import load_yaml
 ROLES_FILE = PROJECT_ROOT / "agents" / "firewall" / "roles.yml"
 CONTRIBUTOR = "autonomous-contributor"
 SEEDED = "ghp_" + "a" * 36
-HOOK = """#!/usr/bin/env bash
-exec {python} -m utils.agents.pre_push --role {role} -- "$@"
-"""
+HOOK = Path(__file__).parent / "fixtures" / "pre-push.sh"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "agent",
     "GIT_AUTHOR_EMAIL": "agent@example.invalid",
@@ -46,9 +44,11 @@ class _Workspace:
             self._git(root, "init", "-q", "--bare", str(root / f"{remote}.git"))
             self._git(self.work, "remote", "add", remote, str(root / f"{remote}.git"))
         if role:
-            hook = self.work / ".git" / "hooks" / "pre-push"
-            hook.write_text(HOOK.format(python=sys.executable, role=role))
-            hook.chmod(0o755)
+            self.install_hook(role)
+
+    def install_hook(self, role: str) -> None:
+        (self.work / ".git" / "hooks" / "pre-push").symlink_to(HOOK)
+        self.env.update(STUB_PYTHON=sys.executable, STUB_ROLE=role)
 
     def _git(self, cwd: Path, *args: str, check: bool = True):
         return subprocess.run(
@@ -108,9 +108,7 @@ class TestPrePushHook(unittest.TestCase):
         ws.commit("env.sh", f"export GH={SEEDED}\n")
         ws.push("fork")
         ws._git(ws.work, "fetch", "-q", "fork")
-        hook = ws.work / ".git" / "hooks" / "pre-push"
-        hook.write_text(HOOK.format(python=sys.executable, role=CONTRIBUTOR))
-        hook.chmod(0o755)
+        ws.install_hook(CONTRIBUTOR)
         ws.commit("README.md", "clean\n")
         self.assertEqual(ws.push("fork").returncode, 0)
 

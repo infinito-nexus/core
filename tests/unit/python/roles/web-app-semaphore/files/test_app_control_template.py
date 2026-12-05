@@ -19,14 +19,7 @@ SCRIPT = (
     / "repository"
     / "app-control.sh"
 )
-FAKE_SSH = """#!/usr/bin/env bash
-printf 'CALL %s\\n' "$*" >>"${SSH_LOG}"
-for arg in "$@"; do
-	case "${arg}" in
-	UserKnownHostsFile=*) cat "${arg#UserKnownHostsFile=}" >>"${SSH_LOG}" ;;
-	esac
-done
-"""
+FAKE_SSH = Path(__file__).parent / "fixtures" / "app-control-ssh.sh"
 KNOWN = "host.docker.internal ssh-ed25519 AAAAhostkey"
 
 
@@ -36,9 +29,7 @@ class TemplateScriptTests(unittest.TestCase):
         root = Path(self.tmp.name)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        ssh = bin_dir / "ssh"
-        ssh.write_text(FAKE_SSH, encoding="utf-8")
-        ssh.chmod(0o755)
+        (bin_dir / "ssh").symlink_to(FAKE_SSH)
         self.log = root / "ssh.log"
         self.env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",

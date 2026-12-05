@@ -59,6 +59,7 @@ SECOND_READ_KEY = {
 KEYCLOAK_REFUSAL = (
     f"the alias {ALIAS} belongs to an organization without the workspace marker"
 )
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "python3.sh"
 SHIM = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -177,11 +178,7 @@ class ScriptCase:
         shim = self.bin / "ansible-playbook"
         shim.write_text(SHIM, encoding="utf-8")
         shim.chmod(0o755)
-        python = self.bin / "python3"
-        python.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8"
-        )
-        python.chmod(0o755)
+        (self.bin / "python3").symlink_to(PYTHON_STUB)
         for package in ("cli", "utils"):
             (self.src / package).symlink_to(PROJECT_ROOT / package)
         (self.src / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
@@ -207,6 +204,7 @@ class ScriptCase:
             "SSH_AUTH_SOCK": str(self.tmp / "agent.sock"),
             "WORKSPACE_INVENTORY_FILE": "devices.yml",
             "INFINITO_SRC_DIR": str(self.src),
+            "STUB_PYTHON": sys.executable,
             "SHIM_MODE": mode,
             "SHIM_RECORD": str(self.record),
             "SHIM_REFUSAL": KEYCLOAK_REFUSAL,

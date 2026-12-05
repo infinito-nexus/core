@@ -458,13 +458,7 @@ BUILD_HANDLERS = (
     "🔨 Build the services queued for a lone recreate",
 )
 TARGETS = ["web", "worker"]
-FAKE_COMPOSE = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >> "${STUB_LOG}"\n'
-    'if [[ " $* " == *" --pull "* && -n "${STUB_PULL_FAILS:-}" ]]; then\n'
-    "    exit 1\n"
-    "fi\n"
-)
+FAKE_COMPOSE = Path(__file__).parent / "fixtures" / "pull_compose.sh"
 
 
 def _build_calls(name: str, pull_fails: bool) -> tuple[int, list[str]]:
@@ -492,9 +486,7 @@ def _build_calls(name: str, pull_fails: bool) -> tuple[int, list[str]]:
         compose_service_up_targets=TARGETS
     )
     with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "compose"
-        stub.write_text(FAKE_COMPOSE, encoding="utf-8")
-        stub.chmod(0o755)
+        (Path(tmp) / "compose").symlink_to(FAKE_COMPOSE)
         log = Path(tmp) / "compose.log"
         run_env = {
             "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",

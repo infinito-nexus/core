@@ -19,20 +19,7 @@ SCRIPT = (
 )
 CONTAINER_ROOT = "/data/git/repositories"
 
-FAKE_CONTAINER = f"""#!/bin/sh
-[ "$1" = exec ] && [ "$2" = -u ] || exit 2
-if [ -n "$FAKE_EXEC_FAIL" ]; then
-  echo "container is not running" >&2
-  exit 1
-fi
-shift 4
-for arg do
-  shift
-  [ "$arg" = {CONTAINER_ROOT} ] && arg="$FAKE_ROOT"
-  set -- "$@" "$arg"
-done
-exec "$@"
-"""
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
 
 
 class TestGiteaGcScript(unittest.TestCase):
@@ -41,9 +28,7 @@ class TestGiteaGcScript(unittest.TestCase):
         base = Path(self._tmp.name)
         self.bin = base / "bin"
         self.bin.mkdir()
-        fake = self.bin / "container"
-        fake.write_text(FAKE_CONTAINER)
-        fake.chmod(0o755)
+        (self.bin / "container").symlink_to(FAKE_CONTAINER)
         self.root = base / "repositories"
         self.pack = self.root / "org" / "repo.git" / "objects" / "pack"
 
@@ -68,6 +53,7 @@ class TestGiteaGcScript(unittest.TestCase):
                 "GITEA_GARBAGE_COLLECTOR_MINUTES_ROUTINE": "60",
                 "GITEA_GARBAGE_COLLECTOR_MINUTES_PRESSURE": "10",
                 "FAKE_ROOT": str(self.root),
+                "FAKE_CONTAINER_ROOT": CONTAINER_ROOT,
                 **extra,
             },
             capture_output=True,

@@ -5,6 +5,7 @@ import sys
 import unittest
 from importlib import import_module
 from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
 
@@ -18,6 +19,7 @@ from ._semaphore_fake import (
 )
 
 KEYCLOAK_TESTS = "tests.unit.python.roles.web-app-keycloak.files.workspace"
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "python3.sh"
 STATE_LIB = """import itertools
 import os
 import pickle
@@ -334,11 +336,7 @@ class MembersScriptTests(unittest.TestCase):
         spec = spec_from_file_location("stub_state", lib / "stub_state.py")
         stub_state = module_from_spec(spec)
         spec.loader.exec_module(stub_state)
-        python = self.runner.bin / "python3"
-        python.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8"
-        )
-        python.chmod(0o755)
+        (self.runner.bin / "python3").symlink_to(PYTHON_STUB)
         workspace = self.runner.src.joinpath(
             "roles", "web-app-keycloak", "files", "python", "workspace", "members.py"
         )
@@ -382,6 +380,7 @@ class MembersScriptTests(unittest.TestCase):
             "WORKSPACE_MEMBER": keycloak.BOB,
             "SEMAPHORE_API_URL": "http://semaphore.invalid/api",
             "SEMAPHORE_STORE_USERNAME": "store",
+            "STUB_PYTHON": sys.executable,
             "STUB_ROOT": str(PROJECT_ROOT),
             "STUB_LIB": str(lib),
             "STUB_PROJECT": str(project_id),

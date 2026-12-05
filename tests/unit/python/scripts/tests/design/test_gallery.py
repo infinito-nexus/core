@@ -12,27 +12,15 @@ from utils.cache.files import PROJECT_ROOT, read_text
 SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "design" / "gallery.sh"
 APP = "web-app-gallery-stub"
 
-LOAD_SH = (
-    'export PYTHON="${STUB_BIN}/python"\n'
-    "export INFINITO_PLAYWRIGHT_REPORTS_BASE_DIR=/reports\n"
-)
-CONTAINER_SH = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "${cmd}" >>"${STUB_LOG}"\n'
-    'if [[ "${cmd}" == tar* ]]; then tar -C "${STUB_SHOTS}" -cf - .; fi\n'
-)
-PYTHON_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "python %s\\n" "$*" >>"${STUB_LOG}"\n'
-    '[[ "$4" =~ ^[a-z0-9-]+$ ]] || exit 2\n'
-    'printf "%s/%s\\n" "${STUB_ROOT}" "$4"\n'
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+LOAD_SH = FIXTURES / "load.sh"
+CONTAINER_SH = FIXTURES / "container.sh"
+PYTHON_STUB = FIXTURES / "python.sh"
 
 
-def _place(path: Path, body: str) -> None:
+def _place(path: Path, fixture: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
-    path.chmod(0o755)
+    path.symlink_to(fixture)
 
 
 class TestGalleryScript(unittest.TestCase):
