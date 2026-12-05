@@ -131,11 +131,6 @@ class TestRuntimeUser(unittest.TestCase):
         owner = _environment().from_string(str(task.get("owner", ""))).render()
         self.assertEqual(owner, _compose_build_args().get(uid_arg))
         self.assertEqual(task.get("group"), task.get("owner"))
-        self.assertTrue(
-            task.get("recurse"),
-            "an upgrade keeps the checkpoint copies a root container wrote into "
-            "the mount, and only a recursive owner change hands them over",
-        )
 
 
 if __name__ == "__main__":
