@@ -33,6 +33,29 @@ def _apply_pacman_conf(content: str | None) -> str | None:
         return conf.read_text(encoding="utf-8") if conf.exists() else None
 
 
+def _pass1(helper: Path) -> tuple[subprocess.CompletedProcess[str], str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        baseline = Path(tmp) / "baseline"
+        (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
+        (baseline / "scripts" / "meta" / "env" / "load.sh").touch()
+        summary = Path(tmp) / "summary.md"
+        env = {
+            **os.environ,
+            "INFINITO_MIGRATION_BASELINE": TAG,
+            "BASELINE_DIR": str(baseline),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        }
+        result = subprocess.run(
+            ["bash", str(FIXTURES / "pass1.sh"), str(helper)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        line = summary.read_text(encoding="utf-8") if summary.exists() else ""
+    return result, line
+
+
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as runner_temp:
         env = {
@@ -95,27 +118,21 @@ class TestMigrationCompat(unittest.TestCase):
     def test_pass1_summary_names_every_compat_fixup(self) -> None:
         fixups = _compat("list").stdout.split()
         self.assertTrue(fixups)
-        with tempfile.TemporaryDirectory() as tmp:
-            baseline = Path(tmp) / "baseline"
-            (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
-            (baseline / "scripts" / "meta" / "env" / "load.sh").touch()
-            summary = Path(tmp) / "summary.md"
-            env = {
-                **os.environ,
-                "INFINITO_MIGRATION_BASELINE": TAG,
-                "BASELINE_DIR": str(baseline),
-                "GITHUB_STEP_SUMMARY": str(summary),
-            }
-            subprocess.run(
-                ["bash", str(FIXTURES / "pass1.sh"), str(HELPER)],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            line = summary.read_text(encoding="utf-8")
+        result, line = _pass1(HELPER)
+        self.assertEqual(result.returncode, 0, result.stderr)
         for fixup in fixups:
             self.assertIn(fixup, line)
+
+    def test_pass1_fails_when_the_compat_list_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            utils = Path(root) / "scripts" / "tests" / "deploy" / "utils"
+            utils.mkdir(parents=True)
+            helper = utils / HELPER.name
+            helper.write_text(HELPER.read_text(encoding="utf-8"), encoding="utf-8")
+            (utils / COMPAT.name).write_text("exit 3\n", encoding="utf-8")
+            result, line = _pass1(helper)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(line, "")
 
 
 if __name__ == "__main__":

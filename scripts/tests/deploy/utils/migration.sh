@@ -40,17 +40,17 @@ _migration_summary() {
 
 # Output: comma-separated names of the compat fixups the node image carries
 _migration_compat() {
-	local -a names
-	mapfile -t names < <(bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" list)
-	local IFS=,
-	printf '%s\n' "${names[*]:-none}"
+	local names
+	names="$(bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" list)" || return
+	names="${names//$'\n'/,}"
+	printf '%s\n' "${names:-none}"
 }
 
 # Param: $1.. the baseline's deploy command, run from the root of its checkout
 migration_pass1() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
 	local dir compat rc=0
-	compat="$(_migration_compat)"
+	compat="$(_migration_compat)" || return
 	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling on the node image of the tree under test (compat fixups: ${compat})"
 	dir="$(migration_checkout)" || rc=$?
 	if ((rc == 0)); then
