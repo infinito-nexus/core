@@ -172,6 +172,12 @@ openbao:
   enabled: "{{ 'web-app-openbao' in group_names }}"
   shared: "{{ 'web-app-openbao' in group_names }}"
 
+# nocheck: playwright-service-flag  Knot DNS serves the workspace subzone under the default knot DNS flavor, and its workspace step alone hands apply the workspace_dns zone; the workspace specs gate on SEMAPHORE_WORKSPACES_ENABLED and PROVISION_DNS_FLAVOR
+knot:
+  bond: 0.5
+  enabled: "{{ 'svc-dns-knot' in group_names }}"
+  shared: "{{ 'svc-dns-knot' in group_names }}"
+
 # nocheck: shared, dynamic-flag  the runner is this role's own container, always on beside Semaphore and never a provider of other roles
 # nocheck: playwright-service-flag, image-healthcheck  the runner opens no port; it polls the server, which records each poll as the runner's touch time
 task-runner:

@@ -71,7 +71,7 @@ The role deploys the Semaphore server and a dedicated task runner and wires them
   While an application is paused, nginx answers every one of its vhosts with HTTP 503 and a self-contained page with a beaver sleeping behind a pause sign, the paused notice and the contact channels of `service_provider.contact`. The page is rendered from the `core` gettext catalogs in every language they translate, picked from `Accept-Language`, with English as the fallback.
 
 - **Variants:**
-  [meta/variants.yml](./meta/variants.yml) defines three variants, each with `tor` on. Variant 0 enables every service but `docs` and adds `web-app-gitea` and the `deploy` block of the foreign-server deploy (see **Test variant**). Variant 1 disables every service but `docs`, whose round replays the instructions of this README. Variant 2 enables `ldap` only, so the login form binds against the directory. Variants 0 and 2 also deploy `web-app-lam`, the application the app-control specs pause and resume.
+  [meta/variants.yml](./meta/variants.yml) defines three variants, each with `tor` on. Variant 0 enables every service but `docs` and adds `web-app-gitea` and the `deploy` block of the foreign-server deploy (see **Test variant**), and with `knot` it deploys `svc-dns-knot`, whose workspace step sets the `workspace_dns` zone every `workspace apply` under the default `knot` DNS flavor requires. Variant 1 disables every service but `docs`, whose round replays the instructions of this README. Variant 2 enables `ldap` only, so the login form binds against the directory. Variants 0 and 2 also deploy `web-app-lam`, the application the app-control specs pause and resume.
 
 ## Foreign-Server Deploy
 
