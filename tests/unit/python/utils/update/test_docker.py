@@ -220,6 +220,14 @@ class TestPlatformCoverage(unittest.TestCase):
         ):
             return docker.publishes_every_platform("app", "1.0", "1.1")
 
+    def _probed(self, index: dict, digest: str) -> tuple[set[str] | None, str, int]:
+        with (
+            mock.patch.object(platforms, "fetch_manifest", return_value=index) as reads,
+            mock.patch.object(platforms, "manifest_digest", return_value=digest),
+        ):
+            found, source = platforms.manifest_platforms_probed("app", "1.0")
+        return found, source, reads.call_count
+
     def test_a_tag_dropping_an_arm_variant_of_the_pin_is_withheld(self) -> None:
         self.assertFalse(
             self._covers(_index(AMD64, ARM_V6, ARM_V7), _index(AMD64, ARM_V7))
@@ -231,6 +239,18 @@ class TestPlatformCoverage(unittest.TestCase):
     def test_a_cached_partial_pin_does_not_hide_a_dropped_platform(self) -> None:
         registry.cache_write("platforms", ["linux/amd64"], "app", "1.0")
         self.assertFalse(self._covers(_index(AMD64, ARM64), _index(AMD64)))
+
+    def test_a_tag_repushed_with_a_platform_more_is_read_again(self) -> None:
+        self._probed(_index(AMD64), "sha256:a")
+        found, source, _reads = self._probed(_index(AMD64, ARM64), "sha256:b")
+        self.assertEqual((found, source), ({"linux/amd64", "linux/arm64"}, "upstream"))
+
+    def test_an_unmoved_tag_is_answered_from_the_cache(self) -> None:
+        self._probed(_index(AMD64, ARM64), "sha256:a")
+        found, source, reads = self._probed(_index(AMD64), "sha256:a")
+        self.assertEqual(
+            (found, source, reads), ({"linux/amd64", "linux/arm64"}, "cache", 0)
+        )
 
 
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"
