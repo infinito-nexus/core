@@ -162,6 +162,9 @@ infinito_test_runner_exec() {
 	docker exec --workdir "${checkout}" \
 		-e INFINITO_SRC_DIR="${checkout}" \
 		-e TMPDIR="${tmpdir}" \
+		-e INFINITO_WORKER_CPU \
+		-e OMP_NUM_THREADS \
+		-e OPENBLAS_NUM_THREADS \
 		"${options[@]}" \
-		"${name}" "$@"
+		"${name}" taskset -c "$(awk '/^Cpus_allowed_list/{print $2}' /proc/self/status)" "$@"
 }

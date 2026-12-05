@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,13 @@ MAKE_STUB = FIXTURES / "wrapper" / "make.sh"
 PYTHON_SHIM = FIXTURES / "wrapper" / "python.sh"
 
 
+def _runner_in(call: str) -> str:
+    found = re.search(r"\binfinito-test-[0-9a-f]{16}\b", call)
+    if not found:
+        raise AssertionError(f"no runner name in {call}")
+    return found.group(0)
+
+
 def _executable(path: Path, fixture: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.symlink_to(fixture)
@@ -67,8 +76,23 @@ class TestWrapperSharedRunner(unittest.TestCase):
         cls._tmp.cleanup()
 
     def _run(
-        self, checkout: Path, script: str, *args: str, **overrides: str
+        self,
+        checkout: Path,
+        script: str,
+        *args: str,
+        cpus: frozenset[int] = frozenset(),
+        **overrides: str,
     ) -> tuple[subprocess.CompletedProcess, list[str]]:
+        """Args:
+        checkout: the checkout whose wrapper runs.
+        script: the wrapper, relative to the checkout.
+        args: the wrapper's arguments.
+        cpus: the CPUs the wrapper is pinned to; empty leaves its affinity.
+        overrides: environment entries over the loaded env.
+
+        Returns:
+            The finished wrapper and the docker and make calls the stubs logged.
+        """
         env = loaded_env(
             self.base,
             HOME=str(self.home),
@@ -93,14 +117,21 @@ class TestWrapperSharedRunner(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            preexec_fn=(lambda: os.sched_setaffinity(0, cpus)) if cpus else None,
         )
         if not log.exists():
             return done, []
         return done, log.read_text().splitlines()  # nocheck: cache-read  stub call log
 
-    def _test_run(self, checkout: Path, **overrides: str):
+    def _test_run(
+        self, checkout: Path, cpus: frozenset[int] = frozenset(), **overrides: str
+    ):
         return self._run(
-            checkout, "scripts/tests/code/wrapper.sh", RUN_SCRIPT, **overrides
+            checkout,
+            "scripts/tests/code/wrapper.sh",
+            RUN_SCRIPT,
+            cpus=cpus,
+            **overrides,
         )
 
     @staticmethod
@@ -125,10 +156,23 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertIn(f"-e INFINITO_SRC_DIR={self.primary} ", call)
         self.assertIn(f"-e TMPDIR={self._tmpdir(self.primary)} ", call)
         self.assertIn(f"-e BASH_ENV={self.primary}/scripts/meta/env/load.sh ", call)
-        self.assertRegex(call, r" infinito-test-[0-9a-f]{16} bash --login ")
+        self.assertRegex(
+            call, r" infinito-test-[0-9a-f]{16} taskset -c \S+ bash --login "
+        )
         self.assertTrue(
             call.endswith(f"bash --login {self.primary}/{RUN_SCRIPT}"), call
         )
+
+    def test_the_runner_exec_keeps_the_callers_cpu_pin_and_worker_sizing(
+        self,
+    ) -> None:
+        pinned = frozenset({0})
+        done, calls = self._test_run(self.primary, cpus=pinned, INFINITO_WORKER_CPU="1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        call = self._runner_exec(calls)
+        for name in ("INFINITO_WORKER_CPU", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+            self.assertIn(f"-e {name} ", call)
+        self.assertRegex(call, r" infinito-test-[0-9a-f]{16} taskset -c 0 bash ")
 
     def test_the_test_run_never_starts_a_deploy_stack(self) -> None:
         _, calls = self._test_run(self.primary)
@@ -182,8 +226,7 @@ class TestWrapperSharedRunner(unittest.TestCase):
         _, linked_calls = self._test_run(self.linked)
         primary_exec = self._runner_exec(primary_calls)
         linked_exec = self._runner_exec(linked_calls)
-        name = primary_exec.split(" bash --login ")[0].rsplit(" ", 1)[1]
-        self.assertIn(f" {name} bash --login ", linked_exec)
+        self.assertEqual(_runner_in(primary_exec), _runner_in(linked_exec))
         self.assertIn(f"--workdir {self.linked} ", linked_exec)
         self.assertIn(f"-e TMPDIR={self._tmpdir(self.linked)} ", linked_exec)
         self.assertNotEqual(self._tmpdir(self.linked), self._tmpdir(self.primary))
@@ -281,10 +324,10 @@ class TestWrapperSharedRunner(unittest.TestCase):
         done, calls = self._run(self.linked, "scripts/lint/wrapper.sh", "python")
         self.assertEqual(done.returncode, 0, done.stderr)
         call = self._runner_exec(calls)
-        name = (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
+        self.assertEqual(_runner_in(self._runner_exec(test_calls)), _runner_in(call))
+        self.assertTrue(
+            call.endswith(f" bash {self.linked}/scripts/lint/python.sh"), call
         )
-        self.assertIn(f" {name} bash {self.linked}/scripts/lint/python.sh", call)
         self.assertIn(f"--workdir {self.linked} ", call)
         self.assertIn("-e LINT_DIFF_FILES= ", call)
 
@@ -293,15 +336,13 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         call = self._runner_exec(calls)
         self.assertRegex(
-            call, r" infinito-test-[0-9a-f]{16} python3 -m utils\.install\.lint$"
+            call,
+            r" infinito-test-[0-9a-f]{16} taskset -c \S+ python3 -m utils\.install\.lint$",
         )
         self.assertFalse([call for call in calls if call.startswith("make ")])
 
     def test_runner_down_removes_the_runner_of_the_checkouts_image(self) -> None:
-        _, test_calls = self._test_run(self.linked)
-        name = (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
-        )
+        name = self._runner_name()
         done, calls = self._run(
             self.linked, "scripts/tests/runner/down.sh", STUB_RUNNER_STATE="true"
         )
@@ -310,9 +351,7 @@ class TestWrapperSharedRunner(unittest.TestCase):
 
     def _runner_name(self) -> str:
         _, test_calls = self._test_run(self.linked)
-        return (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
-        )
+        return _runner_in(self._runner_exec(test_calls))
 
     def test_runner_status_shows_the_runner_of_the_checkouts_image(self) -> None:
         name = self._runner_name()
