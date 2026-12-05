@@ -108,8 +108,6 @@ statuses:
     ci-deploy:
       - other
     actions:
-      - image-mirror
-      - version-update
       - update-check-warn
   eol:
     description: "The role has reached end of life: it ships unmaintained and untested at the operator's own risk, and no other role may reference it."

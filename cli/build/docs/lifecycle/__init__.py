@@ -16,7 +16,9 @@ LEGEND = (
 
 
 def _id(prefix: str, name: str) -> str:
-    return prefix + "".join(char if char.isalnum() else "_" for char in name)
+    return prefix + "".join(
+        char if char.isalnum() else f"_{ord(char):x}_" for char in name
+    )
 
 
 def render(spot: Lifecycle) -> str:

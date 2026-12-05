@@ -29,6 +29,13 @@ client:
   version: RELEASE.2025-08-13T08-35-41Z
 """
 
+DEPRECATED = """---
+demo:
+  image: odoo
+  version: "18.0"
+  lifecycle: deprecated
+"""
+
 UNSTAGED = """---
 demo:
   image: libretranslate/libretranslate
@@ -57,6 +64,9 @@ class TestImageDiscoveryLifecycle(unittest.TestCase):
     def test_a_retired_role_yields_none_of_its_services(self) -> None:
         """Its upstream may withdraw the images; no deploy can reach them."""
         self.assertEqual(set(), self._images(RETIRED))
+
+    def test_a_deprecated_role_yields_none_of_its_services(self) -> None:
+        self.assertEqual(set(), self._images(DEPRECATED))
 
     def test_the_sibling_of_a_retired_service_goes_with_it(self) -> None:
         """Only the primary entry carries the stage, and it speaks for the role."""
