@@ -3,8 +3,8 @@
 #
 # Args:
 #   $1  mode: own (create and list a snapshot), refused (calls the certificate
-#       must not make), restore (ask the host helper to restore the snapshot)
-#       or drop (delete it)
+#       must not make, its own snapshot's delete, rename and edit included)
+#       or restore (ask the host helper to restore the snapshot)
 #   $2  API address host:port
 #   $3  project of the instance
 #   $4  name of the instance
@@ -65,12 +65,12 @@ refused)
 	echo "create $(call POST "/1.0/instances?project=${project}" '{"name": "cli-create-probe", "type": "container", "source": {"type": "none"}}')"
 	echo "volume $(call POST "/1.0/storage-pools/${pool}/volumes/custom?project=${project}" '{"name": "cli-volume-probe", "config": {"size": "1MiB"}}')"
 	echo "delete $(call DELETE "${own}?project=${project}")"
+	echo "snapshot_delete $(call DELETE "${own}/snapshots/${snapshot}?project=${project}")"
+	echo "snapshot_rename $(call POST "${own}/snapshots/${snapshot}?project=${project}" '{"name": "cli-renamed-probe"}')"
+	echo "snapshot_edit $(call PATCH "${own}/snapshots/${snapshot}?project=${project}" '{"expires_at": "2000-01-01T00:00:00Z"}')"
 	;;
 restore)
 	echo "request $(call POST "${own}/snapshots?project=${project}" "{\"name\": \"${request}\"}")"
-	;;
-drop)
-	echo "drop $(call DELETE "${own}/snapshots/${snapshot}?project=${project}")"
 	;;
 *)
 	echo "unknown mode ${mode}" >&2

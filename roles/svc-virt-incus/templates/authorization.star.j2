@@ -7,7 +7,7 @@ GRANTS = {
 
 PROJECT_ENTITLEMENTS = ["can_view"]
 
-INSTANCE_ENTITLEMENTS = ["can_view", "can_manage_snapshots"]
+INSTANCE_ENTITLEMENTS = ["can_view"]
 
 
 def authorize(details, object, entitlement):
@@ -17,6 +17,8 @@ def authorize(details, object, entitlement):
     project, instance = grant
     if object == "project:" + project:
         return entitlement in PROJECT_ENTITLEMENTS
-    if object == "instance:" + project + "/" + instance:
-        return entitlement in INSTANCE_ENTITLEMENTS
-    return False
+    if object != "instance:" + project + "/" + instance:
+        return False
+    if entitlement == "can_manage_snapshots":
+        return details.Method == "POST" and details.Path == "/1.0/instances/" + instance + "/snapshots"
+    return entitlement in INSTANCE_ENTITLEMENTS

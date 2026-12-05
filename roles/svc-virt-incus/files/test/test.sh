@@ -273,8 +273,8 @@ snapshot_check() {
 		fail "the restore helper did not restore ${name} to ${SNAPSHOT} within ${RESTORE_WAIT_SECONDS}s"
 		restore_ok=0
 	fi
-	drop="$(in_instance "${name}" sh -s -- drop "${args[@]}" <"${here}/snapshot.sh")"
-	echo "${drop}"
+	incus snapshot delete "${name}" "${SNAPSHOT}" --project "${project}" ||
+		fail "could not delete ${SNAPSHOT} of ${name} as root"
 
 	kill "${MONITOR_PID}" >/dev/null 2>&1
 	MONITOR_PID=""
@@ -282,8 +282,8 @@ snapshot_check() {
 	unset ORIGINAL_SCRIPTLET
 
 	local manage_ok=1
-	for expected in "create 202" "list 200" "present 200" "drop 202"; do
-		printf '%s\n%s\n' "${own}" "${drop}" | grep -qx "${expected}" ||
+	for expected in "create 202" "list 200" "present 200"; do
+		printf '%s\n' "${own}" | grep -qx "${expected}" ||
 			{ fail "${name}: expected '${expected}' from its own snapshot calls"; manage_ok=0; }
 	done
 	[ "${restore_ok}" -eq 1 ] || manage_ok=0
@@ -291,7 +291,7 @@ snapshot_check() {
 
 	local refused_ok=1
 	local call status
-	for call in other other_snapshot config put_config restore_put files_get files_post console exec state backup create volume delete; do
+	for call in other other_snapshot config put_config restore_put files_get files_post console exec state backup create volume delete snapshot_delete snapshot_rename snapshot_edit; do
 		case "${call}" in
 		other | other_snapshot) status="(403|404)" ;;
 		*) status="403" ;;
@@ -307,7 +307,7 @@ snapshot_check() {
 		expected="project:${project} ${entitlement}"
 		printf '%s\n' "${asked}" | grep -qxF "${expected}" || { fail "the scriptlet was never asked '${expected}'"; pairs_ok=0; }
 	done
-	for entitlement in $(printf '%s\n' "${logging}" | sed -n 's/^INSTANCE_ENTITLEMENTS = \[\(.*\)\]$/\1/p' | tr -d '",'); do
+	for entitlement in $(printf '%s\n' "${logging}" | sed -n 's/^INSTANCE_ENTITLEMENTS = \[\(.*\)\]$/\1/p' | tr -d '",') can_manage_snapshots; do
 		expected="instance:${project}/${name} ${entitlement}"
 		printf '%s\n' "${asked}" | grep -qxF "${expected}" || { fail "the scriptlet was never asked '${expected}'"; pairs_ok=0; }
 	done
