@@ -17,7 +17,7 @@ RESOLVER = (
     / "resolve"
     / "container_id.sh"
 )
-STUB = Path(__file__).parent / "fixtures" / "resolve_container_id_container.sh"
+STUB = Path(__file__).parent / "fixtures" / "resolve_container_id" / "container.sh"
 LOCAL_ID = "0123456789abcdef0123"
 REMOTE_ID = "fedcba9876543210fedc"
 

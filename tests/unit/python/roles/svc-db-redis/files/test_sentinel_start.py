@@ -2,7 +2,7 @@
 binaries and check the Sentinel config it hands to redis-server."""
 
 import os
-import stat
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,22 +13,11 @@ from utils import PROJECT_ROOT
 SCRIPT = (
     PROJECT_ROOT / "roles" / "svc-db-redis" / "files" / "shell" / "sentinel_start.sh"
 )
-
-FAKE_CLI = """#!/bin/sh
-[ "$REDISCLI_AUTH" = "secret" ] || exit 1
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -h) host="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-[ -f "$FAKE_DIR/answers/$host" ] || exit 1
-cat "$FAKE_DIR/answers/$host"
-"""
-
-FAKE_SERVER = """#!/bin/sh
-printf '%s\\n' "$@" > "$FAKE_DIR/argv"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "redis-cli": FIXTURES / "redis" / "cli_stub.sh",
+    "redis-server": FIXTURES / "redis" / "server_stub.sh",
+}
 
 
 def _read(path):
@@ -44,10 +33,8 @@ class SentinelStartTests(unittest.TestCase):
         self.bin = self.base / "bin"
         self.bin.mkdir()
         (self.base / "answers").mkdir()
-        for name, body in (("redis-cli", FAKE_CLI), ("redis-server", FAKE_SERVER)):
-            path = self.bin / name
-            path.write_text(body, encoding="utf-8")
-            path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.bin / name)
         self.password = self.base / "pw"
         self.password.write_text("secret\n", encoding="utf-8")
         self.conf = self.base / "sentinel.conf"
@@ -61,6 +48,7 @@ class SentinelStartTests(unittest.TestCase):
             {
                 "PATH": f"{self.bin}:{env['PATH']}",
                 "FAKE_DIR": str(self.base),
+                "STUB_EXPECTED_AUTH": "secret",
                 "SENTINEL_SELF": "redis-sentinel-a",
                 "SENTINEL_PEERS": "redis-sentinel-b redis-sentinel-c",
                 "SENTINEL_INSTANCES": "redis-a redis-b redis-c",

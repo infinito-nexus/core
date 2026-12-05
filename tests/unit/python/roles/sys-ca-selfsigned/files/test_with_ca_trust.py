@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,11 +9,16 @@ from utils import PROJECT_ROOT
 from utils.domains.default_primary import default_domain_primary
 
 SCRIPT = PROJECT_ROOT / "roles/sys-ca-selfsigned/files/shell/with-ca-trust.sh"
+FIXTURES = Path(__file__).with_name("fixtures")
 
 TRUST_TOOLS = ("update-ca-certificates", "update-ca-trust", "trust", "certutil")
 ANCHOR_WRITERS = ("mkdir", "cp")
+EXIT_STUBS = {
+    0: FIXTURES / "succeeding_tool_stub.sh",
+    1: FIXTURES / "failing_tool_stub.sh",
+}
 
-PROBE = 'printf "%s\\n" "$SSL_CERT_FILE"; stat -c %a "$SSL_CERT_FILE"'
+PROBE = FIXTURES / "print_cert_bundle.sh"
 
 
 class TestWithCaTrust(unittest.TestCase):
@@ -36,9 +42,7 @@ class TestWithCaTrust(unittest.TestCase):
         self._tmp.cleanup()
 
     def _stub(self, name, code):
-        stub = self.bin_dir / name
-        stub.write_text(f"#!/bin/sh\nexit {code}\n")
-        stub.chmod(0o755)
+        shutil.copy(EXIT_STUBS[code], self.bin_dir / name)
 
     def run_wrapper(self, **extra_env):
         """Run the wrapper around a probe printing the exported bundle.
@@ -60,7 +64,7 @@ class TestWithCaTrust(unittest.TestCase):
         env.pop("CA_TRUST_CERT_EXTRA", None)
         env.update(extra_env)
         done = subprocess.run(
-            ["sh", str(SCRIPT), "sh", "-c", PROBE],
+            ["sh", str(SCRIPT), "sh", str(PROBE)],
             env=env,
             capture_output=True,
             text=True,
@@ -104,9 +108,10 @@ class TestWithCaTrust(unittest.TestCase):
             self.assertTrue(combined.endswith("ROOT-CA\n"))
 
     def test_trust_tool_output_stays_off_the_payload_stdout(self):
-        stub = self.bin_dir / "update-ca-certificates"
-        stub.write_text('#!/bin/sh\necho "1 added, 0 removed; done."\n')
-        stub.chmod(0o755)
+        shutil.copy(
+            FIXTURES / "chatty_trust_tool_stub.sh",
+            self.bin_dir / "update-ca-certificates",
+        )
 
         path, mode = self.run_wrapper()
 

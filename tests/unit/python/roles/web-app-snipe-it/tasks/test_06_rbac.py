@@ -18,12 +18,12 @@ RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
 DOCKERFILE = ROLE / "files/Dockerfile"
 WEB_USER = "SNIPE_IT_WEB_USER"
 BUILD_USER = re.compile(r"^USER (?!root$)(\S+)$", re.MULTILINE)
-CONVERGE_EXEC = "container exec {{ SNIPE_IT_LOCAL_CID | quote }} sh -c"
+CONVERGE_EXEC = "container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} sh -s --"
 CONVERGE_ARGS = (
-    "_ {{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} "
+    "{{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} "
     "{{ SNIPE_IT_FILE_CACHE_PATH | quote }}"
 )
-CONVERGE_SCRIPT = re.compile(r"sh -c '(.*)' _ ", re.DOTALL)
+CONVERGE_SCRIPT = re.compile(r"^\{\{ lookup\('file', '([^']+)'\) \}\}$")
 STACK_HOST_GATE = "IS_STACK_HOST | bool"
 
 
@@ -83,9 +83,10 @@ def _rbac_tasks() -> list[dict]:
     return load_yaml_any(str(RBAC_TASKS), default_if_missing=[])
 
 
-def _converge_script() -> str:
-    task = _rbac_tasks()[_converge_index(_rbac_tasks())]
-    return CONVERGE_SCRIPT.search(task["ansible.builtin.shell"]["cmd"]).group(1)
+def _converge_script() -> Path:
+    tasks = _rbac_tasks()
+    stdin = tasks[_converge_index(tasks)]["args"]["stdin"]
+    return ROLE / "files" / CONVERGE_SCRIPT.match(stdin).group(1)
 
 
 def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedProcess:
@@ -99,7 +100,8 @@ def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedPro
       The finished converge script.
     """
     return subprocess.run(
-        ["sh", "-c", _converge_script(), "_", owner, str(log), str(cache)],
+        ["sh", "-s", "--", owner, str(log), str(cache)],
+        input=read_text(str(_converge_script())),
         capture_output=True,
         text=True,
         check=False,

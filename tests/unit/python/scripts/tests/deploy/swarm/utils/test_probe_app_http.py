@@ -30,71 +30,42 @@ SAVE_HOOK = (
     / "failover_save.sh"
 )
 
-DOCKER = """#!/bin/sh
-while [ "$1" = exec ]; do
-	shift
-	while [ "${1#-}" != "$1" ]; do
-		case "$1" in
-		-u | -e | -w) shift 2 ;;
-		*) shift ;;
-		esac
-	done
-	shift
-	if [ "$1" = docker ]; then
-		shift
-	fi
-done
-exec "$@"
-"""
-CURL = """#!/bin/sh
-printf '%s' "${STUB_CODE}"
-exit "${STUB_RC}"
-"""
-WGET = """#!/bin/sh
-printf '  HTTP/1.1 301 Moved Permanently\\n  HTTP/1.1 %s Stub\\n' "${STUB_CODE}" >&2
-exit "${STUB_RC}"
-"""
-WP = """#!/bin/sh
-case "$2" in
-create)
-	for arg in "$@"; do
-		case "$arg" in --post_title=*) printf '%s' "${arg#--post_title=}" >"${STUB_STORE}" ;; esac
-	done
-	echo 42
-	;;
-get) cat "${STUB_STORE}${STUB_SUFFIX}" ;;
-esac
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+DOCKER = FIXTURES / "docker_exec_passthrough_stub.sh"
+CURL = FIXTURES / "curl_stub.sh"
+WGET = FIXTURES / "wget_stub.sh"
+WP = FIXTURES / "wp_stub.sh"
+PROBE_IN_CONTEXT = FIXTURES / "probe_app_http_in_context.sh"
+PRINT_FAILOVER_SAVE = FIXTURES / "print_failover_save.sh"
 TOOLS = ("sh", "sed", "tail", "cat")
 
 
 class _Stubs:
-    def __init__(self, tmp: str, programs: dict[str, str]):
+    def __init__(self, tmp: str, programs: dict[str, Path]):
         self.bin = Path(tmp) / "bin"
         self.bin.mkdir()
         for name in TOOLS:
             (self.bin / name).symlink_to(shutil.which(name))
-        for name, body in {"docker": DOCKER, **programs}.items():
-            path = self.bin / name
-            path.write_text(body)
-            path.chmod(0o755)
+        for name, fixture in {"docker": DOCKER, **programs}.items():
+            shutil.copy(fixture, self.bin / name)
 
 
 def _probe(
-    programs: dict[str, str], *, code: str, rc: int
+    programs: dict[str, Path], *, code: str, rc: int
 ) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as tmp:
         stubs = _Stubs(tmp, programs)
         env = dict(os.environ)
         env.update(
-            APP_ID="web-app-wordpress", BASH_ENV="", STUB_CODE=code, STUB_RC=str(rc)
+            APP_ID="web-app-wordpress",
+            BASH_ENV="",
+            CONTEXT_SH=str(CONTEXT),
+            STUB_PATH=str(stubs.bin),
+            STUB_CODE=code,
+            STUB_RC=str(rc),
         )
         return subprocess.run(
-            [
-                "bash",
-                "-c",
-                f'source "{CONTEXT}"; PATH="{stubs.bin}"; probe_app_http node ctr 80',
-            ],
+            ["bash", str(PROBE_IN_CONTEXT)],
             cwd=PROJECT_ROOT,
             env=env,
             capture_output=True,
@@ -163,9 +134,9 @@ class TestWordpressSaveHook(unittest.TestCase):
 class TestSaveHookDiscovery(unittest.TestCase):
     def _hook(self, app_id: str) -> str:
         env = dict(os.environ)
-        env.update(APP_ID=app_id, BASH_ENV="")
+        env.update(APP_ID=app_id, BASH_ENV="", CONTEXT_SH=str(CONTEXT))
         return subprocess.run(
-            ["bash", "-c", f'source "{CONTEXT}"; printf "%s" "${{FAILOVER_SAVE}}"'],
+            ["bash", str(PRINT_FAILOVER_SAVE)],
             cwd=PROJECT_ROOT,
             env=env,
             capture_output=True,

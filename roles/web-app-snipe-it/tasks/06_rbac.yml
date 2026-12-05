@@ -2,13 +2,10 @@
 - name: "🪪 snipe-it: hand an existing LDAP log and file cache to {{ SNIPE_IT_WEB_USER }}"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
-      container exec {{ SNIPE_IT_LOCAL_CID | quote }} sh -c
-      'changed=;
-      if [ -e "$2" ] && [ "$(stat -c %U "$2")" != "$1" ]; then chown "$1" "$2" || exit 1; changed=1; fi;
-      if [ -d "$3" ]; then foreign=$(find "$3" ! -user "$1" -print -quit) || exit 1;
-      if [ -n "$foreign" ]; then find "$3" ! -user "$1" -exec chown "$1" {} + || exit 1; changed=1; fi; fi;
-      [ -z "$changed" ] || echo changed'
-      _ {{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} {{ SNIPE_IT_FILE_CACHE_PATH | quote }}
+      container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} sh -s --
+      {{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} {{ SNIPE_IT_FILE_CACHE_PATH | quote }}
+  args:
+    stdin: "{{ lookup('file', 'shell/ldap_log_owner.sh') }}"
   register: snipe_it_ldap_log_owner
   changed_when: snipe_it_ldap_log_owner.stdout | trim == 'changed'
   delegate_to: "{{ SNIPE_IT_HOST_NODE if IS_STACK_HOST | bool else inventory_hostname }}"

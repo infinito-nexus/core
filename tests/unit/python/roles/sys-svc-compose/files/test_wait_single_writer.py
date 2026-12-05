@@ -18,14 +18,11 @@ from utils.cache.files import PROJECT_ROOT
 FILES = PROJECT_ROOT / "roles" / "sys-svc-compose" / "files"
 SCRIPT = FILES / "shell" / "wait_single_writer.sh"
 COUNT = FILES / "python" / "writer_count.py"
-CONTAINER_STUB = f"""#!/usr/bin/env bash
-echo "$*" >> "${{EXEC_LOG}}"
-shift 4
-exec {sys.executable} "$@"
-"""
-RESOLVER_STUB = """#!/usr/bin/env bash
-printf 'cid-%s\\n' "$2"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "resolve-container-id": FIXTURES / "resolve_container_id" / "stub.sh",
+    "container": FIXTURES / "exec" / "python_container_stub.sh",
+}
 
 
 class _Writer(BaseHTTPRequestHandler):
@@ -41,13 +38,8 @@ class TestWaitSingleWriter(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        for name, body in (
-            ("resolve-container-id", RESOLVER_STUB),
-            ("container", CONTAINER_STUB),
-        ):
-            path = self.tmp / name
-            path.write_text(body)
-            path.chmod(0o755)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.tmp / name)
         self.log = self.tmp / "exec.log"
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Writer)
         self.addCleanup(self.server.server_close)
@@ -60,6 +52,7 @@ class TestWaitSingleWriter(unittest.TestCase):
             **os.environ,
             "PATH": f"{self.tmp}:{os.environ['PATH']}",
             "EXEC_LOG": str(self.log),
+            "STUB_PYTHON": sys.executable,
             "BIN_RESOLVE_CONTAINER_ID": str(self.tmp / "resolve-container-id"),
             "BIN_WRITER_COUNT": str(COUNT),
         }

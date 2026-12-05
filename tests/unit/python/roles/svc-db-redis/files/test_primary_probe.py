@@ -19,18 +19,11 @@ from utils.cache.files import PROJECT_ROOT
 SCRIPT = (
     PROJECT_ROOT / "roles" / "svc-db-redis" / "files" / "shell" / "primary_probe.sh"
 )
-CONTAINER_STUB = """#!/usr/bin/env bash
-[ "$1" = exec ] || exit 0
-if [ "$3" = getent ]; then
-	[ "$5" = "tasks.redis_redis-m2" ] && printf '%s tasks.redis_redis-m2\\n' "${M2_IP}"
-	exit 0
-fi
-printf '%s\\n%s\\n' "${SENTINEL_ANSWER}" 6379
-"""
-RESOLVER_STUB = """#!/usr/bin/env bash
-echo "$2" >> "${RESOLVE_LOG}"
-printf 'cid-%s\\n' "$2"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "resolve-container-id": FIXTURES / "logging_resolve_container_id_stub.sh",
+    "container": FIXTURES / "sentinel_container_stub.sh",
+}
 
 
 class TestRedisPrimaryProbe(unittest.TestCase):
@@ -38,13 +31,8 @@ class TestRedisPrimaryProbe(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         shutil.copy(SCRIPT, self.tmp / "primary-probe-redis")
-        for name, body in (
-            ("resolve-container-id", RESOLVER_STUB),
-            ("container", CONTAINER_STUB),
-        ):
-            path = self.tmp / name
-            path.write_text(body)
-            path.chmod(0o755)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.tmp / name)
         self.log = self.tmp / "resolve.log"
 
     def _run(self, answer, instance):

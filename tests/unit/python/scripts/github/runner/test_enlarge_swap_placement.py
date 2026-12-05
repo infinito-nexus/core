@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -9,34 +10,14 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "scripts" / "github" / "runner" / "enlarge_swap.sh"
-SUDO_STUB = '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-ZRAM_SUDO_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-    'if [ "$1" = zramctl ] && [ "$2" = --find ]; then echo /dev/zram0; fi\n'
-)
-HOT_ADD_SUDO_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-    'if [ "$1" = cat ] && [ "$2" = /sys/class/zram-control/hot_add ]; then echo 1; fi\n'
-    'if [ "$1" = zramctl ] && [ "$2" = --find ]; then exit 1; fi\n'
-)
-DF_STUB = (
-    "#!/usr/bin/env bash\n"
-    'echo "Avail"\n'
-    'if [ "${*: -1}" = /mnt ]; then echo "${STUB_MNT_FREE}"; else echo "${STUB_ROOT_FREE}"; fi\n'
-)
-MOUNTPOINT_STUB = '#!/usr/bin/env bash\n[ "${STUB_MNT_MOUNTED}" = 1 ]\n'
-STAT_STUB = (
-    "#!/usr/bin/env bash\n"
-    'case "${*: -1}" in\n'
-    "/mnt) echo 2049 ;;\n"
-    '/var/lib/containerd) if [ "${STUB_CONTAINERD_DEV}" = missing ]; then exit 1; fi\n'
-    '  echo "${STUB_CONTAINERD_DEV}" ;;\n'
-    "*) exit 1 ;;\n"
-    "esac\n"
-)
-DUMP_STUB = '#!/usr/bin/env bash\nprintf "dump %s\\n" "$1" >>"${STUB_LOG}"\n'
+FIXTURES = Path(__file__).with_name("fixtures")
+SUDO_STUB = FIXTURES / "sudo_stub.sh"
+ZRAM_SUDO_STUB = FIXTURES / "zram_sudo_stub.sh"
+HOT_ADD_SUDO_STUB = FIXTURES / "hot_add_sudo_stub.sh"
+DF_STUB = FIXTURES / "df_stub.sh"
+MOUNTPOINT_STUB = FIXTURES / "mountpoint_stub.sh"
+STAT_STUB = FIXTURES / "stat_stub.sh"
+DUMP_STUB = FIXTURES / "dump_state_stub.sh"
 
 
 def enlarge(
@@ -70,7 +51,7 @@ def enlarge(
         (runner_dir / "enlarge_swap.sh").symlink_to(SCRIPT)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        for path, body in (
+        for path, fixture in (
             (runner_dir / "dump_state.sh", DUMP_STUB),
             (
                 bin_dir / "sudo",
@@ -80,8 +61,7 @@ def enlarge(
             (bin_dir / "mountpoint", MOUNTPOINT_STUB),
             (bin_dir / "stat", STAT_STUB),
         ):
-            path.write_text(body)
-            path.chmod(0o755)
+            shutil.copy(fixture, path)
         log = root / "sudo.log"
         log.touch()
         env = {

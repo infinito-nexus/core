@@ -30,15 +30,11 @@ CHECK = (
     / "python"
     / "primary_probe_http.py"
 )
-CONTAINER_STUB = """#!/usr/bin/env bash
-echo "$*" >> "${EXEC_LOG}"
-cat > "${EXEC_LOG}.stdin"
-exit "${EXEC_RC}"
-"""
-RESOLVER_STUB = """#!/usr/bin/env bash
-[ -n "${RESOLVE_FAILS}" ] && exit "${RESOLVE_FAILS}"
-printf 'cid-%s\\n' "$2"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "resolve-container-id": FIXTURES / "resolve_container_id" / "stub.sh",
+    "container": FIXTURES / "exec" / "logging_container_stub.sh",
+}
 
 
 class TestHttpPrimaryProbe(unittest.TestCase):
@@ -47,13 +43,8 @@ class TestHttpPrimaryProbe(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         shutil.copy(SCRIPT, self.tmp / "primary-probe-http")
         shutil.copy(CHECK, self.tmp / "primary-probe-http.py")
-        for name, body in (
-            ("resolve-container-id", RESOLVER_STUB),
-            ("container", CONTAINER_STUB),
-        ):
-            path = self.tmp / name
-            path.write_text(body)
-            path.chmod(0o755)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.tmp / name)
         self.log = self.tmp / "exec.log"
 
     def _run(

@@ -3,7 +3,7 @@ binaries and check which role the instance starts in, and that the writable
 main config keeps the include as the owner of every setting it declares."""
 
 import os
-import stat
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,22 +12,11 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles" / "svc-db-redis" / "files" / "shell" / "ha_start.sh"
-
-FAKE_CLI = """#!/bin/sh
-[ "$REDISCLI_AUTH" = "sentinel-pw" ] || exit 1
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -h) host="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-[ -f "$FAKE_DIR/answers/$host" ] || exit 1
-cat "$FAKE_DIR/answers/$host"
-"""
-
-FAKE_SERVER = """#!/bin/sh
-printf '%s\\n' "$@" > "$FAKE_DIR/argv"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "redis-cli": FIXTURES / "redis" / "cli_stub.sh",
+    "redis-server": FIXTURES / "redis" / "server_stub.sh",
+}
 
 
 def _read(path):
@@ -43,10 +32,8 @@ class HaStartTests(unittest.TestCase):
         self.bin = self.base / "bin"
         self.bin.mkdir()
         (self.base / "answers").mkdir()
-        for name, body in (("redis-cli", FAKE_CLI), ("redis-server", FAKE_SERVER)):
-            path = self.bin / name
-            path.write_text(body, encoding="utf-8")
-            path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.bin / name)
         self.include = self.base / "infinito.conf"
         self.include.write_text(
             "# owned\nuser default on >pw ~* &* +@all\nmaxmemory 100mb\n",
@@ -70,6 +57,7 @@ class HaStartTests(unittest.TestCase):
             {
                 "PATH": f"{self.bin}:{env['PATH']}",
                 "FAKE_DIR": str(self.base),
+                "STUB_EXPECTED_AUTH": "sentinel-pw",
                 "REDIS_HA_SELF": self_name,
                 "REDIS_HA_BOOTSTRAP": "redis-a",
                 "REDIS_HA_MASTER_NAME": "redis",

@@ -13,6 +13,7 @@ helper failure stops the purge instead of passing silently.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,33 +35,25 @@ PURGE = (
 )
 SWARM_NAME = "purge-test"
 SERVERS = Path("/etc/nginx/conf.d/servers")
-INTERPRETER = f'#!/usr/bin/env bash\nexec {sys.executable} "$@"\n'
-FAILING_HELPER = (
-    "#!/usr/bin/env bash\n"
-    'case " $* " in *" utils.cleanup.nginx_vhosts "*) exit 1 ;; esac\n'
-    f'exec {sys.executable} "$@"\n'
-)
+FIXTURES = Path(__file__).with_name("fixtures")
+DOCKER = FIXTURES / "call_logging_docker_stub.sh"
+INTERPRETER = FIXTURES / "python3" / "passthrough_stub.sh"
+FAILING_HELPER = FIXTURES / "python3" / "failing_vhost_helper_stub.sh"
 
 
 class TestPurgeStacksVhosts(unittest.TestCase):
-    def _purge(self, apps: str, python3: str) -> tuple[int, list[list[str]]]:
+    def _purge(self, apps: str, python3: Path) -> tuple[int, list[list[str]]]:
         with tempfile.TemporaryDirectory() as tmp:
             stub_bin = Path(tmp) / "bin"
             stub_bin.mkdir()
             calls = Path(tmp) / "docker.calls"
-            docker = stub_bin / "docker"
-            docker.write_text(
-                "#!/usr/bin/env bash\n"
-                f"printf '%s\\x1f' \"$@\" >>'{calls}'\n"
-                f"printf '\\n' >>'{calls}'\n"
-            )
-            docker.chmod(0o755)
-            stub = stub_bin / "python3"
-            stub.write_text(python3)
-            stub.chmod(0o755)
+            shutil.copy(DOCKER, stub_bin / "docker")
+            shutil.copy(python3, stub_bin / "python3")
 
             env = dict(os.environ)
             env.update(
+                STUB_CALLS=str(calls),
+                STUB_PYTHON=sys.executable,
                 apps=apps,
                 SWARM_NAME=SWARM_NAME,
                 INFINITO_DOMAIN=default_domain_primary(),

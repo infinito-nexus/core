@@ -15,23 +15,18 @@ REQUEST = "python3 -m infinito_elector.mariadb_seed request"
 ATTACH = f"python3 -m infinito_elector.mariadb_seed attach {DONOR}"
 ELECTOR = "python3 -m infinito_elector"
 
-LOGGING_STUB = (
-    '#!/usr/bin/env bash\nprintf \'%s\\n\' "$(basename "$0") $*" >> "${STUB_LOG}"\n'
-)
+FIXTURES = Path(__file__).with_name("fixtures")
 STUBS = {
-    "gosu": '#!/usr/bin/env bash\nshift\nexec "$@"\n',
-    "python3": LOGGING_STUB
-    + 'if [ "$*" = "-m infinito_elector.mariadb_seed request" ]; then\n'
-    + "  printf '%s\\n' \"${STUB_DONOR}\"\n"
-    + "fi\n",
-    "mbstream": LOGGING_STUB + 'cat > /dev/null\nmkdir -p "$3/mysql"\n',
-    "mariadb-backup": LOGGING_STUB,
-    "docker-entrypoint.sh": LOGGING_STUB + 'exec "${REAL_SLEEP}" 30\n',
-    "mariadb-admin": "#!/bin/sh\nexit 0\n",
-    "mariadb": "#!/bin/sh\necho 0\n",
-    "chown": "#!/bin/sh\nexit 0\n",
-    "flock": "#!/bin/sh\nexit 0\n",
-    "sleep": "#!/bin/sh\nexit 0\n",
+    "gosu": FIXTURES / "gosu_stub.sh",
+    "python3": FIXTURES / "python3_seed_request_stub.sh",
+    "mbstream": FIXTURES / "mbstream_stub.sh",
+    "mariadb-backup": FIXTURES / "logging_stub.sh",
+    "docker-entrypoint.sh": FIXTURES / "docker_entrypoint_stub.sh",
+    "mariadb-admin": FIXTURES / "succeeding_stub.sh",
+    "mariadb": FIXTURES / "mariadb_stub.sh",
+    "chown": FIXTURES / "succeeding_stub.sh",
+    "flock": FIXTURES / "succeeding_stub.sh",
+    "sleep": FIXTURES / "succeeding_stub.sh",
 }
 
 
@@ -48,10 +43,8 @@ class TestHaEntrypointSeeding(unittest.TestCase):
         self.script.write_text(source.replace(DATADIR, str(self.datadir)))
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        for name, body in STUBS.items():
-            stub = bin_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, bin_dir / name)
         self.log = root / "calls.log"
         self.log.touch()
         self.env = {

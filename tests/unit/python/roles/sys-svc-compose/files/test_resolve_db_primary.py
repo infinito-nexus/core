@@ -22,17 +22,12 @@ SCRIPT = (
     / "db"
     / "primary.sh"
 )
-CONTAINER_STUB = """#!/usr/bin/env bash
-[ "$1 $2" = "service ls" ] && printf '%s\\n' pg_pg-m2 pg_pg-m1 pg_pg-m3
-exit 0
-"""
-PROBE_STUB = """#!/usr/bin/env bash
-echo "$1 $2" >> "${PROBE_LOG}"
-[ "$2" = "${PRIMARY_KEY}" ]
-"""
-RESOLVER_STUB = """#!/usr/bin/env bash
-printf 'cid-%s\\n' "$2"
-"""
+FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = {
+    "resolve-container-id": FIXTURES / "resolve_container_id" / "stub.sh",
+    "container": FIXTURES / "service" / "ls_container_stub.sh",
+    "primary-probe-pg": FIXTURES / "primary_probe_stub.sh",
+}
 
 
 class TestResolveDbPrimary(unittest.TestCase):
@@ -40,14 +35,8 @@ class TestResolveDbPrimary(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         shutil.copy(SCRIPT, self.tmp / "resolve-db-primary")
-        for name, body in (
-            ("resolve-container-id", RESOLVER_STUB),
-            ("container", CONTAINER_STUB),
-            ("primary-probe-pg", PROBE_STUB),
-        ):
-            path = self.tmp / name
-            path.write_text(body)
-            path.chmod(0o755)
+        for name, fixture in STUBS.items():
+            shutil.copy(fixture, self.tmp / name)
         self.log = self.tmp / "probe.log"
 
     def _run(self, primary, engine="pg"):
