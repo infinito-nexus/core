@@ -17,6 +17,7 @@ def _entry(
     covered: str = "0",
     clone: bool = False,
     instructions: str = "",
+    baseline: str = "",
 ) -> dict:
     return {
         "apps": app,
@@ -24,6 +25,8 @@ def _entry(
         "mode": mode,
         "network": network,
         "vpn": "true" if mode == "swarm" else "false",
+        "migration": "true" if baseline else "false",
+        "baseline": baseline,
         "disable": "",
         "priority": "true" if priority else "false",
         "instructions": instructions,
@@ -156,6 +159,22 @@ class TestCells(unittest.TestCase):
         rows = plan.cells(_ENTRIES, [_PRIORITY, _REGULAR])
         architecture = plan._COLUMNS.index("architecture")
         self.assertTrue(all(row[architecture] == to_emoji("arm64") for row in rows))
+
+    def test_a_migration_row_names_its_baseline_and_a_fresh_row_nothing(self) -> None:
+        fresh = _entry("web-app-a", "0", "compose", priority=True)
+        upgraded = _entry("web-app-a", "0", "compose", priority=True, baseline="v9.1.0")
+        rows = plan.cells([fresh, upgraded], [[fresh, upgraded]])
+        column = plan._COLUMNS.index("migration")
+        self.assertEqual(
+            [row[column] for row in rows], ["", f"{to_emoji('migration')}v9.1.0"]
+        )
+
+    def test_the_fresh_and_the_migration_deploy_report_their_own_chunk(self) -> None:
+        fresh = _entry("web-app-a", "0", "compose", priority=True)
+        upgraded = _entry("web-app-a", "0", "compose", priority=True, baseline="v9.1.0")
+        rows = plan.cells([fresh, upgraded], [[upgraded]])
+        batch = plan._COLUMNS.index("batch")
+        self.assertEqual([row[batch] for row in rows], ["", keycap(0)])
 
 
 class TestRender(unittest.TestCase):

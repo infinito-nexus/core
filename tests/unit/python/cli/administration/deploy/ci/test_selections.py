@@ -7,7 +7,7 @@ from typing import ClassVar
 
 from cli.administration.deploy.ci import selections
 from tests.utils.ci.job_names import deploy_job_name
-from utils.github.variant import selection
+from utils.github.variant import label, selection
 from utils.github.variant.pools import DISTROS, FILESYSTEMS
 
 
@@ -327,3 +327,16 @@ class TestFailedSelectionsOnUnpublishedPairs(unittest.TestCase):
         pin, warned = self._replay("debian", "arm64")
         self.assertEqual((pin.distro, pin.architecture), ("debian", "arm64"))
         self.assertEqual(warned, "")
+
+
+class TestFailedSelectionsOfMigrationRows(unittest.TestCase):
+    def _replay(self, prefix: str) -> selection.Pin:
+        name = prefix + deploy_job_name("host", "dsk-blender", "0", orchestrated=False)
+        (token,) = selections.failed_selections([_job(name, "failure")])
+        return selection.parse(token)
+
+    def test_a_failed_migration_row_is_replayed_as_a_migration(self) -> None:
+        self.assertTrue(self._replay(label.migration_prefix("v9.1.0")).migration)
+
+    def test_a_failed_fresh_row_is_replayed_as_fresh(self) -> None:
+        self.assertIs(self._replay("").migration, False)

@@ -7,6 +7,7 @@ set -euo pipefail
 # Param:
 #   apps                app id under test
 #   INFINITO_DISTRO     distro under test (exported by distros.sh)
+#   INFINITO_MIGRATION_BASELINE  optional baseline release tag of a migration row
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
@@ -29,6 +30,15 @@ export INFINITO_IMAGE
 
 if [[ -f "${SCRIPT_DIR}/custom/${apps}.sh" ]]; then
 	exec bash "${SCRIPT_DIR}/custom/${apps}.sh"
+fi
+
+if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
+	# shellcheck source=scripts/tests/deploy/utils/migration.sh
+	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
+	migration_pass1 env INFINITO_PRESERVE_DOCKER_CACHE=true \
+		bash scripts/tests/deploy/ci/dedicated.sh --apps "${apps}"
+	migration_pass2 "${SCRIPT_DIR}/dedicated.sh" --apps "${apps}"
+	exit 0
 fi
 
 exec "${SCRIPT_DIR}/dedicated.sh" --apps "${apps}"

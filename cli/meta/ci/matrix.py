@@ -4,6 +4,7 @@ Usage:
   python -m cli.meta.ci.matrix (--index N | --priority-chunks) [--sweep S] [--modes auto]
       [--whitelist "..."] [--priority "..."] [--lifecycles "..."] [--network auto]
       [--distros "..."] [--filesystem "..."] [--architectures "..."]
+      [--migration auto]
 
 This is the pipeline the deploy jobs discover through, and the single place
 the run's shape is decided:
@@ -43,7 +44,15 @@ from cli.administration.deploy.development.inventory.planner import (
 from cli.meta.ci import chunks, query, slots
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
-from utils.github.variant import axes, instructions, network, pools, selection, vpn
+from utils.github.variant import (
+    axes,
+    instructions,
+    migration,
+    network,
+    pools,
+    selection,
+    vpn,
+)
 from utils.roles.display import display_names
 
 DROPPED = ("priority", "id", "covered", "clone")
@@ -133,6 +142,7 @@ def entries_of(
     distros: tuple[str, ...],
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
+    migration_mode: str = "disabled",
 ) -> list[dict[str, str]]:
     """Every candidate row of the sweep, axes assigned, in global order."""
     return assigned(
@@ -148,6 +158,7 @@ def entries_of(
         distros=distros,
         filesystems=filesystems,
         architectures=architectures,
+        migration_mode=migration_mode,
     )
 
 
@@ -160,6 +171,7 @@ def assigned(
     distros: tuple[str, ...],
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...],
+    migration_mode: str = "disabled",
 ) -> list[dict[str, str]]:
     """*rows* narrowed to the services their variant deploys and assigned their
     axes, in the order given."""
@@ -172,6 +184,7 @@ def assigned(
         filesystems=filesystems,
         architectures=architectures,
         variants_per_app=get_variants(),
+        migration_mode=migration_mode,
     )
 
 
@@ -269,6 +282,7 @@ def build_sweep(
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
     offset: int = 0,
+    migration_mode: str = "disabled",
 ) -> list[list[dict[str, str]]]:
     """Every chunk of the sweep, priority blocks first."""
     return chunks_of(
@@ -283,6 +297,7 @@ def build_sweep(
             distros=distros,
             filesystems=filesystems,
             architectures=architectures,
+            migration_mode=migration_mode,
         ),
         offset,
     )
@@ -302,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lifecycles", default="")
     parser.add_argument("--network", default=None)
     parser.add_argument("--vpn", default=None)
+    parser.add_argument("--migration", default=None)
     parser.add_argument("--distros", default="")
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
@@ -317,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     sweep = axes.resolve_sweep() if args.sweep is None else args.sweep
     network_input = network.resolve_network_input(args.network)
     vpn_mode = vpn.resolve_vpn_mode(args.vpn)
+    migration_mode = migration.resolve_migration_mode(args.migration)
     distros = pools.resolve_distros(args.distros)
     filesystems = pools.resolve_filesystems(args.filesystem)
     architectures = pools.resolve_architectures(args.architectures)
@@ -331,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             distros=distros,
             filesystems=filesystems,
             architectures=architectures,
+            migration_mode=migration_mode,
         )
         print(priority_chunks(leading))
         return 0
@@ -346,6 +364,7 @@ def main(argv: list[str] | None = None) -> int:
         filesystems=filesystems,
         architectures=architectures,
         offset=resolve_offset(args.offset),
+        migration_mode=migration_mode,
     )
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []
     print(json.dumps([{k: v for k, v in e.items() if k not in DROPPED} for e in chunk]))

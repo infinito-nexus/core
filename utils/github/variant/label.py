@@ -29,6 +29,14 @@ _AXIS_GLYPHS = (
     + LOCAL_GLYPH
 )
 
+MIGRATION_GLYPH = to_emoji("migration")
+
+MIGRATION_RE = re.compile(re.escape(MIGRATION_GLYPH) + r"(?P<baseline>v\d+\.\d+\.\d+)?")
+
+
+def migration_prefix(baseline: str) -> str:
+    return f"{MIGRATION_GLYPH}{baseline} "
+
 
 def _alternation(words: Sequence[str]) -> str:
     """A regex alternation over the glyphs of *words*."""
@@ -71,6 +79,8 @@ class Label(NamedTuple):
     architecture: str = ""
     vpn: bool = False
     engine: str = ""
+    migration: bool = False
+    baseline: str = ""
 
 
 def parse_label(name: str) -> Label | None:
@@ -94,12 +104,14 @@ def parse_label(name: str) -> Label | None:
         matter because a priority role runs the same mode and variant several
         times over, and only the glyphs tell those jobs apart -- a retrigger
         built from the title alone would otherwise replay a different
-        combination than the one that failed.
+        combination than the one that failed. ``migration`` and ``baseline``
+        read the ``⏫<tag>`` a migration row's title leads with.
     """
     match = LABEL_RE.match(name.strip())
     if match is None:
         return None
     glyph = match.group("network")
+    migration = MIGRATION_RE.search(name)
     return Label(
         to_word(match.group("mode")),
         match.group("name").strip(),
@@ -110,6 +122,8 @@ def parse_label(name: str) -> Label | None:
         to_word(match.group("architecture") or ""),
         match.group("vpn") is not None,
         to_word(match.group("engine") or ""),
+        migration is not None,
+        (migration.group("baseline") or "") if migration else "",
     )
 
 
@@ -122,6 +136,7 @@ def artifact_slug(
     filesystem: str = "",
     architecture: str = "",
     vpn: bool = False,
+    migration: bool = False,
 ) -> str:
     """What identifies one deploy job's artifacts.
 
@@ -140,5 +155,6 @@ def artifact_slug(
         distro,
         filesystem,
         architecture,
+        "migration" if migration else "",
     )
     return f"{mode}-{app}" + "".join(f"-{shard}" for shard in shards if shard)
