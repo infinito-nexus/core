@@ -18,7 +18,10 @@
   ansible.builtin.file:
     path: "{{ S1_MODELS_DIR }}"
     state: directory
-    mode: "0755"
+    recurse: true
+    owner: "{{ S1_UID }}"
+    group: "{{ S1_UID }}"
+    mode: "u=rwX,g=rX,o=rX"
   delegate_to: "{{ item }}"
   run_once: true
   loop: "{{ query('node_hosts') }}"
