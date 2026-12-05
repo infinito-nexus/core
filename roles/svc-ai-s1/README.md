@@ -22,6 +22,7 @@ Self-hosted System One decision service. It answers typed questions (`choice`, `
 | Setting | Meaning |
 | --- | --- |
 | `services.s1.flavor` | `laya`, `torch` or `onnx`; the role refuses anything else |
+| `services.s1.uid` | uid the server runs as; the role hands the node-local model directory to it on every deploy, so a directory a root container filled before is taken over too |
 | `services.s1.model_alias` | alias the API accepts in a request's `model` field |
 | `services.s1.request_timeout` | seconds the gateway waits for a routing answer |
 | `services.s1.laya.checkpoints` | checkpoints the `laya` flavor bakes, each a `name` the server preloads and the `repo` it comes from |

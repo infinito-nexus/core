@@ -15,6 +15,7 @@ s1:
   version: "3.12-slim"
   custom: true
   name: s1
+  uid: 10003
   model_alias: s1-latest
   models_dir: "{{ [DIR_CACHE, 'models', 's1'] | path_join }}"
   request_timeout: 20

@@ -9,6 +9,7 @@ S1_VERSION: "{{ lookup('config', application_id, 'services.s1.version') }}"
 S1_FLAVOR: "{{ lookup('config', application_id, 'services.s1.flavor') }}"
 S1_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.api_key') }}"
 S1_MODEL_ALIAS: "{{ lookup('config', application_id, 'services.s1.model_alias') }}"
+S1_UID: "{{ lookup('config', application_id, 'services.s1.uid') }}"
 
 S1_GPU: "{{ lookup('gpu', application_id, 's1') }}"
 S1_LAYA_DEVICE: "{{ 'cuda' if S1_GPU | bool else 'cpu' }}"
@@ -17,6 +18,7 @@ S1_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}
 S1_MODELS_DIR: "{{ lookup('config', application_id, 'services.s1.models_dir') }}"
 S1_MODEL_ROOT: "{{ lookup('volume', application_id, 'models').target }}"
 S1_IMAGE_MODEL_ROOT: /opt/s1/image-models
+S1_HF_HOME: "{{ [S1_IMAGE_MODEL_ROOT, 'huggingface'] | path_join }}"
 
 S1_LAYA_CHECKPOINTS: "{{ lookup('config', application_id, 'services.s1.laya.checkpoints') }}"
 S1_LAYA_REPOS: "{{ S1_LAYA_CHECKPOINTS | map(attribute='repo') | join(',') }}"
