@@ -17,6 +17,21 @@
   loop: "{{ WAZUH_CERTS_REQUIRED_FILES }}"
   register: wazuh_certs_files
 
+- name: "🔍 Check each Wazuh cert stays valid {{ WAZUH_CERTS_MIN_VALID_DAYS }} more days"
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -in
+      - "{{ item }}"
+      - -noout
+      - -checkend
+      - "{{ (WAZUH_CERTS_MIN_VALID_DAYS | int) * 86400 }}"
+  loop: "{{ WAZUH_CERTS_REQUIRED_FILES | reject('search', '-key\\.pem$') | list }}"
+  register: wazuh_certs_expiry
+  changed_when: false
+  failed_when: false
+
 - name: "🔍 List the services of a running Wazuh stack"
   ansible.builtin.command:
     argv:
@@ -35,13 +50,15 @@
     recorded: "{{ wazuh_certs_marker.content | default('') | b64decode | trim }}"
     present: >-
       {{ wazuh_certs_files.results | selectattr('stat.size', 'defined') | selectattr('stat.size', 'gt', 0) | list | length }}
+    expiring: "{{ wazuh_certs_expiry.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | map('basename') | list }}"
   ansible.builtin.set_fact:
     wazuh_certs_expected: "{{ expected }}"
     wazuh_certs_recorded: "{{ recorded }}"
     wazuh_certs_present: "{{ present | int }}"
-    wazuh_certs_current: "{{ present | int == WAZUH_CERTS_REQUIRED_FILES | length and recorded == expected }}"
+    wazuh_certs_expiring: "{{ expiring }}"
+    wazuh_certs_current: "{{ present | int == WAZUH_CERTS_REQUIRED_FILES | length and recorded == expected and expiring | length == 0 }}"
 
-- name: "🔐 Renew the Wazuh certs while the recorded marker is stale"
+- name: "🔐 Renew the Wazuh certs while they are stale or expiring"
   when: not (wazuh_certs_current | bool)
   block:
     - name: "⛔ Refuse to rotate the Wazuh CA under a running stack"
@@ -53,7 +70,8 @@
           Marker {{ WAZUH_CERTS_MARKER_HOST }} reads '{{ wazuh_certs_recorded or 'missing' }}',
           expected '{{ wazuh_certs_expected }}' (sha256 of certs.yml, then tool version);
           {{ wazuh_certs_present }}/{{ WAZUH_CERTS_REQUIRED_FILES | length }} cert files in
-          {{ WAZUH_CERTS_DIR_HOST }} exist and are non-empty.
+          {{ WAZUH_CERTS_DIR_HOST }} exist and are non-empty; expiring within
+          {{ WAZUH_CERTS_MIN_VALID_DAYS }} days: {{ wazuh_certs_expiring | join(', ') or 'none' }}.
           To regenerate: run 'docker stack rm {{ application_id | entity_name }}', then redeploy.
           To keep certs you know are good (a host deployed before this marker existed): write
           '{{ wazuh_certs_expected }}' to {{ WAZUH_CERTS_MARKER_HOST }}, then redeploy.
@@ -78,8 +96,7 @@
         timeout -k 30 {{ lookup('timeout', 600) | int }} container run --rm \
           --name {{ WAZUH_CERTS_GENERATOR_CONTAINER | quote }} \
           --entrypoint {{ WAZUH_CERTS_ENTRYPOINT_TARGET | quote }} \
-          --env CERT_TOOL_VERSION={{ WAZUH_CERTS_TOOL_VERSION | quote }} \
-          --env WAZUH_MANAGER_NODE={{ WAZUH_MANAGER_CONTAINER | quote }} \
+          {% for name, value in WAZUH_CERTS_GENERATOR_ENV.items() %}--env {{ (name ~ '=' ~ value) | quote }} {% endfor %}\
           {% for mount in WAZUH_CERTS_GENERATOR_MOUNTS %}--mount {{ mount | quote }} {% endfor %}\
           {{ WAZUH_CERTS_GENERATOR_IMAGE | quote }}
       args:
@@ -89,7 +106,7 @@
       delay: 10
       until: wazuh_certs_generate.rc == 0
 
-- name: "✅ Verify the generated Wazuh certs and record the marker"
+- name: "✅ Verify the generated Wazuh certs"
   when: wazuh_certs_generate is not skipped
   block:
     - name: "🔍 Stat the Wazuh cert files the generator wrote"
@@ -105,9 +122,3 @@
             wazuh_certs_written.results | selectattr('stat.size', 'defined') | selectattr('stat.size', 'gt', 0)
             | list | length == WAZUH_CERTS_REQUIRED_FILES | length
         fail_msg: "The Wazuh certs generator exited 0 but left a required cert file missing or empty."
-
-    - name: "📝 Record the Wazuh certs completion marker"
-      ansible.builtin.copy:
-        content: "{{ wazuh_certs_expected }}\n"
-        dest: "{{ WAZUH_CERTS_MARKER_HOST }}"
-        mode: "0644"

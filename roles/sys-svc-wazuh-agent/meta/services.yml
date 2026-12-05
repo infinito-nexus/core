@@ -1,0 +1,24 @@
+---
+# nocheck: required-by-coverage — included by sys-stk-backend for roles that opt in to Wazuh and by web-app-wazuh for its own host, not through the service loader
+svc-wazuh-agent:
+  lifecycle: alpha
+  agent:
+    enabled: true
+  docker_listener:
+    enabled: true
+    interval: 60
+  fim:
+    enabled: true
+    whodata: auto
+    auditd: false
+    frequency: 43200
+    scheduled_dirs: ["/etc", "/usr/bin", "/usr/sbin", "/boot"]
+    scheduled_ignore: ["/etc/mtab", "/etc/resolv.conf", "/etc/hosts", "/etc/hostname", "/etc/adjtime"]
+    diff_dirs:
+      - { path: "/etc/ssh", restrict: "" }
+      - { path: "/etc/sudoers.d", restrict: "" }
+      - { path: "/root/.ssh", restrict: "authorized_keys$" }
+      - { path: "/home/*/.ssh", restrict: "authorized_keys$" }
+  buffer:
+    queue_size: 100000
+    events_per_second: 1000
