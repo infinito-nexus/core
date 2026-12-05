@@ -118,6 +118,7 @@ class TestTalkPinsAreWatched(unittest.TestCase):
                 "fetch_registry_tags",
                 lambda image, last=None: newer.get(image, []),
             ),
+            mock.patch.object(docker, "publishes_every_platform", return_value=True),
             mock.patch.object(
                 repository, "git_ls_remote_tags", lambda url: tags.get(url, [])
             ),
