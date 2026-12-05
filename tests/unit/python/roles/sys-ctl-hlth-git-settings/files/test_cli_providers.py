@@ -6,9 +6,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import unittest.mock
 from urllib.parse import unquote, urlsplit
 
 from utils import PROJECT_ROOT

@@ -132,11 +132,16 @@ class TestRoleTemplatesExpanded(unittest.TestCase):
                 MODULE.LookupModule().run([_APP, ["not-a-dict"]])
 
     def test_an_unresolved_dest_is_rejected(self) -> None:
-        unrendered = "{{ [lookup('container', 'x', 'directories.instance'), 'a'] | path_join }}"
+        unrendered = (
+            "{{ [lookup('container', 'x', 'directories.instance'), 'a'] | path_join }}"
+        )
         for dest in ("", "apache-vhost.conf", unrendered, None):
-            with self.subTest(dest=dest), _Tree() as tree:
-                with self.assertRaises(AnsibleError):
-                    _run([{"src": "a.j2", "dest": dest}], tree)
+            with (
+                self.subTest(dest=dest),
+                _Tree() as tree,
+                self.assertRaises(AnsibleError),
+            ):
+                _run([{"src": "a.j2", "dest": dest}], tree)
 
     def test_no_templates_at_all_yields_an_empty_list(self) -> None:
         with _Tree() as tree, patch.object(MODULE, "PROJECT_ROOT", tree.root):

@@ -7,9 +7,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import unittest.mock
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any

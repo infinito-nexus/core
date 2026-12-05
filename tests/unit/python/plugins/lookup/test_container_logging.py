@@ -18,7 +18,9 @@ def _run(flag):
     lookup = LookupModule()
     lookup._templar = _Templar()
     lookup._loader = None
-    with unittest.mock.patch.object(container_logging.lookup_loader, "get", return_value=config):
+    with unittest.mock.patch.object(
+        container_logging.lookup_loader, "get", return_value=config
+    ):
         result = lookup.run([], variables={"application_id": "web-app-pixelfed"})
     return result, config.run.call_args.args[0]
 

@@ -4,8 +4,8 @@ import json
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 import unittest.mock
+from pathlib import Path
 
 from utils import PROJECT_ROOT
 

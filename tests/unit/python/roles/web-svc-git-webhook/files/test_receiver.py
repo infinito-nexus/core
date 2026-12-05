@@ -11,9 +11,9 @@ import threading
 import time
 import types
 import unittest
+import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-import unittest.mock
 
 from utils import PROJECT_ROOT
 
