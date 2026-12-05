@@ -14,6 +14,7 @@ from utils.roles.lifecycle import tested_lifecycles
 from utils.roles.meta_lookup import (
     MetaServicesShapeError,
     get_role_test_skips,
+    services_lifecycle,
 )
 from utils.roles.validation.invokable import list_invokables_by_type
 
@@ -30,8 +31,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 TESTED_LIFECYCLES = tested_lifecycles()
-"""Lifecycle stages the CI test-deploy discovery exercises, sourced from the
-``INFINITO_LIFECYCLES`` value in ``default.env`` (the single source)."""
+"""Lifecycle stages some CI trigger context deploys, the union of the
+``ci-deploy`` lists in ``meta/lifecycle.yml``."""
 
 
 class ComplexityRow(NamedTuple):
@@ -199,10 +200,8 @@ def _role_lifecycle(role_variants: Any) -> str:
         services = (
             variant_config.get("services") if isinstance(variant_config, dict) else None
         )
-        if isinstance(services, dict):
-            for entry in services.values():
-                if isinstance(entry, dict) and entry.get("lifecycle"):
-                    return str(entry["lifecycle"])
+        if isinstance(services, dict) and (stage := services_lifecycle(services)):
+            return stage
     return ""
 
 
