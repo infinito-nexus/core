@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import re
 from collections.abc import Iterable, Mapping
 from fnmatch import fnmatchcase
@@ -214,63 +215,148 @@ def _hosts(inventory: Mapping) -> set[str]:
     return found
 
 
-def semaphore_fixture_workspaces(text: str, platform_hostname: str, host: str) -> str:
+def semaphore_fixture_workspaces(
+    text: str,
+    nodes: Mapping[str, str],
+    stack_host: str,
+    node_groups: Iterable[str],
+    connections: Mapping[str, Mapping],
+) -> str:
     """Args:
     text: the inventory file of the platform deploy.
-    platform_hostname: the name that inventory gives the platform host.
-    host: the name the fixture's Workspaces inventory gives it.
+    nodes: the name the platform inventory gives each platform node, mapped
+        to the name the fixture's Workspaces inventory gives it.
+    stack_host: the platform node, by its platform name, whose host_vars
+        file the fixture carries and that alone runs the workspace roles.
+    node_groups: the groups every other node of ``nodes`` joins, those that
+        decide the deployment mode and the nodes a task delegates to.
+    connections: the ``ansible_*`` variables the runner reaches a node with,
+        by its Workspaces name, for each node no host_vars file carries.
 
     Returns:
-        The Workspaces inventory as YAML: ``host`` alone, in every group the
-        platform inventory puts ``platform_hostname`` in.
+        The Workspaces inventory as YAML: ``stack_host`` in every group the
+        platform inventory puts it in, every other node of ``nodes`` with its
+        ``connections`` entry in those of ``node_groups`` the platform
+        inventory puts it in, each under its Workspaces name. A node in no
+        such group is refused.
     """
     root = _load_mapping(text, "the platform inventory").get("all") or {}
     children = (root.get("children") or {}) if isinstance(root, Mapping) else {}
-    groups = sorted(
-        str(name)
-        for name, group in children.items()
-        if isinstance(group, Mapping)
-        and platform_hostname in (group.get("hosts") or {})
-    )
-    if not groups:
-        raise AnsibleFilterError(
-            f"the platform inventory puts {platform_hostname} in no group"
-        )
-    return dump_yaml_str(
-        {
-            "all": {
-                "children": {name: {"hosts": {to_plain(host): {}}} for name in groups}
+    plain_nodes = {str(key): str(value) for key, value in to_plain(nodes).items()}
+    plain_connections = to_plain(connections)
+    shared = {str(group) for group in to_plain(list(node_groups))}
+    stack = str(stack_host)
+    groups: dict[str, dict[str, Any]] = {}
+    grouped: set[str] = set()
+    for name, group in sorted(children.items(), key=lambda item: str(item[0])):
+        members = (group.get("hosts") or {}) if isinstance(group, Mapping) else {}
+        joined = [
+            str(member)
+            for member in members
+            if str(member) in plain_nodes
+            and (str(member) == stack or str(name) in shared)
+        ]
+        if joined:
+            groups[str(name)] = {
+                "hosts": dict(
+                    sorted(
+                        (
+                            plain_nodes[member],
+                            dict(plain_connections.get(plain_nodes[member]) or {}),
+                        )
+                        for member in joined
+                    )
+                )
             }
-        }
-    )
+            grouped.update(joined)
+    ungrouped = sorted(set(plain_nodes) - grouped)
+    if ungrouped:
+        raise AnsibleFilterError(
+            f"the platform inventory puts {', '.join(ungrouped)} in no group"
+        )
+    return dump_yaml_str({"all": {"children": groups}})
+
+
+def semaphore_fixture_node_connections(
+    nodes: Mapping[str, str], hostvars: Mapping[str, Any], stack_host: str
+) -> dict[str, dict[str, str]]:
+    """Args:
+    nodes: as ``semaphore_fixture_workspaces`` takes it.
+    hostvars: the hostvars of the platform deploy, facts gathered.
+    stack_host: the platform node a host_vars file carries, left out.
+
+    Returns:
+        By Workspaces name, ``ansible_host`` (the node's default IPv4
+        address) and ``ansible_connection: ssh`` of every other node. A node
+        without a gathered default IPv4 address is refused.
+    """
+    connections: dict[str, dict[str, str]] = {}
+    missing = []
+    for node, name in to_plain(nodes).items():
+        if str(node) == str(stack_host):
+            continue
+        facts = (hostvars.get(node) or {}).get("ansible_facts") or {}
+        address = str((facts.get("default_ipv4") or {}).get("address") or "").strip()
+        if not address:
+            missing.append(str(node))
+            continue
+        connections[str(name)] = {"ansible_host": address, "ansible_connection": "ssh"}
+    if missing:
+        raise AnsibleFilterError(
+            f"no default IPv4 address is gathered for {', '.join(sorted(missing))}, "
+            "so the runner cannot reach it"
+        )
+    return connections
+
+
+def semaphore_fixture_node_known_hosts(
+    results: Iterable[Mapping[str, Any]], loop_var: str
+) -> list[str]:
+    """Args:
+    results: the ``slurp`` results of the SSH host key file of each node,
+        looped over the ``dict2items`` of ``semaphore_fixture_node_connections``.
+    loop_var: the ``loop_var`` of that loop.
+
+    Returns:
+        One ``<ansible_host> <type> <base64>`` known_hosts line per node. A
+        file that holds no ``<type> <base64>`` key is refused.
+    """
+    lines = []
+    for result in results:
+        node = result[loop_var]
+        fields = base64.b64decode(str(result["content"])).decode().split()
+        if len(fields) < 2:
+            raise AnsibleFilterError(f"the SSH host key of {node['key']} holds no key")
+        lines.append(f"{node['value']['ansible_host']} {fields[0]} {fields[1]}")
+    return lines
 
 
 def semaphore_fixture_inventory_findings(
-    devices: str, workspaces: str, platform: str, target: str
+    devices: str, workspaces: str, platform: Iterable[str], target: str
 ) -> list[str]:
     """Args:
     devices: the inventory of the ``deploy`` template, as committed.
     workspaces: the inventory of the Workspaces project, as committed.
-    platform: the platform host of the fixture.
+    platform: the Workspaces names of the platform nodes of the fixture.
     target: the customer device of the fixture.
 
     Returns:
         One message per way the two inventories mix their hosts, empty when
-        ``devices`` lists the target and no platform host and ``workspaces``
-        lists the platform host alone.
+        ``devices`` lists the target and no platform node and ``workspaces``
+        lists the platform nodes alone.
     """
     device_hosts = _hosts(_load_mapping(devices, "devices.yml"))
     workspace_hosts = _hosts(_load_mapping(workspaces, "workspaces.yml"))
-    findings = []
-    if platform in device_hosts:
-        findings.append(
-            f"devices.yml lists the platform host {platform}, so every deploy would reach it"
-        )
+    platform_hosts = {str(host) for host in to_plain(list(platform))}
+    findings = [
+        f"devices.yml lists the platform host {host}, so every deploy would reach it"
+        for host in sorted(platform_hosts & device_hosts)
+    ]
     if target not in device_hosts:
         findings.append(f"devices.yml lists no {target}")
-    if workspace_hosts != {platform}:
+    if workspace_hosts != platform_hosts:
         findings.append(
-            f"workspaces.yml lists {sorted(workspace_hosts)}, not the platform host {platform} alone"
+            f"workspaces.yml lists {sorted(workspace_hosts)}, not the platform nodes {sorted(platform_hosts)} alone"
         )
     return findings
 
@@ -302,5 +388,7 @@ class FilterModule:
             "semaphore_fixture_host_vars": semaphore_fixture_host_vars,
             "semaphore_fixture_inventory_findings": semaphore_fixture_inventory_findings,
             "semaphore_fixture_key_findings": semaphore_fixture_key_findings,
+            "semaphore_fixture_node_connections": semaphore_fixture_node_connections,
+            "semaphore_fixture_node_known_hosts": semaphore_fixture_node_known_hosts,
             "semaphore_fixture_workspaces": semaphore_fixture_workspaces,
         }

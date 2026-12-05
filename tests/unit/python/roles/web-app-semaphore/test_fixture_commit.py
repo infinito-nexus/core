@@ -23,7 +23,7 @@ PLATFORM_FILTERS = {
     "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}": re.compile(
         r"\| semaphore_fixture_workspaces\("
     ),
-    "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST ~ '.yml'] | path_join }}": re.compile(
+    "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NAME ~ '.yml'] | path_join }}": re.compile(
         r"\| semaphore_fixture_host_vars\(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES,"
     ),
 }
