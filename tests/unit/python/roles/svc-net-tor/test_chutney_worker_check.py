@@ -94,6 +94,7 @@ class TestChutneyWorkerCheck(unittest.TestCase):
 
     def test_the_public_flavor_does_not_run_the_check(self) -> None:
         result = _run({}, flavor="public")
+        self.assertIn("[INFO] 1 probed, 0 failed", result.stdout.splitlines())
         self.assertNotIn("chutney", result.stdout)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
