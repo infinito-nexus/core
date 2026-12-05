@@ -188,7 +188,16 @@ def _setting_errors(prefix: str, kind: str, instance: dict) -> list[str]:
         if kind == CONTAINER:
             errors.append(f"{prefix}.secure_boot needs a virtual-machine")
     _switch(instance, "snapshot_certificate", errors, f"{prefix}.snapshot_certificate")
+    if "snapshot_keep" in instance and not _count(instance["snapshot_keep"]):
+        errors.append(
+            f"{prefix}.snapshot_keep is {instance['snapshot_keep']!r},"
+            " not a whole number of at least 1"
+        )
     return errors
+
+
+def _count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
 def incus_instance_errors(instances: dict) -> list[str]:

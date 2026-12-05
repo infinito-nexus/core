@@ -9,6 +9,7 @@ from utils.cache.yaml import load_yaml_any
 
 from ._incus import (
     INCUS,
+    PI,
     ROLE,
     ROUTING,
     SCRIPTLET,
@@ -29,6 +30,7 @@ DISK_ONLY_GUARD = assert_task(
 FOREIGN = assert_task(
     SNAPSHOT, "🛑 Refuse to replace an authorization the role did not write"
 )
+INVALID = assert_task(TASKS, "🛑 Refuse an invalid persistent instance")
 _SNAPSHOT_TASKS = {
     task["name"]: task for task in load_yaml_any(str(SNAPSHOT), default_if_missing=[])
 }
@@ -52,6 +54,7 @@ HELPER_SCOPE = {
     "INCUS_INSTANCE_NETWORK": INCUS["instance_network"],
     "INCUS_INSTANCE_UPLINK": UPLINK,
     "INCUS_SNAPSHOT_INSTANCES": ["pi"],
+    "INCUS_SNAPSHOT_KEEP_ARGS": ["pi=10"],
     "INCUS_HELPER_PAUSE_FILE": render(
         VARS["INCUS_HELPER_PAUSE_FILE"], {"system_service_id": "svc-virt-incus"}
     ),
@@ -397,6 +400,30 @@ class TestScriptletOwnership(unittest.TestCase):
             },
         )
         self.assertEqual([entry["fingerprint"] for entry in revoked], ["a"])
+
+
+class TestSnapshotKeep(unittest.TestCase):
+    def test_the_helper_keeps_each_instances_own_count(self):
+        instances = {"pi": {**PI, "snapshot_keep": 3}, "vm": PI}
+        pairs = evaluate(
+            VARS["INCUS_SNAPSHOT_KEEP_ARGS"],
+            {
+                "INCUS_INSTANCES": instances,
+                "INCUS_SNAPSHOT_INSTANCES": ["pi", "vm"],
+                "INCUS_SNAPSHOT_KEEP": VARS["INCUS_SNAPSHOT_KEEP"],
+            },
+        )
+        self.assertEqual(pairs, ["pi=3", f"vm={VARS['INCUS_SNAPSHOT_KEEP']}"])
+        args = evaluate(
+            VARS["INCUS_HELPER_ARGS"],
+            {**HELPER_SCOPE, "INCUS_SNAPSHOT_KEEP_ARGS": pairs},
+        )
+        self.assertEqual(args[args.index("--keep") + 1 :], pairs)
+
+    def test_a_count_below_one_or_not_a_number_is_refused(self):
+        for keep, admitted in ((3, True), (0, False), ("3", False), (True, False)):
+            scope = {"INCUS_INSTANCES": {"pi": {**PI, "snapshot_keep": keep}}}
+            self.assertEqual(holds(INVALID, scope), admitted, keep)
 
 
 if __name__ == "__main__":

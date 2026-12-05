@@ -8,6 +8,7 @@ import shlex
 
 from ansible.plugins.filter.core import (
     dict_to_list_of_dict_key_value_elements,
+    extract,
     list_of_dict_key_value_elements_to_dict,
 )
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -27,6 +28,12 @@ TABLE = "infinito_svc_virt_incus"
 UPLINK = "eth0"
 ROUTING = "authorization.client.tls-restricted"
 SCRIPTLET = "authorization.scriptlet"
+PI = {
+    "type": "container",
+    "image": "images:debian/13",
+    "limits": {"cpu": 2, "memory": "4GiB", "disk": "32GiB"},
+    "ipv4": "192.168.244.10",
+}
 
 _SPEC = importlib.util.spec_from_file_location(
     "incus_workspace_filters", ROLE / "filter_plugins" / "incus_workspace.py"
@@ -55,6 +62,8 @@ def environment() -> Environment:
     env.filters["items2dict"] = list_of_dict_key_value_elements_to_dict
     env.filters["bool"] = lambda value: str(value).lower() in ("true", "yes", "1")
     env.filters["from_json"] = json.loads
+    env.filters["extract"] = extract
+    env.filters["zip"] = zip
     return env
 
 

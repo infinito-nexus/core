@@ -29,6 +29,7 @@ CERT = VARS["INCUS_SNAPSHOT_CERT_PREFIX"]
 PROJECT = VARS["INCUS_INSTANCE_PROJECT_PREFIX"]
 REQUEST = VARS["INCUS_SNAPSHOT_RESTORE_PREFIX"]
 DISK_ONLY = VARS["INCUS_SNAPSHOT_DISK_ONLY"]
+KEEP = ["pi=10"]
 BRIDGE = "instbr0"
 UPLINK = "eth0"
 DECLARED = {
@@ -188,6 +189,8 @@ def _main(
                 DISK_ONLY,
                 "--pause-file",
                 str(pause),
+                "--keep",
+                *KEEP,
             ]
         return _run_main(host, argv)
 
@@ -375,8 +378,10 @@ class TestRestore(unittest.TestCase):
     def test_a_helper_that_always_starts_fails_the_check(self):
         serve = HELPER._serve
 
-        def serve_and_start(instance: str, project: str, prefix: str) -> None:
-            serve(instance, project, prefix)
+        def serve_and_start(
+            instance: str, project: str, prefix: str, keep: int
+        ) -> None:
+            serve(instance, project, prefix, keep)
             HELPER._incus("start", instance, "--project", project)
 
         with (
@@ -442,6 +447,45 @@ class TestRestore(unittest.TestCase):
         _main(host)
         self.assertNotIn("restored", host.instances["pi"]["state"])
         self.assertEqual(len(host.instances["pi"]["snapshots"]), 2)
+
+
+def _crowded_host() -> FakeHost:
+    snapshots = [
+        _snapshot(f"snap{index:02d}", f"2026-12-03T00:{index:02d}:00Z")
+        for index in range(12)
+    ]
+    return FakeHost([_certificate("pi")], _pi(snapshots))
+
+
+def _check_prune(case: unittest.TestCase) -> None:
+    host = _crowded_host()
+    case.assertEqual(_main(host), 0)
+    case.assertEqual(
+        [f"snap{index:02d}" for index in range(2, 12)],
+        [snapshot["name"] for snapshot in host.instances["pi"]["snapshots"]],
+    )
+
+
+class TestPrune(unittest.TestCase):
+    def test_only_the_newest_snapshots_stay(self):
+        _check_prune(self)
+
+    def test_a_helper_that_never_prunes_fails_the_check(self):
+        with (
+            unittest.mock.patch.object(HELPER, "prune_plan", return_value=[]),
+            self.assertRaises(AssertionError),
+        ):
+            _check_prune(self)
+
+    def test_a_restore_request_is_not_counted_as_a_snapshot(self):
+        snapshots = [_snapshot("snap0"), _snapshot(f"{REQUEST}snap0")]
+        self.assertEqual([], HELPER.prune_plan(snapshots, REQUEST, 1))
+
+    def test_an_instance_without_a_count_is_reported_and_untouched(self):
+        host = _crowded_host()
+        with unittest.mock.patch.dict(globals(), {"KEEP": ["other=3"]}):
+            self.assertEqual(_main(host), 1)
+        self.assertEqual(12, len(host.instances["pi"]["snapshots"]))
 
 
 if __name__ == "__main__":

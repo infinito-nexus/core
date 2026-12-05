@@ -119,6 +119,23 @@ def restore_plan(snapshots: list, request_prefix: str) -> tuple[list[str], str |
     return [request["name"] for request in requests], target
 
 
+def prune_plan(snapshots: list, request_prefix: str, keep: int) -> list[str]:
+    """Args:
+        snapshots: ``incus query /1.0/instances/<name>/snapshots?recursion=1``.
+        request_prefix: the prefix that turns a snapshot into a restore request.
+        keep: how many snapshots of the instance stay.
+
+    Returns:
+        Every snapshot but the newest ``keep``, oldest first; restore requests
+        are not counted, the restore pass deletes them.
+    """
+    kept = sorted(
+        (s for s in snapshots if not s["name"].startswith(request_prefix)),
+        key=lambda snapshot: snapshot["created_at"],
+    )
+    return [snapshot["name"] for snapshot in kept[: max(len(kept) - keep, 0)]]
+
+
 def disk_only(server: dict, extension: str) -> bool:
     """Args:
         server: ``incus query /1.0``.
@@ -130,7 +147,7 @@ def disk_only(server: dict, extension: str) -> bool:
     return extension in server["api_extensions"]
 
 
-def _serve(instance: str, project: str, request_prefix: str) -> None:
+def _serve(instance: str, project: str, request_prefix: str, keep: int) -> None:
     path = f"/1.0/instances/{instance}"
     snapshots = json.loads(
         _incus("query", f"{path}/snapshots?recursion=1&project={project}")
@@ -138,15 +155,50 @@ def _serve(instance: str, project: str, request_prefix: str) -> None:
     requests, target = restore_plan(snapshots, request_prefix)
     for request in requests:
         _incus("snapshot", "delete", instance, request, "--project", project)
-    if target is None:
-        if requests:
-            print(f"{project}/{instance}: dropped {', '.join(requests)}, no target")
-        return
-    _incus("snapshot", "restore", instance, target, "--diskonly", "--project", project)
-    print(f"{project}/{instance} restored to {target}")
+    if target is not None:
+        _incus(
+            "snapshot", "restore", instance, target, "--diskonly", "--project", project
+        )
+        print(f"{project}/{instance} restored to {target}")
+    elif requests:
+        print(f"{project}/{instance}: dropped {', '.join(requests)}, no target")
+    pruned = prune_plan(snapshots, request_prefix, keep)
+    for snapshot in pruned:
+        _incus("snapshot", "delete", instance, snapshot, "--project", project)
+    if pruned:
+        print(
+            f"{project}/{instance}: kept the newest {keep}, pruned {', '.join(pruned)}"
+        )
 
 
-def main() -> int:
+def _serve_owned(args: argparse.Namespace) -> list[str]:
+    owned = owned_instances(
+        json.loads(_incus("query", "/1.0/certificates?recursion=1")),
+        args.marker,
+        args.certificate_prefix,
+        args.project_prefix,
+    )
+    keep = {
+        name: int(count) for name, count in (item.split("=", 1) for item in args.keep)
+    }
+    failed = []
+    for instance, project in sorted(owned.items()):
+        if instance not in keep:
+            print(
+                f"ALERT {project}/{instance}: no snapshot count to keep",
+                file=sys.stderr,
+            )
+            failed.append(instance)
+            continue
+        try:
+            _serve(instance, project, args.request_prefix, keep[instance])
+        except subprocess.CalledProcessError as error:
+            print(f"{project}/{instance}: {error.stderr.strip()}", file=sys.stderr)
+            failed.append(instance)
+    return failed
+
+
+def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bridge", required=True)
     parser.add_argument("--uplink", required=True)
@@ -156,8 +208,13 @@ def main() -> int:
     parser.add_argument("--request-prefix")
     parser.add_argument("--disk-only-extension")
     parser.add_argument("--pause-file")
+    parser.add_argument("--keep", nargs="+", metavar="INSTANCE=COUNT")
     parser.add_argument("--retire", action="store_true")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = _arguments()
     if args.retire:
         _retire_egress(args.bridge, args.uplink)
         return 0
@@ -179,18 +236,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    owned = owned_instances(
-        json.loads(_incus("query", "/1.0/certificates?recursion=1")),
-        args.marker,
-        args.certificate_prefix,
-        args.project_prefix,
-    )
-    for instance, project in sorted(owned.items()):
-        try:
-            _serve(instance, project, args.request_prefix)
-        except subprocess.CalledProcessError as error:
-            print(f"{project}/{instance}: {error.stderr.strip()}", file=sys.stderr)
-            failed.append(instance)
+    failed += _serve_owned(args)
     return 1 if failed else 0
 
 
