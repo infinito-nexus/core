@@ -8,7 +8,7 @@ from jinja2 import DictLoader, Environment, Undefined, select_autoescape
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
 
@@ -16,6 +16,7 @@ ROLE = PROJECT_ROOT / "roles" / "svc-ai-s1"
 DOCKERFILE = ROLE / "files" / "Dockerfile"
 CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
+USERS = ROLE / ROLE_FILE_META_USERS
 MODELS_DIR = "{{ S1_MODELS_DIR }}"
 ROOT_USERS = frozenset({"root", "0"})
 INCLUDES = {
@@ -70,9 +71,16 @@ def _commands(run: str) -> list[list[str]]:
     return [command for command in commands if command]
 
 
-def _runtime_uid() -> str | None:
+def _runtime_user() -> tuple[str, str] | None:
+    """
+    Returns:
+        The user and group part of the final stage's last ``USER``.
+    """
     users = [rest for keyword, rest in _final_stage() if keyword == "USER"]
-    return users[-1].split(":")[0] if users else None
+    if not users:
+        return None
+    user, _, group = users[-1].partition(":")
+    return user, group
 
 
 def _useradd_uid() -> str | None:
@@ -106,28 +114,39 @@ def _models_dir_task() -> dict:
     return task
 
 
-class TestRuntimeUser(unittest.TestCase):
-    def test_the_final_stage_runs_as_a_non_root_user(self) -> None:
-        uid = _runtime_uid()
-        self.assertIsNotNone(uid, "without USER the decider runs as root")
-        self.assertNotIn(uid, ROOT_USERS)
+def _render(value: object) -> str:
+    return _environment().from_string(str(value)).render()
 
-    def test_the_runtime_uid_is_the_one_the_role_passes_in(self) -> None:
-        uid = _runtime_uid() or ""
-        uid_arg = _arg_name(uid)
-        self.assertIsNotNone(
-            uid_arg,
-            "the final stage must run as a uid from a build arg, or the host "
-            "cannot hand the model mount to that uid",
-        )
-        self.assertIn(uid_arg, _compose_build_args())
+
+class TestRuntimeUser(unittest.TestCase):
+    def test_the_final_stage_runs_as_the_role_passed_user_and_group(self) -> None:
+        runtime = _runtime_user()
+        self.assertIsNotNone(runtime, "without USER the decider runs as root")
+        args = _compose_build_args()
+        for part in runtime or ():
+            self.assertIn(
+                _arg_name(part),
+                args,
+                "USER must name build args, or the host cannot hand the model "
+                "mount to that user",
+            )
+
+    def test_the_role_user_is_not_root(self) -> None:
+        for key, user in load_yaml_str(read_text(str(USERS))).items():
+            with self.subTest(user=key):
+                self.assertNotIn(str(user.get("uid")), ROOT_USERS)
+                self.assertNotIn(user.get("username"), ROOT_USERS)
+
+    def test_the_created_user_takes_the_runtime_uid(self) -> None:
+        uid, _ = _runtime_user() or ("", "")
         self.assertEqual(_useradd_uid(), uid)
 
-    def test_the_model_mount_is_handed_to_the_runtime_uid(self) -> None:
-        uid_arg = _arg_name(_runtime_uid() or "")
+    def test_the_model_mount_is_handed_to_the_runtime_user(self) -> None:
+        uid, gid = _runtime_user() or ("", "")
+        args = _compose_build_args()
         task = _models_dir_task()
-        owner = _environment().from_string(str(task.get("owner", ""))).render()
-        self.assertEqual(owner, _compose_build_args().get(uid_arg))
+        self.assertEqual(_render(task.get("owner", "")), args.get(_arg_name(uid)))
+        self.assertEqual(_render(task.get("group", "")), args.get(_arg_name(gid)))
 
 
 if __name__ == "__main__":
