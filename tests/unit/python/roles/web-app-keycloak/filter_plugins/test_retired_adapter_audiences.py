@@ -62,6 +62,23 @@ class TestRetiredAdapterAudienceMappers(unittest.TestCase):
             ["m-shared", "m-zammad", "m-gitea"], retired(EXISTING_REALM, [])
         )
 
+    def test_a_client_audience_mapper_retires_like_a_custom_one(self) -> None:
+        def as_client(mapper: dict) -> dict:
+            return {
+                **mapper,
+                "config": {
+                    "included.client.audience": mapper["config"][
+                        "included.custom.audience"
+                    ]
+                },
+            }
+
+        contract = [as_client(mapper) for mapper in EXISTING_REALM]
+        self.assertEqual(
+            ["m-shared", "m-zammad"],
+            retired(contract, [as_client(mapper) for mapper in DESIRED]),
+        )
+
     def test_a_drifted_desired_mapper_is_left_to_the_drift_converge(self) -> None:
         self.assertEqual([], retired([DRIFTED], DESIRED))
 

@@ -45,7 +45,12 @@ def kc_missing_protocol_mappers(desired, current, drifted):
 
 
 AUDIENCE_MAPPER = "oidc-audience-mapper"
-AUDIENCE_KEY = "included.custom.audience"
+AUDIENCE_KEYS = ("included.custom.audience", "included.client.audience")
+
+
+def _audience(mapper):
+    config = mapper.get("config") or {}
+    return next((config[key] for key in AUDIENCE_KEYS if config.get(key)), None)
 
 
 def kc_retired_adapter_audience_mappers(current, desired, prefix):
@@ -62,14 +67,13 @@ def kc_retired_adapter_audience_mappers(current, desired, prefix):
         that no desired mapper names, and whose name no desired mapper carries.
     """
     names = {mapper["name"] for mapper in desired}
-    audiences = {(mapper.get("config") or {}).get(AUDIENCE_KEY) for mapper in desired}
+    audiences = {_audience(mapper) for mapper in desired}
     return [
         mapper
         for mapper in current
         if mapper.get("protocolMapper") == AUDIENCE_MAPPER
         and mapper["name"] not in names
-        and (audience := (mapper.get("config") or {}).get(AUDIENCE_KEY))
-        not in audiences
+        and (audience := _audience(mapper)) not in audiences
         and (audience == prefix or str(audience).startswith(f"{prefix}-"))
     ]
 
