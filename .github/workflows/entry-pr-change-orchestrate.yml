@@ -40,6 +40,7 @@ jobs:
     outputs:
       scope: ${{ steps.resolve.outputs.scope }}
       run_ci_orchestrator: ${{ steps.resolve.outputs.run_ci_orchestrator }}
+      fast_lane: ${{ steps.lane.outputs.fast_lane }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -51,6 +52,19 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: ./scripts/meta/resolve/pr/scope.sh
+
+      - name: 🚀 Resolve the auto-merge fast lane
+        id: lane
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          AUTO_MERGE_RULES: ${{ vars.CI_ENABLE_AUTO_UPDATES == 'true' && vars.CI_AUTO_MERGE_RULES || '' }}
+        run: >-
+          python3 -m cli.contributing.update.lane
+          --repo "$REPOSITORY" --pr "$PR_NUMBER" --base "$BASE_BRANCH"
+          --rules "$AUTO_MERGE_RULES" --output "$GITHUB_OUTPUT"
 
   validation:
     name: 🧭 PR scope
@@ -125,6 +139,7 @@ jobs:
       distros: "arch debian ubuntu fedora centos"
       whitelist: ${{ needs.detect-affected-roles.outputs.whitelist }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Run all') }}
+      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' }}
 
   prepare-fork-merge-ref:
     needs:
