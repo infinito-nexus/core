@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 
 HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh"
 COMPAT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "compat.sh"
@@ -30,7 +30,9 @@ def _apply_pacman_conf(content: str | None) -> str | None:
             conf.parent.mkdir()
             conf.write_text(content, encoding="utf-8")
         _compat("apply", root)
-        return conf.read_text(encoding="utf-8") if conf.exists() else None
+        if not conf.exists():
+            return None
+        return conf.read_text(encoding="utf-8")  # nocheck: cache-read
 
 
 def _pass1(helper: Path) -> tuple[subprocess.CompletedProcess[str], str]:
@@ -52,8 +54,9 @@ def _pass1(helper: Path) -> tuple[subprocess.CompletedProcess[str], str]:
             text=True,
             check=False,
         )
-        line = summary.read_text(encoding="utf-8") if summary.exists() else ""
-    return result, line
+        if not summary.exists():
+            return result, ""
+        return result, summary.read_text(encoding="utf-8")  # nocheck: cache-read
 
 
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
@@ -128,7 +131,7 @@ class TestMigrationCompat(unittest.TestCase):
             utils = Path(root) / "scripts" / "tests" / "deploy" / "utils"
             utils.mkdir(parents=True)
             helper = utils / HELPER.name
-            helper.write_text(HELPER.read_text(encoding="utf-8"), encoding="utf-8")
+            helper.write_text(read_text(str(HELPER)), encoding="utf-8")
             (utils / COMPAT.name).write_text("exit 3\n", encoding="utf-8")
             result, line = _pass1(helper)
         self.assertNotEqual(result.returncode, 0)
