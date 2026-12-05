@@ -17,10 +17,10 @@ OLD_LOADER = (
     'touch "$(dirname "${BASH_SOURCE[0]}")/../../../.env"\n'
 )
 LOADED = {
-    "INFINITO_ENV_LOADED": "1",
-    "INFINITO_ENV_LOADED_FILE": "/tree-under-test/.env",
-    "INFINITO_ENV_LOADED_MTIME": "1",
-    "INFINITO_ENV_LOADED_DISTRO": "debian",
+    "INFINITO_ENV_LOADED": "1",  # nocheck: env-loader-internal-guard
+    "INFINITO_ENV_LOADED_FILE": "/tree-under-test/.env",  # nocheck: env-loader-internal-guard
+    "INFINITO_ENV_LOADED_MTIME": "1",  # nocheck: env-loader-internal-guard
+    "INFINITO_ENV_LOADED_DISTRO": "debian",  # nocheck: env-loader-internal-guard
 }
 
 
