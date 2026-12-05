@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import io
+import json
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 from .test_server_passthrough import load
@@ -100,6 +103,84 @@ class TestSseUpstream(unittest.TestCase):
         with self.assertRaises(Exception) as caught:
             load(transport="carrier-pigeon")
         self.assertIn("upstream_transport", str(caught.exception))
+
+
+class Reply:
+    def __init__(self, request_id):
+        self.status = 200
+        self.headers = {"Content-Type": "application/json"}
+        body = {"jsonrpc": "2.0", "id": request_id, "result": {"ok": True}}
+        self._body = json.dumps(body).encode()
+
+    def read(self, size):
+        return self._body[:size]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+class FailingFirstCall:
+    def __init__(self, first_call_status):
+        self.first_call_status = first_call_status
+        self.tool_calls = 0
+
+    def open(self, request, timeout):
+        envelope = json.loads(request.data)
+        if envelope.get("method") != "tools/call":
+            return Reply(envelope.get("id"))
+        self.tool_calls += 1
+        if self.tool_calls == 1:
+            raise urllib.error.HTTPError(
+                request.full_url, self.first_call_status, "", {}, io.BytesIO()
+            )
+        return Reply(envelope["id"])
+
+
+class LostStream:
+    def __init__(self, error):
+        self.error = error
+        self.tool_calls = 0
+
+    def call(self, method, params, request_id):
+        self.tool_calls += 1
+        raise self.error(f"{method} got no response on the stream")
+
+
+def call_once_failing(first_call_status):
+    upstream = load().MCP_UPSTREAM
+    opener = FailingFirstCall(first_call_status)
+    upstream.opener = opener
+    try:
+        result = upstream.call_tool("read_post", {"id": "7"})
+    except urllib.error.HTTPError as error:
+        result = error.code
+    return result, opener.tool_calls
+
+
+class TestCallToolRetry(unittest.TestCase):
+    def test_a_lost_stream_response_is_raised_once_and_the_stream_reopened(
+        self,
+    ) -> None:
+        module = load(transport="sse")
+        upstream = module.MCP_UPSTREAM
+        stream = LostStream(module.sse.SseError)
+        upstream.stream, upstream.ready = stream, True
+        with self.assertRaises(module.sse.SseError):
+            upstream.call_tool("read_post", {"id": "7"})
+        self.assertEqual(
+            (1, None, False), (stream.tool_calls, upstream.stream, upstream.ready)
+        )
+
+    def test_an_expired_session_is_renewed_and_the_call_sent_again(self) -> None:
+        self.assertEqual(({"ok": True}, 2), call_once_failing(404))
+
+    def test_a_failed_call_is_never_sent_twice(self) -> None:
+        for status in (500, 502, 504):
+            with self.subTest(status=status):
+                self.assertEqual((status, 1), call_once_failing(status))
 
 
 if __name__ == "__main__":
