@@ -25,7 +25,6 @@ JEFF_FLAVORS = ("torch", "onnx")
 MODEL_FETCHERS = ("hf", "python")
 BUILD_ENV = {
     "S1_GPU": "false",
-    "S1_LAYA_CHECKPOINTS": "org/laya-a",
     "S1_JEFF_REPOSITORY": "https://git.example.org/jeff.git",
     "S1_JEFF_REF": "0123456789abcdef",
     "S1_JEFF_MODEL_REPO": "org/jeff",

@@ -56,7 +56,6 @@ BUILDS = {
         {
             "S1_GPU": gpu,
             "S1_FLAVOR": flavor,
-            "S1_LAYA_REPOS": "org/laya-a,org/laya-b",
             "S1_JEFF_REPOSITORY": "https://git.example.org/jeff.git",
             "S1_JEFF_REF": "0123456789abcdef",
         }
@@ -64,7 +63,7 @@ BUILDS = {
         for flavor in ("laya", "torch", "onnx")
     ],
 }
-CACHED_BUILDS = ("svc-ai-nllb-engine",)
+CACHED_BUILDS = ("svc-ai-nllb-engine", "svc-ai-s1")
 UNDECLARED = (
     ("dockerfile", "ARG TORCH_VERSION\n"),
     ("compose", '        TORCH_VERSION: "{{ AI_TORCH_VERSION }}"\n'),

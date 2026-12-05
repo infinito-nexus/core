@@ -4,7 +4,6 @@
 #
 # Param: S1_FLAVOR            laya | torch | onnx
 # Param: S1_GPU               'true' when the deploy resolved a usable GPU
-# Param: S1_LAYA_CHECKPOINTS  comma list of HuggingFace repo ids (laya only)
 # Param: S1_JEFF_REPOSITORY   git url of the jeff server (torch, onnx)
 # Param: S1_JEFF_REF          commit the jeff install is pinned to
 # Param: TORCH_VERSION        the torch release every AI image installs (AI_TORCH_VERSION)
@@ -32,11 +31,7 @@ else
 fi
 
 if [ "${S1_FLAVOR}" = "laya" ]; then
-	pip install --no-cache-dir "${TORCH}" "laya[${laya_extras}]" huggingface_hub -r "${requirements}"
-	IFS=',' read -ra checkpoints <<<"${S1_LAYA_CHECKPOINTS}"
-	for checkpoint in "${checkpoints[@]}"; do
-		hf download "${checkpoint}"
-	done
+	pip install --no-cache-dir "${TORCH}" "laya[${laya_extras}]==0.5.12" -r "${requirements}"
 	exit 0
 fi
 

@@ -41,6 +41,24 @@
         mode: "0644"
         notify: [compose-build, compose-up]
 
+- name: "🔐 Stage the package-cache CA into the build context of {{ application_id }}"
+  stack_host_copy:
+    content: "{{ lookup('file', S1_CACHE_CA_FILE) if S1_CACHE_CA_FILE is file else '' }}"
+    dest: "{{ [S1_BUILD_DIR, 'package-frontend-ca.crt'] | path_join }}"
+    mode: "0644"
+  notify:
+    - compose-build
+    - compose-up
+
+- name: "🔐 Stage the package-cache CA installer of {{ application_id }}"
+  stack_host_copy:
+    src: "{{ lookup('path_absolute', S1_CACHE_CA_INSTALLER) }}"
+    dest: "{{ [S1_BUILD_DIR, 'package-frontend-ca.sh'] | path_join }}"
+    mode: "0755"
+  notify:
+    - compose-build
+    - compose-up
+
 # nocheck: ansible-repeated-when-run  a block guard would be evaluated inside svc-ai-models, whose vars bind its own application_id
 - name: "📦 Seed the model store before {{ application_id }} starts"
   ansible.builtin.include_role:
