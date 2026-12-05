@@ -165,6 +165,29 @@ class TestTokenEdge(unittest.TestCase):
         )
 
 
+class TestEngineFailure(unittest.TestCase):
+    def test_an_engine_failure_while_naming_the_owner_answers_502(self) -> None:
+        sent: list[tuple[int, dict]] = []
+        body = json.dumps({"model": "hermes"}).encode()
+        handler = handler_for(
+            "/v1/chat/completions", {"Content-Length": str(len(body))}, body, sent
+        )
+        with (
+            unittest.mock.patch.object(
+                server.identity, "caller", lambda _headers, _verifier: VERIFIED
+            ),
+            unittest.mock.patch.dict(server.PLATFORMS["hermes"], {"group": "/g"}),
+            unittest.mock.patch.object(
+                server.identity, "entitled_owner", lambda *args: args[-1]("legacy")
+            ),
+            unittest.mock.patch.object(
+                server.AGENTS, "exists", side_effect=server.EngineError("down")
+            ),
+        ):
+            handler.do_POST()
+        self.assertEqual([502], statuses(sent))
+
+
 class TestBody(unittest.TestCase):
     def body_of(self, length: str, body: bytes = b"") -> tuple[object, list]:
         sent: list[tuple[int, dict]] = []

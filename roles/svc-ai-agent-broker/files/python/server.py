@@ -229,38 +229,10 @@ class Handler(BaseHTTPRequestHandler):
                 404, f"'{requested}' runs on a runtime this broker does not offer"
             )
             return
-        try:
-            owner = identity.entitled_owner(
-                caller,
-                PLATFORMS[platform]["group"],
-                GROUPS_CLAIM,
-                OWNER_ALIASES,
-                lambda key: AGENTS.exists(instance, key),
-            )
-        except identity.NotEntitledError as refusal:
-            log("refused", platform=platform, owner=caller.username)
-            for owner in refusal.owners:
-                AGENTS.stop_owner(instance, owner)
-            self._error(403, f"not entitled to the {platform} agent")
+        started = self._start(caller, platform, instance)
+        if started is None:
             return
-        except identity.OwnerConflictError as error:
-            log(
-                "owner_conflict",
-                owner=caller.username,
-                legacy=str(error),
-                current=identity.subject_key(caller),
-            )
-            self._error(409, OWNER_CONFLICT_MESSAGE)
-            return
-        try:
-            address, key = AGENTS.ensure(platform, owner, instance)
-        except CapacityError as error:
-            self._error(503, str(error))
-            return
-        except (EngineError, TimeoutError) as error:
-            log("agent_failed", platform=platform, owner=owner, error=str(error))
-            self._error(502, f"agent could not be started: {error}")
-            return
+        owner, address, key = started
         payload["model"] = AGENTS.agent_model(platform, address, key)
         payload["user"] = owner
         target = urllib.parse.urlsplit(address)
@@ -282,6 +254,55 @@ class Handler(BaseHTTPRequestHandler):
             )
         finally:
             AGENTS.end(name)
+
+    def _start(self, caller, platform, instance):
+        """
+        Args:
+            caller: the verified caller.
+            platform: the platform the requested model runs on.
+            instance: the agent instance the request selects.
+
+        Returns:
+            ``(owner, address, key)`` of the running agent, or None once a
+            refusal or failure answered.
+        """
+        try:
+            owner = identity.entitled_owner(
+                caller,
+                PLATFORMS[platform]["group"],
+                GROUPS_CLAIM,
+                OWNER_ALIASES,
+                lambda key: AGENTS.exists(instance, key),
+            )
+            address, key = AGENTS.ensure(platform, owner, instance)
+        except identity.NotEntitledError as refusal:
+            log("refused", platform=platform, owner=caller.username)
+            for owner in refusal.owners:
+                AGENTS.stop_owner(instance, owner)
+            self._error(403, f"not entitled to the {platform} agent")
+            return None
+        except identity.OwnerConflictError as error:
+            log(
+                "owner_conflict",
+                owner=caller.username,
+                legacy=str(error),
+                current=identity.subject_key(caller),
+            )
+            self._error(409, OWNER_CONFLICT_MESSAGE)
+            return None
+        except CapacityError as error:
+            self._error(503, str(error))
+            return None
+        except (EngineError, TimeoutError) as error:
+            log(
+                "agent_failed",
+                platform=platform,
+                owner=caller.username,
+                error=str(error),
+            )
+            self._error(502, f"agent could not be started: {error}")
+            return None
+        return owner, address, key
 
     def _relay(self):
         entry = AGENTS.owner_of_key(bearer(self.headers))
