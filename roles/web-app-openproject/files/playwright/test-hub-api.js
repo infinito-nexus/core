@@ -94,15 +94,11 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
         expect(answer.status(), `negative control: ${name} redirect is refused`).toBe(400);
         expect(answer.headers().location, `negative control: ${name} redirect is never followed`).toBeUndefined();
       }
-      let callback = null;
-      await session.route(`${registered.origin}/**`, async (route) => {
-        callback = new URL(route.request().url());
-        await route.fulfill({ status: 200, contentType: "text/plain", body: "" });
-      });
       await gotoOnion(session, authorizeUrl(redirect, challenge, state));
+      const callbackRequest = session.waitForRequest((request) => request.url().startsWith(registered.origin), { timeout: resolveTimeout(30_000) });
       await session.locator("#login-form .actions input[type='submit'].-primary").click({ timeout: resolveTimeout(30_000) });
-      await expect.poll(() => callback && callback.searchParams.get("code"), { timeout: resolveTimeout(30_000) }).toBeTruthy();
-      await session.unroute(`${registered.origin}/**`);
+      const callback = new URL((await callbackRequest).url());
+      expect(callback.searchParams.get("code"), "the consent redirects to the registered loopback with a code").toBeTruthy();
       expect(callback.origin + callback.pathname).toBe(registered.origin + registered.pathname);
       expect(callback.searchParams.get("state")).toBe(state);
       await gotoOnion(session, `${base}/my/account`);
