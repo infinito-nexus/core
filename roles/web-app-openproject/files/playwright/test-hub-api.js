@@ -68,9 +68,14 @@ test("hub api: the loopback client is public, its id alone reaches the code chec
 test("hub api: PKCE login on the registered loopback redirect yields an api_v3 bearer, other redirects are refused", async ({ page, playwright }) => {
   test.setTimeout(resolveTimeout(120_000)); // Exception: the admin login, the OIDC round-trip and the token exchange over the onion outrun the 30 s default
   const registered = new URL(redirect);
+  const taken = new Set(hub.value.redirect_uris.map((uri) => Number(new URL(uri).port)));
+  let unregisteredPort = Number(registered.port) + 1;
+  while (taken.has(unregisteredPort)) {
+    unregisteredPort += 1;
+  }
   const refused = {
     portless: `${registered.protocol}//${registered.hostname}${registered.pathname}`,
-    "another port": `${registered.protocol}//${registered.hostname}:${Number(registered.port) + 1}${registered.pathname}`,
+    "another port": `${registered.protocol}//${registered.hostname}:${unregisteredPort}${registered.pathname}`,
     "subdomain of localhost": `${registered.protocol}//hub.${registered.hostname}:${registered.port}${registered.pathname}`,
     "ip loopback": `${registered.protocol}//127.0.0.1:${registered.port}${registered.pathname}`,
   };
@@ -80,7 +85,6 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
   const anonymous = await playwright.request.newContext({ ignoreHTTPSErrors: true });
   try {
     await withAdminSession(page, async (session) => {
-      expect((await apiGetOnion(session.request, `${base}/my/avatar`, { maxRedirects: 0 })).status(), "avatars are enabled").toBe(200);
       for (const [name, uri] of Object.entries(refused)) {
         const answer = await apiGetOnion(session.request, authorizeUrl(uri, challenge, state), { maxRedirects: 0 });
         expect(answer.status(), `negative control: ${name} redirect is refused`).toBe(400);
@@ -97,6 +101,10 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
       await session.unroute(`${registered.origin}/**`);
       expect(callback.origin + callback.pathname).toBe(registered.origin + registered.pathname);
       expect(callback.searchParams.get("state")).toBe(state);
+      await gotoOnion(session, `${base}/my/account`);
+      for (const type of ["image", "gravatar"]) {
+        await expect(session.locator(`input[type='radio'][data-avatars--settings-target='type'][value='${type}']`), `the ${type} avatar type is offered`).toHaveCount(1);
+      }
       const exchanged = await tokenRequest(session.request, {
         grant_type: "authorization_code",
         code: callback.searchParams.get("code"),
@@ -106,8 +114,8 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
       });
       expect(exchanged.status(), "the code and its PKCE verifier buy a token").toBe(200);
       const tokens = await exchanged.json();
-      expect(tokens.scope).toBe("api_v3");
       try {
+        expect(tokens.scope).toBe("api_v3");
         const unauthenticated = await apiGetOnion(anonymous, `${base}/api/v3/users/me`, { maxRedirects: 0 });
         expect(unauthenticated.status(), "negative control: without the bearer the API answers no account").not.toBe(200);
         const me = await apiGetOnion(anonymous, `${base}/api/v3/users/me`, { headers: { Authorization: `Bearer ${tokens.access_token}` }, maxRedirects: 0 });
