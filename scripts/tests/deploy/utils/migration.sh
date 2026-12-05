@@ -56,7 +56,6 @@ migration_pass1() {
 	if ((rc == 0)); then
 		(
 			unset INFINITO_MIGRATION_BASELINE
-			# Exception: a baseline loader older than the file-keyed guard reads the inherited INFINITO_ENV_LOADED as its own and never generates its .env
 			unset INFINITO_ENV_LOADED INFINITO_ENV_LOADED_FILE INFINITO_ENV_LOADED_MTIME INFINITO_ENV_LOADED_DISTRO
 			# shellcheck source=/dev/null
 			cd "${dir}" && source scripts/meta/env/load.sh && "$@"
