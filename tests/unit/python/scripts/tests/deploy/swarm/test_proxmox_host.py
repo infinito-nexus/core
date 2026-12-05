@@ -34,9 +34,9 @@ WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
 KEYCLOAK = "web-app-keycloak"
 PVE = ei.PROXMOX_HOST
 FIXTURES = Path(__file__).parent / "fixtures"
-TOPOLOGY = FIXTURES / "proxmox_topology.sh"
+TOPOLOGY = FIXTURES / "proxmox" / "topology.sh"
 MANAGER_VARS = "manager: true\n"
-PROVISION_STUB = FIXTURES / "proxmox_python3.sh"
+PROVISION_STUB = FIXTURES / "proxmox" / "python3.sh"
 
 _spec = importlib.util.spec_from_file_location(
     "proxmox_cohosted", PROXMOX_ROLE / "filter_plugins" / "proxmox_cohosted.py"

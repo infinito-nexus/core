@@ -12,10 +12,10 @@ from utils.cache.files import read_text
 MAKEFILE = PROJECT_ROOT / "Makefile"
 LOADER = Path("scripts") / "meta" / "env" / "load.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
-PYTHON_STUB = FIXTURES / "make_target_python.sh"
-MAKE_STUB = FIXTURES / "make_target_make.sh"
-SCRIPT_STUB = FIXTURES / "make_target_script.sh"
-SUDO = FIXTURES / "make_target_sudo.sh"
+PYTHON_STUB = FIXTURES / "make_target" / "python.sh"
+MAKE_STUB = FIXTURES / "make_target" / "make.sh"
+SCRIPT_STUB = FIXTURES / "make_target" / "script.sh"
+SUDO = FIXTURES / "make_target" / "sudo.sh"
 
 
 def run_target(

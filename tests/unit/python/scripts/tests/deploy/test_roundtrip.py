@@ -26,11 +26,11 @@ MARKER = "==> swarm drill complete: app="
 APP = "svc-db-postgres"
 VARIANT_APP = "web-app-nextcloud"
 FIXTURES = Path(__file__).parent / "fixtures"
-PYTHON_STUB = FIXTURES / "roundtrip_python.sh"
-MAKE_STUB = FIXTURES / "roundtrip_make.sh"
-PRINTING_MAKE_STUB = FIXTURES / "roundtrip_make_printing.sh"
-ASSERT_STATE_STUB = FIXTURES / "roundtrip_assert_state.sh"
-DRILL_TAIL = FIXTURES / "roundtrip_drill_tail.sh"
+PYTHON_STUB = FIXTURES / "roundtrip" / "python.sh"
+MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
+PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
+ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert_state.sh"
+DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
 class Run(NamedTuple):

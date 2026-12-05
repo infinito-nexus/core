@@ -12,8 +12,8 @@ from .test_audit_device import ROLE_DIR, jinja_env
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKES = {
-    "container": FIXTURES / "dns_broker_container.sh",
-    "bao": FIXTURES / "dns_broker_bao.sh",
+    "container": FIXTURES / "dns_broker" / "container.sh",
+    "bao": FIXTURES / "dns_broker" / "bao.sh",
 }
 
 

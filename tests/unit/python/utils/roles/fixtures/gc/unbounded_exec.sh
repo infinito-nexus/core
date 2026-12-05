@@ -1,4 +1,5 @@
 #!/bin/bash
+# nocheck: comments-valid
 case "${1:-}" in
 routine) age=2 ;;
 pressure) age=1 ;;

@@ -12,8 +12,8 @@ from utils import PROJECT_ROOT
 
 RUN_SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "code" / "run.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
-PYTHON_STUB = FIXTURES / "run_python.sh"
-NO_OP = FIXTURES / "run_noop.sh"
+PYTHON_STUB = FIXTURES / "run" / "python.sh"
+NO_OP = FIXTURES / "run" / "noop.sh"
 UNSET = "<unset>"
 
 

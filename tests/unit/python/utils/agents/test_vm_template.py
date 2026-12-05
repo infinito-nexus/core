@@ -9,6 +9,7 @@ from pathlib import Path
 
 from utils import PROJECT_ROOT
 from utils.agents import vm_template
+from utils.cache.files import read_text
 
 ROLES = PROJECT_ROOT / "roles"
 PINS = {"claude-code": ("@anthropic-ai/claude-code", "1.2.3", "ab" * 32)}
@@ -132,14 +133,12 @@ class TestTemplate(unittest.TestCase):
         self.assertNotIn("mkosi.postinst", files)
         self.assertIn("mkosi.postinst.chroot", files)
         env = _environment(files["mkosi.conf"])
-        self.assertEqual(env["INFINITO_VM_NPM_TARBALLS"], f"{'ab' * 32}:{TARBALL_URL}")
-        self.assertEqual(env["INFINITO_VM_ACT_SHA256"], "cd" * 32)
+        self.assertEqual(env["VM_NPM_TARBALLS"], f"{'ab' * 32}:{TARBALL_URL}")
+        self.assertEqual(env["VM_ACT_SHA256"], "cd" * 32)
         act = spec["tools"]["act"]
-        self.assertEqual(
-            env["INFINITO_VM_ACT_URL"], act["url"].format(version=act["version"])
-        )
-        self.assertEqual(env["INFINITO_VM_ACT_BINARY"], act["binary"])
-        self.assertEqual(env["INFINITO_VM_DOWNLOAD_DIR"], vm_template.DOWNLOAD_DIR)
+        self.assertEqual(env["VM_ACT_URL"], act["url"].format(version=act["version"]))
+        self.assertEqual(env["VM_ACT_BINARY"], act["binary"])
+        self.assertEqual(env["VM_DOWNLOAD_DIR"], vm_template.DOWNLOAD_DIR)
 
     def test_a_sum_that_is_not_64_lowercase_hex_digits_fails_the_render(self):
         crafted = f"{'ab' * 32}  /etc/hostname\n#"
@@ -234,12 +233,10 @@ class TestTemplate(unittest.TestCase):
                 "PATH": os.environ["PATH"],
             },
         )
-        self.assertEqual((buildroot / "etc" / "machine-id").read_bytes(), b"")
+        self.assertEqual(read_text(str(buildroot / "etc" / "machine-id")), "")
         self.assertEqual(list((buildroot / "etc" / "ssh").iterdir()), [])
         self.assertEqual(
-            (buildroot / vm_template.VERSION_FILE.lstrip("/")).read_text(
-                encoding="utf-8"
-            ),
+            read_text(str(buildroot / vm_template.VERSION_FILE.lstrip("/"))),
             f"{spec['version']}\n",
         )
         self.assertIn(spec["snapshot"], files["mkosi.conf"])

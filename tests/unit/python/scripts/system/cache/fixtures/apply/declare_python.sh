@@ -11,5 +11,5 @@ declare)
 	mkdir -p "$(dirname "$INFINITO_CACHE_PIN_FILE")"
 	echo "$4" >"$INFINITO_CACHE_PIN_FILE"
 	;;
-*) exec "$(dirname "$(readlink -f "$0")")/apply_infra.sh" "$@" ;;
+*) exec "$(dirname "$(readlink -f "$0")")/infra.sh" "$@" ;;
 esac

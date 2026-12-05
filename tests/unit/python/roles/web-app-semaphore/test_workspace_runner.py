@@ -610,8 +610,8 @@ OTHER_RUNNERS = [
 LISTED_RUNNERS = [RELEASE_RUNNER, OWN_RUNNER, *OTHER_RUNNERS]
 NO_MATCH_GUARD = ' || [ "$?" -eq 1 ]; }'
 FIXTURES = Path(__file__).parent / "fixtures"
-CONTAINER_STUB = FIXTURES / "workspace-runner-container.sh"
-FAILING_GREP = FIXTURES / "workspace-runner-failing-grep.sh"
+CONTAINER_STUB = FIXTURES / "workspace_runner" / "container.sh"
+FAILING_GREP = FIXTURES / "workspace_runner" / "failing-grep.sh"
 
 
 class TestWorkspaceRunnerBase(unittest.TestCase):

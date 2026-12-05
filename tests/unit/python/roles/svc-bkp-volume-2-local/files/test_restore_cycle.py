@@ -25,9 +25,9 @@ LOKI = "loki_data"
 CONTAINERS = f"app|app|{APP},docs|docs|{DOCS},loki|loki|{LOKI}"
 EMPTIED = "STUB-EMPTIED "
 FIXTURES = Path(__file__).parent / "fixtures"
-CONTAINER_STUB = FIXTURES / "restore_cycle_container.sh"
-COMPOSE_STUB = FIXTURES / "restore_cycle_compose.sh"
-SLEEP_STUB = FIXTURES / "restore_cycle_sleep.sh"
+CONTAINER_STUB = FIXTURES / "restore_cycle" / "container.sh"
+COMPOSE_STUB = FIXTURES / "restore_cycle" / "compose.sh"
+SLEEP_STUB = FIXTURES / "restore_cycle" / "sleep.sh"
 LOCAL, REACHABLE, DOWN = "local", "reachable", "down"
 REGISTRY = {
     LOCAL: {"STUB_IMAGE_MISSING": "", "STUB_PULL_FAILS": ""},

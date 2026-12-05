@@ -12,11 +12,11 @@ from utils.roles.garbage_collector import (
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TASKS_MAIN
 
 FIXTURES = Path(__file__).parent / "fixtures"
-VALID_SCRIPT = FIXTURES / "gc_valid.sh"
-BOUNDED_EXEC_SCRIPT = FIXTURES / "gc_bounded_exec.sh"
-UNBOUNDED_EXEC_SCRIPT = FIXTURES / "gc_unbounded_exec.sh"
-ANY_MODE_SCRIPT = FIXTURES / "gc_any_mode.sh"
-NO_PRESSURE_SCRIPT = FIXTURES / "gc_no_pressure.sh"
+VALID_SCRIPT = FIXTURES / "gc" / "valid.sh"
+BOUNDED_EXEC_SCRIPT = FIXTURES / "gc" / "bounded_exec.sh"
+UNBOUNDED_EXEC_SCRIPT = FIXTURES / "gc" / "unbounded_exec.sh"
+ANY_MODE_SCRIPT = FIXTURES / "gc" / "any_mode.sh"
+NO_PRESSURE_SCRIPT = FIXTURES / "gc" / "no_pressure.sh"
 
 INSTALLER_TASK = f"""---
 - include_tasks: "{{{{ lookup('path_absolute', '{GARBAGE_COLLECTOR_INSTALLER}') }}}}"

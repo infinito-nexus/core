@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 FIXTURES = Path(__file__).parent / "fixtures"
-ONION_PORTS = FIXTURES / "probe_onion_ports.sh"
+ONION_PORTS = FIXTURES / "probe" / "onion_ports.sh"
 
 
 def run_probe(

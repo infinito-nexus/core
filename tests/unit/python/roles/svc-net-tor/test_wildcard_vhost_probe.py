@@ -17,12 +17,12 @@ WILDCARD = f"*.user.blog.{ONION}"
 PROBED = f"http://probe.user.blog.{ONION}/"
 SITE = f"http://blog.{ONION}/"
 NO_FOLLOW = "\t\tfollow=()\n"
-CURL_STUB = FIXTURES / "probe_curl_wildcard.sh"
+CURL_STUB = FIXTURES / "probe" / "curl" / "wildcard.sh"
 SHOP = f"shop.{ONION}"
 ERP = f"odoo.erp.{ONION}"
 CLEARNET = "odoo.erp.example.com"
 ONION_NO_FOLLOW = "\t\t\tfollow=()\n"
-ROUTED_CURL = FIXTURES / "probe_curl_routed.sh"
+ROUTED_CURL = FIXTURES / "probe" / "curl" / "routed.sh"
 
 
 def _routed(

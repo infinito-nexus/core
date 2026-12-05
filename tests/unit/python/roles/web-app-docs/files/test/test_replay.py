@@ -24,16 +24,16 @@ DOCKERFILE = PROJECT_ROOT / "Dockerfile"
 STAGE = re.compile(r"^FROM\s+\S+\s+AS\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 WHOLE_TREE = re.compile(r"^COPY\s+\.\s+\$\{INFINITO_SRC_DIR\}\s*$", re.MULTILINE)
 FIXTURES = Path(__file__).parent / "fixtures"
-RECORDER = FIXTURES / "replay_recorder.sh"
-BUILD_ONLY = FIXTURES / "replay_build_only.sh"
-HOST_INSTALL = FIXTURES / "replay_host_install.sh"
+RECORDER = FIXTURES / "replay" / "recorder.sh"
+BUILD_ONLY = FIXTURES / "replay" / "build_only.sh"
+HOST_INSTALL = FIXTURES / "replay" / "host_install.sh"
 PUBLIC_DNS_RESOLVER = load_yaml_any(
     str(PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml")
 )["NETWORK_PUBLIC_DNS_RESOLVERS"][0]
-TARGET_SSH = FIXTURES / "replay_ssh.sh"
-TARGET_MAKE_SETUP = FIXTURES / "replay_target_bash.sh"
-RECIPE_DOCKER = FIXTURES / "replay_recipe_docker.sh"
-HELD_IMAGE = FIXTURES / "replay_held_image.sh"
+TARGET_SSH = FIXTURES / "replay" / "ssh.sh"
+TARGET_MAKE_SETUP = FIXTURES / "replay" / "target_bash.sh"
+RECIPE_DOCKER = FIXTURES / "replay" / "recipe_docker.sh"
+HELD_IMAGE = FIXTURES / "replay" / "held_image.sh"
 UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
 UNDER_TEST_TAG = "ci-0123456789abcdef"
 UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"

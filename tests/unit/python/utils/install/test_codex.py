@@ -28,7 +28,7 @@ def _repo(root: Path, role: str, body: str) -> Path:
     return root
 
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures" / "codex"
 
 
 def _program(directory: Path, name: str, fixture: str) -> None:
@@ -127,7 +127,7 @@ class TestInstalledVersion(_Scratch):
         os.environ["CODEX_HOME"] = str(self.caller_home)
 
     def test_reports_the_version_codex_prints(self) -> None:
-        _program(self.bin, "codex", "codex_touches_home")
+        _program(self.bin, "codex", "touches_home")
         self.assertEqual(codex_mod.installed_version(), "9.8.7")
         self.assertEqual(list(self.caller_home.iterdir()), [])
 
@@ -136,11 +136,11 @@ class TestInstalledVersion(_Scratch):
         self.assertEqual(codex_mod.installed_version(), "")
 
     def test_a_failing_probe_reports_nothing(self) -> None:
-        _program(self.bin, "codex", "codex_fails")
+        _program(self.bin, "codex", "fails")
         self.assertEqual(codex_mod.installed_version(), "")
 
     def test_a_hanging_probe_reports_nothing(self) -> None:
-        _program(self.bin, "codex", "codex_hangs")
+        _program(self.bin, "codex", "hangs")
         with mock.patch.object(codex_mod, "PROBE_TIMEOUT_SECONDS", 0.2):
             self.assertEqual(codex_mod.installed_version(), "")
 
@@ -156,23 +156,23 @@ class TestEnsurePublished(_Scratch):
         return str(caught.exception)
 
     def test_a_published_pin_passes(self) -> None:
-        _program(self.bin, "npm", "codex_npm_published")
+        _program(self.bin, "npm", "npm/published")
         codex_mod.ensure_published("client", "1.0.0")
 
     def test_an_unreachable_registry_names_the_network_cause(self) -> None:
-        _program(self.bin, "npm", "codex_npm_unreachable")
+        _program(self.bin, "npm", "npm/unreachable")
         message = self._check()
         self.assertIn("cannot resolve client@1.0.0 through its registry", message)
         self.assertIn("ENOTFOUND", message)
 
     def test_a_silent_registry_names_the_network_cause(self) -> None:
-        _program(self.bin, "npm", "codex_npm_silent")
+        _program(self.bin, "npm", "npm/silent")
         with mock.patch.object(codex_mod, "PROBE_TIMEOUT_SECONDS", 0.2):
             message = self._check()
         self.assertIn("cannot reach its registry", message)
 
     def test_a_version_missing_upstream_is_refused(self) -> None:
-        _program(self.bin, "npm", "codex_npm_unpublished")
+        _program(self.bin, "npm", "npm/unpublished")
         self.assertIn("client@1.0.0 is not published", self._check())
 
 
@@ -210,10 +210,10 @@ class TestEnsureCodexPresent(_Scratch):
 
     def test_a_client_whose_probe_fails_is_reinstalled(self) -> None:
         os.environ["PATH"] = f"{self.bin}{os.pathsep}{os.environ['PATH']}"
-        _program(self.bin, "codex", "codex_broken")
+        _program(self.bin, "codex", "broken")
 
         def install(_spec: str) -> None:
-            _program(self.bin, "codex", "codex_at_pin")
+            _program(self.bin, "codex", "at_pin")
 
         with mock.patch.object(
             codex_mod, "npm_install_global", side_effect=install

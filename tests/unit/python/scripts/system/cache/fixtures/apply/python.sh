@@ -10,5 +10,5 @@ read)
 	;;
 env) printf '%s\n' "$STUB_PIN_ENV" ;;
 "$STUB_INIT_IMAGE_KEY") [[ "$2" == "$STUB_MIRROR_MODULE" ]] && echo "${STUB_MIRROR_IMAGE-$STUB_RESOLVED_INIT_IMAGE}" ;;
-*) exec "$(dirname "$(readlink -f "$0")")/apply_infra.sh" "$@" ;;
+*) exec "$(dirname "$(readlink -f "$0")")/infra.sh" "$@" ;;
 esac

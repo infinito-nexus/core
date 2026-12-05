@@ -55,8 +55,9 @@ def _share(root: Path, pin: str, answer: str = ANSWER) -> Path:
 def _tools(root: Path) -> Path:
     tools = root / "bin"
     tools.mkdir()
-    for fake in FAKES.glob("*.sh"):
-        (tools / fake.stem).symlink_to(fake)
+    for fake in FAKES.rglob("*.sh"):
+        name = "-".join(fake.relative_to(FAKES).with_suffix("").parts)
+        (tools / name).symlink_to(fake)
     return tools
 
 

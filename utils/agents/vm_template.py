@@ -213,13 +213,13 @@ def _script_environment(
     act = spec["tools"]["act"]
     act_url = _plain("act url", act["url"].format(version=act["version"]))
     return {
-        "INFINITO_VM_DOWNLOAD_DIR": DOWNLOAD_DIR,
-        "INFINITO_VM_NPM_TARBALLS": ",".join(tarballs),
-        "INFINITO_VM_ACT_URL": act_url,
-        "INFINITO_VM_ACT_SHA256": _checked_sha256(act_url, str(act["sha256"] or "")),
-        "INFINITO_VM_ACT_BINARY": _plain("act binary", str(act["binary"])),
-        "INFINITO_VM_VERSION_FILE": VERSION_FILE,
-        "INFINITO_VM_TEMPLATE_VERSION": _plain("version", str(spec["version"])),
+        "VM_DOWNLOAD_DIR": DOWNLOAD_DIR,
+        "VM_NPM_TARBALLS": ",".join(tarballs),
+        "VM_ACT_URL": act_url,
+        "VM_ACT_SHA256": _checked_sha256(act_url, str(act["sha256"] or "")),
+        "VM_ACT_BINARY": _plain("act binary", str(act["binary"])),
+        "VM_VERSION_FILE": VERSION_FILE,
+        "VM_TEMPLATE_VERSION": _plain("version", str(spec["version"])),
     }
 
 

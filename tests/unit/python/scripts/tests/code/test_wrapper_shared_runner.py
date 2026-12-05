@@ -32,9 +32,9 @@ RUN_SCRIPT = "scripts/tests/code/run.sh"
 STACK_FLAGS_MODULE = "cli.administration.deploy.development.stack"
 
 FIXTURES = Path(__file__).parent / "fixtures"
-DOCKER_STUB = FIXTURES / "wrapper_docker.sh"
-MAKE_STUB = FIXTURES / "wrapper_make.sh"
-PYTHON_SHIM = FIXTURES / "wrapper_python.sh"
+DOCKER_STUB = FIXTURES / "wrapper" / "docker.sh"
+MAKE_STUB = FIXTURES / "wrapper" / "make.sh"
+PYTHON_SHIM = FIXTURES / "wrapper" / "python.sh"
 
 
 def _executable(path: Path, fixture: Path) -> None:

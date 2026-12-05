@@ -55,14 +55,14 @@ RESOLVED_INIT_IMAGE = "ghcr.io/acme/core/mirror/docker.io/alpine:3.24"
 LOCAL_INIT_IMAGE = "registry.example/local-init:1.0"
 
 FIXTURES = Path(__file__).parent / "fixtures"
-PYTHON_STUB = FIXTURES / "apply_python.sh"
-DECLARE_PYTHON_STUB = FIXTURES / "apply_declare_python.sh"
-DOCKER_STUB = FIXTURES / "apply_docker.sh"
-ROLE_STUB = FIXTURES / "apply_certs.sh"
-BOOTSTRAP_STUB = FIXTURES / "apply_bootstrap.sh"
-INTERRUPTED_CP_STUB = FIXTURES / "apply_cp.sh"
-INSTALL_MAP = FIXTURES / "apply_install_map.sh"
-MATERIALIZE = FIXTURES / "apply_materialize.sh"
+PYTHON_STUB = FIXTURES / "apply" / "python.sh"
+DECLARE_PYTHON_STUB = FIXTURES / "apply" / "declare_python.sh"
+DOCKER_STUB = FIXTURES / "apply" / "docker.sh"
+ROLE_STUB = FIXTURES / "apply" / "certs.sh"
+BOOTSTRAP_STUB = FIXTURES / "apply" / "bootstrap.sh"
+INTERRUPTED_CP_STUB = FIXTURES / "apply" / "cp.sh"
+INSTALL_MAP = FIXTURES / "apply" / "install_map.sh"
+MATERIALIZE = FIXTURES / "apply" / "materialize.sh"
 STUB_ENV = {
     "STUB_NEXUS": NEXUS,
     "STUB_FRONTEND": FRONTEND,

@@ -20,9 +20,9 @@ KEYS = (
 )
 FIXTURES = Path(__file__).parent / "fixtures"
 STUBS = {
-    "docker": FIXTURES / "clean_docker.sh",
-    "sudo": FIXTURES / "clean_noop.sh",
-    "python-stub": FIXTURES / "clean_python.sh",
+    "docker": FIXTURES / "clean" / "docker.sh",
+    "sudo": FIXTURES / "clean" / "noop.sh",
+    "python-stub": FIXTURES / "clean" / "python.sh",
 }
 
 

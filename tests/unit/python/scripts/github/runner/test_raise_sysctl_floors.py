@@ -25,8 +25,8 @@ HOSTED_IMAGE = {
 
 FIXTURES = Path(__file__).parent / "fixtures" / "raise_sysctl_floors"
 SUDO_STUB = FIXTURES / "sudo.sh"
-SYSCTL_READ_STUB = FIXTURES / "sysctl-read.sh"
-SYSCTL_WRITE_STUB = FIXTURES / "sysctl-write.sh"
+SYSCTL_READ_STUB = FIXTURES / "sysctl" / "read.sh"
+SYSCTL_WRITE_STUB = FIXTURES / "sysctl" / "write.sh"
 
 
 def runner_floors() -> dict[str, str]:

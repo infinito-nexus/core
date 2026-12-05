@@ -44,8 +44,8 @@ HELD = {
     },
 }
 FIXTURES = Path(__file__).parent / "fixtures"
-ECHOING_TOFU = FIXTURES / "zone-echoing-tofu.sh"
-LOCK_PROBING_TOFU = FIXTURES / "zone-lock-probing-tofu.sh"
+ECHOING_TOFU = FIXTURES / "zone" / "echoing-tofu.sh"
+LOCK_PROBING_TOFU = FIXTURES / "zone" / "lock-probing-tofu.sh"
 DELETE = {"ZONE_ACTION": "delete"}
 UNLOCK = {"ZONE_ACTION": "unlock"}
 SHOW = {"ZONE_ACTION": "show", "DOMAIN": DOMAIN}

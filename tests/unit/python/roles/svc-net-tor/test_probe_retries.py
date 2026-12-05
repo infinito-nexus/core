@@ -10,8 +10,8 @@ from ._probe import FIXTURES, run_probe
 TEST_SH = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "test.sh"
 SITE = "blog.example.onion"
 EXIT_CHECKED = '"${rc}" -eq 0 && '
-REDIRECT_THEN_TIMEOUT = FIXTURES / "probe_curl_redirect_then_timeout.sh"
-STALL_THEN_ANSWER = FIXTURES / "probe_curl_stall_then_answer.sh"
+REDIRECT_THEN_TIMEOUT = FIXTURES / "probe" / "curl" / "redirect_then_timeout.sh"
+STALL_THEN_ANSWER = FIXTURES / "probe" / "curl" / "stall_then_answer.sh"
 
 
 def _calls(stderr: str) -> list[str]:
