@@ -237,8 +237,9 @@ class TestPlatformCoverage(unittest.TestCase):
         self.assertTrue(self._covers(_index({**ARM64, "variant": "v8"}), _index(ARM64)))
 
     def test_a_cached_partial_pin_does_not_hide_a_dropped_platform(self) -> None:
-        registry.cache_write("platforms", ["linux/amd64"], "app", "1.0")
-        self.assertFalse(self._covers(_index(AMD64, ARM64), _index(AMD64)))
+        registry.cache_write("platforms", ["linux/amd64"], "sha256:pin")
+        with mock.patch.object(platforms, "manifest_digest", return_value="sha256:pin"):
+            self.assertFalse(self._covers(_index(AMD64, ARM64), _index(AMD64)))
 
     def test_a_tag_repushed_with_a_platform_more_is_read_again(self) -> None:
         self._probed(_index(AMD64), "sha256:a")
