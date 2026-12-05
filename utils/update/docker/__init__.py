@@ -37,11 +37,8 @@ from utils.docker.image.discovery import (
     iter_role_images,
 )
 from utils.docker.image.ref import is_dockerhub
-from utils.docker.registry import (
-    fetch_registry_tags,
-    manifest_platforms,
-    upstream_platforms,
-)
+from utils.docker.platforms import upstream_platforms
+from utils.docker.registry import fetch_registry_tags
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
 from utils.update.base import (
@@ -289,19 +286,22 @@ def outdated(entries: list[DockerImageVersionEntry]) -> list[DockerImageVersionU
             version_depth(entry.version),
             version_flavor(entry.version),
         )
-        if not latest or version_key(entry.version) >= version_key(latest):
-            continue
-        if not publishes_every_platform(entry.image, entry.version, latest):
+        if latest and version_key(entry.version) < version_key(latest):
+            updates.append(DockerImageVersionUpdate(entry=entry, latest=latest))
+
+    held = _held_to_release_groups(entries, updates, image_tags)
+    withheld = set()
+    for update in held:
+        entry = update.entry
+        if not publishes_every_platform(entry.image, entry.version, update.latest):
             print(
-                f"[docker] WARN {entry.role}/{entry.service}: {entry.image}:{latest} "
-                f"does not publish every platform of {entry.version} yet; "
-                "withholding the bump",
+                f"[docker] WARN {entry.role}/{entry.service}: "
+                f"{entry.image}:{update.latest} does not publish every platform "
+                f"of {entry.version} yet; withholding the bump of its release group",
                 file=sys.stderr,
             )
-            continue
-        updates.append(DockerImageVersionUpdate(entry=entry, latest=latest))
-
-    return _held_to_release_groups(entries, updates, image_tags)
+            withheld.add(_release_group(entry))
+    return [update for update in held if _release_group(update.entry) not in withheld]
 
 
 def publishes_every_platform(image: str, current: str, latest: str) -> bool:
@@ -319,7 +319,11 @@ def publishes_every_platform(image: str, current: str, latest: str) -> bool:
     offered = upstream_platforms(image, latest)
     if offered is None:
         return False
-    return (manifest_platforms(image, current) or set()) <= offered
+    return (upstream_platforms(image, current) or set()) <= offered
+
+
+def _release_group(entry: DockerImageVersionEntry) -> tuple[str, Path, str]:
+    return entry.role, entry.config_path, entry.version
 
 
 def _held_to_release_groups(
@@ -353,7 +357,7 @@ def _held_to_release_groups(
         list
     )
     for entry in entries:
-        groups[(entry.role, entry.config_path, entry.version)].append(entry)
+        groups[_release_group(entry)].append(entry)
 
     held: list[DockerImageVersionUpdate] = []
     for group in groups.values():
