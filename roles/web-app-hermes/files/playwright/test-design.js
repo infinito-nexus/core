@@ -20,6 +20,8 @@ const DIVIDER = "main [class~='border-border']";
 const SIDEBAR_LOGO = "#app-sidebar > div:first-child > div:first-child > span:last-child";
 const CORPORATE_THEME = /Corporate design/;
 const CORPORATE_THEME_NAME = "corporate";
+const DARK_THEME = "Midnight";
+const DARK_THEME_NAME = "midnight";
 const TERMINAL_PAINTED_BYTES = 8_000;
 const TERMINAL_STARTUP_MS = 15_000;
 const SHOWCASE_JOB = "Design showcase";
@@ -327,11 +329,11 @@ exports.register = function (shared) {
     await expect(html, "the corporate theme follows the browser preference").not.toHaveAttribute("data-design-theme");
     const lightSurface = await tokenValue(page, "--design-surface-1", "background-color");
 
-    await chooseTheme(page, "Midnight");
+    await chooseTheme(page, DARK_THEME);
     let restored = false;
     try {
       await expect(html).toHaveAttribute("data-design-theme", "dark");
-      await awaitPersistedTheme(page, shared.env.baseUrl, "midnight");
+      await awaitPersistedTheme(page, shared.env.baseUrl, DARK_THEME_NAME);
       const darkSurface = await tokenValue(page, "--design-surface-1", "background-color");
       expect(darkSurface, "a dark dashboard theme must switch the tokens while the browser prefers light").not.toBe(
         lightSurface,
