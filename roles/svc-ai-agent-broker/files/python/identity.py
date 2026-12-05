@@ -117,16 +117,20 @@ def owner_key(
         exists: whether an agent named for an owner key already exists.
 
     Returns:
+        :func:`subject_key` when agents exist under it alone, else
         :func:`owner_of`.
 
     Raises:
-        OwnerConflictError: an adopted legacy id applies and an agent under
-            :func:`subject_key` exists too.
+        OwnerConflictError: an adopted legacy id applies and agents exist
+            under both it and :func:`subject_key`.
     """
-    owner = owner_of(caller, aliases)
-    if owner != subject_key(caller) and exists(subject_key(caller)):
-        raise OwnerConflictError(owner)
-    return owner
+    legacy = _legacy_owner(caller, aliases)
+    subject = subject_key(caller)
+    if legacy is None or not exists(subject):
+        return owner_of(caller, aliases)
+    if exists(legacy):
+        raise OwnerConflictError(legacy)
+    return subject
 
 
 class NotEntitledError(PermissionError):

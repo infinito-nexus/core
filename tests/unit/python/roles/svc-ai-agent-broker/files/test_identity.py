@@ -155,7 +155,15 @@ class TestOwnerKey(unittest.TestCase):
 
     def test_agents_under_both_keys_are_a_conflict_not_a_duplicate(self):
         with self.assertRaises(identity.OwnerConflictError):
-            identity.owner_key(a_caller(), ALIASES, lambda key: key == OWN)
+            identity.owner_key(a_caller(), ALIASES, lambda key: key in (OWN, LEGACY))
+
+    def test_agents_under_one_key_stay_with_that_key(self):
+        for existing in (OWN, LEGACY):
+            with self.subTest(existing=existing):
+                self.assertEqual(
+                    existing,
+                    identity.owner_key(a_caller(), ALIASES, {existing}.__contains__),
+                )
 
     def test_a_caller_without_the_group_is_refused_before_any_conflict(self):
         with self.assertRaises(identity.NotEntitledError) as refusal:
@@ -173,7 +181,7 @@ class TestOwnerKey(unittest.TestCase):
     def test_the_group_check_order_catches_a_conflict_first(self):
         with self.assertRaises(identity.OwnerConflictError):
             identity.entitled_owner(
-                a_caller(), GROUP, "groups", ALIASES, lambda key: key == OWN
+                a_caller(), GROUP, "groups", ALIASES, lambda key: key in (OWN, LEGACY)
             )
 
     def test_a_token_without_subject_is_refused(self):
