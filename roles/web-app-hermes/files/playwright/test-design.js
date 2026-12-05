@@ -309,20 +309,25 @@ exports.register = function (shared) {
     const lightSurface = await tokenValue(page, "--design-surface-1", "background-color");
 
     await chooseTheme(page, "Midnight");
-    await expect(html).toHaveAttribute("data-design-theme", "dark");
-    const darkSurface = await tokenValue(page, "--design-surface-1", "background-color");
-    expect(darkSurface, "a dark dashboard theme must switch the tokens while the browser prefers light").not.toBe(
-      lightSurface,
-    );
-    await expect(page.locator(SHELL), "a chosen theme must keep its own palette").not.toHaveCSS(
-      "background-color",
-      darkSurface,
-    );
+    try {
+      await expect(html).toHaveAttribute("data-design-theme", "dark");
+      await awaitPersistedTheme(page, shared.env.baseUrl, "midnight");
+      const darkSurface = await tokenValue(page, "--design-surface-1", "background-color");
+      expect(darkSurface, "a dark dashboard theme must switch the tokens while the browser prefers light").not.toBe(
+        lightSurface,
+      );
+      await expect(page.locator(SHELL), "a chosen theme must keep its own palette").not.toHaveCSS(
+        "background-color",
+        darkSurface,
+      );
 
-    await chooseTheme(page, CORPORATE_THEME);
-    await expect(html).not.toHaveAttribute("data-design-theme");
-    await assertToken(page, SHELL, "background-color", "--design-surface-1", "corporate theme chosen again");
-    await awaitPersistedTheme(page, shared.env.baseUrl, CORPORATE_THEME_NAME);
+      await chooseTheme(page, CORPORATE_THEME);
+      await expect(html).not.toHaveAttribute("data-design-theme");
+      await assertToken(page, SHELL, "background-color", "--design-surface-1", "corporate theme chosen again");
+    } finally {
+      await chooseTheme(page, CORPORATE_THEME);
+      await awaitPersistedTheme(page, shared.env.baseUrl, CORPORATE_THEME_NAME);
+    }
   });
 
   test("design: the dashboard shows the generated logo and the configured title", async ({ page }) => {
