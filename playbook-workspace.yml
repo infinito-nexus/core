@@ -90,7 +90,7 @@
         - name: "🛑 Name the host the runner cannot reach"
           ansible.builtin.fail:
             msg: >-
-              The runner reaches no SSH login on {{ inventory_hostname }} at {{ ansible_host | default(inventory_hostname) }}
+              The runner reaches no SSH login on {{ inventory_hostname }} at {{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}
               within 30 s; a task delegated to the node of a service there would hang instead
 
     - name: "📡 Gather the facts of every host once the topology holds"

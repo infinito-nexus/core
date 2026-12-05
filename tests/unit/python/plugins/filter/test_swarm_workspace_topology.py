@@ -15,7 +15,9 @@ class TestSwarmWorkspaceFindings(unittest.TestCase):
         self.assertEqual(swarm_workspace_findings("active", NODES, "swarm", NODES), [])
 
     def test_a_compose_inventory_on_a_compose_platform_passes(self):
-        self.assertEqual(swarm_workspace_findings("inactive", [], "compose", ["platform"]), [])
+        self.assertEqual(
+            swarm_workspace_findings("inactive", [], "compose", ["platform"]), []
+        )
 
     def test_negative_control_a_flattened_swarm_inventory_fails_on_mode_and_nodes(self):
         findings = swarm_workspace_findings("active", NODES, "compose", ["platform"])
@@ -29,10 +31,15 @@ class TestSwarmWorkspaceFindings(unittest.TestCase):
         self.assertIn("wrk-02", findings[0])
 
     def test_negative_control_a_swarm_inventory_on_a_compose_platform_fails(self):
-        self.assertEqual(len(swarm_workspace_findings("inactive", [], "swarm", NODES)), 1)
+        self.assertEqual(
+            len(swarm_workspace_findings("inactive", [], "swarm", NODES)), 1
+        )
 
     def test_the_filter_is_registered(self):
-        self.assertIs(FilterModule().filters()["swarm_workspace_findings"], swarm_workspace_findings)
+        self.assertIs(
+            FilterModule().filters()["swarm_workspace_findings"],
+            swarm_workspace_findings,
+        )
 
 
 if __name__ == "__main__":

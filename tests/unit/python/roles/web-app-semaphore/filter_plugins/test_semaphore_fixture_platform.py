@@ -290,17 +290,17 @@ SWARM_INVENTORY = dump_yaml_str(
         "all": {
             "children": {
                 "svc-swarm-node": {
-                    "hosts": {node: LAB_CONNECTION for node in SWARM_NODE_LIST}
+                    "hosts": dict.fromkeys(SWARM_NODE_LIST, LAB_CONNECTION)
                 },
                 "svc-swarm-manager": {"hosts": {MANAGER: LAB_CONNECTION}},
                 "svc-storage-nfs-client": {
-                    "hosts": {node: LAB_CONNECTION for node in SWARM_NODE_LIST}
+                    "hosts": dict.fromkeys(SWARM_NODE_LIST, LAB_CONNECTION)
                 },
                 "svc-storage-nfs-server": {
                     "hosts": {"web-app-semaphore-nfs-server": LAB_CONNECTION}
                 },
                 "web-app-semaphore": {
-                    "hosts": {node: LAB_CONNECTION for node in SWARM_NODE_LIST}
+                    "hosts": dict.fromkeys(SWARM_NODE_LIST, LAB_CONNECTION)
                 },
                 "web-app-keycloak": {"hosts": {MANAGER: {}}},
                 "web-svc-seaweedfs": {"hosts": {MANAGER: LAB_CONNECTION}},
@@ -408,9 +408,7 @@ class TestWorkspacesInventory(unittest.TestCase):
 
     def test_negative_control_one_flattened_host_resolves_compose(self):
         loaded = swarm_workspaces(nodes={MANAGER: HOST})
-        self.assertEqual(
-            len(loaded["all"]["children"]["svc-swarm-node"]["hosts"]), 1
-        )
+        self.assertEqual(len(loaded["all"]["children"]["svc-swarm-node"]["hosts"]), 1)
 
 
 class TestNodeConnections(unittest.TestCase):

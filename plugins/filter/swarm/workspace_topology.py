@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 SWARM = "swarm"
 COMPOSE = "compose"
@@ -35,7 +37,9 @@ def swarm_workspace_findings(
         )
     if platform_mode == SWARM:
         listed = {str(node).strip() for node in inventory_nodes}
-        missing = sorted({str(node).strip() for node in swarm_nodes if str(node).strip()} - listed)
+        missing = sorted(
+            {str(node).strip() for node in swarm_nodes if str(node).strip()} - listed
+        )
         if missing:
             findings.append(
                 f"the swarm nodes {', '.join(missing)} are missing from the inventory, "
