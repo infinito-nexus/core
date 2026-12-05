@@ -21,7 +21,10 @@ from unittest.mock import patch
 TODAY = dt.date(2026, 10, 22)
 COUNTRY_CURRENCIES = {"Germany": "EUR", "United States": "USD"}
 CHILD_TABLES = {"Fiscal Year": ("companies",), "User": ("roles",)}
+REGIONAL_ADDRESS_TEMPLATES = {"Germany": "{{ address_line1 }} (de)"}
+DEFAULT_ADDRESS_TEMPLATE = "{{ address_line1 }} (frappe)"
 NAME_FIELDS = {
+    "Address Template": "country",
     "Company": "company_name",
     "Customer Group": "customer_group_name",
     "Email Account": "email_account_name",
@@ -291,11 +294,35 @@ class FakeFrappe:
         geo.country_info = country_info
         utils = ModuleType("frappe.utils")
         utils.getdate = lambda: TODAY
+        address_template = ModuleType(
+            "frappe.contacts.doctype.address_template.address_template"
+        )
+        address_template.get_default_address_template = lambda: DEFAULT_ADDRESS_TEMPLATE
+        regional_setup = ModuleType("erpnext.regional.address_template.setup")
+        regional_setup.get_address_templates = lambda: list(
+            REGIONAL_ADDRESS_TEMPLATES.items()
+        )
+        packages = {
+            name: ModuleType(name)
+            for name in (
+                "frappe.contacts",
+                "frappe.contacts.doctype",
+                "frappe.contacts.doctype.address_template",
+                "erpnext",
+                "erpnext.regional",
+                "erpnext.regional.address_template",
+            )
+        }
         return {
             "frappe": self,
             "frappe.geo": geo,
             "frappe.geo.country_info": country_info,
             "frappe.utils": utils,
+            **packages,
+            "frappe.contacts.doctype.address_template.address_template": (
+                address_template
+            ),
+            "erpnext.regional.address_template.setup": regional_setup,
         }
 
 
