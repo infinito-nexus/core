@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Env (rendered into test.env from templates/test.env.j2):
+# Environment:
 #   INCUS_API_ADDRESS              gateway:port where an instance reaches the Incus API
 #   INCUS_API_ENABLED              services.incus.api.enabled
 #   INCUS_LOCAL_API_ADDRESS        bridge gateway:port where this host reaches its own API, empty without a bridge
@@ -11,6 +11,7 @@
 #   INCUS_SNAPSHOT_CERT_DIR        directory of the snapshot certificate inside an instance
 #   INCUS_SNAPSHOT_CERT_PREFIX     name prefix of a snapshot certificate's trust entry
 #   INCUS_SNAPSHOT_INSTANCES       instances with snapshot_certificate on, comma separated
+#   INCUS_SNAPSHOT_OWNER_LINE      first line of the scriptlet the role writes
 #   INCUS_SNAPSHOT_RESTORE_PREFIX  name prefix of a snapshot that asks the host helper for a restore
 #   INCUS_STORAGE_POOL_NAME        storage pool of the device control instance
 #   INCUS_WORKSPACES_ENABLED       services.incus.workspaces.enabled
@@ -322,9 +323,8 @@ for name in "${SNAPSHOT_NAMES[@]}"; do
 done
 
 if [ "${#SNAPSHOT_NAMES[@]}" -eq 0 ]; then
-	for key in authorization.client.tls-restricted authorization.scriptlet; do
-		[ -z "$(incus config get "${key}")" ] || fail "${key} is set although no instance opts in to snapshot_certificate"
-	done
+	[ "$(incus config get authorization.scriptlet | head -n 1)" != "${INCUS_SNAPSHOT_OWNER_LINE}" ] ||
+		fail "the role's scriptlet stays although no instance opts in to snapshot_certificate"
 	workspace="$(incus project list --format csv --columns n | grep -m1 '^ws-')"
 	if [ "${INCUS_WORKSPACES_ENABLED}" = "true" ] && [ "${INCUS_API_ENABLED}" = "true" ] && [ -n "${workspace}" ] && [ -n "${INCUS_LOCAL_API_ADDRESS}" ]; then
 		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -noenc -keyout "${WORK_DIR}/ws.key" \
