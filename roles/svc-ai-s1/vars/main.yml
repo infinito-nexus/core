@@ -16,7 +16,6 @@ S1_LAYA_DEVICE: "{{ 'cuda' if S1_GPU | bool else 'cpu' }}"
 S1_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 S1_MODELS_DIR: "{{ lookup('config', application_id, 'services.s1.models_dir') }}"
 S1_MODEL_ROOT: "{{ lookup('volume', application_id, 'models').target }}"
-S1_IMAGE_MODEL_ROOT: /opt/s1/image-models
 
 S1_LAYA_CHECKPOINTS: "{{ lookup('config', application_id, 'services.s1.laya.checkpoints') }}"
 S1_LAYA_REPOS: "{{ S1_LAYA_CHECKPOINTS | map(attribute='repo') | join(',') }}"
@@ -31,4 +30,4 @@ S1_JEFF_MODEL_SOURCE: >-
   {{ ([AI_MODELS_STORE_PATH, (S1_ARTEFACTS | first).root] | path_join)
      if (S1_STORED | bool) else S1_JEFF_MODEL_PATH }}
 S1_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] if (S1_STORED | bool) else [] }}"
-S1_JEFF_IMAGE_MODEL_PATH: "{{ [S1_IMAGE_MODEL_ROOT, S1_JEFF_MODEL_REPO | basename] | path_join }}"
+S1_JEFF_ONNX_PATH: "{{ [S1_MODEL_ROOT, 'onnx', 'encoder.int8.onnx'] | path_join }}"

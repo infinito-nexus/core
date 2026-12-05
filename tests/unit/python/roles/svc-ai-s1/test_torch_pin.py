@@ -59,9 +59,6 @@ BUILDS = {
             "S1_LAYA_REPOS": "org/laya-a,org/laya-b",
             "S1_JEFF_REPOSITORY": "https://git.example.org/jeff.git",
             "S1_JEFF_REF": "0123456789abcdef",
-            "S1_JEFF_MODEL_REPO": "org/jeff",
-            "S1_JEFF_MODEL_PATH": "/models/jeff",
-            "S1_JEFF_IMAGE_MODEL_PATH": "/opt/jeff",
         }
         for gpu in ("true", "false")
         for flavor in ("laya", "torch", "onnx")

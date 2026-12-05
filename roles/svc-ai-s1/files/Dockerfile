@@ -7,9 +7,6 @@ ARG S1_GPU
 ARG S1_LAYA_CHECKPOINTS
 ARG S1_JEFF_REPOSITORY
 ARG S1_JEFF_REF
-ARG S1_JEFF_MODEL_REPO
-ARG S1_JEFF_MODEL_PATH
-ARG S1_JEFF_IMAGE_MODEL_PATH
 ARG TORCH_VERSION
 
 COPY build.sh entrypoint.sh /usr/local/bin/
@@ -18,8 +15,6 @@ COPY requirements.txt /opt/s1/requirements.txt
 RUN bash /usr/local/bin/build.sh
 
 ENV S1_FLAVOR=${S1_FLAVOR}
-ENV S1_JEFF_MODEL_PATH=${S1_JEFF_MODEL_PATH}
-ENV S1_JEFF_IMAGE_MODEL_PATH=${S1_JEFF_IMAGE_MODEL_PATH}
 ENV OTEL_PYTHON_LOGGER_PROVIDER=default_logger_provider
 
 ENTRYPOINT ["bash", "/usr/local/bin/entrypoint.sh"]
