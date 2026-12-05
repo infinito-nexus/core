@@ -7,3 +7,7 @@ MCP_ADAPTER_PORT: "{{ lookup('config', application_id, 'services.mcp-adapter.por
 MCP_ADAPTER_BASE_IMAGE: "{{ lookup('config', application_id, 'services.mcp-adapter.image') }}"
 MCP_ADAPTER_BASE_VERSION: "{{ lookup('config', application_id, 'services.mcp-adapter.version') }}"
 MCP_ADAPTER_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
+MCP_ADAPTER_AUDIT_RETENTION_SEC: 2592000
+# journald archives its active file once a day (MaxFileSec=1day in sys-svc-journalctl), so an entry outlives max_retention_sec by up to this much
+MCP_ADAPTER_JOURNAL_ARCHIVE_SEC: 86400
+MCP_ADAPTER_JOURNAL_RETENTION_SEC: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') }}"
