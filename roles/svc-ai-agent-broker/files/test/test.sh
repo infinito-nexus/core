@@ -144,7 +144,7 @@ agent_state() {
 	if [ "${DEPLOYMENT_MODE}" = "swarm" ]; then
 		container docker service inspect -f '{{.ID}} {{.Spec.Mode.Replicated.Replicas}}' "$1" 2>/dev/null
 	else
-		container docker inspect --type container -f '{{.Id}} {{.State.StartedAt}}' "$1" 2>/dev/null
+		container docker inspect --type container -f '{{.Id}} {{.State.StartedAt}} {{.State.Running}}' "$1" 2>/dev/null
 	fi
 }
 
@@ -246,10 +246,14 @@ if [ "$(status_of "${output}")" = "403" ]; then
 else
 	fail "${USER_B_NAME} outside the group answered $(status_of "${output}"), not 403"
 fi
-case "$(agent_state "${NAME_B}")" in
-"${state_b}" | "${state_b%% *} 0") ;;
-*) fail "the refused request created or restarted ${NAME_B}" ;;
-esac
+expected_b=""
+if [ -n "${state_b}" ]; then
+	stopped=false
+	[ "${DEPLOYMENT_MODE}" = "swarm" ] && stopped=0
+	expected_b="${state_b% *} ${stopped}"
+fi
+[ "$(agent_state "${NAME_B}")" = "${expected_b}" ] ||
+	fail "the refused request created, restarted or left ${NAME_B} running"
 
 proxy_output="$(proxy_probe)"
 echo "${proxy_output}"
