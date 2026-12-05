@@ -99,8 +99,7 @@ user_token() {
 }
 
 owner_key() {
-	printf '%s\n' 'import base64, json, os; p = os.environ["TOKEN"].split(".")[1]; print("sub:" + json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))["sub"])' |
-		TOKEN="$1" beside_broker -e TOKEN
+	TOKEN="$1" beside_broker -e TOKEN <"${here}/owner.py"
 }
 
 probe() {
