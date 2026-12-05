@@ -1,41 +1,20 @@
 #!/usr/bin/env python3
-"""Assert every TCP port the node onion forwards actually accepts a connection.
-
-The ports are the ones roles ask for by name under ports.onion, plus any
-service opting in with exposed: true, which is what lookup('tor_ports') returns
-and what torrc turns into HiddenServicePort lines. The unconditional SSH forward
-is deliberately not probed: it targets a host service this role does not deploy,
-so its absence says nothing about the forwards under test.
-
-The HTTP probe in test.sh only sees the reverse proxy's vhosts, so mail and
-every other named port went unchecked, and from outside a forwarded port that
-reaches nothing looks exactly like a port that never reached torrc at all.
-
-A port passes when the SOCKS proxy reports CONNECT success, which it does only
-after Tor has established the stream to the target behind the onion. One pass
-probes every port and only the failures are retried, so a green run costs one
-connect per port and a red one cannot multiply the retry budget by the number of
-healthy ports.
-
-Standard library only: this runs wherever the CLI test runs, not in a container
-carrying a test toolchain.
-
-Env (rendered into test.env from templates/test.env.j2):
-    TOR_SOCKS           SOCKS proxy, host:port
-    ONION_HOST          the node onion host
-    ONION_PORTS         comma-separated forwarded ports; empty means there is
-                        nothing to check
-    ONION_PORT_TIMEOUT  seconds per connect attempt, above Tor's SocksTimeout
-                        (120s by default; torrc does not set it). Every attempt
-                        builds a fresh rendezvous, which Tor keeps working on
-                        until SocksTimeout and then ends itself with reply 0x06
-                        and a "Giving up" notice in its log. An attempt abandoned
-                        earlier throws away a rendezvous Tor may still complete
-                        and leaves Tor's log without a trace of the failure
-    ONION_PORT_RETRIES  passes over the failing ports. Below the domain probe's
-                        RETRIES because this phase multiplies by the port count,
-                        and meta/tests.yml caps the whole CLI test
-    SLEEP_SECONDS       wait between passes
+"""Env (rendered into test.env from templates/test.env.j2):
+TOR_SOCKS           SOCKS proxy, host:port
+ONION_HOST          the node onion host
+ONION_PORTS         comma-separated forwarded ports; empty means there is
+                    nothing to check
+ONION_PORT_TIMEOUT  seconds per connect attempt, above Tor's SocksTimeout
+                    (120s by default; torrc does not set it). Every attempt
+                    builds a fresh rendezvous, which Tor keeps working on
+                    until SocksTimeout and then ends itself with reply 0x06
+                    and a "Giving up" notice in its log. An attempt abandoned
+                    earlier throws away a rendezvous Tor may still complete
+                    and leaves Tor's log without a trace of the failure
+ONION_PORT_RETRIES  passes over the failing ports. Below the domain probe's
+                    RETRIES because this phase multiplies by the port count,
+                    and meta/tests.yml caps the whole CLI test
+SLEEP_SECONDS       wait between passes
 """
 
 from __future__ import annotations
