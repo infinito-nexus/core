@@ -10,6 +10,10 @@ test.use({ ignoreHTTPSErrors: true });
 const [hub] = decodeDotenvJsonList(process.env.OPENPROJECT_LOOPBACK_CLIENTS_JSON, "OPENPROJECT_LOOPBACK_CLIENTS_JSON");
 const clientId = hub?.key;
 const redirect = hub?.value.redirect_uris[0];
+const avatarTypes = {
+  image: process.env.OPENPROJECT_AVATARS_LOCAL === "true",
+  gravatar: process.env.OPENPROJECT_AVATARS_GRAVATAR === "true",
+};
 
 test.beforeEach(() => {
   if (!hub) {
@@ -102,8 +106,11 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
       expect(callback.origin + callback.pathname).toBe(registered.origin + registered.pathname);
       expect(callback.searchParams.get("state")).toBe(state);
       await gotoOnion(session, `${base}/my/account`);
-      for (const type of ["image", "gravatar"]) {
-        await expect(session.locator(`input[type='radio'][data-avatars--settings-target='type'][value='${type}']`), `the ${type} avatar type is offered`).toHaveCount(1);
+      for (const [type, enabled] of Object.entries(avatarTypes)) {
+        await expect(
+          session.locator(`input[type='radio'][data-avatars--settings-target='type'][value='${type}']`),
+          `the ${type} avatar type follows its setting (${enabled})`,
+        ).toHaveCount(enabled ? 1 : 0);
       }
       const exchanged = await tokenRequest(session.request, {
         grant_type: "authorization_code",
