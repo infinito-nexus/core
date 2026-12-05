@@ -19,6 +19,7 @@
     path: "{{ S1_MODELS_DIR }}"
     state: directory
     recurse: true
+    follow: false
     owner: "{{ S1_UID }}"
     group: "{{ S1_GID }}"
     mode: "u=rwX,g=rX,o=rX"
