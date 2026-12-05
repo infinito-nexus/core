@@ -54,7 +54,7 @@ from typing import ClassVar
 from utils.annotations.message import warning
 from utils.docker.image.architectures import role_capability
 from utils.docker.image.discovery import iter_role_images
-from utils.docker.registry import manifest_platforms_probed
+from utils.docker.platforms import manifest_platforms_probed
 from utils.github.variant.pools import ARCHITECTURES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import get_role_architectures
