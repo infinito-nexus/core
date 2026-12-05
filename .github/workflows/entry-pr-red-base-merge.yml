@@ -1,0 +1,134 @@
+name: "🔄 Update: Merge the base into lagging PRs"
+run-name: "🔄 Base merge check for ${{ github.event.workflow_run.head_branch }}"
+
+on:
+  workflow_run:
+    workflows: ["🔀 Pull Request"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: base-merge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: 🔎 Judge the failed run
+    if: >-
+      vars.CI_ENABLE_AUTO_BASE_MERGE == 'true'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.inspect.outputs.action }}
+      pr: ${{ steps.inspect.outputs.pr }}
+      sha: ${{ steps.inspect.outputs.sha }}
+      base_ref: ${{ steps.inspect.outputs.base_ref }}
+      base_sha: ${{ steps.inspect.outputs.base_sha }}
+      kind: ${{ steps.inspect.outputs.kind }}
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 🔎 Check whether the run failed for lagging its base
+        id: inspect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: >-
+          python3 -m cli.contributing.update.branch --repo "$REPOSITORY" inspect
+          --sha "$HEAD_SHA" --run-id "$RUN_ID" --output "$GITHUB_OUTPUT"
+
+  update:
+    name: 🔀 Merge the base into the PR
+    needs: inspect
+    if: needs.inspect.outputs.action == 'update'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: updater
+    permissions:
+      contents: read
+    outputs:
+      kind: ${{ steps.update.outputs.kind }}
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: ⚙️ Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: 🔀 Merge the base at the failed head
+        id: update
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.inspect.outputs.pr }}
+          HEAD_SHA: ${{ needs.inspect.outputs.sha }}
+        run: >-
+          python3 -m cli.contributing.update.branch --repo "$REPOSITORY" update
+          --pr "$PR_NUMBER" --sha "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+
+  comment:
+    name: 💬 Report the base merge on the PR
+    needs:
+      - inspect
+      - update
+    if: ${{ !cancelled() && (needs.update.outputs.kind || needs.inspect.outputs.kind) != '' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 💬 Write the sticky comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.inspect.outputs.pr }}
+          KIND: ${{ needs.update.outputs.kind || needs.inspect.outputs.kind }}
+          BASE_REF: ${{ needs.inspect.outputs.base_ref }}
+          BASE_SHA: ${{ needs.inspect.outputs.base_sha }}
+        run: >-
+          python3 -m cli.contributing.update.branch --repo "$REPOSITORY" comment
+          --pr "$PR_NUMBER" --kind "$KIND" --base-ref "$BASE_REF" --base-sha "$BASE_SHA"

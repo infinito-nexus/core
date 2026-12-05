@@ -134,6 +134,15 @@ Run `python -m cli.contributing.update.source --dry-run` to list pending bumps;
 the `update-version-sources` job of `.github/workflows/cron-update.yml` opens
 the PRs, and `tests/external/update/source/` warns about them.
 
+## Lagging pull requests
+
+`python -m cli.contributing.update.branch --repo <owner/name> inspect|update|comment`
+backs `.github/workflows/entry-pr-red-base-merge.yml`: `inspect` judges a failed
+`🔀 Pull Request` run, `update` merges the base into the pull request through
+`update-branch`, `comment` writes the one sticky comment that reports the
+outcome. See
+[configuration.md](../../../docs/contributing/tools/github/actions/configuration.md#ci_enable_auto_base_merge-).
+
 ## App credentials
 
 `python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --merge-slug infinito-nexus-merger --downloads ~/Downloads`
