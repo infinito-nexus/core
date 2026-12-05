@@ -40,7 +40,7 @@ Set `INFINITO_GHCR_MIRROR_REPOSITORY` when another repository checks out core an
 
 ### Image Discovery 🔍
 
-`utils/docker/image/discovery.py` discovers the role images via `iter_role_images()`. It leaves out every role whose lifecycle is `eol` (`is_maintained()` in `utils/update/base.py`), so neither the mirror nor `mirrors.yml` covers those images. See [origin.md](origin.md) for the declaration format and supported registries.
+`utils/docker/image/discovery.py` discovers the role images via `iter_role_images()`. It leaves out every role whose lifecycle status in [meta/lifecycle.yml](../../../../meta/lifecycle.yml) lacks the `version-update` action (`is_maintained()` in `utils/update/base.py`) or the `image-mirror` action, so neither the mirror nor `mirrors.yml` covers those images. See [origin.md](origin.md) for the declaration format and supported registries.
 
 ### GHCRProvider 🐳
 
