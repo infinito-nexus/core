@@ -8,12 +8,12 @@ if TYPE_CHECKING:
     from utils.env.context import BuildContext, EnvBuilder
 
 KEY = "INFINITO_WORKER_CPU"
-COMMENT = "90 % of the host CPUs, rounded up, when INFINITO_WORKER_ENABLED truthy, else 1 (sequential)."
+COMMENT = "90 % of the CPUs this process may run on, rounded up, when INFINITO_WORKER_ENABLED truthy, else 1 (sequential)."
 _SHARE_PERCENT = 90
 
 
 def apply(eb: EnvBuilder, ctx: BuildContext) -> None:
     enabled = eb.get("INFINITO_WORKER_ENABLED").strip().lower()
-    share = math.ceil((os.cpu_count() or 4) * _SHARE_PERCENT / 100)
+    share = math.ceil(len(os.sched_getaffinity(0)) * _SHARE_PERCENT / 100)
     default = str(share) if enabled in {"1", "true", "yes", "on"} else "1"
     eb.setdefault(KEY, default, comment=COMMENT)
