@@ -42,6 +42,14 @@ class TestWorkerCpu(unittest.TestCase):
     def test_disabled_workers_run_sequentially(self) -> None:
         self.assertEqual(_apply("false", 20), "1")
 
+    def test_a_host_without_affinity_sizes_to_its_cpu_count(self) -> None:
+        eb = EnvBuilder()
+        eb.set("INFINITO_WORKER_ENABLED", "true")
+        with patch.object(handler, "os", spec=["cpu_count"]) as macos:
+            macos.cpu_count.return_value = 10
+            handler.apply(eb, CTX)
+        self.assertEqual(eb.values[handler.KEY], "9")
+
     def test_an_explicit_value_wins(self) -> None:
         with patch.dict(os.environ, {handler.KEY: "7"}):
             self.assertEqual(_apply("true", 20), "7")

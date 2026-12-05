@@ -19,7 +19,7 @@ def probe(cpus: str, **worker: str) -> list[str]:
         worker: worker variables the caller exports.
 
     Returns:
-        The ``docker exec`` flags the helper builds, then ``affinity=<list>``.
+        The ``docker exec`` flags the helper builds, then ``pin=<command>``.
     """
     env = {k: v for k, v in os.environ.items() if k not in WORKER_KEYS}
     done = subprocess.run(
@@ -34,7 +34,7 @@ def probe(cpus: str, **worker: str) -> list[str]:
 
 class TestContainerCpu(unittest.TestCase):
     def test_the_container_command_takes_the_callers_cores(self) -> None:
-        self.assertEqual(probe("0-1")[-1], "affinity=0-1")
+        self.assertEqual(probe("0-1")[-1], "pin=taskset -c 0-1")
 
     def test_the_worker_sizes_reach_the_container(self) -> None:
         self.assertEqual(
@@ -43,7 +43,7 @@ class TestContainerCpu(unittest.TestCase):
         )
 
     def test_unset_worker_sizes_add_no_flag(self) -> None:
-        self.assertEqual(probe("0"), ["affinity=0"])
+        self.assertEqual(probe("0"), ["pin=taskset -c 0"])
 
 
 if __name__ == "__main__":

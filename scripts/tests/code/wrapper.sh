@@ -49,12 +49,14 @@ docker)
 	# shellcheck source=scripts/meta/env/container_cpu.sh
 	source scripts/meta/env/container_cpu.sh
 	container_cpu_env_flags exec_env_args
+	cpu_pin=()
+	container_cpu_pin cpu_pin
 	INFINITO_DISTRO="${INFINITO_DISTRO}" \
 		docker compose exec -T \
 		"${exec_env_args[@]}" \
 		--workdir "${INFINITO_SRC_DIR}" \
 		infinito \
-		taskset -c "$(container_cpu_affinity)" bash --login "${RUN_SCRIPT_IN_CONTAINER}"
+		"${cpu_pin[@]}" bash --login "${RUN_SCRIPT_IN_CONTAINER}"
 	;;
 host)
 	echo "============================================================"

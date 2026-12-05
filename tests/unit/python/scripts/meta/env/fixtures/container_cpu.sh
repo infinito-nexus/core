@@ -4,4 +4,6 @@ set -euo pipefail
 source "$1"
 flags=()
 container_cpu_env_flags flags
-printf '%s\n' "${flags[@]}" "affinity=$(container_cpu_affinity)"
+pin=()
+container_cpu_pin pin
+printf '%s\n' "${flags[@]}" "pin=${pin[*]}"
