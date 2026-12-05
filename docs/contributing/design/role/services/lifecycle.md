@@ -93,7 +93,7 @@ A `deprecated` role:
 
 - MUST be tagged with a "Deprecated" banner in its `README.md` pointing at the successor.
 - MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and no default CI run deploys it.
-- Is left out of every default CI envelope, so no run pulls its images past the mirror; an explicit `lifecycles: deprecated` workflow dispatch still deploys it standalone.
+- Is left out of every default CI envelope, because the mirror does not carry its images; an explicit `lifecycles: deprecated` workflow dispatch still deploys it standalone and pulls them from their upstream registry.
 - Is skipped by the version updaters and left out of image discovery, so no update PR bumps its pins and neither the image mirror nor the image scan covers it.
 - SHOULD be removed within a small number of releases.
 
@@ -126,7 +126,7 @@ The union over all contexts is the **tested envelope** that the README overview,
 The matrix-deploy + Playwright pipeline (see [variants.md](../../variants.md) and [inventory.md](../../inventory.md)) MUST exercise every role its run's context deploys.
 A regression in any deployed role blocks the merge that introduced it.
 
-Stages no context deploys (`planned`, `pre-alpha`, `eol`) MAY skip the matrix-deploy gate.
+Stages no context deploys (`planned`, `pre-alpha`, `deprecated`, `eol`) MAY skip the matrix-deploy gate.
 CI MAY still exercise them on a best-effort basis through an explicit `lifecycles` dispatch input, but failures MUST NOT block unrelated work.
 
 Promotion from `eol` back into the tested envelope is allowed but requires meeting the `alpha` criteria from scratch; it is a fresh entry at `alpha`, not a predecessor edge, because the predecessor graph stays acyclic.
