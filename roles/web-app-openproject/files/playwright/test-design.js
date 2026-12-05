@@ -10,19 +10,13 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { adminUsername, base } = require("./_shared");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const base = normalizeBaseUrl(
-  requireDotenvValue(
-    process.env.OPENPROJECT_BASE_URL || process.env.APP_BASE_URL,
-    "OPENPROJECT_BASE_URL or APP_BASE_URL"
-  )
-).replace(/\/$/, "");
 const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
-const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
 const ssoEnabled = (process.env.SSO_SERVICE_ENABLED || "").toLowerCase() === "true";
 const title = decodeDotenvQuotedValue(process.env.DESIGN_TITLE || "");

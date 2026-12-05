@@ -1,6 +1,14 @@
 const { expect } = require("@playwright/test");
-const { runAdminFlow } = require("./personas");
+const { normalizeBaseUrl, requireDotenvValue, runAdminFlow } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
+
+const base = normalizeBaseUrl(
+  requireDotenvValue(
+    process.env.OPENPROJECT_BASE_URL || process.env.APP_BASE_URL,
+    "OPENPROJECT_BASE_URL or APP_BASE_URL"
+  )
+).replace(/\/$/, "");
+const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 
 /**
  * Close the language dialog and skip the guided tour OpenProject shows on a first login.
@@ -79,4 +87,4 @@ async function withAdminSession(page, assertions) {
   });
 }
 
-module.exports = { openManagementSurface, withAdminSession };
+module.exports = { adminUsername, base, openManagementSurface, withAdminSession };
