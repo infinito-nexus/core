@@ -12,6 +12,16 @@ HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh
 COMPAT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "compat.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 TAG = "v1.2.3"
+OLD_LOADER = (
+    'if [[ "${INFINITO_ENV_LOADED:-}" == "1" ]]; then return 0; fi\n'
+    'touch "$(dirname "${BASH_SOURCE[0]}")/../../../.env"\n'
+)
+LOADED = {
+    "INFINITO_ENV_LOADED": "1",
+    "INFINITO_ENV_LOADED_FILE": "/tree-under-test/.env",
+    "INFINITO_ENV_LOADED_MTIME": "1",
+    "INFINITO_ENV_LOADED_DISTRO": "debian",
+}
 
 
 def _compat(*args: str) -> subprocess.CompletedProcess[str]:
@@ -35,14 +45,27 @@ def _apply_pacman_conf(content: str | None) -> str | None:
         return conf.read_text(encoding="utf-8")  # nocheck: cache-read
 
 
-def _pass1(helper: Path) -> tuple[subprocess.CompletedProcess[str], str]:
+def _pass1(
+    helper: Path, loader: str = "", inherited: dict[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], str, bool]:
+    """Args:
+        helper: the migration.sh under test.
+        loader: the text of the baseline's scripts/meta/env/load.sh.
+        inherited: environment the tree under test already loaded.
+
+    Returns:
+        The pass 1 run, its step summary, and whether the baseline has a .env.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         baseline = Path(tmp) / "baseline"
         (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
-        (baseline / "scripts" / "meta" / "env" / "load.sh").touch()
+        (baseline / "scripts" / "meta" / "env" / "load.sh").write_text(
+            loader, encoding="utf-8"
+        )
         summary = Path(tmp) / "summary.md"
         env = {
             **os.environ,
+            **(inherited or {}),
             "INFINITO_MIGRATION_BASELINE": TAG,
             "BASELINE_DIR": str(baseline),
             "GITHUB_STEP_SUMMARY": str(summary),
@@ -54,9 +77,14 @@ def _pass1(helper: Path) -> tuple[subprocess.CompletedProcess[str], str]:
             text=True,
             check=False,
         )
+        generated = (baseline / ".env").exists()
         if not summary.exists():
-            return result, ""
-        return result, summary.read_text(encoding="utf-8")  # nocheck: cache-read
+            return result, "", generated
+        return (
+            result,
+            summary.read_text(encoding="utf-8"),  # nocheck: cache-read
+            generated,
+        )
 
 
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
@@ -121,7 +149,7 @@ class TestMigrationCompat(unittest.TestCase):
     def test_pass1_summary_names_every_compat_fixup(self) -> None:
         fixups = _compat("list").stdout.split()
         self.assertTrue(fixups)
-        result, line = _pass1(HELPER)
+        result, line, _generated = _pass1(HELPER)
         self.assertEqual(result.returncode, 0, result.stderr)
         for fixup in fixups:
             self.assertIn(fixup, line)
@@ -133,9 +161,37 @@ class TestMigrationCompat(unittest.TestCase):
             helper = utils / HELPER.name
             helper.write_text(read_text(str(HELPER)), encoding="utf-8")
             (utils / COMPAT.name).write_text("exit 3\n", encoding="utf-8")
-            result, line = _pass1(helper)
+            result, line, _generated = _pass1(helper)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(line, "")
+
+
+class TestMigrationBaselineEnv(unittest.TestCase):
+    def test_a_baseline_loader_keyed_on_the_inherited_flag_generates_its_env(
+        self,
+    ) -> None:
+        result, _line, generated = _pass1(HELPER, OLD_LOADER, LOADED)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(generated)
+
+    def test_negative_control_the_inherited_flag_skips_the_baseline_env(
+        self,
+    ) -> None:
+        source = read_text(str(HELPER))
+        kept = "\n".join(
+            line
+            for line in source.splitlines()
+            if "unset INFINITO_ENV_LOADED" not in line
+        )
+        self.assertNotEqual(kept, source)
+        with tempfile.TemporaryDirectory() as root:
+            utils = Path(root) / "scripts" / "tests" / "deploy" / "utils"
+            utils.mkdir(parents=True)
+            helper = utils / HELPER.name
+            helper.write_text(kept, encoding="utf-8")
+            (utils / COMPAT.name).write_text(read_text(str(COMPAT)), encoding="utf-8")
+            _result, _line, generated = _pass1(helper, OLD_LOADER, LOADED)
+        self.assertFalse(generated)
 
 
 if __name__ == "__main__":
