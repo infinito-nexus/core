@@ -487,7 +487,7 @@ def main(argv: list[str]) -> int:
         print(refusal_line("workspace", env.get("WORKSPACE", ""), refusal.reason))
         return REFUSED
     except ERRORS as error:
-        print(f"failed {error}", file=sys.stderr)
+        print(f"members.py: failed {error}", file=sys.stderr)
         return FAILED
     if last is not None:
         print(last)

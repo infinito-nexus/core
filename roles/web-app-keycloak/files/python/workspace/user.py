@@ -120,7 +120,7 @@ def main() -> int:
         print(refusal_line("user", user_id, refusal.reason))
         return REFUSED
     except ERRORS as error:
-        print(f"failed {error}", file=sys.stderr)
+        print(f"user.py: failed {error}", file=sys.stderr)
         return FAILED
     print(json.dumps({"user": user_id, "erased": True}, separators=(",", ":")))
     return 0

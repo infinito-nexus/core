@@ -1,7 +1,8 @@
 const SAFE_LINES_MAX = 40;
 const BANNER = /^TASK \[(.+)\]/;
 const SAFE_LINE =
-  /^(?:failed(?!: \[)|fatal: (?!\[)|ERROR! |\[ERROR\]: (?!Task failed)|(?:\S*\/)?(?:workspace|members|deploy|host|directory|lib|script)\.sh: |(?:bao\/)?preflight\.py: |semaphore_members\.py: |\{"workspace":"[0-9a-f-]+","refused":"[a-z_]+"\}$)/;
+  /^(?:(?:\S*\/)?(?:workspace|members|deploy|host|directory|lib|script)\.sh: |(?:bao\/)?preflight\.py: |(?:semaphore_members|members|user|organization)\.py: |\{"workspace":"[0-9a-f-]+","refused":"[a-z_]+"\}$)/;
+const TOP_LEVEL_LINE = /^(?:fatal: (?!\[)|ERROR! |\[ERROR\]: (?!Task failed))/;
 
 /**
  * Args:
@@ -17,7 +18,7 @@ function safeLines(run) {
   run.lines.forEach((line, index) => {
     const trimmed = line.trim();
     const bare = trimmed.replace(/^- /, "").replace(/^["']|["']$/g, "");
-    if (SAFE_LINE.test(bare)) {
+    if (SAFE_LINE.test(bare) || TOP_LEVEL_LINE.test(line)) {
       picked.push(bare);
       return;
     }
