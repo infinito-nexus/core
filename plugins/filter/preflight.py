@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleFilterError
 
+from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
 from utils.preflight.ports import (
     containerised_pids,
@@ -84,10 +85,39 @@ def preflight_port_conflicts(
     )
 
 
+def preflight_ip_families(
+    families: Sequence[str],
+    ip6: str,
+    host_ipv6_addresses: Sequence[str],
+    default_ipv6: Mapping[str, Any],
+    ula_prefix: str,
+    swarm: bool,
+) -> list[str]:
+    """Every reason the host cannot run the flavor ``NETWORK_IP_FAMILIES`` selects.
+
+    Args:
+        families: ``NETWORK_IP_FAMILIES``.
+        ip6: ``networks.internet.ip6``.
+        host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
+        default_ipv6: ``ansible_facts['default_ipv6']``.
+        ula_prefix: ``NETWORK_ULA_PREFIX``.
+        swarm: ``IS_SWARM_MODE | bool``.
+    """
+    return family_errors(
+        list(families),
+        str(ip6),
+        list(host_ipv6_addresses),
+        dict(default_ipv6),
+        str(ula_prefix),
+        bool(swarm),
+    )
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_disk_usage": preflight_disk_usage,
+            "preflight_ip_families": preflight_ip_families,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
         }
