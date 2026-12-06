@@ -1545,15 +1545,18 @@ def find_project(api, hint, name):
 def ensure_read_key(api, project_ids, candidate, changes):
     """Args:
     api: the client.
-    project_ids: the projects that clone the workspace repository.
+    project_ids: the projects that clone the workspace repository, the
+        workspace's own project first; the others are platform projects that
+        hold the read keys of every workspace.
     candidate: ``private`` and ``public`` of a fresh pair, stored only when
         a project lacks the workspace's key.
     changes: the change log this call appends to.
 
     Returns:
-        ``(public, ids, stale)``: the public half the key's name carries, the
-        key id per project, and ``(project_id, key)`` of every key the caller
-        removes once no repository uses it.
+        ``(public, ids)``: the public half the key's name carries and the key
+        id per project. A key it replaces stays until
+        :func:`drop_unused_read_keys` finds the workspace's repository moved
+        off it.
     """
     held = {
         project_id: [
@@ -1563,14 +1566,17 @@ def ensure_read_key(api, project_ids, candidate, changes):
         ]
         for project_id in project_ids
     }
-    names = {key["name"] for keys in held.values() for key in keys}
-    if len(names) == 1 and all(len(keys) == 1 for keys in held.values()):
-        name = next(iter(names))
-        return (
-            name[len(READ_KEY_PREFIX) :],
-            {project_id: keys[0]["id"] for project_id, keys in held.items()},
-            [],
-        )
+    own = held[project_ids[0]]
+    if len(own) == 1:
+        named = {
+            project_id: [key for key in keys if key["name"] == own[0]["name"]]
+            for project_id, keys in held.items()
+        }
+        if all(len(keys) == 1 for keys in named.values()):
+            return (
+                own[0]["name"][len(READ_KEY_PREFIX) :],
+                {project_id: keys[0]["id"] for project_id, keys in named.items()},
+            )
     public = " ".join(candidate["public"].split()[:2])
     key = {
         "name": READ_KEY_PREFIX + public,
@@ -1581,13 +1587,7 @@ def ensure_read_key(api, project_ids, candidate, changes):
         project_id: ensure_ssh_key(api, project_id, key, changes)
         for project_id in project_ids
     }
-    stale = [
-        (project_id, existing)
-        for project_id, keys in held.items()
-        for existing in keys
-        if existing["name"] != key["name"]
-    ]
-    return public, ids, stale
+    return public, ids
 
 
 def workspace_refs(api, project_id, spec, key_id, environment, runner_tag, changes):
@@ -1677,15 +1677,35 @@ def platform_source(api, platform_id, kind, spec, key_ids, changes):
     return local, ensure_none_key(api, platform_id, changes)
 
 
-def drop_unused_read_keys(api, project_id, changes):
+def repository_key_ids(api, project_id, name):
     """Args:
     api: the client.
-    project_id: a platform project.
+    project_id: a project.
+    name: the name of the workspace's repository there.
+
+    Returns:
+        The ids of the keys that repository reads with, empty without one.
+    """
+    return {
+        r["ssh_key_id"]
+        for r in api.call("GET", f"/project/{project_id}/repositories")
+        if r["name"] == name
+    }
+
+
+def drop_unused_read_keys(api, project_id, candidates, changes):
+    """Args:
+    api: the client.
+    project_id: a project.
+    candidates: the key ids one workspace's repository there held before
+        this run, from :func:`repository_key_ids`; a read key of another
+        workspace, which a parallel apply may not have bound yet, is never
+        among them.
     changes: the change log this call appends to.
 
     Returns:
-        None, once no workspace read key of the project is left that no
-        repository of it uses.
+        None, once no read key of ``candidates`` is left that no repository
+        of the project uses.
     """
     used = {
         r["ssh_key_id"] for r in api.call("GET", f"/project/{project_id}/repositories")
@@ -1694,6 +1714,7 @@ def drop_unused_read_keys(api, project_id, changes):
         if (
             key["type"] == "ssh"
             and key["name"].startswith(READ_KEY_PREFIX)
+            and key["id"] in candidates
             and key["id"] not in used
         ):
             delete_quietly(
@@ -1961,12 +1982,13 @@ def apply_workspace(api, spec, changes, sleep):
     platform = {
         kind: platform_project_id(api, spec[kind]["project"]) for kind in PLATFORM_KINDS
     }
-    public, key_ids, stale = ensure_read_key(
+    public, key_ids = ensure_read_key(
         api,
         [project_id, *(platform[kind] for kind in CHECKOUT_KINDS)],
         spec["read_key"],
         changes,
     )
+    previous = repository_key_ids(api, project_id, WORKSPACE_RESOURCE)
     refs = workspace_refs(
         api,
         project_id,
@@ -1976,6 +1998,7 @@ def apply_workspace(api, spec, changes, sleep):
         alias,
         changes,
     )
+    drop_unused_read_keys(api, project_id, previous, changes)
     runs = [
         (
             project_id,
@@ -2006,6 +2029,7 @@ def apply_workspace(api, spec, changes, sleep):
     ids = {}
     for kind, platform_id in platform.items():
         source, key_id = platform_source(api, platform_id, kind, spec, key_ids, changes)
+        previous = repository_key_ids(api, platform_id, alias)
         project_refs = workspace_refs(
             api,
             platform_id,
@@ -2015,8 +2039,7 @@ def apply_workspace(api, spec, changes, sleep):
             spec[kind]["runner_tag"],
             changes,
         )
-        if kind not in CHECKOUT_KINDS:
-            drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, changes)
         for entry in PLATFORM_TEMPLATES[kind]:
             template_id = ensure_template(
                 api,
@@ -2047,13 +2070,6 @@ def apply_workspace(api, spec, changes, sleep):
                 changes,
             )
         prune_workspace_templates(api, platform_id, alias, kept, changes, sleep)
-    for platform_id, key in stale:
-        delete_quietly(
-            api,
-            f"/project/{platform_id}/keys/{key['id']}",
-            f"key {key['name']} of project {platform_id}",
-            changes,
-        )
     workspaces = workspaces_identity(api, spec["workspaces"]["project"])
     return {
         "result": {
@@ -2260,6 +2276,7 @@ def destroy_workspace(api, spec, changes, sleep):
     stopped = stop_workspace(api, spec, changes, sleep)
     platform_ids, project = workspace_scope(api, spec)
     for platform_id in platform_ids:
+        previous = repository_key_ids(api, platform_id, alias)
         for template in api.call("GET", f"/project/{platform_id}/templates"):
             if template["name"].endswith(suffix):
                 delete_quietly(
@@ -2277,7 +2294,7 @@ def destroy_workspace(api, spec, changes, sleep):
                         f"{collection} {alias} of project {platform_id}",
                         changes,
                     )
-        drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, changes)
     if project is not None:
         delete_quietly(api, f"/project/{project['id']}", f"project {alias}", changes)
     return stopped

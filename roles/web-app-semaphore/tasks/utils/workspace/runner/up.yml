@@ -68,7 +68,7 @@
       - top
       - "{{ semaphore_workspace_container }}"
       - -eo
-      - uid
+      - pid,uid
   loop: "{{ semaphore_workspace_containers.stdout_lines | semaphore_workspace_neighbours('semaphore-' ~ semaphore_workspace_alias) }}"
   loop_control:
     loop_var: semaphore_workspace_container

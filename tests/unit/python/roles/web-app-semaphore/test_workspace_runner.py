@@ -604,6 +604,30 @@ UID_CHECK_PEERS = {
 }
 
 
+def docker_top(ps_args, uids):
+    """Args:
+    ps_args: the ``ps`` arguments after ``container top <name>``.
+    uids: the UID of each process of the container.
+
+    Returns:
+        The registered result the Docker daemon gives: it refuses a ``ps``
+        format without a PID column, else a header and one row per process.
+    """
+    columns = ps_args[1].split(",")
+    if ps_args[0] != "-eo" or "pid" not in columns:
+        return {
+            "rc": 1,
+            "stdout_lines": [],
+            "stderr": "Error response from daemon: Couldn't find PID field in ps output",
+        }
+    rows = [
+        " ".join(str(pid) if column == "pid" else uid for column in columns)
+        for pid, uid in enumerate(uids, start=1)
+    ]
+    header = " ".join(column.upper() for column in columns)
+    return {"rc": 0, "stdout_lines": [header, *rows], "stderr": ""}
+
+
 def uid_check_apply(tasks, started):
     """Args:
     tasks: the parsed tasks of ``tasks/utils/workspace/runner/up.yml``.
@@ -640,7 +664,7 @@ def uid_check_apply(tasks, started):
         if argv[1] == "top" and argv[2] not in host:
             return {"rc": 1, "stderr": f"Error: No such container: {argv[2]}"}
         if argv[1] == "top":
-            return {"rc": 0, "stdout_lines": ["UID", *host[argv[2]][2]], "stderr": ""}
+            return docker_top(argv[3:], host[argv[2]][2])
         return {"rc": 0, "stdout": "", "stderr": ""}
 
     def run(task, scope):
@@ -993,9 +1017,9 @@ class TestWorkspaceRunner(unittest.TestCase):
 
         def top(name, rc, *uids):
             return {
+                **docker_top(["-eo", "pid,uid"], uids),
                 "semaphore_workspace_container": name,
                 "rc": rc,
-                "stdout_lines": ["UID", *uids],
             }
 
         clean = [top("egress-a", 0, "13"), top("runner-b", 0, str(UID + 1))]
@@ -1007,9 +1031,8 @@ class TestWorkspaceRunner(unittest.TestCase):
         filters = load_filters()
         clash = [
             {
+                **docker_top(["-eo", "pid,uid"], ["0", str(UID)]),
                 "semaphore_workspace_container": "runner-b",
-                "rc": 0,
-                "stdout_lines": ["UID", "0", f" {UID}"],
             }
         ]
         self.assertEqual(

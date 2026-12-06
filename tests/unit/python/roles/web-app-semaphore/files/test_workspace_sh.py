@@ -719,15 +719,67 @@ class ApplyResultTests(unittest.TestCase):
 
     def test_negative_control_a_lost_read_key_takes_the_candidate(self):
         first = apply(self.mod, self.api)
-        held = next(
-            k
-            for k in self.api.objects[(first["project_id"], "keys")]
-            if k["name"] == f"read {first['read_key']}"
-        )
-        self.api.call("DELETE", f"/project/{first['project_id']}/keys/{held['id']}")
+        keys = self.api.objects[(first["project_id"], "keys")]
+        keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
         second, _ = self.reapply_with_a_fresh_candidate()
         self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
         self.assertNotEqual(second["read_key"], first["read_key"])
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(self.read_keys(provision), [f"read {second['read_key']}"])
+
+    def apply_another_workspace(self):
+        """Returns:
+        The result of an apply of a second workspace beside the first, with
+        a candidate pair of its own.
+        """
+        other = "1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5"
+        spec = json.loads(
+            json.dumps(workspace_spec(public=SECOND_READ_KEY["public"])).replace(
+                WORKSPACE_ID, other
+            )
+        )
+        spec["read_key"] = dict(SECOND_READ_KEY)
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def test_a_second_workspace_leaves_the_read_key_of_the_first(self):
+        first = apply(self.mod, self.api)
+        other = self.apply_another_workspace()
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(
+            sorted(self.read_keys(provision)),
+            sorted([f"read {first['read_key']}", f"read {other['read_key']}"]),
+        )
+        again = apply(self.mod, self.api)
+        self.assertEqual(again["read_key"], first["read_key"])
+        self.assertEqual(
+            self.read_keys(first["project_id"]), [f"read {first['read_key']}"]
+        )
+
+    def test_a_parallel_apply_keeps_the_key_the_first_has_not_bound_yet(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        call = self.api.call
+        interleaved = []
+
+        def parallel(method, path, body=None):
+            answer = call(method, path, body)
+            if not interleaved and (method, path) == (
+                "POST",
+                f"/project/{provision}/keys",
+            ):
+                interleaved.append(None)
+                interleaved[0] = self.apply_another_workspace()
+            return answer
+
+        with mock.patch.object(self.api, "call", parallel):
+            first = apply(self.mod, self.api)
+        held = {k["id"] for k in self.api.objects[(provision, "keys")]}
+        bound = {
+            r["name"]: r["ssh_key_id"]
+            for r in self.api.objects[(provision, "repositories")]
+        }
+        self.assertIn(bound[ALIAS], held, f"read {first['read_key']} was removed")
+        self.assertIn(bound[interleaved[0]["alias"]], held)
 
 
 def export_source_findings(api, result):

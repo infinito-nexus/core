@@ -18,6 +18,8 @@ from ansible.parsing.vault import (
     VaultSecretsContext,
 )
 
+from utils import openbao_client
+
 from . import PROJECT_ROOT
 
 
@@ -236,6 +238,59 @@ class ObjstoreLookupTests(unittest.TestCase):
             "http://foo:a%2Fb%2Bc%3Dd@seaweedfs-central:8334",
         )
         self.assertIsInstance(out["secret_key"], str)
+
+    def test_an_openbao_secret_key_resolves_like_a_rendered_one(self):
+        reference = "kv/platform/web-app-foo#objstore_secret_key"
+        applications = {
+            "web-app-foo": {
+                "services": {"seaweedfs": {"enabled": True, "shared": True}},
+                "secrets": {
+                    "credentials": {"objstore_secret_key": {"openbao": reference}}
+                },
+            },
+            "web-svc-seaweedfs": {
+                "services": {
+                    "seaweedfs": {"name": "seaweedfs-central", "api_port": 8334}
+                },
+            },
+        }
+        store = mock.MagicMock()
+        store.read.return_value = "a/b+c=d"
+
+        with mock.patch.object(openbao_client, "session_client", return_value=store):
+            out = self._run(["web-app-foo"], applications)[0]
+
+        self.assertEqual(
+            out["credentialed_url"],
+            "http://foo:a%2Fb%2Bc%3Dd@seaweedfs-central:8334",
+        )
+        self.assertEqual(out["secret_key"], "a/b+c=d")
+        (read,) = store.read.call_args_list
+        self.assertEqual(str(read.args[0]), reference)
+
+    def test_a_value_beside_the_secret_reads_no_openbao(self):
+        applications = {
+            "web-app-foo": {
+                "services": {"seaweedfs": {"enabled": True, "shared": True}},
+                "secrets": {
+                    "credentials": {
+                        "objstore_secret_key": {"openbao": "kv/platform/foo#key"}
+                    }
+                },
+            },
+            "web-svc-seaweedfs": {"services": {"seaweedfs": {}}},
+        }
+        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
+        with mock.patch.object(
+            openbao_client, "session_client", side_effect=unreachable
+        ):
+            for want, expected in (("bucket", "foo"), ("region", "us-east-1")):
+                with self.subTest(want=want):
+                    self.assertEqual(
+                        self._run(["web-app-foo", want], applications)[0], expected
+                    )
+            with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
+                self._run(["web-app-foo", "credentialed_url"], applications)
 
     def test_credentialed_url_is_empty_without_an_engine(self):
         applications = {"web-app-foo": {"services": {}}}
@@ -544,6 +599,51 @@ class ObjstoreSameOriginProxyTests(unittest.TestCase):
             "the route loops back to the central provider's vhost, which holds "
             "no bucket of an embedded store",
         )
+
+
+class MinioSecretTests(unittest.TestCase):
+    REFERENCE = "kv/platform/web-app-foo#objstore_secret_key"
+    APPLICATIONS: ClassVar[dict] = {
+        "web-app-foo": {
+            "services": {"minio": {"enabled": True, "shared": True}},
+            "secrets": {"credentials": {"objstore_secret_key": {"openbao": REFERENCE}}},
+        },
+        "web-app-minio": {"services": {"minio": {"name": "minio-central"}}},
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load_module("plugins/lookup/minio.py", "lookup_minio")
+
+    def _run(self, terms):
+        vars_ = {"DIR_COMPOSITIONS": "/opt/compose/"}
+        lookup = self.mod.LookupModule()
+        lookup._templar = _DummyTemplar(vars_)
+        lookup._loader = mock.MagicMock()
+        with mock.patch.object(self.mod, "lookup_loader") as loader_mock:
+            loader_mock.get.return_value = mock.MagicMock(
+                run=lambda *_a, **_k: [self.APPLICATIONS]
+            )
+            return lookup.run(terms, variables=vars_)[0]
+
+    def test_an_openbao_secret_key_resolves_like_the_config_lookup(self):
+        store = mock.MagicMock()
+        store.read.return_value = "a/b+c=d"
+        with mock.patch.object(openbao_client, "session_client", return_value=store):
+            self.assertEqual(self._run(["web-app-foo", "secret_key"]), "a/b+c=d")
+        (read,) = store.read.call_args_list
+        self.assertEqual(str(read.args[0]), self.REFERENCE)
+
+    def test_a_value_beside_the_secret_reads_no_openbao(self):
+        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
+        with mock.patch.object(
+            openbao_client, "session_client", side_effect=unreachable
+        ):
+            self.assertEqual(
+                self._run(["web-app-foo", "url"]), "http://minio-central:9000"
+            )
+            with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
+                self._run(["web-app-foo", "secret_key"])
 
 
 if __name__ == "__main__":

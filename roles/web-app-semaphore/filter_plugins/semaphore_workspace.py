@@ -108,8 +108,9 @@ def semaphore_workspace_neighbours(lines: list, project: str) -> list[str]:
 
 def semaphore_workspace_uid_findings(tops: list, runner_uid: int) -> list[str]:
     """Args:
-    tops: the registered ``container top <name> -eo uid`` results, each with
-        ``semaphore_workspace_container``, ``rc`` and ``stdout_lines``.
+    tops: the registered ``container top <name> -eo pid,uid`` results, each
+        with ``semaphore_workspace_container``, ``rc`` and ``stdout_lines``,
+        whose first line names the columns.
     runner_uid: the UID the workspace runner runs as.
 
     Returns:
@@ -120,8 +121,13 @@ def semaphore_workspace_uid_findings(tops: list, runner_uid: int) -> list[str]:
     return sorted(
         f"{top['semaphore_workspace_container']} runs a process as UID {uid}"
         for top in tops
-        if top["rc"] == 0 and uid in {line.strip() for line in top["stdout_lines"][1:]}
+        if top["rc"] == 0 and uid in _column(top["stdout_lines"], "UID")
     )
+
+
+def _column(lines: list, title: str) -> set[str]:
+    index = lines[0].split().index(title)
+    return {line.split()[index] for line in lines[1:] if line.strip()}
 
 
 class FilterModule:

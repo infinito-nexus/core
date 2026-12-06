@@ -7,11 +7,12 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.roles.applications.config import get
+from utils.roles.applications.config import config_value, get
 from utils.roles.entity.name import entity_name
 
 MINIO_PROVIDER_ROLE = "web-app-minio"
 MINIO_SERVICE_KEY = entity_name(MINIO_PROVIDER_ROLE)
+MINIO_SECRET_WANTS = ("all", "secret_key")
 
 
 class LookupModule(LookupBase):
@@ -141,12 +142,19 @@ class LookupModule(LookupBase):
         )
 
         access_key = consumer_entity
-        secret_key = get(
-            applications,
-            consumer_id,
-            f"{OVERRIDE_SECTION}.objstore_secret_key",
-            strict=False,
-            default="",
+        secret_path = f"{OVERRIDE_SECTION}.objstore_secret_key"
+        secret_key = (
+            config_value(
+                get(applications, consumer_id, secret_path, strict=False, default=""),
+                application_id=consumer_id,
+                config_path=secret_path,
+                applications=applications,
+                templar=getattr(self, "_templar", None),
+                variables=vars_,
+                caller="minio",
+            )
+            if want in MINIO_SECRET_WANTS
+            else ""
         )
         bucket = consumer_entity
 
