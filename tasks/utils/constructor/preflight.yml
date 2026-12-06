@@ -8,6 +8,10 @@
   ansible.builtin.include_tasks: preflight/kernel_clock.yml
   when: not (DOCKER_IN_CONTAINER | bool)
 
+- name: "🛫 Verify that the host can run the flavor NETWORK_IP_FAMILIES selects"
+  ansible.builtin.include_tasks: preflight/families.yml
+  when: NETWORK_IP_FAMILIES != ['ipv4']
+
 - name: "🛫 Verify that the filesystems of the deploy have room left"
   ansible.builtin.include_tasks: preflight/disk.yml
   vars:
