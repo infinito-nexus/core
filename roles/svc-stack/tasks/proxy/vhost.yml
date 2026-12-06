@@ -54,6 +54,7 @@
       }}
   register: nginx_conf
   notify: reload-openresty
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔄 Reload and re-check '{{ front_proxy_domain }}' right after its render"
   ansible.builtin.include_tasks: proxy/settle.yml
