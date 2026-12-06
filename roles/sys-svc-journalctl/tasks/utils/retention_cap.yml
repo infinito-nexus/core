@@ -4,12 +4,14 @@
 - name: "🛑 Refuse a journal that keeps {{ journal_retention_subject }} longer than allowed"
   ansible.builtin.assert:
     that:
+      - lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') | string is match('^[1-9][0-9]*$')
+      - lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_file_sec') | string is match('^[1-9][0-9]*$')
       - >-
         (lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') | int)
         + (lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_file_sec') | int)
         <= (journal_retention_cap_sec | int)
     fail_msg: >-
-      services.svc-journalctl.max_retention_sec plus max_file_sec of sys-svc-journalctl
-      would keep {{ journal_retention_subject }} longer than {{ journal_retention_cap_sec }} s;
-      they name users, so lower the retention or the archive interval.
+      services.svc-journalctl.max_retention_sec plus max_file_sec of sys-svc-journalctl must be whole seconds
+      above 0 that add up to at most {{ journal_retention_cap_sec }} s, because the journal keeps
+      {{ journal_retention_subject }}, which name users.
     quiet: true

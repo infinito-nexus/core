@@ -61,6 +61,19 @@ class TestRetentionCap(unittest.TestCase):
         self.assertFalse(_admits(str(AUDIT - archive + 1), str(archive)))
         self.assertFalse(_admits(str(AUDIT), str(archive)))
 
+    def test_a_disabled_or_unit_suffixed_setting_is_refused(self):
+        archive = JOURNAL["max_file_sec"]
+        retention = JOURNAL["max_retention_sec"]
+        for kept, interval in (
+            ("0", archive),
+            (retention, "0"),
+            ("2month", archive),
+            (retention, "1day"),
+            ("-1", archive),
+        ):
+            with self.subTest(kept=kept, interval=interval):
+                self.assertFalse(_admits(str(kept), str(interval)))
+
     def test_every_ai_role_caps_its_log_lines_at_the_audit_retention(self):
         for role in CALLERS:
             with self.subTest(role):
