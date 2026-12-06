@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import ipaddress
+import unittest
+
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
+from utils.cache.files import iter_project_files, read_text
+from utils.cache.yaml import load_yaml, load_yaml_tagged
+
+from . import PROJECT_ROOT
+from .test_play_environment_sources_not_overridden import _target_files, scan
+
+GENERAL_VARS = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
+NAME = "DOCKER_BIND_HOST"
+TOOLS_RENDERED = "inventories/development/tools.rendered.yml"
+NESTED_DOCKER_INVENTORIES = frozenset(
+    {"inventories/development/tools.yml.j2", TOOLS_RENDERED}
+)
+
+
+def _render(docker_in_container: bool) -> str:
+    environment = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
+    environment.filters["bool"] = lambda value: value is True or str(value).lower() == "true"
+    source = load_yaml(GENERAL_VARS)[NAME]
+    return environment.from_string(source).render(DOCKER_IN_CONTAINER=docker_in_container)
+
+
+class TestDockerBindHostLoopback(unittest.TestCase):
+    def test_the_host_binds_loopback(self) -> None:
+        rendered = _render(False)
+        self.assertTrue(
+            ipaddress.ip_address(rendered).is_loopback,
+            f"{NAME} renders {rendered!r} outside nested Docker, which publishes "
+            "every backend port beyond the host",
+        )
+
+    def test_only_nested_docker_binds_wider(self) -> None:
+        self.assertFalse(ipaddress.ip_address(_render(True)).is_loopback)
+
+    def test_no_file_overrides_the_bind_host(self) -> None:
+        offenders: list[str] = []
+        for relative in _target_files():
+            offenders.extend(
+                scan(relative, load_yaml_tagged(PROJECT_ROOT / relative), frozenset({NAME}))
+            )
+        self.assertEqual(
+            offenders,
+            [],
+            f"{NAME} is defined once in {GENERAL_VARS.relative_to(PROJECT_ROOT)}; "
+            "an override can widen it past loopback:\n" + "\n".join(offenders),
+        )
+
+    def test_only_nested_docker_inventories_set_it(self) -> None:
+        root = f"{PROJECT_ROOT}/"
+        for absolute in iter_project_files(extensions=(".yml", ".j2")):
+            relative = absolute.removeprefix(root)
+            if not relative.startswith("inventories/") or relative in NESTED_DOCKER_INVENTORIES:
+                continue
+            with self.subTest(path=relative):
+                self.assertNotIn(f"{NAME}:", read_text(absolute))
+
+    def test_nested_docker_inventories_exist(self) -> None:
+        for relative in NESTED_DOCKER_INVENTORIES - {TOOLS_RENDERED}:
+            with self.subTest(path=relative):
+                self.assertIn(f"{NAME}:", read_text(str(PROJECT_ROOT / relative)))
+
+
+if __name__ == "__main__":
+    unittest.main()
