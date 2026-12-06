@@ -137,12 +137,17 @@ class TestRuntimeUser(unittest.TestCase):
                 self.assertNotIn(str(user.get("uid")), ROOT_USERS)
                 self.assertNotIn(user.get("username"), ROOT_USERS)
 
+    def _runtime(self) -> tuple[str, str]:
+        runtime = _runtime_user()
+        self.assertIsNotNone(runtime, f"{DOCKERFILE} sets no USER")
+        return runtime
+
     def test_the_created_user_takes_the_runtime_uid(self) -> None:
-        uid, _ = _runtime_user() or ("", "")
+        uid, _ = self._runtime()
         self.assertEqual(_useradd_uid(), uid)
 
     def test_the_model_mount_is_handed_to_the_runtime_user(self) -> None:
-        uid, gid = _runtime_user() or ("", "")
+        uid, gid = self._runtime()
         args = _compose_build_args()
         task = _models_dir_task()
         self.assertEqual(_render(task.get("owner", "")), args.get(_arg_name(uid)))

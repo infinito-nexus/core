@@ -24,9 +24,6 @@ For the agent-side review workflow during development, see [Development](../../.
 - The `vars/main.yml` of the role MUST define the variables referenced in `args:`
   by reading them from `meta/services.yml` through the `lookup('config', ...)` filter.
   This keeps `meta/services.yml` as the single source of truth.
-- The user the image runs as is the exception: its name and ids live in the role's
-  `meta/users.yml`, and `vars/main.yml` reads them through `lookup('users', <key>)`
-  (`username`, `uid`, `gid`).
 
 Example `files/Dockerfile`:
 
