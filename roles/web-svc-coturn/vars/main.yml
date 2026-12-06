@@ -20,6 +20,7 @@ COTURN_DENIED_PEER_PROBES:
   - "192.168.0.10"
   - "::ffff:127.0.0.1"
   - "169.254.169.254"
+COTURN_DENIED_PEER_REFUSAL: "(create permission|channel bind):? error 4(03|43)"
 
 COTURN_STUN_TURN_PORT: "{{ lookup('config', application_id, 'services.coturn.ports.public.stun_turn') }}"
 COTURN_STUN_TURN_PORT_TLS: "{{ lookup('config', application_id, 'services.coturn.ports.public.stun_turn_tls') }}"
