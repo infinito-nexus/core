@@ -66,7 +66,7 @@ class TestPrepare(CommandFixture, unittest.TestCase):
             for line in lines
             if line.startswith("::add-mask::")
         }
-        self.assertTrue({URL, TAG, "acme-private", "landing-role"} <= masked)
+        self.assertLessEqual({URL, TAG, "acme-private", "landing-role"}, masked)
         visible = "\n".join(
             line for line in lines if not line.startswith("::add-mask::")
         )
