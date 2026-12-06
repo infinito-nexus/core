@@ -129,7 +129,10 @@ class TestGuardedPorts(unittest.TestCase):
 
 
 def _rendered_guard() -> tuple[list[dict], list[str]]:
-    environment = jinja2.Environment(trim_blocks=True)
+    environment = jinja2.Environment(
+        trim_blocks=True,
+        autoescape=jinja2.select_autoescape(default_for_string=False),
+    )
     guarded = [
         {**entry, "port": str(9000 + index)}
         for index, entry in enumerate(
