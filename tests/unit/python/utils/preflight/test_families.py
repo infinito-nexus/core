@@ -1,0 +1,97 @@
+import unittest
+
+from utils.preflight.families import family_errors, flavor
+
+STANDARD = ["ipv6", "ipv4"]
+LEGACY = ["ipv4"]
+GLOBAL_IP6 = "2a01:4f8:c17:1234::1"
+ROUTE = {"interface": "eth0", "gateway": "fe80::1"}
+ULA = "fd3c:9a51:7e02::/48"
+
+
+def _errors(**overrides):
+    arguments = {
+        "families": STANDARD,
+        "ip6": GLOBAL_IP6,
+        "host_ipv6_addresses": ["fe80::5054:ff:fe12:3456", GLOBAL_IP6],
+        "default_ipv6": ROUTE,
+        "ula_prefix": ULA,
+        "swarm": False,
+    }
+    arguments.update(overrides)
+    return family_errors(**arguments)
+
+
+class TestFlavor(unittest.TestCase):
+    def test_the_two_flavors_are_named(self):
+        self.assertEqual(flavor(LEGACY), "legacy")
+        self.assertEqual(flavor(STANDARD), "standard")
+
+    def test_any_other_list_is_rejected(self):
+        for families in (["ipv6"], ["ipv4", "ipv6"], [], ["ipv4", "ipv4"]):
+            with self.subTest(families=families), self.assertRaises(ValueError):
+                flavor(families)
+
+
+class TestFamilyErrors(unittest.TestCase):
+    def test_legacy_needs_nothing_from_the_host(self):
+        self.assertEqual(
+            _errors(
+                families=LEGACY,
+                ip6="::1",
+                host_ipv6_addresses=[],
+                default_ipv6={},
+                ula_prefix="",
+                swarm=True,
+            ),
+            [],
+        )
+
+    def test_a_ready_standard_host_passes(self):
+        self.assertEqual(_errors(), [])
+
+    def test_the_address_is_compared_in_any_spelling(self):
+        self.assertEqual(_errors(ip6="2a01:04f8:0c17:1234:0000:0000:0000:0001"), [])
+
+    def test_an_unknown_list_is_reported(self):
+        self.assertEqual(len(_errors(families=["ipv6"])), 1)
+
+    def test_a_non_global_ip6_is_refused(self):
+        for ip6 in ("", "::1", "fd3c:9a51:7e02::1", "2001:db8::1", "garbage"):
+            with self.subTest(ip6=ip6):
+                self.assertEqual(
+                    _errors(ip6=ip6, host_ipv6_addresses=[ip6]),
+                    [f"standard needs a global ip6, got {ip6!r}"],
+                )
+
+    def test_a_global_ip6_the_host_does_not_hold_is_refused(self):
+        self.assertEqual(
+            _errors(host_ipv6_addresses=["fe80::5054:ff:fe12:3456"]),
+            [f"ip6 {GLOBAL_IP6} is not an address of this host"],
+        )
+
+    def test_a_missing_default_route_is_refused(self):
+        self.assertEqual(
+            _errors(default_ipv6={}),
+            ["standard needs an IPv6 default route on this host"],
+        )
+
+    def test_a_bad_ula_prefix_is_refused(self):
+        for prefix in ("", "fd00::/48", "fd3c:9a51::/32"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(len(_errors(ula_prefix=prefix)), 1)
+
+    def test_swarm_is_refused(self):
+        self.assertEqual(
+            _errors(swarm=True),
+            ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+        )
+
+    def test_every_defect_is_reported_at_once(self):
+        self.assertEqual(
+            len(_errors(ip6="::1", default_ipv6={}, ula_prefix="", swarm=True)), 4
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
