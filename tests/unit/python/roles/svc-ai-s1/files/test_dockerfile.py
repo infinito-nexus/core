@@ -7,6 +7,7 @@ from itertools import pairwise
 from jinja2 import DictLoader, Environment, Undefined, select_autoescape
 
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_TEMPL_COMPOSE
 
@@ -133,11 +134,13 @@ class TestRuntimeUser(unittest.TestCase):
             )
 
     def test_the_role_user_is_not_root(self) -> None:
-        for key, user in load_yaml_str(read_text(str(USERS))).items():
+        resolved = get_user_defaults(roles_dir=str(PROJECT_ROOT / "roles"))
+        for key in load_yaml_str(read_text(str(USERS))):
+            user = resolved[key]
             with self.subTest(user=key):
-                self.assertNotIn(str(user.get("uid")), ROOT_USERS)
-                self.assertNotIn(str(user.get("gid", user.get("uid"))), ROOT_USERS)
-                self.assertNotIn(user.get("username"), ROOT_USERS)
+                self.assertNotIn(str(user["uid"]), ROOT_USERS)
+                self.assertNotIn(str(user["gid"]), ROOT_USERS)
+                self.assertNotIn(user["username"], ROOT_USERS)
 
     def _runtime(self) -> tuple[str, str]:
         runtime = _runtime_user()
