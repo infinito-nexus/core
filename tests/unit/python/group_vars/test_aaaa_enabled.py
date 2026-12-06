@@ -30,7 +30,6 @@ class TestAaaaEnabled(unittest.TestCase):
 
     def _render(self, ip6: str) -> str:
         return self.env.from_string(self.source).render(
-            NETWORK_IPV6_ENABLED=False,
             networks={"internet": {"ip4": "203.0.113.10", "ip6": ip6}},
         )
 
