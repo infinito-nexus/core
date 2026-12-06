@@ -65,6 +65,10 @@
       {% for denied_peer_range in COTURN_DENIED_PEER_RANGES %}
       --denied-peer-ip={{ denied_peer_range }}
       {% endfor %}
+      {% for allowed_peer_ip in COTURN_ALLOWED_PEER_IPS %}
+      --allowed-peer-ip={{ allowed_peer_ip }}
+      {% endfor %}
+      --no-tcp-relay
       --no-cli
       --listening-port={{ COTURN_STUN_TURN_PORT }}
       --min-port={{ COTURN_RELAY_PORT_START }}
