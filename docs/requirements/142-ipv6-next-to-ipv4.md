@@ -35,14 +35,14 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 ## Decisions
 
 1. **IPv4 is never removed.** No network, bind, record or route loses IPv4, in any flavor. There is no IPv6-only mode, no NAT64 and no DNS64.
-2. **One switch, two flavors.** `NETWORK_IP_FAMILIES` is a list of families, settable per host. `standard` is `[ipv6, ipv4]`; `legacy` is `[ipv4]`. It replaces `NETWORK_IPV6_ENABLED`, which is deleted. `legacy` renders today's files byte for byte, apart from the security fixes of decision 12 and the address scheme of decision 4, and publishes no AAAA records. `standard` requires a global IPv6 address on the host and an IPv6 default route. The shipped value stays `[ipv4]` until every other criterion holds; then the inventory CLI writes `standard` for new inventories, and existing inventories keep their value.
+2. **One switch, two flavors.** `NETWORK_IP_FAMILIES` is a list of families, settable per host. `standard` is `[ipv6, ipv4]`; `legacy` is `[ipv4]`. It replaces `NETWORK_IPV6_ENABLED`, which is deleted. `legacy` renders today's files byte for byte, apart from the security fixes of decision 12 and the address scheme of decision 4, and publishes AAAA records as `main` does: only for a global `ip6`. The switch governs internal IPv6; an IPv4-only site has no global `ip6` and therefore publishes no AAAA record. `standard` requires a global IPv6 address on the host and an IPv6 default route. The shipped value stays `[ipv4]` until every other criterion holds; then the inventory CLI writes `standard` for new inventories, and existing inventories keep their value.
 3. **Internal networks are dual-stack in `standard`.** Every role network carries its IPv4 subnet and an IPv6 /64. Each client runtime picks the family by its own policy: glibc (Debian-based images) tries the ULA first, musl (Alpine) and Go try IPv4 first. Both work, and no image's `gai.conf` is patched. The proxy-to-app hop stays `127.0.0.1`: with `userland-proxy: false`, Docker cannot forward a port published on `[::1]`.
 4. **Addresses come from a family-neutral index.** Each pool role network declares a stable `index` in `meta/networks.yml` instead of a literal subnet. The IPv4 network is slot `index` of `10.192.0.0/12` (4096 /24 slots; a role may declare a longer prefix inside its slot, like `web-svc-api`'s /28). The IPv6 /64 is slot `index` of the deployment ULA's role /52. Neither family is derived from the other. Indexes are assigned once and never change; the uniqueness test suggests the next free index. Roles with `outside_pool: true` keep their literal IPv4 subnet and receive an IPv6 /64 by index like every other role. Platform IPv4 blocks: `10.192.0.0/12` role networks, `10.208.0.0/12` Docker default pool, `10.240.0.0/12` Tor virtual network, all inside `10.192.0.0/10`.
 5. **One private IPv6 /48 per deployment.** `NETWORK_ULA_PREFIX` is a random RFC 4193 /48, generated once by the inventory CLI and stored in the inventory. It is never shipped as a default. Layout: `:0000::/52` role networks, `:1000::/52` Docker default pool, `:2000::/56` Swarm gateway bridge and ingress, `:2100::/56` WireGuard tunnels, `:2200::/56` nested Docker. Containers reach the outside through NAT and never get globally routed addresses.
 6. **Every role is audited, and the audit gates IPv6.** Every `meta/networks.yml` carries `ipv6.state`: `pending`, `verified` or `unsupported`. A role without `meta/networks.yml` is classified by the audit report as having no network surface when it holds no listen, bind, address, resolver or firewall code; otherwise it adds a `meta/networks.yml` with only the `ipv6` block. A role may be `verified` only when the static lint, the runtime probe and the role's own tests pass in both flavors. A role network becomes dual-stack only when its role is `verified`; a shared network only when its provider and every attached consumer are `verified`. An `unsupported` role keeps working over IPv4.
 7. **Missing IPv6 support upstream is fixed upstream.** When the software a role ships lacks IPv6 support, the order is: (1) open an issue in the upstream project, (2) open a pull request there with the fix, (3) mark the role `unsupported` and work on other roles until the pull request is merged and released, then bump the role and verify it. `unsupported` requires `ipv6.issue` and `ipv6.pr`, the URLs of the upstream issue and pull request. Hacks and workarounds in the role are avoided; where one is unavoidable, it is documented by an issue in `infinito-nexus/core`, recorded as `ipv6.workaround`, so that it is removed once upstream ships the fix.
 8. **Binds follow the network.** Every in-container bind renders from a per-network `bind_any` value: `::` on a dual-stack network, `0.0.0.0` otherwise. `legacy` stays byte-identical and kernels booted with `ipv6.disable=1` keep working.
-9. **AAAA records come last.** An AAAA record is published only in `standard`, for a global address present on the host, after an IPv6 probe of that domain on that host passed in the same deploy. Let's Encrypt validates over IPv6 first when an AAAA exists, so a wrong record breaks certificate renewal.
+9. **AAAA records come last.** An AAAA record is published only for a global address. In `standard`, that address must also be present on the host, and an IPv6 probe of that domain on that host must have passed in the same deploy. In `legacy`, publishing stays as on `main`, so a host that serves IPv6 today keeps its records after an upgrade. Let's Encrypt validates over IPv6 first when an AAAA exists, so a wrong record breaks certificate renewal.
 10. **Mail.** Inbound mail is served on both families. Outbound SMTP stays on IPv4 until a check proves the IPv6 address has a PTR record that resolves back to it; only an operator flag backed by that check lifts the pin.
 11. **Swarm and WireGuard.** Swarm cannot disable IPv4 on overlays and its VIP load balancer is IPv4 only, so Swarm overlays are dual-stack with the IPv4 VIP. `standard` is refused in Swarm mode until the Swarm edge proves IPv6. WireGuard meshes gain `overlay: ipv4 | dual` next to `underlay`; sites behind IPv4-only routers keep `underlay: ipv4`.
 12. **Security invariants.** Every commit on the branch keeps all of them:
@@ -88,15 +88,15 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Switch and flavors
 
-- [ ] `NETWORK_IP_FAMILIES` exists, and the repository holds no reference to `NETWORK_IPV6_ENABLED`.
-- [ ] Bluesky, the mirror, the Docker DNS directive, Nextcloud and BigBlueButton read `NETWORK_IP_FAMILIES`.
+- [x] `NETWORK_IP_FAMILIES` exists, and the repository holds no reference to `NETWORK_IPV6_ENABLED`.
+- [x] Bluesky, the mirror, the Docker DNS directive, Nextcloud and BigBlueButton read `NETWORK_IP_FAMILIES`.
 - [ ] In `legacy`, every rendered template equals its rendering on `main`, apart from the security-baseline changes and the address scheme.
-- [ ] In `legacy`, no AAAA record is published.
+- [ ] In `legacy`, an AAAA record is published only for a global `ip6`, as on `main`.
 - [ ] Preflight fails in `standard` when `ip6` is not a global address listed in the host's facts.
 - [ ] Preflight fails in `standard` when the host has no IPv6 default route.
 - [ ] Preflight fails in `standard` when `NETWORK_ULA_PREFIX` is missing, is not a valid `fdXX:XXXX:XXXX::/48`, or is `fd00::/48`.
 - [ ] Preflight fails in `standard` in Swarm mode until the Swarm criteria below pass, and the refusal is removed once they do.
-- [ ] Setting the flavor back to `legacy` and deploying removes IPv6 from networks and listeners and removes the AAAA records, with IPv4 unchanged.
+- [ ] Setting the flavor back to `legacy` and deploying removes IPv6 from role networks and in-container listeners, keeps the AAAA records of a global `ip6`, and leaves IPv4 unchanged.
 
 ### Addressing
 
@@ -207,7 +207,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 ## Tests
 
 - [ ] Unit tests for the index lookup: IPv4 slot, IPv6 slot, longer prefixes inside a slot, block layout, collisions.
-- [ ] Unit tests for the ULA prefix validation: valid, all-zero, wrong length, not ULA.
+- [x] Unit tests for the ULA prefix validation: valid, all-zero, wrong length, not ULA.
 - [ ] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged.
 - [ ] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate.
 - [ ] Unit tests for the AAAA conditions: flavor, global address, probe result.
