@@ -26,22 +26,23 @@ class TestAaaaEnabled(unittest.TestCase):
         cls.env.filters["is_global_ip"] = is_global_ip
         cls.source = load_yaml(_NETWORK_VARS)["NETWORK_AAAA_ENABLED"]
 
-    def _render(self, ipv6_enabled: bool, ip6: str) -> str:
+    def _render(self, ip6: str) -> str:
         return self.env.from_string(self.source).render(
-            NETWORK_IPV6_ENABLED=ipv6_enabled,
+            NETWORK_IPV6_ENABLED=False,
             networks={"internet": {"ip4": "203.0.113.10", "ip6": ip6}},
         )
 
-    def test_a_global_address_with_the_switch_on_publishes(self):
-        self.assertEqual("True", self._render(True, "2a01:4f8::1"))
+    def test_a_global_address_publishes(self):
+        self.assertEqual(
+            "True",
+            self._render("2a01:4f8::1"),
+            "hosts publishing AAAA on main must keep publishing it until the flavor switch exists",
+        )
 
     def test_no_address_that_is_not_global_publishes(self):
         for ip6 in ("", "::1", "fd00::1", "fe80::1", "2001:db8::1", "::ffff:91.198.174.192"):
             with self.subTest(ip6=ip6):
-                self.assertEqual("False", self._render(True, ip6))
-
-    def test_the_switch_off_never_publishes(self):
-        self.assertEqual("False", self._render(False, "2a01:4f8::1"))
+                self.assertEqual("False", self._render(ip6))
 
     def test_the_apex_aaaa_task_is_gated(self):
         tasks = [
