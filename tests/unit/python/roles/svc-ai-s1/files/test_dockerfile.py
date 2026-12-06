@@ -136,6 +136,7 @@ class TestRuntimeUser(unittest.TestCase):
         for key, user in load_yaml_str(read_text(str(USERS))).items():
             with self.subTest(user=key):
                 self.assertNotIn(str(user.get("uid")), ROOT_USERS)
+                self.assertNotIn(str(user.get("gid", user.get("uid"))), ROOT_USERS)
                 self.assertNotIn(user.get("username"), ROOT_USERS)
 
     def _runtime(self) -> tuple[str, str]:
