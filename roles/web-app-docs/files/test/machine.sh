@@ -39,14 +39,24 @@ machine() {
 	docker compose --project-directory "${STAGE}" -p "${PROJECT}" "$@"
 }
 
+cleanup_warn() {
+	echo "WARNING: cleanup of the ${DOCS_TEST_ROLE} target could not $1; the replay verdict stands" >&2
+}
+
+# Exception: under errexit a failing command in an EXIT trap replaces the
+# script's exit status, so a target the daemon cannot stop would fail a green
+# replay without a word. Every teardown step warns instead.
 cleanup() {
-	machine down -v --rmi local --remove-orphans >/dev/null 2>&1
-	rm -f "${REPLAY_KEY}" "${REPLAY_KEY}.pub" "${COREFILE}"
+	machine down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+		cleanup_warn "take down compose project ${PROJECT}"
+	rm -f "${REPLAY_KEY}" "${REPLAY_KEY}.pub" "${COREFILE}" ||
+		cleanup_warn "remove the replay key pair and Corefile"
 	if [ "${RECIPE_WORKDIR_PREEXISTED}" = "0" ]; then
-		rm -rf "${RECIPE_WORKDIR}"
+		rm -rf "${RECIPE_WORKDIR}" || cleanup_warn "remove ${RECIPE_WORKDIR}"
 	fi
 	if [ "${#TRANSIENT_IMAGES[@]}" -gt 0 ]; then
-		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1
+		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1 ||
+			cleanup_warn "remove the images ${TRANSIENT_IMAGES[*]}"
 	fi
 	return 0
 }
