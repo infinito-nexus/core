@@ -101,7 +101,7 @@
     {% endif %}
     expose:
       - "{{ NEXTCLOUD_HPB_JANUS_PORT }}"
-    {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', own_network_only=True, provider_self_alias=False, ipv4_address=NEXTCLOUD_HPB_JANUS_TURN_PEER) | indent(4) }}
     {% endif %}
 
   {% set service_name = NEXTCLOUD_HPB_SIGNALING_SERVICE %}
