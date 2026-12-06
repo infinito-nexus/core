@@ -5,6 +5,8 @@ FROM ${S1_BASE_IMAGE}:${S1_BASE_VERSION}
 ARG S1_USER
 ARG S1_UID
 ARG S1_GID
+ARG S1_PORT
+ARG S1_HEALTH_PATH
 ARG S1_HF_HOME
 ARG S1_FLAVOR
 ARG S1_GPU
@@ -31,7 +33,11 @@ ENV S1_FLAVOR=${S1_FLAVOR}
 ENV S1_JEFF_MODEL_PATH=${S1_JEFF_MODEL_PATH}
 ENV S1_JEFF_IMAGE_MODEL_PATH=${S1_JEFF_IMAGE_MODEL_PATH}
 ENV OTEL_PYTHON_LOGGER_PROVIDER=default_logger_provider
+ENV S1_HEALTH_URL=http://127.0.0.1:${S1_PORT}/${S1_HEALTH_PATH}
 
 USER ${S1_UID}:${S1_GID}
+
+HEALTHCHECK --interval=2m --timeout=5s --retries=3 --start-period=10m --start-interval=5s \
+  CMD ["python3", "-c", "import os, urllib.request; urllib.request.urlopen(os.environ['S1_HEALTH_URL'], timeout=5)"]
 
 ENTRYPOINT ["bash", "/usr/local/bin/entrypoint.sh"]

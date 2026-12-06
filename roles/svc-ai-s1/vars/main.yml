@@ -4,6 +4,7 @@ entity_name: "{{ application_id | entity_name }}"
 
 S1_CONTAINER: "{{ lookup('config', application_id, 'services.s1.name') }}"
 S1_PORT: "{{ lookup('config', application_id, 'services.s1.ports.internal.http') }}"
+S1_HEALTH_PATH: "{{ lookup('config', application_id, 'services.s1.healthcheck.path') }}"
 S1_IMAGE: "{{ lookup('config', application_id, 'services.s1.image') }}"
 S1_VERSION: "{{ lookup('config', application_id, 'services.s1.version') }}"
 S1_FLAVOR: "{{ lookup('config', application_id, 'services.s1.flavor') }}"
