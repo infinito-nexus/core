@@ -4,6 +4,7 @@ entity_name: "{{ application_id | entity_name }}"
 domain: "{{ lookup('domain',application_id) }}"
 
 COTURN_CONTAINER: "{{ entity_name }}"
+COTURN_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 COTURN_REALM: "{{ domain }}"
 COTURN_NETWORK_MODE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.network_mode') }}"
 COTURN_LOOPBACK_IP: "127.0.0.1"
@@ -14,6 +15,11 @@ COTURN_IP6_UNSET: "{{ networks.internet.ip6 in ['', defaults_networks.internet.i
 COTURN_ADDRESSES_PINNED: "{{ COTURN_NETWORK_MODE == 'host' and (IS_COMPOSE_MODE | bool) and COTURN_RELAY_IP in COTURN_HOST_ADDRESSES and (COTURN_IP6_UNSET or networks.internet.ip6
   in COTURN_HOST_ADDRESSES) }}"
 COTURN_LISTENING_IPS: "{{ [COTURN_RELAY_IP, COTURN_LOOPBACK_IP] + ([] if COTURN_IP6_UNSET else [networks.internet.ip6]) }}"
+COTURN_DENIED_PEER_RANGES: "{{ NETWORK_NON_PUBLIC_CIDRS | cidr_ranges }}"
+COTURN_DENIED_PEER_PROBES:
+  - "192.168.0.10"
+  - "::ffff:127.0.0.1"
+  - "169.254.169.254"
 
 COTURN_STUN_TURN_PORT: "{{ lookup('config', application_id, 'services.coturn.ports.public.stun_turn') }}"
 COTURN_STUN_TURN_PORT_TLS: "{{ lookup('config', application_id, 'services.coturn.ports.public.stun_turn_tls') }}"
