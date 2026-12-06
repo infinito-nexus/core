@@ -5,6 +5,7 @@ from ansible.errors import AnsibleFilterError
 from plugins.filter.preflight import (
     FilterModule,
     preflight_disk_usage,
+    preflight_ip_families,
     preflight_port_cgroups,
     preflight_port_conflicts,
 )
@@ -28,6 +29,7 @@ class TestPreflightFilters(unittest.TestCase):
             set(FilterModule().filters()),
             {
                 "preflight_disk_usage",
+                "preflight_ip_families",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
             },
@@ -71,6 +73,23 @@ class TestPreflightFilters(unittest.TestCase):
                     "which web-app-mailu (mailu.smtp) binds"
                 )
             ],
+        )
+
+    def test_the_ip_family_check_takes_the_ansible_values(self):
+        self.assertEqual(
+            preflight_ip_families(["ipv4"], "::1", [], {}, "", False),
+            [],
+        )
+        self.assertEqual(
+            preflight_ip_families(
+                ["ipv6", "ipv4"],
+                "2a01:4f8::1",
+                ["2a01:4f8::1"],
+                {"interface": "eth0"},
+                "fd3c:9a51:7e02::/48",
+                True,
+            ),
+            ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
         )
 
     def test_a_skipped_cgroup_probe_means_no_container(self):
