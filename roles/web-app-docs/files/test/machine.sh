@@ -64,6 +64,13 @@ sweep_dead_machines() {
 	return 0
 }
 
+reset_machine() {
+	if ! machine down -v --remove-orphans >/dev/null 2>&1; then
+		echo "the ${PROJECT} target an earlier run left behind could not be taken down, so this replay would start on its state" >&2
+		return 1
+	fi
+}
+
 base_image() {
 	local env_file="${DOCS_TEST_SRC_DIR}/.env"
 	if [ ! -r "${env_file}" ]; then
@@ -250,6 +257,7 @@ export MACHINE_BASE_IMAGE
 
 echo "=== Target: ${MACHINE_BASE_IMAGE} ==="
 sweep_dead_machines
+reset_machine
 trap cleanup EXIT
 track_image "$(sed -n 's/^[[:space:]]*image:[[:space:]]*//p' "${STAGE}/compose.yml")"
 machine up -d --build --pull always machine

@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from utils.cache.files import read_text
+
 from . import PROJECT_ROOT
 
 MACHINE = PROJECT_ROOT / "roles" / "web-app-docs" / "files" / "test" / "machine.sh"
@@ -13,7 +15,9 @@ DAEMON = Path(__file__).with_name("fixtures") / "daemon.sh"
 BLOCK = "git clone https://example.invalid/core.git\ncd core\nmake install\n"
 
 
-def _replay(down_rc: int, replay_rc: int) -> subprocess.CompletedProcess[str]:
+def _replay(
+    reset_rc: int, down_rc: int, replay_rc: int
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     with TemporaryDirectory() as directory:
         root = Path(directory)
         bin_dir, src, work = root / "bin", root / "src", root / "work"
@@ -24,7 +28,8 @@ def _replay(down_rc: int, replay_rc: int) -> subprocess.CompletedProcess[str]:
         (src / ".env").write_text("INFINITO_PARENT_IMAGE=stub/base\n", encoding="utf-8")
         block = root / "block.sh"
         block.write_text(BLOCK, encoding="utf-8")
-        return subprocess.run(
+        log = root / "calls.log"
+        result = subprocess.run(
             ["bash", str(MACHINE), str(block)],
             check=False,
             capture_output=True,
@@ -39,28 +44,52 @@ def _replay(down_rc: int, replay_rc: int) -> subprocess.CompletedProcess[str]:
                 "DOCS_TEST_WORK": str(work),
                 "DOCS_TEST_REPLAY_PUBKEY": "ssh-ed25519 AAAA stub",
                 "STUB_ADDRESS": "192.0.2.10",
+                "STUB_RESET_RC": str(reset_rc),
                 "STUB_DOWN_RC": str(down_rc),
                 "STUB_REPLAY_RC": str(replay_rc),
+                "STUB_LOG": str(log),
             },
         )
+        return result, read_text(str(log)).splitlines()
+
+
+def _first(calls: list[str], words: str) -> int:
+    return next(i for i, call in enumerate(calls) if f" {words} " in f" {call} ")
+
+
+class TestMachineStart(unittest.TestCase):
+    def test_a_target_an_earlier_run_left_is_taken_down_before_the_new_one_starts(
+        self,
+    ) -> None:
+        result, calls = _replay(reset_rc=0, down_rc=0, replay_rc=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(_first(calls, "down -v"), _first(calls, "up -d"))
+
+    def test_a_leftover_target_that_cannot_be_taken_down_stops_the_replay(
+        self,
+    ) -> None:
+        result, calls = _replay(reset_rc=1, down_rc=0, replay_rc=0)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("docs-guide-svc-stub", result.stderr)
+        self.assertFalse(any(" up " in f" {call} " for call in calls), calls)
 
 
 class TestMachineCleanup(unittest.TestCase):
     def test_a_target_the_daemon_cannot_stop_keeps_a_green_replay_green(
         self,
     ) -> None:
-        result = _replay(down_rc=1, replay_rc=0)
+        result, _calls = _replay(reset_rc=0, down_rc=1, replay_rc=0)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stderr.strip(), "a failed teardown stays silent")
 
     def test_a_target_the_daemon_cannot_stop_keeps_a_red_replay_red(
         self,
     ) -> None:
-        result = _replay(down_rc=1, replay_rc=1)
+        result, _calls = _replay(reset_rc=0, down_rc=1, replay_rc=1)
         self.assertNotEqual(result.returncode, 0, result.stderr)
 
     def test_a_clean_teardown_warns_nothing(self) -> None:
-        result = _replay(down_rc=0, replay_rc=0)
+        result, _calls = _replay(reset_rc=0, down_rc=0, replay_rc=0)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
 
