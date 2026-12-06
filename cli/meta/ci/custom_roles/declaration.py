@@ -11,8 +11,10 @@ from cli.administration.roles.declaration import read_declarations
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
 
+from .transport import RECURRENCE_RULE, recurs_in_escaped
+
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from pathlib import Path
 
 ENVIRONMENT = "custom-roles"
@@ -43,7 +45,8 @@ class Prepared:
     Args:
         inventory: the inventory file the pull reads.
         roles: the declared custom roles, sorted.
-        owner: the GitHub account every declared repository belongs to.
+        owner: the GitHub account every declared repository belongs to,
+            compared without case, spelled as its first declaration writes it.
         repositories: the declared repository names under ``owner``, sorted.
         masks: every value the run log must never show.
     """
@@ -75,15 +78,20 @@ def masks_of(data: object, own_owner: str) -> tuple[str, ...]:
             public already and stays visible.
 
     Returns:
-        Every source value the run log must hide, longest first; a value
-        equal to a declared role name stays visible.
+        Every source value the run log must hide, and each line of a
+        multi-line one, longest first; a value equal to a declared role name
+        stays visible.
     """
+    found = {mask for _group, _field, mask in _masked_sources(data, own_owner)}
+    return tuple(sorted(found, key=lambda value: (-len(value), value)))
+
+
+def _masked_sources(data: object, own_owner: str) -> Iterator[tuple[str, str, str]]:
     apps = data.get("applications") if isinstance(data, dict) else None
     if not isinstance(apps, dict):
-        return ()
-    roles = {str(group) for group in apps}
-    found: set[str] = set()
-    for conf in apps.values():
+        return
+    visible = {str(group) for group in apps} | {own_owner}
+    for group, conf in apps.items():
         source = conf.get(SOURCE_KEY) if isinstance(conf, dict) else None
         if not isinstance(source, dict):
             continue
@@ -91,12 +99,28 @@ def masks_of(data: object, own_owner: str) -> tuple[str, ...]:
             value = source.get(field)
             if not isinstance(value, str) or not value.strip():
                 continue
-            found.add(value)
+            lines = (line.strip() for line in re.split(r"[\r\n]", value))
+            found = {value, *(line for line in lines if line)}
             if field == "url" and (repository := github_repository(value)):
                 owner, repo = repository
                 found |= {f"{owner}/{repo}", owner, repo}
-    found -= roles | {own_owner}
-    return tuple(sorted(found, key=lambda value: (-len(value), value)))
+            for mask in sorted(found - visible):
+                yield str(group), field, mask
+
+
+def _refuse_recurring_masks(text: str, data: dict, own_owner: str) -> None:
+    for number, line in enumerate(text.split("\n"), start=1):
+        if recurs_in_escaped(line):
+            raise DeclarationError(
+                f"line {number} of {DECLARATION_NAME}: the runner masks every line "
+                f"of the secret, and {RECURRENCE_RULE}; write the declaration in "
+                "YAML block style"
+            )
+    for group, field, mask in _masked_sources(data, own_owner):
+        if recurs_in_escaped(mask):
+            raise DeclarationError(
+                f"{group}: source.{field} cannot be masked safely: {RECURRENCE_RULE}"
+            )
 
 
 def redact(text: str, masks: Iterable[str]) -> str:
@@ -157,21 +181,31 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
     """
     Args:
         text: the secret's YAML.
-        directory: a private directory outside the checkout; created 0700.
+        directory: a private directory outside the checkout; created, or
+            narrowed, to 0700; refused when it is a symbolic link.
         roles_dir: the core ``roles/`` the custom roles are placed in.
         own_owner: the owner of the repository the run belongs to, as
             :func:`masks_of` takes it.
 
     Returns:
-        The inventory written 0600, checked the way the pull reads it.
+        The inventory written 0600 into fresh files, checked the way the pull
+        reads it.
 
     Raises:
-        DeclarationError: naming the group at fault, never a source value.
+        DeclarationError: naming the group, field or line at fault, never a
+            source value.
     """
     data = parse(text)
+    _refuse_recurring_masks(text, data, own_owner)
     masks = masks_of(data, own_owner)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (directory / DECLARATION_DIR).mkdir(mode=0o700, exist_ok=True)
+    for private in (directory, directory / DECLARATION_DIR):
+        if private.is_symlink():
+            raise DeclarationError(
+                f"{private.name} is a symbolic link; the declaration is never "
+                "written through one"
+            )
+        private.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private.chmod(0o700)
     _write_private(directory / INVENTORY_FILE, "all: {}\n")
     _write_private(
         directory / DECLARATION_DIR / DECLARATION_FILE,
@@ -181,7 +215,7 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
     declared, errors = read_declarations(inventory, roles_dir)
     if errors:
         raise DeclarationError(redact("\n".join(errors), masks))
-    owners: set[str] = set()
+    owners: dict[str, str] = {}
     repositories: set[str] = set()
     for group, source in sorted(declared.items()):
         repository = github_repository(source.url)
@@ -190,7 +224,7 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
                 f"{group}: source.url must be an https://github.com/<owner>/<repo> URL; "
                 "the run's token reaches GitHub only"
             )
-        owners.add(repository[0])
+        owners.setdefault(repository[0].lower(), repository[0])
         repositories.add(repository[1])
     if len(owners) != 1:
         raise DeclarationError(
@@ -199,15 +233,16 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
     return Prepared(
         inventory=inventory,
         roles=tuple(sorted(declared)),
-        owner=owners.pop(),
+        owner=next(iter(owners.values())),
         repositories=tuple(sorted(repositories)),
         masks=masks,
     )
 
 
 def _write_private(path: Path, text: str) -> None:
+    path.unlink(missing_ok=True)
     descriptor = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600
+        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
     )
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(text)

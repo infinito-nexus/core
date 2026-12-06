@@ -89,7 +89,9 @@ def installation_problems(
 
     Returns:
         One line per way the installations miss exactly the declared
-        repositories, empty when they fit, ``None`` when they cannot be listed.
+        repositories, empty when they fit, ``None`` when they cannot be listed
+        and no miss is known yet; every installation reaching all of its
+        account's repositories counts as a miss before any listing runs.
     """
     found = gh(
         [
@@ -103,15 +105,15 @@ def installation_problems(
     )
     if found.returncode != 0:
         return None
-    problems: list[str] = []
+    installations = [line.partition(" ")[::2] for line in found.stdout.splitlines()]
+    problems = [
+        f"installation {installation} reaches every repository of its account"
+        for installation, selection in installations
+        if selection != "selected"
+    ]
     covered: set[str] = set()
     needed = {name.lower() for name in repositories}
-    for line in found.stdout.splitlines():
-        installation, _, selection = line.partition(" ")
-        if selection != "selected":
-            problems.append(
-                f"installation {installation} reaches every repository of its account"
-            )
+    for installation, selection in installations:
         listed = gh(
             [
                 "api",
@@ -123,7 +125,7 @@ def installation_problems(
             None,
         )
         if listed.returncode != 0:
-            return None
+            return problems or None
         names = listed.stdout.split()
         covered |= {name.lower() for name in names}
         if selection == "selected":
@@ -193,16 +195,28 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
         gh: runs ``gh`` and returns the completed process.
 
     Returns:
-        The patterns the policy holds beyond *patterns*, left untouched.
+        The patterns the policy holds beyond *patterns*, left untouched; a
+        tag pattern reads ``tag:<pattern>`` and never counts as a branch.
 
     Raises:
         SetupError: ``gh`` cannot list the policy or refused a pattern.
     """
     path = f"/repos/{repo}/environments/{ENVIRONMENT}/deployment-branch-policies"
-    listed = gh(["api", path, "--paginate", "--jq", ".branch_policies[].name"], None)
+    listed = gh(
+        [
+            "api",
+            path,
+            "--paginate",
+            "--jq",
+            '.branch_policies[] | "\\(.type // "branch") \\(.name)"',
+        ],
+        None,
+    )
     if listed.returncode != 0:
         raise SetupError(f"gh cannot list the branch policy of {repo}")
-    existing = set(listed.stdout.split())
+    policies = [line.partition(" ") for line in listed.stdout.splitlines() if line]
+    existing = {name for kind, _, name in policies if kind == "branch"}
+    tags = {f"tag:{name}" for kind, _, name in policies if kind != "branch"}
     for pattern in patterns:
         if pattern in existing:
             continue
@@ -221,7 +235,7 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
         )
         if added.returncode != 0:
             raise SetupError(f"gh could not allow the branch pattern {pattern}")
-    return sorted(existing - set(patterns))
+    return sorted((existing - set(patterns)) | tags)
 
 
 def stored_secrets(repo: str, gh: Runner) -> set[str]:

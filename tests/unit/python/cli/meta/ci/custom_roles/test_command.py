@@ -30,6 +30,30 @@ SECRET = dump_yaml_str(
     }
 )
 HIDDEN = (URL, TAG, "acme-private", "landing-role", "roles/web-app-cst-landing")
+MASK_COMMAND = "::add-mask::"
+RUNNER_UNESCAPES = (("%0D", "\r"), ("%0A", "\n"), ("%25", "%"))
+
+
+def runner_view(out: str) -> tuple[set[str], str]:
+    """
+    Args:
+        out: what a step printed.
+
+    Returns:
+        The values the runner registers as masks, unescaped in the runner's
+        order, and the lines it shows as log text.
+    """
+    registered: set[str] = set()
+    visible: list[str] = []
+    for line in out.splitlines():
+        if not line.startswith(MASK_COMMAND):
+            visible.append(line)
+            continue
+        data = line.removeprefix(MASK_COMMAND)
+        for escaped, raw in RUNNER_UNESCAPES:
+            data = data.replace(escaped, raw)
+        registered.add(data)
+    return registered, "\n".join(visible)
 
 
 class CommandFixture:
@@ -80,6 +104,28 @@ class TestPrepare(CommandFixture, unittest.TestCase):
         self.assertEqual("landing-role", outputs["repositories"])
         self.assertEqual("web-app-cst-landing", outputs["roles"])
         self.assertTrue(Path(outputs["inventory"]).is_file())
+
+    def test_the_runner_masks_a_multi_line_or_percent_source_whole(self):
+        version = "v7%0Ahidden"
+        path = "hidden-dir\nnested/web-app-cst-landing"
+        secret = dump_yaml_str(
+            {
+                "applications": {
+                    "web-app-cst-landing": {
+                        "custom": True,
+                        "source": {"url": URL, "version": version, "path": path},
+                    }
+                }
+            }
+        )
+        code, out, err = self.run_prepare(secret)
+        self.assertEqual(0, code, err)
+        registered, visible = runner_view(out)
+        self.assertLessEqual(
+            {version, path, "hidden-dir", "nested/web-app-cst-landing"}, registered
+        )
+        for hidden in ("hidden-dir", "nested", "hidden"):
+            self.assertNotIn(hidden, visible)
 
     def test_a_refused_declaration_masks_nothing_and_writes_nothing(self):
         refused = SECRET.replace("custom: true", "custom: false")

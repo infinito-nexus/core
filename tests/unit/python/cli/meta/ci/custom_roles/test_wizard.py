@@ -165,7 +165,7 @@ class TestSetup(unittest.TestCase):
         gh = FakeGh(
             **{
                 **FRESH,
-                "policies": "main\n",
+                "policies": "branch main\n",
                 "stored": f"{CLIENT_ID_NAME}\n{PRIVATE_KEY_NAME}\n{DECLARATION_NAME}\n",
             }
         )
@@ -175,6 +175,17 @@ class TestSetup(unittest.TestCase):
         self.assertEqual(
             [DECLARATION_NAME], [argv[2] for argv, _ in gh.matching("secret", "set")]
         )
+
+    def test_a_tag_policy_of_the_same_name_still_gets_the_branch_policy(self):
+        gh = FakeGh(**{**FRESH, "policies": "tag main\n"})
+        code, shown = self.run_setup(
+            gh, CLIENT_ID, *self.role_answers(), "", "", str(self.pem)
+        )
+        self.assertEqual(0, code, shown)
+        [(argv, _)] = gh.matching("api", "--method", "POST", POLICIES)
+        self.assertIn("name=main", argv)
+        self.assertIn("type=branch", argv)
+        self.assertIn("tag:main", shown)
 
     def test_missing_app_offers_a_read_only_registration_without_webhook(self):
         gh = FakeGh(**{**FRESH, "permissions": {}})
@@ -243,6 +254,25 @@ class TestSetup(unittest.TestCase):
         self.assertIn("gh cannot list App installations", shown)
         self.assertEqual([], gh.matching("api", "--method"))
         self.assertEqual([], gh.matching("secret", "set"))
+
+    def test_a_known_violation_survives_a_failed_repository_listing(self):
+        for installations, unlistable in (
+            ("42 all", "42"),
+            ("41 selected\n42 all", "41"),
+        ):
+            gh = FakeGh(
+                **{**FRESH, "installation": installations},
+                failing=frozenset(
+                    {("api", f"/user/installations/{unlistable}/repositories")}
+                ),
+            )
+            with self.subTest(installations=installations, unlistable=unlistable):
+                code, shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "n")
+                self.assertEqual(1, code)
+                self.assertIn("installation 42 reaches every repository", shown)
+                self.assertNotIn("gh cannot list App installations", shown)
+                self.assertEqual([], gh.matching("api", "--method"))
+                self.assertEqual([], gh.matching("secret", "set"))
 
     def test_an_unlistable_branch_policy_adds_no_pattern(self):
         gh = FakeGh(**FRESH, failing=frozenset({("api", POLICIES)}))

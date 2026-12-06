@@ -99,19 +99,156 @@ class TestPrepare(unittest.TestCase):
         text = declaration(
             **{
                 "web-app-cst-a": {
-                    "url": "https://github.com/one/a",  # nocheck: url - fixture repository, never fetched
+                    "url": "https://github.com/first-owner/alpha-role",  # nocheck: url - fixture repository, never fetched
                     "version": TAG,
                     "path": "web-app-cst-a",
                 },
                 "web-app-cst-b": {
-                    "url": "https://github.com/two/b",  # nocheck: url - fixture repository, never fetched
+                    "url": "https://github.com/second-owner/beta-role",  # nocheck: url - fixture repository, never fetched
                     "version": TAG,
                     "path": "web-app-cst-b",
                 },
             }
         )
-        with self.assertRaises(DeclarationError):
+        with self.assertRaises(DeclarationError) as caught:
             prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertIn("spans more than one GitHub owner", str(caught.exception))
+
+    def test_one_owner_spelled_in_two_cases_is_one_owner(self):
+        text = declaration(
+            **{
+                "web-app-cst-a": {
+                    "url": "https://github.com/Acme-Private/alpha-role",  # nocheck: url - fixture repository, never fetched
+                    "version": TAG,
+                    "path": "web-app-cst-a",
+                },
+                "web-app-cst-b": {
+                    "url": "https://github.com/acme-private/beta-role",  # nocheck: url - fixture repository, never fetched
+                    "version": TAG,
+                    "path": "web-app-cst-b",
+                },
+            }
+        )
+        prepared = prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertEqual("acme-private", prepared.owner.lower())
+        self.assertEqual(("alpha-role", "beta-role"), prepared.repositories)
+        self.assertLessEqual({"Acme-Private", "acme-private"}, set(prepared.masks))
+
+    def test_existing_paths_are_narrowed_to_owner_only_modes(self):
+        inventory = self.base / "inv"
+        group_vars = inventory / "group_vars"
+        group_vars.mkdir(parents=True)
+        written = group_vars / "all.yml"
+        written.write_text("stale\n", encoding="utf-8")
+        for path, mode in ((inventory, 0o755), (group_vars, 0o755), (written, 0o644)):
+            path.chmod(mode)
+        text = declaration(
+            **{
+                "web-app-cst-landing": {
+                    "url": URL,
+                    "version": TAG,
+                    "path": "web-app-cst-landing",
+                }
+            }
+        )
+        with written.open(encoding="utf-8") as stale_reader:
+            prepare(text, inventory, self.roles, OWN_OWNER)
+            self.assertEqual("stale\n", stale_reader.read())
+        for path, mode in ((inventory, 0o700), (group_vars, 0o700), (written, 0o600)):
+            with self.subTest(path=path.name):
+                self.assertEqual(mode, stat.S_IMODE(path.stat().st_mode))
+
+    def test_a_symlinked_directory_is_refused_and_left_untouched(self):
+        target = self.base / "elsewhere"
+        target.mkdir(mode=0o755)
+        text = declaration(
+            **{
+                "web-app-cst-landing": {
+                    "url": URL,
+                    "version": TAG,
+                    "path": "web-app-cst-landing",
+                }
+            }
+        )
+        for planted in ("inv", "inv/group_vars"):
+            link = self.base / planted
+            link.parent.mkdir(exist_ok=True)
+            link.symlink_to(target, target_is_directory=True)
+            with self.subTest(planted=planted), self.assertRaises(DeclarationError):
+                prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+            self.assertEqual([], sorted(target.iterdir()))
+            self.assertEqual(0o755, stat.S_IMODE(target.stat().st_mode))
+            link.unlink()
+
+    def test_a_source_line_the_runner_trims_into_a_recurring_mask_is_refused(self):
+        for field, text in (
+            (
+                "version",
+                declaration(
+                    **{
+                        "web-app-cst-a": {
+                            "url": URL,
+                            "version": " 7",
+                            "path": "web-app-cst-a",
+                        }
+                    }
+                ),
+            ),
+            (
+                "path",
+                (
+                    "applications:\n"
+                    "  web-app-cst-a:\n"
+                    "    custom: true\n"
+                    "    source:\n"
+                    f"      url: '{URL}'\n"
+                    f"      version: {TAG}\n"
+                    '      path: "x\\n  00\\n/web-app-cst-a"\n'
+                ),
+            ),
+        ):
+            with (
+                self.subTest(field=field),
+                self.assertRaises(DeclarationError) as caught,
+            ):
+                prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+            self.assertIn(f"web-app-cst-a: source.{field}", str(caught.exception))
+
+    def test_a_secret_line_that_recurs_in_the_escaped_matrix_is_refused(self):
+        text = (
+            "{applications: {web-app-cst-landing: {custom: true, source: {url: '"
+            + URL
+            + "', version: "
+            + TAG
+            + ", path: web-app-cst-landing}}}\n}\n"
+        )
+        with self.assertRaises(DeclarationError) as caught:
+            prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertIn("line 2 of", str(caught.exception))
+        for hidden in (URL, TAG):
+            self.assertNotIn(hidden, str(caught.exception))
+
+    def test_a_source_value_that_recurs_in_the_escaped_matrix_is_refused(self):
+        for field, source in (
+            ("version", {"url": URL, "version": "42", "path": "web-app-cst-a"}),
+            (
+                "url",
+                {
+                    "url": "https://github.com/acme-private/cafe",  # nocheck: url - fixture repository, never fetched
+                    "version": TAG,
+                    "path": "web-app-cst-a",
+                },
+            ),
+        ):
+            text = declaration(**{"web-app-cst-a": source})
+            with (
+                self.subTest(field=field),
+                self.assertRaises(DeclarationError) as caught,
+            ):
+                prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+            self.assertIn(f"web-app-cst-a: source.{field}", str(caught.exception))
+            for hidden in (source["url"], source["version"]):
+                self.assertNotIn(hidden, str(caught.exception))
 
     def test_a_mis_keyed_group_is_refused_without_its_key(self):
         for key in (URL, "acme-private/landing-role"):

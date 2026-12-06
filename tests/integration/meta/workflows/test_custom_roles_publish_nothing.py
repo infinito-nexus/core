@@ -36,6 +36,8 @@ def _declares_custom_roles(workflow: dict) -> bool:
 def _guarded(condition: object) -> bool:
     text = str(condition or "").strip()
     text = text.removeprefix("${{").removesuffix("}}")
+    if "||" in text:
+        return False
     return GUARD in (part.strip() for part in text.split("&&"))
 
 
@@ -120,6 +122,11 @@ class TestCustomRolesPublishNothing(unittest.TestCase):
         self.assertTrue(_guarded("${{ always() && !inputs.custom_roles }}"))
         self.assertFalse(_guarded("${{ always() || !inputs.custom_roles }}"))
         self.assertFalse(_guarded("${{ always() && inputs.custom_roles }}"))
+        self.assertFalse(
+            _guarded(
+                "${{ always() && !inputs.custom_roles && success() || failure() }}"
+            )
+        )
 
 
 if __name__ == "__main__":

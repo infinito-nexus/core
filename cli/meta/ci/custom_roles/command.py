@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import tarfile
@@ -21,6 +22,7 @@ from .declaration import (
     prepare,
     redact,
 )
+from .transport import escape
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -49,7 +51,18 @@ def build_parser() -> argparse.ArgumentParser:
         "pull", help="Place the roles a prepared inventory declares."
     )
     pull_parser.add_argument("--inventory", required=True, type=Path)
+    commands.add_parser(
+        "escape",
+        help=(
+            "Print the JSON on stdin with every string character \\u-escaped, "
+            "so no mask the run registers can recur in a job output carrying it."
+        ),
+    )
     return parser
+
+
+def _command_data(value: str) -> str:
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def run_prepare(directory: Path, roles_dir: Path, env: Mapping[str, str]) -> int:
@@ -73,7 +86,7 @@ def run_prepare(directory: Path, roles_dir: Path, env: Mapping[str, str]) -> int
         print(f"[ERROR] Private custom roles refused: {exc}", file=sys.stderr)
         return 1
     for mask in prepared.masks:
-        print(f"::add-mask::{mask}", flush=True)
+        print(f"::add-mask::{_command_data(mask)}", flush=True)
     outputs = {
         "owner": prepared.owner,
         "repositories": ",".join(prepared.repositories),
@@ -123,4 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "prepare":
         return run_prepare(args.dir, ROLES_DIR, os.environ)
+    if args.command == "escape":
+        print(escape(json.loads(sys.stdin.read())))
+        return 0
     return run_pull(args.inventory, ROLES_DIR, WORK_DIR)
