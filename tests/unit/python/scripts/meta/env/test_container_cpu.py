@@ -21,7 +21,7 @@ def probe(cpus: str, **worker: str) -> list[str]:
     Returns:
         The ``docker exec`` flags the helper builds, then ``pin=<command>``.
     """
-    env = {k: v for k, v in os.environ.items() if k not in WORKER_KEYS}
+    env = {k: v for k, v in os.environ.items() if k not in (*WORKER_KEYS, "BASH_ENV")}
     done = subprocess.run(
         ["taskset", "-c", cpus, "bash", str(PROBE), str(HELPER)],
         env={**env, **worker},

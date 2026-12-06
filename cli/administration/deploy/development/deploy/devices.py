@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.roles.meta_lookup import get_role_requires_devices
+from utils.roles.meta_devices import get_role_requires_devices
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
