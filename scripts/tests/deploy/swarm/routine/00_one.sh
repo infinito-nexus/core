@@ -186,7 +186,9 @@ fi
 if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 	# shellcheck source=scripts/tests/deploy/utils/migration.sh
 	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
+	cluster_domain="${INFINITO_DOMAIN:?INFINITO_DOMAIN is required}"
 	baseline_matrix() {
+		export INFINITO_DOMAIN="${cluster_domain}"
 		make setup && "${matrix_cmd[@]}"
 	}
 	migration_pass1 baseline_matrix
