@@ -21,9 +21,13 @@ NESTED_DOCKER_INVENTORIES = frozenset(
 
 def _render(docker_in_container: bool) -> str:
     environment = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
-    environment.filters["bool"] = lambda value: value is True or str(value).lower() == "true"
+    environment.filters["bool"] = lambda value: (
+        value is True or str(value).lower() == "true"
+    )
     source = load_yaml(GENERAL_VARS)[NAME]
-    return environment.from_string(source).render(DOCKER_IN_CONTAINER=docker_in_container)
+    return environment.from_string(source).render(
+        DOCKER_IN_CONTAINER=docker_in_container
+    )
 
 
 class TestDockerBindHostLoopback(unittest.TestCase):
@@ -42,7 +46,11 @@ class TestDockerBindHostLoopback(unittest.TestCase):
         offenders: list[str] = []
         for relative in _target_files():
             offenders.extend(
-                scan(relative, load_yaml_tagged(PROJECT_ROOT / relative), frozenset({NAME}))
+                scan(
+                    relative,
+                    load_yaml_tagged(PROJECT_ROOT / relative),
+                    frozenset({NAME}),
+                )
             )
         self.assertEqual(
             offenders,
@@ -55,7 +63,10 @@ class TestDockerBindHostLoopback(unittest.TestCase):
         root = f"{PROJECT_ROOT}/"
         for absolute in iter_project_files(extensions=(".yml", ".j2")):
             relative = absolute.removeprefix(root)
-            if not relative.startswith("inventories/") or relative in NESTED_DOCKER_INVENTORIES:
+            if (
+                not relative.startswith("inventories/")
+                or relative in NESTED_DOCKER_INVENTORIES
+            ):
                 continue
             with self.subTest(path=relative):
                 self.assertNotIn(f"{NAME}:", read_text(absolute))
