@@ -16,15 +16,16 @@ from jinja2 import Environment
 from plugins.lookup.nginx import LookupModule as NginxLookup
 from utils.cache.files import PROJECT_ROOT, iter_project_files_with_content
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 ROLES = PROJECT_ROOT / "roles"
 VHOST = ROLES / "svc-stack" / "tasks" / "proxy" / "vhost.yml"
 DOMAIN_TASKS = ROLES / "svc-stack" / "tasks" / "proxy" / "domain.yml"
-REDIRECT = ROLES / "web-opt-rdr-domains" / "tasks" / "main.yml"
+REDIRECT = ROLES / "web-opt-rdr-domains" / ROLE_FILE_TASKS_MAIN
 WRITER = "stack_host_contents"
 SERVERS_MARKERS = ("files.domain", "configuration.servers")
 DOMAIN = "app.example"
-ENV = Environment(autoescape=False)  # noqa: S701
+ENV = Environment(autoescape=False)  # noqa: S701 - renders task expressions, not HTML
 ENV.filters["bool"] = bool
 
 
