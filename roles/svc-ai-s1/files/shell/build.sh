@@ -50,3 +50,5 @@ hf download "${S1_JEFF_MODEL_REPO}" --local-dir "${S1_JEFF_IMAGE_MODEL_PATH}"
 if [ "${S1_FLAVOR}" = "onnx" ]; then
 	python -c "from jeff.backends.onnx_export import export_encoder; export_encoder('${S1_JEFF_IMAGE_MODEL_PATH}', int8=True)"
 fi
+
+chmod -R a+rX "${S1_JEFF_IMAGE_MODEL_PATH}"
