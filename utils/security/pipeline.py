@@ -14,9 +14,9 @@ import os
 import sys
 from typing import TYPE_CHECKING, Any
 
-from plugins.filter.resource_filter import resolve_cpus
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.services.cpus import resolve_cpus
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.engine import ROLE
 
