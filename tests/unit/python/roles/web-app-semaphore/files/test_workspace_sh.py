@@ -73,6 +73,7 @@ Path(os.environ["SHIM_RECORD"]).write_text(json.dumps({
     "password_mode": password.stat().st_mode & 0o777,
     "password_in_env": "DEPLOY_VAULT_PASSWORD" in os.environ,
     "bao_token": os.environ.get("BAO_TOKEN"),
+    "bao_token_file_in_env": "BAO_TOKEN_FILE" in os.environ,
 }))
 if os.environ["SHIM_MODE"] == "fail":
     print(os.environ["SHIM_REFUSAL"], file=sys.stderr)
@@ -203,6 +204,7 @@ class ScriptCase:
             "DEPLOY_KNOWN_HOSTS": "",
             "SSH_AUTH_SOCK": str(self.tmp / "agent.sock"),
             "WORKSPACE_INVENTORY_FILE": "devices.yml",
+            "BAO_FIXTURE_ROLE": "",
             "INFINITO_SRC_DIR": str(self.src),
             "STUB_PYTHON": sys.executable,
             "SHIM_MODE": mode,
@@ -214,7 +216,7 @@ class ScriptCase:
         return subprocess.run(
             ["bash", str(SCRIPTS_DIR / "workspace.sh"), *args],
             cwd=self.checkout,
-            env=full,
+            env={key: value for key, value in full.items() if value is not None},
             capture_output=True,
             text=True,
             check=False,

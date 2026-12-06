@@ -7,6 +7,7 @@
 #   SSH_AUTH_SOCK               agent holding the deploy key
 #   BAO_ADDR, BAO_CACERT        the OpenBao the entries go to
 #   BAO_STORE_CREDENTIALS_ROLE  the task token role of rotate store credentials
+#   BAO_FIXTURE_ROLE            the jwt role workspace-fixture while the deploy fixture is on, else empty
 #   SEMAPHORE_JWT               the task token Semaphore hands every task
 #   SEMAPHORE_STORE_USERNAME, SEMAPHORE_DB_HOST, SEMAPHORE_DB_PORT, SEMAPHORE_DB,
 #   SEMAPHORE_DB_USER, SEMAPHORE_DB_PASS  the Semaphore side
@@ -40,18 +41,22 @@ fi
 ssh_args "${workdir}" accept-new "${known}"
 install -d -m 0700 "${HOME}/.ssh"
 
-export BAO_TOKEN_FILE="${workdir}/bao-token"
+token_file="${workdir}/bao-token"
 BAO_ROLE="${BAO_STORE_CREDENTIALS_ROLE:?the project environment names no rotation role}" \
-	python3 "${here}/../../python/bao/login.py" "${BAO_TOKEN_FILE}"
+	python3 "${here}/../../python/bao/login.py" "${token_file}"
 python3 "${here}/../../python/rotate_store_credentials.py" plan "${workdir}" >"${workdir}/plan.json"
 
 echo "${SCRIPT}: minting the store's Gitea token"
+preflight="$(realpath "${here}/../../python/bao/preflight.py")"
 (
 	cd "${INFINITO_SRC_DIR:?the runner image names no core tree}"
-	ansible-playbook -i "${inventory}" playbook-store-credentials.yml \
+	BAO_ROLE="${BAO_FIXTURE_ROLE?the project environment names no BAO_FIXTURE_ROLE, which SEMAPHORE_WORKSPACES_VARIABLES of web-app-semaphore sets}" \
+		python3 "${preflight}" "${inventory}" \
+		ansible-playbook -i "${inventory}" playbook-store-credentials.yml \
 		--vault-password-file "${password_file}" \
 		-u "${DEPLOY_LOGIN}" \
 		-e "@${workdir}/plan.json" \
 		-e MASK_CREDENTIALS_IN_LOGS=true
 )
-python3 "${here}/../../python/rotate_store_credentials.py" rotate "${workdir}/plan.json"
+BAO_TOKEN_FILE="${token_file}" \
+	python3 "${here}/../../python/rotate_store_credentials.py" rotate "${workdir}/plan.json"

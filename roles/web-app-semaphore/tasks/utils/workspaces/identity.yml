@@ -6,7 +6,7 @@
 # Sets: semaphore_store_rotation_identity - project_id and template_id of rotate store credentials, on every play host
 # Sets: semaphore_task_entities_identity - project_id and template_id of prune task entities, on every play host
 # Sets: semaphore_export_schedule_identity - project_id of the export project and the ids of its scheduled templates by name, on every play host
-# Sets: semaphore_fixture_reader_identity - project_id and template_id of the workspace template, on every play host, only while SEMAPHORE_DEPLOY_FIXTURE_ENABLED
+# Sets: semaphore_fixture_reader_identity - project_id and template_ids of the workspace template and of rotate store credentials, on every play host, only while SEMAPHORE_DEPLOY_FIXTURE_ENABLED
 - name: "🪪 Read the identity of the Workspaces project"
   ansible.builtin.command:
     argv:
@@ -112,11 +112,13 @@
   loop_control:
     loop_var: semaphore_workspaces_identity_host
 
-- name: "🧪 Hand the fixture reader the ids of the workspace template"
+- name: "🧪 Hand the fixture reader the ids of the templates that play against the fixture"
   ansible.builtin.set_fact:
     semaphore_fixture_reader_identity:
       project_id: "{{ semaphore_workspaces_identity.project_id }}"
-      template_id: "{{ semaphore_workspaces_identity.templates.workspace.template_id }}"
+      template_ids:
+        - "{{ semaphore_workspaces_identity.templates.workspace.template_id }}"
+        - "{{ semaphore_store_rotation_identity.template_id }}"
   delegate_to: "{{ semaphore_workspaces_identity_host }}"
   delegate_facts: true
   loop: "{{ ansible_play_hosts_all }}"
