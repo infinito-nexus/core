@@ -34,6 +34,8 @@ TARGET_SSH = FIXTURES / "replay" / "ssh.sh"
 TARGET_MAKE_SETUP = FIXTURES / "replay" / "target_bash.sh"
 RECIPE_DOCKER = FIXTURES / "replay" / "recipe_docker.sh"
 HELD_IMAGE = FIXTURES / "replay" / "held_image.sh"
+TRANSIENT_IMAGE = FIXTURES / "replay" / "transient_image.sh"
+FAILING_DOCKER = FIXTURES / "replay" / "failing_docker.sh"
 UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
 UNDER_TEST_TAG = "ci-0123456789abcdef"
 UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
@@ -42,13 +44,19 @@ LATEST = "is tagged latest"
 PROVISION_VARS = '--vars "{'
 
 
-def _replayed_recipe(published: str, pull_policy: str) -> str:
+def _recipe_replay(
+    published: str, pull_policy: str, docker: Path, container: Path, rm_rc: int
+) -> tuple[subprocess.CompletedProcess[str], str]:
     """Args:
         published: the recipe block as the site publishes it.
         pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+        docker: stub the block's ``docker`` resolves to.
+        container: stub ``replay.sh`` inspects and removes images with.
+        rm_rc: exit status of ``container image rm`` under ``TRANSIENT_IMAGE``.
 
     Returns:
-        The script the block's ``docker run`` handed the recipe container.
+        The finished ``replay.sh`` run and the script the block's ``docker run``
+        handed the recipe container, empty when it handed none.
     """
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -72,13 +80,13 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
         bin_dir = root / "bin"
         bin_dir.mkdir()
         (bin_dir / "ssh").symlink_to(TARGET_SSH)
-        (bin_dir / "docker").symlink_to(RECIPE_DOCKER)
-        (bin_dir / "container").symlink_to(HELD_IMAGE)
+        (bin_dir / "docker").symlink_to(docker)
+        (bin_dir / "container").symlink_to(container)
         recipe = root / "recipe.sh"
 
-        subprocess.run(
+        result = subprocess.run(
             ["bash", str(REPLAY), str(block)],
-            check=True,
+            check=False,
             capture_output=True,
             env={
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -91,12 +99,30 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
                 "DOCS_TEST_SRC_DIR": str(source),
                 "INFINITO_PULL_POLICY": pull_policy,
                 "RECIPE_SCRIPT": str(recipe),
+                "STUB_RM_RC": str(rm_rc),
             },
             text=True,
         )
-        return recipe.read_text(
+        if not recipe.exists():
+            return result, ""
+        return result, recipe.read_text(
             encoding="utf-8"
         )  # nocheck: cache-read -- the docker stub wrote it in this flow
+
+
+def _replayed_recipe(published: str, pull_policy: str) -> str:
+    """Args:
+        published: the recipe block as the site publishes it.
+        pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+
+    Returns:
+        The script the block's ``docker run`` handed the recipe container.
+    """
+    result, handed = _recipe_replay(
+        published, pull_policy, RECIPE_DOCKER, HELD_IMAGE, 0
+    )
+    result.check_returncode()
+    return handed
 
 
 def _stage_bodies(dockerfile: str) -> dict[str, str]:
@@ -304,6 +330,37 @@ class TestReplayDeploysTheImageUnderTest(unittest.TestCase):
             f'the block hands provision no {PROVISION_VARS}...}}"',
             raised.exception.stderr,
         )
+
+
+class TestReplayCleanup(unittest.TestCase):
+    def setUp(self) -> None:
+        self.published = _block(is_host=False).replace(
+            CONTEXT["application_deploy_image"], UNDER_TEST
+        )
+
+    def test_an_image_the_daemon_cannot_remove_keeps_a_green_replay_green(
+        self,
+    ) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 1
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stderr.strip(), "a failed cleanup stays silent")
+
+    def test_an_image_the_daemon_cannot_remove_keeps_a_red_replay_red(
+        self,
+    ) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", FAILING_DOCKER, TRANSIENT_IMAGE, 1
+        )
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_a_clean_cleanup_warns_nothing(self) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 0
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":
