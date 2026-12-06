@@ -96,11 +96,11 @@ class TestPlaywrightMayFlake(unittest.TestCase):
     def test_the_poll_failure_without_its_transport_lines_is_not_retried(
         self,
     ) -> None:
-        output = "".join(
-            line
-            for line in _fixture("poll_socks_timeout").splitlines(keepends=True)
-            if "ERR_SOCKS_CONNECTION_FAILED" not in line
-            and "waiting on the predicate" not in line
+        output = re.sub(
+            r"^.*(?:ERR_SOCKS_CONNECTION_FAILED|waiting on the predicate).*\n?",
+            "",
+            _fixture("poll_socks_timeout"),
+            flags=re.MULTILINE,
         )
         self.assertFalse(self.may_flake(output))
 

@@ -15,6 +15,8 @@
 #   roots.
 
 _infinito_test_runner_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=scripts/meta/env/container_cpu.sh
+source "${_infinito_test_runner_repo}/scripts/meta/env/container_cpu.sh"
 _infinito_test_runner_down_target="make test-runner-down"
 _infinito_test_runner_roots_label="nexus.infinito.worktree-roots"
 # Exception: INFINITO_SRC_DIR is a build argument of the image tag, captured here
@@ -124,7 +126,7 @@ infinito_test_runner_up() {
 
 infinito_test_runner_exec() {
 	local checkout="$1" image name root path missing="" tmpdir
-	local -a options=() mounted=()
+	local -a options=() mounted=() cpu_env=() cpu_pin=()
 	shift
 	while [[ $# -gt 0 && "$1" != "--" ]]; do
 		options+=("$1")
@@ -159,12 +161,12 @@ infinito_test_runner_exec() {
 	infinito_test_runner_up "${image}" "${name}"
 	tmpdir="/tmp/infinito-test/$(printf '%s' "${checkout}" | sha256sum | cut -c1-16)"
 	docker exec "${name}" mkdir -p "${tmpdir}"
+	container_cpu_env_flags cpu_env
+	container_cpu_pin cpu_pin
 	docker exec --workdir "${checkout}" \
 		-e INFINITO_SRC_DIR="${checkout}" \
 		-e TMPDIR="${tmpdir}" \
-		-e INFINITO_WORKER_CPU \
-		-e OMP_NUM_THREADS \
-		-e OPENBLAS_NUM_THREADS \
+		"${cpu_env[@]}" \
 		"${options[@]}" \
-		"${name}" taskset -c "$(awk '/^Cpus_allowed_list/{print $2}' /proc/self/status)" "$@"
+		"${name}" "${cpu_pin[@]}" "$@"
 }
