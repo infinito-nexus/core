@@ -100,6 +100,7 @@ def render(
     facts: dict | None = None,
     mode: str = "compose",
     network: str = "host",
+    peers: tuple[str, ...] = (),
 ) -> str:
     """The coturn compose file for one deployment.
 
@@ -109,6 +110,7 @@ def render(
         facts: the host's ``ansible_facts``; ``None`` means a host owning ``OWNED``.
         mode: ``DEPLOYMENT_MODE``.
         network: ``services.coturn.network_mode``.
+        peers: what ``lookup('turn_peers')`` returns.
     """
     inputs = {
         "networks": {"internet": {"ip4": ip4, "ip6": ip6, "dns": ""}},
@@ -117,6 +119,7 @@ def render(
         "DEPLOYMENT_MODE": mode,
         "IS_COMPOSE_MODE": mode == "compose",
         "COTURN_NETWORK_MODE": network,
+        "COTURN_ALLOWED_PEER_IPS": list(peers),
     }
     declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
     networks = {name: NETWORK_VARS[name] for name in NETWORK_CIDR_VARS}
@@ -202,6 +205,26 @@ class TestPeersOutsideTheInternetAreDenied(unittest.TestCase):
                 self.assertTrue(
                     is_denied(render(mode=mode, network=network), "10.0.0.1")
                 )
+
+
+class TestDeclaredMediaPeersAreAllowed(unittest.TestCase):
+    def test_no_peer_is_allowed_by_default(self) -> None:
+        self.assertEqual(re.findall(r"--allowed-peer-ip=(\S+)", render()), [])
+
+    def test_each_declared_peer_is_allowed_alone(self) -> None:
+        rendered = render(peers=("192.168.41.250",))
+        self.assertEqual(
+            re.findall(r"--allowed-peer-ip=(\S+)", rendered), ["192.168.41.250"]
+        )
+        self.assertTrue(is_denied(rendered, "192.168.41.11"))
+
+    def test_tcp_relay_is_off(self) -> None:
+        self.assertIn(
+            "--no-tcp-relay",
+            render(peers=("192.168.41.250",)).split(),
+            "an allowed media peer must not expose its TCP control ports "
+            "through an RFC 6062 relay",
+        )
 
 
 class TestOwnedAddressesArePinned(unittest.TestCase):
