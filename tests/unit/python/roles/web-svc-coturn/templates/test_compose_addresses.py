@@ -17,6 +17,7 @@ ownership check or a gate that leaks into bridge or swarm mode fails here.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import unittest
 
@@ -33,9 +34,19 @@ from . import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles/web-svc-coturn"
 TEMPLATE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-NETWORK_DEFAULTS = DataLoader().load_from_file(
-    str(PROJECT_ROOT / "group_vars/all/08_networks.yml")
-)["defaults_networks"]
+NETWORK_VARS = DataLoader().load_from_file(
+    str(PROJECT_ROOT / "group_vars/all/08_networks.yml"), trusted_as_template=True
+)
+NETWORK_DEFAULTS = NETWORK_VARS["defaults_networks"]
+NETWORK_CIDR_VARS = (
+    "NETWORK_LOOPBACK_CIDR",
+    "NETWORK_LOOPBACK_IPV6_CIDR",
+    "NETWORK_PRIVATE_CIDRS",
+    "NETWORK_INTERNAL_CIDRS",
+    "NETWORK_INTERNAL_IPV6_CIDRS",
+    "NETWORK_SPECIAL_PURPOSE_CIDRS",
+    "NETWORK_NON_PUBLIC_CIDRS",
+)
 PLACEHOLDER_IP6 = NETWORK_DEFAULTS["internet"]["ip6"]
 
 IP4 = "198.51.100.7"
@@ -52,8 +63,10 @@ OWNED = {
 RESOLVED = (
     "COTURN_LOOPBACK_IP",
     "COTURN_RELAY_IP",
+    "COTURN_IP6_UNSET",
     "COTURN_ADDRESSES_PINNED",
     "COTURN_LISTENING_IPS",
+    "COTURN_DENIED_PEER_RANGES",
 )
 
 STUBBED = {
@@ -106,7 +119,8 @@ def render(
         "COTURN_NETWORK_MODE": network,
     }
     declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
-    templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
+    networks = {name: NETWORK_VARS[name] for name in NETWORK_CIDR_VARS}
+    templar = Templar(loader=DataLoader(), variables={**networks, **declared, **inputs})
     values = {name: templar.template(declared[name]) for name in RESOLVED}
 
     env = Environment(
@@ -129,6 +143,57 @@ def listening(rendered: str) -> list[str]:
 
 def relay(rendered: str) -> list[str]:
     return re.findall(r"--relay-ip=(\S+)", rendered)
+
+
+def external(rendered: str) -> list[str]:
+    return re.findall(r"--external-ip=(\S+)", rendered)
+
+
+def denied(rendered: str) -> list[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]]:
+    return [
+        tuple(ipaddress.ip_address(bound) for bound in found.split("-"))
+        for found in re.findall(r"--denied-peer-ip=(\S+)", rendered)
+    ]
+
+
+def is_denied(rendered: str, peer: str) -> bool:
+    address = ipaddress.ip_address(peer)
+    return any(
+        first.version == address.version and first <= address <= last
+        for first, last in denied(rendered)
+    )
+
+
+class TestPeersOutsideTheInternetAreDenied(unittest.TestCase):
+    def test_every_non_public_range_is_denied(self) -> None:
+        rendered = render()
+        for peer in (
+            "0.0.0.1",
+            "10.192.3.4",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.17.0.1",
+            "192.168.1.1",
+            "::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::a00:1",
+            "fd12:3456:789a::1",
+            "fe80::1",
+        ):
+            with self.subTest(peer=peer):
+                self.assertTrue(is_denied(rendered, peer))
+
+    def test_public_peers_stay_reachable(self) -> None:
+        rendered = render()
+        for peer in ("198.51.100.20", "2606:4700:4700::1111"):
+            with self.subTest(peer=peer):
+                self.assertFalse(is_denied(rendered, peer))
+
+    def test_every_mode_carries_the_denylist(self) -> None:
+        for mode, network in (("compose", "host"), ("compose", "bridge"), ("swarm", "host")):
+            with self.subTest(mode=mode, network=network):
+                self.assertTrue(is_denied(render(mode=mode, network=network), "10.0.0.1"))
 
 
 class TestOwnedAddressesArePinned(unittest.TestCase):
@@ -168,6 +233,19 @@ class TestAnUnsetIpv6IsLeftOut(unittest.TestCase):
         self.assertEqual(
             (listening(rendered), relay(rendered)), ([IP4, LOOPBACK], [IP4])
         )
+
+    def test_an_unset_ipv6_is_never_advertised(self) -> None:
+        for ip6 in ("", PLACEHOLDER_IP6):
+            with self.subTest(ip6=ip6):
+                self.assertEqual(
+                    external(render(ip6=ip6)),
+                    [IP4],
+                    "clients that get loopback as a relay candidate try to reach "
+                    "their own host",
+                )
+
+    def test_a_set_ipv6_is_advertised(self) -> None:
+        self.assertEqual(external(render()), [IP4, IP6])
 
 
 class TestAddressesTheHostLacksKeepTheUnpinnedCommand(unittest.TestCase):
