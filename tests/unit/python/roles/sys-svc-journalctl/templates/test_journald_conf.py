@@ -38,6 +38,7 @@ def journal_section() -> configparser.SectionProxy:
         SYS_SVC_JOURNALCTL_SYSTEM_MAX_USE_PERCENT=configured("system_max_use_percent"),
         SYS_SVC_JOURNALCTL_SYSTEM_KEEP_FREE=configured("system_keep_free"),
         SYS_SVC_JOURNALCTL_MAX_RETENTION_SEC=configured("max_retention_sec"),
+        SYS_SVC_JOURNALCTL_MAX_FILE_SEC=configured("max_file_sec"),
     )
     parser = configparser.ConfigParser(interpolation=None)
     parser.optionxform = str
@@ -52,10 +53,10 @@ class TestRetentionBound(unittest.TestCase):
             str(configured("max_retention_sec")),
         )
 
-    def test_the_active_file_is_archived_daily(self) -> None:
+    def test_the_active_file_is_archived_at_the_configured_interval(self) -> None:
         self.assertEqual(
             journal_section().get("MaxFileSec"),
-            "1day",
+            str(configured("max_file_sec")),
             "MaxRetentionSec deletes only archived files; with the default "
             "MaxFileSec of one month the active file keeps entries for a month",
         )

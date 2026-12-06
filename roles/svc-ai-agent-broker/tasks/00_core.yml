@@ -13,6 +13,12 @@
       web-app-keycloak alongside the broker."
     quiet: true
 
+- name: "🛑 Cap the journal retention of the broker's log lines"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-journalctl/tasks/utils/retention_cap.yml') }}"
+  vars:
+    journal_retention_cap_sec: "{{ AI_AUDIT_RETENTION_SEC }}"
+    journal_retention_subject: the broker's log lines
+
 - name: "🔐 Verify the gateway contract for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/consumer_contract.yml') }}"
 

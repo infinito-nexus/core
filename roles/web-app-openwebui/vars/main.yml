@@ -62,8 +62,8 @@ OPENWEBUI_ARENA_MODELS:
           principal_id: "*"
           permission: read
 OPENWEBUI_OPENAI_CONNECTIONS: >-
-  {{ ([{'url': LITELLM_BASE_LOCAL_URL ~ '/v1', 'key': OPENWEBUI_LITELLM_API_KEY, 'config': {}}] if (OPENWEBUI_LITELLM_ENABLED | bool) else [])
-     + ([{'url': OPENWEBUI_AGENT_BROKER_URL, 'key': '', 'config': {'auth_type': 'system_oauth', 'model_ids': OPENWEBUI_AGENT_MODEL_IDS}}] if (OPENWEBUI_AGENT_BROKER_ENABLED | bool) else []) }}
+  {{ ([{'url': LITELLM_BASE_LOCAL_URL ~ '/v1', 'key': OPENWEBUI_LITELLM_API_KEY, 'config': {} }] if (OPENWEBUI_LITELLM_ENABLED | bool) else [])
+     + ([{'url': OPENWEBUI_AGENT_BROKER_URL, 'key': '', 'config': {'auth_type': 'system_oauth', 'model_ids': OPENWEBUI_AGENT_MODEL_IDS} }] if (OPENWEBUI_AGENT_BROKER_ENABLED | bool) else []) }}
 OPENWEBUI_OPENAI_CONFIGS: "{{ dict(range(OPENWEBUI_OPENAI_CONNECTIONS | length) | map('string') | zip(OPENWEBUI_OPENAI_CONNECTIONS | map(attribute='config'))) }}"
 OPENWEBUI_SECRET_KEY: "{{ lookup('config', application_id, 'secrets.credentials.webui_secret_key') }}"
 OPENWEBUI_MCP_CONFIG: "{{ lookup('form_values', application_id, 'tools') }}"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -165,27 +166,52 @@ class TestTokenEdge(unittest.TestCase):
         )
 
 
-class TestEngineFailure(unittest.TestCase):
-    def test_an_engine_failure_while_naming_the_owner_answers_502(self) -> None:
-        sent: list[tuple[int, dict]] = []
-        body = json.dumps({"model": "hermes"}).encode()
-        handler = handler_for(
-            "/v1/chat/completions", {"Content-Length": str(len(body))}, body, sent
-        )
-        with (
+def _failed_start(owner_lookup, failing: str) -> tuple[list[int], list[str]]:
+    sent: list[tuple[int, dict]] = []
+    logged: list[str] = []
+    body = json.dumps({"model": "hermes"}).encode()
+    handler = handler_for(
+        "/v1/chat/completions", {"Content-Length": str(len(body))}, body, sent
+    )
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(
             unittest.mock.patch.object(
                 server.identity, "caller", lambda _headers, _verifier: VERIFIED
-            ),
-            unittest.mock.patch.dict(server.PLATFORMS["hermes"], {"group": "/g"}),
+            )
+        )
+        stack.enter_context(
+            unittest.mock.patch.dict(server.PLATFORMS["hermes"], {"group": "/g"})
+        )
+        stack.enter_context(
+            unittest.mock.patch.object(server.identity, "entitled_owner", owner_lookup)
+        )
+        stack.enter_context(
             unittest.mock.patch.object(
-                server.identity, "entitled_owner", lambda *args: args[-1]("legacy")
-            ),
+                server.AGENTS, failing, side_effect=server.EngineError("down")
+            )
+        )
+        stack.enter_context(
             unittest.mock.patch.object(
-                server.AGENTS, "exists", side_effect=server.EngineError("down")
-            ),
-        ):
-            handler.do_POST()
-        self.assertEqual([502], statuses(sent))
+                server,
+                "log",
+                lambda event, **fields: logged.append((event, fields["owner"])),
+            )
+        )
+        handler.do_POST()
+    return statuses(sent), [owner for event, owner in logged if event == "agent_failed"]
+
+
+class TestEngineFailure(unittest.TestCase):
+    def test_an_engine_failure_while_naming_the_owner_answers_502(self) -> None:
+        self.assertEqual(
+            ([502], [VERIFIED.username]),
+            _failed_start(lambda *args: args[-1]("legacy"), "exists"),
+        )
+
+    def test_a_failed_start_names_the_resolved_owner(self) -> None:
+        self.assertEqual(
+            ([502], ["sub:s-1"]), _failed_start(lambda *_args: "sub:s-1", "ensure")
+        )
 
 
 class TestBody(unittest.TestCase):

@@ -1,0 +1,15 @@
+---
+# Param journal_retention_cap_sec: the longest a caller's log lines may stay in the host journal, in seconds.
+# Param journal_retention_subject: what those log lines are, named in the refusal.
+- name: "🛑 Refuse a journal that keeps {{ journal_retention_subject }} longer than allowed"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') | int)
+        + (lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_file_sec') | int)
+        <= (journal_retention_cap_sec | int)
+    fail_msg: >-
+      services.svc-journalctl.max_retention_sec plus max_file_sec of sys-svc-journalctl
+      would keep {{ journal_retention_subject }} longer than {{ journal_retention_cap_sec }} s;
+      they name users, so lower the retention or the archive interval.
+    quiet: true

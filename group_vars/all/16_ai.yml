@@ -162,6 +162,7 @@ MCP_DISCOVERED_SERVERS: "{{ MCP_DISCOVERY.selected }}"
 MCP_RECONCILE_STRICT: false
 MCP_ADAPTER_OIDC_PROVIDERS: "{{ lookup('mcp_oidc_providers') }}"
 MCP_ADAPTER_AUTH_MODE: "{{ 'oidc' if application_id in MCP_ADAPTER_OIDC_PROVIDERS else 'bearer' }}"
+AI_AUDIT_RETENTION_SEC: 2592000
 MCP_ADAPTER_AUDIENCE_PREFIX: "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.audiences.mcp_adapter') }}"
 MCP_ADAPTER_AUDIENCES: "{{ MCP_ADAPTER_OIDC_PROVIDERS | map('regex_replace', '^', MCP_ADAPTER_AUDIENCE_PREFIX ~ '-') | list }}"
 MCP_TEST_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"

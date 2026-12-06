@@ -266,6 +266,7 @@ class Handler(BaseHTTPRequestHandler):
             ``(owner, address, key)`` of the running agent, or None once a
             refusal or failure answered.
         """
+        owner = caller.username
         try:
             owner = identity.entitled_owner(
                 caller,
@@ -277,8 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             address, key = AGENTS.ensure(platform, owner, instance)
         except identity.NotEntitledError as refusal:
             log("refused", platform=platform, owner=caller.username)
-            for owner in refusal.owners:
-                AGENTS.stop_owner(instance, owner)
+            for refused in refusal.owners:
+                AGENTS.stop_owner(instance, refused)
             self._error(403, f"not entitled to the {platform} agent")
             return None
         except identity.OwnerConflictError as error:
@@ -297,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             log(
                 "agent_failed",
                 platform=platform,
-                owner=caller.username,
+                owner=owner,
                 error=str(error),
             )
             self._error(502, f"agent could not be started: {error}")

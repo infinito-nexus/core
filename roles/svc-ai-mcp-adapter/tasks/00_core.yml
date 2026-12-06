@@ -1,16 +1,11 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: "🛑 Refuse a journal that keeps the audit records longer than 30 days"
-  ansible.builtin.assert:
-    that:
-      - (MCP_ADAPTER_JOURNAL_RETENTION_SEC | int) + MCP_ADAPTER_JOURNAL_ARCHIVE_SEC <= MCP_ADAPTER_AUDIT_RETENTION_SEC
-    fail_msg: >-
-      services.svc-journalctl.max_retention_sec of sys-svc-journalctl is
-      {{ MCP_ADAPTER_JOURNAL_RETENTION_SEC }} s and journald keeps an entry up to
-      {{ MCP_ADAPTER_JOURNAL_ARCHIVE_SEC }} s longer; the adapter's audit records
-      name users and may be kept {{ MCP_ADAPTER_AUDIT_RETENTION_SEC }} s at most.
-    quiet: true
+- name: "🛑 Cap the journal retention of the adapter's audit records"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-journalctl/tasks/utils/retention_cap.yml') }}"
+  vars:
+    journal_retention_cap_sec: "{{ AI_AUDIT_RETENTION_SEC }}"
+    journal_retention_subject: the adapter's audit records
 
 - name: "📦 Stage the adapter build context on the stack host and swarm peers"
   ansible.builtin.include_tasks: instance.yml
