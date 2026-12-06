@@ -46,6 +46,28 @@ _migration_compat() {
 	printf '%s\n' "${names:-none}"
 }
 
+# Output: NUL-terminated KEY=VALUE pairs of the tree under test's default.env
+_migration_defaults() {
+	(cd "${_migration_root}" && "${PYTHON:?PYTHON is required; source scripts/meta/env/load.sh first}" -m cli.meta.env --defaults "${_migration_root}/default.env")
+}
+
+_migration_strip_defaults() {
+	local pair key defaults
+	defaults="$(mktemp)"
+	if ! _migration_defaults >"${defaults}"; then
+		rm -f "${defaults}"
+		echo "[ERROR] cannot read the defaults of ${_migration_root}/default.env; they would override the baseline's own" >&2
+		return 1
+	fi
+	while IFS= read -r -d '' pair; do
+		key="${pair%%=*}"
+		if [[ "${key}" == INFINITO_* && "${key}" != INFINITO_DISTRO && "${!key-}" == "${pair#*=}" ]]; then
+			unset "${key}"
+		fi
+	done <"${defaults}"
+	rm -f "${defaults}"
+}
+
 # Param: $1.. the baseline's deploy command, run from the root of its checkout
 migration_pass1() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
@@ -58,7 +80,7 @@ migration_pass1() {
 			unset INFINITO_MIGRATION_BASELINE
 			unset INFINITO_ENV_LOADED INFINITO_ENV_LOADED_FILE INFINITO_ENV_LOADED_MTIME INFINITO_ENV_LOADED_DISTRO
 			# shellcheck source=/dev/null
-			cd "${dir}" && source scripts/meta/env/load.sh && "$@"
+			_migration_strip_defaults && cd "${dir}" && source scripts/meta/env/load.sh && "$@"
 		) || rc=$?
 	fi
 	if ((rc != 0)); then
