@@ -12,6 +12,8 @@ from unittest.mock import MagicMock, patch
 
 from ansible.errors import AnsibleError
 
+from utils import openbao_client
+
 plugin_module = importlib.import_module("plugins.lookup.mcp_servers")
 build_mcp_discovery = plugin_module.build_mcp_discovery
 resolve_credential = plugin_module.resolve_credential
@@ -41,13 +43,20 @@ HOMEASSISTANT = {
     "mutating": ["HassTurnOn"],
 }
 
-CREDENTIALS = {
+TOKENS = {
     "web-app-homeassistant": (
         "ha-token",
         "mcp-web-app-homeassistant",
         "mcp-homeassistant",
     )
 }
+
+
+def by_id(table):
+    return lambda server: table.get(server["id"], ("", "", ""))
+
+
+CREDENTIALS = by_id(TOKENS)
 
 
 def reasons(result):
@@ -121,7 +130,7 @@ class TestDeployClosure(unittest.TestCase):
 class TestBuildMcpDiscovery(unittest.TestCase):
     def test_no_servers_yields_nothing(self):
         for servers in (None, []):
-            result = build_mcp_discovery(servers, CONSUMER, CLIENT, {})
+            result = build_mcp_discovery(servers, CONSUMER, CLIENT, by_id({}))
             self.assertEqual(result, {"selected": [], "rejected": []})
 
     def test_authorized_server_becomes_a_container_network_entry(self):
@@ -159,7 +168,7 @@ class TestBuildMcpDiscovery(unittest.TestCase):
         self.assertEqual(reasons(result), {"web-app-homeassistant": "auth_unsupported"})
 
     def test_unresolved_credential_is_rejected(self):
-        result = build_mcp_discovery([HOMEASSISTANT], CONSUMER, CLIENT, {})
+        result = build_mcp_discovery([HOMEASSISTANT], CONSUMER, CLIENT, by_id({}))
         self.assertEqual(
             reasons(result), {"web-app-homeassistant": "credential_missing"}
         )
@@ -173,15 +182,17 @@ class TestBuildMcpDiscovery(unittest.TestCase):
 
     def test_two_providers_sharing_one_credential_abort_discovery(self):
         twin = dict(HOMEASSISTANT, id="web-app-baserow")
-        credentials = dict(
-            CREDENTIALS,
-            **{
-                "web-app-baserow": (
-                    "ha-token",
-                    "mcp-web-app-homeassistant",
-                    "mcp-homeassistant",
-                )
-            },
+        credentials = by_id(
+            dict(
+                TOKENS,
+                **{
+                    "web-app-baserow": (
+                        "ha-token",
+                        "mcp-web-app-homeassistant",
+                        "mcp-homeassistant",
+                    )
+                },
+            )
         )
         with self.assertRaises(AnsibleError):
             build_mcp_discovery([HOMEASSISTANT, twin], CONSUMER, CLIENT, credentials)
@@ -251,9 +262,11 @@ class TestBuildMcpDiscovery(unittest.TestCase):
 
     def test_order_of_the_discovered_servers_is_kept(self):
         jenkins = dict(HOMEASSISTANT, id="web-app-jenkins")
-        credentials = dict(
-            CREDENTIALS,
-            **{"web-app-jenkins": ("jk", "mcp-web-app-jenkins", "mcp-jenkins")},
+        credentials = by_id(
+            dict(
+                TOKENS,
+                **{"web-app-jenkins": ("jk", "mcp-web-app-jenkins", "mcp-jenkins")},
+            )
         )
         result = build_mcp_discovery(
             [jenkins, HOMEASSISTANT], CONSUMER, CLIENT, credentials
@@ -495,6 +508,146 @@ class TestResolveConsumerId(unittest.TestCase):
     def test_a_missing_application_id_aborts(self):
         with self.assertRaises(AnsibleError):
             resolve_consumer_id({}, self._Templar())
+
+
+class TestDiscoveryWithoutCredentials(unittest.TestCase):
+    def discover(self, credentials):
+        def get(name, **kwargs):
+            plugin = MagicMock()
+            if name == "users":
+                plugin.run.side_effect = AssertionError("the users were read")
+            elif name == "roles_with_service":
+                plugin.run.return_value = [[HOMEASSISTANT]]
+            elif name == "applications":
+                plugin.run.return_value = [{CONSUMER: {"mcp": CLIENT}}]
+            else:
+                plugin.run.return_value = [{"ephemeral": False, "whitelist": []}]
+            return plugin
+
+        with patch.object(plugin_module.lookup_loader, "get", side_effect=get):
+            return plugin_module.LookupModule().run(
+                [], variables={"application_id": CONSUMER}, credentials=credentials
+            )[0]
+
+    def test_an_entry_keeps_only_its_public_keys(self):
+        full = build_mcp_discovery([HOMEASSISTANT], CONSUMER, CLIENT, CREDENTIALS)
+        public = build_mcp_discovery([HOMEASSISTANT], CONSUMER, CLIENT, None)
+        self.assertEqual(
+            public["selected"],
+            [{key: full["selected"][0][key] for key in plugin_module.PUBLIC_KEYS}],
+        )
+        self.assertNotIn("ha-token", str(public))
+
+    def test_an_unprovisioned_provider_is_still_selected(self):
+        result = build_mcp_discovery([HOMEASSISTANT], CONSUMER, CLIENT, None)
+        self.assertEqual(
+            [entry["id"] for entry in result["selected"]], ["web-app-homeassistant"]
+        )
+
+    def test_the_lookup_reads_no_credential(self):
+        for flag in (False, "false"):
+            result = self.discover(flag)
+            self.assertEqual(
+                [entry["id"] for entry in result["selected"]],
+                ["web-app-homeassistant"],
+            )
+
+    def test_the_credentialed_lookup_reads_the_users(self):
+        with self.assertRaises(AssertionError):
+            self.discover(True)
+
+    def test_a_flag_that_is_no_boolean_aborts(self):
+        with self.assertRaises(AnsibleError):
+            self.discover("sometimes")
+
+
+class TestOpenBaoProviderCredential(unittest.TestCase):
+    PROMETHEUS: ClassVar[dict] = {
+        **HOMEASSISTANT,
+        "id": "web-app-prometheus",
+        "credential": {
+            "owner": "mcp-web-app-prometheus",
+            "source": "credentials",
+            "key": "mcp_bearer",
+        },
+    }
+    REFERENCE = "kv/platform/web-app-prometheus#mcp_bearer"
+
+    def discover(self, server):
+        applications = {
+            CONSUMER: {"mcp": CLIENT},
+            server["id"]: {
+                "secrets": {"credentials": {"mcp_bearer": {"openbao": self.REFERENCE}}}
+            },
+        }
+        users = {"mcp-web-app-homeassistant": {"tokens": {HOMEASSISTANT["id"]: "t"}}}
+
+        def get(name, **kwargs):
+            plugin = MagicMock()
+            plugin.run.return_value = {
+                "users": [users],
+                "roles_with_service": [[server]],
+                "applications": [applications],
+            }.get(name, [{"ephemeral": False, "whitelist": []}])
+            return plugin
+
+        with patch.object(plugin_module.lookup_loader, "get", side_effect=get):
+            return plugin_module.LookupModule().run(
+                [], variables={"application_id": CONSUMER}
+            )[0]
+
+    def test_a_role_credential_is_the_secret_it_references(self):
+        store = MagicMock()
+        store.read.return_value = "bao-bearer"
+        with patch.object(openbao_client, "session_client", return_value=store):
+            result = self.discover(self.PROMETHEUS)
+        self.assertEqual(
+            [entry["token"] for entry in result["selected"]], ["bao-bearer"]
+        )
+        (read,) = store.read.call_args_list
+        self.assertEqual(str(read.args[0]), self.REFERENCE)
+
+    def test_a_provider_that_admits_no_such_consumer_reads_no_secret(self):
+        forbidden = openbao_client.OpenBaoError("403 permission denied")
+        with patch.object(openbao_client, "session_client", side_effect=forbidden):
+            result = self.discover(
+                {**self.PROMETHEUS, "allowed_consumers": ["web-app-flowise"]}
+            )
+            for field, value, reason in (
+                ("transport", "stdio", plugin_module.REJECT_TRANSPORT),
+                ("auth", "oauth2", plugin_module.REJECT_AUTH),
+            ):
+                with (
+                    self.subTest(field=field),
+                    self.assertRaisesRegex(AnsibleError, reason),
+                ):
+                    self.discover({**self.PROMETHEUS, field: value})
+        self.assertEqual(
+            reasons(result), {"web-app-prometheus": plugin_module.REJECT_CONSUMER}
+        )
+
+    def test_a_credential_no_owner_may_hold_reads_no_secret(self):
+        forbidden = openbao_client.OpenBaoError("403 permission denied")
+        for owner in ("administrator", ""):
+            server = {
+                **self.PROMETHEUS,
+                "credential": {**self.PROMETHEUS["credential"], "owner": owner},
+            }
+            with (
+                self.subTest(owner=owner),
+                patch.object(openbao_client, "session_client", side_effect=forbidden),
+            ):
+                result = self.discover(server)
+                self.assertEqual(
+                    reasons(result),
+                    {"web-app-prometheus": plugin_module.REJECT_CREDENTIAL},
+                )
+
+    def test_a_token_store_provider_reads_no_role_credential(self):
+        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
+        with patch.object(openbao_client, "session_client", side_effect=unreachable):
+            result = self.discover(HOMEASSISTANT)
+        self.assertEqual([entry["token"] for entry in result["selected"]], ["t"])
 
 
 if __name__ == "__main__":

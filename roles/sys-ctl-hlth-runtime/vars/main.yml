@@ -17,6 +17,7 @@ HEALTH_RUNTIME_IMAGES:
   osv: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.version') }}"
   syft: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.syft.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.syft.version') }}"
 HEALTH_RUNTIME_CACHE_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.cache_dir') }}"
+HEALTH_RUNTIME_SBOM_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.sbom_dir') }}"
 HEALTH_RUNTIME_DATABASE_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.database_dir') }}"
 HEALTH_RUNTIME_METRICS_ENABLED: "{{ 'web-app-prometheus' in lookup('deployment').deployed }}"
 HEALTH_RUNTIME_HOST: "{{ inventory_hostname }}"

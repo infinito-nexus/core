@@ -111,7 +111,7 @@ $wgDBTableOptions = "ENGINE=InnoDB, DEFAULT CHARSET=binary";
 $wgSharedTables[] = "actor";
 
 ## Shared memory settings
-$wgMainCacheType = CACHE_ACCEL;
+$wgMainCacheType = {{ 'CACHE_DB' if IS_SWARM_MODE | bool else 'CACHE_ACCEL' }};
 $wgSessionCacheType = CACHE_DB;
 $wgMemCachedServers = [];
 
@@ -144,6 +144,8 @@ $wgSecretKey = "{{ MEDIAWIKI_SECRET_KEY }}";
 
 # Changing this will log out all existing sessions.
 $wgAuthenticationTokenVersion = "1";
+
+$wgGroupPermissions['*']['createaccount'] = {{ 'true' if MEDIAWIKI_LOGIN_REGISTRATION | bool else 'false' }};
 
 ## For attaching licensing metadata to pages, and displaying an
 ## appropriate copyright notice / icon. GNU Free Documentation
@@ -219,6 +221,6 @@ if ( file_exists( "$IP/extensions/AWS/vendor/autoload.php" ) ) {
 }
 {% endif %}
 
-{% if MODE_DEBUG | bool %}
+{% if lookup('debug') | bool %}
 require_once '{{ MEDIAWIKI_LOCAL_PATH }}/debug.php';
 {% endif %}

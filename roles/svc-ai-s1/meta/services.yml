@@ -1,4 +1,5 @@
 ---
+# nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
 # nocheck: playwright-service-flag - typed classification API without a browser surface
 s1:
   modes:
@@ -16,16 +17,17 @@ s1:
   custom: true
   name: s1
   model_alias: s1-latest
-  models_dir: "{{ [DIR_CACHE, 'models', 's1'] | path_join }}"
+  models_dir: "{{ [AI_MODELS_STORE_PATH, 's1'] | path_join }}"
   request_timeout: 20
   gpu: true
   flavor: laya
   laya:
+    repo: convaiinnovations/laya
     checkpoints:
       - name: english
-        repo: convaiinnovations/laya
+        subfolder: ""
       - name: multilingual
-        repo: convaiinnovations/laya-multilingual
+        subfolder: multilingual
   jeff:
     repository: https://github.com/logan-markewich/jeff.git
     ref: 34b32f99a727c47b679adde33f4702a001e02979
@@ -33,7 +35,7 @@ s1:
   healthcheck:
     flavor: http_status
     path: health
-  # nocheck: min-storage-headroom  Reason: the declared image is the Dockerfile base; the built image adds the runtime and the checkpoints the flavor bakes
+  # nocheck: min-storage-headroom  Reason: the declared image is the Dockerfile base; the built image adds the runtime; the checkpoints count toward the store's floor in svc-ai-models
   min_storage: 4GB
   cpus: "2.0"
   mem_reservation: 3g
@@ -50,3 +52,11 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  shared provider other roles consume, so pausing it would take its consumers down with it
+  status: started

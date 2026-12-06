@@ -205,9 +205,7 @@ def scan_tree(
     scanners = [engine for engine, lines in databases.items() if not lines]
 
     pending = [
-        target
-        for target in targets
-        if not all(path.is_file() for path in p.sbom_paths(layout, target))
+        target for target in targets if not p.reusable(p.sbom_paths(layout, target))
     ]
     results = p.run_lanes(
         [[sbom_step(p, layout, target, sources[target.ref])] for target in pending],
@@ -375,7 +373,7 @@ def main(argv=None) -> int:
         findings, scan_errors = scan_tree(
             p, targets, sources, config, layout, p.default_runner
         )
-        p.prune_sboms(layout, targets)
+        p.prune_sboms(layout)
     finally:
         shutil.rmtree(work)
     errors += scan_errors
@@ -389,8 +387,10 @@ def main(argv=None) -> int:
     rows = report_rows(judged, sources)
     report = Path(args.report)
     report.parent.mkdir(parents=True, exist_ok=True)
+    pinned = sorted({ref.source for ref in refs})
     report.write_text(
-        json.dumps({"findings": rows, "errors": errors}, indent=2), encoding="utf-8"
+        json.dumps({"findings": rows, "errors": errors, "pinned": pinned}, indent=2),
+        encoding="utf-8",
     )
     for verdict in judged:
         line = f"{verdict.where()}: {verdict.detail()}"

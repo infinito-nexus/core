@@ -53,6 +53,24 @@ class TestMaskRoundTrip(unittest.TestCase):
             "Abgemeldet: {done} von {total} Diensten",
         )
 
+    def test_a_padded_source_lends_its_padding_to_the_translation(self):
+        source = " Edit {name} "
+        masked = mask(source)
+
+        self.assertEqual(
+            unmask('\n Bearbeite <x id="0"></x>\t', masked, source),
+            " Bearbeite {name} ",
+        )
+
+    def test_an_unpadded_source_stays_unpadded(self):
+        source = "Edit {name}"
+        masked = mask(source)
+
+        self.assertEqual(
+            unmask(' Bearbeite <x id="0"></x> ', masked, source),
+            "Bearbeite {name}",
+        )
+
     def test_dotted_names_stay_whole(self):
         source = "Infinito.Nexus serves main.yml, e.g. here."
         masked = mask(source)
@@ -91,6 +109,9 @@ class TestMaskRejects(unittest.TestCase):
         self.assertEqual(
             self._rejection('<x id="7"></x> öffnen', source).reason, "unknown-token"
         )
+
+    def test_a_blank_answer_to_a_padded_source_stays_empty(self):
+        self.assertEqual(self._rejection("  \n ", " Edit ").reason, "empty")
 
     def test_translator_inventing_a_placeholder_discards_the_translation(self):
         source = "Plain sentence."

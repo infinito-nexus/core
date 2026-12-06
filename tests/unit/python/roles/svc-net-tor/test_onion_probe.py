@@ -57,6 +57,20 @@ class _FakeCurl:
             )
 
 
+class _RoutedCurl(_FakeCurl):
+    def __init__(self, routes: dict[str, tuple[int, str]]) -> None:
+        super().__init__()
+        self._routes = routes
+
+    def run(self, argv, **_kwargs) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(argv))
+        returncode, answer = self._routes.get(argv[-1], (28, "000 "))
+        return subprocess.CompletedProcess(argv, returncode, answer)
+
+    def urls(self) -> list[str]:
+        return [call[-1] for call in self.calls]
+
+
 def _proxy(argv: list[str]) -> str | None:
     if "--proxy" not in argv:
         return None
@@ -102,6 +116,64 @@ class TestOnionProbe(unittest.TestCase):
         (argv,) = curl.calls
         self.assertIsNone(_proxy(argv), argv)
         self.assertEqual(argv[-1], f"https://{CLEARNET}/")
+        self.assertIn("--location", argv)
+
+    def test_a_status_with_a_failed_curl_is_no_answer(self) -> None:
+        curl = _RoutedCurl({f"https://{CLEARNET}/": (28, "302 ")})
+        answered, code = curl.probe(CLEARNET)
+        self.assertFalse(answered)
+        self.assertEqual(code, "302")
+        self.assertEqual(len(curl.calls), RETRIES)
+
+
+class TestWildcardVhostProbe(unittest.TestCase):
+    def test_the_wildcard_vhost_counts_by_its_own_answer(self) -> None:
+        probed = f"http://probe.user.blog.node{SUFFIX}/"
+        curl = _RoutedCurl({probed: (0, "302 http://unresolvable.example/")})
+        answered, code = curl.probe(f"*.user.blog.node{SUFFIX}")
+        self.assertTrue(answered)
+        self.assertEqual(code, "302")
+        self.assertEqual(curl.urls(), [probed])
+        self.assertNotIn("--location", curl.calls[0])
+
+
+class TestOnionProbeFollowsOnlyInsideTheOnionNetwork(unittest.TestCase):
+    def test_a_redirect_on_the_onion_host_is_followed(self) -> None:
+        curl = _RoutedCurl(
+            {
+                f"http://{ONION}/": (0, f"302 http://{ONION}/login"),
+                f"http://{ONION}/login": (0, "200 "),
+            }
+        )
+        answered, code = curl.probe(ONION)
+        self.assertTrue(answered)
+        self.assertEqual(code, "200")
+        self.assertEqual(curl.urls(), [f"http://{ONION}/", f"http://{ONION}/login"])
+        self.assertTrue(all("--location" not in call for call in curl.calls))
+
+    def test_a_handover_out_of_the_onion_network_is_the_answer(self) -> None:
+        curl = _RoutedCurl({f"http://{ONION}/": (0, f"302 https://{CLEARNET}/")})
+        answered, code = curl.probe(ONION)
+        self.assertTrue(answered)
+        self.assertEqual(code, f"302 -> handover {CLEARNET}")
+        self.assertEqual(curl.urls(), [f"http://{ONION}/"])
+
+    def test_a_redirect_on_the_onion_host_to_a_bad_gateway_fails(self) -> None:
+        curl = _RoutedCurl(
+            {
+                f"http://{ONION}/": (0, f"302 http://{ONION}/broken"),
+                f"http://{ONION}/broken": (0, "502 "),
+            }
+        )
+        answered, code = curl.probe(ONION)
+        self.assertFalse(answered)
+        self.assertEqual(code, "502")
+
+    def test_an_endless_redirect_on_the_onion_host_fails(self) -> None:
+        curl = _RoutedCurl({f"http://{ONION}/": (0, f"302 http://{ONION}/")})
+        answered, _ = curl.probe(ONION)
+        self.assertFalse(answered)
+        self.assertEqual(len(curl.calls), RETRIES * (PROBE._ONION_REDIRECT_HOPS + 1))
 
 
 if __name__ == "__main__":

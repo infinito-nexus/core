@@ -2,6 +2,7 @@ import io
 import os
 import pwd
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -31,6 +32,12 @@ CP_STUB = (
     "#!/usr/bin/env bash\n"
     'printf %s "$SIBLING_RELEASE" > "${MOODLE_BOOTSTRAP_SENTINEL}"\n'
     'exec @REAL_CP@ "$@"\n'
+)
+
+ATTRIBUTE_STUB = (
+    "#!/usr/bin/env bash\n"
+    'printf "%s\\n" "$@" >> "${STUB_ATTRIBUTE_LOG}"\n'
+    'exec @REAL@ "$@"\n'
 )
 
 UPGRADE_PATH = "4.5.15 4.1.2\n5.3.0 4.4.0\n"
@@ -109,6 +116,24 @@ class TestMoodleEntrypoint(unittest.TestCase):
         stub.chmod(0o755)
         self.env["SIBLING_RELEASE"] = release
 
+    def log_attribute_writes(self):
+        self.attribute_log = self.root / "attributes.log"
+        self.attribute_log.touch()
+        for name in ("chown", "chmod"):
+            stub = self.bin_dir / name
+            stub.write_text(ATTRIBUTE_STUB.replace("@REAL@", shutil.which(name)))
+            stub.chmod(0o755)
+        self.env["STUB_ATTRIBUTE_LOG"] = str(self.attribute_log)
+
+    def rewritten_code_paths(self):
+        log = self.attribute_log.read_text()  # nocheck: cache-read  the chown/chmod stubs append to this tempdir log while the test runs
+        refreshed = str(self.code / "config.php")
+        return [
+            line
+            for line in log.splitlines()
+            if line.startswith(str(self.code)) and line != refreshed
+        ]
+
     def pack_transit(self, release):
         with tarfile.open(self.transit / f"{release}.tar.gz", "w:gz") as archive:
             for name, content in flat_tree(release).items():
@@ -149,14 +174,30 @@ class TestMoodleEntrypoint(unittest.TestCase):
         return log.replace(f"{self.code}/", "").splitlines()
 
     def shipped_files_in_the_volume(self):
-        return {
-            name for name in {*LAYOUT_4, *LAYOUT_5} if (self.code / name).is_file()
-        }
+        return {name for name in {*LAYOUT_4, *LAYOUT_5} if (self.code / name).is_file()}
 
     def test_the_first_start_fills_the_code_volume(self):
         self.ship(LAYOUT_5)
         self.start("5.3.0")
         self.assertEqual(self.shipped_files_in_the_volume(), set(LAYOUT_5))
+
+    def test_the_first_start_rewrites_no_attribute_the_image_already_set(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        self.ship(LAYOUT_5)
+        self.log_attribute_writes()
+        self.start("5.3.0")
+        self.assertEqual(self.rewritten_code_paths(), [])
+
+    def test_the_first_start_opens_what_the_image_ships_restricted(self):
+        self.ship(LAYOUT_5)
+        (self.source / "public/auth").chmod(0o700)
+        (self.source / "public/version.php").chmod(0o600)
+        self.start("5.3.0")
+        modes = {
+            name: stat.S_IMODE((self.code / name).stat().st_mode)
+            for name in ("public/auth", "public/version.php")
+        }
+        self.assertEqual(modes, {"public/auth": 0o755, "public/version.php": 0o644})
 
     def test_the_first_start_asks_the_database_nothing(self):
         self.ship(LAYOUT_5)
@@ -208,6 +249,14 @@ class TestMoodleEntrypoint(unittest.TestCase):
         self.assertTrue((self.code / "public/local/installed/version.php").is_file())
         self.assertFalse(self.stage.exists())
         self.assertEqual(read_text(str(self.sentinel)), "5.3")
+
+    def test_a_stage_a_killed_bootstrapper_left_is_dropped_on_the_next_start(self):
+        self.ship(LAYOUT_5)
+        self.start("5.3")
+        self.write(self.stage, LAYOUT_5)
+        self.start("5.3")
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(self.shipped_files_in_the_volume(), set(LAYOUT_5))
 
     def test_an_image_older_than_the_recorded_release_refuses_to_replace_it(self):
         self.upgrade_path.write_text("5.10.0 4.4.0\n")
@@ -281,7 +330,9 @@ class TestMoodleEntrypoint(unittest.TestCase):
         done = self.run_entrypoint("5.3.0")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("3.11.8", done.stderr)
-        self.assertEqual(read_text(str(self.code / "version.php")), version_php("3.11.8"))
+        self.assertEqual(
+            read_text(str(self.code / "version.php")), version_php("3.11.8")
+        )
         self.assertEqual(self.php_calls(), [])
 
     def test_a_tree_without_a_release_stops_and_keeps_its_tree(self):

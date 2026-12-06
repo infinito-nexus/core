@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Args:
-    domain: the only positional argument, the host to probe.
+    domain: the only positional argument, the vhost name to probe.
 
 Returns:
-    Prints the last HTTP code; exit 0 on 200-499, 1 otherwise.
+    Prints the last HTTP code, followed by ``-> handover <host>`` when an onion
+    vhost redirects out of the tor network; exit 0 on 200-499, 1 otherwise.
 
 Env:
     TOR_SOCKS      SOCKS proxy for onion domains, host:port
@@ -20,10 +21,15 @@ import secrets
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 
 _ANSWERED = re.compile(r"[234][0-9]{2}")
+_REDIRECT = re.compile(r"3[0-9]{2}")
 _NO_ANSWER = "000"
 _MAX_TIME_SECONDS = "60"
+_WILDCARD_PREFIX = "*."
+_WILDCARD_LABEL = "probe"
+_ONION_REDIRECT_HOPS = 10
 
 
 def _required(name: str, hint: str) -> str:
@@ -33,39 +39,90 @@ def _required(name: str, hint: str) -> str:
     return value
 
 
-def curl_argv(domain: str, *, onion_suffix: str, socks: str) -> list[str]:
+def isolated_proxy(socks: str) -> str:
     """Exception: fresh random SOCKS credentials per onion attempt make Tor
     (IsolateSOCKSAuth) build a new circuit, so a retry never reuses a dead one.
 
     Args:
-        domain: host to fetch ``/`` from.
-        onion_suffix: host suffix that routes a domain through Tor.
         socks: SOCKS proxy for onion domains, host:port.
 
     Returns:
-        The argv list, ready for subprocess without a shell.
+        A socks5h proxy URL with credentials no earlier attempt used.
     """
-    proxy: list[str] = []
-    scheme = "https"
-    if domain.endswith(onion_suffix):
-        scheme = "http"
-        isolation = secrets.token_hex(8)
-        proxy = ["--proxy", f"socks5h://{isolation}:{isolation}@{socks}"]
+    isolation = secrets.token_hex(8)
+    return f"socks5h://{isolation}:{isolation}@{socks}"
+
+
+def curl_argv(url: str, *, proxy: str | None, follow: bool) -> list[str]:
+    """Args:
+        url: the URL to fetch.
+        proxy: the proxy URL for an onion host, None to fetch directly.
+        follow: whether curl follows redirects itself.
+
+    Returns:
+        The argv list, ready for subprocess without a shell; curl prints the
+        HTTP code and the redirect target.
+    """
     return [
         "curl",
-        *proxy,
+        *(["--proxy", proxy] if proxy else []),
         "--silent",
         "--show-error",
-        "--location",
+        *(["--location"] if follow else []),
         "--insecure",
         "--max-time",
         _MAX_TIME_SECONDS,
         "-o",
         "/dev/null",
         "-w",
-        "%{http_code}",
-        f"{scheme}://{domain}/",
+        "%{http_code} %{redirect_url}",
+        url,
     ]
+
+
+def attempt(domain: str, *, onion_suffix: str, socks: str) -> tuple[bool, str]:
+    """Exception: a wildcard vhost is probed through a concrete label and
+    counts by its own answer, since its redirect may lead to a name Tor cannot
+    resolve. An onion vhost follows redirects only while they stay on the tor
+    network, because a handover vhost redirects to the clearnet site Tor
+    cannot reach; that redirect is the vhost's answer.
+
+    Args:
+        domain: vhost name to probe; ``*.<rest>`` probes ``probe.<rest>``.
+        onion_suffix: host suffix that routes a domain through Tor.
+        socks: SOCKS proxy for onion domains, host:port.
+
+    Returns:
+        Whether the vhost answered with curl succeeding, and the HTTP code
+        seen, with the handover target when the vhost left the tor network.
+    """
+    wildcard = domain.startswith(_WILDCARD_PREFIX)
+    host = (
+        f"{_WILDCARD_LABEL}.{domain[len(_WILDCARD_PREFIX) :]}" if wildcard else domain
+    )
+    onion = host.endswith(onion_suffix)
+    proxy = isolated_proxy(socks) if onion else None
+    hop_limit = _ONION_REDIRECT_HOPS if onion and not wildcard else 0
+    url = f"{'http' if onion else 'https'}://{host}/"
+    code = _NO_ANSWER
+    for _hop in range(hop_limit + 1):
+        result = subprocess.run(
+            curl_argv(url, proxy=proxy, follow=not wildcard and not onion),
+            stdout=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        code, _, target = result.stdout.strip().partition(" ")
+        code = code or _NO_ANSWER
+        if result.returncode != 0:
+            return False, code
+        if not hop_limit or not _REDIRECT.fullmatch(code) or not target:
+            return bool(_ANSWERED.fullmatch(code)), code
+        next_host = urlsplit(target).hostname or ""
+        if not next_host.endswith(onion_suffix):
+            return True, f"{code} -> handover {next_host}"
+        url = target
+    return False, code
 
 
 def probe(
@@ -77,7 +134,7 @@ def probe(
     sleep_seconds: float,
 ) -> tuple[bool, str]:
     """Args:
-        domain: host to probe.
+        domain: vhost name to probe.
         onion_suffix: host suffix that routes a domain through Tor.
         socks: SOCKS proxy for onion domains, host:port.
         retries: attempts before giving up.
@@ -87,17 +144,11 @@ def probe(
         Whether the domain answered, and the last HTTP code seen.
     """
     code = _NO_ANSWER
-    for attempt in range(1, retries + 1):
-        result = subprocess.run(
-            curl_argv(domain, onion_suffix=onion_suffix, socks=socks),
-            stdout=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-        code = result.stdout.strip() or _NO_ANSWER
-        if _ANSWERED.fullmatch(code):
+    for number in range(1, retries + 1):
+        answered, code = attempt(domain, onion_suffix=onion_suffix, socks=socks)
+        if answered:
             return True, code
-        if attempt < retries:
+        if number < retries:
             time.sleep(sleep_seconds)
     return False, code
 
