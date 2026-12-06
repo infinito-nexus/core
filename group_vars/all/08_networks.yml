@@ -2,7 +2,7 @@
 # clearnet | tor | multi; empty derives multi when svc-net-tor is deployed, else clearnet.
 NETWORK_MODE: ""
 NETWORK_IPV6_ENABLED: false
-NETWORK_AAAA_ENABLED: "{{ (NETWORK_IPV6_ENABLED | bool) and (networks.internet.ip6 | is_global_ip) }}"
+NETWORK_AAAA_ENABLED: "{{ networks.internet.ip6 | is_global_ip }}"
 NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.1.1.1 # nocheck: hardcoded-dns-resolver
   - 8.8.8.8 # nocheck: hardcoded-dns-resolver
