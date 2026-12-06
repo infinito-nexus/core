@@ -31,12 +31,12 @@
   delegate_to: localhost
   become: false
 
-- name: "📝 Write the Workspaces inventory and the platform host_vars beside it"
+- name: "📝 Write the Workspaces inventory and the host_vars of every platform node beside it"
   ansible.builtin.copy:
     content: "{{ semaphore_deploy_fixture_platform_file.content }}"
     dest: "{{ [semaphore_deploy_fixture_inventory, semaphore_deploy_fixture_platform_file.path] | path_join }}"
     mode: "0600"
-  loop: "{{ semaphore_deploy_fixture_platform_files }}"
+  loop: "{{ semaphore_deploy_fixture_platform_files + semaphore_deploy_fixture_node_files }}"
   loop_control:
     loop_var: semaphore_deploy_fixture_platform_file
   delegate_to: localhost

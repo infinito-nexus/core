@@ -618,7 +618,7 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
 SEMAPHORE_DEPLOY_FIXTURE_FINGERPRINT: >-
   {{ [SEMAPHORE_DEPLOY_REPOSITORY_KEY, SEMAPHORE_DEPLOY_VAULT_PASSWORD, SEMAPHORE_DEPLOY_FIXTURE_HOST,
       SEMAPHORE_DEPLOY_FIXTURE_APPLICATION, SEMAPHORE_DEPLOY_FIXTURE_VARS,
-      semaphore_deploy_fixture_platform_files] | to_json | hash('sha256') }}
+      semaphore_deploy_fixture_platform_files, semaphore_deploy_fixture_node_files] | to_json | hash('sha256') }}
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST: "platform"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES: >-
   {{ dict(groups['svc-swarm-node'] | zip(groups['svc-swarm-node'])) if IS_SWARM_MODE | bool

@@ -37,3 +37,9 @@
           {{ semaphore_deploy_fixture_platform_sources.results[1].content | b64decode
              | semaphore_fixture_host_vars(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION,
                                            SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED) }}
+
+- name: "🗂️ Give every other platform node the platform host_vars, as the platform inventory does"
+  ansible.builtin.set_fact:
+    semaphore_deploy_fixture_node_files: >-
+      {{ semaphore_deploy_fixture_platform_files[1].content
+         | semaphore_fixture_node_host_vars(SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS.keys()) }}

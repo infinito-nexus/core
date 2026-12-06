@@ -2,13 +2,21 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import tempfile
 import unittest
+from pathlib import Path
 
 from ansible._internal._datatag._tags import Origin
 from ansible.errors import AnsibleFilterError
+from ansible.inventory.manager import InventoryManager
+from ansible.parsing.dataloader import DataLoader
+from ansible.vars.manager import VariableManager
 from yaml.representer import RepresenterError
 
+from utils.cache.domains import node_onion_of
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
+from utils.networks.mesh import interfaces
+from utils.networks.reachability import tor_serves_host
 
 from . import PROJECT_ROOT
 
@@ -433,6 +441,162 @@ class TestNodeConnections(unittest.TestCase):
             platform.semaphore_fixture_node_connections(
                 SWARM_NODES, swarm_hostvars(**{MANAGER: "192.168.244.10"}), MANAGER
             )
+
+
+NODE_ONION = "nodeaddress.onion"
+TOR_PLATFORM_HOST_VARS = f"""
+ansible_connection: local
+DOMAIN_PRIMARY: infinito.example
+NETWORK_MODE: multi
+applications:
+  svc-net-tor:
+    services:
+      tor:
+        node: {NODE_ONION}
+"""
+MESH_SPECS = [{"name": "wg-swarm", "subnet": "10.77.0.0/24"}]
+MESH_PLATFORM_HOST_VARS = dump_yaml_str(
+    {
+        "DOMAIN_PRIMARY": "infinito.example",
+        "applications": {
+            "svc-net-wireguard": {
+                "networks": {
+                    "meshes": MESH_SPECS,
+                    "interfaces": [
+                        {
+                            "name": "wg-swarm",
+                            "host": MANAGER,
+                            "address": "10.77.0.1",
+                            "peers": [{"host": WORKER, "address": "10.77.0.2"}],
+                        }
+                    ],
+                }
+            }
+        },
+    }
+)
+TOR_SWARM_INVENTORY = dump_yaml_str(
+    {
+        "all": {
+            "children": {
+                **load_yaml_str(SWARM_INVENTORY)["all"]["children"],
+                "svc-net-tor": {"hosts": {MANAGER: LAB_CONNECTION}},
+            }
+        }
+    }
+)
+
+
+def tor_fixture_files(with_node_files=True):
+    """Args:
+    with_node_files: whether the nodes beside the stack host get the
+        ``semaphore_fixture_node_host_vars`` files.
+
+    Returns:
+        ``{path: content}`` of the Workspaces inventory of a multi-network
+        swarm platform, as the fixture commits it.
+    """
+    host_vars = platform.semaphore_fixture_host_vars(
+        TOR_PLATFORM_HOST_VARS, {}, CONNECTION, {}, []
+    )
+    files = {
+        "workspaces.yml": platform.semaphore_fixture_workspaces(
+            TOR_SWARM_INVENTORY, SWARM_NODES, MANAGER, NODE_GROUPS, SWARM_CONNECTIONS
+        ),
+        f"host_vars/{MANAGER}.yml": host_vars,
+    }
+    if with_node_files:
+        files.update(
+            (entry["path"], entry["content"])
+            for entry in platform.semaphore_fixture_node_host_vars(
+                host_vars, SWARM_CONNECTIONS.keys()
+            )
+        )
+    return files
+
+
+def onionless_tor_hosts(files):
+    """Args:
+    files: as ``tor_fixture_files`` returns them.
+
+    Returns:
+        Every host of the Workspaces inventory, as Ansible loads it, that Tor
+        serves but that resolves no node onion address, where
+        ``get_merged_domains`` refuses to build the domains OIDC reads.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        for path, content in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(content)
+        loader = DataLoader()
+        inventory = InventoryManager(
+            loader=loader, sources=[str(root / "workspaces.yml")]
+        )
+        manager = VariableManager(loader=loader, inventory=inventory)
+        found = []
+        for host in inventory.get_hosts():
+            variables = manager.get_vars(host=host)
+            apps = variables.get("applications") or {}
+            if tor_serves_host(variables) and not node_onion_of(apps, variables):
+                found.append(host.name)
+        return sorted(found)
+
+
+class TestNodeHostVars(unittest.TestCase):
+    def test_every_node_resolves_the_platform_variables_without_its_connection(
+        self,
+    ):
+        host_vars = platform.semaphore_fixture_host_vars(
+            TOR_PLATFORM_HOST_VARS, {}, CONNECTION, {}, []
+        )
+        entries = platform.semaphore_fixture_node_host_vars(
+            host_vars, [tagged(WORKER_2), WORKER]
+        )
+        self.assertEqual(
+            [entry["path"] for entry in entries],
+            [f"host_vars/{WORKER}.yml", f"host_vars/{WORKER_2}.yml"],
+        )
+        expected = {
+            key: value
+            for key, value in load_yaml_str(host_vars).items()
+            if not key.startswith("ansible_")
+        }
+        for entry in entries:
+            with self.subTest(path=entry["path"]):
+                self.assertEqual(load_yaml_str(entry["content"]), expected)
+
+    def test_no_node_claims_the_mesh_interface_of_the_stack_host(self):
+        host_vars = platform.semaphore_fixture_host_vars(
+            MESH_PLATFORM_HOST_VARS, {}, CONNECTION, {}, []
+        )
+        for entry in platform.semaphore_fixture_node_host_vars(host_vars, [WORKER]):
+            applications = load_yaml_str(entry["content"])["applications"]
+            self.assertEqual(interfaces(applications), [])
+            self.assertEqual(
+                applications["svc-net-wireguard"]["networks"]["meshes"], MESH_SPECS
+            )
+
+    def test_negative_control_the_stack_host_vars_carry_its_mesh_interface(self):
+        host_vars = platform.semaphore_fixture_host_vars(
+            MESH_PLATFORM_HOST_VARS, {}, CONNECTION, {}, []
+        )
+        self.assertEqual(
+            [
+                entry["host"]
+                for entry in interfaces(load_yaml_str(host_vars)["applications"])
+            ],
+            [MANAGER],
+        )
+
+    def test_every_tor_served_node_resolves_the_node_onion(self):
+        self.assertEqual(onionless_tor_hosts(tor_fixture_files()), [])
+
+    def test_negative_control_workers_without_host_vars_resolve_no_onion(self):
+        self.assertEqual(
+            onionless_tor_hosts(tor_fixture_files(with_node_files=False)),
+            [WORKER, WORKER_2],
+        )
 
 
 class TestNodeKnownHosts(unittest.TestCase):

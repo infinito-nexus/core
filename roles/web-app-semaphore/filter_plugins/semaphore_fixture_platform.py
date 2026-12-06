@@ -10,6 +10,8 @@ from ansible.errors import AnsibleFilterError
 
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.handler.vault import VaultScalar
+from utils.networks.mesh import APPLICATION_ID as MESH_APPLICATION_ID
+from utils.networks.mesh import INTERFACES_KEY as MESH_INTERFACES_KEY
 from utils.templating.ansible import to_plain
 
 APPLICATIONS_KEY = "applications"
@@ -18,6 +20,7 @@ USER_CREDENTIAL = "password"
 SECRETS_KEY = "secrets"
 CREDENTIALS_KEY = "credentials"
 CONNECTION_PREFIX = "ansible_"
+HOST_VARS_DIR = "host_vars"
 REFERENCE_KEY = "openbao"
 ENV_LOOKUP = re.compile(r"""lookup\(\s*['"]env['"]""")
 
@@ -203,6 +206,58 @@ def semaphore_fixture_host_vars(
     return dump_yaml_str(built)
 
 
+def _without_mesh_interfaces(host_vars: dict[str, Any]) -> dict[str, Any]:
+    applications = host_vars.get(APPLICATIONS_KEY)
+    mesh = (
+        applications.get(MESH_APPLICATION_ID)
+        if isinstance(applications, Mapping)
+        else None
+    )
+    networks = mesh.get("networks") if isinstance(mesh, Mapping) else None
+    if not isinstance(networks, Mapping) or MESH_INTERFACES_KEY not in networks:
+        return host_vars
+    kept_networks = {k: v for k, v in networks.items() if k != MESH_INTERFACES_KEY}
+    return {
+        **host_vars,
+        APPLICATIONS_KEY: {
+            **applications,
+            MESH_APPLICATION_ID: {**mesh, "networks": kept_networks},
+        },
+    }
+
+
+def semaphore_fixture_node_host_vars(
+    platform_host_vars: str, nodes: Iterable[str]
+) -> list[dict[str, str]]:
+    """Args:
+    platform_host_vars: the host_vars of the platform host in the fixture, as
+        ``semaphore_fixture_host_vars`` returns them.
+    nodes: the Workspaces name of every platform node beside the stack host.
+
+    Returns:
+        One ``{path, content}`` entry per node, ``host_vars/<node>.yml``
+        holding ``platform_host_vars`` without any ``ansible_*`` variable and
+        without the mesh interfaces of the stack host
+        (``applications.svc-net-wireguard.networks.interfaces``), so each
+        node resolves the platform's variables as on the platform, where every
+        node carries the host_vars of the stack host, keeps the connection the
+        Workspaces inventory gives it and claims no mesh address of another
+        node.
+    """
+    shared = {
+        key: value
+        for key, value in _load_mapping(
+            platform_host_vars, "the host_vars of the platform host"
+        ).items()
+        if not str(key).startswith(CONNECTION_PREFIX)
+    }
+    content = dump_yaml_str(_without_mesh_interfaces(shared))
+    return [
+        {"path": f"{HOST_VARS_DIR}/{node}.yml", "content": content}
+        for node in sorted(str(name) for name in to_plain(list(nodes)))
+    ]
+
+
 def _hosts(inventory: Mapping) -> set[str]:
     found: set[str] = set()
     pending = [inventory.get("all") or {}]
@@ -227,11 +282,11 @@ def semaphore_fixture_workspaces(
     nodes: the name the platform inventory gives each platform node, mapped
         to the name the fixture's Workspaces inventory gives it.
     stack_host: the platform node, by its platform name, whose host_vars
-        file the fixture carries and that alone runs the workspace roles.
+        file carries its connection and that alone runs the workspace roles.
     node_groups: the groups every other node of ``nodes`` joins, those that
         decide the deployment mode and the nodes a task delegates to.
     connections: the ``ansible_*`` variables the runner reaches a node with,
-        by its Workspaces name, for each node no host_vars file carries.
+        by its Workspaces name, for each node beside ``stack_host``.
 
     Returns:
         The Workspaces inventory as YAML: ``stack_host`` in every group the
@@ -389,6 +444,7 @@ class FilterModule:
             "semaphore_fixture_inventory_findings": semaphore_fixture_inventory_findings,
             "semaphore_fixture_key_findings": semaphore_fixture_key_findings,
             "semaphore_fixture_node_connections": semaphore_fixture_node_connections,
+            "semaphore_fixture_node_host_vars": semaphore_fixture_node_host_vars,
             "semaphore_fixture_node_known_hosts": semaphore_fixture_node_known_hosts,
             "semaphore_fixture_workspaces": semaphore_fixture_workspaces,
         }
