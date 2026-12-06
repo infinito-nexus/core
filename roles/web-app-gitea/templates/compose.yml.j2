@@ -44,6 +44,9 @@
       args:
         MCP_ADAPTER_BASE_IMAGE: {{ lookup('config', application_id, 'services.giteamcp.image') }}
         MCP_ADAPTER_BASE_VERSION: "{{ lookup('config', application_id, 'services.giteamcp.version') }}"
+        MCP_ADAPTER_USER: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.svc-ai-mcp-adapter-adapter.username') }}"
+        MCP_ADAPTER_UID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.svc-ai-mcp-adapter-adapter.uid') }}"
+        MCP_ADAPTER_GID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.svc-ai-mcp-adapter-adapter.gid') }}"
     {{ lookup('compose_only', 'container_name', GITEA_MCP_CONTAINER) }}
     read_only: true
     cap_drop:

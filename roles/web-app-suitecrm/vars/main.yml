@@ -28,8 +28,8 @@ SUITECRM_SIBLING_SITE_URLS: "{{ lookup('network_urls', lookup('tls', application
 
 SUITECRM_APP_DIR: /var/www/html
 SUITECRM_SEED_DIR: /usr/src/suitecrm
-SUITECRM_WEB_USER: www-data
-SUITECRM_WEB_GROUP: www-data
+SUITECRM_WEB_USER: "{{ lookup('users', 'web-app-suitecrm-www-data').username }}"
+SUITECRM_WEB_GROUP: "{{ lookup('users', 'web-app-suitecrm-www-data').username }}"
 
 SUITECRM_SSO_ENABLED: "{{ lookup('sso', application_id, 'is_saml') }}"
 SUITECRM_SAML_IDP_DESCRIPTOR_URL: "{{ [OIDC.CLIENT.ISSUER_URL, 'protocol/saml/descriptor'] | path_join }}"

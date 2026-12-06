@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-suitecrm-www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+  description: "php:8.2-apache image (FROM debian): Debian base-passwd www-data 33:33"

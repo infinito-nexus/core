@@ -1,0 +1,8 @@
+---
+svc-net-tor-smtp-gateway:
+  username: gateway
+  uid: 10000
+  gid: 10000
+  scope: container
+  accounts: []
+  description: Runtime user the self-built SMTP gateway image creates; pinned, it owns no persisted data

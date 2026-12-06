@@ -5,3 +5,10 @@ contact:
   roles:
     - bot
 platform_administrator: {}
+web-app-espocrm-www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+  description: "espocrm/espocrm image (espocrm-docker latest/apache FROM the Debian php:8.4-apache image): Debian base-passwd www-data 33:33"

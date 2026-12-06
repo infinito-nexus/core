@@ -13,6 +13,9 @@ BRIDGY_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
 
 BRIDGY_REPO_URL: "{{ lookup('config', application_id, 'services.bridgy-fed.repository') }}"
 BRIDGY_REF: "{{ lookup('config', application_id, 'services.bridgy-fed.ref') }}"
+BRIDGY_USER: "{{ lookup('users', 'web-app-bridgy-fed-appuser').username }}"
+BRIDGY_UID: "{{ lookup('users', 'web-app-bridgy-fed-appuser').uid }}"
+BRIDGY_GID: "{{ lookup('users', 'web-app-bridgy-fed-appuser').gid }}"
 
 BRIDGY_APPVIEW_HOST: "api.bsky.app"
 BRIDGY_PLC_HOST: "plc.directory"

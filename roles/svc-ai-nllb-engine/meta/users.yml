@@ -1,0 +1,8 @@
+---
+svc-ai-nllb-engine-nllb:
+  username: nllb
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: Runtime user of the engine image; 999 is what useradd --system yielded on python slim, whose passwd holds no system user in 100-999

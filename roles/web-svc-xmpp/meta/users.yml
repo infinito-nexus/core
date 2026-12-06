@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-svc-xmpp-ejabberd:
+  username: ejabberd
+  uid: 9000
+  gid: 9000
+  scope: container
+  accounts: []
+  description: "Runtime user of the ejabberd image, measured with getent: ejabberd:x:9000:9000"

@@ -11,6 +11,9 @@ POSTMARKS_CONTAINER: "{{ lookup('config', application_id, 'services.postmarks.na
 
 POSTMARKS_REPO_URL: "{{ lookup('config', application_id, 'services.postmarks.repository') }}"
 POSTMARKS_REF: "{{ lookup('config', application_id, 'services.postmarks.ref') }}"
+POSTMARKS_USER: "{{ lookup('users', 'web-app-postmarks-appuser').username }}"
+POSTMARKS_UID: "{{ lookup('users', 'web-app-postmarks-appuser').uid }}"
+POSTMARKS_GID: "{{ lookup('users', 'web-app-postmarks-appuser').gid }}"
 
 POSTMARKS_SSO_PROXY_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
 POSTMARKS_SSO_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"

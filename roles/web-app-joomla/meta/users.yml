@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-joomla-www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+  description: Web server user of the Debian-based joomla image, uid from Debian base-passwd passwd.master

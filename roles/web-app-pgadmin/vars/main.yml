@@ -12,5 +12,5 @@ PGADMIN_SQLITE_PATH: "{{ [lookup('volume', application_id, 'data').target, 'pgad
 PGADMIN_SERVER_MODE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.server_mode') | bool  }}"
 PGADMIN_MASTER_PASSWORD_REQUIRED: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.master_password_required') | bool  }}"
 
-PGADMIN_USER: 5050
-PGADMIN_GROUP: "{{ PGADMIN_USER }}"
+PGADMIN_USER: "{{ lookup('users', 'web-app-pgadmin-pgadmin').uid }}"
+PGADMIN_GROUP: "{{ lookup('users', 'web-app-pgadmin-pgadmin').gid }}"

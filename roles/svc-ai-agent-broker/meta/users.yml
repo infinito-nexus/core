@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+svc-ai-agent-broker-broker:
+  username: broker
+  uid: 10000
+  gid: 10000
+  scope: container
+  accounts: []
+  description: Runtime user the self-built broker image creates; pinned, it owns no persisted data

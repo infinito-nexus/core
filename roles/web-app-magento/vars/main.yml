@@ -2,7 +2,7 @@
 application_id: "web-app-magento"
 
 MAGENTO_VOLUME: "{{ lookup('volume', application_id, 'data').name }}"
-MAGENTO_USER: "app"
+MAGENTO_USER: "{{ lookup('users', 'web-app-magento-app').username }}"
 MAGENTO_ROOT: "/var/www/html"
 MAGENTO_INSTALL_MARKER: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/var/.install-complete' ] | path_join }}"
 
