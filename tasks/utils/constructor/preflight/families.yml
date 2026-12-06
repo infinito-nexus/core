@@ -1,0 +1,18 @@
+---
+# include-gated: when: NETWORK_IP_FAMILIES != ['ipv4']
+- name: "🛑 Fail when the host cannot run the flavor NETWORK_IP_FAMILIES selects"
+  ansible.builtin.assert:
+    that: preflight_family_errors | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_family_errors | join('; ') }}.
+      Set NETWORK_IP_FAMILIES to [ipv4] for the legacy flavor, or give the host
+      a global IPv6 address, an IPv6 default route and a NETWORK_ULA_PREFIX first.
+  vars:
+    preflight_family_errors: >-
+      {{ NETWORK_IP_FAMILIES | preflight_ip_families(
+           networks.internet.ip6,
+           ansible_facts['all_ipv6_addresses'],
+           ansible_facts['default_ipv6'],
+           NETWORK_ULA_PREFIX,
+           IS_SWARM_MODE | bool) }}
