@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib.util
 import json
@@ -45,14 +46,6 @@ FINGERPRINT_INPUTS = {
     "SEMAPHORE_DEPLOY_FIXTURE_APPLICATION": "web-app-dashboard",
     "SEMAPHORE_DEPLOY_FIXTURE_VARS": {},
 }
-PLATFORM_FILTERS = {
-    "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}": re.compile(
-        r"\| semaphore_fixture_workspaces\("
-    ),
-    "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NAME ~ '.yml'] | path_join }}": re.compile(
-        r"\| semaphore_fixture_host_vars\(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES,"
-    ),
-}
 INVENTORY_FINDINGS = "semaphore_fixture_inventory_findings"
 INVENTORY_VAR = "semaphore_deploy_fixture_inventory"
 PASSWORD_VAR = "semaphore_deploy_fixture_password_file"
@@ -64,6 +57,33 @@ CREDENTIAL_READ = re.compile(
     r"secrets\.credentials|lookup\('users'[^)]*\)\.password|vault_password|repository\.key"
 )
 SCRATCH = "/scratch/fixture"
+PLANTED = "planted-credential-value"
+PLATFORM_INPUTS = {
+    "SEMAPHORE_DEPLOY_FIXTURE_REFERENCES": {},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION": {"ansible_host": "target"},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED": {},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED": [],
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES": {"platform": "target"},
+    "STACK_HOST": "platform",
+    "SEMAPHORE_DEPLOY_FIXTURE_NODE_GROUPS": [],
+    "SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS": {},
+}
+PLANTED_SOURCES = (
+    {
+        "all": {
+            "children": {
+                "web-app-x": {"hosts": {"platform": {"ansible_password": PLANTED}}}
+            }
+        }
+    },
+    {
+        "ansible_password": PLANTED,
+        "applications": {
+            "web-app-x": {"secrets": {"credentials": {"password": PLANTED}}}
+        },
+        "users": {"administrator": {"username": "administrator", "password": PLANTED}},
+    },
+)
 
 
 def _tasks(node):
@@ -112,24 +132,6 @@ def committed_values(commit_tasks):
         if fact is not None:
             found.append(fact)
     return found
-
-
-def unfiltered_platform_files(files):
-    """Args:
-    files: the ``semaphore_deploy_fixture_platform_files`` fact as declared.
-
-    Returns:
-        The path of every platform file whose content does not pass the
-        filter that keeps only host names or OpenBao references.
-    """
-    return [
-        entry["path"]
-        for entry in files
-        if entry["path"] not in PLATFORM_FILTERS
-        or not PLATFORM_FILTERS[entry["path"]].search(
-            " ".join(str(entry["content"]).split())
-        )
-    ]
 
 
 def _filter_plugin():
@@ -367,6 +369,32 @@ def password_outside_inventory(scope):
     return children == {SCRATCH} and inventory != password
 
 
+def rendered_platform_files(files):
+    """Args:
+    files: the ``semaphore_deploy_fixture_platform_files`` fact as declared.
+
+    Returns:
+        The content of every file, rendered with the role's filters over the
+        ``PLANTED_SOURCES`` platform inventory and host_vars.
+    """
+    plugin = _filter_plugin()
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    env.filters["b64decode"] = lambda value: base64.b64decode(value).decode()
+    for name in ("semaphore_fixture_workspaces", "semaphore_fixture_host_vars"):
+        env.filters[name] = getattr(plugin, name)
+    sources = {
+        "results": [
+            {"content": base64.b64encode(json.dumps(source).encode()).decode()}
+            for source in PLANTED_SOURCES
+        ]
+    }
+    facts = {**PLATFORM_INPUTS, "semaphore_deploy_fixture_platform_sources": sources}
+    return [env.from_string(str(entry["content"])).render(**facts) for entry in files]
+
+
 class TestFixtureCommit(unittest.TestCase):
     def setUp(self):
         self.scope = fixture_scope()
@@ -448,8 +476,22 @@ class TestFixtureCommit(unittest.TestCase):
                 scope = {**self.scope, PASSWORD_VAR: planted}
                 self.assertFalse(password_outside_inventory(scope))
 
-    def test_the_platform_files_reach_the_commit_only_through_their_filters(self):
-        self.assertEqual(unfiltered_platform_files(self.scope[PLATFORM_FACT]), [])
+    def test_the_platform_files_commit_no_planted_credential(self):
+        rendered = rendered_platform_files(self.scope[PLATFORM_FACT])
+        self.assertIn("administrator", rendered[1])
+        for content in rendered:
+            self.assertNotIn(PLANTED, content)
+
+    def test_negative_control_a_raw_platform_file_leaks_the_planted_credential(self):
+        declared = self.scope[PLATFORM_FACT]
+        for index, entry in enumerate(declared):
+            raw = {
+                "path": entry["path"],
+                "content": f"{{{{ semaphore_deploy_fixture_platform_sources.results[{index}].content | b64decode }}}}",
+            }
+            files = [raw if at == index else kept for at, kept in enumerate(declared)]
+            with self.subTest(path=entry["path"]):
+                self.assertIn(PLANTED, rendered_platform_files(files)[index])
 
     def test_every_platform_node_gets_its_host_vars_file_written(self):
         self.assertEqual(
@@ -489,16 +531,6 @@ class TestFixtureCommit(unittest.TestCase):
             fingerprint_of(mutated, []),
             fingerprint_of(mutated, node_files(self.scope)),
         )
-
-    def test_negative_control_raw_platform_host_vars_are_caught(self):
-        files = [
-            *self.scope[PLATFORM_FACT][:1],
-            {
-                "path": self.scope[PLATFORM_FACT][1]["path"],
-                "content": "{{ semaphore_deploy_fixture_platform_sources.results[1].content | b64decode }}",
-            },
-        ]
-        self.assertEqual(unfiltered_platform_files(files), [files[1]["path"]])
 
     def test_devices_and_workspaces_are_two_inventories(self):
         variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))

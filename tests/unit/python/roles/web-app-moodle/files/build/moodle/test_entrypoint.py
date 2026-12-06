@@ -127,7 +127,12 @@ class TestMoodleEntrypoint(unittest.TestCase):
 
     def rewritten_code_paths(self):
         log = self.attribute_log.read_text()  # nocheck: cache-read  the chown/chmod stubs append to this tempdir log while the test runs
-        return [line for line in log.splitlines() if line.startswith(str(self.code))]
+        refreshed = str(self.code / "config.php")
+        return [
+            line
+            for line in log.splitlines()
+            if line.startswith(str(self.code)) and line != refreshed
+        ]
 
     def pack_transit(self, release):
         with tarfile.open(self.transit / f"{release}.tar.gz", "w:gz") as archive:
@@ -169,9 +174,7 @@ class TestMoodleEntrypoint(unittest.TestCase):
         return log.replace(f"{self.code}/", "").splitlines()
 
     def shipped_files_in_the_volume(self):
-        return {
-            name for name in {*LAYOUT_4, *LAYOUT_5} if (self.code / name).is_file()
-        }
+        return {name for name in {*LAYOUT_4, *LAYOUT_5} if (self.code / name).is_file()}
 
     def test_the_first_start_fills_the_code_volume(self):
         self.ship(LAYOUT_5)
@@ -327,7 +330,9 @@ class TestMoodleEntrypoint(unittest.TestCase):
         done = self.run_entrypoint("5.3.0")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("3.11.8", done.stderr)
-        self.assertEqual(read_text(str(self.code / "version.php")), version_php("3.11.8"))
+        self.assertEqual(
+            read_text(str(self.code / "version.php")), version_php("3.11.8")
+        )
         self.assertEqual(self.php_calls(), [])
 
     def test_a_tree_without_a_release_stops_and_keeps_its_tree(self):

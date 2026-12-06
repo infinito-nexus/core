@@ -4,13 +4,14 @@ from Ansible ``rescue:`` blocks; the lint forbids those).
 
 Captures a full failure snapshot on the current level (all containers with
 their logs and inspect, all swarm services with ps and logs, the systemd
-journal, host resources), then RECURSES: it copies itself into every running
-container that carries python3 and a container runtime (DiD) and repeats the
-capture there, pulling each nested snapshot back under
-``containers/<name>/nested/`` - from the outermost caller down to the deepest
-runtime, however deep the nesting goes. ``RESCUE_SEEN`` carries the ids already
-entered, so a runtime that lists itself is cut as a cycle. ``RESCUE_DEADLINE``
-(optional epoch, handed down every level) caps each command and skips it once past.
+journal, host resources), then RECURSES: it copies itself and its sibling
+modules (``best_effort``, ``host``) into every running container that carries
+python3 and a container runtime (DiD) and repeats the capture there, pulling each
+nested snapshot back under ``containers/<name>/nested/`` - from the outermost
+caller down to the deepest runtime, however deep the nesting goes.
+``RESCUE_SEEN`` carries the ids already entered, so a runtime that lists itself
+is cut as a cycle. ``RESCUE_DEADLINE`` (optional epoch, handed down every level)
+caps each command and skips it once past.
 
 Every collector is best-effort: a missing source must never abort the capture.
 ``INFINITO_RESCUE_DIAGNOSTICS_DIR`` and ``INFINITO_DNS53_SAMPLER_LOG`` are
@@ -24,260 +25,27 @@ Usage:
 from __future__ import annotations
 
 import contextlib
-import json
 import os
-import re
 import shutil
-import subprocess
 import sys
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-_EXEC_TIMEOUT = 120
-_PROBE_TIMEOUT = 30
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-_JOURNAL_TIMEOUT = 600
+import best_effort
+import host
+
+_PROBE_TIMEOUT = 30
 _NESTED_TIMEOUT = 600
 _TAR_TIMEOUT = 300
-_SELF_IN_CONTAINER = "/tmp/rescue-self.py"  # noqa: S108 - fixed staging path inside the inspected container
+_SELF_DIR_IN_CONTAINER = "/tmp/rescue-self"  # noqa: S108 - fixed staging path inside the inspected container
 _LOCAL_DUMPS_ENV = "INFINITO_RESCUE_LOCAL_DUMPS_DIR"
-_DEADLINE_ENV = "RESCUE_DEADLINE"
-_SKIPPED = b"[skipped: past RESCUE_DEADLINE]\n"
 _APP_LOG_TAIL = "find /var/log /var/www /opt /srv -xdev -type f -name '*.log' -size -20971520c -mmin -360 -exec sh -c 'echo \"===== $1\"; tail -n 400 \"$1\"' _ {} ';'"
-_PROBE_HOSTS = ("deb.debian.org", "ghcr.io", "repo.packagist.org")
-_SSHD_LOGIN_SETTINGS = ("permitrootlogin", "authorizedkeysfile", "pubkeyauthentication")
-_ROOT_AUTHORIZED_KEYS = "/root/.ssh/authorized_keys"
-_DNSMASQ_DIRS = (
-    "$(sed -n 's|^ *conf-dir=\\([^,[:space:]]*\\).*|\\1|p' /etc/dnsmasq.conf)"
-)
-_INZONE_PROBE = f"getent hosts rescue-probe.$(grep -rhs '^ *address=/' /etc/dnsmasq.conf {_DNSMASQ_DIRS} | awk -F/ '{{print $2;exit}}')"
 
 
 def runtime_bin() -> str | None:
     return shutil.which("container") or shutil.which("docker")
-
-
-def run(
-    cmd: list[str], *, timeout: float = _EXEC_TIMEOUT, stdin: bytes | None = None
-) -> subprocess.CompletedProcess:
-    """Best-effort subprocess wrapper: never raises, captures everything."""
-    if os.environ.get(_DEADLINE_ENV):
-        timeout = min(timeout, float(os.environ[_DEADLINE_ENV]) - time.time())
-        if timeout <= 0:
-            return subprocess.CompletedProcess(cmd, 124, b"", _SKIPPED)
-    try:
-        return subprocess.run(
-            cmd, input=stdin, capture_output=True, timeout=timeout, check=False
-        )
-    except (subprocess.TimeoutExpired, OSError) as exc:
-        return subprocess.CompletedProcess(cmd, 124, b"", str(exc).encode())
-
-
-def write(path: Path, data: bytes) -> None:
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    except OSError as exc:
-        print(f"rescue: cannot write {path}: {exc}", file=sys.stderr)
-
-
-def capture(
-    out: Path, name: str, cmd: list[str], *, timeout: int = _EXEC_TIMEOUT
-) -> None:
-    result = run(cmd, timeout=timeout)
-    body = result.stdout + result.stderr
-    if not body.strip():
-        body = f"[no output, exit {result.returncode}]\n".encode()
-    write(out / name, body)
-
-
-def source_name(path: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", path.strip("/")) + ".txt"
-
-
-def sanitize(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]", "_", name)
-
-
-def list_lines(cmd: list[str]) -> list[str]:
-    result = run(cmd)
-    if result.returncode != 0:
-        return []
-    return [
-        line
-        for line in result.stdout.decode(errors="replace").splitlines()
-        if line.strip()
-    ]
-
-
-def collect_host(out: Path, app_id: str, context: str, stamp: str) -> None:
-    hostname = run(["hostname"]).stdout.decode(errors="replace").strip()
-    write(
-        out / "meta.txt",
-        f"application_id: {app_id}\ncontext: {context}\ncaptured_utc: {stamp}\nhost: {hostname}\n".encode(),
-    )
-    capture(out, "system.txt", ["uname", "-a"])
-    for name, cmd in (
-        ("df.txt", ["df", "-h"]),
-        ("df-inodes.txt", ["df", "-i"]),
-        ("free.txt", ["free", "-m"]),
-        ("uptime.txt", ["uptime"]),
-        ("systemctl.txt", ["systemctl", "list-units", "--all", "--no-pager"]),
-        ("ip-addr.txt", ["ip", "-4", "addr"]),
-        ("ip-route.txt", ["ip", "-4", "route"]),
-        ("ip-neigh.txt", ["ip", "-4", "neigh"]),
-        ("firewall-rules.txt", ["iptables-save"]),
-        ("sockets-udp.txt", ["ss", "-lunp"]),
-        ("sockets-tcp.txt", ["ss", "-lntp"]),
-        ("processes.txt", ["ps", "-eo", "pid,ppid,stat,etimes,rss,comm"]),
-        ("dnsmasq-conf-d.txt", ["grep", "-rH", ".", "/etc/dnsmasq.d"]),
-        ("resolve-inzone.txt", ["sh", "-c", _INZONE_PROBE]),
-        ("zfs-dev.txt", ["ls", "-l", "/dev/zfs"]),
-        ("zfs-version.txt", ["zfs", "version"]),
-    ):
-        capture(out, name, cmd)
-    collect_resolver_probes(out)
-    collect_dnsmasq_introspection(out)
-    for path in (
-        "/etc/os-release",
-        "/etc/resolv.conf",
-        "/etc/nsswitch.conf",
-        "/etc/hosts",
-        "/etc/dnsmasq.conf",
-        os.environ["INFINITO_DNS53_SAMPLER_LOG"],
-        "/etc/docker/daemon.json",
-        "/proc/modules",
-        "/proc/devices",
-        "/proc/misc",
-        "/proc/net/udp",
-        "/proc/net/tcp",
-        "/proc/net/udp6",
-        "/proc/net/tcp6",
-        "/proc/net/snmp",
-        "/proc/net/netstat",
-        "/proc/net/stat/nf_conntrack",
-    ):
-        capture(out, source_name(path), ["cat", path])
-    capture(out, "dmesg.txt", ["dmesg", "-T"])
-    for name, cmd in (
-        ("journal.txt", ["journalctl", "-b", "--no-pager"]),
-        ("journal-warnings.txt", ["journalctl", "-b", "-p", "warning", "--no-pager"]),
-        ("journal-errors.txt", ["journalctl", "-b", "-p", "err", "--no-pager"]),
-    ):
-        capture(out, name, cmd, timeout=_JOURNAL_TIMEOUT)
-    collect_service_state(out)
-    collect_ssh_login(out, _ROOT_AUTHORIZED_KEYS)
-
-
-def collect_ssh_login(out: Path, authorized_keys: str) -> None:
-    """Args:
-    out: the snapshot directory.
-    authorized_keys: the ``authorized_keys`` file of root.
-    """
-    settings = run(["sshd", "-T"])
-    kept = [
-        line
-        for line in settings.stdout.decode(errors="replace").splitlines()
-        if line.split()[:1] and line.split()[0].lower() in _SSHD_LOGIN_SETTINGS
-    ]
-    write(
-        out / "sshd-login.txt",
-        ("\n".join(kept) + "\n").encode()
-        if kept
-        else f"[no login setting, exit {settings.returncode}]\n".encode()
-        + settings.stderr,
-    )
-    capture(
-        out, "root-authorized-keys.txt", ["ssh-keygen", "-l", "-f", authorized_keys]
-    )
-
-
-def collect_dnsmasq_introspection(out: Path) -> None:
-    """fd table and rlimits of every live dnsmasq process."""
-    for pid in " ".join(list_lines(["pidof", "dnsmasq"])).split():
-        capture(out, f"dnsmasq-{pid}-fd.txt", ["ls", "-l", f"/proc/{pid}/fd"])
-        capture(out, f"dnsmasq-{pid}-limits.txt", ["cat", f"/proc/{pid}/limits"])
-
-
-def daemon_json_dns() -> list[str]:
-    """Nameservers pinned under the ``dns`` key of /etc/docker/daemon.json.
-
-    A Tor node's resolv.conf names only the local dnsmasq, so probing its
-    entries alone cannot say whether the pinned upstream was still alive when
-    that dnsmasq went silent. Anything unreadable or keyless yields [].
-    """
-    proc = run(["cat", "/etc/docker/daemon.json"])
-    if proc.returncode != 0:
-        return []
-    try:
-        dns = json.loads(proc.stdout.decode(errors="replace")).get("dns")
-    except ValueError:
-        return []
-    if not isinstance(dns, list):
-        return []
-    return [str(server) for server in dns]
-
-
-def collect_resolver_probes(out: Path) -> None:
-    """Resolve each probed name, once through the stack and once per nameserver."""
-    tool = next(
-        (
-            argv
-            for argv in (
-                ["dig", "+time=3", "+tries=1"],
-                ["nslookup", "-timeout=3"],
-            )
-            if shutil.which(argv[0])
-        ),
-        None,
-    )
-    servers = [
-        parts[1]
-        for parts in (line.split() for line in list_lines(["cat", "/etc/resolv.conf"]))
-        if parts[:1] == ["nameserver"] and len(parts) > 1
-    ]
-    servers += [server for server in daemon_json_dns() if server not in servers]
-    for host in _PROBE_HOSTS:
-        capture(out, f"resolve-{source_name(host)}", ["getent", "hosts", host])
-        if not tool:
-            continue
-        for server in servers:
-            argv = (
-                [*tool, f"@{server}", host, "A"]
-                if tool[0] == "dig"
-                else [*tool, host, server]
-            )
-            capture(out, f"resolve-{source_name(f'{host}-via-{server}')}", argv)
-
-
-def collect_service_state(out: Path) -> None:
-    """Dump per-service liveness for every loaded service unit.
-
-    ``systemctl list-units`` reports a forking unit as active/running while its
-    guessed main process is gone, and the containers carry no ``ps``, so the
-    unit table alone cannot answer whether a daemon is still there. MainPID and
-    NRestarts can.
-    """
-    units = [
-        line.split()[0]
-        for line in list_lines(
-            ["systemctl", "list-units", "--type=service", "--all", "--no-pager"]
-        )
-        if line.split() and line.split()[0].endswith(".service")
-    ]
-    if not units:
-        return
-    capture(
-        out,
-        "service-state.txt",
-        [
-            "systemctl",
-            "show",
-            "--property=Id,ActiveState,SubState,MainPID,NRestarts,ExecMainStatus,ExecMainStartTimestamp",
-            *units,
-        ],
-    )
 
 
 def collect_local_dumps(out: Path) -> None:
@@ -316,47 +84,51 @@ def collect_networks(out: Path, rt: str) -> None:
     which forwards to whatever the network was created with, so ``inspect`` on
     the container shows the address but never the forwarder behind it.
     """
-    capture(out, "networks.txt", [rt, "network", "ls"])
-    for net in list_lines([rt, "network", "ls", "--format", "{{.Name}}"]):
-        capture(
+    best_effort.capture(out, "networks.txt", [rt, "network", "ls"])
+    for net in best_effort.list_lines([rt, "network", "ls", "--format", "{{.Name}}"]):
+        best_effort.capture(
             out / "networks",
-            f"{sanitize(net)}.inspect.json",
+            f"{best_effort.sanitize(net)}.inspect.json",
             [rt, "network", "inspect", net],
         )
 
 
 def collect_runtime(out: Path, rt: str) -> tuple[list[str], list[str]]:
-    capture(out, "runtime.txt", [rt, "info"])
-    capture(out, "stats.txt", [rt, "stats", "--no-stream", "--no-trunc"])
-    capture(out, "containers.txt", [rt, "ps", "-a"])
-    capture(out, "runtime-df.txt", [rt, "system", "df", "-v"])
-    capture(out, "volumes.txt", [rt, "volume", "ls"])
-    capture(out, "images.txt", [rt, "image", "ls", "--digests", "--no-trunc"])
-    capture(out, "nodes.txt", [rt, "node", "ls"])
+    best_effort.capture(out, "runtime.txt", [rt, "info"])
+    best_effort.capture(out, "stats.txt", [rt, "stats", "--no-stream", "--no-trunc"])
+    best_effort.capture(out, "containers.txt", [rt, "ps", "-a"])
+    best_effort.capture(out, "runtime-df.txt", [rt, "system", "df", "-v"])
+    best_effort.capture(out, "volumes.txt", [rt, "volume", "ls"])
+    best_effort.capture(
+        out, "images.txt", [rt, "image", "ls", "--digests", "--no-trunc"]
+    )
+    best_effort.capture(out, "nodes.txt", [rt, "node", "ls"])
     collect_networks(out, rt)
-    capture(
+    best_effort.capture(
         out,
         "journal-daemon.txt",
         ["journalctl", "-b", "-u", "docker", "-u", "containerd", "--no-pager"],
-        timeout=_JOURNAL_TIMEOUT,
+        timeout=best_effort.JOURNAL_TIMEOUT,
     )
-    capture(
+    best_effort.capture(
         out,
         "journal-kill-markers.txt",
         ["journalctl", "-b", "-t", "infinito-kill", "--no-pager"],
-        timeout=_JOURNAL_TIMEOUT,
+        timeout=best_effort.JOURNAL_TIMEOUT,
     )
-    capture(
+    best_effort.capture(
         out / "containers",
         "_events.txt",
         ["timeout", "--foreground", "15", rt, "events", "--since", "6h"],
         timeout=40,
     )
-    containers = list_lines([rt, "ps", "-a", "--format", "{{.Names}}"])
+    containers = best_effort.list_lines([rt, "ps", "-a", "--format", "{{.Names}}"])
     for name in containers:
-        safe = sanitize(name)
-        capture(out / "containers", f"{safe}.log", [rt, "logs", name])
-        capture(out / "containers", f"{safe}.inspect.json", [rt, "inspect", name])
+        safe = best_effort.sanitize(name)
+        best_effort.capture(out / "containers", f"{safe}.log", [rt, "logs", name])
+        best_effort.capture(
+            out / "containers", f"{safe}.inspect.json", [rt, "inspect", name]
+        )
         for suffix, argv, probe_timeout in (
             ("resolv-conf.txt", ["cat", "/etc/resolv.conf"], _PROBE_TIMEOUT),
             (
@@ -364,17 +136,21 @@ def collect_runtime(out: Path, rt: str) -> tuple[list[str], list[str]]:
                 ["systemctl", "status", "--all", "--no-pager"],
                 _PROBE_TIMEOUT,
             ),
-            ("journal.txt", ["journalctl", "-b", "--no-pager"], _EXEC_TIMEOUT),
+            (
+                "journal.txt",
+                ["journalctl", "-b", "--no-pager"],
+                best_effort.EXEC_TIMEOUT,
+            ),
             ("app-logs.txt", ["sh", "-c", _APP_LOG_TAIL], _PROBE_TIMEOUT),
         ):
-            capture(
+            best_effort.capture(
                 out / "containers",
                 f"{safe}.{suffix}",
                 [rt, "exec", name, *argv],
                 timeout=probe_timeout,
             )
         if "postgres" in name:
-            capture(
+            best_effort.capture(
                 out / "containers",
                 f"{safe}.pg_stat_activity.txt",
                 [
@@ -388,20 +164,20 @@ def collect_runtime(out: Path, rt: str) -> tuple[list[str], list[str]]:
                     "SELECT pid, usename, datname, state, wait_event_type, backend_start, query_start, left(query, 120) AS query FROM pg_stat_activity ORDER BY backend_start;",
                 ],
             )
-    capture(out, "services.txt", [rt, "service", "ls"])
-    services = list_lines([rt, "service", "ls", "--format", "{{.Name}}"])
+    best_effort.capture(out, "services.txt", [rt, "service", "ls"])
+    services = best_effort.list_lines([rt, "service", "ls", "--format", "{{.Name}}"])
     for svc in services:
-        safe = sanitize(svc)
+        safe = best_effort.sanitize(svc)
         for suffix, argv in (
             ("ps.txt", ["service", "ps", "--no-trunc", svc]),
             ("log", ["service", "logs", "--no-task-ids", svc]),
         ):
-            capture(out / "services", f"{safe}.{suffix}", [rt, *argv])
+            best_effort.capture(out / "services", f"{safe}.{suffix}", [rt, *argv])
     return containers, services
 
 
 def _container_can_recurse(rt: str, name: str) -> bool:
-    probe = run(
+    probe = best_effort.run(
         [
             rt,
             "exec",
@@ -412,6 +188,22 @@ def _container_can_recurse(rt: str, name: str) -> bool:
         ]
     )
     return probe.returncode == 0
+
+
+def _copy_into(rt: str, name: str, module: Path) -> bool:
+    copied = best_effort.run(
+        [
+            rt,
+            "exec",
+            "-i",
+            name,
+            "sh",
+            "-c",
+            f"mkdir -p {_SELF_DIR_IN_CONTAINER} && cat > {_SELF_DIR_IN_CONTAINER}/{module.name}",
+        ],
+        stdin=module.read_bytes(),  # nocheck: cache-read - one-shot self-copy into the container; binary-safe and never re-read
+    )
+    return copied.returncode == 0
 
 
 def recurse(
@@ -426,21 +218,24 @@ def recurse(
     self_path = Path(__file__).resolve()
     if not self_path.is_file():
         return 0
+    modules = (
+        self_path,
+        Path(best_effort.__file__).resolve(),
+        Path(host.__file__).resolve(),
+    )
     nested_n = 0
     nested_out = f"/tmp/rescue-nested-{stamp}-{os.getpid()}"  # noqa: S108 - staging dir inside the inspected container, removed after the tar pull
-    for name in list_lines([rt, "ps", "--format", "{{.Names}}"]):
-        cid = "".join(list_lines([rt, "inspect", "--format", "{{.Id}}", name]))
+    for name in best_effort.list_lines([rt, "ps", "--format", "{{.Names}}"]):
+        cid = "".join(
+            best_effort.list_lines([rt, "inspect", "--format", "{{.Id}}", name])
+        )
         if not cid or cid in seen:
             continue
         if not _container_can_recurse(rt, name):
             continue
-        copied = run(
-            [rt, "exec", "-i", name, "sh", "-c", f"cat > {_SELF_IN_CONTAINER}"],
-            stdin=self_path.read_bytes(),  # nocheck: cache-read - one-shot self-copy into the container; binary-safe and never re-read
-        )
-        if copied.returncode != 0:
+        if not all(_copy_into(rt, name, module) for module in modules):
             continue
-        run(
+        best_effort.run(
             [
                 rt,
                 "exec",
@@ -451,32 +246,34 @@ def recurse(
                 "-e",
                 "RESCUE_SEEN=" + ",".join([*seen, cid] if cid else seen),
                 "-e",
-                f"{_DEADLINE_ENV}={os.environ.get(_DEADLINE_ENV, '')}",
+                f"{best_effort.DEADLINE_ENV}={os.environ.get(best_effort.DEADLINE_ENV, '')}",
                 "-e",
                 f"{_LOCAL_DUMPS_ENV}={os.environ.get(_LOCAL_DUMPS_ENV, '')}",
                 "-e",
                 f"INFINITO_DNS53_SAMPLER_LOG={os.environ['INFINITO_DNS53_SAMPLER_LOG']}",
                 name,
                 "python3",
-                _SELF_IN_CONTAINER,
+                f"{_SELF_DIR_IN_CONTAINER}/{self_path.name}",
                 app_id,
                 f"nested in {name}" + (f"; {context}" if context else ""),
             ],
             timeout=_NESTED_TIMEOUT,
         )
-        dest = out / "containers" / sanitize(name) / "nested"
+        dest = out / "containers" / best_effort.sanitize(name) / "nested"
         dest.mkdir(parents=True, exist_ok=True)
-        tar = run(
+        tar = best_effort.run(
             [rt, "exec", name, "tar", "-C", nested_out, "-cf", "-", "."],
             timeout=_TAR_TIMEOUT,
         )
         if tar.returncode == 0 and tar.stdout:
-            run(
+            best_effort.run(
                 ["tar", "-C", str(dest), "-xf", "-"],
                 stdin=tar.stdout,
                 timeout=_TAR_TIMEOUT,
             )
-        run([rt, "exec", name, "rm", "-rf", nested_out, _SELF_IN_CONTAINER])
+        best_effort.run(
+            [rt, "exec", name, "rm", "-rf", nested_out, _SELF_DIR_IN_CONTAINER]
+        )
         nested_n += 1
     return nested_n
 
@@ -497,7 +294,7 @@ def main(argv: list[str]) -> int:
     out = Path(out_base) / f"{app_id}-{stamp}-{os.getpid()}"
     out.mkdir(parents=True, exist_ok=True)
 
-    collect_host(out, app_id, context, stamp)
+    host.collect_host(out, app_id, context, stamp)
     collect_local_dumps(out)
     rt = runtime_bin()
     containers: list[str] = []
