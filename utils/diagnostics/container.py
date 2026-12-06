@@ -46,6 +46,8 @@ _DEADLINE_ENV = "RESCUE_DEADLINE"
 _SKIPPED = b"[skipped: past RESCUE_DEADLINE]\n"
 _APP_LOG_TAIL = "find /var/log /var/www /opt /srv -xdev -type f -name '*.log' -size -20971520c -mmin -360 -exec sh -c 'echo \"===== $1\"; tail -n 400 \"$1\"' _ {} ';'"
 _PROBE_HOSTS = ("deb.debian.org", "ghcr.io", "repo.packagist.org")
+_SSHD_LOGIN_SETTINGS = ("permitrootlogin", "authorizedkeysfile", "pubkeyauthentication")
+_ROOT_AUTHORIZED_KEYS = "/root/.ssh/authorized_keys"
 _DNSMASQ_DIRS = (
     "$(sed -n 's|^ *conf-dir=\\([^,[:space:]]*\\).*|\\1|p' /etc/dnsmasq.conf)"
 )
@@ -165,6 +167,30 @@ def collect_host(out: Path, app_id: str, context: str, stamp: str) -> None:
     ):
         capture(out, name, cmd, timeout=_JOURNAL_TIMEOUT)
     collect_service_state(out)
+    collect_ssh_login(out, _ROOT_AUTHORIZED_KEYS)
+
+
+def collect_ssh_login(out: Path, authorized_keys: str) -> None:
+    """Args:
+    out: the snapshot directory.
+    authorized_keys: the ``authorized_keys`` file of root.
+    """
+    settings = run(["sshd", "-T"])
+    kept = [
+        line
+        for line in settings.stdout.decode(errors="replace").splitlines()
+        if line.split()[:1] and line.split()[0].lower() in _SSHD_LOGIN_SETTINGS
+    ]
+    write(
+        out / "sshd-login.txt",
+        ("\n".join(kept) + "\n").encode()
+        if kept
+        else f"[no login setting, exit {settings.returncode}]\n".encode()
+        + settings.stderr,
+    )
+    capture(
+        out, "root-authorized-keys.txt", ["ssh-keygen", "-l", "-f", authorized_keys]
+    )
 
 
 def collect_dnsmasq_introspection(out: Path) -> None:

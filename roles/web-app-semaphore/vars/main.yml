@@ -606,6 +606,12 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
   TLS_MODE: "self_signed"
   DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
   SYS_SVC_SSHD_PERMIT_ROOT_LOGIN: "prohibit-password"
+  applications:
+    sys-svc-sshd:
+      services:
+        svc-sshd:
+          debug:
+            enabled: true
   users:
     root:
       authorized_keys:

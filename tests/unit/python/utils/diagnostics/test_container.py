@@ -8,6 +8,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -387,6 +388,88 @@ class CollectTests(unittest.TestCase):
             self.assertIn("NRestarts", shown[0][2])
             self.assertEqual(shown[0][3:], ["dnsmasq.service", "tor.service"])
             self.assertTrue((out / "service-state.txt").is_file())
+
+    def test_sshd_login_keeps_only_the_settings_that_decide_a_key_login(self):
+        mod = _load()
+        effective = (
+            b"port 22\npermitrootlogin without-password\npubkeyauthentication yes\n"
+            b"passwordauthentication no\nauthorizedkeysfile .ssh/authorized_keys\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(mod, "run", return_value=_cp([], stdout=effective)):
+                mod.collect_ssh_login(out, "/absent/authorized_keys")
+            kept = (out / "sshd-login.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            kept,
+            [
+                "permitrootlogin without-password",
+                "pubkeyauthentication yes",
+                "authorizedkeysfile .ssh/authorized_keys",
+            ],
+        )
+        self.assertNotIn("passwordauthentication no", kept)
+
+    def test_sshd_login_records_why_sshd_printed_no_setting(self):
+        mod = _load()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(
+                mod, "run", return_value=_cp([], rc=1, stderr=b"sshd: no hostkeys\n")
+            ):
+                mod.collect_ssh_login(out, "/absent/authorized_keys")
+            self.assertEqual(
+                (out / "sshd-login.txt").read_text(encoding="utf-8"),
+                "[no login setting, exit 1]\nsshd: no hostkeys\n",
+            )
+
+    def test_root_keys_are_recorded_by_fingerprint_never_by_key(self):
+        if not shutil.which("ssh-keygen"):
+            self.fail("ssh-keygen is required to fingerprint a real key")
+        mod = _load()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "snapshot"
+            key = Path(td) / "id_ed25519"
+            subprocess.run(
+                [
+                    "ssh-keygen",
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "probe",
+                    "-f",
+                    str(key),
+                ],
+                check=True,
+            )
+            public = key.with_suffix(".pub").read_text(encoding="utf-8")
+            authorized = Path(td) / "authorized_keys"
+            authorized.write_text(public, encoding="utf-8")
+            fingerprint = subprocess.run(
+                ["ssh-keygen", "-l", "-f", str(authorized)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.split()[1]
+            real_run = mod.run
+            with mock.patch.object(
+                mod,
+                "run",
+                side_effect=lambda cmd, **kw: (
+                    _cp(cmd) if cmd[0] == "sshd" else real_run(cmd, **kw)
+                ),
+            ):
+                mod.collect_ssh_login(out, str(authorized))
+            recorded = (out / "root-authorized-keys.txt").read_text(encoding="utf-8")
+            mod.capture(out, "copied.txt", ["cat", str(authorized)])
+            copied = (out / "copied.txt").read_text(encoding="utf-8")
+        self.assertIn(fingerprint, recorded)
+        self.assertNotIn(public.split()[1], recorded)
+        with self.subTest("negative control: a plain copy of the file leaks the key"):
+            self.assertIn(public.split()[1], copied)
 
     def test_service_state_writes_nothing_without_units(self):
         mod = _load()
