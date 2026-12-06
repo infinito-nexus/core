@@ -94,9 +94,9 @@ moodle_swap_code_dir() {
   find "${MOODLE_CODE_DIR}" -mindepth 1 -maxdepth 1 ! -name "${MOODLE_BOOTSTRAP_LOCK##*/}" ! -name "${MOODLE_BOOTSTRAP_STAGE##*/}" ! -name "${MOODLE_BOOTSTRAP_SENTINEL##*/}" -exec rm -rf {} +
   find "${MOODLE_BOOTSTRAP_STAGE}" -mindepth 1 -maxdepth 1 -exec mv -t "${MOODLE_CODE_DIR}" {} +
   rmdir "${MOODLE_BOOTSTRAP_STAGE}"
-  chown -R "${MOODLE_RUNTIME_USER}:${MOODLE_RUNTIME_USER}" "${MOODLE_CODE_DIR}" || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  find "${MOODLE_CODE_DIR}" -type d -exec chmod 0755 {} + || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  find "${MOODLE_CODE_DIR}" -type f -exec chmod 0644 {} + || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+  find "${MOODLE_CODE_DIR}" \( ! -user "${MOODLE_RUNTIME_USER}" -o ! -group "${MOODLE_RUNTIME_USER}" \) -exec chown -h "${MOODLE_RUNTIME_USER}:${MOODLE_RUNTIME_USER}" {} + || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+  find "${MOODLE_CODE_DIR}" -type d ! -perm 0755 -exec chmod 0755 {} + || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+  find "${MOODLE_CODE_DIR}" -type f ! -perm 0644 -exec chmod 0644 {} + || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 }
 
 moodle_require_installed_site() {
