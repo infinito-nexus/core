@@ -5,3 +5,10 @@ mcp-web-app-gitlab:
   accounts: []
   description: Account the GitLab MCP personal access token belongs to; a token on root reads every private project
 platform_administrator: {}
+web-app-gitlab-git:
+  username: git
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "CNG images: gitlab-rails/Dockerfile.erb adduser git, first free uid on the Debian slim base (adduser FIRST_UID 1000)"

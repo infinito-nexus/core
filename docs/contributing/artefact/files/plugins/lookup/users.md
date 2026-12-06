@@ -64,6 +64,29 @@ You MUST add new user defaults in the owning role:
 
 The lookup discovers the entry automatically on the next run. No generator step is required.
 
+## Container Users 🐳
+
+Every user a role's container runs as or chowns to MUST come from the role's `meta/users.yml`: the user its Dockerfile creates and the user its upstream base image ships (`www-data`, `node`, ...). Dockerfiles, compose templates, shell files and tasks MUST NOT write a username or uid out; [test_users_from_meta.py](../../../../../../tests/lint/repository/test_users_from_meta.py) enforces it. `root` and uid `0` are exempt.
+
+Such a user carries `scope: container`:
+
+```yaml
+# roles/web-app-shopware/meta/users.yml
+web-app-shopware-www-data:
+  username: www-data
+  uid: 82
+  gid: 82
+  scope: container
+  accounts: []
+```
+
+- The key MUST be `<role>-<username>`, so two roles shipping the same image user never share a key.
+- `accounts` MUST be `[]` and `roles` MUST be unset: the entry is never provisioned in any directory, mail provider or inventory.
+- `uid` MUST be set, and `gid` when it differs, to the value the image uses. Take it from the image's own Dockerfile or source, never from a guess.
+- The entry is exempt from the global username, email and uid uniqueness. Within its role, container users MUST NOT share a username or a uid.
+- `scope` accepts no other value; the lookup raises for an unknown one and for any breach above.
+- The role reads the values through `lookup('users', '<role>-<username>').username|uid|gid` in `vars/main.yml` and hands them to the Dockerfile as build arguments, as [svc-runner](../../../../../../roles/svc-runner/vars/main.yml) does.
+
 ## Overriding a User Entry 🛠️
 
 You MUST override user values through the normal Ansible variable `users`:
@@ -107,7 +130,7 @@ platform_administrator:
 | File | Purpose |
 |---|---|
 | [users.py](../../../../../../plugins/lookup/users.py) | Runtime entry point for the `users` lookup. |
-| `utils/cache/users/` | Shared aggregation helper package that builds and caches defaults, handles reserved users, UID/GID allocation, and uniqueness validation. Placeholder substitution (DOMAIN_PRIMARY / ORGANIZATION / SOFTWARE_NAME) lives in [users/placeholders.py](../../../../../../utils/cache/users/placeholders.py), the validation of every `forward` in [users/forwards.py](../../../../../../utils/cache/users/forwards.py). |
+| `utils/cache/users/` | Shared aggregation helper package that builds and caches defaults, handles reserved users, UID/GID allocation, and uniqueness validation. Placeholder substitution (DOMAIN_PRIMARY / ORGANIZATION / SOFTWARE_NAME) lives in [users/placeholders.py](../../../../../../utils/cache/users/placeholders.py), the validation of every `forward` in [users/forwards.py](../../../../../../utils/cache/users/forwards.py), the `scope` rules in [users/scope.py](../../../../../../utils/cache/users/scope.py). |
 | [carrier.py](../../../../../../utils/cache/carrier.py) | The play-scoped carrier: fact name, `merged_users_cache_key`, and the reader that serves the carried payload. |
 | [tokens.py](../../../../../../utils/cache/tokens.py) | The token store the users are hydrated from: the tokens file, the `sys_token_store_users` fact and the digest both cache keys share. |
 | [test_users.py](../../../../../../tests/unit/python/plugins/lookup/test_users.py) | Unit tests covering the full-dict, single-entry, override, strict missing, and non-strict missing cases. |

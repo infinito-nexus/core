@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-kix-kix:
+  username: kix
+  uid: 110010100
+  gid: 0
+  scope: container
+  accounts: []
+  description: "KIX backend/frontend run as bare uid 110010100 (kix-on-premise docker-compose.yml); the image has no passwd entry for it, so the runtime gid is 0 and the username is a label only"

@@ -9,3 +9,17 @@ web-app-wazuh-api:
   username: wazuh-wui
   accounts: []
   description: Wazuh API account the dashboard connects with; created by wazuh.manager
+web-app-wazuh-wazuh-indexer:
+  username: wazuh-indexer
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "wazuh/wazuh-indexer and wazuh-dashboard images: wazuh-docker v4.14.11 build-docker-images/wazuh-indexer/Dockerfile useradd --uid 1000, groupadd -g 1000"
+web-app-wazuh-wazuh:
+  username: wazuh
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: "wazuh/wazuh-manager image: wazuh-docker v4.14.11 indexer-certs-creator/config/entrypoint.sh chowns the manager certs to 999:999"

@@ -139,6 +139,44 @@ class TestLoadUserDefs(unittest.TestCase):
                 cache_users._load_user_defs(roles)
 
 
+class TestContainerScope(unittest.TestCase):
+    def _defs(self, tmp: str, entry: str) -> OrderedDict:
+        roles = Path(tmp) / "roles"
+        for role in ("web-app-a", "web-app-b"):
+            _write(roles / role / ROLE_FILE_META_USERS, entry.format(role=role))
+        _write(roles / "web-app-c" / ROLE_FILE_META_USERS, "www-data: {uid: 33}\n")
+        return cache_users._load_user_defs(roles)
+
+    def test_container_users_are_exempt_from_global_uniqueness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            defs = self._defs(
+                tmp,
+                "{role}-www-data: {{username: www-data, uid: 33, gid: 33, "
+                "scope: container, accounts: []}}\n",
+            )
+            users = cache_users._build_users(
+                defs, primary_domain="x.example", start_id=1001, become_pwd="pw"
+            )
+        self.assertEqual(
+            {users[key]["uid"] for key in ("web-app-a-www-data", "web-app-b-www-data")},
+            {users["www-data"]["uid"]},
+        )
+
+    def test_malformed_container_users_raise(self):
+        for entry in (
+            "{role}-x: {{uid: 33, scope: image, accounts: []}}\n",
+            "{role}-x: {{uid: 33, scope: container, accounts: [identity]}}\n",
+            "{role}-x: {{scope: container, accounts: []}}\n",
+            "x: {{uid: 33, scope: container, accounts: []}}\n",
+        ):
+            with (
+                self.subTest(entry=entry),
+                tempfile.TemporaryDirectory() as tmp,
+                self.assertRaises(ValueError),
+            ):
+                self._defs(tmp, entry)
+
+
 class TestBuildUsers(unittest.TestCase):
     def test_allocates_distinct_uids_for_users_without_explicit_uid(self):
         defs: OrderedDict[str, dict] = OrderedDict(

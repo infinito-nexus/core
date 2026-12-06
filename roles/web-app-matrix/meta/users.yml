@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-matrix-synapse:
+  username: synapse
+  uid: 991
+  gid: 991
+  scope: container
+  accounts: []
+  description: Numeric runtime user of the matrixdotorg/synapse image, uid from upstream docker/start.py (ownership 991:991)

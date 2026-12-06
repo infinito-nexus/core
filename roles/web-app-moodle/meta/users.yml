@@ -8,3 +8,10 @@ mcp-web-app-moodle:
     validation: "[^A-Za-z0-9]"
   description: Account the Moodle web-service token is issued for; a token on the site administrator would bypass every capability check
 platform_administrator: {}
+web-app-moodle-www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+  description: "php:8.3-fpm image (FROM debian): Debian base-passwd www-data 33:33"

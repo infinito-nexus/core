@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-bookwyrm-bookwyrm:
+  username: bookwyrm
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: Runtime user of the bookwyrm image; 1000 is the first regular id adduser yielded on python slim, which ships no user at or above 1000

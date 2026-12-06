@@ -34,8 +34,8 @@ MATRIX_SYNAPSE_IMAGE: "{{ lookup('config', application_id, 'services.synapse.ima
 MATRIX_SYNAPSE_SERVICE: "{{ lookup('container_service', application_id, 'synapse') }}"
 MATRIX_SYNAPSE_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'synapse') }}"
 MATRIX_SYNAPSE_VOLUME: "{{ lookup('volume', application_id, 'synapse_data').name }}"
-MATRIX_SYNAPSE_UID: 991
-MATRIX_SYNAPSE_GID: 991
+MATRIX_SYNAPSE_UID: "{{ lookup('users', 'web-app-matrix-synapse').uid }}"
+MATRIX_SYNAPSE_GID: "{{ lookup('users', 'web-app-matrix-synapse').gid }}"
 MATRIX_MDAD_SERVICE_KEY: "matrix"
 MATRIX_MDAD_CONTAINER: "{{ application_id | entity_name }}"
 MATRIX_MDAD_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, MATRIX_MDAD_SERVICE_KEY) }}"

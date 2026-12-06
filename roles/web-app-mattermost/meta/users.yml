@@ -2,3 +2,10 @@
 platform_administrator:
   tokens:
     web-app-mattermost: ""
+web-app-mattermost-mattermost:
+  username: mattermost
+  uid: 2000
+  gid: 2000
+  scope: container
+  accounts: []
+  description: Mattermost server user, PUID/PGID of mattermost/mattermost server/build/Dockerfile

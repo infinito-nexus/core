@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+web-app-n8n-node:
+  username: node
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "Runtime user of the n8n image, measured with id: uid=1000(node) gid=1000(node)"

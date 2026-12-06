@@ -3,7 +3,7 @@
 
 - name: 📁 create backup user
   user:
-    name: backup
+    name: "{{ USER_BACKUP_USER }}"
     home: "{{ USER_BACKUP_HOME }}"
     shell: /bin/sh
     create_home: true

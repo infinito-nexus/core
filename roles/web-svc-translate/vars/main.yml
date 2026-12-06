@@ -7,6 +7,9 @@ TRANSLATE_CONTAINER: "{{ entity_name }}"
 TRANSLATE_PORT: "{{ lookup('config', application_id, 'services.translate.ports.internal.http') }}"
 TRANSLATE_BASE_IMAGE: "{{ lookup('config', application_id, 'services.translate.image') }}"
 TRANSLATE_BASE_VERSION: "{{ lookup('config', application_id, 'services.translate.version') }}"
+TRANSLATE_USER: "{{ lookup('users', 'web-svc-translate-translate').username }}"
+TRANSLATE_UID: "{{ lookup('users', 'web-svc-translate-translate').uid }}"
+TRANSLATE_GID: "{{ lookup('users', 'web-svc-translate-translate').gid }}"
 TRANSLATE_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 
 TRANSLATE_CACHE_CA_FILE: /opt/package-frontend-ca.crt

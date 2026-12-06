@@ -34,6 +34,8 @@ from utils.cache.users.placeholders import (
 from utils.cache.users.placeholders import (
     substitute_scalar_placeholders as _substitute_scalar_placeholders,
 )
+from utils.cache.users.scope import is_container_scoped as _is_container_scoped
+from utils.cache.users.scope import validate_role_scopes as _validate_role_scopes
 from utils.cache.yaml import load_yaml as _load_yaml_cached
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -96,6 +98,7 @@ def _load_user_defs(roles_dir: Path) -> OrderedDict[str, dict[str, Any]]:
         users = _load_yaml_cached(Path(filepath), default_if_missing={})
         if not isinstance(users, dict):
             continue
+        _validate_role_scopes(Path(filepath).parent.parent.name, users, filepath)
 
         for key, overrides in users.items():
             if not isinstance(overrides, dict):
@@ -140,7 +143,7 @@ def _build_users(
     used_uids = set()
 
     for key, overrides in defs.items():
-        if "uid" in overrides:
+        if "uid" in overrides and not _is_container_scoped(overrides):
             uid = overrides["uid"]
             if uid in used_uids:
                 raise ValueError(f"Duplicate uid {uid} for user '{key}'")
@@ -197,10 +200,14 @@ def _build_users(
             "forward": forward,
             "description": description,
         }
+        if "scope" in overrides:
+            users[key]["scope"] = overrides["scope"]
 
     seen_usernames: set[str] = set()
     seen_emails: set[str] = set()
     for entry in users.values():
+        if _is_container_scoped(entry):
+            continue
         username = entry["username"]
         email = entry["email"]
         if username in seen_usernames:
