@@ -223,6 +223,46 @@ deploys, empty meaning `INFINITO_SWARM_MESHES` from `default.env`; pointing it a
 an `inventories/examples/*/wireguard.yml` with `vpn: enforced` and `mode: swarm`
 is how an example is deployed in CI.
 
+The `migration` input drives the migration axis: 🪜 upgrade, 🆕 fresh. A migration row deploys its
+role twice on one runner: pass 1 from the role's baseline release with that
+release's own tooling (a detached worktree of the tag: its `dedicated.sh` for
+host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
+under test on the same stack, keeping the Docker root and the inventory pass 1
+generated, so the credentials stay in force. The baseline is, per versioned
+dependency of `meta/services.yml` (an `image` with a `version`, a `repository`
+with a `ref`), the newest release tag whose major is lower than at `HEAD`, and
+the oldest of those across the dependencies. A dependency without a lower
+major in any release falls back to the oldest release tag carrying a lower
+minor or patch version of the same major (`15.6` before `15.8`, `15.6-alpine`
+before `15.8-alpine`, `v2.3.0` before `v2.4.1`); an equal version or one that
+cannot be ordered is no candidate. The candidates are only the release tags
+whose own tooling can run the row's deploy mode in pass 1 (`dedicated.sh` for
+host and compose, `utils/tests/swarm/matrix.py` for swarm), so one role can
+have a different baseline per mode, or none in one mode.
+`python -m cli.meta.ci.baseline [--mode <mode>] <role>` prints, per mode, the
+baseline and, per dependency, its version there and at `HEAD` and which rule
+chose it. Versions without a leading numeric major are ignored. The baseline
+is deterministic; only whether a row upgrades or installs fresh rotates. Only
+a row whose role has a baseline in the row's mode can migrate:
+
+| Value | Effect |
+|---|---|
+| `auto` | rotates the axis over the rows with a baseline; a priority row runs both a fresh and a migration deploy |
+| `enabled` | every row with a baseline migrates |
+| `disabled` | no row migrates and no baseline is resolved |
+
+Every row's title carries one migration glyph after the engine glyph, 🪜 for
+an upgrade and 🆕 for a fresh install, for example
+`🐳🌐🛣️🌀🦓🖥️🔺🪜Nextcloud#0`. The plan table shows that glyph in its 🪜
+column, and on an upgrade row names the baseline tag and each migrated
+dependency's version there in 🛫 Origin and `HEAD` with the same dependencies'
+versions in 🛬 Destination. A selection token pins the axis with `^on` or
+`^off` (`web-app-nextcloud#0@compose^on`); a pasted title pins it through its
+glyph. A failed pass 1 fails the job with
+`Baseline deploy failed (<tag>)`, a failed pass 2 with
+`Upgrade deploy failed (from <tag>)`, and both passes append their outcome to
+the job summary.
+
 `distros`, `filesystem` and `architectures` narrow the pools the other axes
 draw from. All three default to empty, which means the whole declared set. That
 is what a sweep wants, because the rows are spread over the pool rather than all
@@ -292,6 +332,7 @@ reproduces by re-running the same sweep:
 | mode | `(position + sweep) % len(modes the role offers)` |
 | network | `(position + sweep // 2) % len(network modes the row can take)` |
 | vpn (swarm rows) | `(position // 2 + sweep // 4) % 2` |
+| 🪜/🆕 migration (rows with a baseline) | `(position // 4 + sweep // 8) % 2` |
 | distro | `(position + sweep) % len(distro pool)` |
 | filesystem | `(position // len(distro pool) + sweep) % len(filesystem pool)` |
 | architecture | `(position + sweep) % len(architecture pool)` |

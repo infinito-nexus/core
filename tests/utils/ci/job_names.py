@@ -22,6 +22,7 @@ from utils.github.variant.axes import (
     FILESYSTEMS,
     LOCAL_GLYPH,
 )
+from utils.github.variant.migration import migration_glyph
 from utils.github.variant.network import NETWORK_DEPLOY_MODES
 from utils.github.variant.vpn import VPN_DEPLOY_MODES
 from utils.networks.reachability import CLEARNET
@@ -64,11 +65,12 @@ def row_label(
     distro: str = DISTROS[0],
     filesystem: str = FILESYSTEMS[0],
     architecture: str = ARCHITECTURES[0],
+    migration: bool = False,
 ) -> str:
     """The ``matrix.label`` axes assigns to one row: mode glyph, network glyph
     on the modes that carry the network axis, mesh glyph on the modes that
-    carry the mesh axis, distro, filesystem and architecture glyphs, and the
-    display name."""
+    carry the mesh axis, distro, filesystem and architecture glyphs, the
+    upgrade or fresh glyph, and the display name."""
     deploy_mode = _MODE_NAMES[mode]
     glyphs = to_emoji(deploy_mode)
     glyphs += to_emoji(network) if deploy_mode in NETWORK_DEPLOY_MODES else LOCAL_GLYPH
@@ -78,6 +80,7 @@ def row_label(
         else ""
     )
     glyphs += to_emoji(distro) + to_emoji(filesystem) + to_emoji(architecture)
+    glyphs += migration_glyph(migration)
     return f"{glyphs}{display_names().encode(app, variant)}"
 
 
@@ -91,6 +94,7 @@ def deploy_job_name(
     distro: str = DISTROS[0],
     filesystem: str = FILESYSTEMS[0],
     architecture: str = ARCHITECTURES[0],
+    migration: bool = False,
     chunk: int = 0,
     orchestrated: bool = True,
 ) -> str:
@@ -104,6 +108,7 @@ def deploy_job_name(
         distro: the distribution the row was assigned.
         filesystem: the docker data-root kind the row was assigned.
         architecture: the CPU architecture the row was assigned.
+        migration: whether the row upgrades from its baseline release.
         chunk: chunk index, for the orchestrator prefix.
         orchestrated: include the ci-orchestrator caller prefix (real runs do).
     """
@@ -118,6 +123,7 @@ def deploy_job_name(
             distro=distro,
             filesystem=filesystem,
             architecture=architecture,
+            migration=migration,
         ),
     )
     return (orchestrator_prefix(chunk) if orchestrated else "") + rendered

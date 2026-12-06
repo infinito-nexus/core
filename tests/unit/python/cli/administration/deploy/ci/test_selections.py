@@ -327,3 +327,18 @@ class TestFailedSelectionsOnUnpublishedPairs(unittest.TestCase):
         pin, warned = self._replay("debian", "arm64")
         self.assertEqual((pin.distro, pin.architecture), ("debian", "arm64"))
         self.assertEqual(warned, "")
+
+
+class TestFailedSelectionsOfMigrationRows(unittest.TestCase):
+    def _replay(self, migrated: bool) -> selection.Pin:
+        name = deploy_job_name(
+            "host", "dsk-blender", "0", migration=migrated, orchestrated=False
+        )
+        (token,) = selections.failed_selections([_job(name, "failure")])
+        return selection.parse(token)
+
+    def test_a_failed_migration_row_is_replayed_as_a_migration(self) -> None:
+        self.assertIs(self._replay(True).migration, True)
+
+    def test_a_failed_fresh_row_is_replayed_as_fresh(self) -> None:
+        self.assertIs(self._replay(False).migration, False)
