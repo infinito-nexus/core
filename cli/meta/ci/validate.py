@@ -168,7 +168,9 @@ def problems(
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
                     pin_migration=pin.migration,
-                    baseline=baseline_tag(pin.app) if migrating else "",
+                    baselines={mode: baseline_tag(pin.app, mode) for mode in offered}
+                    if migrating
+                    else {},
                     migration_mode=migration_mode,
                     states=states_of(pin.app, variant),
                     network_input=network_input,

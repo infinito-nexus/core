@@ -33,6 +33,12 @@ _PAIR_SEPARATOR = ">"
 
 _NAME_SEPARATOR = "="
 
+PASS_ONE_ENTRIES = {
+    "compose": "scripts/tests/deploy/ci/dedicated.sh",
+    "host": "scripts/tests/deploy/ci/dedicated.sh",
+    "swarm": "utils/tests/swarm/matrix.py",
+}
+
 
 class Dependency(NamedTuple):
     """Attributes:
@@ -248,8 +254,42 @@ def services_in_tags(
     return documents
 
 
+def tags_carrying(
+    path: str, tags: Sequence[str], root: Path = PROJECT_ROOT
+) -> tuple[str, ...]:
+    """Returns:
+    the tags of *tags* whose tree holds the file *path*, in their order.
+    """
+    request = "".join(f"{tag}:{path}\n" for tag in tags).encode()
+    lines = (
+        subprocess.run(
+            ["git", "cat-file", "--batch-check"],
+            cwd=root,
+            input=request,
+            capture_output=True,
+            check=True,
+        )
+        .stdout.decode()
+        .splitlines()
+    )
+    return tuple(
+        tag
+        for tag, line in zip(tags, lines, strict=True)
+        if line.split()[1:2] == ["blob"]
+    )
+
+
 @functools.cache
-def baseline_of(role: str) -> Baseline:
+def mode_tags(mode: str, root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+    """Returns:
+    the release tags whose own tooling can run *mode*'s migration pass 1:
+    those carrying its :data:`PASS_ONE_ENTRIES` entry.
+    """
+    return tags_carrying(PASS_ONE_ENTRIES[mode], release_tags(root), root)
+
+
+@functools.cache
+def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     current = load_yaml_any(
         PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES, default_if_missing={}
     )
@@ -257,13 +297,21 @@ def baseline_of(role: str) -> Baseline:
         major(dep.version) is not None for dep in dependencies(current).values()
     ):
         return Baseline(role, "", ())
-    tags = release_tags()
     documents = services_in_tags(role, tags)
     return resolve(role, current, tags, documents.get)
 
 
-def baseline_tag(role: str) -> str:
-    return baseline_of(role).tag
+def baseline_of(role: str, mode: str) -> Baseline:
+    """Args:
+    role: the role id.
+    mode: the deploy mode of the migration row; only a release tag whose
+        tooling can deploy that mode (:func:`mode_tags`) is a candidate.
+    """
+    return _baseline_in(role, mode_tags(mode))
+
+
+def baseline_tag(role: str, mode: str) -> str:
+    return baseline_of(role, mode).tag
 
 
 def versions(baseline: Baseline) -> str:

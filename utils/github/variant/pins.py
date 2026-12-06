@@ -19,7 +19,7 @@ from utils.roles.display import VARIANT_SEPARATOR
 from utils.roles.meta_lookup import get_role_architectures
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 __all__ = [
     "check_pins",
@@ -54,7 +54,7 @@ def check_pins(
     pin_architecture: str | None = None,
     pin_vpn: bool | None = None,
     pin_migration: bool | None = None,
-    baseline: str = "",
+    baselines: Mapping[str, str],
     migration_mode: str,
     states: Sequence[str],
     network_input: str,
@@ -72,14 +72,26 @@ def check_pins(
     by ``--distros`` and ``--filesystem``, so this catches a pin that fights
     the role, the variant, or the run's own axes with one check each.
     ``pairs`` (:func:`row_pairs`) adds the distro and architecture
-    combinations the row's packages are published for.
+    combinations the row's packages are published for. ``baselines`` maps a
+    deploy mode to the role's baseline tag in it
+    (:func:`utils.github.variant.baseline.baseline_of`), empty or absent where
+    no release can deploy that mode.
     """
+    if pin_mode is not None and pin_mode not in offered:
+        _reject(
+            app,
+            variant,
+            f"pinned mode {pin_mode!r} is not available here "
+            f"(offered: {', '.join(offered)})",
+        )
+    modes = (pin_mode,) if pin_mode else offered
+    migratable = any(baselines.get(mode) for mode in modes)
     held = {"enabled": True, "disabled": False}.get(migration_mode)
     if (
         pin_migration is not None
         and held is not None
         and pin_migration != held
-        and (pin_migration or baseline)
+        and (pin_migration or migratable)
     ):
         _reject(
             app,
@@ -87,19 +99,13 @@ def check_pins(
             f"pinned migration {'on' if pin_migration else 'off'} contradicts "
             f"this run's migration axis {migration_mode!r}",
         )
-    if pin_migration and not baseline:
+    if pin_migration and not migratable:
         _reject(
             app,
             variant,
             "pinned migration is impossible here: the role has no baseline "
-            "release (python -m cli.meta.ci.baseline names why)",
-        )
-    if pin_mode is not None and pin_mode not in offered:
-        _reject(
-            app,
-            variant,
-            f"pinned mode {pin_mode!r} is not available here "
-            f"(offered: {', '.join(offered)})",
+            f"release whose tooling deploys {'/'.join(modes)} "
+            "(python -m cli.meta.ci.baseline names why)",
         )
     for value, pool, axis in (
         (pin_distro, distros, "distro"),
@@ -122,7 +128,6 @@ def check_pins(
             f"package the row installs is not published there "
             f"(meta/packages.yml architectures)",
         )
-    modes = (pin_mode,) if pin_mode else offered
     if pin_network is not None and not any(
         pin_network in network_states(mode, states=states, network_input=network_input)
         for mode in modes

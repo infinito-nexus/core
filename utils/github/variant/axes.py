@@ -182,7 +182,7 @@ def assign(
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     migration_mode: str = "disabled",
-    baselines: Callable[[str], Baseline] = baseline_of,
+    baselines: Callable[[str, str], Baseline] = baseline_of,
 ) -> list[dict[str, str]]:
     """Turn ordered discovery rows into CI matrix entries.
 
@@ -213,8 +213,10 @@ def assign(
             whose role has a baseline, ``enabled`` migrates all of them,
             ``disabled`` none and never resolves a baseline. A row's
             ``pin_migration`` pins it like the other pins.
-        baselines: the resolved baseline of a role; its tag is empty when it
-            has none.
+        baselines: the resolved baseline of a role in a deploy mode; its tag
+            is empty when no release can deploy the role in that mode. A
+            ``pin_migration`` on narrows the regular rotation to the modes
+            that have one.
 
     Returns:
         one entry per (row, mode, network) the run deploys, each stamped with
@@ -255,9 +257,11 @@ def assign(
         pin_vpn = row.get("pin_vpn")
         pin_migration = row.get("pin_migration")
         resolved = (
-            Baseline(app, "", ()) if migration_mode == "disabled" else baselines(app)
+            {}
+            if migration_mode == "disabled"
+            else {mode: baselines(app, mode) for mode in offered}
         )
-        baseline = resolved.tag
+        tags = {mode: found.tag for mode, found in resolved.items()}
         offered_architectures = row_architectures(
             app, architectures, row.get("services", ())
         )
@@ -273,7 +277,7 @@ def assign(
             pin_architecture=pin_architecture,
             pin_vpn=pin_vpn,
             pin_migration=pin_migration,
-            baseline=baseline,
+            baselines=tags,
             migration_mode=migration_mode,
             states=states,
             network_input=network_input,
@@ -296,13 +300,17 @@ def assign(
                     vpn_mode=vpn_mode,
                 )
                 for migrated in pinned_migration_states(
-                    baseline, pin=pin_migration, migration_mode=migration_mode
+                    tags.get(mode, ""),
+                    pin=pin_migration,
+                    migration_mode=migration_mode,
                 )
             ]
         else:
             modes = _offering(
                 offered, pin_network, states=states, network_input=network_input
             )
+            if pin_migration:
+                modes = [mode for mode in modes if tags.get(mode)]
             mode = pin_mode or (pick_mode(modes, position, sweep) if modes else None)
             picked = [
                 (
@@ -316,7 +324,7 @@ def assign(
                         vpn_mode=vpn_mode,
                     ),
                     rotated_migration(
-                        baseline,
+                        tags.get(mode, ""),
                         position=position,
                         sweep=sweep,
                         pin=pin_migration,
@@ -375,8 +383,8 @@ def assign(
                     "network": state,
                     "vpn": "true" if meshed else "false",
                     "migration": "true" if migrated else "false",
-                    "baseline": baseline if migrated else "",
-                    "dependencies": versions(resolved) if migrated else "",
+                    "baseline": tags[mode] if migrated else "",
+                    "dependencies": versions(resolved[mode]) if migrated else "",
                     "distro": distro,
                     "filesystem": filesystem,
                     "architecture": architecture,

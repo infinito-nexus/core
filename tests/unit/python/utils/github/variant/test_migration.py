@@ -19,7 +19,14 @@ _BASELINES = {
 }
 
 
-def _baselines(app: str) -> baseline.Baseline:
+_SWARM_LESS = {"web-app-legacy": "web-app-old"}
+
+
+def _baselines(app: str, mode: str) -> baseline.Baseline:
+    if app in _SWARM_LESS:
+        if mode == "swarm":
+            return baseline.Baseline(app, "", ())
+        return _BASELINES[_SWARM_LESS[app]]._replace(role=app)
     return _BASELINES.get(app, baseline.Baseline(app, "", ()))
 
 
@@ -91,8 +98,8 @@ class TestAssign(unittest.TestCase):
         )
 
     def test_disabled_never_asks_for_a_baseline(self) -> None:
-        def refuse(app: str) -> str:
-            raise AssertionError(f"resolved a baseline for {app}")
+        def refuse(app: str, mode: str) -> str:
+            raise AssertionError(f"resolved a {mode} baseline for {app}")
 
         entries = _assign(
             [_row("web-app-old")], migration_mode="disabled", baselines=refuse
@@ -106,6 +113,51 @@ class TestAssign(unittest.TestCase):
                     [_row("web-app-old", (mode,))], migration_mode="enabled"
                 )[0]
                 self.assertEqual((entry["mode"], entry["migration"]), (mode, "true"))
+
+    def test_a_mode_no_release_can_deploy_stays_fresh(self) -> None:
+        for mode, migrated in (("compose", "true"), ("swarm", "false")):
+            with self.subTest(mode=mode):
+                (entry,) = _assign(
+                    [_row("web-app-legacy", (mode,))], migration_mode="enabled"
+                )
+                self.assertEqual(
+                    (entry["migration"], bool(entry["baseline"])),
+                    (migrated, migrated == "true"),
+                )
+
+    def test_a_priority_row_migrates_only_where_a_baseline_deploys(self) -> None:
+        entries = _assign(
+            [_row("web-app-legacy", ("compose", "swarm"), priority=True)],
+            migration_mode="auto",
+        )
+        self.assertEqual(
+            {e["mode"] for e in entries if e["migration"] == "true"}, {"compose"}
+        )
+
+    def test_a_pinned_migration_rotates_only_over_modes_with_a_baseline(self) -> None:
+        for position in range(4):
+            with self.subTest(position=position):
+                rows = [
+                    _row("web-app-new", variant=index) for index in range(position)
+                ] + [_row("web-app-legacy", ("compose", "swarm"), pin_migration=True)]
+                entry = _assign(rows, migration_mode="auto")[-1]
+                self.assertEqual(
+                    (entry["mode"], entry["migration"]), ("compose", "true")
+                )
+
+    def test_a_pinned_migration_in_a_mode_without_baseline_is_refused(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "swarm"):
+            _assign(
+                [
+                    _row(
+                        "web-app-legacy",
+                        ("compose", "swarm"),
+                        pin_mode="swarm",
+                        pin_migration=True,
+                    )
+                ],
+                migration_mode="auto",
+            )
 
     def test_auto_rotates_by_position(self) -> None:
         rows = [_row("web-app-old", variant=position) for position in range(8)]

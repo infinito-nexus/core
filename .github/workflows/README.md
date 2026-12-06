@@ -235,11 +235,15 @@ the oldest of those across the dependencies. A dependency without a lower
 major in any release falls back to the oldest release tag carrying a lower
 minor or patch version of the same major (`15.6` before `15.8`, `15.6-alpine`
 before `15.8-alpine`, `v2.3.0` before `v2.4.1`); an equal version or one that
-cannot be ordered is no candidate. `python -m cli.meta.ci.baseline <role>`
-prints the baseline and, per dependency, its version there and at `HEAD` and
-which rule chose it. Versions without a leading numeric major are ignored. The
-baseline is deterministic; only whether a row upgrades or installs fresh
-rotates. Only a row whose role has a baseline can migrate:
+cannot be ordered is no candidate. The candidates are only the release tags
+whose own tooling can run the row's deploy mode in pass 1 (`dedicated.sh` for
+host and compose, `utils/tests/swarm/matrix.py` for swarm), so one role can
+have a different baseline per mode, or none in one mode.
+`python -m cli.meta.ci.baseline [--mode <mode>] <role>` prints, per mode, the
+baseline and, per dependency, its version there and at `HEAD` and which rule
+chose it. Versions without a leading numeric major are ignored. The baseline
+is deterministic; only whether a row upgrades or installs fresh rotates. Only
+a row whose role has a baseline in the row's mode can migrate:
 
 | Value | Effect |
 |---|---|

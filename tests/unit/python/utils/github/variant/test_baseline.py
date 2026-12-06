@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.github.variant import baseline
+from utils.github.variant import baseline, pools
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 _TAGS = ("v1.0.0", "v1.1.0", "v2.0.0", "v2.1.0", "v3.0.0")
@@ -265,6 +265,44 @@ class TestServicesInTags(unittest.TestCase):
             documents["v2.0.0"], {"db": {"image": "postgres", "version": "17"}}
         )
         self.assertIsNone(documents["v1.0.0"])
+
+
+def _release(root: Path, tag: str, version: str, entries: tuple[str, ...]) -> None:
+    services = root / "roles" / "app" / ROLE_FILE_META_SERVICES
+    services.parent.mkdir(parents=True, exist_ok=True)
+    services.write_text(f"db:\n  image: postgres\n  version: '{version}'\n")
+    for entry in entries:
+        (root / entry).parent.mkdir(parents=True, exist_ok=True)
+        (root / entry).write_text("x\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", tag)
+    _git(root, "tag", tag)
+
+
+class TestModeTags(unittest.TestCase):
+    def test_a_mode_only_takes_releases_whose_tooling_can_deploy_it(self) -> None:
+        compose = baseline.PASS_ONE_ENTRIES["compose"]
+        swarm = baseline.PASS_ONE_ENTRIES["swarm"]
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _git(root, "init", "-q")
+            _release(root, "v1.0.0", "16", (compose,))
+            _release(root, "v2.0.0", "17", (compose, swarm))
+            per_mode = {
+                mode: baseline.mode_tags(mode, root) for mode in ("compose", "swarm")
+            }
+            documents = baseline.services_in_tags("app", ("v1.0.0", "v2.0.0"), root)
+        self.assertEqual(
+            per_mode, {"compose": ("v1.0.0", "v2.0.0"), "swarm": ("v2.0.0",)}
+        )
+        resolved = {
+            mode: baseline.resolve("app", _image("17"), tags, documents.get).tag
+            for mode, tags in per_mode.items()
+        }
+        self.assertEqual(resolved, {"compose": "v1.0.0", "swarm": ""})
+
+    def test_every_deploy_mode_names_its_pass_one_entry(self) -> None:
+        self.assertEqual(set(baseline.PASS_ONE_ENTRIES), set(pools.MODES))
 
 
 if __name__ == "__main__":
