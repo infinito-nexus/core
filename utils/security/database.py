@@ -66,8 +66,11 @@ def fetch_databases(
     Returns:
         The error lines of the engines whose download failed.
     """
+    caps = role_services()["runtime"]
     layout = p.Layout(
         runtime=user_runtime(),
+        cpus=caps["cpus"],
+        mem_limit=caps["mem_limit"],
         databases=root,
         sbom=root,
         work=root,

@@ -25,7 +25,16 @@ class TestPipeline(TestCase):
     def test_the_role_default_is_a_valid_scan_config(self):
         services = pipeline.role_services()
         runtime = services["runtime"]
-        keys = ("targets", "engines", "severity", "fixed_only", "workers", "db_update")
+        keys = (
+            "targets",
+            "engines",
+            "severity",
+            "fixed_only",
+            "workers",
+            "cpus",
+            "mem_limit",
+            "db_update",
+        )
         config = pipeline.pipeline().scan_config(
             {
                 **{key: runtime[key] for key in keys},

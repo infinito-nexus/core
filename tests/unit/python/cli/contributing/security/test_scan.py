@@ -96,6 +96,8 @@ class TestSteps(TestCase):
     def setUp(self):
         self.layout = P.Layout(
             runtime=("docker", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=Path("/c/db"),
             sbom=Path("/c/sbom"),
             work=Path("/c/run"),
@@ -224,7 +226,9 @@ class TestExitCode(TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(scan_main, "pipeline", return_value=p),
             mock.patch.object(
-                scan_main, "scan_config", return_value=SimpleNamespace(workers=1)
+                scan_main,
+                "scan_config",
+                return_value=SimpleNamespace(workers=1, cpus=2.0, mem_limit="4g"),
             ),
             mock.patch.object(scan_main, "iter_role_images", return_value=[]),
             mock.patch.object(
@@ -264,6 +268,8 @@ class TestScanTree(TestCase):
                 (root / name).mkdir()
             layout = P.Layout(
                 runtime=("docker", "run"),
+                cpus=2.0,
+                mem_limit="4g",
                 databases=root / "db",
                 sbom=root / "sbom",
                 work=root / "run",
@@ -308,6 +314,8 @@ class TestScanTree(TestCase):
                 "severity": {"CRITICAL": "fail"},
                 "fixed_only": True,
                 "workers": 1,
+                "cpus": 2.0,
+                "mem_limit": "4g",
                 "db_update": True,
                 "trivy_unmatched_os": [
                     {"name": "centos", "version": "10", "until": "9999-12-31"}
