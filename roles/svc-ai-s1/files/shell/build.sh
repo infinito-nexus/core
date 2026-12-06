@@ -8,7 +8,8 @@
 # Param: S1_JEFF_REPOSITORY   git url of the jeff server (torch, onnx)
 # Param: S1_JEFF_REF          commit the jeff install is pinned to
 # Param: S1_JEFF_MODEL_REPO   HuggingFace repo id of the jeff checkpoint
-# Param: S1_JEFF_MODEL_PATH   where that checkpoint lands in the image
+# Param: S1_JEFF_IMAGE_MODEL_PATH  where that checkpoint lands in the image
+# Param: HF_HOME              HuggingFace cache the laya checkpoints land in (ENV from S1_HF_HOME)
 set -euo pipefail
 
 APT_LISTS=/tmp/apt-lists
