@@ -205,6 +205,7 @@ def render_container_networks(
     node_local: bool = False,
     own_network_only: bool = False,
     aliases: list[str] | None = None,
+    ipv4_address: str = "",
 ) -> str:
     if node_local:
         deployment_mode = "compose"
@@ -213,6 +214,8 @@ def render_container_networks(
     )
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
+    pin = ipv4_address if deployment_mode == "compose" else ""
+    pinned = False
     lines: list[str] = ["networks:"]
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
@@ -223,11 +226,19 @@ def render_container_networks(
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
             aliases = []
+        if pin and att["is_provider"]:
+            lines.append(f"    ipv4_address: {pin}")
+            pinned = True
         if aliases:
             lines.append("    aliases:")
             lines.extend(f"      - {alias}" for alias in aliases)
-        else:
+        elif not (pin and att["is_provider"]):
             lines.append("    {}")
+    if pin and not pinned:
+        raise ValueError(
+            f"{application_id}: ipv4_address {pin} needs the role's own network, "
+            "and the service joins none"
+        )
 
     if own_network_only:
         if len(lines) == 1:
