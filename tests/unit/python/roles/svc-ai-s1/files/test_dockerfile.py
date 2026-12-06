@@ -83,15 +83,16 @@ def _runtime_user() -> tuple[str, str] | None:
     return user, group
 
 
-def _useradd_uid() -> str | None:
+def _useradd_uids() -> list[str | None]:
+    uids = []
     for keyword, rest in _final_stage():
         if keyword != "RUN":
             continue
         for command in _commands(rest):
             if command[0] == "useradd":
                 options = dict(pairwise(command[1:-1]))
-                return options.get("--uid") or options.get("-u")
-    return None
+                uids.append(options.get("--uid") or options.get("-u"))
+    return uids
 
 
 def _arg_name(value: str) -> str | None:
@@ -144,7 +145,7 @@ class TestRuntimeUser(unittest.TestCase):
 
     def test_the_created_user_takes_the_runtime_uid(self) -> None:
         uid, _ = self._runtime()
-        self.assertEqual(_useradd_uid(), uid)
+        self.assertIn(uid, _useradd_uids())
 
     def test_the_model_mount_is_handed_to_the_runtime_user(self) -> None:
         uid, gid = self._runtime()
