@@ -149,7 +149,9 @@ def external(rendered: str) -> list[str]:
     return re.findall(r"--external-ip=(\S+)", rendered)
 
 
-def denied(rendered: str) -> list[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]]:
+def denied(
+    rendered: str,
+) -> list[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]]:
     return [
         tuple(ipaddress.ip_address(bound) for bound in found.split("-"))
         for found in re.findall(r"--denied-peer-ip=(\S+)", rendered)
@@ -191,9 +193,15 @@ class TestPeersOutsideTheInternetAreDenied(unittest.TestCase):
                 self.assertFalse(is_denied(rendered, peer))
 
     def test_every_mode_carries_the_denylist(self) -> None:
-        for mode, network in (("compose", "host"), ("compose", "bridge"), ("swarm", "host")):
+        for mode, network in (
+            ("compose", "host"),
+            ("compose", "bridge"),
+            ("swarm", "host"),
+        ):
             with self.subTest(mode=mode, network=network):
-                self.assertTrue(is_denied(render(mode=mode, network=network), "10.0.0.1"))
+                self.assertTrue(
+                    is_denied(render(mode=mode, network=network), "10.0.0.1")
+                )
 
 
 class TestOwnedAddressesArePinned(unittest.TestCase):
