@@ -6,7 +6,6 @@ from __future__ import annotations
 import http.client
 import json
 import re
-import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote, urlencode, urljoin
@@ -17,9 +16,20 @@ from utils.docker.image.ref import (
     dockerhub_repo,
     split_registry_and_name,
 )
+from utils.docker.registry import fetch_registry_tags
 
 
 def fetch_dockerhub_tags(image: str, max_pages: int = 5) -> list[str]:
+    """Return the newest Docker Hub tags of *image*.
+
+    Args:
+        image: Docker Hub reference.
+        max_pages: Hub pages of 100 tags to read.
+
+    Returns:
+        The Hub's listing, newest first; the registry's complete listing
+        when the Hub answers an error, a rate limit included, or no tag.
+    """
     repo = dockerhub_repo(image)
     tags: list[str] = []
     for page in range(1, max_pages + 1):
@@ -32,9 +42,6 @@ def fetch_dockerhub_tags(image: str, max_pages: int = 5) -> list[str]:
         )
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - fixed https Docker Hub URL
-                if resp.status == 429:
-                    time.sleep(2)
-                    continue
                 body = json.loads(resp.read().decode())
         except (
             urllib.error.URLError,
@@ -42,11 +49,11 @@ def fetch_dockerhub_tags(image: str, max_pages: int = 5) -> list[str]:
             http.client.HTTPException,
             json.JSONDecodeError,
         ):
-            break
+            return fetch_registry_tags(image) or tags
         tags.extend(item["name"] for item in body.get("results", []))
         if not body.get("next"):
             break
-    return tags
+    return tags or fetch_registry_tags(image)
 
 
 def is_ghcr(image: str) -> bool:

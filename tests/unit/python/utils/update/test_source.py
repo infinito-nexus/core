@@ -218,6 +218,31 @@ class TestRegistryV2Tags(unittest.TestCase):
                 )
 
 
+class TestDockerhubNamedTags(unittest.TestCase):
+    REGISTRY = ("1.6.0-apache", "1.6.0-fpm", "1.7.0-apache", "latest")
+
+    def _named(self, hub) -> tuple[list[str], mock.MagicMock]:
+        with (
+            mock.patch.object(module, "get", side_effect=hub),
+            mock.patch.object(
+                module, "fetch_registry_tags", return_value=list(self.REGISTRY)
+            ) as listed,
+        ):
+            found = module.dockerhub_named_tags("roundcube/roundcubemail", "apache")
+        return found, listed
+
+    def test_a_rate_limited_hub_falls_back_to_the_filtered_registry(self) -> None:
+        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
+        found, listed = self._named(limited)
+        self.assertEqual(found, ["1.6.0-apache", "1.7.0-apache"])
+        listed.assert_called_once_with("roundcube/roundcubemail")
+
+    def test_a_readable_hub_is_not_replaced(self) -> None:
+        found, listed = self._named([b'{"results": [{"name": "1.8.0-apache"}]}'])
+        self.assertEqual(found, ["1.8.0-apache"])
+        listed.assert_not_called()
+
+
 class TestOutdated(unittest.TestCase):
     def _entry(self, root: Path):
         return next(e for e in module.collect_entries(root) if e.key == "app_version")

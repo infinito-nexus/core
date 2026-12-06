@@ -21,6 +21,7 @@ import http.client
 import json
 import re
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -41,6 +42,8 @@ _MANIFEST_ACCEPT = (
     "application/vnd.docker.distribution.manifest.list.v2+json, "
     "application/vnd.docker.distribution.manifest.v2+json"
 )
+_TOKENS: dict[tuple[str, str], str] = {}
+_TOKENS_LOCK = threading.Lock()
 
 
 def _registry_host(registry: str | None) -> str:
@@ -94,8 +97,10 @@ def _request(url: str, repo: str, method: str, accept: str | None):
     Returns ``(status, headers, body|None)``, or ``None`` when the host is
     unreachable (connection/timeout).
     """
-    token: str | None = None
-    for _ in (0, 1):
+    key = (urlparse(url).netloc, repo)
+    with _TOKENS_LOCK:
+        token = _TOKENS.get(key)
+    for attempt in (0, 1):
         headers = {"User-Agent": _UA}
         if accept:
             headers["Accept"] = accept
@@ -110,8 +115,13 @@ def _request(url: str, repo: str, method: str, accept: str | None):
                     resp.read() if method != "HEAD" else None,
                 )
         except urllib.error.HTTPError as exc:
-            if exc.code == 401 and token is None:
+            if exc.code == 401 and attempt == 0:
                 token = _bearer_token(exc.headers.get("WWW-Authenticate", ""), repo)
+                with _TOKENS_LOCK:
+                    if token:
+                        _TOKENS[key] = token
+                    else:
+                        _TOKENS.pop(key, None)
                 if token:
                     continue
             return exc.code, exc.headers, None

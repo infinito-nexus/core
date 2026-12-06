@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import http.client
 import io
-import json
 import unittest
 import unittest.mock
 import urllib.error
+import urllib.response
+from email.message import Message
 
+from utils.docker import registry
 from utils.update.follow import followed_tags, tag_digest
 
 UBUNTU = {
@@ -46,30 +49,56 @@ class TestFollowedTags(unittest.TestCase):
         self.assertEqual(followed_tags("fedora", tags, None, "44"), tags)
 
     def test_an_unreadable_registry_proposes_nothing_and_says_so(self) -> None:
-        stderr = io.StringIO()
-        with (
-            unittest.mock.patch(
-                "utils.update.follow.tag_digest", side_effect=OSError("429")
-            ),
-            contextlib.redirect_stderr(stderr),
-        ):
-            found = followed_tags("fedora", list(FEDORA), {"follow": "latest"}, "44")
-        self.assertEqual(found, [])
-        self.assertIn("WARN fedora:44", stderr.getvalue())
+        failures = (
+            urllib.error.HTTPError("url", 429, "Too Many Requests", Message(), None),
+            http.client.IncompleteRead(b"", 120),
+            urllib.error.URLError("unreachable"),
+        )
+        for failure in failures:
+            stderr = io.StringIO()
+            with (
+                self.subTest(failure=type(failure).__name__),
+                unittest.mock.patch.dict(registry._TOKENS, clear=True),
+                unittest.mock.patch.object(
+                    registry.OPENER, "open", side_effect=failure
+                ),
+                contextlib.redirect_stderr(stderr),
+            ):
+                found = followed_tags(
+                    "fedora", list(FEDORA), {"follow": "latest"}, "44"
+                )
+            self.assertEqual(found, [])
+            self.assertIn("WARN fedora:44", stderr.getvalue())
 
-    def test_an_incomplete_response_proposes_nothing_and_says_so(self) -> None:
-        stderr = io.StringIO()
+    def test_digests_are_read_with_registry_head_requests(self) -> None:
+        def _open(request, **_kwargs):
+            tag = request.full_url.rsplit("/", 1)[1]
+            headers = Message()
+            headers["Docker-Content-Digest"] = (
+                "sha256:" + hashlib.sha256(FEDORA[tag].encode()).hexdigest()
+            )
+            return urllib.response.addinfourl(
+                io.BytesIO(b""), headers, request.full_url, 200
+            )
+
         with (
-            unittest.mock.patch(
-                "utils.update.follow.get",
-                side_effect=http.client.IncompleteRead(b"{", 120),
-            ),
-            contextlib.redirect_stderr(stderr),
+            unittest.mock.patch.dict(registry._TOKENS, clear=True),
+            unittest.mock.patch.object(
+                registry.OPENER, "open", side_effect=_open
+            ) as opened,
+            contextlib.redirect_stderr(io.StringIO()),
         ):
             found = followed_tags("fedora", list(FEDORA), {"follow": "latest"}, "44")
-        self.assertEqual(found, [])
-        self.assertIn("WARN fedora:44", stderr.getvalue())
-        self.assertIn("IncompleteRead", stderr.getvalue())
+        self.assertEqual(found, ["45"])
+        requests = [call.args[0] for call in opened.call_args_list]
+        self.assertTrue(requests)
+        for request in requests:
+            self.assertEqual(request.get_method(), "HEAD")
+            self.assertTrue(
+                request.full_url.startswith(
+                    "https://registry-1.docker.io/v2/library/fedora/manifests/"
+                )
+            )
 
     def test_requires_python_keeps_only_supported_minors(self) -> None:
         tags = [
@@ -112,21 +141,12 @@ class TestFollowedTags(unittest.TestCase):
         self.assertEqual(found, [])
         digest.assert_not_called()
 
-    def test_a_rate_limited_digest_is_retried(self) -> None:
-        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
-        body = json.dumps({"digest": "sha256:45"}).encode()
+    def test_a_tag_without_a_registry_digest_raises(self) -> None:
         with (
-            unittest.mock.patch("utils.update.follow.get", side_effect=[limited, body]),
-            unittest.mock.patch("utils.update.follow.time.sleep"),
-        ):
-            self.assertEqual(tag_digest("fedora", "latest"), "sha256:45")
-
-    def test_a_persistent_rate_limit_still_raises(self) -> None:
-        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
-        with (
-            unittest.mock.patch("utils.update.follow.get", side_effect=[limited] * 3),
-            unittest.mock.patch("utils.update.follow.time.sleep"),
-            self.assertRaises(urllib.error.HTTPError),
+            unittest.mock.patch(
+                "utils.update.follow.manifest_digest", return_value=None
+            ),
+            self.assertRaises(RuntimeError),
         ):
             tag_digest("fedora", "latest")
 

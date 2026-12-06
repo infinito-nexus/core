@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import io
 import os
 import tempfile
@@ -141,6 +142,64 @@ class TestManifestDigest(unittest.TestCase):
             self.assertIsNone(registry.manifest_digest("postgres", "16"))
 
 
+_HUB_CHALLENGE = (
+    'Bearer realm="https://auth.docker.io/token",service="registry.docker.io",'
+    'scope="repository:library/postgres:pull"'
+)
+
+
+class TestTokenReuse(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(registry._TOKENS, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.issued: list[str] = []
+        self.valid = "fresh"
+
+    def _open(self, req, *_args, **_kwargs):
+        if req.full_url.startswith("https://auth.docker.io/token"):
+            self.issued.append(req.full_url)
+            return _Resp(body=b'{"token": "fresh"}')
+        if req.get_header("Authorization") != f"Bearer {self.valid}":
+            raise _http_error(401, {"WWW-Authenticate": _HUB_CHALLENGE})
+        return _Resp(headers={"Docker-Content-Digest": HEAD})
+
+    def test_one_token_serves_every_head_on_a_repository(self) -> None:
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
+            digests = [registry.manifest_digest("postgres", tag) for tag in "abcde"]
+        self.assertEqual(digests, [HEAD] * 5)
+        self.assertEqual(len(self.issued), 1)
+
+    def test_a_stale_token_is_refreshed_once(self) -> None:
+        registry._TOKENS[("registry-1.docker.io", "library/postgres")] = "stale"
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
+            self.assertEqual(registry.manifest_digest("postgres", "16"), HEAD)
+            self.assertEqual(registry.manifest_digest("postgres", "17"), HEAD)
+        self.assertEqual(len(self.issued), 1)
+
+    def test_a_rejected_fresh_token_is_not_retried_again(self) -> None:
+        self.valid = "never"
+        with mock.patch.object(
+            registry.OPENER, "open", side_effect=self._open
+        ) as opened:
+            self.assertIsNone(registry.manifest_digest("postgres", "16"))
+        self.assertEqual(len(self.issued), 1)
+        self.assertEqual(opened.call_count, 3)
+
+    def test_concurrent_heads_all_resolve(self) -> None:
+        with (
+            mock.patch.object(registry.OPENER, "open", side_effect=self._open),
+            concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool,
+        ):
+            digests = list(
+                pool.map(
+                    lambda tag: registry.manifest_digest("postgres", tag),
+                    [str(n) for n in range(32)],
+                )
+            )
+        self.assertEqual(digests, [HEAD] * 32)
+
+
 class TestFetchRegistryTags(unittest.TestCase):
     def test_anonymous_tags(self) -> None:
         with mock.patch.object(
@@ -266,6 +325,7 @@ class TestBlobRedirect(unittest.TestCase):
             return _reply(req, 307, {"Location": location})
 
         with (
+            mock.patch.dict(registry._TOKENS, clear=True),
             mock.patch.object(registry, "_bearer_token", return_value="tok"),
             mock.patch.object(urllib.request.HTTPSHandler, "https_open", _open),
             mock.patch.object(urllib.request.HTTPHandler, "http_open", _open),
