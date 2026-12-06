@@ -11,7 +11,7 @@ import unittest.mock as mock
 from pathlib import Path
 
 from ansible.module_utils.testing import patch_module_args
-from jinja2 import Environment
+from jinja2 import Environment, select_autoescape
 
 from plugins.lookup.nginx import LookupModule as NginxLookup
 from utils.cache.files import PROJECT_ROOT, iter_project_files_with_content
@@ -24,7 +24,7 @@ REDIRECT = ROLES / "web-opt-rdr-domains" / ROLE_FILE_TASKS_MAIN
 WRITER = "stack_host_contents"
 SERVERS_MARKERS = ("files.domain", "configuration.servers")
 DOMAIN = "app.example"
-ENV = Environment(autoescape=False)  # noqa: S701 - renders task expressions, not HTML
+ENV = Environment(autoescape=select_autoescape(default_for_string=False))
 ENV.filters["bool"] = bool
 
 
