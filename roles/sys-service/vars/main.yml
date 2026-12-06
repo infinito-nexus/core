@@ -57,7 +57,7 @@ system_service_async_enabled: "{{ not (system_service_force_linear_sync | bool) 
 system_service_async: "{{ ASYNC_TIME if system_service_async_enabled | bool else omit }}"
 system_service_poll: "{{ ASYNC_POLL if system_service_async_enabled | bool else omit }}"
 
-system_service_script_base: "{{ system_service_script_src | basename | regex_replace('\\.j2$', '') }}"
+system_service_script_base: "{{ system_service_script_src | basename | regex_replace('[.]j2$', '') }}"
 system_service_script_type: "{{ system_service_script_base | filetype }}"
 system_service_script_inter: "{{ '/bin/bash' if system_service_script_type == 'sh' else ansible_python_interpreter }}"
 system_service_script_exec: "{{ system_service_script_inter }} {{ system_service_id | get_service_script_path( system_service_script_type ) }}"

@@ -45,7 +45,7 @@
 - name: "📁 Create (optional) per-service env files for '{{ application_id }}'"
   stack_host_template:
     src: "{{ item }}"
-    dest: "{{ lookup('container', application_id, 'directories.env') }}{{ item | basename | regex_replace('\\.j2$', '.env') }}"
+    dest: "{{ lookup('container', application_id, 'directories.env') }}{{ item | basename | regex_replace('[.]j2$', '.env') }}"
     mode: "0640"
     force: true
   notify:
