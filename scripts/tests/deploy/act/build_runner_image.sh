@@ -6,6 +6,7 @@
 set -euo pipefail
 
 base_image="$(bash "$(dirname "${BASH_SOURCE[0]}")/../../../meta/resolve/image/service_ref.sh" svc-runner act-runner upstream)"
+bash "$(dirname "${BASH_SOURCE[0]}")/pull_runner_image.sh" "${base_image}"
 
 printf 'FROM %s\nRUN rm -rf /var/run\n' "${base_image}" |
 	docker build -t local/act-runner-fixed:latest -
