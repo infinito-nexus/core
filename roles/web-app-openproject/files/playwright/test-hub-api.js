@@ -101,6 +101,7 @@ test("hub api: PKCE login on the registered loopback redirect yields an api_v3 b
       expect(callback.searchParams.get("code"), "the consent redirects to the registered loopback with a code").toBeTruthy();
       expect(callback.origin + callback.pathname).toBe(registered.origin + registered.pathname);
       expect(callback.searchParams.get("state")).toBe(state);
+      await session.waitForURL((url) => url.origin !== new URL(base).origin, { waitUntil: "commit", timeout: resolveTimeout(30_000) });
       await gotoOnion(session, `${base}/my/account`);
       for (const [type, enabled] of Object.entries(avatarTypes)) {
         await expect(
