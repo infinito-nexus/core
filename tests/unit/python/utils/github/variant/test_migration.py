@@ -21,12 +21,33 @@ _BASELINES = {
 
 _SWARM_LESS = {"web-app-legacy": "web-app-old"}
 
+_AMD64_ONLY = {"web-app-x86": "web-app-old"}
 
-def _baselines(app: str, mode: str) -> baseline.Baseline:
+_ARM64_LATER = {"web-app-split": "v10.0.0"}
+
+_ONE_VARIANT_BASELINE = {"web-app-grown": "web-app-old"}
+
+
+def _baselines(
+    app: str, mode: str, architecture: str, variant: str
+) -> baseline.Baseline:
+    if app in _ONE_VARIANT_BASELINE:
+        if any(int(index) > 0 for index in variant.split(",") if index):
+            return baseline.Baseline(app, "", ())
+        return _BASELINES[_ONE_VARIANT_BASELINE[app]]._replace(role=app)
     if app in _SWARM_LESS:
         if mode == "swarm":
             return baseline.Baseline(app, "", ())
         return _BASELINES[_SWARM_LESS[app]]._replace(role=app)
+    if app in _AMD64_ONLY:
+        if architecture == "arm64":
+            return baseline.Baseline(app, "", ())
+        return _BASELINES[_AMD64_ONLY[app]]._replace(role=app)
+    if app in _ARM64_LATER:
+        found = _BASELINES["web-app-old"]._replace(role=app)
+        return (
+            found._replace(tag=_ARM64_LATER[app]) if architecture == "arm64" else found
+        )
     return _BASELINES.get(app, baseline.Baseline(app, "", ()))
 
 
@@ -98,8 +119,10 @@ class TestAssign(unittest.TestCase):
         )
 
     def test_disabled_never_asks_for_a_baseline(self) -> None:
-        def refuse(app: str, mode: str) -> str:
-            raise AssertionError(f"resolved a {mode} baseline for {app}")
+        def refuse(app: str, mode: str, architecture: str, variant: str) -> str:
+            raise AssertionError(
+                f"resolved a {mode}:{architecture}#{variant} baseline for {app}"
+            )
 
         entries = _assign(
             [_row("web-app-old")], migration_mode="disabled", baselines=refuse
@@ -226,6 +249,53 @@ class TestAssign(unittest.TestCase):
                 for entry in fresh:
                     self.assertIn(migration.migration_glyph(False), entry["label"])
                     self.assertIs(label.parse_label(entry["label"]).migration, False)
+
+    def test_a_migrating_row_lands_only_on_an_architecture_with_a_baseline(
+        self,
+    ) -> None:
+        rows = [_row("web-app-x86", variant=position) for position in range(8)]
+        upgraded = _assign(rows, migration_mode="enabled")
+        fresh = _assign(rows, migration_mode="disabled")
+        self.assertEqual(
+            {(e["architecture"], e["baseline"]) for e in upgraded},
+            {("amd64", "v9.1.0")},
+        )
+        self.assertIn("arm64", {e["architecture"] for e in fresh})
+
+    def test_each_architecture_upgrades_from_its_own_baseline(self) -> None:
+        rows = [_row("web-app-split", variant=position) for position in range(8)]
+        entries = _assign(rows, migration_mode="enabled")
+        self.assertEqual(
+            {(e["architecture"], e["baseline"]) for e in entries},
+            {("amd64", "v9.1.0"), ("arm64", "v10.0.0")},
+        )
+
+    def test_a_pinned_architecture_without_a_baseline_installs_fresh(self) -> None:
+        (entry,) = _assign(
+            [_row("web-app-x86", pin_architecture="arm64")], migration_mode="auto"
+        )
+        self.assertEqual(
+            (entry["architecture"], entry["migration"]), ("arm64", "false")
+        )
+
+    def test_a_pinned_migration_on_an_architecture_without_baseline_is_refused(
+        self,
+    ) -> None:
+        with self.assertRaisesRegex(SystemExit, "arm64"):
+            _assign(
+                [_row("web-app-x86", pin_architecture="arm64", pin_migration=True)],
+                migration_mode="auto",
+            )
+
+    def test_a_variant_the_baseline_lacks_stays_fresh(self) -> None:
+        entries = _assign(
+            [_row("web-app-grown", variant=index) for index in range(3)],
+            migration_mode="enabled",
+        )
+        self.assertEqual(
+            [(e["variant"], e["migration"]) for e in entries],
+            [("0", "true"), ("1", "false"), ("2", "false")],
+        )
 
     def test_an_upgrade_row_carries_the_dependency_versions(self) -> None:
         entry = _assign([_row("web-app-old")], migration_mode="enabled")[0]

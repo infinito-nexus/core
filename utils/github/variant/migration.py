@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING
 
 from utils.symbol_glossary import to_emoji
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from utils.github.variant.baseline import Baseline
 
 MIGRATION_MODES = ("auto", "enabled", "disabled")
 
@@ -80,3 +86,45 @@ def rotated_migration(
     if pin is not None:
         return pin
     return wants_migration(position, sweep)
+
+
+def upgrade_baselines(
+    app: str,
+    variant: str,
+    modes: Sequence[str],
+    pairs: Sequence[tuple[str, str]],
+    *,
+    pin_distro: str | None,
+    pin_architecture: str | None,
+    migration_mode: str,
+    baselines: Callable[[str, str, str, str], Baseline],
+) -> dict[str, dict[str, Baseline]]:
+    """Args:
+    app: the role id.
+    variant: the row's comma-separated variant indices.
+    modes: the deploy modes the row offers.
+    pairs: the ``(distro, architecture)`` pairs the row can draw.
+    pin_distro: the distro a selection token pinned, or None.
+    pin_architecture: the architecture a selection token pinned, or None.
+    migration_mode: the run's axis mode; ``disabled`` resolves nothing.
+    baselines: the resolved baseline of a role in a deploy mode on a CPU
+        architecture for variant indices.
+
+    Returns:
+        per mode, the baseline of every drawable architecture that has one.
+    """
+    if migration_mode == "disabled":
+        return {}
+    drawable = dict.fromkeys(
+        architecture
+        for distro, architecture in pairs
+        if pin_distro in (None, distro) and pin_architecture in (None, architecture)
+    )
+    return {
+        mode: {
+            architecture: found
+            for architecture in drawable
+            if (found := baselines(app, mode, architecture, variant)).tag
+        }
+        for mode in modes
+    }

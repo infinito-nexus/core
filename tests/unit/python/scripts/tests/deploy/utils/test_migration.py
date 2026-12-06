@@ -7,10 +7,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import jinja2
+
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_any
 from utils.env.parser import parse_static_env
+from utils.github.variant.baseline import BASELINE_FLOOR
 
 HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh"
+STAGES = PROJECT_ROOT / "tasks" / "stages"
+TEST_ROLES = "test-e2e-"
 COMPAT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "compat.sh"
 DEFAULTS = PROJECT_ROOT / "default.env"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -84,11 +90,7 @@ def _observed(
         baseline's loader saw them.
     """
     with tempfile.TemporaryDirectory() as tmp:
-        baseline = Path(tmp) / "baseline"
-        (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
-        (baseline / "scripts" / "meta" / "env" / "load.sh").write_text(
-            OBSERVING_LOADER, encoding="utf-8"
-        )
+        baseline = _baseline_tree(tmp, OBSERVING_LOADER)
         result = subprocess.run(
             ["bash", str(FIXTURES / "pass1.sh"), str(helper)],
             env={
@@ -106,23 +108,48 @@ def _observed(
         return result, read_text(str(seen)) if seen.exists() else ""
 
 
+def _baseline_tree(tmp: str, loader: str, *, gateless: bool = False) -> Path:
+    """Args:
+        tmp: directory the stand-in checkout lands in.
+        loader: the text of its scripts/meta/env/load.sh.
+        gateless: leave out the stage files that gate the test roles.
+
+    Returns:
+        a stand-in baseline checkout carrying the stage files of the tree
+        under test.
+    """
+    baseline = Path(tmp) / "baseline"
+    (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
+    (baseline / "scripts" / "meta" / "env" / "load.sh").write_text(
+        loader, encoding="utf-8"
+    )
+    if not gateless:
+        (baseline / "tasks" / "stages").mkdir(parents=True)
+        for stage in STAGES.glob("*.yml"):
+            (baseline / "tasks" / "stages" / stage.name).write_text(
+                read_text(str(stage)), encoding="utf-8"
+            )
+    return baseline
+
+
 def _pass1(
-    helper: Path, loader: str = "", inherited: dict[str, str] | None = None
+    helper: Path,
+    loader: str = "",
+    inherited: dict[str, str] | None = None,
+    *,
+    gateless: bool = False,
 ) -> tuple[subprocess.CompletedProcess[str], str, bool]:
     """Args:
         helper: the migration.sh under test.
         loader: the text of the baseline's scripts/meta/env/load.sh.
         inherited: environment the tree under test already loaded.
+        gateless: hand pass 1 a baseline without the test-gating stage files.
 
     Returns:
         The pass 1 run, its step summary, and whether the baseline has a .env.
     """
     with tempfile.TemporaryDirectory() as tmp:
-        baseline = Path(tmp) / "baseline"
-        (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
-        (baseline / "scripts" / "meta" / "env" / "load.sh").write_text(
-            loader, encoding="utf-8"
-        )
+        baseline = _baseline_tree(tmp, loader, gateless=gateless)
         summary = Path(tmp) / "summary.md"
         env = {
             **os.environ,
@@ -147,6 +174,88 @@ def _pass1(
             summary.read_text(encoding="utf-8"),  # nocheck: cache-read
             generated,
         )
+
+
+def _test_gates(tasks, inherited: tuple[str, ...] = ()):
+    """Args:
+        tasks: a parsed task list.
+        inherited: the ``when`` conditions of the enclosing blocks.
+
+    Returns:
+        ``(role, conditions)`` per task that includes a test role.
+    """
+    for task in tasks or ():
+        if not isinstance(task, dict):
+            continue
+        when = task.get("when", [])
+        gates = (*inherited, *(when if isinstance(when, list) else [when]))
+        for key in ("block", "rescue", "always"):
+            yield from _test_gates(task.get(key), gates)
+        include = task.get("include_role") or task.get("ansible.builtin.include_role")
+        role = (include or {}).get("name", "")
+        if role.startswith(TEST_ROLES):
+            yield role, gates
+
+
+def _tested(stages: Path) -> tuple[set[str], set[str]]:
+    """Args:
+        stages: a ``tasks/stages`` directory.
+
+    Returns:
+        the test roles a CI deploy of those stages runs, and every gated test
+        role.
+    """
+    compile_ = jinja2.Environment(autoescape=True).compile_expression
+    gated = [
+        gate
+        for path in sorted(stages.glob("*.yml"))
+        for gate in _test_gates(load_yaml_any(path))
+    ]
+    running = {
+        role
+        for role, conditions in gated
+        if all(compile_(str(condition))(RUNTIME="github") for condition in conditions)
+    }
+    return running, {role for role, _ in gated}
+
+
+def _stages_at(ref: str, root: Path) -> bool:
+    """Args:
+        ref: the git revision whose ``tasks/stages`` files to write.
+        root: the checkout they land in.
+
+    Returns:
+        whether *ref* is available.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    listed = git("ls-tree", "--name-only", ref, "tasks/stages/")
+    if listed.returncode != 0:
+        return False
+    (root / "tasks" / "stages").mkdir(parents=True)
+    for path in listed.stdout.split():
+        if path.endswith(".yml"):
+            (root / path).write_text(
+                git("show", f"{ref}:{path}").stdout, encoding="utf-8"
+            )
+    return True
+
+
+def _checkout_fixups(root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(COMPAT), "checkout", str(root)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def _checkout(*, have_tag: bool, fail: str) -> tuple[int, str, str]:
@@ -248,6 +357,62 @@ class TestMigrationBaselineEnv(unittest.TestCase):
             result, _line, generated = _pass1(helper, OLD_LOADER, LOADED)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(generated)
+
+
+class TestBaselineTestStagesOff(unittest.TestCase):
+    def _turned_off(self, ref: str) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            if not _stages_at(ref, root):
+                self.skipTest(f"{ref} is not fetched")
+            stages = root / "tasks" / "stages"
+            before, gated = _tested(stages)
+            result = _checkout_fixups(root)
+            after, _gated = _tested(stages)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(gated, {"test-e2e-playwright", "test-e2e-cli"})
+        self.assertEqual(before, gated)
+        self.assertEqual(after, set())
+
+    def test_the_floor_release_runs_no_test_stage_after_the_fixup(self) -> None:
+        self._turned_off(BASELINE_FLOOR)
+
+    def test_the_tree_under_test_runs_no_test_stage_after_the_fixup(self) -> None:
+        self._turned_off("HEAD")
+
+    def test_a_missing_gate_fails_the_fixup_loudly(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self.assertTrue(_stages_at("HEAD", root))
+            destructor = root / "tasks" / "stages" / "03_destructor.yml"
+            lines = read_text(str(destructor)).splitlines(keepends=True)
+            gate = next(
+                index for index, line in enumerate(lines) if "test-e2e-cli" in line
+            )
+            destructor.write_text(
+                "".join(lines[: gate + 1] + lines[gate + 2 :]), encoding="utf-8"
+            )
+            result = _checkout_fixups(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("test-e2e-cli", result.stderr)
+
+    def test_pass1_fails_on_a_baseline_without_the_test_gates(self) -> None:
+        result, line, _generated = _pass1(HELPER, gateless=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("failed", line)
+
+    def test_negative_control_pass1_without_the_checkout_fixup_ignores_the_gates(
+        self,
+    ) -> None:
+        source = read_text(str(HELPER))
+        kept = source.replace(
+            'compat.sh" checkout "${dir}" || rc=$?', 'compat.sh" list'
+        )
+        self.assertNotEqual(kept, source)
+        with tempfile.TemporaryDirectory() as root:
+            helper = _copied_helper(root, kept)
+            result, _line, _generated = _pass1(helper, gateless=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class TestMigrationBaselineDefaults(unittest.TestCase):

@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 # Param: $1  list: print the name of every compat fixup, one per line
-#            apply: run every compat fixup against the filesystem root in $2
-# Param: $2  apply only: filesystem root to fix, "/" inside the image build
+#            apply: run every image compat fixup against the filesystem root in $2
+#            checkout: run every checkout compat fixup against the baseline checkout in $2
+# Param: $2  apply: filesystem root to fix, "/" inside the image build
+#            checkout: root of the baseline release checkout migration pass 1 deploys
 set -euo pipefail
 
 COMPAT_FIXUPS=(
 	arch-pacman-download-user
+)
+
+COMPAT_CHECKOUT_FIXUPS=(
+	baseline-test-stages-off
+)
+
+COMPAT_TEST_GATES=(
+	"tasks/stages/02_server.yml:test-e2e-playwright"
+	"tasks/stages/03_destructor.yml:test-e2e-cli"
 )
 
 # Param: $1 filesystem root
@@ -18,19 +29,57 @@ compat_arch_pacman_download_user() {
 	sed -i 's/^DownloadUser[[:space:]]*=/#DownloadUser =/' "${conf}"
 }
 
+# Param: $1 stage file
+# Param: $2 test role whose include, with its when: on the next line, turns off
+_compat_gate_off() {
+	local file="$1" role="$2" patched
+	patched="$(mktemp)"
+	if ! awk -v role="${role}" '
+		armed && /^[[:space:]]*when: / { sub(/when: .*/, "when: false"); done++ }
+		{ armed = 0 }
+		$0 ~ "^[[:space:]]*name: \"?" role "\"?$" { armed = 1 }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	' "${file}" >"${patched}"; then
+		rm -f "${patched}"
+		echo "[compat] no when: gate under the ${role} include in ${file}" >&2
+		return 1
+	fi
+	cat "${patched}" >"${file}"
+	rm -f "${patched}"
+}
+
+# Param: $1 baseline checkout root
+compat_baseline_test_stages_off() {
+	local gate
+	for gate in "${COMPAT_TEST_GATES[@]}"; do
+		_compat_gate_off "${1%/}/${gate%%:*}" "${gate#*:}"
+	done
+}
+
+# Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS
+# Param: $2 root the fixups run against
+_compat_run() {
+	local -n fixups="$1"
+	local fixup
+	for fixup in "${fixups[@]}"; do
+		echo "[compat] ${fixup}"
+		"compat_${fixup//-/_}" "$2"
+	done
+}
+
 case "${1:-}" in
 list)
-	printf '%s\n' "${COMPAT_FIXUPS[@]}"
+	printf '%s\n' "${COMPAT_FIXUPS[@]}" "${COMPAT_CHECKOUT_FIXUPS[@]}"
 	;;
 apply)
-	root="${2:?usage: compat.sh apply <root>}"
-	for fixup in "${COMPAT_FIXUPS[@]}"; do
-		echo "[compat] ${fixup}"
-		"compat_${fixup//-/_}" "${root}"
-	done
+	_compat_run COMPAT_FIXUPS "${2:?usage: compat.sh apply <root>}"
+	;;
+checkout)
+	_compat_run COMPAT_CHECKOUT_FIXUPS "${2:?usage: compat.sh checkout <checkout>}"
 	;;
 *)
-	echo "usage: compat.sh list | compat.sh apply <root>" >&2
+	echo "usage: compat.sh list | compat.sh apply <root> | compat.sh checkout <checkout>" >&2
 	exit 2
 	;;
 esac

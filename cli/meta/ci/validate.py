@@ -153,13 +153,14 @@ def problems(
                 (errors if pin.pinned else warnings).append(message)
                 continue
             deployed = matrix.with_deployed_services(discovered[(pin.app, variant)])
+            variant_csv = "" if variant is None else str(variant)
             try:
                 row_architectures = axes.row_architectures(
                     pin.app, architectures, deployed["services"]
                 )
                 axes.check_pins(
                     pin.app,
-                    "" if variant is None else str(variant),
+                    variant_csv,
                     offered,
                     pin_mode=pin.mode,
                     pin_network=pin.network,
@@ -168,7 +169,10 @@ def problems(
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
                     pin_migration=pin.migration,
-                    baselines={mode: baseline_tag(pin.app, mode) for mode in offered}
+                    baselines={
+                        mode: baseline_tag(pin.app, mode, pin.architecture, variant_csv)
+                        for mode in offered
+                    }
                     if migrating
                     else {},
                     migration_mode=migration_mode,

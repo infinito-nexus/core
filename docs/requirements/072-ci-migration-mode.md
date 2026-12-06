@@ -14,7 +14,8 @@ As a maintainer bumping the major version of an application's dependencies, I wa
 - [ ] Migration rows occur in every deploy mode: host, compose and swarm.
 - [x] Priority rows expand the `migration` axis like every other axis, and a selection token can pin it.
 - [x] `call-test-deploy.yml`, `call-orchestrator.yml` and the manual dispatch entry accept a `migration` input (`auto`, `enabled`, `disabled`); `disabled` yields no migration row, `enabled` turns it on for every row with a baseline.
-- [ ] A migration row deploys pass 1 from a checkout of the baseline tag with that tag's own init and deploy tooling, in the row's mode, distro and variant.
+- [ ] A migration row deploys pass 1 from a checkout of the baseline tag with that tag's own init and deploy tooling, in the row's mode, distro and variant, and runs no tests in pass 1. A row without migration runs its tests in both passes.
+- [ ] No release tag older than `v16.2.0` is a baseline candidate. On an architecture only a release tag whose own CI deployed on it is a candidate, and a tag is a candidate for a row only if the role has the row's variant index in that tag.
 - [ ] A migration row then deploys pass 2 from the current tree on the same stack without removing volumes, reusing the inventory credentials pass 1 generated.
 - [ ] A failure in pass 1 fails the job with a message that names the baseline tag and says the baseline deploy failed, distinct from a pass 2 failure.
 - [x] Every job name carries one migration glyph, 🪜 for an upgrade row and 🆕 for a fresh row, and no baseline tag; a pasted job name pins the state its glyph shows.

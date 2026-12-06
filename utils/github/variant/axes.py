@@ -69,6 +69,7 @@ from utils.github.variant.migration import (
     migration_glyph,
     pinned_migration_states,
     rotated_migration,
+    upgrade_baselines,
 )
 from utils.github.variant.network import (
     NETWORK_DEPLOY_MODES,
@@ -182,7 +183,7 @@ def assign(
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     migration_mode: str = "disabled",
-    baselines: Callable[[str, str], Baseline] = baseline_of,
+    baselines: Callable[[str, str, str, str], Baseline] = baseline_of,
 ) -> list[dict[str, str]]:
     """Turn ordered discovery rows into CI matrix entries.
 
@@ -213,8 +214,11 @@ def assign(
             whose role has a baseline, ``enabled`` migrates all of them,
             ``disabled`` none and never resolves a baseline. A row's
             ``pin_migration`` pins it like the other pins.
-        baselines: the resolved baseline of a role in a deploy mode; its tag
-            is empty when no release can deploy the role in that mode. A
+        baselines: the resolved baseline of a role in a deploy mode on a CPU
+            architecture for the row's variant indices; its tag is empty when
+            no release can deploy the role in that mode on that architecture
+            with those variants. A migrating row draws
+            only from the architectures that have one, and a
             ``pin_migration`` on narrows the regular rotation to the modes
             that have one.
 
@@ -256,16 +260,24 @@ def assign(
         pin_architecture = row.get("pin_architecture")
         pin_vpn = row.get("pin_vpn")
         pin_migration = row.get("pin_migration")
-        resolved = (
-            {}
-            if migration_mode == "disabled"
-            else {mode: baselines(app, mode) for mode in offered}
-        )
-        tags = {mode: found.tag for mode, found in resolved.items()}
         offered_architectures = row_architectures(
             app, architectures, row.get("services", ())
         )
         pairs = row_pairs(app, distros, offered_architectures, row.get("services", ()))
+        resolved = upgrade_baselines(
+            app,
+            variant_csv,
+            offered,
+            pairs,
+            pin_distro=pin_distro,
+            pin_architecture=pin_architecture,
+            migration_mode=migration_mode,
+            baselines=baselines,
+        )
+        tags = {
+            mode: next(iter(found.values())).tag if found else ""
+            for mode, found in resolved.items()
+        }
         check_pins(
             app,
             variant_csv,
@@ -346,10 +358,15 @@ def assign(
             ]
         label = codec.encode(app, variant_csv)
         for step, (mode, state, meshed, migrated) in enumerate(picked):
+            upgradable = resolved[mode] if migrated else {}
             distro, architecture = draw_pair(
-                pairs,
+                [pair for pair in pairs if pair[1] in upgradable]
+                if migrated
+                else pairs,
                 distros,
-                offered_architectures,
+                [value for value in offered_architectures if value in upgradable]
+                if migrated
+                else offered_architectures,
                 pin_distro=pin_distro,
                 pin_architecture=pin_architecture,
                 index=position + step,
@@ -383,8 +400,10 @@ def assign(
                     "network": state,
                     "vpn": "true" if meshed else "false",
                     "migration": "true" if migrated else "false",
-                    "baseline": tags[mode] if migrated else "",
-                    "dependencies": versions(resolved[mode]) if migrated else "",
+                    "baseline": upgradable[architecture].tag if migrated else "",
+                    "dependencies": versions(upgradable[architecture])
+                    if migrated
+                    else "",
                     "distro": distro,
                     "filesystem": filesystem,
                     "architecture": architecture,

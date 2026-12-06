@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from typing import Any
 
 RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+
+BASELINE_FLOOR = "v16.2.0"
 
 # Exception: at most three digits, so a date version such as 2026.11 reads as no major.
 _MAJOR = re.compile(r"^v?(\d{1,3})(?=[.\-_+]|$)")
@@ -38,6 +40,8 @@ PASS_ONE_ENTRIES = {
     "host": "scripts/tests/deploy/ci/dedicated.sh",
     "swarm": "utils/tests/swarm/matrix.py",
 }
+
+ARCHITECTURE_ENTRIES = {"arm64": "cli/meta/ci/architectures.py"}
 
 
 class Dependency(NamedTuple):
@@ -213,6 +217,9 @@ def resolve(
 
 
 def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+    """Returns:
+    the release tags of *root* from :data:`BASELINE_FLOOR` on.
+    """
     listed = subprocess.run(
         ["git", "tag", "--list", "v*"],
         cwd=root,
@@ -220,7 +227,10 @@ def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
         text=True,
         check=True,
     ).stdout.split()
-    return tuple(tag for tag in listed if RELEASE_TAG.match(tag))
+    floor = _tag_key(BASELINE_FLOOR)
+    return tuple(
+        tag for tag in listed if RELEASE_TAG.match(tag) and _tag_key(tag) >= floor
+    )
 
 
 def services_in_tags(
@@ -230,7 +240,16 @@ def services_in_tags(
     the parsed ``meta/services.yml`` per tag, ``None`` where the tag does not
     carry it.
     """
-    path = f"roles/{role}/{ROLE_FILE_META_SERVICES}"
+    return documents_in_tags(f"roles/{role}/{ROLE_FILE_META_SERVICES}", tags, root)
+
+
+def documents_in_tags(
+    path: str, tags: Sequence[str], root: Path = PROJECT_ROOT
+) -> dict[str, Any | None]:
+    """Returns:
+    the parsed YAML file *path* per tag, ``None`` where the tag does not
+    carry it.
+    """
     request = "".join(f"{tag}:{path}\n" for tag in tags).encode()
     output = subprocess.run(
         ["git", "cat-file", "--batch"],
@@ -289,6 +308,40 @@ def mode_tags(mode: str, root: Path = PROJECT_ROOT) -> tuple[str, ...]:
 
 
 @functools.cache
+def architecture_tags(architecture: str, root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+    """Returns:
+    the release tags whose own CI deployed on *architecture*: those carrying
+    its :data:`ARCHITECTURE_ENTRIES` entry; every release tag for an
+    architecture without an entry.
+    """
+    tags = release_tags(root)
+    entry = ARCHITECTURE_ENTRIES.get(architecture)
+    return tags if entry is None else tags_carrying(entry, tags, root)
+
+
+def variant_count(document: Any) -> int:
+    """Args:
+    document: a parsed ``meta/variants.yml``, ``None`` when absent.
+
+    Returns:
+        the number of variants it declares; a role without a variant list
+        has one.
+    """
+    return len(document) if isinstance(document, list) and document else 1
+
+
+@functools.cache
+def variant_tags(role: str, index: int, root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+    """Returns:
+    the release tags in which *role* declares the variant at position
+    *index*.
+    """
+    tags = release_tags(root)
+    documents = documents_in_tags(f"roles/{role}/{ROLE_FILE_META_VARIANTS}", tags, root)
+    return tuple(tag for tag in tags if index < variant_count(documents[tag]))
+
+
+@functools.cache
 def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     current = load_yaml_any(
         PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES, default_if_missing={}
@@ -301,17 +354,35 @@ def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     return resolve(role, current, tags, documents.get)
 
 
-def baseline_of(role: str, mode: str) -> Baseline:
+def baseline_of(
+    role: str, mode: str, architecture: str | None = None, variant: str = ""
+) -> Baseline:
     """Args:
     role: the role id.
     mode: the deploy mode of the migration row; only a release tag whose
         tooling can deploy that mode (:func:`mode_tags`) is a candidate.
+    architecture: the row's CPU architecture; only a release tag whose CI
+        deployed on it (:func:`architecture_tags`) is a candidate. ``None``
+        takes every architecture's.
+    variant: the row's comma-separated variant indices; only a release tag
+        in which the role declares each of them (:func:`variant_tags`) is a
+        candidate. Empty takes every tag.
     """
-    return _baseline_in(role, mode_tags(mode))
+    tags = mode_tags(mode)
+    if architecture is not None:
+        proven = set(architecture_tags(architecture))
+        tags = tuple(tag for tag in tags if tag in proven)
+    indices = [int(part) for part in variant.split(",") if part]
+    if indices:
+        declared = set(variant_tags(role, max(indices)))
+        tags = tuple(tag for tag in tags if tag in declared)
+    return _baseline_in(role, tags)
 
 
-def baseline_tag(role: str, mode: str) -> str:
-    return baseline_of(role, mode).tag
+def baseline_tag(
+    role: str, mode: str, architecture: str | None = None, variant: str = ""
+) -> str:
+    return baseline_of(role, mode, architecture, variant).tag
 
 
 def versions(baseline: Baseline) -> str:

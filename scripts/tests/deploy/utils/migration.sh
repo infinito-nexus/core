@@ -38,7 +38,7 @@ _migration_summary() {
 	printf -- '- 🪜 `%s` %s: %s\n' "${INFINITO_MIGRATION_BASELINE}" "$1" "$2" >>"${GITHUB_STEP_SUMMARY}"
 }
 
-# Output: comma-separated names of the compat fixups the node image carries
+# Output: comma-separated names of the compat fixups the node image and the baseline checkout carry
 _migration_compat() {
 	local names
 	names="$(bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" list)" || return
@@ -75,6 +75,9 @@ migration_pass1() {
 	compat="$(_migration_compat)" || return
 	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling on the node image of the tree under test (compat fixups: ${compat})"
 	dir="$(migration_checkout)" || rc=$?
+	if ((rc == 0)); then
+		bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" checkout "${dir}" || rc=$?
+	fi
 	if ((rc == 0)); then
 		(
 			unset INFINITO_MIGRATION_BASELINE

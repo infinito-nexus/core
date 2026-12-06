@@ -75,7 +75,7 @@ def check_pins(
     combinations the row's packages are published for. ``baselines`` maps a
     deploy mode to the role's baseline tag in it
     (:func:`utils.github.variant.baseline.baseline_of`), empty or absent where
-    no release can deploy that mode.
+    no release can deploy that mode on the pinned architecture.
     """
     if pin_mode is not None and pin_mode not in offered:
         _reject(
@@ -104,8 +104,9 @@ def check_pins(
             app,
             variant,
             "pinned migration is impossible here: the role has no baseline "
-            f"release whose tooling deploys {'/'.join(modes)} "
-            "(python -m cli.meta.ci.baseline names why)",
+            f"release whose tooling deploys {'/'.join(modes)}"
+            + (f" on {pin_architecture}" if pin_architecture else "")
+            + " (python -m cli.meta.ci.baseline names why)",
         )
     for value, pool, axis in (
         (pin_distro, distros, "distro"),
