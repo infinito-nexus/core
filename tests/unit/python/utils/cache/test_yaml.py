@@ -6,6 +6,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ansible._internal._datatag._tags import TrustedAsTemplate
+from ansible.module_utils._internal._datatag import AnsibleTagHelper
+
 from utils.cache.yaml import (
     TaggedValue,
     _reset_cache_for_tests,
@@ -13,6 +16,7 @@ from utils.cache.yaml import (
     invalidate,
     load_yaml,
     load_yaml_any,
+    load_yaml_str,
     load_yaml_tagged,
 )
 
@@ -195,6 +199,13 @@ class TestLoadYamlTagged(unittest.TestCase):
         self.path.write_text("secret: !vault abc\n", encoding="utf-8")
         load_yaml_tagged(self.path)
         self.assertEqual({"secret": "abc"}, load_yaml_any(self.path))
+
+
+class TestLoadYamlStr(unittest.TestCase):
+    def test_a_str_subclass_parses_like_its_text(self):
+        tagged = AnsibleTagHelper.tag("a: 1\n", [TrustedAsTemplate()])
+        self.assertIsNot(str, type(tagged))
+        self.assertEqual({"a": 1}, load_yaml_str(tagged))
 
 
 if __name__ == "__main__":
