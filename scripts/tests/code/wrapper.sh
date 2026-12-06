@@ -46,12 +46,17 @@ docker)
 		-e INFINITO_TEST_PATTERN="${INFINITO_TEST_PATTERN}"
 		-e INFINITO_TEST_TYPE="${INFINITO_TEST_TYPE}" # nocheck: makefile-supplied
 	)
+	# shellcheck source=scripts/meta/env/container_cpu.sh
+	source scripts/meta/env/container_cpu.sh
+	container_cpu_env_flags exec_env_args
+	cpu_pin=()
+	container_cpu_pin cpu_pin
 	INFINITO_DISTRO="${INFINITO_DISTRO}" \
 		docker compose exec -T \
 		"${exec_env_args[@]}" \
 		--workdir "${INFINITO_SRC_DIR}" \
 		infinito \
-		bash --login "${RUN_SCRIPT_IN_CONTAINER}"
+		"${cpu_pin[@]}" bash --login "${RUN_SCRIPT_IN_CONTAINER}"
 	;;
 host)
 	echo "============================================================"

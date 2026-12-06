@@ -32,7 +32,7 @@ two_factor:
   enabled: "{{ MAIL_PROVIDER in group_names and 'web-app-keycloak' not in group_names }}"
 php:
   image: markoshust/magento-php
-  version: 8.4-fpm # nocheck: docker-version — magento/product-community-edition 2.4.8 requires php ~8.2.0||~8.3.0||~8.4.0; dc08bc621 already pinned this down from 8.5 and the image bot reverted it in 1e4f82128, so composer install fails again
+  version: 8.5-fpm # nocheck: docker-version magento/product-community-edition 2.4.9 accepts php ~8.3.0||~8.4.0||~8.5.0; PHP 8.6 support is tracked upstream in https://github.com/magento/magento2/issues/41994
   name: magento-php
   ports:
     internal:
@@ -124,7 +124,7 @@ magento:
   composer:
     repository: https://mirror.mage-os.org/
     package: magento/project-community-edition
-    version: 2.4.8
+    version: 2.4.9
   modes:
     compose:
       enabled: true

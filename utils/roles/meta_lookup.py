@@ -177,6 +177,21 @@ def get_role_lifecycle(role: PathLike, *, role_name: str | None = None) -> str |
     return str(raw).strip().lower() if isinstance(raw, str) else None
 
 
+def services_lifecycle(services: dict) -> str:
+    """
+    Args:
+        services: the parsed ``meta/services.yml`` of one role.
+
+    Returns:
+        The stage of the one entry that carries a ``lifecycle`` field, which
+        is the role's primary service, or ``""`` when none does.
+    """
+    for entry in services.values():
+        if isinstance(entry, dict) and entry.get("lifecycle"):
+            return str(entry["lifecycle"])
+    return ""
+
+
 def get_role_provides(role: PathLike, *, role_name: str | None = None) -> str | None:
     """Return the service the role's primary entity ``provides`` (or ``None``)."""
     role_dir, name = _resolve_role(role, role_name)

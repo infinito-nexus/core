@@ -4,7 +4,7 @@ Repository-side version maintenance: scan role configuration files for declared 
 
 ## Scope
 
-Every role-scoped updater (`docker`, `source`, `pip`, `repository`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) is `eol`: no update PR is opened for it and no external test warns about its pins.
+Every role-scoped updater (`docker`, `source`, `pip`, `repository`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
 
 ## Docker images
 
@@ -133,6 +133,15 @@ fails `tests/lint/ansible/services/test_version_keys.py`.
 Run `python -m cli.contributing.update.source --dry-run` to list pending bumps;
 the `update-version-sources` job of `.github/workflows/cron-update.yml` opens
 the PRs, and `tests/external/update/source/` warns about them.
+
+## Lagging pull requests
+
+`python -m cli.contributing.update.branch --repo <owner/name> inspect|update|comment`
+backs `.github/workflows/entry-pr-red-base-merge.yml`: `inspect` judges a failed
+`🔀 Pull Request` run, `update` merges the base into the pull request through
+`update-branch`, `comment` writes the one sticky comment that reports the
+outcome. See
+[configuration.md](../../../docs/contributing/tools/github/actions/configuration.md#ci_enable_auto_base_merge-).
 
 ## App credentials
 

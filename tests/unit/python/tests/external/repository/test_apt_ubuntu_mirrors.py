@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import http.client
 import unittest
 import unittest.mock
+import warnings
 
 from tests.external.repository import test_apt_ubuntu_mirrors as mirrors
 
@@ -68,6 +70,28 @@ class TestSlowFirstMirror(unittest.TestCase):
                 "INFINITO_APT_UBUNTU_PORTS_MIRRORS", "ports.ubuntu.com"
             )
         self.assertEqual(calls.count(PRIMARY), 2)
+
+
+class TestTruncatedResponse(unittest.TestCase):
+    def _truncated(self, url: str) -> tuple[float, bytes]:
+        raise http.client.IncompleteRead(b"x" * 8, 4)
+
+    def test_a_truncated_registry_page_leaves_officiality_unverified(self) -> None:
+        with (
+            unittest.mock.patch.object(mirrors, "_get", side_effect=self._truncated),
+            warnings.catch_warnings(record=True) as caught,
+        ):
+            warnings.simplefilter("always")
+            self.assertIsNone(mirrors._official_hosts())
+        self.assertTrue(
+            any(issubclass(w.category, mirrors.MirrorCheckWarning) for w in caught)
+        )
+
+    def test_a_truncated_mirror_answer_counts_as_no_answer(self) -> None:
+        with unittest.mock.patch.object(mirrors, "_get", side_effect=self._truncated):
+            measured = mirrors._measure(PRIMARY)
+        self.assertIsNone(measured.seconds)
+        self.assertTrue(measured.detail.startswith("IncompleteRead"))
 
 
 if __name__ == "__main__":

@@ -446,6 +446,9 @@ flowchart TB
     branchprot["branch_protection_rule"] --> scorecard
     pushmain["push: main"] --> updatewf
     prtarget["pull_request_target: opened, reopened"] --> depclose["entry-pr-open-dependabot-close.yml"]
+    prdone["workflow_run: 🔀 Pull Request completed"] -->|"success on update/*, dependabot/*"| greenmerge["entry-pr-green-update-merge.yml"]
+    prdone -->|"failure on the base-merged assertion"| basemerge["entry-pr-red-base-merge.yml"]
+    basemerge -.->|"update-branch fires synchronize"| eprcagain["entry-pr-change-orchestrate.yml"]
 
     relhighest -.->|"gh workflow run"| relver["call-release-version.yml"]
     relver --> imgbuildci["call-images-build-ci.yml"]
