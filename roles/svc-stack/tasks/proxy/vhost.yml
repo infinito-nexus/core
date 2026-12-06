@@ -35,7 +35,8 @@
                               template_vars={'domain': front_proxy_domain})}]
           if lookup('tls', front_proxy_domain, 'enabled') | bool else [])
          + [{'path': front_proxy_domain_conf_dst_resolved,
-             'content': lookup('template', front_proxy_template_src, template_vars=front_proxy_render_vars)}] }}
+             'content': lookup('template', front_proxy_template_src, template_vars=front_proxy_render_vars),
+             'mode': '0600'}] }}
     mode: "0644"
     diff_paths:
       - "{{ lookup('nginx', 'files.lua', front_proxy_domain) }}"

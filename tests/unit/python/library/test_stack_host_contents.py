@@ -248,6 +248,34 @@ class MainTests(unittest.TestCase):
         self.assertEqual(result["changed_paths"], [str(self.lua), str(self.vhost)])
         self.assertEqual(result["diff"][0]["before"], "old �\n")
 
+    def _run_with_vhost_mode(self, vhost_mode: str) -> dict:
+        return _run_main(
+            {
+                "files": [
+                    {"path": str(self.lua), "content": "a\n"},
+                    {"path": str(self.vhost), "content": "v\n", "mode": vhost_mode},
+                ],
+                "mode": "0644",
+                "diff_paths": [],
+            }
+        )
+
+    def _mode(self, path: Path) -> int:
+        return stat.S_IMODE(path.stat().st_mode)
+
+    def test_an_entry_mode_overrides_the_task_mode_for_that_path_only(self):
+        result = self._run_with_vhost_mode("0600")
+        self.assertNotIn("failed", result, result)
+        self.assertEqual(self._mode(self.vhost), 0o600)
+        self.assertEqual(self._mode(self.lua), 0o644)
+
+    def test_an_entry_mode_tightens_an_existing_file_without_a_content_change(self):
+        self._run("a\n", "v\n")
+        self.assertEqual(self._mode(self.vhost), 0o644)
+        result = self._run_with_vhost_mode("0600")
+        self.assertEqual(result["changed_paths"], [str(self.vhost)])
+        self.assertEqual(self._mode(self.vhost), 0o600)
+
     def test_the_diff_paths_argument_is_required(self):
         result = _run_main(
             {"files": [{"path": str(self.lua), "content": "a\n"}], "mode": "0644"}
