@@ -31,12 +31,13 @@
                               template_vars={'application_id': front_proxy_application_id, 'domain': front_proxy_domain})}]
           if IS_STACK_HOST | bool else [])
          + ([{'path': lookup('nginx', 'files.domain', front_proxy_domain, protocol='http'),
+            'mode': lookup('nginx', 'modes.server'),
             'content': lookup('template', lookup('path_absolute', 'roles/sys-front-tls/templates/http.conf.j2'),
                               template_vars={'domain': front_proxy_domain})}]
           if lookup('tls', front_proxy_domain, 'enabled') | bool else [])
          + [{'path': front_proxy_domain_conf_dst_resolved,
-             'content': lookup('template', front_proxy_template_src, template_vars=front_proxy_render_vars),
-             'mode': '0600'}] }}
+             'mode': lookup('nginx', 'modes.server'),
+             'content': lookup('template', front_proxy_template_src, template_vars=front_proxy_render_vars)}] }}
     mode: "0644"
     diff_paths:
       - "{{ lookup('nginx', 'files.lua', front_proxy_domain) }}"

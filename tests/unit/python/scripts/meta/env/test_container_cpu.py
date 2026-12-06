@@ -10,6 +10,7 @@ from utils.cache.files import PROJECT_ROOT
 HELPER = Path(PROJECT_ROOT) / "scripts" / "meta" / "env" / "container_cpu.sh"
 PROBE = Path(__file__).parent / "fixtures" / "container_cpu.sh"
 WORKER_KEYS = ("INFINITO_WORKER_CPU", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+INHERITED_KEYS = (*WORKER_KEYS, "BASH_ENV")
 
 
 def probe(cpus: str, **worker: str) -> list[str]:
@@ -21,7 +22,7 @@ def probe(cpus: str, **worker: str) -> list[str]:
     Returns:
         The ``docker exec`` flags the helper builds, then ``pin=<command>``.
     """
-    env = {k: v for k, v in os.environ.items() if k not in (*WORKER_KEYS, "BASH_ENV")}
+    env = {k: v for k, v in os.environ.items() if k not in INHERITED_KEYS}
     done = subprocess.run(
         ["taskset", "-c", cpus, "bash", str(PROBE), str(HELPER)],
         env={**env, **worker},

@@ -2,9 +2,9 @@
 
 Args:
     files: list of ``{path, content, mode}``; each path is written atomically
-        when its content differs. ``mode`` is optional and overrides the
-        task-level ``mode`` for that path.
-    mode: file mode applied to every path that sets no own ``mode``.
+        when its content differs. ``mode`` is optional and replaces the call's
+        ``mode`` for that one path.
+    mode: file mode applied to every path that carries no ``mode`` of its own.
     diff_paths: the paths of ``files`` whose content change is reported in
         diff mode; the content of every other path stays out of the output.
 
