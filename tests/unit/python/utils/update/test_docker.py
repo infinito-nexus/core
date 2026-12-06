@@ -286,6 +286,13 @@ class TestDockerHubTagsFallback(unittest.TestCase):
         self.assertEqual(found, ["8.4", "8.5"])
         listed.assert_called_once_with("php")
 
+    def test_a_hub_answer_that_is_no_object_falls_back_to_the_registry(self) -> None:
+        page = _hub_page([])
+        page.read.return_value = b"[]"
+        found, listed = self._fetch([page])
+        self.assertEqual(found, ["8.4", "8.5"])
+        listed.assert_called_once_with("php")
+
     def test_a_readable_hub_is_not_replaced(self) -> None:
         found, listed = self._fetch([_hub_page(["8.6", "8.5"])])
         self.assertEqual(found, ["8.6", "8.5"])

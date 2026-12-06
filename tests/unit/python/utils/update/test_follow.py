@@ -96,7 +96,7 @@ class TestFollowedTags(unittest.TestCase):
             self.assertEqual(request.get_method(), "HEAD")
             self.assertTrue(
                 request.full_url.startswith(
-                    "https://registry-1.docker.io/v2/library/fedora/manifests/"
+                    "https://registry-1.docker.io/v2/library/fedora/manifests/"  # nocheck: url
                 )
             )
 

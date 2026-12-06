@@ -90,7 +90,10 @@ def _bearer_token(challenge: str, repo: str) -> str | None:
         return None
     if not isinstance(body, dict):
         return None
-    return body.get("token") or body.get("access_token")
+    token = body.get("token") or body.get("access_token")
+    if not isinstance(token, str) or not token.isprintable():
+        return None
+    return token
 
 
 def _request(url: str, repo: str, method: str, accept: str | None):
@@ -160,6 +163,8 @@ def fetch_registry_tags(
         try:
             data = json.loads(body.decode())
         except (json.JSONDecodeError, UnicodeDecodeError):
+            break
+        if not isinstance(data, dict):
             break
         tags.extend(data.get("tags") or [])
         match = _LINK_NEXT_RE.search(resp_headers.get("Link", "") or "")

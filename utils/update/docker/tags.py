@@ -50,6 +50,8 @@ def fetch_dockerhub_tags(image: str, max_pages: int = 5) -> list[str]:
             json.JSONDecodeError,
         ):
             return fetch_registry_tags(image) or tags
+        if not isinstance(body, dict):
+            return fetch_registry_tags(image) or tags
         tags.extend(item["name"] for item in body.get("results", []))
         if not body.get("next"):
             break

@@ -194,6 +194,22 @@ class TestTokenReuse(unittest.TestCase):
                 self.token_body = body
                 self.assertIsNone(registry.manifest_digest("postgres", "16"))
 
+    def test_a_token_no_header_can_carry_is_refused(self) -> None:
+        for body in (
+            b'{"token": "a\\nb"}',
+            b'{"token": "a\\r\\nX-Evil: 1"}',
+            b'{"token": 7}',
+        ):
+            with (
+                self.subTest(body=body),
+                mock.patch.object(
+                    registry.OPENER, "open", return_value=_Resp(body=body)
+                ),
+            ):
+                self.assertIsNone(
+                    registry._bearer_token(_HUB_CHALLENGE, "library/postgres")
+                )
+
     def test_concurrent_heads_all_resolve(self) -> None:
         with (
             mock.patch.object(registry.OPENER, "open", side_effect=self._open),
@@ -267,6 +283,16 @@ class TestFetchRegistryTags(unittest.TestCase):
             registry.OPENER, "open", side_effect=urllib.error.URLError("x")
         ):
             self.assertEqual(registry.fetch_registry_tags("foo"), [])
+
+    def test_an_answer_that_is_no_object_returns_empty(self) -> None:
+        for body in (b"[]", b'"tags"', b"7"):
+            with (
+                self.subTest(body=body),
+                mock.patch.object(
+                    registry.OPENER, "open", return_value=_Resp(body=body)
+                ),
+            ):
+                self.assertEqual(registry.fetch_registry_tags("foo"), [])
 
     def test_last_cursor_seeds_query(self) -> None:
         with mock.patch.object(
