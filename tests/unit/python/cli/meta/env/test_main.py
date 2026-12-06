@@ -70,12 +70,12 @@ class TestDefaults(unittest.TestCase):
     def test_the_declared_values_come_back_as_nul_terminated_pairs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             defaults = Path(tmp) / "default.env"
-            defaults.write_text("INFINITO_A=one\nINFINITO_B=two words\n")
+            defaults.write_text("FIRST=one\nSECOND=two words\n")
             rc, out, wrote = self._run(["--defaults", str(defaults)])
         self.assertEqual(rc, 0)
         self.assertFalse(wrote)
         pairs = dict(pair.split("=", 1) for pair in out.split("\0") if pair)
-        self.assertEqual(pairs, {"INFINITO_A": "one", "INFINITO_B": "two words"})
+        self.assertEqual(pairs, {"FIRST": "one", "SECOND": "two words"})
 
     def test_a_missing_defaults_file_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

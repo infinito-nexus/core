@@ -4,7 +4,7 @@
 
 ## Context 🎯
 
-[Requirement 042](../../requirements/042-automatic-major-upgrades.md) lets a
+The updater lets a
 role upgrade its dependencies across major versions automatically. Every CI
 deploy so far installed the tree under test on an empty stack, so a broken
 migration path (a database dump format, a renamed volume, a schema step that
@@ -133,8 +133,6 @@ flowchart TD
 
 ## See also 🔗
 
-- [Requirement 072](../../requirements/072-ci-migration-mode.md) for the
-  acceptance criteria.
 - [0001](0001-ci-deploy-matrix-axes.md) and
   [0002](0002-ci-architecture-axis.md) for the other axes of the row.
 - [README.md](../../../.github/workflows/README.md) for the token grammar and
