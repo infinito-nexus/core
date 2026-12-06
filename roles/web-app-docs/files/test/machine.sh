@@ -43,9 +43,6 @@ cleanup_warn() {
 	echo "WARNING: cleanup of the ${DOCS_TEST_ROLE} target could not $1; the replay verdict stands" >&2
 }
 
-# Exception: under errexit a failing command in an EXIT trap replaces the
-# script's exit status, so a target the daemon cannot stop would fail a green
-# replay without a word. Every teardown step warns instead.
 cleanup() {
 	machine down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
 		cleanup_warn "take down compose project ${PROJECT}"

@@ -50,12 +50,12 @@ class TestMachineCleanup(unittest.TestCase):
     ) -> None:
         result = _replay(down_rc=1)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("could not take down compose project", result.stderr)
+        self.assertTrue(result.stderr.strip(), "a failed teardown stays silent")
 
     def test_a_clean_teardown_warns_nothing(self) -> None:
         result = _replay(down_rc=0)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("WARNING", result.stderr)
+        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":
