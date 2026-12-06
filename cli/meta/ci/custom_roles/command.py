@@ -18,8 +18,6 @@ from utils.roles.custom import CustomRoleError
 from .declaration import (
     DECLARATION_NAME,
     DeclarationError,
-    masks_of,
-    parse,
     prepare,
     redact,
 )
@@ -64,15 +62,18 @@ def run_prepare(directory: Path, roles_dir: Path, env: Mapping[str, str]) -> int
     Returns:
         0, or 1 with the fault named without a source value.
     """
-    text = env.get(DECLARATION_ENV, "")
     try:
-        data = parse(text)
-        for mask in masks_of(data, env.get("GITHUB_REPOSITORY_OWNER", "")):
-            print(f"::add-mask::{mask}", flush=True)
-        prepared = prepare(text, directory, roles_dir)
+        prepared = prepare(
+            env.get(DECLARATION_ENV, ""),
+            directory,
+            roles_dir,
+            env.get("GITHUB_REPOSITORY_OWNER", ""),
+        )
     except DeclarationError as exc:
         print(f"[ERROR] Private custom roles refused: {exc}", file=sys.stderr)
         return 1
+    for mask in prepared.masks:
+        print(f"::add-mask::{mask}", flush=True)
     outputs = {
         "owner": prepared.owner,
         "repositories": ",".join(prepared.repositories),

@@ -75,27 +75,27 @@ def masks_of(data: object, own_owner: str) -> tuple[str, ...]:
             public already and stays visible.
 
     Returns:
-        Every source value the run log must hide, longest first; a ``path``
-        equal to its role name stays visible.
+        Every source value the run log must hide, longest first; a value
+        equal to a declared role name stays visible.
     """
     apps = data.get("applications") if isinstance(data, dict) else None
+    if not isinstance(apps, dict):
+        return ()
+    roles = {str(group) for group in apps}
     found: set[str] = set()
-    for group, conf in apps.items() if isinstance(apps, dict) else ():
+    for conf in apps.values():
         source = conf.get(SOURCE_KEY) if isinstance(conf, dict) else None
         if not isinstance(source, dict):
             continue
         for field in _SOURCE_FIELDS:
             value = source.get(field)
-            if not isinstance(value, str) or not value.strip() or value == group:
+            if not isinstance(value, str) or not value.strip():
                 continue
             found.add(value)
             if field == "url" and (repository := github_repository(value)):
                 owner, repo = repository
-                found.add(f"{owner}/{repo}")
-                if owner != own_owner:
-                    found.add(owner)
-                if not is_custom(repo):
-                    found.add(repo)
+                found |= {f"{owner}/{repo}", owner, repo}
+    found -= roles | {own_owner}
     return tuple(sorted(found, key=lambda value: (-len(value), value)))
 
 
@@ -142,23 +142,25 @@ def parse(text: str) -> dict:
     apps = data["applications"]
     if not isinstance(apps, dict) or not apps:
         raise DeclarationError(f"applications in {DECLARATION_NAME} declares no role")
-    for group, conf in apps.items():
+    for position, (group, conf) in enumerate(apps.items(), start=1):
         name = str(group)
         if not is_custom(name):
             raise DeclarationError(
-                f"{name}: {DECLARATION_NAME} declares a group outside the web-app-cst- prefix"
+                f"group {position} of applications in {DECLARATION_NAME} lies outside the web-app-cst- prefix"
             )
         if not isinstance(conf, dict) or conf.get(CUSTOM_KEY) is not True:
             raise DeclarationError(f"{name}: {DECLARATION_NAME} must set custom: true")
     return data
 
 
-def prepare(text: str, directory: Path, roles_dir: Path) -> Prepared:
+def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prepared:
     """
     Args:
         text: the secret's YAML.
         directory: a private directory outside the checkout; created 0700.
         roles_dir: the core ``roles/`` the custom roles are placed in.
+        own_owner: the owner of the repository the run belongs to, as
+            :func:`masks_of` takes it.
 
     Returns:
         The inventory written 0600, checked the way the pull reads it.
@@ -167,7 +169,7 @@ def prepare(text: str, directory: Path, roles_dir: Path) -> Prepared:
         DeclarationError: naming the group at fault, never a source value.
     """
     data = parse(text)
-    masks = masks_of(data, os.environ.get("GITHUB_REPOSITORY_OWNER", ""))
+    masks = masks_of(data, own_owner)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     (directory / DECLARATION_DIR).mkdir(mode=0o700, exist_ok=True)
     _write_private(directory / INVENTORY_FILE, "all: {}\n")

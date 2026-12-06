@@ -99,7 +99,9 @@ class TestPrepare(CommandFixture, unittest.TestCase):
 class TestPull(CommandFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.inventory = prepare(SECRET, self.base / "inv", self.roles).inventory
+        self.inventory = prepare(
+            SECRET, self.base / "inv", self.roles, "infinito-nexus"
+        ).inventory
 
     def run_pull(self) -> tuple[int, str]:
         with (

@@ -220,6 +220,15 @@ class TestSetup(unittest.TestCase):
         self.assertIn("acme-private/landing-role", shown)
         self.assertEqual([], gh.matching("secret", "set"))
 
+    def test_an_installation_on_an_extra_repository_stops_on_no(self):
+        gh = FakeGh(
+            **{**FRESH, "covered": "acme-private/landing-role\nacme-private/extra"}
+        )
+        code, shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "n")
+        self.assertEqual(1, code)
+        self.assertIn("acme-private/extra", shown)
+        self.assertEqual([], gh.matching("secret", "set"))
+
     def test_a_file_without_a_private_key_is_refused_without_echoing_it(self):
         self.pem.write_text("SECRETKEYBODY\n", encoding="utf-8")
         gh = FakeGh(**FRESH)

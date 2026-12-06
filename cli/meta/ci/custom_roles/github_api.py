@@ -105,6 +105,7 @@ def installation_problems(
         return None
     problems: list[str] = []
     covered: set[str] = set()
+    needed = {name.lower() for name in repositories}
     for line in found.stdout.splitlines():
         installation, _, selection = line.partition(" ")
         if selection != "selected":
@@ -121,7 +122,14 @@ def installation_problems(
             ],
             None,
         )
-        covered |= {name.lower() for name in listed.stdout.split()}
+        names = listed.stdout.split()
+        covered |= {name.lower() for name in names}
+        if selection == "selected":
+            problems += [
+                f"installation {installation} also reaches {name}"
+                for name in sorted(names)
+                if name.lower() not in needed
+            ]
     problems += [
         f"not installed on {name}"
         for name in sorted(repositories)

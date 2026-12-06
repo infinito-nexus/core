@@ -613,7 +613,7 @@ jobs:
             --format markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: "⬆️ Upload role runtimes CSV"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: role-runtimes-${{ matrix.artifact }}
@@ -627,7 +627,7 @@ jobs:
         run: ./scripts/github/runner/dump_state.sh "post-deploy failure (${{ matrix.apps }})"
 
       - name: "⬆️ Upload rescue diagnostics"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: rescue-diagnostics-${{ matrix.artifact }}
@@ -647,7 +647,7 @@ jobs:
           bash "scripts/github/inventory/zip/${kind}_for_upload.sh"
 
       - name: "⬆️ Upload inventory artifact"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: inventory-${{ matrix.artifact }}
@@ -655,7 +655,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: "📋 Playwright step summary"
-        if: always()
+        if: ${{ always() && !inputs.custom_roles }}
         shell: bash
         run: |
           set -euo pipefail
@@ -665,7 +665,7 @@ jobs:
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: "⬆️ Upload Playwright artifacts"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7.0.1
         with:
           name: playwright-${{ matrix.artifact }}

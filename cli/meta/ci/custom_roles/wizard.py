@@ -87,11 +87,12 @@ def build_declaration(entries: list[dict[str, str]]) -> str:
     return dump_yaml_str({"applications": applications}, sort_keys=True)
 
 
-def check_declaration(text: str, roles_dir: Path) -> Prepared:
+def check_declaration(text: str, roles_dir: Path, own_owner: str) -> Prepared:
     """
     Args:
         text: the declaration's YAML.
         roles_dir: the core ``roles/``.
+        own_owner: the owner of the repository the CI runs in.
 
     Returns:
         The declaration as the CI run's prepare step reads it; its inventory is
@@ -101,7 +102,7 @@ def check_declaration(text: str, roles_dir: Path) -> Prepared:
         DeclarationError: naming the role at fault.
     """
     with tempfile.TemporaryDirectory(prefix="infinito-custom-roles-") as scratch:
-        return prepare(text, Path(scratch) / "inventory", roles_dir)
+        return prepare(text, Path(scratch) / "inventory", roles_dir, own_owner)
 
 
 def collect_entries(ask: Ask) -> list[dict[str, str]]:
@@ -128,11 +129,12 @@ def collect_entries(ask: Ask) -> list[dict[str, str]]:
     return entries
 
 
-def declare(ask: Ask, roles_dir: Path) -> tuple[str, Prepared]:
+def declare(ask: Ask, roles_dir: Path, own_owner: str) -> tuple[str, Prepared]:
     """
     Args:
         ask: prompts the operator and returns the answer.
         roles_dir: the core ``roles/``.
+        own_owner: the owner of the repository the CI runs in.
 
     Returns:
         The declaration YAML and its checked form.
@@ -145,7 +147,7 @@ def declare(ask: Ask, roles_dir: Path) -> tuple[str, Prepared]:
         raise SetupError("no role declared; nothing stored")
     text = build_declaration(entries)
     try:
-        return text, check_declaration(text, roles_dir)
+        return text, check_declaration(text, roles_dir, own_owner)
     except DeclarationError as exc:
         raise SetupError(f"the declaration is refused: {exc}") from None
 
@@ -330,7 +332,7 @@ def run(
         return 1
     try:
         print("2/6 Declaring the roles")
-        declaration, prepared = declare(ask, roles_dir)
+        declaration, prepared = declare(ask, roles_dir, repo.partition("/")[0])
         owner = prepared.owner
         print("3/6 Registering the read-only GitHub App")
         suggested = f"{owner}-custom-roles"

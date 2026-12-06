@@ -26,9 +26,11 @@ As an operator, I want a manual CI run of the public `infinito-nexus/core` repos
 
 ### Privacy of the run log
 
-- [ ] Before the token step logs its owner and repositories, the run masks every `url`, `version`, `path` (unless it equals the role name), repository and owner (unless it is the run's own owner) of the declaration.
+- [ ] Before the token step logs its owner and repositories, the run masks every `url`, `version`, `path` and repository (unless it equals a declared role name) and every owner (unless it is the run's own owner) of the declaration.
 - [ ] The pull prints one line per role naming the role only; a refused pull names the role and withholds every URL, version and commit SHA.
 - [ ] The declaration is written mode 0600 into a 0700 directory under the runner's temporary directory and deleted once the pull ends; it never enters the checkout or an uploaded artifact.
+- [ ] With `custom_roles` on, no job that pulled uploads an artifact or writes the Playwright summary, and the run opens no failure issue: the rescue diagnostics, the inventory and the Playwright traces carry the private roles' configuration and content, which `::add-mask::` never reaches.
+- [ ] The live job log of a `custom_roles` run stays public with the private roles' task names and output (operator decision 2026-12-06); the run hides their URLs, repository names, owners and secrets only.
 
 ### Operator setup
 

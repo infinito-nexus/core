@@ -417,7 +417,7 @@ jobs:
       - test-deploy-chunk-1
       - test-deploy-chunk-2
       - test-deploy-chunk-3
-    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.custom_roles }}
     runs-on: ubuntu-26.04
     permissions:
       issues: write
