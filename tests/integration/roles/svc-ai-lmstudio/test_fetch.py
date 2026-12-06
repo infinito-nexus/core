@@ -714,16 +714,17 @@ class TestFetch(unittest.TestCase):
         self.assertEqual(run.stored[FILE], b"")
 
     def test_mirrors_wait_for_the_source_round_and_never_share_a_file(self) -> None:
-        run = _fetch(
+        with Probe(
             [
-                Model(FILE, ("hold", 6.0), (GOOD,), None, BLOB),
-                Model(OTHER, ("release", 6.0), (("corrupt", 1.0), GOOD), None, BLOB),
+                Model(FILE, ("hold", 120.0), (GOOD,), None, BLOB),
+                Model(OTHER, ("release", 120.0), (("corrupt", 1.0), GOOD), None, BLOB),
             ],
-            8,
-            False,
+            PLAY_TIMEOUT,
+            RATE,
+            0,
             None,
-            True,
-        )
+        ) as probe:
+            run = probe.play(True)
         self.assertEqual(run.rc, 0, run.output[-3000:])
         self.assertEqual(run.stored, {FILE: BLOB, OTHER: BLOB})
         self.assertNotIn(f"/mirror1/{FILE}", run.requests)
