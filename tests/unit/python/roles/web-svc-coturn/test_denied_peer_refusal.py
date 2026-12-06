@@ -20,6 +20,7 @@ class TestDeniedPeerRefusal(unittest.TestCase):
             "2026-12-06T10:39:23.298+0000 INFO channel bind: error 403 ()",
             "create permission error 403 (Forbidden IP)",
             "channel bind: error 443 ()",
+            "2026-12-06T15:49:35.973+0000 INFO error 440 ()",
         ):
             with self.subTest(line=line):
                 self.assertIsNotNone(self.pattern.search(line))
@@ -29,6 +30,7 @@ class TestDeniedPeerRefusal(unittest.TestCase):
             "INFO channel bind: success",
             "INFO allocate: error 401 (Unauthorized)",
             "channel bind: error 437 ()",
+            "INFO error 401 ()",
             "",
         ):
             with self.subTest(line=line):
