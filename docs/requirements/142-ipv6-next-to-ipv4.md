@@ -74,17 +74,17 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Security baseline
 
-- [ ] coturn renders `--denied-peer-ip` for `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `::ffff:0:0/96`, `64:ff9b::/96`, `fc00::/7` and `fe80::/10`.
+- [x] coturn renders `--denied-peer-ip` for `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `::ffff:0:0/96`, `64:ff9b::/96`, `fc00::/7` and `fe80::/10`.
 - [ ] A TURN allocation toward a `192.168.x.y` peer is refused in a Compose CI run.
 - [ ] A TURN allocation toward `[::ffff:127.0.0.1]` is refused in a Compose CI run.
 - [ ] A TURN allocation toward `169.254.169.254` is refused in a Compose CI run.
-- [ ] coturn renders no `--external-ip` for an `ip6` that is empty or `::1`.
-- [ ] The rendered Tor egress guard drops IPv6 traffic to every port it guards for IPv4.
-- [ ] An `ip6` that is empty, `::1` or not global produces no apex AAAA task.
-- [ ] `roles/sys-dns-wildcards/vars/main.yml` no longer hardcodes `ipv6_enabled=true`.
-- [ ] Many source addresses from one IPv6 /64 share a single MCP rate-limit bucket, and IPv4 keys are unchanged.
-- [ ] A unit test fails when `daemon.json` renders `userland-proxy` other than `false`.
-- [ ] A lint fails when `DOCKER_BIND_HOST` resolves to anything other than loopback outside nested Docker.
+- [x] coturn renders no `--external-ip` for an `ip6` that is empty or `::1`.
+- [x] The rendered Tor egress guard drops IPv6 traffic to every port it guards for IPv4.
+- [x] An `ip6` that is empty, `::1` or not global produces no apex AAAA task.
+- [x] `roles/sys-dns-wildcards/vars/main.yml` no longer hardcodes `ipv6_enabled=true`.
+- [x] Many source addresses from one IPv6 /64 share a single MCP rate-limit bucket, and IPv4 keys are unchanged.
+- [x] A unit test fails when `daemon.json` renders `userland-proxy` other than `false`.
+- [x] A lint fails when `DOCKER_BIND_HOST` resolves to anything other than loopback outside nested Docker.
 
 ### Switch and flavors
 
