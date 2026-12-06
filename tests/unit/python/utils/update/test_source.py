@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.client
 import io
 import subprocess
 import tempfile
@@ -234,6 +235,11 @@ class TestDockerhubNamedTags(unittest.TestCase):
     def test_a_rate_limited_hub_falls_back_to_the_filtered_registry(self) -> None:
         limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
         found, listed = self._named(limited)
+        self.assertEqual(found, ["1.6.0-apache", "1.7.0-apache"])
+        listed.assert_called_once_with("roundcube/roundcubemail")
+
+    def test_a_truncated_hub_answer_falls_back_to_the_filtered_registry(self) -> None:
+        found, listed = self._named(http.client.IncompleteRead(b"{"))
         self.assertEqual(found, ["1.6.0-apache", "1.7.0-apache"])
         listed.assert_called_once_with("roundcube/roundcubemail")
 

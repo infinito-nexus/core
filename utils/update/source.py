@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import subprocess
@@ -104,7 +105,7 @@ def dockerhub_named_tags(image: str, match: str) -> list[str]:
     url = f"https://hub.docker.com/v2/repositories/{dockerhub_repo(image)}/tags?{query}"
     try:
         payload = json.loads(get(url))
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         payload = {}
     found = [str(result["name"]) for result in payload.get("results") or []]
     return found or [tag for tag in fetch_registry_tags(image) if match in tag]

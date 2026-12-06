@@ -85,8 +85,10 @@ def _bearer_token(challenge: str, repo: str) -> str | None:
         urllib.error.URLError,
         OSError,
         http.client.HTTPException,
-        json.JSONDecodeError,
+        ValueError,
     ):
+        return None
+    if not isinstance(body, dict):
         return None
     return body.get("token") or body.get("access_token")
 

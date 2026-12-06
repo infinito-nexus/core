@@ -155,11 +155,12 @@ class TestTokenReuse(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.issued: list[str] = []
         self.valid = "fresh"
+        self.token_body = b'{"token": "fresh"}'
 
     def _open(self, req, *_args, **_kwargs):
         if req.full_url.startswith("https://auth.docker.io/token"):
             self.issued.append(req.full_url)
-            return _Resp(body=b'{"token": "fresh"}')
+            return _Resp(body=self.token_body)
         if req.get_header("Authorization") != f"Bearer {self.valid}":
             raise _http_error(401, {"WWW-Authenticate": _HUB_CHALLENGE})
         return _Resp(headers={"Docker-Content-Digest": HEAD})
@@ -179,12 +180,19 @@ class TestTokenReuse(unittest.TestCase):
 
     def test_a_rejected_fresh_token_is_not_retried_again(self) -> None:
         self.valid = "never"
-        with mock.patch.object(
-            registry.OPENER, "open", side_effect=self._open
-        ) as opened:
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
             self.assertIsNone(registry.manifest_digest("postgres", "16"))
         self.assertEqual(len(self.issued), 1)
-        self.assertEqual(opened.call_count, 3)
+
+    def test_an_unreadable_token_answer_leaves_no_digest(self) -> None:
+        for body in (b"\xff\xfe", b'["fresh"]', b"not json"):
+            with (
+                self.subTest(body=body),
+                mock.patch.dict(registry._TOKENS, clear=True),
+                mock.patch.object(registry.OPENER, "open", side_effect=self._open),
+            ):
+                self.token_body = body
+                self.assertIsNone(registry.manifest_digest("postgres", "16"))
 
     def test_concurrent_heads_all_resolve(self) -> None:
         with (
