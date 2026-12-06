@@ -1,5 +1,5 @@
 ---
-- name: "🛡️ Assert coturn refuses a relay toward {{ coturn_denied_peer }}"
+- name: "🛡️ Assert coturn refuses relays toward non-public peers"
   ansible.builtin.shell: >-
     container exec {{ COTURN_CONTAINER_ADDRESS }} sh -c
     'timeout 30 turnutils_uclient -p {{ COTURN_STUN_TURN_PORT }} -e {{ coturn_denied_peer }} -n 1 -m 1 -c
@@ -11,8 +11,8 @@
     {{ COTURN_LOOPBACK_IP }}' 2>&1
   register: coturn_denied_peer_probe
   changed_when: false
-  failed_when: coturn_denied_peer_probe.stdout is not search('create permission error 4(03|43)')
-  until: coturn_denied_peer_probe.stdout is search('create permission error 4(03|43)')
+  failed_when: coturn_denied_peer_probe.stdout is not search(COTURN_DENIED_PEER_REFUSAL)
+  until: coturn_denied_peer_probe.stdout is search(COTURN_DENIED_PEER_REFUSAL)
   retries: 10
   delay: 3
   loop: "{{ COTURN_DENIED_PEER_PROBES }}"
