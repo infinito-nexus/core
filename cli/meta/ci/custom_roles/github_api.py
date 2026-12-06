@@ -122,6 +122,8 @@ def installation_problems(
             ],
             None,
         )
+        if listed.returncode != 0:
+            return None
         names = listed.stdout.split()
         covered |= {name.lower() for name in names}
         if selection == "selected":
@@ -194,10 +196,12 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
         The patterns the policy holds beyond *patterns*, left untouched.
 
     Raises:
-        SetupError: ``gh`` refused a pattern.
+        SetupError: ``gh`` cannot list the policy or refused a pattern.
     """
     path = f"/repos/{repo}/environments/{ENVIRONMENT}/deployment-branch-policies"
     listed = gh(["api", path, "--paginate", "--jq", ".branch_policies[].name"], None)
+    if listed.returncode != 0:
+        raise SetupError(f"gh cannot list the branch policy of {repo}")
     existing = set(listed.stdout.split())
     for pattern in patterns:
         if pattern in existing:
@@ -228,6 +232,9 @@ def stored_secrets(repo: str, gh: Runner) -> set[str]:
 
     Returns:
         The names of the secrets the environment holds.
+
+    Raises:
+        SetupError: ``gh`` cannot list them.
     """
     listed = gh(
         [
@@ -244,6 +251,8 @@ def stored_secrets(repo: str, gh: Runner) -> set[str]:
         ],
         None,
     )
+    if listed.returncode != 0:
+        raise SetupError(f"gh cannot list the {ENVIRONMENT} secrets of {repo}")
     return set(listed.stdout.split())
 
 

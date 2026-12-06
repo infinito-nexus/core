@@ -118,6 +118,9 @@ def collect_entries(ask: Ask) -> list[dict[str, str]]:
         if not is_custom(role):
             print(f"  {role} lacks the web-app-cst- prefix, try again.")
             continue
+        if any(entry["role"] == role for entry in entries):
+            print(f"  {role} is already declared, try again.")
+            continue
         try:
             url = repository_url(ask("  Repository (owner/repo): "))
         except DeclarationError as exc:

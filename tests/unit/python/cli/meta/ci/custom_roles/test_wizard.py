@@ -46,7 +46,9 @@ class FakeGh:
         covered: str,
         policies: str,
         stored: str,
+        failing: frozenset[tuple[str, str]] = frozenset(),
     ):
+        self.failing = failing
         self.logged_in = logged_in
         self.permissions = permissions
         self.installation = installation
@@ -58,7 +60,9 @@ class FakeGh:
     def __call__(self, args, stdin):
         self.calls.append((list(args), stdin))
         stdout, code = "", 0
-        if args[:2] == ["auth", "status"]:
+        if tuple(args[:2]) in self.failing:
+            code = 1
+        elif args[:2] == ["auth", "status"]:
             code = 0 if self.logged_in else 1
         elif args[:2] == ["api", f"/apps/{APP}"]:
             if self.permissions == {}:
@@ -228,6 +232,55 @@ class TestSetup(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("acme-private/extra", shown)
         self.assertEqual([], gh.matching("secret", "set"))
+
+    def test_an_unlistable_installation_is_asked_for_and_stops_on_no(self):
+        gh = FakeGh(
+            **FRESH, failing=frozenset({("api", "/user/installations/42/repositories")})
+        )
+        code, shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "n")
+        self.assertEqual(1, code)
+        self.assertNotIn("not installed on", shown)
+        self.assertIn("gh cannot list App installations", shown)
+        self.assertEqual([], gh.matching("api", "--method"))
+        self.assertEqual([], gh.matching("secret", "set"))
+
+    def test_an_unlistable_branch_policy_adds_no_pattern(self):
+        gh = FakeGh(**FRESH, failing=frozenset({("api", POLICIES)}))
+        code, _shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "", "")
+        self.assertEqual(1, code)
+        self.assertEqual([], gh.matching("api", "--method", "POST"))
+        self.assertEqual([], gh.matching("secret", "set"))
+
+    def test_unlistable_secrets_store_nothing(self):
+        gh = FakeGh(**FRESH, failing=frozenset({("secret", "list")}))
+        code, _shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "", "")
+        self.assertEqual(1, code)
+        self.assertEqual([], gh.matching("secret", "set"))
+
+    def test_a_repeated_role_is_asked_again_and_keeps_the_first_entry(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            entries = wizard.collect_entries(
+                answers(
+                    "web-app-cst-landing",
+                    "acme/first",
+                    "v1",
+                    "",
+                    "web-app-cst-landing",
+                    "",
+                )
+            )
+        self.assertIn("already declared", out.getvalue())
+        self.assertEqual(
+            [
+                {
+                    "role": "web-app-cst-landing",
+                    "url": "https://github.com/acme/first.git",
+                    "version": "v1",
+                    "path": "web-app-cst-landing",
+                }
+            ],
+            entries,
+        )
 
     def test_a_file_without_a_private_key_is_refused_without_echoing_it(self):
         self.pem.write_text("SECRETKEYBODY\n", encoding="utf-8")

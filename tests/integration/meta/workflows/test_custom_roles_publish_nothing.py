@@ -1,12 +1,3 @@
-"""A run with ``custom_roles`` on publishes nothing the private roles reach.
-
-``::add-mask::`` hides the declared source values in the live log only. The
-artifacts a deploy row uploads (rescue diagnostics, the generated inventory,
-Playwright traces) and the failure issues the orchestrator opens carry the
-private roles' configuration and content verbatim, so every one of them must
-stay off while ``inputs.custom_roles`` is on.
-"""
-
 from __future__ import annotations
 
 import unittest
