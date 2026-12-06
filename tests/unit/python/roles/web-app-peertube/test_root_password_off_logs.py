@@ -57,7 +57,8 @@ def render_env(source: str) -> dict[str, str]:
 class TestRootPasswordOffLogs(unittest.TestCase):
     def test_no_container_variable_carries_the_root_password(self) -> None:
         environment = render_env(read_text(str(ROLE / "templates/env.j2")))
-        self.assertNotIn(PASSWORD, environment.values())
+        carriers = [key for key, value in environment.items() if PASSWORD in value]
+        self.assertEqual(carriers, [])
 
 
 if __name__ == "__main__":
