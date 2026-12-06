@@ -66,7 +66,7 @@ cleanup_warn() {
 }
 
 cleanup() {
-	if cp -p "${ENV_SNAPSHOT}" "${ENV_FILE}"; then
+	if cp --preserve=timestamps "${ENV_SNAPSHOT}" "${ENV_FILE}" && chmod "${ENV_MODE}" "${ENV_FILE}"; then
 		rm -f "${ENV_SNAPSHOT}" || cleanup_warn "remove ${ENV_SNAPSHOT}"
 	else
 		cleanup_warn "restore ${ENV_FILE}; its original stays in ${ENV_SNAPSHOT}"
@@ -222,8 +222,9 @@ else
 	RECIPE_WORKDIR_PREEXISTED=0
 fi
 TRANSIENT_IMAGES=()
+ENV_MODE="$(stat -c '%a' "${ENV_FILE}")"
 ENV_SNAPSHOT="$(mktemp)"
-cp -p "${ENV_FILE}" "${ENV_SNAPSHOT}"
+cp --preserve=timestamps "${ENV_FILE}" "${ENV_SNAPSHOT}"
 trap cleanup EXIT
 
 echo "=== Target: the shared target at ${TARGET_IP} ==="

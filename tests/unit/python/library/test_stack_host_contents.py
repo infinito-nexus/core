@@ -171,9 +171,12 @@ class ModeAtMoveTests(unittest.TestCase):
                 argument_spec=_MOD.ARGUMENT_SPEC, supports_check_mode=True
             )
         self.landed: list[int] = []
+        self.at_move: list[int] = []
         real_move = self.module.atomic_move
 
         def observed_move(src, dest, *args, **kwargs):
+            if Path(dest).exists():
+                self.at_move.append(stat.S_IMODE(Path(dest).stat().st_mode))
             real_move(src, dest, *args, **kwargs)
             self.landed.append(stat.S_IMODE(Path(dest).stat().st_mode))
 
@@ -193,6 +196,46 @@ class ModeAtMoveTests(unittest.TestCase):
         self._write("secret\n")
         self.assertEqual(self.landed, [0o600])
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+
+    def test_a_world_readable_file_staying_world_readable_is_readable_at_the_move(
+        self,
+    ):
+        for mode in ("0644", 0o644):
+            with self.subTest(mode=mode):
+                self.at_move.clear()
+                self.path.write_text("public\n", encoding="utf-8")
+                self.path.chmod(0o644)
+                _MOD.write_file(self.module, str(self.path), "lua\n", mode)
+                self.assertEqual(self.at_move, [0o644])
+                self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o644)
+
+    def test_a_world_readable_file_turning_owner_only_is_narrowed_before_the_move(
+        self,
+    ):
+        for mode in ("0600", 0o600):
+            with self.subTest(mode=mode):
+                self.at_move.clear()
+                self.path.write_text("public\n", encoding="utf-8")
+                self.path.chmod(0o644)
+                _MOD.write_file(self.module, str(self.path), "secret\n", mode)
+                self.assertEqual(self.at_move, [0o600])
+
+    def test_a_failed_move_leaves_a_world_readable_file_readable(self):
+        self.path.write_text("public\n", encoding="utf-8")
+        self.path.chmod(0o644)
+
+        def failed_move(src, dest, *args, **kwargs):
+            Path(src).unlink()
+            raise OSError("the rename failed")
+
+        self.module.atomic_move = failed_move
+        with self.assertRaises(OSError):
+            _MOD.write_file(self.module, str(self.path), "lua\n", "0644")
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o644)
+        self.assertEqual(
+            self.path.read_bytes(),  # nocheck: cache-read rewritten between reads
+            b"public\n",
+        )
 
     def test_negative_control_a_plain_atomic_move_lands_world_readable(self):
         for existing in (False, True):

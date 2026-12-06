@@ -54,6 +54,8 @@ preflight="$(realpath "${here}/../../python/bao/preflight.py")"
 	BAO_ROLE="${BAO_FIXTURE_ROLE?the project environment names no BAO_FIXTURE_ROLE, which SEMAPHORE_WORKSPACES_VARIABLES of web-app-semaphore sets}" \
 		python3 "${preflight}" "${inventory}" \
 		env -u SEMAPHORE_JWT -u BAO_STORE_CREDENTIALS_ROLE \
+		-u SEMAPHORE_DB_HOST -u SEMAPHORE_DB_PORT -u SEMAPHORE_DB \
+		-u SEMAPHORE_DB_USER -u SEMAPHORE_DB_PASS \
 		ansible-playbook -i "${inventory}" playbook-store-credentials.yml \
 		--vault-password-file "${password_file}" \
 		-u "${DEPLOY_LOGIN}" \

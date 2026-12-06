@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import stat
 import subprocess
 import unittest
 from pathlib import Path
@@ -35,7 +37,9 @@ TARGET_MAKE_SETUP = FIXTURES / "replay" / "target_bash.sh"
 RECIPE_DOCKER = FIXTURES / "replay" / "recipe_docker.sh"
 HELD_IMAGE = FIXTURES / "replay" / "held_image.sh"
 TRANSIENT_IMAGE = FIXTURES / "replay" / "transient_image.sh"
-FAILING_DOCKER = FIXTURES / "replay" / "failing_docker.sh"
+FAILING_DOCKER = FIXTURES / "replay" / "failing" / "docker.sh"
+FAILING_RESTORE_CP = FIXTURES / "replay" / "failing" / "restore_cp.sh"
+KEPT_SNAPSHOT = re.compile(r"its original stays in ([^;\s]+);")
 UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
 UNDER_TEST_TAG = "ci-0123456789abcdef"
 UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
@@ -193,9 +197,9 @@ class TestReplayFillsEveryPlaceholder(unittest.TestCase):
         self.assertIn("s#^HOST=.*#HOST=", read_text(str(REPLAY)))
 
 
-def _host_install_replay(
+def _host_install_env(
     root: Path, replay_src: Path, mounted: Path
-) -> tuple[str, str]:
+) -> tuple[str, dict[str, str], Path]:
     """Args:
         root: scratch directory holding the key, the block and the stubs.
         replay_src: ``DOCS_TEST_SRC_DIR``, the checkout on the host that runs
@@ -204,8 +208,9 @@ def _host_install_replay(
             where the replayed ``make setup`` rewrites ``.env``.
 
     Returns:
-        The ``.env`` of *mounted* before and after the replay, which wrote
-        ``<root>/replayed`` when it reached the block.
+        The ``.env`` both checkouts start with, the environment of a host
+        install ``replay.sh`` run, which writes ``<root>/replayed`` when it
+        reaches the block, and the block.
     """
     key = root / "target"
     original = (
@@ -227,24 +232,39 @@ def _host_install_replay(
     target_bin = root / "target-bin"
     target_bin.mkdir()
     (target_bin / "bash").symlink_to(TARGET_MAKE_SETUP)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(root),
+        "TMPDIR": str(root),
+        "DOCS_TEST_COUNTRY": "DE",
+        "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
+        "DOCS_TEST_DOMAIN": "example.com",
+        "DOCS_TEST_ROLE": "web-svc-legal",
+        "DOCS_TEST_SRC_DIR": str(replay_src),
+        "INFINITO_PULL_POLICY": "",
+        "TARGET_BIN": str(target_bin),
+        "REPLAYED": str(root / "replayed"),
+    }
+    return original, env, block
 
+
+def _host_install_replay(
+    root: Path, replay_src: Path, mounted: Path
+) -> tuple[str, str]:
+    """Args:
+        root: as for :func:`_host_install_env`.
+        replay_src: as for :func:`_host_install_env`.
+        mounted: as for :func:`_host_install_env`.
+
+    Returns:
+        The ``.env`` of *mounted* before and after the replay.
+    """
+    original, env, block = _host_install_env(root, replay_src, mounted)
     subprocess.run(
         ["bash", str(REPLAY), str(block)],
         check=True,
         capture_output=True,
-        env={
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-            "HOME": str(root),
-            "TMPDIR": str(root),
-            "DOCS_TEST_COUNTRY": "DE",
-            "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
-            "DOCS_TEST_DOMAIN": "example.com",
-            "DOCS_TEST_ROLE": "web-svc-legal",
-            "DOCS_TEST_SRC_DIR": str(replay_src),
-            "INFINITO_PULL_POLICY": "",
-            "TARGET_BIN": str(target_bin),
-            "REPLAYED": str(root / "replayed"),
-        },
+        env=env,
         text=True,
     )
     after = (mounted / ".env").read_text(
@@ -264,6 +284,60 @@ class TestReplayKeepsTheStackEnv(unittest.TestCase):
 
                 self.assertTrue((root / "replayed").exists())
                 self.assertEqual(after, original)
+
+
+class TestReplayEnvSnapshot(unittest.TestCase):
+    def _replay(
+        self, root: Path, mode: int, restorable: bool
+    ) -> tuple[str, Path, subprocess.CompletedProcess[str]]:
+        """Args:
+            root: scratch directory of the run.
+            mode: the mode of the ``.env`` of ``DOCS_TEST_SRC_DIR``.
+            restorable: False makes every copy onto that ``.env`` fail.
+
+        Returns:
+            The ``.env`` the checkout starts with, its path and the finished
+            ``replay.sh`` run.
+        """
+        original, env, block = _host_install_env(root, root / "node", root / "src")
+        env_file = root / "node" / ".env"
+        env_file.chmod(mode)
+        if not restorable:
+            env["REAL_CP"] = str(shutil.which("cp"))
+            env["FAIL_COPY_TO"] = str(env_file)
+            (root / "bin" / "cp").symlink_to(FAILING_RESTORE_CP)
+        result = subprocess.run(
+            ["bash", str(REPLAY), str(block)],
+            check=False,
+            capture_output=True,
+            env=env,
+            text=True,
+        )
+        return original, env_file, result
+
+    def test_a_snapshot_kept_after_a_failed_restore_is_owner_only(self) -> None:
+        with TemporaryDirectory() as directory:
+            original, _env_file, result = self._replay(Path(directory), 0o644, False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kept = KEPT_SNAPSHOT.findall(result.stderr)
+            self.assertEqual(len(kept), 1, result.stderr)
+            snapshot = Path(kept[0])
+            self.assertEqual(stat.S_IMODE(snapshot.stat().st_mode), 0o600)
+            kept_text = snapshot.read_text(
+                encoding="utf-8"
+            )  # nocheck: cache-read -- replay.sh wrote this tempfile in the same flow
+            self.assertEqual(kept_text, original)
+
+    def test_a_restored_env_gets_its_original_mode_back(self) -> None:
+        for mode in (0o644, 0o640, 0o600):
+            with self.subTest(mode=oct(mode)), TemporaryDirectory() as directory:
+                original, env_file, result = self._replay(Path(directory), mode, True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stat.S_IMODE(env_file.stat().st_mode), mode)
+                restored = env_file.read_text(
+                    encoding="utf-8"
+                )  # nocheck: cache-read -- replay.sh rewrote this tempfile in the same flow
+                self.assertEqual(restored, original)
 
 
 class TestReplayBuildsTheImageAReaderPulls(unittest.TestCase):

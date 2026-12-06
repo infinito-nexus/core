@@ -55,7 +55,7 @@ def content_diff(path, content):
     }
 
 
-def owner_only_move(module, staged, target):
+def owner_only_move(module, staged, target, mode):
     """``atomic_move`` copies the old file's mode onto a replacement and chmods a
     new file to ``0666 & ~umask`` after the rename, so either way the content
     lands with a mode the final one may be narrower than.
@@ -64,9 +64,11 @@ def owner_only_move(module, staged, target):
         module: the running AnsibleModule.
         staged: path of the temporary file holding the new content.
         target: the destination path.
+        mode: the final mode, an int or an octal string.
     """
+    final = mode if isinstance(mode, int) else int(str(mode), 8)
     if target.exists() and not target.is_symlink():
-        target.chmod(stat.S_IMODE(target.stat().st_mode) & 0o700)
+        target.chmod(stat.S_IMODE(target.stat().st_mode) & final)
     previous = os.umask(0o077)
     try:
         module.atomic_move(staged, str(target))
@@ -84,7 +86,7 @@ def write_file(module, path, content, mode):
     if changed and not module.check_mode:
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
             handle.write(encoded)
-        owner_only_move(module, handle.name, target)
+        owner_only_move(module, handle.name, target, mode)
     file_args = module.load_file_common_arguments({"path": str(target), "mode": mode})
     return module.set_fs_attributes_if_different(file_args, changed)
 

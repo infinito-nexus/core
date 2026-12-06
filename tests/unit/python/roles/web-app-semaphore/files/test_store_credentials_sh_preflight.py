@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -21,6 +22,20 @@ STORE_TOKEN = "s.store-credentials-writer"
 FIXTURE_TOKEN = "s.fixture-reader-of-the-rotation"
 PLAY_END = "the play stand-in ends the run before the Semaphore side"
 TOKEN_FILE_LINE = 'token_file="${token_dir}/bao-token"\n'
+SEMAPHORE_SIDE = {
+    "SEMAPHORE_DB_HOST": "semaphore-db",
+    "SEMAPHORE_DB_PORT": "5432",
+    "SEMAPHORE_DB": "semaphore",
+    "SEMAPHORE_DB_USER": "semaphore",
+    "SEMAPHORE_DB_PASS": "db-password-only-the-rotation-needs",
+}
+ROTATION_RECORDER = """import json, os, sys
+from pathlib import Path
+if sys.argv[1] == "plan":
+    print(json.dumps({"WORKSPACE_RESULT_FILE": str(Path(sys.argv[2]) / "result.json")}))
+else:
+    Path(os.environ["ROTATION_RECORD"]).write_text(json.dumps(dict(os.environ)))
+"""
 
 
 class StoreCredentialsPreflightTests(ScriptCase, unittest.TestCase):
@@ -114,6 +129,43 @@ class StoreCredentialsPreflightTests(ScriptCase, unittest.TestCase):
             encoding="utf-8",
         )
         return planted
+
+    def recorded_rotation(self):
+        """Returns:
+        A copy of the scripts folder whose ``rotate_store_credentials.py``
+        hands the play a result file on ``plan`` and records its environment
+        on ``rotate``, beside the real ``files/python`` modules.
+        """
+        files = self.tmp / "recorded" / "files"
+        shutil.copytree(SCRIPTS_DIR, files / "shell" / "repository")
+        python = files / "python"
+        python.mkdir()
+        for module in (SCRIPTS_DIR.parent.parent / "python").iterdir():
+            if module.name != "rotate_store_credentials.py":
+                (python / module.name).symlink_to(module)
+        (python / "rotate_store_credentials.py").write_text(
+            ROTATION_RECORDER, encoding="utf-8"
+        )
+        return files / "shell" / "repository"
+
+    def test_only_the_rotation_holds_the_semaphore_database(self):
+        rotation = self.tmp / "rotation.json"
+        run = self.run_rotation(
+            directory=self.recorded_rotation(),
+            SHIM_MODE="write",
+            SHIM_RESULT="{}",
+            ROTATION_RECORD=str(rotation),
+            **SEMAPHORE_SIDE,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        played = self.recorded()["environment"]
+        self.assertEqual(sorted(set(SEMAPHORE_SIDE) & set(played)), [])
+        rotated = json.loads(
+            rotation.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+        )
+        self.assertEqual(
+            {name: rotated.get(name) for name in SEMAPHORE_SIDE}, SEMAPHORE_SIDE
+        )
 
     def test_the_play_resolves_the_fixture_with_the_fixture_reader_login(self):
         run = self.run_rotation()

@@ -788,6 +788,29 @@ class ApplyResultTests(unittest.TestCase):
         self.assertIn(bound[ALIAS], held, f"read {first['read_key']} was removed")
         self.assertIn(bound[interleaved[0]["alias"]], held)
 
+    def test_a_name_planted_in_the_workspace_project_spares_a_foreign_read_key(self):
+        first = apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        other = self.api.add_project("ws-1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5")["id"]
+        foreign = "read ssh-ed25519 AAAAforeign"
+        stale = "read ssh-ed25519 AAAAstale"
+        for project_id, name in (
+            (other, foreign),
+            (provision, foreign),
+            (provision, stale),
+            (first["project_id"], foreign),
+            (first["project_id"], stale),
+        ):
+            self.api.call(
+                "POST",
+                f"/project/{project_id}/keys",
+                {"name": name, "type": "ssh", "project_id": project_id},
+            )
+        apply(self.mod, self.api)
+        held = self.read_keys(provision)
+        self.assertIn(foreign, held)
+        self.assertNotIn(stale, held)
+
     def apply_with(self, number):
         """Args:
         number: tells the candidate pair of this apply apart from the others.
