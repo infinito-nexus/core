@@ -12,7 +12,9 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _NETWORK_VARS = Path(PROJECT_ROOT) / "group_vars" / "all" / "08_networks.yml"
 _APEX_TASKS = Path(PROJECT_ROOT) / "roles" / "sys-svc-dns" / "tasks" / "01_apex.yml"
-_WILDCARD_VARS = Path(PROJECT_ROOT) / "roles" / "sys-dns-wildcards" / ROLE_FILE_VARS_MAIN
+_WILDCARD_VARS = (
+    Path(PROJECT_ROOT) / "roles" / "sys-dns-wildcards" / ROLE_FILE_VARS_MAIN
+)
 
 
 class TestAaaaEnabled(unittest.TestCase):
@@ -40,7 +42,14 @@ class TestAaaaEnabled(unittest.TestCase):
         )
 
     def test_no_address_that_is_not_global_publishes(self):
-        for ip6 in ("", "::1", "fd00::1", "fe80::1", "2001:db8::1", "::ffff:91.198.174.192"):
+        for ip6 in (
+            "",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "2001:db8::1",
+            "::ffff:91.198.174.192",
+        ):
             with self.subTest(ip6=ip6):
                 self.assertEqual("False", self._render(ip6))
 
