@@ -14,6 +14,6 @@ SYN_DNS_WILDCARD_RECORDS: >-
         parent_dns_proxied,
         explicit_domains=CURRENT_PLAY_DOMAINS_ALL,
         min_child_depth=2,
-        ipv6_enabled=true)) -%}
+        ipv6_enabled=(NETWORK_AAAA_ENABLED | bool))) -%}
   {%- endfor -%}
   {{ records }}
