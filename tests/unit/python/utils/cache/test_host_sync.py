@@ -35,6 +35,8 @@ NEXUS = "http://127.0.0.1:8081"
 SHARED = "/var/cache/infinito/core/cache/shared"
 # nocheck: url the bare GET on the redirector returns 404; the apt paths under dists/ resolve
 DEBIAN_SECURITY = "http://deb.debian.org/debian-security"
+# nocheck: url the bare GET on the archive root returns 404 from CI runners; the apt paths under dists/ resolve
+UBUNTU_SECURITY = "http://security.ubuntu.com/ubuntu/"
 MIRRORS = (
     "http://de.archive.ubuntu.com/ubuntu/ http://ftp.halifax.rwth-aachen.de/ubuntu/"
 )
@@ -140,14 +142,14 @@ deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://security.d
 # deb http://deb.debian.org/debian bookworm-backports main
 """
 DOCKER = "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian bookworm stable\n"
-UBUNTU = """Types: deb deb-src
+UBUNTU = f"""Types: deb deb-src
 URIs: http://archive.ubuntu.com/ubuntu/
 Suites: jammy jammy-updates
 Components: main restricted
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 Types: deb
-URIs: http://security.ubuntu.com/ubuntu/
+URIs: {UBUNTU_SECURITY}
 Suites: jammy-security
 Components: universe
 Signed-By:
@@ -551,8 +553,7 @@ class TestAptHost(HostCase):
 
     def test_a_suite_its_archive_has_no_repository_for_stays(self) -> None:
         listed = (
-            "deb http://security.ubuntu.com/ubuntu/ noble main\n"
-            f"deb {DEBIAN_SECURITY} trixie main\n"
+            f"deb {UBUNTU_SECURITY} noble main\ndeb {DEBIAN_SECURITY} trixie main\n"
         )
         _host(self.root, "ubuntu", {SOURCES_LIST: listed})
         before = _snapshot(self.root)
