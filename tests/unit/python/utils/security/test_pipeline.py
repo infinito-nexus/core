@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from unittest import TestCase, main
+from unittest.mock import patch
 
 from utils.security import pipeline
 
@@ -44,6 +45,11 @@ class TestPipeline(TestCase):
         self.assertLessEqual(
             set(config.severity.values()), set(pipeline.pipeline().ACTIONS)
         )
+
+    def test_a_percentage_cpu_cap_resolves_against_this_host(self):
+        services = {"runtime": {"cpus": "50%"}}
+        with patch.object(pipeline, "role_services", return_value=services):
+            self.assertEqual(pipeline.engine_cpus(), round(os.cpu_count() / 2, 2))
 
 
 if __name__ == "__main__":
