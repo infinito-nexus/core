@@ -39,14 +39,21 @@ machine() {
 	docker compose --project-directory "${STAGE}" -p "${PROJECT}" "$@"
 }
 
+cleanup_warn() {
+	echo "WARNING: cleanup of the ${DOCS_TEST_ROLE} target could not $1; the replay verdict stands" >&2
+}
+
 cleanup() {
-	machine down -v --rmi local --remove-orphans >/dev/null 2>&1
-	rm -f "${REPLAY_KEY}" "${REPLAY_KEY}.pub" "${COREFILE}"
+	machine down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+		cleanup_warn "take down compose project ${PROJECT}"
+	rm -f "${REPLAY_KEY}" "${REPLAY_KEY}.pub" "${COREFILE}" ||
+		cleanup_warn "remove the replay key pair and Corefile"
 	if [ "${RECIPE_WORKDIR_PREEXISTED}" = "0" ]; then
-		rm -rf "${RECIPE_WORKDIR}"
+		rm -rf "${RECIPE_WORKDIR}" || cleanup_warn "remove ${RECIPE_WORKDIR}"
 	fi
 	if [ "${#TRANSIENT_IMAGES[@]}" -gt 0 ]; then
-		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1
+		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1 ||
+			cleanup_warn "remove the images ${TRANSIENT_IMAGES[*]}"
 	fi
 	return 0
 }
@@ -55,6 +62,13 @@ sweep_dead_machines() {
 	container ps -aq --filter "name=^${PROJECT_PREFIX}" --filter status=exited |
 		xargs -r container rm -f >/dev/null 2>&1
 	return 0
+}
+
+reset_machine() {
+	if ! machine down -v --remove-orphans >/dev/null 2>&1; then
+		echo "the ${PROJECT} target an earlier run left behind could not be taken down, so this replay would start on its state" >&2
+		return 1
+	fi
 }
 
 base_image() {
@@ -243,6 +257,7 @@ export MACHINE_BASE_IMAGE
 
 echo "=== Target: ${MACHINE_BASE_IMAGE} ==="
 sweep_dead_machines
+reset_machine
 trap cleanup EXIT
 track_image "$(sed -n 's/^[[:space:]]*image:[[:space:]]*//p' "${STAGE}/compose.yml")"
 machine up -d --build --pull always machine
