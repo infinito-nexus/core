@@ -48,7 +48,7 @@
       {% endif %}
       --log-file=stdout
       --external-ip={{ networks.internet.ip4 }}
-      {% if networks.internet.ip6 | default('') %}
+      {% if not (COTURN_IP6_UNSET | bool) %}
       --external-ip={{ networks.internet.ip6 }}
       {% endif %}
       {% if COTURN_ADDRESSES_PINNED | bool %}
@@ -62,6 +62,9 @@
       --total-quota={{ COTURN_TOTAL_QUOTA }}
       --stale-nonce
       --no-multicast-peers
+      {% for denied_peer_range in COTURN_DENIED_PEER_RANGES %}
+      --denied-peer-ip={{ denied_peer_range }}
+      {% endfor %}
       --no-cli
       --listening-port={{ COTURN_STUN_TURN_PORT }}
       --min-port={{ COTURN_RELAY_PORT_START }}
