@@ -22,7 +22,8 @@ source "${here}/lib.sh"
 refuse_arguments 0 "$@"
 
 workdir="$(mktemp -d)"
-trap 'rm -rf "${workdir}"' EXIT
+trap 'rm -rf "${workdir}" "${token_dir:-}"' EXIT
+token_dir="$(mktemp -d)"
 
 : "${DEPLOY_VAULT_PASSWORD:?the project environment carries no vault password}"
 : "${DEPLOY_LOGIN:?the project environment names no login}"
@@ -41,7 +42,7 @@ fi
 ssh_args "${workdir}" accept-new "${known}"
 install -d -m 0700 "${HOME}/.ssh"
 
-token_file="${workdir}/bao-token"
+token_file="${token_dir}/bao-token"
 BAO_ROLE="${BAO_STORE_CREDENTIALS_ROLE:?the project environment names no rotation role}" \
 	python3 "${here}/../../python/bao/login.py" "${token_file}"
 python3 "${here}/../../python/rotate_store_credentials.py" plan "${workdir}" >"${workdir}/plan.json"
@@ -52,6 +53,7 @@ preflight="$(realpath "${here}/../../python/bao/preflight.py")"
 	cd "${INFINITO_SRC_DIR:?the runner image names no core tree}"
 	BAO_ROLE="${BAO_FIXTURE_ROLE?the project environment names no BAO_FIXTURE_ROLE, which SEMAPHORE_WORKSPACES_VARIABLES of web-app-semaphore sets}" \
 		python3 "${preflight}" "${inventory}" \
+		env -u SEMAPHORE_JWT -u BAO_STORE_CREDENTIALS_ROLE \
 		ansible-playbook -i "${inventory}" playbook-store-credentials.yml \
 		--vault-password-file "${password_file}" \
 		-u "${DEPLOY_LOGIN}" \

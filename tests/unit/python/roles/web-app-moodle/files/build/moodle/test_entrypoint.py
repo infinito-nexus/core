@@ -17,6 +17,7 @@ ENTRYPOINT = BUILD / "entrypoint.sh"
 RELEASE_LIB = BUILD / "release.sh"
 
 FPM_STUB = "#!/usr/bin/env bash\nexit 0\n"
+FAILING_STUB = "#!/usr/bin/env bash\nexit 1\n"
 GOSU_STUB = '#!/usr/bin/env bash\nshift\nexec "$@"\n'
 PHP_STUB = """#!/usr/bin/env bash
 release="$(sed -n "s/^\\$release *= *'\\([^ ']*\\).*/\\1/p" \
@@ -198,6 +199,20 @@ class TestMoodleEntrypoint(unittest.TestCase):
             for name in ("public/auth", "public/version.php")
         }
         self.assertEqual(modes, {"public/auth": 0o755, "public/version.php": 0o644})
+
+    def test_a_failed_mode_rewrite_stops_the_bootstrap_unmarked(self):
+        self.ship(LAYOUT_5)
+        (self.source / "public/version.php").chmod(0o600)
+        with self.subTest("negative control: the real chmod lets it finish"):
+            control = self.run_entrypoint("5.3.0")
+            self.assertEqual(control.returncode, 0, control.stderr)
+        shutil.rmtree(self.code)
+        stub = self.bin_dir / "chmod"
+        stub.write_text(FAILING_STUB)
+        stub.chmod(0o755)
+        done = self.run_entrypoint("5.3.0")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse(self.sentinel.exists())
 
     def test_the_first_start_asks_the_database_nothing(self):
         self.ship(LAYOUT_5)

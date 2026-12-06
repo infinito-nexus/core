@@ -160,6 +160,56 @@ def _run_main(args: dict) -> dict:
     return _run_module(_MOD.main, args)
 
 
+class ModeAtMoveTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.addCleanup(os.umask, os.umask(0o022))
+        self.path = Path(self._tmp.name) / "vhost.conf"
+        with patch_module_args({"files": [], "mode": "0600", "diff_paths": []}):
+            self.module = AnsibleModule(
+                argument_spec=_MOD.ARGUMENT_SPEC, supports_check_mode=True
+            )
+        self.landed: list[int] = []
+        real_move = self.module.atomic_move
+
+        def observed_move(src, dest, *args, **kwargs):
+            real_move(src, dest, *args, **kwargs)
+            self.landed.append(stat.S_IMODE(Path(dest).stat().st_mode))
+
+        self.module.atomic_move = observed_move
+
+    def _write(self, content: str) -> None:
+        _MOD.write_file(self.module, str(self.path), content, "0600")
+
+    def test_a_new_secret_file_lands_owner_only(self):
+        self._write("secret\n")
+        self.assertEqual(self.landed, [0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+
+    def test_a_world_readable_file_rewritten_with_a_secret_lands_owner_only(self):
+        self.path.write_text("public\n", encoding="utf-8")
+        self.path.chmod(0o644)
+        self._write("secret\n")
+        self.assertEqual(self.landed, [0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+
+    def test_negative_control_a_plain_atomic_move_lands_world_readable(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.landed.clear()
+                if existing:
+                    self.path.write_text("public\n", encoding="utf-8")
+                    self.path.chmod(0o644)
+                with tempfile.NamedTemporaryFile(
+                    dir=self.path.parent, delete=False
+                ) as handle:
+                    handle.write(b"secret\n")
+                self.module.atomic_move(handle.name, str(self.path))
+                self.assertEqual(self.landed, [0o644])
+                self.path.unlink()
+
+
 class MainTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

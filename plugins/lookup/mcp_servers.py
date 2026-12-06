@@ -52,6 +52,7 @@ provider inherits the administrator's token.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -62,15 +63,10 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.roles.applications.config import config_value
-from utils.roles.applications.mcp import (
-    DEFAULT_MCP_TRANSPORT,
-    MCP_FORBIDDEN_CREDENTIAL_OWNER,
-    MCP_SOURCE_CREDENTIALS,
-    resolve_credential,
-)
+from utils.roles.applications.mcp import DEFAULT_MCP_TRANSPORT, resolve_credential
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
 REJECT_CONSUMER = "consumer_not_allowed"
 REJECT_TRANSPORT = "transport_unsupported"
@@ -120,6 +116,35 @@ def role_credentials_of(
     return ((applications.get(role) or {}).get(SECRETS_KEY) or {}).get(
         CREDENTIALS_KEY
     ) or {}
+
+
+class RenderedCredentials(Mapping):
+    """Args:
+    raw: the unrendered ``secrets.credentials`` mapping.
+    render: returns one ``(key, value)`` entry as ``lookup('config', ...)``
+        does, reading its OpenBao reference.
+    """
+
+    def __init__(
+        self, raw: Mapping[str, Any], render: Callable[[str, Any], Any]
+    ) -> None:
+        self._raw = raw
+        self._render = render
+
+    def __getitem__(self, key: str) -> Any:
+        return self._render(key, self._raw[key])
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._raw
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._raw)
+
+    def __len__(self) -> int:
+        return len(self._raw)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self[key] if key in self._raw else default
 
 
 def select_deployed(
@@ -333,20 +358,11 @@ class LookupModule(LookupBase):
             entry ``mcp.credential.key`` names read as ``lookup('config', ...)``
             returns it.
         """
-        credential = server.get("credential") or {}
         server_id = str(server.get("id") or "")
-        key = str(credential.get("key") or "").strip()
-        owner = str(credential.get("owner") or "").strip()
-        role_credentials = role_credentials_of(applications, server_id)
-        declared = {}
-        if (
-            owner
-            and owner != MCP_FORBIDDEN_CREDENTIAL_OWNER
-            and str(credential.get("source") or "").strip() == MCP_SOURCE_CREDENTIALS
-            and key in role_credentials
-        ):
-            declared[key] = config_value(
-                role_credentials[key],
+
+        def render(key: str, value: Any) -> Any:
+            return config_value(
+                value,
                 application_id=server_id,
                 config_path=f"{SECRETS_KEY}.{CREDENTIALS_KEY}.{key}",
                 applications=applications,
@@ -354,7 +370,12 @@ class LookupModule(LookupBase):
                 variables=vars_,
                 caller="mcp_servers",
             )
-        return resolve_credential(server, users, declared)
+
+        return resolve_credential(
+            server,
+            users,
+            RenderedCredentials(role_credentials_of(applications, server_id), render),
+        )
 
     def _deploy_closure(self, templar: Any, vars_: dict[str, Any]) -> set[str]:
         """Roles an ephemeral run deploys; empty on a persistent host or when unresolvable."""

@@ -456,7 +456,10 @@ def resolve_credential(
         server: a discovered ``direction=server`` entry.
         users: the merged users mapping, carrying each principal's tokens.
         role_credentials: the provider role's own ``secrets.credentials``
-            mapping, which is where every other consumer addresses them.
+            mapping, which is where every other consumer addresses them. Its
+            ``get`` runs only for a complete ``credentials`` declaration whose
+            owner may hold a secret, so a mapping that reads OpenBao on
+            ``get`` reads nothing for any other provider.
 
     The owner is the users-dict key the token store writes under; the login is
     the name the principal answers to on the wire. They diverge as soon as the

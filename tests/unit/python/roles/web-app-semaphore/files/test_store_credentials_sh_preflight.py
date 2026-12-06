@@ -8,6 +8,7 @@ import unittest
 
 from tests.utils.openbao_stub import OpenBaoStub
 from utils.cache.files import read_text
+from utils.openbao_client import OpenBaoError, login
 
 from ._semaphore_fake import SCRIPTS_DIR
 from .test_workspace_sh import ScriptCase
@@ -19,7 +20,7 @@ UNBOUND_JWT = "eyJ.rotation-task-the-reader-is-not-bound-to.sig"
 STORE_TOKEN = "s.store-credentials-writer"
 FIXTURE_TOKEN = "s.fixture-reader-of-the-rotation"
 PLAY_END = "the play stand-in ends the run before the Semaphore side"
-TOKEN_FILE_LINE = 'token_file="${workdir}/bao-token"\n'
+TOKEN_FILE_LINE = 'token_file="${token_dir}/bao-token"\n'
 
 
 class StoreCredentialsPreflightTests(ScriptCase, unittest.TestCase):
@@ -130,6 +131,37 @@ class StoreCredentialsPreflightTests(ScriptCase, unittest.TestCase):
         run = self.run_rotation(directory=self.planted_export())
         self.assertIn(PLAY_END, run.stderr)
         self.assertTrue(self.recorded()["bao_token_file_in_env"])
+
+    def writer_login_of_the_play(self):
+        """Returns:
+        The token a login to the writer role with the task token the play's
+        environment holds earns, None when OpenBao grants none.
+        """
+        played = self.recorded()["environment"]
+        try:
+            return login(
+                {
+                    "BAO_ADDR": self.stub.addr,
+                    "BAO_CACERT": self.stub.cafile,
+                    "BAO_ROLE": STORE_CREDENTIALS_ROLE,
+                    "SEMAPHORE_JWT": played.get("SEMAPHORE_JWT", ""),
+                }
+            ).token
+        except OpenBaoError:
+            return None
+
+    def test_the_play_cannot_log_in_as_the_writer(self):
+        run = self.run_rotation()
+        self.assertIn(PLAY_END, run.stderr)
+        self.assertIsNone(self.writer_login_of_the_play())
+        self.assertNotIn("BAO_STORE_CREDENTIALS_ROLE", self.recorded()["environment"])
+
+    def test_no_file_beside_the_plan_holds_the_writer_token(self):
+        run = self.run_rotation()
+        self.assertIn(PLAY_END, run.stderr)
+        beside = self.recorded()["beside_variables"]
+        self.assertIn("plan.json", beside)
+        self.assertNotIn(STORE_TOKEN, "".join(beside.values()))
 
     def test_an_environment_without_the_fixture_role_variable_is_refused(self):
         run = self.run_rotation(BAO_FIXTURE_ROLE=None)

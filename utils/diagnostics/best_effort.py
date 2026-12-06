@@ -44,10 +44,18 @@ def capture(
     out: Path, name: str, cmd: list[str], *, timeout: int = EXEC_TIMEOUT
 ) -> None:
     result = run(cmd, timeout=timeout)
-    body = result.stdout + result.stderr
+    record(out / name, result.stdout + result.stderr, result.returncode)
+
+
+def record(path: Path, body: bytes, returncode: int) -> None:
+    """Args:
+    path: the snapshot file.
+    body: the captured output.
+    returncode: the exit status named in the file when ``body`` is blank.
+    """
     if not body.strip():
-        body = f"[no output, exit {result.returncode}]\n".encode()
-    write(out / name, body)
+        body = f"[no output, exit {returncode}]\n".encode()
+    write(path, body)
 
 
 def source_name(path: str) -> str:

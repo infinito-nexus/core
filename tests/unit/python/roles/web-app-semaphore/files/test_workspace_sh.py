@@ -64,9 +64,14 @@ SHIM = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
-variables = json.loads(Path(next(a[1:] for a in args if a.startswith("@"))).read_text())
+handed = Path(next(a[1:] for a in args if a.startswith("@")))
+variables = json.loads(handed.read_text())
 password = Path(args[args.index("--vault-password-file") + 1])
 Path(os.environ["SHIM_RECORD"]).write_text(json.dumps({
+    "environment": dict(os.environ),
+    "beside_variables": {
+        f.name: f.read_text(errors="replace") for f in handed.parent.iterdir() if f.is_file()
+    },
     "argv": args,
     "cwd": os.getcwd(),
     "variables": variables,
@@ -782,6 +787,79 @@ class ApplyResultTests(unittest.TestCase):
         }
         self.assertIn(bound[ALIAS], held, f"read {first['read_key']} was removed")
         self.assertIn(bound[interleaved[0]["alias"]], held)
+
+    def apply_with(self, number):
+        """Args:
+        number: tells the candidate pair of this apply apart from the others.
+
+        Returns:
+            The result of an apply whose candidate pair is ``number``'s own.
+        """
+        public = f"ssh-ed25519 AAAAread{number}"
+        spec = workspace_spec(public=public)
+        spec["read_key"] = {
+            "private": f"-----BEGIN OPENSSH PRIVATE KEY-----\nread{number}\n-----END OPENSSH PRIVATE KEY-----",
+            "public": public,
+        }
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def apply_cut_off(self, number, method, path):
+        """Args:
+        number: as for :meth:`apply_with`.
+        method: the HTTP method of the request that fails.
+        path: the start of the path of the request that fails.
+        """
+        call = self.api.call
+
+        def cut(verb, target, body=None):
+            if verb == method and target.startswith(path):
+                raise self.mod.ApiError(f"{verb} {target}: HTTP 502 the apply died")
+            return call(verb, target, body)
+
+        with (
+            mock.patch.object(self.api, "call", cut),
+            self.assertRaises(self.mod.ApiError),
+        ):
+            self.apply_with(number)
+
+    def held_read_keys(self):
+        return {
+            name: self.read_keys(self.api.project_id(name))
+            for name in (ALIAS, "Infinito.Nexus Provision", "Infinito.Nexus Export")
+        }
+
+    def assert_converged_on(self, number):
+        results = [self.apply_with(n) for n in (number, number + 1, number + 2)]
+        public = f"ssh-ed25519 AAAAread{number}"
+        self.assertEqual([r["read_key"] for r in results], [public] * 3)
+        key = f"read {public}"
+        self.assertEqual(
+            self.held_read_keys(),
+            {
+                ALIAS: [key],
+                "Infinito.Nexus Provision": [key],
+                "Infinito.Nexus Export": [],
+            },
+        )
+
+    def test_an_apply_cut_off_while_storing_its_key_converges_to_one_read_key(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.apply_cut_off(1, "POST", f"/project/{provision}/keys")
+        self.assertEqual(
+            self.read_keys(self.api.project_id(ALIAS)), ["read ssh-ed25519 AAAAread1"]
+        )
+        self.assert_converged_on(2)
+
+    def test_an_apply_cut_off_before_binding_its_key_converges_to_one_read_key(self):
+        apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        keys = self.api.objects[(provision, "keys")]
+        keys[:] = [k for k in keys if not k["name"].startswith("read ")]
+        own = self.api.project_id(ALIAS)
+        self.apply_cut_off(2, "PUT", f"/project/{own}/repositories")
+        self.assertEqual(len(self.read_keys(own)), 2)
+        self.assert_converged_on(3)
 
 
 def export_source_findings(api, result):

@@ -520,6 +520,57 @@ class CollectTests(unittest.TestCase):
         with self.subTest("negative control: a plain copy of the file leaks the key"):
             self.assertIn(public.split()[1], copied)
 
+    def test_root_keys_are_recorded_without_the_comment_naming_their_owner(self):
+        mod = _load()
+        listing = (
+            f"256 SHA256:Zm9vYmFy Jane Doe <jane@{DOMAIN}> (ED25519)\n"
+            "3072 SHA256:YmF6cXV4 no comment (RSA)\n"
+        ).encode()
+
+        def fake_run(cmd, **_kw):
+            return _cp(cmd, stdout=listing if cmd[0] == "ssh-keygen" else b"")
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+                mod.best_effort.capture(out, "plain.txt", ["ssh-keygen", "-l"])
+            recorded = (
+                out / "root-authorized-keys.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+            plain = (
+                out / "plain.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+        self.assertEqual(
+            recorded, "256 SHA256:Zm9vYmFy (ED25519)\n3072 SHA256:YmF6cXV4 (RSA)\n"
+        )
+        with self.subTest("negative control: a plain capture keeps the comment"):
+            self.assertIn("Jane Doe", plain)
+
+    def test_root_keys_record_why_ssh_keygen_listed_nothing(self):
+        mod = _load()
+        refusal = b"/absent/authorized_keys: No such file or directory\n"
+
+        def fake_run(cmd, **_kw):
+            if cmd[0] == "ssh-keygen":
+                return _cp(cmd, rc=255, stderr=refusal)
+            return _cp(cmd)
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+            self.assertEqual(
+                (
+                    out / "root-authorized-keys.txt"
+                ).read_bytes(),  # nocheck: cache-read - tempdir fixture
+                refusal,
+            )
+
     def test_service_state_writes_nothing_without_units(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:

@@ -96,9 +96,29 @@ def collect_ssh_login(out: Path, authorized_keys: str) -> None:
         else f"[no login setting, exit {settings.returncode}]\n".encode()
         + settings.stderr,
     )
-    best_effort.capture(
-        out, "root-authorized-keys.txt", ["ssh-keygen", "-l", "-f", authorized_keys]
+    keys = best_effort.run(["ssh-keygen", "-l", "-f", authorized_keys])
+    best_effort.record(
+        out / "root-authorized-keys.txt",
+        without_key_comments(keys.stdout) + keys.stderr,
+        keys.returncode,
     )
+
+
+def without_key_comments(listing: bytes) -> bytes:
+    """Args:
+    listing: ``ssh-keygen -l`` output, one ``bits fingerprint comment (type)``
+        line per key; the comment often names a person.
+
+    Returns:
+        the listing with every key's comment dropped.
+    """
+    return "".join(
+        " ".join(fields[:2] + fields[2:][-1:]) + "\n"
+        for fields in (
+            line.split() for line in listing.decode(errors="replace").splitlines()
+        )
+        if fields
+    ).encode()
 
 
 def collect_dnsmasq_introspection(out: Path) -> None:
