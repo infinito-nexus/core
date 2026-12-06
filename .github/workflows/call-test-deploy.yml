@@ -74,7 +74,7 @@ on:
         type: string
         default: auto
       migration:
-        description: "⏫ Migration axis: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
+        description: "🪜 Migration axis: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
         required: false
         type: string
         default: auto
@@ -148,7 +148,7 @@ on:
         default: auto
         options: [auto, enforced, disabled]
       migration:
-        description: "⏫ Migration axis; see .github/workflows/README.md for what each value does"
+        description: "🪜 Migration axis; see .github/workflows/README.md for what each value does"
         required: false
         type: choice
         default: auto

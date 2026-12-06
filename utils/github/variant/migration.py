@@ -2,9 +2,17 @@ from __future__ import annotations
 
 import os
 
+from utils.symbol_glossary import to_emoji
+
 MIGRATION_MODES = ("auto", "enabled", "disabled")
 
 MIGRATION_WORDS = {"on": True, "off": False}
+
+MIGRATION_GLYPH_WORDS = {"upgrade": True, "fresh": False}
+
+
+def migration_glyph(migrated: bool) -> str:
+    return to_emoji("upgrade" if migrated else "fresh")
 
 
 def resolve_migration_mode(raw: str | None = None) -> str:

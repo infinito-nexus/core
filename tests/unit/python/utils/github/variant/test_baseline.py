@@ -95,14 +95,111 @@ class TestResolve(unittest.TestCase):
             {"cache": "v1.1.0", "db": "v2.1.0"},
         )
 
-    def test_versions_without_a_major_and_unchanged_majors_are_ignored(self) -> None:
+    def test_versions_without_a_major_and_unchanged_versions_are_ignored(
+        self,
+    ) -> None:
         history = {tag: _image("latest") for tag in _TAGS}
         self.assertEqual(
             baseline.resolve("app", _image("latest"), _TAGS, _reader(history)).tag, ""
         )
-        history = {tag: _image("17.1") for tag in _TAGS}
+        for old, new in (("17.4", "17.4"), ("17.4-alpine", "17.4.0-alpine")):
+            with self.subTest(old=old, new=new):
+                history = {tag: _image(old) for tag in _TAGS}
+                self.assertEqual(
+                    baseline.resolve("app", _image(new), _TAGS, _reader(history)).tag,
+                    "",
+                )
+
+    def test_without_a_lower_major_the_oldest_lower_version_is_the_origin(
+        self,
+    ) -> None:
+        for old, middle, new in (
+            ("15.6", "15.7", "15.8"),
+            ("15.6-alpine", "15.7-alpine", "15.8-alpine"),
+            ("v2.3.0", "v2.3.1", "v2.4.1"),
+        ):
+            with self.subTest(new=new):
+                history = {
+                    "v1.0.0": _image(old),
+                    "v1.1.0": _image(old),
+                    "v2.0.0": _image(middle),
+                    "v2.1.0": _image(new),
+                    "v3.0.0": _image(new),
+                }
+                result = baseline.resolve("app", _image(new), _TAGS, _reader(history))
+                self.assertEqual(result.tag, "v1.0.0")
+                (selection,) = result.selections
+                self.assertEqual(
+                    (selection.rule, selection.origin, selection.current),
+                    (baseline.SAME_MAJOR, old, new),
+                )
+
+    def test_a_lower_major_still_wins_over_a_lower_version(self) -> None:
+        history = {
+            "v1.0.0": _image("14.9"),
+            "v1.1.0": _image("15.1"),
+            "v2.0.0": _image("15.6"),
+            "v2.1.0": _image("15.8"),
+            "v3.0.0": _image("15.8"),
+        }
+        result = baseline.resolve("app", _image("15.8"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "v1.0.0")
         self.assertEqual(
-            baseline.resolve("app", _image("17.4"), _TAGS, _reader(history)).tag, ""
+            [(s.rule, s.baseline) for s in result.selections],
+            [(baseline.LOWER_MAJOR, "14.9")],
+        )
+
+    def test_the_fallback_competes_with_other_dependencies_for_the_oldest_tag(
+        self,
+    ) -> None:
+        def doc(pg: str, redis: str) -> dict:
+            return {
+                "db": {"image": "postgres", "version": pg},
+                "cache": {"image": "redis", "version": redis},
+            }
+
+        history = {
+            "v1.0.0": doc("16", "7.0"),
+            "v1.1.0": doc("16", "7.2"),
+            "v2.0.0": doc("17", "7.2"),
+            "v2.1.0": doc("17", "7.2"),
+            "v3.0.0": doc("17", "7.4"),
+        }
+        result = baseline.resolve("app", doc("17", "7.4"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "v1.0.0")
+        self.assertEqual(
+            {s.dependency: (s.tag, s.origin) for s in result.selections},
+            {"cache": ("v1.0.0", "7.0"), "db": ("v1.1.0", "16")},
+        )
+
+    def test_a_version_that_cannot_be_ordered_is_no_candidate(self) -> None:
+        for old, new in (("15.beta", "15.8"), ("15.6", "15.8rc1")):
+            with self.subTest(old=old, new=new):
+                history = {tag: _image(old) for tag in _TAGS}
+                self.assertEqual(
+                    baseline.resolve("app", _image(new), _TAGS, _reader(history)).tag,
+                    "",
+                )
+
+    def test_the_origin_is_the_version_in_the_role_tag(self) -> None:
+        def doc(pg: str, redis: str) -> dict:
+            return {
+                "db": {"image": "postgres", "version": pg},
+                "cache": {"image": "redis", "version": redis},
+            }
+
+        history = {
+            "v1.0.0": doc("15", "6"),
+            "v1.1.0": doc("16", "6"),
+            "v2.0.0": doc("16", "7"),
+            "v2.1.0": doc("17", "7"),
+            "v3.0.0": doc("18", "7"),
+        }
+        result = baseline.resolve("app", doc("18", "7"), _TAGS, _reader(history))
+        self.assertEqual(result.tag, "v1.1.0")
+        self.assertEqual(
+            baseline.parse_versions(baseline.versions(result)),
+            [("redis", "6", "7"), ("postgres", "16", "18")],
         )
 
     def test_a_renamed_image_is_not_compared_across_names(self) -> None:

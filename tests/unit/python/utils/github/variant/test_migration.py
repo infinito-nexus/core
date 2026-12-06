@@ -2,15 +2,25 @@ from __future__ import annotations
 
 import unittest
 
-from utils.github.variant import axes, label, migration, selection
+from utils.github.variant import axes, baseline, label, migration, selection
 from utils.github.variant.vpn import wants_vpn
 from utils.symbol_glossary import to_emoji
 
-_BASELINES = {"web-app-old": "v9.1.0"}
+_BASELINES = {
+    "web-app-old": baseline.Baseline(
+        "web-app-old",
+        "v9.1.0",
+        (
+            baseline.Selection(
+                "db", "postgres", "16", "18", "v9.1.0", baseline.LOWER_MAJOR, "16"
+            ),
+        ),
+    )
+}
 
 
-def _baselines(app: str) -> str:
-    return _BASELINES.get(app, "")
+def _baselines(app: str) -> baseline.Baseline:
+    return _BASELINES.get(app, baseline.Baseline(app, "", ()))
 
 
 def _row(name: str, modes: tuple[str, ...] = ("compose",), **extra) -> dict:
@@ -144,19 +154,34 @@ class TestAssign(unittest.TestCase):
         with self.assertRaises(SystemExit):
             _assign([_row("web-app-new", pin_migration=True)], migration_mode="auto")
 
-    def test_the_title_leads_with_the_glyph_and_the_baseline_tag(self) -> None:
+    def test_an_upgrade_title_carries_the_upgrade_glyph_and_no_tag(self) -> None:
         entry = _assign([_row("web-app-old")], migration_mode="enabled")[0]
-        self.assertTrue(entry["label"].startswith(f"{to_emoji('migration')}v9.1.0 "))
+        self.assertIn(migration.migration_glyph(True), entry["label"])
+        self.assertNotIn(migration.migration_glyph(False), entry["label"])
+        self.assertNotIn(entry["baseline"], entry["label"])
         parsed = label.parse_label(entry["label"])
-        self.assertEqual(
-            (parsed.mode, parsed.migration, parsed.baseline),
-            ("compose", True, "v9.1.0"),
-        )
+        self.assertEqual((parsed.mode, parsed.migration), ("compose", True))
 
-    def test_a_fresh_title_reads_back_without_migration(self) -> None:
-        entry = _assign([_row("web-app-old")], migration_mode="disabled")[0]
-        parsed = label.parse_label(entry["label"])
-        self.assertEqual((parsed.migration, parsed.baseline), (False, ""))
+    def test_every_fresh_title_carries_the_fresh_glyph(self) -> None:
+        for mode in migration.MIGRATION_MODES:
+            with self.subTest(mode=mode):
+                entries = _assign(
+                    [_row("web-app-new"), _row("web-app-old", variant=4)],
+                    migration_mode=mode,
+                )
+                fresh = [e for e in entries if e["migration"] == "false"]
+                self.assertTrue(fresh)
+                for entry in fresh:
+                    self.assertIn(migration.migration_glyph(False), entry["label"])
+                    self.assertIs(label.parse_label(entry["label"]).migration, False)
+
+    def test_an_upgrade_row_carries_the_dependency_versions(self) -> None:
+        entry = _assign([_row("web-app-old")], migration_mode="enabled")[0]
+        self.assertEqual(
+            baseline.parse_versions(entry["dependencies"]), [("postgres", "16", "18")]
+        )
+        fresh = _assign([_row("web-app-old")], migration_mode="disabled")[0]
+        self.assertEqual(fresh["dependencies"], "")
 
 
 class TestSelection(unittest.TestCase):
@@ -169,13 +194,21 @@ class TestSelection(unittest.TestCase):
         with self.assertRaises(SystemExit):
             selection.parse("web-app-old^maybe")
 
-    def test_a_pasted_migration_title_pins_it_on(self) -> None:
-        pin = selection.parse(
-            f"{to_emoji('migration')}v9.1.0 {to_emoji('swarm')}web-app-old#1"
-        )
-        self.assertEqual(
-            (pin.app, pin.mode, pin.migration), ("web-app-old", "swarm", True)
-        )
+    def test_a_pasted_title_pins_the_state_its_glyph_shows(self) -> None:
+        for migrated in (True, False):
+            with self.subTest(migrated=migrated):
+                pin = selection.parse(
+                    f"{to_emoji('swarm')}{migration.migration_glyph(migrated)}"
+                    "web-app-old#1"
+                )
+                self.assertEqual(
+                    (pin.app, pin.mode, pin.migration),
+                    ("web-app-old", "swarm", migrated),
+                )
+
+    def test_a_pasted_glyph_against_the_ascii_state_is_refused(self) -> None:
+        with self.assertRaises(SystemExit):
+            selection.parse(f"{migration.migration_glyph(False)}web-app-old^on")
 
     def test_describe_round_trips(self) -> None:
         pin = selection.parse("web-app-old#2@swarm^on")

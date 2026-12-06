@@ -12,9 +12,9 @@ the architecture on both lines.
 Two spellings are accepted, so an operator can either type the token or paste
 back the job title of the run they want repeated:
 
-* the job label CI emits (``🐝🧅🚇🌀🦓🦾𓏴𓏛Nextcloud#2``) -- the glyphs carry
-  mode, network mode, mesh state, distro, filesystem and architecture, the
-  ``#`` shard the variants;
+* the job label CI emits (``🐝🧅🚇🌀🦓🦾🔺🪜𓏴𓏛Nextcloud#2``) -- the glyphs
+  carry mode, network mode, mesh state, distro, filesystem, architecture and
+  migration state (🪜 upgrade, 🆕 fresh), the ``#`` shard the variants;
 * an ASCII form (``web-app-nextcloud#0,2@swarm+tor%debian/zfs:arm64&vpn``).
 
 The network mode spells out as ``+clearnet``/``+tor``/``+multi`` rather than
@@ -35,7 +35,7 @@ import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 from utils.github.variant.axes import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
-from utils.github.variant.migration import MIGRATION_WORDS
+from utils.github.variant.migration import MIGRATION_GLYPH_WORDS, MIGRATION_WORDS
 from utils.github.variant.pools import ENGINES
 from utils.networks.reachability import NODE_MODES
 from utils.roles.display import VARIANT_SEPARATOR, display_names
@@ -77,8 +77,6 @@ _SEPARATORS = (
     + VPN_SEPARATOR
     + MIGRATION_SEPARATOR
 )
-
-_MIGRATION_GLYPH = re.compile(re.escape(to_emoji("migration")) + r"(?:v\d+\.\d+\.\d+)?")
 
 _TOKEN = re.compile(
     r"^(?P<name>[^" + re.escape(_SEPARATORS) + r"\s]+)"
@@ -188,7 +186,14 @@ def _word_glyph(text: str, words: Iterable[str]) -> tuple[str, str | None]:
 def _glyphs(
     text: str,
 ) -> tuple[
-    str, str | None, str | None, str | None, str | None, str | None, bool | None
+    str,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    bool | None,
+    bool | None,
 ]:
     """Take the label glyphs off a pasted job title and read them as axes."""
     text, mode = _word_glyph(text, MODES)
@@ -197,6 +202,7 @@ def _glyphs(
     text, filesystem = _word_glyph(text, FILESYSTEMS)
     text, architecture = _word_glyph(text, ARCHITECTURES)
     text, mesh = _word_glyph(text, VPN_WORDS)
+    text, migrated = _word_glyph(text, MIGRATION_GLYPH_WORDS)
     for word in _STRIPPED_GLYPHS:
         text = text.replace(to_emoji(word), "")
     return (
@@ -207,6 +213,7 @@ def _glyphs(
         filesystem,
         architecture,
         None if mesh is None else VPN_WORDS[mesh],
+        None if migrated is None else MIGRATION_GLYPH_WORDS[migrated],
     )
 
 
@@ -232,8 +239,6 @@ def parse(token: str) -> Pin:
             that does not exist. A typo must abort the run rather than narrow
             it to nothing.
     """
-    pasted = _VARIATION.sub("", token.strip())
-    glyph_migration = True if _MIGRATION_GLYPH.search(pasted) else None
     (
         text,
         glyph_mode,
@@ -242,7 +247,8 @@ def parse(token: str) -> Pin:
         glyph_fs,
         glyph_arch,
         glyph_vpn,
-    ) = _glyphs(_MIGRATION_GLYPH.sub("", pasted))
+        glyph_migration,
+    ) = _glyphs(_VARIATION.sub("", token.strip()))
     match = _TOKEN.match(text)
     if match is None:
         raise SystemExit(f"unparsable selection token {token!r}; expected {_SYNTAX}")

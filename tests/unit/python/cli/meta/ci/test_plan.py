@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from cli.meta.ci import plan
+from utils.github.variant import migration
 from utils.symbol_glossary import keycap, to_emoji
 
 
@@ -18,6 +19,7 @@ def _entry(
     clone: bool = False,
     instructions: str = "",
     baseline: str = "",
+    dependencies: str = "",
 ) -> dict:
     return {
         "apps": app,
@@ -27,6 +29,7 @@ def _entry(
         "vpn": "true" if mode == "swarm" else "false",
         "migration": "true" if baseline else "false",
         "baseline": baseline,
+        "dependencies": dependencies,
         "disable": "",
         "priority": "true" if priority else "false",
         "instructions": instructions,
@@ -160,14 +163,61 @@ class TestCells(unittest.TestCase):
         architecture = plan._COLUMNS.index("architecture")
         self.assertTrue(all(row[architecture] == to_emoji("arm64") for row in rows))
 
-    def test_a_migration_row_names_its_baseline_and_a_fresh_row_nothing(self) -> None:
+    def test_every_row_shows_its_migration_glyph(self) -> None:
         fresh = _entry("web-app-a", "0", "compose", priority=True)
         upgraded = _entry("web-app-a", "0", "compose", priority=True, baseline="v9.1.0")
         rows = plan.cells([fresh, upgraded], [[fresh, upgraded]])
         column = plan._COLUMNS.index("migration")
         self.assertEqual(
-            [row[column] for row in rows], ["", f"{to_emoji('migration')}v9.1.0"]
+            [row[column] for row in rows],
+            [migration.migration_glyph(False), migration.migration_glyph(True)],
         )
+
+    def test_an_upgrade_row_names_origin_and_destination_per_dependency(
+        self,
+    ) -> None:
+        upgraded = _entry(
+            "web-app-a",
+            "0",
+            "compose",
+            baseline="v9.1.0",
+            dependencies="postgres=16>18,redis=6>7",
+        )
+        fresh = _entry("web-app-a", "0", "compose")
+        rows = plan.cells([upgraded, fresh], [[upgraded, fresh]])
+        origin = plan._COLUMNS.index("origin")
+        destination = plan._COLUMNS.index("destination")
+        self.assertEqual(
+            rows[0][origin].split(plan.LINE_BREAK),
+            ["v9.1.0", "postgres 16", "redis 6"],
+        )
+        self.assertEqual(
+            rows[0][destination].split(plan.LINE_BREAK),
+            [plan.HEAD, "postgres 18", "redis 7"],
+        )
+        self.assertEqual((rows[1][origin], rows[1][destination]), ("", ""))
+
+    def test_cli_spreads_a_multi_line_cell_over_aligned_lines(self) -> None:
+        upgraded = _entry(
+            "web-app-a",
+            "0",
+            "compose",
+            baseline="v9.1.0",
+            dependencies="postgres=16>18,redis=6>7",
+        )
+        out = plan.render_cli("sweep 0", plan.cells([upgraded], [[upgraded]]))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3 + 3)
+        self.assertNotIn(plan.LINE_BREAK, out)
+        starts = [
+            plan._dwidth(line[: line.index(value)])
+            for line, value in zip(
+                lines[1:2] + lines[3:],
+                (f"{to_emoji('origin')} Origin", "v9.1.0", "postgres", "redis"),
+                strict=True,
+            )
+        ]
+        self.assertEqual(len(set(starts)), 1)
 
     def test_the_fresh_and_the_migration_deploy_report_their_own_chunk(self) -> None:
         fresh = _entry("web-app-a", "0", "compose", priority=True)

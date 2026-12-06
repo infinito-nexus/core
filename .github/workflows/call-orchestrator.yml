@@ -93,7 +93,7 @@ on:
         type: string
         default: "auto"
       migration:
-        description: "⏫ Migration axis of the deploy matrix: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
+        description: "🪜 Migration axis of the deploy matrix: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
         required: false
         type: string
         default: "auto"

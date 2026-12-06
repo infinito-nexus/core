@@ -48,7 +48,7 @@ on:
         type: string
         default: "auto"
       migration:
-        description: "⏫ Migration axis of the run; decides whether a pinned migration needs a baseline release and how many batches the priority line fills."
+        description: "🪜 Migration axis of the run; decides whether a pinned migration needs a baseline release and how many batches the priority line fills."
         required: false
         type: string
         default: "auto"

@@ -55,7 +55,7 @@ from utils.github.variant import (
 )
 from utils.roles.display import display_names
 
-DROPPED = ("priority", "id", "covered", "clone")
+DROPPED = ("priority", "id", "covered", "clone", "dependencies")
 """Entry keys the plan table reads but the matrix JSON withholds, so a deploy
 job cannot reference one: they describe the row's rank, not its deployment."""
 

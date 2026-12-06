@@ -19,7 +19,19 @@ RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 # Exception: at most three digits, so a date version such as 2026.11 reads as no major.
 _MAJOR = re.compile(r"^v?(\d{1,3})(?=[.\-_+]|$)")
 
+_RELEASE = re.compile(r"^v?(\d{1,3}(?:\.\d+)*)(?:[-_+].*)?$")
+
 DEPENDENCY_FIELDS = (("image", "version"), ("repository", "ref"))
+
+LOWER_MAJOR = "major"
+
+SAME_MAJOR = "minor"
+
+_VERSIONS_SEPARATOR = ","
+
+_PAIR_SEPARATOR = ">"
+
+_NAME_SEPARATOR = "="
 
 
 class Dependency(NamedTuple):
@@ -40,7 +52,12 @@ class Selection(NamedTuple):
     name: the image or repository.
     baseline: its version in the candidate tag.
     current: its version at ``HEAD``.
-    tag: the newest release tag carrying a lower major.
+    tag: the candidate tag: the newest release tag carrying a lower major
+        (:data:`LOWER_MAJOR`), else the oldest one carrying a lower version
+        of the same major (:data:`SAME_MAJOR`).
+    rule: which of the two rules picked *tag*.
+    origin: its version in the role's baseline tag, empty when that tag
+        does not carry it.
     """
 
     dependency: str
@@ -48,6 +65,8 @@ class Selection(NamedTuple):
     baseline: str
     current: str
     tag: str
+    rule: str = LOWER_MAJOR
+    origin: str = ""
 
 
 class Baseline(NamedTuple):
@@ -65,6 +84,38 @@ class Baseline(NamedTuple):
 def major(version: Any) -> int | None:
     match = _MAJOR.match(str(version).strip())
     return int(match.group(1)) if match else None
+
+
+def release(version: Any) -> tuple[int, ...] | None:
+    """Returns:
+    the numeric parts of *version* (``15.8-alpine`` -> ``(15, 8)``), ``None``
+    when it cannot be ordered.
+    """
+    match = _RELEASE.match(str(version).strip())
+    return tuple(int(part) for part in match.group(1).split(".")) if match else None
+
+
+def candidate_rule(old: str, new: str) -> str | None:
+    """Args:
+        old: the dependency's version in a release tag.
+        new: its version at ``HEAD``.
+
+    Returns:
+        :data:`LOWER_MAJOR`, :data:`SAME_MAJOR` when *old* is a lower version
+        of the same major, or ``None`` when *old* is no candidate.
+    """
+    old_major, new_major = major(old), major(new)
+    if old_major is None or new_major is None or old_major > new_major:
+        return None
+    if old_major < new_major:
+        return LOWER_MAJOR
+    old_parts, new_parts = release(old), release(new)
+    if old_parts is None or new_parts is None:
+        return None
+    width = max(len(old_parts), len(new_parts))
+    padded_old = old_parts + (0,) * (width - len(old_parts))
+    padded_new = new_parts + (0,) * (width - len(new_parts))
+    return SAME_MAJOR if padded_old < padded_new else None
 
 
 def dependencies(services: Any, prefix: str = "") -> dict[str, Dependency]:
@@ -115,29 +166,44 @@ def resolve(
         for path, dep in dependencies(current).items()
         if major(dep.version) is not None
     }
-    selections: list[Selection] = []
+    picks: dict[str, Selection] = {}
+    fallbacks: dict[str, Selection] = {}
+    walked: dict[str, dict[str, Dependency]] = {}
     releases = sorted((tag for tag in tags if RELEASE_TAG.match(tag)), key=_tag_key)
     for tag in reversed(releases):
-        if not pending:
+        if len(picks) == len(pending):
             break
         document = read(tag)
         if document is None:
             break
-        before = dependencies(document)
-        for path, dep in list(pending.items()):
+        before = walked[tag] = dependencies(document)
+        for path, dep in pending.items():
             old = before.get(path)
-            if old is None or old.name != dep.name:
+            if path in picks or old is None or old.name != dep.name:
                 continue
-            old_major = major(old.version)
-            if old_major is not None and old_major < (major(dep.version) or 0):
-                selections.append(
-                    Selection(path, dep.name, old.version, dep.version, tag)
-                )
-                del pending[path]
-    selections.sort(
-        key=lambda selection: (_tag_key(selection.tag), selection.dependency)
+            rule = candidate_rule(old.version, dep.version)
+            if rule is None:
+                continue
+            found = Selection(path, dep.name, old.version, dep.version, tag, rule)
+            (picks if rule == LOWER_MAJOR else fallbacks)[path] = found
+    chosen = [picks.get(path) or fallbacks[path] for path in {**fallbacks, **picks}]
+    if not chosen:
+        return Baseline(role, "", ())
+    origin_tag = min((selection.tag for selection in chosen), key=_tag_key)
+    at_origin = walked[origin_tag]
+    selections = sorted(
+        (
+            selection._replace(
+                origin=at_origin[selection.dependency].version
+                if selection.dependency in at_origin
+                and at_origin[selection.dependency].name == selection.name
+                else ""
+            )
+            for selection in chosen
+        ),
+        key=lambda selection: (_tag_key(selection.tag), selection.dependency),
     )
-    return Baseline(role, selections[0].tag if selections else "", tuple(selections))
+    return Baseline(role, origin_tag, tuple(selections))
 
 
 def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
@@ -200,13 +266,46 @@ def baseline_tag(role: str) -> str:
     return baseline_of(role).tag
 
 
+def versions(baseline: Baseline) -> str:
+    """Returns:
+    ``name=origin>current`` per migrated dependency, comma-joined: the
+    compact form a matrix entry carries next to its ``baseline``.
+    """
+    return _VERSIONS_SEPARATOR.join(
+        f"{selection.name}{_NAME_SEPARATOR}{selection.origin}"
+        f"{_PAIR_SEPARATOR}{selection.current}"
+        for selection in baseline.selections
+    )
+
+
+def parse_versions(text: str) -> list[tuple[str, str, str]]:
+    """Args:
+        text: what :func:`versions` wrote.
+
+    Returns:
+        ``(name, origin, current)`` per migrated dependency.
+    """
+    parsed = []
+    for item in filter(None, text.split(_VERSIONS_SEPARATOR)):
+        name, _, pair = item.rpartition(_NAME_SEPARATOR)
+        origin, _, current = pair.partition(_PAIR_SEPARATOR)
+        parsed.append((name, origin, current))
+    return parsed
+
+
 def render(baseline: Baseline) -> str:
     if not baseline.tag:
         return f"{baseline.role}: no baseline"
     lines = [f"{baseline.role}: baseline {baseline.tag}"]
     lines += [
-        f"  {selection.dependency} ({selection.name}): {selection.baseline} "
-        f"in {selection.tag} -> {selection.current} at HEAD"
+        f"  {selection.dependency} ({selection.name}): "
+        f"{selection.origin or 'absent'} in {baseline.tag} -> "
+        f"{selection.current} at HEAD; candidate {selection.tag} "
+        + (
+            f"(newest with a lower major, {selection.baseline})"
+            if selection.rule == LOWER_MAJOR
+            else f"(oldest with a lower {selection.baseline} of the same major)"
+        )
         for selection in baseline.selections
     ]
     return "\n".join(lines)

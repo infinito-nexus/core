@@ -35,7 +35,7 @@ migration_checkout() {
 _migration_summary() {
 	[[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
 	# shellcheck disable=SC2016  # backticks are markdown, not expansion
-	printf -- '- ⏫ `%s` %s: %s\n' "${INFINITO_MIGRATION_BASELINE}" "$1" "$2" >>"${GITHUB_STEP_SUMMARY}"
+	printf -- '- 🪜 `%s` %s: %s\n' "${INFINITO_MIGRATION_BASELINE}" "$1" "$2" >>"${GITHUB_STEP_SUMMARY}"
 }
 
 # Output: comma-separated names of the compat fixups the node image carries
