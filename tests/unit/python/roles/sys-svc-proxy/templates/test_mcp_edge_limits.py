@@ -145,9 +145,11 @@ class TestRateKey(unittest.TestCase):
         self.assertNotEqual(rate_key("2001:db8:1:2::1"), rate_key("2001:db8:1:3::1"))
 
     def test_ipv4_keys_stay_the_full_address(self):
-        for address in ("203.0.113.10", "10.10.10.10", "0.0.0.0"):
+        for address in ("203.0.113.10", "10.10.10.10", "192.0.2.1"):
             with self.subTest(address=address):
-                self.assertEqual(rate_key(address), ipaddress.ip_address(address).packed)
+                self.assertEqual(
+                    rate_key(address), ipaddress.ip_address(address).packed
+                )
 
     def test_an_ipv4_key_never_collides_with_an_ipv6_one(self):
         self.assertNotEqual(
