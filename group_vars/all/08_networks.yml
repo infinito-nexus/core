@@ -1,7 +1,10 @@
 ---
 # clearnet | tor | multi; empty derives multi when svc-net-tor is deployed, else clearnet.
 NETWORK_MODE: ""
-NETWORK_IPV6_ENABLED: false
+NETWORK_IP_FAMILIES: ["ipv4"] # legacy [ipv4] | standard [ipv6, ipv4]
+NETWORK_ULA_PREFIX: ""
+NETWORK_IPV6_ACTIVE: "{{ 'ipv6' in NETWORK_IP_FAMILIES }}"
+NETWORK_RESOLVER_IPV6: "{{ NETWORK_IPV6_ACTIVE | bool | on_off }}"
 NETWORK_AAAA_ENABLED: "{{ networks.internet.ip6 | is_global_ip }}"
 NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.1.1.1 # nocheck: hardcoded-dns-resolver
@@ -9,7 +12,7 @@ NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.0.0.1 # nocheck: hardcoded-dns-resolver
 NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER: "127.0.0.11" # nocheck: hardcoded-dns-resolver
 NETWORK_DNS_PORT: 53 # Well-known resolver port a host DNS listener binds
-NETWORK_DOCKER_DNS_NGINX_DIRECTIVE: "resolver {{ NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER }} valid=30s ipv6={{ NETWORK_IPV6_ENABLED | on_off }};"
+NETWORK_DOCKER_DNS_NGINX_DIRECTIVE: "resolver {{ NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER }} valid=30s ipv6={{ NETWORK_RESOLVER_IPV6 }};"
 NETWORK_LOOPBACK_CIDR: "127.0.0.0/8"
 NETWORK_LOOPBACK_IPV4: "127.0.0.1"
 NETWORK_LOOPBACK_IPV6: "::1"
