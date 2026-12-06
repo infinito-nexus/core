@@ -21,6 +21,7 @@
   package_install: # nocheck: package-install the mesh bootstrap runs before the update role and the batch run
     id:
       - wireguard
+      - procps
       - iproute
       - iputils-ping
 
