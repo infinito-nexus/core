@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import ipaddress
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
+from utils.networks.address import is_global_ip
 from utils.networks.ula import ula_prefix_error
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
 FLAVORS: dict[tuple[str, ...], str] = {
     ("ipv4",): "legacy",
@@ -43,7 +44,7 @@ def family_errors(
     families: Sequence[str],
     ip6: str,
     host_ipv6_addresses: Sequence[str],
-    default_ipv6: Mapping[str, Any],
+    ipv6_default_routes: str,
     ula_prefix: str,
     swarm: bool,
 ) -> list[str]:
@@ -53,8 +54,10 @@ def family_errors(
         families: the value of ``NETWORK_IP_FAMILIES``.
         ip6: ``networks.internet.ip6``.
         host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
-        default_ipv6: ``ansible_facts['default_ipv6']``, empty without an
-            IPv6 default route.
+        ipv6_default_routes: the stdout of ``ip -6 route show default``.
+            ``ansible_facts['default_ipv6']`` is no substitute: Ansible fills
+            it from ``ip -6 route get`` towards one public address, which any
+            more specific route covering that address also answers.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
         swarm: whether the deploy runs in Swarm mode.
 
@@ -69,15 +72,13 @@ def family_errors(
     except ValueError as exc:
         return [str(exc)]
     errors: list[str] = []
-    try:
-        is_global = ipaddress.ip_address(ip6).is_global
-    except ValueError:
-        is_global = False
-    if not is_global:
+    if not is_global_ip(ip6):
         errors.append(f"standard needs a global ip6, got {ip6!r}")
     elif not any(_same_address(ip6, own) for own in host_ipv6_addresses):
         errors.append(f"ip6 {ip6} is not an address of this host")
-    if not default_ipv6:
+    if not any(
+        line.split()[:1] == ["default"] for line in ipv6_default_routes.splitlines()
+    ):
         errors.append("standard needs an IPv6 default route on this host")
     ula = ula_prefix_error(ula_prefix)
     if ula:
