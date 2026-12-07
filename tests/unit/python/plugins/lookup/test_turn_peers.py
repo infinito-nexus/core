@@ -16,8 +16,8 @@ def _load_module():
     return mod
 
 
-def _peer(address):
-    return {"networks": {"local": {"subnet": "192.168.41.0/24", "turn_peer": address}}}
+def _peer(host, subnet="192.168.41.0/24"):
+    return {"networks": {"local": {"subnet": subnet, "turn_peer_host": host}}}
 
 
 class TurnPeersLookupTests(unittest.TestCase):
@@ -43,14 +43,29 @@ class TurnPeersLookupTests(unittest.TestCase):
         lookup._templar = mock.MagicMock()
         return lookup.run(list(terms), variables={"group_names": list(group_names)})
 
-    def test_terms_are_refused(self):
+    def test_a_term_returns_that_role_s_peer(self):
+        self.applications = {
+            "web-app-nextcloud": _peer(250),
+            "web-app-other": _peer(7, "192.168.42.0/24"),
+        }
+        self.assertEqual(
+            self._run([], terms=("web-app-nextcloud", "web-app-other")),
+            ["192.168.41.250", "192.168.42.7"],
+        )
+
+    def test_a_term_without_a_peer_fails_loudly(self):
+        self.applications = {"web-app-plain": {"services": {}}}
         with self.assertRaises(AnsibleError):
-            self._run([], terms=("web-app-nextcloud",))
+            self._run([], terms=("web-app-plain",))
+
+    def test_the_peer_follows_an_overridden_subnet(self):
+        self.applications = {"web-app-nextcloud": _peer(250, "192.168.141.0/24")}
+        self.assertEqual(self._run(["web-app-nextcloud"]), [["192.168.141.250"]])
 
     def test_only_deployed_roles_contribute(self):
         self.applications = {
-            "web-app-nextcloud": _peer("192.168.41.250"),
-            "web-app-other": _peer("192.168.42.250"),
+            "web-app-nextcloud": _peer(250),
+            "web-app-other": _peer(250, "192.168.42.0/24"),
         }
         self.assertEqual(
             self._run(["web-app-nextcloud", "web-svc-coturn"]), [["192.168.41.250"]]
@@ -68,18 +83,24 @@ class TurnPeersLookupTests(unittest.TestCase):
 
     def test_peers_are_sorted_and_deduplicated(self):
         self.applications = {
-            "web-app-b": _peer("192.168.42.250"),
-            "web-app-a": _peer("192.168.41.250"),
+            "web-app-b": _peer(250, "192.168.42.0/24"),
+            "web-app-a": _peer(250),
         }
         self.assertEqual(
             self._run(["web-app-b", "web-app-a", "web-app-b"]),
             [["192.168.41.250", "192.168.42.250"]],
         )
 
-    def test_a_non_ipv4_peer_fails_loudly(self):
-        for peer in ("fd3c:9a51:7e02::5", "192.168.41.0/24", "janus"):
-            with self.subTest(peer=peer):
-                self.applications = {"web-app-nextcloud": _peer(peer)}
+    def test_a_peer_outside_an_ipv4_subnet_fails_loudly(self):
+        for host, subnet in (
+            (1, "192.168.41.0/24"),
+            (255, "192.168.41.0/24"),
+            ("250", "192.168.41.0/24"),
+            (5, "fd3c:9a51:7e02::/64"),
+            (250, ""),
+        ):
+            with self.subTest(host=host, subnet=subnet):
+                self.applications = {"web-app-nextcloud": _peer(host, subnet)}
                 with self.assertRaises(AnsibleError):
                     self._run(["web-app-nextcloud"])
 
