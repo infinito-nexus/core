@@ -89,7 +89,7 @@ def preflight_ip_families(
     families: Sequence[str],
     ip6: str,
     host_ipv6_addresses: Sequence[str],
-    default_ipv6: Mapping[str, Any],
+    ipv6_default_routes: str,
     ula_prefix: str,
     swarm: bool,
 ) -> list[str]:
@@ -99,7 +99,7 @@ def preflight_ip_families(
         families: ``NETWORK_IP_FAMILIES``.
         ip6: ``networks.internet.ip6``.
         host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
-        default_ipv6: ``ansible_facts['default_ipv6']``.
+        ipv6_default_routes: the stdout of ``ip -6 route show default``.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
         swarm: ``IS_SWARM_MODE | bool``.
     """
@@ -107,7 +107,7 @@ def preflight_ip_families(
         list(families),
         str(ip6),
         list(host_ipv6_addresses),
-        dict(default_ipv6),
+        str(ipv6_default_routes),
         str(ula_prefix),
         bool(swarm),
     )
