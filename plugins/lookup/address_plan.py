@@ -1,12 +1,13 @@
 """Lookup ``address_plan``: the networks of the deployment's address plan.
 
+    {{ lookup('address_plan', 'role', index) }}
     {{ lookup('address_plan', 'role', index, prefixlen) }}
     {{ lookup('address_plan', 'blocks') }}
 
 Args:
-    role: the networks of the role network with ``index``; ``prefixlen`` is
-        24 for its whole IPv4 slot or longer for a network that takes only
-        the start of it.
+    role: the networks of the role network with ``index``; without
+        ``prefixlen`` its IPv4 network is the whole /24 slot, with one it is
+        the start of the slot, like a /28, as ``networks.local`` declares it.
     blocks: the fixed /52 and /56 blocks of the deployment ULA.
 
 Returns:
@@ -30,7 +31,7 @@ from utils.networks.plan import role_ipv4_network, role_ipv6_network, ula_blocks
 _POOL = "NETWORK_ROLE_INDEX_POOL"
 _ULA = "NETWORK_ULA_PREFIX"
 _USAGE = (
-    "lookup('address_plan', 'role', index, prefixlen) or "
+    "lookup('address_plan', 'role', index[, prefixlen]) or "
     "lookup('address_plan', 'blocks')"
 )
 
@@ -58,8 +59,9 @@ class LookupModule(LookupBase):
         try:
             if terms == ["blocks"]:
                 return [ula_blocks(ula) if ula else {}]
-            if len(terms) == 3 and terms[0] == "role":
-                _, index, prefixlen = terms
+            if len(terms) in (2, 3) and terms[0] == "role":
+                index = terms[1]
+                prefixlen = terms[2] if len(terms) == 3 else None
                 return [
                     {
                         "ipv4": role_ipv4_network(
