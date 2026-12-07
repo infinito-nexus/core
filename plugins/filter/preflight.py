@@ -8,7 +8,7 @@ from ansible.errors import AnsibleFilterError
 
 from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
-from utils.preflight.plan import address_plan_errors
+from utils.preflight.plan import address_plan_errors, plan_disagreements
 from utils.preflight.ports import (
     containerised_pids,
     parse_listeners,
@@ -145,12 +145,36 @@ def preflight_address_plan(
     )
 
 
+def preflight_plan_agreement(
+    hosts: Sequence[str], hostvars: Mapping[str, Any], names: Sequence[str]
+) -> list[str]:
+    """Every address plan variable the hosts of one swarm set differently.
+
+    Args:
+        hosts: ``ansible_play_hosts_all``.
+        hostvars: ``hostvars``.
+        names: the variables every host of the swarm derives its role
+            networks from.
+    """
+    try:
+        settings = {
+            str(host): {str(name): hostvars[host][name] for name in names}
+            for host in hosts
+        }
+    except KeyError as exc:
+        raise AnsibleFilterError(
+            f"preflight_plan_agreement: a host lacks {exc}"
+        ) from exc
+    return plan_disagreements(settings)
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_address_plan": preflight_address_plan,
             "preflight_disk_usage": preflight_disk_usage,
             "preflight_ip_families": preflight_ip_families,
+            "preflight_plan_agreement": preflight_plan_agreement,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
         }
