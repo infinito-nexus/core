@@ -24,6 +24,12 @@ SYS_SVC_CONTAINER_DPKG_ARCH_BY_ANSIBLE_ARCH:
   s390x: s390x
   riscv64: riscv64
 
+SYS_SVC_CONTAINER_IPV6: "{{ 'ipv6' in NETWORK_IP_FAMILIES }}"
+SYS_SVC_CONTAINER_ADDRESS_POOLS: >-
+  {{ NETWORK_DOCKER_ADDRESS_POOLS
+     + ([{'base': lookup('address_plan', 'blocks')['docker'], 'size': 64}]
+        if SYS_SVC_CONTAINER_IPV6 | bool else []) }}
+
 SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY:
   Archlinux: nftables
 
