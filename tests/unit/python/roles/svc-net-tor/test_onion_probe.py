@@ -17,7 +17,9 @@ RETRIES = 3
 
 
 def _load_probe():
-    path = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "onion" / "probe.py"
+    path = (
+        PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "onion" / "probe.py"
+    )
     spec = importlib.util.spec_from_file_location("onion_probe", str(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

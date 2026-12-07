@@ -37,10 +37,19 @@ def openproject_loopback_redirect_refusal(uri):
         return "is not a single URI without whitespace"
     parts = urlsplit(uri)
     refusals = (
-        (parts.scheme not in LOOPBACK_SCHEMES, f"has scheme {parts.scheme!r}, not http or https"),
-        (parts.username is not None or parts.password is not None, "carries credentials"),
+        (
+            parts.scheme not in LOOPBACK_SCHEMES,
+            f"has scheme {parts.scheme!r}, not http or https",
+        ),
+        (
+            parts.username is not None or parts.password is not None,
+            "carries credentials",
+        ),
         (bool(parts.fragment), "carries a fragment"),
-        (parts.hostname != LOOPBACK_HOST, f"names host {parts.hostname!r}, not exactly {LOOPBACK_HOST!r}"),
+        (
+            parts.hostname != LOOPBACK_HOST,
+            f"names host {parts.hostname!r}, not exactly {LOOPBACK_HOST!r}",
+        ),
     )
     for refused, reason in refusals:
         if refused:
@@ -92,7 +101,10 @@ def _client_record(uid, client):
         _refuse(uid, "has no name")
     scopes = str(client.get("scopes") or "").split()
     if not scopes or not set(scopes) <= PUBLIC_CLIENT_SCOPES:
-        _refuse(uid, f"asks for scopes {scopes!r}, a public client gets only {sorted(PUBLIC_CLIENT_SCOPES)!r}")
+        _refuse(
+            uid,
+            f"asks for scopes {scopes!r}, a public client gets only {sorted(PUBLIC_CLIENT_SCOPES)!r}",
+        )
     uris = _client_redirect_uris(uid, client.get("redirect_uris"))
     return {
         "uid": str(uid),
