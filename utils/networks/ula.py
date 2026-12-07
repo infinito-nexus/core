@@ -3,10 +3,26 @@
 from __future__ import annotations
 
 import ipaddress
+import secrets
 
 ULA_LENGTH = 48
+GLOBAL_ID_BITS = 40
 _LOCAL_ULA = ipaddress.IPv6Network("fd00::/8")
 _ZERO_GLOBAL_ID = ipaddress.IPv6Network("fd00::/48")
+
+
+def generate_ula_prefix() -> str:
+    """Draw a fresh RFC 4193 /48 with a random 40-bit global ID.
+
+    Returns:
+        The prefix in CIDR notation, e.g. ``fd3c:9a51:7e02::/48``; never the
+        all-zero global ID ``fd00::/48``.
+    """
+    global_id = 0
+    while not global_id:
+        global_id = secrets.randbits(GLOBAL_ID_BITS)
+    address = int(_LOCAL_ULA.network_address) | (global_id << 80)
+    return str(ipaddress.IPv6Network((address, ULA_LENGTH)))
 
 
 def ula_prefix_error(prefix: str) -> str | None:
