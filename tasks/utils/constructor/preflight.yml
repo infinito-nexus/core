@@ -12,6 +12,23 @@
   ansible.builtin.include_tasks: preflight/families.yml
   when: NETWORK_IP_FAMILIES != ['ipv4']
 
+- name: "🛑 Fail when two ranges of the address plan overlap"
+  ansible.builtin.assert:
+    that: preflight_plan_overlaps | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_plan_overlaps | join('; ') }}.
+      Move the overridden range so every range of the address plan stays disjoint.
+  vars:
+    preflight_plan_overlaps: >-
+      {{ NETWORK_ROLE_INDEX_POOL | preflight_address_plan(
+           NETWORK_DOCKER_ADDRESS_POOLS,
+           NETWORK_TOR_VIRTUAL_CIDR,
+           NETWORK_MESH_POOL,
+           NETWORK_NESTED_DOCKER_ADDRESS_POOLS,
+           NETWORK_NESTED_DOCKER_BIP,
+           NETWORK_ULA_PREFIX) }}
+
 - name: "🛫 Verify that the filesystems of the deploy have room left"
   ansible.builtin.include_tasks: preflight/disk.yml
   vars:
