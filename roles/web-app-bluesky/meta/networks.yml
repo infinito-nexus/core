@@ -1,6 +1,6 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.2.0/24
+  index: 2
 reachability:
   handover: true # nocheck: network-reachability  the social-app bundle calls the public api, events, video and cdn hosts of bsky.app directly, so an onion page always reaches clearnet
