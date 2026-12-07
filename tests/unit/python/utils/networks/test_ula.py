@@ -1,6 +1,27 @@
 import unittest
+import unittest.mock as mock
 
-from utils.networks.ula import ula_prefix_error
+from utils.networks.ula import generate_ula_prefix, ula_prefix_error
+
+
+class TestGenerateUlaPrefix(unittest.TestCase):
+    def test_a_generated_prefix_passes_the_validation(self):
+        for _ in range(64):
+            prefix = generate_ula_prefix()
+            with self.subTest(prefix=prefix):
+                self.assertIsNone(ula_prefix_error(prefix))
+
+    def test_the_random_bits_become_the_global_id(self):
+        with mock.patch("secrets.randbits", return_value=0x3C9A517E02) as randbits:
+            self.assertEqual(generate_ula_prefix(), "fd3c:9a51:7e02::/48")
+        randbits.assert_called_once_with(40)
+
+    def test_an_all_zero_draw_is_drawn_again(self):
+        with mock.patch("secrets.randbits", side_effect=[0, 1]):
+            self.assertEqual(generate_ula_prefix(), "fd00:0:1::/48")
+
+    def test_two_prefixes_differ(self):
+        self.assertNotEqual(generate_ula_prefix(), generate_ula_prefix())
 
 
 class TestUlaPrefixError(unittest.TestCase):
