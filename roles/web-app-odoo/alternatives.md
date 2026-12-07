@@ -30,7 +30,7 @@ ERPNext has none of these constraints. Its upstream accepts contributions under 
 | Upstream contributions from this project | possible | blocked by the OCA AI policy for the modules this role needs |
 | Security fixes for required add-ons | upstream and this project | OCA maintainers only |
 | Company, fiscal year and tax seeding on deploy | yes (Company, fiscal year, VAT 19 %, 7 %, 20 %, Reverse Charge, Export, cash account) | none |
-| Keycloak groups mapped onto app roles | yes, on every login | no |
+| Keycloak groups mapped onto app roles | deferred: the deploy stores the group-to-role map, but no login hook applies it yet, so roles are assigned manually | no |
 | S3 offload of attachments | no, attachments stay in the backed-up volume | yes, through OCA `fs_attachment_s3` |
 | HR (leave, payroll, recruiting) | needs Frappe HRMS added to the image | Odoo HR modules exist, but this role installs none |
 | Licence | GPL-3.0 | LGPL-3.0 (Community edition) |
@@ -50,7 +50,7 @@ ERPNext covers the ERP core of this role on its own; the other Infinito.Nexus ap
 | `website` | [WordPress](../web-app-wordpress/README.md), [Joomla](../web-app-joomla/README.md) or [Hugo](../web-app-hugo/README.md) | dedicated CMS with SSO; ERPNext itself still serves web pages and web forms | none |
 | website shop (README feature, no module installed) | [Shopware](../web-app-shopware/README.md); [Pretix](../web-app-pretix/README.md) for tickets | dedicated storefront with OIDC admin login | none; this role installs no e-commerce module |
 | `mail` | [ERPNext](../web-app-erpnext/README.md) `email_account` addon | outbound Email Account against the platform SMTP endpoint | inbound IMAP into Communication is a deferred follow-up |
-| `auth_oauth` (Keycloak SSO) | [ERPNext](../web-app-erpnext/README.md) `social_login_key` addon | Frappe Social Login Key against the shared Keycloak client, Keycloak groups mapped onto ERPNext roles on every login | none; ERPNext also maps roles, which this role does not |
+| `auth_oauth` (Keycloak SSO) | [ERPNext](../web-app-erpnext/README.md) `social_login_key` addon | Frappe Social Login Key against the shared Keycloak client | per-login mapping of Keycloak groups onto ERPNext roles is a deferred follow-up: the deploy stores the map, but nothing applies it at sign-in, so ERPNext roles are assigned manually; this role maps no roles either |
 | LDAP login (`res_company_ldap`) | [ERPNext](../web-app-erpnext/README.md) LDAP Settings | LDAP Settings doctype configured when `svc-db-openldap` is present | login with user auto-creation is a deferred follow-up; until then sign in through Keycloak, which federates the same directory |
 | S3 attachments (`fs_attachment_s3`) | [Nextcloud](../web-app-nextcloud/README.md) or [OpenCloud](../web-app-opencloud/README.md) for documents | ERPNext keeps attachments in its own volume, backed up like every other volume | no S3 offload for ERPNext attachments yet |
 | `nextcloud_odoo_integration` (disabled, paid Odoo Apps store) | [Nextcloud](../web-app-nextcloud/README.md) | files and documents live in Nextcloud directly | none; the bridge was never enabled |
