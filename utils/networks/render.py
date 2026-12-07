@@ -131,6 +131,36 @@ def compute_external_network_roles(
     return roles
 
 
+def _ipam_lines(
+    application_id: str, lookup_config: Callable[[str, str, Any], Any]
+) -> list[str]:
+    """Render the ipam block of the role's own network.
+
+    Args:
+        application_id: the role whose ``networks.local`` is rendered.
+        lookup_config: resolves a config path of ``application_id``.
+
+    Returns:
+        The ``enable_ipv6`` flag when ``networks.local.subnet6`` is declared,
+        then the ipam block with the IPv4 subnet and the IPv6 one; no lines
+        without an IPv4 subnet.
+    """
+    subnet = lookup_config(application_id, "networks.local.subnet", "")
+    if not subnet:
+        return []
+    subnet6 = lookup_config(application_id, "networks.local.subnet6", "")
+    lines = ["    enable_ipv6: true"] if subnet6 else []
+    lines += [
+        "    ipam:",
+        "      driver: default",
+        "      config:",
+        f"        - subnet: {subnet}",
+    ]
+    if subnet6:
+        lines.append(f"        - subnet: {subnet6}")
+    return lines
+
+
 def render_compose_networks(
     *,
     application_id: str,
@@ -168,24 +198,16 @@ def render_compose_networks(
             lines.append("    driver_opts:")
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
-                subnet = lookup_config(application_id, "networks.local.subnet", "")
-                if subnet:
-                    lines.append("    ipam:")
-                    lines.append("      driver: default")
-                    lines.append("      config:")
-                    lines.append(f"        - subnet: {subnet}")
+                lines.extend(_ipam_lines(application_id, lookup_config))
         elif is_own_shared_net_provider:
             lines.append("    driver: bridge")
         else:
-            subnet = lookup_config(application_id, "networks.local.subnet", "")
-            if subnet:
+            ipam = _ipam_lines(application_id, lookup_config)
+            if ipam:
                 if own_entity:
                     lines.append(f"    name: {own_entity}")
                 lines.append("    driver: bridge")
-                lines.append("    ipam:")
-                lines.append("      driver: default")
-                lines.append("      config:")
-                lines.append(f"        - subnet: {subnet}")
+                lines.extend(ipam)
 
     if len(lines) == 1:
         return ""
