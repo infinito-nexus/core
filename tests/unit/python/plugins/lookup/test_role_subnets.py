@@ -9,9 +9,17 @@ from plugins.lookup import role_subnets
 from plugins.lookup.role_subnets import LookupModule
 
 SUBNETS = {
-    "web-app-bigbluebutton": "10.7.7.0/24",
-    "web-app-openpost": "192.88.99.0/24",
+    ("web-app-bigbluebutton", "networks.local.subnet"): "10.7.7.0/24",
+    ("web-app-openpost", "networks.local.subnet"): "192.88.99.0/24",
+    ("web-app-gitea", "networks.local.subnet"): "10.192.5.0/24",
+    ("web-app-gitea", "networks.local.subnet6"): "fd3c:9a51:7e02:5::/64",
 }
+
+
+def _config(args, **_):
+    if len(args) == 3:
+        return [SUBNETS.get((args[0], args[1]), args[2])]
+    return [SUBNETS.get((args[0], args[1]))]
 
 
 class _Templar:
@@ -28,9 +36,7 @@ def _run(terms, templar=None):
     lookup = LookupModule()
     lookup._templar = templar
     lookup._loader = mock.MagicMock()
-    config = mock.MagicMock(
-        run=lambda args, **_: [SUBNETS.get(args[0])],
-    )
+    config = mock.MagicMock(run=_config)
     with mock.patch.object(role_subnets, "lookup_loader") as loader:
         loader.get.return_value = config
         return lookup.run(terms, variables={})[0]
@@ -41,6 +47,12 @@ class TestRoleSubnets(unittest.TestCase):
         self.assertEqual(
             _run(["web-app-openpost", ["web-app-bigbluebutton"]]),
             ["192.88.99.0/24", "10.7.7.0/24"],
+        )
+
+    def test_a_declared_subnet6_follows_the_ipv4_subnet(self):
+        self.assertEqual(
+            _run(["web-app-gitea", "web-app-bigbluebutton"]),
+            ["10.192.5.0/24", "fd3c:9a51:7e02:5::/64", "10.7.7.0/24"],
         )
 
     def test_an_unrendered_group_var_is_rendered_before_its_ids_are_read(self):
