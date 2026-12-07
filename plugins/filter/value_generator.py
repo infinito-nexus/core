@@ -29,13 +29,13 @@ def _value_generator_cls() -> type[object]:
     return ValueGenerator
 
 
-def strong_password(length: int = 32) -> str:
+def user_password(length: int = 64) -> str:
     ValueGenerator = _value_generator_cls()
-    return ValueGenerator().generate_strong_password(int(length))
+    return ValueGenerator().generate_user_password(int(length))
 
 
 class FilterModule:
     def filters(self):
         return {
-            "strong_password": strong_password,
+            "user_password": user_password,
         }

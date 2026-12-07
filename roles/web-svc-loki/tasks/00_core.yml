@@ -58,6 +58,31 @@
         netns_request_no_log: false
         netns_request_result: loki_ready
 
+- name: "🗂️ Look up the push token digests the deployed gateway accepts"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Check whether an earlier deploy left a gateway vhost"
+      ansible.builtin.stat:
+        path: "{{ LOKI_VHOST_FILE }}"
+      register: loki_vhost_stat
+
+    - name: "📥 Read the gateway vhost an earlier deploy left"
+      ansible.builtin.slurp:
+        src: "{{ LOKI_VHOST_FILE }}"
+      register: loki_vhost_deployed
+      when: loki_vhost_stat.stat.exists
+
+# Exception: the vhost below switches the push token in the preload, while the collector of every server host presents the replaced one until the server stage redeploys it; Alloy drops every batch the gateway answers 401. tasks/utils/rotation/retire.yml drops the replaced digests once every collector redeployed, their expiry bounds them if the deploy fails before.
+- name: "🔁 Accept the replaced push tokens until the collectors redeployed"
+  ansible.builtin.set_fact:
+    loki_retired_push_digests: >-
+      {{
+        ((loki_vhost_deployed.content | b64decode) if loki_vhost_deployed.content is defined else '')
+        | loki_push_grace(LOKI_PUSH_TOKEN_SHA256, now(utc=true).timestamp() | int,
+                          LOKI_PUSH_TOKEN_GRACE | int, CREDENTIALS_LEAKED | bool)
+      }}
+  changed_when: false
+
 - name: "📂 Include front proxy for {{ application_id }}"
   include_role:
     name: svc-stack

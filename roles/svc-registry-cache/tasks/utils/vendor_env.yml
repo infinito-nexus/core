@@ -19,3 +19,4 @@
     loop_var: registry_cache_vendor_service
     label: "{{ registry_cache_vendor_service.value }}"
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

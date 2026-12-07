@@ -43,6 +43,8 @@
       - CHOWN
     security_opt:
       - "no-new-privileges:true"
+    {% else %}
+    init: true
     {% endif %}
     {% if service_name == SEMAPHORE_EXPORT_RUNNER_SERVICE %}
     read_only: true

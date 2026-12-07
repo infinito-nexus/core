@@ -257,6 +257,27 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertFalse([call for call in calls if call.startswith("docker run ")])
         self.assertIn(f"--workdir {self.linked} ", self._runner_exec(calls))
 
+    def test_a_stopped_runner_boots_before_its_tmpdir_is_made(self) -> None:
+        done, calls = self._test_run(
+            self.linked,
+            STUB_RUNNER_STATE="false",
+            STUB_RUNNER_ROOTS=f"{self.primary}:{self.worktrees}",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        start = next(call for call in calls if call.startswith("docker start "))
+        booted = next(
+            call
+            for call in calls
+            if " timeout 600 systemctl is-system-running --wait" in call
+        )
+        mkdir = next(
+            call
+            for call in calls
+            if call.endswith(f" mkdir -p {self._tmpdir(self.linked)}")
+        )
+        self.assertLess(calls.index(start), calls.index(booted))
+        self.assertLess(calls.index(booted), calls.index(mkdir))
+
     def test_a_checkout_outside_the_roots_is_refused(self) -> None:
         done, calls = self._test_run(self.outside)
         self.assertEqual(done.returncode, 2)

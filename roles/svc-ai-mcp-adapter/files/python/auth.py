@@ -7,10 +7,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 DENY_UNAUTHENTICATED = "unauthenticated"
+SHARED_CLIENT = "shared-bearer"
 
 
-def authorize_client(expected: str, presented: str) -> None:
-    """Refuse a caller that did not present the adapter's own bearer.
+def verify_bearer(expected: str, presented: str) -> None:
+    """Refuse a caller that did not present the expected bearer.
 
     Args:
         expected: the bearer this instance was issued.
@@ -30,15 +31,32 @@ def authorize_client(expected: str, presented: str) -> None:
         raise PermissionError(DENY_UNAUTHENTICATED)
 
 
-def authorize_agent(tokens: Mapping[str, str], agent: str, presented: str) -> None:
-    """Refuse a caller whose bearer is not the token of the agent it names.
+def authorize_client(expected: str, presented: str) -> str:
+    """Return the consumer the provider's shared bearer proves.
+
+    Args:
+        expected: the bearer this instance was issued.
+        presented: the ``Authorization`` header value the caller sent.
+
+    Returns:
+        ``SHARED_CLIENT``: every admitted client holds the same bearer, so it
+        proves membership and no single application id.
+    """
+    verify_bearer(expected, presented)
+    return SHARED_CLIENT
+
+
+def authorize_agent(tokens: Mapping[str, str], agent: str, presented: str) -> str:
+    """Return the agent whose own token the caller presented.
 
     Args:
         tokens: agent account name to the token issued to that agent.
         agent: the agent the caller names in ``X-Infinito-Agent``.
         presented: the ``Authorization`` header value the caller sent.
 
-    The bearer is compared against the named agent's token only, in constant
-    time, so one agent's token never authenticates another agent.
+    Returns:
+        ``agent``, once its token matched in constant time, so one agent's
+        token never authenticates another agent.
     """
-    authorize_client(tokens.get(agent, ""), presented)
+    verify_bearer(tokens.get(agent, ""), presented)
+    return agent

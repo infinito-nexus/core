@@ -22,6 +22,7 @@
     src: "env/{{ _database_type }}.env.j2"
     dest: "{{ _database_env }}"
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📄 Render the credential realignment for '{{ _database_consumer_id }}'"
   stack_host_template:

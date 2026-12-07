@@ -41,6 +41,7 @@
         - "{{ application_id | abs_role_path_by_application_id }}/files/env"
       skip: true
   register: env_template
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Create (optional) per-service env files for '{{ application_id }}'"
   stack_host_template:
@@ -54,6 +55,7 @@
   loop: "{{ query('fileglob', (application_id | abs_role_path_by_application_id) ~ '/templates/env/*.j2') }}"
   loop_control:
     label: "{{ item | basename }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Create (optional) compose override for '{{ application_id }}'"
   stack_host_template:

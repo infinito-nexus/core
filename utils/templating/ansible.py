@@ -152,6 +152,13 @@ def _apply_filter(value: Any, filt: str) -> Any:
             length = 32
         return ValueGenerator().generate_strong_password(length)
 
+    if f == "user_password":
+        try:
+            length = int(value)
+        except (TypeError, ValueError):
+            length = 64
+        return ValueGenerator().generate_user_password(length)
+
     if f.startswith("default(") and f.endswith(")"):
         inner = f[len("default(") : -1].strip()
 

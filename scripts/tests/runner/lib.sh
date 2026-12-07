@@ -88,6 +88,14 @@ infinito_test_runner_network() {
 	(cd "${_infinito_test_runner_repo}" && "${PYTHON:?source scripts/meta/env/load.sh}" -m cli.administration.infra attach)
 }
 
+_infinito_test_runner_wait_booted() {
+	local name="$1"
+	if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
+		systemctl is-system-running --wait >/dev/null 2>&1; then
+		echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
+	fi
+}
+
 infinito_test_runner_up() {
 	local image="$1" name="$2" root roots="" lockfd network
 	local -a mounts=() networks=()
@@ -95,7 +103,10 @@ infinito_test_runner_up() {
 	flock "${lockfd}"
 	case "$(docker inspect --format '{{.State.Running}}' "${name}" 2>/dev/null)" in
 	true) ;;
-	false) docker start "${name}" >/dev/null ;;
+	false)
+		docker start "${name}" >/dev/null
+		_infinito_test_runner_wait_booted "${name}"
+		;;
 	*)
 		INFINITO_SRC_DIR="${_infinito_test_runner_image_src_dir}" IMAGE_TAG="${image}" \
 			bash "${_infinito_test_runner_repo}/scripts/image/build.sh" --missing >&2
@@ -115,10 +126,7 @@ infinito_test_runner_up() {
 			-e INFINITO_DOTENV_HOST_OWNED=true \
 			--label "${_infinito_test_runner_roots_label}=${roots}" \
 			"${networks[@]}" "${mounts[@]}" "${image}" /sbin/init >/dev/null
-		if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
-			systemctl is-system-running --wait >/dev/null 2>&1; then
-			echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
-		fi
+		_infinito_test_runner_wait_booted "${name}"
 		;;
 	esac
 	exec {lockfd}>&-

@@ -833,6 +833,53 @@ class TestOsvSbom(TestCase):
         SCRIPT.osv_sbom(CYCLONEDX)
         self.assertIn("libssl3@", CYCLONEDX["components"][1]["purl"])
 
+    def test_only_components_osv_can_match_are_kept(self):
+        files = [
+            {"type": "file", "name": f"/usr/lib/f{index}", "bom-ref": f"f{index}"}
+            for index in range(3)
+        ]
+        cpe_only = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        document = {**CYCLONEDX, "components": [*CYCLONEDX["components"], *files]}
+        document["components"].append(cpe_only)
+        kept = SCRIPT.osv_sbom(document)["components"]
+        self.assertEqual(
+            [c["name"] for c in kept],
+            [c["name"] for c in document["components"] if "purl" in c or "cpe" in c],
+        )
+        self.assertIn(cpe_only, kept)
+
+    def test_a_nested_unmatchable_component_is_dropped(self):
+        parent = {
+            "type": "library",
+            "name": "app",
+            "purl": "pkg:npm/app@1.0.0",
+            "components": [{"type": "file", "name": "/srv/app/index.js"}],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        self.assertEqual([c["name"] for c in kept], ["app"])
+        self.assertNotIn("components", kept[0])
+
+    def test_a_matchable_child_of_an_unmatchable_parent_is_kept(self):
+        child = {
+            "type": "library",
+            "name": "left-pad",
+            "purl": "pkg:npm/left-pad@1.3.0",
+        }
+        grandchild = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        parent = {
+            "type": "file",
+            "name": "/srv/app",
+            "components": [
+                child,
+                {"type": "file", "name": "/srv/app/lib", "components": [grandchild]},
+            ],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        self.assertEqual(kept, [child, grandchild])
+
+    def test_a_document_without_components_stays_without(self):
+        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}))
+
 
 class TestThreshold(TestCase):
     def test_a_fixable_critical_maps_to_fail(self):

@@ -18,6 +18,7 @@ The journal is the single source because of the logging contract of `sys-svc-con
 - **Self-exclusion:** lines of the collector itself, of `web-svc-loki` and of `web-app-grafana` are dropped before they are sent.
 - **Source redaction:** the shared `LOG_REDACTION_RULES` of [22_logging.yml](../../group_vars/all/22_logging.yml) run as `stage.replace` stages before a line leaves the host; the Loki gateway applies them again.
 - **Authenticated push:** `loki.write` sends to `https://loki.<DOMAIN_PRIMARY>/loki/api/v1/push` with the `push_token` of `web-svc-loki` as bearer token, read from the `0600` env file, and with the tenant header `X-Scope-OrgID`. Pushes retry with backoff (`services.svc-log-collector.push`) while Loki is not reachable.
+- **Token rotation:** a `401` is not retried, so a collector presenting a replaced `push_token` would lose every batch it sends. After a routine rotation the gateway of `web-svc-loki` therefore keeps accepting the replaced token for a bounded grace window until the server stage has redeployed the collector on every host; see its README for the window and the `--leaked` switch.
 
 ## Further Resources
 

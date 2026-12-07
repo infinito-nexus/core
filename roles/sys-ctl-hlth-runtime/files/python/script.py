@@ -955,17 +955,48 @@ def parse_osv(report: Mapping, target_of: Callable[[str], str]) -> list[Finding]
     return findings
 
 
+def osv_matchable(components: Sequence[dict]) -> list[dict]:
+    """Drop, at any depth, the components OSV cannot match.
+
+    OSV walks nested ``components`` too and writes one warning line for each
+    component with neither a purl nor a CPE before it skips it; for the file
+    entries of a host SBOM that floods the journal with hundreds of thousands
+    of lines. The matchable children of a dropped component move up to its
+    place, so OSV reads exactly the components it matched before.
+
+    Args:
+        components: a CycloneDX ``components`` list, changed in place.
+
+    Returns:
+        The matchable components of the list, each keeping only its matchable
+        nested components.
+    """
+    kept = []
+    for component in components:
+        nested = osv_matchable(component.pop("components", None) or [])
+        if component.get("purl") or component.get("cpe"):
+            if nested:
+                component["components"] = nested
+            kept.append(component)
+        else:
+            kept.extend(nested)
+    return kept
+
+
 def osv_sbom(cyclonedx: Mapping) -> dict:
     """Return a CycloneDX copy whose distro purls name the source package.
 
     OSV keys Debian, Ubuntu and Alpine advisories by source package, while
     Syft names the binary package and carries the source in the ``upstream``
-    qualifier (``libssl3`` from ``openssl``).
+    qualifier (``libssl3`` from ``openssl``). The copy holds only the
+    components :func:`osv_matchable` keeps.
 
     Args:
         cyclonedx: a Syft ``cyclonedx-json`` document.
     """
     document = json.loads(json.dumps(cyclonedx))
+    if "components" in document:
+        document["components"] = osv_matchable(document["components"] or [])
     for component in document.get("components") or []:
         purl = component.get("purl") or ""
         kind = purl.removeprefix("pkg:").partition("/")[0]

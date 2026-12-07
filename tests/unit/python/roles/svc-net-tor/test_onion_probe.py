@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import pathlib
 import subprocess
+import tempfile
 import unittest
 import unittest.mock
 
@@ -69,6 +72,60 @@ class _RoutedCurl(_FakeCurl):
 
     def urls(self) -> list[str]:
         return [call[-1] for call in self.calls]
+
+
+SESSION = "wiki_session=started"
+
+
+def _cookie_file(argv: list[str], flag: str) -> pathlib.Path | None:
+    return pathlib.Path(argv[argv.index(flag) + 1]) if flag in argv else None
+
+
+def _sends_session(argv: list[str]) -> bool:
+    sent = _cookie_file(argv, "--cookie")
+    if sent is None or not sent.is_file():
+        return False
+    jar = sent.read_text()  # nocheck: cache-read  probe-written cookie jar
+    return SESSION in jar
+
+
+def _save_session(argv: list[str]) -> None:
+    saved = _cookie_file(argv, "--cookie-jar")
+    if saved is not None:
+        saved.write_text(SESSION)
+
+
+class _SessionLoginCurl(_RoutedCurl):
+    def __init__(self) -> None:
+        super().__init__({})
+        self.start = f"http://{ONION}/"
+        self.login = f"http://{ONION}/index.php/Special:PluggableAuthLogin"
+        self.idp = f"http://auth.node{SUFFIX}/realms/main/protocol/openid-connect/auth"
+
+    def run(self, argv, **_kwargs) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(argv))
+        url = argv[-1]
+        if url == self.start:
+            _save_session(argv)
+            return subprocess.CompletedProcess(argv, 0, f"302 {self.login}")
+        if url == self.login:
+            target = self.idp if _sends_session(argv) else self.start
+            return subprocess.CompletedProcess(argv, 0, f"302 {target}")
+        if url == self.idp:
+            return subprocess.CompletedProcess(argv, 0, "200 ")
+        return subprocess.CompletedProcess(argv, 28, "000 ")
+
+
+class _CookieSpyCurl(_RoutedCurl):
+    def __init__(self) -> None:
+        super().__init__({})
+        self.carried: list[bool] = []
+
+    def run(self, argv, **_kwargs) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(argv))
+        self.carried.append(_sends_session(argv))
+        _save_session(argv)
+        return subprocess.CompletedProcess(argv, 0, "502 ")
 
 
 def _proxy(argv: list[str]) -> str | None:
@@ -174,6 +231,39 @@ class TestOnionProbeFollowsOnlyInsideTheOnionNetwork(unittest.TestCase):
         answered, _ = curl.probe(ONION)
         self.assertFalse(answered)
         self.assertEqual(len(curl.calls), RETRIES * (PROBE._ONION_REDIRECT_HOPS + 1))
+
+    def test_a_login_kept_in_the_session_reaches_the_onion_idp(self) -> None:
+        curl = _SessionLoginCurl()
+        answered, code = curl.probe(ONION)
+        self.assertTrue(answered, curl.urls())
+        self.assertEqual(code, "200")
+        self.assertEqual(curl.urls(), [curl.start, curl.login, curl.idp])
+
+
+class TestOnionProbeCookieJarIsFresh(unittest.TestCase):
+    def _probe_two_domains(self) -> _CookieSpyCurl:
+        curl = _CookieSpyCurl()
+        curl.probe(ONION)
+        curl.probe(f"wiki.node{SUFFIX}")
+        self.assertEqual(len(curl.carried), 2 * RETRIES)
+        return curl
+
+    def test_every_attempt_starts_without_an_earlier_session(self) -> None:
+        curl = self._probe_two_domains()
+        self.assertFalse(any(curl.carried), curl.carried)
+
+    def test_negative_control_a_shared_jar_carries_the_session_on(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as shared,
+            unittest.mock.patch.object(
+                PROBE.tempfile,
+                "TemporaryDirectory",
+                return_value=contextlib.nullcontext(shared),
+            ),
+        ):
+            curl = self._probe_two_domains()
+        self.assertFalse(curl.carried[0])
+        self.assertTrue(all(curl.carried[1:]), curl.carried)
 
 
 if __name__ == "__main__":
