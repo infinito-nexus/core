@@ -185,14 +185,17 @@ The file-root convention applies: there is no wrapping `server:` key, and the fi
 # ... existing csp / domains / status_codes ...
 networks:
   local:
-    subnet: 192.168.101.112/28        # required; CIDR of the role's docker network
-    dns_resolver: 192.168.102.29      # optional, only when a fixed DNS resolver IP is needed (today: mailu)
-    outside_pool: true                # optional, only when something outside the repository pins the subnet outside NETWORK_ROLE_SUBNET_POOL (today: bigbluebutton, openpost)
+    index: 105                        # required; slot of NETWORK_ROLE_INDEX_POOL, assigned once and never changed
+    prefixlen: 28                     # optional, only for a network that takes the start of its /24 slot (today: web-svc-api)
+    dns_resolver_host: 53             # optional, host number of a fixed resolver address inside the subnet (today: unbound, read as networks.local.dns_resolver)
+    subnet: 10.7.7.0/24               # only with outside_pool, when something outside the repository pins the IPv4 subnet
+    outside_pool: true                # optional, only next to such a subnet (today: bigbluebutton, openpost)
 ```
 
 The role's name is implied by the path.
 There is NO `web-app-<role>` key inside the file.
-The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool}`.
+The materialised path is `applications.<role>.networks.local.{index,prefixlen,subnet,outside_pool}`; `lookup('applications')` derives `subnet` from `index` and the play's `NETWORK_ROLE_INDEX_POOL`, so consumers read `networks.local.subnet` either way.
+`infinito contributing network address suggest` names the next free index.
 `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES` collects every role that sets `outside_pool` through `lookup('role_subnet_exceptions')`.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪
