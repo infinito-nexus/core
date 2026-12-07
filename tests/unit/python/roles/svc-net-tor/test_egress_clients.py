@@ -60,15 +60,24 @@ class TestEgressClients(unittest.TestCase):
         cls.module = _load_lookup()
         cls.variables = load_yaml_any(str(NETWORKS))
 
-    def _admitted(self) -> list[str]:
+    def _admitted(self, excepted=()) -> list[str]:
         lookup = self.module.LookupModule()
         lookup._templar = _Templar(self.variables)
         lookup._loader = mock.MagicMock()
         with mock.patch.object(self.module, "lookup_loader") as loader:
             loader.get.return_value = mock.MagicMock(
-                run=mock.MagicMock(return_value=[[]])
+                run=mock.MagicMock(return_value=[list(excepted)])
             )
             return lookup.run([], variables=self.variables)[0]
+
+    def test_the_ipv4_set_takes_only_the_ipv4_subnets_of_excepted_roles(self) -> None:
+        admitted = self._admitted(["10.7.7.0/24", "fd3c:9a51:7e02:5::/64"])
+        self.assertIn("10.7.7.0/24", admitted)
+        self.assertNotIn("fd3c:9a51:7e02:5::/64", admitted)
+
+    def test_a_malformed_excepted_subnet_fails(self) -> None:
+        with self.assertRaises(self.module.AnsibleError):
+            self._admitted(["not-a-subnet"])
 
     def test_every_docker_address_pool_is_admitted(self) -> None:
         admitted = self._admitted()
