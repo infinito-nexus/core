@@ -1,8 +1,9 @@
 import unittest
 
-from utils.preflight.plan import address_plan_errors
+from utils.preflight.plan import address_plan_errors, plan_disagreements
 
 ULA = "fd3c:9a51:7e02::/48"
+AGREED = {"NETWORK_ROLE_INDEX_POOL": "10.192.0.0/12", "NETWORK_ULA_PREFIX": ULA}
 
 
 def _errors(**changes):
@@ -67,6 +68,42 @@ class TestAddressPlanErrors(unittest.TestCase):
 
     def test_a_malformed_range_is_reported(self):
         self.assertEqual(len(_errors(mesh_pool="10.100.0.0/33")), 1)
+
+
+class TestPlanDisagreements(unittest.TestCase):
+    def test_hosts_that_agree_pass(self):
+        self.assertEqual(plan_disagreements({"manager": AGREED, "worker": AGREED}), [])
+
+    def test_a_moved_pool_names_the_hosts_behind_each_value(self):
+        self.assertEqual(
+            plan_disagreements(
+                {
+                    "manager": AGREED,
+                    "worker-1": AGREED,
+                    "worker-2": {**AGREED, "NETWORK_ROLE_INDEX_POOL": "10.64.0.0/12"},
+                }
+            ),
+            [
+                (
+                    "NETWORK_ROLE_INDEX_POOL differs between the hosts of the swarm: "
+                    "manager, worker-1 set '10.192.0.0/12'; worker-2 set '10.64.0.0/12'"
+                )
+            ],
+        )
+
+    def test_every_variable_that_differs_is_reported(self):
+        errors = plan_disagreements(
+            {
+                "manager": AGREED,
+                "worker": {
+                    "NETWORK_ROLE_INDEX_POOL": "10.64.0.0/12",
+                    "NETWORK_ULA_PREFIX": "fd11:2233:4455::/48",
+                },
+            }
+        )
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(errors[0].startswith("NETWORK_ROLE_INDEX_POOL "))
+        self.assertTrue(errors[1].startswith("NETWORK_ULA_PREFIX "))
 
 
 if __name__ == "__main__":
