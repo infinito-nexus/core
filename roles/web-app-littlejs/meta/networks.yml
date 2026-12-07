@@ -1,4 +1,4 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.28.0/24
+  index: 28
