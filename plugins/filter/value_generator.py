@@ -29,9 +29,11 @@ def _value_generator_cls() -> type[object]:
     return ValueGenerator
 
 
-def user_password(length: int = 64) -> str:
-    ValueGenerator = _value_generator_cls()
-    return ValueGenerator().generate_user_password(int(length))
+def user_password(length: int | None = None) -> str:
+    generator = _value_generator_cls()()
+    if length is None:
+        return generator.generate_user_password()
+    return generator.generate_user_password(int(length))
 
 
 class FilterModule:

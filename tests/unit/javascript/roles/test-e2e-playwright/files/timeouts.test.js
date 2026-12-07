@@ -7,8 +7,8 @@ const path = require("node:path");
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../..");
 const { admitAttempt, finishAttempt } = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/timeouts.js"));
 
-const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS"; // nocheck: the playwright role passes this into the sidecar container, it is not a .env key
-const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS"; // nocheck: playwright.config.js sets this in the runner process, it is not a .env key
+const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS";
+const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS";
 const MINUTE = 60_000;
 const BUDGET = 59 * MINUTE;
 const RUN_START = Date.parse("2026-12-06T19:55:00Z");

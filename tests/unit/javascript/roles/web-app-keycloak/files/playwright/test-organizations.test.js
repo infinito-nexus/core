@@ -11,8 +11,8 @@ const timeouts = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/file
 
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-keycloak/files/playwright/test-organizations.js");
 const GROUP = "keycloak organizations: workspace tasks";
-const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS"; // nocheck: the playwright role passes this into the sidecar container, it is not a .env key
-const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS"; // nocheck: playwright.config.js sets this in the runner process, it is not a .env key
+const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS";
+const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS";
 const REACHED_SETUP ="the attempt reached the group's setup";
 
 /**

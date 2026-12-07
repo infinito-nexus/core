@@ -10,7 +10,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 
 from utils.cache.errors import is_unresolvable
-from utils.manager.value_generator import ValueGenerator
+from utils.manager.value_generator import USER_PASSWORD_LENGTH, ValueGenerator
 from utils.templating.expr import (
     find_top_level_op,
     is_paren_wrapped,
@@ -156,7 +156,7 @@ def _apply_filter(value: Any, filt: str) -> Any:
         try:
             length = int(value)
         except (TypeError, ValueError):
-            length = 64
+            length = USER_PASSWORD_LENGTH
         return ValueGenerator().generate_user_password(length)
 
     if f.startswith("default(") and f.endswith(")"):
