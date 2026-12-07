@@ -1,4 +1,5 @@
-"""Check that the ranges of the deployment's address plan stay disjoint."""
+"""Check that the ranges of the deployment's address plan stay disjoint, and
+that the hosts of one swarm derive the same plan."""
 
 from __future__ import annotations
 
@@ -63,3 +64,29 @@ def address_plan_errors(
         return overlaps(ranges)
     except ValueError as exc:
         return [str(exc)]
+
+
+def plan_disagreements(settings: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Every address plan variable the hosts of one swarm set differently.
+
+    Args:
+        settings: host name to the address plan variables as that host sets
+            them.
+
+    Returns:
+        One message per variable that holds more than one value, naming the
+        hosts behind each value; empty when every host agrees.
+    """
+    holders: dict[str, dict[str, list[str]]] = {}
+    for host, variables in sorted(settings.items()):
+        for name, value in variables.items():
+            holders.setdefault(name, {}).setdefault(str(value), []).append(host)
+    return [
+        f"{name} differs between the hosts of the swarm: "
+        + "; ".join(
+            f"{', '.join(hosts)} set {value!r}"
+            for value, hosts in sorted(values.items())
+        )
+        for name, values in sorted(holders.items())
+        if len(values) > 1
+    ]
