@@ -4,7 +4,7 @@
 # test_compose_roles_have_local_network). Kept minimal; not used at runtime.
 meshes: []
 local:
-  subnet: 192.168.74.0/24
+  index: 74
 overlay:
   modes: [swarm]
   topology: shared_net
