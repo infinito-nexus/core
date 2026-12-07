@@ -78,6 +78,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] A TURN allocation toward a `192.168.x.y` peer is refused in a Compose CI run.
 - [x] A TURN allocation toward `[::ffff:127.0.0.1]` is refused in a Compose CI run.
 - [x] A TURN allocation toward `169.254.169.254` is refused in a Compose CI run.
+- [ ] A TURN allocation toward the gateway of coturn's own role network, inside `NETWORK_ROLE_INDEX_POOL`, is refused in a Compose CI run.
 - [x] coturn renders `--allowed-peer-ip` for exactly the TURN peer addresses of the roles deployed on the host, each host `networks.local.turn_peer_host` of the role's effective `networks.local.subnet`, and `--no-tcp-relay`.
 - [x] Nextcloud pins Janus to its TURN peer address on its own network in compose.
 - [x] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active. Run 47715206370, `web-app-nextcloud#0` Compose Ubuntu: coturn rendered `--allowed-peer-ip=192.168.41.250`, Janus `ipv4_address: 192.168.41.250`, the non-public peer refusal assertion passed, and `nextcloud talk call holds more than five participants` passed in both the sync and async rounds.
@@ -109,15 +110,18 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] The overlap check covers both families and includes the Docker pool, the Tor virtual network, the mesh pools and the nested Docker pool.
 - [x] `utils/networks/address.py`, `plugins/lookup/role_subnets.py` and `utils/networks/render.py` handle IPv4 and IPv6 networks.
 - [x] The network uniqueness test checks both families with `ip_network` and suggests the next free index on a collision.
+- [x] The applications lookup derives every role subnet from the play's `NETWORK_ROLE_INDEX_POOL`, the variable the preflight plan and the Tor egress guard read, and its cache key includes that pool.
+- [x] The applications lookup and `lookup('address_plan', 'role', …)` share one `prefixlen` rule: without it, a role network is its whole /24 slot.
+- [ ] Preflight fails in Swarm mode when the hosts of the swarm set different `NETWORK_ROLE_INDEX_POOL` or `NETWORK_ULA_PREFIX` values.
 
 ### Address migration
 
-- [ ] Every pool role network in `meta/networks.yml` declares an `index` and no literal `subnet`.
-- [ ] A lint fails on a new literal `192.168.` role subnet outside `outside_pool`.
-- [ ] `web-svc-api` keeps its /28 inside its slot.
-- [ ] No role network overlaps the nested Docker pool or the nested Docker bridge.
-- [ ] Unbound's resolver address is derived from its network, and Mailu reads it from the lookup.
-- [ ] Mastodon's allow-listed Postgres network is read from the lookup.
+- [x] Every pool role network in `meta/networks.yml` declares an `index` and no literal `subnet`.
+- [x] A lint fails on a new literal `192.168.` role subnet outside `outside_pool`.
+- [x] `web-svc-api` keeps its /28 inside its slot.
+- [x] No role network overlaps the nested Docker pool or the nested Docker bridge.
+- [x] Unbound's resolver address is derived from its network, and Mailu reads it from the lookup.
+- [x] Mastodon's allow-listed Postgres network is read from the lookup.
 - [ ] A make target migrates a running host: it stops the stacks, removes the old networks and deploys, leaving volumes untouched.
 - [ ] Fork CI deploys `main`, runs the migration on the same host, and every role test passes afterwards.
 
