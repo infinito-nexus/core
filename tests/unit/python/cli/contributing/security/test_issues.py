@@ -27,8 +27,33 @@ TITLE = "🛡️ docker.io/roundcube/roundcubemail:1.7.5-apache"
 OTHER_IMAGE = "docker.io/library/nginx:1.31.8-alpine"
 
 
+LEGACY_TITLE = f"legacy {TITLE}"
+UNCOVERED = {"findings": [], "errors": ["x: the engine failed"]}
+
+
 def body(rows):
     return issues_main.body(rows, MIRROR)
+
+
+def stamped(text, day):
+    return f"{text}\n<!-- seen {day} -->"
+
+
+def lifecycle(day="2", seen=False, stale=None):
+    return issues_main.Lifecycle(
+        key=lambda name: name.removeprefix("legacy "),
+        stamp=lambda text: stamped(text, day),
+        seen=lambda _report, _title: seen,
+        stale=stale or (lambda _title, _issue: None),
+    )
+
+
+def tracked(life):
+    return MIRROR._replace(lifecycle=life)
+
+
+def argument(call, flag):
+    return call[call.index(flag) + 1]
 
 
 class FakeGh:
@@ -187,6 +212,157 @@ class TestBody(TestCase):
         hidden = 2000 - len(self._table(text))
         self.assertGreater(hidden, 0)
         self.assertIn(f"{hidden} more row(s)", text)
+
+
+class TestLifecycle(TestCase):
+    @staticmethod
+    def writes_on(gh, number):
+        return [
+            call
+            for call in gh.calls
+            if call[0] == "issue" and call[1] != "list" and call[2] == str(number)
+        ]
+
+    @staticmethod
+    def issue(number, name, text):
+        return {"number": number, "title": name, "body": text}
+
+    def test_an_opened_issue_is_filed_with_its_stamp(self):
+        gh = FakeGh([])
+        issues_main.sync(
+            {"findings": [ROW], "errors": []}, "o/r", gh, tracked(lifecycle())
+        )
+        self.assertEqual(argument(gh.calls[-1], "--body"), stamped(body([ROW]), "2"))
+
+    def test_a_changed_image_is_filed_with_its_stamp(self):
+        gh = FakeGh([self.issue(7, TITLE, "old table")])
+        issues_main.sync(
+            {"findings": [ROW], "errors": []}, "o/r", gh, tracked(lifecycle())
+        )
+        self.assertEqual(argument(gh.calls[-1], "--body"), stamped(body([ROW]), "2"))
+
+    def test_a_changed_image_is_commented_without_the_stamp(self):
+        gh = FakeGh([self.issue(7, TITLE, "old table")])
+        issues_main.sync(
+            {"findings": [ROW], "errors": []}, "o/r", gh, tracked(lifecycle())
+        )
+        self.assertEqual(
+            argument(gh.calls[-2], "--body"), f"Still unresolved:\n\n{body([ROW])}"
+        )
+
+    def test_an_old_stamp_on_an_unchanged_table_is_renewed_without_a_comment(self):
+        gh = FakeGh([self.issue(7, TITLE, stamped(body([ROW]), "1"))])
+        actions = issues_main.sync(
+            {"findings": [ROW], "errors": []}, "o/r", gh, tracked(lifecycle())
+        )
+        self.assertEqual(
+            (gh.verbs(), actions), ([["issue", "edit"]], [f"seen #7 {TITLE}"])
+        )
+        self.assertEqual(argument(gh.calls[-1], "--body"), stamped(body([ROW]), "2"))
+
+    def test_negative_control_the_current_stamp_leaves_the_issue_alone(self):
+        gh = FakeGh([self.issue(7, TITLE, stamped(body([ROW]), "2"))])
+        actions = issues_main.sync(
+            {"findings": [ROW], "errors": []}, "o/r", gh, tracked(lifecycle())
+        )
+        self.assertEqual((gh.verbs(), actions), ([], [f"unchanged #7 {TITLE}"]))
+
+    def legacy_pair(self, tracker):
+        current = stamped(body([ROW]), "2")
+        gh = FakeGh(
+            [self.issue(5, TITLE, current), self.issue(3, LEGACY_TITLE, current)]
+        )
+        issues_main.sync({"findings": [ROW], "errors": []}, "o/r", gh, tracker)
+        return gh
+
+    def test_issues_sharing_a_key_close_as_duplicates_of_the_oldest(self):
+        gh = self.legacy_pair(tracked(lifecycle()))
+        self.assertEqual([call[1] for call in self.writes_on(gh, 5)], ["close"])
+
+    def test_the_oldest_issue_of_a_key_takes_the_key_as_its_title(self):
+        gh = self.legacy_pair(tracked(lifecycle()))
+        retitle = self.writes_on(gh, 3)
+        self.assertEqual(
+            [(call[1], argument(call, "--title")) for call in retitle],
+            [("edit", TITLE)],
+        )
+
+    def test_negative_control_without_a_lifecycle_titles_are_never_rekeyed(self):
+        gh = FakeGh([self.issue(5, TITLE, "old"), self.issue(3, LEGACY_TITLE, "old")])
+        issues_main.sync(UNCOVERED, "o/r", gh, MIRROR)
+        self.assertEqual(gh.verbs(), [])
+
+    def test_a_sighted_issue_without_rows_renews_its_stamp(self):
+        gh = FakeGh([self.issue(7, TITLE, stamped(body([ROW]), "1"))])
+        actions = issues_main.sync(UNCOVERED, "o/r", gh, tracked(lifecycle(seen=True)))
+        self.assertEqual(actions, [f"seen #7 {TITLE}"])
+        self.assertEqual(argument(gh.calls[-1], "--body"), stamped(body([ROW]), "2"))
+
+    def test_negative_control_a_sighted_issue_with_the_current_stamp_is_kept(self):
+        gh = FakeGh([self.issue(7, TITLE, stamped(body([ROW]), "2"))])
+        issues_main.sync(UNCOVERED, "o/r", gh, tracked(lifecycle(seen=True)))
+        self.assertEqual(gh.verbs(), [])
+
+    def test_an_unsighted_stale_issue_closes_with_the_lifecycle_comment(self):
+        life = lifecycle(stale=lambda _title, _issue: "aged out")
+        gh = FakeGh([self.issue(7, TITLE, "old")])
+        actions = issues_main.sync(UNCOVERED, "o/r", gh, tracked(life))
+        self.assertEqual(actions, [f"expired #7 {TITLE}"])
+        self.assertEqual(argument(gh.calls[-1], "--comment"), "aged out")
+
+    def test_negative_control_an_unsighted_issue_the_lifecycle_keeps_stays_open(self):
+        gh = FakeGh([self.issue(7, TITLE, "old")])
+        issues_main.sync(UNCOVERED, "o/r", gh, tracked(lifecycle()))
+        self.assertEqual(gh.verbs(), [])
+
+    def test_staleness_is_judged_per_issue(self):
+        other = f"🛡️ {OTHER_IMAGE}"
+        life = lifecycle(
+            stale=lambda _title, issue: "aged out" if issue["updatedAt"] < "2" else None
+        )
+        gh = FakeGh(
+            [
+                {**self.issue(7, TITLE, "old"), "updatedAt": "1"},
+                {**self.issue(8, other, "old"), "updatedAt": "3"},
+            ]
+        )
+        actions = issues_main.sync(UNCOVERED, "o/r", gh, tracked(life))
+        self.assertEqual(actions, [f"expired #7 {TITLE}"])
+
+    def test_a_sighted_issue_never_expires(self):
+        life = lifecycle(seen=True, stale=lambda _title, _issue: "aged out")
+        gh = FakeGh([self.issue(7, TITLE, stamped("old", "2"))])
+        issues_main.sync(UNCOVERED, "o/r", gh, tracked(life))
+        self.assertEqual(gh.verbs(), [])
+
+    def test_a_covered_issue_closes_with_the_tracker_comment_despite_a_sighting(self):
+        gh = FakeGh([self.issue(7, TITLE, stamped("old", "1"))])
+        actions = issues_main.sync(
+            {"findings": [], "errors": []}, "o/r", gh, tracked(lifecycle(seen=True))
+        )
+        self.assertEqual(actions, [f"closed #7 {TITLE}"])
+        self.assertEqual(argument(gh.calls[-1], "--comment"), MIRROR.gone)
+
+
+class TestContent(TestCase):
+    def test_hidden_comment_lines_are_dropped(self):
+        self.assertEqual(issues_main.content("a\n<!-- seen 1 -->\nb"), "a\nb")
+
+    def test_an_indented_hidden_line_is_dropped(self):
+        self.assertEqual(issues_main.content("a\n  <!-- seen 1 -->\n"), "a")
+
+    def test_negative_control_a_comment_beside_text_is_kept(self):
+        self.assertEqual(issues_main.content("a <!-- x -->"), "a <!-- x -->")
+
+    def test_line_endings_and_trailing_blanks_are_ignored(self):
+        self.assertEqual(issues_main.content("a  \r\nb\r\n"), "a\nb")
+
+    def test_two_stamps_of_one_text_share_one_content(self):
+        text = body([ROW])
+        self.assertEqual(
+            issues_main.content(stamped(text, "1")),
+            issues_main.content(stamped(text, "2")),
+        )
 
 
 if __name__ == "__main__":

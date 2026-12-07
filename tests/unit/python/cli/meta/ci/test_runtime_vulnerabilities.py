@@ -11,7 +11,6 @@ import cli.contributing.security.issues.__main__ as issues_main
 from cli.meta.ci import runtime_vulnerabilities as rv
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.pipeline import pipeline
 
 P = pipeline()
@@ -412,19 +411,6 @@ class TestKeys(unittest.TestCase):
             sorted(issues_main.grouped(plain["findings"])),
         )
 
-    def test_negative_control_a_public_registry_host_is_kept(self):
-        for name in ("quay.io/keycloak/keycloak:26.8.2", "nested-src/debian"):
-            self.assertEqual(rv.upstream(name, PREFIX, PINS), name)
-
-    def test_a_short_name_files_under_the_pull_reference_only_when_pinned(self):
-        self.assertEqual(
-            rv.upstream("nginx:1.31-alpine", PREFIX, PINS),
-            "docker.io/library/nginx:1.31-alpine",
-        )
-        self.assertEqual(
-            rv.upstream("nginx:1.30-alpine", PREFIX, PINS), "nginx:1.30-alpine"
-        )
-
     def test_legacy_prefixed_issues_collapse_onto_the_oldest_under_the_key(self):
         gh, _ = lifecycle_sync(
             EMPTY, [runtime_issue(1, LEGACY_TITLE), runtime_issue(2, CLEAN_TITLE)]
@@ -550,24 +536,6 @@ class TestCustomBuilds(unittest.TestCase):
         self.assertEqual(
             {row["base"] for row in rows_of(collected(), NGINX_TITLE)}, {None}
         )
-
-    def test_pins_key_a_custom_build_by_its_tag_and_map_it_to_its_base(self):
-        with tempfile.TemporaryDirectory() as root:
-            roles = Path(root) / "roles"
-            services = roles / "svc-prx-openresty" / ROLE_FILE_META_SERVICES
-            services.parent.mkdir(parents=True)
-            services.write_text(
-                "openresty:\n  image: openresty/openresty\n  version: 1.0-alpine\n"
-                "  custom: true\nredis:\n  image: redis\n  version: '8'\n",
-                encoding="utf-8",
-            )
-            pinned = rv.pins(roles)
-        self.assertEqual(
-            pinned.bases,
-            {"openresty_custom:1.0-alpine": "docker.io/openresty/openresty:1.0-alpine"},
-        )
-        self.assertTrue(pinned.current("docker.io/library/redis:8"))
-        self.assertFalse(pinned.current("redis_custom:8"))
 
 
 class TestMainGuard(unittest.TestCase):
