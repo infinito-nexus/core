@@ -232,5 +232,51 @@ class TestRenderComposeNetworks(unittest.TestCase):
         self.assertNotIn("name:", rendered)
 
 
+class TestRenderSubnet6(unittest.TestCase):
+    def _render(self, mode, **config):
+        return render_compose_networks(
+            application_id="web-app-gitea",
+            deployment_mode=mode,
+            registry={},
+            entity_name=_entity_name,
+            lookup_config=_const_lookup_config(**config),
+            lookup_database=_const_lookup_database(),
+        )
+
+    def test_both_families_render_in_compose_and_swarm(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                rendered = self._render(
+                    mode,
+                    **{
+                        "networks.local.subnet": "10.192.5.0/24",
+                        "networks.local.subnet6": "fd3c:9a51:7e02:5::/64",
+                    },
+                )
+                self.assertIn("    enable_ipv6: true\n", rendered)
+                self.assertIn(
+                    "      config:\n"
+                    "        - subnet: 10.192.5.0/24\n"
+                    "        - subnet: fd3c:9a51:7e02:5::/64\n",
+                    rendered,
+                )
+
+    def test_without_subnet6_the_network_stays_ipv4_only(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                rendered = self._render(
+                    mode, **{"networks.local.subnet": "10.192.5.0/24"}
+                )
+                self.assertNotIn("enable_ipv6", rendered)
+                self.assertEqual(rendered.count("- subnet:"), 1)
+
+    def test_subnet6_alone_renders_no_ipam(self):
+        rendered = self._render(
+            "compose", **{"networks.local.subnet6": "fd3c:9a51:7e02:5::/64"}
+        )
+        self.assertNotIn("enable_ipv6", rendered)
+        self.assertNotIn("fd3c", rendered)
+
+
 if __name__ == "__main__":
     unittest.main()
