@@ -19,6 +19,7 @@ COTURN_DENIED_PEER_RANGES: "{{ NETWORK_NON_PUBLIC_CIDRS | cidr_ranges }}"
 COTURN_ALLOWED_PEER_IPS: "{{ lookup('turn_peers') }}"
 COTURN_DENIED_PEER_PROBES:
   - "192.168.0.10"
+  - "{{ lookup('subnet_gateway') }}"
   - "::ffff:127.0.0.1"
   - "169.254.169.254"
 COTURN_DENIED_PEER_REFUSAL: "(create permission|channel bind):? error 4(03|43)|INFO error 440 [(]"
