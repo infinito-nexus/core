@@ -143,6 +143,25 @@ class TestWildcardDNS(unittest.TestCase):
             },
         )
 
+    def test_multicast_ipv6_publishes_no_aaaa(self):
+        recs = self.wildcard_records(
+            current_play_domains_all={"svc": ["a.b.example.com"]},
+            apex="example.com",
+            ip4="203.0.113.9",
+            ip6="ff0e::1",
+            proxied=False,
+            explicit_domains=None,
+            min_child_depth=2,
+            ipv6_enabled=True,
+        )
+        self.assertEqual(
+            _as_set(recs),
+            {
+                ("A", "*", "203.0.113.9", False),
+                ("A", "*.b", "203.0.113.9", False),
+            },
+        )
+
     def test_proxied_flag_true_is_set(self):
         recs = self.wildcard_records(
             current_play_domains_all={"svc": ["a.b.example.com"]},
