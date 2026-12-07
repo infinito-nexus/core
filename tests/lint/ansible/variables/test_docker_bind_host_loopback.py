@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -13,6 +14,7 @@ from .test_play_environment_sources_not_overridden import _target_files, scan
 
 GENERAL_VARS = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
 NAME = "DOCKER_BIND_HOST"
+KEY = re.compile(rf"^\s*{NAME}\s*:", re.MULTILINE)
 TOOLS_RENDERED = "inventories/development/tools.rendered.yml"
 NESTED_DOCKER_INVENTORIES = frozenset(
     {"inventories/development/tools.yml.j2", TOOLS_RENDERED}
@@ -59,17 +61,23 @@ class TestDockerBindHostLoopback(unittest.TestCase):
             "an override can widen it past loopback:\n" + "\n".join(offenders),
         )
 
-    def test_only_nested_docker_inventories_set_it(self) -> None:
+    def test_only_the_general_vars_and_nested_docker_inventories_set_it(self) -> None:
         root = f"{PROJECT_ROOT}/"
-        for absolute in iter_project_files(extensions=(".yml", ".j2")):
-            relative = absolute.removeprefix(root)
-            if (
-                not relative.startswith("inventories/")
-                or relative in NESTED_DOCKER_INVENTORIES
-            ):
-                continue
-            with self.subTest(path=relative):
-                self.assertNotIn(f"{NAME}:", read_text(absolute))
+        allowed = NESTED_DOCKER_INVENTORIES | {
+            str(GENERAL_VARS.relative_to(PROJECT_ROOT))
+        }
+        offenders = [
+            relative
+            for absolute in iter_project_files(extensions=(".yml", ".yaml", ".j2"))
+            if (relative := absolute.removeprefix(root)) not in allowed
+            and KEY.search(read_text(absolute))
+        ]
+        self.assertEqual(
+            offenders,
+            [],
+            f"{NAME} is set as a key outside {sorted(allowed)}, which can widen "
+            "it past loopback from group_vars, host_vars or role variables",
+        )
 
     def test_nested_docker_inventories_exist(self) -> None:
         for relative in NESTED_DOCKER_INVENTORIES - {TOOLS_RENDERED}:
