@@ -1,8 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.208.0/24
-  dns_resolver: 192.168.208.53
+  index: 208
+  dns_resolver_host: 53
 overlay:
   modes: [compose, swarm]
   topology: shared_net
