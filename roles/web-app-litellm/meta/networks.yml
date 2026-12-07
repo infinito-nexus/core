@@ -1,4 +1,4 @@
 ---
 local:
-  subnet: 192.168.76.0/24
+  index: 76
   force_bridge: true
