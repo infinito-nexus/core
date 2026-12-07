@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.37.0/24
+  index: 37
 overlay:
   modes: [compose, swarm]
   topology: shared_net
