@@ -7,6 +7,7 @@ from plugins.filter.preflight import (
     preflight_address_plan,
     preflight_disk_usage,
     preflight_ip_families,
+    preflight_plan_agreement,
     preflight_port_cgroups,
     preflight_port_conflicts,
 )
@@ -32,6 +33,7 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_address_plan",
                 "preflight_disk_usage",
                 "preflight_ip_families",
+                "preflight_plan_agreement",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
             },
@@ -126,6 +128,39 @@ class TestPreflightFilters(unittest.TestCase):
                 )
             ],
         )
+
+    def test_the_plan_agreement_reads_every_host_of_the_play(self):
+        names = ["NETWORK_ROLE_INDEX_POOL", "NETWORK_ULA_PREFIX"]
+        manager = {
+            "NETWORK_ROLE_INDEX_POOL": "10.192.0.0/12",
+            "NETWORK_ULA_PREFIX": "fd3c:9a51:7e02::/48",
+            "unrelated": "manager",
+        }
+        hostvars = {
+            "manager": manager,
+            "worker": {**manager, "unrelated": "worker"},
+        }
+        self.assertEqual(
+            preflight_plan_agreement(["manager", "worker"], hostvars, names), []
+        )
+        hostvars["worker"]["NETWORK_ULA_PREFIX"] = "fd11:2233:4455::/48"
+        self.assertEqual(
+            preflight_plan_agreement(["manager", "worker"], hostvars, names),
+            [
+                (
+                    "NETWORK_ULA_PREFIX differs between the hosts of the swarm: "
+                    "worker set 'fd11:2233:4455::/48'; manager set 'fd3c:9a51:7e02::/48'"
+                )
+            ],
+        )
+
+    def test_a_host_without_a_plan_variable_is_a_filter_error(self):
+        with self.assertRaises(AnsibleFilterError):
+            preflight_plan_agreement(
+                ["manager"],
+                {"manager": {"NETWORK_ULA_PREFIX": ""}},
+                ["NETWORK_ROLE_INDEX_POOL", "NETWORK_ULA_PREFIX"],
+            )
 
     def test_a_skipped_cgroup_probe_means_no_container(self):
         ss = 'tcp LISTEN 0 1 0.0.0.0:443 0.0.0.0:* users:(("docker-proxy",pid=7,fd=4))'
