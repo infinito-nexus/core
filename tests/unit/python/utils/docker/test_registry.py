@@ -199,6 +199,7 @@ class TestTokenReuse(unittest.TestCase):
             b'{"token": "a\\nb"}',
             b'{"token": "a\\r\\nX-Evil: 1"}',
             b'{"token": 7}',
+            '{"token": "€"}'.encode(),
         ):
             with (
                 self.subTest(body=body),
@@ -284,8 +285,15 @@ class TestFetchRegistryTags(unittest.TestCase):
         ):
             self.assertEqual(registry.fetch_registry_tags("foo"), [])
 
-    def test_an_answer_that_is_no_object_returns_empty(self) -> None:
-        for body in (b"[]", b'"tags"', b"7"):
+    def test_an_answer_without_a_list_of_tag_strings_returns_empty(self) -> None:
+        for body in (
+            b"[]",
+            b'"tags"',
+            b"7",
+            b'{"tags": "v1.0.0"}',
+            b'{"tags": {"v1": 1}}',
+            b'{"tags": ["v1", 2]}',
+        ):
             with (
                 self.subTest(body=body),
                 mock.patch.object(

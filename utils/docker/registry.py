@@ -103,7 +103,8 @@ def _header_token(body: object) -> str | None:
     if not isinstance(body, dict):
         return None
     token = body.get("token") or body.get("access_token")
-    return token if isinstance(token, str) and token.isprintable() else None
+    usable = isinstance(token, str) and token.isascii() and token.isprintable()
+    return token if usable else None
 
 
 def _request(url: str, repo: str, method: str, accept: str | None):
@@ -190,7 +191,8 @@ def _page_tags(body: bytes | None) -> list[str] | None:
 
     Returns:
         The page's tags, or ``None`` for an empty, undecodable or non-object
-        page, which ends the listing.
+        page or a ``tags`` value that is no list of strings, which ends the
+        listing.
     """
     if not body:
         return None
@@ -198,7 +200,12 @@ def _page_tags(body: bytes | None) -> list[str] | None:
         data = json.loads(body.decode())
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
-    return list(data.get("tags") or []) if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    tags = data.get("tags") or []
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        return None
+    return tags
 
 
 def fetch_manifest(image: str, reference: str) -> dict | None:
