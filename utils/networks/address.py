@@ -47,6 +47,60 @@ def subnet_address_regex(subnet: str) -> str:
     )
 
 
+def is_global_ip(value) -> bool:
+    """Return whether ``value`` is one globally routable unicast IP address.
+
+    Python's ``is_global`` is true for multicast scopes such as ``ff02::1``
+    and ``224.0.0.1``, and for IPv4-mapped IPv6 addresses of public hosts;
+    neither is an address a host serves on.
+
+    Args:
+        value: anything; a string holding an IPv4 or IPv6 address is the only
+            input that can return ``True``.
+
+    Returns:
+        ``False`` for ``None``, an empty or unparsable string, a network, and
+        every loopback, private, link-local, documentation, multicast,
+        IPv4-mapped or other special-purpose address.
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        address = ipaddress.ip_address(value.strip())
+    except ValueError:
+        return False
+    if address.version == 6 and address.ipv4_mapped is not None:
+        return False
+    return address.is_global and not address.is_multicast
+
+
+def subnet_host(subnet: str, host: int) -> str:
+    """Return host number ``host`` of the IPv4 ``subnet``.
+
+    Args:
+        subnet: IPv4 network in CIDR notation, e.g. ``192.168.41.0/24``.
+        host: the offset from the network address; 1 is the gateway Docker
+            takes, so the first one a service may hold is 2.
+
+    Returns:
+        The address, e.g. ``192.168.41.250`` for host 250 of a /24.
+
+    Raises:
+        TypeError: ``host`` is no integer.
+        ValueError: the notation is malformed, carries host bits or is no IPv4
+            network, or ``host`` lies outside 2 and the last address before the
+            broadcast address.
+    """
+    network = ipaddress.IPv4Network(subnet, strict=True)
+    if isinstance(host, bool) or not isinstance(host, int):
+        raise TypeError(f"host {host!r} of {subnet} is no integer")
+    if not 2 <= host <= network.num_addresses - 2:
+        raise ValueError(
+            f"host {host} lies outside 2..{network.num_addresses - 2} of {subnet}"
+        )
+    return str(network[host])
+
+
 def subnet_gateway(subnet: str) -> str:
     """Return the address Docker assigns as the gateway of ``subnet``.
 
