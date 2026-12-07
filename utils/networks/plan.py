@@ -1,0 +1,168 @@
+"""The address plan of a deployment: role networks by index, ULA blocks.
+
+A pool role network declares a stable ``index``. Its IPv4 network is slot
+``index`` of the role pool, one /24 per slot, and its IPv6 network is /64
+number ``index`` of the role /52 of the deployment's ULA /48. Neither family
+is derived from the other, so either can move without renumbering the other.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from typing import TYPE_CHECKING
+
+from utils.networks.ula import ula_prefix_error
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+IPV4_SLOT_PREFIX = 24
+IPV6_SLOT_PREFIX = 64
+ROLE_BLOCK = "role"
+ULA_BLOCKS: dict[str, tuple[int, int]] = {
+    ROLE_BLOCK: (0x0000, 52),
+    "docker": (0x1000, 52),
+    "swarm": (0x2000, 56),
+    "wireguard": (0x2100, 56),
+    "nested_docker": (0x2200, 56),
+}
+
+
+def _ula(prefix: str) -> ipaddress.IPv6Network:
+    error = ula_prefix_error(prefix)
+    if error:
+        raise ValueError(error)
+    return ipaddress.IPv6Network(prefix)
+
+
+def ula_blocks(ula_prefix: str) -> dict[str, str]:
+    """The fixed blocks of the deployment /48.
+
+    Args:
+        ula_prefix: the deployment's ``NETWORK_ULA_PREFIX``.
+
+    Returns:
+        Block name to CIDR: ``role`` and ``docker`` are /52s at ``:0000`` and
+        ``:1000``, ``swarm``, ``wireguard`` and ``nested_docker`` /56s at
+        ``:2000``, ``:2100`` and ``:2200``.
+
+    Raises:
+        ValueError: ``ula_prefix`` is no usable deployment ULA.
+    """
+    base = int(_ula(ula_prefix).network_address)
+    return {
+        name: str(ipaddress.IPv6Network((base | (subnet_id << 64), length)))
+        for name, (subnet_id, length) in ULA_BLOCKS.items()
+    }
+
+
+def slot_count(pool: str) -> int:
+    """How many /24 slots the IPv4 role pool holds.
+
+    Args:
+        pool: the IPv4 role pool, e.g. ``10.192.0.0/12``.
+
+    Raises:
+        ValueError: ``pool`` is no IPv4 network of at most /24.
+    """
+    network = ipaddress.IPv4Network(pool, strict=True)
+    if network.prefixlen > IPV4_SLOT_PREFIX:
+        raise ValueError(f"role pool {pool} is smaller than one /{IPV4_SLOT_PREFIX}")
+    return 2 ** (IPV4_SLOT_PREFIX - network.prefixlen)
+
+
+def _checked_index(index: int, slots: int) -> int:
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise TypeError(f"index {index!r} is no integer")
+    if not 0 <= index < slots:
+        raise ValueError(f"index {index} lies outside 0..{slots - 1}")
+    return index
+
+
+def role_ipv4_network(pool: str, index: int, prefixlen: int) -> str:
+    """The IPv4 network of the role network with ``index``.
+
+    Args:
+        pool: the IPv4 role pool, e.g. ``10.192.0.0/12``.
+        index: the role network's index.
+        prefixlen: 24 for the whole slot, or longer for a network that takes
+            only the start of its slot, like a /28.
+
+    Returns:
+        The network in CIDR notation, e.g. ``10.192.5.0/24`` for index 5.
+
+    Raises:
+        TypeError: ``index`` or ``prefixlen`` is no integer.
+        ValueError: the index lies outside the pool or ``prefixlen`` outside
+            24..30.
+    """
+    network = ipaddress.IPv4Network(pool, strict=True)
+    slot = _checked_index(index, slot_count(pool))
+    if isinstance(prefixlen, bool) or not isinstance(prefixlen, int):
+        raise TypeError(f"prefix length {prefixlen!r} is no integer")
+    if not IPV4_SLOT_PREFIX <= prefixlen <= 30:
+        raise ValueError(f"prefix length /{prefixlen} lies outside /24../30")
+    start = int(network.network_address) + (slot << (32 - IPV4_SLOT_PREFIX))
+    return str(ipaddress.IPv4Network((start, prefixlen)))
+
+
+def role_ipv6_network(ula_prefix: str, index: int) -> str:
+    """The IPv6 /64 of the role network with ``index``.
+
+    Args:
+        ula_prefix: the deployment's ``NETWORK_ULA_PREFIX``.
+        index: the role network's index.
+
+    Returns:
+        /64 number ``index`` of the role /52, e.g. ``fd3c:9a51:7e02:5::/64``.
+
+    Raises:
+        TypeError: ``index`` is no integer.
+        ValueError: ``ula_prefix`` is no usable deployment ULA, or the index
+            lies outside the role /52.
+    """
+    block = ipaddress.IPv6Network(ula_blocks(ula_prefix)[ROLE_BLOCK])
+    slot = _checked_index(index, 2 ** (IPV6_SLOT_PREFIX - block.prefixlen))
+    start = int(block.network_address) + (slot << (128 - IPV6_SLOT_PREFIX))
+    return str(ipaddress.IPv6Network((start, IPV6_SLOT_PREFIX)))
+
+
+def next_free_index(used: Iterable[int], slots: int) -> int:
+    """The lowest index no role network holds yet.
+
+    Args:
+        used: every index already declared.
+        slots: how many indexes the plan holds.
+
+    Raises:
+        ValueError: every index is taken.
+    """
+    taken = set(used)
+    for index in range(slots):
+        if index not in taken:
+            return index
+    raise ValueError(f"all {slots} role network indexes are taken")
+
+
+def overlaps(ranges: Iterable[tuple[str, str]]) -> list[str]:
+    """Every pair of ranges of one family that overlap.
+
+    Args:
+        ranges: ``(owner, CIDR)`` pairs of IPv4 and IPv6 networks, mixed.
+
+    Returns:
+        One message per overlapping pair, in input order; empty when the
+        ranges are disjoint.
+
+    Raises:
+        ValueError: a CIDR is malformed.
+    """
+    networks = [
+        (owner, ipaddress.ip_network(cidr, strict=False)) for owner, cidr in ranges
+    ]
+    return [
+        f"{first_owner} ({first}) overlaps {second_owner} ({second})"
+        for position, (first_owner, first) in enumerate(networks)
+        for second_owner, second in networks[position + 1 :]
+        if first.version == second.version and first.overlaps(second)
+    ]
