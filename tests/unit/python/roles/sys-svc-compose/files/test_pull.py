@@ -7,6 +7,8 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
 from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
@@ -26,6 +28,9 @@ class TestComposePull(unittest.TestCase):
         self.m = _load_module(
             "roles/sys-svc-compose/files/python/pull.py", "compose_pull_mod"
         )
+        no_systemd = patch.object(self.m.shutil, "which", return_value=None)
+        no_systemd.start()
+        self.addCleanup(no_systemd.stop)
 
     def test_run_cmd_returns_rc_and_split_streams(self) -> None:
         cwd = Path("/")
@@ -298,11 +303,130 @@ services:
                 patch.object(self.m, "run_streamed", side_effect=fake_run_cmd),
                 patch.object(self.m, "base_compose_cmd", return_value=base_cmd),
                 patch.object(self.m, "run_or_fail", side_effect=fake_run_or_fail),
+                patch.object(self.m, "daemon_pid", return_value="4242"),
             ):
                 rc = self.m.main()
 
             self.assertEqual(rc, 0)
             self.assertEqual(fallback_calls, [[*base_cmd, "build"]])
+
+    def _main_with_failing(
+        self, failing: list[str], stderr: str, pids: list[str]
+    ) -> tuple[int, list[list[str]], bool]:
+        """Run ``cli`` while the command ending in ``failing`` fails.
+
+        Args:
+            failing: argv tail of the compose command that fails.
+            stderr: what the failing command writes.
+            pids: successive ``daemon_pid`` answers.
+
+        Returns:
+            Exit code, fallback build calls, whether the lock was written.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            lock_dir = Path(td) / "locks"
+            argv = [
+                "pull.py",
+                "--chdir",
+                td,
+                "--project",
+                "p",
+                "--compose-files",
+                "-f a.yml",
+                "--lock-dir",
+                str(lock_dir),
+                "--lock-key",
+                "kdl",
+            ]
+            base_cmd = ["docker", "compose", "-p", "p", "-f", "a.yml"]
+
+            def fake_run_cmd(
+                cmd: list[str], *, cwd: Path, env: dict[str, str]
+            ) -> tuple[int, str, str]:
+                if cmd[-len(failing) :] == failing:
+                    return 1, "", stderr
+                if cmd[-2:] == ["config", "--images"]:
+                    return 0, "image:1\n", ""
+                return 0, "", ""
+
+            fallback_calls: list[list[str]] = []
+
+            def fake_run_or_fail(
+                cmd: list[str], *, cwd: Path, env: dict[str, str], label: str
+            ) -> None:
+                fallback_calls.append(cmd)
+
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(self.m, "has_buildable_services", return_value=True),
+                patch.object(self.m, "run_cmd", side_effect=fake_run_cmd),
+                patch.object(self.m, "run_streamed", side_effect=fake_run_cmd),
+                patch.object(self.m, "base_compose_cmd", return_value=base_cmd),
+                patch.object(self.m, "run_or_fail", side_effect=fake_run_or_fail),
+                patch.object(self.m, "daemon_pid", side_effect=pids),
+                patch("sys.stderr"),
+            ):
+                rc = self.m.cli()
+            return rc, fallback_calls, (lock_dir / "kdl.lock").exists()
+
+    def test_a_daemon_crash_under_build_pull_fails_instead_of_falling_back(
+        self,
+    ) -> None:
+        rc, fallback_calls, locked = self._main_with_failing(
+            ["build", "--pull"],
+            "target worker: failed to receive status: rpc error: "
+            "code = Unavailable desc = error reading from server: EOF\n",
+            ["4242", "4242"],
+        )
+        self.assertEqual(rc, self.m.DAEMON_LOST_RC)
+        self.assertEqual(fallback_calls, [])
+        self.assertFalse(locked)
+
+    def test_a_daemon_restart_is_caught_even_without_a_known_message(self) -> None:
+        rc, fallback_calls, _locked = self._main_with_failing(
+            ["build", "--pull"], "failed to solve: canceled\n", ["4242", "5151"]
+        )
+        self.assertEqual(rc, self.m.DAEMON_LOST_RC)
+        self.assertEqual(fallback_calls, [])
+
+    def test_a_real_build_error_still_falls_back_on_a_steady_daemon(self) -> None:
+        rc, fallback_calls, locked = self._main_with_failing(
+            ["build", "--pull"],
+            "failed to solve: failed to resolve source metadata: toomanyrequests\n",
+            ["4242", "4242"],
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(fallback_calls), 1)
+        self.assertTrue(locked)
+
+    def test_a_daemon_crash_under_pull_is_not_tolerated_as_images_present(
+        self,
+    ) -> None:
+        rc, _fallback_calls, locked = self._main_with_failing(
+            ["pull"],
+            "Cannot connect to the Docker daemon at unix:///run/docker.sock\n",
+            ["4242", "4242"],
+        )
+        self.assertEqual(rc, self.m.DAEMON_LOST_RC)
+        self.assertFalse(locked)
+
+    def test_daemon_pid_is_empty_without_systemd(self) -> None:
+        with patch.object(self.m.shutil, "which", return_value=None):
+            self.assertEqual(self.m.daemon_pid(env={}), "")
+
+    def test_daemon_pid_reads_the_main_pid_of_docker_service(self) -> None:
+        with (
+            patch.object(self.m.shutil, "which", return_value="/usr/bin/systemctl"),
+            patch.object(self.m, "run_cmd", return_value=(0, "4242\n", "")),
+        ):
+            self.assertEqual(self.m.daemon_pid(env={}), "4242")
+
+    def test_a_stopped_daemon_has_no_pid(self) -> None:
+        with (
+            patch.object(self.m.shutil, "which", return_value="/usr/bin/systemctl"),
+            patch.object(self.m, "run_cmd", return_value=(0, "0\n", "")),
+        ):
+            self.assertEqual(self.m.daemon_pid(env={}), "")
 
     def test_main_pull_omits_ignore_buildable_when_not_supported(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -465,6 +589,32 @@ class TestBuildHandlersSharePullCache(unittest.TestCase):
                 self.assertRegex(
                     handlers[name], r"compose build --pull\b.*\|\| compose build\b"
                 )
+
+
+class TestPullHandlerStopsOnALostDaemon(unittest.TestCase):
+    def setUp(self) -> None:
+        self.m = _load_module(
+            "roles/sys-svc-compose/files/python/pull.py", "compose_pull_mod_rc"
+        )
+        handler = next(
+            handler
+            for handler in load_yaml_any(
+                str(PROJECT_ROOT / "roles/sys-svc-compose/handlers/compose.yml")
+            )
+            if handler["name"] == "📥 compose pull"
+        )
+        env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
+        env.tests["succeeded"] = lambda result: not result.get("failed", False)
+        self.until = env.compile_expression(handler["until"])
+
+    def test_a_lost_daemon_ends_the_retries(self) -> None:
+        self.assertTrue(self.until(pull={"failed": True, "rc": self.m.DAEMON_LOST_RC}))
+
+    def test_any_other_failure_is_retried(self) -> None:
+        self.assertFalse(self.until(pull={"failed": True, "rc": 1}))
+
+    def test_success_ends_the_retries(self) -> None:
+        self.assertTrue(self.until(pull={"failed": False, "rc": 0}))
 
 
 if __name__ == "__main__":
