@@ -29,6 +29,10 @@ class TestIsGlobalIp(unittest.TestCase):
             "192.168.1.1",
             "100.64.0.1",
             "2606:4700::/32",
+            "ff02::1",
+            "ff0e::1",
+            "224.0.0.1",
+            "239.1.1.1",
             "not-an-address",
             42,
         ):
