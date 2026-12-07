@@ -4,6 +4,7 @@ from ansible.errors import AnsibleFilterError
 
 from plugins.filter.preflight import (
     FilterModule,
+    preflight_address_plan,
     preflight_disk_usage,
     preflight_ip_families,
     preflight_port_cgroups,
@@ -28,6 +29,7 @@ class TestPreflightFilters(unittest.TestCase):
         self.assertEqual(
             set(FilterModule().filters()),
             {
+                "preflight_address_plan",
                 "preflight_disk_usage",
                 "preflight_ip_families",
                 "preflight_port_cgroups",
@@ -90,6 +92,39 @@ class TestPreflightFilters(unittest.TestCase):
                 True,
             ),
             ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+        )
+
+    def test_the_address_plan_check_takes_the_ansible_values(self):
+        pools = [{"base": "10.208.0.0/12", "size": 24}]
+        nested = [{"base": "192.168.68.0/22", "size": 24}]
+        self.assertEqual(
+            preflight_address_plan(
+                "10.192.0.0/12",
+                pools,
+                "10.240.0.0/12",
+                "10.100.0.0/16",
+                nested,
+                "192.168.67.1/24",
+                "fd3c:9a51:7e02::/48",
+            ),
+            [],
+        )
+        self.assertEqual(
+            preflight_address_plan(
+                "10.192.0.0/12",
+                pools,
+                "10.210.0.0/16",
+                "10.100.0.0/16",
+                nested,
+                "192.168.67.1/24",
+                "",
+            ),
+            [
+                (
+                    "NETWORK_DOCKER_ADDRESS_POOLS (10.208.0.0/12) overlaps "
+                    "NETWORK_TOR_VIRTUAL_CIDR (10.210.0.0/16)"
+                )
+            ],
         )
 
     def test_a_skipped_cgroup_probe_means_no_container(self):
