@@ -1,13 +1,14 @@
-"""A ``meta/networks.yml.local.turn_peer`` MUST be a host address of the role's
-own ``local.subnet``: coturn allows exactly that address through its denylist,
-and Docker refuses a pinned address outside the network."""
+"""A ``meta/networks.yml`` ``local.turn_peer_host`` MUST name a host of the
+role's own IPv4 ``local.subnet`` other than its gateway: coturn allows exactly
+that address through its denylist, and Docker refuses a pinned address outside
+the network."""
 
 from __future__ import annotations
 
-import ipaddress
 import unittest
 
 from utils.cache.yaml import load_yaml_any
+from utils.networks.address import subnet_host
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 
 
@@ -15,26 +16,39 @@ class TestTurnPeersInSubnet(unittest.TestCase):
     def test_every_turn_peer_is_a_host_of_its_subnet(self):
         from . import PROJECT_ROOT
 
-        declared: dict[str, tuple[str, str]] = {}
+        declared: dict[str, tuple[str, object]] = {}
         for networks_file in sorted(
             (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_NETWORKS}")
         ):
             local = (load_yaml_any(str(networks_file)) or {}).get("local")
-            if isinstance(local, dict) and "turn_peer" in local:
+            if isinstance(local, dict) and "turn_peer_host" in local:
                 role = networks_file.parent.parent.name
-                declared[role] = (str(local.get("subnet")), str(local["turn_peer"]))
+                declared[role] = (str(local.get("subnet")), local["turn_peer_host"])
 
         self.assertIn("web-app-nextcloud", declared)
-        for role, (subnet, peer) in declared.items():
+        for role, (subnet, host) in declared.items():
             with self.subTest(role=role):
-                network = ipaddress.IPv4Network(subnet)
-                address = ipaddress.IPv4Address(peer)
-                self.assertIn(
-                    address,
-                    list(network.hosts())[1:],
-                    f"{role}: turn_peer {peer} is no host address of {subnet} "
-                    "other than the gateway",
-                )
+                try:
+                    subnet_host(subnet, host)
+                except (TypeError, ValueError) as exc:
+                    self.fail(f"{role}: turn_peer_host {host!r}: {exc}")
+
+    def test_no_role_declares_a_literal_turn_peer(self):
+        from . import PROJECT_ROOT
+
+        literal = [
+            networks_file.parent.parent.name
+            for networks_file in sorted(
+                (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_NETWORKS}")
+            )
+            if "turn_peer"
+            in ((load_yaml_any(str(networks_file)) or {}).get("local") or {})
+        ]
+        self.assertEqual(
+            literal,
+            [],
+            "declare turn_peer_host so the address follows the role's subnet",
+        )
 
 
 if __name__ == "__main__":
