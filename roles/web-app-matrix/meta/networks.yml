@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.32.0/24
+  index: 32
   force_bridge: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor') == 'ansible' }}"
 reachability:
   single_mode: true # nocheck: network-reachability  Synapse derives server_name and every MXID from one domain
