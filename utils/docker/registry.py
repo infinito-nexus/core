@@ -88,12 +88,22 @@ def _bearer_token(challenge: str, repo: str) -> str | None:
         ValueError,
     ):
         return None
+    return _header_token(body)
+
+
+def _header_token(body: object) -> str | None:
+    """
+    Args:
+        body: the decoded answer of a registry token endpoint.
+
+    Returns:
+        Its ``token`` or ``access_token`` when that is a string an
+        ``Authorization`` header can carry, else ``None``.
+    """
     if not isinstance(body, dict):
         return None
     token = body.get("token") or body.get("access_token")
-    if not isinstance(token, str) or not token.isprintable():
-        return None
-    return token
+    return token if isinstance(token, str) and token.isprintable() else None
 
 
 def _request(url: str, repo: str, method: str, accept: str | None):
@@ -158,15 +168,10 @@ def fetch_registry_tags(
         if result is None:
             break
         status, resp_headers, body = result
-        if status != 200 or not body:
+        page = _page_tags(body) if status == 200 else None
+        if page is None:
             break
-        try:
-            data = json.loads(body.decode())
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            break
-        if not isinstance(data, dict):
-            break
-        tags.extend(data.get("tags") or [])
+        tags.extend(page)
         match = _LINK_NEXT_RE.search(resp_headers.get("Link", "") or "")
         if not match:
             break
@@ -176,6 +181,24 @@ def fetch_registry_tags(
             break
         url = nxt
     return tags
+
+
+def _page_tags(body: bytes | None) -> list[str] | None:
+    """
+    Args:
+        body: one ``tags/list`` page as the registry sent it.
+
+    Returns:
+        The page's tags, or ``None`` for an empty, undecodable or non-object
+        page, which ends the listing.
+    """
+    if not body:
+        return None
+    try:
+        data = json.loads(body.decode())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    return list(data.get("tags") or []) if isinstance(data, dict) else None
 
 
 def fetch_manifest(image: str, reference: str) -> dict | None:
