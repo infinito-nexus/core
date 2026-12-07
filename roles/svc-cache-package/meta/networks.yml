@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.227.0/24
+  index: 227
 cache:
   repos:
     apt-debian:
