@@ -8,11 +8,12 @@ literal, which is how a CIDR ends up stated twice and then drifts.
 Usage:
 
     {{ lookup('role_subnets', 'web-app-bigbluebutton') }}   # ['10.7.7.0/24']
-    {{ lookup('role_subnets', SOME_ROLE_LIST) }}            # one entry per role
+    {{ lookup('role_subnets', SOME_ROLE_LIST) }}            # per role, in order
 
-Terms may be role ids or lists of them, mixed. A role that declares no local
-subnet raises, because a silently dropped entry would narrow whatever firewall
-or trust list consumes the result.
+Terms may be role ids or lists of them, mixed. Each role yields its IPv4
+``subnet``, followed by its IPv6 ``subnet6`` when one is declared. A role that
+declares no local subnet raises, because a silently dropped entry would narrow
+whatever firewall or trust list consumes the result.
 
 A term may also be the unrendered template text of a group var such as
 ``NETWORK_ROLE_SUBNET_EXCEPTION_ROLES``, which reaches a lookup as the file
@@ -29,6 +30,7 @@ from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
 _SUBNET_PATH = "networks.local.subnet"
+_SUBNET6_PATH = "networks.local.subnet6"
 
 
 def _rendered(templar: Any, term: Any) -> Any:
@@ -73,4 +75,8 @@ class LookupModule(LookupBase):
             if not text:
                 raise AnsibleError(f"role_subnets: '{role}' declares no {_SUBNET_PATH}")
             subnets.append(text)
+            value6 = config.run([role, _SUBNET6_PATH, ""], variables=variables)[0]
+            text6 = "" if value6 is None else str(value6).strip()
+            if text6:
+                subnets.append(text6)
         return [subnets]
