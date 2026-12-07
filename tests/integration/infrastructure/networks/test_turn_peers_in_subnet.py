@@ -9,6 +9,7 @@ import unittest
 
 from utils.cache.yaml import load_yaml_any
 from utils.networks.address import subnet_host
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 
 
@@ -23,7 +24,10 @@ class TestTurnPeersInSubnet(unittest.TestCase):
             local = (load_yaml_any(str(networks_file)) or {}).get("local")
             if isinstance(local, dict) and "turn_peer_host" in local:
                 role = networks_file.parent.parent.name
-                declared[role] = (str(local.get("subnet")), local["turn_peer_host"])
+                declared[role] = (
+                    local_subnet(local, role_index_pool()),
+                    local["turn_peer_host"],
+                )
 
         self.assertIn("web-app-nextcloud", declared)
         for role, (subnet, host) in declared.items():
