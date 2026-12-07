@@ -1,7 +1,7 @@
 ---
 # Param journal_retention_cap_sec: the longest a caller's log lines may stay in the host journal, in seconds.
 # Param journal_retention_subject: what those log lines are, named in the refusal.
-- name: "🛑 Refuse a journal that keeps {{ journal_retention_subject }} longer than allowed"
+- name: "🛑 Refuse a journal keeping {{ journal_retention_subject }} too long"
   ansible.builtin.assert:
     that:
       - lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') | string is match('^[1-9][0-9]*$')
