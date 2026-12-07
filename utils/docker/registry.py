@@ -147,14 +147,27 @@ def _request(url: str, repo: str, method: str, accept: str | None):
 
 
 def fetch_registry_tags(
-    image: str, max_pages: int = 10, last: str | None = None
+    image: str, max_pages: int = 30, last: str | None = None
 ) -> list[str]:
-    """Return all tags for *image* from its registry (empty on any failure).
+    """Return all tags for *image* from its registry.
 
     ``last`` seeds the OCI pagination cursor: only tags sorting lexically
     after it are returned. Repos like GitLab CNG carry tens of thousands
     of commit-sha tags before the ``v*`` release tags, so an unseeded
     scan exhausts ``max_pages`` without ever reaching them.
+
+    Args:
+        image: image name, with or without registry host.
+        max_pages: pages of 1000 tags to read at most; 30 keeps every
+            listing measured on 2026-12-07 (node: 9373 tags) complete with
+            room to grow, since a listing cut at the cap is unusable.
+        last: pagination cursor to start after.
+
+    Returns:
+        Every tag up to the page without a ``next`` link, or ``[]`` when the
+        listing cannot be read that far: an unresolvable name, a network
+        error, a non-200 status, a malformed page, a ``next`` link off the
+        registry, or a ``next`` link after ``max_pages`` pages.
     """
     resolved = _resolve(image)
     if resolved is None:
@@ -167,21 +180,21 @@ def fetch_registry_tags(
     for _page in range(max_pages):
         result = _request(url, repo, method="GET", accept="application/json")
         if result is None:
-            break
+            return []
         status, resp_headers, body = result
         page = _page_tags(body) if status == 200 else None
         if page is None:
-            break
+            return []
         tags.extend(page)
         match = _LINK_NEXT_RE.search(resp_headers.get("Link", "") or "")
         if not match:
-            break
+            return tags
         nxt = urljoin(url, match.group(1))
         target = urlparse(nxt)
         if target.scheme != "https" or target.netloc != urlparse(url).netloc:
-            break
+            return []
         url = nxt
-    return tags
+    return []
 
 
 def _page_tags(body: bytes | None) -> list[str] | None:
@@ -190,9 +203,10 @@ def _page_tags(body: bytes | None) -> list[str] | None:
         body: one ``tags/list`` page as the registry sent it.
 
     Returns:
-        The page's tags, or ``None`` for an empty, undecodable or non-object
-        page or a ``tags`` value that is no list of strings, which ends the
-        listing.
+        The page's tags, ``[]`` for a missing or null ``tags`` value as an
+        empty repository answers, or ``None`` for an empty, undecodable or
+        non-object page or any other ``tags`` value that is no list of
+        strings, which makes the listing unusable.
     """
     if not body:
         return None
@@ -202,7 +216,9 @@ def _page_tags(body: bytes | None) -> list[str] | None:
         return None
     if not isinstance(data, dict):
         return None
-    tags = data.get("tags") or []
+    tags = data.get("tags")
+    if tags is None:
+        return []
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
         return None
     return tags

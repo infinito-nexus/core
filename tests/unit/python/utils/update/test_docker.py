@@ -255,11 +255,11 @@ class TestPlatformCoverage(unittest.TestCase):
         )
 
 
-def _hub_page(names: list[str]) -> mock.MagicMock:
+def _hub_page(names: list[str], next_url: str | None = None) -> mock.MagicMock:
     page = mock.MagicMock()
     page.__enter__.return_value = page
     page.read.return_value = json.dumps(
-        {"results": [{"name": name} for name in names], "next": None}
+        {"results": [{"name": name} for name in names], "next": next_url}
     ).encode()
     return page
 
@@ -297,6 +297,25 @@ class TestDockerHubTagsFallback(unittest.TestCase):
         found, listed = self._fetch([_hub_page(["8.6", "8.5"])])
         self.assertEqual(found, ["8.6", "8.5"])
         listed.assert_not_called()
+
+    def test_a_partial_registry_listing_keeps_the_hub_tags_read(self) -> None:
+        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
+        listing = [
+            (
+                200,
+                {"Link": '</v2/library/php/tags/list?last=8.4>; rel="next"'},
+                b'{"tags": ["8.4"]}',
+            ),
+            (200, {}, b'{"tags": "8.5"}'),
+        ]
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[_hub_page(["8.6"], "https://hub/page-2"), limited],
+            ),
+            mock.patch.object(registry, "_request", side_effect=listing),
+        ):
+            self.assertEqual(fetch_dockerhub_tags("php"), ["8.6"])
 
 
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"

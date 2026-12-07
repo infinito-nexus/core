@@ -28,7 +28,9 @@ def fetch_dockerhub_tags(image: str, max_pages: int = 5) -> list[str]:
 
     Returns:
         The Hub's listing, newest first; the registry's complete listing
-        when the Hub answers an error, a rate limit included, or no tag.
+        when the Hub answers an error, a rate limit included, or no tag;
+        the Hub tags read before the error when the registry yields no
+        complete listing either.
     """
     repo = dockerhub_repo(image)
     tags: list[str] = []

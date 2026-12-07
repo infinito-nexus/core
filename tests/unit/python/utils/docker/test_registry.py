@@ -302,6 +302,41 @@ class TestFetchRegistryTags(unittest.TestCase):
             ):
                 self.assertEqual(registry.fetch_registry_tags("foo"), [])
 
+    def _listed(self, *pages, max_pages: int = 10) -> tuple[list[str], int]:
+        with mock.patch.object(registry, "_request", side_effect=pages) as requested:
+            tags = registry.fetch_registry_tags("foo", max_pages=max_pages)
+        return tags, requested.call_count
+
+    def test_a_tags_value_that_is_no_list_voids_the_listing(self) -> None:
+        for body in (b'{"tags": 0}', b'{"tags": ""}'):
+            with self.subTest(body=body):
+                self.assertEqual(
+                    self._listed(_linked(body), _final(b'{"tags": ["b"]}')), ([], 1)
+                )
+
+    def test_a_null_or_missing_tags_value_is_an_empty_page(self) -> None:
+        for body in (b'{"tags": null}', b"{}"):
+            with self.subTest(body=body):
+                self.assertEqual(
+                    self._listed(_linked(b'{"tags": ["a"]}'), _final(body)), (["a"], 2)
+                )
+
+    def test_a_listing_broken_after_a_valid_page_returns_empty(self) -> None:
+        for broken in (_final(b'{"tags": "b"}'), (429, _headers(), None), None):
+            with self.subTest(broken=broken):
+                self.assertEqual(
+                    self._listed(_linked(b'{"tags": ["a"]}'), broken), ([], 2)
+                )
+
+    def test_a_listing_longer_than_max_pages_returns_empty(self) -> None:
+        first = _linked(b'{"tags": ["a"]}')
+        for last, expected in (
+            (_final(b'{"tags": ["b"]}'), (["a", "b"], 2)),
+            (_linked(b'{"tags": ["b"]}'), ([], 2)),
+        ):
+            with self.subTest(last=last):
+                self.assertEqual(self._listed(first, last, max_pages=2), expected)
+
     def test_last_cursor_seeds_query(self) -> None:
         with mock.patch.object(
             registry.OPENER,
@@ -337,11 +372,21 @@ class TestFetchRegistryTags(unittest.TestCase):
             "http://registry-1.docker.io/v2/library/foo/tags/list?last=a",
         ):
             with self.subTest(link=link):
-                self.assertEqual(self._page(link), (["a"], [_TAGS]))
+                self.assertEqual(self._page(link), ([], [_TAGS]))
 
 
 _TAGS = "https://registry-1.docker.io/v2/library/foo/tags/list?n=1000"
 _TAGS_NEXT = "https://registry-1.docker.io/v2/library/foo/tags/list?last=a"
+
+
+def _linked(body: bytes) -> tuple[int, Message, bytes]:
+    return 200, _headers({"Link": f'<{_TAGS_NEXT}>; rel="next"'}), body
+
+
+def _final(body: bytes) -> tuple[int, Message, bytes]:
+    return 200, _headers(), body
+
+
 _BLOB = "https://registry-1.docker.io/v2/library/foo/blobs/sha256%3Aabc"
 
 
