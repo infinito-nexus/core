@@ -74,6 +74,8 @@ def render(template: str, mode: str) -> dict:
             return ComposeOnlyLookup().run(list(terms), variables=variables)[0]
         if name == "container_image" and terms[0] == APP:
             return ContainerImageLookup().run(list(terms), variables=variables)[0]
+        if name == "container_image":
+            return f'image: "{terms[1]}"'
         return ""
 
     env.globals["lookup"] = lookup

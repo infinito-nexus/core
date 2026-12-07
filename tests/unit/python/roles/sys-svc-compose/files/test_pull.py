@@ -28,7 +28,7 @@ class TestComposePull(unittest.TestCase):
         self.m = _load_module(
             "roles/sys-svc-compose/files/python/pull.py", "compose_pull_mod"
         )
-        no_systemd = patch.object(self.m.shutil, "which", return_value=None)
+        no_systemd = patch("shutil.which", return_value=None)
         no_systemd.start()
         self.addCleanup(no_systemd.stop)
 
