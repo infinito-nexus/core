@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from utils.cache.errors import is_unresolvable
+from utils.networks.plan import POOL_VARIABLE
 from utils.paths import FILE_TOKENS
 
 from . import ROLES_DIR
@@ -110,10 +111,14 @@ def _stable_variables_signature(variables: Mapping[str, Any] | None) -> tuple:
     later worker; without this component that payload answers for hosts whose
     groups say otherwise.
 
+    `NETWORK_ROLE_INDEX_POOL` belongs in the key for the same reason: every
+    role subnet of the payload is derived from it, and a host may set its own
+    in its host_vars.
+
     See `_fingerprint_mapping` for why id()-only keys don't work reliably.
     """
     if not variables:
-        return ("0", "0", "", "", "")
+        return ("0", "0", "", "", "", "")
     groups = variables.get("group_names")
     return (
         _fingerprint_mapping(variables.get("applications")),
@@ -121,6 +126,7 @@ def _stable_variables_signature(variables: Mapping[str, Any] | None) -> tuple:
         str(variables.get("DOMAIN_PRIMARY") or ""),
         str(variables.get("SYSTEM_EMAIL_DOMAIN") or ""),
         ",".join(sorted(str(group) for group in groups)) if groups else "",
+        str(variables.get(POOL_VARIABLE) or ""),
     )
 
 
