@@ -49,11 +49,34 @@ _compat_gate_off() {
 	rm -f "${patched}"
 }
 
+# Param: $1 meta/services.yml of the test role, absent for a role without one
+# Param: $2 test role whose required_by block is dropped
+_compat_required_by_off() {
+	local file="$1" role="$2" patched
+	[[ -f "${file}" ]] || return 0
+	patched="$(mktemp)"
+	if ! awk -v role="${role}" '
+		match($0, /^[^[:space:]#][^:]*:/) { owner = substr($0, 1, RLENGTH - 1) }
+		dropping && (/^[[:space:]]*$/ || match($0, /^[[:space:]]*/) && RLENGTH > depth) { next }
+		{ dropping = 0 }
+		owner == role && match($0, /^[[:space:]]+required_by:/) { depth = RLENGTH - length("required_by:"); dropping = 1; next }
+		{ print }
+	' "${file}" >"${patched}"; then
+		rm -f "${patched}"
+		echo "[compat] cannot drop the required_by of ${role} in ${file}" >&2
+		return 1
+	fi
+	cat "${patched}" >"${file}"
+	rm -f "${patched}"
+}
+
 # Param: $1 baseline checkout root
 compat_baseline_test_stages_off() {
-	local gate
+	local gate role
 	for gate in "${COMPAT_TEST_GATES[@]}"; do
-		_compat_gate_off "${1%/}/${gate%%:*}" "${gate#*:}"
+		role="${gate#*:}"
+		_compat_gate_off "${1%/}/${gate%%:*}" "${role}"
+		_compat_required_by_off "${1%/}/roles/${role}/meta/services.yml" "${role}"
 	done
 }
 

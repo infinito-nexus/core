@@ -225,7 +225,7 @@ is how an example is deployed in CI.
 
 The `migration` input drives the migration axis: 🪜 upgrade, 🆕 fresh. A migration row deploys its
 role twice on one runner: pass 1 from the role's baseline release with that
-release's own tooling (a detached worktree of the tag: its `dedicated.sh` for
+release's own tooling (a self-contained clone of the tag: its `dedicated.sh` for
 host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
 under test on the same stack, keeping the Docker root and the inventory pass 1
 generated, so the credentials stay in force. Before pass 1,

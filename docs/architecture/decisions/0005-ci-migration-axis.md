@@ -71,9 +71,13 @@ itself changes between releases (init, inventory layout, deploy scripts).
   no older release to start from.
 
 - **A migration row deploys twice on one runner.** Pass 1 checks out the
-  baseline tag as a detached worktree,
+  baseline tag as a self-contained shallow clone (a linked worktree's `.git`
+  file would point into the host repository, which the deploy container does
+  not mount),
   [compat.sh](../../../scripts/tests/deploy/utils/compat.sh) switches off the
-  baseline's end-to-end test includes, and the tag's own `dedicated.sh` (host,
+  baseline's end-to-end test includes together with their `required_by`, so
+  the baseline's required-role check does not demand them, and the tag's own
+  `dedicated.sh` (host,
   compose) or swarm matrix (swarm) deploys the role. Pass 2 runs the tree under
   test on the same stack, keeping the Docker root and the inventory pass 1
   generated, so its credentials stay valid. Pass 2 is the regular deploy

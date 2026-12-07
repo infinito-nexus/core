@@ -8,10 +8,11 @@
 
 _migration_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 
-# Output: path of a detached checkout of the baseline tag
+# Output: path of a self-contained clone of the baseline tag
 migration_checkout() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
 	local dir="${RUNNER_TEMP:?RUNNER_TEMP is required}/infinito-baseline-${tag}"
+	local origin
 	if ! [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 		echo "[ERROR] baseline '${tag}' is not a release tag vX.Y.Z" >&2
 		return 2
@@ -23,7 +24,9 @@ migration_checkout() {
 		fi
 	fi
 	if [[ ! -d "${dir}" ]]; then
-		if ! git -C "${_migration_root}" worktree add --detach "${dir}" "refs/tags/${tag}" >&2; then
+		if ! origin="$(git -C "${_migration_root}" remote get-url origin)" ||
+			! git -C "${_migration_root}" clone --quiet --depth=1 --branch "${tag}" "file://${_migration_root}" "${dir}" >&2 ||
+			! git -C "${dir}" remote set-url origin "${origin}" >&2; then
 			echo "[ERROR] cannot check out baseline ${tag} into ${dir}" >&2
 			return 1
 		fi
