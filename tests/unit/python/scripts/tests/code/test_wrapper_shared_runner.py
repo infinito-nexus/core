@@ -21,6 +21,7 @@ EXTRA = (
     "scripts/lint/python.sh",
     "scripts/lint/wrapper.sh",
     "scripts/meta/compose.sh",
+    "scripts/meta/env/container_cpu.sh",
     "scripts/tests/code/wrapper.sh",
     "scripts/tests/runner/down.sh",
     "scripts/tests/runner/lib.sh",
@@ -349,7 +350,10 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertTrue(
             execs[0].startswith("docker compose -p probe -f compose.yml exec -T ")
         )
-        self.assertIn("--workdir /opt/src/infinito infinito bash --login ", execs[0])
+        self.assertRegex(
+            execs[0],
+            r"--workdir /opt/src/infinito infinito (taskset -c \S+ )?bash --login ",
+        )
         self.assertFalse([call for call in calls if "infinito-test-" in call])
 
     def test_a_named_stack_runs_the_lints_in_its_own_container(self) -> None:

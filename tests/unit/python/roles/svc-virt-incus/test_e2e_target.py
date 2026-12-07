@@ -15,7 +15,7 @@ from cli.administration.deploy.development.deploy import handler
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
-from utils.roles.meta_lookup import get_role_requires_devices
+from utils.roles.devices import get_role_requires_devices
 
 ROLE = "svc-virt-incus"
 DEVICE = "/dev/kvm"

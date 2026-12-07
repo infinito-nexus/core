@@ -71,12 +71,17 @@ docker)
 		exec {lockfd}>&-
 	fi
 
+	# shellcheck source=scripts/meta/env/container_cpu.sh
+	source scripts/meta/env/container_cpu.sh
+	container_cpu_env_flags exec_env_args
+	cpu_pin=()
+	container_cpu_pin cpu_pin
 	INFINITO_DISTRO="${INFINITO_DISTRO}" \
 		infinito_compose exec -T \
 		"${exec_env_args[@]}" \
 		--workdir "${INFINITO_SRC_DIR}" \
 		infinito \
-		bash --login "${RUN_SCRIPT_IN_CONTAINER}"
+		"${cpu_pin[@]}" bash --login "${RUN_SCRIPT_IN_CONTAINER}"
 	;;
 host)
 	echo "============================================================"

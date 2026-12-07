@@ -117,6 +117,7 @@ stacks:
       - system-purge
       - worktree-down
 unaddressed:
+  - act-runner-image
   - agents-vm-template
   - build
   - build-cleanup

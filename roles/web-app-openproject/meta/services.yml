@@ -171,6 +171,17 @@ openproject:
   proxy:
     service_key: web
     internal_port: 8080
+  api:
+    avatars:
+      local: true
+      gravatar: false
+  oauth:
+    loopback_clients:
+      infinito-hub:
+        name: "{{ SOFTWARE_NAME }} Hub"
+        scopes: api_v3
+        redirect_uris:
+          - http://localhost:8737/api/connect/openproject/callback
   run_after:
     - web-app-keycloak
   lifecycle: beta

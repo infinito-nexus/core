@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +16,7 @@ from utils.cache.files import PROJECT_ROOT
 SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
 SHARED = "INFINITO_CACHE_SHARED_HOST_PATH"
 SHARED_PATH = "/var/cache/infinito/core/cache/shared"
+RESOLVER = PROJECT_ROOT / "scripts" / "meta" / "resolve" / "image" / "service_ref.sh"
 DB_ENV = "INFINITO_VULNERABILITY_DB_HOST_PATH"
 DB_PATH = "vulnerability-db"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -44,6 +47,93 @@ EXTRA_VARS = json.dumps(
 )
 
 
+@functools.cache
+def upstream_ref() -> str:
+    """
+    Returns:
+        The act runner image ``make dotenv`` writes to ``ACT_PLATFORM_IMAGE``.
+    """
+    return subprocess.run(
+        ["bash", str(RESOLVER), "svc-runner", "act-runner", "upstream"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def scratch_script(tmp: Path, custom_role: bool) -> Path:
+    """
+    Args:
+        tmp: scratch directory of the run.
+        custom_role: build a scratch checkout that holds a pulled
+            ``roles/web-app-cst-*`` role instead of using this repository.
+
+    Returns:
+        The ``workflow.sh`` the run invokes.
+    """
+    if not custom_role:
+        return SCRIPT
+    root = tmp / "repo"
+    (root / "roles" / "web-app-cst-demo").mkdir(parents=True)
+    (root / ".github" / "workflows").mkdir(parents=True)
+    script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
+    script.parent.parent.mkdir(parents=True)
+    script.parent.symlink_to(SCRIPT.parent)
+    return script
+
+
+def stub_env(
+    tmp: Path,
+    act_env: str,
+    act_bind: str | None,
+    shared_cache: str,
+    frontend: bool,
+) -> dict[str, str]:
+    """
+    Args:
+        tmp: scratch directory holding the ``act``, ``docker`` and infra CLI
+            (``PYTHON``) stubs.
+        act_env: value of ``ACT_ENV``.
+        act_bind: value of ``ACT_BIND``, or None to leave it unset.
+        shared_cache: value of ``INFINITO_CACHE_SHARED_HOST_PATH``; empty
+            leaves it unset.
+        frontend: whether the package-cache frontend container exists.
+
+    Returns:
+        The wrapper's environment: no mirror, a tagged mirror and working
+        pulls for the docker stub, and scratch logs for the stubs.
+    """
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("BASH_ENV", SHARED, DB_ENV, "ACT_CONTAINER_OPTIONS", "ACT_BIND")
+    }
+    if shared_cache:
+        env[SHARED] = shared_cache
+    if act_bind is not None:
+        env["ACT_BIND"] = act_bind
+    workflow = tmp / "call-test-deploy.yml"
+    workflow.write_text(WORKFLOW)
+    env.update(
+        PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
+        STUB_LOG=str(tmp / "act.argv"),
+        STUB_WORKFLOW=str(tmp / "act.workflow"),
+        STUB_FRONTEND="1" if frontend else "",
+        PYTHON=str(tmp / "python-stub"),
+        EVENT_LOG=str(tmp / "events"),
+        DOCKER_MIRROR_TAGGED="true",
+        DOCKER_PULL_OK="true",
+        INFINITO_GHCR_MIRROR="false",
+        INFINITO_GHCR_MIRROR_REPOSITORY="infinito-nexus/core",
+        ACT_WORKFLOW=str(workflow),
+        ACT_ENV=act_env,
+        ACT_ACTION_CACHE_PATH=str(tmp / "actcache"),
+        INFINITO_CONTAINER="infinito-test",
+        ACT_PLATFORM_IMAGE=upstream_ref(),
+    )
+    return env
+
+
 def run_act(
     db_host_path: str | None,
     act_env: str = "",
@@ -52,9 +142,9 @@ def run_act(
     *,
     act_bind: str | None = None,
     custom_role: bool = False,
+    overrides: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess, list[str], Path, bool, str]:
-    """Run the act wrapper against ``act`` and infra CLI (``PYTHON``) stubs.
-
+    """
     Args:
         db_host_path: value of ``INFINITO_VULNERABILITY_DB_HOST_PATH`` below a
             scratch directory, or None to leave it unset.
@@ -65,6 +155,8 @@ def run_act(
         act_bind: value of ``ACT_BIND``, or None to leave it unset.
         custom_role: run the wrapper from a scratch checkout that holds a
             pulled ``roles/web-app-cst-*`` role instead of this repository.
+        overrides: environment entries that replace the ``stub_env`` ones,
+            or None to keep them.
 
     Returns:
         The finished process, the argv act received (one list item per
@@ -72,46 +164,20 @@ def run_act(
         it existed afterwards, and the workflow file the wrapper handed act
         (empty when act never ran).
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        script = SCRIPT
-        if custom_role:
-            root = Path(tmp) / "repo"
-            (root / "roles" / "web-app-cst-demo").mkdir(parents=True)
-            (root / ".github" / "workflows").mkdir(parents=True)
-            script = root / "scripts" / "tests" / "deploy" / "act" / "workflow.sh"
-            script.parent.mkdir(parents=True)
-            script.symlink_to(SCRIPT)
-        for name, fixture in (("act", ACT_STUB), ("python-stub", PYTHON_STUB)):
-            (Path(tmp) / name).symlink_to(fixture)
-        workflow = Path(tmp) / "call-test-deploy.yml"
-        workflow.write_text(WORKFLOW)
-        log = Path(tmp) / "act.argv"
+    with tempfile.TemporaryDirectory() as scratch:
+        tmp = Path(scratch)
+        script = scratch_script(tmp, custom_role)
+        shutil.copy(ACT_STUB, tmp / "act")
+        shutil.copy(FIXTURES / "docker.sh", tmp / "docker")
+        shutil.copy(PYTHON_STUB, tmp / "python-stub")
+        env = stub_env(tmp, act_env, act_bind, shared_cache, frontend)
+        env.update(overrides or {})
+        log = Path(env["STUB_LOG"])
         log.touch()
-        handed = Path(tmp) / "act.workflow"
+        handed = Path(env["STUB_WORKFLOW"])
         handed.touch()
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k
-            not in ("BASH_ENV", SHARED, DB_ENV, "ACT_CONTAINER_OPTIONS", "ACT_BIND")
-        }
-        if shared_cache:
-            env[SHARED] = shared_cache
-        if act_bind is not None:
-            env["ACT_BIND"] = act_bind
-        env.update(
-            PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
-            STUB_LOG=str(log),
-            STUB_WORKFLOW=str(handed),
-            STUB_FRONTEND="1" if frontend else "",
-            PYTHON=str(Path(tmp) / "python-stub"),
-            ACT_WORKFLOW=str(workflow),
-            ACT_ENV=act_env,
-            ACT_ACTION_CACHE_PATH=str(Path(tmp) / "actcache"),
-            ACT_PLATFORM_IMAGE="catthehacker/ubuntu:act-latest",
-            INFINITO_CONTAINER="infinito-test",
-        )
-        shared = Path(tmp) / "cache" / (db_host_path or "unset")
+        Path(env["EVENT_LOG"]).touch()
+        shared = tmp / "cache" / (db_host_path or "unset")
         if db_host_path is not None:
             env[DB_ENV] = str(shared)
         done = subprocess.run(
@@ -314,6 +380,67 @@ class TestBoundCheckoutKeepsTheHostDotenv(unittest.TestCase):
         done, argv, _shared, _created, _workflow = run_act(DB_PATH, act_bind="false")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual("--bind" in argv, HOST_OWNED in option(argv, "--env"))
+
+
+def mirrored_run(
+    ghcr_mirror: bool, *, mirror_untagged: bool = False, pull_fails: bool = False
+) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
+    """
+    Args:
+        ghcr_mirror: value of ``INFINITO_GHCR_MIRROR``.
+        mirror_untagged: the GHCR mirror lacks the runner image tag.
+        pull_fails: ``docker pull`` fails.
+
+    Returns:
+        The finished process, the argv act received, and the docker and act
+        calls in order (``docker <args>`` or ``act``).
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        events = Path(tmp) / "events"
+        done, argv, _shared, _created, _workflow = run_act(
+            "vulnerability-db",
+            overrides={
+                "EVENT_LOG": str(events),
+                "INFINITO_GHCR_MIRROR": str(ghcr_mirror).lower(),
+                "DOCKER_MIRROR_TAGGED": str(not mirror_untagged).lower(),
+                "DOCKER_PULL_OK": str(not pull_fails).lower(),
+            },
+        )
+        calls = events.read_text()  # nocheck: cache-read  stub event log
+        return done, argv, calls.splitlines()
+
+
+def pulls(events: list[str]) -> list[str]:
+    return [line.split()[2] for line in events if line.startswith("docker pull ")]
+
+
+class TestPlatformImageFromTheGhcrMirror(unittest.TestCase):
+    def test_the_mirror_copy_is_tagged_as_the_platform_image_before_act_starts(
+        self,
+    ) -> None:
+        done, _argv, events = mirrored_run(True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [pulled] = pulls(events)
+        self.assertNotEqual(pulled, upstream_ref())
+        tag = f"docker tag {pulled} {upstream_ref()}"
+        self.assertLess(events.index(tag), events.index("act"))
+
+    def test_an_untagged_mirror_leaves_the_upstream_pull_to_act(self) -> None:
+        done, argv, events = mirrored_run(True, mirror_untagged=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(pulls(events), [])
+        self.assertIn(f"ubuntu-latest={upstream_ref()}", option(argv, "-P"))
+
+    def test_a_failed_mirror_pull_still_starts_act_on_upstream(self) -> None:
+        done, argv, events = mirrored_run(True, pull_fails=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(any(line.startswith("docker tag ") for line in events))
+        self.assertIn(f"ubuntu-latest={upstream_ref()}", option(argv, "-P"))
+
+    def test_mirror_off_keeps_docker_untouched(self) -> None:
+        done, _argv, events = mirrored_run(False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(events, ["act"])
 
 
 if __name__ == "__main__":

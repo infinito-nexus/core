@@ -36,20 +36,18 @@ _CRITERIA = ("repository", "refs", "events")
 
 
 class LifecycleError(ValueError):
-    """Raised when ``meta/lifecycle.yml`` violates its declared shape."""
+    pass
 
 
 @dataclass(frozen=True)
 class Context:
-    """One CI trigger context.
-
-    Attributes:
-        name: the key the statuses' ``ci-deploy`` lists name.
-        description: which runs the context covers.
-        repository: the ``GITHUB_REPOSITORY`` a run must come from, ``None``
-            for the fallback context.
-        refs: the ``GITHUB_REF`` values a run may carry.
-        events: the ``GITHUB_EVENT_NAME`` values a run may carry.
+    """Attributes:
+    name: the key the statuses' ``ci-deploy`` lists name.
+    description: which runs the context covers.
+    repository: the ``GITHUB_REPOSITORY`` a run must come from, ``None``
+        for the fallback context.
+    refs: the ``GITHUB_REF`` values a run may carry.
+    events: the ``GITHUB_EVENT_NAME`` values a run may carry.
     """
 
     name: str
@@ -61,16 +59,14 @@ class Context:
 
 @dataclass(frozen=True)
 class Status:
-    """One declared status.
-
-    Attributes:
-        name: the value a role's ``lifecycle`` key carries.
-        description: what the status means for the role and its consumers.
-        predecessors: statuses a role may move here from.
-        flags: reference-rule flags, a subset of :data:`FLAGS`.
-        ci_deploy: the contexts whose CI deploys a role in this status.
-        actions: what the system does with the role, a subset of
-            :data:`ACTIONS`.
+    """Attributes:
+    name: the value a role's ``lifecycle`` key carries.
+    description: what the status means for the role and its consumers.
+    predecessors: statuses a role may move here from.
+    flags: reference-rule flags, a subset of :data:`FLAGS`.
+    ci_deploy: the contexts whose CI deploys a role in this status.
+    actions: what the system does with the role, a subset of
+        :data:`ACTIONS`.
     """
 
     name: str
@@ -83,13 +79,11 @@ class Status:
 
 @dataclass(frozen=True, eq=False)
 class Lifecycle:
-    """The validated file.
-
-    Attributes:
-        order: every status name in the order derived from the predecessors.
-        statuses: status name to :class:`Status`.
-        contexts: context name to :class:`Context`, in file order.
-        migrations: consumer role to ``{target role: reason}``.
+    """Attributes:
+    order: every status name in the order derived from the predecessors.
+    statuses: status name to :class:`Status`.
+    contexts: context name to :class:`Context`, in file order.
+    migrations: consumer role to ``{target role: reason}``.
     """
 
     order: tuple[str, ...]
@@ -98,31 +92,24 @@ class Lifecycle:
     migrations: dict[str, dict[str, str]]
 
     def with_action(self, action: str) -> frozenset[str]:
-        """Statuses whose ``actions`` carry *action*."""
         return frozenset(n for n, s in self.statuses.items() if action in s.actions)
 
     def without_action(self, action: str) -> frozenset[str]:
-        """Declared statuses whose ``actions`` lack *action*."""
         return frozenset(self.statuses) - self.with_action(action)
 
     def with_flag(self, flag: str) -> frozenset[str]:
-        """Statuses whose ``flags`` carry *flag*."""
         return frozenset(n for n, s in self.statuses.items() if flag in s.flags)
 
     def deployed_in(self, context: str) -> frozenset[str]:
-        """Statuses whose ``ci-deploy`` names *context*."""
         return frozenset(n for n, s in self.statuses.items() if context in s.ci_deploy)
 
     def deployed(self) -> frozenset[str]:
-        """Statuses some context deploys."""
         return frozenset(n for n, s in self.statuses.items() if s.ci_deploy)
 
     def ordered(self, names: frozenset[str]) -> tuple[str, ...]:
-        """*names* in the derived lifecycle order."""
         return tuple(name for name in self.order if name in names)
 
     def beyond_production(self) -> frozenset[str]:
-        """Statuses that sort after every production status."""
         production = self.with_flag(PRODUCTION)
         last = max((self.order.index(n) for n in production), default=-1)
         return frozenset(self.order[last + 1 :]) - production
@@ -135,13 +122,14 @@ class Lifecycle:
         ref: str | None,
         event: str | None,
     ) -> str:
-        """The context a run belongs to.
-
-        Args:
+        """Args:
             on_github: whether the run is a real GitHub Actions run, not act.
             repository: its ``GITHUB_REPOSITORY``.
             ref: its ``GITHUB_REF``.
             event: its ``GITHUB_EVENT_NAME``.
+
+        Returns:
+            The name of the context the run belongs to.
         """
         fallback = next(c.name for c in self.contexts.values() if c.repository is None)
         if not on_github:
@@ -159,9 +147,7 @@ class Lifecycle:
         )
 
     def forbidden(self, consumer: str | None, target: str | None) -> str | None:
-        """Why the reference rule forbids a *consumer* role referencing *target*.
-
-        Args:
+        """Args:
             consumer: the referencing role's status, ``None`` when it has none.
             target: the referenced role's status, ``None`` when it has none.
 
@@ -182,13 +168,14 @@ class Lifecycle:
         return None
 
 
-def lifecycle_file(root: Path | None = None) -> Path:
-    """Absolute path of ``meta/lifecycle.yml`` below *root*.
+def lifecycle_file(root: Path) -> Path:
+    """Args:
+        root: tree to resolve ``meta/lifecycle.yml`` against.
 
-    Args:
-        root: tree to resolve against; the repository root when omitted.
+    Returns:
+        The absolute path of the file below *root*.
     """
-    return (PROJECT_ROOT if root is None else root) / FILE_META_LIFECYCLE
+    return root / FILE_META_LIFECYCLE
 
 
 def _names(entry: dict, key: str, owner: str, errors: list[str]) -> tuple[str, ...]:
@@ -279,10 +266,54 @@ def _parse_contexts(raw: object, errors: list[str]) -> dict[str, Context]:
     return contexts
 
 
-def derive_order(statuses: dict[str, Status]) -> tuple[tuple[str, ...], list[str]]:
-    """Topologically sort *statuses* along their predecessor edges.
+def _successors(statuses: dict[str, Status]) -> dict[str, set[str]]:
+    successors: dict[str, set[str]] = {name: set() for name in statuses}
+    for name, status in statuses.items():
+        for pred in set(status.predecessors) & set(statuses):
+            successors[pred].add(name)
+    return successors
 
-    Args:
+
+def _sorted(
+    statuses: dict[str, Status],
+    successors: dict[str, set[str]],
+    errors: list[str],
+) -> list[str]:
+    pending = {
+        name: len(set(status.predecessors) & set(statuses))
+        for name, status in statuses.items()
+    }
+    order: list[str] = []
+    ready = sorted(n for n, count in pending.items() if count == 0)
+    while ready:
+        if len(ready) > 1:
+            errors.append(
+                f"the order is not unique: {', '.join(ready)} could each come "
+                f"next; add a predecessor edge between them"
+            )
+        current = ready.pop(0)
+        order.append(current)
+        for succ in sorted(successors[current]):
+            pending[succ] -= 1
+            if pending[succ] == 0:
+                ready.append(succ)
+        ready.sort()
+    return order
+
+
+def _reachable(entries: list[str], successors: dict[str, set[str]]) -> set[str]:
+    reached = set(entries)
+    frontier = list(entries)
+    while frontier:
+        for succ in successors[frontier.pop()]:
+            if succ not in reached:
+                reached.add(succ)
+                frontier.append(succ)
+    return reached
+
+
+def derive_order(statuses: dict[str, Status]) -> tuple[tuple[str, ...], list[str]]:
+    """Args:
         statuses: status name to :class:`Status`.
 
     Returns:
@@ -303,38 +334,12 @@ def derive_order(statuses: dict[str, Status]) -> tuple[tuple[str, ...], list[str
             f"exactly one entry status without predecessors is required, found "
             f"{len(entries)}: {', '.join(entries) or '-'}"
         )
-    successors: dict[str, set[str]] = {name: set() for name in statuses}
-    pending = dict.fromkeys(statuses, 0)
-    for name, status in statuses.items():
-        for pred in set(status.predecessors) & set(statuses):
-            successors[pred].add(name)
-            pending[name] += 1
-    order: list[str] = []
-    ready = sorted(n for n, count in pending.items() if count == 0)
-    while ready:
-        if len(ready) > 1:
-            errors.append(
-                f"the order is not unique: {', '.join(ready)} could each come "
-                f"next; add a predecessor edge between them"
-            )
-        current = ready.pop(0)
-        order.append(current)
-        for succ in sorted(successors[current]):
-            pending[succ] -= 1
-            if pending[succ] == 0:
-                ready.append(succ)
-        ready.sort()
+    successors = _successors(statuses)
+    order = _sorted(statuses, successors, errors)
     cyclic = sorted(set(statuses) - set(order))
     if cyclic:
         errors.append(f"the predecessor graph has a cycle through {', '.join(cyclic)}")
-    reached = set(entries)
-    frontier = list(entries)
-    while frontier:
-        for succ in successors[frontier.pop()]:
-            if succ not in reached:
-                reached.add(succ)
-                frontier.append(succ)
-    unreachable = sorted(set(statuses) - reached)
+    unreachable = sorted(set(statuses) - _reachable(entries, successors))
     if unreachable and entries:
         errors.append(f"no path from the entry reaches {', '.join(unreachable)}")
     return tuple(order), errors
@@ -361,13 +366,12 @@ def _parse_migrations(raw: object, errors: list[str]) -> dict[str, dict[str, str
 
 
 def parse(spec: object) -> tuple[Lifecycle, list[str]]:
-    """Build a :class:`Lifecycle` from the loaded file, collecting every error.
-
-    Args:
+    """Args:
         spec: the mapping ``meta/lifecycle.yml`` loads to.
 
     Returns:
-        ``(lifecycle, errors)``.
+        ``(lifecycle, errors)``: the built :class:`Lifecycle` and every
+        shape error found.
     """
     errors: list[str] = []
     if not isinstance(spec, dict):
@@ -397,16 +401,14 @@ def parse(spec: object) -> tuple[Lifecycle, list[str]]:
 
 
 @cache
-def load(root: Path | None = None) -> Lifecycle:
-    """The validated ``meta/lifecycle.yml`` below *root*.
-
-    Args:
-        root: tree to resolve against; the repository root when omitted.
+def load() -> Lifecycle:
+    """Returns:
+        The validated ``meta/lifecycle.yml`` of the repository.
 
     Raises:
         LifecycleError: the file breaks its declared shape.
     """
-    path = lifecycle_file(root)
+    path = lifecycle_file(PROJECT_ROOT)
     lifecycle, errors = parse(load_block(read_text(str(path))))
     if errors:
         raise LifecycleError(f"{path}: " + "; ".join(errors))
@@ -414,17 +416,14 @@ def load(root: Path | None = None) -> Lifecycle:
 
 
 def statuses() -> tuple[str, ...]:
-    """Every declared status in the derived lifecycle order."""
     return load().order
 
 
 def tested_lifecycles() -> frozenset[str]:
-    """Statuses some CI trigger context deploys by default."""
     return load().deployed()
 
 
 def current_context() -> str:
-    """The context of this process, from the GitHub Actions environment."""
     on_github, _ = detect_gha_act()
     return load().context_of(
         on_github=on_github,
@@ -434,19 +433,22 @@ def current_context() -> str:
     )
 
 
-def default_envelope(context: str, root: Path | None = None) -> str:
-    """The ``INFINITO_LIFECYCLES`` default of *context*, in lifecycle order.
-
-    Args:
+def default_envelope(context: str) -> str:
+    """Args:
         context: a context name ``meta/lifecycle.yml`` declares.
-        root: tree to resolve against; the repository root when omitted.
+
+    Returns:
+        The ``INFINITO_LIFECYCLES`` default of *context*, in lifecycle order.
     """
-    lifecycle = load(root)
+    lifecycle = load()
     return " ".join(lifecycle.ordered(lifecycle.deployed_in(context)))
 
 
 def envelope() -> str:
-    """The run's envelope: the process environment wins over its context default."""
+    """Returns:
+    ``INFINITO_LIFECYCLES`` from the process environment when it is set
+    and not blank, else the default of :func:`current_context`.
+    """
     raw = os.environ.get(ENVELOPE_KEY)
     return (
         raw if raw is not None and raw.strip() else default_envelope(current_context())

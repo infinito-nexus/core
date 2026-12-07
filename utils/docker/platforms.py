@@ -6,6 +6,7 @@ from utils.docker.registry import (
     cache_write,
     fetch_blob,
     fetch_manifest,
+    manifest_digest,
     probe_order,
 )
 
@@ -101,16 +102,17 @@ def manifest_platforms_probed(
     asked first. That matters more here than for a single probe: a sweep over
     every pinned image is ~160 manifest reads, and Docker Hub's anonymous
     allowance is counted per IP and shared by everything else on that address.
-    Determinate answers are cached on disk, so a rerun spends nothing on a pin
-    that did not move.
     """
-    cached = cache_read("platforms", image, reference)
-    if isinstance(cached, list):
-        return set(cached), "cache"
     mirrored = mirror_image(image)
     for candidate in probe_order(image):
-        found = _platforms_at(candidate, reference, variant=False)
+        digest = manifest_digest(candidate, reference)
+        if digest is not None:
+            cached = cache_read("platforms", digest)
+            if isinstance(cached, list):
+                return set(cached), "cache"
+        found = _platforms_at(candidate, digest or reference, variant=False)
         if found is not None:
-            cache_write("platforms", sorted(found), image, reference)
+            if digest is not None:
+                cache_write("platforms", sorted(found), digest)
             return found, "mirror" if candidate == mirrored else "upstream"
     return None, "none"

@@ -47,10 +47,12 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           OWN_RUN_ID: ${{ github.run_id }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          AUTO_MERGE_RULES: ${{ vars.CI_AUTO_MERGE_RULES }}
         run: >-
           python3 -m cli.contributing.update.merge
           --repo "$REPOSITORY" --sha "$HEAD_SHA" --run-id "$RUN_ID"
-          --own-run-id "$OWN_RUN_ID" --base "$BASE_BRANCH" --output "$GITHUB_OUTPUT"
+          --own-run-id "$OWN_RUN_ID" --base "$BASE_BRANCH" --rules "$AUTO_MERGE_RULES"
+          --output "$GITHUB_OUTPUT" --comment "$RUNNER_TEMP/merge-comment.md"
 
       - name: ⚙️ Generate app token
         if: steps.gate.outputs.merge == 'true'
@@ -71,3 +73,11 @@ jobs:
           PR_NUMBER: ${{ steps.gate.outputs.pr }}
           HEAD_SHA: ${{ steps.gate.outputs.sha }}
         run: gh api --method PUT "repos/${REPOSITORY}/pulls/${PR_NUMBER}/merge" -f merge_method=merge -f sha="${HEAD_SHA}"
+
+      - name: 💬 Explain the merge on the PR
+        if: steps.gate.outputs.merge == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gate.outputs.pr }}
+        run: gh api --method POST "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" -F body=@"${RUNNER_TEMP}/merge-comment.md"

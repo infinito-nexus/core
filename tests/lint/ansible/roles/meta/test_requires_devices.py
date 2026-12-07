@@ -6,7 +6,8 @@ from pathlib import Path
 
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
-from utils.roles.meta_lookup import MetaServicesShapeError, get_role_requires_devices
+from utils.roles.devices import get_role_requires_devices
+from utils.roles.meta_lookup import MetaServicesShapeError
 
 from . import ROLES_DIR, load_role_meta
 

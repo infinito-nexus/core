@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from cli.build.docs.lifecycle import DOC, render, replace_block
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import read_text
 from utils.roles.lifecycle import load
 
 
@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> int:
             "lifecycle.md for the docs build."
         ),
     )
-    parser.add_argument("--doc", default=str(PROJECT_ROOT / DOC))
+    parser.add_argument("--doc", required=True, help=f"Path to {DOC}.")
     args = parser.parse_args(argv)
 
     path = Path(args.doc)

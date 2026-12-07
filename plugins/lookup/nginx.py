@@ -4,6 +4,9 @@ config path under ``<servers_dir>/<protocol>/<domain>.conf``.
 ``files.lua`` is the body-filter Lua file of one vhost,
 ``<lua_dir>/<domain>.lua``; it needs the domain term.
 
+``modes.server`` is the file mode of every ``<servers_dir>`` config: only the
+root master process reads them, and a vhost may carry an upstream secret.
+
 The ``want=`` kwarg is intentionally ignored: want-path is ALWAYS the
 first positional argument so callers can't accidentally pass it both
 ways.
@@ -163,6 +166,9 @@ class LookupModule(LookupBase):
             "files": {
                 "configuration": _join(nginx_dir, "nginx.conf"),
                 "health_status": _join(data_health_dir, "status.json"),
+            },
+            "modes": {
+                "server": "0600",
             },
             "directories": {
                 "configuration": {

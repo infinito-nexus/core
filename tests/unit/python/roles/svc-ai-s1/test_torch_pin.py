@@ -26,7 +26,7 @@ BUILD_RUN = "bash /usr/local/bin/build.sh"
 BUILD_CONTEXT = "build:\n  context: .\n  dockerfile: Dockerfile"
 COMPOSE_BASE = {"roles/sys-svc-compose/templates/base.yml.j2": "services:\n"}
 TORCH_TOKEN = re.compile(r"^torch(?:[=<>!~\[]|$)")
-STUBBED = ("apt-get", "hf", "mkdir", "pip", "python", "rm")
+STUBBED = ("apt-get", "chmod", "hf", "mkdir", "pip", "python", "rm")
 STUB = Path(__file__).parent / "fixtures" / "log_call.sh"
 BUILDS = {
     "svc-ai-nllb-engine": [
@@ -107,7 +107,9 @@ def _declared(dockerfile: str) -> set[str]:
             declared = set()
         elif keyword == "ARG":
             declared.add(arguments.split("=", 1)[0])
-        elif keyword == "RUN" and arguments == BUILD_RUN:
+        elif keyword == "RUN" and BUILD_RUN in (
+            step.strip() for step in arguments.split("&&")
+        ):
             return declared
     return set()
 

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import threading
+import time
 import unittest
 import unittest.mock as mock
 
@@ -48,20 +50,54 @@ class TestThrottle(unittest.TestCase):
         )
 
 
+class _Pipe:
+    def __init__(self, payload: bytes) -> None:
+        read_fd, self.write_fd = os.pipe()
+        os.write(self.write_fd, payload)
+        self.reader = os.fdopen(read_fd, "rb")
+
+    def close_writer(self) -> None:
+        os.close(self.write_fd)
+
+
 class _FakeJournal:
     def __init__(self, lines: list[str]) -> None:
-        self.stdout = io.StringIO("".join(lines))
+        self._pipe = _Pipe("".join(lines).encode())
+        self.stdout = self._pipe.reader
         self.terminated = threading.Event()
 
     def terminate(self) -> None:
         self.terminated.set()
 
-    def wait(self) -> int:
+    def wait(self, timeout: float) -> int:
+        self._pipe.close_writer()
         return 0
 
 
+class TestRecords(unittest.TestCase):
+    def test_lines_are_yielded_until_the_follower_ends(self) -> None:
+        pipe = _Pipe(b"kernel: a\nsystemd[1]: b\n")
+        pipe.close_writer()
+        with pipe.reader:
+            got = list(
+                journalwire.records(pipe.reader.fileno(), threading.Event(), 0.05)
+            )
+        self.assertEqual(got, ["kernel: a", "systemd[1]: b"])
+
+    def test_stop_ends_the_stream_while_the_follower_stays_silent(self) -> None:
+        pipe = _Pipe(b"")
+        stop = threading.Event()
+        stop.set()
+        with pipe.reader:
+            got = list(journalwire.records(pipe.reader.fileno(), stop, 0.05))
+        pipe.close_writer()
+        self.assertEqual(got, [])
+
+
 class TestJournalwire(unittest.TestCase):
-    def test_it_streams_the_journal_and_stops_the_follower(self) -> None:
+    def test_it_streams_the_journal_and_returns_although_the_follower_lives_on(
+        self,
+    ) -> None:
         fake = _FakeJournal(["kernel: Oops\n"])
         stop = threading.Event()
         buffer = io.StringIO()
@@ -69,11 +105,21 @@ class TestJournalwire(unittest.TestCase):
             mock.patch.object(
                 journalwire.subprocess, "Popen", return_value=fake
             ) as popen,
+            mock.patch.object(journalwire, "JOURNAL_POLL_S", 0.05),
             contextlib.redirect_stdout(buffer),
         ):
-            journalwire.journalwire(stop)
+            wire = threading.Thread(target=journalwire.journalwire, args=(stop,))
+            wire.start()
+            deadline = time.monotonic() + 5
+            while (
+                "kernel: Oops" not in buffer.getvalue()
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.01)
             stop.set()
-            self.assertTrue(fake.terminated.wait(timeout=5))
+            wire.join(timeout=5)
+        self.assertFalse(wire.is_alive())
+        self.assertTrue(fake.terminated.is_set())
         self.assertEqual(popen.call_args.args[0], journalwire.JOURNAL_CMD)
         self.assertIn("journal: kernel: Oops", buffer.getvalue())
 

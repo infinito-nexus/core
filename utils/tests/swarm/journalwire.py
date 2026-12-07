@@ -11,13 +11,15 @@ seconds before such a death into the log while the network can still carry it.
 from __future__ import annotations
 
 import contextlib
+import os
+import select
 import subprocess
 import threading
 import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
 JOURNAL_CMD = (
     "sudo",
@@ -31,6 +33,9 @@ JOURNAL_CMD = (
 )
 JOURNAL_BURST = 40
 JOURNAL_WINDOW_S = 10.0
+JOURNAL_POLL_S = 1.0
+JOURNAL_REAP_S = 5.0
+JOURNAL_CHUNK = 65536
 
 
 def journal_line(line: str) -> str:
@@ -81,8 +86,38 @@ def throttle(
             dropped += 1
 
 
+def records(fd: int, stop: threading.Event, poll_s: float) -> Iterator[str]:
+    """Yield the lines read from ``fd`` until it ends or ``stop`` is set.
+
+    Args:
+        fd: readable end of the follower's stdout.
+        stop: ends the stream while the follower is still alive and silent.
+        poll_s: seconds between two looks at ``stop``.
+
+    Returns:
+        An iterator over the lines, without their newline.
+    """
+    pending = b""
+    while not stop.is_set():
+        ready, _, _ = select.select([fd], [], [], poll_s)
+        if not ready:
+            continue
+        chunk = os.read(fd, JOURNAL_CHUNK)
+        if not chunk:
+            break
+        *lines, pending = (pending + chunk).split(b"\n")
+        for line in lines:
+            yield line.decode(errors="replace")
+
+
 def journalwire(stop: threading.Event) -> None:
     """Follow the runner journal until ``stop`` is set.
+
+    The end of the stream cannot wait for the follower's EOF: ``terminate``
+    reaches ``sudo``, not the root ``journalctl`` behind it, and a SIGTERM
+    sudo does not relay leaves that follower alive and silent; after a step
+    that exited at once this held the watchdog's join until the job deadline.
+    Closing the read end instead ends that follower on its next write.
 
     Args:
         stop: set by the watchdog when the step ends.
@@ -92,25 +127,23 @@ def journalwire(stop: threading.Event) -> None:
             JOURNAL_CMD,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
-            errors="replace",
         )
     except OSError as exc:
         print(f"=== swarm-matrix: journal stream unavailable: {exc} ===", flush=True)
         return
-
-    def _reap() -> None:
-        stop.wait()
+    try:
+        if proc.stdout is not None:
+            throttle(
+                records(proc.stdout.fileno(), stop, JOURNAL_POLL_S),
+                lambda text: print(text, flush=True),
+                time.monotonic,
+                burst=JOURNAL_BURST,
+                window_s=JOURNAL_WINDOW_S,
+            )
+    finally:
         with contextlib.suppress(ProcessLookupError):
             proc.terminate()
-
-    threading.Thread(target=_reap, daemon=True).start()
-    if proc.stdout is not None:
-        throttle(
-            proc.stdout,
-            lambda text: print(text, flush=True),
-            time.monotonic,
-            burst=JOURNAL_BURST,
-            window_s=JOURNAL_WINDOW_S,
-        )
-    proc.wait()
+        if proc.stdout is not None:
+            proc.stdout.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=JOURNAL_REAP_S)
