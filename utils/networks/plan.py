@@ -8,14 +8,20 @@ is derived from the other, so either can move without renumbering the other.
 
 from __future__ import annotations
 
+import functools
 import ipaddress
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
+from utils import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
 from utils.networks.ula import ula_prefix_error
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
+NETWORKS_FILE = Path(PROJECT_ROOT) / "group_vars" / "all" / "08_networks.yml"
+POOL_VARIABLE = "NETWORK_ROLE_INDEX_POOL"
 IPV4_SLOT_PREFIX = 24
 IPV6_SLOT_PREFIX = 64
 ROLE_BLOCK = "role"
@@ -79,14 +85,14 @@ def _checked_index(index: int, slots: int) -> int:
     return index
 
 
-def role_ipv4_network(pool: str, index: int, prefixlen: int) -> str:
+def role_ipv4_network(pool: str, index: int, prefixlen: int | None) -> str:
     """The IPv4 network of the role network with ``index``.
 
     Args:
         pool: the IPv4 role pool, e.g. ``10.192.0.0/12``.
         index: the role network's index.
-        prefixlen: 24 for the whole slot, or longer for a network that takes
-            only the start of its slot, like a /28.
+        prefixlen: ``None`` for the whole /24 slot, or a longer prefix for a
+            network that takes only the start of its slot, like 28.
 
     Returns:
         The network in CIDR notation, e.g. ``10.192.5.0/24`` for index 5.
@@ -98,12 +104,71 @@ def role_ipv4_network(pool: str, index: int, prefixlen: int) -> str:
     """
     network = ipaddress.IPv4Network(pool, strict=True)
     slot = _checked_index(index, slot_count(pool))
-    if isinstance(prefixlen, bool) or not isinstance(prefixlen, int):
-        raise TypeError(f"prefix length {prefixlen!r} is no integer")
-    if not IPV4_SLOT_PREFIX <= prefixlen <= 30:
-        raise ValueError(f"prefix length /{prefixlen} lies outside /24../30")
+    length = IPV4_SLOT_PREFIX if prefixlen is None else prefixlen
+    if isinstance(length, bool) or not isinstance(length, int):
+        raise TypeError(f"prefix length {length!r} is no integer")
+    if not IPV4_SLOT_PREFIX <= length <= 30:
+        raise ValueError(f"prefix length /{length} lies outside /24../30")
     start = int(network.network_address) + (slot << (32 - IPV4_SLOT_PREFIX))
-    return str(ipaddress.IPv4Network((start, prefixlen)))
+    return str(ipaddress.IPv4Network((start, length)))
+
+
+@functools.cache
+def role_index_pool() -> str:
+    """``NETWORK_ROLE_INDEX_POOL`` as ``group_vars/all/08_networks.yml`` ships it.
+
+    Raises:
+        ValueError: the file declares no literal pool.
+    """
+    data = load_yaml_any(str(NETWORKS_FILE), default_if_missing={}) or {}
+    pool = data.get(POOL_VARIABLE) if isinstance(data, dict) else None
+    if not isinstance(pool, str) or "{{" in pool:
+        raise ValueError(f"{NETWORKS_FILE} declares no literal {POOL_VARIABLE}")
+    return pool
+
+
+def play_role_index_pool(variables: Mapping[str, Any], templar: Any) -> str:
+    """``NETWORK_ROLE_INDEX_POOL`` as the play sets it.
+
+    Args:
+        variables: the play's variables. A caller outside a play passes none
+            and gets the pool :func:`role_index_pool` reads.
+        templar: renders a pool the play sets as a Jinja reference.
+
+    Raises:
+        ValueError: the pool is a reference and no templar is given.
+    """
+    if POOL_VARIABLE not in variables:
+        return role_index_pool()
+    pool = str(variables[POOL_VARIABLE]).strip()
+    if "{{" not in pool:
+        return pool
+    if templar is None:
+        raise ValueError(f"{POOL_VARIABLE} {pool!r} needs a templar to render")
+    from ansible.template import trust_as_template
+
+    return str(templar.template(trust_as_template(pool))).strip()
+
+
+def local_subnet(local: Mapping[str, Any], pool: str) -> str:
+    """The IPv4 network of a role's ``networks.local``.
+
+    Args:
+        local: the ``networks.local`` mapping of ``meta/networks.yml``. A
+            literal ``subnet`` wins, which only an ``outside_pool`` network
+            declares; otherwise ``index`` selects the slot and ``prefixlen``,
+            when declared, narrows it, e.g. 28 for ``web-svc-api``.
+        pool: the IPv4 role pool.
+
+    Returns:
+        The network in CIDR notation; empty when ``local`` declares neither.
+    """
+    subnet = str(local.get("subnet") or "").strip()
+    if subnet:
+        return subnet
+    if "index" not in local:
+        return ""
+    return role_ipv4_network(pool, local["index"], local.get("prefixlen"))
 
 
 def role_ipv6_network(ula_prefix: str, index: int) -> str:
