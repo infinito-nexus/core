@@ -48,18 +48,27 @@ class TestAaaaEnabled(unittest.TestCase):
             "fe80::1",
             "2001:db8::1",
             "::ffff:91.198.174.192",
+            "ff0e::1",
         ):
             with self.subTest(ip6=ip6):
                 self.assertEqual("False", self._render(ip6))
 
-    def test_the_apex_aaaa_task_is_gated(self):
-        tasks = [
-            task
+    def _apex_aaaa_tasks(self) -> dict[str, dict]:
+        return {
+            task["community.general.cloudflare_dns"].get("state"): task
             for task in load_yaml_any(str(_APEX_TASKS))
             if task["community.general.cloudflare_dns"]["type"] == "AAAA"
-        ]
-        self.assertEqual(len(tasks), 1)
-        self.assertEqual(tasks[0]["when"], ["NETWORK_AAAA_ENABLED | bool"])
+        }
+
+    def test_the_apex_aaaa_is_written_only_while_published(self):
+        tasks = self._apex_aaaa_tasks()
+        self.assertEqual(set(tasks), {"present", "absent"})
+        self.assertEqual(tasks["present"]["when"], ["NETWORK_AAAA_ENABLED | bool"])
+
+    def test_the_apex_aaaa_is_removed_while_not_published(self):
+        task = self._apex_aaaa_tasks()["absent"]
+        self.assertEqual(task["when"], ["not (NETWORK_AAAA_ENABLED | bool)"])
+        self.assertNotIn("content", task["community.general.cloudflare_dns"])
 
     def test_the_wildcards_follow_the_same_gate(self):
         source = read_text(str(_WILDCARD_VARS))
