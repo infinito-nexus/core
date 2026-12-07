@@ -5,7 +5,7 @@ from utils.preflight.families import family_errors, flavor
 STANDARD = ["ipv6", "ipv4"]
 LEGACY = ["ipv4"]
 GLOBAL_IP6 = "2a01:4f8:c17:1234::1"
-ROUTE = {"interface": "eth0", "gateway": "fe80::1"}
+ROUTE = "default via fe80::1 dev eth0 proto ra metric 100 expires 1798sec pref medium\n"
 ULA = "fd3c:9a51:7e02::/48"
 
 
@@ -14,7 +14,7 @@ def _errors(**overrides):
         "families": STANDARD,
         "ip6": GLOBAL_IP6,
         "host_ipv6_addresses": ["fe80::5054:ff:fe12:3456", GLOBAL_IP6],
-        "default_ipv6": ROUTE,
+        "ipv6_default_routes": ROUTE,
         "ula_prefix": ULA,
         "swarm": False,
     }
@@ -40,7 +40,7 @@ class TestFamilyErrors(unittest.TestCase):
                 families=LEGACY,
                 ip6="::1",
                 host_ipv6_addresses=[],
-                default_ipv6={},
+                ipv6_default_routes="",
                 ula_prefix="",
                 swarm=True,
             ),
@@ -57,7 +57,14 @@ class TestFamilyErrors(unittest.TestCase):
         self.assertEqual(len(_errors(families=["ipv6"])), 1)
 
     def test_a_non_global_ip6_is_refused(self):
-        for ip6 in ("", "::1", "fd3c:9a51:7e02::1", "2001:db8::1", "garbage"):
+        for ip6 in (
+            "",
+            "::1",
+            "fd3c:9a51:7e02::1",
+            "2001:db8::1",
+            "ff0e::1",
+            "garbage",
+        ):
             with self.subTest(ip6=ip6):
                 self.assertEqual(
                     _errors(ip6=ip6, host_ipv6_addresses=[ip6]),
@@ -71,10 +78,24 @@ class TestFamilyErrors(unittest.TestCase):
         )
 
     def test_a_missing_default_route_is_refused(self):
-        self.assertEqual(
-            _errors(default_ipv6={}),
-            ["standard needs an IPv6 default route on this host"],
+        for routes in (
+            "",
+            "2a01:4f8::/32 via fe80::1 dev eth0 metric 1024 pref medium\n",
+            "unreachable default dev lo metric 1024 pref medium\n",
+        ):
+            with self.subTest(routes=routes):
+                self.assertEqual(
+                    _errors(ipv6_default_routes=routes),
+                    ["standard needs an IPv6 default route on this host"],
+                )
+
+    def test_a_multipath_default_route_counts(self):
+        routes = (
+            "default proto ra metric 1024 expires 1798sec pref medium\n"
+            "\tnexthop via fe80::1 dev eth0 weight 1\n"
+            "\tnexthop via fe80::2 dev eth1 weight 1\n"
         )
+        self.assertEqual(_errors(ipv6_default_routes=routes), [])
 
     def test_a_bad_ula_prefix_is_refused(self):
         for prefix in ("", "fd00::/48", "fd3c:9a51::/32"):
@@ -89,7 +110,8 @@ class TestFamilyErrors(unittest.TestCase):
 
     def test_every_defect_is_reported_at_once(self):
         self.assertEqual(
-            len(_errors(ip6="::1", default_ipv6={}, ula_prefix="", swarm=True)), 4
+            len(_errors(ip6="::1", ipv6_default_routes="", ula_prefix="", swarm=True)),
+            4,
         )
 
 
