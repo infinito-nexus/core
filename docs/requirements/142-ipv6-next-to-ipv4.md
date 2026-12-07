@@ -67,7 +67,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 - **S-1 Docker:** on both firewall backends (iptables on Debian, nftables on Arch), is NAT the default for a ULA pool, and does a Debian image resolve a dual-stack name to the ULA while an Alpine image resolves it to IPv4? Answered by a fork-CI spike with `nft list ruleset` and `getent ahosts` evidence.
 - **S-2 Swarm:** do overlays accept an IPv6 subnet next to IPv4, what does service DNS return, and does `docker_gwbridge` with IPv6 let `mode: host` publishing accept IPv6, or must the proxy use the host network?
-- **S-3 TURN consumers:** do Jitsi, BigBlueButton or Nextcloud Talk need to relay to internal addresses once the peer denylist is active? Answered for Nextcloud Talk: yes. With `direct_media: false` browsers reach Janus only through the relay, and run 47678656563 logged 633 refusals of its bridge address. Operator decision 2026-12-06: Janus is pinned to `networks.local.turn_peer` and coturn allows exactly the declared `/32`s. coturn 4.19.2 refuses `fc00::/7` and `fe80::/10` peers unconditionally, so relayed Talk media stays on IPv4 in `standard` too. Jitsi and BigBlueButton remain open.
+- **S-3 TURN consumers:** do Jitsi, BigBlueButton or Nextcloud Talk need to relay to internal addresses once the peer denylist is active? Answered for Nextcloud Talk: yes. With `direct_media: false` browsers reach Janus only through the relay, and run 47678656563 logged 633 refusals of its bridge address. Operator decision 2026-12-06: Janus is pinned to host `networks.local.turn_peer_host` of its own subnet and coturn allows exactly the declared `/32`s. coturn 4.19.2 refuses `fc00::/7` and `fe80::/10` peers unconditionally, so relayed Talk media stays on IPv4 in `standard` too. Jitsi and BigBlueButton remain open.
 - **OpenPost:** its SSRF guard refuses private ranges, so it may refuse its own ULA. Which IPv6 range, if any, does it accept for its role network, or does it need an upstream issue and pull request (decision 7)?
 
 ## Acceptance Criteria
@@ -78,8 +78,8 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] A TURN allocation toward a `192.168.x.y` peer is refused in a Compose CI run.
 - [x] A TURN allocation toward `[::ffff:127.0.0.1]` is refused in a Compose CI run.
 - [x] A TURN allocation toward `169.254.169.254` is refused in a Compose CI run.
-- [x] coturn renders `--allowed-peer-ip` for exactly the `networks.local.turn_peer` addresses of the roles deployed on the host, and `--no-tcp-relay`.
-- [x] Nextcloud pins Janus to its `turn_peer` on its own network in compose.
+- [x] coturn renders `--allowed-peer-ip` for exactly the TURN peer addresses of the roles deployed on the host, each host `networks.local.turn_peer_host` of the role's effective `networks.local.subnet`, and `--no-tcp-relay`.
+- [x] Nextcloud pins Janus to its TURN peer address on its own network in compose.
 - [x] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active. Run 47715206370, `web-app-nextcloud#0` Compose Ubuntu: coturn rendered `--allowed-peer-ip=192.168.41.250`, Janus `ipv4_address: 192.168.41.250`, the non-public peer refusal assertion passed, and `nextcloud talk call holds more than five participants` passed in both the sync and async rounds.
 - [x] coturn renders no `--external-ip` for an `ip6` that is empty or `::1`.
 - [x] The rendered Tor egress guard drops IPv6 traffic to every port it guards for IPv4.
