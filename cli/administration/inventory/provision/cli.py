@@ -25,6 +25,7 @@ from .services.disabler import (
     reconcile_services_disabled_from_env,
 )
 from .tor_node import apply_tor_node_onion
+from .ula import ensure_ula_prefix
 from .users_generator import generate_user_passwords
 from .yaml_io import dump_yaml, load_yaml
 
@@ -243,6 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         host_vars_file=host_vars_file,
         vault_password_file=vault_password_file,
         become_password=args.become_password,
+    )
+
+    print(
+        f"[INFO] Pinned the private IPv6 /48 {ensure_ula_prefix(host_vars_file)} "
+        f"for host '{args.host}'"
     )
 
     print(
