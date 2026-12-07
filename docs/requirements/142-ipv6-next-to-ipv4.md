@@ -103,12 +103,12 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Addressing
 
-- [ ] The inventory CLI generates a random RFC 4193 /48 into `NETWORK_ULA_PREFIX`, and no default value exists.
-- [ ] A lookup maps a role network's `index` to its IPv4 network in `10.192.0.0/12` and its IPv6 /64 in the role /52, both deterministic.
-- [ ] The lookup returns the fixed /52 and /56 blocks of decision 5.
-- [ ] The overlap check covers both families and includes the Docker pool, the Tor virtual network, the mesh pools and the nested Docker pool.
-- [ ] `utils/networks/address.py`, `plugins/lookup/role_subnets.py` and `utils/networks/render.py` handle IPv4 and IPv6 networks.
-- [ ] The network uniqueness test checks both families with `ip_network` and suggests the next free index on a collision.
+- [x] The inventory CLI generates a random RFC 4193 /48 into `NETWORK_ULA_PREFIX`, and no default value exists.
+- [x] A lookup maps a role network's `index` to its IPv4 network in `10.192.0.0/12` and its IPv6 /64 in the role /52, both deterministic.
+- [x] The lookup returns the fixed /52 and /56 blocks of decision 5.
+- [x] The overlap check covers both families and includes the Docker pool, the Tor virtual network, the mesh pools and the nested Docker pool.
+- [x] `utils/networks/address.py`, `plugins/lookup/role_subnets.py` and `utils/networks/render.py` handle IPv4 and IPv6 networks.
+- [x] The network uniqueness test checks both families with `ip_network` and suggests the next free index on a collision.
 
 ### Address migration
 
@@ -149,7 +149,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Dual-stack networks
 
-- [ ] `daemon.json` in `standard` adds the Docker /52 to `default-address-pools` with `size: 64` and sets `ip6tables` to `true`.
+- [x] `daemon.json` in `standard` adds the Docker /52 to `default-address-pools` with `size: 64` and sets `ip6tables` to `true`.
 - [ ] In `standard`, IPv6 forwarding is enabled after reading the current values, and a SLAAC uplink gets `accept_ra=2`.
 - [ ] In `standard`, a `verified` role's network renders `enable_ipv6: true` and its /64 next to its IPv4 subnet.
 - [ ] A shared network stays IPv4 only while its provider or any attached consumer is not `verified`.
@@ -209,7 +209,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ## Tests
 
-- [ ] Unit tests for the index lookup: IPv4 slot, IPv6 slot, longer prefixes inside a slot, block layout, collisions.
+- [x] Unit tests for the index lookup: IPv4 slot, IPv6 slot, longer prefixes inside a slot, block layout, collisions.
 - [x] Unit tests for the ULA prefix validation: valid, all-zero, wrong length, not ULA.
 - [ ] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged.
 - [ ] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate.
