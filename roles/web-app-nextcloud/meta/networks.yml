@@ -2,7 +2,7 @@
 meshes: []
 local:
   subnet: 192.168.41.0/24
-  turn_peer: 192.168.41.250
+  turn_peer_host: 250
 overlay:
   modes: [compose, swarm]
   topology: shared_net
