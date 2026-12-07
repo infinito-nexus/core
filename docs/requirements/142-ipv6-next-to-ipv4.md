@@ -80,7 +80,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] A TURN allocation toward `169.254.169.254` is refused in a Compose CI run.
 - [x] coturn renders `--allowed-peer-ip` for exactly the `networks.local.turn_peer` addresses of the roles deployed on the host, and `--no-tcp-relay`.
 - [x] Nextcloud pins Janus to its `turn_peer` on its own network in compose.
-- [ ] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active.
+- [x] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active. Run 47715206370, `web-app-nextcloud#0` Compose Ubuntu: coturn rendered `--allowed-peer-ip=192.168.41.250`, Janus `ipv4_address: 192.168.41.250`, the non-public peer refusal assertion passed, and `nextcloud talk call holds more than five participants` passed in both the sync and async rounds.
 - [x] coturn renders no `--external-ip` for an `ip6` that is empty or `::1`.
 - [x] The rendered Tor egress guard drops IPv6 traffic to every port it guards for IPv4.
 - [x] An `ip6` that is empty, `::1` or not global produces no apex AAAA task.
