@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -44,6 +45,29 @@ def _rendered(templar: Any, value: Any) -> str:
     if "{{" in rendered:
         raise AnsibleError(f"tor_egress_clients: {text!r} did not render to an address")
     return rendered
+
+
+def _ipv4_only(subnets: list[str]) -> list[str]:
+    """Keep the IPv4 networks of ``subnets`` for the ``ipv4_addr`` guard set.
+
+    Args:
+        subnets: rendered CIDRs of either family.
+
+    Returns:
+        The IPv4 CIDRs, in order.
+
+    Raises:
+        AnsibleError: an entry is no network.
+    """
+    kept = []
+    for subnet in subnets:
+        try:
+            network = ipaddress.ip_network(subnet)
+        except ValueError as exc:
+            raise AnsibleError(f"tor_egress_clients: {exc}") from exc
+        if network.version == 4:
+            kept.append(subnet)
+    return kept
 
 
 class LookupModule(LookupBase):
@@ -93,7 +117,7 @@ class LookupModule(LookupBase):
             *bases,
             _rendered(templar, variables["NETWORK_SWARM_GWBRIDGE_POOL"]),
             _rendered(templar, variables["NETWORK_ROLE_SUBNET_POOL"]),
-            *[_rendered(templar, subnet) for subnet in excepted],
+            *_ipv4_only([_rendered(templar, subnet) for subnet in excepted]),
         ]
         seen: dict[str, None] = {}
         for cidr in ordered:
