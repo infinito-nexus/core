@@ -77,7 +77,7 @@ class TestPreflightFilters(unittest.TestCase):
 
     def test_the_ip_family_check_takes_the_ansible_values(self):
         self.assertEqual(
-            preflight_ip_families(["ipv4"], "::1", [], {}, "", False),
+            preflight_ip_families(["ipv4"], "::1", [], "", "", False),
             [],
         )
         self.assertEqual(
@@ -85,7 +85,7 @@ class TestPreflightFilters(unittest.TestCase):
                 ["ipv6", "ipv4"],
                 "2a01:4f8::1",
                 ["2a01:4f8::1"],
-                {"interface": "eth0"},
+                "default via fe80::1 dev eth0 proto ra metric 100 pref medium\n",
                 "fd3c:9a51:7e02::/48",
                 True,
             ),
