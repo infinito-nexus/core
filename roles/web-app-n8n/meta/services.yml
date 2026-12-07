@@ -75,7 +75,7 @@ n8n:
   backup:
     stop_required: true
   image: n8nio/n8n
-  version: "3.5.3"
+  version: "3.5.4"
   update:
     type: registry_tags
     image: n8nio/n8n

@@ -8,7 +8,8 @@
 # Param: S1_JEFF_REPOSITORY   git url of the jeff server (torch, onnx)
 # Param: S1_JEFF_REF          commit the jeff install is pinned to
 # Param: S1_JEFF_MODEL_REPO   HuggingFace repo id of the jeff checkpoint
-# Param: S1_JEFF_MODEL_PATH   where that checkpoint lands in the image
+# Param: S1_JEFF_IMAGE_MODEL_PATH  where that checkpoint lands in the image
+# Param: HF_HOME              HuggingFace cache the laya checkpoints land in (ENV from S1_HF_HOME)
 set -euo pipefail
 
 APT_LISTS=/tmp/apt-lists
@@ -50,3 +51,5 @@ hf download "${S1_JEFF_MODEL_REPO}" --local-dir "${S1_JEFF_IMAGE_MODEL_PATH}"
 if [ "${S1_FLAVOR}" = "onnx" ]; then
 	python -c "from jeff.backends.onnx_export import export_encoder; export_encoder('${S1_JEFF_IMAGE_MODEL_PATH}', int8=True)"
 fi
+
+chmod -R a+rX "${S1_JEFF_IMAGE_MODEL_PATH}"
