@@ -117,12 +117,22 @@ class TestStableVariablesSignature(unittest.TestCase):
     def test_empty_variables_collapses_to_canonical_tuple(self):
         self.assertEqual(
             base._stable_variables_signature(None),
-            ("0", "0", "", "", ""),
+            ("0", "0", "", "", "", ""),
         )
         self.assertEqual(
             base._stable_variables_signature({}),
-            ("0", "0", "", "", ""),
+            ("0", "0", "", "", "", ""),
         )
+
+    def test_two_role_pools_do_not_share_a_key(self):
+        shared = {"applications": {"web-app-pretix": {}}, "DOMAIN_PRIMARY": "x.test"}
+        shipped = base._stable_variables_signature(
+            {**shared, "NETWORK_ROLE_INDEX_POOL": "10.192.0.0/12"}
+        )
+        moved = base._stable_variables_signature(
+            {**shared, "NETWORK_ROLE_INDEX_POOL": "10.64.0.0/12"}
+        )
+        self.assertNotEqual(shipped, moved)
 
     def test_two_hosts_of_one_play_do_not_share_a_key(self):
         shared = {"applications": {"web-app-pretix": {}}, "DOMAIN_PRIMARY": "x.test"}
