@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.9.0/24
+  index: 9
   force_bridge: true
   launcher: true
 overlay:
