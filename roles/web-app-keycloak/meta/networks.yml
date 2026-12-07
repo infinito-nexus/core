@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.24.0/24
+  index: 24
 overlay:
   modes: [swarm]
   proxy_resolvable: true
