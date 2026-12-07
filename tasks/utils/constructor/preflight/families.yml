@@ -1,5 +1,11 @@
 ---
 # include-gated: when: NETWORK_IP_FAMILIES != ['ipv4']
+- name: "🔍 Read the IPv6 default routes of the host"
+  ansible.builtin.command:
+    argv: [ip, -6, route, show, default]
+  register: preflight_ipv6_default_routes
+  changed_when: false
+
 - name: "🛑 Fail when the host cannot run the flavor NETWORK_IP_FAMILIES selects"
   ansible.builtin.assert:
     that: preflight_family_errors | length == 0
@@ -13,6 +19,6 @@
       {{ NETWORK_IP_FAMILIES | preflight_ip_families(
            networks.internet.ip6,
            ansible_facts['all_ipv6_addresses'],
-           ansible_facts['default_ipv6'],
+           preflight_ipv6_default_routes.stdout,
            NETWORK_ULA_PREFIX,
            IS_SWARM_MODE | bool) }}
