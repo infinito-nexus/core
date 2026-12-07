@@ -1,9 +1,13 @@
 import ipaddress
 import unittest
+import unittest.mock as mock
 
 from utils.networks.plan import (
+    local_subnet,
     next_free_index,
     overlaps,
+    play_role_index_pool,
+    role_index_pool,
     role_ipv4_network,
     role_ipv6_network,
     slot_count,
@@ -14,12 +18,67 @@ POOL = "10.192.0.0/12"
 ULA = "fd3c:9a51:7e02::/48"
 
 
+class TestLocalSubnet(unittest.TestCase):
+    def test_the_shipped_pool_is_the_index_pool(self):
+        self.assertEqual(role_index_pool(), POOL)
+
+    def test_an_index_takes_its_whole_slot(self):
+        self.assertEqual(local_subnet({"index": 41}, POOL), "10.192.41.0/24")
+
+    def test_a_prefixlen_takes_the_start_of_the_slot(self):
+        self.assertEqual(
+            local_subnet({"index": 105, "prefixlen": 28}, POOL), "10.192.105.0/28"
+        )
+
+    def test_a_literal_subnet_wins(self):
+        self.assertEqual(
+            local_subnet({"subnet": "10.7.7.0/24", "index": 83}, POOL), "10.7.7.0/24"
+        )
+
+    def test_neither_yields_empty(self):
+        self.assertEqual(local_subnet({"turn_peer_host": 250}, POOL), "")
+
+    def test_an_index_outside_the_pool_raises(self):
+        with self.assertRaises(ValueError):
+            local_subnet({"index": 4096}, POOL)
+
+
+class TestPlayRoleIndexPool(unittest.TestCase):
+    REFERENCE = "{{ NETWORK_PRIVATE_CIDRS.role }}"
+
+    def test_outside_a_play_the_shipped_pool_answers(self):
+        self.assertEqual(play_role_index_pool({}, None), POOL)
+
+    def test_a_literal_pool_is_taken_as_the_play_sets_it(self):
+        self.assertEqual(
+            play_role_index_pool({"NETWORK_ROLE_INDEX_POOL": " 10.64.0.0/12 "}, None),
+            "10.64.0.0/12",
+        )
+
+    def test_a_reference_is_rendered_by_the_templar(self):
+        templar = mock.MagicMock()
+        templar.template.side_effect = lambda text: {self.REFERENCE: "10.64.0.0/12"}[
+            str(text)
+        ]
+        self.assertEqual(
+            play_role_index_pool({"NETWORK_ROLE_INDEX_POOL": self.REFERENCE}, templar),
+            "10.64.0.0/12",
+        )
+
+    def test_a_reference_without_a_templar_fails_loudly(self):
+        with self.assertRaises(ValueError):
+            play_role_index_pool({"NETWORK_ROLE_INDEX_POOL": self.REFERENCE}, None)
+
+
 class TestRoleIpv4Network(unittest.TestCase):
     def test_the_index_picks_its_24_slot(self):
         self.assertEqual(role_ipv4_network(POOL, 0, 24), "10.192.0.0/24")
         self.assertEqual(role_ipv4_network(POOL, 5, 24), "10.192.5.0/24")
         self.assertEqual(role_ipv4_network(POOL, 256, 24), "10.193.0.0/24")
         self.assertEqual(role_ipv4_network(POOL, 4095, 24), "10.207.255.0/24")
+
+    def test_without_a_prefixlen_the_network_is_its_whole_slot(self):
+        self.assertEqual(role_ipv4_network(POOL, 5, None), "10.192.5.0/24")
 
     def test_a_longer_prefix_stays_at_the_start_of_its_slot(self):
         self.assertEqual(role_ipv4_network(POOL, 7, 28), "10.192.7.0/28")
