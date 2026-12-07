@@ -16,6 +16,7 @@ from plugins.lookup.applications import (
 from plugins.lookup.proxy_hops import LookupModule as ProxyHopsLookup
 from utils.cache.yaml import load_yaml
 from utils.networks.address import subnet_gateway
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 
@@ -30,7 +31,10 @@ PUBLIC_ADDRESSES = ["198.51.100.7", "2001:db8:1::2"]
 
 
 def _subnet(role: str) -> str:
-    return load_yaml(str(ROLES_DIR / role / ROLE_FILE_META_NETWORKS))["local"]["subnet"]
+    return local_subnet(
+        load_yaml(str(ROLES_DIR / role / ROLE_FILE_META_NETWORKS))["local"],
+        role_index_pool(),
+    )
 
 
 def _variables(applications: dict, mode: str) -> dict:
