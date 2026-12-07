@@ -78,7 +78,7 @@
     loki_retired_push_digests: >-
       {{
         ((loki_vhost_deployed.content | b64decode) if loki_vhost_deployed.content is defined else '')
-        | loki_push_grace(LOKI_PUSH_TOKEN_SHA256, now(utc=true).timestamp() | int,
+        | loki_push_grace(LOKI_PUSH_TOKEN_SHA256, now().timestamp() | int,
                           LOKI_PUSH_TOKEN_GRACE | int, CREDENTIALS_LEAKED | bool)
       }}
   changed_when: false

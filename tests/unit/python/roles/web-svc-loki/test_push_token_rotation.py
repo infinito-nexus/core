@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
@@ -228,6 +230,16 @@ class TestPushTokenRotation(unittest.TestCase):
     def test_the_replaced_token_expires_even_without_a_retire(self):
         self.assertEqual(401, _status(self.rotated, OLD, self.now + GRACE + 60))
         self.assertEqual(200, _status(self.rotated, NEW, self.now + GRACE + 60))
+
+    def test_the_replaced_token_expiry_is_epoch_seconds_east_of_utc(self):
+        self.addCleanup(time.tzset)
+        with unittest.mock.patch.dict(os.environ, {"TZ": "Asia/Tokyo"}):
+            time.tzset()
+            before = int(time.time())
+            expiry = _carried(_vhost(OLD, {}), NEW, leaked=False)[OLD]
+            after = int(time.time())
+        self.assertGreaterEqual(expiry, before + GRACE)
+        self.assertLessEqual(expiry, after + GRACE)
 
     def test_a_later_deploy_keeps_the_original_expiry(self):
         pending = _vhost(NEW, {OLD: self.now + 120})

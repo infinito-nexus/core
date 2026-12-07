@@ -64,6 +64,11 @@ jobs:
             test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-
             test-reports-${{ matrix.suite }}-main-
 
+      - name: 🧰 Provision the interpreters the unit suites run on
+        if: ${{ matrix.suite == 'unit' }}
+        shell: bash
+        run: bash scripts/install/interpreters.sh
+
       - name: ▶️ Run the suite's share of make test
         timeout-minutes: 38
         shell: bash
