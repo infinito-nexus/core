@@ -10,6 +10,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.networks.ownership import PROJECT_LABEL, ownership_errors
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
     ROLE_FILE_META_NETWORKS,
@@ -86,7 +87,10 @@ class TestRunnerComposeProject(unittest.TestCase):
         self.assertEqual(self.deployed_project(), self.entity)
 
     def test_network_of_the_stack_passes_the_preflight(self):
-        subnet = load_yaml_any(str(ROLE / ROLE_FILE_META_NETWORKS))["local"]["subnet"]
+        subnet = local_subnet(
+            load_yaml_any(str(ROLE / ROLE_FILE_META_NETWORKS))["local"],
+            role_index_pool(),
+        )
         network = {
             "Name": self.entity,
             "Labels": {PROJECT_LABEL: self.deployed_project()},
