@@ -4,11 +4,15 @@ entity_name: "{{ application_id | entity_name }}"
 
 S1_CONTAINER: "{{ lookup('config', application_id, 'services.s1.name') }}"
 S1_PORT: "{{ lookup('config', application_id, 'services.s1.ports.internal.http') }}"
+S1_HEALTH_PATH: "{{ lookup('config', application_id, 'services.s1.healthcheck.path') }}"
 S1_IMAGE: "{{ lookup('config', application_id, 'services.s1.image') }}"
 S1_VERSION: "{{ lookup('config', application_id, 'services.s1.version') }}"
 S1_FLAVOR: "{{ lookup('config', application_id, 'services.s1.flavor') }}"
 S1_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.api_key') }}"
 S1_MODEL_ALIAS: "{{ lookup('config', application_id, 'services.s1.model_alias') }}"
+S1_USER: "{{ lookup('users', 's1').username }}"
+S1_UID: "{{ lookup('users', 's1').uid }}"
+S1_GID: "{{ lookup('users', 's1').gid }}"
 
 S1_GPU: "{{ lookup('gpu', application_id, 's1') }}"
 S1_LAYA_DEVICE: "{{ 'cuda' if S1_GPU | bool else 'cpu' }}"
@@ -18,6 +22,8 @@ S1_CACHE_CA_FILE: /opt/package-frontend-ca.crt
 S1_CACHE_CA_INSTALLER: roles/svc-cache-package/files/shell/ca.sh
 S1_MODELS_DIR: "{{ lookup('config', application_id, 'services.s1.models_dir') }}"
 S1_MODEL_ROOT: "{{ lookup('volume', application_id, 'models').target }}"
+S1_IMAGE_MODEL_ROOT: /opt/s1/image-models
+S1_HF_HOME: "{{ [S1_IMAGE_MODEL_ROOT, 'huggingface'] | path_join }}"
 
 S1_LAYA_REPO: "{{ lookup('config', application_id, 'services.s1.laya.repo') }}"
 S1_LAYA_CHECKPOINTS: "{{ lookup('config', application_id, 'services.s1.laya.checkpoints') }}"

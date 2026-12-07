@@ -20,7 +20,9 @@ CTX = BuildContext(
 def _apply(enabled: str, cpus: int) -> str:
     eb = EnvBuilder()
     eb.set("INFINITO_WORKER_ENABLED", enabled)
-    with patch.object(handler.os, "sched_getaffinity", return_value=set(range(cpus))):
+    with patch.object(
+        handler.os, "sched_getaffinity", return_value=set(range(cpus)), create=True
+    ):
         handler.apply(eb, CTX)
     return eb.values[handler.KEY]
 

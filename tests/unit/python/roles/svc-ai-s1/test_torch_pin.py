@@ -124,7 +124,7 @@ def _declared(dockerfile: str) -> set[str]:
             declared = set()
         elif keyword == "ARG":
             declared.add(arguments.split("=", 1)[0])
-        elif keyword == "RUN" and arguments == BUILD_RUN:
+        elif keyword == "RUN" and arguments.split("&&", 1)[0].strip() == BUILD_RUN:
             return declared
     return set()
 
