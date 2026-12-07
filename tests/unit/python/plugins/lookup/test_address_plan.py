@@ -40,6 +40,12 @@ class AddressPlanLookupTests(unittest.TestCase):
             [{"ipv4": "10.192.5.0/24", "ipv6": "fd3c:9a51:7e02:5::/64"}],
         )
 
+    def test_without_a_prefixlen_a_role_takes_its_whole_slot(self):
+        self.assertEqual(
+            self._run(["role", 5]),
+            [{"ipv4": "10.192.5.0/24", "ipv6": "fd3c:9a51:7e02:5::/64"}],
+        )
+
     def test_a_longer_prefix_keeps_its_slot(self):
         self.assertEqual(self._run(["role", 7, 28])[0]["ipv4"], "10.192.7.0/28")
 
@@ -77,7 +83,8 @@ class AddressPlanLookupTests(unittest.TestCase):
             (["role", 5, 23], ULA),
             (["role", 5, 24], "fd00::/48"),
             (["blocks"], "fd3c:9a51::/32"),
-            (["role", 5], ULA),
+            (["role"], ULA),
+            (["role", 5, 24, 1], ULA),
             (["subnets"], ULA),
             ([], ULA),
         ):
