@@ -11,10 +11,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${REPO_ROOT}"
 
+trap 'rm -rf -- "$(dirname "${inventory}")"' EXIT
+
 # shellcheck source=scripts/meta/env/load.sh
 source scripts/meta/env/load.sh
-
-trap 'rm -rf -- "$(dirname "${inventory}")"' EXIT
 
 # nocheck: url - a git config key scoping the extraheader to github.com, never fetched
 extraheader_key='http.https://github.com/.extraheader'

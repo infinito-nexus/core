@@ -89,9 +89,11 @@ def installation_problems(
 
     Returns:
         One line per way the installations miss exactly the declared
-        repositories, empty when they fit, ``None`` when they cannot be listed
-        and no miss is known yet; every installation reaching all of its
-        account's repositories counts as a miss before any listing runs.
+        repositories, empty when they fit, ``None`` when no miss is known but
+        the full scope is unproven: a listing failed, or the operator is
+        neither the owner account nor an admin of the owning organization;
+        every installation reaching all of its account's repositories counts
+        as a miss before any listing runs.
     """
     found = gh(
         [
@@ -139,7 +141,16 @@ def installation_problems(
         for name in sorted(repositories)
         if name.lower() not in covered
     ]
-    return problems
+    return problems or ([] if _sees_every_repository(repositories, gh) else None)
+
+
+def _sees_every_repository(repositories: set[str], gh: Runner) -> bool:
+    owner = next(iter(repositories), "").partition("/")[0]
+    login = gh(["api", "/user", "--jq", ".login"], None).stdout.strip()
+    if login and login.lower() == owner.lower():
+        return True
+    role = gh(["api", f"/user/memberships/orgs/{owner}", "--jq", ".role"], None)
+    return role.returncode == 0 and role.stdout.strip() == "admin"
 
 
 def environment_payload(reviewer: int) -> dict:
@@ -187,7 +198,9 @@ def configure_environment(repo: str, reviewer: int, gh: Runner) -> None:
         raise SetupError(f"gh could not write the {ENVIRONMENT} environment of {repo}")
 
 
-def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str]:
+def sync_branch_policies(
+    repo: str, patterns: list[str], gh: Runner
+) -> tuple[list[str], list[str]]:
     """
     Args:
         repo: the ``owner/repo`` whose environment is written.
@@ -195,11 +208,13 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
         gh: runs ``gh`` and returns the completed process.
 
     Returns:
-        The patterns the policy holds beyond *patterns*, left untouched; a
-        tag pattern reads ``tag:<pattern>`` and never counts as a branch.
+        The branch patterns the policy holds beyond *patterns*, left
+        untouched, and the tag patterns deleted from it, each as
+        ``tag:<pattern>``.
 
     Raises:
-        SetupError: ``gh`` cannot list the policy or refused a pattern.
+        SetupError: ``gh`` cannot list the policy, refused a pattern or
+            refused to delete a tag pattern.
     """
     path = f"/repos/{repo}/environments/{ENVIRONMENT}/deployment-branch-policies"
     listed = gh(
@@ -208,15 +223,30 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
             path,
             "--paginate",
             "--jq",
-            '.branch_policies[] | "\\(.type // "branch") \\(.name)"',
+            '.branch_policies[] | "\\(.id) \\(.type // "branch") \\(.name)"',
         ],
         None,
     )
     if listed.returncode != 0:
         raise SetupError(f"gh cannot list the branch policy of {repo}")
-    policies = [line.partition(" ") for line in listed.stdout.splitlines() if line]
-    existing = {name for kind, _, name in policies if kind == "branch"}
-    tags = {f"tag:{name}" for kind, _, name in policies if kind != "branch"}
+    policies = [line.split(" ", 2) for line in listed.stdout.splitlines() if line]
+    existing = {name for _, kind, name in policies if kind == "branch"}
+    removed = []
+    for policy, kind, name in policies:
+        if kind == "branch":
+            continue
+        dropped = gh(
+            [
+                "api",
+                "--method",
+                "DELETE",
+                f"{path}/{policy}",
+            ],
+            None,
+        )
+        if dropped.returncode != 0:
+            raise SetupError(f"gh could not delete the tag pattern {name}")
+        removed.append(f"tag:{name}")
     for pattern in patterns:
         if pattern in existing:
             continue
@@ -235,7 +265,7 @@ def sync_branch_policies(repo: str, patterns: list[str], gh: Runner) -> list[str
         )
         if added.returncode != 0:
             raise SetupError(f"gh could not allow the branch pattern {pattern}")
-    return sorted((existing - set(patterns)) | tags)
+    return sorted(existing - set(patterns)), sorted(removed)
 
 
 def stored_secrets(repo: str, gh: Runner) -> set[str]:

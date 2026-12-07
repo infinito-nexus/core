@@ -34,6 +34,7 @@ FRESH = {
     "covered": "acme-private/landing-role",
     "policies": "",
     "stored": "",
+    "role": "admin",
 }
 
 
@@ -46,6 +47,7 @@ class FakeGh:
         covered: str,
         policies: str,
         stored: str,
+        role: str,
         failing: frozenset[tuple[str, str]] = frozenset(),
     ):
         self.failing = failing
@@ -55,6 +57,7 @@ class FakeGh:
         self.covered = covered
         self.policies = policies
         self.stored_names = stored
+        self.role = role
         self.calls: list[tuple[list[str], str | None]] = []
 
     def __call__(self, args, stdin):
@@ -79,6 +82,8 @@ class FakeGh:
             stdout = "operator\n"
         elif args[:2] == ["api", "/users/operator"]:
             stdout = "1001\n"
+        elif args[:2] == ["api", "/user/memberships/orgs/acme-private"]:
+            stdout = f"{self.role}\n"
         elif args[:2] == ["api", POLICIES]:
             stdout = self.policies
         elif args[:2] == ["secret", "list"]:
@@ -165,7 +170,7 @@ class TestSetup(unittest.TestCase):
         gh = FakeGh(
             **{
                 **FRESH,
-                "policies": "branch main\n",
+                "policies": "8 branch main\n",
                 "stored": f"{CLIENT_ID_NAME}\n{PRIVATE_KEY_NAME}\n{DECLARATION_NAME}\n",
             }
         )
@@ -176,8 +181,8 @@ class TestSetup(unittest.TestCase):
             [DECLARATION_NAME], [argv[2] for argv, _ in gh.matching("secret", "set")]
         )
 
-    def test_a_tag_policy_of_the_same_name_still_gets_the_branch_policy(self):
-        gh = FakeGh(**{**FRESH, "policies": "tag main\n"})
+    def test_a_tag_policy_is_deleted_and_its_name_gets_the_branch_policy(self):
+        gh = FakeGh(**{**FRESH, "policies": "7 tag main\n8 branch release\n"})
         code, shown = self.run_setup(
             gh, CLIENT_ID, *self.role_answers(), "", "", str(self.pem)
         )
@@ -185,7 +190,23 @@ class TestSetup(unittest.TestCase):
         [(argv, _)] = gh.matching("api", "--method", "POST", POLICIES)
         self.assertIn("name=main", argv)
         self.assertIn("type=branch", argv)
+        self.assertEqual(
+            [["api", "--method", "DELETE", f"{POLICIES}/7"]],
+            [argv for argv, _ in gh.matching("api", "--method", "DELETE")],
+        )
         self.assertIn("tag:main", shown)
+
+    def test_an_installation_listed_for_a_non_admin_member_is_confirmed(self):
+        for answer, expected in (("n", 1), ("y", 0)):
+            gh = FakeGh(**{**FRESH, "role": "member"})
+            values = (*self.role_answers(), answer, "", "", str(self.pem))
+            with self.subTest(answer=answer):
+                code, shown = self.run_setup(gh, CLIENT_ID, *values)
+                self.assertEqual(expected, code, shown)
+                self.assertIn("gh cannot prove the full scope", shown)
+                self.assertEqual(
+                    expected == 0, bool(gh.matching("secret", "set")), shown
+                )
 
     def test_missing_app_offers_a_read_only_registration_without_webhook(self):
         gh = FakeGh(**{**FRESH, "permissions": {}})
@@ -251,7 +272,7 @@ class TestSetup(unittest.TestCase):
         code, shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "n")
         self.assertEqual(1, code)
         self.assertNotIn("not installed on", shown)
-        self.assertIn("gh cannot list App installations", shown)
+        self.assertIn("gh cannot prove the full scope", shown)
         self.assertEqual([], gh.matching("api", "--method"))
         self.assertEqual([], gh.matching("secret", "set"))
 
@@ -270,7 +291,7 @@ class TestSetup(unittest.TestCase):
                 code, shown = self.run_setup(gh, CLIENT_ID, *self.role_answers(), "n")
                 self.assertEqual(1, code)
                 self.assertIn("installation 42 reaches every repository", shown)
-                self.assertNotIn("gh cannot list App installations", shown)
+                self.assertNotIn("gh cannot prove the full scope", shown)
                 self.assertEqual([], gh.matching("api", "--method"))
                 self.assertEqual([], gh.matching("secret", "set"))
 

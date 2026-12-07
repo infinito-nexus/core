@@ -218,7 +218,9 @@ def install_app(app: str, needed: set[str], ask: Ask, gh: Runner) -> None:
         if ask("Fixed? Check again [y/N]: ").strip().lower() != "y":
             raise SetupError("the App installation does not fit; nothing stored")
     if problems is None:
-        print(f"  gh cannot list App installations; check them at {url}")
+        print(
+            f"  gh cannot prove the full scope of the App installations; check them at {url}"
+        )
         if (
             ask("Installed on exactly these repositories? [y/N]: ").strip().lower()
             != "y"
@@ -245,9 +247,11 @@ def protect_environment(repo: str, ask: Ask, gh: Runner) -> None:
     answer = ask(f"Branches allowed to pull, space-separated [{DEFAULT_BRANCHES}]: ")
     patterns = (answer.strip() or DEFAULT_BRANCHES).split()
     configure_environment(repo, int(found.stdout.strip()), gh)
-    extra = sync_branch_policies(repo, patterns, gh)
+    extra, removed = sync_branch_policies(repo, patterns, gh)
     if extra:
         print(f"  Also allowed by an earlier setup: {' '.join(extra)}")
+    if removed:
+        print(f"  Removed, the environment admits branches only: {' '.join(removed)}")
 
 
 def read_private_key(answer: str) -> str:

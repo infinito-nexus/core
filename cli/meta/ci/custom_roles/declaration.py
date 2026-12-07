@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import yaml
@@ -78,9 +79,9 @@ def masks_of(data: object, own_owner: str) -> tuple[str, ...]:
             public already and stays visible.
 
     Returns:
-        Every source value the run log must hide, and each line of a
-        multi-line one, longest first; a value equal to a declared role name
-        stays visible.
+        Every source value the run log must hide, each line of a
+        multi-line one and the last component of a ``path``, longest first;
+        a value equal to a declared role name stays visible.
     """
     found = {mask for _group, _field, mask in _masked_sources(data, own_owner)}
     return tuple(sorted(found, key=lambda value: (-len(value), value)))
@@ -104,6 +105,8 @@ def _masked_sources(data: object, own_owner: str) -> Iterator[tuple[str, str, st
             if field == "url" and (repository := github_repository(value)):
                 owner, repo = repository
                 found |= {f"{owner}/{repo}", owner, repo}
+            if field == "path":
+                found |= {PurePosixPath(line).name for line in set(found)} - {""}
             for mask in sorted(found - visible):
                 yield str(group), field, mask
 

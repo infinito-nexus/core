@@ -95,6 +95,22 @@ class TestPrepare(unittest.TestCase):
         self.assertNotIn("ghs_leakme", str(caught.exception))
         self.assertNotIn("acme-private", str(caught.exception))
 
+    def test_a_renamed_role_directory_is_refused_without_its_name(self):
+        text = declaration(
+            **{
+                "web-app-cst-landing": {
+                    "url": URL,
+                    "version": TAG,
+                    "path": "roles/confidential-layout",
+                }
+            }
+        )
+        with self.assertRaises(DeclarationError) as caught:
+            prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertIn("web-app-cst-landing", str(caught.exception))
+        self.assertIn("source.path", str(caught.exception))
+        self.assertNotIn("confidential", str(caught.exception))
+
     def test_two_owners_are_refused(self):
         text = declaration(
             **{
