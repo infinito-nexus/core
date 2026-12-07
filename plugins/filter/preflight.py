@@ -8,6 +8,7 @@ from ansible.errors import AnsibleFilterError
 
 from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
+from utils.preflight.plan import address_plan_errors
 from utils.preflight.ports import (
     containerised_pids,
     parse_listeners,
@@ -113,9 +114,41 @@ def preflight_ip_families(
     )
 
 
+def preflight_address_plan(
+    role_pool: str,
+    docker_pools: Sequence[Mapping[str, Any]],
+    tor_virtual: str,
+    mesh_pool: str,
+    nested_docker_pools: Sequence[Mapping[str, Any]],
+    nested_docker_bip: str,
+    ula_prefix: str,
+) -> list[str]:
+    """Every overlap between two ranges of the deployment's address plan.
+
+    Args:
+        role_pool: ``NETWORK_ROLE_INDEX_POOL``.
+        docker_pools: ``NETWORK_DOCKER_ADDRESS_POOLS``.
+        tor_virtual: ``NETWORK_TOR_VIRTUAL_CIDR``.
+        mesh_pool: ``NETWORK_MESH_POOL``.
+        nested_docker_pools: ``NETWORK_NESTED_DOCKER_ADDRESS_POOLS``.
+        nested_docker_bip: ``NETWORK_NESTED_DOCKER_BIP``.
+        ula_prefix: ``NETWORK_ULA_PREFIX``.
+    """
+    return address_plan_errors(
+        str(role_pool),
+        list(docker_pools),
+        str(tor_virtual),
+        str(mesh_pool),
+        list(nested_docker_pools),
+        str(nested_docker_bip),
+        str(ula_prefix),
+    )
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
+            "preflight_address_plan": preflight_address_plan,
             "preflight_disk_usage": preflight_disk_usage,
             "preflight_ip_families": preflight_ip_families,
             "preflight_port_cgroups": preflight_port_cgroups,
