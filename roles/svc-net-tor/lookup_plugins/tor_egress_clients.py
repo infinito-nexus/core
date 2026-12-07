@@ -4,7 +4,7 @@ Deliberately not the three RFC1918 blocks: 10.0.0.0/8 would hand the operator's
 whole LAN a resolver and a transparent proxy that carry no access policy of
 their own. What is admitted is what this deployment declares for itself, in rule
 order: loopback, docker's address pools, the swarm gateway bridge, the role
-subnet pool, and the subnets of the roles that sit outside it.
+index pool, and the subnets of the roles that sit outside it.
 
 Usage:
 
@@ -25,7 +25,7 @@ _REQUIRED = (
     "NETWORK_LOOPBACK_CIDR",
     "NETWORK_DOCKER_ADDRESS_POOLS",
     "NETWORK_SWARM_GWBRIDGE_POOL",
-    "NETWORK_ROLE_SUBNET_POOL",
+    "NETWORK_ROLE_INDEX_POOL",
     "NETWORK_ROLE_SUBNET_EXCEPTION_ROLES",
 )
 
@@ -116,7 +116,7 @@ class LookupModule(LookupBase):
             _rendered(templar, variables["NETWORK_LOOPBACK_CIDR"]),
             *bases,
             _rendered(templar, variables["NETWORK_SWARM_GWBRIDGE_POOL"]),
-            _rendered(templar, variables["NETWORK_ROLE_SUBNET_POOL"]),
+            _rendered(templar, variables["NETWORK_ROLE_INDEX_POOL"]),
             *_ipv4_only([_rendered(templar, subnet) for subnet in excepted]),
         ]
         seen: dict[str, None] = {}
