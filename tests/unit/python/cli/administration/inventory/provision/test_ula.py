@@ -59,6 +59,26 @@ class TestEnsureUlaPrefix(unittest.TestCase):
         generate.assert_not_called()
         self.assertEqual(self._held("node-c"), "fd3c:9a51:7e02::/48")
 
+    def test_a_new_host_takes_the_prefix_of_a_directory_form_sibling(self):
+        (self.host_vars / "node-a").mkdir()
+        (self.host_vars / "node-a" / "network.yml").write_text(
+            "NETWORK_ULA_PREFIX: fd3c:9a51:7e02::/48\n", encoding="utf-8"
+        )
+        with mock.patch(_GENERATE) as generate:
+            ensure_ula_prefix(self.host_vars / "node-b.yml")
+        generate.assert_not_called()
+        self.assertEqual(self._held("node-b"), "fd3c:9a51:7e02::/48")
+
+    def test_an_invalid_sibling_prefix_is_refused_and_not_copied(self):
+        for invalid in ("fd00::/48", "fd3c:9a51:7e02:5::/64"):
+            with self.subTest(prefix=invalid):
+                sibling = self.host_vars / "node-a.yml"
+                sibling.write_text(f"NETWORK_ULA_PREFIX: {invalid}\n", encoding="utf-8")
+                with self.assertRaises(ValueError) as raised:
+                    ensure_ula_prefix(self.host_vars / "node-b.yml")
+                self.assertIn(str(sibling), str(raised.exception))
+                self.assertFalse((self.host_vars / "node-b.yml").exists())
+
     def test_a_second_run_changes_nothing(self):
         first = ensure_ula_prefix(self.host_vars / "localhost.yml")
         self.assertEqual(ensure_ula_prefix(self.host_vars / "localhost.yml"), first)
