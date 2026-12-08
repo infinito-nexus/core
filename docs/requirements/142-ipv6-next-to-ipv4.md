@@ -78,10 +78,10 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] A TURN allocation toward a `192.168.x.y` peer is refused in a Compose CI run.
 - [x] A TURN allocation toward `[::ffff:127.0.0.1]` is refused in a Compose CI run.
 - [x] A TURN allocation toward `169.254.169.254` is refused in a Compose CI run.
-- [ ] A TURN allocation toward the gateway of coturn's own role network, inside `NETWORK_ROLE_INDEX_POOL`, is refused in a Compose CI run.
+- [x] A TURN allocation toward the gateway of coturn's own role network, inside `NETWORK_ROLE_INDEX_POOL`, is refused in a Compose CI run. Run 47913383399, `web-svc-coturn#0` Compose Arch: the probe toward `10.192.68.1` got `channel bind: error 403` on the first attempt in both rounds, and passed in `web-app-nextcloud#0` and `web-app-bigbluebutton#0` as well.
 - [x] coturn renders `--allowed-peer-ip` for exactly the TURN peer addresses of the roles deployed on the host, each host `networks.local.turn_peer_host` of the role's effective `networks.local.subnet`, and `--no-tcp-relay`.
 - [x] Nextcloud pins Janus to its TURN peer address on its own network in compose.
-- [x] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active. Run 47715206370, `web-app-nextcloud#0` Compose Ubuntu: coturn rendered `--allowed-peer-ip=192.168.41.250`, Janus `ipv4_address: 192.168.41.250`, the non-public peer refusal assertion passed, and `nextcloud talk call holds more than five participants` passed in both the sync and async rounds.
+- [x] The six-person Nextcloud Talk call spec passes in a Compose CI run with the denylist active. Run 47913383399, `web-app-nextcloud#0` Compose Arch, on the index addresses: coturn rendered `--allowed-peer-ip=10.192.41.250`, Janus `ipv4_address: 10.192.41.250`, the non-public peer refusal assertion passed, and `nextcloud talk call holds more than five participants` passed in both the sync and async rounds.
 - [x] coturn renders no `--external-ip` for an `ip6` that is empty or `::1`.
 - [x] The rendered Tor egress guard drops IPv6 traffic to every port it guards for IPv4.
 - [x] An `ip6` that is empty, `::1` or not global produces no apex AAAA task.
@@ -112,7 +112,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] The network uniqueness test checks both families with `ip_network` and suggests the next free index on a collision.
 - [x] The applications lookup derives every role subnet from the play's `NETWORK_ROLE_INDEX_POOL`, the variable the preflight plan and the Tor egress guard read, and its cache key includes that pool.
 - [x] The applications lookup and `lookup('address_plan', 'role', …)` share one `prefixlen` rule: without it, a role network is its whole /24 slot.
-- [ ] Preflight fails in Swarm mode when the hosts of the swarm set different `NETWORK_ROLE_INDEX_POOL` or `NETWORK_ULA_PREFIX` values.
+- [x] Preflight fails in Swarm mode when the hosts of the swarm set different `NETWORK_ROLE_INDEX_POOL` or `NETWORK_ULA_PREFIX` values. Run 47913383399, `web-app-nextcloud#0` Swarm Arch: the agreement assert ran on the manager, both workers and the NFS server with the pinned `fd7a:5002:655d::/48` and passed; the refusal for each variable is covered by `tests/unit/python/utils/preflight/test_plan.py` and `tests/unit/python/plugins/filter/test_preflight.py`.
 
 ### Address migration
 
@@ -182,6 +182,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [ ] The Swarm edge accepts IPv6 clients by the mechanism S-2 chose.
 - [ ] The Swarm ingress guard covers the IPv6 peers.
 - [ ] The Swarm fork-CI leg runs the edge probe, the parity check and the runtime probe in `standard`.
+- [ ] `--migrate` moves the overlay networks of a swarm that left their subnet; until then it refuses Swarm mode.
 
 ### WireGuard
 
