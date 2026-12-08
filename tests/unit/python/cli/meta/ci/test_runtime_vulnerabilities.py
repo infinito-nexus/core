@@ -36,12 +36,17 @@ CI_LINE = (
     "CVE-2026-111497 CRITICAL github.com/andybalholm/brotli v1.2.6 (fixed in 1.2.7)"
 )
 ENGINE_ERROR = "❌ osv sbom: no OSV database for Wolfi"
+LOCAL_BASE = "docker.io/openresty/openresty:1.31.8.1-alpine"
+PINS = rv.Pins(
+    sources=frozenset({"docker.io/library/nginx:1.31-alpine", LOCAL_BASE}),
+    bases={LOCAL: (LOCAL_BASE,)},
+)
+NODE = "web-app-x-swarm-mgr-01:5000"
 NEW_NUMBER = 99
 OLD_NGINX = "docker.io/library/nginx:1.30-alpine"
 OLD_NGINX_TITLE = f"🛡️ {OLD_NGINX}"
 SWARM_NGINX_TITLE = (
-    "🛡️ web-app-x-swarm-mgr-01:5000/ghcr.io/infinito-nexus/core/mirror/"
-    "docker.io/nginx:1.30-alpine"
+    f"🛡️ {NODE}/ghcr.io/infinito-nexus/core/mirror/docker.io/nginx:1.30-alpine"
 )
 
 
@@ -151,9 +156,17 @@ def journal(engine_errors=0):
 
 
 def write_bundle(
-    root, name="rescue-diagnostics-compose-svc-x-0-debian-ext4-amd64", engine_errors=0
+    root,
+    name="rescue-diagnostics-compose-svc-x-0-debian-ext4-amd64",
+    engine_errors=0,
+    node="",
 ):
     text = journal(engine_errors)
+    if node:
+        mirror = "ghcr.io/infinito-nexus/"
+        text = text.replace(mirror, f"{node}/{mirror}").replace(
+            LOCAL, f"{node}/{LOCAL}"
+        )
     base = Path(root) / name / "debian" / "svc-x"
     for relative in (
         "svc-x-20261112051034Z-1/journal.txt",
@@ -175,10 +188,10 @@ def write_unsummarized(root, name):
     path.write_text(text, encoding="utf-8")
 
 
-def collected(engine_errors=0):
+def collected(engine_errors=0, node=""):
     with tempfile.TemporaryDirectory() as root:
-        write_bundle(root, engine_errors=engine_errors)
-        return {**rv.collect(Path(root), PREFIX), "pinned": []}
+        write_bundle(root, engine_errors=engine_errors, node=node)
+        return rv.collect(Path(root), PREFIX, PINS)
 
 
 def rows_of(report, title):
@@ -186,14 +199,17 @@ def rows_of(report, title):
 
 
 class FakeGh:
-    def __init__(self, issues=(), bundle=None):
+    def __init__(self, issues=(), bundle=None, default_branch="main"):
         self.issues = list(issues)
         self.bundle = bundle
+        self.default_branch = default_branch
         self.calls = []
 
     def __call__(self, args):
         args = list(args)
         self.calls.append(args)
+        if args[0] == "api":
+            return f"{self.default_branch}\n"
         if args[:2] == ["run", "download"]:
             self.bundle(args[args.index("-D") + 1])
         if args[:2] == ["issue", "list"]:
@@ -409,9 +425,9 @@ class TestSuperseded(unittest.TestCase):
     ):
         failed = collected(engine_errors=1)
         self.assertEqual(failed["scanned"], [])
-        self.assertIn(NGINX_TITLE, failed["running"])
+        self.assertIn(NGINX_TITLE, failed["present"])
         report = collected()
-        report["running"] = [*report["running"], OLD_NGINX_TITLE]
+        report["present"] = [*report["present"], OLD_NGINX_TITLE]
         gh = FakeGh([self.issue(8, OLD_NGINX_TITLE)])
         issues_main.sync(report, "o/r", gh, rv.RUNTIME)
         self.assertEqual(gh.touched(8), [])
@@ -436,9 +452,9 @@ class TestIncompleteRun(unittest.TestCase):
     def test_a_journal_without_a_summary_blocks_its_targets(self):
         with tempfile.TemporaryDirectory() as root:
             write_unsummarized(root, self.UNSUMMARIZED)
-            report = rv.collect(Path(root), PREFIX)
+            report = rv.collect(Path(root), PREFIX, PINS)
         self.assertEqual((report["scanned"], report["complete"]), ([], False))
-        self.assertIn(NGINX_TITLE, report["running"])
+        self.assertIn(NGINX_TITLE, report["present"])
 
     def test_an_artifact_without_a_journal_marks_the_run_incomplete(self):
         with tempfile.TemporaryDirectory() as root:
@@ -446,7 +462,7 @@ class TestIncompleteRun(unittest.TestCase):
             (Path(root) / "rescue-diagnostics-compose-svc-z" / "debian").mkdir(
                 parents=True
             )
-            report = rv.collect(Path(root), PREFIX)
+            report = rv.collect(Path(root), PREFIX, PINS)
         self.assertEqual(
             (report["complete"], report["errors"]),
             (
@@ -463,9 +479,9 @@ class TestIncompleteRun(unittest.TestCase):
         name = "rescue-diagnostics-compose-svc-x-0-debian-ext4-amd64"
         with tempfile.TemporaryDirectory() as root:
             write_bundle(root, name=name)
-            self.assertTrue(rv.collect(Path(root), PREFIX)["complete"])
+            self.assertTrue(rv.collect(Path(root), PREFIX, PINS)["complete"])
             write_unsummarized(root, name)
-            report = rv.collect(Path(root), PREFIX)
+            report = rv.collect(Path(root), PREFIX, PINS)
         self.assertFalse(report["complete"])
         self.assertIn(
             f"{name}: a journal names targets without a hlth-runtime summary",
@@ -476,7 +492,7 @@ class TestIncompleteRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             write_bundle(root)
             write_unsummarized(root, self.UNSUMMARIZED)
-            report = {**rv.collect(Path(root), PREFIX), "pinned": []}
+            report = rv.collect(Path(root), PREFIX, PINS)
         gh = FakeGh(
             [
                 {
@@ -491,9 +507,208 @@ class TestIncompleteRun(unittest.TestCase):
         self.assertEqual(gh.touched(8), [])
 
 
+EMPTY = {
+    "findings": [],
+    "errors": [],
+    "scanned": [],
+    "present": [],
+    "complete": False,
+}
+POSTGRES_TITLE = "🛡️ docker.io/library/postgres:16-alpine"
+LEGACY_TITLE = f"🛡️ {NODE}/{CLEAN}"
+
+
+def runtime_issue(number, title, body="old", updated=TODAY):
+    return {
+        "number": number,
+        "title": title,
+        "body": body,
+        "updatedAt": f"{updated.isoformat()}T00:00:00Z",
+        "labels": [rv.RUNTIME.label],
+    }
+
+
+def lifecycle_sync(report, issues, pinned=PINS):
+    gh = FakeGh(issues)
+    actions = issues_main.sync(report, "o/r", gh, rv.tracker(PREFIX, pinned, TODAY))
+    return gh, actions
+
+
+def argument(call, flag):
+    return call[call.index(flag) + 1]
+
+
+def stamp(text, day):
+    return rv.lifecycle(PREFIX, PINS, day).stamp(text)
+
+
+def ago(days):
+    return TODAY - dt.timedelta(days=days)
+
+
+class TestKeys(unittest.TestCase):
+    def test_a_node_registry_prefix_files_every_target_under_its_upstream_key(self):
+        plain, prefixed = collected(), collected(node=NODE)
+        self.assertEqual(prefixed["present"], plain["present"])
+        self.assertEqual(
+            sorted(issues_main.grouped(prefixed["findings"])),
+            sorted(issues_main.grouped(plain["findings"])),
+        )
+
+    def test_legacy_prefixed_issues_collapse_onto_the_oldest_under_the_key(self):
+        gh, _ = lifecycle_sync(
+            EMPTY, [runtime_issue(1, LEGACY_TITLE), runtime_issue(2, CLEAN_TITLE)]
+        )
+        self.assertEqual([call[1] for call in gh.touched(2)], ["close"])
+        self.assertEqual(argument(gh.touched(1)[0], "--title"), CLEAN_TITLE)
+
+    def test_negative_control_without_a_lifecycle_legacy_titles_stay_apart(self):
+        gh = FakeGh([runtime_issue(1, LEGACY_TITLE), runtime_issue(2, CLEAN_TITLE)])
+        issues_main.sync(EMPTY, "o/r", gh, rv.RUNTIME)
+        self.assertEqual(gh.writes(), [])
+
+
+class TestLifecycle(unittest.TestCase):
+    def nginx_text(self, report):
+        return issues_main.body(rows_of(report, NGINX_TITLE), rv.RUNTIME)
+
+    def test_an_opened_issue_carries_the_day_it_was_seen(self):
+        gh, _ = lifecycle_sync(collected(), [])
+        create = next(
+            call
+            for call in gh.writes()
+            if call[1] == "create" and argument(call, "--title") == NGINX_TITLE
+        )
+        self.assertEqual(rv.last_seen({"body": argument(create, "--body")}), TODAY)
+
+    def test_an_unchanged_table_renews_an_old_stamp_without_a_comment(self):
+        report = collected()
+        old = stamp(self.nginx_text(report), ago(3))
+        gh, _ = lifecycle_sync(report, [runtime_issue(7, NGINX_TITLE, old)])
+        self.assertEqual([call[1] for call in gh.touched(7)], ["edit"])
+        renewed = argument(gh.touched(7)[0], "--body")
+        self.assertEqual(rv.last_seen({"body": renewed}), TODAY)
+
+    def test_negative_control_a_stamp_of_today_leaves_the_issue_alone(self):
+        report = collected()
+        current = stamp(self.nginx_text(report), TODAY)
+        gh, _ = lifecycle_sync(report, [runtime_issue(7, NGINX_TITLE, current)])
+        self.assertEqual(gh.touched(7), [])
+
+    def test_a_target_whose_scan_failed_is_still_sighted(self):
+        report = collected(engine_errors=1)
+        gh, _ = lifecycle_sync(report, [runtime_issue(5, CLEAN_TITLE, "old", ago(30))])
+        self.assertEqual([call[1] for call in gh.touched(5)], ["edit"])
+
+    def unseen(self, title, updated, body="old", pinned=PINS):
+        gh, _ = lifecycle_sync(
+            EMPTY, [runtime_issue(6, title, body, updated)], pinned=pinned
+        )
+        return [call[1] for call in gh.touched(6)]
+
+    def test_an_issue_unseen_for_the_stale_days_expires(self):
+        self.assertEqual(self.unseen(POSTGRES_TITLE, ago(rv.STALE_DAYS)), ["close"])
+
+    def test_negative_control_one_day_less_keeps_it_open(self):
+        self.assertEqual(self.unseen(POSTGRES_TITLE, ago(rv.STALE_DAYS - 1)), [])
+
+    def test_negative_control_a_pinned_image_stays_open_however_long_unseen(self):
+        pinned = PINS._replace(
+            sources=PINS.sources | {POSTGRES_TITLE.removeprefix(rv.HEAD)}
+        )
+        self.assertEqual(self.unseen(POSTGRES_TITLE, ago(30), pinned=pinned), [])
+
+    def test_a_local_build_stays_open_while_built_and_expires_once_dropped(self):
+        self.assertEqual(self.unseen(LOCAL_TITLE, ago(30)), [])
+        dropped = PINS._replace(bases={})
+        self.assertEqual(self.unseen(LOCAL_TITLE, ago(30), pinned=dropped), ["close"])
+
+    def test_a_host_issue_stays_open_however_long_unseen(self):
+        self.assertEqual(self.unseen(HOST_TITLE, ago(30)), [])
+
+    def legacy_pair(self, kept_seen, duplicate_seen):
+        gh, _ = lifecycle_sync(
+            EMPTY,
+            [
+                runtime_issue(1, LEGACY_TITLE, stamp("old", kept_seen), ago(30)),
+                runtime_issue(2, CLEAN_TITLE, stamp("old", duplicate_seen), ago(30)),
+            ],
+        )
+        return gh.touched(1)
+
+    def test_a_newer_sighting_on_a_duplicate_keeps_the_oldest_issue_open(self):
+        writes = self.legacy_pair(ago(30), ago(1))
+        self.assertNotIn("close", [call[1] for call in writes])
+        self.assertEqual(rv.last_seen({"body": argument(writes[0], "--body")}), ago(1))
+
+    def test_negative_control_an_older_duplicate_leaves_the_oldest_to_expire(self):
+        writes = self.legacy_pair(ago(30), ago(40))
+        self.assertEqual([call[1] for call in writes], ["edit", "close"])
+
+    def test_a_recent_stamp_outranks_an_old_update(self):
+        recent = stamp("old", ago(1))
+        self.assertEqual(self.unseen(POSTGRES_TITLE, ago(30), recent), [])
+        stale = stamp("old", ago(30))
+        self.assertEqual(self.unseen(POSTGRES_TITLE, TODAY, stale), ["close"])
+
+
+class TestBacklog(unittest.TestCase):
+    def issues(self):
+        return [
+            runtime_issue(1, LEGACY_TITLE, "old", ago(30)),
+            runtime_issue(2, CLEAN_TITLE, "old", ago(30)),
+            runtime_issue(3, LOCAL_TITLE, "old", ago(30)),
+        ]
+
+    def run_backlog(self, gh):
+        return rv.backlog(repo="o/r", prefix=PREFIX, pinned=PINS, day=TODAY, gh=gh)
+
+    def test_the_dry_run_only_lists_and_counts_what_it_would_do(self):
+        gh = FakeGh(self.issues())
+        lines = self.run_backlog(rv.readonly(gh))
+        self.assertEqual({tuple(call[:2]) for call in gh.calls}, {("issue", "list")})
+        self.assertEqual(
+            rv.counts(lines), ["closed duplicate: 1", "expired: 1", "retitled: 1"]
+        )
+
+    def test_negative_control_the_real_run_writes_what_the_dry_run_counted(self):
+        gh = FakeGh(self.issues())
+        lines = self.run_backlog(gh)
+        self.assertEqual(len(gh.writes()), len(lines))
+        self.assertEqual(gh.touched(3), [])
+
+    def test_a_dry_run_without_the_backlog_is_refused(self):
+        with self.assertRaises(SystemExit):
+            rv.main(
+                [
+                    *("--repo", "o/r", "--run-id", "9", "--ref", "refs/heads/main"),
+                    *("--dir", "d", "--dry-run"),
+                ]
+            )
+
+
+class TestCustomBuilds(unittest.TestCase):
+    def test_a_local_build_row_names_the_base_its_role_builds_from(self):
+        row = rows_of(collected(), LOCAL_TITLE)[0]
+        self.assertEqual(row["base"], (LOCAL_BASE,))
+        self.assertNotEqual(
+            rv.RUNTIME.source(row), rv.RUNTIME.source({**row, "base": None})
+        )
+
+    def test_a_build_of_several_possible_bases_names_each(self):
+        row = rows_of(collected(), LOCAL_TITLE)[0]
+        variant = {**row, "base": (LOCAL_BASE, f"{LOCAL_BASE}-cuda")}
+        self.assertNotEqual(rv.RUNTIME.source(variant), rv.RUNTIME.source(row))
+
+    def test_negative_control_a_pulled_image_has_no_base(self):
+        self.assertEqual(
+            {row["base"] for row in rows_of(collected(), NGINX_TITLE)}, {None}
+        )
+
+
 class TestMainGuard(unittest.TestCase):
-    def run_report(self, ref):
-        gh = FakeGh(bundle=write_bundle)
+    def run_report(self, ref, default_branch="trunk"):
+        gh = FakeGh(bundle=write_bundle, default_branch=default_branch)
         with tempfile.TemporaryDirectory() as dest:
             actions = rv.report(
                 run_id="9",
@@ -501,20 +716,38 @@ class TestMainGuard(unittest.TestCase):
                 ref=ref,
                 dest=Path(dest),
                 prefix=PREFIX,
-                pinned=[],
+                pinned=PINS,
+                day=TODAY,
                 gh=gh,
             )
         return gh, actions
 
-    def test_a_pull_request_run_files_nothing(self):
-        gh, actions = self.run_report("refs/pull/7/merge")
-        self.assertEqual(gh.calls, [])
-        self.assertTrue(actions[0].startswith("skipped: refs/pull/7/merge"))
+    def test_a_run_of_any_other_ref_files_nothing(self):
+        for ref in ("refs/pull/7/merge", "refs/heads/main", "refs/heads/feature"):
+            gh, actions = self.run_report(ref)
+            self.assertEqual([call[0] for call in gh.calls], ["api"])
+            self.assertTrue(actions[0].startswith(f"skipped: {ref}"))
 
-    def test_negative_control_a_main_run_downloads_and_files(self):
-        gh, actions = self.run_report(rv.MAIN_REF)
-        self.assertEqual(gh.calls[0][:2], ["run", "download"])
+    def test_negative_control_a_default_branch_run_downloads_and_files(self):
+        gh, actions = self.run_report("refs/heads/trunk")
+        self.assertEqual(gh.calls[1][:2], ["run", "download"])
         self.assertIn(f"opened {NGINX_TITLE}", actions)
+
+    def test_an_unreadable_default_branch_files_nothing(self):
+        def broken(args):
+            raise rv.GH_FAILURES[0](1, ["gh", *args])
+
+        actions = rv.report(
+            run_id="9",
+            repo="o/r",
+            ref="refs/heads/trunk",
+            dest=Path("unused"),
+            prefix=PREFIX,
+            pinned=PINS,
+            day=TODAY,
+            gh=broken,
+        )
+        self.assertTrue(actions[0].startswith("failed resolving"))
 
     @staticmethod
     def report_job():

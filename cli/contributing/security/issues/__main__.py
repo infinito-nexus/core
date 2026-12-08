@@ -15,11 +15,35 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 
-class Tracker(NamedTuple):
-    """One family of vulnerability issues, owned by one label.
-
+class Lifecycle(NamedTuple):
+    """
     Args:
-        label: the label every issue of the family carries; a sync lists,
+        key: maps the title of an open issue to the title its image is filed
+            under now; issues sharing a key close as duplicates of the oldest,
+            which takes the key as its title.
+        stamp: renders the body an issue is filed with from its text, e.g.
+            with a hidden sighting marker the comparison of bodies ignores.
+        seen: ``(report, title) -> bool``, whether the report sighted the
+            image of an issue it holds no rows for, so its stamp is renewed.
+        stale: ``(title, issue) -> str | None``, the comment an issue the
+            report neither sighted nor covers closes with; ``None`` keeps it.
+        merge: ``(kept, duplicate) -> body``, the body the oldest issue of a
+            key carries once a duplicate closes, e.g. with the newer
+            sighting of the two, so ``stale`` judges the key as a whole.
+    """
+
+    key: Callable[[str], str]
+    stamp: Callable[[str], str]
+    seen: Callable[[Mapping[str, Any], str], bool]
+    stale: Callable[[str, Mapping[str, Any]], str | None]
+    merge: Callable[[Mapping[str, Any], Mapping[str, Any]], str]
+
+
+class Tracker(NamedTuple):
+    """
+    Args:
+        label: the one label that owns this family of vulnerability issues,
+            carried by every issue of the family; a sync lists,
             updates and closes only issues of this label.
         color: the label colour.
         description: the label description.
@@ -32,6 +56,8 @@ class Tracker(NamedTuple):
             a role still pins, scanned clean or not, so its issue never
             closes as superseded; ``None`` when the report cannot tell,
             which supersedes nothing.
+        lifecycle: re-keys, stamps and ages the open issues; ``None`` files
+            every title as it is and closes only what ``covers`` speaks for.
     """
 
     label: str
@@ -42,6 +68,7 @@ class Tracker(NamedTuple):
     gone: str
     covers: Callable[[Mapping[str, Any], str], bool]
     live: Callable[[Mapping[str, Any]], Collection[str] | None]
+    lifecycle: Lifecycle | None
 
 
 def pinned(report: Mapping[str, Any]) -> set[str]:
@@ -58,15 +85,22 @@ def pinned(report: Mapping[str, Any]) -> set[str]:
 LABEL = "🔓 vulnerability"
 LABEL_COLOR = "B60205"
 LABEL_DESCRIPTION = "A pinned image carries a CVE at the scan threshold"
+
+
+def mirror_origin(row: Mapping[str, Any]) -> str:
+    return f"Mirror: `{row['mirror']}@{row['digest']}`"
+
+
 MIRROR = Tracker(
     label=LABEL,
     color=LABEL_COLOR,
     description=LABEL_DESCRIPTION,
-    source=lambda row: f"Mirror: `{row['mirror']}@{row['digest']}`",
+    source=mirror_origin,
     artifact="the `vulnerability-findings` artifact of the scan run",
     gone="No engine reports a CVE at the threshold for this image any more.",
     covers=lambda report, _title: not report["errors"],
     live=pinned,
+    lifecycle=None,
 )
 MARK = "🛡️ "
 SUPERSEDED = "Superseded by {by}: this run no longer scans this tag."
@@ -227,8 +261,7 @@ def sync(
     gh: Callable[[Sequence[str]], str],
     tracker: Tracker,
 ) -> list[str]:
-    """Open, update and close one issue per image.
-
+    """
     Args:
         report: ``findings`` (the rows) and ``errors``, plus whatever
             ``tracker.covers`` and ``tracker.live`` read.
@@ -237,16 +270,21 @@ def sync(
         tracker: the issue family; only issues of its label are touched.
 
     Returns:
-        What was done, one line per issue action; a ``failed`` line for a
+        What was done to open, update and close one issue per image, one
+        line per issue action; a ``failed`` line for a
         ``gh`` call that failed, while the other issues still run. At most
-        one open issue per image survives, the others close as duplicates.
+        one open issue per image survives, the others close as duplicates
+        after the survivor took the body ``lifecycle.merge`` gives it.
         An image whose CVE table changed gets a comment listing its
         unresolved CVEs and an updated body; an unchanged table leaves the
-        issue alone. An issue :func:`superseded` names closes naming its
-        standing issue. Any other issue without rows closes only when
+        issue alone, unless only its stamp changed, which renews the body
+        without a comment. An issue :func:`superseded` names closes naming
+        its standing issue. Any other issue without rows closes when
         ``tracker.covers`` says the report speaks for it and every image of
-        its repository with rows has a standing issue.
+        its repository with rows has a standing issue, or when the
+        tracker's lifecycle calls it stale.
     """
+    life = tracker.lifecycle
     gh(
         [
             "label",
@@ -273,7 +311,7 @@ def sync(
                 "--state",
                 "open",
                 "--json",
-                "number,title,body",
+                "number,title,body,updatedAt",
                 "--limit",
                 ISSUE_LIMIT,
             ]
@@ -282,8 +320,15 @@ def sync(
     actions = []
     existing: dict[str, Mapping[str, Any]] = {}
     for issue in sorted(issues, key=lambda issue: issue["number"]):
-        kept = existing.setdefault(issue["title"], issue)
+        name = life.key(issue["title"]) if life else issue["title"]
+        kept = existing.setdefault(name, issue)
         if kept is not issue:
+            merged = life.merge(kept, issue) if life else kept.get("body") or ""
+            if normalized(merged) != normalized(kept.get("body") or ""):
+                number = str(kept["number"])
+                edit = ["issue", "edit", number, "--repo", repo, "--body", merged]
+                actions.append(attempt(gh, edit, f"merged #{number} {name}"))
+                kept = existing[name] = {**kept, "body": merged}
             args = [
                 "issue",
                 "close",
@@ -298,6 +343,11 @@ def sync(
                     gh, args, f"closed duplicate #{issue['number']} {issue['title']}"
                 )
             )
+    for name, issue in sorted(existing.items()):
+        if issue["title"] != name:
+            number = str(issue["number"])
+            args = ["issue", "edit", number, "--repo", repo, "--title", name]
+            actions.append(attempt(gh, args, f"retitled #{number} {name}"))
     groups = grouped(report["findings"])
     filed: dict[str, str] = {}
     for name, rows in sorted(groups.items()):
@@ -308,19 +358,27 @@ def sync(
     replaced = replacements(report, tracker, existing, groups, filed)
     unfiled = {repository_of(name) for name in groups if name not in filed}
     for name, issue in sorted(existing.items()):
-        if name in replaced:
-            comment, done = SUPERSEDED.format(by=replaced[name]), "closed superseded"
-        elif (
-            name not in groups
-            and repository_of(name) not in unfiled
-            and tracker.covers(report, name)
-        ):
-            comment, done = tracker.gone, "closed"
-        else:
+        if name in groups:
             continue
         number = str(issue["number"])
-        args = ["issue", "close", number, "--repo", repo, "--comment", comment]
-        actions.append(attempt(gh, args, f"{done} #{number} {name}"))
+        if name in replaced:
+            comment = SUPERSEDED.format(by=replaced[name])
+            args = ["issue", "close", number, "--repo", repo, "--comment", comment]
+            actions.append(attempt(gh, args, f"closed superseded #{number} {name}"))
+        elif repository_of(name) not in unfiled and tracker.covers(report, name):
+            args = ["issue", "close", number, "--repo", repo, "--comment", tracker.gone]
+            actions.append(attempt(gh, args, f"closed #{number} {name}"))
+        elif life is None:
+            continue
+        elif life.seen(report, name):
+            old = issue.get("body") or ""
+            stamped = life.stamp(content(old))
+            if normalized(old) != normalized(stamped):
+                edit = ["issue", "edit", number, "--repo", repo, "--body", stamped]
+                actions.append(attempt(gh, edit, f"seen #{number} {name}"))
+        elif (why := life.stale(name, issue)) is not None:
+            args = ["issue", "close", number, "--repo", repo, "--comment", why]
+            actions.append(attempt(gh, args, f"expired #{number} {name}"))
     return actions
 
 
@@ -378,6 +436,8 @@ def filed_issue(
         failed or ``gh`` printed no issue URL.
     """
     text = body(rows, tracker)
+    life = tracker.lifecycle
+    stamped = life.stamp(text) if life else text
     if issue is None:
         args = [
             "issue",
@@ -389,14 +449,19 @@ def filed_issue(
             "--label",
             tracker.label,
             "--body",
-            text,
+            stamped,
         ]
         action, out = called(gh, args, f"opened {name}")
         created = None if out is None else ISSUE_URL.search(out.strip())
         return [action], None if created is None else created["number"]
     number = str(issue["number"])
-    if normalized(issue.get("body") or "") == normalized(text):
-        return [f"unchanged #{number} {name}"], number
+    old = issue.get("body") or ""
+    if content(old) == content(text):
+        if normalized(old) == normalized(stamped):
+            return [f"unchanged #{number} {name}"], number
+        edit = ["issue", "edit", number, "--repo", repo, "--body", stamped]
+        action = attempt(gh, edit, f"seen #{number} {name}")
+        return [action], None if action.startswith("failed ") else number
     comment = [
         "issue",
         "comment",
@@ -406,7 +471,7 @@ def filed_issue(
         "--body",
         f"Still unresolved:\n\n{text}",
     ]
-    edit = ["issue", "edit", number, "--repo", repo, "--body", text]
+    edit = ["issue", "edit", number, "--repo", repo, "--body", stamped]
     done = [
         attempt(gh, comment, f"commented #{number} {name}"),
         attempt(gh, edit, f"updated #{number} {name}"),
@@ -418,6 +483,20 @@ def normalized(text: str) -> str:
     return "\n".join(
         line.rstrip() for line in text.replace("\r\n", "\n").strip().splitlines()
     )
+
+
+def content(text: str) -> str:
+    """
+    Returns:
+        :func:`normalized` *text* without its hidden ``<!-- -->`` lines.
+    """
+    return "\n".join(
+        line for line in normalized(text).splitlines() if not hidden(line.strip())
+    ).strip()
+
+
+def hidden(line: str) -> bool:
+    return len(line) >= 7 and line.startswith("<!--") and line.endswith("-->")
 
 
 def called(
