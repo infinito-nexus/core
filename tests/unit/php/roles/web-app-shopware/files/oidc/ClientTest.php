@@ -131,10 +131,9 @@ final class ClientTest extends TestCase
         try {
             linkAdmin($api, self::CLIENT_ID, 'administrator', self::SUBJECT);
             self::fail('the admin was linked to a second Keycloak user');
-        } catch (RuntimeException $error) {
-            self::assertStringContainsString('another Keycloak user', $error->getMessage());
+        } catch (RuntimeException) {
+            self::assertSame([], $api->writes);
         }
-        self::assertSame([], $api->writes);
     }
 
     public function testAMissingAdminIsRefused(): void

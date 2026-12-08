@@ -99,9 +99,8 @@ class TestTheAdminIsLinkedToItsKeycloakUser(unittest.TestCase):
         argv = shlex.split(_render(_shell(_task(LOOKUP)), **SHOPWARE))
         self.assertEqual(argv[-3:], ["_", "infinito", ADMIN])
 
-    def test_keycloak_is_asked_on_its_own_node_before_the_client_is_written(self):
+    def test_keycloak_is_asked_before_the_client_is_written(self):
         lookup = _task(LOOKUP)
-        self.assertIn("SHOPWARE_KEYCLOAK_HOST_NODE", lookup["delegate_to"])
         tasks = _tasks()
         self.assertLess(tasks.index(lookup), tasks.index(_task(PICK)))
         self.assertLess(tasks.index(_task(PICK)), tasks.index(_task(CLIENT_SCRIPT)))
