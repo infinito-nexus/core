@@ -10,6 +10,7 @@ set -euo pipefail
 # Optional:
 #   INFINITO_LIMIT_HOST  (default: localhost)
 #   INFINITO_DEBUG       (default: false)
+#   INFINITO_MIGRATE     (default: false) deploys with --migrate when true
 #
 # Notes:
 # - This does NOT create the inventory. Run make compose-deploy apps=<role> first.
@@ -29,6 +30,7 @@ cd "${REPO_ROOT}"
 : "${INFINITO_INVENTORY_DIR:?INFINITO_INVENTORY_DIR must be set (e.g. /etc/inventories/local-full-server)}"
 
 INFINITO_DEBUG="$(normalize_bool_or_default "${INFINITO_DEBUG:-}" false INFINITO_DEBUG)"
+INFINITO_MIGRATE="$(normalize_bool_or_default "${INFINITO_MIGRATE:-}" false INFINITO_MIGRATE)"
 
 inv_dir="${INFINITO_INVENTORY_DIR}"
 if [[ -n "${variant:-}" ]]; then
@@ -52,6 +54,7 @@ echo "=== local run (ALL apps) ==="
 echo "distro        = ${INFINITO_DISTRO}"
 echo "limit         = ${INFINITO_LIMIT_HOST}"
 echo "debug         = ${INFINITO_DEBUG}"
+echo "migrate       = ${INFINITO_MIGRATE}"
 echo "inventory_dir = ${inv_dir}"
 echo "inv_file      = ${inv_file}"
 echo
@@ -87,6 +90,7 @@ deploy_with_cache_retry "update-all" -- \
 	--env "INFINITO_INVENTORY_PASSWORD_FILE=${pw_file}" \
 	--env "INFINITO_LIMIT_HOST=${INFINITO_LIMIT_HOST}" \
 	--env "INFINITO_DEBUG=${INFINITO_DEBUG}" \
+	--env "INFINITO_MIGRATE=${INFINITO_MIGRATE}" \
 	-- bash "${INFINITO_SRC_DIR}/scripts/tests/deploy/local/deploy/container/update/all.sh"
 
 echo
