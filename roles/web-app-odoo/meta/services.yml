@@ -97,7 +97,7 @@ odoo:
   run_after:
     - web-app-keycloak
     - web-app-email
-  lifecycle: deprecated
+  lifecycle: beta
   login:
     method:
       sso:

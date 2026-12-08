@@ -35,6 +35,8 @@ class TestEnginesFor(TestCase):
                         "severity": {"CRITICAL": "fail", "HIGH": "warn"},
                         "fixed_only": True,
                         "workers": 2,
+                        "cpus": 2.0,
+                        "mem_limit": "4g",
                         "db_update": False,
                         "trivy_unmatched_os": [],
                     }

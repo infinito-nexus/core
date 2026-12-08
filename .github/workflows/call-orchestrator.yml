@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ""
+      custom_roles:
+        description: "🧩 On: validation, discovery and every deploy row enter the custom-roles environment and pull the private custom roles it declares. Off: none, and no job enters the environment."
+        required: false
+        type: boolean
+        default: false
       mode:
         description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm' keeps only the rows those modes can take."
         required: false
@@ -120,6 +125,7 @@ jobs:
     with:
       whitelist: ${{ inputs.whitelist }}
       priority: ${{ inputs.priority }}
+      custom_roles: ${{ inputs.custom_roles }}
       mode: ${{ inputs.mode }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
@@ -132,7 +138,10 @@ jobs:
       fork_prereqs: true
       image_wait_attempts: ${{ inputs.image_wait_attempts }}
       image_wait_sleep_seconds: ${{ inputs.image_wait_sleep_seconds }}
-    secrets: inherit
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   security-codeql:
     needs: validate-selection
@@ -228,6 +237,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-1-gate:
     name: "1️⃣ Gate"
@@ -289,6 +303,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-2:
     name: "2️⃣ Batch${{ needs.validate-selection.outputs.starred > 2 && ' ⭐' || '' }}"
@@ -334,6 +353,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-3:
     name: "3️⃣ Batch${{ needs.validate-selection.outputs.starred > 3 && ' ⭐' || '' }}"
@@ -381,6 +405,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-4:
     name: "4️⃣ Batch${{ needs.validate-selection.outputs.starred > 4 && ' ⭐' || '' }}"
@@ -429,6 +458,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-5:
     name: "5️⃣ Batch${{ needs.validate-selection.outputs.starred > 5 && ' ⭐' || '' }}"
@@ -479,6 +513,11 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-runner-smoke:
     needs:
@@ -513,7 +552,7 @@ jobs:
       - test-deploy-chunk-3
       - test-deploy-chunk-4
       - test-deploy-chunk-5
-    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.custom_roles }}
     runs-on: ubuntu-26.04
     permissions:
       issues: write

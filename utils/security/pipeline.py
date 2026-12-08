@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.services.cpus import resolve_cpus
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.engine import ROLE
 
@@ -39,6 +40,11 @@ def pipeline() -> ModuleType:
 def role_services() -> dict[str, Any]:
     """Return the role's ``meta/services.yml`` as declared."""
     return load_yaml_any(str(PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES))
+
+
+def engine_cpus() -> float:
+    """Return the role's engine CPU cap, a percentage resolved against this host."""
+    return float(resolve_cpus(role_services()["runtime"]["cpus"], os.cpu_count()))
 
 
 def user_runtime() -> tuple[str, ...]:
