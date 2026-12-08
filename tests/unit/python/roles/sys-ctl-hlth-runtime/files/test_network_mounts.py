@@ -127,6 +127,8 @@ def _literal(pattern):
 def _layout(*excludes):
     return SCRIPT.Layout(
         runtime=("container", "run"),
+        cpus=2.0,
+        mem_limit="4g",
         databases=Path("/var/cache/v/db"),
         sbom=Path("/var/cache/v/sbom"),
         work=Path("/var/cache/v/run"),

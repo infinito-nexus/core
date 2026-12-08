@@ -67,6 +67,8 @@ class TestSbomCacheAcrossNodes(TestCase):
         work.mkdir(parents=True, exist_ok=True)
         return fixtures.SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=self.root / "db",
             sbom=self.shared,
             work=work,

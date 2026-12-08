@@ -13,6 +13,8 @@ runtime:
     HIGH: warn
   fixed_only: true
   workers: 2
+  cpus: 2.0
+  mem_limit: 4g
   db_update: true
   cache_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability"
   sbom_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/sbom"

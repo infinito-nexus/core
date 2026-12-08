@@ -27,7 +27,7 @@ from utils.security.pipeline import engine_image, pipeline, user_runtime
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
-CPUS = "1"
+CPUS = 1.0
 MEMORY_LIMIT = "3g"
 OSV = "osv"
 RUNTIME_REPORT = "runtime.grype"
@@ -87,6 +87,8 @@ def node_config():
             "severity": {"CRITICAL": "warn"},
             "fixed_only": True,
             "workers": 1,
+            "cpus": CPUS,
+            "mem_limit": MEMORY_LIMIT,
             "db_update": False,
             "trivy_unmatched_os": [],
         }
@@ -151,15 +153,9 @@ def seed_reports(
     work = Path(tempfile.mkdtemp(prefix="reports-", dir=seed))
     try:
         layout = p.Layout(
-            runtime=(
-                *user_runtime(),
-                "--cpus",
-                CPUS,
-                "--memory",
-                MEMORY_LIMIT,
-                "--memory-swap",
-                MEMORY_LIMIT,
-            ),
+            runtime=(*user_runtime(), "--memory-swap", MEMORY_LIMIT),
+            cpus=CPUS,
+            mem_limit=MEMORY_LIMIT,
             databases=root,
             sbom=work,
             work=work,

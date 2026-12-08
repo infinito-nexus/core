@@ -216,6 +216,14 @@ cache-status:
 cheat:
 	@bash scripts/make/cheatsheet.sh
 
+.PHONY: ci-custom-roles-setup
+# Walk through the read-only GitHub App and the protected custom-roles environment whose private custom roles a manual CI run pulls.
+# Usage: make ci-custom-roles-setup [repo=infinito-nexus/core] [app=<slug>]
+# Param repo: owner/repo the CI runs in; its custom-roles environment is written.
+# Param app: slug of the read-only GitHub App installed on the private repositories only. Empty: asked.
+ci-custom-roles-setup:
+	@"$${PYTHON}" -m cli.meta.ci.custom_roles.wizard --repo '$(or $(repo),infinito-nexus/core)' --app '$(app)'
+
 .PHONY: ci-retrigger
 # Retrigger the hard-failed selections of the branch's runs axis-exact as the priority line: print it, or dispatch it and append the run to the ledger.
 # Usage: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]

@@ -119,6 +119,8 @@ class TestSeedReports(unittest.TestCase):
         p = pipeline()
         node = p.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=self.root,
             sbom=self.root,
             work=self.root,
