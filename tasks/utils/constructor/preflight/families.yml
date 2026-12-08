@@ -1,8 +1,15 @@
 ---
 # include-gated: when: NETWORK_IP_FAMILIES != ['ipv4']
-- name: "🔍 Read the IPv6 default routes of the host"
+- name: "🔍 Re-read the addresses of the host after a possible update reboot"
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - "!min"
+      - network
+
+- name: "🔍 Read the IPv6 default routes of every routing table of the host"
   ansible.builtin.command:
-    argv: [ip, -6, route, show, default]
+    argv: [ip, "-6", route, show, default, table, all]
   register: preflight_ipv6_default_routes
   changed_when: false
 
