@@ -101,7 +101,7 @@ def preflight_ip_families(
         families: ``NETWORK_IP_FAMILIES``.
         ip6: ``networks.internet.ip6``.
         host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
-        ipv6_default_routes: the stdout of ``ip -6 route show default``.
+        ipv6_default_routes: the stdout of ``ip -6 route show default table all``.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
         swarm: ``IS_SWARM_MODE | bool``.
     """
