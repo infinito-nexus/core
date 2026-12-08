@@ -11,7 +11,13 @@ import urllib.parse
 import urllib.request
 from typing import TYPE_CHECKING
 
-from utils.security.pipeline import engine_image, pipeline, role_services, user_runtime
+from utils.security.pipeline import (
+    engine_cpus,
+    engine_image,
+    pipeline,
+    role_services,
+    user_runtime,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -68,6 +74,8 @@ def fetch_databases(
     """
     layout = p.Layout(
         runtime=user_runtime(),
+        cpus=engine_cpus(),
+        mem_limit=role_services()["runtime"]["mem_limit"],
         databases=root,
         sbom=root,
         work=root,
