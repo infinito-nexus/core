@@ -23,6 +23,7 @@ KCADM_USERS = [
     {"id": KEYCLOAK_ID, "username": ADMIN},
 ]
 LOOKUP = "kcadm.sh get users"
+PICK = "keycloak_user_id("
 CLIENT_SCRIPT = "files/php/oidc/client.php"
 SHOPWARE = {
     "SHOPWARE_USER": "www-data",
@@ -76,7 +77,11 @@ def _shell(task: dict) -> str:
 def _client_environment() -> dict[str, str]:
     lookup = _task(LOOKUP)
     kcadm = {lookup["register"]: {"stdout": json.dumps(KCADM_USERS)}}
-    argv = shlex.split(_render(_shell(_task(CLIENT_SCRIPT)), **SHOPWARE, **kcadm))
+    facts = {
+        name: _render(expression, **SHOPWARE, **kcadm)
+        for name, expression in _task(PICK)["ansible.builtin.set_fact"].items()
+    }
+    argv = shlex.split(_render(_shell(_task(CLIENT_SCRIPT)), **SHOPWARE, **facts))
     return dict(
         argv[i + 1].split("=", 1)
         for i, token in enumerate(argv)
@@ -98,7 +103,8 @@ class TestTheAdminIsLinkedToItsKeycloakUser(unittest.TestCase):
         lookup = _task(LOOKUP)
         self.assertIn("SHOPWARE_KEYCLOAK_HOST_NODE", lookup["delegate_to"])
         tasks = _tasks()
-        self.assertLess(tasks.index(lookup), tasks.index(_task(CLIENT_SCRIPT)))
+        self.assertLess(tasks.index(lookup), tasks.index(_task(PICK)))
+        self.assertLess(tasks.index(_task(PICK)), tasks.index(_task(CLIENT_SCRIPT)))
 
 
 if __name__ == "__main__":

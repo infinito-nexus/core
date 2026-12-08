@@ -41,6 +41,10 @@
   until: shopware_keycloak_admin_users.rc == 0
   delegate_to: "{{ SHOPWARE_KEYCLOAK_HOST_NODE }}"
 
+- name: "🔗 Pick the Keycloak user id of the Shopware admin"
+  ansible.builtin.set_fact:
+    shopware_oidc_admin_subject: "{{ shopware_keycloak_admin_users.stdout | keycloak_user_id(lookup('users', 'platform_administrator').username) }}"
+
 - name: "🔐 Configure the Keycloak login provider and link the Shopware admin"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
@@ -48,7 +52,7 @@
       -e SHOPWARE_API_BASE={{ SHOPWARE_API_BASE | quote }}
       -e ADMIN_USER={{ lookup('users', 'platform_administrator').username | quote }}
       -e ADMIN_PASSWORD
-      -e OIDC_ADMIN_SUBJECT={{ shopware_keycloak_admin_users.stdout | keycloak_user_id(lookup('users', 'platform_administrator').username) | quote }}
+      -e OIDC_ADMIN_SUBJECT={{ shopware_oidc_admin_subject | quote }}
       -e OIDC_AUTH_SERVER={{ OIDC.URL | quote }}
       -e OIDC_INTERNAL_BASE={{ SHOPWARE_OIDC_INTERNAL_BASE | quote }}
       -e OIDC_REALM={{ OIDC.CLIENT.REALM | quote }}
@@ -60,7 +64,8 @@
       {{ lookup('users', 'platform_administrator').password }}
       {{ OIDC.CLIENT.SECRET }}
       {{ lookup('ansible.builtin.file', role_path ~ '/files/php/oidc/client.php') }}
-  changed_when: false
+  register: shopware_oidc_client
+  changed_when: "'linked' in shopware_oidc_client.stdout"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "♻️ Clear the cache so the provider is discovered"
