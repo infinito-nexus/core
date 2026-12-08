@@ -8,6 +8,9 @@ set -euo pipefail
 # Required env:
 #   INFINITO_DISTRO="arch|debian|ubuntu|fedora|centos"
 #   INFINITO_INVENTORY_DIR="/path/to/inventory"
+#   INFINITO_UPGRADE_FROM="<ref>|"  a commit or branch of origin deploys first and this
+#                    commit deploys over it with --migrate, keeping every named volume;
+#                    needs one pinned variant and skips the recover drill; empty = none
 #
 # Optional env:
 #   PYTHON="python3"
@@ -17,6 +20,7 @@ set -euo pipefail
 : "${INFINITO_DISTRO:?INFINITO_DISTRO must be set (e.g. arch)}"
 : "${INFINITO_INVENTORY_DIR:?INFINITO_INVENTORY_DIR must be set}"
 : "${INFINITO_DOCKER_VOLUME:?INFINITO_DOCKER_VOLUME must be set}"
+: "${INFINITO_UPGRADE_FROM?INFINITO_UPGRADE_FROM must be set, empty for a deploy without upgrade}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
@@ -25,6 +29,8 @@ source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|
 : "${INFINITO_RESCUE_DIAGNOSTICS_BASE:?INFINITO_RESCUE_DIAGNOSTICS_BASE must be set}"
 # shellcheck source=scripts/tests/deploy/utils/rescue/window.sh
 . "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/window.sh"
+# shellcheck source=scripts/tests/deploy/utils/upgrade.sh
+. "${REPO_ROOT}/scripts/tests/deploy/utils/upgrade.sh"
 
 apps=""
 
@@ -234,6 +240,29 @@ if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
 	_init_args+=(--force-storage-constrained false)
 fi
 
+_deploy_passthrough=()
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	: "${variant:?An upgrade deploys one pinned variant; set variant=<index>}"
+	if [[ ! "${variant}" =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] An upgrade deploys one pinned variant, not '${variant}'" >&2
+		exit 2
+	fi
+	echo ">>> init and deploy ${INFINITO_UPGRADE_FROM}, the release this commit upgrades"
+	upgrade_run "${PYTHON}" -m cli.administration.deploy.development init \
+		"${_init_args[@]}" \
+		--vars '{"ASYNC_ENABLED": false}'
+	upgrade_run "${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}"
+	echo ">>> networks of ${INFINITO_UPGRADE_FROM}"
+	upgrade_networks
+	_volumes_before="$(upgrade_volumes)"
+	if [[ -z "${_volumes_before}" ]]; then
+		echo "[ERROR] ${INFINITO_UPGRADE_FROM} left no named volume for the upgrade to keep" >&2
+		exit 1
+	fi
+	export INFINITO_RECOVER_DRILL=false
+	_deploy_passthrough=(-- --migrate)
+fi
+
 if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 	echo ">>> Scaling Ansible retries by ${INFINITO_TIMEOUT_MULTIPLIER}x (slow hardware detected)"
 	docker exec \
@@ -243,13 +272,27 @@ if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 		bash /opt/src/infinito/scripts/tests/deploy/ci/multiply-timeouts.sh
 fi
 
-echo ">>> init inventory (ASYNC_ENABLED=false baked into host_vars)"
-"${PYTHON}" -m cli.administration.deploy.development init \
-	"${_init_args[@]}" \
-	--vars '{"ASYNC_ENABLED": false}'
+if [[ -z "${INFINITO_UPGRADE_FROM}" ]]; then
+	echo ">>> init inventory (ASYNC_ENABLED=false baked into host_vars)"
+	"${PYTHON}" -m cli.administration.deploy.development init \
+		"${_init_args[@]}" \
+		--vars '{"ASYNC_ENABLED": false}'
+fi
 
 echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, --full-cycle)"
-"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}"
+
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	echo ">>> networks after the migration from ${INFINITO_UPGRADE_FROM}"
+	upgrade_networks
+	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_volumes))"
+	if [[ -n "${_volumes_lost}" ]]; then
+		echo "[ERROR] The upgrade from ${INFINITO_UPGRADE_FROM} lost or recreated these named volumes:" >&2
+		echo "${_volumes_lost}" >&2
+		exit 1
+	fi
+	echo ">>> The upgrade from ${INFINITO_UPGRADE_FROM} kept all $(wc -l <<<"${_volumes_before}") named volumes"
+fi
 
 echo ">>> DISK / DOCKER STATE AFTER DEPLOY (before cleanup, distro=${INFINITO_DISTRO})"
 df -h || true            # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
