@@ -28,6 +28,8 @@ The adapter authenticates two kinds of callers in `roles/svc-ai-mcp-adapter/file
 3. **Consumer bearers are derived, not stored.** The bearer for consumer `C` of provider `P` is `HMAC-SHA256(key = P's mcp bearer, message = C's application_id)`, hex-encoded. `mcp_client_bearer` computes it on the controller. The adapter computes the same value from its own key and the admitted consumer list it is started with (`ADAPTER_CLIENTS`, a JSON list of application ids). No new secret is stored in the inventory, and the provider's base bearer never reaches a client container.
    - Trade-off: rotating the provider's base bearer rotates every consumer bearer at once. Revoking a single consumer works by removing it from `ADAPTER_CLIENTS`, which the next deploy renders. Independent rotation per consumer would need a stored secret per provider and consumer pair, and is out of scope.
 4. **The base bearer is no longer a client credential.** Once the derived bearers are live, the adapter refuses the base bearer on the client path, so no path through the adapter skips consumer identity.
+   - Transition: a client keeps the bearer it rendered at its own last deploy. A partial deploy of a provider alone starts its sidecar with derived bearers only, so a client still holding the base bearer answers `401` until it is redeployed. The rollout deploys providers and clients in one run, or redeploys the clients right after.
+   - The `test-e2e-cli` probe is admitted while `lookup('e2e_cli').runs` holds, the predicate the destructor stage includes the role by.
 5. **The agent path is unchanged.** `X-Infinito-Agent` with `ADAPTER_AGENT_TOKENS` stays as it is, and so does 082's firewall decision. A derived consumer bearer presented with an agent header is refused, as any foreign token is today.
 
 ## Approach
@@ -59,22 +61,22 @@ flowchart LR
 
 ### Adapter
 
-- [ ] A client call whose bearer equals the derived bearer of a consumer in `ADAPTER_CLIENTS` is dispatched, and its audit record names that consumer (unit test in `tests/unit/python/roles/svc-ai-mcp-adapter/files/test_server.py`).
+- [x] A client call whose bearer equals the derived bearer of a consumer in `ADAPTER_CLIENTS` is dispatched, and its audit record names that consumer (unit test in `tests/unit/python/roles/svc-ai-mcp-adapter/files/test_server.py`).
 - [x] A client call naming another consumer in `X-Infinito-Consumer` is audited under the consumer its bearer resolves to, never under the header's value (unit test).
-- [ ] The provider's base bearer, a bearer derived for a consumer outside `ADAPTER_CLIENTS` and an empty `ADAPTER_CLIENTS` each answer `401` on the client path (unit tests).
-- [ ] The presented bearer is compared with every admitted consumer's bearer through `hmac.compare_digest`, with no early exit on a match (unit test in `tests/unit/python/roles/svc-ai-mcp-adapter/files/test_auth.py`).
-- [ ] A derived consumer bearer sent together with `X-Infinito-Agent` answers `401`, and every existing agent path test passes unchanged.
+- [x] The provider's base bearer, a bearer derived for a consumer outside `ADAPTER_CLIENTS` and an empty `ADAPTER_CLIENTS` each answer `401` on the client path (unit tests).
+- [x] The presented bearer is compared with every admitted consumer's bearer through `hmac.compare_digest`, with no early exit on a match (unit test in `tests/unit/python/roles/svc-ai-mcp-adapter/files/test_auth.py`).
+- [x] A derived consumer bearer sent together with `X-Infinito-Agent` answers `401`, and every existing agent path test passes unchanged.
 - [x] `server.py` no longer reads `X-Infinito-Consumer` (grep).
 
 ### Clients
 
-- [ ] `lookup('mcp_client_bearer', <provider>, <consumer>)` returns the derived bearer for an `implementation: adapter` provider and stays unchanged for native and plugin providers (`tests/unit/python/plugins/lookup/test_mcp_client_bearer.py`).
-- [ ] Open WebUI, Hermes, OpenClaw, Flowise and `test-e2e-cli` render the bearer derived for their own application id, and no client template renders a provider's base `mcp_bearer`. A lint next to `tests/lint/ansible/services/test_mcp_adapter_bearer.py` enforces this.
-- [ ] Every adapter sidecar is started with `ADAPTER_CLIENTS` holding exactly the clients `mcp_servers` admits for that provider (unit test that renders the compose template).
+- [x] `lookup('mcp_client_bearer', <provider>, <consumer>)` returns the derived bearer for an `implementation: adapter` provider and stays unchanged for native and plugin providers (`tests/unit/python/plugins/lookup/test_mcp_client_bearer.py`).
+- [x] Open WebUI, Hermes, OpenClaw, Flowise and `test-e2e-cli` render the bearer derived for their own application id, and no client template renders a provider's base `mcp_bearer`. A lint next to `tests/lint/ansible/services/test_mcp_adapter_bearer.py` enforces this.
+- [x] Every adapter sidecar is started with `ADAPTER_CLIENTS` holding exactly the clients `mcp_servers` admits for that provider (unit test that renders the compose template).
 
 ### Documentation
 
-- [ ] `roles/svc-ai-mcp-adapter/README.md` describes the derived consumer bearers, `ADAPTER_CLIENTS`, the refusal of the base bearer and the rotation trade-off of decision 3.
+- [x] `roles/svc-ai-mcp-adapter/README.md` describes the derived consumer bearers, `ADAPTER_CLIENTS`, the refusal of the base bearer and the rotation trade-off of decision 3.
 
 ### Live
 

@@ -75,7 +75,10 @@ MCP_AUTHS = frozenset(
     {"oidc", "app_password", "basic_auth", "bearer_token", "upstream_session", "none"}
 )
 MCP_AUTH_SUBJECTS = frozenset({"user", "service_account", "administrator", "none"})
-MCP_IMPLEMENTATIONS = frozenset({"native", "plugin", "sidecar", "adapter", "external"})
+MCP_IMPLEMENTATION_ADAPTER = "adapter"
+MCP_IMPLEMENTATIONS = frozenset(
+    {"native", "plugin", "sidecar", MCP_IMPLEMENTATION_ADAPTER, "external"}
+)
 
 MCP_CLASSIFICATIONS = frozenset(
     {

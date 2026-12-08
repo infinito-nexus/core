@@ -52,7 +52,7 @@
     - name: 🧪 Run CLI tests for deployed roles
       include_role:
         name: test-e2e-cli
-      when: RUNTIME in ['dev', 'act', 'github']
+      when: lookup('e2e_cli').runs
   always:
     - name: "⏳ Await the services started in the background, then unlock the timers"
       block:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import importlib.util
 import json
 import sys
@@ -13,6 +15,22 @@ from . import PROJECT_ROOT
 
 FILES_DIR = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python"
 MODULE_PATH = FILES_DIR / "server.py"
+
+BASE = "real"
+CLIENTS = ["web-app-hermes", "web-app-openwebui"]
+
+
+def derived(consumer, base=BASE):
+    """Return the bearer the controller hands one consumer.
+
+    Args:
+        consumer: the client's application id.
+        base: the provider's base bearer.
+    """
+    return hmac.new(base.encode(), consumer.encode(), hashlib.sha256).hexdigest()
+
+
+CLIENT_AUTH = f"Bearer {derived('web-app-openwebui')}"
 
 TOOLS = {
     "example_list": {"method": "GET", "path": "/api/things"},
@@ -30,13 +48,11 @@ LIMITS = {
 }
 
 
-def load(**overrides):
+def load(clients=CLIENTS, **overrides):
     """Import the adapter server the way the image lays it out.
 
-    ``server.py`` imports ``policy`` as a sibling, so its own directory has to
-    be importable before the module body runs.
-
     Args:
+        clients: the ``ADAPTER_CLIENTS`` the sidecar is started with.
         overrides: contract keys added to or replacing the default contract.
     """
     spec = importlib.util.spec_from_file_location("adapter_server", MODULE_PATH)
@@ -56,7 +72,8 @@ def load(**overrides):
         }
         env = {
             "ADAPTER_CONTRACT": json.dumps(contract),
-            "ADAPTER_BEARER": "real",
+            "ADAPTER_BEARER": BASE,
+            "ADAPTER_CLIENTS": json.dumps(clients),
             "ADAPTER_PORT": "8080",
         }
         with patch.dict("os.environ", env, clear=False):
@@ -101,7 +118,7 @@ class TestNotificationHandling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _self, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTH,
         }
         handler.do_POST()
         return recorder
@@ -238,7 +255,7 @@ class TestConcurrencyCeiling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTH,
         }
 
         def _dispatch(*_args):
@@ -351,6 +368,10 @@ class TestAgentCallers(unittest.TestCase):
     def test_the_shared_bearer_does_not_authenticate_an_agent(self):
         self.assertEqual(401, self._handle("mant0a", "real", "example_list").status)
 
+    def test_a_derived_consumer_bearer_does_not_authenticate_an_agent(self):
+        recorder = self._handle("mant0a", derived("web-app-openwebui"), "example_list")
+        self.assertEqual(401, recorder.status)
+
     def test_a_call_outside_the_grants_is_refused_with_the_matched_rule(self):
         recorder = self._handle("mant0a", "tok-mant", "example_get")
         self.assertEqual(403, recorder.status)
@@ -383,14 +404,16 @@ class TestAuditConsumer(unittest.TestCase):
         self.module.AGENT_POLICIES = {"mant0a": AGENT_POLICY}
         self.module.CONTRACT["limits"]["request_bytes"] = 4096
 
-    def _audited(self, headers):
-        handler = self.module.Handler.__new__(self.module.Handler)
+    def _audited(self, headers, module=None):
+        module = module or self.module
+        module.CONTRACT["limits"]["request_bytes"] = 4096
+        handler = module.Handler.__new__(module.Handler)
         recorder = Recorder()
         handler.send_response = recorder.send_response
         handler.send_header = recorder.send_header
         handler.end_headers = recorder.end_headers
         handler.wfile = type("W", (), {"write": lambda _s, _data: None})()
-        handler.path = self.module.ENDPOINT
+        handler.path = module.ENDPOINT
         request = {
             "jsonrpc": "2.0",
             "id": 1,
@@ -402,19 +425,37 @@ class TestAuditConsumer(unittest.TestCase):
         handler.headers = {"Content-Length": str(len(payload)), **headers}
         events = []
         with (
-            patch.object(self.module, "call_upstream", lambda *_a: {"ok": True}),
-            patch.object(self.module, "log", events.append),
+            patch.object(module, "call_upstream", lambda *_a: {"ok": True}),
+            patch.object(module, "log", events.append),
         ):
             handler.do_POST()
         return recorder.status, [event["consumer"] for event in events]
 
-    def test_a_forged_consumer_header_does_not_name_the_shared_bearer_caller(self):
-        status, consumers = self._audited(
-            {"Authorization": "Bearer real", **self.FORGED}
-        )
-        self.assertEqual(200, status)
+    def test_each_admitted_consumer_is_dispatched_and_audited_by_name(self):
+        for consumer in CLIENTS:
+            with self.subTest(consumer=consumer):
+                self.assertEqual(
+                    (200, [consumer]),
+                    self._audited({"Authorization": f"Bearer {derived(consumer)}"}),
+                )
+
+    def test_a_forged_consumer_header_does_not_rename_a_client(self):
+        status, consumers = self._audited({"Authorization": CLIENT_AUTH, **self.FORGED})
+        self.assertEqual((200, ["web-app-openwebui"]), (status, consumers))
+
+    def test_the_base_bearer_is_refused_on_the_client_path(self):
+        self.assertEqual((401, []), self._audited({"Authorization": f"Bearer {BASE}"}))
+
+    def test_a_bearer_derived_for_an_unadmitted_consumer_is_refused(self):
         self.assertEqual(
-            [self.module.auth.authorize_client("real", "Bearer real")], consumers
+            (401, []),
+            self._audited({"Authorization": f"Bearer {derived('web-app-openclaw')}"}),
+        )
+
+    def test_no_admitted_consumer_refuses_every_client(self):
+        self.assertEqual(
+            (401, []),
+            self._audited({"Authorization": CLIENT_AUTH}, module=load(clients=[])),
         )
 
     def test_a_forged_consumer_header_does_not_rename_an_agent(self):
@@ -453,7 +494,7 @@ class TestContentLength(unittest.TestCase):
         )()
         handler.headers = {
             "Content-Length": content_length,
-            "Authorization": "Bearer real",
+            "Authorization": CLIENT_AUTH,
         }
         handler.do_POST()
         return recorder.status, reads

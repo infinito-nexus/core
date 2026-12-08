@@ -5,6 +5,8 @@ the lookup wrapper forwards ``roles_with_service``, ``applications`` and ``users
 into them.
 """
 
+import hashlib
+import hmac
 import importlib
 import unittest
 from typing import ClassVar
@@ -145,6 +147,28 @@ class TestBuildMcpDiscovery(unittest.TestCase):
         self.assertEqual(entry["owner"], "mcp-web-app-homeassistant")
         self.assertEqual(entry["login"], "mcp-homeassistant")
         self.assertEqual(entry["transport"], "streamable-http")
+
+    def test_an_adapter_hands_each_consumer_its_derived_bearer(self):
+        adapter = {
+            **HOMEASSISTANT,
+            "implementation": "adapter",
+            "allowed_consumers": [CONSUMER, "web-app-hermes"],
+        }
+        tokens = {
+            consumer: build_mcp_discovery([adapter], consumer, CLIENT, CREDENTIALS)[
+                "selected"
+            ][0]["token"]
+            for consumer in (CONSUMER, "web-app-hermes")
+        }
+        self.assertEqual(
+            {
+                consumer: hmac.new(
+                    b"ha-token", consumer.encode(), hashlib.sha256
+                ).hexdigest()
+                for consumer in tokens
+            },
+            tokens,
+        )
 
     def test_unlisted_consumer_is_rejected_with_a_reason(self):
         result = build_mcp_discovery(

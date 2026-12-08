@@ -10,14 +10,24 @@ Several applications have a useful read API but no MCP server, and several proje
 
 ## Features
 
-- **Client-facing authentication:** The adapter issues its own bearer. The upstream credential authenticates the adapter to the provider and says nothing about who called the adapter, which is the gap the project-owned MCP sidecars leave open.
+- **Client-facing authentication:** Every client presents a bearer of its own, derived from the adapter's key (see [Client callers](#client-callers)). The upstream credential authenticates the adapter to the provider and says nothing about who called the adapter, which is the gap the project-owned MCP sidecars leave open.
 - **Allowlist on `tools/call`:** Filtering only `tools/list` would leave every unlisted operation callable by name.
 - **Read-only by default:** A non-`GET`/`HEAD` operation is refused unless `mutating_tools_enabled` is explicitly true.
 - **Path arguments stay in their segment:** A value that fills a `{placeholder}` of the contracted path is percent-encoded, and an empty value or one made only of dots is refused, so a call cannot resolve to a path the contract does not name.
 - **Enforced ceilings:** Request size, response size, timeout, concurrency, page size and result count come from the contract and are applied, not merely declared.
 - **Bounded ranges:** A tool whose schema declares `start`, `end` and `step` has its point count checked against `result_items` and is refused with the smallest step that fits, so the upstream never scans a range whose result the adapter would discard.
 - **Fail-closed on drift:** A tool contract whose hash no longer matches its pinned `schema_sha256` refuses to start.
-- **Redacted audit trail:** Every call emits provider, consumer, tool, credential subject, status, duration and correlation id, and never the arguments, the response body or the credential. The consumer is the identity the bearer proves: the agent name on the agent path, `shared-bearer` for the provider's shared `ADAPTER_BEARER`. No request header names it.
+- **Redacted audit trail:** Every call emits provider, consumer, tool, credential subject, status, duration and correlation id, and never the arguments, the response body or the credential. The consumer is the identity the bearer proves: the agent name on the agent path, the client's application id on the client path. No request header names it.
+
+## Client callers
+
+A caller without `X-Infinito-Agent` MUST present the bearer derived for its own application id: `HMAC-SHA256(key = ADAPTER_BEARER, message = <application id>)`, hex-encoded. `ADAPTER_CLIENTS` is the JSON list of the application ids this instance admits; the adapter recomputes each one's bearer and compares the presented token with all of them through `hmac.compare_digest`, without stopping at a match, so the response time does not reveal which client a token belongs to. The match names the consumer in the audit record.
+
+- **Controller side:** `lookup('mcp_client_bearer', <provider>, <consumer>)` and `lookup('mcp_servers')` hand each client the bearer derived for it, through the same `consumer_bearer` in [auth.py](files/python/auth.py) the adapter runs. No per-consumer secret is stored in the inventory.
+- **Admission:** Every provider compose renders `ADAPTER_CLIENTS` through the `adapter_clients` macro of [clients.yml.j2](templates/clients.yml.j2), backed by `lookup('mcp_adapter_clients', <provider>)`: the clients `mcp_servers` admits for the provider, plus the `test-e2e-cli` probe while `lookup('e2e_cli').runs` holds, the same predicate the destructor stage includes that role by.
+- **Refusal:** `ADAPTER_BEARER` is the derivation key and never a client credential. The base bearer, a bearer derived for an id outside `ADAPTER_CLIENTS`, and any bearer while `ADAPTER_CLIENTS` is empty answer `401`, as does a derived bearer sent with `X-Infinito-Agent`.
+- **Rollout order:** A client keeps the bearer it rendered at its own last deploy. Deploying a provider alone, before its clients, starts the sidecar with derived bearers only, so every client still holding the provider's base bearer answers `401` until that client is redeployed. Roll the change out with the clients in the same run, or redeploy them right after the provider.
+- **Rotation:** Rotating `ADAPTER_BEARER` rotates every client's bearer at once. A single client is revoked by dropping it from `ADAPTER_CLIENTS`, which the next deploy renders; rotating one client alone would need a stored secret per provider and client pair.
 
 ## Contract
 
@@ -51,7 +61,7 @@ An optional `upstream_host` is sent as the `Host` header of every upstream reque
 
 ## Agent callers
 
-A caller that names an agent in `X-Infinito-Agent` MUST present that agent's own bearer from `ADAPTER_AGENT_TOKENS`, compared in constant time; another agent's token and the shared `ADAPTER_BEARER` are refused with `401`. Its `tools/call` is then decided by the agent's compiled firewall policy from `ADAPTER_AGENT_POLICIES` (the `mcp_policy` surface of [compile.py](../../utils/firewall/compile.py)) on the target `<provider>/<tool>`, deny over ask over allow, an unmatched call denied. A refusal answers `403` with `firewall_refused: <verdict> by <rule>`, naming the matched rule.
+A caller that names an agent in `X-Infinito-Agent` MUST present that agent's own bearer from `ADAPTER_AGENT_TOKENS`, compared in constant time; another agent's token, a client's derived bearer and `ADAPTER_BEARER` are refused with `401`. Its `tools/call` is then decided by the agent's compiled firewall policy from `ADAPTER_AGENT_POLICIES` (the `mcp_policy` surface of [compile.py](../../utils/firewall/compile.py)) on the target `<provider>/<tool>`, deny over ask over allow, an unmatched call denied. A refusal answers `403` with `firewall_refused: <verdict> by <rule>`, naming the matched rule.
 
 ## Endpoints
 
