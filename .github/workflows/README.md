@@ -330,6 +330,30 @@ The `vulnerability-db` job of [call-test-deploy.yml](call-test-deploy.yml) downl
 Under act these steps are skipped: the deploy draws its engine and refreshes the shared host directory `INFINITO_VULNERABILITY_DB_HOST_PATH`, which [workflow.sh](../../scripts/tests/deploy/act/workflow.sh) binds into the job container at the same path.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
 
+### Upgrade
+
+`upgrade` names a commit or branch of the repository a compose row deploys
+first. The row checks it out, initialises the inventory and deploys with that
+code, then returns to the commit under test, which deploys over it with
+`--migrate` on the same host and inventory. The row prints the inner networks
+before and after, and fails when a named volume of the release is gone or
+carries another creation time afterwards. A row needs exactly one pinned
+variant, because a later round purges the entities of the first, and it skips
+the recover drill, whose restore recreates the volumes the check compares. A
+swarm or host row fails at once.
+
+Only [call-test-deploy.yml](call-test-deploy.yml) takes the input, so an upgrade
+is dispatched on it directly, once a run on the same commit has built its
+`ci-<sha>` image. Its default `index` of `0` deploys the first chunk, which
+holds only the priority line, so fully pinned priority tokens are the whole
+deploy:
+
+```bash
+gh workflow run call-test-deploy.yml --ref <branch> \
+  -f priority='web-app-matomo#0@compose+clearnet%debian/ext4:amd64' \
+  -f upgrade="$(git merge-base HEAD upstream/main)"
+```
+
 ### Stopping on failure
 
 `chunk_gate` (default `true`) decides whether the chain stops at its first
