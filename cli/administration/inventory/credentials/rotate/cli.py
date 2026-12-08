@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
+import os
 import shlex
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +19,7 @@ from . import apply, state
 from .schema import load_role
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from ruamel.yaml.comments import CommentedMap
 
@@ -43,11 +46,20 @@ class Guide:
             return True
         return self.ask(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
-    def undo(self, lines: list[str]) -> int:
-        self.say("To undo everything this run changed, run exactly:")
-        for line in lines:
-            self.say(f"    {line}")
+    def stop(self, recovery: list[str]) -> int:
+        for line in recovery:
+            self.say(line)
         return 1
+
+
+@contextlib.contextmanager
+def _locked(directory: Path) -> Iterator[None]:
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -110,29 +122,65 @@ def _list(guide: Guide, role: Role, document: CommentedMap, blocked: str) -> int
 
 
 def _run_actions(
-    guide: Guide, actions: list[apply.Action], cwd: Path, undo: list[str]
+    guide: Guide, actions: list[apply.Action], cwd: Path, recovery: list[str]
 ) -> int:
     for number, action in enumerate(actions, start=1):
         guide.say(f"Next ({number}/{len(actions)}): I will {action.purpose}.")
         guide.say(f"    {action.command}")
         if not guide.confirm("Run it now?"):
             guide.say("Stopped before this run. The inventory change above stays.")
-            return guide.undo(undo)
+            return guide.stop(recovery)
         if apply.run(action, cwd) != 0:
             guide.say(f"This run failed: {action.purpose}.")
-            return guide.undo(undo)
+            return guide.stop(recovery)
     return 0
 
 
-def _undo(backup: Path, host_vars: Path, target: apply.Target, role: Role) -> list[str]:
+def _recovery(
+    emergency: bool, backup: Path, host_vars: Path, target: apply.Target, role: Role
+) -> list[str]:
+    if emergency:
+        return [
+            "The new value stays in the inventory; restoring the safety copy would bring the leaked value back.",
+            "To retry its rollout, run the same command again without emergency=true.",
+        ]
     return [
-        shlex.join(["cp", str(backup), str(host_vars)]),
-        apply.redeploy(target, role).command,
+        "To undo everything this run changed, run exactly:",
+        f"    {shlex.join(['cp', str(backup), str(host_vars)])}",
+        f"    {apply.redeploy(target, role).command}",
     ]
 
 
 def _recorded_backup(record: dict, host_vars: Path) -> Path:
     return host_vars.with_name(str(record.get("backup") or "<safety copy>"))
+
+
+def _rolled_out(paths: dict[str, Path], role: Role, credential: Credential) -> None:
+    with _locked(paths["host_vars"].parent):
+        document = load_document(paths["host_vars"])
+        state.mark_rolled_out(document, role.application_id, credential.name)
+        dump_document(paths["host_vars"], document)
+
+
+def _roll_out(
+    guide: Guide,
+    role: Role,
+    credential: Credential,
+    paths: dict[str, Path],
+    target: apply.Target,
+    step: str,
+    recovery: list[str],
+) -> int:
+    failed = _run_actions(
+        guide,
+        apply.plan(target, role, credential, step),
+        target.project_root,
+        recovery,
+    )
+    if failed:
+        return failed
+    _rolled_out(paths, role, credential)
+    return _verify(guide, role, credential, paths, target, recovery)
 
 
 def _resume(
@@ -142,24 +190,22 @@ def _resume(
     paths: dict[str, Path],
     target: apply.Target,
     record: dict,
+    step: str,
 ) -> int:
     guide.say(
-        f"A rotation of '{credential.name}' started {record.get('last_rotated')} "
-        "is still open and its new value is already in the inventory. I will not "
-        "create another value; I will roll the open one out again."
+        f"The {step} of '{credential.name}' recorded "
+        f"{record.get('completed' if step == apply.STEP_COMPLETE else 'last_rotated')} "
+        "is already in the inventory. I will not change it again; I will roll it "
+        "out again."
     )
-    undo = _undo(
-        _recorded_backup(record, paths["host_vars"]), paths["host_vars"], target, role
+    recovery = _recovery(
+        bool(record.get("emergency")),
+        _recorded_backup(record, paths["host_vars"]),
+        paths["host_vars"],
+        target,
+        role,
     )
-    failed = _run_actions(
-        guide,
-        apply.plan(target, role, credential, apply.STEP_START),
-        target.project_root,
-        undo,
-    )
-    if failed:
-        return failed
-    return _verify(guide, role, credential, paths, target, undo)
+    return _roll_out(guide, role, credential, paths, target, step, recovery)
 
 
 def _warn_leaked(guide: Guide, host_vars: Path, copies: list[Path]) -> None:
@@ -187,18 +233,26 @@ def _change(
     record = state.read_stamp(
         load_document(host_vars), role.application_id, credential.name
     )
-    if (
-        args.step == apply.STEP_START
-        and record.get("phase") == state.PHASE_STARTED
-        and not args.emergency
-        and not credential.refusal
+    if not credential.refusal and (
+        (
+            args.step == apply.STEP_START
+            and record.get("phase") == state.PHASE_STARTED
+            and not args.emergency
+        )
+        or (
+            args.step == apply.STEP_COMPLETE
+            and record.get("phase") == state.PHASE_COMPLETED
+            and record.get("rolled_out") is False
+        )
     ):
-        return _resume(guide, role, credential, paths, target, record)
+        return _resume(guide, role, credential, paths, target, record, args.step)
     if args.step == apply.STEP_START:
         keep = (
             "drop the old value at once (emergency)"
             if args.emergency
-            else f"keep the old value as '{credential.previous}' for {credential.grace_days} day(s)"
+            else f"keep the old value in the inventory as '{credential.previous}' "
+            f"for {credential.grace_days} day(s). The service still accepts the old "
+            "value after the redeploy only if the role reads that slot"
         )
         guide.say(
             f"Next: I will copy {host_vars} to a safety file, create a new value for "
@@ -214,36 +268,37 @@ def _change(
         guide.say("Stopped. Nothing changed.")
         return 1
 
-    document = load_document(host_vars)
-    backup = backup_host_vars(host_vars)
-    now = datetime.now(UTC)
-    try:
-        if args.step == apply.STEP_START:
-            state.start(
-                document,
-                role.application_id,
-                credential,
-                vault_handler=VaultHandler(str(paths["password"])),
-                generator=ValueGenerator(),
-                now=now,
-                backup=backup.name,
-                emergency=args.emergency,
-            )
-        else:
-            state.complete(
-                document,
-                role.application_id,
-                credential,
-                previous_declared=credential.previous in role.credentials,
-                now=now,
-                backup=backup.name,
-                emergency=args.emergency,
-            )
-    except state.RotationError as error:
-        backup.unlink()
-        guide.say(f"Stopped, nothing changed: {error}")
-        return 1
-    dump_document(host_vars, document)
+    with _locked(host_vars.parent):
+        document = load_document(host_vars)
+        backup = backup_host_vars(host_vars)
+        now = datetime.now(UTC)
+        try:
+            if args.step == apply.STEP_START:
+                state.start(
+                    document,
+                    role.application_id,
+                    credential,
+                    vault_handler=VaultHandler(str(paths["password"])),
+                    generator=ValueGenerator(unmasked=True),
+                    now=now,
+                    backup=backup.name,
+                    emergency=args.emergency,
+                )
+            else:
+                state.complete(
+                    document,
+                    role.application_id,
+                    credential,
+                    previous_declared=credential.previous in role.credentials,
+                    now=now,
+                    backup=backup.name,
+                    emergency=args.emergency,
+                )
+        except state.RotationError as error:
+            backup.unlink()
+            guide.say(f"Stopped, nothing changed: {error}")
+            return 1
+        dump_document(host_vars, document)
     guide.say(f"Inventory changed. Safety copy: {backup}")
     if args.emergency:
         opened = record.get("phase") == state.PHASE_STARTED and record.get("backup")
@@ -253,16 +308,8 @@ def _change(
             [backup, *([_recorded_backup(record, host_vars)] if opened else [])],
         )
 
-    undo = _undo(backup, host_vars, target, role)
-    failed = _run_actions(
-        guide,
-        apply.plan(target, role, credential, args.step),
-        target.project_root,
-        undo,
-    )
-    if failed:
-        return failed
-    return _verify(guide, role, credential, paths, target, undo)
+    recovery = _recovery(args.emergency, backup, host_vars, target, role)
+    return _roll_out(guide, role, credential, paths, target, args.step, recovery)
 
 
 def _verify(
@@ -271,7 +318,7 @@ def _verify(
     credential: Credential,
     paths: dict[str, Path],
     target: apply.Target,
-    undo: list[str],
+    recovery: list[str],
 ) -> int:
     guide.say(
         f"Next: I will check the inventory entry of '{credential.name}' without showing it."
@@ -285,13 +332,13 @@ def _verify(
     for problem in found:
         guide.say(f"Problem: {problem}")
     if found:
-        return guide.undo(undo)
+        return guide.stop(recovery)
     guide.say("The inventory entry is consistent.")
     failed = _run_actions(
         guide,
         apply.plan(target, role, credential, apply.STEP_VERIFY),
         target.project_root,
-        undo,
+        recovery,
     )
     if failed:
         return failed
@@ -300,8 +347,9 @@ def _verify(
     )
     if record.get("phase") == state.PHASE_STARTED:
         guide.say(
-            f"done. The old value stays valid until {record.get('grace_until')}. "
-            "Then run the same command with step=complete."
+            f"done. The old value stays in the inventory as '{credential.previous}' "
+            f"until {record.get('grace_until')}; the service accepts it only if the "
+            "role reads that slot. Then run the same command with step=complete."
         )
     else:
         guide.say("done.")
@@ -326,6 +374,12 @@ def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) ->
     for label, path in paths.items():
         if not path.exists():
             raise SystemExit(f"No {label} file: {path}")
+    if paths["inventory"].parent != inventory_dir:
+        raise SystemExit(
+            f"The inventory file {paths['inventory']} lies outside {inventory_dir}, "
+            f"so Ansible would read another host_vars than {paths['host_vars']}; "
+            "pass an inventory file directly inside --inventory-dir"
+        )
 
     project_root = detect_project_root(Path(__file__).resolve())
     role = load_role(project_root / "roles", args.role)
@@ -345,14 +399,5 @@ def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) ->
         vault_password_file=paths["password"],
     )
     if args.step == apply.STEP_VERIFY:
-        record = state.read_stamp(
-            load_document(paths["host_vars"]), role.application_id, credential.name
-        )
-        undo = _undo(
-            _recorded_backup(record, paths["host_vars"]),
-            paths["host_vars"],
-            target,
-            role,
-        )
-        return _verify(guide, role, credential, paths, target, undo)
+        return _verify(guide, role, credential, paths, target, [])
     return _change(guide, args, role, credential, paths, target)

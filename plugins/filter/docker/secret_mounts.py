@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import posixpath
 import re
 from datetime import UTC, datetime
 from typing import Any
 
 FILE_MOUNT_KIND = "secret"
+PROJECT_LABEL = "com.docker.compose.project"
+SERVICE_LABEL = "com.docker.compose.service"
 _FRACTION = re.compile(r"(\.\d{6})\d+")
 
 
@@ -15,8 +18,9 @@ def secret_volumes(volumes: Any) -> dict[str, dict[str, Any]]:
             renders it from ``meta/volumes.yml``.
 
     Returns:
-        Volume name to ``{"source", "services", "targets"}``, keeping only the
-        mounts whose ``when`` is not false.
+        Volume name to ``{"source", "services", "mounts"}``, keeping only the
+        mounts whose ``when`` is not false; ``mounts`` lists each
+        ``[service, target]`` pair.
     """
     found: dict[str, dict[str, Any]] = {}
     for name, entry in (volumes or {}).items():
@@ -31,7 +35,9 @@ def secret_volumes(volumes: Any) -> dict[str, dict[str, Any]]:
             found[str(name)] = {
                 "source": entry.get("source"),
                 "services": sorted({str(mount["service"]) for mount in mounts}),
-                "targets": sorted({str(mount["target"]) for mount in mounts}),
+                "mounts": sorted(
+                    {(str(mount["service"]), str(mount["target"])) for mount in mounts}
+                ),
             }
     return found
 
@@ -54,10 +60,26 @@ def _started(container: dict[str, Any]) -> float:
     return datetime.fromisoformat(_FRACTION.sub(r"\1", raw)).astimezone(UTC).timestamp()
 
 
+def _holds(
+    container: dict[str, Any], project: str, service: str, source: str, target: str
+) -> bool:
+    if not container:
+        return False
+    labels = (container.get("Config") or {}).get("Labels") or {}
+    if labels.get(PROJECT_LABEL) != project or labels.get(SERVICE_LABEL) != service:
+        return False
+    return any(
+        mount.get("Destination") == target
+        and posixpath.normpath(str(mount.get("Source"))) == posixpath.normpath(source)
+        for mount in container.get("Mounts") or []
+    )
+
+
 def stale_secret_mounts(
     containers: list[dict[str, Any]],
     volumes: dict[str, dict[str, Any]],
     stats: list[dict[str, Any]],
+    project: str,
 ) -> list[str]:
     """
     Args:
@@ -65,10 +87,13 @@ def stale_secret_mounts(
         volumes: the result of :func:`secret_volumes`.
         stats: results of an ``ansible.builtin.stat`` loop over
             ``volumes | dict2items``, each carrying ``item.key`` and ``stat``.
+        project: the compose project of the role's instance; containers of
+            other projects never count as holders.
 
     Returns:
         One line per container that started before a secret file it mounts
-        last changed, and per secret file no running container mounts.
+        last changed, and per declared ``[service, target]`` mount no running
+        container of that project and service holds with the declared source.
     """
     changed = {
         str(result["item"]["key"]): float(result["stat"]["ctime"])
@@ -80,21 +105,23 @@ def stale_secret_mounts(
         if name not in changed:
             problems.append(f"secret file of '{name}' does not exist on the host")
             continue
-        holders = [
-            container
-            for container in containers
-            if container
-            and {mount.get("Destination") for mount in container.get("Mounts") or []}
-            & set(entry["targets"])
-        ]
-        if not holders:
-            problems.append(f"no running container mounts the secret file of '{name}'")
-        problems.extend(
-            f"container {str(container['Name']).lstrip('/')} still runs the old secret file"
-            for container in holders
-            if _started(container) < changed[name]
-        )
-    return problems
+        for service, target in entry["mounts"]:
+            holders = [
+                container
+                for container in containers
+                if _holds(container, project, service, str(entry["source"]), target)
+            ]
+            if not holders:
+                problems.append(
+                    f"no running container of service '{service}' mounts the "
+                    f"secret file of '{name}' at {target}"
+                )
+            problems.extend(
+                f"container {str(container['Name']).lstrip('/')} still runs the old secret file"
+                for container in holders
+                if _started(container) < changed[name]
+            )
+    return list(dict.fromkeys(problems))
 
 
 class FilterModule:

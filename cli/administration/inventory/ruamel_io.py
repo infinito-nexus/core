@@ -91,6 +91,11 @@ def dump_document(path: Path, document: CommentedMap) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def ensure_map(node: CommentedMap, key: str) -> CommentedMap:

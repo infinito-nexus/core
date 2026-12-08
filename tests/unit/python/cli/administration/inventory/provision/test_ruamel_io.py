@@ -1,6 +1,8 @@
+import os
 import stat
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
@@ -127,6 +129,30 @@ class TestDumpDocument(unittest.TestCase):
 
             self.assertTrue(link.is_symlink())
             self.assertEqual(2, load_document(real)["a"])
+
+    def test_the_directory_entry_is_synced_after_the_replace(self):
+        synced: list[tuple[int, int]] = []
+        real_fsync = os.fsync
+
+        def record(descriptor):
+            info = os.fstat(descriptor)
+            if stat.S_ISDIR(info.st_mode):
+                synced.append((info.st_ino, load_document(real)["a"]))
+            real_fsync(descriptor)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory() as other,
+        ):
+            real = Path(other) / "real.yml"
+            real.write_text("a: 1\n", encoding="utf-8")
+            link = Path(tmp) / "host.yml"
+            link.symlink_to(real)
+
+            with unittest.mock.patch("os.fsync", side_effect=record):
+                dump_document(link, CommentedMap({"a": 2}))
+
+            self.assertEqual(synced, [(Path(other).stat().st_ino, 2)])
 
 
 class TestEnsureMap(unittest.TestCase):

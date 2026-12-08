@@ -130,17 +130,34 @@ def _refusal(meta: dict, algorithm: str, previous_of: str) -> str:
     return ""
 
 
-def _conflict(name: str, previous_paths: dict[str, str], grace_days: int) -> str:
+def _nested(path: str, other: str) -> bool:
+    return path.startswith(other + ".") or other.startswith(path + ".")
+
+
+def _conflict(
+    name: str, previous_paths: dict[str, str], grace_days: int, leaves: dict[str, dict]
+) -> str:
     previous = previous_paths[name]
     sharing = sorted(
         other
         for other, path in previous_paths.items()
-        if path == previous and other != name
+        if other != name and (path == previous or _nested(path, previous))
     )
     if sharing:
         return (
-            f"its previous slot '{previous}' is also the previous slot of "
+            f"its previous slot '{previous}' overlaps the previous slot of "
             f"{', '.join(repr(other) for other in sharing)}; give each its own"
+        )
+    overlapping = sorted(
+        other
+        for other, meta in leaves.items()
+        if _nested(other, previous) or (other == previous and meta.get("default") != "")
+    )
+    if overlapping:
+        return (
+            f"its previous slot '{previous}' would overwrite the credential "
+            f"{', '.join(repr(other) for other in overlapping)}; declare a "
+            'dedicated slot with default: "" or pick another path'
         )
     if grace_days < 0:
         return f"its {ROTATION_KEY}.grace_days is {grace_days}; it must be 0 or more"
@@ -189,7 +206,7 @@ def load_role(roles_dir: Path, role: str) -> Role:
             previous=previous_paths[name],
             grace_days=grace_days,
             refusal=_refusal(meta, algorithm, previous_of.get(name, ""))
-            or _conflict(name, previous_paths, grace_days),
+            or _conflict(name, previous_paths, grace_days, leaves),
         )
     return Role(
         directory=directory,

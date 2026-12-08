@@ -155,6 +155,29 @@ def start(
         now if emergency else now + timedelta(days=credential.grace_days)
     ).isoformat(timespec="seconds")
     record["backup"] = backup
+    record["emergency"] = emergency
+    record["rolled_out"] = False
+
+
+def mark_rolled_out(document: CommentedMap, application_id: str, name: str) -> None:
+    """
+    Args:
+        document: the host_vars document, changed in place.
+        application_id: the role's application id.
+        name: dotted credential path whose last step reached the running role.
+    """
+    stamp(document, application_id, name)["rolled_out"] = True
+
+
+def _mismatch(record: dict, credential: Credential) -> str:
+    recorded = str(record.get("previous") or credential.previous)
+    if recorded == credential.previous:
+        return ""
+    return (
+        f"the open rotation of '{credential.name}' keeps the old value in "
+        f"'{recorded}', but the role now declares '{credential.previous}'; "
+        "restore that declaration, or move the value by hand, before going on"
+    )
 
 
 def complete(
@@ -189,11 +212,14 @@ def complete(
     grace_until = datetime.fromisoformat(str(record["grace_until"]))
     if grace_until.tzinfo is None:
         grace_until = grace_until.replace(tzinfo=UTC)
+    mismatch = _mismatch(record, credential)
+    if mismatch:
+        raise RotationError(mismatch)
     if now < grace_until and not emergency:
         left = grace_until - now
         raise RotationError(
-            f"the old value of '{credential.name}' stays valid until {grace_until.isoformat()} "
-            f"({left.days} day(s) left); consumers may still use it. "
+            f"the old value of '{credential.name}' stays in '{credential.previous}' "
+            f"until {grace_until.isoformat()} ({left.days} day(s) left). "
             "Pass emergency=true only if the old value leaked."
         )
     credentials = credentials_node(document, application_id)
@@ -205,6 +231,8 @@ def complete(
     record["phase"] = PHASE_COMPLETED
     record["completed"] = now.isoformat(timespec="seconds")
     record["backup"] = backup
+    record["emergency"] = emergency
+    record["rolled_out"] = False
 
 
 def _digest(vault_handler: VaultHandler, value: Any) -> bytes:
@@ -238,6 +266,11 @@ def problems(
     if not record:
         return [f"'{credential.name}' was never rotated with this command"]
 
+    phase = record.get("phase")
+    mismatch = _mismatch(record, credential) if phase == PHASE_STARTED else ""
+    if mismatch:
+        return [mismatch]
+
     from ansible.errors import AnsibleError
 
     previous = _read(credentials, credential.previous)
@@ -250,7 +283,14 @@ def problems(
         return [f"'{credential.name}' does not decrypt with this vault password"]
 
     found: list[str] = []
-    phase = record.get("phase")
+    if (
+        phase == PHASE_STARTED
+        and previous_digest is None
+        and not record.get("emergency")
+    ):
+        found.append(
+            f"'{credential.previous}' lost the old value the grace window keeps"
+        )
     if (
         phase == PHASE_STARTED
         and previous_digest is not None
@@ -260,5 +300,11 @@ def problems(
     if phase == PHASE_COMPLETED and previous not in (None, ""):
         found.append(
             f"'{credential.previous}' still holds the old value after complete"
+        )
+    if record.get("rolled_out") is False:
+        step = "start" if phase == PHASE_STARTED else "complete"
+        found.append(
+            f"the last change of '{credential.name}' never reached the running "
+            f"role; run step={step} again to roll it out"
         )
     return found
