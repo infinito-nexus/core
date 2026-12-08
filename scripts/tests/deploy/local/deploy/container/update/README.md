@@ -21,6 +21,7 @@ Each script reuses an already-initialized inventory and runs `infinito administr
 | `INFINITO_INVENTORY_PASSWORD_FILE` | absolute path to `<inv>/.password` |
 | `INFINITO_LIMIT_HOST` | Ansible limit, typically `localhost` |
 | `INFINITO_DEBUG` | `true` or `false`; appends `--debug` when true |
+| `INFINITO_MIGRATE` | `true` or `false`; appends `--migrate` when true |
 
 `selection.sh` requires:
 
