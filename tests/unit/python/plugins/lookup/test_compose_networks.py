@@ -45,12 +45,26 @@ class TestComposeNetworksLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             lm.run([], variables={})
 
+    def test_raises_when_the_ip_families_are_missing(self):
+        vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}
+        lm = _make_lookup(vars_)
+        with (
+            mock.patch(
+                "utils.networks.lookup_context.build_service_registry_from_applications",
+                return_value={},
+            ),
+            mock.patch("utils.networks.lookup_context.lookup_loader"),
+            self.assertRaisesRegex(AnsibleError, "NETWORK_IP_FAMILIES"),
+        ):
+            lm.run([], variables=vars_)
+
     def test_chains_render_with_resolved_vars(self):
         vars_ = {
             "application_id": "web-app-baserow",
             "DEPLOYMENT_MODE": "swarm",
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
+            "NETWORK_IP_FAMILIES": ["ipv4"],
             "swarm": {"network": {"encryption": False}},
         }
         lm = _make_lookup(vars_)
@@ -82,6 +96,7 @@ class TestComposeNetworksLookup(unittest.TestCase):
             "DEPLOYMENT_MODE": "swarm",
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
+            "NETWORK_IP_FAMILIES": ["ipv4"],
         }
         lm = _make_lookup(vars_)
 
@@ -101,6 +116,34 @@ class TestComposeNetworksLookup(unittest.TestCase):
 
         self.assertTrue(render_mock.call_args.kwargs["swarm_encrypted"])
 
+    def test_ipv6_follows_the_selected_families(self):
+        for families, active in ((["ipv4"], False), (["ipv6", "ipv4"], True)):
+            with self.subTest(families=families):
+                vars_ = {
+                    "application_id": "web-app-x",
+                    "DEPLOYMENT_MODE": "compose",
+                    "NETWORK_IP_FAMILIES": families,
+                }
+                lm = _make_lookup(vars_)
+                with (
+                    mock.patch(
+                        "utils.networks.lookup_context.build_service_registry_from_applications",
+                        return_value={},
+                    ),
+                    mock.patch(
+                        "utils.networks.lookup_context.lookup_loader"
+                    ) as loader_mock,
+                    mock.patch(
+                        "plugins.lookup.compose_networks.render_compose_networks",
+                        return_value="RENDERED",
+                    ) as render_mock,
+                ):
+                    loader_mock.get.return_value = mock.MagicMock(
+                        run=lambda *_a, **_k: [""]
+                    )
+                    lm.run([], variables=vars_)
+                self.assertIs(render_mock.call_args.kwargs["ipv6_active"], active)
+
     def test_lookup_closures_pass_arguments_in_expected_order(self):
         """config_lookup.run([app, path, default]) and
         database_lookup.run([app, key]), both with variables=vars_."""
@@ -109,6 +152,7 @@ class TestComposeNetworksLookup(unittest.TestCase):
             "DEPLOYMENT_MODE": "swarm",
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
+            "NETWORK_IP_FAMILIES": ["ipv4"],
         }
         lm = _make_lookup(vars_)
 
