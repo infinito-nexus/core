@@ -68,6 +68,7 @@ UNBIND = "wp user meta delete"
 OWNERS = "--fields=user_login --format"
 
 filter_loader.add_directory(str(ROLE / "filter_plugins"))
+filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
 
 
 def _render(expression: str, **variables):

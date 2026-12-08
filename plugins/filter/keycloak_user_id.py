@@ -39,7 +39,5 @@ def keycloak_user_id(users_json, username):
 
 
 class FilterModule:
-    """Pick the Keycloak user a WordPress account is bound to."""
-
     def filters(self):
         return {"keycloak_user_id": keycloak_user_id}
