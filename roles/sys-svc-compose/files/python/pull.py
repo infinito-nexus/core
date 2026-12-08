@@ -23,7 +23,7 @@ DAEMON_LOST_MARKERS = (
 
 
 class DaemonLostError(RuntimeError):
-    """The docker daemon died or restarted under a running compose command."""
+    pass
 
 
 def run_cmd(cmd: list[str], *, cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
@@ -145,10 +145,10 @@ def run_or_fail(cmd: list[str], *, cwd: Path, env: dict[str, str], label: str) -
 
 
 def daemon_pid(*, env: dict[str, str]) -> str:
-    """Main PID of docker.service.
-
+    """
     Returns:
-        The PID, or an empty string where systemd does not manage the daemon.
+        The MainPID of docker.service, or an empty string where systemd does
+        not manage the daemon.
     """
     if shutil.which("systemctl") is None:
         return ""
@@ -164,8 +164,7 @@ def daemon_pid(*, env: dict[str, str]) -> str:
 def raise_if_daemon_lost(
     *, before: str, output: str, label: str, env: dict[str, str]
 ) -> None:
-    """Fail instead of falling back when the daemon went away mid-command.
-
+    """
     Args:
         before: ``daemon_pid`` taken before the command ran.
         output: everything the failed command wrote.
@@ -374,10 +373,10 @@ def main() -> int:
 
 
 def cli() -> int:
-    """Run ``main`` and map its failures to exit codes.
-
+    """
     Returns:
-        ``DAEMON_LOST_RC`` when the daemon went away, 1 on any other failure.
+        ``main``'s code, ``DAEMON_LOST_RC`` when the daemon went away, 1 on
+        any other failure.
     """
     try:
         return main()

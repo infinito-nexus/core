@@ -33,7 +33,7 @@
   timeout: "{{ lookup('timeout', 3600) | int }}"
   retries: 10
   delay: 30
-  until: pull is succeeded or pull.rc | default(0) == 75
+  until: pull is succeeded or (pull.rc is defined and pull.rc == 75)
   listen:
     - compose-up
 

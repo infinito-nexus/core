@@ -313,8 +313,7 @@ services:
     def _main_with_failing(
         self, failing: list[str], stderr: str, pids: list[str]
     ) -> tuple[int, list[list[str]], bool]:
-        """Run ``cli`` while the command ending in ``failing`` fails.
-
+        """
         Args:
             failing: argv tail of the compose command that fails.
             stderr: what the failing command writes.
@@ -612,6 +611,9 @@ class TestPullHandlerStopsOnALostDaemon(unittest.TestCase):
 
     def test_any_other_failure_is_retried(self) -> None:
         self.assertFalse(self.until(pull={"failed": True, "rc": 1}))
+
+    def test_a_timeout_without_rc_is_retried(self) -> None:
+        self.assertFalse(self.until(pull={"failed": True}))
 
     def test_success_ends_the_retries(self) -> None:
         self.assertTrue(self.until(pull={"failed": False, "rc": 0}))

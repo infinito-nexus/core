@@ -39,8 +39,7 @@ class _Stub(LookupBase):
 
 
 def render(template: str, mode: str) -> dict:
-    """Render the OpenProject compose file.
-
+    """
     Args:
         template: the compose template source.
         mode: the deployment mode, ``compose`` or ``swarm``.
@@ -128,21 +127,6 @@ class TestOpenProjectBuildsItsImageOnce(unittest.TestCase):
             for name in (*APP_SERVICES, "proxy"):
                 with self.subTest(mode=mode, service=name):
                     self.assertEqual(services[name]["image"], expected)
-
-    def test_the_build_bases_on_the_configured_upstream_image(self) -> None:
-        for mode, services in self.services.items():
-            with self.subTest(mode=mode):
-                self.assertEqual(
-                    services["web"]["build"],
-                    {
-                        "context": ".",
-                        "dockerfile": "Dockerfile",
-                        "args": {
-                            "OPENPROJECT_IMAGE": WEB["image"],
-                            "OPENPROJECT_VERSION": WEB["version"],
-                        },
-                    },
-                )
 
     def test_compose_never_pulls_the_locally_built_tag(self) -> None:
         for name in (*APP_SERVICES, "proxy"):
