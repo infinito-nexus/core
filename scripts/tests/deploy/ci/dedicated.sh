@@ -260,7 +260,7 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 		exit 1
 	fi
 	export INFINITO_RECOVER_DRILL=false
-	_deploy_passthrough=(-- --migrate)
+	_deploy_passthrough=(-- --migrate --skip-backup)
 fi
 
 if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
