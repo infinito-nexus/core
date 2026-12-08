@@ -14,11 +14,11 @@ import contextlib
 import os
 import select
 import subprocess
-import threading
 import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable, Iterable, Iterator
 
 JOURNAL_CMD = (

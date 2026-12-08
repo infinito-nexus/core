@@ -112,8 +112,7 @@ class TestJournalwire(unittest.TestCase):
             wire.start()
             deadline = time.monotonic() + 5
             while (
-                "kernel: Oops" not in buffer.getvalue()
-                and time.monotonic() < deadline
+                "kernel: Oops" not in buffer.getvalue() and time.monotonic() < deadline
             ):
                 time.sleep(0.01)
             stop.set()
