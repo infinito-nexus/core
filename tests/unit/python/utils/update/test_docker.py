@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 import unittest.mock as mock
+import urllib.error
 from pathlib import Path
 
 from utils.cache.files import read_text
@@ -19,7 +20,7 @@ from utils.update.docker import (
     sourced_services,
     update_config_versions,
 )
-from utils.update.docker.tags import fetch_mcr_tags
+from utils.update.docker.tags import fetch_dockerhub_tags, fetch_mcr_tags
 
 SOURCED = """bundled:
   image: example/app
@@ -252,6 +253,69 @@ class TestPlatformCoverage(unittest.TestCase):
         self.assertEqual(
             (found, source, reads), ({"linux/amd64", "linux/arm64"}, "cache", 0)
         )
+
+
+def _hub_page(names: list[str], next_url: str | None = None) -> mock.MagicMock:
+    page = mock.MagicMock()
+    page.__enter__.return_value = page
+    page.read.return_value = json.dumps(
+        {"results": [{"name": name} for name in names], "next": next_url}
+    ).encode()
+    return page
+
+
+class TestDockerHubTagsFallback(unittest.TestCase):
+    def _fetch(self, hub) -> tuple[list[str], mock.MagicMock]:
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=hub),
+            mock.patch(
+                "utils.update.docker.tags.fetch_registry_tags",
+                return_value=["8.4", "8.5"],
+            ) as listed,
+        ):
+            return fetch_dockerhub_tags("php"), listed
+
+    def test_a_rate_limited_hub_falls_back_to_the_registry(self) -> None:
+        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
+        found, listed = self._fetch(limited)
+        self.assertEqual(found, ["8.4", "8.5"])
+        listed.assert_called_once_with("php")
+
+    def test_an_empty_hub_listing_falls_back_to_the_registry(self) -> None:
+        found, listed = self._fetch([_hub_page([])])
+        self.assertEqual(found, ["8.4", "8.5"])
+        listed.assert_called_once_with("php")
+
+    def test_a_hub_answer_that_is_no_object_falls_back_to_the_registry(self) -> None:
+        page = _hub_page([])
+        page.read.return_value = b"[]"
+        found, listed = self._fetch([page])
+        self.assertEqual(found, ["8.4", "8.5"])
+        listed.assert_called_once_with("php")
+
+    def test_a_readable_hub_is_not_replaced(self) -> None:
+        found, listed = self._fetch([_hub_page(["8.6", "8.5"])])
+        self.assertEqual(found, ["8.6", "8.5"])
+        listed.assert_not_called()
+
+    def test_a_partial_registry_listing_keeps_the_hub_tags_read(self) -> None:
+        limited = urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)
+        listing = [
+            (
+                200,
+                {"Link": '</v2/library/php/tags/list?last=8.4>; rel="next"'},
+                b'{"tags": ["8.4"]}',
+            ),
+            (200, {}, b'{"tags": "8.5"}'),
+        ]
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[_hub_page(["8.6"], "https://hub/page-2"), limited],
+            ),
+            mock.patch.object(registry, "_request", side_effect=listing),
+        ):
+            self.assertEqual(fetch_dockerhub_tags("php"), ["8.6"])
 
 
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"
