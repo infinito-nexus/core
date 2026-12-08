@@ -54,7 +54,9 @@ def family_errors(
         families: the value of ``NETWORK_IP_FAMILIES``.
         ip6: ``networks.internet.ip6``.
         host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
-        ipv6_default_routes: the stdout of ``ip -6 route show default``.
+        ipv6_default_routes: the stdout of ``ip -6 route show default table
+            all``. A default in any table passes, whether or not a policy rule
+            selects it.
             ``ansible_facts['default_ipv6']`` is no substitute: Ansible fills
             it from ``ip -6 route get`` towards one public address, which any
             more specific route covering that address also answers.
