@@ -1,0 +1,109 @@
+---
+# include-gated: when: MODE_MIGRATE | bool
+- name: "🛑 Fail when the migration runs in swarm mode"
+  ansible.builtin.assert:
+    that: not (IS_SWARM_MODE | bool)
+    quiet: true
+    fail_msg: >-
+      Pre-flight: --migrate moves the bridge networks of a compose host, and a
+      swarm keeps its overlay networks; deploy the swarm without --migrate.
+
+- name: "🔍 Probe the docker networks before the migration"
+  ansible.builtin.include_tasks: probe.yml
+
+- name: "🧮 Pick the networks of the deploy that left their subnet"
+  ansible.builtin.set_fact:
+    preflight_migrate_networks: "{{ lookup('network_ownership', preflight_networks, group_names).relocatable }}"
+
+- name: "🔍 List the containers on each network the migration moves"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --all
+      - --filter
+      - "network={{ preflight_migrate_network }}"
+      - --format
+      - "{{ '{{.Names}}\t{{.Label \"com.docker.compose.project.working_dir\"}}' }}"
+  register: preflight_migrate_containers
+  changed_when: false
+  loop: "{{ preflight_migrate_networks }}"
+  loop_control:
+    loop_var: preflight_migrate_network
+
+- name: "🔍 Resolve '{{ DIR_COMPOSITIONS }}' like the compose wrapper"
+  ansible.builtin.command:
+    argv:
+      - realpath
+      - --canonicalize-missing
+      - "{{ DIR_COMPOSITIONS }}"
+  register: preflight_migrate_compositions
+  changed_when: false
+
+- name: "🧮 Plan the compose stacks the migration stops"
+  ansible.builtin.set_fact:
+    preflight_migrate_plan: >-
+      {{ preflight_migrate_containers.results
+         | preflight_migration_stacks(preflight_migrate_compositions.stdout,
+                                      lookup('deploy_entities', group_names)) }}
+
+- name: "🛑 Fail when a container outside the compose stacks sits on a moved network"
+  ansible.builtin.assert:
+    that: preflight_migrate_plan.strangers | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: --migrate stops only the compose stacks in {{ DIR_COMPOSITIONS }},
+      but found {{ preflight_migrate_plan.strangers | join(', ') }}. Stop and
+      remove each listed container, then deploy with --migrate again.
+
+- name: "🛑 Fail when the migration would stop a stack this deploy does not bring back"
+  ansible.builtin.assert:
+    that: preflight_migrate_plan.stranded | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: --migrate would stop {{ preflight_migrate_plan.stranded | join(', ') }},
+      which this deploy does not start again. Add their applications to --id,
+      deploy without --id, or remove those stacks, then deploy with --migrate again.
+
+- name: "🛑 Stop the compose stacks on the moved networks and keep their volumes"
+  ansible.builtin.command:
+    argv:
+      - "{{ BIN_COMPOSE }}"
+      - --chdir
+      - "{{ preflight_migrate_stack }}"
+      - down
+      - --remove-orphans
+    removes: "{{ [preflight_migrate_stack, 'compose.yml'] | path_join }}"
+  timeout: "{{ lookup('timeout', 600) | int }}"
+  loop: "{{ preflight_migrate_plan.stacks }}"
+  loop_control:
+    loop_var: preflight_migrate_stack
+
+- name: "🛑 Fail when a stopped stack left a container on a moved network"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --all
+      - --quiet
+      - --filter
+      - "network={{ preflight_migrate_network }}"
+  register: preflight_migrate_leftovers
+  changed_when: false
+  failed_when: preflight_migrate_leftovers.rc != 0 or (preflight_migrate_leftovers.stdout | length > 0)
+  loop: "{{ preflight_migrate_networks }}"
+  loop_control:
+    loop_var: preflight_migrate_network
+
+- name: "🔍 List the docker networks the stopped stacks left"
+  ansible.builtin.command:
+    argv: [container, network, ls, --format, "{{ '{{.Name}}' }}"]
+  register: preflight_migrate_remaining
+  changed_when: false
+
+- name: "🗑️ Remove the moved networks so the deploy recreates them on their subnet"
+  ansible.builtin.command:
+    argv: [container, network, rm, "{{ preflight_migrate_network }}"]
+  loop: "{{ preflight_migrate_networks | intersect(preflight_migrate_remaining.stdout_lines) }}"
+  loop_control:
+    loop_var: preflight_migrate_network
