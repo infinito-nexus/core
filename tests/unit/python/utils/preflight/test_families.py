@@ -1,5 +1,7 @@
 import unittest
 
+from utils import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
 from utils.preflight.families import family_errors, flavor
 
 STANDARD = ["ipv6", "ipv4"]
@@ -82,6 +84,7 @@ class TestFamilyErrors(unittest.TestCase):
             "",
             "2a01:4f8::/32 via fe80::1 dev eth0 metric 1024 pref medium\n",
             "unreachable default dev lo metric 1024 pref medium\n",
+            "unreachable default dev lo table 51820 metric 1024 pref medium\n",
         ):
             with self.subTest(routes=routes):
                 self.assertEqual(
@@ -95,6 +98,10 @@ class TestFamilyErrors(unittest.TestCase):
             "\tnexthop via fe80::1 dev eth0 weight 1\n"
             "\tnexthop via fe80::2 dev eth1 weight 1\n"
         )
+        self.assertEqual(_errors(ipv6_default_routes=routes), [])
+
+    def test_a_default_only_in_a_policy_table_counts(self):
+        routes = "default dev wg0 table 51820 metric 1024 pref medium\n"
         self.assertEqual(_errors(ipv6_default_routes=routes), [])
 
     def test_a_bad_ula_prefix_is_refused(self):
@@ -112,6 +119,21 @@ class TestFamilyErrors(unittest.TestCase):
         self.assertEqual(
             len(_errors(ip6="::1", ipv6_default_routes="", ula_prefix="", swarm=True)),
             4,
+        )
+
+
+class TestFamilyPreflightTasks(unittest.TestCase):
+    def test_the_addresses_are_reread_before_every_table_is_probed(self):
+        tasks = load_yaml_any(
+            PROJECT_ROOT / "tasks/utils/constructor/preflight/families.yml"
+        )
+        self.assertEqual(
+            tasks[0]["ansible.builtin.setup"]["gather_subset"],
+            ["!all", "!min", "network"],
+        )
+        self.assertEqual(
+            tasks[1]["ansible.builtin.command"]["argv"],
+            ["ip", "-6", "route", "show", "default", "table", "all"],
         )
 
 
