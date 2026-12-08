@@ -1,4 +1,3 @@
-# nocheck: mirrored-unit-test - runs inside `odoo shell`, which provides `env` and a live registry; the framework is not installable outside the Odoo image
 import base64
 import hashlib
 import json
@@ -31,6 +30,24 @@ def digest(value):
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
+def content(value):
+    """Return the content bytes of a binary field value.
+
+    Args:
+        value: value or default of a binary field: a ``BinaryValue`` holding
+            the content (Odoo 20 on), base64 bytes or text (up to Odoo 19),
+            or empty.
+
+    Returns:
+        The content bytes.
+    """
+    if not value:
+        return b""
+    if hasattr(value, "content"):
+        return value.content
+    return base64.b64decode(value, validate=True)
+
+
 def read(record, field):
     """Return the stored value of a field in a comparable form.
 
@@ -44,9 +61,7 @@ def read(record, field):
     value = record[field]
     if record._fields[field].type != "binary":
         return value or ""
-    if not value:
-        return b""
-    return base64.b64decode(value)
+    return content(value)
 
 
 def write(record, field, value):
@@ -172,7 +187,7 @@ def converge_theme(bundle, css):
         attachment.unlink()
         return changed
     raw = css.encode("utf-8")
-    fresh = not attachment or attachment.raw != raw
+    fresh = not attachment or bytes(attachment.raw) != raw
     if not attachment:
         attachment.create(
             {
@@ -287,14 +302,14 @@ if website:
             website,
             "logo",
             logo,
-            base64.b64decode(website._default_logo(), validate=True),
+            content(website._default_logo()),
         ),
         converge_field(
             state,
             website,
             "favicon",
             favicon,
-            base64.b64decode(website._default_favicon(), validate=True),
+            content(website._default_favicon()),
         ),
     ]
     if favicon:
