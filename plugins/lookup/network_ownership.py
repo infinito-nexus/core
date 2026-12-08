@@ -1,17 +1,18 @@
 """Lookup ``network_ownership``: the docker networks of a host that do not
 belong to their entity.
 
-    {{ lookup('network_ownership', probe, group_names) }}
+    {{ lookup('network_ownership', probe, group_names).errors }}
 
 Args:
     probe: the registered result of ``container network inspect <every id>``.
     group_names: every group of the host, after the swarm auto-placement.
 
 Returns:
-    The messages of :func:`utils.networks.ownership.ownership_errors` for
-    every role the deploy may run on the host
+    For every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
-    ``networks.local.subnet``.
+    ``networks.local.subnet``: ``errors``, the messages of
+    :func:`utils.networks.ownership.ownership_errors`, and ``relocatable``,
+    the networks of :func:`utils.networks.ownership.relocatable_networks`.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils import PROJECT_ROOT
-from utils.networks.ownership import ownership_errors
+from utils.networks.ownership import ownership_errors, relocatable_networks
 from utils.roles.entity.name import entity_name
 from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
@@ -38,7 +39,7 @@ class LookupModule(LookupBase):
         terms: list[Any] | None,
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
-    ) -> list[list[str]]:
+    ) -> list[dict[str, list[str]]]:
         if not terms or len(terms) != 2:
             raise AnsibleError(
                 "lookup('network_ownership', probe, group_names) expects exactly 2 terms"
@@ -76,4 +77,9 @@ class LookupModule(LookupBase):
             ).strip()
             if subnet:
                 declared.setdefault(entity_name(role), []).append((role, subnet))
-        return [ownership_errors(networks, declared)]
+        return [
+            {
+                "errors": ownership_errors(networks, declared),
+                "relocatable": relocatable_networks(networks, declared),
+            }
+        ]
