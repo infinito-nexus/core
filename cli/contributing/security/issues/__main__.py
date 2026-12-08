@@ -5,70 +5,15 @@ import argparse
 import json
 import re
 import subprocess
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
+from cli.contributing.security.issues.body import body
+from cli.contributing.security.issues.tracker import Tracker
 from utils.cache.files import read_text
 from utils.docker.image.discovery import split_name_and_suffix
-from utils.security.pipeline import pipeline
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-
-
-class Lifecycle(NamedTuple):
-    """
-    Args:
-        key: maps the title of an open issue to the title its image is filed
-            under now; issues sharing a key close as duplicates of the oldest,
-            which takes the key as its title.
-        stamp: renders the body an issue is filed with from its text, e.g.
-            with a hidden sighting marker the comparison of bodies ignores.
-        seen: ``(report, title) -> bool``, whether the report sighted the
-            image of an issue it holds no rows for, so its stamp is renewed.
-        stale: ``(title, issue) -> str | None``, the comment an issue the
-            report neither sighted nor covers closes with; ``None`` keeps it.
-        merge: ``(kept, duplicate) -> body``, the body the oldest issue of a
-            key carries once a duplicate closes, e.g. with the newer
-            sighting of the two, so ``stale`` judges the key as a whole.
-    """
-
-    key: Callable[[str], str]
-    stamp: Callable[[str], str]
-    seen: Callable[[Mapping[str, Any], str], bool]
-    stale: Callable[[str, Mapping[str, Any]], str | None]
-    merge: Callable[[Mapping[str, Any], Mapping[str, Any]], str]
-
-
-class Tracker(NamedTuple):
-    """
-    Args:
-        label: the one label that owns this family of vulnerability issues,
-            carried by every issue of the family; a sync lists,
-            updates and closes only issues of this label.
-        color: the label colour.
-        description: the label description.
-        source: renders the line under the head line from the first row.
-        artifact: where the rows the body leaves out are kept.
-        gone: the comment an issue closes with.
-        covers: ``(report, title) -> bool``, whether the report speaks for
-            the issue of that title, so its absence may close it.
-        live: ``report -> titles``, every image the report still scans or
-            a role still pins, scanned clean or not, so its issue never
-            closes as superseded; ``None`` when the report cannot tell,
-            which supersedes nothing.
-        lifecycle: re-keys, stamps and ages the open issues; ``None`` files
-            every title as it is and closes only what ``covers`` speaks for.
-    """
-
-    label: str
-    color: str
-    description: str
-    source: Callable[[Mapping[str, Any]], str]
-    artifact: str
-    gone: str
-    covers: Callable[[Mapping[str, Any], str], bool]
-    live: Callable[[Mapping[str, Any]], Collection[str] | None]
-    lifecycle: Lifecycle | None
 
 
 def pinned(report: Mapping[str, Any]) -> set[str]:
@@ -108,18 +53,6 @@ ISSUE_URL = re.compile(r"/issues/(?P<number>\d+)$")
 ISSUE_LIMIT = "1000"
 GH_TIMEOUT_SECONDS = 120
 GH_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
-COLUMNS = (
-    "id",
-    "severity",
-    "engine",
-    "role",
-    "service",
-    "package",
-    "installed",
-    "fixed",
-    "suppressed_until",
-)
-BODY_LIMIT = 60000
 
 
 def title(row: Mapping[str, Any]) -> str:
@@ -183,76 +116,6 @@ def grouped(rows: Iterable[Mapping[str, Any]]) -> dict[str, list[Mapping[str, An
     for row in rows:
         groups.setdefault(title(row), []).append(row)
     return groups
-
-
-def severity_counts(rows: Iterable[Mapping[str, Any]]) -> str:
-    """Return the distinct CVE count per severity, e.g. ``CRITICAL 7, HIGH 42``."""
-    cves: dict[str, set[str]] = {}
-    for row in rows:
-        cves.setdefault(row["severity"], set()).add(row["id"])
-    order = pipeline().SEVERITIES
-    ranked = sorted(
-        cves,
-        key=lambda s: (order.index(s) if s in order else len(order), s),
-    )
-    return ", ".join(f"{severity} {len(cves[severity])}" for severity in ranked)
-
-
-def body(rows: Sequence[Mapping[str, Any]], tracker: Tracker) -> str:
-    """Render the issue body of one image, unsuppressed and CRITICAL rows first.
-
-    A suppressed CVE stays listed with its ``suppressed_until`` day, so the
-    issue remains open while the suppression runs. The head line ends in
-    :func:`severity_counts`. The table stops before the body would exceed
-    ``BODY_LIMIT`` and names how many rows it left out.
-    """
-    first = rows[0]
-    cves = {row["id"] for row in rows}
-    suppressed = {row["id"] for row in rows if row["suppressed_until"]}
-    head = [
-        (
-            f"`{first['image']}` carries {len(cves)} CVE(s) at the scan threshold, "
-            f"{len(suppressed)} of them suppressed: {severity_counts(rows)}."
-        ),
-        "",
-        tracker.source(first),
-        "",
-        "| " + " | ".join(COLUMNS) + " |",
-        "|" + "---|" * len(COLUMNS),
-    ]
-    tail = [
-        "",
-        (
-            "Suppress a CVE in the owning role's `meta/services.yml` under "
-            "`<service>.security.suppressions`, see "
-            "`docs/contributing/actions/testing/suppression.md`."
-        ),
-    ]
-    table = [
-        "| " + " | ".join(str(row[column] or "-") for column in COLUMNS) + " |"
-        for row in sorted(
-            rows,
-            key=lambda r: (
-                r["suppressed_until"] is not None,
-                r["severity"] != "CRITICAL",
-                *(str(r[c]) for c in COLUMNS),
-            ),
-        )
-    ]
-    budget = BODY_LIMIT - len("\n".join(head + tail)) - 200
-    shown = []
-    for line in table:
-        budget -= len(line) + 1
-        if budget < 0:
-            break
-        shown.append(line)
-    hidden = len(table) - len(shown)
-    if hidden:
-        shown += [
-            "",
-            f"{hidden} more row(s) are in {tracker.artifact}.",
-        ]
-    return "\n".join(head + shown + tail)
 
 
 def sync(

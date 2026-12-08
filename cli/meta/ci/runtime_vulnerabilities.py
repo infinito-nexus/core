@@ -15,8 +15,6 @@ from typing import TYPE_CHECKING, Any
 
 from cli.contributing.security.issues.__main__ import (
     GH_FAILURES,
-    Lifecycle,
-    Tracker,
     content,
     run_gh,
     sync,
@@ -25,6 +23,7 @@ from cli.contributing.security.issues.__main__ import (
 from cli.contributing.security.issues.__main__ import (
     pinned as pinned_titles,
 )
+from cli.contributing.security.issues.tracker import Lifecycle, Tracker
 from cli.meta.ci.pins import HOST, Pins, host_image, pins, upstream
 from utils import PROJECT_ROOT
 from utils.roles.entity.apps import apps_for_entity

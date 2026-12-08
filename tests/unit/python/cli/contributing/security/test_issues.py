@@ -5,6 +5,8 @@ import subprocess
 from unittest import TestCase, main
 
 import cli.contributing.security.issues.__main__ as issues_main
+from cli.contributing.security.issues.body import BODY_LIMIT
+from cli.contributing.security.issues.tracker import Lifecycle
 
 MIRROR = issues_main.MIRROR
 ROW = {
@@ -53,7 +55,7 @@ def stamped(text, day):
 
 
 def lifecycle(day="2", seen=False, stale=None, merge=None):
-    return issues_main.Lifecycle(
+    return Lifecycle(
         key=lambda name: name.removeprefix("legacy "),
         stamp=lambda text: stamped(text, day),
         seen=lambda _report, _title: seen,
@@ -384,7 +386,7 @@ class TestBody(TestCase):
     def test_a_large_image_stays_under_the_body_limit(self):
         rows = [{**ROW, "id": f"CVE-2026-{index:06d}"} for index in range(2000)]
         text = body(rows)
-        self.assertLessEqual(len(text), issues_main.BODY_LIMIT)
+        self.assertLessEqual(len(text), BODY_LIMIT)
         hidden = 2000 - len(self._table(text))
         self.assertGreater(hidden, 0)
         self.assertIn(f"{hidden} more row(s)", text)

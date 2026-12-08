@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import cli.contributing.security.issues.__main__ as issues_main
+from cli.contributing.security.issues.body import COLUMNS
 from cli.meta.ci import runtime_vulnerabilities as rv
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
@@ -233,7 +234,7 @@ class TestParse(unittest.TestCase):
         rows = rows_of(collected(), NGINX_TITLE)
         critical = next(row for row in rows if row["severity"] == "CRITICAL")
         self.assertEqual(
-            {key: critical[key] for key in issues_main.COLUMNS},
+            {key: critical[key] for key in COLUMNS},
             {
                 "id": "CVE-2026-4738",
                 "severity": "CRITICAL",
@@ -286,7 +287,7 @@ class TestBody(unittest.TestCase):
         line = next(line for line in text.splitlines() if line.startswith(f"| {cve} "))
         return dict(
             zip(
-                issues_main.COLUMNS,
+                COLUMNS,
                 (cell.strip() for cell in line.strip("|").split("|")),
                 strict=True,
             )
