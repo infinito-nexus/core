@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -95,7 +94,6 @@ COLUMNS = (
     "suppressed_until",
 )
 BODY_LIMIT = 60000
-HIDDEN = re.compile(r"<!--.*-->")
 
 
 def title(row: Mapping[str, Any]) -> str:
@@ -340,10 +338,12 @@ def content(text: str) -> str:
         :func:`normalized` *text* without its hidden ``<!-- -->`` lines.
     """
     return "\n".join(
-        line
-        for line in normalized(text).splitlines()
-        if not HIDDEN.fullmatch(line.strip())
+        line for line in normalized(text).splitlines() if not hidden(line.strip())
     ).strip()
+
+
+def hidden(line: str) -> bool:
+    return len(line) >= 7 and line.startswith("<!--") and line.endswith("-->")
 
 
 def attempt(gh: Callable[[Sequence[str]], str], args: Sequence[str], done: str) -> str:
