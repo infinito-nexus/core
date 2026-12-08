@@ -1,6 +1,7 @@
 """Lookup ``compose_networks``: emit the top-level ``networks:`` block for
 a compose file. Reads the service_registry, the rendering role's
-``application_id`` and ``DEPLOYMENT_MODE`` from variables.
+``application_id``, ``DEPLOYMENT_MODE`` and ``NETWORK_IP_FAMILIES`` from
+variables.
 
 Usage in any ``compose.yml.j2``:
 
@@ -45,6 +46,12 @@ class LookupModule(LookupBase):
         if isinstance(net_cfg, dict) and "encryption" in net_cfg:
             swarm_encrypted = bool(net_cfg.get("encryption"))
 
+        families = resolve_var(ctx.templar, ctx.vars.get("NETWORK_IP_FAMILIES"))
+        if families is None:
+            raise AnsibleError(
+                "compose_networks lookup: NETWORK_IP_FAMILIES is required in variables"
+            )
+
         return [
             render_compose_networks(
                 application_id=str(application_id),
@@ -55,5 +62,6 @@ class LookupModule(LookupBase):
                 lookup_database=ctx.lookup_database,
                 swarm_encrypted=swarm_encrypted,
                 node_local=bool(kwargs.get("node_local", False)),
+                ipv6_active="ipv6" in families,
             )
         ]
