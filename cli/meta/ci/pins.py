@@ -6,7 +6,12 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from utils.cache.yaml import load_yaml_any
 from utils.docker.image.custom import custom_image_name
-from utils.docker.image.discovery import image_source, is_mirrorable_image
+from utils.docker.image.discovery import (
+    image_source,
+    is_mirrorable_image,
+    source_name,
+    version_tags,
+)
 from utils.docker.image.pin import pull_reference
 from utils.roles.custom import resolve_role_version
 from utils.roles.entity.name import entity_name
@@ -22,14 +27,18 @@ class Pins(NamedTuple):
     Args:
         sources: the pull reference of every image a role of the checkout
             pins, e.g.
-            ``docker.io/library/postgres:16``.
-        bases: the pull reference of the ``FROM`` base of every local build,
-            keyed by the ``<name>_custom:<version>`` reference it is tagged
-            with; empty for a build whose service declares no image.
+            ``docker.io/library/postgres:16``, every ``version_variants``
+            tag included; a digest pin without its digest, as
+            :func:`upstream` keys its image.
+        bases: the pull references the ``FROM`` base of every local build
+            may be, keyed by the ``<name>_custom:<version>`` reference it is
+            tagged with: the declared version and every ``version_variants``
+            tag, since that tag does not tell them apart; empty for a build
+            whose service declares no image.
     """
 
     sources: frozenset[str]
-    bases: Mapping[str, str]
+    bases: Mapping[str, tuple[str, ...]]
 
     def current(self, image: str) -> bool:
         """
@@ -49,7 +58,7 @@ def pins(roles: Path) -> Pins:
         The pinned images and local build bases of every role below *roles*.
     """
     sources: set[str] = set()
-    bases: dict[str, str] = {}
+    bases: dict[str, tuple[str, ...]] = {}
     for path in sorted(roles.glob(f"*/{ROLE_FILE_META_SERVICES}")):
         services = load_yaml_any(str(path), default_if_missing={})
         if not isinstance(services, dict):
@@ -64,14 +73,14 @@ def pins(roles: Path) -> Pins:
             )
             if not version:
                 continue
-            source = image_source(image, version) if image else ""
-            if source:
-                sources.add(source)
+            tags = version_tags(version, service.get("version_variants"))
+            candidates = tuple(image_source(image, tag) for tag in tags if image)
+            sources.update(source.split("@", 1)[0] for source in candidates)
             if service.get("custom"):
                 name = custom_image_name(
                     service["custom"], functools.partial(entity_name, role)
                 )
-                bases.setdefault(pull_reference(name, version), source)
+                bases.setdefault(pull_reference(name, version), candidates)
     return Pins(frozenset(sources), bases)
 
 
@@ -122,7 +131,8 @@ def upstream(label: str, prefix: str, pinned: Pins) -> str:
     if mirrored is not None:
         name = mirrored["upstream"]
     repository, separator, tag = name.rpartition(":")
-    if not separator or "/" in tag:
-        return name
-    source = image_source(repository, tag)
+    if separator and "/" not in tag:
+        source = image_source(repository, tag)
+    else:
+        source = source_name(name)
     return source if mirrored is not None or source in pinned.sources else name

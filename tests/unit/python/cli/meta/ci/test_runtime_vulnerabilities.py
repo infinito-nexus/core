@@ -39,7 +39,7 @@ ENGINE_ERROR = "❌ osv sbom: no OSV database for Wolfi"
 LOCAL_BASE = "docker.io/openresty/openresty:1.31.8.1-alpine"
 PINS = rv.Pins(
     sources=frozenset({"docker.io/library/nginx:1.31-alpine", LOCAL_BASE}),
-    bases={LOCAL: LOCAL_BASE},
+    bases={LOCAL: (LOCAL_BASE,)},
 )
 NODE = "web-app-x-swarm-mgr-01:5000"
 
@@ -482,6 +482,25 @@ class TestLifecycle(unittest.TestCase):
     def test_a_host_issue_stays_open_however_long_unseen(self):
         self.assertEqual(self.unseen(HOST_TITLE, ago(30)), [])
 
+    def legacy_pair(self, kept_seen, duplicate_seen):
+        gh, _ = lifecycle_sync(
+            EMPTY,
+            [
+                runtime_issue(1, LEGACY_TITLE, stamp("old", kept_seen), ago(30)),
+                runtime_issue(2, CLEAN_TITLE, stamp("old", duplicate_seen), ago(30)),
+            ],
+        )
+        return gh.touched(1)
+
+    def test_a_newer_sighting_on_a_duplicate_keeps_the_oldest_issue_open(self):
+        writes = self.legacy_pair(ago(30), ago(1))
+        self.assertNotIn("close", [call[1] for call in writes])
+        self.assertEqual(rv.last_seen({"body": argument(writes[0], "--body")}), ago(1))
+
+    def test_negative_control_an_older_duplicate_leaves_the_oldest_to_expire(self):
+        writes = self.legacy_pair(ago(30), ago(40))
+        self.assertEqual([call[1] for call in writes], ["edit", "close"])
+
     def test_a_recent_stamp_outranks_an_old_update(self):
         recent = stamp("old", ago(1))
         self.assertEqual(self.unseen(POSTGRES_TITLE, ago(30), recent), [])
@@ -527,10 +546,15 @@ class TestBacklog(unittest.TestCase):
 class TestCustomBuilds(unittest.TestCase):
     def test_a_local_build_row_names_the_base_its_role_builds_from(self):
         row = rows_of(collected(), LOCAL_TITLE)[0]
-        self.assertEqual(row["base"], LOCAL_BASE)
+        self.assertEqual(row["base"], (LOCAL_BASE,))
         self.assertNotEqual(
             rv.RUNTIME.source(row), rv.RUNTIME.source({**row, "base": None})
         )
+
+    def test_a_build_of_several_possible_bases_names_each(self):
+        row = rows_of(collected(), LOCAL_TITLE)[0]
+        variant = {**row, "base": (LOCAL_BASE, f"{LOCAL_BASE}-cuda")}
+        self.assertNotEqual(rv.RUNTIME.source(variant), rv.RUNTIME.source(row))
 
     def test_negative_control_a_pulled_image_has_no_base(self):
         self.assertEqual(

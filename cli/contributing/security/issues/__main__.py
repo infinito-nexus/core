@@ -25,12 +25,16 @@ class Lifecycle(NamedTuple):
             image of an issue it holds no rows for, so its stamp is renewed.
         stale: ``(title, issue) -> str | None``, the comment an issue the
             report neither sighted nor covers closes with; ``None`` keeps it.
+        merge: ``(kept, duplicate) -> body``, the body the oldest issue of a
+            key carries once a duplicate closes, e.g. with the newer
+            sighting of the two, so ``stale`` judges the key as a whole.
     """
 
     key: Callable[[str], str]
     stamp: Callable[[str], str]
     seen: Callable[[Mapping[str, Any], str], bool]
     stale: Callable[[str, Mapping[str, Any]], str | None]
+    merge: Callable[[Mapping[str, Any], Mapping[str, Any]], str]
 
 
 class Tracker(NamedTuple):
@@ -197,7 +201,8 @@ def sync(
         What was done to open, update and close one issue per image, one
         line per issue action; a ``failed`` line for a
         ``gh`` call that failed, while the other issues still run. At most
-        one open issue per image survives, the others close as duplicates.
+        one open issue per image survives, the others close as duplicates
+        after the survivor took the body ``lifecycle.merge`` gives it.
         An image whose CVE table changed gets a comment listing its
         unresolved CVEs and an updated body; an unchanged table leaves the
         issue alone, unless only its stamp changed, which renews the body
@@ -245,6 +250,12 @@ def sync(
         name = life.key(issue["title"]) if life else issue["title"]
         kept = existing.setdefault(name, issue)
         if kept is not issue:
+            merged = life.merge(kept, issue) if life else kept.get("body") or ""
+            if normalized(merged) != normalized(kept.get("body") or ""):
+                number = str(kept["number"])
+                edit = ["issue", "edit", number, "--repo", repo, "--body", merged]
+                actions.append(attempt(gh, edit, f"merged #{number} {name}"))
+                kept = existing[name] = {**kept, "body": merged}
             args = [
                 "issue",
                 "close",

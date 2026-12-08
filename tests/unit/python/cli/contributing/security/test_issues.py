@@ -39,12 +39,13 @@ def stamped(text, day):
     return f"{text}\n<!-- seen {day} -->"
 
 
-def lifecycle(day="2", seen=False, stale=None):
+def lifecycle(day="2", seen=False, stale=None, merge=None):
     return issues_main.Lifecycle(
         key=lambda name: name.removeprefix("legacy "),
         stamp=lambda text: stamped(text, day),
         seen=lambda _report, _title: seen,
         stale=stale or (lambda _title, _issue: None),
+        merge=merge or (lambda kept, _duplicate: kept["body"]),
     )
 
 
@@ -286,6 +287,23 @@ class TestLifecycle(TestCase):
             [(call[1], argument(call, "--title")) for call in retitle],
             [("edit", TITLE)],
         )
+
+    def test_the_oldest_issue_takes_the_merged_body_before_its_age_is_judged(self):
+        life = lifecycle(
+            stale=lambda _title, issue: None if issue["body"] == "new" else "aged out",
+            merge=lambda _kept, duplicate: duplicate["body"],
+        )
+        gh = FakeGh([self.issue(5, TITLE, "new"), self.issue(3, LEGACY_TITLE, "old")])
+        actions = issues_main.sync(UNCOVERED, "o/r", gh, tracked(life))
+        self.assertEqual(
+            actions,
+            [
+                f"merged #3 {TITLE}",
+                f"closed duplicate #5 {TITLE}",
+                f"retitled #3 {TITLE}",
+            ],
+        )
+        self.assertEqual(argument(self.writes_on(gh, 3)[0], "--body"), "new")
 
     def test_negative_control_without_a_lifecycle_titles_are_never_rekeyed(self):
         gh = FakeGh([self.issue(5, TITLE, "old"), self.issue(3, LEGACY_TITLE, "old")])

@@ -17,6 +17,7 @@ from cli.contributing.security.issues.__main__ import (
     GH_FAILURES,
     Lifecycle,
     Tracker,
+    content,
     run_gh,
     sync,
     title,
@@ -47,7 +48,8 @@ EVENT = re.compile(r"\{\"event\": \"hlth_runtime\.(?:target|summary)\".*$")
 
 
 def runtime_origin(row: Mapping[str, Any]) -> str:
-    built = f", built from `{row['base']}`" if row.get("base") else ""
+    bases = " or ".join(f"`{base}`" for base in row.get("base") or ())
+    built = f", built from {bases}" if bases else ""
     return f"Runtime: `{row['runtime']}`{built}"
 
 
@@ -200,6 +202,14 @@ def last_seen(issue: Mapping[str, Any]) -> dt.date:
     return dt.datetime.fromisoformat(issue["updatedAt"]).date()
 
 
+def marked(text: str, day: dt.date) -> str:
+    """
+    Returns:
+        *text* with the last-seen marker of *day*.
+    """
+    return f"{text}\n\n{SEEN.format(day=day.isoformat())}"
+
+
 def lifecycle(prefix: str, pinned: Pins, day: dt.date) -> Lifecycle:
     """
     Args:
@@ -210,11 +220,18 @@ def lifecycle(prefix: str, pinned: Pins, day: dt.date) -> Lifecycle:
 
     Returns:
         A lifecycle that files a legacy title under the key :func:`upstream`
-        gives its image, and closes an issue no deploy sighted for
+        gives its image, hands the newer last-seen day of a closing
+        duplicate to the issue it duplicates, and closes an issue no deploy
+        sighted for
         ``STALE_DAYS`` days unless a role still pins or builds its image or
         it names a host, so a run that deployed only a part of the roles or
         distros closes nothing it merely skipped.
     """
+
+    def merge(kept: Mapping[str, Any], duplicate: Mapping[str, Any]) -> str:
+        old = kept.get("body") or ""
+        newer = last_seen(duplicate)
+        return old if newer <= last_seen(kept) else marked(content(old), newer)
 
     def key(name: str) -> str:
         if not name.startswith(HEAD):
@@ -238,9 +255,10 @@ def lifecycle(prefix: str, pinned: Pins, day: dt.date) -> Lifecycle:
 
     return Lifecycle(
         key=key,
-        stamp=lambda text: f"{text}\n\n{SEEN.format(day=day.isoformat())}",
+        stamp=lambda text: marked(text, day),
         seen=lambda report, name: name in report["present"],
         stale=stale,
+        merge=merge,
     )
 
 

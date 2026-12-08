@@ -12,9 +12,12 @@ NGINX = "docker.io/library/nginx:1.31-alpine"
 MIRROR_NGINX = "ghcr.io/infinito-nexus/core/mirror/docker.io/nginx:1.31-alpine"
 LOCAL = "openresty_custom:1.31.8.1-alpine"
 LOCAL_BASE = "docker.io/openresty/openresty:1.31.8.1-alpine"
-PINS = Pins(sources=frozenset({NGINX, LOCAL_BASE}), bases={LOCAL: LOCAL_BASE})
+PINS = Pins(sources=frozenset({NGINX, LOCAL_BASE}), bases={LOCAL: (LOCAL_BASE,)})
 NODE = "web-app-x-swarm-mgr-01:5000"
 ROLE = "svc-prx-openresty"
+DIGEST = "sha256:" + "a" * 64
+MIRROR = "ghcr.io/infinito-nexus/core/mirror"
+LIBRETRANSLATE = "docker.io/libretranslate/libretranslate"
 
 
 def scanned(text, role=ROLE):
@@ -31,13 +34,13 @@ class TestCurrent(unittest.TestCase):
         self.assertTrue(PINS.current(NGINX))
 
     def test_a_local_build_tag_is_current(self):
-        self.assertTrue(Pins(frozenset(), {LOCAL: ""}).current(LOCAL))
+        self.assertTrue(Pins(frozenset(), {LOCAL: ()}).current(LOCAL))
 
     def test_negative_control_an_unknown_image_is_not_current(self):
         self.assertFalse(PINS.current("docker.io/library/nginx:1.30-alpine"))
 
     def test_negative_control_a_base_counts_only_through_its_own_pin(self):
-        self.assertFalse(Pins(frozenset(), {LOCAL: LOCAL_BASE}).current(LOCAL_BASE))
+        self.assertFalse(Pins(frozenset(), {LOCAL: (LOCAL_BASE,)}).current(LOCAL_BASE))
 
 
 class TestPins(unittest.TestCase):
@@ -55,8 +58,41 @@ class TestPins(unittest.TestCase):
         )
         self.assertEqual(
             pinned.bases,
-            {"openresty_custom:1.0-alpine": "docker.io/openresty/openresty:1.0-alpine"},
+            {
+                "openresty_custom:1.0-alpine": (
+                    "docker.io/openresty/openresty:1.0-alpine",
+                )
+            },
         )
+
+    def test_a_custom_build_maps_to_every_base_its_version_variants_select(self):
+        pinned = scanned(
+            "libretranslate:\n  image: libretranslate/libretranslate\n"
+            "  version: v1.10.0\n  version_variants:\n    - '-cuda'\n"
+            "  custom: true\n"
+        )
+        self.assertEqual(
+            list(pinned.bases.values()),
+            [(f"{LIBRETRANSLATE}:v1.10.0", f"{LIBRETRANSLATE}:v1.10.0-cuda")],
+        )
+
+    def test_a_version_variant_tag_is_pinned(self):
+        pinned = scanned(
+            "libretranslate:\n  image: libretranslate/libretranslate\n"
+            "  version: v1.10.0\n  version_variants:\n    - '-cuda'\n"
+        )
+        variant = upstream("libretranslate/libretranslate:v1.10.0-cuda", PREFIX, pinned)
+        self.assertTrue(pinned.current(variant))
+
+    def test_a_digest_pin_keeps_the_image_its_container_runs_current(self):
+        pinned = scanned(f"postgres:\n  image: postgres\n  version: '{DIGEST}'\n")
+        for label in (f"postgres@{DIGEST}", f"{MIRROR}/docker.io/postgres@{DIGEST}"):
+            with self.subTest(label=label):
+                self.assertTrue(pinned.current(upstream(label, PREFIX, pinned)))
+
+    def test_negative_control_an_unpinned_digest_image_is_not_current(self):
+        pinned = scanned(f"postgres:\n  image: postgres\n  version: '{DIGEST}'\n")
+        self.assertFalse(pinned.current(upstream(f"redis@{DIGEST}", PREFIX, pinned)))
 
     def test_negative_control_a_pulled_image_is_no_local_build(self):
         pinned = scanned("redis:\n  image: redis\n  version: '8'\n")
@@ -69,7 +105,7 @@ class TestPins(unittest.TestCase):
     def test_a_custom_build_without_an_image_maps_to_no_base(self):
         pinned = scanned("openresty:\n  version: '1'\n  custom: true\n")
         self.assertEqual(
-            (pinned.bases, pinned.sources), ({"openresty_custom:1": ""}, frozenset())
+            (pinned.bases, pinned.sources), ({"openresty_custom:1": ()}, frozenset())
         )
 
     def test_a_service_without_a_version_pins_nothing(self):
