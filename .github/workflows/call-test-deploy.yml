@@ -83,6 +83,11 @@ on:
         required: false
         type: string
         default: ""
+      upgrade:
+        description: "Commit or branch a compose row deploys first, then migrates to this commit with --migrate. Empty: no upgrade."
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       distros:
@@ -149,6 +154,11 @@ on:
         default: ""
       disable:
         description: "🚫 Provider keys removed on top of the row's own (comma-separated)"
+        required: false
+        type: string
+        default: ""
+      upgrade:
+        description: "⏫ Commit or branch a compose row deploys first, then migrates from. Empty: none"
         required: false
         type: string
         default: ""
@@ -518,6 +528,16 @@ jobs:
           source scripts/meta/env/load.sh
           echo "${VENV}/bin" >> "${GITHUB_PATH}"
 
+      - name: "🛑 Refuse an upgrade on a ${{ matrix.mode }} row"
+        if: ${{ inputs.upgrade != '' && matrix.mode != 'compose' }}
+        shell: bash
+        env:
+          UPGRADE: ${{ inputs.upgrade }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          echo "upgrade=${UPGRADE} runs on compose rows only; --migrate refuses swarm and a ${MODE} row has no compose stacks to move." >&2
+          exit 1
+
       - name: "🚀 Drill ${{ matrix.apps }} on ${{ matrix.distro }}/${{ matrix.filesystem }}"
         if: ${{ matrix.mode == 'swarm' }}
         timeout-minutes: 350
@@ -542,6 +562,7 @@ jobs:
           variant: ${{ matrix.variant }}
           disable: ${{ format('{0} {1}', matrix.disable, inputs.disable) }}
           network: ${{ matrix.network }}
+          INFINITO_UPGRADE_FROM: ${{ inputs.upgrade }}
           ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
