@@ -1,6 +1,6 @@
 import unittest
 
-from utils.networks.ownership import ownership_errors
+from utils.networks.ownership import ownership_errors, relocatable_networks
 
 DECLARED = {
     "matomo": [("web-app-matomo", "192.168.31.0/24")],
@@ -166,6 +166,63 @@ class TestOwnershipErrors(unittest.TestCase):
     def test_an_ipv6_subnet_never_clashes_with_an_ipv4_declaration(self):
         networks = [_network("v6only", "::c0a8:1f00/120")]
         self.assertEqual(ownership_errors(networks, DECLARED), [])
+
+
+class TestRelocatableNetworks(unittest.TestCase):
+    def test_drifted_networks_of_their_entity_are_relocatable_in_name_order(self):
+        networks = [
+            _network("postgres", "192.168.20.0/24", project="postgres"),
+            _network("matomo", "192.168.40.0/24", project="matomo"),
+        ]
+        self.assertEqual(
+            relocatable_networks(networks, DECLARED), ["matomo", "postgres"]
+        )
+
+    def test_networks_on_their_subnet_stay(self):
+        networks = [
+            _network("matomo", "192.168.31.0/28", project="matomo"),
+            _network("postgres", "192.168.200.0/24", project="svc-db-postgres"),
+        ]
+        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+
+    def test_unlabeled_and_role_labelled_drift_is_relocatable(self):
+        networks = [
+            _network("matomo", "192.168.40.0/24"),
+            _network("postgres", "192.168.20.0/24", project="svc-db-postgres"),
+        ]
+        self.assertEqual(
+            relocatable_networks(networks, DECLARED), ["matomo", "postgres"]
+        )
+
+    def test_a_network_without_a_subnet_is_relocatable(self):
+        networks = [
+            {"Name": "matomo", "Labels": {"com.docker.compose.project": "matomo"}}
+        ]
+        self.assertEqual(relocatable_networks(networks, DECLARED), ["matomo"])
+
+    def test_a_drifted_network_of_a_foreign_project_stays(self):
+        networks = [_network("matomo", "192.168.40.0/24", project="nextcloud")]
+        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+
+    def test_a_network_no_entity_owns_stays(self):
+        networks = [
+            _network("legacy", "192.168.200.0/25"),
+            _network("matomo_default", "10.208.3.0/24", project="matomo"),
+        ]
+        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+
+    def test_a_shared_entity_stays_on_the_subnet_of_any_of_its_roles(self):
+        networks = [_network("litellm", "192.168.76.0/24", project="litellm")]
+        self.assertEqual(relocatable_networks(networks, SHARED), [])
+
+    def test_every_relocatable_network_is_reported_as_drift(self):
+        networks = [
+            _network("matomo", "192.168.40.0/24", project="matomo"),
+            _network("postgres", "192.168.20.0/24", project="nextcloud"),
+        ]
+        errors = ownership_errors(networks, DECLARED)
+        for name in relocatable_networks(networks, DECLARED):
+            self.assertIn(f"network '{name}' holds", " ".join(errors))
 
 
 if __name__ == "__main__":
