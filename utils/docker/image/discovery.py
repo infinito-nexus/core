@@ -180,14 +180,25 @@ def image_source(image: str, version: str) -> str:
         quay.io/keycloak/keycloak + latest -> quay.io/keycloak/keycloak:latest
         ghcr.io/mastodon/mastodon + latest -> ghcr.io/mastodon/mastodon:latest
     """
+    return pull_reference(source_name(image), version)
+
+
+def source_name(image: str) -> str:
+    """
+    Args:
+        image: an image reference, with or without registry, tag or digest.
+
+    Returns:
+        The pull reference of *image* without tag or digest, e.g.
+        ``docker.io/library/postgres`` for ``postgres@sha256:...``.
+    """
     registry = _detect_registry(image)
-    bare = _strip_registry_prefix(image)
-    base, _suffix = split_name_and_suffix(bare)
+    base, _suffix = split_name_and_suffix(_strip_registry_prefix(image))
 
     if registry == "docker.io" and "/" not in base:
         base = f"library/{base}"
 
-    return pull_reference(f"{registry}/{base}", version)
+    return f"{registry}/{base}"
 
 
 def canonical_image_name(image: str) -> str:
@@ -204,6 +215,20 @@ def canonical_image_name(image: str) -> str:
     bare = _strip_registry_prefix(image)
     base, _suffix = split_name_and_suffix(bare)
     return base
+
+
+def version_tags(version: str, variants: object) -> list[str]:
+    """
+    Args:
+        version: the ``version`` a service declares.
+        variants: the service's ``version_variants``, the suffixes its vars
+            may append to *version*; anything but a list derives nothing.
+
+    Returns:
+        *version*, then every tag a non-blank suffix derives from it.
+    """
+    suffixes = variants if isinstance(variants, list) else []
+    return [version, *(version + str(s) for s in suffixes if str(s).strip())]
 
 
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
@@ -256,15 +281,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
             if not is_mirrorable_image(image):
                 continue
 
-            variants = service.get("version_variants")
-            suffixes = [""] + [
-                str(suffix)
-                for suffix in (variants if isinstance(variants, list) else [])
-                if str(suffix).strip()
-            ]
-
-            for suffix in suffixes:
-                tag = version + suffix
+            for tag in version_tags(version, service.get("version_variants")):
                 yield ImageRef(
                     role=role_name,
                     service=str(service_name),
@@ -273,7 +290,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
                     source=image_source(image, tag),
                     registry=_detect_registry(image),
                     source_file=ROLE_FILE_META_SERVICES,
-                    derived=bool(suffix),
+                    derived=tag != version,
                 )
 
             tags = architecture_tags(version, service.get("architecture_tags"))
