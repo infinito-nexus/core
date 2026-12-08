@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import subprocess
@@ -13,7 +14,7 @@ from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.docker.image.ref import dockerhub_repo, is_dockerhub
-from utils.docker.registry import manifest_exists
+from utils.docker.registry import fetch_registry_tags, manifest_exists
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
 from utils.update import checksum
@@ -94,14 +95,20 @@ def dockerhub_named_tags(image: str, match: str) -> list[str]:
         image: Docker Hub reference.
         match: substring the registry filters on, reaching tags beyond the
             first pages of the unfiltered listing.
+
+    Returns:
+        The Hub's filtered listing; the registry's complete listing filtered
+        on *match* when the Hub answers an error, a rate limit included, or
+        no tag.
     """
     query = urlencode({"name": match, "page_size": 100})
     url = f"https://hub.docker.com/v2/repositories/{dockerhub_repo(image)}/tags?{query}"
     try:
         payload = json.loads(get(url))
-    except (OSError, ValueError):
-        return []
-    return [str(result["name"]) for result in payload.get("results") or []]
+    except (OSError, ValueError, http.client.HTTPException):
+        payload = {}
+    found = [str(result["name"]) for result in payload.get("results") or []]
+    return found or [tag for tag in fetch_registry_tags(image) if match in tag]
 
 
 def registry_v2_tags(image: str, match: str = "") -> list[str]:
