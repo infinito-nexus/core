@@ -7,6 +7,7 @@ from plugins.filter.preflight import (
     preflight_address_plan,
     preflight_disk_usage,
     preflight_ip_families,
+    preflight_migration_stacks,
     preflight_plan_agreement,
     preflight_port_cgroups,
     preflight_port_conflicts,
@@ -33,6 +34,7 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_address_plan",
                 "preflight_disk_usage",
                 "preflight_ip_families",
+                "preflight_migration_stacks",
                 "preflight_plan_agreement",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
@@ -165,6 +167,37 @@ class TestPreflightFilters(unittest.TestCase):
     def test_a_skipped_cgroup_probe_means_no_container(self):
         ss = 'tcp LISTEN 0 1 0.0.0.0:443 0.0.0.0:* users:(("docker-proxy",pid=7,fd=4))'
         self.assertEqual(preflight_port_conflicts(ss, {"skipped": True}, PORTS), [])
+
+    def test_the_migration_reads_each_network_from_its_loop_var(self):
+        results = [
+            {
+                "ansible_loop_var": "preflight_migrate_network",
+                "preflight_migrate_network": "postgres",
+                "stdout_lines": ["matomo\t/opt/compose/matomo", "probe\t"],
+            }
+        ]
+        self.assertEqual(
+            preflight_migration_stacks(results, "/opt/compose", ["postgres"]),
+            {
+                "stacks": ["/opt/compose/matomo"],
+                "stranded": ["/opt/compose/matomo"],
+                "strangers": ["container 'probe' on network 'postgres'"],
+            },
+        )
+
+    def test_an_empty_loop_plans_nothing(self):
+        self.assertEqual(
+            preflight_migration_stacks([], "/opt/compose", []),
+            {"stacks": [], "stranded": [], "strangers": []},
+        )
+
+    def test_a_result_without_a_listing_is_a_filter_error(self):
+        with self.assertRaises(AnsibleFilterError):
+            preflight_migration_stacks(
+                [{"ansible_loop_var": "preflight_migrate_network"}],
+                "/opt/compose",
+                [],
+            )
 
 
 if __name__ == "__main__":
