@@ -8,6 +8,7 @@ from ansible.errors import AnsibleFilterError
 
 from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
+from utils.preflight.migration import migration_stacks
 from utils.preflight.plan import address_plan_errors, plan_disagreements
 from utils.preflight.ports import (
     containerised_pids,
@@ -168,12 +169,40 @@ def preflight_plan_agreement(
     return plan_disagreements(settings)
 
 
+def preflight_migration_stacks(
+    results: Sequence[Mapping[str, Any]],
+    compositions: str,
+    entities: Sequence[str],
+) -> dict[str, list[str]]:
+    """The compose stacks a migration stops, and the containers it cannot.
+
+    Args:
+        results: the registered loop results of ``container ps --all`` per
+            moved network, formatted as ``<names>\\t<compose working dir>``.
+        compositions: ``DIR_COMPOSITIONS`` resolved by ``realpath``.
+        entities: ``lookup('deploy_entities', group_names)``.
+    """
+    try:
+        listings = {
+            str(result[result["ansible_loop_var"]]): list(result["stdout_lines"])
+            for result in results
+        }
+    except (KeyError, TypeError) as exc:
+        raise AnsibleFilterError(
+            f"preflight_migration_stacks: unreadable container listing: {exc}"
+        ) from exc
+    return migration_stacks(
+        listings, str(compositions), [str(entity) for entity in entities]
+    )
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_address_plan": preflight_address_plan,
             "preflight_disk_usage": preflight_disk_usage,
             "preflight_ip_families": preflight_ip_families,
+            "preflight_migration_stacks": preflight_migration_stacks,
             "preflight_plan_agreement": preflight_plan_agreement,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
