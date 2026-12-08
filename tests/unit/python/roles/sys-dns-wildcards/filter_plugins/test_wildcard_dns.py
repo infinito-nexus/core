@@ -43,6 +43,15 @@ def _as_set(records):
     return {
         (r.get("type"), r.get("name"), r.get("content"), bool(r.get("proxied")))
         for r in records
+        if r.get("state", "present") == "present"
+    }
+
+
+def _withdrawn(records):
+    return {
+        (r["type"], r["name"])
+        for r in records
+        if r.get("state") == "absent" and "content" not in r
     }
 
 
@@ -102,6 +111,28 @@ class TestWildcardDNS(unittest.TestCase):
             ("AAAA", "*", "2606:4700:4700::1111", False),
         }
         self.assertEqual(got, expected)
+        self.assertEqual(_withdrawn(recs), set())
+
+    def test_unpublished_aaaa_is_withdrawn_from_every_wildcard(self):
+        for ip6, ipv6_enabled in (
+            ("2606:4700:4700::1111", False),
+            ("::1", True),
+            (None, True),
+        ):
+            with self.subTest(ip6=ip6, ipv6_enabled=ipv6_enabled):
+                recs = self.wildcard_records(
+                    current_play_domains_all={"svc": ["a.b.example.com"]},
+                    apex="example.com",
+                    ip4="203.0.113.9",
+                    ip6=ip6,
+                    explicit_domains=None,
+                    min_child_depth=2,
+                    ipv6_enabled=ipv6_enabled,
+                )
+                self.assertEqual(_withdrawn(recs), {("AAAA", "*"), ("AAAA", "*.b")})
+                self.assertFalse(
+                    [r for r in recs if r["type"] == "AAAA" and "content" in r]
+                )
 
     def test_ipv6_disabled_and_private_ipv6_filtered(self):
         apex = "example.com"
@@ -173,7 +204,7 @@ class TestWildcardDNS(unittest.TestCase):
             min_child_depth=2,
             ipv6_enabled=True,
         )
-        self.assertTrue(all(r.get("proxied") is True for r in recs))
+        self.assertTrue(all(r.get("proxied") is True for r in recs if "content" in r))
         self.assertEqual(
             _as_set(recs),
             {
