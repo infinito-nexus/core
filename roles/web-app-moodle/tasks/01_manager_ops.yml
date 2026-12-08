@@ -28,18 +28,20 @@
 
 - name: "▶️ Run Moodle install (idempotent)"
   shell: >
-    IFS= read -r MOODLE_ADMIN_PASSWORD || :; : "${MOODLE_ADMIN_PASSWORD:?arrived empty on stdin}" && export MOODLE_ADMIN_PASSWORD &&
-    container exec --user {{ MOODLE_RUNTIME_USER }} -e MOODLE_ADMIN_PASSWORD
+    IFS= read -r MOODLE_ADMIN_PASSWORD && : "${MOODLE_ADMIN_PASSWORD:?arrived empty on stdin}" && export MOODLE_ADMIN_PASSWORD &&
+    container exec -i --user {{ MOODLE_RUNTIME_USER }}
+    -e MOODLE_CLI_DIR={{ MOODLE_CLI_DIR | quote }}
+    -e MOODLE_ADMIN_USERNAME={{ MOODLE_ADMIN_USERNAME | quote }}
+    -e MOODLE_ADMIN_PASSWORD
+    -e MOODLE_ADMIN_EMAIL={{ MOODLE_ADMIN_EMAIL | quote }}
+    -e MOODLE_SITE_FULLNAME={{ MOODLE_SITE_TITLE | quote }}
+    -e MOODLE_SITE_SHORTNAME=Academy
     {{ MOODLE_CONTAINER_ADDRESS }}
-    sh -lc 'php {{ MOODLE_CLI_DIR }}/install_database.php
-    --agree-license
-    --adminuser="{{ MOODLE_ADMIN_USERNAME }}"
-    --adminpass="$MOODLE_ADMIN_PASSWORD"
-    --adminemail="{{ MOODLE_ADMIN_EMAIL }}"
-    --fullname="{{ MOODLE_SITE_TITLE }}"
-    --shortname=Academy'
+    php
   args:
-    stdin: "{{ MOODLE_ADMIN_PASSWORD }}"
+    stdin: |-
+      {{ MOODLE_ADMIN_PASSWORD }}
+      {{ lookup('file', 'php/provision/install_database.php') }}
   register: moodle_install
   retries: 20
   delay: 15

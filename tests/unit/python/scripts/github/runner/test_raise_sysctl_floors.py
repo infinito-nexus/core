@@ -23,23 +23,10 @@ HOSTED_IMAGE = {
     "vm.max_map_count": "262144",
 }
 
-SUDO_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-    'if [ -x "${STUB_BIN}/$1" ]; then exec "${STUB_BIN}/$1" "${@:2}"; fi\n'
-    'echo "unstubbed sudo $1" >&2\n'
-    "exit 97\n"
-)
-SYSCTL_READ_STUB = (
-    "#!/usr/bin/env bash\n"
-    'if [ "$1" != -n ]; then echo "sysctl $1 ran without sudo" >&2; exit 98; fi\n'
-    'grep -m1 "^$2 " "${STUB_STATE}" | cut -d" " -f2-\n'
-)
-SYSCTL_WRITE_STUB = (
-    "#!/usr/bin/env bash\n"
-    '[ "$1" = -w ] || exit 96\n'
-    'printf "%s\\n" "$2" >>"${STUB_WRITES}"\n'
-)
+FIXTURES = Path(__file__).parent / "fixtures" / "raise_sysctl_floors"
+SUDO_STUB = FIXTURES / "sudo.sh"
+SYSCTL_READ_STUB = FIXTURES / "sysctl" / "read.sh"
+SYSCTL_WRITE_STUB = FIXTURES / "sysctl" / "write.sh"
 
 
 def runner_floors() -> dict[str, str]:
@@ -67,13 +54,12 @@ def run(
         bin_dir.mkdir()
         stub_bin = root / "privileged"
         stub_bin.mkdir()
-        for path, body in (
+        for path, fixture in (
             (bin_dir / "sudo", SUDO_STUB),
             (bin_dir / "sysctl", SYSCTL_READ_STUB),
             (stub_bin / "sysctl", SYSCTL_WRITE_STUB),
         ):
-            path.write_text(body)
-            path.chmod(0o755)
+            path.symlink_to(fixture)
         state = root / "state"
         state.write_text("".join(f"{key} {value}\n" for key, value in current.items()))
         vars_file = RUNNER_VARS

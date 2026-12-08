@@ -19,6 +19,7 @@ STORAGE_CONSTRAINED: false # Storage constraint means that Infinito.Nexus prefer
 CONTAINER_PRUNE_KEEP_LABEL: "nexus.infinito.prune=keep" # Image label the storage-constrained prune never removes, for locally built FROM-only base images
 
 MASK_CREDENTIALS_IN_LOGS: true
+CREDENTIALS_LEAKED: false # True when the last `credentials reset --leaked` answered a leak: no replaced secret keeps a grace window
 
 IAM_USERNAME_MAX_LENGTH: "{{ lookup('account_policy', 'username_max_length') }}" # human username ceiling: smallest username_max_length of any roles/*/meta/account.yml
 IAM_ACCOUNT_MAX_LENGTH: "{{ lookup('account_policy', 'account_max_length') }}" # agent account ceiling: smallest username_max_length of an agent_reachable role

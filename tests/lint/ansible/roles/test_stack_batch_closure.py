@@ -58,6 +58,7 @@ ACCUMULATORS = frozenset(
         "service_loader_post_run",
         "system_service_run_list",
         "system_service_run_once_list",
+        "system_service_run_detached_list",
         "cf_zones_to_purge",
     }
 )

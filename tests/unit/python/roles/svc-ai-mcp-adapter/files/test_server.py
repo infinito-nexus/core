@@ -6,6 +6,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from typing import ClassVar
 from unittest.mock import patch
 
 from . import PROJECT_ROOT
@@ -369,6 +370,69 @@ class TestAgentCallers(unittest.TestCase):
     def test_an_agent_without_a_policy_reaches_nothing(self):
         recorder = self._handle("impl0a", "tok-impl", "example_list")
         self.assertEqual(403, recorder.status)
+
+
+class TestAuditConsumer(unittest.TestCase):
+    """The audited consumer is what the bearer proves, never what a header claims."""
+
+    FORGED: ClassVar[dict[str, str]] = {"X-Infinito-Consumer": "web-app-forged"}
+
+    def setUp(self):
+        self.module = load()
+        self.module.AGENT_TOKENS = {"mant0a": "tok-mant"}
+        self.module.AGENT_POLICIES = {"mant0a": AGENT_POLICY}
+        self.module.CONTRACT["limits"]["request_bytes"] = 4096
+
+    def _audited(self, headers):
+        handler = self.module.Handler.__new__(self.module.Handler)
+        recorder = Recorder()
+        handler.send_response = recorder.send_response
+        handler.send_header = recorder.send_header
+        handler.end_headers = recorder.end_headers
+        handler.wfile = type("W", (), {"write": lambda _s, _data: None})()
+        handler.path = self.module.ENDPOINT
+        request = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "example_list", "arguments": {}},
+        }
+        payload = json.dumps(request).encode()
+        handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
+        handler.headers = {"Content-Length": str(len(payload)), **headers}
+        events = []
+        with (
+            patch.object(self.module, "call_upstream", lambda *_a: {"ok": True}),
+            patch.object(self.module, "log", events.append),
+        ):
+            handler.do_POST()
+        return recorder.status, [event["consumer"] for event in events]
+
+    def test_a_forged_consumer_header_does_not_name_the_shared_bearer_caller(self):
+        status, consumers = self._audited(
+            {"Authorization": "Bearer real", **self.FORGED}
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(
+            [self.module.auth.authorize_client("real", "Bearer real")], consumers
+        )
+
+    def test_a_forged_consumer_header_does_not_rename_an_agent(self):
+        status, consumers = self._audited(
+            {
+                "Authorization": "Bearer tok-mant",
+                self.module.AGENT_HEADER: "mant0a",
+                **self.FORGED,
+            }
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(["mant0a"], consumers)
+
+    def test_a_forged_header_without_a_valid_bearer_is_refused_unaudited(self):
+        status, consumers = self._audited(
+            {"Authorization": "Bearer wrong", **self.FORGED}
+        )
+        self.assertEqual((401, []), (status, consumers))
 
 
 class TestContentLength(unittest.TestCase):

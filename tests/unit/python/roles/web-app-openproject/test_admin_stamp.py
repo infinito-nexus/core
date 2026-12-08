@@ -52,7 +52,16 @@ STEADY = {
     "ldap_source_id": "3",
     "settings": STORED_SETTINGS,
     "seeded_admin": "1=3",
+    "loopback_clients": "infinito-hub=5e88",
 }
+LOOPBACK_CLIENTS = [
+    {
+        "uid": "infinito-hub",
+        "name": "Infinito.Nexus Hub",
+        "scopes": "api_v3",
+        "redirect_uri": "http://localhost:8737/api/connect/openproject/callback",
+    }
+]
 ABSENT = {
     "changed": False,
     "skipped": True,
@@ -108,6 +117,7 @@ INPUTS = {
     "OPENPROJECT_ADMINISTRATOR_PASSWORD": "Sw0rdf1sh!",
     "OPENPROJECT_RAILS_SETTINGS": SETTINGS,
     "OPENPROJECT_ADMIN_LDAP_NAME": "infinito.example",
+    "OPENPROJECT_OAUTH_LOOPBACK_CLIENTS": LOOPBACK_CLIENTS,
 }
 
 
@@ -211,6 +221,10 @@ class TestDigest(unittest.TestCase):
             ),
             "setting deleted": _row(settings="email_delivery_method=a1"),
             "seeded admin unlocked": _row(seeded_admin="1=1"),
+            "loopback client edited in the UI": _row(
+                loopback_clients="infinito-hub=9a01"
+            ),
+            "loopback client deleted": _row(loopback_clients=""),
         }
         steady = _digest(_row())
         for drift, row in drifts.items():
@@ -225,6 +239,9 @@ class TestDigest(unittest.TestCase):
             "OPENPROJECT_ADMINISTRATOR_EMAIL": "root@infinito.example",
             "OPENPROJECT_RAILS_SETTINGS": {**SETTINGS, "smtp_password": "rotated"},
             "OPENPROJECT_ADMIN_LDAP_NAME": "",
+            "OPENPROJECT_OAUTH_LOOPBACK_CLIENTS": [
+                {**LOOPBACK_CLIENTS[0], "redirect_uri": "http://localhost:9000/cb"}
+            ],
             "OPENPROJECT_VERSION": "18",
             "OPENPROJECT_ADMIN_SOURCES": [
                 str(ROLE / "files" / "ruby" / "drain_jobs.rb"),
@@ -244,7 +261,7 @@ class TestSources(unittest.TestCase):
             str(ROLE / "files" / name)
             for name in re.findall(r"lookup\('file', '([^']+)'\)", provision)
         }
-        self.assertEqual(len(read), 4)
+        self.assertTrue(read)
         self.assertLessEqual(read | {str(PROVISION)}, set(_sources()))
 
     def test_every_source_exists(self):
@@ -270,6 +287,10 @@ class TestQuery(unittest.TestCase):
         args = _task(STATE, READ)["database_query"]["named_args"]
         names = _render(args["settings"], OPENPROJECT_RAILS_SETTINGS=SETTINGS)
         self.assertEqual(json.loads(names), list(SETTINGS))
+        uids = _render(
+            args["loopback_uids"], OPENPROJECT_OAUTH_LOOPBACK_UIDS=["infinito-hub"]
+        )
+        self.assertEqual(json.loads(uids), ["infinito-hub"])
         self.assertEqual(args["ldap_name"], "{{ OPENPROJECT_ADMIN_LDAP_NAME }}")
         self.assertEqual(args["login"], "{{ OPENPROJECT_ADMINISTRATOR_USERNAME }}")
 

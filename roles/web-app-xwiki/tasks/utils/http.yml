@@ -6,6 +6,7 @@
 # Param: xwiki_http_status           - statuses that end the retries; any other fails the task once the retries run out
 # Param: xwiki_http_retry_markers    - content substrings that force another attempt
 # Param: xwiki_http_retries          - retries
+# Param: xwiki_http_deadline         - optional epoch seconds; the first attempt ending after it stops the retries
 # Param: xwiki_http_delay            - delay seconds between attempts
 # Param: xwiki_http_timeout          - request timeout seconds
 # Param: xwiki_http_follow_redirects - 'safe' follows GET/HEAD redirects, 'none' answers with the redirect
@@ -30,9 +31,11 @@
       retries: "{{ xwiki_http_retries }}"
       delay: "{{ xwiki_http_delay }}"
       until:
-        - _xwiki_http.rc == 0
-        - (_xwiki_http.stdout | from_json).status in xwiki_http_status
-        - xwiki_http_retry_markers | select('in', (_xwiki_http.stdout | from_json).content) | list | length == 0
+        - >-
+          (_xwiki_http.rc == 0
+          and (_xwiki_http.stdout | from_json).status in xwiki_http_status
+          and xwiki_http_retry_markers | select('in', (_xwiki_http.stdout | from_json).content) | list | length == 0)
+          or (xwiki_http_deadline is defined and now().timestamp() >= (xwiki_http_deadline | float))
       changed_when: >-
         xwiki_http_method == 'DELETE'
         and _xwiki_http.rc == 0

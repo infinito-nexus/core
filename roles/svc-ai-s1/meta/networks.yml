@@ -27,3 +27,53 @@ cache:
       revision: "d0a4e53d09cebe6bc963dd9be319d4279084bb2d"
       sha256: "c2043d84b0dee751af5121a7d1f0267ce63a5ea25889fbd524d7789dfff04480"
       bytes: "724"
+    laya--rl_agent_config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/rl_agent_config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd"
+      bytes: "745"
+    laya--encoder--config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/encoder/config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979"
+      bytes: "2083"
+    laya--tokenizer--tokenizer.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/tokenizer/tokenizer.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30"
+      bytes: "3583228"
+    laya--tokenizer--tokenizer_config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/tokenizer/tokenizer_config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+      bytes: "308"
+    laya--multilingual--rl_agent_config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/multilingual/rl_agent_config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "25061739243b617ad88d1219ba6f8a9c86c5881ca28df024fa2d9b3b2fcc30c6"
+      bytes: "472"
+    laya--multilingual--encoder--config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/multilingual/encoder/config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "83f6916d13ef0f556ac461f28308dc2bffa7ebeadee8ec9e2db5812020ea5bb4"
+      bytes: "1938"
+    laya--multilingual--tokenizer--tokenizer_config.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/multilingual/tokenizer/tokenizer_config.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "6c6b2d8e3c84ce0e671c129cd6b374b235d6f9863042a5836358d00a89bbb5a1"
+      bytes: "524"
+    laya--model.safetensors:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/model.safetensors
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c"
+      bytes: "842609210"
+    laya--multilingual--model.safetensors:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/multilingual/model.safetensors
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "9d628fd971b700382ac6f65920a86f149777b2e748e0c955fb3b19695aa8f204"
+      bytes: "643835514"
+    laya--multilingual--tokenizer--tokenizer.json:
+      url: https://huggingface.co/convaiinnovations/laya/resolve/55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851/multilingual/tokenizer/tokenizer.json
+      revision: "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"
+      sha256: "609d8f4c067cd3950f88594c5a802616cea245823836ef5848ee4fc40aab5b6f"
+      bytes: "34363188"

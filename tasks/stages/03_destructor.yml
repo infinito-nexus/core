@@ -54,14 +54,21 @@
         name: test-e2e-cli
       when: RUNTIME in ['dev', 'act', 'github']
   always:
-    - name: "🔓 Unlock all timers"
-      include_role:
-        name: sys-service-terminator
-        tasks_from: 02_unlock.yml
+    - name: "⏳ Await the services started in the background, then unlock the timers"
+      block:
+        - name: "⏳ Await the services the terminator started in the background"
+          include_role:
+            name: sys-service-terminator
+            tasks_from: 03_await.yml
+      always:
+        - name: "🔓 Unlock all timers"
+          include_role:
+            name: sys-service-terminator
+            tasks_from: 02_unlock.yml
 
-    - name: "🧊 Mark the timers of this host as unlocked"
-      ansible.builtin.set_fact:
-        deploy_timers_unlocked: true
+        - name: "🧊 Mark the timers of this host as unlocked"
+          ansible.builtin.set_fact:
+            deploy_timers_unlocked: true
 
 - name: "⏯️ Apply the persisted pause state of every application as the last step"
   include_role:

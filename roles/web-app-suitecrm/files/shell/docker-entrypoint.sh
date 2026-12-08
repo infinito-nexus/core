@@ -8,11 +8,16 @@ INSTALL_FLAG="${APP_DIR}/public/installed.flag"
 SEED_DIR="${SUITECRM_SEED_DIR:?SUITECRM_SEED_DIR must be baked into the image}"
 APP_VERSION="${SUITECRM_APP_VERSION:?SUITECRM_APP_VERSION must be baked into the image}"
 SEED_STAMP="${APP_DIR}/.tree-seeded"
+EXTENSION_CONFIG_STAMP="${APP_DIR}/.extension-config.sha256"
 TREE_VERSION_FILE="${APP_DIR}/VERSION"
 UPGRADE_DIR="${APP_DIR}/tmp/package/upgrade"
 UPGRADE_PACKAGE="SuiteCRM-${APP_VERSION}"
 
 log() { printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "[suitecrm-entrypoint]" "$*" >&2; }
+
+extension_config_hash() {
+  find "${APP_DIR}/extensions" \( -path '*/config/*' -o -path '*/backend/*' \) -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1
+}
 
 version_lt() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
@@ -199,9 +204,14 @@ if [ "$_have_lock" = "1" ]; then
     log "SuiteCRM already installed - skipping installer."
   fi
 
-  if [ -d "${APP_DIR}/cache/prod" ] && [ -n "$(find "${APP_DIR}/extensions" \( -path '*/config/*' -o -path '*/backend/*' \) -type f -newer "${APP_DIR}/cache/prod" -print -quit)" ]; then
+  _extension_config_hash=$(extension_config_hash)
+  _cached_extension_config_hash=""
+  if [ -f "$EXTENSION_CONFIG_STAMP" ]; then
+    _cached_extension_config_hash=$(cat "$EXTENSION_CONFIG_STAMP")
+  fi
+  if [ -d "${APP_DIR}/cache/prod" ] && [ "$_extension_config_hash" != "$_cached_extension_config_hash" ]; then
     CACHE_REFRESH=1
-    log "Extension config or backend code is newer than the prod cache - refreshing it."
+    log "Extension config or backend code differs from the one the prod cache was built from - refreshing it."
   fi
 
   _cache_ok=1
@@ -222,6 +232,7 @@ if [ "$_have_lock" = "1" ]; then
   chown -R "$WEB_USER:$WEB_GROUP" "${APP_DIR}/logs"
 
   if [ "$_cache_ok" = "1" ]; then
+    printf '%s\n' "$_extension_config_hash" > "$EXTENSION_CONFIG_STAMP"
     printf '%s\n' "$APP_VERSION" > "$BOOT_DONE"
   else
     log "WARNING: the Symfony cache pass failed - serving without the boot marker so the next leader refreshes the cache."

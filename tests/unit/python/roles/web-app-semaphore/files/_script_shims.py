@@ -83,15 +83,7 @@ HELPERS = (
     "roles/web-app-semaphore/files/python/proof_of_release.py",
     "roles/web-app-semaphore/files/python/transport_guard.py",
     "roles/web-app-semaphore/files/python/inventory_guard.py",
-    "utils/__init__.py",
-    "utils/platform_monitoring.py",
-    "utils/monitoring/__init__.py",
-    "utils/monitoring/addresses.py",
-    "utils/monitoring/agent.py",
-    "utils/monitoring/federation.py",
-    "utils/monitoring/hosts.py",
-    "utils/monitoring/paths.py",
-    "utils/monitoring/share.py",
+    "utils",
     f"roles/svc-prx-openresty/{ROLE_FILE_META_VOLUMES}",
 )
 PERMIT_KEYS = "prohibit-password"

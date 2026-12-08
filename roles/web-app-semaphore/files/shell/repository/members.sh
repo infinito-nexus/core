@@ -61,7 +61,7 @@ if [ "${MEMBERS_ACTION}" = invite ]; then
 	python3 "${here}/../../python/bao/login.py" "${BAO_TOKEN_FILE}"
 fi
 keycloak="${INFINITO_SRC_DIR:?the runner image names no core tree}/roles/web-app-keycloak/files/python"
-export PYTHONPATH="${keycloak}:${keycloak}/workspace"
+export PYTHONPATH="${keycloak}:${keycloak}/workspace:${INFINITO_SRC_DIR}"
 
 if [ "${MEMBERS_ACTION}" = list ]; then
 	python3 "${keycloak}/workspace/members.py" list

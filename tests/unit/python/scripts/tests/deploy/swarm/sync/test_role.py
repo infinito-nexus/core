@@ -16,22 +16,7 @@ SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "swarm" / "sync" / "rol
 ROLE_SH = "scripts/tests/deploy/swarm/sync/role.sh"
 SYNCED = f"{ROLE_SH} app=web-app-demo"
 MANAGER = "demo-swarm-mgr-01"
-DOCKER_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-    'case "$1" in\n'
-    "inspect)\n"
-    '  [ "${STUB_RUNNING}" != missing ] || exit 1\n'
-    '  echo "${STUB_RUNNING}"\n'
-    "  ;;\n"
-    "ps)\n"
-    '  case "$*" in *"label=infinito.worktree=own"*)\n'
-    '    for id in ${STUB_ACT_IDS}; do echo "${id}"; done ;;\n'
-    "  esac\n"
-    "  ;;\n"
-    'exec) exit "${STUB_EXEC_RC}" ;;\n'
-    "esac\n"
-)
+DOCKER_STUB = Path(__file__).parent / "fixtures" / "docker.sh"
 _SCRIPT_KEYS = ("BASH_ENV", "INFINITO_CONTAINER", "app", "variant", "SWARM_NAME")
 
 
@@ -56,9 +41,7 @@ def sync(
         The finished process and every docker invocation in order.
     """
     with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "docker"
-        stub.write_text(DOCKER_STUB)
-        stub.chmod(0o755)
+        (Path(tmp) / "docker").symlink_to(DOCKER_STUB)
         log = Path(tmp) / "docker.log"
         log.touch()
         env = {k: v for k, v in os.environ.items() if k not in _SCRIPT_KEYS}

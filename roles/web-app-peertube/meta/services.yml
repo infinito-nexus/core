@@ -49,6 +49,7 @@ seaweedfs:
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
   public: true
+  object_acl: true
 # nocheck: playwright-service-flag: shared provider entity; the app itself is covered by this role's own Playwright spec
 peertube:
   healthcheck:
@@ -62,7 +63,7 @@ peertube:
   enabled: true # nocheck: dynamic-flag
   shared: true
   name: peertube
-  version: v8.3.2
+  version: v9.0.0
   image: chocobozzz/peertube
   min_storage: 841MB
   live:
@@ -100,11 +101,6 @@ peertube:
         enforced: true
       registration:
         enabled: "{{ lookup('login_method', 'web-app-peertube', 'registration') }}"
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v8.3.2"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — verified by web-svc-design provider spec
 design:
   bond: 1

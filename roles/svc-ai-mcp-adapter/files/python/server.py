@@ -398,13 +398,13 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         agent = self.headers.get(AGENT_HEADER, "")
+        presented = self.headers.get("Authorization", "")
         try:
-            if agent:
-                auth.authorize_agent(
-                    AGENT_TOKENS, agent, self.headers.get("Authorization", "")
-                )
-            else:
-                auth.authorize_client(BEARER, self.headers.get("Authorization", ""))
+            consumer = (
+                auth.authorize_agent(AGENT_TOKENS, agent, presented)
+                if agent
+                else auth.authorize_client(BEARER, presented)
+            )
         except PermissionError:
             self._respond(401, {"error": auth.DENY_UNAUTHENTICATED})
             return
@@ -423,7 +423,6 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(400, {"error": "invalid_json"})
             return
 
-        consumer = agent or self.headers.get("X-Infinito-Consumer", "unknown")
         correlation_id = self.headers.get("X-Correlation-Id") or str(uuid.uuid4())
 
         if "id" not in request:

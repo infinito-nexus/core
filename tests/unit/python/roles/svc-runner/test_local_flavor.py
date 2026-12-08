@@ -50,10 +50,7 @@ QUEUE_ENV_KEYS = (
 )
 
 
-STUB_PYTHON = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "${PWD}" "${PYTHONPATH:-}" "$@" >> "${STUB_LOG}"\n'
-)
+STUB_PYTHON = Path(__file__).parent / "fixtures" / "python3.sh"
 
 
 def _local_entrypoint(overrides: dict[str, str | None]) -> tuple[int, list[dict]]:
@@ -72,9 +69,7 @@ def _local_entrypoint(overrides: dict[str, str | None]) -> tuple[int, list[dict]
         bin_dir, src = root / "bin", root / "src"
         bin_dir.mkdir()
         src.mkdir()
-        stub = bin_dir / "python3"
-        stub.write_text(STUB_PYTHON, encoding="utf-8")
-        stub.chmod(0o755)
+        (bin_dir / "python3").symlink_to(STUB_PYTHON)
         log = root / "python3.log"
         env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",

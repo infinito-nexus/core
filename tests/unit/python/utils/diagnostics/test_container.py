@@ -8,7 +8,9 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -52,7 +54,7 @@ class InZoneProbeTests(unittest.TestCase):
     zone in a drop-in and leaves only a conf-dir pointer in the main file."""
 
     def _zone(self, main: Path) -> str:
-        probe = _load()._INZONE_PROBE.replace("/etc/dnsmasq.conf", str(main))
+        probe = _load().host._INZONE_PROBE.replace("/etc/dnsmasq.conf", str(main))
         inner = probe.split("rescue-probe.$(", 1)[1].rsplit(")", 1)[0]
         proc = subprocess.run(
             ["sh", "-c", inner], capture_output=True, text=True, check=False
@@ -86,36 +88,46 @@ class InZoneProbeTests(unittest.TestCase):
 class HelperTests(unittest.TestCase):
     def test_sanitize_replaces_unsafe_chars(self):
         mod = _load()
-        self.assertEqual(mod.sanitize("a/b:c d"), "a_b_c_d")
-        self.assertEqual(mod.sanitize("ok-1.2_x"), "ok-1.2_x")
+        self.assertEqual(mod.best_effort.sanitize("a/b:c d"), "a_b_c_d")
+        self.assertEqual(mod.best_effort.sanitize("ok-1.2_x"), "ok-1.2_x")
 
     def test_list_lines_empty_on_failure(self):
         mod = _load()
-        with mock.patch.object(mod, "run", return_value=_cp([], rc=1, stdout=b"x\n")):
-            self.assertEqual(mod.list_lines(["c"]), [])
-        with mock.patch.object(mod, "run", return_value=_cp([], stdout=b"a\n\nb\n")):
-            self.assertEqual(mod.list_lines(["c"]), ["a", "b"])
+        with mock.patch.object(
+            mod.best_effort, "run", return_value=_cp([], rc=1, stdout=b"x\n")
+        ):
+            self.assertEqual(mod.best_effort.list_lines(["c"]), [])
+        with mock.patch.object(
+            mod.best_effort, "run", return_value=_cp([], stdout=b"a\n\nb\n")
+        ):
+            self.assertEqual(mod.best_effort.list_lines(["c"]), ["a", "b"])
 
     def test_source_name_keeps_the_path_readable(self):
         mod = _load()
-        self.assertEqual(mod.source_name("/proc/net/udp6"), "proc-net-udp6.txt")
-        self.assertEqual(mod.source_name("/etc/resolv.conf"), "etc-resolv-conf.txt")
         self.assertEqual(
-            mod.source_name("/proc/net/stat/nf_conntrack"),
+            mod.best_effort.source_name("/proc/net/udp6"), "proc-net-udp6.txt"
+        )
+        self.assertEqual(
+            mod.best_effort.source_name("/etc/resolv.conf"), "etc-resolv-conf.txt"
+        )
+        self.assertEqual(
+            mod.best_effort.source_name("/proc/net/stat/nf_conntrack"),
             "proc-net-stat-nf-conntrack.txt",
         )
 
     def test_run_never_raises_on_missing_binary(self):
         mod = _load()
-        result = mod.run(["/does/not/exist-xyz"])
+        result = mod.best_effort.run(["/does/not/exist-xyz"])
         self.assertEqual(result.returncode, 124)
 
     def test_a_silent_failure_records_its_exit_status(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            with mock.patch.object(mod, "run", return_value=_cp([], rc=2)):
-                mod.capture(out, "probe.txt", ["getent", "hosts", "example.org"])
+            with mock.patch.object(mod.best_effort, "run", return_value=_cp([], rc=2)):
+                mod.best_effort.capture(
+                    out, "probe.txt", ["getent", "hosts", "example.org"]
+                )
             probe = (
                 out / "probe.txt"
             ).read_text()  # nocheck: cache-read - tempdir fixture
@@ -133,7 +145,7 @@ class HelperTests(unittest.TestCase):
             ),
             contextlib.redirect_stderr(err),
         ):
-            mod.write(Path(td) / "x.txt", b"data")
+            mod.best_effort.write(Path(td) / "x.txt", b"data")
         self.assertIn("No space left on device", err.getvalue())
 
 
@@ -143,9 +155,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"myhost\n")
+                mod.best_effort, "run", return_value=_cp([], stdout=b"myhost\n")
             ):
-                mod.collect_host(out, "app", "ctx", "STAMP")
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             meta = (
                 out / "meta.txt"
             ).read_text()  # nocheck: cache-read - tempdir fixture
@@ -158,20 +170,22 @@ class CollectTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as td,
             mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(mod, "run", return_value=_cp([], stdout=b"h\n")),
+            mock.patch.object(
+                mod.best_effort, "run", return_value=_cp([], stdout=b"h\n")
+            ),
         ):
             os.environ.pop("INFINITO_DNS53_SAMPLER_LOG", None)
             with self.assertRaises(KeyError):
-                mod.collect_host(Path(td), "app", "ctx", "STAMP")
+                mod.host.collect_host(Path(td), "app", "ctx", "STAMP")
 
     def test_each_probed_name_gets_its_own_verdict(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"")
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
             ) as runner:
-                mod.collect_host(out, "app", "ctx", "STAMP")
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             probes = [
                 call.args[0]
                 for call in runner.call_args_list
@@ -191,9 +205,11 @@ class CollectTests(unittest.TestCase):
                 mock.patch.object(
                     mod.shutil, "which", side_effect=lambda b: b == "dig"
                 ),
-                mock.patch.object(mod, "run", return_value=_cp([], stdout=resolv)),
+                mock.patch.object(
+                    mod.best_effort, "run", return_value=_cp([], stdout=resolv)
+                ),
             ):
-                mod.collect_resolver_probes(out)
+                mod.host.collect_resolver_probes(out)
             self.assertTrue((out / "resolve-ghcr-io-via-10-0-0-2.txt").is_file())
             self.assertTrue((out / "resolve-ghcr-io.txt").is_file())
 
@@ -213,9 +229,11 @@ class CollectTests(unittest.TestCase):
                 mock.patch.object(
                     mod.shutil, "which", side_effect=lambda b: b == "dig"
                 ),
-                mock.patch.object(mod, "run", side_effect=fake_run) as runner,
+                mock.patch.object(
+                    mod.best_effort, "run", side_effect=fake_run
+                ) as runner,
             ):
-                mod.collect_resolver_probes(out)
+                mod.host.collect_resolver_probes(out)
             self.assertTrue((out / "resolve-ghcr-io-via-172-30-0-53.txt").is_file())
             loopback_digs = [
                 c.args[0]
@@ -229,16 +247,16 @@ class CollectTests(unittest.TestCase):
     def test_a_broken_daemon_json_adds_no_probes(self):
         mod = _load()
         with mock.patch.object(
-            mod, "run", return_value=_cp([], rc=0, stdout=b"not json")
+            mod.best_effort, "run", return_value=_cp([], rc=0, stdout=b"not json")
         ):
-            self.assertEqual(mod.daemon_json_dns(), [])
-        with mock.patch.object(mod, "run", return_value=_cp([], rc=1)):
-            self.assertEqual(mod.daemon_json_dns(), [])
+            self.assertEqual(mod.host.daemon_json_dns(), [])
+        with mock.patch.object(mod.best_effort, "run", return_value=_cp([], rc=1)):
+            self.assertEqual(mod.host.daemon_json_dns(), [])
         daemon_json = b'{"dns": "1.1.1.1"}'  # nocheck: hardcoded-dns-resolver
         with mock.patch.object(
-            mod, "run", return_value=_cp([], rc=0, stdout=daemon_json)
+            mod.best_effort, "run", return_value=_cp([], rc=0, stdout=daemon_json)
         ):
-            self.assertEqual(mod.daemon_json_dns(), [])
+            self.assertEqual(mod.host.daemon_json_dns(), [])
 
     def test_dnsmasq_fd_and_limits_are_captured_per_pid(self):
         mod = _load()
@@ -250,8 +268,8 @@ class CollectTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            with mock.patch.object(mod, "run", side_effect=fake_run):
-                mod.collect_dnsmasq_introspection(out)
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.host.collect_dnsmasq_introspection(out)
             for name in (
                 "dnsmasq-41-fd.txt",
                 "dnsmasq-41-limits.txt",
@@ -264,8 +282,8 @@ class CollectTests(unittest.TestCase):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            with mock.patch.object(mod, "run", return_value=_cp([], rc=1)):
-                mod.collect_dnsmasq_introspection(out)
+            with mock.patch.object(mod.best_effort, "run", return_value=_cp([], rc=1)):
+                mod.host.collect_dnsmasq_introspection(out)
             self.assertEqual(list(out.iterdir()), [])
 
     def test_a_distro_without_a_query_tool_still_gets_the_per_name_verdicts(self):
@@ -275,10 +293,12 @@ class CollectTests(unittest.TestCase):
             with (
                 mock.patch.object(mod.shutil, "which", return_value=None),
                 mock.patch.object(
-                    mod, "run", return_value=_cp([], stdout=b"nameserver 10.0.0.1\n")
+                    mod.best_effort,
+                    "run",
+                    return_value=_cp([], stdout=b"nameserver 10.0.0.1\n"),
                 ) as runner,
             ):
-                mod.collect_resolver_probes(out)
+                mod.host.collect_resolver_probes(out)
             self.assertTrue((out / "resolve-ghcr-io.txt").is_file())
             self.assertFalse(any("dig" in c.args[0] for c in runner.call_args_list))
 
@@ -287,9 +307,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"")
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
             ) as runner:
-                mod.collect_host(out, "app", "ctx", "STAMP")
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             saves = [
                 call.args[0]
                 for call in runner.call_args_list
@@ -303,7 +323,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"bridge\ninfinito_net\n")
+                mod.best_effort,
+                "run",
+                return_value=_cp([], stdout=b"bridge\ninfinito_net\n"),
             ):
                 mod.collect_networks(out, "docker")
             self.assertTrue((out / "networks.txt").is_file())
@@ -313,8 +335,10 @@ class CollectTests(unittest.TestCase):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            with mock.patch.object(mod, "run", return_value=_cp([], stdout=b"")):
-                mod.collect_host(out, "app", "ctx", "STAMP")
+            with mock.patch.object(
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
+            ):
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             self.assertTrue((out / "df.txt").is_file())
             self.assertTrue((out / "df-inodes.txt").is_file())
 
@@ -323,9 +347,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"")
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
             ) as runner:
-                mod.collect_host(out, "app", "ctx", "STAMP")
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             listings = [
                 call.args[0]
                 for call in runner.call_args_list
@@ -341,9 +365,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=b"")
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
             ) as runner:
-                mod.collect_host(out, "app", "ctx", "STAMP")
+                mod.host.collect_host(out, "app", "ctx", "STAMP")
             reads = [
                 call.args[0]
                 for call in runner.call_args_list
@@ -366,7 +390,9 @@ class CollectTests(unittest.TestCase):
                 self.assertIn("-b", call.args[0])
                 self.assertNotIn("--since", call.args[0])
                 self.assertNotIn("-n", call.args[0])
-                self.assertEqual(call.kwargs.get("timeout"), mod._JOURNAL_TIMEOUT)
+                self.assertEqual(
+                    call.kwargs.get("timeout"), mod.best_effort.JOURNAL_TIMEOUT
+                )
 
     def test_service_state_asks_for_the_main_pid_of_every_service(self):
         mod = _load()
@@ -374,9 +400,9 @@ class CollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             with mock.patch.object(
-                mod, "run", return_value=_cp([], stdout=listing)
+                mod.best_effort, "run", return_value=_cp([], stdout=listing)
             ) as runner:
-                mod.collect_service_state(out)
+                mod.host.collect_service_state(out)
             shown = [
                 call.args[0]
                 for call in runner.call_args_list
@@ -388,12 +414,171 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(shown[0][3:], ["dnsmasq.service", "tor.service"])
             self.assertTrue((out / "service-state.txt").is_file())
 
+    def test_sshd_login_keeps_only_the_settings_that_decide_a_key_login(self):
+        mod = _load()
+        effective = (
+            b"port 22\npermitrootlogin without-password\npubkeyauthentication yes\n"
+            b"passwordauthentication no\nauthorizedkeysfile .ssh/authorized_keys\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(
+                mod.best_effort, "run", return_value=_cp([], stdout=effective)
+            ):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+            kept = (
+                (out / "sshd-login.txt")
+                .read_text(encoding="utf-8")  # nocheck: cache-read - tempdir fixture
+                .splitlines()
+            )
+        self.assertEqual(
+            kept,
+            [
+                "permitrootlogin without-password",
+                "pubkeyauthentication yes",
+                "authorizedkeysfile .ssh/authorized_keys",
+            ],
+        )
+        self.assertNotIn("passwordauthentication no", kept)
+
+    def test_sshd_login_records_why_sshd_printed_no_setting(self):
+        mod = _load()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(
+                mod.best_effort,
+                "run",
+                return_value=_cp([], rc=1, stderr=b"sshd: no hostkeys\n"),
+            ):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+            self.assertEqual(
+                (
+                    out / "sshd-login.txt"
+                ).read_text(  # nocheck: cache-read - tempdir fixture
+                    encoding="utf-8"
+                ),
+                "[no login setting, exit 1]\nsshd: no hostkeys\n",
+            )
+
+    def test_root_keys_are_recorded_by_fingerprint_never_by_key(self):
+        if not shutil.which("ssh-keygen"):
+            self.fail("ssh-keygen is required to fingerprint a real key")
+        mod = _load()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "snapshot"
+            key = Path(td) / "id_ed25519"
+            subprocess.run(
+                [
+                    "ssh-keygen",
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "probe",
+                    "-f",
+                    str(key),
+                ],
+                check=True,
+            )
+            public = key.with_suffix(
+                ".pub"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+            authorized = Path(td) / "authorized_keys"
+            authorized.write_text(public, encoding="utf-8")
+            fingerprint = subprocess.run(
+                ["ssh-keygen", "-l", "-f", str(authorized)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.split()[1]
+            real_run = mod.best_effort.run
+            with mock.patch.object(
+                mod.best_effort,
+                "run",
+                side_effect=lambda cmd, **kw: (
+                    _cp(cmd) if cmd[0] == "sshd" else real_run(cmd, **kw)
+                ),
+            ):
+                mod.host.collect_ssh_login(out, str(authorized))
+            recorded = (
+                out / "root-authorized-keys.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+            mod.best_effort.capture(out, "copied.txt", ["cat", str(authorized)])
+            copied = (
+                out / "copied.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+        self.assertIn(fingerprint, recorded)
+        self.assertNotIn(public.split()[1], recorded)
+        with self.subTest("negative control: a plain copy of the file leaks the key"):
+            self.assertIn(public.split()[1], copied)
+
+    def test_root_keys_are_recorded_without_the_comment_naming_their_owner(self):
+        mod = _load()
+        listing = (
+            f"256 SHA256:Zm9vYmFy Jane Doe <jane@{DOMAIN}> (ED25519)\n"
+            "3072 SHA256:YmF6cXV4 no comment (RSA)\n"
+        ).encode()
+
+        def fake_run(cmd, **_kw):
+            return _cp(cmd, stdout=listing if cmd[0] == "ssh-keygen" else b"")
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+                mod.best_effort.capture(out, "plain.txt", ["ssh-keygen", "-l"])
+            recorded = (
+                out / "root-authorized-keys.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+            plain = (
+                out / "plain.txt"
+            ).read_text(  # nocheck: cache-read - tempdir fixture
+                encoding="utf-8"
+            )
+        self.assertEqual(
+            recorded, "256 SHA256:Zm9vYmFy (ED25519)\n3072 SHA256:YmF6cXV4 (RSA)\n"
+        )
+        with self.subTest("negative control: a plain capture keeps the comment"):
+            self.assertIn("Jane Doe", plain)
+
+    def test_root_keys_record_why_ssh_keygen_listed_nothing(self):
+        mod = _load()
+        refusal = b"/absent/authorized_keys: No such file or directory\n"
+
+        def fake_run(cmd, **_kw):
+            if cmd[0] == "ssh-keygen":
+                return _cp(cmd, rc=255, stderr=refusal)
+            return _cp(cmd)
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.host.collect_ssh_login(out, "/absent/authorized_keys")
+            self.assertEqual(
+                (
+                    out / "root-authorized-keys.txt"
+                ).read_bytes(),  # nocheck: cache-read - tempdir fixture
+                refusal,
+            )
+
     def test_service_state_writes_nothing_without_units(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            with mock.patch.object(mod, "run", return_value=_cp([], stdout=b"")):
-                mod.collect_service_state(out)
+            with mock.patch.object(
+                mod.best_effort, "run", return_value=_cp([], stdout=b"")
+            ):
+                mod.host.collect_service_state(out)
             self.assertFalse((out / "service-state.txt").exists())
 
     def test_collect_local_dumps_copies_role_evidence(self):
@@ -460,7 +645,9 @@ class CollectTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"svc1\n")
                 return _cp(cmd, stdout=b"data")
 
-            with mock.patch.object(mod, "run", side_effect=fake_run) as runner:
+            with mock.patch.object(
+                mod.best_effort, "run", side_effect=fake_run
+            ) as runner:
                 containers, services = mod.collect_runtime(out, "docker")
             execs = [
                 call
@@ -470,8 +657,8 @@ class CollectTests(unittest.TestCase):
             self.assertTrue(execs)
             for call in execs:
                 self.assertLessEqual(
-                    call.kwargs.get("timeout", mod._EXEC_TIMEOUT),
-                    mod._EXEC_TIMEOUT,
+                    call.kwargs.get("timeout", mod.best_effort.EXEC_TIMEOUT),
+                    mod.best_effort.EXEC_TIMEOUT,
                     f"a wedged container must stay inside one exec budget: {call.args[0]}",
                 )
             self.assertEqual(containers, ["web/1"])
@@ -498,7 +685,7 @@ class CollectTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"")
                 return _cp(cmd, stdout=b"data")
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 mod.collect_runtime(out, "docker")
 
             journalctls = [c for c in calls if c and c[0] == "journalctl"]
@@ -529,7 +716,7 @@ class CollectTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"")
                 return _cp(cmd, stdout=b"data")
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 mod.collect_runtime(out, "docker")
             base = out / "containers"
             self.assertTrue(
@@ -552,7 +739,7 @@ class RecurseTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"cafe1234\n")
                 return _cp(cmd, stdout=b"data")
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 entered = mod.recurse(
                     Path(td), "docker", "app", "", 0, ["cafe1234"], "S"
                 )
@@ -569,7 +756,7 @@ class RecurseTests(unittest.TestCase):
                     return _cp(cmd)
                 return _cp(cmd, stdout=b"data")
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 entered = mod.recurse(Path(td), "docker", "app", "", 0, [], "S")
             self.assertEqual(entered, 0)
 
@@ -584,7 +771,7 @@ class RecurseTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"beef5678\n")
                 return _cp(cmd, rc=1)
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 self.assertEqual(
                     mod.recurse(Path(td), "docker", "app", "", 0, [], "S"), 0
                 )
@@ -605,7 +792,7 @@ class RecurseTests(unittest.TestCase):
                     return _cp(cmd, stdout=b"TARBYTES")
                 return _cp(cmd)
 
-            with mock.patch.object(mod, "run", side_effect=fake_run):
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
                 nested = mod.recurse(out, "docker", "app", "ctx", 0, [], "S")
 
             self.assertEqual(nested, 1)
@@ -620,15 +807,54 @@ class RecurseTests(unittest.TestCase):
             self.assertIn(str(out / "containers" / "node1" / "nested"), extract)
             self.assertTrue(any("rm" in c for c in calls))
 
+    def test_the_shipped_modules_run_without_the_repository(self):
+        mod = _load()
+        shipped: dict[str, bytes] = {}
+
+        def fake_run(cmd, **kw):
+            if cmd[-1] == "{{.Names}}":
+                return _cp(cmd, stdout=b"node1\n")
+            if "{{.Id}}" in cmd:
+                return _cp(cmd, stdout=b"d00d1234\n")
+            if "cat >" in " ".join(cmd):
+                shipped[cmd[-1].rsplit("/", 1)[1]] = kw["stdin"]
+            return _cp(cmd)
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
+                mod.recurse(Path(td), "docker", "app", "", 0, [], "S")
+            staged = Path(td) / "staged"
+            staged.mkdir()
+            for name, body in shipped.items():
+                (staged / name).write_bytes(body)
+            env = {
+                **os.environ,
+                "INFINITO_RESCUE_DIAGNOSTICS_DIR": str(Path(td) / "out"),
+                mod.best_effort.DEADLINE_ENV: str(time.time() - 1),
+                mod._LOCAL_DUMPS_ENV: "",
+            }
+            proc = subprocess.run(
+                [sys.executable, "-I", str(staged / "container.py"), "app"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            snapshots = list((Path(td) / "out").glob("app-*/meta.txt"))
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(len(snapshots), 1, proc.stderr)
+
 
 class DeadlineTests(unittest.TestCase):
     def _run_with(self, deadline: str, **kwargs):
         mod = _load()
         with (
-            mock.patch.dict(os.environ, {mod._DEADLINE_ENV: deadline}),
-            mock.patch.object(mod.subprocess, "run", return_value=_cp([])) as spawn,
+            mock.patch.dict(os.environ, {mod.best_effort.DEADLINE_ENV: deadline}),
+            mock.patch.object(
+                mod.best_effort.subprocess, "run", return_value=_cp([])
+            ) as spawn,
         ):
-            result = mod.run(["probe"], **kwargs)
+            result = mod.best_effort.run(["probe"], **kwargs)
         return mod, result, spawn
 
     def test_without_a_deadline_the_nominal_timeout_stands(self):
@@ -644,13 +870,15 @@ class DeadlineTests(unittest.TestCase):
         mod, result, spawn = self._run_with(str(time.time() - 1))
         spawn.assert_not_called()
         self.assertEqual(result.returncode, 124)
-        self.assertEqual(result.stderr, mod._SKIPPED)
+        self.assertEqual(result.stderr, mod.best_effort.SKIPPED)
 
     def test_a_running_command_is_cut_at_the_deadline(self):
         mod = _load()
-        with mock.patch.dict(os.environ, {mod._DEADLINE_ENV: str(time.time() + 1)}):
+        with mock.patch.dict(
+            os.environ, {mod.best_effort.DEADLINE_ENV: str(time.time() + 1)}
+        ):
             started = time.monotonic()
-            result = mod.run(["sleep", "30"])
+            result = mod.best_effort.run(["sleep", "30"])
         self.assertEqual(result.returncode, 124)
         self.assertLess(time.monotonic() - started, 10)
 
@@ -669,24 +897,24 @@ class DeadlineTests(unittest.TestCase):
         deadline = str(int(time.time()) + 3600)
         with (
             tempfile.TemporaryDirectory() as td,
-            mock.patch.dict(os.environ, {mod._DEADLINE_ENV: deadline}),
-            mock.patch.object(mod, "run", side_effect=fake_run),
+            mock.patch.dict(os.environ, {mod.best_effort.DEADLINE_ENV: deadline}),
+            mock.patch.object(mod.best_effort, "run", side_effect=fake_run),
         ):
             mod.recurse(Path(td), "docker", "app", "ctx", 0, [], "S")
         nested_exec = next(c for c in calls if "python3" in c)
-        self.assertIn(f"{mod._DEADLINE_ENV}={deadline}", nested_exec)
+        self.assertIn(f"{mod.best_effort.DEADLINE_ENV}={deadline}", nested_exec)
 
     def test_a_capture_past_the_deadline_still_leaves_a_snapshot(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
             env = {
                 "INFINITO_RESCUE_DIAGNOSTICS_DIR": td,
-                mod._DEADLINE_ENV: str(time.time() - 1),
+                mod.best_effort.DEADLINE_ENV: str(time.time() - 1),
             }
             with (
                 mock.patch.dict(os.environ, env),
                 mock.patch.object(mod, "runtime_bin", return_value="docker"),
-                mock.patch.object(mod.subprocess, "run") as spawn,
+                mock.patch.object(mod.best_effort.subprocess, "run") as spawn,
             ):
                 self.assertEqual(mod.main(["rescue.py", "app", "ctx"]), 1)
             spawn.assert_not_called()
@@ -698,7 +926,7 @@ class DeadlineTests(unittest.TestCase):
                 snapshot / "journal.txt"
             ).read_bytes()  # nocheck: cache-read - tempdir fixture
             self.assertIn("application_id: app", meta)
-            self.assertEqual(journal, mod._SKIPPED)
+            self.assertEqual(journal, mod.best_effort.SKIPPED)
 
 
 class MainTests(unittest.TestCase):
@@ -715,7 +943,9 @@ class MainTests(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, env),
                 mock.patch.object(mod, "runtime_bin", return_value=None),
-                mock.patch.object(mod, "run", return_value=_cp([], stdout=b"h\n")),
+                mock.patch.object(
+                    mod.best_effort, "run", return_value=_cp([], stdout=b"h\n")
+                ),
             ):
                 self.assertEqual(mod.main(["rescue.py", "app", "ctx"]), 1)
             snapshots = list(Path(td).glob("app-*"))

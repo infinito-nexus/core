@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import subprocess
 import time
 from dataclasses import dataclass
@@ -195,34 +196,45 @@ def _answer_the_domain_itself(
 
 
 def _issue_key(holder: Holder, key: str) -> str:
-    holder.run(
+    for argv in (
+        ["install", "-d", "-m", "700", posixpath.dirname(key) or "."],
+        ["rm", "-f", key, f"{key}.pub", f"{key}.known_hosts", f"{key}.address"],
         [
-            "sh",
-            "-c",
-            (
-                'install -d -m 700 "$(dirname "$1")"'
-                ' && rm -f "$1" "$1.pub" "$1.known_hosts" "$1.address"'
-                ' && ssh-keygen -q -t ed25519 -N "" -C infinito-target -f "$1"'
-            ),
-            "sh",
+            "ssh-keygen",
+            "-q",
+            "-t",
+            "ed25519",
+            "-N",
+            "",
+            "-C",
+            "infinito-target",
+            "-f",
             key,
         ],
-        capture=False,
-        check=True,
-    )
+    ):
+        holder.run(argv, capture=False, check=True)
     return holder.run(["cat", f"{key}.pub"], capture=True, check=True).stdout.strip()
 
 
 def _authorize(compose: Compose, public_keys: list[str]) -> None:
     _in_target(
+        compose, "install", "-d", "-m", "700", "/root/.ssh", capture=False, check=True
+    )
+    _in_target(
         compose,
         "sh",
         "-c",
-        "install -d -m 700 /root/.ssh"
-        ' && printf "%s\\n" "$@" >/root/.ssh/authorized_keys'
-        " && chmod 600 /root/.ssh/authorized_keys",
+        'printf "%s\\n" "$@" >/root/.ssh/authorized_keys',
         "sh",
         *public_keys,
+        capture=False,
+        check=True,
+    )
+    _in_target(
+        compose,
+        "chmod",
+        "600",
+        "/root/.ssh/authorized_keys",
         capture=False,
         check=True,
     )

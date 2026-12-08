@@ -230,7 +230,9 @@ class TestResetForCompose(unittest.TestCase):
         authorized = [
             args
             for kind, args in stack.calls
-            if kind == "run" and "/root/.ssh/authorized_keys" in " ".join(args)
+            if kind == "run"
+            and "chmod" not in args
+            and "/root/.ssh/authorized_keys" in " ".join(args)
         ]
         self.assertEqual(len(authorized), 1)
         self.assertEqual(authorized[0][-1], PUBLIC_KEY)
@@ -297,7 +299,9 @@ class TestResetForSwarm(unittest.TestCase):
         authorized = [
             args
             for kind, args in self.stack.calls
-            if kind == "run" and "/root/.ssh/authorized_keys" in " ".join(args)
+            if kind == "run"
+            and "chmod" not in args
+            and "/root/.ssh/authorized_keys" in " ".join(args)
         ]
         self.assertEqual(len(authorized), 1)
         self.assertEqual(authorized[0][-2:], tuple(_node_key(node) for node in NODES))

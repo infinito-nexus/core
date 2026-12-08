@@ -20,9 +20,12 @@ Env (rendered into test.env from templates/test.env.j2):
     SEAWEEDFS_TEST_PRIMARY_ACCESS_KEY_B64 base64 that consumer's access key
     SEAWEEDFS_TEST_PRIMARY_SECRET_KEY_B64 base64 that consumer's secret key
     SEAWEEDFS_TEST_OTHER_BUCKET           a second consumer's bucket, or empty
-    SEAWEEDFS_TEST_PUBLIC_BUCKET          a public consumer's bucket, or empty
+    SEAWEEDFS_TEST_PUBLIC_BUCKET          a public consumer's bucket without object_acl, or empty
     SEAWEEDFS_TEST_PUBLIC_ACCESS_KEY_B64  base64 that consumer's access key
     SEAWEEDFS_TEST_PUBLIC_SECRET_KEY_B64  base64 that consumer's secret key
+    SEAWEEDFS_TEST_ACL_BUCKET             a public object_acl consumer's bucket, or empty
+    SEAWEEDFS_TEST_ACL_ACCESS_KEY_B64     base64 that consumer's access key
+    SEAWEEDFS_TEST_ACL_SECRET_KEY_B64     base64 that consumer's secret key
     SEAWEEDFS_TEST_CONTAINER              the engine's compose container on this host
 """
 
@@ -40,6 +43,7 @@ from access_checks import (
     check_anonymous_reads_public,
     check_console_ports_unpublished,
     check_consumer_is_bucket_scoped,
+    check_object_acl_polarity,
     check_unsigned_is_refused,
 )
 from restart_race import (
@@ -97,9 +101,14 @@ def main() -> int:
         _b64("SEAWEEDFS_TEST_PUBLIC_ACCESS_KEY_B64"),
         _b64("SEAWEEDFS_TEST_PUBLIC_SECRET_KEY_B64"),
     )
+    acl_consumer = (
+        _b64("SEAWEEDFS_TEST_ACL_ACCESS_KEY_B64"),
+        _b64("SEAWEEDFS_TEST_ACL_SECRET_KEY_B64"),
+    )
     primary_bucket = os.environ.get("SEAWEEDFS_TEST_PRIMARY_BUCKET", "")
     other_bucket = os.environ.get("SEAWEEDFS_TEST_OTHER_BUCKET", "")
     public_bucket = os.environ.get("SEAWEEDFS_TEST_PUBLIC_BUCKET", "")
+    acl_bucket = os.environ.get("SEAWEEDFS_TEST_ACL_BUCKET", "")
 
     run_id = secrets.token_hex(8)
     probe_key = f"{KEY_PREFIX}{run_id}"
@@ -155,6 +164,24 @@ def main() -> int:
                 secret_key=public[1],
             )
 
+    if not acl_bucket:
+        print(
+            "SKIP: no object_acl consumer on this host; per-object ACL reads unverified"
+        )
+    else:
+        try:
+            failures += check_object_acl_polarity(
+                engine, acl_consumer, acl_bucket, probe_key, blob
+            )
+        finally:
+            for acl in ("public-read", "private"):
+                engine.request(
+                    "DELETE",
+                    f"/{acl_bucket}/{probe_key}-{acl}",
+                    access_key=acl_consumer[0],
+                    secret_key=acl_consumer[1],
+                )
+
     failures += check_console_ports_unpublished(
         os.environ["SEAWEEDFS_TEST_BIND_HOST"],
         {
@@ -191,8 +218,8 @@ def main() -> int:
         return 1
     print(
         "[OK]   seaweedfs engine: unsigned refused, admin round-trip, bucket scoping, "
-        "anonymous polarity, console ports unpublished, no anonymous write served "
-        "across a restart"
+        "anonymous polarity, object ACL polarity, console ports unpublished, "
+        "no anonymous write served across a restart"
     )
     return 0
 

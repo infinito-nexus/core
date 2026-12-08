@@ -24,53 +24,10 @@ DOCS = "docs_docs_sites"
 LOKI = "loki_data"
 CONTAINERS = f"app|app|{APP},docs|docs|{DOCS},loki|loki|{LOKI}"
 EMPTIED = "STUB-EMPTIED "
-CONTAINER_STUB = r"""#!/usr/bin/env bash
-rows() {
-    tr ',' '\n' <<<"${STUB_CONTAINERS}" | sed '/^$/d'
-}
-case "$1" in
-    info)
-        echo inactive
-        ;;
-    ps)
-        if [[ "$*" == *working_dir* ]]; then
-            rows | awk -F'|' -v dir="${STUB_WORKDIR}" '{ print $1 "|" $2 "|" dir }'
-        else
-            rows | awk -F'|' '{ print $1 "|" $2 }'
-        fi
-        ;;
-    inspect)
-        if [[ "$4" != "-f" ]]; then
-            exit 1
-        fi
-        case "$5" in
-            *Mounts*) rows | awk -F'|' -v name="$6" '$1 == name { print $3 }' ;;
-            *NetworkSettings*) echo "net " ;;
-            *ExitCode*) echo "running 0 healthy" ;;
-            *State.Status*) echo exited ;;
-            *) exit 64 ;;
-        esac
-        ;;
-    run)
-        src="${4#*src=}"
-        echo "STUB-EMPTIED ${src%%,*}"
-        ;;
-    volume)
-        ;;
-    image)
-        [[ -z "${STUB_IMAGE_MISSING}" ]]
-        ;;
-    pull)
-        echo STUB-PULLED >&2
-        [[ -z "${STUB_PULL_FAILS}" ]]
-        ;;
-    *)
-        exit 64
-        ;;
-esac
-"""
-COMPOSE_STUB = "#!/usr/bin/env bash\nexit 0\n"
-SLEEP_STUB = "#!/usr/bin/env bash\necho STUB-SLEPT >&2\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+CONTAINER_STUB = FIXTURES / "restore_cycle" / "container.sh"
+COMPOSE_STUB = FIXTURES / "restore_cycle" / "compose.sh"
+SLEEP_STUB = FIXTURES / "restore_cycle" / "sleep.sh"
 LOCAL, REACHABLE, DOWN = "local", "reachable", "down"
 REGISTRY = {
     LOCAL: {"STUB_IMAGE_MISSING": "", "STUB_PULL_FAILS": ""},
@@ -78,9 +35,9 @@ REGISTRY = {
     DOWN: {"STUB_IMAGE_MISSING": "1", "STUB_PULL_FAILS": "1"},
 }
 STUBS = (
-    ("container", CONTAINER_STUB),
     ("compose", COMPOSE_STUB),
     ("sleep", SLEEP_STUB),
+    ("container", CONTAINER_STUB),
 )
 
 
@@ -99,10 +56,8 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         root = Path(scratch)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        for name, body in STUBS:
-            stub = bin_dir / name
-            stub.write_text(body, encoding="utf-8")
-            stub.chmod(0o755)
+        for name, fixture in STUBS:
+            (bin_dir / name).symlink_to(fixture)
         checkout = root / "checkout"
         (checkout / "cli" / "administration" / "recover").mkdir(parents=True)
         workdir = root / "compose"

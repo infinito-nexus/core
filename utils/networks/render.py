@@ -312,6 +312,7 @@ def render_container_networks(
     reverse_proxy: bool = False,
     internal: str | None = None,
     egress: bool = False,
+    serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
 ) -> str:
     """
@@ -331,6 +332,8 @@ def render_container_networks(
             service then joins in place of every role network.
         egress: with ``internal``, also join ``default``, without an alias,
             as the one route out of the internal network's members.
+        serves: role-private internal networks the service joins next to
+            its role networks, so their members reach it by service name.
         aliases: extra names of the service on the role's default network.
 
     Returns:
@@ -368,6 +371,12 @@ def render_container_networks(
             lines.extend(f"      - {alias}" for alias in aliases)
         else:
             lines.append("    {}")
+
+    if isinstance(serves, str):
+        raise TypeError(f"serves must list network names, not the string {serves!r}")
+    for name in serves:
+        _check_internal_name(name)
+        lines.append(f"  {name}: {{}}")
 
     if own_network_only:
         if len(lines) == 1:

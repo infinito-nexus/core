@@ -12,7 +12,8 @@ Consumers read it through [utils/roles/lifecycle.py](../../../../../utils/roles/
 The linear order below is derived from the predecessor graph, which MUST be acyclic, have exactly one entry, reach every status and sort into exactly one order; [test_lifecycle_spot.py](../../../../../tests/lint/repository/test_lifecycle_spot.py) enforces that.
 
 A role's lifecycle value sits on a single linear axis from `planned` (no code yet) to `eol` (end of life).
-Which stages CI deploys depends on the trigger context of the run: a push to or a schedule on `main` of the upstream repository deploys `beta`, `rc` and `stable`; every other run (a fork with its `main`, a pull request, any other branch, an act run, a local run) deploys `alpha`, `beta`, `rc`, `stable` and `deprecated`.
+Which stages CI deploys by default depends on the trigger context of the run: a push to or a schedule on `main` of the upstream repository deploys `beta`, `rc` and `stable`; every other run (a fork with its `main`, a pull request, any other branch, an act run, a local run) deploys `alpha`, `beta`, `rc` and `stable`.
+An explicit `INFINITO_LIFECYCLES` from the caller environment, a CI dispatch input or `custom.env` overrides that default for one run.
 Stages no context deploys MAY ship without automated coverage.
 
 The documentation build renders the lifecycle diagram from `meta/lifecycle.yml` between the two markers below; the committed file keeps the block empty, which [test_lifecycle_diagram_not_committed.py](../../../../../tests/lint/repository/documentation/test_lifecycle_diagram_not_committed.py) enforces.
@@ -56,7 +57,7 @@ A role tagged `alpha`:
 
 - MUST deploy cleanly via `make compose-deploy mode=reinstall` against the reference distribution.
 - MUST ship `templates/playwright.env.j2` and `files/playwright/playwright.spec.js`, with at least one assertion that covers the role's canonical landing surface.
-- MUST be exercised by the matrix-deploy on every run outside upstream `main`; upstream `main` deploys only the production stages.
+- MUST be exercised by the matrix-deploy on every run outside upstream `main` under the default envelope; upstream `main` deploys only the production stages by default.
 - MAY have known minor issues documented in its `README.md` or in an open issue.
 
 ### beta 🌿
@@ -86,13 +87,14 @@ The role meets every `rc` criterion AND has shipped in at least one tagged relea
 
 ### deprecated ⚠️
 
-The role still ships, but operators MUST migrate away from it, and the upstream `main` CI no longer deploys it.
+The role still ships, but operators MUST migrate away from it, and no CI run deploys it by default.
 
 A `deprecated` role:
 
 - MUST be tagged with a "Deprecated" banner in its `README.md` pointing at the successor.
-- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and the upstream `main` runs production roles ship from never deploy it. The `lifecycle-reference` rule enforces it.
-- Is deployed by every run outside upstream `main` (forks, pull requests, other branches, local runs), so its migration path stays exercised until it is removed.
+- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and no default CI run deploys it. The `lifecycle-reference` rule enforces it.
+- Is left out of every default CI envelope, because the mirror does not carry its images; an explicit `lifecycles: deprecated` workflow dispatch still deploys it standalone and pulls them from their upstream registry.
+- Is skipped by the version updaters and left out of image discovery, so no update PR bumps its pins and neither the image mirror nor the image scan covers it.
 - SHOULD be removed within a small number of releases.
 
 ### eol 🪦
@@ -106,7 +108,7 @@ A role tagged `eol`:
 - MUST store `enabled: false` as a literal on its own primary entity in `meta/services.yml`. A `"{{ '<role>' in group_names }}"` flag turns true the moment the role joins an inventory. `shared` stays at the value the role needs, normally `true`: it is what registers the entity in the service registry, and that registration is what makes `disable=<role-id>` resolve to the service key at all and what keeps the role in the `sys-service-loader` preload order. The literal forces two collateral suppressions, and a demotion that skips them hits two unrelated red lints: the own primary's key needs `# nocheck: playwright-service-flag` on the line above it, because a service stored off carries no `<NAME>_SERVICE_ENABLED=` line in `templates/playwright.env.j2`, and every consumer's literal flag needs `# nocheck: dynamic-flag` on its own line (or one marker in the comment block above the key, which covers both flags at once), because a literal where the dynamic form is the house shape is precisely what `dynamic-flag` reports.
 - MUST NOT be pinned truthy by any variant in any `meta/variants.yml`, its own included, neither under `services:` nor under `addons:`. A variant pin re-enables the role for that round alone, which is the one place where neither the banner nor the stored flag is in view.
 - MUST NOT be enabled as a dependency of any other role, another EOL role included: no `meta/services.yml` block, no variant pin, and no `meta/addons/*.yml` whose `bridges:` list names it. The `eol` status carries the `retired` flag, and a retired role may be referenced only by itself and by a `migrations` pair in `meta/lifecycle.yml` (`web-app-stalwart` importing `web-app-mailu`). The `eol-dependency` rule enforces all three, and `INFINITO_LIFECYCLES` is why: the envelope drops an EOL role from every CI round under the default envelope, so the dependency binds a partner no test deploys and first surfaces on a production host as an unreachable integration. An explicit `lifecycles: eol` workflow dispatch deploys the role standalone, and the literal flags keep every partner unbound even in that round.
-- MUST NOT be named by any other role's role id either: no `run_after` or `required_by` entry, no `meta/main.yml` dependency, no `include_role`/`import_role`, no `'<role>' in group_names` gate and no `lookup(..., '<role>', ...)`. The `lifecycle-reference` rule ([test_lifecycle_references.py](../../../../../tests/lint/ansible/roles/meta/test_lifecycle_references.py)) enforces it; a case that cannot leave yet carries `# nocheck: lifecycle-reference` with a `Reason:`.
+- MUST NOT be named by any other role's role id either, except by the consumer of a `migrations` pair in `meta/lifecycle.yml`: no `run_after` or `required_by` entry, no `meta/main.yml` dependency, no `include_role`/`import_role`, no `'<role>' in group_names` gate and no `lookup(..., '<role>', ...)`. The `web-app-stalwart` to `web-app-mailu` pair gates its import on `'web-app-mailu' in group_names` and reads Mailu's volume and container through `lookup`. The `lifecycle-reference` rule ([test_lifecycle_references.py](../../../../../tests/lint/ansible/roles/meta/test_lifecycle_references.py)) enforces it; a case that cannot leave yet carries `# nocheck: lifecycle-reference` with a `Reason:`.
 - MUST NOT block any release. CI MAY skip its deploy matrix entry entirely.
 - Is skipped by the version updaters: no update PR bumps its image versions, refs or pins (see [cli/contributing/update](../../../../../cli/contributing/update/README.md)).
 - MAY be removed without a deprecation cycle.
@@ -119,12 +121,12 @@ The generated integration matrix (`roles/web-app-docs/files/python/infinito_docs
 
 Each status's `ci-deploy` list in `meta/lifecycle.yml` names the CI trigger `contexts` that deploy it.
 `contexts` are tried in file order: `upstream-main` matches a real GitHub Actions run whose `GITHUB_REPOSITORY` is `infinito-nexus/core`, whose `GITHUB_REF` is `refs/heads/main` and whose `GITHUB_EVENT_NAME` is `push` or `schedule`; `other` declares no criteria and takes every remaining run, act and local runs included.
-The `INFINITO_LIFECYCLES` env handler derives its default from the run's context in lifecycle order: `beta rc stable` on upstream `main`, `alpha beta rc stable deprecated` everywhere else; a caller environment, a CI dispatch input or `custom.env` still overrides it.
+The `INFINITO_LIFECYCLES` env handler derives its default from the run's context in lifecycle order: `beta rc stable` on upstream `main`, `alpha beta rc stable` everywhere else; a caller environment, a CI dispatch input or `custom.env` still overrides it.
 The union over all contexts is the **tested envelope** that the README overview, the design queue, the Playwright coverage sweep and the complexity filter's default read.
 The matrix-deploy + Playwright pipeline (see [variants.md](../../variants.md) and [inventory.md](../../inventory.md)) MUST exercise every role its run's context deploys.
 A regression in any deployed role blocks the merge that introduced it.
 
-Stages no context deploys (`planned`, `pre-alpha`, `eol`) MAY skip the matrix-deploy gate.
+Stages no context deploys (`planned`, `pre-alpha`, `deprecated`, `eol`) MAY skip the matrix-deploy gate.
 CI MAY still exercise them on a best-effort basis through an explicit `lifecycles` dispatch input, but failures MUST NOT block unrelated work.
 
 Promotion from `eol` back into the tested envelope is allowed but requires meeting the `alpha` criteria from scratch; it is a fresh entry at `alpha`, not a predecessor edge, because the predecessor graph stays acyclic.

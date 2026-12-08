@@ -62,6 +62,10 @@ function requiredTimeout(name) {
 
 const globalTimeout = parseInt(process.env.INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS || 0, 10);
 
+if (process.env.TEST_WORKER_INDEX === undefined && process.env.INFINITO_PLAYWRIGHT_RUN_START_MS === undefined) {
+  process.env.INFINITO_PLAYWRIGHT_RUN_START_MS = String(Date.now());
+}
+
 module.exports = defineConfig({
   testDir: "./tests",
   testMatch: "**/*.@(spec|test).js",

@@ -18,7 +18,7 @@ NUMBER = (int, float)
 
 
 class FakeApp:
-    def __init__(self, title):
+    def __init__(self, title, **_options):
         self.title = title
         self.routes = {}
 

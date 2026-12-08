@@ -80,13 +80,17 @@
     system_service_on_calendar: "{{ SYS_SCHEDULE_HEALTH_RUNTIME }}"
     system_service_timer_enabled: true
     system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"
-    system_service_tpl_exec_start: >-
-      {{ system_service_script_exec }}
+    system_service_tpl_type: exec
+    system_service_tpl_timeout_start_sec: "{{ SYS_SERVICE_DEFAULT_RUNTIME }}"
+    system_service_tpl_exec_start_pre: "{{ system_service_script_exec }} --phase probe {{ sys_ctl_hlth_runtime_args }}"
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} --phase scan {{ sys_ctl_hlth_runtime_args }}"
+    sys_ctl_hlth_runtime_args: >-
       --hardened '{{ HEALTH_RUNTIME_PHP_HARDENED | to_json }}'
       --scan '{{ HEALTH_RUNTIME_SCAN | to_json }}'
       --images '{{ HEALTH_RUNTIME_IMAGES | to_json }}'
       --suppressions '{{ HEALTH_RUNTIME_SUPPRESSIONS | to_json }}'
       --cache-dir '{{ HEALTH_RUNTIME_CACHE_DIR }}'
+      --sbom-dir '{{ HEALTH_RUNTIME_SBOM_DIR }}'
       --database-dir '{{ HEALTH_RUNTIME_DATABASE_DIR }}'
       --host-excludes '{{ HEALTH_RUNTIME_HOST_EXCLUDES | to_json }}'
       --host-exclude-names '{{ HEALTH_RUNTIME_HOST_EXCLUDE_NAMES | to_json }}'
@@ -97,5 +101,6 @@
       {{ ("--metrics-file '" ~ HEALTH_RUNTIME_METRICS_FILE ~ "'") if HEALTH_RUNTIME_METRICS_ENABLED | bool else '' }}
     system_service_force_flush_final: true
     system_service_run_once: true
+    system_service_run_detached: true
 
 - include_tasks: utils/once/flag.yml

@@ -13,9 +13,10 @@ from plugins.lookup.node_hosts import SWARM_GROUP
 from plugins.lookup.node_hosts import LookupModule as NodeHosts
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
+from utils.networks.reachability import network, network_of
 from utils.roles.mapping import ROLE_FILE_META_VOLUMES
 
-from .test_export_config import EMAIL, VARS, stubbed, templar
+from .test_export_config import EMAIL, VARS, _Stub, stubbed, templar
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 WORKSPACE_PY = ROLE / "files" / "python" / "workspace.py"
@@ -27,8 +28,8 @@ HOST_ADDRESSES = "SEMAPHORE_WORKSPACE_HOST_ADDRESSES_JSON"
 VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
 HOSTS_FILE = VOLUMES["semaphore_egress_hosts"]["mounts"][0]["target"]
 PLATFORM = [
-    {"host": "semaphore.example.org", "port": 443},
-    {"host": "git.example.org", "port": 2201},
+    {"host": "semaphore.example.org", "port": 443, "connect": True},
+    {"host": "git.example.org", "port": 2201, "connect": True},
 ]
 CLOSED = ["127.0.0.0/8", "169.254.0.0/16", "fe80::/10", "192.0.2.1"]
 PUBLIC = "93.184.216.34"
@@ -71,10 +72,11 @@ def render(name, targets, platform=PLATFORM):
     )
 
 
-def written_hosts(targets, source=None):
+def written_hosts(targets, source=None, pins=()):
     """Args:
     targets: the pinned targets.
     source: the template text, that of ``templates/workspace/hosts.j2`` when None.
+    pins: the ``name:address`` pins of the onion platform hosts.
 
     Returns:
         The hosts file as the Ansible template module writes it, whose block
@@ -85,7 +87,9 @@ def written_hosts(targets, source=None):
     )
     if source is None:
         source = read_text(str(TEMPLATES / "hosts.j2"))
-    return environment.from_string(source).render(semaphore_workspace_targets=targets)
+    return environment.from_string(source).render(
+        semaphore_workspace_targets=targets, semaphore_workspace_pins=list(pins)
+    )
 
 
 def swarm_config_findings(content):
@@ -118,6 +122,29 @@ def export_egress(declared=None):
             engine.available_variables["SEMAPHORE_EXPORT_VARIABLES"]
         )
     return [(pair["host"], int(pair["port"])) for pair in egress], variables
+
+
+def onion_export_egress():
+    """Returns:
+    The rendered ``SEMAPHORE_EXPORT_EGRESS`` on a node whose OpenBao and S3
+    endpoint are onions while the issuer stays an https origin, answered by
+    a ``tls`` lookup that, like the real one, hands out an ``http://`` origin
+    wherever the network terminates no TLS.
+    """
+
+    def tls(term, want):
+        host = term if "." in term else f"{term}.node.onion"
+        scheme = "https" if network(network_of(host)).tls else "http"
+        return {"url.origin": f"{scheme}://{host}"}[want]
+
+    engine, stubs = templar()
+    onion = {
+        **stubs,
+        "domain": _Stub(lambda app: f"{app}.node.onion"),
+        "tls": _Stub(tls),
+    }
+    with stubbed(onion):
+        return engine.template(engine.available_variables["SEMAPHORE_EXPORT_EGRESS"])
 
 
 def export_egress_findings(egress, variables):
@@ -159,9 +186,8 @@ def export_proxy(declared=None):
 
     Returns:
         ``(pairs, allowed)``: the rendered proxy list of the export runner and
-        the five pairs it must hold, the four task endpoints of
-        ``SEMAPHORE_EXPORT_EGRESS`` and the Semaphore server at
-        ``SEMAPHORE_WEB_ROOT``, each as ``(host, port)``.
+        the task endpoints of ``SEMAPHORE_EXPORT_EGRESS`` it must hold,
+        each as ``(host, port)``.
     """
     engine, stubs = templar()
     variables = engine.available_variables
@@ -171,10 +197,8 @@ def export_proxy(declared=None):
             if declared is None
             else trust_as_template(declared)
         )
-        server = urlsplit(engine.template(variables["SEMAPHORE_WEB_ROOT"]))
     egress, _ = export_egress()
-    allowed = [*egress, (server.hostname, server.port or 443)]
-    return [(pair["host"], int(pair["port"])) for pair in pairs], allowed
+    return [(pair["host"], int(pair["port"])) for pair in pairs], egress
 
 
 def export_proxy_findings(pairs, allowed):
@@ -190,7 +214,7 @@ def export_proxy_findings(pairs, allowed):
         for host, port in allowed
         if (host, port) not in pairs
     ] + [
-        f"{host}:{port} is no export or server pair"
+        f"{host}:{port} is no export pair"
         for host, port in pairs
         if (host, port) not in allowed
     ]
@@ -354,12 +378,14 @@ def refresh_findings(tasks=None):
     return [f"'{EXPORT_EGRESS_STAGE}' reads the node addresses of the play start"]
 
 
-def connect_pairs(config):
+def connect_pairs(config, method="CONNECT"):
     """Args:
     config: a rendered ``squid.conf``.
+    method: ``CONNECT`` for the tunnelled pairs, ``!CONNECT`` for the
+        plain-http ones.
 
     Returns:
-        The ``(host, port)`` pairs its platform rules let through.
+        The ``(host, port)`` pairs its platform rules let through that way.
     """
     lines = config.splitlines()
     hosts = {
@@ -375,7 +401,7 @@ def connect_pairs(config):
     return [
         (hosts[rule.split()[3]], ports[rule.split()[4]])
         for rule in lines
-        if rule.startswith("http_access allow CONNECT platform_")
+        if rule.startswith(f"http_access allow {method} platform_")
     ]
 
 
@@ -422,6 +448,17 @@ class TestWorkspaceEgress(unittest.TestCase):
         self.assertEqual(
             written_hosts(pinned).splitlines(),
             [LOOPBACK_PIN, f"{PUBLIC} target.example.org"],
+        )
+
+    def test_the_onion_platform_pins_reach_the_hosts_file_the_proxy_reads(self):
+        pinned = self.pin(PUBLIC)
+        self.assertEqual(
+            written_hosts(pinned, pins=["openbao.node.onion:172.17.0.1"]).splitlines(),
+            [
+                LOOPBACK_PIN,
+                "172.17.0.1 openbao.node.onion",
+                f"{PUBLIC} target.example.org",
+            ],
         )
 
     def test_the_export_egress_hosts_file_is_a_valid_swarm_config(self):
@@ -499,9 +536,24 @@ class TestWorkspaceEgress(unittest.TestCase):
         self.assertIn((EMAIL["host"], EMAIL["port"]), egress)
         self.assertIn(("auth.example.org", 443), egress)
         config = render(
-            "squid.conf", [], platform=[{"host": h, "port": p} for h, p in egress]
+            "squid.conf",
+            [],
+            platform=[{"host": h, "port": p, "connect": True} for h, p in egress],
         )
         self.assertEqual(connect_pairs(config), egress)
+        self.assertEqual(order_findings(config), [])
+
+    def test_onion_origins_are_let_through_as_plain_http_only(self):
+        config = render("squid.conf", [], platform=onion_export_egress())
+        onions = [
+            ("web-app-openbao.node.onion", 80),
+            ("web-svc-seaweedfs.node.onion", 80),
+        ]
+        self.assertEqual(connect_pairs(config, "!CONNECT"), onions)
+        self.assertEqual(
+            connect_pairs(config),
+            [("auth.example.org", 443), (EMAIL["host"], EMAIL["port"])],
+        )
         self.assertEqual(order_findings(config), [])
 
     def test_negative_control_an_unlisted_export_service_is_reported(self):
@@ -525,35 +577,40 @@ class TestWorkspaceEgress(unittest.TestCase):
             export_egress_findings(egress, variables), ["the mail relay is missing"]
         )
 
-    def test_the_export_proxy_lets_through_exactly_the_tasks_and_the_server(self):
+    def test_the_export_proxy_lets_through_exactly_the_tasks(self):
         pairs, allowed = export_proxy()
+        self.assertTrue(allowed)
         self.assertEqual(export_proxy_findings(pairs, allowed), [])
-        self.assertEqual(len(pairs), 5)
-        self.assertIn(("web-app-semaphore.example.org", 443), pairs)
+        self.assertNotIn(("web-app-semaphore.example.org", 443), pairs)
         config = render(
-            "squid.conf", [], platform=[{"host": h, "port": p} for h, p in pairs]
+            "squid.conf",
+            [],
+            platform=[{"host": h, "port": p, "connect": True} for h, p in pairs],
         )
         self.assertEqual(connect_pairs(config), pairs)
         self.assertEqual(order_findings(config), [])
 
-    def test_negative_control_a_sixth_proxy_pair_is_reported(self):
+    def test_negative_control_an_extra_proxy_pair_is_reported(self):
         declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
         planted = declared["SEMAPHORE_EXPORT_PROXY"].replace(
-            "[SEMAPHORE_SERVER_EGRESS]",
-            "[SEMAPHORE_SERVER_EGRESS, SEMAPHORE_WORKSPACE_PLATFORM[1]]",
+            "SEMAPHORE_EXPORT_EGRESS",
+            "SEMAPHORE_EXPORT_EGRESS + [SEMAPHORE_WORKSPACE_PLATFORM[1]]",
         )
         self.assertNotEqual(planted, declared["SEMAPHORE_EXPORT_PROXY"])
         pairs, allowed = export_proxy(planted)
         self.assertEqual(
             export_proxy_findings(pairs, allowed),
-            ["web-app-gitea.example.org:443 is no export or server pair"],
+            ["web-app-gitea.example.org:443 is no export pair"],
         )
 
-    def test_negative_control_a_proxy_list_without_the_server_is_reported(self):
-        pairs, allowed = export_proxy("{{ SEMAPHORE_EXPORT_EGRESS }}")
+    def test_negative_control_a_proxy_list_with_the_server_is_reported(self):
+        pairs, allowed = export_proxy(
+            "{{ SEMAPHORE_EXPORT_EGRESS + [{'host': SEMAPHORE_WEB_ROOT"
+            " | urlsplit('hostname'), 'port': 443}] }}"
+        )
         self.assertEqual(
             export_proxy_findings(pairs, allowed),
-            ["web-app-semaphore.example.org:443 is missing"],
+            ["web-app-semaphore.example.org:443 is no export pair"],
         )
 
     def test_every_render_closes_the_addresses_of_every_swarm_node(self):

@@ -8,7 +8,7 @@ from . import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles/dsk-code/files/shell/protect-code-oss.sh"
 APPS = "user.slice/user-1000.slice/user@1000.service/app.slice"
-STUB = '#!/bin/sh\nprintf "%s\\n" "$@" > "$0.args"\n'
+STUB = Path(__file__).parent / "fixtures" / "args.sh"
 
 
 class ProtectCodeOssTest(unittest.TestCase):
@@ -23,10 +23,9 @@ class ProtectCodeOssTest(unittest.TestCase):
         self.electron = self.binary(self.library / "electron42/electron")
         self.shell = self.binary(self.root / "other/bash")
         self.ripgrep = self.binary(self.root / "other/rg")
+        self.stubs.mkdir(parents=True, exist_ok=True)
         for name in ("renice", "ionice"):
-            stub = self.stubs / name
-            self.binary(stub).write_text(STUB)
-            stub.chmod(0o755)
+            (self.stubs / name).symlink_to(STUB)
 
     def binary(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)

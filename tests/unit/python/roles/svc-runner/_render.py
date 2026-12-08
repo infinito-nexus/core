@@ -293,6 +293,8 @@ def variables(flavor: str, swarm: bool, roots: list[str]) -> dict[str, Any]:
         "DOMAIN_PRIMARY": "infinito.example",
         "DOCKER_IN_CONTAINER": False,
         "DEPLOY_IS_UPDATE": False,
+        "inventory_hostname": "manager",
+        "STACK_HOST": "manager",
         "INFINITO_GHCR_MIRROR_PREFIX": "",
         "INFINITO_IMAGE_TAG": "latest",
         "RUNNER_SEMAPHORE_ENABLED": False,

@@ -26,37 +26,16 @@ BASE = "compose/swarm/compose.yml"
 CACHE = "compose/swarm/cache.override.yml"
 SHARED_CACHE = "compose/swarm/shared-cache.override.yml"
 PACMAN = "compose/swarm/pacman.override.yml"
-DOCKER_STUB = """#!/usr/bin/env bash
-printf 'docker %s\\n' "$*" >>"${STUB_LOG}"
-if [ "$1" = network ] && [ "$2" = inspect ]; then
-	echo 10.47.0.0/24
-fi
-exit 0
-"""
-NOOP_STUB = "#!/usr/bin/env bash\nexit 0\n"
-PYTHON_STUB = """#!/usr/bin/env bash
-if [ "$*" = "-m cli.administration.infra attach" ] && [ "${STUB_FRONTEND}" = up ]; then
-	echo infinito-infra
-fi
-exit 0
-"""
-DELEGATING_PYTHON_STUB = """#!/usr/bin/env bash
-cd "${STUB_REPO}"
-exec "${STUB_PYTHON}" "$@"
-"""
-TOPOLOGY_STUB = (
-    "SWARM_NAME=demo\n"
-    "MGR=demo-mgr\n"
-    "WRK1=demo-wrk1\n"
-    "WRK2=demo-wrk2\n"
-    "NFS_SERVER=demo-nfs\n"
-    "BACKUP_NODE=demo-backup\n"
-    "PROXMOX_NODE=demo-pve\n"
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+DOCKER_STUB = FIXTURES / "docker.sh"
+NOOP_STUB = FIXTURES / "noop.sh"
+PYTHON_STUB = FIXTURES / "python3.sh"
+DELEGATING_PYTHON_STUB = FIXTURES / "python3_delegating.sh"
+TOPOLOGY_STUB = FIXTURES / "topology.sh"
 
 
 def bootstrap(
-    frontend: bool, cache_env: dict[str, str], python: str = PYTHON_STUB
+    frontend: bool, cache_env: dict[str, str], python: Path = PYTHON_STUB
 ) -> dict[str, list[str]]:
     """Run 01_bootstrap.sh against stubs and return the compose files per call.
 
@@ -76,11 +55,13 @@ def bootstrap(
         (swarm / "routine").mkdir(parents=True)
         (swarm / "routine" / "01_bootstrap.sh").symlink_to(BOOTSTRAP)
         bin_dir = Path(tmp) / "bin"
-        files = {
+        loader = root / "scripts" / "meta" / "env" / "load.sh"
+        loader.parent.mkdir(parents=True)
+        loader.write_text("")
+        links = {
             swarm / "utils" / "topology" / "base.sh": TOPOLOGY_STUB,
             swarm / "utils" / "unmount" / "nfs_mounts.sh": NOOP_STUB,
             swarm / "utils" / "unmount" / "host_state.sh": NOOP_STUB,
-            root / "scripts" / "meta" / "env" / "load.sh": "",
             bin_dir / "docker": DOCKER_STUB,
             bin_dir / "python3": python,
             **{
@@ -88,10 +69,9 @@ def bootstrap(
                 for name in ("apt-get", "sudo", "ansible-playbook", "make")
             },
         }
-        for path, body in files.items():
+        for path, fixture in links.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(body)
-            path.chmod(0o755)
+            path.symlink_to(fixture)
         log = Path(tmp) / "calls.log"
         log.touch()
         env = {

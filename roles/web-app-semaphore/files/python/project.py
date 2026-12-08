@@ -1558,29 +1558,56 @@ def find_project(api, hint, name):
     return named[0] if named else None
 
 
+def is_read_key(key):
+    """Args:
+    key: a key of a project.
+
+    Returns:
+        Whether ``key`` is an SSH key whose name starts with ``READ_KEY_PREFIX``.
+    """
+    return key["type"] == "ssh" and key["name"].startswith(READ_KEY_PREFIX)
+
+
 def ensure_read_key(api, project_ids, candidate, changes):
     """Args:
     api: the client.
-    project_ids: the projects that clone the workspace repository.
-    candidate: ``private`` and ``public`` of the pair every project ends
-        with: ``operation.yml`` hands the copy OpenBao holds, so ``apply``
-        restores it, and a fresh pair only while OpenBao holds none.
+    project_ids: the projects that clone the workspace repository, the
+        workspace's own project first; the others are platform projects that
+        hold the read keys of every workspace.
+    candidate: ``private`` and ``public`` of a pair, and ``held`` when it is
+        the copy OpenBao holds: a held copy replaces another key of the
+        workspace, so ``apply`` restores it; a fresh pair is stored only when
+        a project lacks the workspace's key.
     changes: the change log this call appends to.
 
     Returns:
-        ``(public, ids, stale)``: the public half the key's name carries, the
-        key id per project, and ``(project_id, key)`` of every other read key
-        the caller removes once no repository uses it.
+        ``(public, ids)``: the public half the key's name carries and the key
+        id per project. A key it replaces stays until
+        :func:`drop_unused_read_keys` finds the workspace's repository moved
+        off it.
     """
     held = {
         project_id: [
             key
             for key in api.call("GET", f"/project/{project_id}/keys")
-            if key["type"] == "ssh" and key["name"].startswith(READ_KEY_PREFIX)
+            if is_read_key(key)
         ]
         for project_id in project_ids
     }
     public = " ".join(candidate["public"].split()[:2])
+    own = held[project_ids[0]]
+    if len(own) == 1 and (
+        not candidate.get("held") or own[0]["name"] == READ_KEY_PREFIX + public
+    ):
+        named = {
+            project_id: [key for key in keys if key["name"] == own[0]["name"]]
+            for project_id, keys in held.items()
+        }
+        if all(len(keys) == 1 for keys in named.values()):
+            return (
+                own[0]["name"][len(READ_KEY_PREFIX) :],
+                {project_id: keys[0]["id"] for project_id, keys in named.items()},
+            )
     key = {
         "name": READ_KEY_PREFIX + public,
         "login": "",
@@ -1590,13 +1617,7 @@ def ensure_read_key(api, project_ids, candidate, changes):
         project_id: ensure_ssh_key(api, project_id, key, changes)
         for project_id in project_ids
     }
-    stale = [
-        (project_id, existing)
-        for project_id, keys in held.items()
-        for existing in keys
-        if existing["name"] != key["name"]
-    ]
-    return public, ids, stale
+    return public, ids
 
 
 def workspace_refs(api, project_id, spec, key_id, environment, runner_tag, changes):
@@ -1686,25 +1707,88 @@ def platform_source(api, platform_id, kind, spec, key_ids, changes):
     return local, ensure_none_key(api, platform_id, changes)
 
 
-def drop_unused_read_keys(api, project_id, changes):
+def repository_key_ids(api, project_id, name):
     """Args:
     api: the client.
-    project_id: a platform project.
+    project_id: a project.
+    name: the name of the workspace's repository there.
+
+    Returns:
+        The ids of the keys that repository reads with, empty without one.
+    """
+    return {
+        r["ssh_key_id"]
+        for r in api.call("GET", f"/project/{project_id}/repositories")
+        if r["name"] == name
+    }
+
+
+def read_key_names(api, project_id):
+    """Args:
+    api: the client.
+    project_id: the workspace's own project.
+
+    Returns:
+        The names of the read keys it holds.
+    """
+    return {
+        key["name"]
+        for key in api.call("GET", f"/project/{project_id}/keys")
+        if is_read_key(key)
+    }
+
+
+def foreign_read_key_names(api, names, own_ids):
+    """Args:
+    api: the client.
+    names: read key names a workspace's own project holds.
+    own_ids: the ids of that project and of the platform projects.
+
+    Returns:
+        The names of ``names`` a key of any other project carries.
+    """
+    if not names:
+        return set()
+    return {
+        key["name"]
+        for project in api.call("GET", "/projects")
+        if project["id"] not in own_ids
+        for key in api.call("GET", f"/project/{project['id']}/keys")
+        if key["name"] in names
+    }
+
+
+def drop_unused_read_keys(api, project_id, candidates, names, own_ids, changes):
+    """Args:
+    api: the client.
+    project_id: a project.
+    candidates: the key ids one workspace's repository there held before
+        this run, from :func:`repository_key_ids`.
+    names: :func:`read_key_names` of the workspace, which also covers a key
+        an interrupted apply stored but never bound; a name its managers
+        planted there that another workspace's key carries is spared.
+    own_ids: as for :func:`foreign_read_key_names`.
     changes: the change log this call appends to.
 
     Returns:
-        None, once no workspace read key of the project is left that no
-        repository of it uses.
+        None, once no read key of ``candidates`` or ``names`` is left that no
+        repository of the project uses.
     """
     used = {
         r["ssh_key_id"] for r in api.call("GET", f"/project/{project_id}/repositories")
     }
-    for key in api.call("GET", f"/project/{project_id}/keys"):
-        if (
-            key["type"] == "ssh"
-            and key["name"].startswith(READ_KEY_PREFIX)
-            and key["id"] not in used
-        ):
+    unused = [
+        key
+        for key in api.call("GET", f"/project/{project_id}/keys")
+        if is_read_key(key)
+        and (key["id"] in candidates or key["name"] in names)
+        and key["id"] not in used
+    ]
+    foreign = foreign_read_key_names(
+        api, {k["name"] for k in unused if k["id"] not in candidates}, own_ids
+    )
+    for key in unused:
+        if key["id"] in candidates or key["name"] not in foreign:
             delete_quietly(
                 api,
                 f"/project/{project_id}/keys/{key['id']}",
@@ -1970,12 +2054,15 @@ def apply_workspace(api, spec, changes, sleep):
     platform = {
         kind: platform_project_id(api, spec[kind]["project"]) for kind in PLATFORM_KINDS
     }
-    public, key_ids, stale = ensure_read_key(
+    public, key_ids = ensure_read_key(
         api,
         [project_id, *(platform[kind] for kind in CHECKOUT_KINDS)],
         spec["read_key"],
         changes,
     )
+    owned = read_key_names(api, project_id)
+    own_ids = {project_id, *platform.values()}
+    previous = repository_key_ids(api, project_id, WORKSPACE_RESOURCE)
     refs = workspace_refs(
         api,
         project_id,
@@ -1985,6 +2072,7 @@ def apply_workspace(api, spec, changes, sleep):
         alias,
         changes,
     )
+    drop_unused_read_keys(api, project_id, previous, owned, own_ids, changes)
     runs = [
         (
             project_id,
@@ -2015,6 +2103,7 @@ def apply_workspace(api, spec, changes, sleep):
     ids = {}
     for kind, platform_id in platform.items():
         source, key_id = platform_source(api, platform_id, kind, spec, key_ids, changes)
+        previous = repository_key_ids(api, platform_id, alias)
         project_refs = workspace_refs(
             api,
             platform_id,
@@ -2024,8 +2113,7 @@ def apply_workspace(api, spec, changes, sleep):
             spec[kind]["runner_tag"],
             changes,
         )
-        if kind not in CHECKOUT_KINDS:
-            drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, owned, own_ids, changes)
         for entry in PLATFORM_TEMPLATES[kind]:
             template_id = ensure_template(
                 api,
@@ -2056,13 +2144,6 @@ def apply_workspace(api, spec, changes, sleep):
                 changes,
             )
         prune_workspace_templates(api, platform_id, alias, kept, changes, sleep)
-    for platform_id, key in stale:
-        delete_quietly(
-            api,
-            f"/project/{platform_id}/keys/{key['id']}",
-            f"key {key['name']} of project {platform_id}",
-            changes,
-        )
     workspaces = workspaces_identity(api, spec["workspaces"]["project"])
     return {
         "result": {
@@ -2268,7 +2349,10 @@ def destroy_workspace(api, spec, changes, sleep):
     suffix = f" {alias}"
     stopped = stop_workspace(api, spec, changes, sleep)
     platform_ids, project = workspace_scope(api, spec)
+    owned = set() if project is None else read_key_names(api, project["id"])
+    own_ids = set(platform_ids) if project is None else {*platform_ids, project["id"]}
     for platform_id in platform_ids:
+        previous = repository_key_ids(api, platform_id, alias)
         for template in api.call("GET", f"/project/{platform_id}/templates"):
             if template["name"].endswith(suffix):
                 delete_quietly(
@@ -2286,7 +2370,7 @@ def destroy_workspace(api, spec, changes, sleep):
                         f"{collection} {alias} of project {platform_id}",
                         changes,
                     )
-        drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, owned, own_ids, changes)
     if project is not None:
         delete_quietly(api, f"/project/{project['id']}", f"project {alias}", changes)
     return stopped

@@ -12,6 +12,12 @@ or name the skill in your message to the agent. Supply the concrete target (role
 scope, requirement file, or run URL) in the same message; the skill fills the rest
 from its procedure file. Run `make install-skills` to (re)install them; `INFINITO_SKILLS_TARGETS`, `INFINITO_SKILLS_REF` and `INFINITO_SKILLS_REPOSITORY` choose the checkouts and the skills version, see [customize.md](../../customize.md).
 
+## Translation 🌐
+
+Every repository MUST translate its gettext catalogs through the shared translation gateway with core's `make i18n-translate root=<repo> domain=<domain> gateway=<url>`.
+`root` is the directory that holds the repository's `locale/`, `domain` names its catalogs, and `gateway` is the gateway's base URL, which `make infra-status` prints as `http://127.0.0.1:<INFINITO_TOOLS_TRANSLATE_PORT>` once the infra runner is up.
+The run, its stamps and the idle grace are described in the [web-svc-translate README](../../../../roles/web-svc-translate/README.md).
+
 ## Skills 🗂️
 
 | Situation | Skill |

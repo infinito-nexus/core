@@ -3,6 +3,7 @@ import os
 import pwd
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -19,56 +20,27 @@ PACKAGE = f"SuiteCRM-{PINNED}"
 UPGRADE = f"bin/console suitecrm:app:upgrade -n -t {PACKAGE}"
 FINALIZE = f"bin/console suitecrm:app:upgrade-finalize -n -t {PACKAGE} -m keep"
 
-PHP_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "${STUB_PHP_LOG}"
-case "$*" in
-  *suitecrm:app:upgrade-finalize*) exit "${STUB_FINALIZE_RC}" ;;
-  *"suitecrm:app:upgrade "*)
-    compgen -G "tmp/package/upgrade/*.zip" > /dev/null || exit 9
-    cp "${SUITECRM_SEED_DIR}/VERSION" VERSION
-    rm -f public/installed.flag .tree-seeded
-    exit "${STUB_UPGRADE_RC}"
-    ;;
-  *cache:warmup*) sleep "${STUB_WARMUP_SECONDS}"; exit "${STUB_WARMUP_RC}" ;;
-esac
-exit 0
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+PHP_STUB = FIXTURES / "php.sh"
+ZIP_STUB = FIXTURES / "zip.sh"
+TOUCH_FAILING_ONCE = FIXTURES / "touch-failing-once.sh"
+RM_PAUSING_AFTER_THE_TAKEOVER = FIXTURES / "rm-pausing-after-the-takeover.sh"
+RMDIR_PAUSING_AFTER_THE_RELEASE = FIXTURES / "rmdir-pausing-after-the-release.sh"
+MKDIR_GUARD_BARRIER = FIXTURES / "mkdir-guard-barrier.sh"
 
-ZIP_STUB = """#!/usr/bin/env bash
-pwd > "${4}"
-"""
+POSIX_MKDIR = f"""#!{sys.executable}
+import os
+import sys
 
-TOUCH_FAILING_ONCE = """#!/usr/bin/env bash
-if [ ! -e "${STUB_ONCE}" ]; then : > "${STUB_ONCE}"; exit 1; fi
-exec /usr/bin/touch "$@"
-"""
-
-PAUSE_ONCE = """
-[ -e "${STUB_ONCE}" ] && exit 0
-: > "${STUB_ONCE}"
-for _ in $(seq 400); do [ -e "${STUB_GO}" ] && exit 0; sleep 0.05; done
-"""
-
-RM_PAUSING_AFTER_THE_TAKEOVER = f"""#!/usr/bin/env bash
-/usr/bin/rm "$@" || exit
-[ "$*" = "-rf ${{STUB_LOCK}}" ] || exit 0
-{PAUSE_ONCE}"""
-
-RMDIR_PAUSING_AFTER_THE_RELEASE = f"""#!/usr/bin/env bash
-/usr/bin/rmdir "$@" || exit
-[ "$*" = "${{STUB_LOCK}}" ] || exit 0
-{PAUSE_ONCE}"""
-
-MKDIR_GUARD_BARRIER = """#!/usr/bin/env bash
-if [ "$*" = "${STUB_GUARD}" ] && [ ! -e "${STUB_BARRIER}/${PPID}" ]; then
-  : > "${STUB_BARRIER}/${PPID}"
-  for _ in $(seq 400); do
-    arrived=("${STUB_BARRIER}"/*)
-    [ "${#arrived[@]}" -ge "${STUB_CONTENDERS}" ] && break
-    sleep 0.05
-  done
-fi
-exec /usr/bin/mkdir "$@"
+parents = sys.argv[1:2] == ["-p"]
+for path in sys.argv[1 + parents :]:
+    try:
+        if parents:
+            os.makedirs(path, exist_ok=True)
+        else:
+            os.mkdir(path)
+    except OSError as error:
+        sys.exit(f"mkdir: cannot create directory '{{path}}': {{error.strerror}}")
 """
 
 
@@ -85,10 +57,11 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.php_log.touch()
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        for name, body in {"php": PHP_STUB, "zip": ZIP_STUB}.items():
-            stub = bin_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        (bin_dir / "php").symlink_to(PHP_STUB)
+        (bin_dir / "zip").symlink_to(ZIP_STUB)
+        mkdir = bin_dir / "mkdir"
+        mkdir.write_text(POSIX_MKDIR)
+        mkdir.chmod(0o755)
         self.env = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -106,6 +79,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             "SUITECRM_DB_NAME": "suitecrm",
             "SUITECRM_URL": "https://suitecrm.example",
             "STUB_PHP_LOG": str(self.php_log),
+            "STUB_POSIX_MKDIR": str(bin_dir / "mkdir"),
             "STUB_UPGRADE_RC": "0",
             "STUB_FINALIZE_RC": "0",
             "STUB_WARMUP_SECONDS": "0",
@@ -124,13 +98,11 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
     def finish_boot(self):
         (self.code / BOOT_DONE).write_text(f"{PINNED}\n")
 
-    def stubbed(self, **bodies):
+    def stubbed(self, **fixtures):
         stub_dir = self.root / "stubs"
         stub_dir.mkdir()
-        for name, body in bodies.items():
-            stub = stub_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in fixtures.items():
+            (stub_dir / name).symlink_to(fixture)
         return {
             "PATH": f"{stub_dir}{os.pathsep}{self.env['PATH']}",
             "STUB_ONCE": str(self.root / "stub-once"),
@@ -192,6 +164,20 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
 
     def upgrade_calls(self):
         return [call for call in self.php_calls() if "suitecrm:app:upgrade" in call]
+
+    def extension_config(self, content):
+        config = self.code / "extensions/site/config/packages/session.yaml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(content)
+        return config
+
+    def booted_with_cache(self, content):
+        self.install(PINNED)
+        (self.code / "cache/prod").mkdir(parents=True)
+        config = self.extension_config(content)
+        self.start()
+        self.php_log.write_text("")
+        return config
 
     def test_a_fresh_volume_is_seeded_and_stamped_with_the_seeded_version(self):
         self.start()
@@ -410,13 +396,6 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         self.start()
         self.assertNotEqual(self.cache_clears(), [])
 
-    def test_a_completed_boot_keeps_its_prod_cache(self):
-        self.install(PINNED)
-        self.finish_boot()
-        (self.code / "cache/prod").mkdir(parents=True)
-        self.start()
-        self.assertEqual(self.cache_clears(), [])
-
     def test_the_leader_withdraws_the_boot_marker_until_its_boot_is_done(self):
         self.install(PINNED)
         self.finish_boot()
@@ -443,6 +422,26 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         _, err = proc.communicate(timeout=20)
         self.assertEqual(proc.returncode, 0, err)
         self.assertFalse(lock.exists())
+
+    def test_a_restart_with_the_same_extension_config_keeps_the_prod_cache(self):
+        config = self.booted_with_cache("handler: redis\n")
+        os.utime(config, (config.stat().st_mtime + 600,) * 2)
+        self.start()
+        self.assertEqual(self.cache_clears(), [])
+
+    def test_a_changed_extension_config_refreshes_the_prod_cache(self):
+        self.booted_with_cache("handler: redis\n")
+        self.extension_config("handler: files\n")
+        self.start()
+        self.assertEqual(len(self.cache_clears()), 1)
+
+    def test_a_changed_mounted_backend_class_refreshes_the_prod_cache(self):
+        self.booted_with_cache("handler: redis\n")
+        backend = self.code / "extensions/site/backend/Sync.php"
+        backend.parent.mkdir(parents=True)
+        backend.write_text("<?php\n")
+        self.start()
+        self.assertEqual(len(self.cache_clears()), 1)
 
 
 if __name__ == "__main__":

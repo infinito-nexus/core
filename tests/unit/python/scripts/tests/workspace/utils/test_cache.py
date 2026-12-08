@@ -25,21 +25,9 @@ GITHUB = {
 }
 STRIPPED = ("OWNER", "REPO_PREFIX", "INFINITO_IMAGE_REPOSITORY", "COMPOSE_NETWORK")
 
-FAKE_DOCKER = """#!/usr/bin/env bash
-printf '%s\\x1f' "$@" >>"${FAKE_DOCKER_CALLS}"
-printf '\\n' >>"${FAKE_DOCKER_CALLS}"
-if [[ "$1" == build ]]; then
-\tcp "${!#}/Dockerfile" "${FAKE_DOCKER_DOCKERFILE}"
-\tprintf 'GET /debian/dists/trixie/InRelease\\n' >>"${FAKE_FRONTEND_LOG}"
-fi
-"""
-
-DRIVER = """set -euo pipefail
-source "${CACHE_SH}"
-infra_cache() { printf 'package-cache-frontend\\n'; }
-infra_docker() { cat "${FAKE_FRONTEND_LOG}"; }
-probe_did_inner_build
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_DOCKER = FIXTURES / "docker.sh"
+DRIVER = FIXTURES / "probe_driver.sh"
 
 
 def run_probe(tmp: Path) -> tuple[subprocess.CompletedProcess, list[list[str]], str]:
@@ -52,9 +40,7 @@ def run_probe(tmp: Path) -> tuple[subprocess.CompletedProcess, list[list[str]], 
     """
     bin_dir = tmp / "bin"
     bin_dir.mkdir()
-    docker = bin_dir / "docker"
-    docker.write_text(FAKE_DOCKER, encoding="utf-8")
-    docker.chmod(0o755)
+    (bin_dir / "docker").symlink_to(FAKE_DOCKER)
     calls = tmp / "calls"
     dockerfile = tmp / "Dockerfile"
     frontend_log = tmp / "frontend.log"
@@ -77,7 +63,7 @@ def run_probe(tmp: Path) -> tuple[subprocess.CompletedProcess, list[list[str]], 
         }
     )
     proc = subprocess.run(
-        ["bash", "-c", DRIVER],
+        ["bash", str(DRIVER)],
         cwd=tmp,
         env=env,
         capture_output=True,

@@ -8,14 +8,7 @@ from utils import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles/svc-virt-showroom/files/shell/script.sh"
 
-IPTABLES_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STUB_CALLS"
-case "$1" in
-\t-n) [ "$STUB_CHAIN" = "yes" ] ;;
-\t-C) [ "$STUB_PRESENT" = "yes" ] ;;
-\t*) exit 0 ;;
-esac
-"""
+IPTABLES_STUB = Path(__file__).parent / "fixtures" / "iptables.sh"
 
 FORWARD_OUT = "-o showroombr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
 FORWARD_IN = "-i showroombr0 -j ACCEPT"
@@ -26,9 +19,7 @@ class TestDockerUserScript(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / "bin"
             bin_dir.mkdir()
-            stub = bin_dir / "iptables"
-            stub.write_text(IPTABLES_STUB)
-            stub.chmod(0o755)
+            (bin_dir / "iptables").symlink_to(IPTABLES_STUB)
             calls = Path(tmp) / "calls"
             calls.touch()
             proc = subprocess.run(

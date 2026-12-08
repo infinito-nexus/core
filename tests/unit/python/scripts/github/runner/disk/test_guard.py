@@ -20,21 +20,10 @@ DEADLINE_S = 10
 
 SLOW_INTERVAL_S = "10"
 PROMPT_S = 3
-DF_STUB = (
-    "#!/usr/bin/env bash\n"
-    "for _ in $(seq 200); do\n"
-    '  [ -z "${STUB_DF_WAIT_FOR:-}" ] || [ -s "${STUB_DF_WAIT_FOR}" ] && break\n'
-    "  sleep 0.05\n"
-    "done\n"
-    'printf "%s\\n" "$*" >>"${STUB_DF_LOG}"\n'
-    'printf "Avail\\n%s\\n" "$(cat "${STUB_FREE_GB_FILE}")"\n'
-)
-REPORT_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$1" >>"${STUB_REPORT_LOG}"\n'
-    'exit "${STUB_REPORT_RC}"\n'
-)
-SLEEPER = 'echo "$$" >"$1"; sleep 300 & echo "$!" >"$2"; wait'
+FIXTURES = Path(__file__).parent / "fixtures" / "guard"
+DF_STUB = FIXTURES / "df.sh"
+REPORT_STUB = FIXTURES / "pressure_report.sh"
+SLEEPER = FIXTURES / "sleeper.sh"
 
 
 def alive(pid: int) -> bool:
@@ -73,12 +62,8 @@ class GuardCase(unittest.TestCase):
         runner_dir.mkdir()
         bin_dir.mkdir()
         (runner_dir / "guard.sh").symlink_to(SCRIPT)
-        for path, body in (
-            (runner_dir / "pressure_report.sh", REPORT_STUB),
-            (bin_dir / "df", DF_STUB),
-        ):
-            path.write_text(body)
-            path.chmod(0o755)
+        (runner_dir / "pressure_report.sh").symlink_to(REPORT_STUB)
+        (bin_dir / "df").symlink_to(DF_STUB)
         self.guard = runner_dir / "guard.sh"
         self.free = self.tmp / "free_gb"
         self.report_log = self.tmp / "report.log"
@@ -137,14 +122,7 @@ class GuardCase(unittest.TestCase):
             The argv of that command.
         """
         self.env["STUB_DF_WAIT_FOR"] = str(self.child_file)
-        return [
-            "bash",
-            "-c",
-            SLEEPER,
-            "_",
-            str(self.leader_file),
-            str(self.child_file),
-        ]
+        return ["bash", str(SLEEPER), str(self.leader_file), str(self.child_file)]
 
     def run_guard(
         self, interval: str, *command: str

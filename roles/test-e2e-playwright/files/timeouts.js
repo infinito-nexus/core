@@ -5,6 +5,8 @@
  * (Tor) service, by an extra multiplier — Tor circuits add per-request latency.
  */
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { isTorHost, isTorUrl } = require("./personas/utils/network");
 
 function _unquoted(raw) {
@@ -71,8 +73,84 @@ function resolveTimeout(baseMs) {
   return Math.min(scaled, budget - SUITE_RESERVE_MS);
 }
 
+function runStartMs() {
+  const start = Number(process.env.INFINITO_PLAYWRIGHT_RUN_START_MS);
+  if (!Number.isFinite(start) || start <= 0) {
+    throw new Error(
+      "INFINITO_PLAYWRIGHT_RUN_START_MS is missing from the environment. playwright.config.js sets it in " +
+        "the runner process and every worker inherits it, so this worker was started outside that runner."
+    );
+  }
+  return start;
+}
+
+function readLedger(ledger) {
+  return fs.existsSync(ledger) ? JSON.parse(fs.readFileSync(ledger, "utf8")) : [];
+}
+
+function writeLedger(ledger, attempts) {
+  fs.mkdirSync(path.dirname(ledger), { recursive: true });
+  fs.writeFileSync(ledger, JSON.stringify(attempts));
+}
+
+/**
+ * Admits one attempt of a retried group only while it can still finish inside
+ * the suite budget, and enters an admitted attempt in the ledger. Playwright
+ * starts a retry however little of the budget is left, and the global timeout
+ * then cuts it off before its afterAll cleanup runs.
+ *
+ * The first attempt is always admitted. A later one is refused when the time
+ * since the run started, the specs before the group included, plus what the
+ * previous admitted attempt took through its teardown exceeds the budget; a
+ * previous attempt that recorded no end counts until now.
+ *
+ * Args:
+ *   ledger: JSON file under the run's output dir that every attempt shares.
+ *   now: the attempt's start in epoch milliseconds.
+ *
+ * Returns:
+ *   `{ attempt }`, the index finishAttempt takes, or `{ refused }`, the reason.
+ */
+function admitAttempt(ledger, now) {
+  const runStart = runStartMs();
+  const attempts = readLedger(ledger);
+  const budget = suiteBudgetMs();
+  if (attempts.length > 0 && budget > 0) {
+    const previous = attempts.at(-1);
+    const elapsed = now - runStart;
+    const cost = (previous.end ?? now) - previous.start;
+    if (elapsed + cost > budget) {
+      return {
+        refused:
+          `attempt ${attempts.length + 1} would start ${Math.round(elapsed / 1000)} s into the run, and ` +
+          `the previous one took ${Math.round(cost / 1000)} s: together past the ${Math.round(budget / 1000)} s ` +
+          "suite budget, so the global timeout would stop it before its afterAll cleanup",
+      };
+    }
+  }
+  attempts.push({ start: now });
+  writeLedger(ledger, attempts);
+  return { attempt: attempts.length - 1 };
+}
+
+/**
+ * Records the end of an admitted attempt, so the next one is measured by it.
+ *
+ * Args:
+ *   ledger: the file admitAttempt entered the attempt in.
+ *   attempt: the index admitAttempt returned.
+ *   now: the attempt's end in epoch milliseconds.
+ */
+function finishAttempt(ledger, attempt, now) {
+  const attempts = readLedger(ledger);
+  attempts[attempt].end = now;
+  writeLedger(ledger, attempts);
+}
+
 module.exports = {
   SUITE_RESERVE_MS,
+  admitAttempt,
+  finishAttempt,
   isOnionTarget,
   isSplitRealmOidc,
   timeoutFactor,

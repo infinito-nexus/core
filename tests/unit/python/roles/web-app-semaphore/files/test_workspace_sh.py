@@ -69,19 +69,26 @@ SECOND_READ_KEY = {
 KEYCLOAK_REFUSAL = (
     f"the alias {ALIAS} belongs to an organization without the workspace marker"
 )
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "python3.sh"
 SHIM = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
-variables = json.loads(Path(next(a[1:] for a in args if a.startswith("@"))).read_text())
+handed = Path(next(a[1:] for a in args if a.startswith("@")))
+variables = json.loads(handed.read_text())
 password = Path(args[args.index("--vault-password-file") + 1])
 Path(os.environ["SHIM_RECORD"]).write_text(json.dumps({
+    "environment": dict(os.environ),
+    "beside_variables": {
+        f.name: f.read_text(errors="replace") for f in handed.parent.iterdir() if f.is_file()
+    },
     "argv": args,
     "cwd": os.getcwd(),
     "variables": variables,
     "password_mode": password.stat().st_mode & 0o777,
     "password_in_env": "DEPLOY_VAULT_PASSWORD" in os.environ,
     "bao_token": os.environ.get("BAO_TOKEN"),
+    "bao_token_file_in_env": "BAO_TOKEN_FILE" in os.environ,
 }))
 if os.environ["SHIM_MODE"] == "fail":
     print(os.environ["SHIM_REFUSAL"], file=sys.stderr)
@@ -187,11 +194,7 @@ class ScriptCase:
         shim = self.bin / "ansible-playbook"
         shim.write_text(SHIM, encoding="utf-8")
         shim.chmod(0o755)
-        python = self.bin / "python3"
-        python.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8"
-        )
-        python.chmod(0o755)
+        (self.bin / "python3").symlink_to(PYTHON_STUB)
         for package in ("cli", "utils"):
             (self.src / package).symlink_to(PROJECT_ROOT / package)
         (self.src / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
@@ -216,7 +219,9 @@ class ScriptCase:
             "DEPLOY_KNOWN_HOSTS": "",
             "SSH_AUTH_SOCK": str(self.tmp / "agent.sock"),
             "WORKSPACE_INVENTORY_FILE": "devices.yml",
+            "BAO_FIXTURE_ROLE": "",
             "INFINITO_SRC_DIR": str(self.src),
+            "STUB_PYTHON": sys.executable,
             "SHIM_MODE": mode,
             "SHIM_RECORD": str(self.record),
             "SHIM_REFUSAL": KEYCLOAK_REFUSAL,
@@ -226,7 +231,7 @@ class ScriptCase:
         return subprocess.run(
             ["bash", str(SCRIPTS_DIR / "workspace.sh"), *args],
             cwd=self.checkout,
-            env=full,
+            env={key: value for key, value in full.items() if value is not None},
             capture_output=True,
             text=True,
             check=False,
@@ -716,7 +721,7 @@ class ApplyResultTests(unittest.TestCase):
         ]
 
     def held_copy(self):
-        return workspace_spec()["read_key"]
+        return dict(workspace_spec()["read_key"], held=True)
 
     def test_an_apply_with_the_openbao_copy_keeps_the_read_key(self):
         first = apply(self.mod, self.api)
@@ -733,12 +738,8 @@ class ApplyResultTests(unittest.TestCase):
 
     def test_a_lost_semaphore_key_is_restored_from_the_openbao_copy(self):
         first = apply(self.mod, self.api)
-        held = next(
-            k
-            for k in self.api.objects[(first["project_id"], "keys")]
-            if k["name"] == f"read {first['read_key']}"
-        )
-        self.api.call("DELETE", f"/project/{first['project_id']}/keys/{held['id']}")
+        keys = self.api.objects[(first["project_id"], "keys")]
+        keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
         second, written = self.reapply(self.held_copy())
         self.assertEqual(second["read_key"], first["read_key"])
         self.assertEqual(
@@ -753,9 +754,15 @@ class ApplyResultTests(unittest.TestCase):
             created["ssh"]["private_key"], self.held_copy()["private"] + "\n"
         )
 
-    def test_a_fresh_pair_replaces_the_key_only_while_openbao_holds_none(self):
+    def test_a_fresh_pair_keeps_the_key_the_workspace_holds(self):
         first = apply(self.mod, self.api)
-        second, _ = self.reapply(SECOND_READ_KEY)
+        second, written = self.reapply(SECOND_READ_KEY)
+        self.assertEqual(second["read_key"], first["read_key"])
+        self.assertEqual([path for _, path, _ in written if "/keys" in path], [])
+
+    def test_a_held_copy_replaces_another_key_the_workspace_holds(self):
+        first = apply(self.mod, self.api)
+        second, _ = self.reapply(dict(SECOND_READ_KEY, held=True))
         self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
         self.assertNotEqual(second["read_key"], first["read_key"])
         self.assertEqual(
@@ -785,7 +792,7 @@ class ApplyResultTests(unittest.TestCase):
             .decode()
         )
         fresh = {"private": "p", "public": "ssh-ed25519 AAAAc"}
-        restored = {"private": held, "public": ssh_public_key(held)}
+        restored = {"private": held, "public": ssh_public_key(held), "held": True}
         for action, monitored, copy, expected in (
             ("apply", True, {}, fresh),
             ("apply", True, {"private_key": held}, restored),
@@ -956,6 +963,166 @@ class ApplyResultTests(unittest.TestCase):
         ):
             with self.subTest(share=share):
                 self.assertNotEqual(self.digest_file_step(share)[0], 0)
+
+    def test_negative_control_a_lost_read_key_takes_the_candidate(self):
+        first = apply(self.mod, self.api)
+        keys = self.api.objects[(first["project_id"], "keys")]
+        keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
+        second, _ = self.reapply(SECOND_READ_KEY)
+        self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
+        self.assertNotEqual(second["read_key"], first["read_key"])
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(self.read_keys(provision), [f"read {second['read_key']}"])
+
+    def apply_another_workspace(self):
+        """Returns:
+        The result of an apply of a second workspace beside the first, with
+        a candidate pair of its own.
+        """
+        other = "1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5"
+        spec = json.loads(
+            json.dumps(workspace_spec(public=SECOND_READ_KEY["public"])).replace(
+                WORKSPACE_ID, other
+            )
+        )
+        spec["read_key"] = dict(SECOND_READ_KEY)
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def test_a_second_workspace_leaves_the_read_key_of_the_first(self):
+        first = apply(self.mod, self.api)
+        other = self.apply_another_workspace()
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(
+            sorted(self.read_keys(provision)),
+            sorted([f"read {first['read_key']}", f"read {other['read_key']}"]),
+        )
+        again = apply(self.mod, self.api)
+        self.assertEqual(again["read_key"], first["read_key"])
+        self.assertEqual(
+            self.read_keys(first["project_id"]), [f"read {first['read_key']}"]
+        )
+
+    def test_a_parallel_apply_keeps_the_key_the_first_has_not_bound_yet(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        call = self.api.call
+        interleaved = []
+
+        def parallel(method, path, body=None):
+            answer = call(method, path, body)
+            if not interleaved and (method, path) == (
+                "POST",
+                f"/project/{provision}/keys",
+            ):
+                interleaved.append(None)
+                interleaved[0] = self.apply_another_workspace()
+            return answer
+
+        with mock.patch.object(self.api, "call", parallel):
+            first = apply(self.mod, self.api)
+        held = {k["id"] for k in self.api.objects[(provision, "keys")]}
+        bound = {
+            r["name"]: r["ssh_key_id"]
+            for r in self.api.objects[(provision, "repositories")]
+        }
+        self.assertIn(bound[ALIAS], held, f"read {first['read_key']} was removed")
+        self.assertIn(bound[interleaved[0]["alias"]], held)
+
+    def test_a_name_planted_in_the_workspace_project_spares_a_foreign_read_key(self):
+        first = apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        other = self.api.add_project("ws-1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5")["id"]
+        foreign = "read ssh-ed25519 AAAAforeign"
+        stale = "read ssh-ed25519 AAAAstale"
+        for project_id, name in (
+            (other, foreign),
+            (provision, foreign),
+            (provision, stale),
+            (first["project_id"], foreign),
+            (first["project_id"], stale),
+        ):
+            self.api.call(
+                "POST",
+                f"/project/{project_id}/keys",
+                {"name": name, "type": "ssh", "project_id": project_id},
+            )
+        apply(self.mod, self.api)
+        held = self.read_keys(provision)
+        self.assertIn(foreign, held)
+        self.assertNotIn(stale, held)
+
+    def apply_with(self, number):
+        """Args:
+        number: tells the candidate pair of this apply apart from the others.
+
+        Returns:
+            The result of an apply whose candidate pair is ``number``'s own.
+        """
+        public = f"ssh-ed25519 AAAAread{number}"
+        spec = workspace_spec(public=public)
+        spec["read_key"] = {
+            "private": f"-----BEGIN OPENSSH PRIVATE KEY-----\nread{number}\n-----END OPENSSH PRIVATE KEY-----",
+            "public": public,
+        }
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def apply_cut_off(self, number, method, path):
+        """Args:
+        number: as for :meth:`apply_with`.
+        method: the HTTP method of the request that fails.
+        path: the start of the path of the request that fails.
+        """
+        call = self.api.call
+
+        def cut(verb, target, body=None):
+            if verb == method and target.startswith(path):
+                raise self.mod.ApiError(f"{verb} {target}: HTTP 502 the apply died")
+            return call(verb, target, body)
+
+        with (
+            mock.patch.object(self.api, "call", cut),
+            self.assertRaises(self.mod.ApiError),
+        ):
+            self.apply_with(number)
+
+    def held_read_keys(self):
+        return {
+            name: self.read_keys(self.api.project_id(name))
+            for name in (ALIAS, "Infinito.Nexus Provision", "Infinito.Nexus Export")
+        }
+
+    def assert_converged_on(self, number):
+        results = [self.apply_with(n) for n in (number, number + 1, number + 2)]
+        public = f"ssh-ed25519 AAAAread{number}"
+        self.assertEqual([r["read_key"] for r in results], [public] * 3)
+        key = f"read {public}"
+        self.assertEqual(
+            self.held_read_keys(),
+            {
+                ALIAS: [key],
+                "Infinito.Nexus Provision": [key],
+                "Infinito.Nexus Export": [],
+            },
+        )
+
+    def test_an_apply_cut_off_while_storing_its_key_converges_to_one_read_key(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.apply_cut_off(1, "POST", f"/project/{provision}/keys")
+        self.assertEqual(
+            self.read_keys(self.api.project_id(ALIAS)), ["read ssh-ed25519 AAAAread1"]
+        )
+        self.assert_converged_on(2)
+
+    def test_an_apply_cut_off_before_binding_its_key_converges_to_one_read_key(self):
+        apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        keys = self.api.objects[(provision, "keys")]
+        keys[:] = [k for k in keys if not k["name"].startswith("read ")]
+        own = self.api.project_id(ALIAS)
+        self.apply_cut_off(2, "PUT", f"/project/{own}/repositories")
+        self.assertEqual(len(self.read_keys(own)), 2)
+        self.assert_converged_on(3)
 
 
 def export_source_findings(api, result):

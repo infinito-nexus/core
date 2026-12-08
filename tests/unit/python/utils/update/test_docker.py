@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import read_text
+from utils.docker import platforms, registry
+from utils.docker.image.discovery import RUNNER_ROLE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.update import docker
 from utils.update.docker import (
+    DockerImageVersionEntry,
     _registry_cursor,
     collect_entries,
     sourced_services,
@@ -116,6 +121,137 @@ nginx:
             update_config_versions(config_path, {"penpot": "2.18.6"})
 
             self.assertEqual(read_text(str(config_path)), expected)
+
+
+ALL_PLATFORMS = {"linux/amd64", "linux/arm64"}
+REDIS = DockerImageVersionEntry(
+    role=RUNNER_ROLE,
+    service="redis",
+    image="redis",
+    version="8.12.0-alpine",
+    config_path=Path("compose.yml"),
+)
+
+
+def _published(offered: dict[str, set[str] | None]):
+    def _lookup(_image: str, reference: str) -> set[str] | None:
+        return offered.get(reference)
+
+    return mock.patch.object(docker, "upstream_platforms", side_effect=_lookup)
+
+
+class TestUnpublishedTagsAreWithheld(unittest.TestCase):
+    def _outdated(self, latest: set[str] | None):
+        with (
+            _published({"8.12.0-alpine": ALL_PLATFORMS, "8.12.1-alpine": latest}),
+            mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "1"}),
+            mock.patch.object(
+                docker,
+                "fetch_dockerhub_tags",
+                return_value=["8.12.0-alpine", "8.12.1-alpine"],
+            ),
+        ):
+            return [update.latest for update in docker.outdated([REDIS])]
+
+    def test_a_tag_listed_before_its_manifest_is_pushed_is_withheld(self) -> None:
+        self.assertEqual(self._outdated(None), [])
+
+    def test_a_tag_missing_a_platform_of_the_pin_is_withheld(self) -> None:
+        self.assertEqual(self._outdated({"linux/arm64"}), [])
+
+    def test_a_tag_on_every_platform_of_the_pin_moves(self) -> None:
+        self.assertEqual(self._outdated(ALL_PLATFORMS), ["8.12.1-alpine"])
+
+    def test_an_indeterminate_pin_needs_only_a_published_tag(self) -> None:
+        with _published({"2.0": {"linux/amd64"}}):
+            self.assertTrue(docker.publishes_every_platform("app", "1.0", "2.0"))
+
+    def test_a_release_group_is_checked_on_the_tag_it_is_held_to(self) -> None:
+        group = [
+            DockerImageVersionEntry(
+                role=RUNNER_ROLE,
+                service=image.split("/")[1],
+                image=image,
+                version="1.0",
+                config_path=Path("compose.yml"),
+            )
+            for image in ("jitsi/web", "jitsi/jvb")
+        ]
+        tags = {"jitsi/web": ["1.0", "1.1", "1.2"], "jitsi/jvb": ["1.0", "1.1"]}
+
+        def _lookup(image: str, reference: str) -> set[str]:
+            if (image, reference) == ("jitsi/web", "1.1"):
+                return {"linux/amd64"}
+            return ALL_PLATFORMS
+
+        with (
+            mock.patch.object(docker, "upstream_platforms", side_effect=_lookup),
+            mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "1"}),
+            mock.patch.object(docker, "fetch_dockerhub_tags", side_effect=tags.get),
+        ):
+            self.assertEqual(docker.outdated(group), [])
+
+
+def _index(*specs: dict[str, str]) -> dict:
+    return {"manifests": [{"platform": spec} for spec in specs]}
+
+
+AMD64 = {"os": "linux", "architecture": "amd64"}
+ARM64 = {"os": "linux", "architecture": "arm64"}
+ARM_V6 = {"os": "linux", "architecture": "arm", "variant": "v6"}
+ARM_V7 = {"os": "linux", "architecture": "arm", "variant": "v7"}
+
+
+class TestPlatformCoverage(unittest.TestCase):
+    def setUp(self) -> None:
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        for patcher in (
+            mock.patch.object(registry, "_CACHE_ROOT", Path(cache.name)),
+            mock.patch.dict(os.environ, {"INFINITO_GHCR_MIRROR_PREFIX": ""}),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _covers(self, pin: dict, candidate: dict) -> bool:
+        published = {"1.0": pin, "1.1": candidate}
+        with mock.patch.object(
+            platforms, "fetch_manifest", side_effect=lambda _image, ref: published[ref]
+        ):
+            return docker.publishes_every_platform("app", "1.0", "1.1")
+
+    def _probed(self, index: dict, digest: str) -> tuple[set[str] | None, str, int]:
+        with (
+            mock.patch.object(platforms, "fetch_manifest", return_value=index) as reads,
+            mock.patch.object(platforms, "manifest_digest", return_value=digest),
+        ):
+            found, source = platforms.manifest_platforms_probed("app", "1.0")
+        return found, source, reads.call_count
+
+    def test_a_tag_dropping_an_arm_variant_of_the_pin_is_withheld(self) -> None:
+        self.assertFalse(
+            self._covers(_index(AMD64, ARM_V6, ARM_V7), _index(AMD64, ARM_V7))
+        )
+
+    def test_the_variant_an_architecture_implies_equals_none(self) -> None:
+        self.assertTrue(self._covers(_index({**ARM64, "variant": "v8"}), _index(ARM64)))
+
+    def test_a_cached_partial_pin_does_not_hide_a_dropped_platform(self) -> None:
+        registry.cache_write("platforms", ["linux/amd64"], "sha256:pin")
+        with mock.patch.object(platforms, "manifest_digest", return_value="sha256:pin"):
+            self.assertFalse(self._covers(_index(AMD64, ARM64), _index(AMD64)))
+
+    def test_a_tag_repushed_with_a_platform_more_is_read_again(self) -> None:
+        self._probed(_index(AMD64), "sha256:a")
+        found, source, _reads = self._probed(_index(AMD64, ARM64), "sha256:b")
+        self.assertEqual((found, source), ({"linux/amd64", "linux/arm64"}, "upstream"))
+
+    def test_an_unmoved_tag_is_answered_from_the_cache(self) -> None:
+        self._probed(_index(AMD64, ARM64), "sha256:a")
+        found, source, reads = self._probed(_index(AMD64), "sha256:a")
+        self.assertEqual(
+            (found, source, reads), ({"linux/amd64", "linux/arm64"}, "cache", 0)
+        )
 
 
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"

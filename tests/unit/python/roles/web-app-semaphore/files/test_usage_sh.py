@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import read_text
+from tests.utils.openbao_stub import OpenBaoStub
+from utils.cache.files import PROJECT_ROOT, read_text
 
 from . import _script_shims
 from ._script_shims import HOST, ScriptRunner
@@ -22,6 +23,17 @@ kc = importlib.import_module(
 OTHER_HOST = "203.0.113.11"
 TASK_TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJ0YXNrX2lkIjozMX0.c2lnbmF0dXJl"
 COUNTED_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+PREFLIGHT = PROJECT_ROOT / "roles/web-app-semaphore/files/python/bao/preflight.py"
+WORKSPACE_ROLE = f"ws-{WORKSPACE_ID}"
+WORKSPACE_TOKEN = "s.workspace-reader"
+SECRET_PATH = f"tenant/ws-{WORKSPACE_ID}/apps/web-app-keycloak"
+REFERENCE_HOST_VARS = f"""applications:
+  web-app-keycloak:
+    secrets:
+      credentials:
+        usage_client_secret:
+          openbao: {SECRET_PATH}#usage_client_secret
+"""
 USAGE_SHIM = """
 import http.client, io, json, os, sys, urllib.request
 from pathlib import Path
@@ -36,7 +48,7 @@ class PlainHTTPS(urllib.request.HTTPHandler):
     https_request = urllib.request.AbstractHTTPHandler.do_request_
     def https_open(self, req):
         return self.do_open(http.client.HTTPConnection, req)
-usage.tls_opener = lambda cafile: usage.opener(PlainHTTPS())
+usage.origin_opener = lambda cafile, url: usage.opener(PlainHTTPS())
 secret = Path(os.environ["SHIM_KC_SECRET_FILE"]).read_text()
 limit = args[args.index("--limit") + 1].split(",")
 code = 0
@@ -97,6 +109,10 @@ class UsageScriptTests(unittest.TestCase):
         shim.write_text(f"#!{sys.executable}\n{USAGE_SHIM}", encoding="utf-8")
         self.secret_file = self.runner.tmp / "usage_client_secret"
         self.secret_file.write_text(kc.SECRET, encoding="utf-8")
+        (self.runner.src / "cli").symlink_to(PROJECT_ROOT / "cli")
+        bao = self.runner.src / PREFLIGHT.parent.relative_to(PROJECT_ROOT)
+        bao.mkdir(parents=True)
+        (bao / PREFLIGHT.name).symlink_to(PREFLIGHT)
 
     def fake(self, users=kc.REALM_USERS):
         fake = kc.FakeKeycloak(users)
@@ -230,8 +246,12 @@ class UsageScriptTests(unittest.TestCase):
         )
         self.assertNotEqual(planted, source)
         with tempfile.TemporaryDirectory() as scratch:
-            (Path(scratch) / "usage.py").write_text(planted, encoding="utf-8")
-            run = self.run_usage({HOST: (self.fake(), True)}, python_dir=Path(scratch))
+            core = Path(scratch)
+            python_dir = core / kc.PYTHON_DIR.relative_to(kc.PROJECT_ROOT)
+            python_dir.mkdir(parents=True)
+            (core / "utils").symlink_to(kc.PROJECT_ROOT / "utils")
+            (python_dir / "usage.py").write_text(planted, encoding="utf-8")
+            run = self.run_usage({HOST: (self.fake(), True)}, python_dir=python_dir)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(leaks(run, self.runner.calls(), kc.SECRET), ["stdout"])
 
@@ -250,6 +270,49 @@ class UsageScriptTests(unittest.TestCase):
             run = self.run_usage({HOST: (self.fake(), True)}, directory=drifted)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(leaks(run, self.runner.calls(), TASK_TOKEN), ["stdout"])
+
+    def referencing_inventory(self):
+        """Returns:
+        ``(stub, env)``: an OpenBao holding the usage client secret of the
+        workspace and the task environment whose login reads it, with the
+        inventory of ``HOST`` referencing that secret.
+        """
+        stub = OpenBaoStub(
+            {WORKSPACE_TOKEN: [f"tenant/ws-{WORKSPACE_ID}/"]},
+            {(WORKSPACE_ROLE, TASK_TOKEN): WORKSPACE_TOKEN},
+        )
+        self.addCleanup(stub.close)
+        stub.put(SECRET_PATH, {"usage_client_secret": kc.SECRET})
+        checkout = self.runner.checkout
+        (checkout / "devices.yml").write_text(
+            f"all:\n  hosts:\n    {HOST}: {{}}\n", encoding="utf-8"
+        )
+        (checkout / "host_vars").mkdir()
+        (checkout / "host_vars" / f"{HOST}.yml").write_text(
+            REFERENCE_HOST_VARS, encoding="utf-8"
+        )
+        env = usage_env(
+            BAO_ADDR=stub.addr, BAO_CACERT=stub.cafile, BAO_ROLE=WORKSPACE_ROLE
+        )
+        return stub, env
+
+    def test_a_referenced_credential_reaches_the_play_through_the_task_login(self):
+        stub, env = self.referencing_inventory()
+        run = self.run_usage({HOST: (self.fake(), True)}, env=env)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(stub.login_count, 1)
+        (call,) = self.runner.calls()
+        self.assertEqual(call["env"].get("BAO_TOKEN"), WORKSPACE_TOKEN)
+        self.assertEqual(leaks(run, self.runner.calls(), kc.SECRET), [])
+
+    def test_negative_control_a_login_of_another_workspace_never_plays(self):
+        _, env = self.referencing_inventory()
+        run = self.run_usage(
+            {HOST: (self.fake(), True)}, env={**env, "BAO_ROLE": "ws-other"}
+        )
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("role ws-other", run.stderr)
+        self.assertEqual(self.runner.calls(), [])
 
 
 if __name__ == "__main__":

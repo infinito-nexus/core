@@ -19,15 +19,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT
 
 VERIFY = PROJECT_ROOT / "scripts" / "agents" / "verify.sh"
-STUBS = {
-    "scripts/meta/env/load.sh": (
-        'PYTHON="$(dirname "${BASH_SOURCE[0]}")/python-stub"\n'
-    ),
-    "scripts/meta/env/python-stub": "#!/usr/bin/env bash\nprintf 'python %s\\n' \"$*\"\n",
-    "scripts/tests/deploy/act/workflow.sh": (
-        'printf \'act %s matrix=%s\\n\' "${ACT_WORKFLOW}" "${ACT_MATRIX}"\n'
-    ),
-}
+STUBS = Path(__file__).parent / "fixtures" / "verify"
 LOCAL = "act .github/workflows/call-test-agents-local.yml"
 
 
@@ -36,14 +28,10 @@ class TestVerify(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        shutil.copytree(STUBS, self.root, dirs_exist_ok=True)
         script = self.root / "scripts" / "agents" / "verify.sh"
         script.parent.mkdir(parents=True)
         shutil.copy2(VERIFY, script)
-        for rel, text in STUBS.items():
-            path = self.root / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-            path.chmod(0o755)
         self.script = script
 
     def _run(self, *, slot: str, mode: str = "", scenario: str = ""):

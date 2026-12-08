@@ -38,10 +38,14 @@ def extra_hosts_calls(source: str) -> list[dict]:
         source: the text of a compose template.
 
     Returns:
-        The keyword arguments of every ``lookup('container_extra_hosts')`` call.
+        The constant keyword arguments of every ``lookup('container_extra_hosts')`` call.
     """
     return [
-        {keyword.key: keyword.value.as_const() for keyword in call.kwargs}
+        {
+            keyword.key: keyword.value.value
+            for keyword in call.kwargs
+            if isinstance(keyword.value, nodes.Const)
+        }
         for call in Environment(autoescape=True).parse(source).find_all(nodes.Call)
         if isinstance(call.node, nodes.Name)
         and call.node.name == "lookup"

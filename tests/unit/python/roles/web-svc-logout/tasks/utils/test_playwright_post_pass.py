@@ -19,12 +19,7 @@ TASKS = ROLE / "tasks" / "utils" / "playwright_post_pass.yml"
 SINCE = "1731442394.25"
 SESSION = "6a1e9c2f-client-session"
 RECEIVER = "https://logout.example.test/backchannel/web-app-xwiki"
-STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$@" >"${CALLS}"
-printf '%s' "${LOG}"
-printf '%s' "${ERR}" >&2
-exit "${RC}"
-"""
+STUB = Path(__file__).parent / "fixtures" / "container.sh"
 
 
 def answered(client: str, status: int) -> str:
@@ -75,9 +70,7 @@ def run_check(
     with tempfile.TemporaryDirectory() as tmp:
         stub_bin = Path(tmp) / "bin"
         stub_bin.mkdir()
-        container = stub_bin / "container"
-        container.write_text(STUB)
-        container.chmod(0o755)
+        (stub_bin / "container").symlink_to(STUB)
         calls = Path(tmp) / "calls"
         env = dict(os.environ)
         env.update(

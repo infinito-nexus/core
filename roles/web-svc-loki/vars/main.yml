@@ -23,6 +23,8 @@ LOKI_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'loki') 
 LOKI_TENANT: "{{ lookup('config', application_id, 'services.loki.tenant') }}"
 LOKI_PUSH_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.push_token') }}"
 LOKI_PUSH_TOKEN_SHA256: "{{ LOKI_PUSH_TOKEN | hash('sha256') }}"
+LOKI_PUSH_TOKEN_GRACE: "{{ lookup('config', application_id, 'services.gateway.push_token_grace') }}"
+LOKI_VHOST_FILE: "{{ lookup('nginx', 'files.domain', lookup('domain', application_id)) }}"
 LOKI_PUSH_PATH: "/loki/api/v1/push"
 LOKI_STORE_PUSH_URL: "{{ LOKI_SERVICE_URL }}{{ LOKI_PUSH_PATH }}"
 

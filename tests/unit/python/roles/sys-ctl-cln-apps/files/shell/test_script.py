@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,39 +11,10 @@ from utils.cache.files import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles" / "sys-ctl-cln-apps" / "files" / "shell" / "script.sh"
 
-FAKE_CONTAINER = r"""#!/bin/sh
-name=""
-for arg in "$@"; do
-  case "$arg" in
-  name=*) name=$(printf '%s' "$arg" | sed -e 's|^name=^/?||' -e 's|\$$||') ;;
-  esac
-done
-for running in ${FAKE_RUNNING}; do
-  if [ "$running" = "$name" ]; then echo "id-$name"; fi
-done
-"""
-
-FAKE_RESOLVER = """#!/bin/sh
-[ -n "$1" ] && [ -n "$2" ] || exit 64
-case "$2" in
-local) echo "cid-$1" ;;
-worker) exit 64 ;;
-down) exit 65 ;;
-remote) exit 66 ;;
-*) exit 2 ;;
-esac
-"""
-
-GARBAGE_COLLECTOR_SCRIPT = """#!/bin/sh
-printf '%s %s\\n' "$1" "$GARBAGE_COLLECTOR_ADDRESS" >"$MARKER_DIR/{app}"
-printf '%s\\n' "$GARBAGE_COLLECTOR_APP_TIMEOUT" >"$MARKER_DIR/{app}.timeout"
-{body}
-"""
-
-
-def _write(path: Path, body: str, mode: int = 0o644) -> None:
-    path.write_text(body)
-    path.chmod(mode)
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_CONTAINER = FIXTURES / "container.sh"
+FAKE_RESOLVER = FIXTURES / "resolver.sh"
+GARBAGE_COLLECTOR_SCRIPT = FIXTURES / "garbage_collector.sh"
 
 
 class DispatcherCase:
@@ -54,8 +26,8 @@ class DispatcherCase:
         self.markers = root / "markers"
         for directory in (self.bin, self.manifest, self.markers):
             directory.mkdir()
-        _write(self.bin / "container", FAKE_CONTAINER, 0o755)
-        _write(self.bin / "resolver", FAKE_RESOLVER, 0o755)
+        (self.bin / "container").symlink_to(FAKE_CONTAINER)
+        (self.bin / "resolver").symlink_to(FAKE_RESOLVER)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -66,20 +38,16 @@ class DispatcherCase:
         *,
         container: str,
         mode: str = "compose",
-        body: str = "exit 0",
+        exit_code: int = 0,
+        sleep: int = 0,
         stack: str | None = None,
     ) -> None:
         entry = self.manifest / name
         entry.mkdir()
-        _write(
-            entry / "garbage_collector.sh",
-            GARBAGE_COLLECTOR_SCRIPT.format(app=name, body=body),
-            0o755,
-        )
+        shutil.copy(GARBAGE_COLLECTOR_SCRIPT, entry / "garbage_collector.sh")
         stack = name if stack is None else stack
-        _write(
-            entry / "garbage_collector.env",
-            f"DEPLOYMENT_MODE={mode}\nGARBAGE_COLLECTOR_CONTAINER={container}\nGARBAGE_COLLECTOR_STACK={stack}\nGARBAGE_COLLECTOR_SERVICE_KEY={container}\n",
+        (entry / "garbage_collector.env").write_text(
+            f"DEPLOYMENT_MODE={mode}\nGARBAGE_COLLECTOR_CONTAINER={container}\nGARBAGE_COLLECTOR_STACK={stack}\nGARBAGE_COLLECTOR_SERVICE_KEY={container}\nSTUB_EXIT={exit_code}\nSTUB_SLEEP={sleep}\n",
         )
 
     def marker(self, name: str) -> str | None:
@@ -111,7 +79,7 @@ class TestDispatcher(DispatcherCase, unittest.TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.app("a-pass", container="pass-c")
-        self.app("b-fail", container="fail-c", body="exit 3")
+        self.app("b-fail", container="fail-c", exit_code=3)
         self.app("c-skip", container="skip-c")
 
     def test_a_failing_app_does_not_stop_the_ones_after_it(self) -> None:
@@ -197,7 +165,7 @@ class TestDispatcherSwarm(DispatcherCase, unittest.TestCase):
 
 class TestDispatcherTimeout(DispatcherCase, unittest.TestCase):
     def test_a_hanging_app_is_cut_off_and_named(self) -> None:
-        self.app("hang", container="pass-c", body="sleep 30")
+        self.app("hang", container="pass-c", sleep=30)
         done = self.run_dispatcher("routine", timeout="1")
         self.assertEqual(done.returncode, 1)
         self.assertIn("garbage collector failed for: hang", done.stderr)

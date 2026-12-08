@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -26,28 +25,12 @@ GATE = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "roundtrip.sh"
 MARKER = "==> swarm drill complete: app="
 APP = "svc-db-postgres"
 VARIANT_APP = "web-app-nextcloud"
-PYTHON_STUB = (
-    "#!/usr/bin/env bash\n"
-    'if [ "$1" = -m ] && [ "$2" = cli.meta.ci.roundtrip ]; then\n'
-    '\tprintf "%s\\n" "$*" >>"${STUB_PY_LOG}"\n'
-    '\tif [ "${STUB_ENTRIES_RC}" = 0 ]; then printf "%s\\n" "${STUB_ENTRIES}"; '
-    'else printf "%s\\n" "${STUB_ENTRIES}" >&2; fi\n'
-    '\texit "${STUB_ENTRIES_RC}"\n'
-    "fi\n"
-    'if [ "$1" = -m ]; then\n'
-    '\tprintf "%s\\n" "$*" >>"${STUB_PY_LOG}"\n'
-    '\tcase " $* " in *" --require-discovery "*) exit "${STUB_MULTI_RC}" ;; esac\n'
-    "\texit 0\n"
-    "fi\n"
-    'exec "${REAL_PYTHON}" "$@"\n'
-)
-MAKE_STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-    'for arg in "$@"; do\n'
-    '\tcase "$arg" in app=*) echo "==> swarm drill complete: ${arg}" ;; esac\n'
-    "done\n"
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+PYTHON_STUB = FIXTURES / "roundtrip" / "python.sh"
+MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
+PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
+ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert_state.sh"
+DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
 class Run(NamedTuple):
@@ -103,10 +86,8 @@ def roundtrip(
         loader.write_text("")
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        for name, body in (("python", PYTHON_STUB), ("make", MAKE_STUB)):
-            stub = bin_dir / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in (("python", PYTHON_STUB), ("make", MAKE_STUB)):
+            (bin_dir / name).symlink_to(fixture)
         logs_dir = Path(tmp) / "logs"
         logs_dir.mkdir()
         make_log = Path(tmp) / "make.log"
@@ -245,16 +226,15 @@ def drill_tail(assert_rc: int) -> subprocess.CompletedProcess:
         if line.endswith('/07_assert_state.sh"')
     )
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "07_assert_state.sh").write_text(
-            f"echo asserted\nexit {assert_rc}\n", encoding="utf-8"
-        )
+        (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
         return subprocess.run(
-            ["bash", "-c", "\n".join(["set -euo pipefail", *lines[start:]])],
+            ["bash", str(DRILL_TAIL), str(DRILL), str(start + 1)],
             env={
                 "PATH": os.environ["PATH"],
                 "SCRIPT_DIR": tmp,
                 "APP_ID": APP,
                 "INFINITO_DISTRO": "arch",
+                "STUB_ASSERT_RC": str(assert_rc),
             },
             capture_output=True,
             text=True,
@@ -282,14 +262,12 @@ class TestRoundtripMarker(unittest.TestCase):
 
     def test_the_gate_passes_only_on_what_the_drill_emits(self) -> None:
         for printed, code in ((drill_tail(0).stdout, 0), ("asserted\n", 1)):
-            stub = (
-                "#!/usr/bin/env bash\n"
-                'printf "%s\\n" "$*" >>"${STUB_LOG}"\n'
-                f"printf %s {shlex.quote(printed)}\n"
-            )
             with (
                 self.subTest(printed=printed),
-                unittest.mock.patch.object(sys.modules[__name__], "MAKE_STUB", stub),
+                unittest.mock.patch.object(
+                    sys.modules[__name__], "MAKE_STUB", PRINTING_MAKE_STUB
+                ),
+                unittest.mock.patch.dict(os.environ, {"STUB_PRINTED": printed}),
             ):
                 run = roundtrip(
                     APP,

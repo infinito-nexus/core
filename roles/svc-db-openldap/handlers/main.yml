@@ -71,7 +71,7 @@
     -D "{{ OPENLDAP_BIND_DN }}"
     -y /dev/stdin
     -c
-    -f "{{ [OPENLDAP_LDIF_PATH_DOCKER, 'groups', (item | basename | regex_replace('\.j2$', ''))] | path_join }}"'
+    -f "{{ [OPENLDAP_LDIF_PATH_DOCKER, 'groups', (item | basename | regex_replace('[.]j2$', ''))] | path_join }}"'
   args:
     stdin: "{{ OPENLDAP_BIND_PW }}"
   vars:

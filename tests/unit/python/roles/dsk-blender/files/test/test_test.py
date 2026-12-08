@@ -13,12 +13,12 @@ SCRIPT = PROJECT_ROOT / "roles/dsk-blender/files/test/test.sh"
 APP = "org.blender.Blender"
 MODULE = "blender_mcp_addon"
 DENIED = "bwrap: Creating new namespace failed: Permission denied"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _executable(path: Path, body: str) -> Path:
+def _executable(path: Path, fixture: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/usr/bin/env bash\n{body}\n")
-    path.chmod(0o755)
+    shutil.copy(FIXTURES / fixture, path)
     return path
 
 
@@ -44,22 +44,21 @@ class TestSavedPreferencesCheck(unittest.TestCase):
             "MCP_CODEX_EXPECTED": "false",
             "MCP_CODE_BINARY": "",
             "MCP_CODE_EXPECTED": "false",
-            "MCP_SERVER_COMMAND": str(_executable(self.bin / "blender-mcp", "exit 0")),
+            "MCP_SERVER_COMMAND": str(_executable(self.bin / "blender-mcp", "true.sh")),
             "MCP_SERVER_NAME": "blender",
             "MCP_USER_HOME": str(self.home),
         }
 
     def _native(self) -> None:
-        _executable(self.bin / "blender", "exit 0")
+        _executable(self.bin / "blender", "true.sh")
 
     def _flathub(self, rc: int, stderr: str = "") -> None:
         deploy = self.root / "var/lib/flatpak/app" / APP / "x86_64/stable/5e1c0ffee"
-        launcher = _executable(deploy / "export/bin" / APP, "exit 0")
+        launcher = _executable(deploy / "export/bin" / APP, "true.sh")
         (self.bin / "blender").symlink_to(launcher)
-        _executable(
-            self.bin / "flatpak",
-            f'printf "%s\\n" "$PWD" "$HOME" "$@" > "{self.probe}"\n'
-            f'echo "{stderr}" >&2\nexit {rc}',
+        _executable(self.bin / "flatpak", "flatpak.sh")
+        self.env.update(
+            FLATPAK_PROBE=str(self.probe), FLATPAK_STDERR=stderr, FLATPAK_RC=str(rc)
         )
 
     def _userpref(self, config_root: Path, content: str = MODULE) -> None:

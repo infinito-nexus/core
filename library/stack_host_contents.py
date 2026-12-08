@@ -1,9 +1,10 @@
 """Write many files on the stack host in one module call.
 
 Args:
-    files: list of ``{path, content}``; each path is written atomically when
-        its content differs.
-    mode: file mode applied to every path.
+    files: list of ``{path, content, mode}``; each path is written atomically
+        when its content differs. ``mode`` is optional and replaces the call's
+        ``mode`` for that one path.
+    mode: file mode applied to every path that carries no ``mode`` of its own.
     diff_paths: the paths of ``files`` whose content change is reported in
         diff mode; the content of every other path stays out of the output.
 
@@ -13,6 +14,8 @@ Returns:
         content differs.
 """
 
+import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -26,6 +29,7 @@ ARGUMENT_SPEC = {
         "options": {
             "path": {"type": "path", "required": True},
             "content": {"type": "str", "required": True},
+            "mode": {"type": "raw", "required": False},
         },
     },
     "mode": {"type": "raw", "required": True},
@@ -51,6 +55,27 @@ def content_diff(path, content):
     }
 
 
+def owner_only_move(module, staged, target, mode):
+    """``atomic_move`` copies the old file's mode onto a replacement and chmods a
+    new file to ``0666 & ~umask`` after the rename, so either way the content
+    lands with a mode the final one may be narrower than.
+
+    Args:
+        module: the running AnsibleModule.
+        staged: path of the temporary file holding the new content.
+        target: the destination path.
+        mode: the final mode, an int or an octal string.
+    """
+    final = mode if isinstance(mode, int) else int(str(mode), 8)
+    if target.exists() and not target.is_symlink():
+        target.chmod(stat.S_IMODE(target.stat().st_mode) & final)
+    previous = os.umask(0o077)
+    try:
+        module.atomic_move(staged, str(target))
+    finally:
+        os.umask(previous)
+
+
 def write_file(module, path, content, mode):
     target = Path(path)
     current = read_current(target)
@@ -61,7 +86,7 @@ def write_file(module, path, content, mode):
     if changed and not module.check_mode:
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
             handle.write(encoded)
-        module.atomic_move(handle.name, str(target))
+        owner_only_move(module, handle.name, target, mode)
     file_args = module.load_file_common_arguments({"path": str(target), "mode": mode})
     return module.set_fs_attributes_if_different(file_args, changed)
 
@@ -77,7 +102,8 @@ def main():
             if entry["path"] in diff_paths
             else None
         )
-        if write_file(module, entry["path"], entry["content"], module.params["mode"]):
+        mode = module.params["mode"] if entry["mode"] is None else entry["mode"]
+        if write_file(module, entry["path"], entry["content"], mode):
             changed_paths.append(entry["path"])
         if diff is not None:
             diffs.append(diff)

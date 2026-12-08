@@ -18,6 +18,7 @@ PERMS = re.compile(r"^/project/(\d+)/templates/(\d+)/perms(?:/(\d+))?$")
 TEMPLATE_TASKS = re.compile(r"^/project/(\d+)/templates/(\d+)/tasks$")
 TASK_STOP = re.compile(r"^/project/(\d+)/tasks/(\d+)/stop$")
 FINISHED = ("success", "error", "stopped")
+KEY_IN_USE = '{"error":"Access Key is in use by one or more templates","inUse":true}'
 STORE = {"username": "store", "name": "Store", "email": "store@semaphore.invalid"}
 WORKSPACE_ID = "0b6f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4"
 ALIAS = f"ws-{WORKSPACE_ID}"
@@ -241,6 +242,8 @@ class FakeSemaphore:
         if method == "PUT":
             items[index] = copy.deepcopy(body)
             return None
+        if collection == "keys" and self._key_in_use(project_id, int(object_id)):
+            raise self.error(f"{method} {path}: HTTP 400 {KEY_IN_USE}")
         del items[index]
         if collection == "templates":
             self.tasks[:] = [
@@ -252,6 +255,13 @@ class FakeSemaphore:
             schedules = self.objects.get((project_id, "schedules"), [])
             schedules[:] = [s for s in schedules if s["template_id"] != int(object_id)]
         return None
+
+    def _key_in_use(self, project_id, key_id):
+        return any(
+            key_id in (item.get("ssh_key_id"), item.get("become_key_id"))
+            for collection in ("repositories", "inventory")
+            for item in self.objects.get((project_id, collection), [])
+        )
 
     def _project_call(self, method, path, project_id, body):
         project = self._project(project_id)

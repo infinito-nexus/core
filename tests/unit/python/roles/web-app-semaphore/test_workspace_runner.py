@@ -12,6 +12,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from jinja2 import Environment, select_autoescape
+from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup.compose_restart import LookupModule as ComposeRestart
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -29,6 +30,7 @@ from .files._semaphore_fake import (
     platform_spec,
     workspace_spec,
 )
+from .test_runner_isolation import reaper_findings
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 COMPOSE = ROLE / "templates" / "workspace" / "compose.yml.j2"
@@ -47,12 +49,21 @@ TOOL_FIRST = (
 FILTERS = ROLE / "filter_plugins" / "semaphore_workspace.py"
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
+SPAWNER = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))[
+    "SEMAPHORE_SANDBOX_ENTRYPOINT"
+]
+WORKSPACE_RUNNERS = [{"service": "runner"}]
 ALIAS = "ws-0b6f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4"
 HOME = "/home/runner"
 TASK_DIR = "/tmp/semaphore"
 TOKEN = "/run/secrets/semaphore-runner-token"
 WORKSPACE_DIR = f"/opt/compose/semaphore/workspaces/{ALIAS}"
 UID = 64201
+CA_TRUST = {
+    "cert_host": "/etc/infinito.nexus/ca/root-ca.crt",
+    "inject_cert_container": "/tmp/infinito/ca/root-ca.crt",
+}
+CA_MOUNT = f"{CA_TRUST['cert_host']}:{CA_TRUST['inject_cert_container']}:ro"
 EGRESS = "egress:3128"
 NETWORK_CONTEXT = {
     "application_id": "web-app-semaphore",
@@ -165,9 +176,12 @@ def image_env():
     return variables["SEMAPHORE_RUNNER_IMAGE_ENV"]
 
 
-def render():
-    """Returns:
-    The compose project of one workspace runner, parsed.
+def render(injected=True):
+    """Args:
+    injected: what ``lookup('ca_injected', application_id)`` answers.
+
+    Returns:
+        The compose project of one workspace runner, parsed.
     """
     environment = Environment(
         autoescape=select_autoescape(default_for_string=False),
@@ -176,9 +190,12 @@ def render():
     )
     environment.filters["combine"] = lambda base, extra: {**base, **extra}
     environment.filters["to_json"] = json.dumps
-    environment.globals["lookup"] = lookup
+    environment.globals["lookup"] = lambda name, *terms, **kwargs: (
+        injected if name == "ca_injected" else lookup(name, *terms, **kwargs)
+    )
     text = environment.from_string(read_text(str(COMPOSE))).render(
         application_id="web-app-semaphore",
+        CA_TRUST=CA_TRUST,
         semaphore_workspace_alias=ALIAS,
         semaphore_workspace_dir=WORKSPACE_DIR,
         semaphore_workspace_runner_image_tag=IMAGE_TAG,
@@ -344,11 +361,9 @@ def destroyed_images(shell, variables, listed, failing=""):
         root = Path(scratch)
         stubs = root / "bin"
         stubs.mkdir()
-        (stubs / "container").write_text(CONTAINER_STUB)
-        (stubs / "container").chmod(0o755)
+        (stubs / "container").symlink_to(CONTAINER_STUB)
         if failing == "grep":
-            (stubs / "grep").write_text(FAILING_GREP)
-            (stubs / "grep").chmod(0o755)
+            (stubs / "grep").symlink_to(FAILING_GREP)
         (root / "listed").write_text("".join(f"{image}\n" for image in listed))
         status = subprocess.run(
             ["bash", "-c", script],
@@ -400,7 +415,8 @@ def lockdown_findings(project):
         findings.append("the runner has extra hosts")
     if runner.get("privileged"):
         findings.append("the runner is privileged")
-    if runner.get("volumes") != [f"{WORKSPACE_DIR}/runner.token:{TOKEN}:ro"]:
+    token = f"{WORKSPACE_DIR}/runner.token:{TOKEN}:ro"
+    if runner.get("volumes") not in ([token], [token, CA_MOUNT]):
         findings.append(f"the runner mounts {runner.get('volumes')}")
     if sorted(runner.get("networks") or {}) != ["workspace"]:
         findings.append(f"the runner joins {runner.get('networks')}")
@@ -586,6 +602,145 @@ def core_version_findings(tasks, image):
     return findings
 
 
+UID_CHECK_PROJECT = f"semaphore-{ALIAS}"
+UID_CHECK_PEERS = {
+    "nextcloud": ("nextcloud", "application", ["33"], "running", "33:33"),
+    "runner-b": (
+        "semaphore-ws-b",
+        "runner",
+        [str(UID + 1)],
+        "running",
+        f"{UID + 1}:{UID + 1}",
+    ),
+    "runner-crashloop": (
+        "semaphore-ws-c",
+        "runner",
+        [],
+        "restarting",
+        f"{UID + 2}:{UID + 2}",
+    ),
+}
+
+
+def docker_top(ps_args, uids):
+    """Args:
+    ps_args: the ``ps`` arguments after ``container top <name>``.
+    uids: the UID of each process of the container.
+
+    Returns:
+        The registered result the Docker daemon gives: it refuses a ``ps``
+        format without a PID column, else a header and one row per process.
+    """
+    columns = ps_args[1].split(",")
+    if ps_args[0] != "-eo" or "pid" not in columns:
+        return {
+            "rc": 1,
+            "stdout_lines": [],
+            "stderr": "Error response from daemon: Couldn't find PID field in ps output",
+        }
+    rows = [
+        " ".join(str(pid) if column == "pid" else uid for column in columns)
+        for pid, uid in enumerate(uids, start=1)
+    ]
+    header = " ".join(column.upper() for column in columns)
+    return {"rc": 0, "stdout_lines": [header, *rows], "stderr": ""}
+
+
+def uid_check_apply(tasks, started, peers=UID_CHECK_PEERS):
+    """Args:
+    tasks: the parsed tasks of ``tasks/utils/workspace/runner/up.yml``.
+    started: the containers the bring-up starts, name to compose service and
+        process UIDs.
+    peers: the containers on the host before the bring-up, name to compose
+        project, compose service, process UIDs, state and configured user.
+
+    Returns:
+        The ``fail_msg`` of the first assert that stops the apply, or ``None``
+        when it passes, walked in task order over a fake ``container`` CLI.
+    """
+    host = dict(peers)
+    text = Environment(autoescape=select_autoescape(default_for_string=False))
+    native = NativeEnvironment()
+    for environment in (text, native):
+        environment.filters.update(load_filters().FilterModule().filters())
+        environment.tests["search"] = lambda value, pattern: (
+            re.search(pattern, value) is not None
+        )
+        environment.globals["lookup"] = image_lookup
+    facts = {**CORE_CHECK_CONTEXT, "semaphore_workspace_runner_uid": UID}
+
+    def container(argv):
+        if argv[1] == "compose" and "up" in argv:
+            host.update(
+                (name, (UID_CHECK_PROJECT, service, uids, "running", ""))
+                for name, (service, uids) in started.items()
+            )
+        if argv[1] == "run":
+            return {"rc": 0, "stdout": f"{SELECTED}\n", "stderr": ""}
+        if argv[1] == "ps":
+            lines = [
+                f"{name} {p} {s} {state}" for name, (p, s, _, state, _) in host.items()
+            ]
+            return {"rc": 0, "stdout_lines": lines, "stderr": ""}
+        if argv[1] == "inspect":
+            return inspect(argv[-1])
+        if argv[1] == "top":
+            return top(argv[2], argv[3:])
+        return {"rc": 0, "stdout": "", "stderr": ""}
+
+    def inspect(name):
+        if name not in host:
+            return {"rc": 1, "stdout": "", "stderr": f"Error: No such object: {name}"}
+        return {"rc": 0, "stdout": f"{host[name][4]}\n", "stderr": ""}
+
+    def top(name, ps_args):
+        if name not in host:
+            return {"rc": 1, "stderr": f"Error: No such container: {name}"}
+        state = host[name][3]
+        if state != "running":
+            return {
+                "rc": 1,
+                "stderr": f"Error response from daemon: Container {name} is "
+                f"{state}, wait until the container is running",
+            }
+        return docker_top(ps_args, host[name][2])
+
+    def run(task, scope):
+        argv = task["ansible.builtin.command"]["argv"]
+        return container([text.from_string(item).render(scope) for item in argv])
+
+    for task in tasks:
+        if "ansible.builtin.assert" in task:
+            scope = {
+                **facts,
+                **{
+                    key: native.from_string(value).render(facts)
+                    for key, value in task.get("vars", {}).items()
+                },
+            }
+            check = task["ansible.builtin.assert"]
+            that = check["that"]
+            if not all(
+                text.compile_expression(condition)(scope)
+                for condition in ([that] if isinstance(that, str) else that)
+            ):
+                return text.from_string(check["fail_msg"]).render(scope)
+            continue
+        if "loop" not in task:
+            facts[task["register"]] = run(task, facts)
+            continue
+        var = task["loop_control"]["loop_var"]
+        results = [
+            {**run(task, {**facts, var: item}), var: item}
+            for item in native.from_string(task["loop"]).render(facts)
+        ]
+        failed = text.compile_expression(task.get("failed_when", "false"))
+        if any(failed({**facts, task["register"]: result}) for result in results):
+            return f"{task['register']} failed"
+        facts[task["register"]] = {"results": results}
+    return None
+
+
 OWN_TAG = "ci-0123abcd"
 OWN_BUILD = f"registry.local:5000/infinito-nexus/core:{OWN_TAG}"
 RELEASE_ONLY_BASE = "{{ SOFTWARE_IMAGE }}:v{{ WORKSPACE_CORE_VERSION }}"
@@ -599,16 +754,9 @@ OTHER_RUNNERS = [
 ]
 LISTED_RUNNERS = [RELEASE_RUNNER, OWN_RUNNER, *OTHER_RUNNERS]
 NO_MATCH_GUARD = ' || [ "$?" -eq 1 ]; }'
-CONTAINER_STUB = """#!/bin/sh
-if [ "$1 $2" = "image ls" ]; then
-  [ "$FAILING" = ls ] && exit 1
-  exec cat "$LISTED"
-fi
-[ "$FAILING" = rm ] && exit 1
-shift 2
-printf '%s\\n' "$@" >> "$REMOVED"
-"""
-FAILING_GREP = "#!/bin/sh\ncat >/dev/null\nexit 2\n"
+FIXTURES = Path(__file__).parent / "fixtures"
+CONTAINER_STUB = FIXTURES / "workspace_runner" / "container.sh"
+FAILING_GREP = FIXTURES / "workspace_runner" / "failing-grep.sh"
 
 
 class TestWorkspaceRunnerBase(unittest.TestCase):
@@ -778,6 +926,11 @@ class TestWorkspaceRunner(unittest.TestCase):
             "docker socket": lambda r, p: r["volumes"].append(
                 "/var/run/docker.sock:/var/run/docker.sock"
             ),
+            "writable ca": lambda r, p: r.update(
+                volumes=[
+                    v.removesuffix(":ro") if v == CA_MOUNT else v for v in r["volumes"]
+                ]
+            ),
             "second network": lambda r, p: r["networks"].update(default={}),
             "routed network": lambda r, p: p["networks"]["workspace"].pop("internal"),
         }
@@ -788,6 +941,13 @@ class TestWorkspaceRunner(unittest.TestCase):
                 self.assertEqual(
                     len(lockdown_findings(project)), 1, lockdown_findings(project)
                 )
+
+    def test_the_runner_holds_the_ca_its_tasks_are_pointed_at(self):
+        self.assertIn(CA_MOUNT, self.project["services"]["runner"]["volumes"])
+        self.assertEqual(lockdown_findings(render(injected=False)), [])
+        self.assertNotIn(
+            CA_MOUNT, render(injected=False)["services"]["runner"]["volumes"]
+        )
 
     def test_the_egress_proxy_alone_has_a_route_out(self):
         self.assertEqual(egress_findings(self.project), [])
@@ -813,7 +973,6 @@ class TestWorkspaceRunner(unittest.TestCase):
         env = self.project["services"]["runner"]["environment"]
         self.assertEqual(env["SEMAPHORE_RUNNER_ONE_OFF"], "true")
         self.assertEqual(env["SEMAPHORE_RUNNER_MAX_PARALLEL_TASKS"], "1")
-        self.assertEqual(env["SEMAPHORE_RUNNER_TAGS"], ALIAS)
         self.assertEqual(self.project["services"]["runner"]["restart"], RESTART_POLICY)
 
     def test_every_service_restarts_and_tags_its_logs_in_swarm_mode(self):
@@ -895,9 +1054,9 @@ class TestWorkspaceRunner(unittest.TestCase):
 
         def top(name, rc, *uids):
             return {
+                **docker_top(["-eo", "pid,uid"], uids),
                 "semaphore_workspace_container": name,
                 "rc": rc,
-                "stdout_lines": ["UID", *uids],
             }
 
         clean = [top("egress-a", 0, "13"), top("runner-b", 0, str(UID + 1))]
@@ -909,15 +1068,66 @@ class TestWorkspaceRunner(unittest.TestCase):
         filters = load_filters()
         clash = [
             {
+                **docker_top(["-eo", "pid,uid"], ["0", str(UID)]),
                 "semaphore_workspace_container": "runner-b",
-                "rc": 0,
-                "stdout_lines": ["UID", "0", f" {UID}"],
             }
         ]
         self.assertEqual(
             filters.semaphore_workspace_uid_findings(clash, UID),
             [f"runner-b runs a process as UID {UID}"],
         )
+
+    def test_the_apply_asserts_the_uid_check_after_the_bring_up(self):
+        tasks = load_yaml_str(read_text(str(RUNNER_UP_TASKS)))
+        runner = f"{UID_CHECK_PROJECT}-runner-1"
+        egress = f"{UID_CHECK_PROJECT}-egress-1"
+        clean = {runner: ("runner", [str(UID)]), egress: ("egress", ["13"])}
+        self.assertIsNone(uid_check_apply(tasks, clean))
+        started_clash = {**clean, egress: ("egress", ["13", str(UID)])}
+        self.assertEqual(
+            uid_check_apply(tasks, started_clash),
+            f"{egress} runs a process as UID {UID}",
+        )
+
+    def test_a_neighbour_out_of_running_state_on_the_runner_uid_is_caught(self):
+        tasks = load_yaml_str(read_text(str(RUNNER_UP_TASKS)))
+        clean = {f"{UID_CHECK_PROJECT}-runner-1": ("runner", [str(UID)])}
+        for state in ("paused", "restarting"):
+            with self.subTest(state=state):
+                peers = {
+                    **UID_CHECK_PEERS,
+                    "runner-held": (
+                        "semaphore-ws-d",
+                        "runner",
+                        [],
+                        state,
+                        f"{UID}:{UID}",
+                    ),
+                }
+                self.assertEqual(
+                    uid_check_apply(tasks, clean, peers),
+                    f"runner-held is configured to run as UID {UID}",
+                )
+
+    def test_negative_control_without_the_user_read_a_paused_clash_passes(self):
+        tasks = [
+            task
+            for task in load_yaml_str(read_text(str(RUNNER_UP_TASKS)))
+            if task.get("register") != "semaphore_workspace_users"
+        ]
+        for task in tasks:
+            clashes = task.get("vars", {}).get("semaphore_workspace_uid_clashes")
+            if clashes:
+                task["vars"]["semaphore_workspace_uid_clashes"] = (
+                    "{{ semaphore_workspace_tops.results"
+                    " | semaphore_workspace_uid_findings(semaphore_workspace_runner_uid) }}"
+                )
+        clean = {f"{UID_CHECK_PROJECT}-runner-1": ("runner", [str(UID)])}
+        peers = {
+            **UID_CHECK_PEERS,
+            "runner-held": ("semaphore-ws-d", "runner", [], "paused", f"{UID}:{UID}"),
+        }
+        self.assertIsNone(uid_check_apply(tasks, clean, peers))
 
     def test_the_apply_asserts_the_core_version_the_runner_image_records(self):
         tasks = load_yaml_str(read_text(str(RUNNER_UP_TASKS)))
@@ -1032,12 +1242,20 @@ def tag_findings(project, applied):
 
     Returns:
         Every place the runner registers with or a template runs on another tag
-        than the workspace ``ALIAS``.
+        than the workspace ``ALIAS``. ``SEMAPHORE_RUNNER_TAGS`` is read as
+        Semaphore's config loader reads a slice from the environment, a JSON
+        array of strings, on which the runner panics at start otherwise.
     """
     findings = []
-    tag = project["services"]["runner"]["environment"]["SEMAPHORE_RUNNER_TAGS"]
-    if tag != ALIAS:
-        findings.append(f"the runner registers with the tag {tag}")
+    raw = project["services"]["runner"]["environment"]["SEMAPHORE_RUNNER_TAGS"]
+    try:
+        tags = json.loads(raw)
+    except json.JSONDecodeError:
+        tags = None
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        findings.append(f"the runner panics at start on the tags {raw}")
+    elif tags != [ALIAS]:
+        findings.append(f"the runner registers with the tags {tags}")
     findings += [
         f"the template {name} runs on {entry['runner_tag']}"
         for name, entry in sorted(applied.items())
@@ -1068,11 +1286,30 @@ class TestOneWorkspaceOwner(unittest.TestCase):
     def test_negative_control_the_image_tag_as_runner_tag_fails(self):
         project = copy.deepcopy(self.project)
         project["services"]["runner"]["environment"]["SEMAPHORE_RUNNER_TAGS"] = (
-            IMAGE_TAG
+            json.dumps([IMAGE_TAG])
         )
         self.assertEqual(
             tag_findings(project, self.applied),
-            [f"the runner registers with the tag {IMAGE_TAG}"],
+            [f"the runner registers with the tags {[IMAGE_TAG]}"],
+        )
+
+    def test_the_workspace_runner_reaps_its_orphans(self):
+        self.assertEqual(reaper_findings(self.project, WORKSPACE_RUNNERS, SPAWNER), [])
+
+    def test_negative_control_a_runner_without_init_is_caught(self):
+        project = copy.deepcopy(self.project)
+        del project["services"]["runner"]["init"]
+        self.assertEqual(
+            reaper_findings(project, WORKSPACE_RUNNERS, SPAWNER),
+            ["runner runs without a reaper as PID 1"],
+        )
+
+    def test_negative_control_a_bare_alias_crashes_the_runner(self):
+        project = copy.deepcopy(self.project)
+        project["services"]["runner"]["environment"]["SEMAPHORE_RUNNER_TAGS"] = ALIAS
+        self.assertEqual(
+            tag_findings(project, self.applied),
+            [f"the runner panics at start on the tags {ALIAS}"],
         )
 
 

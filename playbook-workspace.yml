@@ -10,6 +10,7 @@
   hosts: all
   any_errors_fatal: true
   become: true
+  gather_facts: false
   environment:
     CA_TRUST_CERT_HOST: "{{ CA_TRUST.cert_host }}"
     CA_TRUST_WRAPPER_HOST: "{{ CA_TRUST.wrapper_host }}"
@@ -40,6 +41,60 @@
           - WORKSPACE_RESULT_FILE | length > 0
         fail_msg: "Pass WORKSPACE, WORKSPACE_ACTION and WORKSPACE_RESULT_FILE as workspace.sh does, got '{{ WORKSPACE }}' and '{{ WORKSPACE_ACTION }}'"
         quiet: true
+
+    - name: "🔎 Read the swarm state of the stack host"
+      ansible.builtin.command:
+        argv:
+          - container
+          - info
+          - --format
+          - "{{ '{{.Swarm.LocalNodeState}}' }}"
+      register: workspace_swarm_state
+      changed_when: false
+      delegate_to: "{{ STACK_HOST }}"
+      run_once: true
+
+    - name: "🔎 List the hostnames of the swarm nodes"
+      ansible.builtin.command:
+        argv:
+          - container
+          - node
+          - ls
+          - --format
+          - "{{ '{{.Hostname}}' }}"
+      register: workspace_swarm_nodes
+      changed_when: false
+      delegate_to: "{{ STACK_HOST }}"
+      run_once: true
+      when: (workspace_swarm_state.stdout | trim) == 'active'
+
+    - name: "✅ Fail unless the inventory runs the platform's deployment mode on all of its swarm nodes"
+      ansible.builtin.assert:
+        that:
+          - workspace_topology_findings | length == 0
+        fail_msg: "{{ workspace_topology_findings | join('; ') }}"
+        quiet: true
+      vars:
+        workspace_topology_findings: >-
+          {{ workspace_swarm_state.stdout | swarm_workspace_findings(
+               [] if workspace_swarm_nodes is skipped else workspace_swarm_nodes.stdout_lines,
+               DEPLOYMENT_MODE, groups['svc-swarm-node'] | default([])) }}
+      run_once: true
+
+    - name: "🔌 Fail fast unless the runner reaches every host of the inventory"
+      block:
+        - name: "🔌 Wait for the SSH connection of {{ inventory_hostname }}"
+          ansible.builtin.wait_for_connection:
+            timeout: 30
+      rescue:
+        - name: "🛑 Name the host the runner cannot reach"
+          ansible.builtin.fail:
+            msg: >-
+              The runner reaches no SSH login on {{ inventory_hostname }} at {{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}
+              within 30 s; a task delegated to the node of a service there would hang instead
+
+    - name: "📡 Gather the facts of every host once the topology holds"
+      ansible.builtin.setup:
 
     - name: 🔀 Merge variables
       ansible.builtin.include_tasks: tasks/utils/constructor/variables.yml

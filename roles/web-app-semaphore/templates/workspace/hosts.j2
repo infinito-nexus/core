@@ -1,5 +1,9 @@
 {# Param semaphore_workspace_targets: WORKSPACE_TARGETS as workspace.py pinned them, [{host, port, address}]. #}
+{# Param semaphore_workspace_pins: ["name:address"] of the onion platform hosts, pinned to the address that serves them on this node. #}
 127.0.0.1 localhost
+{% for pin in semaphore_workspace_pins %}
+{{ pin.partition(':')[2] }} {{ pin.partition(':')[0] }}
+{% endfor %}
 {% for target in semaphore_workspace_targets if target.host != target.address %}
 {{ target.address }} {{ target.host }}
 {% endfor %}

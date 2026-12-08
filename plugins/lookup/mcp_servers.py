@@ -52,6 +52,8 @@ provider inherits the administrator's token.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError
@@ -60,10 +62,11 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
+from utils.roles.applications.config import config_value
 from utils.roles.applications.mcp import DEFAULT_MCP_TRANSPORT, resolve_credential
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
 REJECT_CONSUMER = "consumer_not_allowed"
 REJECT_TRANSPORT = "transport_unsupported"
@@ -115,6 +118,35 @@ def role_credentials_of(
     ) or {}
 
 
+class RenderedCredentials(Mapping):
+    """Args:
+    raw: the unrendered ``secrets.credentials`` mapping.
+    render: returns one ``(key, value)`` entry as ``lookup('config', ...)``
+        does, reading its OpenBao reference.
+    """
+
+    def __init__(
+        self, raw: Mapping[str, Any], render: Callable[[str, Any], Any]
+    ) -> None:
+        self._raw = raw
+        self._render = render
+
+    def __getitem__(self, key: str) -> Any:
+        return self._render(key, self._raw[key])
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._raw
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._raw)
+
+    def __len__(self) -> int:
+        return len(self._raw)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self[key] if key in self._raw else default
+
+
 def select_deployed(
     servers: list[dict[str, Any]] | None, closure: set[str] | None
 ) -> list[dict[str, Any]]:
@@ -135,7 +167,7 @@ def build_mcp_discovery(
     servers: Sequence[Mapping[str, Any]] | None,
     consumer_id: str,
     consumer: Mapping[str, Any],
-    credentials: Mapping[str, tuple[str, str, str]] | None,
+    credential_of: Callable[[Mapping[str, Any]], tuple[str, str, str]] | None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Return the selected and rejected MCP servers for one client role.
 
@@ -144,9 +176,10 @@ def build_mcp_discovery(
         consumer_id: ``application_id`` of the client doing the discovery.
         consumer: the client's own ``mcp`` block, carrying
             ``supported_transports`` and ``supported_auths``.
-        credentials: resolved ``(token, owner, login)`` per provider role id;
-            ``None`` skips both credential checks and reduces each selected
-            entry to ``PUBLIC_KEYS``.
+        credential_of: resolves ``(token, owner, login)`` of one provider,
+            called only for a provider that admits this consumer over a
+            transport and auth it speaks; ``None`` skips both credential checks
+            and reduces each selected entry to ``PUBLIC_KEYS``.
     """
     supported_transports = set(consumer.get("supported_transports") or [])
     supported_auths = set(consumer.get("supported_auths") or [])
@@ -192,8 +225,9 @@ def build_mcp_discovery(
             )
             continue
 
-        token, owner, login = (credentials or {}).get(server_id, ("", "", ""))
-        if credentials is not None:
+        token, owner, login = "", "", ""
+        if credential_of is not None:
+            token, owner, login = credential_of(server)
             if not token:
                 reject(
                     server_id,
@@ -248,7 +282,7 @@ def build_mcp_discovery(
         }
         selected.append(
             entry
-            if credentials is not None
+            if credential_of is not None
             else {key: entry[key] for key in PUBLIC_KEYS}
         )
 
@@ -303,6 +337,46 @@ def resolve_consumer_id(vars_: Mapping[str, Any], templar: Any) -> str:
 
 
 class LookupModule(LookupBase):
+    @staticmethod
+    def _provider_credential(
+        server: Mapping[str, Any],
+        *,
+        users: Mapping[str, Any],
+        applications: Mapping[str, Any],
+        templar: Any,
+        vars_: dict[str, Any],
+    ) -> tuple[str, str, str]:
+        """Args:
+        server: a discovered ``direction=server`` entry.
+        users: the merged users mapping.
+        applications: the unrendered applications mapping.
+        templar: the lookup's templar.
+        vars_: the variables the render sees.
+
+        Returns:
+            ``resolve_credential`` of ``server``, the one ``secrets.credentials``
+            entry ``mcp.credential.key`` names read as ``lookup('config', ...)``
+            returns it.
+        """
+        server_id = str(server.get("id") or "")
+
+        def render(key: str, value: Any) -> Any:
+            return config_value(
+                value,
+                application_id=server_id,
+                config_path=f"{SECRETS_KEY}.{CREDENTIALS_KEY}.{key}",
+                applications=applications,
+                templar=templar,
+                variables=vars_,
+                caller="mcp_servers",
+            )
+
+        return resolve_credential(
+            server,
+            users,
+            RenderedCredentials(role_credentials_of(applications, server_id), render),
+        )
+
     def _deploy_closure(self, templar: Any, vars_: dict[str, Any]) -> set[str]:
         """Roles an ephemeral run deploys; empty on a persistent host or when unresolvable."""
         try:
@@ -355,20 +429,20 @@ class LookupModule(LookupBase):
 
         consumer = (applications.get(consumer_id) or {}).get("mcp") or {}
 
-        resolved: dict[str, tuple[str, str, str]] | None = None
+        credential_of = None
         if with_credentials:
             users = lookup_loader.get(
                 "users", loader=self._loader, templar=templar
             ).run([], variables=vars_)[0]
-            resolved = {}
-            for server in servers:
-                server_id = str(server.get("id") or "")
-                role_credentials = role_credentials_of(applications, server_id)
-                resolved[server_id] = resolve_credential(
-                    server, users, role_credentials
-                )
+            credential_of = partial(
+                self._provider_credential,
+                users=users,
+                applications=applications,
+                templar=templar,
+                vars_=vars_,
+            )
 
-        discovery = build_mcp_discovery(servers, consumer_id, consumer, resolved)
+        discovery = build_mcp_discovery(servers, consumer_id, consumer, credential_of)
         assert_authorized_are_renderable(
             discovery, strict=bool(vars_.get(RECONCILE_STRICT_VAR))
         )

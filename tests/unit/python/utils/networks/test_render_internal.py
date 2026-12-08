@@ -92,6 +92,24 @@ class TestInternalNetworks(unittest.TestCase):
             attachment(internal="export", egress=True), {"export": {}, "default": {}}
         )
 
+    def test_a_served_internal_network_is_joined_next_to_the_role_networks(self):
+        networks = attachment(serves=("export",))
+        self.assertEqual(networks["export"], {})
+        self.assertIn("default", networks)
+
+    def test_negative_control_without_serves_no_internal_network_is_joined(self):
+        self.assertNotIn("export", attachment())
+        self.assertNotIn("export", attachment(serves=()))
+
+    def test_an_invalid_served_name_is_refused(self):
+        for name in ("", "default", "a b"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                attachment(serves=(name,))
+
+    def test_a_bare_string_for_serves_is_refused(self):
+        with self.assertRaises(TypeError):
+            attachment(serves="export")
+
     def test_negative_control_a_service_without_internal_joins_default(self):
         self.assertIn("default", attachment())
         self.assertNotIn("export", attachment(egress=True))

@@ -9,6 +9,7 @@ from utils.docker.image.pin import pull_reference
 from utils.roles import lifecycle
 from utils.roles.custom import resolve_role_version
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.meta_lookup import services_lifecycle
 from utils.update.base import is_maintained
 
 if TYPE_CHECKING:
@@ -205,22 +206,6 @@ def canonical_image_name(image: str) -> str:
     return base
 
 
-def role_lifecycle(services: dict) -> str:
-    """The role's lifecycle stage, empty when no service names one.
-
-    Args:
-        services: the parsed ``meta/services.yml`` of one role.
-
-    Returns:
-        The stage of the one entry that carries a ``lifecycle`` field, which
-        is the role's primary service.
-    """
-    for entry in services.values():
-        if isinstance(entry, dict) and entry.get("lifecycle"):
-            return str(entry["lifecycle"])
-    return ""
-
-
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     """
     Yield all ImageRef entries discovered across all roles in ``repo_root``.
@@ -251,7 +236,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
         if not isinstance(services, dict):
             continue
 
-        if role_lifecycle(services) in lifecycle.load().without_action(
+        if services_lifecycle(services) in lifecycle.load().without_action(
             lifecycle.IMAGE_MIRROR
         ):
             continue

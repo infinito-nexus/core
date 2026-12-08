@@ -37,9 +37,12 @@
           {{ _playwright_run.stderr | default(_playwright_run.msg | default('')) }}
       changed_when: false
 
-    - name: 📝 Record failure
+    - name: 📝 Record failure, and whether a retry would rerun it unchanged
       ansible.builtin.set_fact:
         _playwright_failures: "{{ (_playwright_failures | default([])) + [application_id] }}"
+        _playwright_deterministic_failures: >-
+          {{ (_playwright_deterministic_failures | default([]))
+             + ([] if (_playwright_run.stdout | default('') | playwright_may_flake) else [application_id]) }}
 
     - name: 📝 Record a suite-budget timeout, which no retry can change
       ansible.builtin.set_fact:

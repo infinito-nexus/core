@@ -5,7 +5,7 @@
   "bound_claims_type": "string",
   "bound_claims": {
     "project_id": {{ semaphore_fixture_reader_identity.project_id | to_json }},
-    "template_id": [{{ semaphore_fixture_reader_identity.template_id | to_json }}]
+    "template_id": {{ semaphore_fixture_reader_identity.template_ids | to_json }}
   },
   "token_policies": [{{ OPENBAO_FIXTURE_POLICY | to_json }}],
   "token_ttl": {{ OPENBAO_JWT_TOKEN_TTL.deploy | to_json }},

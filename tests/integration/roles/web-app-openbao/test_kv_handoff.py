@@ -29,19 +29,11 @@ ONE_HOST = {"web-app-openbao": ["bao"], "web-app-semaphore": ["bao"]}
 TWO_HOSTS = {"web-app-openbao": ["bao"], "web-app-semaphore": ["app"]}
 SWARM_TASK = "openbao_openbao.1.k3x9"
 VVV_WITH_MODULE_ARGS = {"ANSIBLE_VERBOSITY": "3", "ANSIBLE_INJECT_INVOCATION": "1"}
-STUB = """#!/bin/sh
-cat >/dev/null
-if [ ! -e "$STUB_DIR/up" ] || [ "$3" != "$STUB_TARGET" ]; then
-  echo "Error response from daemon: No such container: $3" >&2
-  exit 1
-fi
-shift $(($# - 3))
-echo "$1 $2 $3" >> "$STUB_DIR/calls"
-"""
-RESOLVER = f"""#!/bin/sh
-[ "$1 $2" = "openbao openbao" ] || exit 64
-echo {SWARM_TASK}
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+STUBS = {
+    "container": FIXTURES / "container.sh",
+    "resolve-container-id": FIXTURES / "resolve-container-id.sh",
+}
 
 
 def _playbook() -> str:
@@ -159,10 +151,8 @@ def _run(
     """
     stub_bin = workdir / "bin"
     stub_bin.mkdir()
-    for name, body in (("container", STUB), ("resolve-container-id", RESOLVER)):
-        stub = stub_bin / name
-        stub.write_text(body, encoding="utf-8")
-        stub.chmod(0o755)
+    for name, fixture in STUBS.items():
+        (stub_bin / name).symlink_to(fixture)
     dump_yaml(workdir / "inventory.yml", _inventory(groups))
     mode = {
         "DEPLOYMENT_MODE": "swarm" if swarm else "compose",
@@ -195,6 +185,7 @@ def _run(
         "PATH": f"{stub_bin}{os.pathsep}{os.environ['PATH']}",
         "STUB_DIR": str(workdir),
         "STUB_TARGET": SWARM_TASK if swarm else "openbao",
+        "STUB_SWARM_TASK": SWARM_TASK,
     }
     argv = [
         _playbook(),

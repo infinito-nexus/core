@@ -16,8 +16,10 @@ spec.loader.exec_module(auth)
 
 
 class TestAuthorizeClient(unittest.TestCase):
-    def test_the_issued_bearer_is_accepted(self):
-        self.assertIsNone(auth.authorize_client("s3cret", "Bearer s3cret"))
+    def test_the_issued_bearer_proves_only_the_shared_client(self):
+        self.assertEqual(
+            auth.SHARED_CLIENT, auth.authorize_client("s3cret", "Bearer s3cret")
+        )
 
     def test_a_wrong_bearer_is_refused(self):
         with self.assertRaises(PermissionError):
@@ -52,11 +54,12 @@ AGENT_TOKENS = {"mant0a": "token-of-mant", "impl0a": "token-of-impl"}
 
 
 class TestAuthorizeAgent(unittest.TestCase):
-    def test_an_agent_presenting_its_own_token_is_accepted(self):
+    def test_an_agent_presenting_its_own_token_is_that_agent(self):
         for agent, token in AGENT_TOKENS.items():
             with self.subTest(agent=agent):
-                self.assertIsNone(
-                    auth.authorize_agent(AGENT_TOKENS, agent, f"Bearer {token}")
+                self.assertEqual(
+                    agent,
+                    auth.authorize_agent(AGENT_TOKENS, agent, f"Bearer {token}"),
                 )
 
     def test_a_token_of_one_agent_is_refused_for_another(self):

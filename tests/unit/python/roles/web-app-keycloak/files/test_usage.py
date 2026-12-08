@@ -3,14 +3,16 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
 import unittest
 import unittest.mock as mock
+import urllib.error
 import urllib.parse
 import urllib.request
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -167,7 +169,7 @@ def run_main(request: dict) -> tuple[int, str, str, dict | None]:
     stdout, stderr = io.StringIO(), io.StringIO()
     opener = usage.opener(PlainHTTPS())
     with (
-        mock.patch.object(usage, "tls_opener", lambda cafile: opener),
+        mock.patch.object(usage, "origin_opener", lambda cafile, url: opener),
         redirect_stdout(stdout),
         redirect_stderr(stderr),
     ):
@@ -256,12 +258,44 @@ class UsageCountTests(unittest.TestCase):
             ("extra field", {"extra": "x"}),
             ("host with a slash", {"host": "../escape"}),
             ("plain http origin", {"url": "http://127.0.0.1:1"}),
+            ("onion lookalike", {"url": "http://auth.node.onion.example.org"}),
         ):
             with self.subTest(name):
                 request = {**request_for(None, self.scratch.name), **change}
                 code, _, stderr, _ = run_main(request)
                 self.assertEqual(code, 1)
                 self.assertTrue(stderr.startswith("usage.py: "), stderr)
+
+
+class OriginOpenerTests(unittest.TestCase):
+    def test_plain_http_opens_only_for_an_origin_of_a_network_without_tls(
+        self,
+    ) -> None:
+        dialled = []
+
+        def http_open(handler, req):
+            dialled.append(req.full_url)
+            raise urllib.error.URLError("stopped before the socket")
+
+        target = "http://auth.node.onion/admin"
+        with (
+            mock.patch.object(urllib.request.HTTPHandler, "http_open", http_open),
+            mock.patch.dict(os.environ, {}, clear=True),
+        ):
+            for origin, expected in (
+                ("http://auth.node.onion", [target]),
+                ("https://auth.example.org", []),
+            ):
+                dialled.clear()
+                with (
+                    self.subTest(origin),
+                    suppress(urllib.error.URLError, AttributeError),
+                ):
+                    usage.origin_opener("", origin).open(target, timeout=1)
+                self.assertEqual(dialled, expected)
+        for origin in ("http://auth.example.org", "http://auth.node.onion.example.org"):
+            with self.subTest(origin), self.assertRaises(ValueError):
+                usage.origin_opener("", origin)
 
 
 class UsageTaskTests(unittest.TestCase):

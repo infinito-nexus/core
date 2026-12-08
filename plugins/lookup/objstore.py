@@ -7,9 +7,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.cache.base import _render_with_templar
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.roles.applications.config import get
+from utils.roles.applications.config import config_value, get
 from utils.roles.entity.name import entity_name
 from utils.tls.common import (
     collect_domains_for_app,
@@ -29,6 +28,7 @@ OBJSTORE_DEFAULT_IMAGE = {
 }
 OBJSTORE_DEFAULT_REGION = "us-east-1"
 OBJSTORE_PROXY_PREFIX = "/_infinito/objstore"
+OBJSTORE_SECRET_WANTS = ("all", "secret_key", "credentialed_url")
 
 
 class LookupModule(LookupBase):
@@ -82,11 +82,13 @@ class LookupModule(LookupBase):
                 kw: further ``get`` arguments, e.g. ``skip_missing_app``.
 
             Returns:
-                The value rendered with its vault strings decrypted. Inside the
-                applications render ``applications`` is the unrendered payload,
-                where a flag such as ``{{ 'web-svc-seaweedfs' in group_names }}``
-                is a truthy string and a vaulted credential an
-                ``EncryptedString``, not a ``str``.
+                The value rendered with its vault strings decrypted and an
+                OpenBao reference below ``secrets.credentials`` read, as
+                ``lookup('config', ...)`` returns it. Inside the applications
+                render ``applications`` is the unrendered payload, where a flag
+                such as ``{{ 'web-svc-seaweedfs' in group_names }}`` is a truthy
+                string and a vaulted credential an ``EncryptedString``, not a
+                ``str``.
             """
             value = get(
                 applications,
@@ -98,11 +100,14 @@ class LookupModule(LookupBase):
             )
             if value is None or isinstance(value, (bool, int, float)):
                 return value
-            return _render_with_templar(
+            return config_value(
                 value,
+                application_id=application_id,
+                config_path=path,
+                applications=applications,
                 templar=templar,
                 variables=vars_,
-                raw_applications=applications,
+                caller="objstore",
             )
 
         def _is_enabled(engine: str) -> bool:
@@ -150,6 +155,7 @@ class LookupModule(LookupBase):
                 "upstream_domain": "",
                 "upstream_scheme": "",
                 "reach_host": "127.0.0.1",
+                "object_acl": False,
             }
             return [resolved if want == "all" else resolved.get(want, "")]
 
@@ -181,9 +187,14 @@ class LookupModule(LookupBase):
         )
 
         access_key = consumer_entity
-        secret_key = _config(consumer_id, f"{OVERRIDE_SECTION}.objstore_secret_key", "")
+        secret_key = (
+            _config(consumer_id, f"{OVERRIDE_SECTION}.objstore_secret_key", "")
+            if want in OBJSTORE_SECRET_WANTS
+            else ""
+        )
         bucket = consumer_entity
         public = bool(_config(consumer_id, f"services.{engine}.public", False))
+        object_acl = bool(_config(consumer_id, f"services.{engine}.object_acl", False))
 
         image = _config(
             provider_role,
@@ -267,6 +278,7 @@ class LookupModule(LookupBase):
             "container": container,
             "bucket": bucket,
             "public": public,
+            "object_acl": object_acl,
             "access_key": access_key,
             "secret_key": secret_key,
             "image": image,

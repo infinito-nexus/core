@@ -60,7 +60,7 @@
         url: "{{ SEMAPHORE_WORKSPACE_REPOSITORY_URL }}"
         branch: "{{ SEMAPHORE_WORKSPACES_REPOSITORY_BRANCH }}"
       read_key: >-
-        {{ {'private': openbao_kv_current.private_key, 'public': openbao_kv_current.private_key | ssh_public_key}
+        {{ {'private': openbao_kv_current.private_key, 'public': openbao_kv_current.private_key | ssh_public_key, 'held': true}
            if WORKSPACE_ACTION == 'apply' and SEMAPHORE_MONITORING | bool and (openbao_kv_current.private_key | default('')) | length > 0
            else semaphore_workspace_read_key }}
       scripts:
