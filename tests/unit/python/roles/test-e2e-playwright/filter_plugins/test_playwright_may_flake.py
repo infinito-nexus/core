@@ -183,6 +183,28 @@ class TestPlaywrightMayFlake(unittest.TestCase):
         )
         self.assertTrue(self.may_flake(output))
 
+    def test_a_flaky_test_beside_a_value_failure_is_not_retried(self) -> None:
+        output = (
+            "  1) tests/test-login.js:12:3 › login\n\n"
+            + VALUE_FAILURE.format(expected='"success"')
+            + "\n  2) tests/test-apply.js:7:5 › apply\n\n"
+            + "    Retry #2 ───\n\n    TimeoutError: page.goto: Timeout 30000ms exceeded.\n\n"
+            + SUMMARY
+            + "  1 flaky\n    tests/test-apply.js:7:5 › apply\n  3 passed\n"
+        )
+        self.assertFalse(self.may_flake(output))
+
+    def test_a_transient_failure_listed_as_failed_is_retried(self) -> None:
+        output = (
+            "  1) tests/test-login.js:12:3 › login\n\n"
+            + VALUE_FAILURE.format(expected='"success"')
+            + "\n  2) tests/test-apply.js:7:5 › apply\n\n"
+            + "    TimeoutError: page.goto: Timeout 30000ms exceeded.\n\n"
+            + "\n  2 failed\n    tests/test-login.js:12:3 › login\n"
+            + "    tests/test-apply.js:7:5 › apply\n  3 passed\n"
+        )
+        self.assertTrue(self.may_flake(output))
+
     def test_an_output_without_numbered_failures_is_retried(self) -> None:
         for output in (None, "", "Error: docker: no such image\n", SUMMARY):
             with self.subTest(output=output):

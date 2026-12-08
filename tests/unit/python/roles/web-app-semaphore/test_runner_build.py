@@ -61,9 +61,9 @@ SCRIPTS_DIR = f"roles/{ROLE}/files/shell/repository"
 DOCKERFILE_TEXT = "FROM ${SEMAPHORE_RUNNER_BASE_IMAGE}\n"
 SCRIPTS = {"app-control.sh": "echo stop\n", "deploy.sh": "echo deploy\n"}
 SKIPPED = {"changed": False, "skipped": True}
-RUNNER = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))[
-    "task-runner"
-]
+SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
+RUNNER = SERVICES["task-runner"]
+SERVER_SOURCE = ("builder_image", "builder_version", "source_url", "source_sha256")
 PINS = tuple(
     f"{tool}_{key}"
     for tool in ("opentofu", "age", "keepassxc")
@@ -190,6 +190,10 @@ def resolve(
     config = {
         "services.semaphore.image": SERVER_IMAGE,
         "services.semaphore.version": server_version,
+        **{
+            f"services.semaphore.{key}": SERVICES["semaphore"][key]
+            for key in SERVER_SOURCE
+        },
         "services.task-runner.name": "semaphore-runner",
         **{f"services.task-runner.{key}": RUNNER[key] for key in PINS if key in RUNNER},
     }

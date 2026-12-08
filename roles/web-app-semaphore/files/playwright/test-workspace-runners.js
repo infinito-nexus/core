@@ -53,6 +53,8 @@ const WORKSPACE_TASK_MS = 30 * 60_000;
 const MEMBERS_TASK_MS = 5 * 60_000;
 const PROBE_TASK_MS = 10 * 60_000;
 const RUNNER_ONLINE_MS = 5 * 60_000;
+const RUNNER_FIRST_POLL_MS = 2 * 60_000;
+const RUNNER_POLL_MS = 5_000;
 const TASK_START_MS = 5 * 60_000;
 const APP_CONTROL_TASK_MS = 10 * 60_000;
 const TOKEN_LIFETIME_MS = 15 * 60_000;
@@ -890,20 +892,26 @@ exports.register = function (shared) {
   }
 
   async function awaitRunnerOnline(page, alias) {
-    let rows = [];
-    await expect
-      .poll(
-        async () => {
-          rows = await runnersNamed(page, alias);
-          return rows.map((row) => row.status).join(",");
-        },
-        {
-          timeout: resolveTimeout(RUNNER_ONLINE_MS),
-          intervals: [5_000],
-          message: `${LABEL}: exactly one runner named ${alias} must report online`,
-        },
-      )
-      .toBe("online");
+    const started = Date.now();
+    const deadline = started + resolveTimeout(RUNNER_ONLINE_MS);
+    const firstPoll = started + resolveTimeout(RUNNER_FIRST_POLL_MS);
+    let rows = await runnersNamed(page, alias);
+    while (
+      rows.map((row) => row.status).join(",") !== "online" &&
+      Date.now() < deadline &&
+      !(Date.now() >= firstPoll && rows.length === 1 && !rows[0].touched)
+    ) {
+      await page.waitForTimeout(RUNNER_POLL_MS);
+      rows = await runnersNamed(page, alias);
+    }
+    expect(
+      rows.map((row) => (row.touched ? "polled" : "never polled")),
+      `${LABEL}: the runner ${alias} must poll the Semaphore server; its journal names why it cannot`,
+    ).toEqual(["polled"]);
+    expect(
+      rows.map((row) => row.status).join(","),
+      `${LABEL}: exactly one runner named ${alias} must report online`,
+    ).toBe("online");
     return rows[0];
   }
 

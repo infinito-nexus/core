@@ -8,6 +8,7 @@ const TASK_FINISHED = new Set(["success", "error", "stopped", "rejected"]);
 const WORKSPACE_TEMPLATE = "workspace";
 const WORKSPACE_RUN_MS = 30 * 60_000;
 const WORKSPACE_RESULT_LINE = /^\{"(?:alias|destroyed)"/;
+const RUNNER_EXIT_TRAILER = "Unable to launch the application. Please contact your system administrator for assistance.";
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const REQUEST_MS = 30_000;
 const IPV4_NETWORK = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
@@ -188,6 +189,19 @@ async function runTemplateTask(sem, environment, runMs, intervalMs, what) {
 
 /**
  * Args:
+ *   output: the entries of a task's `/output`, each with its `output` text.
+ *
+ * Returns:
+ *   The trimmed, non-blank lines the application printed, without the
+ *   trailer a Semaphore runner appends after a non-zero exit.
+ */
+function appLines(output) {
+  const lines = output.map((line) => String(line.output).trim()).filter(Boolean);
+  return lines.at(-1) === RUNNER_EXIT_TRAILER ? lines.slice(0, -1) : lines;
+}
+
+/**
+ * Args:
  *   sem: a session of `breakglassSession` on the `workspace` template.
  *   workspace: the workspace id.
  *   action: the WORKSPACE_ACTION to run.
@@ -315,6 +329,7 @@ module.exports = {
   WORKSPACE_RESULT_LINE,
   WORKSPACE_RUN_MS,
   WORKSPACE_TEMPLATE,
+  appLines,
   breakglassSession,
   expectWorkspaceSuccess,
   openbaoRead,

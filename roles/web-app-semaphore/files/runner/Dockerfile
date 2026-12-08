@@ -1,6 +1,26 @@
-ARG SEMAPHORE_SERVER_IMAGE
+ARG SEMAPHORE_BUILDER_IMAGE
 ARG SEMAPHORE_RUNNER_BASE_IMAGE
-FROM ${SEMAPHORE_SERVER_IMAGE} AS semaphore
+
+FROM ${SEMAPHORE_RUNNER_BASE_IMAGE} AS semaphore-source
+
+ARG SEMAPHORE_SOURCE_URL
+ARG SEMAPHORE_SOURCE_SHA256
+
+ADD --checksum=sha256:${SEMAPHORE_SOURCE_SHA256} ${SEMAPHORE_SOURCE_URL} /tmp/semaphore-src.tar.gz
+# nocheck: upstream-patch  TODO(semaphoreui/semaphore#4494): files/runner/patch/runner-proxy.patch makes the runner honour HTTPS_PROXY; drop this stage and the semaphore build stage at the release that contains it and copy the binary from the server image again
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" \
+        semaphore /tmp/semaphore-src.tar.gz /usr/local/src/semaphore \
+    && rm /tmp/semaphore-src.tar.gz
+
+FROM ${SEMAPHORE_BUILDER_IMAGE} AS semaphore
+
+ARG SEMAPHORE_VERSION
+
+COPY --from=semaphore-source /usr/local/src/semaphore /go/src/semaphore
+WORKDIR /go/src/semaphore
+RUN CGO_ENABLED=0 go build -tags netgo \
+        -ldflags "-s -w -X github.com/semaphoreui/semaphore/util.Ver=${SEMAPHORE_VERSION}" \
+        -o /usr/local/bin/semaphore ./cli
 
 FROM scratch AS export-tools
 

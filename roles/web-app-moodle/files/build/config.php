@@ -44,6 +44,7 @@ $CFG->localcachedir        = moodle_env('MOODLE_LOCALCACHEDIR');
 $CFG->admin                = 'admin';
 $CFG->directorypermissions = 02770;
 $CFG->routerconfigured     = true;
+$CFG->disableupdateautodeploy = true;
 
 $CFG->session_handler_class = '\core\session\database';
 

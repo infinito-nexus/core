@@ -15,6 +15,7 @@ const {
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
   WORKSPACE_RUN_MS,
+  appLines,
   semaphoreFetch,
   signInSemaphoreBreakglass,
   workspaceSurvey,
@@ -611,8 +612,7 @@ async function runTask(sem, template, environment, budgetMs) {
       { timeout: resolveTimeout(budgetMs), intervals: [3_000], message: `the ${template} task ${task.id} must finish` },
     )
     .toBe(true);
-  const output = await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`);
-  const lines = output.map((line) => String(line.output).trim()).filter(Boolean);
+  const lines = appLines(await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`));
   return { template, id: task.id, status: record.status, record, lines, started, finished: Date.now() };
 }
 

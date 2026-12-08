@@ -4,9 +4,13 @@ application_id: "web-app-semaphore"
 SEMAPHORE_SERVICE: "semaphore"
 SEMAPHORE_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 SEMAPHORE_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.name') }}"
-SEMAPHORE_SERVER_IMAGE: >-
-  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version')
+SEMAPHORE_VERSION: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version') }}"
+SEMAPHORE_BUILDER_IMAGE: >-
+  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.builder_image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~
+  '.builder_version')
   }}
+SEMAPHORE_SOURCE_URL: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_url') | replace('{version}', SEMAPHORE_VERSION) }}"
+SEMAPHORE_SOURCE_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_sha256') }}"
 SEMAPHORE_DOMAIN: "{{ lookup('domain', application_id) }}"
 SEMAPHORE_WEB_ROOT: "{{ lookup('tls', SEMAPHORE_DOMAIN, 'url.origin') }}"
 SEMAPHORE_ONION_DOMAIN: "{{ lookup('network_siblings', SEMAPHORE_DOMAIN) | in_network('tor') | reject('equalto', SEMAPHORE_DOMAIN) | first | default('') }}"
@@ -203,6 +207,7 @@ SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
   - "shell/runner/*"
+  - "runner/patch/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"
@@ -244,7 +249,10 @@ SEMAPHORE_KEEPASSXC_URL: >-
      | replace('{version}', SEMAPHORE_KEEPASSXC_VERSION) }}
 SEMAPHORE_KEEPASSXC_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_RUNNER_SERVICE ~ '.keepassxc_sha256_' ~ SEMAPHORE_RUNNER_ARCHITECTURE) }}"
 SEMAPHORE_RUNNER_INPUTS:
-  SEMAPHORE_SERVER_IMAGE: "{{ SEMAPHORE_SERVER_IMAGE }}"
+  SEMAPHORE_BUILDER_IMAGE: "{{ SEMAPHORE_BUILDER_IMAGE }}"
+  SEMAPHORE_SOURCE_URL: "{{ SEMAPHORE_SOURCE_URL }}"
+  SEMAPHORE_SOURCE_SHA256: "{{ SEMAPHORE_SOURCE_SHA256 }}"
+  SEMAPHORE_VERSION: "{{ SEMAPHORE_VERSION }}"
   SEMAPHORE_OPENTOFU_URL: "{{ SEMAPHORE_OPENTOFU_URL }}"
   SEMAPHORE_OPENTOFU_SHA256: "{{ SEMAPHORE_OPENTOFU_SHA256 }}"
   SEMAPHORE_OPENTOFU_PLATFORM: "{{ SEMAPHORE_OPENTOFU_PLATFORM }}"
