@@ -97,6 +97,7 @@ def _build_wildcard_records(
         raise AnsibleFilterError("ip4 required")
 
     records: list[dict] = []
+    publish_aaaa = ipv6_enabled and is_global_ip(ip6)
 
     def _add(name: str, rtype: str, content: str):
         records.append(
@@ -117,8 +118,12 @@ def _build_wildcard_records(
             rel = p[: -len(apex) - 1]
             wc = "*" if not rel else f"*.{rel}"
         _add(wc, "A", str(ip4))
-        if ipv6_enabled and is_global_ip(ip6):
+        if publish_aaaa:
             _add(wc, "AAAA", str(ip6))
+        else:
+            records.append(
+                {"zone": apex, "type": "AAAA", "name": wc, "state": "absent"}
+            )
     return records
 
 
