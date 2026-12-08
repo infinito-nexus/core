@@ -26,9 +26,9 @@
       ansible.builtin.assert:
         that:
           - APPLICATIONS_WHITELIST | length == 1
-          - sync_scope in ['design', 'role', 'task']
+          - sync_scope in ['design', 'role', 'task', 'probe']
           - sync_scope != 'task' or sync_task | length > 0
-        fail_msg: "Pass one application id in APPLICATIONS_WHITELIST and sync_scope=design|role|task (task needs sync_task), got {{ APPLICATIONS_WHITELIST }}, {{
+        fail_msg: "Pass one application id in APPLICATIONS_WHITELIST and sync_scope=design|role|task|probe (task needs sync_task), got {{ APPLICATIONS_WHITELIST }}, {{
           sync_scope }} and '{{ sync_task }}'"
         quiet: true
 

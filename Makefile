@@ -730,6 +730,24 @@ roles-pull:
 	@test -n '$(inventory)' || { echo 'usage: make roles-pull inventory=<path>'; exit 2; }
 	@"$${PYTHON}" -m cli.administration.roles.pull '$(inventory)'
 
+.PHONY: rotate-credential
+# Rotate one credential a role declares in meta/secrets.yml, guided step by step; the new value never leaves the vault.
+# Usage: make rotate-credential inventory=<dir> role=<role> step=list|start|complete|verify [name=<credential>] [host=<host>] [emergency=true] [yes=true]
+# Example: make rotate-credential inventory=/etc/inventories/production role=web-app-keycloak step=list
+# Param inventory: inventory directory holding devices.yml, host_vars/<host>.yml and .password (required).
+# Param role: role directory name (required).
+# Param step: list | start | complete | verify (required).
+# Param name: dotted credential path from the role's meta/secrets.yml; required except for list.
+# Param host: host whose host_vars file holds the credential (default: localhost).
+# Param emergency: true when the old value leaked: no grace window on start, complete before it ends.
+# Param yes: true answers every question with yes, for callers that script the rotation.
+rotate-credential:
+	@test -n '$(inventory)' -a -n '$(role)' -a -n '$(step)' || { echo 'usage: make rotate-credential inventory=<dir> role=<role> step=list|start|complete|verify [name=<credential>]'; exit 2; }
+	@"$${PYTHON}" -m cli.administration.inventory.credentials.rotate \
+	 --inventory-dir '$(inventory)' --role '$(role)' --step '$(step)' \
+	 $(if $(name),--name '$(name)') $(if $(host),--host '$(host)') \
+	 $(if $(filter true,$(emergency)),--emergency) $(if $(filter true,$(yes)),--yes)
+
 .PHONY: roundtrip
 # Validate one or more roles through every deploy mode in order (compose, then swarm), stopping at the first failure.
 # Param apps: space-separated role ids; default = one role per base cluster, most-complex first (complexity --unique).

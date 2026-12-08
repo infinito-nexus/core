@@ -1,8 +1,10 @@
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.representer import RepresenterError
 
 from cli.administration.inventory.ruamel_io import (
     as_commented_map,
@@ -86,6 +88,45 @@ class TestDumpDocument(unittest.TestCase):
             self.assertEqual(3, len(lines))
             self.assertEqual(f"- {key}", lines[1])
             self.assertEqual(key, load_document(path)["authorized_keys"][0])
+
+    def test_a_failed_dump_leaves_the_old_file_and_no_leftover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "host.yml"
+            path.write_text("kept: true\n", encoding="utf-8")
+            document = CommentedMap()
+            document["first"] = "written"
+            document["broken"] = object()
+
+            with self.assertRaises(RepresenterError):
+                dump_document(path, document)
+
+            self.assertEqual(
+                "kept: true\n",
+                path.read_text(encoding="utf-8"),  # nocheck: cache-read tempdir
+            )
+            self.assertEqual(["host.yml"], sorted(p.name for p in Path(tmp).iterdir()))
+
+    def test_the_file_mode_survives_a_rewrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "host.yml"
+            path.write_text("a: 1\n", encoding="utf-8")
+            path.chmod(0o600)
+
+            dump_document(path, CommentedMap({"a": 2}))
+
+            self.assertEqual(0o600, stat.S_IMODE(path.stat().st_mode))
+
+    def test_a_symlinked_file_is_written_through_the_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "real.yml"
+            real.write_text("a: 1\n", encoding="utf-8")
+            link = Path(tmp) / "host.yml"
+            link.symlink_to(real)
+
+            dump_document(link, CommentedMap({"a": 2}))
+
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(2, load_document(real)["a"])
 
 
 class TestEnsureMap(unittest.TestCase):

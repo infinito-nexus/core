@@ -1,0 +1,39 @@
+---
+- name: "📄 Collect the secrets '{{ sync_application_id }}' mounts as files"
+  ansible.builtin.set_fact:
+    sync_secret_volumes: "{{ lookup('config', sync_application_id, 'volumes', {}) | secret_volumes }}"
+
+- name: "🧊 Stop where swarm holds the secret files as immutable objects"
+  ansible.builtin.fail:
+    msg: >-
+      '{{ sync_application_id }}' mounts secrets as files and swarm keeps each one as an
+      immutable object, so no generic check can tell the running task got the new value.
+      Ship roles/{{ sync_application_id }}/tasks/rotate.yml with a verify step.
+  when:
+    - IS_SWARM_MODE | bool
+    - sync_secret_volumes | length > 0
+
+- name: "📄 Check every container started after its secret files changed"
+  ansible.builtin.include_tasks: secret_files.yml
+  when: sync_secret_volumes | length > 0
+
+- name: "🩺 Probe '{{ sync_application_id }}' at the address it serves"
+  uri_retry:
+    url: "{{ lookup('canonical_url', sync_application_id) }}"
+    method: GET
+    follow_redirects: none
+    validate_certs: "{{ TLS_MODE == 'letsencrypt' }}"
+    status_code: [200, 204, 301, 302, 303, 307, 308, 401, 403]
+  register: sync_probe
+  until: sync_probe.status in [200, 204, 301, 302, 303, 307, 308, 401, 403]
+  retries: 10
+  delay: 6
+  when: sync_application_id in lookup('domains')
+
+- name: "🩺 Stop where '{{ sync_application_id }}' serves no address to probe"
+  ansible.builtin.fail:
+    msg: >-
+      '{{ sync_application_id }}' serves no web address, so the generic probe has
+      nothing to call. Ship roles/{{ sync_application_id }}/tasks/rotate.yml with a
+      verify step that proves the new credential works.
+  when: sync_application_id not in lookup('domains')

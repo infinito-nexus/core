@@ -175,6 +175,61 @@ credentials:
 
 If a single role defines the same credential key in both a schema definition and a runtime value, the loader MUST stop and surface the collision instead of silently merging.
 
+### Rotation: `rotation:` and `tasks/rotate.yml` 🔄
+
+Operators rotate one generated credential with `make rotate-credential`, see [credentials.md](../../../../administration/credentials.md). A role MUST NOT ship its own rotation script; it declares what differs from the default and, when a redeploy is not enough, ships one task file.
+
+A leaf MAY carry a `rotation:` map:
+
+| Key | Meaning |
+|---|---|
+| `previous` | Dotted credential path that holds the old value during the grace window. Absent means `<name>_previous`. Name it when the role already reads the old value under another key. |
+| `grace_days` | Days the old value stays valid before `complete` may revoke it. Absent means 7. |
+
+```yaml
+credentials:
+  webhook_secret:
+    description: "HMAC key the ERP signs webhooks with"
+    algorithm:   random_hex_32
+    rotation:
+      previous:   webhook_secret_previous
+      grace_days: 7
+  webhook_secret_previous:
+    description: "Old webhook key, accepted until the rotation completes"
+    default:     ""
+```
+
+A role that reads the old value during the window MUST declare the previous slot as its own credential with `default: ""`, as above, so provisioning writes it empty and keeps the vaulted old value the command moves there. The command recognises such a slot and refuses to rotate it directly. `rotatable: false` pins a credential: the command refuses it, and so does the matrix rotation between deploy passes.
+
+The command keeps its record under `applications.<app>.secrets.rotation.<name>` in `host_vars`: phase, `last_rotated`, `grace_until`, the previous slot and the safety copy. The record holds no secret.
+
+#### The default 🧩
+
+Without a role hook, `start` and `complete` redeploy the role alone through `playbook-sync.yml` (`sync_scope=role`), which renders the new inventory values into the role's configuration and restarts what reads them. `verify` probes the role's canonical address through `sync_scope=probe` ([probe.yml](../../../../../tasks/utils/sync/probe.yml)) and fails for a role that serves no address, which then needs a hook.
+
+A role that mounts a secret as a file (a `type: secret` entry in `meta/volumes.yml`) can pass both checks above while a container that was not recreated still reads the old file. In compose mode the probe therefore also compares, for every container that mounts such a file, the container's `State.StartedAt` with the file's change time on the host ([secret_files.yml](../../../../../tasks/utils/sync/secret_files.yml)); a container that started earlier fails verify with `container <name> still runs the old secret file`. No value is read. In swarm mode each secret is an immutable object with no host file to compare, so the command refuses such a role before it changes anything until the role ships a hook. A hook is therefore only needed for consumers outside the role's own containers.
+
+#### The hook: `tasks/rotate.yml` 🪝
+
+A role whose credential has consumers a redeploy does not reach (an API key stored in another application's database, a role in an external store, a search index keyed with an HMAC key) ships `roles/<role>/tasks/rotate.yml`. The command runs it through `playbook-sync.yml` with `sync_scope=task`, so it sees every role variable, and passes:
+
+| Variable | Value |
+|---|---|
+| `rotation_step` | `start`, `complete` or `verify`. |
+| `rotation_credential` | Dotted name of the credential being rotated. |
+| `rotation_previous` | Dotted name of its previous slot. |
+
+On `start` and `complete` the hook runs after the redeploy, so it reads the new value through `lookup('config', application_id, 'secrets.credentials.<name>')` and the old one through the previous slot. On `verify` it replaces the generic probe and MUST fail when the new value does not work. The hook MUST branch on `rotation_credential` and do nothing for a credential it does not handle, MUST set `no_log: true` on every task that carries a value, and MUST be safe to run twice.
+
+```yaml
+# roles/<role>/tasks/rotate.yml
+- name: "🔁 Re-index records keyed with the rotated HMAC key"
+  ansible.builtin.include_tasks: utils/reindex.yml
+  when:
+    - rotation_credential == 'invitation_index_key'
+    - rotation_step == 'start'
+```
+
 ## Per-Role Networks: `meta/server.yml.networks` 🌐
 
 `networks:` is a top-level section of each role's `meta/server.yml`.

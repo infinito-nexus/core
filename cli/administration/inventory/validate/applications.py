@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from utils.manager.credential_key import OVERRIDE_SECTION, SECRETS_KEY
+from utils.manager.credential_key import (
+    OVERRIDE_SECTION,
+    ROTATION_SECTION,
+    SECRETS_KEY,
+)
 from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
 
 from .keys import recursive_keys
@@ -42,7 +46,9 @@ def compare_application_keys(
             legal_keys |= recursive_keys(variant)
         opened = tuple(f"{path}." for path in open_paths.get(app_id, ()))
         for key in recursive_keys(conf):
-            if key == SECRETS_KEY or key.startswith(OVERRIDE_SECTION):
+            if key in (SECRETS_KEY, ROTATION_SECTION) or key.startswith(
+                (OVERRIDE_SECTION, f"{ROTATION_SECTION}.")
+            ):
                 continue
             if _declares_custom_role(app_id, key):
                 continue

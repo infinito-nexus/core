@@ -38,7 +38,7 @@ _SCHEMA_TYPES: dict[str, type | tuple[type, ...]] = {
 _UNRENDERED_TEMPLATE = re.compile(r"\{\{|\{%")
 
 
-def _is_credential_leaf(node: Any) -> bool:
+def is_credential_leaf(node: Any) -> bool:
     return isinstance(node, dict) and any(
         marker in node for marker in _CREDENTIAL_LEAF_MARKERS
     )
@@ -332,7 +332,7 @@ class InventoryManager:
                 "credentials."
             )
 
-            if inside_credentials and _is_credential_leaf(meta):
+            if inside_credentials and is_credential_leaf(meta):
                 self._materialize_credential_leaf(full_key, key, meta, dest)
                 continue
 

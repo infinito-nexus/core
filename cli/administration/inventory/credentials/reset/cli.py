@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import stat
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -30,6 +32,8 @@ from cli.administration.inventory.ruamel_io import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+BACKUP_MODE = 0o600
 
 
 def _parse_app_variants(raw: str | None) -> dict[str, int]:
@@ -52,7 +56,7 @@ def _parse_app_variants(raw: str | None) -> dict[str, int]:
     return variants
 
 
-def _backup(host_vars_file: Path) -> Path:
+def backup_host_vars(host_vars_file: Path) -> Path:
     """Copy ``host_vars_file`` next to itself, stamped with the current UTC time.
 
     Args:
@@ -67,9 +71,22 @@ def _backup(host_vars_file: Path) -> Path:
     loading, which only reads YAML extensions.
     """
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    copy = host_vars_file.with_name(f"{host_vars_file.name}.{stamp}.backup")
-    shutil.copyfile(host_vars_file, copy)
-    return copy
+    mode = stat.S_IMODE(host_vars_file.stat().st_mode) & BACKUP_MODE
+    attempt = 0
+    while True:
+        suffix = f"{stamp}-{attempt}" if attempt else stamp
+        copy = host_vars_file.with_name(f"{host_vars_file.name}.{suffix}.backup")
+        try:
+            descriptor = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        except FileExistsError:
+            attempt += 1
+            continue
+        with (
+            os.fdopen(descriptor, "wb") as target,
+            host_vars_file.open("rb") as source,
+        ):
+            shutil.copyfileobj(source, target)
+        return copy
 
 
 def _subtree(document: Any, path: str) -> Any:
@@ -236,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"--include matches no block in {host_vars_file}")
 
     if args.backup:
-        print(f"[INFO] Pre-rotation copy: {_backup(host_vars_file)}")
+        print(f"[INFO] Pre-rotation copy: {backup_host_vars(host_vars_file)}")
 
     exclude = set(args.exclude)
     print(

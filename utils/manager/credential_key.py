@@ -11,6 +11,8 @@ OVERRIDE_ROOT = "applications"
 SECRETS_KEY = "secrets"
 CREDENTIALS_KEY = "credentials"
 OVERRIDE_SECTION = f"{SECRETS_KEY}.{CREDENTIALS_KEY}"
+ROTATION_KEY = "rotation"
+ROTATION_SECTION = f"{SECRETS_KEY}.{ROTATION_KEY}"
 
 
 def override_key(app_id: str, key: str) -> str:

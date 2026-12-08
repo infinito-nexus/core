@@ -56,6 +56,16 @@ class VaultHandler:
         indented = "\n".join(f"          {line}" for line in body.splitlines())
         return f"{name}: !vault |\n{indented}\n"
 
+    def decrypt_string(self, body: str) -> str:
+        """
+        Args:
+            body: the ``$ANSIBLE_VAULT;...`` text, without the ``!vault`` tag.
+
+        Returns:
+            The plaintext.
+        """
+        return self._vault.decrypt(body.strip()).decode()
+
     def encrypt_leaves(self, branch: dict[str, Any], vault_pw: str):
         """Recursively encrypt all leaves (plain text values) under the credentials section."""
         for key, value in branch.items():

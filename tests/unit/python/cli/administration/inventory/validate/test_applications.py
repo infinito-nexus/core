@@ -43,6 +43,26 @@ class TestCompareApplicationKeys(unittest.TestCase):
             compare_application_keys(apps, defaults, "src", open_paths={}), []
         )
 
+    def test_rotation_records_are_skipped(self):
+        apps = {
+            "app1": {
+                "secrets": {
+                    "rotation": {"api_key": {"phase": "started", "previous": "x"}}
+                },
+                "services": {"port": 8080},
+            }
+        }
+        defaults = {"app1": {"services": {"port": 8080}}}
+        self.assertEqual(
+            compare_application_keys(apps, defaults, "src", open_paths={}), []
+        )
+
+    def test_another_secrets_branch_is_still_flagged(self):
+        apps = {"app1": {"secrets": {"rotations": {"api_key": "x"}}}}
+        defaults = {"app1": {"services": {}}}
+        result = compare_application_keys(apps, defaults, "src", open_paths={})
+        self.assertEqual(len(result), 2)
+
     def test_variants_keys_are_legal(self):
         """Regression for web-opt-rdr-www: variants.yml-only keys must
         not trigger ``Missing default``."""
