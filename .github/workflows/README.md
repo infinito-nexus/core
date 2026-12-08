@@ -335,7 +335,8 @@ Under act these steps are skipped: the deploy draws its engine and refreshes the
 `upgrade` names a commit or branch of the repository a compose row deploys
 first. The row checks it out, initialises the inventory and deploys with that
 code, then returns to the commit under test, which deploys over it with
-`--migrate` on the same host and inventory. The row prints the inner networks
+`--migrate --skip-backup` on the same host and inventory; the release's deploy
+has run its backup just before. The row prints the inner networks
 before and after, and fails when a named volume of the release is gone or
 carries another creation time afterwards. A row needs exactly one pinned
 variant, because a later round purges the entities of the first, and it skips
