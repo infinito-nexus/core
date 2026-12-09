@@ -53,7 +53,7 @@ bridgy-fed:
   version: 3.14-slim
   name: web-app-bridgy-fed
   repository: https://github.com/snarfed/bridgy-fed.git
-  ref: 1f554be919785808cce2a1f0d6a50504e418ab86
+  ref: 2ab82b5517a874da54792017f4f2e9d598ed1dd0
   ports:
     local:
       http: 8053
