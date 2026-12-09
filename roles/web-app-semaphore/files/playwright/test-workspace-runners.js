@@ -1282,7 +1282,7 @@ exports.register = function (shared) {
         await applied(page, ops, workspace, pickedCore(), "");
         await awaitRunnerOnline(page, alias);
         const run = await destroyed(page, ops, workspace, done);
-        expectStep(run, `Align the runner row of ${alias}`, ["changed"]);
+        expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
         expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
         expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
         expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
@@ -1306,7 +1306,7 @@ exports.register = function (shared) {
         const stopped = await destroyRun(page, ops, workspace);
         expectStatus(stopped, "error");
         expectLine(stopped, `organizations carry the marker of ${workspace}`);
-        expectStep(stopped, `Align the runner row of ${alias}`, ["changed"]);
+        expectStep(stopped, `Align the runner row of ${alias}`, ["ok"]);
         expectStep(stopped, `Stop the runner and egress of ${alias}`, ["changed"]);
         await expectNoRunner(page, alias);
         expect(
