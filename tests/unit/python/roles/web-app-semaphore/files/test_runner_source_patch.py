@@ -11,7 +11,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT, read_text
 
 BUILD = PROJECT_ROOT / "roles/web-app-semaphore/files/shell/runner/build.sh"
-PINNED = Path(__file__).resolve().parent / "fixtures" / "newhttpclient-v2.20.24.go.txt"
+PINNED = Path(__file__).resolve().parent / "fixtures" / "job_pool-v2.20.24.go.txt"
 TARGET = "services/runners/job_pool.go"
 TOP = "semaphore-2.20.24"
 FIELD = re.compile(r"^\s*(\w+):\s*(.+?),\s*$")
