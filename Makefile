@@ -112,6 +112,14 @@ cache-apply:
 cheat:
 	@bash scripts/make/cheatsheet.sh
 
+.PHONY: ci-custom-roles-setup
+# Walk through the read-only GitHub App and the protected custom-roles environment whose private custom roles a manual CI run pulls.
+# Usage: make ci-custom-roles-setup [repo=infinito-nexus/core] [app=<slug>]
+# Param repo: owner/repo the CI runs in; its custom-roles environment is written.
+# Param app: slug of the read-only GitHub App installed on the private repositories only. Empty: asked.
+ci-custom-roles-setup:
+	@"$${PYTHON}" -m cli.meta.ci.custom_roles.wizard --repo '$(or $(repo),infinito-nexus/core)' --app '$(app)'
+
 .PHONY: clean
 # Remove ignored files from the working tree.
 # Note: falls back to sudo for container-owned __pycache__/*.pyc; warns and continues if both fail.
