@@ -59,6 +59,16 @@ class TestBackup(unittest.TestCase):
             "TLS_ENABLED: true\n",
         )
 
+    def test_a_failed_copy_leaves_no_backup(self):
+        with (
+            unittest.mock.patch(
+                f"{MODULE}.shutil.copyfileobj", side_effect=OSError("disk full")
+            ),
+            self.assertRaises(OSError),
+        ):
+            _backup(self.host_vars_file)
+        self.assertEqual(list(self.host_vars_file.parent.glob("*.backup")), [])
+
 
 class TestMirrorHostVars(unittest.TestCase):
     def setUp(self):

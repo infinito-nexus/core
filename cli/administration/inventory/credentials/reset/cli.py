@@ -81,11 +81,17 @@ def _backup(host_vars_file: Path) -> Path:
         except FileExistsError:
             attempt += 1
             continue
-        with (
-            os.fdopen(descriptor, "wb") as target,
-            host_vars_file.open("rb") as source,
-        ):
-            shutil.copyfileobj(source, target)
+        try:
+            with (
+                os.fdopen(descriptor, "wb") as target,
+                host_vars_file.open("rb") as source,
+            ):
+                shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+        except BaseException:
+            copy.unlink(missing_ok=True)
+            raise
         return copy
 
 

@@ -46,7 +46,8 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
   --id web-app-nextcloud
 ```
 
-- `reset` renews every value `meta/secrets.yml` generates. It keeps values a role pins with `rotatable: false` (encryption keys whose data a new value would make unreadable) and values the operator supplies (`plain`).
+- `reset` renews every value `meta/secrets.yml` generates. It keeps values a role pins with `rotatable: false` (encryption keys whose data a new value would make unreadable).
+- Values the operator supplied with `credentials --set` (algorithm `plain`, such as external API keys) are stored encrypted and are cleared by `reset`. Set them again with `infinito administration inventory credentials --set … --force` before the redeploy (`--help` lists its arguments).
 - Add `--users` to renew user passwords as well; `--except administrator` keeps a user or an app untouched.
 - `--backup` keeps the previous `host_vars` file next to it, readable by its owner only. After a leak it still holds the leaked values: delete it once the redeploy passed.
 - The redeploy applies the new values. Anything outside the stack that uses an old value (API clients, webhooks, mail clients) needs the new one; there is no grace window.

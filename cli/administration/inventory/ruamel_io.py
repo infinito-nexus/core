@@ -62,6 +62,24 @@ def _new_file_mode() -> int:
     return 0o666 & ~umask
 
 
+def _restore_metadata(
+    descriptor: int, existing: os.stat_result | None, target: Path
+) -> None:
+    if existing is None:
+        os.fchmod(descriptor, _new_file_mode())
+        return
+    if os.geteuid() == 0:
+        os.fchown(descriptor, existing.st_uid, existing.st_gid)
+    elif os.fstat(descriptor).st_gid != existing.st_gid:
+        try:
+            os.fchown(descriptor, -1, existing.st_gid)
+        except PermissionError as exc:
+            raise PermissionError(
+                f"cannot keep group {existing.st_gid} of {target}: {exc}"
+            ) from exc
+    os.fchmod(descriptor, stat.S_IMODE(existing.st_mode))
+
+
 def dump_document(path: Path, document: CommentedMap) -> None:
     """Write ``document`` to ``path``, creating the parent directory.
 
@@ -80,13 +98,8 @@ def dump_document(path: Path, document: CommentedMap) -> None:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             round_trip_yaml().dump(document, handle)
             handle.flush()
+            _restore_metadata(handle.fileno(), existing, target)
             os.fsync(handle.fileno())
-        if existing is None:
-            temporary.chmod(_new_file_mode())
-        else:
-            temporary.chmod(stat.S_IMODE(existing.st_mode))
-            if os.geteuid() == 0:
-                os.chown(temporary, existing.st_uid, existing.st_gid)
         temporary.replace(target)
     except BaseException:
         temporary.unlink(missing_ok=True)
