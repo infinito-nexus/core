@@ -184,7 +184,7 @@ A leaf MAY carry a `rotation:` map:
 | Key | Meaning |
 |---|---|
 | `previous` | Dotted credential path that holds the old value during the grace window. Absent means `<name>_previous`. Name it when the role already reads the old value under another key. |
-| `grace_days` | Days the old value stays valid before `complete` may revoke it. Absent means 7. |
+| `grace_days` | Days the old value stays in its previous slot before `complete` may remove it. The window keeps the value; only a role that reads both slots keeps accepting it. Absent means 7. |
 
 ```yaml
 credentials:
@@ -201,13 +201,13 @@ credentials:
 
 A role that reads the old value during the window MUST declare the previous slot as its own credential with `default: ""`, as above, so provisioning writes it empty and keeps the vaulted old value the command moves there. The command recognises such a slot and refuses to rotate it directly. `rotatable: false` pins a credential: the command refuses it, and so does the matrix rotation between deploy passes.
 
-The command keeps its record under `applications.<app>.secrets.rotation.<name>` in `host_vars`: phase, `last_rotated`, `grace_until`, the previous slot and the safety copy. The record holds no secret.
+The command keeps its record under `applications.<app>.secrets.rotation.<name>` in `host_vars`: phase, `last_rotated`, `grace_until`, the previous slot, the safety copy, `emergency` (the step ran with `emergency=true`) and `rolled_out` (the last changing step reached the running role; `verify` reports the step as not rolled out while it is false). The record holds no secret.
 
 #### The default 🧩
 
 Without a role hook, `start` and `complete` redeploy the role alone through `playbook-sync.yml` (`sync_scope=role`), which renders the new inventory values into the role's configuration and restarts what reads them. `verify` probes the role's canonical address through `sync_scope=probe` ([probe.yml](../../../../../tasks/utils/sync/probe.yml)) and fails for a role that serves no address, which then needs a hook.
 
-A role that mounts a secret as a file (a `type: secret` entry in `meta/volumes.yml`) can pass both checks above while a container that was not recreated still reads the old file. In compose mode the probe therefore also compares, for every container that mounts such a file, the container's `State.StartedAt` with the file's change time on the host ([secret_files.yml](../../../../../tasks/utils/sync/secret_files.yml)); a container that started earlier fails verify with `container <name> still runs the old secret file`. No value is read. In swarm mode each secret is an immutable object with no host file to compare, so the command refuses such a role before it changes anything until the role ships a hook. A hook is therefore only needed for consumers outside the role's own containers.
+A role that mounts a secret as a file (a `type: secret` entry in `meta/volumes.yml`) can pass both checks above while a container that was not recreated still reads the old file. In compose mode the probe therefore also checks every declared `[service, target]` mount of such a file ([secret_files.yml](../../../../../tasks/utils/sync/secret_files.yml)). It looks only at containers of the role's compose project and of that service which hold the declared source at the target, and compares each one's `State.StartedAt` with the file's change time on the host: a container that started earlier fails verify with `container <name> still runs the old secret file`, and a declared mount that no running container holds fails it with `no running container of service '<service>' mounts the secret file of '<name>' at <target>`. No value is read. In swarm mode each secret is an immutable object with no host file to compare, so the command refuses such a role before it changes anything until the role ships a hook. A hook is therefore only needed for consumers outside the role's own containers.
 
 #### The hook: `tasks/rotate.yml` 🪝
 

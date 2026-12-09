@@ -23,8 +23,19 @@ class ValueGenerator:
         r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$"
     )
 
-    def __init__(self) -> None:
+    def __init__(self, *, unmasked: bool = False) -> None:
+        """
+        Args:
+            unmasked: skip registering generated values with GitHub Actions,
+                which writes each value to stderr; for callers that never
+                print a value.
+        """
+        self._unmasked = unmasked
         self._vapid_keypair: tuple[str, str] | None = None
+
+    def _mask(self, value: str) -> None:
+        if not self._unmasked:
+            mask(value)
 
     def generate_strong_password(self, length: int = 32) -> str:
         if length < 12:
@@ -35,7 +46,7 @@ class ValueGenerator:
         for _ in range(10_000):
             password = "".join(secrets.choice(characters) for _ in range(length))
             if self._is_valid_password(password):
-                mask(password)
+                self._mask(password)
                 return password
 
         raise RuntimeError("Failed to generate a valid password after many attempts")
@@ -47,7 +58,7 @@ class ValueGenerator:
         """Generate a cryptographically secure random alphanumeric string of the given length."""
         characters = string.ascii_letters + string.digits
         value = "".join(secrets.choice(characters) for _ in range(length))
-        mask(value)
+        self._mask(value)
         return value
 
     def generate_vapid_keypair(self) -> tuple[str, str]:
@@ -95,7 +106,7 @@ class ValueGenerator:
         """
         value = self._generate(algorithm)
         if value != UNDEFINED:
-            mask(value)
+            self._mask(value)
         return value
 
     def _generate(self, algorithm: str) -> str:

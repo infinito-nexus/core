@@ -33,6 +33,14 @@ class TestValueGenerator(unittest.TestCase):
         for value in values:
             self.assertIn(value, registered)
 
+    def test_an_unmasked_generator_registers_no_value_for_masking(self):
+        unmasked = ValueGenerator(unmasked=True)
+        with patch.object(value_generator, "mask") as masked:
+            unmasked.generate_strong_password(32)
+            unmasked.generate_secure_alphanumeric(16)
+            unmasked.generate_value("random_hex_16")
+        masked.assert_not_called()
+
     def test_an_unknown_algorithm_masks_nothing(self):
         with patch.object(value_generator, "mask") as masked:
             self.assertEqual(self.vg.generate_value("nope"), "undefined")

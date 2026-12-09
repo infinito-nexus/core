@@ -15,6 +15,8 @@
 
 - name: "📄 Check every container started after its secret files changed"
   ansible.builtin.include_tasks: secret_files.yml
+  vars:
+    sync_secret_project: "{{ sync_application_id | entity_name }}"
   when: sync_secret_volumes | length > 0
 
 - name: "🩺 Probe '{{ sync_application_id }}' at the address it serves"

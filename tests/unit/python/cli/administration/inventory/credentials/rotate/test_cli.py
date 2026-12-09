@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import io
 import json
+import os
 import shlex
 import shutil
 import unittest
@@ -38,7 +40,7 @@ class _Base:
             patch.start()
             self.addCleanup(patch.stop)
 
-    def _run(self, action, cwd):
+    def _run(self, action, _cwd):
         self.runs.append(action.argv)
         return self.exit_codes.pop(0) if self.exit_codes else 0
 
@@ -126,6 +128,69 @@ class TestStart(_Base, unittest.TestCase):
             ["role", "probe"],
         )
 
+    def test_the_new_value_reaches_no_stream_inside_github_actions(self):
+        stderr = io.StringIO()
+        with (
+            unittest.mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}),
+            unittest.mock.patch("sys.__stderr__", stderr),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code, output = self.main("start")
+        self.assertEqual(code, 0)
+        leaked = self.project.plaintext("api_secret") in output + stderr.getvalue()
+        self.assertFalse(leaked, "the generated value reached stdout or stderr")
+
+    def test_the_inventory_is_locked_from_read_to_write(self):
+        held: list[bool] = []
+        real_start = cli.state.start
+
+        def start(*args, **kwargs):
+            descriptor = os.open(self.project.host_vars.parent, os.O_RDONLY)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held.append(False)
+            except BlockingIOError:
+                held.append(True)
+            finally:
+                os.close(descriptor)
+            real_start(*args, **kwargs)
+
+        with unittest.mock.patch(f"{MODULE}.cli.state.start", side_effect=start):
+            self.main("start")
+        self.assertEqual(held, [True])
+
+    def test_an_inventory_file_outside_the_directory_is_refused(self):
+        before = self.project.inventory_bytes()
+        outside = self.project.root / "elsewhere" / "devices.yml"
+        outside.parent.mkdir()
+        outside.write_text("all: {}\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.main("start", extra=("--inventory-file", str(outside)))
+        self.assertEqual(self.project.inventory_bytes(), before)
+        self.assertEqual((self.runs, self.backups()), ([], []))
+
+    def test_an_emergency_never_offers_to_restore_the_leaked_value(self):
+        self.exit_codes = [2]
+        code, output = self.main("start", extra=("--emergency",))
+        self.assertEqual(code, 1)
+        restores = [
+            line for line in output.splitlines() if line.strip().startswith("cp ")
+        ]
+        self.assertEqual(restores, [])
+
+    def test_a_start_after_a_failed_emergency_resumes_without_a_new_value(self):
+        self.exit_codes = [2]
+        self.main("start", extra=("--emergency",))
+        rotated = self.project.plaintext("api_secret")
+        code, _ = self.main("start")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.project.plaintext("api_secret"), rotated)
+
+    def test_a_declined_redeploy_fails_a_later_verify(self):
+        self.main("start", answers=("y", "n"))
+        code, _ = self.main("verify")
+        self.assertEqual(code, 1)
+
     def test_an_emergency_names_the_safety_copy_to_delete(self):
         _, output = self.main("start", extra=("--emergency",))
         removal = next(
@@ -146,6 +211,37 @@ class TestComplete(_Base, unittest.TestCase):
         code, _ = self.main("complete")
         self.assertEqual(code, 1)
         self.assertEqual(self.project.inventory_bytes(), after_start)
+
+    def test_a_complete_whose_rollout_stopped_resumes(self):
+        self.main("start")
+        code, _ = self.main("complete", answers=("y", "n"), extra=("--emergency",))
+        self.assertEqual(code, 1)
+        self.runs.clear()
+        code, _ = self.main("complete")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [
+                json.loads(argv[argv.index("-e") + 1])["sync_scope"]
+                for argv in self.runs
+            ],
+            ["role", "probe"],
+        )
+        self.assertNotIn(
+            "api_secret_previous",
+            self.project.document()["applications"][APP]["secrets"]["credentials"],
+        )
+
+
+class TestVerify(_Base, unittest.TestCase):
+    def test_a_standalone_verify_offers_no_rollback(self):
+        self.main("start")
+        self.main("complete", extra=("--emergency",))
+        code, output = self.main("verify", answers=("n",))
+        self.assertEqual(code, 1)
+        restores = [
+            line for line in output.splitlines() if line.strip().startswith("cp ")
+        ]
+        self.assertEqual(restores, [])
 
 
 class TestHook(_Base, unittest.TestCase):

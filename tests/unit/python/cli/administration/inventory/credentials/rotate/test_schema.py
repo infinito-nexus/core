@@ -74,6 +74,27 @@ credentials:
     algorithm: random_hex_32
     rotation:
       grace_days: -1
+  ancestor:
+    algorithm: random_hex_32
+    rotation:
+      previous: signing
+  signing:
+    key:
+      algorithm: random_hex_32
+  descendant:
+    algorithm: random_hex_32
+    rotation:
+      previous: plain_key.old
+  plain_key:
+    algorithm: random_hex_32
+  clobbering:
+    algorithm: random_hex_32
+    rotation:
+      previous: plain_key
+  sibling:
+    algorithm: random_hex_32
+    rotation:
+      previous: signing_old
 """
 
 
@@ -93,6 +114,14 @@ class TestSchemaConflicts(unittest.TestCase):
 
     def test_a_negative_grace_window_is_refused(self):
         self.assertNotEqual(self.role.credential("negative").refusal, "")
+
+    def test_a_previous_slot_overlapping_another_credential_is_refused(self):
+        for name in ("ancestor", "descendant", "clobbering"):
+            with self.subTest(name=name):
+                self.assertNotEqual(self.role.credential(name).refusal, "")
+
+    def test_a_distinct_sibling_slot_is_accepted(self):
+        self.assertEqual(self.role.credential("sibling").refusal, "")
 
 
 class TestFileMountedSecrets(unittest.TestCase):

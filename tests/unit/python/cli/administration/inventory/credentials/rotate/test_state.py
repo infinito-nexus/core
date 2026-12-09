@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from datetime import UTC, datetime, timedelta
 
@@ -136,6 +137,22 @@ class TestComplete(_Base, unittest.TestCase):
         with self.assertRaises(state.RotationError):
             self.complete("api_secret", now=NOW)
 
+    def test_a_moved_previous_slot_stops_complete_before_writing(self):
+        self.start("api_secret")
+        self.role.credentials["api_secret"] = dataclasses.replace(
+            self.role.credential("api_secret"), previous="api_secret_moved"
+        )
+        with self.assertRaises(state.RotationError):
+            self.complete("api_secret", now=NOW + timedelta(days=8))
+        self.assertEqual(
+            self.project.plaintext("api_secret_previous", self.document),
+            OLD_VALUES["api_secret"],
+        )
+        self.assertEqual(
+            state.read_stamp(self.document, APP, "api_secret")["phase"],
+            state.PHASE_STARTED,
+        )
+
 
 class TestProblems(_Base, unittest.TestCase):
     def problems(self, name: str) -> list[str]:
@@ -146,17 +163,46 @@ class TestProblems(_Base, unittest.TestCase):
             vault_handler=self.project.vault,
         )
 
+    def rolled_out(self, name: str) -> None:
+        state.mark_rolled_out(self.document, APP, name)
+
     def test_a_started_rotation_is_consistent(self):
         self.start("api_secret")
+        self.rolled_out("api_secret")
         self.assertEqual(self.problems("api_secret"), [])
 
     def test_a_completed_rotation_is_consistent(self):
         self.start("api_secret")
         self.complete("api_secret", now=NOW + timedelta(days=8))
+        self.rolled_out("api_secret")
         self.assertEqual(self.problems("api_secret"), [])
+
+    def test_a_step_not_rolled_out_is_reported(self):
+        self.start("api_secret")
+        self.assertEqual(len(self.problems("api_secret")), 1)
+
+    def test_a_normal_rotation_that_lost_its_previous_value_is_reported(self):
+        self.start("api_secret")
+        self.rolled_out("api_secret")
+        del self.credentials()["api_secret_previous"]
+        self.assertEqual(len(self.problems("api_secret")), 1)
+
+    def test_an_emergency_rotation_needs_no_previous_value(self):
+        self.start("webhook_secret", emergency=True)
+        self.rolled_out("webhook_secret")
+        self.assertEqual(self.problems("webhook_secret"), [])
+
+    def test_a_moved_previous_slot_is_reported(self):
+        self.start("api_secret")
+        self.rolled_out("api_secret")
+        self.role.credentials["api_secret"] = dataclasses.replace(
+            self.role.credential("api_secret"), previous="api_secret_moved"
+        )
+        self.assertEqual(len(self.problems("api_secret")), 1)
 
     def test_an_unchanged_value_is_reported(self):
         self.start("api_secret")
+        self.rolled_out("api_secret")
         self.credentials()["api_secret"] = self.credentials()["api_secret_previous"]
         self.assertEqual(len(self.problems("api_secret")), 1)
 
@@ -164,6 +210,7 @@ class TestProblems(_Base, unittest.TestCase):
         self.start("api_secret")
         previous = self.credentials()["api_secret_previous"]
         self.complete("api_secret", now=NOW + timedelta(days=8))
+        self.rolled_out("api_secret")
         self.credentials()["api_secret_previous"] = previous
         self.assertEqual(len(self.problems("api_secret")), 1)
 
