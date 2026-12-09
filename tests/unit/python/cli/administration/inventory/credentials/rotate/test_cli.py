@@ -40,7 +40,7 @@ class _Base:
             patch.start()
             self.addCleanup(patch.stop)
 
-    def _run(self, action, cwd):
+    def _run(self, action, _cwd):
         self.runs.append(action.argv)
         return self.exit_codes.pop(0) if self.exit_codes else 0
 

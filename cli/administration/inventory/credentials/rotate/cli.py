@@ -5,6 +5,7 @@ import contextlib
 import fcntl
 import os
 import shlex
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -50,6 +51,24 @@ class Guide:
         for line in recovery:
             self.say(line)
         return 1
+
+
+@dataclass(frozen=True)
+class Rotation:
+    """
+    Args:
+        guide: talks with the operator.
+        role: the role that declares the credential.
+        credential: the credential rotated.
+        paths: the host_vars, password and inventory files.
+        target: where the rollout runs.
+    """
+
+    guide: Guide
+    role: Role
+    credential: Credential
+    paths: dict[str, Path]
+    target: apply.Target
 
 
 @contextlib.contextmanager
@@ -162,50 +181,42 @@ def _rolled_out(paths: dict[str, Path], role: Role, credential: Credential) -> N
         dump_document(paths["host_vars"], document)
 
 
-def _roll_out(
-    guide: Guide,
-    role: Role,
-    credential: Credential,
-    paths: dict[str, Path],
-    target: apply.Target,
-    step: str,
-    recovery: list[str],
-) -> int:
+def _roll_out(rotation: Rotation, step: str, recovery: list[str]) -> int:
     failed = _run_actions(
-        guide,
-        apply.plan(target, role, credential, step),
-        target.project_root,
+        rotation.guide,
+        apply.plan(rotation.target, rotation.role, rotation.credential, step),
+        rotation.target.project_root,
         recovery,
     )
     if failed:
         return failed
-    _rolled_out(paths, role, credential)
-    return _verify(guide, role, credential, paths, target, recovery)
+    _rolled_out(rotation.paths, rotation.role, rotation.credential)
+    return _verify(
+        rotation.guide,
+        rotation.role,
+        rotation.credential,
+        rotation.paths,
+        rotation.target,
+        recovery,
+    )
 
 
-def _resume(
-    guide: Guide,
-    role: Role,
-    credential: Credential,
-    paths: dict[str, Path],
-    target: apply.Target,
-    record: dict,
-    step: str,
-) -> int:
-    guide.say(
-        f"The {step} of '{credential.name}' recorded "
+def _resume(rotation: Rotation, record: dict, step: str) -> int:
+    host_vars = rotation.paths["host_vars"]
+    rotation.guide.say(
+        f"The {step} of '{rotation.credential.name}' recorded "
         f"{record.get('completed' if step == apply.STEP_COMPLETE else 'last_rotated')} "
         "is already in the inventory. I will not change it again; I will roll it "
         "out again."
     )
     recovery = _recovery(
         bool(record.get("emergency")),
-        _recorded_backup(record, paths["host_vars"]),
-        paths["host_vars"],
-        target,
-        role,
+        _recorded_backup(record, host_vars),
+        host_vars,
+        rotation.target,
+        rotation.role,
     )
-    return _roll_out(guide, role, credential, paths, target, step, recovery)
+    return _roll_out(rotation, step, recovery)
 
 
 def _warn_leaked(guide: Guide, host_vars: Path, copies: list[Path]) -> None:
@@ -221,49 +232,81 @@ def _warn_leaked(guide: Guide, host_vars: Path, copies: list[Path]) -> None:
     )
 
 
-def _change(
-    guide: Guide,
-    args: argparse.Namespace,
-    role: Role,
-    credential: Credential,
-    paths: dict[str, Path],
-    target: apply.Target,
-) -> int:
-    host_vars = paths["host_vars"]
-    record = state.read_stamp(
-        load_document(host_vars), role.application_id, credential.name
+def _resumable(
+    step: str, emergency: bool, record: dict, credential: Credential
+) -> bool:
+    if credential.refusal:
+        return False
+    if step == apply.STEP_START:
+        return record.get("phase") == state.PHASE_STARTED and not emergency
+    return (
+        step == apply.STEP_COMPLETE
+        and record.get("phase") == state.PHASE_COMPLETED
+        and record.get("rolled_out") is False
     )
-    if not credential.refusal and (
-        (
-            args.step == apply.STEP_START
-            and record.get("phase") == state.PHASE_STARTED
-            and not args.emergency
-        )
-        or (
-            args.step == apply.STEP_COMPLETE
-            and record.get("phase") == state.PHASE_COMPLETED
-            and record.get("rolled_out") is False
-        )
-    ):
-        return _resume(guide, role, credential, paths, target, record, args.step)
-    if args.step == apply.STEP_START:
-        keep = (
-            "drop the old value at once (emergency)"
-            if args.emergency
-            else f"keep the old value in the inventory as '{credential.previous}' "
-            f"for {credential.grace_days} day(s). The service still accepts the old "
-            "value after the redeploy only if the role reads that slot"
-        )
-        guide.say(
-            f"Next: I will copy {host_vars} to a safety file, create a new value for "
-            f"'{credential.name}' inside the inventory (vault-encrypted, never shown) "
-            f"and {keep}."
-        )
-    else:
+
+
+def _announce(
+    guide: Guide, host_vars: Path, credential: Credential, step: str, emergency: bool
+) -> None:
+    if step != apply.STEP_START:
         guide.say(
             f"Next: I will copy {host_vars} to a safety file and remove the old value "
             f"'{credential.previous}', so only the new one stays valid."
         )
+        return
+    keep = (
+        "drop the old value at once (emergency)"
+        if emergency
+        else f"keep the old value in the inventory as '{credential.previous}' "
+        f"for {credential.grace_days} day(s). The service still accepts the old "
+        "value after the redeploy only if the role reads that slot"
+    )
+    guide.say(
+        f"Next: I will copy {host_vars} to a safety file, create a new value for "
+        f"'{credential.name}' inside the inventory (vault-encrypted, never shown) "
+        f"and {keep}."
+    )
+
+
+def _apply_step(
+    rotation: Rotation, args: argparse.Namespace, document: CommentedMap, backup: str
+) -> None:
+    now = datetime.now(UTC)
+    if args.step == apply.STEP_START:
+        state.start(
+            document,
+            rotation.role.application_id,
+            rotation.credential,
+            vault_handler=VaultHandler(str(rotation.paths["password"])),
+            generator=ValueGenerator(unmasked=True),
+            now=now,
+            backup=backup,
+            emergency=args.emergency,
+        )
+    else:
+        state.complete(
+            document,
+            rotation.role.application_id,
+            rotation.credential,
+            previous_declared=rotation.credential.previous in rotation.role.credentials,
+            now=now,
+            backup=backup,
+            emergency=args.emergency,
+        )
+
+
+def _change(rotation: Rotation, args: argparse.Namespace) -> int:
+    guide = rotation.guide
+    host_vars = rotation.paths["host_vars"]
+    record = state.read_stamp(
+        load_document(host_vars),
+        rotation.role.application_id,
+        rotation.credential.name,
+    )
+    if _resumable(args.step, args.emergency, record, rotation.credential):
+        return _resume(rotation, record, args.step)
+    _announce(guide, host_vars, rotation.credential, args.step, args.emergency)
     if not guide.confirm("Change the inventory now?"):
         guide.say("Stopped. Nothing changed.")
         return 1
@@ -271,29 +314,8 @@ def _change(
     with _locked(host_vars.parent):
         document = load_document(host_vars)
         backup = backup_host_vars(host_vars)
-        now = datetime.now(UTC)
         try:
-            if args.step == apply.STEP_START:
-                state.start(
-                    document,
-                    role.application_id,
-                    credential,
-                    vault_handler=VaultHandler(str(paths["password"])),
-                    generator=ValueGenerator(unmasked=True),
-                    now=now,
-                    backup=backup.name,
-                    emergency=args.emergency,
-                )
-            else:
-                state.complete(
-                    document,
-                    role.application_id,
-                    credential,
-                    previous_declared=credential.previous in role.credentials,
-                    now=now,
-                    backup=backup.name,
-                    emergency=args.emergency,
-                )
+            _apply_step(rotation, args, document, backup.name)
         except state.RotationError as error:
             backup.unlink()
             guide.say(f"Stopped, nothing changed: {error}")
@@ -308,8 +330,10 @@ def _change(
             [backup, *([_recorded_backup(record, host_vars)] if opened else [])],
         )
 
-    recovery = _recovery(args.emergency, backup, host_vars, target, role)
-    return _roll_out(guide, role, credential, paths, target, args.step, recovery)
+    recovery = _recovery(
+        args.emergency, backup, host_vars, rotation.target, rotation.role
+    )
+    return _roll_out(rotation, args.step, recovery)
 
 
 def _verify(
@@ -356,11 +380,7 @@ def _verify(
     return 0
 
 
-def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) -> int:
-    args = _parser().parse_args(argv)
-    if args.step != apply.STEP_LIST and not args.name:
-        raise SystemExit(f"--name is required for step {args.step}; see step=list")
-
+def _paths(args: argparse.Namespace) -> dict[str, Path]:
     inventory_dir = Path(args.inventory_dir).resolve()
     paths = {
         "host_vars": inventory_dir / "host_vars" / f"{args.host}.yml",
@@ -380,7 +400,15 @@ def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) ->
             f"so Ansible would read another host_vars than {paths['host_vars']}; "
             "pass an inventory file directly inside --inventory-dir"
         )
+    return paths
 
+
+def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) -> int:
+    args = _parser().parse_args(argv)
+    if args.step != apply.STEP_LIST and not args.name:
+        raise SystemExit(f"--name is required for step {args.step}; see step=list")
+
+    paths = _paths(args)
     project_root = detect_project_root(Path(__file__).resolve())
     role = load_role(project_root / "roles", args.role)
     guide = Guide(assume_yes=args.yes, ask=ask)
@@ -400,4 +428,7 @@ def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) ->
     )
     if args.step == apply.STEP_VERIFY:
         return _verify(guide, role, credential, paths, target, [])
-    return _change(guide, args, role, credential, paths, target)
+    rotation = Rotation(
+        guide=guide, role=role, credential=credential, paths=paths, target=target
+    )
+    return _change(rotation, args)

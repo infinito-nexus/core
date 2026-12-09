@@ -134,25 +134,34 @@ def _nested(path: str, other: str) -> bool:
     return path.startswith(other + ".") or other.startswith(path + ".")
 
 
-def _conflict(
-    name: str, previous_paths: dict[str, str], grace_days: int, leaves: dict[str, dict]
-) -> str:
+def _sharing(name: str, previous_paths: dict[str, str]) -> list[str]:
     previous = previous_paths[name]
-    sharing = sorted(
+    return sorted(
         other
         for other, path in previous_paths.items()
         if other != name and (path == previous or _nested(path, previous))
     )
+
+
+def _overlapping(previous: str, leaves: dict[str, dict]) -> list[str]:
+    return sorted(
+        other
+        for other, meta in leaves.items()
+        if _nested(other, previous) or (other == previous and meta.get("default") != "")
+    )
+
+
+def _conflict(
+    name: str, previous_paths: dict[str, str], grace_days: int, leaves: dict[str, dict]
+) -> str:
+    previous = previous_paths[name]
+    sharing = _sharing(name, previous_paths)
     if sharing:
         return (
             f"its previous slot '{previous}' overlaps the previous slot of "
             f"{', '.join(repr(other) for other in sharing)}; give each its own"
         )
-    overlapping = sorted(
-        other
-        for other, meta in leaves.items()
-        if _nested(other, previous) or (other == previous and meta.get("default") != "")
-    )
+    overlapping = _overlapping(previous, leaves)
     if overlapping:
         return (
             f"its previous slot '{previous}' would overwrite the credential "

@@ -239,6 +239,57 @@ def _digest(vault_handler: VaultHandler, value: Any) -> bytes:
     return hashlib.sha256(vault_handler.decrypt_string(str(value)).encode()).digest()
 
 
+def _unchecked(current: Any, record: dict, credential: Credential) -> str:
+    if not is_ruamel_vault(current):
+        return f"'{credential.name}' has no vault-encrypted value in the inventory"
+    if not record:
+        return f"'{credential.name}' was never rotated with this command"
+    if record.get("phase") == PHASE_STARTED:
+        return _mismatch(record, credential)
+    return ""
+
+
+def _grace_problems(
+    record: dict,
+    credential: Credential,
+    current_digest: bytes,
+    previous_digest: bytes | None,
+) -> list[str]:
+    if previous_digest is None:
+        if record.get("emergency"):
+            return []
+        return [f"'{credential.previous}' lost the old value the grace window keeps"]
+    if hmac.compare_digest(current_digest, previous_digest):
+        return [f"'{credential.name}' still equals its previous value"]
+    return []
+
+
+def _phase_problems(
+    record: dict,
+    credential: Credential,
+    previous: Any,
+    current_digest: bytes,
+    previous_digest: bytes | None,
+) -> list[str]:
+    phase = record.get("phase")
+    found = (
+        _grace_problems(record, credential, current_digest, previous_digest)
+        if phase == PHASE_STARTED
+        else []
+    )
+    if phase == PHASE_COMPLETED and previous not in (None, ""):
+        found.append(
+            f"'{credential.previous}' still holds the old value after complete"
+        )
+    if record.get("rolled_out") is False:
+        step = "start" if phase == PHASE_STARTED else "complete"
+        found.append(
+            f"the last change of '{credential.name}' never reached the running "
+            f"role; run step={step} again to roll it out"
+        )
+    return found
+
+
 def problems(
     document: CommentedMap,
     application_id: str,
@@ -261,15 +312,9 @@ def problems(
     )
     current = _read(credentials, credential.name) if credentials else None
     record = read_stamp(document, application_id, credential.name)
-    if not is_ruamel_vault(current):
-        return [f"'{credential.name}' has no vault-encrypted value in the inventory"]
-    if not record:
-        return [f"'{credential.name}' was never rotated with this command"]
-
-    phase = record.get("phase")
-    mismatch = _mismatch(record, credential) if phase == PHASE_STARTED else ""
-    if mismatch:
-        return [mismatch]
+    unchecked = _unchecked(current, record, credential)
+    if unchecked:
+        return [unchecked]
 
     from ansible.errors import AnsibleError
 
@@ -281,30 +326,6 @@ def problems(
         )
     except AnsibleError:
         return [f"'{credential.name}' does not decrypt with this vault password"]
-
-    found: list[str] = []
-    if (
-        phase == PHASE_STARTED
-        and previous_digest is None
-        and not record.get("emergency")
-    ):
-        found.append(
-            f"'{credential.previous}' lost the old value the grace window keeps"
-        )
-    if (
-        phase == PHASE_STARTED
-        and previous_digest is not None
-        and hmac.compare_digest(current_digest, previous_digest)
-    ):
-        found.append(f"'{credential.name}' still equals its previous value")
-    if phase == PHASE_COMPLETED and previous not in (None, ""):
-        found.append(
-            f"'{credential.previous}' still holds the old value after complete"
-        )
-    if record.get("rolled_out") is False:
-        step = "start" if phase == PHASE_STARTED else "complete"
-        found.append(
-            f"the last change of '{credential.name}' never reached the running "
-            f"role; run step={step} again to roll it out"
-        )
-    return found
+    return _phase_problems(
+        record, credential, previous, current_digest, previous_digest
+    )
