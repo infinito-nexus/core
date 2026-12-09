@@ -39,11 +39,21 @@ class TestBrowserProxyBypass(unittest.TestCase):
             sorted([f"auth.{DOMAIN}", f"cdn.{DOMAIN}", DOMAIN]),
         )
 
-    def test_a_tor_only_node_sends_nothing_around_the_proxy(self):
+    def test_a_tor_only_node_sends_no_foreign_host_around_the_proxy(self):
         self.assertEqual(browser_proxy_bypass(TOR, TOR, self.HOSTS), [])
 
+    def test_a_tor_only_node_reaches_the_clearnet_hosts_it_serves_directly(self):
+        self.assertEqual(
+            browser_proxy_bypass(
+                TOR, TOR, [f"auth.{DOMAIN}"], [f"api.s3.{DOMAIN}.", f"cdn.{ONION}"]
+            ),
+            [f"api.s3.{DOMAIN}"],
+        )
+
     def test_a_probe_without_a_proxy_bypasses_nothing(self):
-        self.assertEqual(browser_proxy_bypass(CLEARNET, MULTI, self.HOSTS), [])
+        self.assertEqual(
+            browser_proxy_bypass(CLEARNET, MULTI, self.HOSTS, self.HOSTS), []
+        )
 
 
 class TestNetworkOf(unittest.TestCase):
