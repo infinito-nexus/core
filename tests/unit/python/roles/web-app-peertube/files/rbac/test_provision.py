@@ -56,7 +56,12 @@ class FakePeertube:
             409 stems from a channel name or a deleted account's actor.
         errors: username -> HTTP status its creation answers.
         page_size: accounts per listing page.
+
+    Like PeerTube 9, it creates an administrator only with the root password as
+    ``currentPassword``.
     """
+
+    ROOT_PASSWORD = "root-secret"
 
     def __init__(self, accounts=(), conflicts=None, errors=None, page_size=2):
         self.accounts = [{"pluginAuth": None, **account} for account in accounts]
@@ -89,6 +94,24 @@ class FakePeertube:
                 json.dumps({"total": len(self.accounts), "data": page}).encode()
             )
         created = json.loads(body)
+        if created["role"] == ROLE_IDS["administrator"]:
+            confirmation = created.get("currentPassword")
+            if not confirmation:
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    400,
+                    "Bad Request",
+                    {},
+                    io.BytesIO(b'{"code":"current_password_is_missing"}'),
+                )
+            if confirmation != self.ROOT_PASSWORD:
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    403,
+                    "Forbidden",
+                    {},
+                    io.BytesIO(b'{"code":"current_password_is_invalid"}'),
+                )
         if created["username"] in self.errors:
             status = self.errors[created["username"]]
             raise urllib.error.HTTPError(
@@ -120,7 +143,7 @@ class PeertubeRbacProvisionTests(unittest.TestCase):
             "url": "http://127.0.0.1:9000",
             "hostname": "video.example.org",
             "root_username": "root",
-            "root_password": "root-secret",
+            "root_password": FakePeertube.ROOT_PASSWORD,
             "role_ids": ROLE_IDS,
             "members": members,
         }
@@ -331,6 +354,19 @@ class PeertubeRbacProvisionTests(unittest.TestCase):
         )
         self.assertEqual("Bearer tok", creation["Authorization"])
         self.assertEqual("video.example.org", creation["Host"])
+
+    def test_an_administrator_is_created_with_the_root_password_confirmation(self):
+        members = {
+            "administrator": [member("alice", "alice@example.org")],
+            "moderator": [member("bob", "bob@example.org")],
+        }
+
+        code, result = self.run_main(members, FakePeertube())
+
+        self.assertEqual(
+            (0, {"created": ["alice@example.org", "bob@example.org"], "failed": []}),
+            (code, result),
+        )
 
     def test_no_member_touches_no_api(self):
         peertube = FakePeertube()

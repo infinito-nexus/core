@@ -20,12 +20,8 @@
         S1_HF_HOME: "{{ S1_HF_HOME }}"
         S1_FLAVOR: "{{ S1_FLAVOR }}"
         S1_GPU: "{{ S1_GPU | bool | lower }}"
-        S1_LAYA_CHECKPOINTS: "{{ S1_LAYA_REPOS }}"
         S1_JEFF_REPOSITORY: "{{ S1_JEFF_REPOSITORY }}"
         S1_JEFF_REF: "{{ S1_JEFF_REF }}"
-        S1_JEFF_MODEL_REPO: "{{ S1_JEFF_MODEL_REPO }}"
-        S1_JEFF_MODEL_PATH: "{{ S1_JEFF_MODEL_PATH }}"
-        S1_JEFF_IMAGE_MODEL_PATH: "{{ S1_JEFF_IMAGE_MODEL_PATH }}"
         TORCH_VERSION: "{{ AI_TORCH_VERSION }}"
     {{ lookup('compose_only', 'container_name', S1_CONTAINER) }}
     {{ lookup('container_volumes', service_name, extra_volumes=S1_STORE_MOUNTS) | indent(4) }}

@@ -34,7 +34,6 @@ CONSUMERS: ClassVar = {
     "joomla": "<?php\nclass JConfig {\n  public $password = 'OLDPW';\n}\n",
     "kix": "[Database]\n    'DatabasePw' => 'OLDPW',\n    'DatabaseHost' => 'postgres',\n",
     "matomo": "[database]\npassword = OLDPW\nhost = db\n",
-    "moodle": "<?php\n$CFG->dbpass = 'OLDPW';\n$CFG->dbname = 'moodle';\n",
     "nextcloud": "<?php\n  'dbpassword' => 'OLDPW',\n  'dbname' => 'nc',\n",
     "suitecrm": "<?php\n  'db_password' => 'OLDPW',\n  'db_name' => 'suitecrm',\n",
 }

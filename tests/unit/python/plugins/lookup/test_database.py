@@ -4,6 +4,8 @@ import unittest.mock as mock
 
 from ansible.errors import AnsibleError
 
+from utils import openbao_client
+
 from . import PROJECT_ROOT
 
 
@@ -641,6 +643,41 @@ class DatabaseLookupTests(unittest.TestCase):
         self.assertEqual(out["service_name"], "foo_database")
         self.assertEqual(out["container"], "foo-database")
         self.assertEqual(self._resolve_want(vars_, "reach_host"), "127.0.0.1")
+
+    REFERENCE = "kv/platform/web-app-foo#database_password"
+
+    def _openbao_vars(self):
+        vars_ = self._dedicated_vars()
+        vars_["applications"]["web-app-foo"]["secrets"]["credentials"] = {
+            "database_password": {"openbao": self.REFERENCE}
+        }
+        return vars_
+
+    def test_an_openbao_password_is_the_secret_it_references(self):
+        store = mock.MagicMock()
+        store.read.return_value = "s3cr'et"
+        with mock.patch.object(openbao_client, "session_client", return_value=store):
+            out = self._resolve(self._openbao_vars())
+            url_full = self._resolve_want(self._openbao_vars(), "url_full")
+        self.assertEqual(out["password"], "s3cr'et")
+        self.assertEqual(url_full, "postgres://foo:s3cr'et@database:/foo")
+        self.assertEqual(
+            [str(call.args[0]) for call in store.read.call_args_list],
+            [self.REFERENCE, self.REFERENCE],
+        )
+
+    def test_a_value_beside_the_password_reads_no_openbao(self):
+        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
+        with mock.patch.object(
+            openbao_client, "session_client", side_effect=unreachable
+        ):
+            for want, expected in (("host", "database"), ("username", "foo")):
+                with self.subTest(want=want):
+                    self.assertEqual(
+                        self._resolve_want(self._openbao_vars(), want), expected
+                    )
+            with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
+                self._resolve_want(self._openbao_vars(), "password")
 
 
 if __name__ == "__main__":

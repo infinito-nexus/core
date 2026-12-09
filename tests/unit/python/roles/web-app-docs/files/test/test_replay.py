@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import stat
 import subprocess
 import unittest
 from pathlib import Path
@@ -34,6 +36,10 @@ TARGET_SSH = FIXTURES / "replay" / "ssh.sh"
 TARGET_MAKE_SETUP = FIXTURES / "replay" / "target_bash.sh"
 RECIPE_DOCKER = FIXTURES / "replay" / "recipe_docker.sh"
 HELD_IMAGE = FIXTURES / "replay" / "held_image.sh"
+TRANSIENT_IMAGE = FIXTURES / "replay" / "transient_image.sh"
+FAILING_DOCKER = FIXTURES / "replay" / "failing" / "docker.sh"
+FAILING_RESTORE_CP = FIXTURES / "replay" / "failing" / "restore_cp.sh"
+KEPT_SNAPSHOT = re.compile(r"its original stays in ([^;\s]+);")
 UNDER_TEST_REPOSITORY = "ghcr.io/owner/core/fedora"
 UNDER_TEST_TAG = "ci-0123456789abcdef"
 UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
@@ -42,13 +48,19 @@ LATEST = "is tagged latest"
 PROVISION_VARS = '--vars "{'
 
 
-def _replayed_recipe(published: str, pull_policy: str) -> str:
+def _recipe_replay(
+    published: str, pull_policy: str, docker: Path, container: Path, rm_rc: int
+) -> tuple[subprocess.CompletedProcess[str], str]:
     """Args:
         published: the recipe block as the site publishes it.
         pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+        docker: stub the block's ``docker`` resolves to.
+        container: stub ``replay.sh`` inspects and removes images with.
+        rm_rc: exit status of ``container image rm`` under ``TRANSIENT_IMAGE``.
 
     Returns:
-        The script the block's ``docker run`` handed the recipe container.
+        The finished ``replay.sh`` run and the script the block's ``docker run``
+        handed the recipe container, empty when it handed none.
     """
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -72,13 +84,13 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
         bin_dir = root / "bin"
         bin_dir.mkdir()
         (bin_dir / "ssh").symlink_to(TARGET_SSH)
-        (bin_dir / "docker").symlink_to(RECIPE_DOCKER)
-        (bin_dir / "container").symlink_to(HELD_IMAGE)
+        (bin_dir / "docker").symlink_to(docker)
+        (bin_dir / "container").symlink_to(container)
         recipe = root / "recipe.sh"
 
-        subprocess.run(
+        result = subprocess.run(
             ["bash", str(REPLAY), str(block)],
-            check=True,
+            check=False,
             capture_output=True,
             env={
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -91,12 +103,30 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
                 "DOCS_TEST_SRC_DIR": str(source),
                 "INFINITO_PULL_POLICY": pull_policy,
                 "RECIPE_SCRIPT": str(recipe),
+                "STUB_RM_RC": str(rm_rc),
             },
             text=True,
         )
-        return recipe.read_text(
+        if not recipe.exists():
+            return result, ""
+        return result, recipe.read_text(
             encoding="utf-8"
         )  # nocheck: cache-read -- the docker stub wrote it in this flow
+
+
+def _replayed_recipe(published: str, pull_policy: str) -> str:
+    """Args:
+        published: the recipe block as the site publishes it.
+        pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+
+    Returns:
+        The script the block's ``docker run`` handed the recipe container.
+    """
+    result, handed = _recipe_replay(
+        published, pull_policy, RECIPE_DOCKER, HELD_IMAGE, 0
+    )
+    result.check_returncode()
+    return handed
 
 
 def _stage_bodies(dockerfile: str) -> dict[str, str]:
@@ -167,9 +197,9 @@ class TestReplayFillsEveryPlaceholder(unittest.TestCase):
         self.assertIn("s#^HOST=.*#HOST=", read_text(str(REPLAY)))
 
 
-def _host_install_replay(
+def _host_install_env(
     root: Path, replay_src: Path, mounted: Path
-) -> tuple[str, str]:
+) -> tuple[str, dict[str, str], Path]:
     """Args:
         root: scratch directory holding the key, the block and the stubs.
         replay_src: ``DOCS_TEST_SRC_DIR``, the checkout on the host that runs
@@ -178,8 +208,9 @@ def _host_install_replay(
             where the replayed ``make setup`` rewrites ``.env``.
 
     Returns:
-        The ``.env`` of *mounted* before and after the replay, which wrote
-        ``<root>/replayed`` when it reached the block.
+        The ``.env`` both checkouts start with, the environment of a host
+        install ``replay.sh`` run, which writes ``<root>/replayed`` when it
+        reaches the block, and the block.
     """
     key = root / "target"
     original = (
@@ -201,24 +232,39 @@ def _host_install_replay(
     target_bin = root / "target-bin"
     target_bin.mkdir()
     (target_bin / "bash").symlink_to(TARGET_MAKE_SETUP)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(root),
+        "TMPDIR": str(root),
+        "DOCS_TEST_COUNTRY": "DE",
+        "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
+        "DOCS_TEST_DOMAIN": "example.com",
+        "DOCS_TEST_ROLE": "web-svc-legal",
+        "DOCS_TEST_SRC_DIR": str(replay_src),
+        "INFINITO_PULL_POLICY": "",
+        "TARGET_BIN": str(target_bin),
+        "REPLAYED": str(root / "replayed"),
+    }
+    return original, env, block
 
+
+def _host_install_replay(
+    root: Path, replay_src: Path, mounted: Path
+) -> tuple[str, str]:
+    """Args:
+        root: as for :func:`_host_install_env`.
+        replay_src: as for :func:`_host_install_env`.
+        mounted: as for :func:`_host_install_env`.
+
+    Returns:
+        The ``.env`` of *mounted* before and after the replay.
+    """
+    original, env, block = _host_install_env(root, replay_src, mounted)
     subprocess.run(
         ["bash", str(REPLAY), str(block)],
         check=True,
         capture_output=True,
-        env={
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-            "HOME": str(root),
-            "TMPDIR": str(root),
-            "DOCS_TEST_COUNTRY": "DE",
-            "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
-            "DOCS_TEST_DOMAIN": "example.com",
-            "DOCS_TEST_ROLE": "web-svc-legal",
-            "DOCS_TEST_SRC_DIR": str(replay_src),
-            "INFINITO_PULL_POLICY": "",
-            "TARGET_BIN": str(target_bin),
-            "REPLAYED": str(root / "replayed"),
-        },
+        env=env,
         text=True,
     )
     after = (mounted / ".env").read_text(
@@ -238,6 +284,60 @@ class TestReplayKeepsTheStackEnv(unittest.TestCase):
 
                 self.assertTrue((root / "replayed").exists())
                 self.assertEqual(after, original)
+
+
+class TestReplayEnvSnapshot(unittest.TestCase):
+    def _replay(
+        self, root: Path, mode: int, restorable: bool
+    ) -> tuple[str, Path, subprocess.CompletedProcess[str]]:
+        """Args:
+            root: scratch directory of the run.
+            mode: the mode of the ``.env`` of ``DOCS_TEST_SRC_DIR``.
+            restorable: False makes every copy onto that ``.env`` fail.
+
+        Returns:
+            The ``.env`` the checkout starts with, its path and the finished
+            ``replay.sh`` run.
+        """
+        original, env, block = _host_install_env(root, root / "node", root / "src")
+        env_file = root / "node" / ".env"
+        env_file.chmod(mode)
+        if not restorable:
+            env["REAL_CP"] = str(shutil.which("cp"))
+            env["FAIL_COPY_TO"] = str(env_file)
+            (root / "bin" / "cp").symlink_to(FAILING_RESTORE_CP)
+        result = subprocess.run(
+            ["bash", str(REPLAY), str(block)],
+            check=False,
+            capture_output=True,
+            env=env,
+            text=True,
+        )
+        return original, env_file, result
+
+    def test_a_snapshot_kept_after_a_failed_restore_is_owner_only(self) -> None:
+        with TemporaryDirectory() as directory:
+            original, _env_file, result = self._replay(Path(directory), 0o644, False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kept = KEPT_SNAPSHOT.findall(result.stderr)
+            self.assertEqual(len(kept), 1, result.stderr)
+            snapshot = Path(kept[0])
+            self.assertEqual(stat.S_IMODE(snapshot.stat().st_mode), 0o600)
+            kept_text = snapshot.read_text(
+                encoding="utf-8"
+            )  # nocheck: cache-read -- replay.sh wrote this tempfile in the same flow
+            self.assertEqual(kept_text, original)
+
+    def test_a_restored_env_gets_its_original_mode_back(self) -> None:
+        for mode in (0o644, 0o640, 0o600):
+            with self.subTest(mode=oct(mode)), TemporaryDirectory() as directory:
+                original, env_file, result = self._replay(Path(directory), mode, True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stat.S_IMODE(env_file.stat().st_mode), mode)
+                restored = env_file.read_text(
+                    encoding="utf-8"
+                )  # nocheck: cache-read -- replay.sh rewrote this tempfile in the same flow
+                self.assertEqual(restored, original)
 
 
 class TestReplayBuildsTheImageAReaderPulls(unittest.TestCase):
@@ -304,6 +404,37 @@ class TestReplayDeploysTheImageUnderTest(unittest.TestCase):
             f'the block hands provision no {PROVISION_VARS}...}}"',
             raised.exception.stderr,
         )
+
+
+class TestReplayCleanup(unittest.TestCase):
+    def setUp(self) -> None:
+        self.published = _block(is_host=False).replace(
+            CONTEXT["application_deploy_image"], UNDER_TEST
+        )
+
+    def test_an_image_the_daemon_cannot_remove_keeps_a_green_replay_green(
+        self,
+    ) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 1
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stderr.strip(), "a failed cleanup stays silent")
+
+    def test_an_image_the_daemon_cannot_remove_keeps_a_red_replay_red(
+        self,
+    ) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", FAILING_DOCKER, TRANSIENT_IMAGE, 1
+        )
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_a_clean_cleanup_warns_nothing(self) -> None:
+        result, _handed = _recipe_replay(
+            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 0
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@
 #   roots.
 
 _infinito_test_runner_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=scripts/meta/env/container_cpu.sh
+source "${_infinito_test_runner_repo}/scripts/meta/env/container_cpu.sh"
 _infinito_test_runner_down_target="make test-runner-down"
 _infinito_test_runner_roots_label="nexus.infinito.worktree-roots"
 # Exception: INFINITO_SRC_DIR is a build argument of the image tag, captured here
@@ -86,6 +88,14 @@ infinito_test_runner_network() {
 	(cd "${_infinito_test_runner_repo}" && "${PYTHON:?source scripts/meta/env/load.sh}" -m cli.administration.infra attach)
 }
 
+_infinito_test_runner_wait_booted() {
+	local name="$1"
+	if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
+		systemctl is-system-running --wait >/dev/null 2>&1; then
+		echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
+	fi
+}
+
 infinito_test_runner_up() {
 	local image="$1" name="$2" root roots="" lockfd network
 	local -a mounts=() networks=()
@@ -93,7 +103,10 @@ infinito_test_runner_up() {
 	flock "${lockfd}"
 	case "$(docker inspect --format '{{.State.Running}}' "${name}" 2>/dev/null)" in
 	true) ;;
-	false) docker start "${name}" >/dev/null ;;
+	false)
+		docker start "${name}" >/dev/null
+		_infinito_test_runner_wait_booted "${name}"
+		;;
 	*)
 		INFINITO_SRC_DIR="${_infinito_test_runner_image_src_dir}" IMAGE_TAG="${image}" \
 			bash "${_infinito_test_runner_repo}/scripts/image/build.sh" --missing >&2
@@ -113,10 +126,7 @@ infinito_test_runner_up() {
 			-e INFINITO_DOTENV_HOST_OWNED=true \
 			--label "${_infinito_test_runner_roots_label}=${roots}" \
 			"${networks[@]}" "${mounts[@]}" "${image}" /sbin/init >/dev/null
-		if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
-			systemctl is-system-running --wait >/dev/null 2>&1; then
-			echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
-		fi
+		_infinito_test_runner_wait_booted "${name}"
 		;;
 	esac
 	exec {lockfd}>&-
@@ -124,7 +134,7 @@ infinito_test_runner_up() {
 
 infinito_test_runner_exec() {
 	local checkout="$1" image name root path missing="" tmpdir
-	local -a options=() mounted=()
+	local -a options=() mounted=() cpu_env=() cpu_pin=()
 	shift
 	while [[ $# -gt 0 && "$1" != "--" ]]; do
 		options+=("$1")
@@ -159,9 +169,12 @@ infinito_test_runner_exec() {
 	infinito_test_runner_up "${image}" "${name}"
 	tmpdir="/tmp/infinito-test/$(printf '%s' "${checkout}" | sha256sum | cut -c1-16)"
 	docker exec "${name}" mkdir -p "${tmpdir}"
+	container_cpu_env_flags cpu_env
+	container_cpu_pin cpu_pin
 	docker exec --workdir "${checkout}" \
 		-e INFINITO_SRC_DIR="${checkout}" \
 		-e TMPDIR="${tmpdir}" \
+		"${cpu_env[@]}" \
 		"${options[@]}" \
-		"${name}" "$@"
+		"${name}" "${cpu_pin[@]}" "$@"
 }

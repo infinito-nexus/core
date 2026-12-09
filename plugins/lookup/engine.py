@@ -30,7 +30,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.roles.applications.config import get
+from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.engines import (
     ENGINES,
     engine_service,
@@ -57,6 +57,11 @@ _FIELDS = (
     "address",
     "session_path",
 )
+ENGINE_SECRET_FIELDS = {
+    "rabbitmq": ("password", "url"),
+    "redis": ("password", "url", "session_path"),
+    "memcached": ("password", "url"),
+}
 
 
 def redis_session_path(
@@ -79,32 +84,109 @@ def redis_session_path(
     return f"tcp://{host}:{port}?prefix={quote(prefix, safe='')}:session:{auth}"
 
 
-def qdrant_consumer_key(applications: dict[str, Any], svc_id: str) -> str:
+def credential(
+    applications: dict[str, Any],
+    application_id: str,
+    key: str,
+    *,
+    templar: Any,
+    variables: dict[str, Any],
+    skip_missing_app: bool = False,
+) -> str:
+    """Args:
+        applications: the unrendered applications mapping.
+        application_id: the role holding the credential.
+        key: the entry below ``secrets.credentials``.
+        templar: the lookup's templar, ``None`` to skip the render.
+        variables: the variables the render sees.
+        skip_missing_app: an absent ``application_id`` yields ``""``.
+
+    Returns:
+        The stripped secret, an OpenBao reference read; ``""`` when unset.
+    """
+    path = f"{OVERRIDE_SECTION}.{key}"
+    value = get(
+        applications,
+        application_id,
+        path,
+        strict=False,
+        default="",
+        skip_missing_app=skip_missing_app,
+    )
+    if value and not isinstance(value, (bool, int, float)):
+        value = config_value(
+            value,
+            application_id=application_id,
+            config_path=path,
+            applications=applications,
+            templar=templar,
+            variables=variables,
+            caller="engine",
+        )
+    return str(value or "").strip()
+
+
+def qdrant_consumer_key(
+    applications: dict[str, Any],
+    svc_id: str,
+    *,
+    templar: Any,
+    variables: dict[str, Any],
+) -> str:
     """Return the engine-wide key a data-owning qdrant consumer presents.
 
     Args:
         applications: the resolved applications mapping.
         svc_id: the qdrant service role id.
+        templar: see ``credential``.
+        variables: see ``credential``.
 
     qdrant has no per-consumer principals, only two engine-wide keys, so a
     consumer that owns data here holds the engine's own key. The read-only key
     is deliberately never returned: it belongs to the MCP adapter, whose whole
     read-only guarantee rests on being unable to present anything else.
     """
-    return str(
-        get(
-            applications,
-            svc_id,
-            f"{OVERRIDE_SECTION}.api_key",
-            strict=False,
-            default="",
-            skip_missing_app=True,
-        )
-        or ""
-    ).strip()
+    return credential(
+        applications,
+        svc_id,
+        "api_key",
+        templar=templar,
+        variables=variables,
+        skip_missing_app=True,
+    )
 
 
 class LookupModule(LookupBase):
+    def _password(
+        self,
+        applications: dict[str, Any],
+        consumer_id: str,
+        engine: str,
+        svc_cfg: dict[str, Any],
+        vars_: dict[str, Any],
+    ) -> str:
+        """Args:
+        applications: the unrendered applications mapping.
+        consumer_id: the consumer of the shared engine.
+        engine: the engine type.
+        svc_cfg: the consumer's ``services.<engine>`` block.
+        vars_: the variables the render sees.
+
+        Returns:
+            The secret the consumer presents to the central engine.
+        """
+        read = {"templar": getattr(self, "_templar", None), "variables": vars_}
+        svc_id = ENGINES[engine]["svc"]
+        if engine == "redis":
+            return credential(
+                applications, svc_id, "REDIS_PASSWORD", skip_missing_app=True, **read
+            )
+        if engine == "qdrant":
+            return qdrant_consumer_key(applications, svc_id, **read)
+        return str(svc_cfg.get("password") or "").strip() or credential(
+            applications, consumer_id, f"{engine}_password", **read
+        )
+
     def run(
         self,
         terms: list[Any],
@@ -152,38 +234,18 @@ class LookupModule(LookupBase):
             or engine
         ).strip()
 
-        username = entity
+        username = "default" if engine == "redis" and shared else entity
         prefix = entity
-        password = str(
-            svc_cfg.get("password")
-            or get(
-                applications,
-                consumer_id,
-                f"{OVERRIDE_SECTION}.{engine}_password",
-                strict=False,
-                default="",
+        password = (
+            self._password(applications, consumer_id, engine, svc_cfg, vars_)
+            if shared
+            and (
+                want == "all" or want in ENGINE_SECRET_FIELDS.get(engine, ("password",))
             )
-            or ""
-        ).strip()
+            else ""
+        )
         host = central_name if shared else engine
         instance = central_name if shared else entity
-
-        if engine == "redis" and shared:
-            username = "default"
-            password = str(
-                get(
-                    applications,
-                    svc_id,
-                    f"{OVERRIDE_SECTION}.REDIS_PASSWORD",
-                    strict=False,
-                    default="",
-                    skip_missing_app=True,
-                )
-                or ""
-            ).strip()
-
-        if engine == "qdrant" and shared:
-            password = qdrant_consumer_key(applications, svc_id)
 
         if engine == "rabbitmq":
             url = (

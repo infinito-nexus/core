@@ -338,6 +338,20 @@ def engine_findings(role: str, spec: dict, texts: dict[str, str]) -> list[str]:
     return found
 
 
+def repinned(roots: set[str]) -> list[str]:
+    """Args:
+        roots: the tree roots one role pins its artefacts under.
+
+    Returns:
+        Every repository those roots pin at more than one revision.
+    """
+    revisions: dict[str, int] = {}
+    for root in roots:
+        repository = root.rsplit("/", 1)[0]
+        revisions[repository] = revisions.get(repository, 0) + 1
+    return sorted(repository for repository, count in revisions.items() if count > 1)
+
+
 class TestEngineGates(unittest.TestCase):
     def test_every_engine_reads_the_store_offline_behind_its_manifest_gate(
         self,
@@ -352,7 +366,18 @@ class TestEngineGates(unittest.TestCase):
             roots.setdefault(record["role"], set()).add(record["root"])
         for role in ENGINES:
             with self.subTest(role=role):
-                self.assertEqual(len(roots.get(role, set())), 1, roots.get(role))
+                self.assertTrue(roots.get(role))
+                self.assertEqual(repinned(roots.get(role, set())), [])
+
+    def test_negative_control_a_repository_pinned_at_two_revisions_is_caught(
+        self,
+    ) -> None:
+        (record, *_others) = records("").values()
+        moved = record["root"].rsplit("/", 1)[0] + "/" + "f" * 40
+        self.assertNotEqual(moved, record["root"])
+        self.assertEqual(
+            repinned({record["root"], moved}), [record["root"].rsplit("/", 1)[0]]
+        )
 
     def test_the_guard_reports_an_ungated_switch_and_a_writable_mount(self) -> None:
         for role, spec in ENGINES.items():

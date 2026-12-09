@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
 
   {% set service_name = 'gitea' %}
   {{ service_name }}:
@@ -65,6 +66,7 @@
     environment: # nocheck: compose-environment-from-env-file  docker_compose_env points this service at the generated upstream.env, so env.j2 never reaches it
       ADAPTER_CONTRACT: {{ GITEA_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ GITEA_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ GITEA_MCP_PORT }}"
     expose:
       - "{{ GITEA_MCP_PORT }}"

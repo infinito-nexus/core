@@ -642,7 +642,7 @@ class TestScanConfig(TestCase):
             _config(workers=0)
 
     def test_a_cpus_cap_that_is_no_positive_number_is_rejected(self):
-        for cpus in (0, 0.0, -1.0, True, "2.0", None):
+        for cpus in (0, 0.0, -1.0, True, "2.0"):
             with (
                 self.subTest(cpus=cpus),
                 self.assertRaisesRegex(SCRIPT.ConfigError, "cpus"),
@@ -670,12 +670,16 @@ class TestScanConfig(TestCase):
                 SCRIPT.scan_config(raw)
 
     def test_a_memory_cap_that_is_no_positive_size_is_rejected(self):
-        for mem_limit in ("0g", "0", "4", "4gb", "-1g", "", 4, True, None):
+        for mem_limit in ("0g", "0", "4", "4gb", "-1g", "", 4, True):
             with (
                 self.subTest(mem_limit=mem_limit),
                 self.assertRaisesRegex(SCRIPT.ConfigError, "mem_limit"),
             ):
                 _config(mem_limit=mem_limit)
+
+    def test_a_cap_of_none_leaves_the_engines_uncapped(self):
+        config = _config(cpus=None, mem_limit=None)
+        self.assertEqual((config.cpus, config.mem_limit), (None, None))
 
     def test_a_memory_cap_with_a_unit_is_kept(self):
         for mem_limit in ("4g", "1.5G", "512m"):
@@ -878,6 +882,53 @@ class TestOsvSbom(TestCase):
     def test_the_input_is_not_changed(self):
         SCRIPT.osv_sbom(CYCLONEDX)
         self.assertIn("libssl3@", CYCLONEDX["components"][1]["purl"])
+
+    def test_only_components_osv_can_match_are_kept(self):
+        files = [
+            {"type": "file", "name": f"/usr/lib/f{index}", "bom-ref": f"f{index}"}
+            for index in range(3)
+        ]
+        cpe_only = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        document = {**CYCLONEDX, "components": [*CYCLONEDX["components"], *files]}
+        document["components"].append(cpe_only)
+        kept = SCRIPT.osv_sbom(document)["components"]
+        self.assertEqual(
+            [c["name"] for c in kept],
+            [c["name"] for c in document["components"] if "purl" in c or "cpe" in c],
+        )
+        self.assertIn(cpe_only, kept)
+
+    def test_a_nested_unmatchable_component_is_dropped(self):
+        parent = {
+            "type": "library",
+            "name": "app",
+            "purl": "pkg:npm/app@1.0.0",
+            "components": [{"type": "file", "name": "/srv/app/index.js"}],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        self.assertEqual([c["name"] for c in kept], ["app"])
+        self.assertNotIn("components", kept[0])
+
+    def test_a_matchable_child_of_an_unmatchable_parent_is_kept(self):
+        child = {
+            "type": "library",
+            "name": "left-pad",
+            "purl": "pkg:npm/left-pad@1.3.0",
+        }
+        grandchild = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        parent = {
+            "type": "file",
+            "name": "/srv/app",
+            "components": [
+                child,
+                {"type": "file", "name": "/srv/app/lib", "components": [grandchild]},
+            ],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        self.assertEqual(kept, [child, grandchild])
+
+    def test_a_document_without_components_stays_without(self):
+        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}))
 
 
 class TestThreshold(TestCase):
@@ -2736,6 +2787,27 @@ class TestCommands(TestCase):
 
     def test_the_cpu_cap_never_exceeds_the_cpus_of_the_node(self):
         self.assertEqual(self._option("syft", "--cpus", 1), "1")
+
+    def test_a_cap_of_none_adds_no_flag(self):
+        for cpus, mem_limit, absent in (
+            (None, None, {"--cpus", "--memory"}),
+            (None, "4g", {"--cpus"}),
+            (2.0, None, {"--memory"}),
+        ):
+            layout = dataclasses.replace(self.layout, cpus=cpus, mem_limit=mem_limit)
+            for engine in ("trivy", "grype", "osv", "syft"):
+                with self.subTest(engine=engine, cpus=cpus, mem_limit=mem_limit):
+                    argv = SCRIPT.run_argv(
+                        layout,
+                        engine,
+                        f"{engine}:1",
+                        [],
+                        target=self.host,
+                        extra_env={},
+                        scratch="tmp-x",
+                    )
+                    self.assertFalse(absent & set(argv))
+                    self.assertLessEqual({"--cpus", "--memory"} - absent, set(argv))
 
     def test_the_grype_database_update_writes_its_listing_to_its_scratch(self):
         (step,) = SCRIPT.db_steps("grype", self.layout, "grype:1")

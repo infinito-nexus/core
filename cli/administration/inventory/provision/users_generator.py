@@ -1,7 +1,7 @@
 """Pin a password on every user a deployment creates or authenticates.
 
 A user definition that declares no password falls back to
-``{{ 42 | strong_password }}``. That is a template, not a value: it is
+``FALLBACK_USER_PASSWORD``. That is a template, not a value: it is
 re-rendered at every use site, so the task that creates an account and the
 task that later authenticates as it read two different secrets. Inventory
 creation is where the value gets decided once, next to the role credentials

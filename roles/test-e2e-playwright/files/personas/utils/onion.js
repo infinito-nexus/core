@@ -100,7 +100,27 @@ function apiGetOnion(request, url, opts = {}) {
   return apiFetchOnion(request, url, { ...opts, method: "GET" });
 }
 
+const RATE_LIMITED = 429;
+const RATE_LIMIT_ATTEMPTS = 5;
+const RATE_LIMIT_MAX_WAIT_MS = 10_000;
+
+function retryAfterMs(response, attempt) {
+  const seconds = Number(response.headers()["retry-after"]);
+  const wait = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1_000 : 1_000 * attempt;
+  return Math.min(wait, RATE_LIMIT_MAX_WAIT_MS);
+}
+
 async function apiFetchOnion(request, url, opts = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetchThroughTransport(request, url, opts);
+    if (response.status() !== RATE_LIMITED || attempt >= RATE_LIMIT_ATTEMPTS) {
+      return response;
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryAfterMs(response, attempt)));
+  }
+}
+
+async function fetchThroughTransport(request, url, opts) {
   const attempts = onionAttempts(isOnionUrl(url));
   let lastErr;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {

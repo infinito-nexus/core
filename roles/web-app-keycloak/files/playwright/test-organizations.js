@@ -1,6 +1,7 @@
 const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-const { isSplitRealmOidc, resolveTimeout } = require("./timeouts");
+const { admitAttempt, finishAttempt, isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 const {
   apiFetchOnion,
   decodeDotenvQuotedValue,
@@ -14,6 +15,7 @@ const {
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
   WORKSPACE_RUN_MS,
+  appLines,
   semaphoreFetch,
   signInSemaphoreBreakglass,
   workspaceSurvey,
@@ -610,8 +612,7 @@ async function runTask(sem, template, environment, budgetMs) {
       { timeout: resolveTimeout(budgetMs), intervals: [3_000], message: `the ${template} task ${task.id} must finish` },
     )
     .toBe(true);
-  const output = await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`);
-  const lines = output.map((line) => String(line.output).trim()).filter(Boolean);
+  const lines = appLines(await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`));
   return { template, id: task.id, status: record.status, record, lines, started, finished: Date.now() };
 }
 
@@ -811,6 +812,11 @@ function registerWorkspaceTasks() {
     const ids = { X: randomUUID(), Y: randomUUID(), Z: randomUUID() };
     const state = { failed: false, applied: [], handmade: [], staged: [], projects: {} };
     let ctx = null;
+    let attempt = null;
+
+    function attemptLedger() {
+      return path.join(test.info().project.outputDir, "keycloak-organizations-workspace-tasks.attempts.json");
+    }
 
     async function stage(workspace, key, email, role) {
       state.staged.push([workspace, key]);
@@ -831,6 +837,11 @@ function registerWorkspaceTasks() {
 
     test.beforeAll(async ({ browser }) => {
       test.setTimeout(resolveTimeout(FLOW_MS));
+      const admission = admitAttempt(attemptLedger(), Date.now());
+      if ("refused" in admission) {
+        throw new Error(`the workspace tasks refuse this retry: ${admission.refused}`);
+      }
+      attempt = admission.attempt;
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       const api = context.request;
       const kc = keycloakAdmin(api);
@@ -893,6 +904,12 @@ function registerWorkspaceTasks() {
       ]);
     });
 
+    test.afterAll(async () => {
+      if (attempt !== null) {
+        finishAttempt(attemptLedger(), attempt, Date.now());
+      }
+    });
+
     test("organizations: apply creates one marked organization", async () => {
       test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 3 * MEMBERS_RUN_MS));
       const { kc, sem } = ctx;
@@ -906,16 +923,6 @@ function registerWorkspaceTasks() {
       expect(created.alias, "the organization must carry the alias ws-<id>").toBe(`ws-${X}`);
       expect(attributesOf(created)[MARKER], "the organization must carry the marker").toEqual([X]);
       expect((await organizationsAliased(kc, `ws-${X}`)).map((organization) => organization.id)).toEqual([created.id]);
-
-      workspaceResult(await workspaceTask(sem, X, "apply"));
-      expect(
-        (await markedOrganizations(kc, X)).map((organization) => organization.id),
-        "a second apply must find the organization by its marker",
-      ).toEqual([created.id]);
-      expect(
-        (await organizationsAliased(kc, `ws-${X}`)).map((organization) => organization.id),
-        "a second apply must create no organization",
-      ).toEqual([created.id]);
 
       const handmade = await kc.send("POST", "organizations", { name: `ws-${Z}`, alias: `ws-${Z}`, enabled: true });
       expect(handmade.status(), "the super administrator must create the unmarked organization").toBe(201);
@@ -932,8 +939,9 @@ function registerWorkspaceTasks() {
       expect(collision.status, `apply of ${Z}, whose alias an unmarked organization holds, must fail`).toBe("error");
       expect(await markedOrganizations(kc, Z), "the failed apply must mark no organization").toEqual([]);
       expect(await snapshot(), "the failed apply must change nothing").toEqual(before);
+      const ownCreate = (event) => event.operationType === "CREATE" && eventPath(event) === `organizations/${handmadeId}`;
       const writes = (await adminEventsIn(kc, windowOf(collision))).filter(
-        (event) => eventPath(event).includes(handmadeId) || eventPath(event).includes(Z),
+        (event) => !ownCreate(event) && (eventPath(event).includes(handmadeId) || eventPath(event).includes(Z)),
       );
       expect(writes, "the admin events of the failed apply must hold no write").toEqual([]);
       await kc.json("DELETE", `organizations/${handmadeId}`, undefined, 204, "deleting the unmarked organization");
@@ -961,6 +969,14 @@ function registerWorkspaceTasks() {
 
       const again = await workspaceTask(sem, Y, "apply");
       workspaceResult(again);
+      expect(
+        (await markedOrganizations(kc, Y)).map((marked) => marked.id),
+        "a second apply must find the organization by its marker",
+      ).toEqual([organization.id]);
+      expect(
+        (await organizationsAliased(kc, `ws-${Y}`)).map((aliased) => aliased.id),
+        "a second apply must create no organization",
+      ).toEqual([organization.id]);
       expect(await structureOf(kc, organization.id, clientUuid, Y), "a second apply must change nothing").toEqual(structure);
       const groupIds = structure.groups.map((group) => group.id);
       const writes = (await adminEventsIn(kc, windowOf(again))).filter((event) => {

@@ -42,7 +42,7 @@ opencloud:
   replicas: 1
   name: opencloud
   image: opencloudeu/opencloud
-  version: 9.1.1
+  version: 9.1.2
   theme:
     name: "{{ lookup('design', 'web-app-opencloud').label }}"
     slogan: "{{ lookup('design', 'web-app-opencloud').label }}"

@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'checkmk' %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, 'checkmk') }}
@@ -32,6 +33,7 @@
     environment: # nocheck: compose-environment-from-env-file  checkmkmcp-only keys; the role's single env_file also feeds the primary checkmk container, which must not receive ADAPTER_BEARER or ADAPTER_UPSTREAM_KEY
       ADAPTER_CONTRACT: {{ CHECKMK_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ CHECKMK_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ CHECKMK_MCP_PORT }}"
       ADAPTER_UPSTREAM_KEY: {{ CHECKMK_MCP_UPSTREAM_KEY | to_json }}
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ CHECKMK_MCP_UPSTREAM_AUTH_HEADER | to_json }}

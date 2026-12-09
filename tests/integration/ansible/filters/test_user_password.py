@@ -8,9 +8,9 @@ from pathlib import Path
 from . import PROJECT_ROOT
 
 
-class TestStrongPasswordFilterPathIntegration(unittest.TestCase):
+class TestUserPasswordFilterPathIntegration(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ansible"), "ansible not found")
-    def test_strong_password_filter_uses_repo_relative_utils_path(self):
+    def test_user_password_filter_uses_repo_relative_utils_path(self):
         repo_root = PROJECT_ROOT
         source_plugin = repo_root / "plugins" / "filter" / "value_generator.py"
 
@@ -35,7 +35,7 @@ class TestStrongPasswordFilterPathIntegration(unittest.TestCase):
                     "-m",
                     "ansible.builtin.debug",
                     "-a",
-                    "msg={{ 16 | strong_password }}",
+                    "msg={{ 16 | user_password }}",
                 ],
                 cwd=str(repo_root),
                 env=env,
@@ -50,7 +50,7 @@ class TestStrongPasswordFilterPathIntegration(unittest.TestCase):
             result.returncode,
             0,
             msg=(
-                "strong_password filter failed to load via ansible\n"
+                "user_password filter failed to load via ansible\n"
                 f"STDOUT:\n{result.stdout}\n\n"
                 f"STDERR:\n{result.stderr}"
             ),

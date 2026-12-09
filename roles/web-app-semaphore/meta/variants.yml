@@ -39,6 +39,9 @@
     openbao:
       enabled: true
       shared: true
+    knot:
+      enabled: true
+      shared: true
     lam: # nocheck: variants-services-match
       enabled: true
       shared: true
@@ -105,6 +108,9 @@
     openbao:
       enabled: false
       shared: false
+    knot:
+      enabled: false
+      shared: false
 
 - services:
     semaphore:
@@ -153,5 +159,8 @@
       enabled: false
       shared: false
     openbao:
+      enabled: false
+      shared: false
+    knot:
       enabled: false
       shared: false

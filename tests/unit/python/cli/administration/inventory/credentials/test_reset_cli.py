@@ -2,13 +2,17 @@ import re
 import shutil
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
+from cli.administration.inventory.credentials.reset import cli as reset_cli
 from cli.administration.inventory.credentials.reset.cli import (
+    LEAK_FLAG,
     _backup,
     _mirror_host_vars,
     _parse_app_variants,
 )
+from cli.administration.inventory.ruamel_io import load_document
 
 STAMPED = re.compile(r"^localhost\.yml\.\d{8}T\d{6}Z\.backup$")
 
@@ -102,6 +106,38 @@ class TestMirrorHostVars(unittest.TestCase):
         self.assertNotIn(
             backup.stem, _mirror_host_vars(self.host_vars_dir, self.source)
         )
+
+
+class TestLeakFlag(unittest.TestCase):
+    def setUp(self):
+        self.inventory_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.inventory_dir, ignore_errors=True)
+        (self.inventory_dir / "host_vars").mkdir()
+        self.host_vars_file = self.inventory_dir / "host_vars" / "localhost.yml"
+        self.host_vars_file.write_text(
+            f"{LEAK_FLAG}: true\napplications:\n  web-svc-loki: {{}}\n",
+            encoding="utf-8",
+        )
+        (self.inventory_dir / ".password").write_text("vault\n", encoding="utf-8")
+
+    def _rotate(self, *flags: str) -> object:
+        with (
+            mock.patch.object(reset_cli, "reset_credentials", return_value=0),
+            mock.patch.object(
+                reset_cli, "detect_project_root", return_value=self.inventory_dir
+            ),
+            mock.patch.object(reset_cli, "build_env_with_project_root"),
+        ):
+            reset_cli.main(
+                ["--inventory-dir", str(self.inventory_dir), "--schema", *flags]
+            )
+        return load_document(self.host_vars_file)[LEAK_FLAG]
+
+    def test_a_leaked_rotation_is_recorded_for_the_deploy(self):
+        self.assertIs(True, self._rotate("--leaked"))
+
+    def test_a_routine_rotation_clears_an_earlier_leak(self):
+        self.assertIs(False, self._rotate())
 
 
 class TestParseAppVariants(unittest.TestCase):

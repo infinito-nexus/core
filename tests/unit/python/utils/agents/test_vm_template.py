@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -16,6 +17,10 @@ PINS = {"claude-code": ("@anthropic-ai/claude-code", "1.2.3", "ab" * 32)}
 TARBALL_URL = (
     f"{vm_template.NPM_REGISTRY}/@anthropic-ai/claude-code/-/claude-code-1.2.3.tgz"
 )
+PAYLOAD = b"pinned release tarball\n"
+PAYLOAD_SHA256 = hashlib.sha256(PAYLOAD).hexdigest()
+POSTINST_FIXTURES = Path(__file__).parent / "fixtures" / "postinst"
+_POSTINST_FAKES = ("curl", "npm", "tar")
 
 
 def _environment(conf: str) -> dict[str, str]:
@@ -50,6 +55,45 @@ class TestTemplate(unittest.TestCase):
         spec["tools"]["act"]["sha256"] = "cd" * 32
         spec.update(fields)
         return spec
+
+    def _postinst(self, delivered: bytes) -> subprocess.CompletedProcess:
+        """Args:
+            delivered: bytes the faked curl writes for every download.
+
+        Returns:
+            The finished postinst run with curl, npm and tar faked and every
+            download pinned to ``PAYLOAD``.
+        """
+        spec = self._spec()
+        spec["tools"]["act"]["sha256"] = PAYLOAD_SHA256
+        pins = {"claude-code": ("@anthropic-ai/claude-code", "1.2.3", PAYLOAD_SHA256)}
+        files = vm_template.mkosi_files(spec, pins)
+        tools = self.tmp / "bin"
+        tools.mkdir()
+        for name in _POSTINST_FAKES:
+            (tools / name).symlink_to(POSTINST_FIXTURES / f"{name}.sh")
+        payload = self.tmp / "payload"
+        payload.write_bytes(delivered)
+        postinst = self.tmp / "mkosi.postinst.chroot"
+        postinst.write_text(files["mkosi.postinst.chroot"], encoding="utf-8")
+        return subprocess.run(
+            ["sh", str(postinst)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={
+                **_environment(files["mkosi.conf"]),
+                "VM_DOWNLOAD_DIR": str(self.tmp / "downloads"),
+                "PATH": f"{tools}:{os.environ['PATH']}",
+                "STUB_PAYLOAD": str(payload),
+                "STUB_NPM_LOG": str(self.tmp / "npm.log"),
+                "STUB_TAR_LOG": str(self.tmp / "tar.log"),
+            },
+        )
+
+    def _calls(self, tool: str) -> list[str]:
+        log = self.tmp / f"{tool}.log"
+        return read_text(str(log)).splitlines() if log.exists() else []
 
     def test_ships_the_coding_runtimes(self):
         shipped = vm_template.runtimes(vm_template.TEMPLATE_DIR)
@@ -139,6 +183,24 @@ class TestTemplate(unittest.TestCase):
         self.assertEqual(env["VM_ACT_URL"], act["url"].format(version=act["version"]))
         self.assertEqual(env["VM_ACT_BINARY"], act["binary"])
         self.assertEqual(env["VM_DOWNLOAD_DIR"], vm_template.DOWNLOAD_DIR)
+
+    def test_postinst_installs_verified_downloads_without_package_scripts(self):
+        run = self._postinst(PAYLOAD)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        download = self.tmp / "downloads"
+        self.assertEqual(
+            self._calls("npm"),
+            [f"install --global --ignore-scripts {download}/claude-code-1.2.3.tgz"],
+        )
+        tar = " ".join(self._calls("tar")).split()
+        self.assertIn(f"{download}/act.tgz", tar)
+        self.assertIn(self._spec()["tools"]["act"]["binary"], tar)
+        self.assertFalse(download.exists())
+
+    def test_negative_control_download_off_its_pin_stops_before_npm(self):
+        run = self._postinst(PAYLOAD + b"tampered")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(self._calls("npm"), [])
 
     def test_a_sum_that_is_not_64_lowercase_hex_digits_fails_the_render(self):
         crafted = f"{'ab' * 32}  /etc/hostname\n#"

@@ -10,7 +10,8 @@ Operating rules. Extends [`agents/SOUL.md`](../../SOUL.md); persona in [`SOUL.md
   - Day (07:00 to 23:00 UTC): a cron every 10 minutes measures host load. It starts or resumes translation when CPU is below 30 % and GPU is below 30 %, and pauses it when CPU is above 95 % or GPU is above 95 %.
   - `utils/orchestrator/load.py` turns the measured figures into those conditions, and a pause outranks a start of the same tick.
 - The day rule measures the load of everything except the translation lane itself (per-container figures, the rest of the system is the difference), so the translator's own load never stops it and the regulator cannot oscillate.
-- On a host without a usable GPU (`accelerated()` in `utils/i18n/libretranslate.py` is false), the GPU condition counts as met.
+- On a host without a usable GPU (`accelerated()` in `utils/docker/gpu.py` is false), the GPU condition counts as met.
+- The deployed orchestrator measures CPU only: it reads the lane through a read-only socket proxy without GPU access, so the GPU condition counts as met on every host until requirement 084 item 47 gets a GPU reader.
 - Pausing means `make i18n-pause`, which pauses the tools lane container; resuming means `make i18n-resume`. The lane keeps its loaded models, containers and connections, and continues exactly where it paused. Stopping the make process alone is never used, because the client keeps sending requests; stopping the lane container is never used, because it ends in a kill and costs a lane warm-up of about 25 minutes.
 - A quality gate outranks both crons: while the machine's gate lock is held, the translator stays paused, at night as well, and resumes when the lock is released.
 - At 07:00 UTC the night run pauses and the day rule takes over. A catalog is written only when it completes, so a pause never loses finished work, and `make i18n-translate` picks only empty and fuzzy entries when it continues.

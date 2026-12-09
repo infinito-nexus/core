@@ -70,6 +70,18 @@ semaphore:
   min_storage: 530MB
   image: semaphoreui/semaphore
   version: "v2.20.24"
+  builder_image: golang
+  builder_version: 1.27.3-alpine
+  source_url: &semaphore_source_url "https://github.com/semaphoreui/semaphore/archive/refs/tags/{version}.tar.gz"
+  source_sha256: f408e9410f316385fe624c994cb9a398b0eac2ece1bc5cb728c553205d9da928
+  update:
+    - type: registry_tags
+      image: semaphoreui/semaphore
+      checksum_key: source_sha256
+      checksum_url: *semaphore_source_url
+    - key: builder_version
+      type: registry_tags
+      image: golang
   backup:
     stop_required: false
   name: semaphore
@@ -171,6 +183,12 @@ openbao:
   bond: 0.5
   enabled: "{{ 'web-app-openbao' in group_names }}"
   shared: "{{ 'web-app-openbao' in group_names }}"
+
+# nocheck: playwright-service-flag  Knot DNS serves the workspace subzone under the default knot DNS flavor, and its workspace step alone hands apply the workspace_dns zone; the workspace specs gate on SEMAPHORE_WORKSPACES_ENABLED and PROVISION_DNS_FLAVOR
+knot:
+  bond: 0.5
+  enabled: "{{ 'svc-dns-knot' in group_names }}"
+  shared: "{{ 'svc-dns-knot' in group_names }}"
 
 # nocheck: shared, dynamic-flag  the runner is this role's own container, always on beside Semaphore and never a provider of other roles
 # nocheck: playwright-service-flag, image-healthcheck  the runner opens no port; it polls the server, which records each poll as the runner's touch time
@@ -291,7 +309,7 @@ workspaces-runner:
   custom: true
   name: semaphore-runner-workspaces
   min_storage: 1GB
-  cpus: 0.5
+  cpus: 1.0
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 512

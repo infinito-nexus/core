@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euxo pipefail
 
-: "${MOODLE_SOURCE_DIR:?required}"
+: "${MOODLE_CODE_DIR:?required}"
 : "${MOODLE_VERSION_FILE:?required}"
 : "${MOODLE_RELEASE:?required}"
 : "${MOODLE_RELEASE_LIB:?required}"
@@ -18,9 +18,9 @@ TRANSIT="$(moodle_normalize_release "${MOODLE_TRANSIT_RELEASE}")"
 moodle_release_at_least "${PINNED}" "${TRANSIT}"
 [ "${PINNED}" != "${TRANSIT}" ]
 
-PINNED_SHIPPED="$(moodle_release_of "${MOODLE_SOURCE_DIR}/${MOODLE_VERSION_FILE}")"
+PINNED_SHIPPED="$(moodle_release_of "${MOODLE_CODE_DIR}/${MOODLE_VERSION_FILE}")"
 [ "${PINNED_SHIPPED}" = "${PINNED}" ]
-PINNED_REQUIRES="$(moodle_release_requires "${MOODLE_SOURCE_DIR}/$(dirname "${MOODLE_VERSION_FILE}")/admin/environment.xml" "${PINNED}")"
+PINNED_REQUIRES="$(moodle_release_requires "${MOODLE_CODE_DIR}/$(dirname "${MOODLE_VERSION_FILE}")/admin/environment.xml" "${PINNED}")"
 
 mkdir -p "${MOODLE_TRANSIT_DIR}"
 TRANSIT_TARBALL="${MOODLE_TRANSIT_DIR}/${TRANSIT}.tar.gz"

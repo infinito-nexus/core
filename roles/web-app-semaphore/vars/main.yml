@@ -8,9 +8,13 @@ SEMAPHORE_DATABASE_PSQL: >-
   {{ lookup('database', application_id, 'client') }} -U {{ lookup('database', application_id, 'username') | quote }}
   -d {{ lookup('database', application_id, 'name') | quote }} -v ON_ERROR_STOP=1 -qtA
 SEMAPHORE_DATABASE_PASSWORD: "{{ lookup('database', application_id, 'password') }}"
-SEMAPHORE_SERVER_IMAGE: >-
-  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version')
+SEMAPHORE_VERSION: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version') }}"
+SEMAPHORE_BUILDER_IMAGE: >-
+  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.builder_image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~
+  '.builder_version')
   }}
+SEMAPHORE_SOURCE_URL: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_url') | replace('{version}', SEMAPHORE_VERSION) }}"
+SEMAPHORE_SOURCE_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_sha256') }}"
 SEMAPHORE_DOMAIN: "{{ lookup('domain', application_id) }}"
 SEMAPHORE_WEB_ROOT: "{{ lookup('tls', SEMAPHORE_DOMAIN, 'url.origin') }}"
 SEMAPHORE_ONION_DOMAIN: "{{ lookup('network_siblings', SEMAPHORE_DOMAIN) | in_network('tor') | reject('equalto', SEMAPHORE_DOMAIN) | first | default('') }}"
@@ -207,6 +211,7 @@ SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
   - "shell/runner/*"
+  - "runner/patch/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"
@@ -248,7 +253,10 @@ SEMAPHORE_KEEPASSXC_URL: >-
      | replace('{version}', SEMAPHORE_KEEPASSXC_VERSION) }}
 SEMAPHORE_KEEPASSXC_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_RUNNER_SERVICE ~ '.keepassxc_sha256_' ~ SEMAPHORE_RUNNER_ARCHITECTURE) }}"
 SEMAPHORE_RUNNER_INPUTS:
-  SEMAPHORE_SERVER_IMAGE: "{{ SEMAPHORE_SERVER_IMAGE }}"
+  SEMAPHORE_BUILDER_IMAGE: "{{ SEMAPHORE_BUILDER_IMAGE }}"
+  SEMAPHORE_SOURCE_URL: "{{ SEMAPHORE_SOURCE_URL }}"
+  SEMAPHORE_SOURCE_SHA256: "{{ SEMAPHORE_SOURCE_SHA256 }}"
+  SEMAPHORE_VERSION: "{{ SEMAPHORE_VERSION }}"
   SEMAPHORE_OPENTOFU_URL: "{{ SEMAPHORE_OPENTOFU_URL }}"
   SEMAPHORE_OPENTOFU_SHA256: "{{ SEMAPHORE_OPENTOFU_SHA256 }}"
   SEMAPHORE_OPENTOFU_PLATFORM: "{{ SEMAPHORE_OPENTOFU_PLATFORM }}"
@@ -372,7 +380,9 @@ SEMAPHORE_WORKSPACES_REPOSITORY_BRANCH: "main"
 SEMAPHORE_WORKSPACES_INVENTORY_FILE: "workspaces.yml"
 SEMAPHORE_WORKSPACES_PRIVATE_KEY: "{{ SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else SEMAPHORE_DEPLOY_PRIVATE_KEY }}"
 SEMAPHORE_WORKSPACES_KEY_NAME: "{{ SEMAPHORE_DEPLOY_KEY_PREFIX }}{{ (SEMAPHORE_WORKSPACES_PRIVATE_KEY | ssh_public_key | hash('sha256'))[:12] }}"
-SEMAPHORE_WORKSPACES_KNOWN_HOSTS: "{{ [SEMAPHORE_PLATFORM_HOST_KEY_LINE] if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else [] }}"
+SEMAPHORE_WORKSPACES_KNOWN_HOSTS: >-
+  {{ [SEMAPHORE_PLATFORM_HOST_KEY_LINE] + semaphore_deploy_fixture_node_host_keys
+     if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else [] }}
 SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID: "{{ lookup('config', application_id, 'services.semaphore.workspaces.invite_client_id') }}"
 SEMAPHORE_WORKSPACES_MEMBERS_CLIENT_ID: "workspace-members"
 SEMAPHORE_WORKSPACES_BAO_ROLE: "members"
@@ -608,6 +618,12 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
   TLS_MODE: "self_signed"
   DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
   SYS_SVC_SSHD_PERMIT_ROOT_LOGIN: "prohibit-password"
+  applications:
+    sys-svc-sshd:
+      services:
+        svc-sshd:
+          debug:
+            enabled: true
   users:
     root:
       authorized_keys:
@@ -620,8 +636,16 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
 SEMAPHORE_DEPLOY_FIXTURE_FINGERPRINT: >-
   {{ [SEMAPHORE_DEPLOY_REPOSITORY_KEY, SEMAPHORE_DEPLOY_VAULT_PASSWORD, SEMAPHORE_DEPLOY_FIXTURE_HOST,
       SEMAPHORE_DEPLOY_FIXTURE_APPLICATION, SEMAPHORE_DEPLOY_FIXTURE_VARS,
-      semaphore_deploy_fixture_platform_files] | to_json | hash('sha256') }}
+      semaphore_deploy_fixture_platform_files, semaphore_deploy_fixture_node_files] | to_json | hash('sha256') }}
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST: "platform"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES: >-
+  {{ dict(groups['svc-swarm-node'] | zip(groups['svc-swarm-node'])) if IS_SWARM_MODE | bool
+     else {STACK_HOST: SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST} }}
+SEMAPHORE_DEPLOY_FIXTURE_NODE_GROUPS:
+  - "svc-swarm-node"
+  - "svc-swarm-manager"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NAME: "{{ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES[STACK_HOST] }}"
+SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS: "{{ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES | semaphore_fixture_node_connections(hostvars, STACK_HOST) }}"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION:
   ansible_host: "{{ SEMAPHORE_APP_CONTROL_HOST }}"
   ansible_connection: "ssh"

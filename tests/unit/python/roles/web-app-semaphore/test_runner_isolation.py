@@ -480,6 +480,27 @@ def sandbox_service_findings(
     return findings
 
 
+def reaper_findings(project: dict, runners: list[dict], spawner: str) -> list[str]:
+    """Args:
+    project: :func:`render_compose` or the workspace compose, possibly planted.
+    runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE`` of the render, or the
+        workspace runner as ``[{"service": "runner"}]``.
+    spawner: ``SEMAPHORE_SANDBOX_ENTRYPOINT``, whose spawner reaps as PID 1.
+
+    Returns:
+        Every platform or workspace runner whose PID 1 is the Semaphore binary,
+        which never reaps the orphans a task leaves behind, such as the detached
+        ssh ControlPersist masters, so their zombies fill the pids limit.
+    """
+    services = project["services"]
+    return [
+        f"{runner['service']} runs without a reaper as PID 1"
+        for runner in runners
+        if services[runner["service"]].get("init") is not True
+        and services[runner["service"]].get("entrypoint") != [spawner]
+    ]
+
+
 def uid_range_findings(variables: dict, volumes: dict) -> list[str]:
     """Args:
     variables: the role's ``vars/main.yml``, possibly planted.
@@ -1002,6 +1023,25 @@ class TestRunnerIsolation(unittest.TestCase):
             with self.subTest(name):
                 source = f"lookup('volume', application_id, '{volume}').target"
                 self.assertIn(source, self.variables[name])
+
+    def test_every_platform_runner_reaps_the_orphans_of_its_tasks(self):
+        spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                project = self.render(mode=mode)
+                self.assertEqual(reaper_findings(project, ACTIVE_RUNNERS, spawner), [])
+
+    def test_negative_control_runners_without_init_are_reported(self):
+        planted = self.planted("    {% else %}\n    init: true\n", "")
+        spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]
+        self.assertEqual(
+            reaper_findings(self.render(planted), ACTIVE_RUNNERS, spawner),
+            [
+                "task-runner runs without a reaper as PID 1",
+                "deploy-runner runs without a reaper as PID 1",
+                f"{EXPORT_RUNNER} runs without a reaper as PID 1",
+            ],
+        )
 
     def test_the_sandbox_uids_are_disjoint_from_every_runner_uid(self):
         self.assertEqual(uid_range_findings(self.variables, self.volumes), [])

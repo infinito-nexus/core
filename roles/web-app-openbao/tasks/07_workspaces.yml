@@ -147,15 +147,16 @@
 - name: "🧪 Bind the read-only fixture reader while Semaphore builds the fixture"
   when: semaphore_fixture_reader_identity is defined
   block:
-    - name: "✅ Require integer Semaphore ids of the workspace template"
+    - name: "✅ Require integer Semaphore ids of the templates that read the fixture"
       ansible.builtin.assert:
         that:
           - semaphore_fixture_reader_identity.project_id is integer
-          - semaphore_fixture_reader_identity.template_id is integer
+          - semaphore_fixture_reader_identity.template_ids | length > 0
+          - semaphore_fixture_reader_identity.template_ids | reject('integer') | list | length == 0
         fail_msg: >-
-          The task token role of the fixture reader needs project_id and
-          template_id as integers, since a jwt role matches a numeric claim only
-          against a JSON number.
+          The task token role of the fixture reader needs project_id and every
+          template_ids entry as integers, since a jwt role matches a numeric
+          claim only against a JSON number.
         quiet: true
 
     - name: "📜 Write the read-only policy of the fixture reader"
@@ -171,7 +172,7 @@
       register: openbao_fixture_policy
       changed_when: "'OPENBAO_CHANGED' in openbao_fixture_policy.stdout"
 
-    - name: "🎫 Bind the fixture reader to the workspace template"
+    - name: "🎫 Bind the fixture reader to the templates that play against the fixture"
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
         container exec -i {{ OPENBAO_LOCAL_CID | quote }}
         sh -c 'set -e;

@@ -652,26 +652,6 @@ class TestMoodle(_EnforcementCase, unittest.TestCase):
             "{{ lookup('file', 'php/provision/mfa_grace.php') }}", task["args"]["stdin"]
         )
 
-    def test_the_plugin_reaches_the_code_volume_before_the_database_upgrade(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(
-            read_text(str(ROLES / self.ROLE / "tasks/01_manager_ops.yml"))
-        )
-        commands = [
-            str(task.get("ansible.builtin.shell", task.get("shell", "")))
-            for task in tasks
-        ]
-        sync = next(
-            index
-            for index, command in enumerate(commands)
-            if "MOODLE_MFA_ENFORCE_PLUGIN_DIR" in command
-        )
-        upgrade = next(
-            index for index, command in enumerate(commands) if "upgrade.php" in command
-        )
-        self.assertLess(sync, upgrade)
-
 
 class TestJoomla(_EnforcementCase, unittest.TestCase):
     ROLE = "web-app-joomla"

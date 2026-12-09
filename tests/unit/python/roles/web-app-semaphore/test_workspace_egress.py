@@ -186,7 +186,7 @@ def export_proxy(declared=None):
 
     Returns:
         ``(pairs, allowed)``: the rendered proxy list of the export runner and
-        the four task endpoints of ``SEMAPHORE_EXPORT_EGRESS`` it must hold,
+        the task endpoints of ``SEMAPHORE_EXPORT_EGRESS`` it must hold,
         each as ``(host, port)``.
     """
     engine, stubs = templar()
@@ -579,8 +579,8 @@ class TestWorkspaceEgress(unittest.TestCase):
 
     def test_the_export_proxy_lets_through_exactly_the_tasks(self):
         pairs, allowed = export_proxy()
+        self.assertTrue(allowed)
         self.assertEqual(export_proxy_findings(pairs, allowed), [])
-        self.assertEqual(len(pairs), 4)
         self.assertNotIn(("web-app-semaphore.example.org", 443), pairs)
         config = render(
             "squid.conf",
@@ -590,7 +590,7 @@ class TestWorkspaceEgress(unittest.TestCase):
         self.assertEqual(connect_pairs(config), pairs)
         self.assertEqual(order_findings(config), [])
 
-    def test_negative_control_a_fifth_proxy_pair_is_reported(self):
+    def test_negative_control_an_extra_proxy_pair_is_reported(self):
         declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
         planted = declared["SEMAPHORE_EXPORT_PROXY"].replace(
             "SEMAPHORE_EXPORT_EGRESS",

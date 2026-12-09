@@ -43,6 +43,7 @@ from utils.cache.users.reservations import (
 )
 from utils.cache.yaml import load_yaml as _load_yaml_cached
 from utils.mail.policy import POLICY_MAILBOX, resolve_policy
+from utils.manager.value_generator import USER_PASSWORD_LENGTH
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
 if TYPE_CHECKING:
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 
 _USERS_DEFAULTS_CACHE: dict[str, dict[str, Any]] = {}
 _MERGED_USERS_CACHE: dict[tuple, dict[str, Any]] = {}
+FALLBACK_USER_PASSWORD = f"{{{{ {USER_PASSWORD_LENGTH} | user_password }}}}"
 
 
 def _merge_users(
@@ -285,7 +287,7 @@ def get_user_defaults(
             definitions,
             primary_domain="{{ DOMAIN_PRIMARY }}",
             start_id=1001,
-            become_pwd="{{ 42 | strong_password }}",  # noqa: S106  Jinja expression rendered to a password at runtime, not a literal credential
+            become_pwd=FALLBACK_USER_PASSWORD,
         )
         cached = {key: built[key] for key in sorted(built)}
         _USERS_DEFAULTS_CACHE[key] = cached

@@ -50,6 +50,13 @@
     - name: "🗂️ Provision the project whose templates pause and resume the applications"
       include_tasks: utils/project.yml
 
+- name: "🔐 Give the fixture key root on every other platform node"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/project/fixture/node.yml"
+  when:
+    - SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool
+    - inventory_hostname != STACK_HOST
+    - inventory_hostname in SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES
+
 - name: "🛡️ Prove the OpenTofu sandbox of the provision runner"
   include_tasks: utils/provision/sandbox.yml
   when:

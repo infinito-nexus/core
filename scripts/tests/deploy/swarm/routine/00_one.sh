@@ -69,6 +69,7 @@ fi
 teardown_floor_seconds=120
 collect_floor_seconds=120
 index_floor_seconds=30
+rescue_margin_seconds=10
 
 # Param: $1 nominal seconds for this step
 # Param: $2 seconds to leave behind for the steps that follow it
@@ -89,7 +90,7 @@ run_within_deadline() {
 		fi
 	fi
 	_rc=0
-	timeout "${_nominal}" "$@" || _rc=$?
+	RESCUE_DEADLINE="$(($(date +%s) + _nominal - rescue_margin_seconds))" timeout "${_nominal}" "$@" || _rc=$?
 	if [ "${_rc}" -eq 124 ]; then
 		echo "==> teardown: ${1} was cut off at ${_nominal}s, so whatever it collects is incomplete"
 	fi

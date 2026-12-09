@@ -278,6 +278,40 @@ class TestExitCode(TestCase):
         self.assertEqual(self._run(["trivy img: exited 1"]), 1)
 
 
+class TestEngineCaps(TestCase):
+    def test_the_mirror_scan_runs_its_engines_uncapped(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(scan_main, "iter_role_images", return_value=[]),
+            mock.patch.object(scan_main, "resolve_digests", return_value=({}, {}, [])),
+            mock.patch.object(scan_main, "scan_tree", return_value=([], [])) as scan,
+            mock.patch("builtins.print"),
+        ):
+            scan_main.main(
+                [
+                    "--cache-dir",
+                    f"{tmp}/cache",
+                    "--report",
+                    f"{tmp}/report.json",
+                    "--workers",
+                    "1",
+                ]
+            )
+        layout = scan.call_args.args[4]
+        for engine in P.ENGINES:
+            with self.subTest(engine=engine):
+                argv = P.run_argv(
+                    layout,
+                    engine,
+                    f"{engine}:1",
+                    [],
+                    target=None,
+                    extra_env={},
+                    scratch="tmp-x",
+                )
+                self.assertFalse({"--cpus", "--memory"} & set(argv))
+
+
 class TestScanTree(TestCase):
     def _scan_tree(self, cyclonedx, config):
         with tempfile.TemporaryDirectory() as tmp:

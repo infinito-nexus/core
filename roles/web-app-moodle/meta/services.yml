@@ -179,8 +179,9 @@ nginx:
     stop_required: false
   image: nginx
   version: 1.31-alpine
+  custom: moodle-nginx
   name: moodle-nginx
-  min_storage: 227MB
+  min_storage: 512MB
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m

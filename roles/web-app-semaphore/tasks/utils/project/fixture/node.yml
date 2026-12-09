@@ -1,0 +1,8 @@
+---
+- name: "📂 Include dependency 'sys-svc-sshd'"
+  ansible.builtin.include_role:
+    name: sys-svc-sshd
+  when: run_once_sys_svc_sshd is not defined
+
+- name: "🔐 Give the fixture key root on this platform node"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/project/fixture/root/write.yml"

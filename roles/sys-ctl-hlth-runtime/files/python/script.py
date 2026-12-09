@@ -145,9 +145,11 @@ class ScanConfig:
             a severity it does not name is below the threshold.
         fixed_only: report only findings with a fixed version.
         workers: parallel engine runs.
-        cpus: the CPUs each engine container may use.
+        cpus: the CPUs each engine container may use; ``None`` leaves the
+            engines uncapped.
         mem_limit: the memory each engine container may use, a number with
-            the unit ``b``, ``k``, ``m`` or ``g``, such as ``4g``.
+            the unit ``b``, ``k``, ``m`` or ``g``, such as ``4g``; ``None``
+            leaves the engines uncapped.
         db_update: download and refresh the databases; ``False`` reads
             databases that were provided and fails when one is missing.
         trivy_unmatched_os: the OS releases whose OS packages Trivy leaves
@@ -159,8 +161,8 @@ class ScanConfig:
     severity: Mapping[str, str]
     fixed_only: bool
     workers: int
-    cpus: float
-    mem_limit: str
+    cpus: float | None
+    mem_limit: str | None
     db_update: bool
     trivy_unmatched_os: tuple[OsRelease, ...]
 
@@ -805,18 +807,22 @@ def scan_config(raw: Mapping) -> ScanConfig:
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
         raise ConfigError("workers must be a positive integer")
     cpus = raw["cpus"]
-    if isinstance(cpus, bool) or not isinstance(cpus, int | float) or cpus <= 0:
-        raise ConfigError("cpus must be a positive number")
+    if cpus is not None and (
+        isinstance(cpus, bool) or not isinstance(cpus, int | float) or cpus <= 0
+    ):
+        raise ConfigError("cpus must be a positive number or null")
     mem_limit = raw["mem_limit"]
-    if not isinstance(mem_limit, str) or not MEM_LIMIT.fullmatch(mem_limit):
-        raise ConfigError("mem_limit must be a positive size such as 4g")
+    if mem_limit is not None and (
+        not isinstance(mem_limit, str) or not MEM_LIMIT.fullmatch(mem_limit)
+    ):
+        raise ConfigError("mem_limit must be a positive size such as 4g or null")
     config = ScanConfig(
         targets=tuple(kind for kind in TARGET_KINDS if kind in raw["targets"]),
         engines=tuple(engine for engine in ENGINES if engine in raw["engines"]),
         severity=severity_actions(raw["severity"]),
         fixed_only=raw["fixed_only"],
         workers=workers,
-        cpus=float(cpus),
+        cpus=None if cpus is None else float(cpus),
         mem_limit=mem_limit,
         db_update=raw["db_update"],
         trivy_unmatched_os=os_releases(raw["trivy_unmatched_os"]),
@@ -974,17 +980,48 @@ def parse_osv(report: Mapping, target_of: Callable[[str], str]) -> list[Finding]
     return findings
 
 
+def osv_matchable(components: Sequence[dict]) -> list[dict]:
+    """Drop, at any depth, the components OSV cannot match.
+
+    OSV walks nested ``components`` too and writes one warning line for each
+    component with neither a purl nor a CPE before it skips it; for the file
+    entries of a host SBOM that floods the journal with hundreds of thousands
+    of lines. The matchable children of a dropped component move up to its
+    place, so OSV reads exactly the components it matched before.
+
+    Args:
+        components: a CycloneDX ``components`` list, changed in place.
+
+    Returns:
+        The matchable components of the list, each keeping only its matchable
+        nested components.
+    """
+    kept = []
+    for component in components:
+        nested = osv_matchable(component.pop("components", None) or [])
+        if component.get("purl") or component.get("cpe"):
+            if nested:
+                component["components"] = nested
+            kept.append(component)
+        else:
+            kept.extend(nested)
+    return kept
+
+
 def osv_sbom(cyclonedx: Mapping) -> dict:
     """Return a CycloneDX copy whose distro purls name the source package.
 
     OSV keys Debian, Ubuntu and Alpine advisories by source package, while
     Syft names the binary package and carries the source in the ``upstream``
-    qualifier (``libssl3`` from ``openssl``).
+    qualifier (``libssl3`` from ``openssl``). The copy holds only the
+    components :func:`osv_matchable` keeps.
 
     Args:
         cyclonedx: a Syft ``cyclonedx-json`` document.
     """
     document = json.loads(json.dumps(cyclonedx))
+    if "components" in document:
+        document["components"] = osv_matchable(document["components"] or [])
     for component in document.get("components") or []:
         purl = component.get("purl") or ""
         kind = purl.removeprefix("pkg:").partition("/")[0]
@@ -1483,9 +1520,10 @@ class Layout:
 
     Args:
         runtime: the command that starts a container, e.g. ``container run``.
-        cpus: :attr:`ScanConfig.cpus`, the CPU cap of every engine container.
+        cpus: :attr:`ScanConfig.cpus`, the CPU cap of every engine container;
+            ``None`` runs them without one.
         mem_limit: :attr:`ScanConfig.mem_limit`, the memory cap of every
-            engine container.
+            engine container; ``None`` runs them without one.
         databases: the database root, one directory per scanner.
         sbom: the directory of the container SBOMs and Trivy reports by
             image id, which the nodes of a cluster may share.
@@ -1501,8 +1539,8 @@ class Layout:
     """
 
     runtime: tuple[str, ...]
-    cpus: float
-    mem_limit: str
+    cpus: float | None
+    mem_limit: str | None
     databases: Path
     sbom: Path
     work: Path
@@ -1526,8 +1564,9 @@ def run_argv(
 
     Args:
         layout: where the run keeps its files and its CPU and memory caps;
-            the CPU cap is lowered to the CPUs this process may use because
-            the engine rejects a cap above the host's CPUs.
+            a cap that is ``None`` adds no flag, and the CPU cap is lowered
+            to the CPUs this process may use because the engine rejects a
+            cap above the host's CPUs.
         engine: the engine, which picks its database mount and environment.
         image: the engine image.
         args: the engine's arguments.
@@ -1545,16 +1584,11 @@ def run_argv(
             never takes the name of a later one.
     """
     container = f"{layout.work.name}-{scratch}-{uuid.uuid4().hex[:12]}"
-    cpus = min(layout.cpus, len(os.sched_getaffinity(0)))
-    options = [
-        "--rm",
-        "--name",
-        container,
-        "--cpus",
-        str(cpus),
-        "--memory",
-        layout.mem_limit,
-    ]
+    options = ["--rm", "--name", container]
+    if layout.cpus is not None:
+        options += ["--cpus", str(min(layout.cpus, len(os.sched_getaffinity(0))))]
+    if layout.mem_limit is not None:
+        options += ["--memory", layout.mem_limit]
     mounts = ["-v", f"{layout.sbom}:{SBOM}", "-v", f"{layout.work}:{WORK}"]
     if engine in SCANNERS:
         mounts += ["-v", f"{layout.databases / engine}:{CACHE}"]

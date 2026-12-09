@@ -4,6 +4,8 @@
 #   WORKSPACE_TARGETS         comma-separated <host>:<port> pairs apply pinned
 #   WORKSPACE_INVENTORY_FILE  the inventory file of the checkout
 #   INFINITO_SRC_DIR          the core tree of the runner image
+#   SEMAPHORE_JWT, BAO_ADDR, BAO_ROLE, BAO_CACERT, EGRESS_PROXY
+#                             the task token login the pre-flight of the inventory's references takes
 set -euo pipefail
 
 SCRIPT="usage.sh"
@@ -33,7 +35,8 @@ counted_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "${SCRIPT}: counting the active people on ${limit}"
 (
 	cd "${INFINITO_SRC_DIR:?the runner image names no core tree}"
-	ansible-playbook -i "${inventory}" playbook-usage.yml --limit "${limit}" -e "@${workdir}/operation.json"
+	python3 "${HELPERS_DIR}/bao/preflight.py" "${inventory}" \
+		ansible-playbook -i "${inventory}" playbook-usage.yml --limit "${limit}" -e "@${workdir}/operation.json"
 )
 # nocheck: inline-python  the unit test runs a copy of this script beside lib.sh alone, where a helper file would be missing
 python3 -c 'import json, os, sys
