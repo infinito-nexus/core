@@ -13,6 +13,7 @@ from utils.cache.yaml import load_yaml_any
 from utils.templating.ansible import _trust_as_template
 
 TASKS = PROJECT_ROOT / "roles/web-app-keycloak/tasks/utils/subject.yml"
+SERVICES = PROJECT_ROOT / "roles/web-app-keycloak/meta/services.yml"
 USER = "platformadmin"
 USER_ID = "id-of-platformadmin"
 KCADM_USERS = [
@@ -46,8 +47,16 @@ def _resolved(name: str, value: str) -> dict:
 
 
 def _read_argv() -> list[str]:
-    read = _task("ansible.builtin.shell")["ansible.builtin.shell"]
-    return shlex.split(_render(read, **CALLER, **_resolved("LOCAL_CID", "kc")))
+    task = _task("ansible.builtin.shell")
+    own = {name: _render(value) for name, value in task.get("vars", {}).items()}
+    return shlex.split(
+        _render(
+            task["ansible.builtin.shell"],
+            **CALLER,
+            **_resolved("LOCAL_CID", "kc"),
+            **own,
+        )
+    )
 
 
 class TestKeycloakSubject(unittest.TestCase):
@@ -72,6 +81,23 @@ class TestKeycloakSubject(unittest.TestCase):
             ],
         )
         self.assertEqual(argv[script + 1 :], ["_", "infinito", USER])
+
+    def test_the_admin_password_reaches_kcadm_through_its_environment_only(self):
+        argv = _read_argv()
+        login = shlex.split(argv[argv.index("-c") + 1].split("&& exec ", 1)[0])
+        kcadm = login.index("/opt/keycloak/bin/kcadm.sh")
+        self.assertEqual(
+            login[:kcadm], ["KC_CLI_PASSWORD=$KEYCLOAK_PERMANENT_ADMIN_PASSWORD"]
+        )
+        self.assertNotIn("--password", login[kcadm:])
+
+    def test_kcadm_logs_in_on_the_internal_port_keycloak_declares(self):
+        argv = _read_argv()
+        login = shlex.split(argv[argv.index("-c") + 1].split("&& exec ", 1)[0])
+        server = login[login.index("--server") + 1]
+        services = load_yaml_any(str(SERVICES), default_if_missing={})
+        port = services["keycloak"]["ports"]["internal"]["http"]
+        self.assertEqual(server, f"http://127.0.0.1:{port}")
 
     def test_keycloak_is_read_in_the_container_on_the_node_that_hosts_it(self):
         argv = _read_argv()
