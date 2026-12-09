@@ -9,8 +9,10 @@ set -euo pipefail
 #   INFINITO_DISTRO="arch|debian|ubuntu|fedora|centos"
 #   INFINITO_INVENTORY_DIR="/path/to/inventory"
 #   INFINITO_UPGRADE_FROM="<ref>|"  a commit or branch of origin deploys first and this
-#                    commit deploys over it with --migrate, keeping every named volume;
-#                    needs one pinned variant and skips the recover drill; empty = none
+#                    commit deploys over it with --migrate, keeping every named volume and
+#                    rendering every file as the release did, apart from the subnet moves
+#                    and cli/meta/ci/upgrade/parity/allow.yml; needs one pinned variant and
+#                    skips the recover drill; empty = none
 #
 # Optional env:
 #   PYTHON="python3"
@@ -190,8 +192,13 @@ cleanup() {
 	echo ">>> Docker disk usage after HARD cleanup"
 	docker system df || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	echo ">>> HARD cleanup finished"
+
+	if [[ -n "${_parity_dir}" ]]; then
+		rm -rf "${_parity_dir}"
+	fi
 	return $rc
 }
+_parity_dir=""
 trap cleanup EXIT
 
 if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
@@ -252,8 +259,9 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 		"${_init_args[@]}" \
 		--vars '{"ASYNC_ENABLED": false}'
 	upgrade_run "${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}"
+	_parity_dir="$(mktemp -d)"
 	echo ">>> networks of ${INFINITO_UPGRADE_FROM}"
-	upgrade_networks
+	upgrade_networks | tee "${_parity_dir}/networks-before"
 	_volumes_before="$(upgrade_volumes)"
 	if [[ -z "${_volumes_before}" ]]; then
 		echo "[ERROR] ${INFINITO_UPGRADE_FROM} left no named volume for the upgrade to keep" >&2
@@ -280,11 +288,16 @@ if [[ -z "${INFINITO_UPGRADE_FROM}" ]]; then
 fi
 
 echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, --full-cycle)"
-"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}"
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}" |
+		tee "${_parity_dir}/deploy.log"
+else
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 	echo ">>> networks after the migration from ${INFINITO_UPGRADE_FROM}"
-	upgrade_networks
+	upgrade_networks | tee "${_parity_dir}/networks-after"
 	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_volumes))"
 	if [[ -n "${_volumes_lost}" ]]; then
 		echo "[ERROR] The upgrade from ${INFINITO_UPGRADE_FROM} lost or recreated these named volumes:" >&2
@@ -292,6 +305,12 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 		exit 1
 	fi
 	echo ">>> The upgrade from ${INFINITO_UPGRADE_FROM} kept all $(wc -l <<<"${_volumes_before}") named volumes"
+	echo ">>> rendered files of this commit against ${INFINITO_UPGRADE_FROM}"
+	"${PYTHON}" -m cli.meta.ci.upgrade.parity \
+		--log "${_parity_dir}/deploy.log" \
+		--networks-before "${_parity_dir}/networks-before" \
+		--networks-after "${_parity_dir}/networks-after" \
+		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml"
 fi
 
 echo ">>> DISK / DOCKER STATE AFTER DEPLOY (before cleanup, distro=${INFINITO_DISTRO})"
