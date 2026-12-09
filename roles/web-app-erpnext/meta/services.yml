@@ -76,7 +76,7 @@ erpnext:
   shared: true
   image: frappe/erpnext
   custom: true
-  version: "v16.62.0"
+  version: "v16.63.0"
   name: erpnext
   min_storage: 1017MB
   ports:
