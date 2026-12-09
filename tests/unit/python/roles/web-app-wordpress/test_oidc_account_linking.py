@@ -40,10 +40,6 @@ SITE_PREFIXED = "wp_2_" + SUBJECT_META_KEY
 ADMIN = "platformadmin"
 KEYCLOAK_ID = "6f1c0d3e-8b5a-4f0e-9d2c-1a7b3c5e9f00"
 OTHER_ID = "0d9e8f7a-6b5c-4d3e-2f1a-0b9c8d7e6f5a"
-KCADM_USERS = [
-    {"id": "decoy-id", "username": ADMIN + "2"},
-    {"id": KEYCLOAK_ID, "username": ADMIN},
-]
 MALLORY = {"ID": 7, "user_login": "mallory"}
 DUPLICATE = {"ID": 9, "user_login": ADMIN + "2"}
 OTHER_HOLDERS = [MALLORY, DUPLICATE]
@@ -61,7 +57,7 @@ TOKEN_PATH = "/protocol/openid-connect/token"
 ADMIN_KEYS = "{{ WORDPRESS_ADMIN_USER | quote }} --fields=meta_key --format"
 ADMIN_IDENTITY_KEYS = "wordpress_oidc_admin_identity_keys"
 ADMIN_IDENTITY_READ = "--keys={{ " + ADMIN_IDENTITY_KEYS + " | join(',') | quote }}"
-SUBJECT_FACT = "wordpress_oidc_admin_subject"
+SUBJECT_TASKS = "roles/web-app-keycloak/tasks/utils/subject.yml"
 SETTINGS_CLEAR = "wp eval-file"
 STORE = "wp user meta update"
 HOLDERS = "--fields=ID,user_login"
@@ -113,11 +109,18 @@ def _index(task: dict) -> int:
     return _tasks().index(task)
 
 
+def _subject_include() -> dict:
+    matches = [
+        t
+        for t in _tasks()
+        if SUBJECT_TASKS in str(t.get("ansible.builtin.include_tasks", ""))
+    ]
+    assert len(matches) == 1, f"{ADDON_TASKS} must include {SUBJECT_TASKS} once"
+    return matches[0]
+
+
 def _admin_subject() -> dict:
-    lookup = _task_running("kcadm.sh get users")
-    kcadm = {lookup["register"]: {"stdout": json.dumps(KCADM_USERS)}}
-    expression = _fact_setting(SUBJECT_FACT)[SUBJECT_FACT]
-    return {SUBJECT_FACT: _render(expression, WORDPRESS_ADMIN_USER=ADMIN, **kcadm)}
+    return {"keycloak_subject": KEYCLOAK_ID}
 
 
 def _identity_keys(admin_keys: list[str]) -> list[str]:
@@ -250,12 +253,7 @@ class TestIssuerIsTheLocalKeycloak(unittest.TestCase):
         )
 
     def test_the_issuer_is_checked_before_keycloak_is_asked(self):
-        index = _index(_issuer_assert())
-        names = [str(t.get("name", "")) for t in _tasks()]
-        resolver = next(i for i, n in enumerate(names) if "resolve the Keycloak" in n)
-        lookup = _index(_task_running("kcadm.sh get users"))
-        self.assertLess(index, resolver)
-        self.assertLess(index, lookup)
+        self.assertLess(_index(_issuer_assert()), _index(_subject_include()))
 
     def test_the_issuer_is_checked_before_wordpress_is_touched(self):
         self.assertLess(_index(_issuer_assert()), _index(_task_running(SETTINGS_CLEAR)))
@@ -298,35 +296,11 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         self.assertEqual([t.get("when") for t in includes], ["IS_STACK_HOST | bool"])
 
     def test_the_administrator_is_looked_up_in_keycloak_by_its_user_name(self):
-        argv = _argv(
-            _task_running("kcadm.sh get users"),
-            WORDPRESS_KEYCLOAK_LOCAL_CID="keycloak",
-            OIDC={"CLIENT": {"REALM": "infinito"}},
-            WORDPRESS_ADMIN_USER=ADMIN,
-        )
-        script = argv.index("-c") + 1
-        query = shlex.split(argv[script].split("&& exec ", 1)[1])
-        self.assertEqual(
-            query,
-            [
-                "/opt/keycloak/bin/kcadm.sh",
-                "get",
-                "users",
-                "-r",
-                "$1",
-                "-q",
-                "username=$2",
-                "-q",
-                "exact=true",
-                "--fields",
-                "id,username",
-            ],
-        )
-        self.assertEqual(argv[script + 1 :], ["_", "infinito", ADMIN])
+        username = _subject_include()["vars"]["keycloak_subject_username"]
+        self.assertEqual(_render(username, **WORDPRESS), ADMIN)
 
     def test_the_keycloak_user_id_is_stored_as_the_administrators_subject(self):
         subject = _admin_subject()
-        self.assertEqual(list(subject.values()), [KEYCLOAK_ID])
         argv = _argv(_task_running("wp user meta update"), **WORDPRESS, **subject)
         update = argv.index("update")
         self.assertEqual(argv[update - 2 : update], ["user", "meta"])
