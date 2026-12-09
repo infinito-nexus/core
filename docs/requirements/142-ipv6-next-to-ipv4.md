@@ -95,7 +95,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] `NETWORK_IP_FAMILIES` exists, and the repository holds no reference to `NETWORK_IPV6_ENABLED`.
 - [x] Bluesky, the mirror, the Docker DNS directive, Nextcloud and BigBlueButton read `NETWORK_IP_FAMILIES`.
 - [ ] In `legacy`, every rendered template equals its rendering on `main`, apart from the security-baseline changes and the address scheme.
-- [ ] In `legacy`, an AAAA record is published only for a global `ip6`, as on `main`.
+- [x] In `legacy`, an AAAA record is published only for a global `ip6`, as on `main`. `NETWORK_AAAA_ENABLED` reads `networks.internet.ip6` alone, so both flavors share one gate: `tests/unit/python/group_vars/test_aaaa_enabled.py` renders it under `StrictUndefined` without `NETWORK_IP_FAMILIES`, publishes for `2a01:4f8::1`, refuses empty, loopback, ULA, link-local, documentation, IPv4-mapped and multicast addresses, and holds the apex and wildcard records to it.
 - [ ] Preflight fails in `standard` when `ip6` is not a global address listed in the host's facts.
 - [ ] Preflight fails in `standard` when the host has no IPv6 default route in any routing table.
 - [ ] Preflight fails in `standard` when `NETWORK_ULA_PREFIX` is missing, is not a valid `fdXX:XXXX:XXXX::/48`, or is `fd00::/48`.
@@ -219,7 +219,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [ ] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged.
 - [ ] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate.
 - [ ] Unit tests for the AAAA conditions: flavor, global address, probe result.
-- [ ] Unit test for the MCP rate key: IPv6 truncated to /64, IPv4 unchanged.
+- [x] Unit test for the MCP rate key: IPv6 truncated to /64, IPv4 unchanged. `tests/unit/python/roles/sys-svc-proxy/templates/test_mcp_edge_limits.py`: `test_one_ipv6_64_shares_one_bucket`, `test_neighbouring_ipv6_64s_get_their_own_buckets`, `test_ipv4_keys_stay_the_full_address` and `test_an_ipv4_key_never_collides_with_an_ipv6_one`.
 - [ ] Lint tests for the audit schema, the bind lint, the public `listen` twin lint and the `192.168.` subnet lint.
 - [ ] Render comparison test: every template in `legacy` against `main`.
 - [ ] Fork-CI end-to-end: TURN refusals, Tor guard drop, DinD dual-stack reachability, runtime probe, mail relay refusal, migration from `main`, Swarm leg, WireGuard `dual-overlay`.
