@@ -22,7 +22,6 @@ import re
 import unittest.mock
 from pathlib import Path
 
-from utils import PROJECT_ROOT
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import iter_project_files_with_content
