@@ -1,5 +1,3 @@
-"""Unit tests for ``plugins/lookup/mcp_adapter_clients.py`` and ``e2e_cli``."""
-
 from __future__ import annotations
 
 import importlib
@@ -27,7 +25,8 @@ APPLICATIONS = {
 
 
 def run(name: str, terms: list[str], variables: dict) -> object:
-    """Args:
+    """
+    Args:
         name: ``mcp_adapter_clients`` or ``e2e_cli``.
         terms: the lookup terms.
         variables: the play variables.

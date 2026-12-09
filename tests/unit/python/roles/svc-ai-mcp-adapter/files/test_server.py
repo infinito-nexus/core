@@ -21,8 +21,7 @@ CLIENTS = ["web-app-hermes", "web-app-openwebui"]
 
 
 def derived(consumer, base=BASE):
-    """Return the bearer the controller hands one consumer.
-
+    """
     Args:
         consumer: the client's application id.
         base: the provider's base bearer.

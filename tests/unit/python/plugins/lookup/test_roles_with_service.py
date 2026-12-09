@@ -636,6 +636,17 @@ class RolesWithServiceLookupTests(unittest.TestCase):
             },
         )
 
+    def test_direction_entry_carries_the_implementation(self):
+        applications = {
+            "web-app-adapter": self._mcp_role("server", implementation="adapter"),
+            "web-app-plain": self._mcp_role("server"),
+        }
+        entries = self._run(["mcp"], applications, direction="server")[0]
+        self.assertEqual(
+            {e["id"]: e["implementation"] for e in entries},
+            {"web-app-adapter": "adapter", "web-app-plain": None},
+        )
+
     def test_direction_endpoint_port_falls_back_to_internal(self):
         role = self._mcp_role("server")
         role["services"]["baserow"] = {"ports": {"internal": {"http": 80}}}

@@ -1,5 +1,3 @@
-"""Every adapter compose renders ``ADAPTER_CLIENTS`` of its own provider."""
-
 from __future__ import annotations
 
 import json

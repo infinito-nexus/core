@@ -1,5 +1,3 @@
-"""Per-consumer bearers of an adapter-fronted MCP provider."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -20,8 +18,9 @@ MCP_ADAPTER_AUTH = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python/auth.py
 
 
 def adapter_providers() -> dict[str, Mapping[str, Any]]:
-    """Returns:
-    each adapter-fronted role's name mapped to its ``meta/mcp.yml`` block.
+    """
+    Returns:
+        Each adapter-fronted role's name mapped to its ``meta/mcp.yml`` block.
     """
     providers: dict[str, Mapping[str, Any]] = {}
     for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_MCP}")):
@@ -36,8 +35,9 @@ def adapter_providers() -> dict[str, Mapping[str, Any]]:
 
 @cache
 def adapter_auth() -> Any:
-    """Returns:
-    the ``auth`` module the adapter image ships, loaded from its file.
+    """
+    Returns:
+        The ``auth`` module the adapter image ships, loaded from its file.
     """
     spec = importlib.util.spec_from_file_location("mcp_adapter_auth", MCP_ADAPTER_AUTH)
     module = importlib.util.module_from_spec(spec)
@@ -46,8 +46,7 @@ def adapter_auth() -> Any:
 
 
 def client_bearer(token: str, implementation: object, consumer: str) -> str:
-    """Return the bearer one client presents to a provider.
-
+    """
     Args:
         token: the provider credential ``resolve_credential`` returned.
         implementation: the provider's ``mcp.implementation``.
@@ -65,8 +64,7 @@ def client_bearer(token: str, implementation: object, consumer: str) -> str:
 def adapter_clients(
     provider_id: str, services_by_role: dict[str, object], probe_runs: bool
 ) -> list[str]:
-    """Return the consumers an adapter sidecar admits, sorted.
-
+    """
     Args:
         provider_id: the adapter-fronted provider's ``application_id``.
         services_by_role: every role's ``services`` mapping, keyed by role id.
