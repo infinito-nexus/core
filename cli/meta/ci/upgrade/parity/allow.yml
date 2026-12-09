@@ -1,0 +1,24 @@
+- kind: redeploy
+  path: /opt/compose/matomo/.env/bootstrap.env
+  line: '^\+MATOMO_BOOTSTRAP_TOKEN_AUTH='
+  reason: The first deploy's bootstrap issues the API token, and every later deploy renders it.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^\+\s+--(denied|allowed)-peer-ip=\S+$'
+  reason: coturn refuses relays toward non-public ranges and admits only the TURN peers of the host's roles.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^\+\s+--no-tcp-relay$'
+  reason: coturn relays no TCP, so no client opens TCP connections through it.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^-\s+--external-ip=::1$'
+  reason: coturn no longer announces the loopback placeholder as its external IPv6 address.
+- kind: security
+  path: /opt/compose/nextcloud/compose.yml
+  line: '^\+\s+ipv4_address: \S+$'
+  reason: Janus sits on the one TURN peer address coturn admits.
+- kind: security
+  path: /opt/compose/nextcloud/compose.yml
+  line: '^-\s+\{\}$'
+  reason: The pinned Janus attachment carries its address instead of an empty mapping.
