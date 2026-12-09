@@ -234,6 +234,37 @@ class TestAllow(unittest.TestCase):
             allow.allowance_for("/opt/compose/matomo/compose.yml", "+", line, shipped)
         )
 
+    def test_the_shipped_mcp_64_key_is_allowed_only_where_and_as_changed(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        mcp = "/etc/nginx/conf.d/global/mcp-web-app-nextcloud.conf"
+        removed = [
+            "limit_req_zone  $binary_remote_addr zone=mcp_web_app_nextcloud_req:10m rate=4r/s;",
+            "limit_conn_zone $binary_remote_addr zone=mcp_web_app_nextcloud_conn:10m;",
+        ]
+        added = [
+            "map $binary_remote_addr $mcp_web_app_nextcloud_key {",
+            '  "~^(?s)(.{8}).{8}$" $1;',
+            "  default $binary_remote_addr;",
+            "}",
+            "limit_req_zone  $mcp_web_app_nextcloud_key zone=mcp_web_app_nextcloud_req:10m rate=4r/s;",
+            "limit_conn_zone $mcp_web_app_nextcloud_key zone=mcp_web_app_nextcloud_conn:10m;",
+        ]
+        for line in removed:
+            self.assertEqual(
+                allow.allowance_for(mcp, "-", line, shipped).kind, "security"
+            )
+            self.assertIsNone(allow.allowance_for(mcp, "+", line, shipped))
+        for line in added:
+            self.assertEqual(
+                allow.allowance_for(mcp, "+", line, shipped).kind, "security"
+            )
+            self.assertIsNone(allow.allowance_for(mcp, "-", line, shipped))
+            self.assertIsNone(
+                allow.allowance_for(
+                    "/etc/nginx/conf.d/global/other.conf", "+", line, shipped
+                )
+            )
+
     def test_a_mapping_root_is_refused(self):
         with self.assertRaises(TypeError):
             self._read("kind: redeploy\n")
