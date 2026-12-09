@@ -777,11 +777,16 @@ class TestSuppliedValueValidation(TestCase):
     }
 
     def test_a_matching_value_passes(self):
-        validate_supplied_value("credentials.api_key", "sk-abcd1234", self.SCHEMA)
+        self.assertIsNone(
+            validate_supplied_value("credentials.api_key", "sk-abcd1234", self.SCHEMA)
+        )
 
     def test_an_empty_value_is_not_configured_and_passes(self):
-        validate_supplied_value("credentials.api_key", "", self.SCHEMA)
-        validate_supplied_value("credentials.api_key", None, self.SCHEMA)
+        for value in ("", None):
+            with self.subTest(value=value):
+                self.assertIsNone(
+                    validate_supplied_value("credentials.api_key", value, self.SCHEMA)
+                )
 
     def test_a_value_failing_the_pattern_aborts(self):
         with self.assertRaises(SystemExit):
@@ -800,12 +805,20 @@ class TestSuppliedValueValidation(TestCase):
             validate_supplied_value("credentials.x", "v", {"type": "uuid"})
 
     def test_a_schema_declaring_neither_accepts_anything(self):
-        validate_supplied_value("credentials.x", "anything", {"description": "free"})
+        for value in ("anything", 8080, ["a"]):
+            with self.subTest(value=value):
+                self.assertIsNone(
+                    validate_supplied_value(
+                        "credentials.x", value, {"description": "free"}
+                    )
+                )
 
     def test_an_unrendered_template_is_not_a_value(self):
         for value in ("{{ API.openai.api_key }}", "{% if x %}a{% endif %}"):
             with self.subTest(value=value):
-                validate_supplied_value("credentials.api_key", value, self.SCHEMA)
+                self.assertIsNone(
+                    validate_supplied_value("credentials.api_key", value, self.SCHEMA)
+                )
 
 
 class TestProviderKeyPattern(TestCase):
@@ -860,6 +873,42 @@ class TestProviderKeyPattern(TestCase):
         for value in self.REJECTED:
             with self.subTest(value=value), self.assertRaises(SystemExit):
                 validate_supplied_value("credentials.openai_api_key", value, schema)
+
+
+class TestMonitoringCredentialsOfAnExistingInventory(TestCase):
+    CREDENTIALS: ClassVar[tuple[tuple[str, str, str], ...]] = (
+        ("web-app-prometheus", "metricz_bearer", "mcp_bearer"),
+        ("web-app-checkmk", "monitoring_automation_secret", "mcp_upstream_token"),
+    )
+
+    def test_a_rerun_adds_the_new_credential_and_keeps_the_held_ones(self):
+        for role, new, held in self.CREDENTIALS:
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
+                inventory = Path(tmp) / "host_vars.yml"
+                inventory.write_text(
+                    f"applications:\n  {role}:\n    secrets:\n      credentials:\n"
+                    f'        {held}: "$ANSIBLE_VAULT;1.1;AES256\\nHELD"\n',
+                    encoding="utf-8",
+                )
+                with mock.patch("utils.manager.inventory.VaultHandler") as vault:
+                    vault.return_value.encrypt_string.side_effect = lambda _plain, key: (
+                        f"!vault |\n  $ANSIBLE_VAULT;1.1;AES256\n    {key}"
+                    )
+                    credentials = InventoryManager(
+                        role_path=PROJECT_ROOT / "roles" / role,
+                        inventory_path=inventory,
+                        vault_pw="dummy",
+                        overrides={},
+                        allow_empty_plain=True,
+                    ).apply_schema()["applications"][role]["secrets"]["credentials"]
+                self.assertIsInstance(credentials[held], VaultScalar)
+                self.assertIn("HELD", str(credentials[held]))
+                self.assertIsInstance(credentials[new], VaultScalar)
+                generated = {
+                    call.args[1]: call.args[0]
+                    for call in vault.return_value.encrypt_string.call_args_list
+                }
+                self.assertRegex(generated[new], r"^[A-Za-z0-9]{32,}$")
 
 
 if __name__ == "__main__":

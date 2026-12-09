@@ -1,0 +1,10 @@
+---
+- name: "🧮 Accept only the current push token from now on"
+  ansible.builtin.set_fact:
+    loki_retired_push_digests: {}
+  changed_when: false
+
+- name: "🔑 Serve the gateway vhost without the push tokens a rotation replaced"
+  include_role:
+    name: svc-stack
+    tasks_from: consumer/front.yml

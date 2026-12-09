@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const Module = require("node:module");
 
+process.env.PLAYWRIGHT_NETWORK_SUFFIXES = JSON.stringify({ tor: ".onion" });
+
 const loadModule = Module._load;
 Module._load = function (request, ...rest) {
   return request === "@playwright/test" ? { expect: () => ({}) } : loadModule.call(this, request, ...rest);
@@ -17,6 +19,7 @@ Module._load = loadModule;
 
 const ONION = "http://mattermost.abcdefghijklmnop.onion/api/v4/users/me";
 const CLEARNET = "https://mattermost.example.org/api/v4/users/me";
+const OK = { status: () => 200 };
 
 function scriptedRequest(outcomes) {
   const calls = [];
@@ -34,10 +37,10 @@ function scriptedRequest(outcomes) {
 test("an onion request survives a rejected SOCKS circuit", async () => {
   const request = scriptedRequest([
     new Error("apiRequestContext.post: Socks5 proxy rejected connection - Failure"),
-    "response",
+    OK,
   ]);
   const response = await apiFetchOnion(request, ONION, { method: "POST" });
-  assert.equal(response, "response");
+  assert.equal(response, OK);
   assert.deepEqual(request.calls.map((call) => call.method), ["POST", "POST"]);
 });
 
@@ -54,7 +57,7 @@ test("a non-transport failure is not retried over tor either", async () => {
 });
 
 test("apiGetOnion is the GET shorthand", async () => {
-  const request = scriptedRequest(["response"]);
+  const request = scriptedRequest([OK]);
   await apiGetOnion(request, ONION, { headers: { a: "b" } });
   assert.deepEqual(request.calls, [{ url: ONION, method: "GET" }]);
 });

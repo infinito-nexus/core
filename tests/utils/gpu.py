@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from utils.i18n.libretranslate import accelerated
+from utils.docker.gpu import accelerated
 
 FLAG = "INFINITO_TEST_GPU"
 

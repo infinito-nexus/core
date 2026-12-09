@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = GITLAB_WEBSERVICE_SERVICE_NAME %}
   {{ service_name }}:
     {{ lookup('compose_only', 'container_name', GITLAB_WEBSERVICE_CONTAINER) }}
@@ -126,6 +127,7 @@
     environment: # nocheck: compose-environment-from-env-file gitlabmcp overrides docker_compose_env with mcp/upstream.env, so this role's env.j2 never reaches it and these keys would instead leak into the six GitLab services
       ADAPTER_CONTRACT: {{ GITLAB_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ GITLAB_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ GITLAB_MCP_PORT }}"
     expose:
       - "{{ GITLAB_MCP_PORT }}"

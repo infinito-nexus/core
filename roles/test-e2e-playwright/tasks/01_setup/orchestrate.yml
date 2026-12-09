@@ -19,8 +19,8 @@
 - name: ✅ Refuse a stage base, shared or tools dir another user created or may write
   ansible.builtin.assert:
     that:
-      - not playwright_owned.stat.exists or (playwright_owned.stat.isdir and not playwright_owned.stat.islnk
-        and playwright_owned.stat.uid == 0 and not playwright_owned.stat.wgrp and not playwright_owned.stat.woth)
+      - not playwright_owned.stat.exists or (playwright_owned.stat.isdir and not playwright_owned.stat.islnk and playwright_owned.stat.uid == 0 and not
+        playwright_owned.stat.wgrp and not playwright_owned.stat.woth)
     fail_msg: >-
       {{ playwright_owned.playwright_owned_dir }} is a link, not root's or writable by others, so the masker, its helpers
       or node_modules there could be swapped; remove it.
@@ -80,10 +80,10 @@
 
 - name: 🔁 Stash first-pass failures for one flake retry
   ansible.builtin.set_fact:
-    _playwright_retry_roles: "{{ _playwright_failures | difference(_budget_timeouts) }}"
-    _playwright_failures: "{{ _playwright_failures | intersect(_budget_timeouts) }}"
+    _playwright_retry_roles: "{{ _playwright_failures | difference(_not_retried) }}"
+    _playwright_failures: "{{ _playwright_failures | intersect(_not_retried) }}"
   vars:
-    _budget_timeouts: "{{ _playwright_budget_timeouts | default([]) }}"
+    _not_retried: "{{ (_playwright_budget_timeouts | default([])) + (_playwright_deterministic_failures | default([])) }}"
   when: (_playwright_failures | default([])) | length > 0
 
 - name: 🔁 Retry failed roles once on rotated Tor circuits

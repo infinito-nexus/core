@@ -4,6 +4,8 @@ import unittest.mock as mock
 
 from ansible.errors import AnsibleError
 
+from utils import openbao_client
+
 from . import PROJECT_ROOT
 
 
@@ -554,6 +556,46 @@ class DatabaseLookupTests(unittest.TestCase):
             self._mode_vars(True, DEPLOYMENT_MODE="swarm", compose_mode_force="compose")
         )
         self.assertEqual(out["service_name"], "postgres_postgres")
+
+    REFERENCE = "kv/platform/web-app-foo#database_password"
+
+    def _openbao_vars(self):
+        vars_ = self._dedicated_vars()
+        vars_["applications"]["web-app-foo"]["secrets"]["credentials"] = {
+            "database_password": {"openbao": self.REFERENCE}
+        }
+        return vars_
+
+    def _want(self, vars_, want):
+        lookup = self._make_lookup(vars_)
+        with mock.patch.object(
+            self.db_lookup_mod, "entity_name", side_effect=self._fake_entity_name
+        ):
+            return lookup.run(["web-app-foo", want], variables=vars_)[0]
+
+    def test_an_openbao_password_is_the_secret_it_references(self):
+        store = mock.MagicMock()
+        store.read.return_value = "s3cr'et"
+        with mock.patch.object(openbao_client, "session_client", return_value=store):
+            out = self._resolve(self._openbao_vars())
+            url_full = self._want(self._openbao_vars(), "url_full")
+        self.assertEqual(out["password"], "s3cr'et")
+        self.assertEqual(url_full, "postgres://foo:s3cr'et@database:/foo")
+        self.assertEqual(
+            [str(call.args[0]) for call in store.read.call_args_list],
+            [self.REFERENCE, self.REFERENCE],
+        )
+
+    def test_a_value_beside_the_password_reads_no_openbao(self):
+        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
+        with mock.patch.object(
+            openbao_client, "session_client", side_effect=unreachable
+        ):
+            for want, expected in (("host", "database"), ("username", "foo")):
+                with self.subTest(want=want):
+                    self.assertEqual(self._want(self._openbao_vars(), want), expected)
+            with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
+                self._want(self._openbao_vars(), "password")
 
 
 if __name__ == "__main__":

@@ -1,29 +1,13 @@
-# Self-built Moodle image. See docs/requirements/015-moodle-self-built.md.
-#
-# Static Dockerfile — all dynamic values flow in as build ARGs from
-# compose.yml.j2, which derives them from roles/web-app-moodle/vars/main.yml.
-# That vars file is the single source of truth for:
-#   - container paths    (MOODLE_CODE_DIR, MOODLE_DATA_DIR, MOODLE_SOURCE_DIR,
-#                         MOODLE_ENTRYPOINT_PATH, MOODLE_BOOTSTRAP_STAGE)
-#   - build-asset names  (MOODLE_BUILD_DIR, MOODLE_BUILD_FILES.*)
-#
-# The COPY src paths and the ENTRYPOINT JSON-array literal in this
-# file MUST stay in sync with vars/main.yml because Docker does not
-# expand ARG/ENV inside JSON-form ENTRYPOINT and only resolves COPY
-# src against the build context. Treat the literals below as a
-# locked-in contract — when you add or rename a build asset, update
-# vars/main.yml first and propagate here.
-
 ARG MOODLE_BASE_IMAGE
 ARG MOODLE_BASE_TAG
-FROM ${MOODLE_BASE_IMAGE}:${MOODLE_BASE_TAG}
+ARG MOODLE_NGINX_BASE_IMAGE
+ARG MOODLE_NGINX_BASE_TAG
+
+FROM ${MOODLE_BASE_IMAGE}:${MOODLE_BASE_TAG} AS moodle
 
 ARG MOODLE_CODE_DIR
 ARG MOODLE_DATA_DIR
 ARG MOODLE_LOCAL_CACHE_DIR
-ARG MOODLE_SOURCE_DIR
-ARG MOODLE_BOOTSTRAP_STAGE
-ARG MOODLE_BOOTSTRAP_SENTINEL
 ARG MOODLE_RUNTIME_USER
 ARG MOODLE_OIDC_ENABLED
 ARG MOODLE_OIDC_PLUGIN_RELPATH
@@ -34,6 +18,7 @@ ARG MOODLE_OIDC_PLUGIN_ARCHIVE_URL
 ARG MOODLE_OBJECTFS_ENABLED
 ARG MOODLE_OBJECTFS_PLUGIN_RELPATH
 ARG MOODLE_OBJECTFS_PLUGIN_ARCHIVE_URL
+ARG MOODLE_MFA_ENFORCE_PLUGIN_RELPATH
 ARG MOODLE_RELEASE
 ARG MOODLE_TARBALL_URL
 ARG MOODLE_VERSION_FILE
@@ -42,6 +27,8 @@ ARG MOODLE_WEBSERVICE_SUBDIR
 ARG MOODLE_ADMIN_TOOL_SUBDIR
 ARG MOODLE_CLI_RELPATH
 ARG MOODLE_RELEASE_LIB
+ARG MOODLE_TRANSIT_SCRIPT
+ARG MOODLE_SITE_RELEASE_SCRIPT
 ARG MOODLE_TRANSIT_DIR
 ARG MOODLE_TRANSIT_RELEASE
 ARG MOODLE_TRANSIT_TARBALL_URL
@@ -50,9 +37,6 @@ ARG MOODLE_UPGRADE_PATH
 ENV MOODLE_CODE_DIR=${MOODLE_CODE_DIR} \
     MOODLE_DATA_DIR=${MOODLE_DATA_DIR} \
     MOODLE_LOCAL_CACHE_DIR=${MOODLE_LOCAL_CACHE_DIR} \
-    MOODLE_SOURCE_DIR=${MOODLE_SOURCE_DIR} \
-    MOODLE_BOOTSTRAP_STAGE=${MOODLE_BOOTSTRAP_STAGE} \
-    MOODLE_BOOTSTRAP_SENTINEL=${MOODLE_BOOTSTRAP_SENTINEL} \
     MOODLE_RUNTIME_USER=${MOODLE_RUNTIME_USER} \
     MOODLE_OIDC_PLUGIN_RELPATH=${MOODLE_OIDC_PLUGIN_RELPATH} \
     MOODLE_MCP_PLUGIN_RELPATH=${MOODLE_MCP_PLUGIN_RELPATH} \
@@ -68,6 +52,7 @@ ENV MOODLE_CODE_DIR=${MOODLE_CODE_DIR} \
     MOODLE_ADMIN_TOOL_SUBDIR=${MOODLE_ADMIN_TOOL_SUBDIR} \
     MOODLE_CLI_RELPATH=${MOODLE_CLI_RELPATH} \
     MOODLE_RELEASE_LIB=${MOODLE_RELEASE_LIB} \
+    MOODLE_SITE_RELEASE_SCRIPT=${MOODLE_SITE_RELEASE_SCRIPT} \
     MOODLE_TRANSIT_DIR=${MOODLE_TRANSIT_DIR} \
     MOODLE_TRANSIT_RELEASE=${MOODLE_TRANSIT_RELEASE} \
     MOODLE_TRANSIT_TARBALL_URL=${MOODLE_TRANSIT_TARBALL_URL} \
@@ -149,12 +134,23 @@ RUN if [ "${MOODLE_OBJECTFS_ENABLED}" = "1" ] || [ "${MOODLE_OBJECTFS_ENABLED}" 
     fi \
  && rm /tmp/install-tool-objectfs.sh /tmp/tool-objectfs-path-style.patch
 
-COPY build/config.php ${MOODLE_SOURCE_DIR}/config.php
-RUN chown ${MOODLE_RUNTIME_USER}:${MOODLE_RUNTIME_USER} ${MOODLE_SOURCE_DIR}/config.php \
- && chmod 0640 ${MOODLE_SOURCE_DIR}/config.php
+COPY build/local/mfaenforce ${MOODLE_CODE_DIR}/${MOODLE_MFA_ENFORCE_PLUGIN_RELPATH}
+COPY build/config.php ${MOODLE_CODE_DIR}/config.php
 
+COPY build/install/moodle/permissions.sh /tmp/install-moodle-permissions.sh
+RUN bash /tmp/install-moodle-permissions.sh && rm /tmp/install-moodle-permissions.sh
+
+COPY build/moodle/site-release.php ${MOODLE_SITE_RELEASE_SCRIPT}
+COPY build/moodle/transit.sh ${MOODLE_TRANSIT_SCRIPT}
 COPY build/moodle/entrypoint.sh /usr/local/bin/moodle-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/moodle-entrypoint.sh
+RUN chmod 0644 ${MOODLE_SITE_RELEASE_SCRIPT} \
+ && chmod 0755 ${MOODLE_TRANSIT_SCRIPT} /usr/local/bin/moodle-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/moodle-entrypoint.sh"]
 CMD ["php-fpm"]
+
+FROM ${MOODLE_NGINX_BASE_IMAGE}:${MOODLE_NGINX_BASE_TAG} AS nginx
+
+ARG MOODLE_WEBROOT_DIR
+
+COPY --from=moodle ${MOODLE_WEBROOT_DIR} ${MOODLE_WEBROOT_DIR}

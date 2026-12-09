@@ -24,13 +24,18 @@ KCADM_USERS = [
 ]
 LOOKUP = "kcadm.sh get users"
 PICK = "keycloak_user_id("
-CLIENT_SCRIPT = "files/php/oidc/client.php"
+CLIENT_WRITE = "-e OIDC_CLIENT_SECRET"
 SHOPWARE = {
     "SHOPWARE_USER": "www-data",
-    "SHOPWARE_API_BASE": "http://127.0.0.1:8000",
-    "SHOPWARE_OIDC_INTERNAL_BASE": "http://keycloak:8080",
+    "SHOPWARE_ROOT": "/var/www/html",
     "SHOPWARE_WEB_LOCAL_CID": "shopware-web",
     "SHOPWARE_KEYCLOAK_LOCAL_CID": "keycloak",
+    "SHOPWARE_OIDC_CLIENT_SETTINGS": {"name": "Keycloak", "clientId": "shopware"},
+    "SHOPWARE_OIDC_ADMIN_GROUP": "/roles/web-app-shopware/administrator",
+    "SHOPWARE_OIDC_EDITOR_GROUP": "/roles/web-app-shopware/editor",
+    "SHOPWARE_ACL_EDITOR_ROLE_NAME": "Editor",
+    "SHOPWARE_ACL_EDITOR_PRIVILEGES": ["product:read"],
+    "RBAC": {"GROUP": {"CLAIM": "groups"}},
     "OIDC": {
         "URL": "https://auth.example.test",
         "CLIENT": {"REALM": "infinito", "ID": "shopware", "SECRET": "s"},
@@ -81,7 +86,7 @@ def _client_environment() -> dict[str, str]:
         name: _render(expression, **SHOPWARE, **kcadm)
         for name, expression in _task(PICK)["ansible.builtin.set_fact"].items()
     }
-    argv = shlex.split(_render(_shell(_task(CLIENT_SCRIPT)), **SHOPWARE, **facts))
+    argv = shlex.split(_render(_shell(_task(CLIENT_WRITE)), **SHOPWARE, **facts))
     return dict(
         argv[i + 1].split("=", 1)
         for i, token in enumerate(argv)
@@ -103,7 +108,7 @@ class TestTheAdminIsLinkedToItsKeycloakUser(unittest.TestCase):
         lookup = _task(LOOKUP)
         tasks = _tasks()
         self.assertLess(tasks.index(lookup), tasks.index(_task(PICK)))
-        self.assertLess(tasks.index(_task(PICK)), tasks.index(_task(CLIENT_SCRIPT)))
+        self.assertLess(tasks.index(_task(PICK)), tasks.index(_task(CLIENT_WRITE)))
 
 
 if __name__ == "__main__":

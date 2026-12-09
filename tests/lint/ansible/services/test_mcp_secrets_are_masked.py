@@ -22,6 +22,7 @@ import re
 import unittest
 from pathlib import Path
 
+from utils import PROJECT_ROOT
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import iter_project_files_with_content
 
@@ -43,10 +44,10 @@ def _mcp_task_files() -> list[tuple[str, str]]:
     """Return ``(path, content)`` for every MCP task file under ``roles/``."""
     files = []
     for path, content in iter_project_files_with_content(extensions=(".yml",)):
-        parts = Path(path).parts
+        parts = Path(path).relative_to(PROJECT_ROOT).parts
         if "roles" not in parts or "tasks" not in parts:
             continue
-        if "mcp" not in Path(path).stem and not any("mcp" in part for part in parts):
+        if not any("mcp" in part for part in parts):
             continue
         files.append((path, content))
     return files
@@ -77,7 +78,7 @@ def unmasked_secret_tasks() -> list[str]:
 
 
 class TestMcpSecretsAreMasked(unittest.TestCase):
-    def test_no_printing_mcp_task_carries_a_secret_unmasked(self) -> None:
+    def test_no_printing_mcp_task_carries_a_secret_unmasked(self) -> None:  # nocheck: test.text-presence -- policy lint over every MCP task file  # fmt: skip
         findings = unmasked_secret_tasks()
         self.assertEqual(
             [],
@@ -92,7 +93,7 @@ class TestMcpSecretsAreMasked(unittest.TestCase):
             "no MCP task file was scanned, so the rule would pass vacuously",
         )
 
-    def test_the_scan_reaches_the_adapter_that_holds_every_provider_credential(
+    def test_the_scan_reaches_the_adapter_that_holds_every_provider_credential(  # nocheck: test.text-presence -- reach guard of the MCP task scan
         self,
     ) -> None:
         """The non-empty guard above passed while this role was invisible.

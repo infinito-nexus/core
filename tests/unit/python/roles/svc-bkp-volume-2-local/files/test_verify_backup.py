@@ -31,6 +31,7 @@ SCRIPT = (
     / "verify"
     / "backup.sh"
 )
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "verify_backup_python3.sh"
 GENERATION = "20260922135655"
 
 
@@ -81,17 +82,50 @@ def _verify_dump(name: str, body: bytes) -> subprocess.CompletedProcess[str]:
         return _run(repo, "")
 
 
+def _verify_checkout(
+    repo_root: str, with_manifest: bool
+) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as repo:
+        generation = Path(repo) / GENERATION
+        files = generation / "app_data" / FILES_DIR
+        files.mkdir(parents=True)
+        (files / "payload").write_text("data", encoding="utf-8")
+        if with_manifest:
+            (generation / MANIFEST_FILE).write_text(
+                json.dumps(
+                    {
+                        "schema": MANIFEST_SCHEMA,
+                        "volumes": {"app_data": {"database": False}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+        return _run_from(repo, "", repo_root)
+
+
 def _run(repo: str, consumerless: str) -> subprocess.CompletedProcess[str]:
+    return _run_from(repo, consumerless, str(PROJECT_ROOT))
+
+
+def _run_from(
+    repo: str, consumerless: str, repo_root: str
+) -> subprocess.CompletedProcess[str]:
     env = {
-        **os.environ,
+        **{key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
         "REPO_DIR": repo,
         "NEWEST_GENERATION": GENERATION,
-        "BKP_TEST_REPO_ROOT": str(PROJECT_ROOT),
-        "BKP_TEST_PYTHON": sys.executable,
+        "BKP_TEST_REPO_ROOT": repo_root,
+        "BKP_TEST_PYTHON": str(PYTHON_STUB),
+        "STUB_PYTHON": sys.executable,
         "BKP_TEST_CONSUMERLESS_DB_VOLUMES": consumerless,
     }
     return subprocess.run(
-        ["bash", str(SCRIPT)], capture_output=True, text=True, env=env, check=False
+        ["bash", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=repo,
+        check=False,
     )
 
 
@@ -149,6 +183,27 @@ class TestDumpPayload(unittest.TestCase):
 
     def test_negative_control_a_file_that_is_no_dump_does_not_count(self) -> None:
         self.assert_empty(_verify_dump("zammad.sql.tmp", b"SELECT 1;\n"))
+
+
+class TestManifestReader(unittest.TestCase):
+    def test_a_manifest_is_read_from_the_checkout(self) -> None:
+        result = _verify_checkout(str(PROJECT_ROOT), with_manifest=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("carries a manifest", result.stdout)
+
+    def test_a_generation_without_manifest_is_judged_by_footprint(self) -> None:
+        result = _verify_checkout(str(PROJECT_ROOT), with_manifest=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("predates the manifest", result.stdout)
+
+    def test_a_host_without_checkout_fails_instead_of_skipping_the_manifest(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as bare_host:
+            result = _verify_checkout(bare_host, with_manifest=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("must be a repository checkout on this host", result.stdout)
+        self.assertNotIn("predates the manifest", result.stdout)
 
 
 if __name__ == "__main__":

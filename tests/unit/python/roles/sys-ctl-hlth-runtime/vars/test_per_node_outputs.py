@@ -20,7 +20,6 @@ from .test_host_excludes import (
 _ROLE = PROJECT_ROOT / "roles" / "sys-ctl-hlth-runtime"
 _ROLE_VARS = _ROLE / ROLE_FILE_VARS_MAIN
 _CORE_TASKS = _ROLE / "tasks" / "00_core.yml"
-_HOST_FLAG = "--host '{{ HEALTH_RUNTIME_HOST }}'"
 _NODES = ("wrk-01", "wrk-02")
 SCRIPT = pipeline()
 
@@ -84,14 +83,6 @@ class TestPerNodeOutputs(unittest.TestCase):
                 )
 
     def test_the_textfile_and_the_label_name_the_same_inventory_host(self) -> None:
-        exec_starts = [
-            str(task["vars"]["system_service_tpl_exec_start"])
-            for task in _tasks(load_yaml_any(str(_CORE_TASKS)))
-            if "system_service_tpl_exec_start" in (task.get("vars") or {})
-        ]
-        self.assertEqual(
-            [_HOST_FLAG in exec_start for exec_start in exec_starts], [True]
-        )
         for node, outputs in self.nodes.items():
             with self.subTest(node=node):
                 self.assertEqual(

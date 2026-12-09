@@ -58,14 +58,15 @@ class TestDrawEngine(TestCase):
 
 class TestDeployOverrides(TestCase):
     def test_a_deploy_reads_provided_databases(self):
-        runtime = engine.deploy_overrides("osv", "/opt/vulnerability-db")[engine.ROLE][
-            "services"
-        ]["runtime"]
+        runtime = engine.deploy_overrides("osv", "/opt/vulnerability-db", "/srv/sbom")[
+            engine.ROLE
+        ]["services"]["runtime"]
         self.assertEqual(
             runtime,
             {
                 "engines": ["syft", "osv"],
                 "database_dir": "/opt/vulnerability-db",
+                "sbom_dir": "/srv/sbom",
                 "db_update": False,
             },
         )

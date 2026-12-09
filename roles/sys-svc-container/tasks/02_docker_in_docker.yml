@@ -11,6 +11,17 @@
     state: present
   notify: container-manager-restart
 
+- name: 📦 Install the pinned fuse-overlayfs release over the distro binary
+  get_url_retry:
+    url: "{{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS_URL }}"
+    checksum: "sha256:{{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS_SHA256 }}"
+    dest: "{{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS_BINARY }}"
+    mode: "0755"
+    owner: root
+    group: root
+  when: SYS_SVC_CONTAINER_FUSE_OVERLAYFS_SHA256 | length > 0
+  notify: container-manager-restart
+
 - name: 🧮 Compute and set Docker daemon MTU (container)
   include_tasks: "_mtu.yml"
 

@@ -17,6 +17,9 @@
       svc-ai-lmstudio) alongside the broker, or configure a provider key on svc-ai-litellm."
     quiet: true
 
+- name: "📋 Collect the agent configs and refuse a VM target without hypervisor"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/tasks/utils/vm/agents.yml') }}"
+
 - name: "⚠️ Report a platform this model cannot serve"
   ansible.builtin.debug:
     msg: "{{ item }} is not offered: it refuses any model below {{ AGENT_BROKER_PLATFORMS_DECLARED[item].min_context }} tokens and '{{ AGENT_BROKER_MODEL }}' declares
@@ -59,6 +62,18 @@
         notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/swarm.py') }}"
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'swarm.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/__init__.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', '__init__.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/docker/__init__.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', 'docker', '__init__.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/docker/engine.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', 'docker', 'engine.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
 

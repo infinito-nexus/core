@@ -4,6 +4,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -208,7 +209,13 @@ class TestReport(TestCase):
 
 
 class TestExitCode(TestCase):
-    def _run(self, errors):
+    def _cache(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name) / "cache"
+
+    def _run(self, errors, cache=None):
+        cache = cache or self._cache()
         finding = P.Finding(
             "grype",
             "abc",
@@ -218,12 +225,11 @@ class TestExitCode(TestCase):
             ("CVE-2026-109618",),
             "CRITICAL",
         )
-        p = mock.MagicMock()
+        p = mock.MagicMock(Layout=P.Layout, prune_sboms=P.prune_sboms)
         p.verdicts.return_value = [
             P.Verdict(finding, TestReport.target, ("r", "s"), None, False, "fail")
         ]
         with (
-            tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(scan_main, "pipeline", return_value=p),
             mock.patch.object(
                 scan_main,
@@ -245,9 +251,9 @@ class TestExitCode(TestCase):
             return scan_main.main(
                 [
                     "--cache-dir",
-                    f"{tmp}/cache",
+                    str(cache),
                     "--report",
-                    f"{tmp}/report.json",
+                    str(cache.parent / "report.json"),
                     "--workers",
                     "1",
                 ]
@@ -255,6 +261,18 @@ class TestExitCode(TestCase):
 
     def test_an_unsuppressed_finding_alone_passes(self):
         self.assertEqual(self._run([]), 0)
+
+    def test_a_run_prunes_only_the_sboms_no_scan_used_within_the_retention(self):
+        cache = self._cache()
+        sbom = cache / "sbom"
+        sbom.mkdir(parents=True)
+        stale, fresh = sbom / "old.syft.json", sbom / "new.syft.json"
+        for path in (stale, fresh):
+            path.write_text("{}", encoding="utf-8")
+        unused = fresh.stat().st_mtime - P.SBOM_RETENTION_SECONDS - 60
+        os.utime(stale, (unused, unused))
+        self._run([], cache)
+        self.assertEqual((stale.exists(), fresh.exists()), (False, True))
 
     def test_an_engine_error_fails(self):
         self.assertEqual(self._run(["trivy img: exited 1"]), 1)
