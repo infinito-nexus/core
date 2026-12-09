@@ -72,7 +72,7 @@ This requirement covers:
   | OpenLDAP | best-effort | ≤ 10 s of writes merged last-writer-wins by `entryCSN` | writes stop | read-only at the renew deadline, 10 s |
 
 - [x] Two node losses stop writes on purpose: etcd, Swarm Raft and the synchronous fences all need a majority of three, and that majority is what prevents split-brain. A 5-manager profile that survives two losses is a [Future Extension](#future-extensions).
-- [ ] The failover budget below is part of the design. Every value is derived from the configured timings and documented sources, is a failover suite assertion, and is updated in this document when a measured value differs:
+- [x] The failover budget below is part of the design. Every value is derived from the configured timings and documented sources, is a failover suite assertion, and is updated in this document when a measured value differs:
 
   | Engine | Instance kill (ceiling 30 s) | Node crash, hang or partition (ceiling 90 s) | Rolling change (ceiling 10 s, goal 5 s) |
   |---|---|---|---|
@@ -115,7 +115,7 @@ This requirement covers:
 
 - [x] A new role (working name `svc-dcs-etcd`) runs one shared etcd for Patroni, the writer elector and any later elector. It starts at `lifecycle: alpha` and is promoted to beta only when the failover suite and the HA rows of the CI topology axis are green, with Tor, at the HA size.
 - [x] etcd uses the instance model: one member per host in the `svc-dcs-etcd` group, named after and pinned to the host. By default the group is the managers. A validator allows 1 or an odd number of at least 3 members.
-- [ ] etcd is deployed only when at least one engine runs in HA form. Standalone installs get no etcd.
+- [x] etcd is deployed only when at least one engine runs in HA form. Standalone installs get no etcd.
 - [x] The version is an exact pin of the etcd project's official image, starting from `gcr.io/etcd-development/etcd:v3.6.15`.
 - [ ] Security:
   - peer and client TLS from a project CA that Ansible generates;
@@ -125,7 +125,7 @@ This requirement covers:
   - the root and every consumer password (Patroni and each engine elector) declared once in `roles/svc-dcs-etcd/meta/secrets.yml` `credentials:`, the single owner; the engine roles read their consumer password from there and deliver it as a `type: secret` entry in their own `meta/volumes.yml`.
 - [x] etcd is not backed up: it holds no source data. Ansible re-applies Patroni's configuration on every run, and leader keys rebuild themselves. The disaster-recovery runbook is "bootstrap an empty etcd, re-run".
 - [x] When etcd loses quorum, Patroni keeps its primary through `failsafe_mode` where it can still reach every member, and the writer elector fails closed (MariaDB `read_only=1`, OpenLDAP `olcReadOnly: TRUE`).
-- [ ] The forget-node target removes the dead host's etcd member; the following re-run adds the replacement's member.
+- [x] The forget-node target removes the dead host's etcd member; the following re-run adds the replacement's member.
 - [x] The role README states that etcd is Swarm-only infrastructure the project owns.
 
 ### The write endpoint and the lookup seam
@@ -153,7 +153,7 @@ This requirement covers:
   - `client_service`, `client_host` and `client_port` name the swarm service whose local container runs the engine client and the endpoint it connects to: the instance service on `STACK_HOST` (else the first instance) and the write endpoint. Standalone form returns `service_name` and two empty strings, so the client keeps the local socket.
 
   Standalone form keeps today's values. A database RBAC hook runs in the `client_service` container, so on HA its periodic sync pauses while that node or instance is down.
-- [ ] The 65 `database_query` tasks work unchanged through `address`. The 11 direct `address`/`container` lookups are audited, and a lint stops new direct `container` uses.
+- [x] The 65 `database_query` tasks work unchanged through `address`. The 11 direct `address`/`container` lookups are audited, and a lint stops new direct `container` uses.
 - [x] There is no read endpoint in v1. Reads also go to the write endpoint.
 
 ### Postgres: `svc-db-postgres` with Patroni
@@ -170,13 +170,13 @@ This requirement covers:
 - [x] Extensions are unchanged: built into the image from `postgres_libraries`, created per consumer inside that SQL.
 - [x] New credentials `POSTGRES_REPLICATION_PASSWORD` and `POSTGRES_REWIND_PASSWORD` are declared in `roles/svc-db-postgres/meta/secrets.yml` `credentials:` (with `algorithm` and `validation`, like `POSTGRES_PASSWORD`) and read once in `vars/main.yml` via `lookup('config', application_id, 'secrets.credentials.<KEY>')`.
 - [ ] `pg_hba` allows replication and rewind only from the engine-internal overlay, application logins with `scram-sha-256`, and local peer authentication for Ansible's exec. Patroni renders it from Ansible-owned configuration.
-- [ ] A rolling change updates replicas one at a time (each healthy and streaming before the next), then runs `patronictl switchover` to a synchronous replica, then updates the old primary. Ansible orders it, because Swarm's `update_config` does not span services.
+- [x] A rolling change updates replicas one at a time (each healthy and streaming before the next), then runs `patronictl switchover` to a synchronous replica, then updates the old primary. Ansible orders it, because Swarm's `update_config` does not span services.
 - [x] The README states the durability promise precisely: no acknowledged write lost on one node loss; writes stop, and nothing is lost, once no synchronous standby is left. On etcd quorum loss the primary keeps serving only through `failsafe_mode` while it reaches every member, and otherwise demotes.
 
 ### MariaDB: `svc-db-mariadb` with writer election
 
 - [x] Failover is done by the writer elector with a MariaDB role backend, the same package and etcd lock backend as OpenLDAP. Every instance runs the elector as a second process; there is no separate failover service to reschedule. If the elector exits, mariadbd stops and the container restarts with `read_only=1`.
-- [ ] Lease, renew deadline and retry are the same as OpenLDAP's (15 s, 10 s, 2 s).
+- [x] Lease, renew deadline and retry are the same as OpenLDAP's (15 s, 10 s, 2 s).
   - **On winning:** the elector keeps the lease only if its instance has the highest `@@gtid_current_pos` among reachable instances (not `gtid_slave_pos`, which stays stale on a former primary), ties broken by host-id (otherwise it releases and lets that instance win), waits until its relay log is applied, stops replication, sets `read_only=0`, and announces itself in etcd.
   - **On losing the lease, missing the renew deadline, or SIGTERM:** set `read_only=1` first, without needing the network, then release the lease.
   - **Following:** an instance that does not hold the lease points itself at the announced writer with `CHANGE MASTER TO … MASTER_USE_GTID=slave_pos`.
@@ -223,10 +223,10 @@ This requirement covers:
 
 - [x] The HA form runs N-way multi-provider syncrepl across all instances (`olcMultiProvider: TRUE`, syncrepl to every peer). Only one instance takes writes at a time.
 - [x] Each instance runs the writer elector, a shared Python package used by MariaDB and OpenLDAP, with a lock interface (an etcd lease) and a role interface (MariaDB, OpenLDAP). It lives in `roles/svc-dcs-etcd/files/python/infinito_elector/`, with the coordination store whose lease it uses, and both engine images copy it at build time; its unit tests mirror that path. It runs as a second process under the image's `tini`; if it exits, slapd stops and the container restarts read-only.
-- [ ] The elector competes only after the instance's initial syncrepl refresh is complete (its contextCSN equals a peer's). Lease 15 s, renew deadline 10 s, retry 2 s.
+- [x] The elector competes only after the instance's initial syncrepl refresh is complete (its contextCSN equals a peer's). Lease 15 s, renew deadline 10 s, retry 2 s.
   - **On winning:** set `olcReadOnly: FALSE` over `ldapi`.
   - **On losing the lease, missing the renew deadline, or SIGTERM:** set `olcReadOnly: TRUE` first, without needing the network, then release the lease.
-- [ ] The elector serves `GET /writer`: 200 only while it holds the lease and slapd is writable, 503 otherwise. HAProxy checks it and marks an instance down as soon as it answers 503 or stops answering.
+- [x] The elector serves `GET /writer`: 200 only while it holds the lease and slapd is writable, 503 otherwise. HAProxy checks it and marks an instance down as soon as it answers 503 or stops answering.
 - [x] slapd runs as non-root on port 1389. HAProxy listens on 389, so applications keep `ldap://openldap:389`.
 - [x] Fences, in order:
   1. the old writer's own read-only switch at the renew deadline;
@@ -237,7 +237,7 @@ This requirement covers:
 - [x] Ansible renders `cn=config` per instance as LDIF: schemas (including those `ldapsm` adds today, now as static LDIF), the memberof and refint overlays, syncrepl to every peer, `olcServerID`, and the data database read-only at boot. It is delivered as a `type: config` entry in `roles/svc-db-openldap/meta/volumes.yml`, which `compose_volumes` renders as a versioned Swarm config; a change rolls the instance. A re-cloned instance configures itself with no Ansible run.
 - [ ] The elector's etcd password is read from `roles/svc-dcs-etcd/meta/secrets.yml` and delivered as a `type: secret` entry.
 - [x] `olcServerID` is derived deterministically from the host-id (a hash mapped into 1–4095). A validator fails on a collision inside the group.
-- [ ] In HA form, `ldapsm` over the network and the host-only `ldif` bind mount are gone. Data LDIF is piped into `ldapmodify -Y EXTERNAL -H ldapi:///` by exec into the writer, tolerating the same return codes as today.
+- [x] In HA form, `ldapsm` over the network and the host-only `ldif` bind mount are gone. Data LDIF is piped into `ldapmodify -Y EXTERNAL -H ldapi:///` by exec into the writer, tolerating the same return codes as today.
 - [x] memberof and refint run on every instance, with `olcMemberOfAddCheck: TRUE`; `memberOf` stays excluded from replication.
 - [x] ppolicy and `olcLastBind` MUST NOT be enabled while more than one instance serves, because both turn binds into writes that bypass `olcReadOnly`.
 - [x] Keycloak's LDAP `connection_pooling` stays `false`. Logins fail during the writer gap (the OpenLDAP node-crash value of the [failover budget](#guarantees)), accepted for v1.
@@ -245,7 +245,7 @@ This requirement covers:
 
 ### Forgetting a node and re-cloning
 
-- [ ] Forgetting a node is one administrator action. The administrator first removes the host from the inventory (including any reorder of `svc-swarm-manager`), then runs one target (working name `make swarm-forget-node host=<name>`). The target:
+- [x] Forgetting a node is one administrator action. The administrator first removes the host from the inventory (including any reorder of `svc-swarm-manager`), then runs one target (working name `make swarm-forget-node host=<name>`). The target:
   1. asserts the host is gone from the inventory;
   2. asserts Swarm reports the node `Down`, and refuses otherwise; there is no `--force`;
   3. demotes it if it was a manager, then runs `docker node rm`;
@@ -260,7 +260,7 @@ This requirement covers:
 
 ### Migrating existing single-instance installs
 
-- [ ] Adding hosts to an engine's group migrates that engine from standalone to HA. Each engine migrates independently.
+- [x] Adding hosts to an engine's group migrates that engine from standalone to HA. Each engine migrates independently.
 - [x] Migration takes a planned, short write outage per engine (one restart into HA form plus the name handover), stated in the documentation. It is not zero-downtime.
 - [ ] Migration runs in this order:
   1. a pre-deploy backup, aborting on failure, and refusing to start when the engine declares a backup but no host is in the backup group (Redis declares none and migrates without one);
@@ -270,7 +270,7 @@ This requirement covers:
   5. HAProxy started under the old service name;
   6. the new instances cloned;
   7. a health gate.
-- [ ] Engine specifics:
+- [x] Engine specifics:
   - **Postgres:** the replication and rewind users are created while still standalone; Patroni adopts the existing data directory as the first primary.
   - **MariaDB:** binary logging and GTID are turned on with one restart.
   - **Redis:** the configuration file is seeded from today's flags.
@@ -284,7 +284,7 @@ This requirement covers:
 - [x] Postgres and MariaDB backups stay baudolo SQL dumps (per-database restore, `databases.csv`, the existing pull chain and the DR drill). OpenLDAP is never SQL-dumped: baudolo copies its volume as files, as today.
 - [x] The backup unit is installed on every instance host. When it fires, it asks the local instance whether it is the primary or writer; only that host dumps, the others exit cleanly. A failover moves the dump with the primary.
 - [x] HA instance names keep the engine word, enforced by a lint, because baudolo matches containers by it.
-- [ ] The backup unit fails loudly when an expected SQL dump is missing; it never falls back to a file copy of a database volume.
+- [x] The backup unit fails loudly when an expected SQL dump is missing; it never falls back to a file copy of a database volume.
 - [x] Postgres and MariaDB data volumes are excluded from file-level backups in HA form.
 - [x] `databases.csv` is seeded on every instance host, and the backup host pulls from every instance host.
 - [ ] One database is restored by exec into the primary through baudolo's restore; it replicates. A full disaster is restored into the standalone form, then grown back to 3 through the migration path.
@@ -303,7 +303,7 @@ This requirement covers:
 - [ ] Every new port is declared in the owning role's `meta/services.yml` `ports.internal` and allocated with `cli contributing network ports suggest`: Patroni REST (8008), the elector's `/writer`, Sentinel (26379), etcd client and peer (2379, 2380), and HAProxy's listeners. The host-port collision lint covers them.
 - [x] HAProxy's stats page is off or bound to the engine-internal overlay; its admin socket is a local unix socket; no HAProxy port is published.
 - [ ] Patroni REST and the elector's `/writer` are reachable only on the engine-internal overlay. Patroni's REST API requires authentication for state-changing calls.
-- [ ] The new HA credentials (replication, rewind, check users, the MariaDB elector's SQL user, etcd users) are declared in the owning role's `meta/secrets.yml` and delivered as `type: secret` entries in its `meta/volumes.yml`, which `compose_volumes` already renders as Docker secrets mounted as files. Application-facing passwords stay in env files, so no application changes.
+- [x] The new HA credentials (replication, rewind, check users, the MariaDB elector's SQL user, etcd users) are declared in the owning role's `meta/secrets.yml` and delivered as `type: secret` entries in its `meta/volumes.yml`, which `compose_volumes` already renders as Docker secrets mounted as files. Application-facing passwords stay in env files, so no application changes.
 - [ ] The new containers (HAProxy, Sentinel, etcd, the elector) run as non-root, with a read-only root filesystem where the image allows it, no Docker socket and no extra capabilities. Any exception is documented in the role's README.
 
 ### Sizing, resources and version pins
@@ -354,8 +354,8 @@ This requirement covers:
 - [x] Priority Swarm rows deploy both topologies.
 - [x] The axis is switchable because runner resources are limited: off by default, enabled by a manual `workflow_dispatch` input and by a GitHub repository variable. When it is off, every Swarm row stays standalone on today's 1+2 lab.
 - [x] HA rows add a probe to the application round: kill the node holding the database primary, then assert the application still responds. Where that node also runs the manager-pinned application, the probe first scales the primary's instance service there to 0 until another node holds the primary, scales it back to 1, and then kills that other node (a killed container restarts within seconds and, on equal rank, the lowest host id wins the lease back; a paused one keeps its sockets open without answering, and in run 46195028091 no MariaDB elector took the lease from it within 300 s); only a primary that stays on the pinned node, or a node kill that would cost the Raft quorum, ends in a container kill, and the probe says so. A killed node that does not rejoin within the timeout fails the probe; nothing restarts its Docker daemon.
-- [ ] "Responds" means an HTTP status from 200 to 499 on the application's port, read inside its container; an open port or a healthy container counts only when the container has no HTTP client, and the probe says so. The probe reports how many seconds after the kill the write through the endpoint succeeded.
-- [ ] An application that ships `files/shell/failover_save.sh` saves an item through its own code while the killed node is still down, reads it back, and the probe reports how many seconds after the kill the first save succeeded. WordPress is the representative application: it saves and reads back a post with wp-cli. For such an application the probe never kills the stack host, whose front proxy every save needs; it moves the primary off that node first, as for a manager-pinned application.
+- [x] "Responds" means an HTTP status from 200 to 499 on the application's port, read inside its container; an open port or a healthy container counts only when the container has no HTTP client, and the probe says so. The probe reports how many seconds after the kill the write through the endpoint succeeded.
+- [x] An application that ships `files/shell/failover_save.sh` saves an item through its own code while the killed node is still down, reads it back, and the probe reports how many seconds after the kill the first save succeeded. WordPress is the representative application: it saves and reads back a post with wp-cli. For such an application the probe never kills the stack host, whose front proxy every save needs; it moves the primary off that node first, as for a manager-pinned application.
 
 #### The failover suite
 

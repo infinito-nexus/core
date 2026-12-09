@@ -28,13 +28,13 @@
     lab_runner_temp: "{{ lookup('env', 'RUNNER_TEMP') }}"
     lab_sampler_log: "{{ lookup('env', 'INFINITO_DNS53_SAMPLER_LOG') }}"
     lab_systemd_timeout: "{{ lookup('env', 'SWARM_PILOT_SYSTEMD_TIMEOUT') | default('180', true) }}"
-    lab_is_mgr: "{{ inventory_hostname == lab_mgr }}"
-    lab_is_worker: "{{ inventory_hostname in [lab_wrk1, lab_wrk2, lab_mgr2, lab_mgr3] }}"
-    lab_dns_node: "{{ lab_is_mgr or lab_is_worker or inventory_hostname == lab_nfs }}"
+    lab_is_stack_host: "{{ inventory_hostname == lab_mgr }}"
+    lab_is_peer_node: "{{ inventory_hostname in [lab_wrk1, lab_wrk2, lab_mgr2, lab_mgr3] }}"
+    lab_dns_node: "{{ lab_is_stack_host or lab_is_peer_node or inventory_hostname == lab_nfs }}"
     lab_domain_target: "{{ lookup('env', 'INFINITO_SWARM_MGR_IP') }}"
     lab_filesystem: "{{ lookup('env', 'INFINITO_DOCKER_FILESYSTEM') }}"
     lab_filesystem_required: "{{ lookup('env', 'INFINITO_DOCKER_FILESYSTEM_REQUIRED') | default('false', true) }}"
-    lab_dataroot_size: "{{ '60G' if lab_is_mgr else '30G' }}"
+    lab_dataroot_size: "{{ '60G' if lab_is_stack_host else '30G' }}"
     lab_dataroot_helper: /usr/local/bin/docker-dataroot-set-root.py
     lab_shared_cache: "{{ lookup('env', 'INFINITO_CACHE_SHARED_HOST_PATH') }}"
     lab_host_pacman_cache: "{{ lookup('env', 'INFINITO_CACHE_HOST_PACMAN_PATH') }}"
@@ -153,7 +153,7 @@
         HOSTS_ENTRY_IP: "{{ lab_domain_target }}"
       timeout: 60
       register: lab_hosts_entries
-      when: lab_is_mgr or inventory_hostname in [lab_nfs, lab_backup, lab_proxmox]
+      when: lab_is_stack_host or inventory_hostname in [lab_nfs, lab_backup, lab_proxmox]
       delegate_to: localhost
       changed_when: false
 
@@ -164,7 +164,7 @@
         block: "{{ lab_hosts_entries.stdout }}"
         unsafe_writes: true
       timeout: 30
-      when: lab_is_mgr or inventory_hostname in [lab_nfs, lab_backup, lab_proxmox]
+      when: lab_is_stack_host or inventory_hostname in [lab_nfs, lab_backup, lab_proxmox]
 
     - name: own the whole dnsmasq config (the packaging appends --local-service unconditionally and only an interface, except-interface, listen-address or auth-server directive resets it; without that reset a failed interface re-enumeration empties dnsmasq's local-subnet list and it rejects every query, loopback included, until an address event rebuilds it)
       template: # nocheck: stack-host-template - lab node system config, every DNS node writes its own /etc/dnsmasq.conf and IS_STACK_HOST does not exist in this play
@@ -190,7 +190,7 @@
       when: lab_dns_node
 
     - name: verify the app domain resolves to its lab target
-      command: getent ahosts {{ ('test.' ~ lab_domain) if lab_is_worker else lab_domain }}
+      command: getent ahosts {{ ('test.' ~ lab_domain) if lab_is_peer_node else lab_domain }}
       timeout: 10
       register: lab_resolve
       until: lab_resolve.stdout is search('^' ~ (lab_domain_target | regex_escape) ~ ' ', multiline=True)
