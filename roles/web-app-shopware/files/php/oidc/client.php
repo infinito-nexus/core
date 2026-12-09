@@ -11,6 +11,8 @@
  *   RBAC_GROUP_EDITOR      group path whose members get the Editor ACL role
  *   ACL_EDITOR_ROLE_NAME   name of the ACL role granted to the editor group
  *   ACL_EDITOR_PRIVILEGES  JSON list of the privileges of that ACL role
+ *   ADMIN_USER             Shopware admin that signs in through its Keycloak user
+ *   OIDC_ADMIN_SUBJECT     Keycloak user id of that admin, the sub claim its sign-in carries
  */
 
 const PROVIDER = 'open_id_connect';
@@ -21,6 +23,7 @@ const CONFIG_FIELDS = ['discoveryDocumentUrl', 'authorization_endpoint', 'token_
 const CLIENT = 'heptacom_admin_open_auth_client';
 const RULE = 'heptacom_admin_open_auth_client_rule';
 const CONDITION = 'heptacom_admin_open_auth_client_rule_condition';
+const USER_KEY = 'heptacom_admin_open_auth_user_key';
 
 /**
  * @param string $entity the DAL entity name
@@ -58,6 +61,45 @@ function stableId(string $seed): string
     return md5('web-app-shopware:' . $seed);
 }
 
+/**
+ * @param string $clientId the managed Keycloak client
+ * @param string $username the Shopware admin to link
+ * @param string $subject the Keycloak user id, the sub claim of the admin's sign-in
+ */
+function linkAdmin(string $clientId, string $username, string $subject): void
+{
+    $adminId = dal('search', 'user', ['username' => $username])[0]['id'] ?? null;
+
+    if (!is_string($adminId) || $adminId === '') {
+        fwrite(STDERR, "no Shopware user named {$username}\n");
+        exit(1);
+    }
+
+    $adminKeys = array_column(dal('search', USER_KEY, ['clientId' => $clientId, 'userId' => $adminId]), 'primaryKey');
+
+    if (array_diff($adminKeys, [$subject]) !== []) {
+        fwrite(STDERR, "the Shopware admin {$username} is linked to another Keycloak user; disconnect it in the admin's profile, then deploy again\n");
+        exit(1);
+    }
+
+    foreach (dal('search', USER_KEY, ['clientId' => $clientId, 'primaryKey' => $subject]) as $row) {
+        if (($row['userId'] ?? null) !== $adminId) {
+            dal('delete', USER_KEY, ['id' => $row['id']]);
+            echo "unlinked the Keycloak user of {$username} from user {$row['userId']}\n";
+        }
+    }
+
+    if ($adminKeys === []) {
+        dal('create', USER_KEY, [
+            'id' => stableId("user-key:{$clientId}:{$adminId}"),
+            'clientId' => $clientId,
+            'userId' => $adminId,
+            'primaryKey' => $subject,
+        ]);
+        echo "linked {$username} to its Keycloak user\n";
+    }
+}
+
 $settings = json_decode(env('OIDC_CLIENT_SETTINGS'), true, 512, JSON_THROW_ON_ERROR);
 
 if (!is_array($settings) || $settings === []) {
@@ -85,6 +127,8 @@ if (!is_array($editorPrivileges) || $editorPrivileges === []) {
 }
 
 $editorRoleName = env('ACL_EDITOR_ROLE_NAME');
+$adminUser = env('ADMIN_USER');
+$adminSubject = env('OIDC_ADMIN_SUBJECT');
 $config = array_intersect_key($settings, array_flip(CONFIG_FIELDS));
 $id = is_string($existing['id'] ?? null) ? $existing['id'] : stableId('client');
 $clientWrite = in_array($id, array_column($clients, 'id'), true) ? 'update' : 'create';
@@ -140,3 +184,4 @@ foreach ($rules as $ruleId => $rule) {
 }
 
 deleteOthers(RULE, ['clientId' => $id], array_keys($rules));
+linkAdmin($id, $adminUser, $adminSubject);

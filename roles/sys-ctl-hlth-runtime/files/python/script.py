@@ -71,6 +71,7 @@ OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
 MAJOR_VERSION = re.compile(r"[0-9]+")
+MEM_LIMIT = re.compile(r"(?=[0-9.]*[1-9])[0-9]+(\.[0-9]+)?[bkmg]", re.IGNORECASE)
 HOST_ROOT = "/host"
 IMAGE_ROOT = "/image"
 WORK = "/work"
@@ -143,6 +144,11 @@ class ScanConfig:
             a severity it does not name is below the threshold.
         fixed_only: report only findings with a fixed version.
         workers: parallel engine runs.
+        cpus: the CPUs each engine container may use; ``None`` leaves the
+            engines uncapped.
+        mem_limit: the memory each engine container may use, a number with
+            the unit ``b``, ``k``, ``m`` or ``g``, such as ``4g``; ``None``
+            leaves the engines uncapped.
         db_update: download and refresh the databases; ``False`` reads
             databases that were provided and fails when one is missing.
         trivy_unmatched_os: the OS releases whose OS packages Trivy leaves
@@ -154,6 +160,8 @@ class ScanConfig:
     severity: Mapping[str, str]
     fixed_only: bool
     workers: int
+    cpus: float | None
+    mem_limit: str | None
     db_update: bool
     trivy_unmatched_os: tuple[OsRelease, ...]
 
@@ -346,8 +354,8 @@ def parse_args(argv=None):
         "--scan",
         required=True,
         help=(
-            "JSON: targets, engines, severity, fixed_only, workers, db_update, "
-            "trivy_unmatched_os"
+            "JSON: targets, engines, severity, fixed_only, workers, cpus, "
+            "mem_limit, db_update, trivy_unmatched_os"
         ),
     )
     parser.add_argument(
@@ -758,7 +766,8 @@ def scan_config(raw: Mapping) -> ScanConfig:
 
     Args:
         raw: ``targets``, ``engines``, ``severity``, ``fixed_only``,
-            ``workers``, ``db_update`` and ``trivy_unmatched_os``.
+            ``workers``, ``cpus``, ``mem_limit``, ``db_update`` and
+            ``trivy_unmatched_os``.
 
     Raises:
         ConfigError: a value is missing, unknown or contradictory.
@@ -769,6 +778,8 @@ def scan_config(raw: Mapping) -> ScanConfig:
         "severity",
         "fixed_only",
         "workers",
+        "cpus",
+        "mem_limit",
         "db_update",
         "trivy_unmatched_os",
     }
@@ -793,12 +804,24 @@ def scan_config(raw: Mapping) -> ScanConfig:
     workers = raw["workers"]
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
         raise ConfigError("workers must be a positive integer")
+    cpus = raw["cpus"]
+    if cpus is not None and (
+        isinstance(cpus, bool) or not isinstance(cpus, int | float) or cpus <= 0
+    ):
+        raise ConfigError("cpus must be a positive number or null")
+    mem_limit = raw["mem_limit"]
+    if mem_limit is not None and (
+        not isinstance(mem_limit, str) or not MEM_LIMIT.fullmatch(mem_limit)
+    ):
+        raise ConfigError("mem_limit must be a positive size such as 4g or null")
     config = ScanConfig(
         targets=tuple(kind for kind in TARGET_KINDS if kind in raw["targets"]),
         engines=tuple(engine for engine in ENGINES if engine in raw["engines"]),
         severity=severity_actions(raw["severity"]),
         fixed_only=raw["fixed_only"],
         workers=workers,
+        cpus=None if cpus is None else float(cpus),
+        mem_limit=mem_limit,
         db_update=raw["db_update"],
         trivy_unmatched_os=os_releases(raw["trivy_unmatched_os"]),
     )
@@ -1495,6 +1518,10 @@ class Layout:
 
     Args:
         runtime: the command that starts a container, e.g. ``container run``.
+        cpus: :attr:`ScanConfig.cpus`, the CPU cap of every engine container;
+            ``None`` runs them without one.
+        mem_limit: :attr:`ScanConfig.mem_limit`, the memory cap of every
+            engine container; ``None`` runs them without one.
         databases: the database root, one directory per scanner.
         sbom: the directory of the container SBOMs and Trivy reports by
             image id, which the nodes of a cluster may share.
@@ -1510,6 +1537,8 @@ class Layout:
     """
 
     runtime: tuple[str, ...]
+    cpus: float | None
+    mem_limit: str | None
     databases: Path
     sbom: Path
     work: Path
@@ -1532,7 +1561,10 @@ def run_argv(
     """Build the command that runs one engine container.
 
     Args:
-        layout: where the run keeps its files.
+        layout: where the run keeps its files and its CPU and memory caps;
+            a cap that is ``None`` adds no flag, and the CPU cap is lowered
+            to the CPUs this process may use because the engine rejects a
+            cap above the host's CPUs.
         engine: the engine, which picks its database mount and environment.
         image: the engine image.
         args: the engine's arguments.
@@ -1551,6 +1583,10 @@ def run_argv(
     """
     container = f"{layout.work.name}-{scratch}-{uuid.uuid4().hex[:12]}"
     options = ["--rm", "--name", container]
+    if layout.cpus is not None:
+        options += ["--cpus", str(min(layout.cpus, len(os.sched_getaffinity(0))))]
+    if layout.mem_limit is not None:
+        options += ["--memory", layout.mem_limit]
     mounts = ["-v", f"{layout.sbom}:{SBOM}", "-v", f"{layout.work}:{WORK}"]
     if engine in SCANNERS:
         mounts += ["-v", f"{layout.databases / engine}:{CACHE}"]
@@ -2752,6 +2788,8 @@ def vulnerability_check(
     try:
         layout = Layout(
             runtime=("container", "run"),
+            cpus=config.cpus,
+            mem_limit=config.mem_limit,
             databases=databases,
             sbom=sbom,
             work=work,

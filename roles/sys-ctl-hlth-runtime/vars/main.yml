@@ -3,12 +3,15 @@ system_service_id: sys-ctl-hlth-runtime
 HEALTH_RUNTIME_PHP_HARDENED: "{{ lookup('php_hardened_services', group_names=lookup('deployment').deployed) }}"
 HEALTH_RUNTIME_SUPPRESSIONS: "{{ lookup('cve_suppressions', group_names=lookup('deployment').deployed) }}"
 HEALTH_RUNTIME_ENGINES: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.engines') }}"
+HEALTH_RUNTIME_ENGINE_CAPS: "{{ RUNTIME not in ['act', 'github'] }}"
 HEALTH_RUNTIME_SCAN:
   targets: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.targets') }}"
   engines: "{{ HEALTH_RUNTIME_ENGINES }}"
   severity: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.severity') }}"
   fixed_only: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.fixed_only') | bool }}"
   workers: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.workers') | int }}"
+  cpus: "{{ (lookup('cpus', 'sys-ctl-hlth-runtime', 'runtime') | float) if HEALTH_RUNTIME_ENGINE_CAPS | bool else none }}"
+  mem_limit: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.mem_limit') if HEALTH_RUNTIME_ENGINE_CAPS | bool else none }}"
   db_update: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.db_update') | bool }}"
   trivy_unmatched_os: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.unmatched_os') }}"
 HEALTH_RUNTIME_IMAGES:

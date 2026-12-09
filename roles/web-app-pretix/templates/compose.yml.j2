@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'pretix' %}
   {{ service_name }}:
     {{ lookup('compose_only', 'pull_policy', 'never') }}
@@ -42,6 +43,7 @@
     environment: # nocheck: compose-environment-from-env-file pretixmcp-only keys; this role sets no docker_compose_env, so its single templates/env.j2 is also the env_file of the primary pretix container, which must not receive ADAPTER_BEARER or ADAPTER_UPSTREAM_KEY, and swarm does not unescape the $$ of ADAPTER_CONTRACT in an env file
       ADAPTER_CONTRACT: {{ PRETIX_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ PRETIX_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ PRETIX_MCP_PORT }}"
       ADAPTER_UPSTREAM_KEY: {{ PRETIX_MCP_UPSTREAM_KEY | to_json }}
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ PRETIX_MCP_UPSTREAM_AUTH_HEADER | to_json }}

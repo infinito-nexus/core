@@ -648,7 +648,8 @@ class CollectTests(unittest.TestCase):
             with mock.patch.object(
                 mod.best_effort, "run", side_effect=fake_run
             ) as runner:
-                containers, services = mod.collect_runtime(out, "docker")
+                listed = mod.collect_container_logs(out, "docker")
+                containers, services = mod.collect_runtime(out, "docker", listed)
             execs = [
                 call
                 for call in runner.call_args_list
@@ -686,7 +687,7 @@ class CollectTests(unittest.TestCase):
                 return _cp(cmd, stdout=b"data")
 
             with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
-                mod.collect_runtime(out, "docker")
+                mod.collect_runtime(out, "docker", [])
 
             journalctls = [c for c in calls if c and c[0] == "journalctl"]
             self.assertTrue(
@@ -717,7 +718,7 @@ class CollectTests(unittest.TestCase):
                 return _cp(cmd, stdout=b"data")
 
             with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
-                mod.collect_runtime(out, "docker")
+                mod.collect_runtime(out, "docker", ["postgres_postgres.1.abc"])
             base = out / "containers"
             self.assertTrue(
                 (base / "postgres_postgres.1.abc.pg_stat_activity.txt").is_file()
@@ -894,15 +895,51 @@ class DeadlineTests(unittest.TestCase):
                 return _cp(cmd, stdout=b"d00d1234\n")
             return _cp(cmd)
 
-        deadline = str(int(time.time()) + 3600)
+        deadline = int(time.time()) + 3600
         with (
             tempfile.TemporaryDirectory() as td,
-            mock.patch.dict(os.environ, {mod.best_effort.DEADLINE_ENV: deadline}),
+            mock.patch.dict(os.environ, {mod.best_effort.DEADLINE_ENV: str(deadline)}),
             mock.patch.object(mod.best_effort, "run", side_effect=fake_run),
         ):
             mod.recurse(Path(td), "docker", "app", "ctx", 0, [], "S")
         nested_exec = next(c for c in calls if "python3" in c)
-        self.assertIn(f"{mod.best_effort.DEADLINE_ENV}={deadline}", nested_exec)
+        handed = next(
+            int(arg.split("=", 1)[1])
+            for arg in nested_exec
+            if arg.startswith(f"{mod.best_effort.DEADLINE_ENV}=")
+        )
+        self.assertGreater(handed, int(time.time()))
+        self.assertLess(handed, deadline)
+
+    def test_every_nested_capture_gets_a_share_of_the_window(self):
+        mod = _load()
+        calls: list[list[str]] = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[-1] == "{{.Names}}":
+                return _cp(cmd, stdout=b"wrk-02\nwrk-01\nmgr-01\n")
+            if "{{.Id}}" in cmd:
+                return _cp(cmd, stdout=cmd[-1].encode() + b"-id\n")
+            return _cp(cmd)
+
+        deadline = int(time.time()) + 900
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.dict(os.environ, {mod.best_effort.DEADLINE_ENV: str(deadline)}),
+            mock.patch.object(mod.best_effort, "run", side_effect=fake_run),
+        ):
+            mod.recurse(Path(td), "docker", "app", "ctx", 0, [], "S")
+        handed = [
+            int(arg.split("=", 1)[1])
+            for cmd in calls
+            if "python3" in cmd
+            for arg in cmd
+            if arg.startswith(f"{mod.best_effort.DEADLINE_ENV}=")
+        ]
+        self.assertEqual(len(handed), 3)
+        self.assertLessEqual(handed[0] - time.time(), 900 / 3)
+        self.assertLess(max(handed), deadline)
 
     def test_a_capture_past_the_deadline_still_leaves_a_snapshot(self):
         mod = _load()
@@ -930,6 +967,32 @@ class DeadlineTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_container_logs_are_captured_before_the_host_journal(self):
+        mod = _load()
+        calls: list[list[str]] = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[-1] == "{{.Names}}" and "-a" in cmd:
+                return _cp(cmd, stdout=b"semaphore-ws-1-runner-1\n")
+            return _cp(cmd, stdout=b"data")
+
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.dict(os.environ, {"INFINITO_RESCUE_DIAGNOSTICS_DIR": td}),
+            mock.patch.object(mod, "runtime_bin", return_value="docker"),
+            mock.patch.object(mod, "recurse", return_value=0),
+            mock.patch.object(mod.best_effort, "run", side_effect=fake_run),
+        ):
+            mod.main(["rescue.py", "app", "ctx"])
+        logs = calls.index(["docker", "logs", "semaphore-ws-1-runner-1"])
+        journal = next(
+            i
+            for i, c in enumerate(calls)
+            if c[:3] == ["journalctl", "-b", "--no-pager"]
+        )
+        self.assertLess(logs, journal)
+
     def test_main_requires_output_dir(self):
         mod = _load()
         with mock.patch.dict(os.environ, {}, clear=False):

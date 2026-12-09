@@ -28,6 +28,7 @@ import contextlib
 import os
 import shutil
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -38,6 +39,7 @@ import host
 
 _PROBE_TIMEOUT = 30
 _NESTED_TIMEOUT = 600
+_PULL_SHARE = 0.2
 _TAR_TIMEOUT = 300
 _SELF_DIR_IN_CONTAINER = "/tmp/rescue-self"  # noqa: S108 - fixed staging path inside the inspected container
 _LOCAL_DUMPS_ENV = "INFINITO_RESCUE_LOCAL_DUMPS_DIR"
@@ -93,7 +95,27 @@ def collect_networks(out: Path, rt: str) -> None:
         )
 
 
-def collect_runtime(out: Path, rt: str) -> tuple[list[str], list[str]]:
+def collect_container_logs(out: Path, rt: str) -> list[str]:
+    """Args:
+        out: the snapshot dir.
+        rt: the container runtime binary.
+
+    Returns:
+        The names of all containers, each with its log and inspect captured.
+    """
+    containers = best_effort.list_lines([rt, "ps", "-a", "--format", "{{.Names}}"])
+    for name in containers:
+        safe = best_effort.sanitize(name)
+        best_effort.capture(out / "containers", f"{safe}.log", [rt, "logs", name])
+        best_effort.capture(
+            out / "containers", f"{safe}.inspect.json", [rt, "inspect", name]
+        )
+    return containers
+
+
+def collect_runtime(
+    out: Path, rt: str, containers: list[str]
+) -> tuple[list[str], list[str]]:
     best_effort.capture(out, "runtime.txt", [rt, "info"])
     best_effort.capture(out, "stats.txt", [rt, "stats", "--no-stream", "--no-trunc"])
     best_effort.capture(out, "containers.txt", [rt, "ps", "-a"])
@@ -122,13 +144,8 @@ def collect_runtime(out: Path, rt: str) -> tuple[list[str], list[str]]:
         ["timeout", "--foreground", "15", rt, "events", "--since", "6h"],
         timeout=40,
     )
-    containers = best_effort.list_lines([rt, "ps", "-a", "--format", "{{.Names}}"])
     for name in containers:
         safe = best_effort.sanitize(name)
-        best_effort.capture(out / "containers", f"{safe}.log", [rt, "logs", name])
-        best_effort.capture(
-            out / "containers", f"{safe}.inspect.json", [rt, "inspect", name]
-        )
         for suffix, argv, probe_timeout in (
             ("resolv-conf.txt", ["cat", "/etc/resolv.conf"], _PROBE_TIMEOUT),
             (
@@ -206,6 +223,23 @@ def _copy_into(rt: str, name: str, module: Path) -> bool:
     return copied.returncode == 0
 
 
+def _nested_deadline(left: int) -> str:
+    """Args:
+        left: the nested captures still to run, this one included.
+
+    Returns:
+        The epoch this nested capture ends by: an equal share of the time
+        left before ``RESCUE_DEADLINE``, less the pull of its snapshot; empty
+        without a deadline.
+    """
+    raw = os.environ.get(best_effort.DEADLINE_ENV, "")
+    if not raw:
+        return ""
+    now = time.time()
+    share = max(float(raw) - now, 0.0) / max(left, 1)
+    return str(int(now + share * (1 - _PULL_SHARE)))
+
+
 def recurse(
     out: Path,
     rt: str,
@@ -225,14 +259,14 @@ def recurse(
     )
     nested_n = 0
     nested_out = f"/tmp/rescue-nested-{stamp}-{os.getpid()}"  # noqa: S108 - staging dir inside the inspected container, removed after the tar pull
+    candidates = []
     for name in best_effort.list_lines([rt, "ps", "--format", "{{.Names}}"]):
         cid = "".join(
             best_effort.list_lines([rt, "inspect", "--format", "{{.Id}}", name])
         )
-        if not cid or cid in seen:
-            continue
-        if not _container_can_recurse(rt, name):
-            continue
+        if cid and cid not in seen and _container_can_recurse(rt, name):
+            candidates.append((name, cid))
+    for index, (name, cid) in enumerate(candidates):
         if not all(_copy_into(rt, name, module) for module in modules):
             continue
         best_effort.run(
@@ -246,7 +280,7 @@ def recurse(
                 "-e",
                 "RESCUE_SEEN=" + ",".join([*seen, cid] if cid else seen),
                 "-e",
-                f"{best_effort.DEADLINE_ENV}={os.environ.get(best_effort.DEADLINE_ENV, '')}",
+                f"{best_effort.DEADLINE_ENV}={_nested_deadline(len(candidates) - index)}",
                 "-e",
                 f"{_LOCAL_DUMPS_ENV}={os.environ.get(_LOCAL_DUMPS_ENV, '')}",
                 "-e",
@@ -294,14 +328,14 @@ def main(argv: list[str]) -> int:
     out = Path(out_base) / f"{app_id}-{stamp}-{os.getpid()}"
     out.mkdir(parents=True, exist_ok=True)
 
+    rt = runtime_bin()
+    containers = collect_container_logs(out, rt) if rt else []
     host.collect_host(out, app_id, context, stamp)
     collect_local_dumps(out)
-    rt = runtime_bin()
-    containers: list[str] = []
     services: list[str] = []
     nested_n = 0
     if rt:
-        containers, services = collect_runtime(out, rt)
+        containers, services = collect_runtime(out, rt, containers)
         nested_n = recurse(out, rt, app_id, context, depth, seen, stamp)
 
     print(

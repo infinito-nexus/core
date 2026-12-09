@@ -4,6 +4,7 @@
 #   roles                                          place the pinned custom roles in the checkout and make them readable for the runner account
 #   release <dir>                                  record the core version and changelog the runner reports in <dir>
 #   sandbox <entrypoint>                           write the entrypoint that starts the runner inside the sandbox spawner
+#   semaphore <tarball> <dir>                      unpack the Semaphore source into <dir> and apply every runner patch, failing on any that does not apply
 # Env:
 #   INFINITO_SRC_DIR   checkout of the base image
 #   INFINITO_VENV_DIR  virtualenv of the base image
@@ -57,13 +58,25 @@ sandbox() {
   chmod 0755 "${entrypoint}"
 }
 
+semaphore_source() {
+  local tarball="$1" dir="$2" patch
+  local patches=("${ROLE}"/runner/patch/*.patch)
+  test -f "${patches[0]}"
+  install -d -m 0755 "${dir}"
+  tar --strip-components=1 -xzf "${tarball}" -C "${dir}"
+  for patch in "${patches[@]}"; do
+    git -C "${dir}" apply --verbose "${patch}"
+  done
+}
+
 case "${1:-}" in
 account) account "${@:2}" ;;
 roles) roles ;;
 release) release "${@:2}" ;;
 sandbox) sandbox "${@:2}" ;;
+semaphore) semaphore_source "${@:2}" ;;
 *)
-  echo "usage: build.sh account <user> <uid> <gid> <repository> <tmp> | roles | release <dir> | sandbox <entrypoint>" >&2
+  echo "usage: build.sh account <user> <uid> <gid> <repository> <tmp> | roles | release <dir> | sandbox <entrypoint> | semaphore <tarball> <dir>" >&2
   exit 2
   ;;
 esac

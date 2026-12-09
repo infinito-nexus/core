@@ -9,7 +9,10 @@ Every decision lives in :mod:`policy` and :mod:`firewall`; this module only move
 
 Environment:
     ADAPTER_CONTRACT:            the rendered contract JSON.
-    ADAPTER_BEARER:              bearer a client MUST present to this adapter.
+    ADAPTER_BEARER:              key each admitted client's bearer is derived
+                                 from; never accepted as a bearer itself.
+    ADAPTER_CLIENTS:             JSON list of admitted client application ids;
+                                 each MUST present the bearer derived for it.
     ADAPTER_AGENT_TOKENS:        JSON object, agent account to its own bearer;
                                  a caller naming an agent in X-Infinito-Agent
                                  MUST present that agent's bearer.
@@ -60,6 +63,7 @@ UPSTREAM_TRANSPORT = (
     else passthrough.TRANSPORT_STREAMABLE
 )
 BEARER = os.environ.get("ADAPTER_BEARER", "")
+CLIENTS = auth.parse_clients(os.environ.get("ADAPTER_CLIENTS", ""))
 AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
 AGENT_POLICIES = json.loads(os.environ.get("ADAPTER_AGENT_POLICIES") or "{}")
 AGENT_HEADER = "X-Infinito-Agent"
@@ -403,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
             consumer = (
                 auth.authorize_agent(AGENT_TOKENS, agent, presented)
                 if agent
-                else auth.authorize_client(BEARER, presented)
+                else auth.authorize_client(BEARER, CLIENTS, presented)
             )
         except PermissionError:
             self._respond(401, {"error": auth.DENY_UNAUTHENTICATED})

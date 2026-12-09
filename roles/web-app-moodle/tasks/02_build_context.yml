@@ -1,9 +1,4 @@
 ---
-# Populate the Dockerfile build context with extracted scripts and
-# config so files/Dockerfile can stay lean (just FROM + COPY + RUN).
-# Filenames are read from MOODLE_BUILD_FILES (vars/main.yml) — a single
-# spot consumed here AND referenced literally by the Dockerfile.
-
 - name: "🔧 Set fact: moodle compose dir"
   ansible.builtin.set_fact:
     _moodle_compose_dir: >-
@@ -35,11 +30,14 @@
   loop:
     - { path: "{{ MOODLE_BUILD_FILES.entrypoint }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.release_lib }}", mode: "0644" }
+    - { path: "{{ MOODLE_BUILD_FILES.transit }}", mode: "0755" }
+    - { path: "{{ MOODLE_BUILD_FILES.site_release }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.config_php }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.opcache_ini }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.fpm_pool }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.install_source }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_upgrade_path }}", mode: "0755" }
+    - { path: "{{ MOODLE_BUILD_FILES.install_permissions }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_oidc }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_mcp }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_objectfs }}", mode: "0755" }

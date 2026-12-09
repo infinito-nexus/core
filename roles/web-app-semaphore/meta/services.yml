@@ -70,6 +70,18 @@ semaphore:
   min_storage: 530MB
   image: semaphoreui/semaphore
   version: "v2.20.24"
+  builder_image: golang
+  builder_version: 1.27.3-alpine
+  source_url: &semaphore_source_url "https://github.com/semaphoreui/semaphore/archive/refs/tags/{version}.tar.gz"
+  source_sha256: f408e9410f316385fe624c994cb9a398b0eac2ece1bc5cb728c553205d9da928
+  update:
+    - type: registry_tags
+      image: semaphoreui/semaphore
+      checksum_key: source_sha256
+      checksum_url: *semaphore_source_url
+    - key: builder_version
+      type: registry_tags
+      image: golang
   backup:
     stop_required: false
   name: semaphore

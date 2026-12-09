@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 import unittest
 import unittest.mock as mock
 
@@ -161,6 +162,7 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.filters["to_json"] = json.dumps
     env.filters["path_join"] = lambda parts: "/".join(str(part) for part in parts)
     env.filters["dirname"] = lambda value: f"<dirname {value}>"
     variables = {

@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = NEXTCLOUD_PROXY_SERVICE %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/deploy.yml.j2' %}
@@ -287,6 +288,7 @@
     environment: # nocheck: compose-environment-from-env-file this service sets docker_compose_env to upstream.env, so env.j2 never reaches it and the keys would land only in the five services that do read it
       ADAPTER_CONTRACT: {{ NEXTCLOUD_MCP_ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ NEXTCLOUD_MCP_ADAPTER_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ container_port }}"
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     expose:

@@ -1,6 +1,6 @@
 <?php
 // nocheck: mirrored-unit-test - hands its options to Moodle's own admin/cli/install_database.php,
-// which needs config.php and an empty database; nothing loads without a Moodle code volume
+// which needs config.php and an empty database; nothing loads without the Moodle tree of the image
 /**
  * Required env, supplied by the calling task via `container exec -e KEY`:
  *   MOODLE_CLI_DIR         directory holding Moodle's admin/cli scripts

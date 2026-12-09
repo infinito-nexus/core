@@ -8,6 +8,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 ## Open
 
 - [070 - sys-ctl-hlth-runtime: Vulnerability Engines Instead of Version Floors](070-hlth-runtime-vulnerability-engines.md)
+- [073 - Private Custom Roles in the Public CI](073-ci-private-custom-roles.md)
 - [139 - Runtime Vulnerability Scanner as Its Own Versioned Package](139-runtime-vulnerability-scanner-package.md)
 
 ## Archive

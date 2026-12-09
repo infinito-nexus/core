@@ -64,6 +64,7 @@ from ansible.plugins.lookup import LookupBase
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.roles.applications.config import config_value
 from utils.roles.applications.mcp import DEFAULT_MCP_TRANSPORT, resolve_credential
+from utils.roles.applications.mcp_bearer import client_bearer
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -271,7 +272,7 @@ def build_mcp_discovery(
         entry = {
             "id": server_id,
             "url": endpoint_url(endpoint),
-            "token": token,
+            "token": client_bearer(token, server.get("implementation"), consumer_id),
             "auth": auth,
             "auth_subject": server.get("auth_subject"),
             "owner": owner,
