@@ -22,3 +22,15 @@
   path: /opt/compose/nextcloud/compose.yml
   line: '^-\s+\{\}$'
   reason: The pinned Janus attachment carries its address instead of an empty mapping.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^-limit_(req|conn)_zone\s+\$binary_remote_addr zone=mcp_\w+_(req|conn):10m( rate=\d+r/s)?;$'
+  reason: The MCP rate and connection limits no longer key on the bare client address.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^\+(map \$binary_remote_addr \$mcp_\w+_key \{|\s+"~\^\(\?s\)\(\.\{8\}\)\.\{8\}\$" \$1;|\s+default \$binary_remote_addr;|\})$'
+  reason: The MCP limit key truncates an IPv6 client to its /64 and keeps an IPv4 client's full address.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^\+limit_(req|conn)_zone\s+\$mcp_\w+_key zone=mcp_\w+_(req|conn):10m( rate=\d+r/s)?;$'
+  reason: The MCP rate and connection limits key on that truncated address, so one /64 shares one bucket.
