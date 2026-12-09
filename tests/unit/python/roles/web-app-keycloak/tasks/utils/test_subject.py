@@ -10,10 +10,11 @@ from ansible.template import Templar
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.templating.ansible import _trust_as_template
 
 TASKS = PROJECT_ROOT / "roles/web-app-keycloak/tasks/utils/subject.yml"
-SERVICES = PROJECT_ROOT / "roles/web-app-keycloak/meta/services.yml"
+SERVICES = PROJECT_ROOT / "roles/web-app-keycloak" / ROLE_FILE_META_SERVICES
 USER = "platformadmin"
 USER_ID = "id-of-platformadmin"
 KCADM_USERS = [
