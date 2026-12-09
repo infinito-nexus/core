@@ -19,11 +19,13 @@ Suppression (see ``docs/contributing/actions/testing/suppression.md``):
 from __future__ import annotations
 
 import re
-import unittest
+import unittest.mock
 from pathlib import Path
 
 from utils.annotations.suppress import is_suppressed_at
+from utils.cache import PROJECT_ROOT
 from utils.cache.files import iter_project_files_with_content
+from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 _RULE = "mcp-secret-masking"
 
@@ -43,7 +45,7 @@ def _mcp_task_files() -> list[tuple[str, str]]:
     """Return ``(path, content)`` for every MCP task file under ``roles/``."""
     files = []
     for path, content in iter_project_files_with_content(extensions=(".yml",)):
-        parts = Path(path).parts
+        parts = Path(path).relative_to(PROJECT_ROOT).parts
         if "roles" not in parts or "tasks" not in parts:
             continue
         if "mcp" not in Path(path).stem and not any("mcp" in part for part in parts):
@@ -107,6 +109,21 @@ class TestMcpSecretsAreMasked(unittest.TestCase):
             any("svc-ai-mcp-adapter/tasks/" in path for path in scanned),
             "svc-ai-mcp-adapter task files are outside the scan",
         )
+
+    def test_a_checkout_path_naming_mcp_pulls_in_no_other_role(self) -> None:
+        root = Path("/work/funnel/pr-jenkins-mcp-args")
+        files = [
+            (str(root / "roles/web-app-foo" / ROLE_FILE_TASKS_MAIN), ""),
+            (str(root / "roles/svc-ai-mcp-adapter" / ROLE_FILE_TASKS_MAIN), ""),
+        ]
+        with (
+            unittest.mock.patch(f"{__name__}.PROJECT_ROOT", root),
+            unittest.mock.patch(
+                f"{__name__}.iter_project_files_with_content", return_value=files
+            ),
+        ):
+            scanned = [path for path, _ in _mcp_task_files()]
+        self.assertEqual([files[1][0]], scanned)
 
 
 if __name__ == "__main__":
