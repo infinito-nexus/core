@@ -20,6 +20,39 @@
      chown -R {{ WORDPRESS_USER }}:{{ WORDPRESS_USER }} {{ WORDPRESS_DOCKER_HTML_PATH }}'
   changed_when: true
 
+- name: "🔢 Read the core versions of the image and the volume"
+  ansible.builtin.shell: >
+    container exec {{ WORDPRESS_CONTAINER_ADDRESS }}
+    php -r 'foreach (array_slice($argv, 1) as $root) { include "$root/wp-includes/version.php"; echo $wp_version, PHP_EOL; }'
+    /usr/src/wordpress {{ WORDPRESS_DOCKER_HTML_PATH }}
+  register: wordpress_core_versions
+  changed_when: false
+
+- name: "⬆️ Copy the core of the pinned image over an older core in the volume"
+  when: wordpress_core_versions.stdout_lines[0] is version(wordpress_core_versions.stdout_lines[1], '>')
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }} sh -c
+    'tar -C /usr/src/wordpress --exclude=./wp-content --exclude=./.htaccess --exclude=./wp-includes/version.php -cf - .
+    | tar -C "$1" --no-overwrite-dir -xf -
+    && cp /usr/src/wordpress/wp-includes/version.php "$1/wp-includes/version.php"'
+    _ {{ WORDPRESS_DOCKER_HTML_PATH }}
+  changed_when: true
+
+- name: "🔒 Read whether WordPress may update its core in the background"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config get WP_AUTO_UPDATE_CORE --type=constant --format=json --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  register: wordpress_auto_update_core
+  changed_when: false
+  failed_when: false
+
+- name: "🔒 Keep core on the image pin: no background core updates"
+  when: (wordpress_auto_update_core.stdout | trim) != 'false'
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config set WP_AUTO_UPDATE_CORE false --raw --type=constant --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  changed_when: true
+
 - name: "▶️ Run WordPress core install via WP CLI"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   shell: >
