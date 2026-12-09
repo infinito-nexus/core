@@ -1,7 +1,10 @@
 import re
 import shutil
+import stat
 import tempfile
 import unittest
+import unittest.mock
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cli.administration.inventory.credentials.reset.cli import (
@@ -10,6 +13,7 @@ from cli.administration.inventory.credentials.reset.cli import (
     _parse_app_variants,
 )
 
+MODULE = "cli.administration.inventory.credentials.reset.cli"
 STAMPED = re.compile(r"^localhost\.yml\.\d{8}T\d{6}Z\.backup$")
 
 
@@ -32,6 +36,28 @@ class TestBackup(unittest.TestCase):
     def test_the_original_survives(self):
         _backup(self.host_vars_file)
         self.assertTrue(self.host_vars_file.exists())
+
+    def test_the_copy_is_readable_by_its_owner_only(self):
+        self.host_vars_file.chmod(0o644)
+        copy = _backup(self.host_vars_file)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
+
+    def test_the_copy_is_never_wider_than_the_source(self):
+        self.host_vars_file.chmod(0o400)
+        copy = _backup(self.host_vars_file)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o400)
+
+    def test_two_copies_in_one_second_keep_both(self):
+        with unittest.mock.patch(f"{MODULE}.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
+            first = _backup(self.host_vars_file)
+            self.host_vars_file.write_text("TLS_ENABLED: false\n", encoding="utf-8")
+            second = _backup(self.host_vars_file)
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            first.read_text(encoding="utf-8"),  # nocheck: cache-read
+            "TLS_ENABLED: true\n",
+        )
 
 
 class TestMirrorHostVars(unittest.TestCase):

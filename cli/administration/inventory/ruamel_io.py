@@ -7,16 +7,17 @@ often as it is generated.
 
 from __future__ import annotations
 
+import os
+import stat
 import sys
-from typing import TYPE_CHECKING, Any
+import tempfile
+from pathlib import Path
+from typing import Any
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 from utils.handler.vault import VaultHandler
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def round_trip_yaml() -> YAML:
@@ -55,6 +56,12 @@ def load_document(path: Path) -> CommentedMap:
         return as_commented_map(round_trip_yaml().load(handle))
 
 
+def _new_file_mode() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
 def dump_document(path: Path, document: CommentedMap) -> None:
     """Write ``document`` to ``path``, creating the parent directory.
 
@@ -62,9 +69,33 @@ def dump_document(path: Path, document: CommentedMap) -> None:
         path: the YAML file to write.
         document: the round-trip document to serialise.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        round_trip_yaml().dump(document, handle)
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    existing = target.stat() if target.exists() else None
+    descriptor, name = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            round_trip_yaml().dump(document, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if existing is None:
+            temporary.chmod(_new_file_mode())
+        else:
+            temporary.chmod(stat.S_IMODE(existing.st_mode))
+            if os.geteuid() == 0:
+                os.chown(temporary, existing.st_uid, existing.st_gid)
+        temporary.replace(target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def ensure_map(node: CommentedMap, key: str) -> CommentedMap:
