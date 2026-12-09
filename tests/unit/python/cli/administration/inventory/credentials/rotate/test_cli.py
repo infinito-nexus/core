@@ -177,6 +177,10 @@ class TestStart(_Base, unittest.TestCase):
             line for line in output.splitlines() if line.strip().startswith("cp ")
         ]
         self.assertEqual(restores, [])
+
+    def test_a_start_after_a_failed_emergency_resumes_without_a_new_value(self):
+        self.exit_codes = [2]
+        self.main("start", extra=("--emergency",))
         rotated = self.project.plaintext("api_secret")
         code, _ = self.main("start")
         self.assertEqual(code, 0)

@@ -19,6 +19,7 @@ FILE_CHANGED = datetime(2026, 12, 7, 9, 0, tzinfo=UTC).timestamp()
 APPLICATION_ID = "web-app-fixture"
 PROJECT = entity_name(APPLICATION_ID)
 TASK_FILE = Path(PROJECT_ROOT) / "tasks/utils/sync/secret_files.yml"
+PROBE_FILE = Path(PROJECT_ROOT) / "tasks/utils/sync/probe.yml"
 FRESH = "2026-12-07T10:00:00.123456789Z"
 STALE = "2026-12-07T08:59:59.5Z"
 API_SOURCE = f"/opt/compose/{PROJECT}/config/api-secret"
@@ -107,19 +108,25 @@ def _stat(key: str, ctime: float | None) -> dict:
     return {"item": {"key": key}, "stat": stat}
 
 
+def _task_var(path: Path, name: str) -> str:
+    return next(
+        task["vars"][name] for task in load_yaml_any(str(path)) if "vars" in task
+    )
+
+
 def _task_problems(
     containers: list[dict], volumes: dict, stats: list[dict]
 ) -> list[str]:
-    tasks = load_yaml_any(str(TASK_FILE))
-    expression = next(
-        task["vars"]["sync_secret_problems"] for task in tasks if "vars" in task
-    )
     environment = NativeEnvironment()
     environment.filters.update(
         stale_secret_mounts=stale_secret_mounts, entity_name=entity_name
     )
+    project = environment.from_string(
+        _task_var(PROBE_FILE, "sync_secret_project")
+    ).render(sync_application_id=APPLICATION_ID)
+    expression = _task_var(TASK_FILE, "sync_secret_problems")
     return environment.from_string(expression).render(
-        sync_application_id=APPLICATION_ID,
+        sync_secret_project=project,
         sync_secret_volumes=secret_volumes(volumes),
         sync_secret_stats={"results": stats},
         sync_secret_containers={

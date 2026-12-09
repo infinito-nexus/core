@@ -13,6 +13,8 @@ from cli.administration.inventory.credentials.vault import (
 from utils.manager.credential_key import CREDENTIALS_KEY, ROTATION_KEY, SECRETS_KEY
 from utils.manager.value_generator import UNDEFINED
 
+from .apply import STEP_COMPLETE, STEP_START
+
 if TYPE_CHECKING:
     from ruamel.yaml.comments import CommentedMap
 
@@ -133,7 +135,7 @@ def start(
     if record.get("phase") == PHASE_STARTED and not emergency:
         raise RotationError(
             f"a rotation of '{credential.name}' started {record.get('last_rotated')} "
-            "is still open; finish it with step=complete first"
+            f"is still open; finish it with step={STEP_COMPLETE} first"
         )
     value = generator.generate_value(credential.algorithm)
     if value == UNDEFINED:
@@ -207,7 +209,7 @@ def complete(
     record = stamp(document, application_id, credential.name)
     if record.get("phase") != PHASE_STARTED:
         raise RotationError(
-            f"no open rotation of '{credential.name}'; run step=start first"
+            f"no open rotation of '{credential.name}'; run step={STEP_START} first"
         )
     grace_until = datetime.fromisoformat(str(record["grace_until"]))
     if grace_until.tzinfo is None:
@@ -282,7 +284,7 @@ def _phase_problems(
             f"'{credential.previous}' still holds the old value after complete"
         )
     if record.get("rolled_out") is False:
-        step = "start" if phase == PHASE_STARTED else "complete"
+        step = STEP_START if phase == PHASE_STARTED else STEP_COMPLETE
         found.append(
             f"the last change of '{credential.name}' never reached the running "
             f"role; run step={step} again to roll it out"

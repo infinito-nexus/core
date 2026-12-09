@@ -191,14 +191,7 @@ def _roll_out(rotation: Rotation, step: str, recovery: list[str]) -> int:
     if failed:
         return failed
     _rolled_out(rotation.paths, rotation.role, rotation.credential)
-    return _verify(
-        rotation.guide,
-        rotation.role,
-        rotation.credential,
-        rotation.paths,
-        rotation.target,
-        recovery,
-    )
+    return _verify(rotation, recovery)
 
 
 def _resume(rotation: Rotation, record: dict, step: str) -> int:
@@ -336,22 +329,17 @@ def _change(rotation: Rotation, args: argparse.Namespace) -> int:
     return _roll_out(rotation, args.step, recovery)
 
 
-def _verify(
-    guide: Guide,
-    role: Role,
-    credential: Credential,
-    paths: dict[str, Path],
-    target: apply.Target,
-    recovery: list[str],
-) -> int:
+def _verify(rotation: Rotation, recovery: list[str]) -> int:
+    guide, role, credential = rotation.guide, rotation.role, rotation.credential
+    host_vars = rotation.paths["host_vars"]
     guide.say(
         f"Next: I will check the inventory entry of '{credential.name}' without showing it."
     )
     found = state.problems(
-        load_document(paths["host_vars"]),
+        load_document(host_vars),
         role.application_id,
         credential,
-        vault_handler=VaultHandler(str(paths["password"])),
+        vault_handler=VaultHandler(str(rotation.paths["password"])),
     )
     for problem in found:
         guide.say(f"Problem: {problem}")
@@ -360,14 +348,14 @@ def _verify(
     guide.say("The inventory entry is consistent.")
     failed = _run_actions(
         guide,
-        apply.plan(target, role, credential, apply.STEP_VERIFY),
-        target.project_root,
+        apply.plan(rotation.target, role, credential, apply.STEP_VERIFY),
+        rotation.target.project_root,
         recovery,
     )
     if failed:
         return failed
     record = state.read_stamp(
-        load_document(paths["host_vars"]), role.application_id, credential.name
+        load_document(host_vars), role.application_id, credential.name
     )
     if record.get("phase") == state.PHASE_STARTED:
         guide.say(
@@ -426,9 +414,9 @@ def main(argv: list[str] | None = None, *, ask: Callable[[str], str] = input) ->
         host=args.host,
         vault_password_file=paths["password"],
     )
-    if args.step == apply.STEP_VERIFY:
-        return _verify(guide, role, credential, paths, target, [])
     rotation = Rotation(
         guide=guide, role=role, credential=credential, paths=paths, target=target
     )
+    if args.step == apply.STEP_VERIFY:
+        return _verify(rotation, [])
     return _change(rotation, args)

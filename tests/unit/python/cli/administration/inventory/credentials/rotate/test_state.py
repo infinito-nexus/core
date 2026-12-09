@@ -164,7 +164,7 @@ class TestProblems(_Base, unittest.TestCase):
         )
 
     def rolled_out(self, name: str) -> None:
-        state.stamp(self.document, APP, name)["rolled_out"] = True
+        state.mark_rolled_out(self.document, APP, name)
 
     def test_a_started_rotation_is_consistent(self):
         self.start("api_secret")

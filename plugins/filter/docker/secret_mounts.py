@@ -5,8 +5,9 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from utils.networks.ownership import PROJECT_LABEL
+
 FILE_MOUNT_KIND = "secret"
-PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
 _FRACTION = re.compile(r"(\.\d{6})\d+")
 
