@@ -1,27 +1,12 @@
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 import unittest
 
 from ansible.errors import AnsibleFilterError
 
-from . import PROJECT_ROOT
+from plugins.filter.keycloak_user_id import keycloak_user_id
 
-
-def _load_module(rel_path: str, name: str):
-    path = PROJECT_ROOT / rel_path
-    spec = importlib.util.spec_from_file_location(name, str(path))
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-MODULE = _load_module("plugins/filter/keycloak_user_id.py", "keycloak_user_id")
 JVM_WARNINGS = (
     (
         "[0.001s][warning][os,container] Cgroup memory controller path at "
@@ -35,7 +20,7 @@ JVM_WARNINGS = (
 
 
 def _pick(users, username="platformadmin"):
-    return MODULE.keycloak_user_id(json.dumps(users), username)
+    return keycloak_user_id(json.dumps(users), username)
 
 
 class TestKeycloakUserId(unittest.TestCase):
@@ -75,7 +60,7 @@ class TestKeycloakUserId(unittest.TestCase):
             {"id": "id-1", "username": "platformadmin"},
         ]
         stdout = "\n".join([*JVM_WARNINGS, json.dumps(users)])
-        self.assertEqual(MODULE.keycloak_user_id(stdout, "platformadmin"), "id-1")
+        self.assertEqual(keycloak_user_id(stdout, "platformadmin"), "id-1")
 
     def test_output_that_is_no_json_list_is_refused(self):
         for stdout in (
@@ -83,7 +68,7 @@ class TestKeycloakUserId(unittest.TestCase):
             json.dumps({"id": "id-1"}),
         ):
             with self.subTest(stdout=stdout), self.assertRaises(AnsibleFilterError):
-                MODULE.keycloak_user_id(stdout, "platformadmin")
+                keycloak_user_id(stdout, "platformadmin")
 
 
 if __name__ == "__main__":

@@ -184,6 +184,25 @@ final class ClientTest extends TestCase
     }
 
     /**
+     * @param list<list<array<string, mixed>>> $responses the rows of the four client, rule and condition searches
+     * @param list<array<string, mixed>>|null $admins the Shopware users named ADMIN_USER; null is the one admin
+     * @param list<array<string, mixed>> $adminKeys the Keycloak links the admin holds
+     * @param list<array<string, mixed>> $subjectKeys the Keycloak links of OIDC_ADMIN_SUBJECT
+     * @return array{0: string, 1: list<array{0: string, 1: string, 2: array<string, mixed>}>} stdout followed by
+     *         stderr, and the recorded DAL calls of a write run that exited 0
+     */
+    private function write(array $responses, ?array $admins = null, array $adminKeys = [], array $subjectKeys = []): array
+    {
+        [$stdout, $stderr, $code, $calls] = $this->runScript(
+            self::writeEnvironment(),
+            self::linking($responses, $admins, $adminKeys, $subjectKeys)
+        );
+        $this->assertSame(0, $code, $stderr);
+
+        return [$stdout . $stderr, $calls];
+    }
+
+    /**
      * @param list<array{0: string, 1: string, 2: array<string, mixed>}> $calls the recorded DAL calls
      * @return list<string> the "<operation> <entity> <id>" of every write
      */
@@ -212,18 +231,13 @@ final class ClientTest extends TestCase
 
     public function testUnmanagedClientsOfAnyProviderSurviveTheWrite(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
-            self::linking([
+        [, $calls] = $this->write([
                 [
                     self::client(self::FOREIGN, 'microsoft_azure_oidc'),
                     self::client(self::MANAGED, 'open_id_connect'),
                     self::client(self::PLANTED, 'open_id_connect'),
                 ],
-            ])
-        );
-
-        $this->assertSame(0, $code, $stderr);
+            ]);
         $writes = self::writes($calls);
         $this->assertSame('update ' . self::CLIENT . ' ' . self::MANAGED, $writes[0]);
         $this->assertSame([], array_values(array_filter($writes, static fn (string $write): bool => str_starts_with($write, 'delete ' . self::CLIENT . ' '))));
@@ -233,17 +247,12 @@ final class ClientTest extends TestCase
     public function testNegativeControlTheManagedClientsPlantedRuleAndConditionAreDeleted(): void
     {
         $rules = [['id' => 'feedfeedfeedfeedfeedfeedfeedfeed', 'clientId' => self::MANAGED]];
-        [, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
-            self::linking([
+        [, $calls] = $this->write([
                 [self::client(self::FOREIGN, 'microsoft_azure_oidc'), self::client(self::MANAGED, 'open_id_connect')],
                 [['id' => 'dddddddddddddddddddddddddddddddd']],
                 [],
                 $rules,
-            ])
-        );
-
-        $this->assertSame(0, $code, $stderr);
+            ]);
         $writes = self::writes($calls);
         $this->assertSame('update ' . self::CLIENT . ' ' . self::MANAGED, $writes[0]);
         $this->assertNotContains('delete ' . self::CLIENT . ' ' . self::FOREIGN, $writes);
@@ -261,9 +270,7 @@ final class ClientTest extends TestCase
 
     public function testTheEditorAclRoleIsEnsuredUnderAStableIdWithDeduplicatedPrivileges(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking([]));
-
-        $this->assertSame(0, $code, $stderr);
+        [, $calls] = $this->write([]);
         $roles = array_values(array_filter($calls, static fn (array $call): bool => $call[1] === 'acl_role'));
         $this->assertCount(1, $roles);
         $this->assertSame('upsert', $roles[0][0]);
@@ -274,9 +281,7 @@ final class ClientTest extends TestCase
 
     public function testNegativeControlAnInstallWithoutAnyClientCreatesOneAndDeletesNothing(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking([]));
-
-        $this->assertSame(0, $code, $stderr);
+        [, $calls] = $this->write([]);
         $writes = self::writes($calls);
         $this->assertSame(
             ['create ' . self::CLIENT . ' ' . md5('web-app-shopware:client')],
@@ -303,9 +308,7 @@ final class ClientTest extends TestCase
     #[DataProvider('storedClients')]
     public function testTheClientIsCreatedOrUpdatedButNeverUpserted(array $responses, string $expected): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking($responses));
-
-        $this->assertSame(0, $code, $stderr);
+        [, $calls] = $this->write($responses);
         $clientWrites = array_values(array_filter(self::writes($calls), static fn (string $write): bool => str_contains($write, ' ' . self::CLIENT . ' ')));
         $this->assertSame([str_replace(' ', ' ' . self::CLIENT . ' ', $expected)], $clientWrites);
         $this->assertSame('open_id_connect', $calls[1][2]['provider']);
@@ -313,11 +316,9 @@ final class ClientTest extends TestCase
 
     public function testTheClientSecretOnlyReachesTheClientConfig(): void
     {
-        [$stdout, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking([]));
-
-        $this->assertSame(0, $code, $stderr);
+        [$output, $calls] = $this->write([]);
         $this->assertSame('keycloak-client-secret', $calls[1][2]['config']['clientSecret']);
-        $this->assertStringNotContainsString('keycloak-client-secret', $stdout . $stderr);
+        $this->assertStringNotContainsString('keycloak-client-secret', $output);
     }
 
     public function testNegativeControlAWriteWithoutTheEditorRoleNameWritesNothing(): void
@@ -345,9 +346,7 @@ final class ClientTest extends TestCase
 
     public function testAnUnlinkedAdminIsLinkedToItsKeycloakUser(): void
     {
-        [$stdout, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking([]));
-
-        $this->assertSame(0, $code, $stderr);
+        [$output, $calls] = $this->write([]);
         $links = self::linkWrites($calls);
         $this->assertCount(1, $links);
         $this->assertSame('create', $links[0][0]);
@@ -355,31 +354,21 @@ final class ClientTest extends TestCase
             ['clientId' => md5('web-app-shopware:client'), 'userId' => self::ADMIN_ID, 'primaryKey' => self::SUBJECT],
             array_diff_key($links[0][2], ['id' => true])
         );
-        $this->assertStringContainsString('linked administrator', $stdout);
+        $this->assertStringContainsString('linked administrator', $output);
     }
 
     public function testASecondRunWritesNoLink(): void
     {
         $link = self::userKey(self::ADMIN_ID, self::SUBJECT);
-        [$stdout, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
-            self::linking([], null, [$link], [$link])
-        );
-
-        $this->assertSame(0, $code, $stderr);
+        [$output, $calls] = $this->write([], null, [$link], [$link]);
         $this->assertSame([], self::linkWrites($calls));
-        $this->assertStringNotContainsString('linked', $stdout);
+        $this->assertStringNotContainsString('linked', $output);
     }
 
     public function testTheKeycloakUserOfTheAdminIsTakenFromAnyOtherAccount(): void
     {
         $foreign = self::userKey(self::OTHER_ID, self::SUBJECT);
-        [, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
-            self::linking([], null, [], [$foreign])
-        );
-
-        $this->assertSame(0, $code, $stderr);
+        [, $calls] = $this->write([], null, [], [$foreign]);
         $this->assertSame(
             ['delete ' . $foreign['id'], 'create ' . self::ADMIN_ID],
             array_map(
