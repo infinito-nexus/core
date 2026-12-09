@@ -40,8 +40,8 @@ provider_config:
   mounts:
     - service: provider
       target: /run/secrets/provider.json
-      uid: "{{ lookup('users', 'web-app-openpost-provider').uid }}"
-      gid: "{{ lookup('users', 'web-app-openpost-provider').gid }}"
+      uid: "{{ lookup('users', 'provider').uid }}"
+      gid: "{{ lookup('users', 'provider').gid }}"
       when: "{{ lookup('config', 'web-app-openpost', 'services.provider.enabled') | bool }}"
 
 provider_certificate:
@@ -60,8 +60,8 @@ provider_key:
   mounts:
     - service: provider
       target: /run/secrets/server.key
-      uid: "{{ lookup('users', 'web-app-openpost-provider').uid }}"
-      gid: "{{ lookup('users', 'web-app-openpost-provider').gid }}"
+      uid: "{{ lookup('users', 'provider').uid }}"
+      gid: "{{ lookup('users', 'provider').gid }}"
       when: "{{ lookup('config', 'web-app-openpost', 'services.provider.enabled') | bool }}"
 
 root_ca:
@@ -89,8 +89,8 @@ crossposter_secrets:
   mounts:
     - service: crossposter
       target: /run/secrets/crossposter.json
-      uid: "{{ lookup('users', 'web-app-openpost-crossposter').uid }}"
-      gid: "{{ lookup('users', 'web-app-openpost-crossposter').gid }}"
+      uid: "{{ lookup('users', 'crossposter').uid }}"
+      gid: "{{ lookup('users', 'crossposter').gid }}"
       when: "{{ lookup('config', 'web-app-openpost', 'services.crossposter.enabled') | bool }}"
 
 relay_conf:

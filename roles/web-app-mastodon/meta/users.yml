@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-mastodon-mastodon:
+mastodon:
   username: mastodon
   uid: 991
   gid: 991

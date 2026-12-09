@@ -3,8 +3,8 @@ data:
   type: volume
   name: n8n_data
   nfs:
-    uid: "{{ lookup('users', 'web-app-n8n-node').uid }}"
-    gid: "{{ lookup('users', 'web-app-n8n-node').gid }}"
+    uid: "{{ lookup('users', 'node').uid }}"
+    gid: "{{ lookup('users', 'node').gid }}"
     mode: "0770"
   mounts:
     - service: n8n

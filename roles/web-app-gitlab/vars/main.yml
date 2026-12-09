@@ -4,9 +4,9 @@ entity_name: "{{ application_id | entity_name }}"
 
 swarm_stack_converge_retries: 600
 
-GITLAB_USER: "{{ lookup('users', 'web-app-gitlab-git').username }}"
-GITLAB_UID: "{{ lookup('users', 'web-app-gitlab-git').uid }}"
-GITLAB_GID: "{{ lookup('users', 'web-app-gitlab-git').gid }}"
+GITLAB_USER: "{{ lookup('users', 'git').username }}"
+GITLAB_UID: "{{ lookup('users', 'git').uid }}"
+GITLAB_GID: "{{ lookup('users', 'git').gid }}"
 
 GITLAB_HOSTNAME: "{{ lookup('container_hostname', application_id) }}"
 GITLAB_TLS_ENABLED: "{{ lookup('tls', application_id, 'enabled') | bool }}"

@@ -1,9 +1,2 @@
 ---
 platform_administrator: {}
-web-app-mobilizon-nobody:
-  username: nobody
-  uid: 65534
-  gid: 65534
-  scope: container
-  accounts: []
-  description: Runtime user of the Alpine based mobilizon image, nobody in aports main/alpine-baselayout/passwd

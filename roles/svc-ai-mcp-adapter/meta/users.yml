@@ -1,5 +1,5 @@
 ---
-svc-ai-mcp-adapter-adapter:
+adapter:
   username: adapter
   uid: 10000
   gid: 10000

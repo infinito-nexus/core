@@ -13,7 +13,7 @@ cache:
   type: volume
   name: weblate_cache
   nfs:
-    uid: "{{ lookup('users', 'web-app-weblate-weblate').uid }}"
+    uid: "{{ lookup('users', 'weblate').uid }}"
     gid: "0"
     mode: "0770"
   mounts:

@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-bookwyrm-bookwyrm:
+bookwyrm:
   username: bookwyrm
   uid: 1000
   gid: 1000

@@ -6,10 +6,14 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from utils.annotations.suppress import is_suppressed_at
+from utils.annotations.suppress import is_suppressed_at, is_suppressed_for_key
 from utils.cache.files import iter_project_files, read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VOLUMES
+from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.roles.mapping import (
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_USERS,
+    ROLE_FILE_META_VOLUMES,
+)
 
 from . import PROJECT_ROOT
 
@@ -17,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _RULE = "users-from-meta"
+_KEY_RULE = "users-key-role-prefix"
 _ALWAYS_ALLOWED = frozenset({"root", "0"})
 _NOT_YET_MIGRATED = frozenset(
     {
@@ -461,6 +466,43 @@ def collect_findings(skipped: frozenset[str]) -> list[str]:
     return sorted(set(findings))
 
 
+def role_prefixed_keys(role: str, text: str) -> list[str]:
+    """
+    Args:
+        role: name of the role directory that owns the users file.
+        text: the content of the role's ``meta/users.yml``.
+
+    Returns:
+        Every user key that is the role name or starts with ``<role>-`` and
+        carries no ``users-key-role-prefix`` marker.
+    """
+    document = load_yaml_str(text) or {}
+    lines = text.splitlines()
+    return [
+        str(key)
+        for key in document
+        if (str(key) == role or str(key).startswith(f"{role}-"))
+        and not is_suppressed_for_key(lines, str(key), _KEY_RULE)
+    ]
+
+
+def collect_key_findings() -> list[str]:
+    """
+    Returns:
+        One ``path: key`` entry per role-prefixed user key in the repository.
+    """
+    findings: list[str] = []
+    for path in iter_project_files():
+        parts = _role_part(path)
+        if parts is None or "/".join(parts[2:]) != ROLE_FILE_META_USERS:
+            continue
+        findings.extend(
+            f"{_relative(path)}: {key}"
+            for key in role_prefixed_keys(parts[1], read_text(path))
+        )
+    return sorted(findings)
+
+
 class TestUsersFromMeta(unittest.TestCase):
     def test_roles_exist(self) -> None:
         self.assertTrue(
@@ -487,6 +529,16 @@ class TestUsersFromMeta(unittest.TestCase):
             "the role's meta/users.yml (scope: container for an image user), "
             "read it through lookup('users', '<key>') and pass it on as a build "
             "argument, environment variable or task value:\n\n"
+            + "\n".join(f"  {finding}" for finding in findings),
+        )
+
+    def test_no_user_key_starts_with_its_role(self) -> None:
+        findings = collect_key_findings()
+        self.assertFalse(
+            findings,
+            f"{len(findings)} user key(s) start with their role id. Key a user "
+            "by its general name: a container user by its username, shared by "
+            "every role whose image ships the same username, uid and gid:\n\n"
             + "\n".join(f"  {finding}" for finding in findings),
         )
 

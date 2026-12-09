@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-kix-kix:
+kix:
   username: kix
   uid: 110010100
   gid: 0

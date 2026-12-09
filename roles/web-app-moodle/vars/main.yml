@@ -49,7 +49,7 @@ MOODLE_CLI_DIR: "{{ [MOODLE_CODE_DIR, MOODLE_CLI_RELPATH] | path_join }}"
 MOODLE_CONFIG: "{{ [MOODLE_CODE_DIR, 'config.php'] | path_join }}"
 MOODLE_PLUGIN_CONFIG_SCRIPT: "/tmp/infinito-plugin-config.php"
 
-MOODLE_RUNTIME_USER: "{{ lookup('users', 'web-app-moodle-www-data').username }}"
+MOODLE_RUNTIME_USER: "{{ lookup('users', 'www-data').username }}"
 MOODLE_RUNTIME_USER_GROUP: "{{ MOODLE_RUNTIME_USER }}:{{ MOODLE_RUNTIME_USER }}"
 
 MOODLE_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"

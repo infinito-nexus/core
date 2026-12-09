@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-svc-translate-translate:
+translate:
   username: translate
   uid: 10000
   gid: 10000

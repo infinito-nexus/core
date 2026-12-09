@@ -1,5 +1,5 @@
 ---
-svc-ai-ltengine-ltengine:
+ltengine:
   username: ltengine
   uid: 999
   gid: 999

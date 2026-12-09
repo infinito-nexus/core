@@ -1,5 +1,5 @@
 ---
-svc-db-postgres-postgres:
+postgres:
   username: postgres
   uid: 999
   gid: 999

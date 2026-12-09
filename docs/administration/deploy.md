@@ -39,6 +39,7 @@ When you need to redeploy after changes, repeat the same two `infinito` commands
 - Store the password file next to the inventory file.
 - Update `--include` whenever the target app set changes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
+- `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password. The renames live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
 
 ## Custom Roles 🧩
 

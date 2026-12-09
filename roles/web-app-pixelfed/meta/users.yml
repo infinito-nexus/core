@@ -1,9 +1,9 @@
 ---
 platform_administrator: {}
-web-app-pixelfed-www-data:
+www-data:
   username: www-data
   uid: 33
   gid: 33
   scope: container
   accounts: []
-  description: Runtime user of the pixelfed image, uid from upstream Dockerfile ARG RUNTIME_UID=33 RUNTIME_GID=33 (v0.15.2)
+  description: "Web server user of the images built on Debian (php apache and fpm images and their derivatives): Debian base-passwd passwd.master www-data 33:33"

@@ -15,7 +15,7 @@ MASTODON_SIDEKIQ_SERVICE_NAME: "sidekiq"
 MASTODON_MIGRATE_CONTAINER: "{{ lookup('config', application_id, 'services.mastodon.name') }}-migrate"
 MASTODON_MIGRATE_SERVICE_NAME: "migrate"
 
-MASTODON_RUNTIME_OWNER: "{{ lookup('users', 'web-app-mastodon-mastodon').uid }}:{{ lookup('users', 'web-app-mastodon-mastodon').gid }}"
+MASTODON_RUNTIME_OWNER: "{{ lookup('users', 'mastodon').uid }}:{{ lookup('users', 'mastodon').gid }}"
 MASTODON_PUBLIC_SYSTEM_DIR: "{{ lookup('volume', application_id, 'data').target }}"
 
 MASTODON_ALLOWED_PRIVATE_ADDRESSES: "{{ lookup('config', 'svc-db-postgres', 'networks.local.subnet') if 'web-app-chess' in group_names else ''}}"

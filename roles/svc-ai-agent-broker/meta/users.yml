@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-svc-ai-agent-broker-broker:
+broker:
   username: broker
   uid: 10000
   gid: 10000

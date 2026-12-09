@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-svc-xmpp-ejabberd:
+ejabberd:
   username: ejabberd
   uid: 9000
   gid: 9000

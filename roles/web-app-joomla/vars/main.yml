@@ -37,7 +37,7 @@ JOOMLA_USER_NAME: "{{ lookup('users', 'platform_administrator').username }}"
 JOOMLA_USER: "{{ JOOMLA_USER_NAME | capitalize }}"
 JOOMLA_USER_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
 JOOMLA_USER_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
-JOOMLA_WEB_USER: "{{ lookup('users', 'web-app-joomla-www-data').username }}"
+JOOMLA_WEB_USER: "{{ lookup('users', 'www-data').username }}"
 
 JOOMLA_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 JOOMLA_DESIGN_LOGO_ENABLED: "{{ JOOMLA_DESIGN_ENABLED | bool and lookup('design', application_id).logo is string }}"

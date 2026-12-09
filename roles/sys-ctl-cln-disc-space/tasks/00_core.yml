@@ -26,7 +26,7 @@
       - "NEXTCLOUD_APPLICATION_CONTAINER={{ lookup('config', 'web-app-nextcloud', 'services.nextcloud.name') }}"
       - "NEXTCLOUD_APPLICATION_STACK={{ 'web-app-nextcloud' | entity_name }}"
       - "NEXTCLOUD_APPLICATION_SERVICE_KEY=nextcloud"
-      - "NEXTCLOUD_APPLICATION_USER={{ lookup('config', 'web-app-nextcloud', 'users.web-app-nextcloud-www-data.username') }}"
+      - "NEXTCLOUD_APPLICATION_USER={{ lookup('config', 'web-app-nextcloud', 'users.www-data-alpine.username') }}"
       - "MASTODON_APPLICATION_CONTAINER={{ lookup('config', 'web-app-mastodon', 'services.mastodon.name') }}"
       - "MASTODON_APPLICATION_STACK={{ 'web-app-mastodon' | entity_name }}"
       - "MASTODON_APPLICATION_SERVICE_KEY=mastodon"

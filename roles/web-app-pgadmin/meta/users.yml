@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-pgadmin-pgadmin:
+pgadmin:
   username: pgadmin
   uid: 5050
   gid: 0

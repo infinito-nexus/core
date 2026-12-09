@@ -8,8 +8,8 @@ pds_data:
 broker_data:
   type: volume
   nfs:
-    uid: "{{ lookup('users', 'web-app-bluesky-node').uid }}"
-    gid: "{{ lookup('users', 'web-app-bluesky-node').gid }}"
+    uid: "{{ lookup('users', 'node').uid }}"
+    gid: "{{ lookup('users', 'node').gid }}"
     mode: "0700"
   mounts:
     - service: broker

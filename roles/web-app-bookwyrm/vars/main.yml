@@ -41,9 +41,9 @@ BOOKWYRM_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~
 BOOKWYRM_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~'.version') }}"
 BOOKWYRM_REPOSITORY: "{{ lookup('config', application_id, 'services.' ~ entity_name ~'.repository') }}"
 BOOKWYRM_REF: "{{ lookup('config', application_id, 'services.' ~ entity_name ~'.ref') }}"
-BOOKWYRM_USER: "{{ lookup('users', 'web-app-bookwyrm-bookwyrm').username }}"
-BOOKWYRM_UID: "{{ lookup('users', 'web-app-bookwyrm-bookwyrm').uid }}"
-BOOKWYRM_GID: "{{ lookup('users', 'web-app-bookwyrm-bookwyrm').gid }}"
+BOOKWYRM_USER: "{{ lookup('users', 'bookwyrm').username }}"
+BOOKWYRM_UID: "{{ lookup('users', 'bookwyrm').uid }}"
+BOOKWYRM_GID: "{{ lookup('users', 'bookwyrm').gid }}"
 BOOKWYRM_WORKER_CONTAINER: "{{ lookup('config', application_id, 'services.worker.name') }}"
 BOOKWYRM_MIGRATE_CONTAINER: "{{ lookup('config', application_id, 'services.migrate.name') }}"
 

@@ -6,7 +6,7 @@ erpnext-api-bot:
   accounts: []
   description: API-only Basic-auth bot used by the Playwright suite (NOT an OIDC user)
 platform_administrator: {}
-web-app-erpnext-frappe:
+frappe:
   username: frappe
   uid: 1000
   gid: 0

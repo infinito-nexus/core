@@ -18,6 +18,7 @@ import unittest.mock as mock
 from collections import OrderedDict
 from pathlib import Path
 
+from plugins.filter.reserved_users import reserved_usernames
 from utils.cache import base as cache_base
 from utils.cache import tokens as cache_tokens
 from utils.cache import users as cache_users
@@ -139,42 +140,58 @@ class TestLoadUserDefs(unittest.TestCase):
                 cache_users._load_user_defs(roles)
 
 
+WWW_DATA = "www-data: {username: www-data, uid: 33, scope: container, accounts: []}\n"
+ALPINE_WWW_DATA = (
+    "www-data-alpine: {username: www-data, uid: 82, scope: container, accounts: []}\n"
+)
+
+
 class TestContainerScope(unittest.TestCase):
-    def _defs(self, tmp: str, entry: str) -> OrderedDict:
+    @staticmethod
+    def _defs(tmp: str, **files: str) -> OrderedDict:
         roles = Path(tmp) / "roles"
-        for role in ("web-app-a", "web-app-b"):
-            _write(roles / role / ROLE_FILE_META_USERS, entry.format(role=role))
-        _write(roles / "web-app-c" / ROLE_FILE_META_USERS, "www-data: {uid: 33}\n")
+        for role, content in files.items():
+            _write(roles / role / ROLE_FILE_META_USERS, content)
         return cache_users._load_user_defs(roles)
 
-    def test_container_users_are_exempt_from_global_uniqueness(self):
+    def _assert_refused(self, **files: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            self._defs(tmp, **files)
+
+    def test_roles_sharing_an_image_user_declare_one_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
-            defs = self._defs(
-                tmp,
-                "{role}-www-data: {{username: www-data, uid: 33, gid: 33, "
-                "scope: container, accounts: []}}\n",
-            )
+            defs = self._defs(tmp, a=WWW_DATA, b=WWW_DATA, c="alice: {uid: 33}\n")
             users = cache_users._build_users(
                 defs, primary_domain="x.example", start_id=1001, become_pwd="pw"
             )
-        self.assertEqual(
-            {users[key]["uid"] for key in ("web-app-a-www-data", "web-app-b-www-data")},
-            {users["www-data"]["uid"]},
+        self.assertEqual(users["www-data"]["uid"], users["alice"]["uid"])
+
+    def test_a_shared_image_user_declared_differently_is_refused(self):
+        self._assert_refused(a=WWW_DATA, b=WWW_DATA.replace("}", ", gid: 0}"))
+
+    def test_a_key_both_image_user_and_platform_user_is_refused(self):
+        self._assert_refused(a=WWW_DATA, b="www-data: {accounts: []}\n")
+
+    def test_one_image_user_under_two_keys_is_refused(self):
+        self._assert_refused(
+            a=WWW_DATA, b=WWW_DATA.replace("www-data:", "www-data-copy:", 1)
         )
+
+    def test_a_variant_key_needs_another_user_under_the_plain_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            defs = self._defs(tmp, a=WWW_DATA, b=ALPINE_WWW_DATA)
+        self.assertEqual(["www-data", "www-data-alpine"], sorted(defs))
+        self._assert_refused(b=ALPINE_WWW_DATA)
 
     def test_malformed_container_users_raise(self):
         for entry in (
-            "{role}-x: {{uid: 33, scope: image, accounts: []}}\n",
-            "{role}-x: {{uid: 33, scope: container, accounts: [identity]}}\n",
-            "{role}-x: {{scope: container, accounts: []}}\n",
-            "x: {{uid: 33, scope: container, accounts: []}}\n",
+            "x: {uid: 33, scope: image, accounts: []}\n",
+            "x: {uid: 33, scope: container, accounts: [identity]}\n",
+            "x: {scope: container, accounts: []}\n",
+            WWW_DATA.replace("www-data:", "web-app-a-www-data:", 1),
         ):
-            with (
-                self.subTest(entry=entry),
-                tempfile.TemporaryDirectory() as tmp,
-                self.assertRaises(ValueError),
-            ):
-                self._defs(tmp, entry)
+            with self.subTest(entry=entry):
+                self._assert_refused(a=entry)
 
 
 class TestBuildUsers(unittest.TestCase):
@@ -203,6 +220,15 @@ class TestBuildUsers(unittest.TestCase):
         )
         self.assertEqual(users["alice"]["uid"], 5000)
         self.assertEqual(users["bob"]["uid"], 1001)
+
+    def test_a_retired_uid_is_never_allocated_again(self):
+        retired = min(cache_users.RETIRED_UIDS)
+        defs = OrderedDict([("alice", {}), ("bob", {})])
+        users = cache_users._build_users(
+            defs, primary_domain="x.example", start_id=retired, become_pwd="pw"
+        )
+        self.assertNotIn(retired, [users["alice"]["uid"], users["bob"]["uid"]])
+        self.assertEqual(users["alice"]["uid"], retired + 1)
 
     def test_duplicate_explicit_uid_raises(self):
         defs = OrderedDict(
@@ -465,6 +491,16 @@ class TestGetUserDefaults(unittest.TestCase):
             defaults = cache_users.get_user_defaults(roles_dir=roles)
             self.assertIn("mariadb", defaults)
             self.assertEqual(defaults["mariadb"]["accounts"], [])
+
+    def test_an_image_user_keyed_by_a_role_suffix_keeps_the_reservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = _seed_minimal_user_role(Path(tmp), "web-app-foo")
+            _write(
+                roles / "svc-db-mariadb" / ROLE_FILE_META_USERS,
+                "mariadb: {uid: 999, scope: container, accounts: []}\n",
+            )
+            defaults = cache_users.get_user_defaults(roles_dir=roles)
+        self.assertIn("mariadb", reserved_usernames(defaults))
 
 
 class TestGetMergedUsersWithOverrides(unittest.TestCase):

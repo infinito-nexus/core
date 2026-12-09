@@ -1,5 +1,5 @@
 ---
-svc-net-tor-smtp-gateway:
+gateway:
   username: gateway
   uid: 10000
   gid: 10000

@@ -2,7 +2,7 @@
 platform_administrator:
   tokens:
     web-app-mattermost: ""
-web-app-mattermost-mattermost:
+mattermost:
   username: mattermost
   uid: 2000
   gid: 2000

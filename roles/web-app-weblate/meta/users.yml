@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-weblate-weblate:
+weblate:
   username: weblate
   uid: 1000
   gid: 1000

@@ -3,8 +3,8 @@ data:
   type: volume
   name: moodle_data
   nfs:
-    uid: "{{ lookup('users', 'web-app-moodle-www-data').uid }}"
-    gid: "{{ lookup('users', 'web-app-moodle-www-data').gid }}"
+    uid: "{{ lookup('users', 'www-data').uid }}"
+    gid: "{{ lookup('users', 'www-data').gid }}"
     mode: "0770"
   mounts:
     - service: moodle

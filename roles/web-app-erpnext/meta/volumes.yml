@@ -3,8 +3,8 @@ sites:
   type: volume
   name: erpnext_sites
   nfs:
-    uid: "{{ lookup('users', 'web-app-erpnext-frappe').uid }}"
-    gid: "{{ lookup('users', 'web-app-erpnext-frappe').gid }}"
+    uid: "{{ lookup('users', 'frappe').uid }}"
+    gid: "{{ lookup('users', 'frappe').gid }}"
     mode: "0770"
   mounts:
     - service: configurator
@@ -25,8 +25,8 @@ logs:
   type: volume
   name: erpnext_logs
   nfs:
-    uid: "{{ lookup('users', 'web-app-erpnext-frappe').uid }}"
-    gid: "{{ lookup('users', 'web-app-erpnext-frappe').gid }}"
+    uid: "{{ lookup('users', 'frappe').uid }}"
+    gid: "{{ lookup('users', 'frappe').gid }}"
     mode: "0770"
   mounts:
     - service: configurator

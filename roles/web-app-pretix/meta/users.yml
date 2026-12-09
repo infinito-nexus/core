@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-pretix-pretixuser:
+pretixuser:
   username: pretixuser
   uid: 15371
   gid: 15371

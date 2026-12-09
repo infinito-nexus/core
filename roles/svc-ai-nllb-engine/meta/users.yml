@@ -1,5 +1,5 @@
 ---
-svc-ai-nllb-engine-nllb:
+nllb:
   username: nllb
   uid: 999
   gid: 999

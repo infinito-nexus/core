@@ -1,9 +1,9 @@
 ---
 platform_administrator: {}
-web-app-bluesky-node:
+node:
   username: node
   uid: 1000
   gid: 1000
   scope: container
   accounts: []
-  description: Login-broker user of the node image, addgroup/adduser 1000 in nodejs/docker-node Dockerfile
+  description: User of the node image and the images built on it, addgroup/adduser 1000 in nodejs/docker-node Dockerfile

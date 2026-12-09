@@ -28,10 +28,10 @@ WAZUH_MANAGER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.en
 WAZUH_DASHBOARD_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'dashboard.env'] | path_join }}"
 WAZUH_INDEXER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'indexer.env'] | path_join }}"
 WAZUH_CERTS_GENERATOR_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'certs_generator.env'] | path_join }}"
-WAZUH_INDEXER_UID: "{{ lookup('users', 'web-app-wazuh-wazuh-indexer').uid }}"
-WAZUH_INDEXER_GID: "{{ lookup('users', 'web-app-wazuh-wazuh-indexer').gid }}"
-WAZUH_MANAGER_UID: "{{ lookup('users', 'web-app-wazuh-wazuh').uid }}"
-WAZUH_MANAGER_GID: "{{ lookup('users', 'web-app-wazuh-wazuh').gid }}"
+WAZUH_INDEXER_UID: "{{ lookup('users', 'wazuh-indexer').uid }}"
+WAZUH_INDEXER_GID: "{{ lookup('users', 'wazuh-indexer').gid }}"
+WAZUH_MANAGER_UID: "{{ lookup('users', 'wazuh').uid }}"
+WAZUH_MANAGER_GID: "{{ lookup('users', 'wazuh').gid }}"
 WAZUH_CERTS_DIR_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs' ] | path_join }}"
 WAZUH_CERTS_CONFIG_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.yml' ] | path_join }}"
 WAZUH_CERTS_ENTRYPOINT_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs-entrypoint.sh' ] | path_join }}"
@@ -66,11 +66,11 @@ WAZUH_INDEXER_ADMIN_HASH: "{{ WAZUH_INDEXER_ADMIN_PASSWORD | bcrypt_hash(applica
 WAZUH_PLATFORM_ADMIN_USERNAME: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).username }}"
 WAZUH_PLATFORM_ADMIN_HASH: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).password | bcrypt_hash(application_id ~ ':platform-admin') }}"
 
-WAZUH_DASHBOARD_SERVICE_USERNAME: "{{ lookup('users', 'web-app-wazuh-dashboard').username }}"
+WAZUH_DASHBOARD_SERVICE_USERNAME: "{{ lookup('users', 'kibanaserver').username }}"
 WAZUH_DASHBOARD_SERVICE_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.dashboard_service_password') }}"
 WAZUH_DASHBOARD_SERVICE_HASH: "{{ WAZUH_DASHBOARD_SERVICE_PASSWORD | bcrypt_hash(application_id ~ ':dashboard-service') }}"
 
-WAZUH_WUI_USERNAME: "{{ lookup('users', 'web-app-wazuh-api').username }}"
+WAZUH_WUI_USERNAME: "{{ lookup('users', 'wazuh-wui').username }}"
 WAZUH_WUI_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.wazuh_wui_password') }}"
 
 WAZUH_CLUSTER_KEY: "{{ lookup('config', application_id, 'secrets.credentials.manager_cluster_key') }}"

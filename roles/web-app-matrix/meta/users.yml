@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-matrix-synapse:
+synapse:
   username: synapse
   uid: 991
   gid: 991

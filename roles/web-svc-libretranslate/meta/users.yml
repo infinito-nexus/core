@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-svc-libretranslate-libretranslate:
+libretranslate:
   username: libretranslate
   uid: 1032
   gid: 1032

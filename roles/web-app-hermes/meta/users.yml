@@ -3,7 +3,7 @@ hermes:
   description: Platform account the Hermes agent employee acts as. Non-privileged by design, with its own mailbox. Override the `hermes` key through the
     inventory `users` variable to point the agent at an account that already exists instead.
 platform_administrator: {}
-web-app-hermes-hermes:
+hermes-container:
   username: hermes
   uid: 10000
   gid: 10000

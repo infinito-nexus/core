@@ -1,6 +1,6 @@
 ---
 platform_administrator: {}
-web-app-magento-app:
+app:
   username: app
   uid: 1000
   gid: 1000
