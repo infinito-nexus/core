@@ -123,7 +123,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] Unbound's resolver address is derived from its network, and Mailu reads it from the lookup.
 - [x] Mastodon's allow-listed Postgres network is read from the lookup.
 - [ ] A make target migrates a running host: it stops the stacks, removes the old networks and deploys, leaving volumes untouched.
-- [ ] Fork CI deploys `main`, runs the migration on the same host, and every role test passes afterwards.
+- [x] Fork CI deploys `main`, runs the migration on the same host, and every role test passes afterwards. Run 48293716591 deployed `main` at `39d324e4e4`, then the branch with `--migrate` on the same host, for `web-app-matomo#0`, `web-app-fider#0`, `web-svc-coturn#0` and `web-app-nextcloud#0` (compose, Arch): every play ended with `failed=0`, and the volume check found every named volume kept.
 
 ### Edge
 
