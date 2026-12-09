@@ -3,8 +3,8 @@ from __future__ import annotations
 import os
 import re
 from unittest import TestCase, main
-from unittest.mock import patch
 
+from utils.roles.applications.services.cpus import resolve_cpus
 from utils.security import pipeline
 
 
@@ -32,24 +32,19 @@ class TestPipeline(TestCase):
             "severity",
             "fixed_only",
             "workers",
-            "cpus",
             "mem_limit",
             "db_update",
         )
         config = pipeline.pipeline().scan_config(
             {
                 **{key: runtime[key] for key in keys},
+                "cpus": float(resolve_cpus(runtime["cpus"], os.cpu_count())),
                 "trivy_unmatched_os": services["trivy"]["unmatched_os"],
             }
         )
         self.assertLessEqual(
             set(config.severity.values()), set(pipeline.pipeline().ACTIONS)
         )
-
-    def test_a_percentage_cpu_cap_resolves_against_this_host(self):
-        services = {"runtime": {"cpus": "50%"}}
-        with patch.object(pipeline, "role_services", return_value=services):
-            self.assertEqual(pipeline.engine_cpus(), round(os.cpu_count() / 2, 2))
 
 
 if __name__ == "__main__":
