@@ -17,6 +17,7 @@ const {
   WORKSPACE_RUN_MS,
   appLines,
   semaphoreFetch,
+  settledOutput,
   signInSemaphoreBreakglass,
   workspaceSurvey,
 } = require("./personas/utils/workspace");
@@ -612,7 +613,7 @@ async function runTask(sem, template, environment, budgetMs) {
       { timeout: resolveTimeout(budgetMs), intervals: [3_000], message: `the ${template} task ${task.id} must finish` },
     )
     .toBe(true);
-  const lines = appLines(await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`));
+  const lines = appLines(await settledOutput(() => sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`)));
   return { template, id: task.id, status: record.status, record, lines, started, finished: Date.now() };
 }
 

@@ -16,6 +16,7 @@ const {
   ANSI,
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
+  settledOutput,
   sshEd25519PublicLine,
   strictFlag,
   targetAddressIn,
@@ -733,7 +734,7 @@ exports.register = function (shared) {
         .catch((stop) => console.warn(`${LABEL}: stopping ${what} (task ${taskId}) failed: ${firstLine(stop)}`));
       throw error;
     }
-    const output = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+    const output = await settledOutput(() => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`));
     return {
       id: taskId,
       what,

@@ -4,7 +4,7 @@ const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { apiFetchOnion, decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = require("./personas");
-const { ANSI, TASK_FINISHED, WORKSPACE_RUN_MS, WORKSPACE_TEMPLATE, strictFlag } = require("./personas/utils/workspace");
+const { ANSI, TASK_FINISHED, WORKSPACE_RUN_MS, WORKSPACE_TEMPLATE, settledOutput, strictFlag } = require("./personas/utils/workspace");
 
 const TASK_POLL_INTERVAL_MS = 5_000;
 const REQUEST_MS = 30_000;
@@ -285,7 +285,7 @@ async function awaitTask(shared, page, projectId, taskId, runMs, label) {
       },
     )
     .toBe(true);
-  const output = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+  const output = await settledOutput(() => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`));
   return { task, lines: output.map((line) => line.output) };
 }
 
