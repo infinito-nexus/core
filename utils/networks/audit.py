@@ -1,0 +1,258 @@
+"""IPv6 audit of the role tree.
+
+Every ``roles/*/meta/networks.yml`` carries an ``ipv6`` block whose ``state``
+gates dual-stack for the role's networks. This module validates that block,
+collects the static findings that keep a role from ``verified``, and tells a
+role without ``meta/networks.yml`` whether it has a network surface at all.
+
+Used by the lints under ``tests/lint/ansible/roles/meta/`` and by
+``cli contributing network ipv6 audit``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_NETWORKS
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+    from pathlib import Path
+
+ROLES_DIR = PROJECT_ROOT / "roles"
+
+IPV6_KEY = "ipv6"
+STATE_PENDING = "pending"
+STATE_VERIFIED = "verified"
+STATE_UNSUPPORTED = "unsupported"
+STATES = (STATE_PENDING, STATE_VERIFIED, STATE_UNSUPPORTED)
+NO_SURFACE = "no network surface"
+UNDECLARED = "undeclared"
+
+_KEYS = frozenset({"state", "issue", "pr", "workaround"})
+_UPSTREAM_ISSUE = re.compile(r"https://[^\s/]+/\S+/issues/[1-9]\d*")
+_UPSTREAM_PR = re.compile(r"https://[^\s/]+/\S+/(?:pull|pulls|merge_requests)/[1-9]\d*")
+_CORE_ISSUE = re.compile(r"https://github\.com/infinito-nexus/core/issues/[1-9]\d*")
+
+_FINDING_DIRS = ("templates", "vars")
+_SURFACE_DIRS = (
+    "templates",
+    "vars",
+    "defaults",
+    "tasks",
+    "handlers",
+    "files",
+    "filter_plugins",
+    "library",
+    "lookup_plugins",
+)
+
+_IPV4_ANY = re.compile(r"(?<![\w.-])0\.0\.0\.0(?![\d./-])")
+_LOOPBACK_BIND = re.compile(
+    r"(?i)\b(?:bind|listen)\w*\b[^\n]*?(?<!://)(?<![\w.])127\.0\.0\.1(?![\d./])"
+)
+_RESOLVER_IPV6_OFF = re.compile(r"\bipv6=off\b")
+_ALLOWLIST = re.compile(
+    r"(?i)allow|trust|whitelist|relaynets|mynetworks|access-control|real_ip_from"
+)
+_IPV4_RANGE = re.compile(
+    r"(?<![\w.])\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d{1,2}\b|networks\.local\.subnet\b"
+)
+_IPV6_RANGE = re.compile(r"::|subnet6|ipv6|ip6\b|/64\b|/128\b")
+_SURFACE = re.compile(
+    r"(?i)\b(?:listen|bind|resolver|nftables|iptables|ip6tables|ipv4|ipv6|subnet)\b"
+    r"|(?<![\w.])\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\w.])"
+)
+_ANSIBLE_PROSE = re.compile(r"^\s*(?:-\s+)?(?:name|listen):|^\s*#")
+
+
+@dataclass(frozen=True)
+class RoleAudit:
+    """One row of the audit report.
+
+    Args:
+        role: the role directory name.
+        state: an ``ipv6.state``, ``UNDECLARED`` for a role with a network
+            surface but no ``meta/networks.yml``, or ``NO_SURFACE``.
+        findings: the static findings, as ``<path>:<line>: <kind>``.
+        schema: the schema errors of the ``ipv6`` block.
+    """
+
+    role: str
+    state: str
+    findings: tuple[str, ...]
+    schema: tuple[str, ...]
+
+
+def schema_errors(block: object) -> list[str]:
+    """Why an ``ipv6`` block of ``meta/networks.yml`` is invalid.
+
+    Args:
+        block: the value of the ``ipv6`` key, ``None`` when it is missing.
+
+    Returns:
+        One message per violation; empty for a valid block.
+    """
+    if block is None:
+        return ["ipv6.state is missing"]
+    if not isinstance(block, dict):
+        return [f"ipv6 must be a mapping, got {type(block).__name__}"]
+    errors = [f"ipv6.{key} is not a known key" for key in sorted(set(block) - _KEYS)]
+    state = block.get("state")
+    if state is None:
+        errors.append("ipv6.state is missing")
+    elif state not in STATES:
+        errors.append(f"ipv6.state {state!r} is not one of {', '.join(STATES)}")
+    for key, pattern, what in (
+        ("issue", _UPSTREAM_ISSUE, "an upstream issue URL"),
+        ("pr", _UPSTREAM_PR, "an upstream pull request URL"),
+    ):
+        value = block.get(key)
+        if value is None:
+            if state == STATE_UNSUPPORTED:
+                errors.append(f"ipv6.{key} is required for {STATE_UNSUPPORTED}")
+        elif not (isinstance(value, str) and pattern.fullmatch(value)):
+            errors.append(f"ipv6.{key} {value!r} is not {what}")
+    if "workaround" in block:
+        workarounds = block["workaround"]
+        if not isinstance(workarounds, list) or not workarounds:
+            errors.append("ipv6.workaround must be a non-empty list of issue URLs")
+        else:
+            errors.extend(
+                f"ipv6.workaround {entry!r} is not an infinito-nexus/core issue URL"
+                for entry in workarounds
+                if not (isinstance(entry, str) and _CORE_ISSUE.fullmatch(entry))
+            )
+    return errors
+
+
+def text_findings(text: str) -> list[tuple[int, str]]:
+    """The static IPv6 findings of one file.
+
+    Args:
+        text: the file content.
+
+    Returns:
+        ``(line, kind)`` per finding, ``line`` counted from 1.
+    """
+    findings: list[tuple[int, str]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if _IPV4_ANY.search(line):
+            findings.append((number, "0.0.0.0 bind"))
+        if _LOOPBACK_BIND.search(line):
+            findings.append((number, "127.0.0.1 bind"))
+        if _RESOLVER_IPV6_OFF.search(line):
+            findings.append((number, "ipv6=off resolver"))
+        if (
+            _ALLOWLIST.search(line)
+            and _IPV4_RANGE.search(line)
+            and not _IPV6_RANGE.search(line)
+        ):
+            findings.append((number, "IPv4-only allowlist"))
+    return findings
+
+
+def _files_under(role_dir: Path, subdirs: Iterable[str]) -> Iterator[Path]:
+    for subdir in subdirs:
+        root = role_dir / subdir
+        if root.is_dir():
+            yield from sorted(p for p in root.rglob("*") if p.is_file())
+
+
+def _text_of(path: Path) -> str | None:
+    try:
+        return read_text(str(path))
+    except (UnicodeDecodeError, PermissionError):
+        return None
+
+
+def role_findings(role_dir: Path) -> list[str]:
+    """The static IPv6 findings in a role's templates and vars.
+
+    Args:
+        role_dir: the role directory.
+
+    Returns:
+        ``<path>:<line>: <kind>`` per finding, the path relative to the
+        repository root.
+    """
+    findings: list[str] = []
+    for path in _files_under(role_dir, _FINDING_DIRS):
+        text = _text_of(path)
+        if text is None:
+            continue
+        relative = path.relative_to(PROJECT_ROOT).as_posix()
+        findings.extend(
+            f"{relative}:{line}: {kind}" for line, kind in text_findings(text)
+        )
+    return findings
+
+
+def has_network_surface(role_dir: Path) -> bool:
+    """Whether a role holds listen, bind, address, resolver or firewall code.
+
+    Args:
+        role_dir: the role directory.
+    """
+    for path in _files_under(role_dir, _SURFACE_DIRS):
+        text = _text_of(path)
+        if text is None:
+            continue
+        if any(
+            _SURFACE.search(line)
+            for line in text.splitlines()
+            if not _ANSIBLE_PROSE.match(line)
+        ):
+            return True
+    return False
+
+
+def ipv6_block(role_dir: Path) -> tuple[bool, object]:
+    """The ``ipv6`` block of a role's ``meta/networks.yml``.
+
+    Args:
+        role_dir: the role directory.
+
+    Returns:
+        ``(declared, block)``: ``declared`` is whether the role has a
+        ``meta/networks.yml``; ``block`` is its ``ipv6`` value or ``None``.
+    """
+    path = role_dir / ROLE_FILE_META_NETWORKS
+    if not path.is_file():
+        return False, None
+    data = load_yaml_any(str(path), default_if_missing=None)
+    return True, data.get(IPV6_KEY) if isinstance(data, dict) else None
+
+
+def audit_role(role_dir: Path) -> RoleAudit:
+    """Audit one role.
+
+    Args:
+        role_dir: the role directory.
+    """
+    declared, block = ipv6_block(role_dir)
+    findings = tuple(role_findings(role_dir))
+    if not declared:
+        state = UNDECLARED if has_network_surface(role_dir) else NO_SURFACE
+        return RoleAudit(role_dir.name, state, findings, ())
+    schema = tuple(schema_errors(block))
+    state = block.get("state") if isinstance(block, dict) else None
+    return RoleAudit(
+        role_dir.name, state if state in STATES else UNDECLARED, findings, schema
+    )
+
+
+def audit_roles(roles_dir: Path) -> list[RoleAudit]:
+    """Audit every role.
+
+    Args:
+        roles_dir: the roles tree.
+    """
+    return [
+        audit_role(role_dir)
+        for role_dir in sorted(p for p in roles_dir.iterdir() if p.is_dir())
+    ]
