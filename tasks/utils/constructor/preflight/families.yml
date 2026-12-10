@@ -28,4 +28,5 @@
            ansible_facts['all_ipv6_addresses'],
            preflight_ipv6_default_routes.stdout,
            NETWORK_ULA_PREFIX,
-           IS_SWARM_MODE | bool) }}
+           IS_SWARM_MODE | bool,
+           DOCKER_IN_CONTAINER | bool) }}
