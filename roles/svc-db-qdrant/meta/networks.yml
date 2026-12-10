@@ -8,3 +8,5 @@ overlay:
   consumer:
     kind: [services_flags, mcp_client]
     key: qdrant
+ipv6:
+  state: pending
