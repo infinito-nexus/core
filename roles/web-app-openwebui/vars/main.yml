@@ -46,7 +46,17 @@ OPENWEBUI_AGENT_GROUPS:
   hermes: "/{{ lookup('rbac_group_path', application_id='web-app-hermes', role='agent-user') }}"
   openclaw: "/{{ lookup('rbac_group_path', application_id='web-app-openclaw', role='agent-user') }}"
 OPENWEBUI_AGENT_MODELS: "{{ OPENWEBUI_AGENT_GROUPS if (OPENWEBUI_AGENT_BROKER_ENABLED | bool) else {} }}"
-OPENWEBUI_AGENT_MODEL_IDS: "{{ OPENWEBUI_AGENT_MODELS | list | reject('in', AI_AGENT_PLATFORMS_REFUSED) | list }}"
+OPENWEBUI_AGENT_PROFILES: >-
+  {%- set out = {} -%}
+  {%- for role in query('fileglob', [lookup('path_absolute', 'agents/roles'), '*', 'agent.yml'] | path_join) | map('dirname') | map('basename') | sort -%}
+    {%- set runtime = lookup('agent_config', role, 'runtime') -%}
+    {%- if runtime in OPENWEBUI_AGENT_MODELS and runtime not in AI_AGENT_PLATFORMS_REFUSED -%}
+      {%- set _ = out.update({'agent/' ~ role: OPENWEBUI_AGENT_MODELS[runtime]}) -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ out }}
+OPENWEBUI_AGENT_GRANTS: "{{ OPENWEBUI_AGENT_MODELS | combine(OPENWEBUI_AGENT_PROFILES) }}"
+OPENWEBUI_AGENT_MODEL_IDS: "{{ (OPENWEBUI_AGENT_MODELS | list | reject('in', AI_AGENT_PLATFORMS_REFUSED) | list) + (OPENWEBUI_AGENT_PROFILES | list) }}"
 OPENWEBUI_MODEL_GRANTS_ENABLED: "{{ (OPENWEBUI_LITELLM_ENABLED | bool) or (OPENWEBUI_AGENT_MODELS | length > 0) }}"
 OPENWEBUI_API_KEY_NEEDED: "{{ (OPENWEBUI_MODEL_GRANTS_ENABLED | bool) or (OPENWEBUI_MCP_SERVERS | length > 0) }}"
 OPENWEBUI_GATEWAY_FAILED_RC: 3

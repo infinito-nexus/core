@@ -11,7 +11,7 @@ import sse
 
 PROTOCOL_VERSION = "2025-06-18"
 SESSION_HEADER = "Mcp-Session-Id"
-EXPIRED_SESSION_STATUS = 404
+EXPIRED_SESSION_STATUSES = (400, 404)
 
 
 class Endpoint(NamedTuple):
@@ -161,9 +161,9 @@ class McpUpstream:
             self.forget_session()
             raise
         except urllib.error.HTTPError as error:
-            if error.code != EXPIRED_SESSION_STATUS:
-                raise
             self.forget_session()
+            if error.code not in EXPIRED_SESSION_STATUSES:
+                raise
             self.handshake()
             parsed, status = self.exchange(envelope)
 

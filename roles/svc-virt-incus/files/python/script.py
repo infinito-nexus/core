@@ -119,20 +119,24 @@ def restore_plan(snapshots: list, request_prefix: str) -> tuple[list[str], str |
     return [request["name"] for request in requests], target
 
 
-def prune_plan(snapshots: list, request_prefix: str, keep: int) -> list[str]:
+def prune_plan(
+    snapshots: list, request_prefix: str, keep: int, protect: int
+) -> list[str]:
     """Args:
         snapshots: ``incus query /1.0/instances/<name>/snapshots?recursion=1``.
         request_prefix: the prefix that turns a snapshot into a restore request.
-        keep: how many snapshots of the instance stay.
+        keep: how many of the newest snapshots of the instance stay.
+        protect: how many of the oldest snapshots of the instance stay.
 
     Returns:
-        Every snapshot but the newest ``keep``, oldest first; restore requests
-        are not counted, the restore pass deletes them.
+        Every snapshot between the oldest ``protect`` and the newest ``keep``,
+        oldest first; restore requests are not counted, the restore pass
+        deletes them.
     """
     kept = sorted(
         (s for s in snapshots if not s["name"].startswith(request_prefix)),
         key=lambda snapshot: snapshot["created_at"],
-    )
+    )[protect:]
     return [snapshot["name"] for snapshot in kept[: max(len(kept) - keep, 0)]]
 
 
@@ -147,7 +151,9 @@ def disk_only(server: dict, extension: str) -> bool:
     return extension in server["api_extensions"]
 
 
-def _serve(instance: str, project: str, request_prefix: str, keep: int) -> None:
+def _serve(
+    instance: str, project: str, request_prefix: str, keep: int, protect: int
+) -> None:
     path = f"/1.0/instances/{instance}"
     snapshots = json.loads(
         _incus("query", f"{path}/snapshots?recursion=1&project={project}")
@@ -162,13 +168,18 @@ def _serve(instance: str, project: str, request_prefix: str, keep: int) -> None:
         print(f"{project}/{instance} restored to {target}")
     elif requests:
         print(f"{project}/{instance}: dropped {', '.join(requests)}, no target")
-    pruned = prune_plan(snapshots, request_prefix, keep)
+    pruned = prune_plan(snapshots, request_prefix, keep, protect)
     for snapshot in pruned:
         _incus("snapshot", "delete", instance, snapshot, "--project", project)
     if pruned:
         print(
-            f"{project}/{instance}: kept the newest {keep}, pruned {', '.join(pruned)}"
+            f"{project}/{instance}: kept the oldest {protect} and the newest {keep},"
+            f" pruned {', '.join(pruned)}"
         )
+
+
+def _counts(items: list[str]) -> dict[str, int]:
+    return {name: int(count) for name, count in (item.split("=", 1) for item in items)}
 
 
 def _serve_owned(args: argparse.Namespace) -> list[str]:
@@ -178,20 +189,25 @@ def _serve_owned(args: argparse.Namespace) -> list[str]:
         args.certificate_prefix,
         args.project_prefix,
     )
-    keep = {
-        name: int(count) for name, count in (item.split("=", 1) for item in args.keep)
-    }
+    keep = _counts(args.keep)
+    protect = _counts(args.protect)
     failed = []
     for instance, project in sorted(owned.items()):
-        if instance not in keep:
+        if instance not in keep or instance not in protect:
             print(
-                f"ALERT {project}/{instance}: no snapshot count to keep",
+                f"ALERT {project}/{instance}: no snapshot count to keep or protect",
                 file=sys.stderr,
             )
             failed.append(instance)
             continue
         try:
-            _serve(instance, project, args.request_prefix, keep[instance])
+            _serve(
+                instance,
+                project,
+                args.request_prefix,
+                keep[instance],
+                protect[instance],
+            )
         except subprocess.CalledProcessError as error:
             print(f"{project}/{instance}: {error.stderr.strip()}", file=sys.stderr)
             failed.append(instance)
@@ -209,6 +225,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--disk-only-extension")
     parser.add_argument("--pause-file")
     parser.add_argument("--keep", nargs="+", metavar="INSTANCE=COUNT")
+    parser.add_argument("--protect", nargs="+", metavar="INSTANCE=COUNT")
     parser.add_argument("--retire", action="store_true")
     return parser.parse_args()
 

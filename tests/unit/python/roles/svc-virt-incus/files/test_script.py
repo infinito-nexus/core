@@ -30,6 +30,7 @@ PROJECT = VARS["INCUS_INSTANCE_PROJECT_PREFIX"]
 REQUEST = VARS["INCUS_SNAPSHOT_RESTORE_PREFIX"]
 DISK_ONLY = VARS["INCUS_SNAPSHOT_DISK_ONLY"]
 KEEP = ["pi=10"]
+PROTECT = ["pi=3"]
 BRIDGE = "instbr0"
 UPLINK = "eth0"
 DECLARED = {
@@ -191,6 +192,8 @@ def _main(
                 str(pause),
                 "--keep",
                 *KEEP,
+                "--protect",
+                *PROTECT,
             ]
         return _run_main(host, argv)
 
@@ -379,9 +382,9 @@ class TestRestore(unittest.TestCase):
         serve = HELPER._serve
 
         def serve_and_start(
-            instance: str, project: str, prefix: str, keep: int
+            instance: str, project: str, prefix: str, keep: int, protect: int
         ) -> None:
-            serve(instance, project, prefix, keep)
+            serve(instance, project, prefix, keep, protect)
             HELPER._incus("start", instance, "--project", project)
 
         with (
@@ -452,7 +455,7 @@ class TestRestore(unittest.TestCase):
 def _crowded_host() -> FakeHost:
     snapshots = [
         _snapshot(f"snap{index:02d}", f"2026-12-03T00:{index:02d}:00Z")
-        for index in range(12)
+        for index in range(15)
     ]
     return FakeHost([_certificate("pi")], _pi(snapshots))
 
@@ -461,14 +464,36 @@ def _check_prune(case: unittest.TestCase) -> None:
     host = _crowded_host()
     case.assertEqual(_main(host), 0)
     case.assertEqual(
-        [f"snap{index:02d}" for index in range(2, 12)],
+        [f"snap{index:02d}" for index in [0, 1, 2, *range(5, 15)]],
         [snapshot["name"] for snapshot in host.instances["pi"]["snapshots"]],
     )
 
 
 class TestPrune(unittest.TestCase):
-    def test_only_the_newest_snapshots_stay(self):
+    def test_only_the_oldest_and_the_newest_snapshots_stay(self):
         _check_prune(self)
+
+    def test_a_flood_never_pushes_out_the_protected_baselines(self):
+        snapshots = [
+            _snapshot(f"snap{index:02d}", f"2026-12-03T00:{index:02d}:00Z")
+            for index in range(40)
+        ]
+        pruned = HELPER.prune_plan(snapshots, REQUEST, 10, 3)
+        self.assertEqual([f"snap{index:02d}" for index in range(3, 30)], pruned)
+
+    def test_a_helper_that_ignores_the_protected_count_fails_the_check(self):
+        prune = HELPER.prune_plan
+        with (
+            unittest.mock.patch.object(
+                HELPER,
+                "prune_plan",
+                lambda snapshots, prefix, keep, _protect: prune(
+                    snapshots, prefix, keep, 0
+                ),
+            ),
+            self.assertRaises(AssertionError),
+        ):
+            _check_prune(self)
 
     def test_a_helper_that_never_prunes_fails_the_check(self):
         with (
@@ -479,13 +504,15 @@ class TestPrune(unittest.TestCase):
 
     def test_a_restore_request_is_not_counted_as_a_snapshot(self):
         snapshots = [_snapshot("snap0"), _snapshot(f"{REQUEST}snap0")]
-        self.assertEqual([], HELPER.prune_plan(snapshots, REQUEST, 1))
+        self.assertEqual([], HELPER.prune_plan(snapshots, REQUEST, 1, 0))
 
     def test_an_instance_without_a_count_is_reported_and_untouched(self):
-        host = _crowded_host()
-        with unittest.mock.patch.dict(globals(), {"KEEP": ["other=3"]}):
-            self.assertEqual(_main(host), 1)
-        self.assertEqual(12, len(host.instances["pi"]["snapshots"]))
+        for name in ("KEEP", "PROTECT"):
+            with self.subTest(missing=name):
+                host = _crowded_host()
+                with unittest.mock.patch.dict(globals(), {name: ["other=3"]}):
+                    self.assertEqual(_main(host), 1)
+                self.assertEqual(15, len(host.instances["pi"]["snapshots"]))
 
 
 if __name__ == "__main__":

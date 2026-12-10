@@ -55,6 +55,7 @@ HELPER_SCOPE = {
     "INCUS_INSTANCE_UPLINK": UPLINK,
     "INCUS_SNAPSHOT_INSTANCES": ["pi"],
     "INCUS_SNAPSHOT_KEEP_ARGS": ["pi=10"],
+    "INCUS_SNAPSHOT_PROTECT_ARGS": ["pi=3"],
     "INCUS_HELPER_PAUSE_FILE": render(
         VARS["INCUS_HELPER_PAUSE_FILE"], {"system_service_id": "svc-virt-incus"}
     ),
@@ -418,12 +419,36 @@ class TestSnapshotKeep(unittest.TestCase):
             VARS["INCUS_HELPER_ARGS"],
             {**HELPER_SCOPE, "INCUS_SNAPSHOT_KEEP_ARGS": pairs},
         )
-        self.assertEqual(args[args.index("--keep") + 1 :], pairs)
+        self.assertEqual(
+            args[args.index("--keep") + 1 : args.index("--protect")], pairs
+        )
+
+    def test_the_helper_protects_each_instances_own_count(self):
+        instances = {"pi": {**PI, "snapshot_protect": 0}, "vm": PI}
+        pairs = evaluate(
+            VARS["INCUS_SNAPSHOT_PROTECT_ARGS"],
+            {
+                "INCUS_INSTANCES": instances,
+                "INCUS_SNAPSHOT_INSTANCES": ["pi", "vm"],
+                "INCUS_SNAPSHOT_PROTECT": VARS["INCUS_SNAPSHOT_PROTECT"],
+            },
+        )
+        self.assertEqual(pairs, ["pi=0", f"vm={VARS['INCUS_SNAPSHOT_PROTECT']}"])
+        args = evaluate(
+            VARS["INCUS_HELPER_ARGS"],
+            {**HELPER_SCOPE, "INCUS_SNAPSHOT_PROTECT_ARGS": pairs},
+        )
+        self.assertEqual(args[args.index("--protect") + 1 :], pairs)
 
     def test_a_count_below_one_or_not_a_number_is_refused(self):
         for keep, admitted in ((3, True), (0, False), ("3", False), (True, False)):
             scope = {"INCUS_INSTANCES": {"pi": {**PI, "snapshot_keep": keep}}}
             self.assertEqual(holds(INVALID, scope), admitted, keep)
+
+    def test_a_protected_count_below_zero_or_not_a_number_is_refused(self):
+        for protect, admitted in ((0, True), (-1, False), ("3", False), (True, False)):
+            scope = {"INCUS_INSTANCES": {"pi": {**PI, "snapshot_protect": protect}}}
+            self.assertEqual(holds(INVALID, scope), admitted, protect)
 
 
 if __name__ == "__main__":

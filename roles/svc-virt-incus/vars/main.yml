@@ -58,12 +58,16 @@ INCUS_HELPER_ARGS: >-
      + (['--marker', INCUS_SNAPSHOT_MARKER, '--certificate-prefix', INCUS_SNAPSHOT_CERT_PREFIX,
          '--project-prefix', INCUS_INSTANCE_PROJECT_PREFIX, '--request-prefix', INCUS_SNAPSHOT_RESTORE_PREFIX,
          '--disk-only-extension', INCUS_SNAPSHOT_DISK_ONLY, '--pause-file', INCUS_HELPER_PAUSE_FILE,
-         '--keep'] + INCUS_SNAPSHOT_KEEP_ARGS
+         '--keep'] + INCUS_SNAPSHOT_KEEP_ARGS + ['--protect'] + INCUS_SNAPSHOT_PROTECT_ARGS
         if INCUS_SNAPSHOT_INSTANCES | length > 0 else []) }}
 INCUS_SNAPSHOT_KEEP: 10
 INCUS_SNAPSHOT_KEEP_ARGS: >-
   {{ INCUS_SNAPSHOT_INSTANCES | zip(INCUS_SNAPSHOT_INSTANCES | map('extract', INCUS_INSTANCES)
      | map(attribute='snapshot_keep', default=INCUS_SNAPSHOT_KEEP)) | map('join', '=') | list }}
+INCUS_SNAPSHOT_PROTECT: 3
+INCUS_SNAPSHOT_PROTECT_ARGS: >-
+  {{ INCUS_SNAPSHOT_INSTANCES | zip(INCUS_SNAPSHOT_INSTANCES | map('extract', INCUS_INSTANCES)
+     | map(attribute='snapshot_protect', default=INCUS_SNAPSHOT_PROTECT)) | map('join', '=') | list }}
 INCUS_SNAPSHOT_GRANTS: >-
   {{ INCUS_SNAPSHOT_INSTANCES | incus_snapshot_grants(svc_virt_incus_snapshot_trust.stdout | from_json,
      INCUS_INSTANCE_PROJECT_PREFIX, INCUS_SNAPSHOT_CERT_PREFIX, INCUS_SNAPSHOT_MARKER) }}

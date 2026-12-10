@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import ast
 import importlib
 import json
+import posixpath
 import unittest
+from typing import ClassVar
 
 from jinja2 import ChainableUndefined, DictLoader, Environment, select_autoescape
 
@@ -41,10 +44,11 @@ def _evaluate(name: str, scope: dict) -> object:
     return _environment().compile_expression(expression)(**scope)
 
 
-def agent_model_ids(refused: list[str]) -> list[str]:
+def agent_model_ids(refused: list[str], profiles: dict) -> list[str]:
     """
     Args:
         refused: the value of ``AI_AGENT_PLATFORMS_REFUSED``.
+        profiles: the value of ``OPENWEBUI_AGENT_PROFILES``.
 
     Returns:
         ``OPENWEBUI_AGENT_MODEL_IDS`` of the role's vars for that refusal.
@@ -53,9 +57,37 @@ def agent_model_ids(refused: list[str]) -> list[str]:
         "OPENWEBUI_AGENT_MODEL_IDS",
         {
             "OPENWEBUI_AGENT_MODELS": dict.fromkeys(AGENT_MODELS, "/group"),
+            "OPENWEBUI_AGENT_PROFILES": profiles,
             "AI_AGENT_PLATFORMS_REFUSED": refused,
         },
     )
+
+
+def agent_profiles(runtimes: dict[str, str], refused: list[str]) -> dict:
+    """
+    Args:
+        runtimes: agent role of ``agents/roles/`` -> its runtime.
+        refused: the value of ``AI_AGENT_PLATFORMS_REFUSED``.
+
+    Returns:
+        ``OPENWEBUI_AGENT_PROFILES`` of the role's vars, parsed the way Ansible
+        turns the rendered text back into a mapping.
+    """
+    environment = _environment()
+    environment.filters["path_join"] = "/".join
+    environment.filters["dirname"] = posixpath.dirname
+    environment.filters["basename"] = posixpath.basename
+    environment.globals["query"] = lambda *_args: [
+        f"/agents/roles/{role}/agent.yml" for role in runtimes
+    ]
+    environment.globals["lookup"] = lambda name, *args: (
+        "/agents/roles" if name == "path_absolute" else runtimes[args[0]]
+    )
+    text = environment.from_string(VARIABLES["OPENWEBUI_AGENT_PROFILES"]).render(
+        OPENWEBUI_AGENT_MODELS={"hermes": "/hermes", "openclaw": "/openclaw"},
+        AI_AGENT_PLATFORMS_REFUSED=refused,
+    )
+    return ast.literal_eval(text.strip())
 
 
 def loaded_after_restart(connections: list[dict] | None = None) -> dict:
@@ -150,10 +182,35 @@ class TestOpenAiConnectionsSurviveARestart(unittest.TestCase):
 
 class TestAgentModelIds(unittest.TestCase):
     def test_a_platform_the_broker_refuses_is_not_listed(self):
-        self.assertEqual(["openclaw"], agent_model_ids(["hermes"]))
+        self.assertEqual(["openclaw"], agent_model_ids(["hermes"], {}))
 
     def test_negative_control_without_a_refusal_every_agent_model_is_listed(self):
-        self.assertEqual(AGENT_MODELS, agent_model_ids([]))
+        self.assertEqual(AGENT_MODELS, agent_model_ids([], {}))
+
+    def test_the_profile_models_are_listed_after_the_platforms(self):
+        self.assertEqual(
+            [*AGENT_MODELS, "agent/robot"],
+            agent_model_ids([], {"agent/robot": "/hermes"}),
+        )
+
+
+class TestAgentProfiles(unittest.TestCase):
+    RUNTIMES: ClassVar[dict[str, str]] = {
+        "robot": "hermes",
+        "tuner": "openclaw",
+        "tester": "claude-code",
+    }
+
+    def test_a_profile_is_granted_to_the_group_of_its_runtime(self):
+        self.assertEqual(
+            {"agent/robot": "/hermes", "agent/tuner": "/openclaw"},
+            agent_profiles(self.RUNTIMES, []),
+        )
+
+    def test_a_profile_on_a_refused_runtime_is_left_out(self):
+        self.assertEqual(
+            {"agent/tuner": "/openclaw"}, agent_profiles(self.RUNTIMES, ["hermes"])
+        )
 
 
 if __name__ == "__main__":

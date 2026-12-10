@@ -145,10 +145,15 @@ class LostStream:
         raise self.error(f"{method} got no response on the stream")
 
 
-def call_once_failing(first_call_status):
+def failing_upstream(first_call_status):
     upstream = load().MCP_UPSTREAM
     opener = FailingFirstCall(first_call_status)
     upstream.opener = opener
+    return upstream, opener
+
+
+def call_once_failing(first_call_status):
+    upstream, opener = failing_upstream(first_call_status)
     try:
         result = upstream.call_tool("read_post", {"id": "7"})
     except urllib.error.HTTPError as error:
@@ -171,12 +176,21 @@ class TestCallToolRetry(unittest.TestCase):
         )
 
     def test_an_expired_session_is_renewed_and_the_call_sent_again(self) -> None:
-        self.assertEqual(({"ok": True}, 2), call_once_failing(404))
+        for status in (400, 404):
+            with self.subTest(status=status):
+                self.assertEqual(({"ok": True}, 2), call_once_failing(status))
 
     def test_a_failed_call_is_never_sent_twice(self) -> None:
         for status in (500, 502, 504):
             with self.subTest(status=status):
                 self.assertEqual((status, 1), call_once_failing(status))
+
+    def test_a_failed_call_drops_the_session_for_the_next_call(self) -> None:
+        upstream, _ = failing_upstream(502)
+        upstream.session_id, upstream.ready = "stale", True
+        with self.assertRaises(urllib.error.HTTPError):
+            upstream.call_tool("read_post", {"id": "7"})
+        self.assertEqual(("", False), (upstream.session_id, upstream.ready))
 
 
 if __name__ == "__main__":
