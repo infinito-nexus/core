@@ -94,6 +94,7 @@ def preflight_ip_families(
     ipv6_default_routes: str,
     ula_prefix: str,
     swarm: bool,
+    nested: bool,
 ) -> list[str]:
     """Every reason the host cannot run the flavor ``NETWORK_IP_FAMILIES`` selects.
 
@@ -104,6 +105,7 @@ def preflight_ip_families(
         ipv6_default_routes: the stdout of ``ip -6 route show default table all``.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
         swarm: ``IS_SWARM_MODE | bool``.
+        nested: ``DOCKER_IN_CONTAINER | bool``.
     """
     return family_errors(
         list(families),
@@ -112,6 +114,7 @@ def preflight_ip_families(
         str(ipv6_default_routes),
         str(ula_prefix),
         bool(swarm),
+        bool(nested),
     )
 
 
