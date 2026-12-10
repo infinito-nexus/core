@@ -11,7 +11,8 @@ Usage:
     {{ lookup('role_subnets', SOME_ROLE_LIST) }}            # per role, in order
 
 Terms may be role ids or lists of them, mixed. Each role yields its IPv4
-``subnet``, followed by its IPv6 ``subnet6`` when one is declared. A role that
+``subnet``, followed by its IPv6 /64 while ``utils.networks.dual_stack``
+makes its network dual-stack. A role that
 declares no local subnet raises, because a silently dropped entry would narrow
 whatever firewall or trust list consumes the result.
 
@@ -29,8 +30,9 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
+from utils.networks.lookup_context import build_context, context_subnet6
+
 _SUBNET_PATH = "networks.local.subnet"
-_SUBNET6_PATH = "networks.local.subnet6"
 
 
 def _rendered(templar: Any, term: Any) -> Any:
@@ -68,6 +70,7 @@ class LookupModule(LookupBase):
             loader=getattr(self, "_loader", None),
             templar=templar,
         )
+        ctx = build_context(self, variables)
         subnets: list[str] = []
         for role in roles:
             value = config.run([role, _SUBNET_PATH], variables=variables)[0]
@@ -75,8 +78,10 @@ class LookupModule(LookupBase):
             if not text:
                 raise AnsibleError(f"role_subnets: '{role}' declares no {_SUBNET_PATH}")
             subnets.append(text)
-            value6 = config.run([role, _SUBNET6_PATH, ""], variables=variables)[0]
-            text6 = "" if value6 is None else str(value6).strip()
-            if text6:
-                subnets.append(text6)
+            try:
+                subnet6 = context_subnet6(ctx, role, ctx.deployment_mode)
+            except AnsibleError as exc:
+                raise AnsibleError(f"role_subnets: {exc}") from exc
+            if subnet6:
+                subnets.append(subnet6)
         return [subnets]
