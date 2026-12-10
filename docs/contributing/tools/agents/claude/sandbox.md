@@ -41,7 +41,7 @@ Equivalent direct invocation:
 bash scripts/install/sandbox.sh
 ```
 
-Both paths elevate privileges via `sudo` when not run as root, and the script verifies `bwrap` and `socat` on `PATH` before it exits. macOS uses `sandbox-exec` from the base system and does not need this target.
+Both paths elevate privileges via `sudo` when not run as root, and the script verifies `bwrap` and `socat` on `PATH` before it exits. The `Makefile` and the script live in the working tree, which the sandbox can write, and nothing pins their bytes, so the operator MUST read them before running either path. macOS uses `sandbox-exec` from the base system and does not need this target.
 
 ## Write Scope ✍️
 
