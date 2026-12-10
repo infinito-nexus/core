@@ -7,7 +7,7 @@ ARG SEMAPHORE_SOURCE_URL
 ARG SEMAPHORE_SOURCE_SHA256
 
 ADD --checksum=sha256:${SEMAPHORE_SOURCE_SHA256} ${SEMAPHORE_SOURCE_URL} /tmp/semaphore-src.tar.gz
-# nocheck: upstream-patch  TODO(semaphoreui/semaphore#4494): files/runner/patch/runner-proxy.patch makes the runner honour HTTPS_PROXY; drop this stage and the semaphore build stage at the release that contains it and copy the binary from the server image again
+# nocheck: upstream-patch  TODO(semaphoreui/semaphore#4494): files/runner/patch/ makes the runner honour HTTPS_PROXY and lets a one-off runner exit after its job; drop this stage and the semaphore build stage at the release that contains both and copy the binary from the server image again
 RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" \
         semaphore /tmp/semaphore-src.tar.gz /usr/local/src/semaphore \
     && rm /tmp/semaphore-src.tar.gz

@@ -70,7 +70,7 @@ SEMAPHORE_OIDC_PROVIDER: >-
        "username_claim": OIDC.ATTRIBUTES.USERNAME,
        "email_claim":    lookup('template', lookup('path_absolute', 'roles', application_id, 'templates/oidc/email_claim.j2')) | trim,
        "name_claim":     OIDC.ATTRIBUTES.NAME,
-       "scopes":         ["openid", "profile", "email"]
+       "scopes":         ["openid", "profile", "email", "organization:*"]
      } }}
 SEMAPHORE_OIDC_PROVIDERS: >-
   {{ {SEMAPHORE_OIDC_PROVIDER_ID: SEMAPHORE_OIDC_PROVIDER}

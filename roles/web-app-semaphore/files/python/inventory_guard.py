@@ -9,7 +9,9 @@ SCRIPT = "inventory_guard.py"
 SHARE_SCHEMA = ("utils", "platform_monitoring.py")
 MARKERS = ("{{", "{%", "{#")
 CORE_VARS = ("group_vars", "all")
-INVENTORY_SETTINGS = frozenset({"DEPLOYMENT_MODE", "DOMAIN_PRIMARY", "TLS_ENABLED"})
+INVENTORY_SETTINGS = frozenset(
+    {"DEPLOYMENT_MODE", "DOMAIN_PRIMARY", "TLS_ENABLED", "TLS_MODE"}
+)
 
 
 def templates(value, where="inventory"):

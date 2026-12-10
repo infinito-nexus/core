@@ -98,6 +98,11 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   delegate_to: "{{ SEMAPHORE_HOST_NODE }}"
 
+- name: "🧾 Show what {{ WORKSPACE_ACTION }} of {{ semaphore_workspace_alias }} changed"
+  ansible.builtin.debug:
+    msg: "{{ semaphore_workspace_converge.stdout_lines | select('match', '^CHANGED ') | list }}"
+  when: semaphore_workspace_converge is changed
+
 - name: "🛑 Remove the runner of the destroyed workspace"
   when: WORKSPACE_ACTION == 'destroy'
   block:

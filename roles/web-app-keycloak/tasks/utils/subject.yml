@@ -1,0 +1,34 @@
+---
+# Param: keycloak_subject_username - username of the user in the client realm OIDC.CLIENT.REALM
+# Output: keycloak_subject - the user's Keycloak id, the sub claim of its sign-in
+- name: "🔍 Keycloak subject | Resolve the Keycloak node and container"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: keycloak
+    resolve_service_name: "{{ lookup('container_service', 'web-app-keycloak', 'keycloak') }}"
+    resolve_output_prefix: KEYCLOAK_SUBJECT
+    resolve_compose_cid: "{{ lookup('container_address', 'web-app-keycloak', 'keycloak') }}"
+    resolve_converge_retries: 60
+    resolve_converge_delay: 5
+    resolve_cid_filters: "--filter health=healthy"
+
+- name: "🔍 Keycloak subject | Read the user {{ keycloak_subject_username }}"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  KEYCLOAK_SUBJECT_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+    container exec -i {{ KEYCLOAK_SUBJECT_LOCAL_CID | quote }} sh -c '
+    KC_CLI_PASSWORD="$KEYCLOAK_PERMANENT_ADMIN_PASSWORD" /opt/keycloak/bin/kcadm.sh config credentials
+    --server {{ KEYCLOAK_SERVER_INTERNAL_URL }} --realm master --user "$KEYCLOAK_PERMANENT_ADMIN_USERNAME" >&2
+    && exec /opt/keycloak/bin/kcadm.sh get users -r "$1" -q username="$2" -q exact=true --fields id,username' _
+    {{ OIDC.CLIENT.REALM | quote }} {{ keycloak_subject_username | quote }}
+  vars:
+    KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
+  register: keycloak_subject_users
+  changed_when: false
+  retries: 6
+  delay: 10
+  until: keycloak_subject_users.rc == 0
+  run_once: true
+  delegate_to: "{{ KEYCLOAK_SUBJECT_HOST_NODE }}"
+
+- name: "🔗 Keycloak subject | Store the id of {{ keycloak_subject_username }}"
+  ansible.builtin.set_fact:
+    keycloak_subject: "{{ keycloak_subject_users.stdout | keycloak_user_id(keycloak_subject_username) }}"

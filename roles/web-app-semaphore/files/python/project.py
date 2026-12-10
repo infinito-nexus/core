@@ -645,7 +645,8 @@ def same_template(existing, body):
     """Return whether a template already runs what ``body`` describes, locked as it is.
 
     Args:
-        existing: the template the API returned.
+        existing: the template the API returned; Semaphore leaves a flag that
+            is off out of its answer.
         body: the body from :func:`template_body`.
     """
     return (
@@ -658,7 +659,7 @@ def same_template(existing, body):
         and sorted(existing.get("environment_ids") or []) == body["environment_ids"]
         and (existing.get("type") or "") == body["type"]
         and existing.get("runner_tag") == body["runner_tag"]
-        and all(existing.get(flag) is False for flag in LOCKED_FLAGS)
+        and all(existing.get(flag, False) is False for flag in LOCKED_FLAGS)
         and _jwt(existing) == _jwt(body)
         and _survey(existing) == _survey(body)
         and (body["app"] != ANSIBLE_APP or _inventory_lock(existing) is False)

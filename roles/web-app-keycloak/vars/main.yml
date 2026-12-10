@@ -10,7 +10,7 @@ KEYCLOAK_REALM_URL: "{{ KEYCLOAK_URL }}/realms/{{ KEYCLOAK_REALM }}"
 KEYCLOAK_DEBUG_ENABLED: "{{ lookup('debug') | bool }}"
 KEYCLOAK_VALIDATE_ENABLED: "{{ lookup('validate') | bool }}"
 KEYCLOAK_CLIENT_ID: "{{ OIDC.CLIENT.ID }}"
-KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:8080"
+KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
 
 KEYCLOAK_RBAC_GROUP_CLAIM: "{{ RBAC.GROUP.CLAIM }}"
 KEYCLOAK_RBAC_GROUP_NAME: "{{ RBAC.GROUP.NAME }}"

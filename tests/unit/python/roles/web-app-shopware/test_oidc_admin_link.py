@@ -6,7 +6,7 @@ import unittest
 import unittest.mock
 
 from ansible.parsing.dataloader import DataLoader
-from ansible.plugins.loader import filter_loader, lookup_loader
+from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import Templar
 
@@ -18,18 +18,12 @@ from . import PROJECT_ROOT
 TASKS = PROJECT_ROOT / "roles/web-app-shopware/tasks/setup/oidc.yml"
 ADMIN = "platformadmin"
 KEYCLOAK_ID = "6f1c0d3e-8b5a-4f0e-9d2c-1a7b3c5e9f00"
-KCADM_USERS = [
-    {"id": "decoy-id", "username": ADMIN + "2"},
-    {"id": KEYCLOAK_ID, "username": ADMIN},
-]
-LOOKUP = "kcadm.sh get users"
-PICK = "keycloak_user_id("
+SUBJECT = "roles/web-app-keycloak/tasks/utils/subject.yml"
 CLIENT_WRITE = "-e OIDC_CLIENT_SECRET"
 SHOPWARE = {
     "SHOPWARE_USER": "www-data",
     "SHOPWARE_ROOT": "/var/www/html",
     "SHOPWARE_WEB_LOCAL_CID": "shopware-web",
-    "SHOPWARE_KEYCLOAK_LOCAL_CID": "keycloak",
     "SHOPWARE_OIDC_CLIENT_SETTINGS": {"name": "Keycloak", "clientId": "shopware"},
     "SHOPWARE_OIDC_ADMIN_GROUP": "/roles/web-app-shopware/administrator",
     "SHOPWARE_OIDC_EDITOR_GROUP": "/roles/web-app-shopware/editor",
@@ -41,8 +35,6 @@ SHOPWARE = {
         "CLIENT": {"REALM": "infinito", "ID": "shopware", "SECRET": "s"},
     },
 }
-
-filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
 
 
 class _Users(LookupBase):
@@ -80,12 +72,7 @@ def _shell(task: dict) -> str:
 
 
 def _client_environment() -> dict[str, str]:
-    lookup = _task(LOOKUP)
-    kcadm = {lookup["register"]: {"stdout": json.dumps(KCADM_USERS)}}
-    facts = {
-        name: _render(expression, **SHOPWARE, **kcadm)
-        for name, expression in _task(PICK)["ansible.builtin.set_fact"].items()
-    }
+    facts = {"keycloak_subject": KEYCLOAK_ID}
     argv = shlex.split(_render(_shell(_task(CLIENT_WRITE)), **SHOPWARE, **facts))
     return dict(
         argv[i + 1].split("=", 1)
@@ -100,15 +87,36 @@ class TestTheAdminIsLinkedToItsKeycloakUser(unittest.TestCase):
         self.assertEqual(environment["OIDC_ADMIN_SUBJECT"], KEYCLOAK_ID)
         self.assertEqual(environment["ADMIN_USER"], ADMIN)
 
-    def test_keycloak_is_asked_for_the_admin_in_the_client_realm(self):
-        argv = shlex.split(_render(_shell(_task(LOOKUP)), **SHOPWARE))
-        self.assertEqual(argv[-3:], ["_", "infinito", ADMIN])
+    def test_keycloak_is_asked_for_the_admin(self):
+        username = _task(SUBJECT)["vars"]["keycloak_subject_username"]
+        self.assertEqual(_render(username, **SHOPWARE), ADMIN)
 
     def test_keycloak_is_asked_before_the_client_is_written(self):
-        lookup = _task(LOOKUP)
         tasks = _tasks()
-        self.assertLess(tasks.index(lookup), tasks.index(_task(PICK)))
-        self.assertLess(tasks.index(_task(PICK)), tasks.index(_task(CLIENT_WRITE)))
+        self.assertLess(tasks.index(_task(SUBJECT)), tasks.index(_task(CLIENT_WRITE)))
+
+
+class TestTheWriteReportsChanges(unittest.TestCase):
+    def _changed(self, stdout: str) -> bool:
+        write = _task(CLIENT_WRITE)
+        return _render(
+            "{{ " + write["changed_when"] + " }}",
+            **{write["register"]: {"stdout": stdout}},
+        )
+
+    def test_a_run_that_only_ensures_reports_no_change(self):
+        self.assertFalse(
+            self._changed("ensured client c1\nensured acl_role r1\nensured rule u1\n")
+        )
+
+    def test_every_link_unlink_or_cleanup_reports_a_change(self):
+        for line in (
+            f"linked {ADMIN} to its Keycloak user",
+            f"unlinked the Keycloak user of {ADMIN} from user u7",
+            "deleted unmanaged heptacom_admin_open_auth_client_rule r9",
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(self._changed(f"ensured client c1\n{line}\n"))
 
 
 if __name__ == "__main__":

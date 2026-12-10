@@ -12,7 +12,7 @@ const {
 } = require("./personas");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const keycloakAdmin = require("./personas/utils/keycloak");
-const { semaphorePasswordSignIn } = require("./personas/utils/workspace");
+const { semaphorePasswordSignIn, settledOutput } = require("./personas/utils/workspace");
 
 const oidcEnabled         = isServiceEnabled("sso");
 const loginMethodLdap     = process.env.LOGIN_METHOD_LDAP_ENABLED === "true";
@@ -515,7 +515,9 @@ async function awaitTaskSuccess(page, projectId, taskId, runMs, label) {
       },
     )
     .toBe(true);
-  const lines = (await api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`)).map((line) => line.output);
+  const lines = (await settledOutput(() => api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`))).map(
+    (line) => line.output,
+  );
   const failureLines = lines
     .flatMap((line, index) => (TASK_FAILURE_LINE.test(line) ? lines.slice(index, index + TASK_FAILURE_CONTEXT_LINES) : []))
     .join("\n");

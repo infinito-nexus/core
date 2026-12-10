@@ -11,6 +11,10 @@ const WORKSPACE_RESULT_LINE = /^\{"(?:alias|destroyed)"/;
 const RUNNER_EXIT_TRAILER = "Unable to launch the application. Please contact your system administrator for assistance.";
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const REQUEST_MS = 30_000;
+// Exception: Semaphore saves a task's status at once but its output only on a 500 ms batch ticker (TaskPool.handleLogs), so a read right after a finished status can miss the last lines.
+const OUTPUT_SETTLE_MS = 2_000;
+// Semaphore flushes task output every 500 ms; 15 rereads 2 s apart outlast any flush and still end a stuck read.
+const OUTPUT_SETTLE_READS = 15;
 const IPV4_NETWORK = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
 const SMALLEST_TARGET_PREFIX = 30;
 
@@ -183,8 +187,39 @@ async function runTemplateTask(sem, environment, runMs, intervalMs, what) {
       { timeout: resolveTimeout(runMs), intervals: [intervalMs], message: `${what} task ${task.id} must finish` },
     )
     .toBe(true);
-  const lines = (await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`)).map((line) => line.output);
+  const lines = (await settledOutput(() => sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`))).map(
+    (line) => line.output,
+  );
   return { id: task.id, status: state.status, lines };
+}
+
+/**
+ * Args:
+ *   read: answers the `/output` entries of a finished task.
+ *   pauseMs: the wait between two reads.
+ *   sleep: waits the given milliseconds.
+ *   maxReads: the most reads after the first; the last one is returned when they never settle.
+ *
+ * Returns:
+ *   The entries of the first read that the read `pauseMs` later repeats in number,
+ *   else the entries of the last allowed read.
+ */
+async function settledOutput(
+  read,
+  pauseMs = OUTPUT_SETTLE_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  maxReads = OUTPUT_SETTLE_READS,
+) {
+  let entries = await read();
+  for (let reads = 0; reads < maxReads; reads += 1) {
+    await sleep(pauseMs);
+    const again = await read();
+    if (again.length === entries.length) {
+      return again;
+    }
+    entries = again;
+  }
+  return entries;
 }
 
 /**
@@ -338,6 +373,7 @@ module.exports = {
   semaphoreFetch,
   semaphorePasswordSignIn,
   semaphoreTokenAccount,
+  settledOutput,
   signInSemaphoreBreakglass,
   sshEd25519PublicLine,
   strictFlag,
