@@ -20,7 +20,13 @@
 
 - name: "📰 Stage the release list for the Hugo build of '{{ application_id }}'"
   ansible.builtin.copy:
-    content: "{{ hugo_news_releases.json | to_json }}"
+    content: >-
+      {{ hugo_news_releases.json
+         | map('dict2items')
+         | map('selectattr', 'key', 'in', HUGO_NEWS_RELEASE_FIELDS)
+         | map('items2dict')
+         | list
+         | to_json }}
     dest: "{{ HUGO_NEWS_FILE }}"
     mode: "0644"
   when: hugo_news_releases.get('status') == 200

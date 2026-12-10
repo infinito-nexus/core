@@ -20,6 +20,7 @@ HUGO_MINIFY: "{{ lookup('config', application_id, 'services.hugo.hugo_minify') }
 HUGO_NEWS_DIR: "{{ [lookup('container', application_id, 'directories.services'), 'news'] | path_join }}"
 HUGO_NEWS_FILE: "{{ [HUGO_NEWS_DIR, 'releases.json'] | path_join }}"
 HUGO_NEWS_RELEASES_URL: "https://api.github.com/repos/gohugoio/hugo/releases"
+HUGO_NEWS_RELEASE_FIELDS: [name, html_url, published_at, draft, prerelease]
 
 HUGO_DOCS_SOURCE: "{{ 'gohugoio/hugoDocs' in HUGO_SOURCE_REPO }}"
 HUGO_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool and HUGO_DOCS_SOURCE | bool }}"
