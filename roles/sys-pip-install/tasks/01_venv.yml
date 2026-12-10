@@ -1,0 +1,25 @@
+---
+- name: ✅ Require a venv path and no package name for a requirements install
+  ansible.builtin.assert:
+    that:
+      - virtualenv_path is defined
+      - virtualenv_path is string
+      - virtualenv_path is abs
+      - package_name is not defined
+      - requirements_files is sequence
+      - requirements_files is not string
+      - requirements_files | length > 0
+    fail_msg: >-
+      sys-pip-install installs requirements_files into virtualenv_path only: set an absolute
+      virtualenv_path, pass requirements_files as a non-empty list and leave package_name unset.
+
+- name: 📦 Install each requirements file into {{ virtualenv_path }} in order
+  ansible.builtin.pip:
+    requirements: "{{ item }}"
+    virtualenv: "{{ virtualenv_path }}"
+    virtualenv_command: "python3 -m venv"
+  loop: "{{ requirements_files }}"
+  register: sys_pip_install_result
+  retries: 5
+  delay: 15
+  until: sys_pip_install_result is succeeded
