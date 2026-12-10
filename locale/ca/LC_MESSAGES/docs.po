@@ -82078,8 +82078,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[Ollamastar name](https://ollama.com) és un servidor de model local que executa LLLLLMs oberts en el maquinari i mostra un HTTP senzill APIEs demana i les dades es queden a les màquines, fent que la columna vertebral sigui la primera IA."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp)"
-msgstr "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
 
 # translated-by: libretranslate
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."

@@ -87958,8 +87958,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[오라마](https://ollama.com) 로컬 모델 서버로 하드웨어에서 LLM을 열고 간단한 HTTP를 노출 API. 당신의 기계에 Prompts와 자료 체재는, 개인 정보 보호 첫번째 AI를 위한 backbone를 만들기."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp)"
-msgstr "[WebUI MCP 문서 열기](https://docs.openwebui.com/features/tools/mcp)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[WebUI MCP 문서 열기](https://docs.openwebui.com/features/tools/mcp/)"
 
 # translated-by: libretranslate
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."

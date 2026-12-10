@@ -1,7 +1,7 @@
 ---
 classification: native_client
 direction: client
-source_url: https://docs.openwebui.com/features/tools/mcp
+source_url: https://docs.openwebui.com/features/tools/mcp/
 implementation: native
 supported_transports:
   - streamable_http

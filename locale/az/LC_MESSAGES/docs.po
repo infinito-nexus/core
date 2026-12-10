@@ -81280,8 +81280,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[Bakı](https://ollama.com) Sizin hardware açıq LLMs çalışan yerli model server və sadə bir HTTP ifşa API. Prompts və məlumat sizin maşınlarda kalır, gizlilik-ilk AI üçün geri kök etdirir."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp)"
-msgstr "[WebUI MCP Docs](https://docs.openwebui.com/features/tools/mcp)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[WebUI MCP Docs](https://docs.openwebui.com/features/tools/mcp/)"
 
 # translated-by: libretranslate
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."
