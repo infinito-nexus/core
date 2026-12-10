@@ -7,3 +7,5 @@ overlay:
   topology: shared_net
   consumer:
     key: seaweedfs
+ipv6:
+  state: pending
