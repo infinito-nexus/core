@@ -22,6 +22,34 @@
   args:
     creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/composer.json' ] | path_join }}"
 
+- name: "🔎 Read the Composer version of Magento's PHP container"
+  ansible.builtin.shell: >-
+    container exec {{ MAGENTO_PHP_CONTAINER_ADDRESS }} composer --version --no-ansi
+  args:
+    creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
+  register: magento_composer_cli
+  changed_when: false
+
+- name: "⬆️ Pin the Composer version of Magento's PHP container"
+  ansible.builtin.shell: >-
+    container exec --user root {{ MAGENTO_PHP_CONTAINER_ADDRESS }}
+    composer self-update --no-interaction --no-progress {{ MAGENTO_COMPOSER_CLI_VERSION | quote }}
+  args:
+    creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
+  when: MAGENTO_COMPOSER_CLI_VERSION not in magento_composer_cli.stdout.split()
+
+- name: "📌 Pin Magento's root composer requirements"
+  ansible.builtin.shell: >
+    container exec
+    -e COMPOSER_HOME=/tmp/composer
+    -e COMPOSER_CACHE_DIR=/tmp/composer/cache
+    --user {{ MAGENTO_USER }}
+    -w {{ MAGENTO_ROOT }}
+    {{ MAGENTO_PHP_CONTAINER_ADDRESS }} composer require --no-update --no-interaction
+    {{ MAGENTO_COMPOSER_REQUIRE.items() | map('join', ':') | map('quote') | join(' ') }}
+  args:
+    creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
+
 - name: "📦 Install Magento dependencies"
   ansible.builtin.shell: >
     container exec
