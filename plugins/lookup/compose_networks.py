@@ -1,7 +1,7 @@
 """Lookup ``compose_networks``: emit the top-level ``networks:`` block for
 a compose file. Reads the service_registry, the rendering role's
-``application_id``, ``DEPLOYMENT_MODE`` and ``NETWORK_IP_FAMILIES`` from
-variables.
+``application_id``, ``DEPLOYMENT_MODE``, ``NETWORK_IP_FAMILIES`` and
+``NETWORK_ULA_PREFIX`` from variables.
 
 Usage in any ``compose.yml.j2``:
 
@@ -17,7 +17,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.networks.lookup_context import build_context, resolve_var
+from utils.networks.lookup_context import build_context, context_subnet6, resolve_var
 from utils.networks.render import render_compose_networks
 from utils.roles.entity.name import entity_name
 
@@ -46,11 +46,15 @@ class LookupModule(LookupBase):
         if isinstance(net_cfg, dict) and "encryption" in net_cfg:
             swarm_encrypted = bool(net_cfg.get("encryption"))
 
-        families = resolve_var(ctx.templar, ctx.vars.get("NETWORK_IP_FAMILIES"))
-        if families is None:
-            raise AnsibleError(
-                "compose_networks lookup: NETWORK_IP_FAMILIES is required in variables"
+        node_local = bool(kwargs.get("node_local", False))
+        try:
+            subnet6 = context_subnet6(
+                ctx,
+                str(application_id),
+                "compose" if node_local else ctx.deployment_mode,
             )
+        except AnsibleError as exc:
+            raise AnsibleError(f"compose_networks lookup: {exc}") from exc
 
         return [
             render_compose_networks(
@@ -61,7 +65,7 @@ class LookupModule(LookupBase):
                 lookup_config=ctx.lookup_config,
                 lookup_database=ctx.lookup_database,
                 swarm_encrypted=swarm_encrypted,
-                node_local=bool(kwargs.get("node_local", False)),
-                ipv6_active="ipv6" in families,
+                node_local=node_local,
+                subnet6=subnet6,
             )
         ]
