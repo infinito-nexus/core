@@ -4,3 +4,5 @@ local:
   index: 53
 reachability:
   handover: true # nocheck: network-reachability  Pixelfed binds its routes to its one APP_DOMAIN and federates from its one APP_URL, so the onion host is answered with 404
+ipv6:
+  state: pending
