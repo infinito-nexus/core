@@ -6,7 +6,7 @@ import ipaddress
 from typing import TYPE_CHECKING
 
 from utils.networks.address import is_global_ip
-from utils.networks.ula import ula_prefix_error
+from utils.networks.ula import is_local_ula, ula_prefix_error
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,6 +40,18 @@ def _same_address(left: str, right: str) -> bool:
         return False
 
 
+def _ip6_error(ip6: str, nested: bool) -> str:
+    if is_global_ip(ip6) or (nested and is_local_ula(ip6)):
+        return ""
+    if nested:
+        return f"standard needs a global or, in nested Docker, a ULA ip6, got {ip6!r}"
+    return f"standard needs a global ip6, got {ip6!r}"
+
+
+def _inside(ip6: str, prefix: str) -> bool:
+    return ipaddress.ip_address(ip6) in ipaddress.ip_network(prefix)
+
+
 def family_errors(
     families: Sequence[str],
     ip6: str,
@@ -47,6 +59,7 @@ def family_errors(
     ipv6_default_routes: str,
     ula_prefix: str,
     swarm: bool,
+    nested: bool,
 ) -> list[str]:
     """Every reason the host cannot run the flavor ``families`` selects.
 
@@ -62,11 +75,15 @@ def family_errors(
             more specific route covering that address also answers.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
         swarm: whether the deploy runs in Swarm mode.
+        nested: ``DOCKER_IN_CONTAINER``. A nested host may hold a ULA
+            ``ip6`` outside ``ula_prefix`` instead of a global one, because
+            the development and CI stack has no IPv6 uplink.
 
     Returns:
         One message per defect; empty for ``legacy`` and for a ``standard``
-        host that has a global ``ip6`` among its own addresses, an IPv6
-        default route and a valid ULA prefix, outside Swarm mode.
+        host that has a global ``ip6`` (or, nested, a ULA one) among its own
+        addresses, an IPv6 default route and a valid ULA prefix, outside
+        Swarm mode.
     """
     try:
         if flavor(families) == "legacy":
@@ -74,8 +91,9 @@ def family_errors(
     except ValueError as exc:
         return [str(exc)]
     errors: list[str] = []
-    if not is_global_ip(ip6):
-        errors.append(f"standard needs a global ip6, got {ip6!r}")
+    ip6_error = _ip6_error(ip6, nested)
+    if ip6_error:
+        errors.append(ip6_error)
     elif not any(_same_address(ip6, own) for own in host_ipv6_addresses):
         errors.append(f"ip6 {ip6} is not an address of this host")
     if not any(
@@ -85,6 +103,11 @@ def family_errors(
     ula = ula_prefix_error(ula_prefix)
     if ula:
         errors.append(ula)
+    elif not ip6_error and _inside(ip6, ula_prefix):
+        errors.append(
+            f"ip6 {ip6} lies inside NETWORK_ULA_PREFIX {ula_prefix}, "
+            "which the role networks are carved from"
+        )
     if swarm:
         errors.append(
             "standard is refused in Swarm mode until the Swarm edge serves IPv6"
