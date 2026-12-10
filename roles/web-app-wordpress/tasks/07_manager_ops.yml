@@ -1,4 +1,7 @@
 ---
+- name: "🩹 Repair the core in the volume before the health gate"
+  include_tasks: utils/core_sync.yml
+
 - name: "⏳ Wait until the WordPress entrypoint has copied core and is healthy"
   shell: >
     container inspect --type container

@@ -46,12 +46,33 @@ def gate_precedes_container_work(tasks: list[dict]) -> bool:
     return bool(gates) and gates[0] < _first_container_exec(tasks)
 
 
+def _core_sync(tasks: list[dict]) -> int:
+    return next(
+        index
+        for index, task in enumerate(tasks)
+        if "utils/core_sync.yml" in str(task.get("include_tasks", ""))
+    )
+
+
+def core_sync_precedes_gate(tasks: list[dict]) -> bool:
+    gate = next(index for index, task in enumerate(tasks) if _is_health_gate(task))
+    return _core_sync(tasks) < gate
+
+
 class TestEntrypointReadyGate(unittest.TestCase):
     def setUp(self):
         self.tasks = load_yaml_any(str(TASK_FILE), default_if_missing=[])
 
     def test_the_health_gate_precedes_every_container_exec(self):
         self.assertTrue(gate_precedes_container_work(self.tasks))
+
+    def test_the_core_repair_precedes_the_health_gate(self):
+        self.assertTrue(core_sync_precedes_gate(self.tasks))
+
+    def test_a_core_repair_after_the_gate_is_detected(self):
+        tasks = copy.deepcopy(self.tasks)
+        tasks.append(tasks.pop(_core_sync(tasks)))
+        self.assertFalse(core_sync_precedes_gate(tasks))
 
     def test_a_missing_gate_is_detected(self):
         tasks = [task for task in self.tasks if not _is_health_gate(task)]
