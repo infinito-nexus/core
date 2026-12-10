@@ -7,14 +7,10 @@
     group: root
     mode: "0755"
 
-# Exception: systemd hands this limit to journald only when docker.service starts; this file never restarts Docker.
 - name: "🔧 Set the journald log rate limit of {{ SYS_SVC_JOURNALCTL_DOCKER_UNIT }}"
-  ansible.builtin.copy:
+  ansible.builtin.template: # nocheck: stack-host-template (per-host docker.service drop-in, not stack-host-only)
+    src: docker_rate_limit.conf.j2
     dest: "{{ SYS_SVC_JOURNALCTL_DOCKER_DROPIN }}"
-    content: |
-      [Service]
-      LogRateLimitIntervalSec={{ SYS_SVC_JOURNALCTL_DOCKER_RATE_LIMIT_INTERVAL_SEC }}s
-      LogRateLimitBurst={{ SYS_SVC_JOURNALCTL_DOCKER_RATE_LIMIT_BURST }}
     owner: root
     group: root
     mode: "0644"

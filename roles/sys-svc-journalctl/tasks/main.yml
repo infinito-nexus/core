@@ -31,6 +31,7 @@
 
 - name: "🔧 Set the journald log rate limit of {{ SYS_SVC_JOURNALCTL_DOCKER_UNIT }}"
   include_tasks: utils/docker_rate_limit.yml
+  when: sys_svc_journalctl_docker_dropin is not defined
 
 - name: "🔍 Read whether {{ SYS_SVC_JOURNALCTL_DOCKER_UNIT }} is running"
   ansible.builtin.command:
