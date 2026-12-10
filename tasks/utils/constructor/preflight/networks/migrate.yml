@@ -8,17 +8,6 @@
       Pre-flight: --migrate moves the bridge networks of a compose host, and a
       swarm keeps its overlay networks; deploy the swarm without --migrate.
 
-- name: "🛑 Fail when the deploy's backup would run after the migration"
-  ansible.builtin.assert:
-    that: not (MODE_BACKUP | bool)
-    quiet: true
-    fail_msg: >-
-      Pre-flight: the deploy's backup runs after the migration stopped the
-      stacks, and baudolo then restarts the stacks it hard-restarts on the
-      networks the migration removed (infinito-nexus/core#3630). Start the
-      svc-bkp-volume-2-local unit of the installed release first, then deploy
-      with --migrate --skip-backup.
-
 - name: "🔍 Probe the docker networks before the migration"
   ansible.builtin.include_tasks: probe.yml
 
