@@ -9,3 +9,5 @@ overlay:
     key: seaweedfs
   proxy_resolvable: true
   proxy_aliases: ["{{ lookup('config', 'web-svc-seaweedfs', 'domains.canonical.api') }}"]
+ipv6:
+  state: pending
