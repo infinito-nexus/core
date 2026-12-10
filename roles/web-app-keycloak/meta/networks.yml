@@ -6,3 +6,5 @@ overlay:
   modes: [swarm]
   proxy_resolvable: true
   aliases: ["{{ lookup('domain', 'web-app-keycloak') }}"]
+ipv6:
+  state: pending
