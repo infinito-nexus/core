@@ -21,7 +21,7 @@ Infinito.Nexus deploys third-party software. It neither contains nor distributes
 
 ## Third-party test fixtures
 
-Some test fixtures under `tests/` are verbatim copies of third-party source files, kept so that tests can check a patch against the exact upstream code. Each keeps its own licence, named in a `.LICENSE` file beside it; this licence does not cover them.
+Some test fixtures under [`tests/`](tests/) are verbatim copies of third-party source files, kept so that tests can check a patch against the exact upstream code. Each keeps its own licence, named in a `.LICENSE` file beside it; this licence does not cover them.
 
 ## Extensions of deployed software
 
