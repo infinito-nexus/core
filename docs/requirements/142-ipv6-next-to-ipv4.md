@@ -127,10 +127,10 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Edge
 
-- [ ] `container_ports` brackets IPv6 addresses.
-- [ ] `container_ports` accepts a list of addresses per term and emits one mapping per address.
+- [x] `container_ports` brackets IPv6 addresses.
+- [x] `container_ports` accepts a list of addresses per term and emits one mapping per address. Empty entries are dropped, so an unset IPv6 bind host leaves the IPv4 output unchanged; a list without any address is refused rather than published on every interface.
 - [ ] `DOCKER_PUBLIC_BIND_HOST_V6` exists and is empty in `legacy`.
-- [ ] The LDAPS stream listens on `[::]` as well, and its `listen` line has a space before `ssl`.
+- [x] The LDAPS stream listens on `[::]` as well, and its `listen` line has a space before `ssl`. The twin renders only while `NETWORK_IPV6_ACTIVE`, so `legacy` gains only the space: `tests/unit/python/roles/svc-db-openldap/test_nginx_stream.py`.
 - [ ] The package cache listens on `[::]` as well.
 - [ ] A lint fails on a public-band `listen` without an IPv6 twin.
 - [ ] A deploy-time probe requests every domain of the host over IPv6 before the DNS step.
@@ -216,7 +216,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 - [x] Unit tests for the index lookup: IPv4 slot, IPv6 slot, longer prefixes inside a slot, block layout, collisions.
 - [x] Unit tests for the ULA prefix validation: valid, all-zero, wrong length, not ULA.
-- [ ] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged.
+- [x] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged. `tests/unit/python/plugins/lookup/test_container_ports.py`: `test_an_ipv6_address_renders_in_brackets`, `test_a_list_of_addresses_renders_one_mapping_per_address`, `test_every_address_gets_every_transport`, `test_an_empty_ipv6_entry_leaves_the_legacy_output_unchanged` and `test_a_list_without_an_address_is_refused`.
 - [ ] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate.
 - [ ] Unit tests for the AAAA conditions: flavor, global address, probe result.
 - [x] Unit test for the MCP rate key: IPv6 truncated to /64, IPv4 unchanged. `tests/unit/python/roles/sys-svc-proxy/templates/test_mcp_edge_limits.py`: `test_one_ipv6_64_shares_one_bucket`, `test_neighbouring_ipv6_64s_get_their_own_buckets`, `test_ipv4_keys_stay_the_full_address` and `test_an_ipv4_key_never_collides_with_an_ipv6_one`.
