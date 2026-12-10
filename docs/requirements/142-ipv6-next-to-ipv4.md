@@ -155,8 +155,8 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 - [x] `daemon.json` in `standard` adds the Docker /52 to `default-address-pools` with `size: 64` and sets `ip6tables` to `true`.
 - [ ] In `standard`, IPv6 forwarding is enabled after reading the current values, and a SLAAC uplink gets `accept_ra=2`.
-- [ ] In `standard`, a `verified` role's network renders `enable_ipv6: true` and its /64 next to its IPv4 subnet.
-- [ ] A shared network stays IPv4 only while its provider or any attached consumer is not `verified`.
+- [x] In `standard`, a `verified` role's network renders `enable_ipv6: true` and its /64 next to its IPv4 subnet. `utils/networks/dual_stack.py` decides the /64 once; the compose render, `lookup('role_subnets', …)` and the `container network create` of a pre-created bridge or overlay (`docker_subnet_args`: `--ipv6` and both `--subnet` flags) all read it, and `legacy` keeps the IPv4 argv unchanged. Proven by unit tests only: no role is `verified` yet and fork CI has no `standard` leg.
+- [x] A shared network stays IPv4 only while its provider or any attached consumer is not `verified`. Every application that can attach as a consumer in the deployment mode counts, deployed or not, so a consumer deployed later cannot meet a network that is already dual-stack: `tests/unit/python/utils/networks/test_dual_stack.py`.
 - [ ] One resolver variable with `ipv6=` following the flavor replaces the `ipv6=off` lines in the webserver core and the package cache.
 - [ ] Unbound listens on `::` as well, lists the exact /64s next to the IPv4 subnets in its access rules, and sets `do-ip6: yes` in `standard`.
 - [ ] The Tor egress guard sets contain the role /64s next to the role IPv4 subnets.
@@ -217,7 +217,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] Unit tests for the index lookup: IPv4 slot, IPv6 slot, longer prefixes inside a slot, block layout, collisions.
 - [x] Unit tests for the ULA prefix validation: valid, all-zero, wrong length, not ULA.
 - [x] Unit tests for `container_ports`: bracketed IPv6, list of addresses, `legacy` output unchanged. `tests/unit/python/plugins/lookup/test_container_ports.py`: `test_an_ipv6_address_renders_in_brackets`, `test_a_list_of_addresses_renders_one_mapping_per_address`, `test_every_address_gets_every_transport`, `test_an_empty_ipv6_entry_leaves_the_legacy_output_unchanged` and `test_a_list_without_an_address_is_refused`.
-- [ ] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate.
+- [x] Unit tests for `render.py`: dual-stack for a `verified` role in `standard`, IPv4 only otherwise, shared network gate. `TestRenderSubnet6` in `tests/unit/python/utils/networks/test_render.py` covers the rendering; the gate it renders from is covered by `test_dual_stack.py`.
 - [ ] Unit tests for the AAAA conditions: flavor, global address, probe result.
 - [x] Unit test for the MCP rate key: IPv6 truncated to /64, IPv4 unchanged. `tests/unit/python/roles/sys-svc-proxy/templates/test_mcp_edge_limits.py`: `test_one_ipv6_64_shares_one_bucket`, `test_neighbouring_ipv6_64s_get_their_own_buckets`, `test_ipv4_keys_stay_the_full_address` and `test_an_ipv4_key_never_collides_with_an_ipv6_one`.
 - [ ] Lint tests for the audit schema, the bind lint, the public `listen` twin lint and the `192.168.` subnet lint.
