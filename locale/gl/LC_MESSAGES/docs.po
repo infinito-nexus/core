@@ -96208,8 +96208,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[Ollama](https://ollama.com) é un servidor modelo local que executa LLMs abertos no seu hardware e expón un simple HTTP. APIOs rápidos e os datos permanecen nas túas máquinas, converténdose na columna vertebral da IA de privacidade."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[Open WebUI MCP Docs](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[Open WebUI MCP Docs](https://docs.openwebui.com/features/tools/mcp/)"
 
 msgid "[Open WebUI v0.11.0](https://github.com/open-webui/open-webui/blob/v0.11.0/backend/open_webui/utils/oauth.py#L2105-L2285)"
 msgstr ""
