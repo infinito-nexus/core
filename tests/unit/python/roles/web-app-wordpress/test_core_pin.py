@@ -138,6 +138,13 @@ class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
         self.assertNotEqual(returncode, 0)
         self.assertEqual(_read(volume / "wp-includes/version.php"), "7.2")
 
+    def test_a_failed_archive_keeps_the_old_version_for_the_next_deploy(self):
+        volume, returncode = self._synced(
+            lambda script: script.replace('-cf "$archive" .', '-cf "$archive" ./missing')
+        )
+        self.assertNotEqual(returncode, 0)
+        self.assertEqual(_read(volume / "wp-includes/version.php"), "7.2")
+
     def test_a_copy_without_the_wp_content_exclude_is_detected(self):
         volume, _ = self._synced(
             lambda script: script.replace(" --exclude=./wp-content", "")

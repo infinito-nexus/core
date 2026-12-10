@@ -32,9 +32,12 @@
   when: wordpress_core_versions.stdout_lines[0] is version(wordpress_core_versions.stdout_lines[1], '>')
   ansible.builtin.shell: >
     container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }} sh -c
-    'tar -C /usr/src/wordpress --exclude=./wp-content --exclude=./.htaccess --exclude=./wp-includes/version.php -cf - .
-    | tar -C "$1" --no-overwrite-dir -xf -
-    && cp /usr/src/wordpress/wp-includes/version.php "$1/wp-includes/version.php"'
+    'set -e;
+    archive=$(mktemp);
+    trap "rm -f $archive" EXIT;
+    tar -C /usr/src/wordpress --exclude=./wp-content --exclude=./.htaccess --exclude=./wp-includes/version.php -cf "$archive" .;
+    tar -C "$1" --no-overwrite-dir -xf "$archive";
+    cp /usr/src/wordpress/wp-includes/version.php "$1/wp-includes/version.php"'
     _ {{ WORDPRESS_DOCKER_HTML_PATH }}
   changed_when: true
 
