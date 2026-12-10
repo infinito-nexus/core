@@ -30,7 +30,9 @@
 
 - name: 📦 Install Docker packages
   package_install: # nocheck: package-install needs the Docker repository the role adds first
-    id: docker-cli
+    id:
+      - container-runtime
+      - docker-cli
   register: sys_svc_container_packages_install
   retries: 5
   delay: 15
@@ -105,9 +107,10 @@
     state: started
     enabled: true
 
-- name: "🔧 Resync dockerd when containerd restarted underneath it"
+- name: "🔧 Upgrade the container runtime and resync dockerd with containerd"
   become: true
-  ansible.builtin.script: shell/reconcile_runtime.sh
+  ansible.builtin.script: >-
+    shell/reconcile_runtime.sh {{ ([SYS_SVC_CONTAINER_RUNTIME_PACKAGE_TIMEOUT, ansible_facts['pkg_mgr']] + SYS_SVC_CONTAINER_RUNTIME_PACKAGES) | map('quote') | join(' ') }}
   register: sys_svc_container_runtime_reconcile
   changed_when: "'RECONCILED:' in sys_svc_container_runtime_reconcile.stdout"
   throttle: 1

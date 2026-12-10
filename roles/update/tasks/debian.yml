@@ -11,6 +11,26 @@
     group: root
     mode: "0644"
 
+- name: "🔍 update (apt) | find the installed container runtime packages"
+  ansible.builtin.command:
+    argv: "{{ update_apt_query + UPDATE_HELD_PACKAGES }}"
+  vars:
+    update_apt_query:
+      - dpkg-query
+      - --show
+      - '--showformat=${db:Status-Status} ${Package}\n'
+  register: update_apt_runtime
+  changed_when: false
+  failed_when: update_apt_runtime.rc not in [0, 1]
+  check_mode: false
+
+- name: "📌 update (apt) | hold the container runtime for sys-svc-container"
+  become: true
+  ansible.builtin.dpkg_selections:
+    name: "{{ item.split(' ') | last }}"
+    selection: hold
+  loop: "{{ update_apt_runtime.stdout_lines | select('match', 'installed ') | list }}"
+
 - name: "🔄 update (apt) | refresh apt cache and dist-upgrade all installed packages"
   ansible.builtin.apt: # nocheck: dynamic-package - full-system upgrade, not a package install
     update_cache: true

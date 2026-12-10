@@ -41,6 +41,9 @@ SYS_SVC_CONTAINER_NESTED_VIRTUALIZATION:
   - lxc
   - container
 
+SYS_SVC_CONTAINER_RUNTIME_PACKAGES: "{{ lookup('package_names', 'container-runtime') }}"
+SYS_SVC_CONTAINER_RUNTIME_PACKAGE_TIMEOUT: "{{ lookup('timeout', 600) | int }}"
+
 SYS_SVC_CONTAINER_GPU_DRIVER: /usr/bin/nvidia-smi
 SYS_SVC_CONTAINER_GPU_QUERY: "{{ SYS_SVC_CONTAINER_GPU_DRIVER }} --query-gpu=memory.total,uuid --format=csv,noheader,nounits"
 
