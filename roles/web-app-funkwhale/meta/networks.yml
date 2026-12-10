@@ -4,3 +4,5 @@ local:
   index: 15
 reachability:
   handover: true # nocheck: network-reachability  Funkwhale federates and builds every actor, media and CSRF origin from its one FUNKWHALE_HOSTNAME, so an onion login is refused with 403
+ipv6:
+  state: pending
