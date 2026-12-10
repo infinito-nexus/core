@@ -32,8 +32,8 @@ COPY --chown=hugo:hugo ./services/news/releases.json /src/assets/news/releases.j
 RUN set -eu; \
     adapter=content/en/news/_content.gotmpl; \
     if [ -f "$adapter" ]; then \
-        grep -qF 'partial "helpers/funcs/get-remote-data.html" $u }}' "$adapter"; \
-        sed -i 's#partial "helpers/funcs/get-remote-data.html" \$u }}#resources.Get "news/releases.json" | transform.Unmarshal }}#' "$adapter"; \
+        grep -qF 'partial "helpers/funcs/get-remote-data.html"' "$adapter"; \
+        sed -i 's#partial "helpers/funcs/get-remote-data.html" [^ ]* }}#resources.Get "news/releases.json" | transform.Unmarshal }}#' "$adapter"; \
         if grep -qF 'get-remote-data' "$adapter"; then exit 1; fi; \
     fi
 
