@@ -2,3 +2,5 @@
 meshes: []
 local:
   index: 16
+ipv6:
+  state: pending
