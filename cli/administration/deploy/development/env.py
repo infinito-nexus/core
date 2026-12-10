@@ -44,6 +44,8 @@ def compose_file_args() -> list[str]:
         out += ["-f", "compose/noports.override.yml"]
     if all((os.environ.get(key) or "").strip() for key in TOOLS_LANE_KEYS):
         out += ["-f", "compose/tools.override.yml"]
+    if profile.ipv6_stack():
+        out += ["-f", "compose/ipv6.override.yml"]
 
     if profile.image_mirror_enabled():
         from utils.cache.files import PROJECT_ROOT
