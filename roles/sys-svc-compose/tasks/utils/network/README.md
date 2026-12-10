@@ -1,7 +1,7 @@
 # Network utils 🕸️
 
 Reusable task files for creating Docker networks in a uniform way.
-Both helpers derive the docker-side network name from `role_id | entity_name` and the subnet from `lookup('config', network_role_id, 'networks.local.subnet')`, which `lookup('applications')` derives from the role's `meta/networks.yml` `index` and `NETWORK_ROLE_INDEX_POOL`, so the name and the subnet pinning live in exactly one place.
+Both helpers derive the docker-side network name from `role_id | entity_name` and the subnets from `lookup('role_subnets', network_role_id)`: the IPv4 subnet `lookup('applications')` derives from the role's `meta/networks.yml` `index` and `NETWORK_ROLE_INDEX_POOL`, and the IPv6 /64 that [dual_stack.py](../../../../../utils/networks/dual_stack.py) adds for a `verified` role, so the name and the subnet pinning live in exactly one place.
 
 Ad-hoc `community.docker.docker_network` calls or `docker network create` / `container network create` shell-outs in role tasks are forbidden by [test_network_create_via_util.py](../../../../../tests/lint/ansible/modules/test_network_create_via_util.py).
 
