@@ -9,6 +9,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.representer import RepresenterError
 
 from cli.administration.inventory.ruamel_io import (
+    _restore_metadata,
     as_commented_map,
     dump_document,
     ensure_map,
@@ -153,6 +154,48 @@ class TestDumpDocument(unittest.TestCase):
                 dump_document(link, CommentedMap({"a": 2}))
 
             self.assertEqual(synced, [(Path(other).stat().st_ino, 2)])
+
+
+class TestRestoreMetadata(unittest.TestCase):
+    def _restore(self, euid, uid, gid, fchown):
+        existing = os.stat_result((0o100640, 0, 0, 1, uid, gid, 0, 0, 0, 0))
+        with tempfile.TemporaryFile() as handle:
+            with (
+                unittest.mock.patch("os.geteuid", return_value=euid),
+                unittest.mock.patch("os.fchown", fchown),
+            ):
+                _restore_metadata(handle.fileno(), existing, Path("host.yml"))
+            return handle.fileno(), stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
+
+    def test_root_keeps_owner_and_group(self):
+        fchown = unittest.mock.Mock()
+
+        descriptor, mode = self._restore(0, 1234, 4321, fchown)
+
+        fchown.assert_called_once_with(descriptor, 1234, 4321)
+        self.assertEqual(0o640, mode)
+
+    def test_a_non_root_writer_keeps_a_foreign_group(self):
+        fchown = unittest.mock.Mock()
+        foreign = os.getegid() + 1
+
+        descriptor, mode = self._restore(1000, 1234, foreign, fchown)
+
+        fchown.assert_called_once_with(descriptor, -1, foreign)
+        self.assertEqual(0o640, mode)
+
+    def test_the_own_group_needs_no_chown(self):
+        fchown = unittest.mock.Mock()
+
+        self._restore(1000, 1234, os.getegid(), fchown)
+
+        fchown.assert_not_called()
+
+    def test_a_group_that_cannot_be_kept_fails_closed(self):
+        fchown = unittest.mock.Mock(side_effect=PermissionError("not permitted"))
+
+        with self.assertRaisesRegex(PermissionError, "cannot keep group"):
+            self._restore(1000, 1234, os.getegid() + 1, fchown)
 
 
 class TestEnsureMap(unittest.TestCase):
