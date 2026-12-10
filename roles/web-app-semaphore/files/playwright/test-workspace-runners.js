@@ -31,7 +31,6 @@ const {
   expectSucceeded,
   fixtureWorkspaceKey,
   namedTemplate,
-  openbaoOrigin,
   pickedCore,
   probeLines,
   requireWorkspaces,
@@ -589,6 +588,10 @@ function privateTargetAddress() {
     decodeDotenvJsonList(process.env.SEMAPHORE_WORKSPACES_PRIVATE_TARGETS_JSON, "SEMAPHORE_WORKSPACES_PRIVATE_TARGETS_JSON"),
     LABEL,
   );
+}
+
+function workspaceBaoOrigin() {
+  return new URL(requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_BAO_ADDR, "SEMAPHORE_WORKSPACE_BAO_ADDR")).origin;
 }
 
 /**
@@ -1426,7 +1429,7 @@ exports.register = function (shared) {
       );
       expect(hosts.length, `${LABEL}: the deploy must name the host's own addresses`).toBeGreaterThan(0);
       await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-        const openbao = new URL(openbaoOrigin());
+        const openbao = new URL(workspaceBaoOrigin());
         const closed = [
           `metadata=${METADATA}`,
           ...GATEWAY_PORTS.map((port) => `gateway-${port}=GATEWAY:${port}`),
@@ -1475,7 +1478,7 @@ exports.register = function (shared) {
             a.result.project_id,
             ISOLATION_SCRIPT,
             [
-              openbaoOrigin(),
+              workspaceBaoOrigin(),
               a.result.alias,
               b.result.alias,
               `${mount}/data/${path.join("/")}`,
