@@ -33,6 +33,8 @@ A failed check is always its own event and never reads as "no drift". Each run e
 
 ## Expected State
 
+`owners` lists the administrators of the organization this deployment manages; for the canonical repository that is the `infinito-nexus` organization's admin. Each adapter reads them the provider's way: organization members with the admin role on GitHub, members of the `Owners` team on Gitea, direct group members with Owner access on GitLab. It is an hourly drift check, not an enforcement: an admin who is missing, or one who is not listed, raises rule 100161, and nothing changes the organization.
+
 Values marked `# unverified` in `files/expected.yml` are placeholders: they could not be read without the token and must be replaced at rollout. The others were checked: the branch protection fields against the public ruleset on `main` (except `required_signatures`, see below) and the `pull_request_target` workflows against `main`.
 
 At rollout, generate the file from the live settings instead of guessing, review it, and commit it:
