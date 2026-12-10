@@ -11,6 +11,28 @@ from string import Template
 from utils.cache.files import read_text
 from utils.env.parser import parse_static_env
 
+from .profile import Profile
+
+
+def aaaa_answer(env: dict[str, str]) -> str:
+    """The answer line of the AAAA templates, empty unless the bridge is dual-stack.
+
+    The flavor comes from :meth:`Profile.ipv6_stack`, the decision that layers
+    ``compose/ipv6.override.yml``, not from ``env``: CI sets the flavor in the
+    process environment, and a ``.env`` generated before it still says
+    ``legacy``.
+
+    Args:
+        env: the merged environment; reads ``INFINITO_IP6_STACK``.
+
+    Returns:
+        An indented ``answer`` line with its newline, or ``""`` so the
+        templates keep answering NODATA as on an IPv4-only bridge.
+    """
+    if not Profile().ipv6_stack():
+        return ""
+    return f'    answer "{{{{ .Name }}}} 60 IN AAAA {env["INFINITO_IP6_STACK"]}"\n'
+
 
 @dataclass(frozen=True)
 class CoreDNSCorefileRenderer:
@@ -116,7 +138,9 @@ class CoreDNSCorefileRenderer:
         self._log("Rendering Corefile (atomic write)")
         try:
             rendered = Template(read_text(tmpl_file)).safe_substitute(
-                env, DOMAIN_RE=re.escape(env["INFINITO_DOMAIN"])
+                env,
+                DOMAIN_RE=re.escape(env["INFINITO_DOMAIN"]),
+                AAAA_ANSWER=aaaa_answer(env),
             )
             with os.fdopen(fd, "w", encoding="utf-8") as fout:
                 fout.write(rendered)
