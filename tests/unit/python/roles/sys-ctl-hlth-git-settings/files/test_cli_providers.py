@@ -25,6 +25,28 @@ git_core = importlib.import_module("git.core")
 ORG = "o"
 BRANCH = "main"
 ANSWERS = {
+    "github": {
+        f"orgs/{ORG}/members": [{"login": "owner"}],
+        f"repos/{ORG}/core": {"default_branch": BRANCH},
+        f"repos/{ORG}/core/branches/{BRANCH}/protection": {
+            "required_signatures": {"enabled": True},
+            "required_pull_request_reviews": {
+                "required_approving_review_count": 2,
+                "require_code_owner_reviews": True,
+                "dismiss_stale_reviews": True,
+            },
+            "allow_force_pushes": {"enabled": False},
+            "allow_deletions": {"enabled": False},
+        },
+        f"repos/{ORG}/core/rules/branches/{BRANCH}": [],
+        f"repos/{ORG}/core/collaborators": [{"login": "bob", "role_name": "write"}],
+        f"repos/{ORG}/core/keys": [{"id": 7, "title": "deploy", "read_only": True}],
+        f"repos/{ORG}/core/actions/permissions": {"enabled": True},
+        f"repos/{ORG}/core/actions/permissions/workflow": {},
+        f"repos/{ORG}/core/contents/.github/workflows": [],
+        f"repos/{ORG}/core/secret-scanning/alerts": [],
+        f"repos/{ORG}/core/dependabot/alerts": [],
+    },
     "gitea": {
         f"orgs/{ORG}/teams": [{"id": 1, "name": "Owners"}],
         "teams/1/members": [{"login": "owner"}],
@@ -61,6 +83,7 @@ ANSWERS = {
     },
 }
 UNSUPPORTED = {
+    "github": set(),
     "gitea": {
         ("branch_protection", "require_code_owner_review"),
         ("actions", "*"),
@@ -75,7 +98,7 @@ UNSUPPORTED = {
         ("dependabot", "*"),
     },
 }
-COLLABORATOR_ROLE = {"gitea": "write", "gitlab": "developer"}
+COLLABORATOR_ROLE = {"github": "write", "gitea": "write", "gitlab": "developer"}
 
 
 class _Stub(BaseHTTPRequestHandler):
@@ -158,7 +181,7 @@ class TestProviderCli(unittest.TestCase):
                     {(e["gs_check"], e["gs_field"]) for e in findings},
                     unsupported,
                 )
-                self.assertEqual({e["gs_kind"] for e in findings}, {"unsupported"})
+                self.assertLessEqual({e["gs_kind"] for e in findings}, {"unsupported"})
                 self.assertEqual(
                     (summary["gs_provider"], summary["gs_drift"], summary["gs_errors"]),
                     (provider, "0", "0"),
@@ -169,7 +192,11 @@ class TestProviderCli(unittest.TestCase):
         for provider in UNSUPPORTED:
             with self.subTest(provider=provider):
                 drifted = dict(ANSWERS[provider])
-                if provider == "gitea":
+                if provider == "github":
+                    drifted[f"repos/{ORG}/core/collaborators"] = [
+                        {"login": "bob", "role_name": "admin"}
+                    ]
+                elif provider == "gitea":
                     drifted[f"repos/{ORG}/core/collaborators/bob/permission"] = {
                         "permission": "admin"
                     }
