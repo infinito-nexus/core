@@ -8,3 +8,5 @@ overlay:
   modes: [swarm]
   proxy_resolvable: true
   aliases: ["{{ lookup('domain', 'web-app-discourse') }}"]
+ipv6:
+  state: pending
