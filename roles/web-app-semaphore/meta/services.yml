@@ -203,6 +203,7 @@ task-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: true
   custom: true
   name: semaphore-runner
@@ -282,6 +283,7 @@ deploy-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') }}"
   custom: true
   name: semaphore-runner-deploy
@@ -304,6 +306,7 @@ workspaces-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
@@ -327,8 +330,7 @@ provision-runner:
     swarm:
       enabled: true
   bond: 1
-  # nocheck: default-placement-manager  the catalogs bind source is written on the stack host only, so a task on another node is rejected
-  placement: manager
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
