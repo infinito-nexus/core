@@ -14,3 +14,5 @@ overlay:
     key: sso
     provider: web-app-keycloak
     provider_key: tor
+ipv6:
+  state: pending
