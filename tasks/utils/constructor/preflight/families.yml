@@ -1,5 +1,10 @@
 ---
 # include-gated: when: NETWORK_IP_FAMILIES != ['ipv4']
+- name: "📦 Install ip ahead of the batch for the network facts and the route probe"
+  package_install:
+    id:
+      - iproute
+
 - name: "🔍 Re-read the addresses of the host after a possible update reboot"
   ansible.builtin.setup:
     gather_subset:
