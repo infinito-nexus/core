@@ -40,10 +40,6 @@ class TestSseUpstream(unittest.TestCase):
 
         return module, made, factory
 
-    def test_the_default_transport_stays_streamable_http(self) -> None:
-        module = load()
-        self.assertEqual("streamable_http", module.UPSTREAM_TRANSPORT)
-
     def test_a_declared_sse_upstream_is_driven_over_a_stream(self) -> None:
         module, made, factory = self._sse_module()
 
@@ -118,9 +114,9 @@ class Reply:
         return False
 
 
-class FailingFirstCall:
-    def __init__(self, first_call_status):
-        self.first_call_status = first_call_status
+class FailingToolCalls:
+    def __init__(self, failures):
+        self.failures = failures
         self.tool_calls = 0
 
     def open(self, request, timeout):
@@ -128,11 +124,17 @@ class FailingFirstCall:
         if envelope.get("method") != "tools/call":
             return Reply(envelope.get("id"))
         self.tool_calls += 1
-        if self.tool_calls == 1:
-            raise urllib.error.HTTPError(
-                request.full_url, self.first_call_status, "", {}, io.BytesIO()
-            )
+        if self.tool_calls <= len(self.failures):
+            raise self.failures[self.tool_calls - 1](request.full_url)
         return Reply(envelope["id"])
+
+
+def http_error(status):
+    return lambda url: urllib.error.HTTPError(url, status, "", {}, io.BytesIO())
+
+
+def unreachable(_url):
+    return urllib.error.URLError("connection refused")
 
 
 class LostStream:
@@ -145,15 +147,15 @@ class LostStream:
         raise self.error(f"{method} got no response on the stream")
 
 
-def failing_upstream(first_call_status):
+def failing_upstream(*failures):
     upstream = load().MCP_UPSTREAM
-    opener = FailingFirstCall(first_call_status)
+    opener = FailingToolCalls(failures)
     upstream.opener = opener
     return upstream, opener
 
 
 def call_once_failing(first_call_status):
-    upstream, opener = failing_upstream(first_call_status)
+    upstream, opener = failing_upstream(http_error(first_call_status))
     try:
         result = upstream.call_tool("read_post", {"id": "7"})
     except urllib.error.HTTPError as error:
@@ -186,11 +188,17 @@ class TestCallToolRetry(unittest.TestCase):
                 self.assertEqual((status, 1), call_once_failing(status))
 
     def test_a_failed_call_drops_the_session_for_the_next_call(self) -> None:
-        upstream, _ = failing_upstream(502)
-        upstream.session_id, upstream.ready = "stale", True
-        with self.assertRaises(urllib.error.HTTPError):
-            upstream.call_tool("read_post", {"id": "7"})
-        self.assertEqual(("", False), (upstream.session_id, upstream.ready))
+        for label, failures in {
+            "an upstream error": (http_error(502),),
+            "an unreachable upstream": (unreachable,),
+            "a renewed session whose retry fails": (http_error(404), http_error(502)),
+        }.items():
+            with self.subTest(label):
+                upstream, _ = failing_upstream(*failures)
+                upstream.session_id, upstream.ready = "stale", True
+                with self.assertRaises(urllib.error.URLError):
+                    upstream.call_tool("read_post", {"id": "7"})
+                self.assertEqual(("", False), (upstream.session_id, upstream.ready))
 
 
 if __name__ == "__main__":

@@ -79,10 +79,9 @@ class McpUpstream:
         return passthrough.decode_jsonrpc(body, content_type), status
 
     def sse_session(self):
-        """Return the open SSE session, opening it on first use.
-
-        The stream is the response channel, so it stays open for the life of
-        the adapter rather than being reopened per call.
+        """
+        Returns:
+            The open SSE session, opened on first use.
         """
         if self.stream is None:
             self.stream = sse.SseSession(
@@ -93,14 +92,12 @@ class McpUpstream:
         return self.stream
 
     def exchange(self, envelope):
-        """Return ``(parsed, status)`` of one JSON-RPC exchange with the upstream.
-
+        """
         Args:
             envelope: the JSON-RPC request object to send.
 
-        Classic SSE carries the response on a stream the adapter already holds
-        open, so it reports the status the caller compares against rather than
-        one a POST returned.
+        Returns:
+            ``(parsed, status)`` of one JSON-RPC exchange with the upstream.
         """
         if self.transport != passthrough.TRANSPORT_SSE:
             return self.post(envelope)
@@ -156,16 +153,17 @@ class McpUpstream:
             "params": {"name": name, "arguments": arguments or {}},
         }
         try:
-            parsed, status = self.exchange(envelope)
-        except sse.SseError:
+            try:
+                parsed, status = self.exchange(envelope)
+            except urllib.error.HTTPError as error:
+                if error.code not in EXPIRED_SESSION_STATUSES:
+                    raise
+                self.forget_session()
+                self.handshake()
+                parsed, status = self.exchange(envelope)
+        except Exception:
             self.forget_session()
             raise
-        except urllib.error.HTTPError as error:
-            self.forget_session()
-            if error.code not in EXPIRED_SESSION_STATUSES:
-                raise
-            self.handshake()
-            parsed, status = self.exchange(envelope)
 
         if isinstance(parsed, dict) and parsed.get("error"):
             raise passthrough.UpstreamError(
