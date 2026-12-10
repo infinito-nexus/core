@@ -1,0 +1,215 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from utils.networks import audit
+from utils.networks.audit import (
+    NO_SURFACE,
+    UNDECLARED,
+    audit_role,
+    has_network_surface,
+    schema_errors,
+    text_findings,
+)
+from utils.roles.mapping import (
+    ROLE_FILE_META_NETWORKS,
+    ROLE_FILE_TASKS_MAIN,
+    ROLE_FILE_VARS_MAIN,
+)
+
+_ISSUE = "https://git.example.org/upstream/project/issues/12"
+_PR = "https://git.example.org/upstream/project/pull/13"
+_CORE_ISSUE = "https://github.com/infinito-nexus/core/issues/14"
+
+
+class TestSchemaErrors(unittest.TestCase):
+    def test_every_state_is_valid_on_its_own_except_unsupported(self):
+        self.assertEqual(schema_errors({"state": "pending"}), [])
+        self.assertEqual(schema_errors({"state": "verified"}), [])
+
+    def test_a_missing_block_is_refused(self):
+        self.assertEqual(schema_errors(None), ["ipv6.state is missing"])
+
+    def test_a_block_without_state_is_refused(self):
+        self.assertEqual(schema_errors({}), ["ipv6.state is missing"])
+
+    def test_an_unknown_state_is_refused(self):
+        self.assertEqual(
+            schema_errors({"state": "partial"}),
+            ["ipv6.state 'partial' is not one of pending, verified, unsupported"],
+        )
+
+    def test_an_unknown_key_is_refused(self):
+        self.assertEqual(
+            schema_errors({"state": "pending", "note": "x"}),
+            ["ipv6.note is not a known key"],
+        )
+
+    def test_unsupported_needs_the_upstream_issue_and_pull_request(self):
+        self.assertEqual(
+            schema_errors({"state": "unsupported"}),
+            [
+                "ipv6.issue is required for unsupported",
+                "ipv6.pr is required for unsupported",
+            ],
+        )
+        self.assertEqual(
+            schema_errors({"state": "unsupported", "issue": _ISSUE, "pr": _PR}), []
+        )
+
+    def test_unsupported_takes_gitlab_and_gitea_links(self):
+        self.assertEqual(
+            schema_errors(
+                {
+                    "state": "unsupported",
+                    "issue": "https://gitlab.example.org/group/project/-/issues/5",
+                    "pr": "https://gitea.example.org/owner/project/pulls/6",
+                }
+            ),
+            [],
+        )
+        self.assertEqual(
+            schema_errors(
+                {
+                    "state": "unsupported",
+                    "issue": _ISSUE,
+                    "pr": "https://gitlab.example.org/group/project/-/merge_requests/7",
+                }
+            ),
+            [],
+        )
+
+    def test_swapped_issue_and_pull_request_are_refused(self):
+        self.assertEqual(
+            schema_errors({"state": "unsupported", "issue": _PR, "pr": _ISSUE}),
+            [
+                f"ipv6.issue {_PR!r} is not an upstream issue URL",
+                f"ipv6.pr {_ISSUE!r} is not an upstream pull request URL",
+            ],
+        )
+
+    def test_a_workaround_must_be_a_core_issue(self):
+        self.assertEqual(
+            schema_errors({"state": "verified", "workaround": [_CORE_ISSUE]}), []
+        )
+        self.assertEqual(
+            schema_errors({"state": "verified", "workaround": [_ISSUE]}),
+            [f"ipv6.workaround {_ISSUE!r} is not an infinito-nexus/core issue URL"],
+        )
+
+    def test_a_core_pull_request_is_no_workaround_issue(self):
+        pull = "https://github.com/infinito-nexus/core/pull/14"
+        self.assertEqual(
+            schema_errors({"state": "verified", "workaround": [pull]}),
+            [f"ipv6.workaround {pull!r} is not an infinito-nexus/core issue URL"],
+        )
+
+    def test_a_bare_workaround_string_is_refused(self):
+        self.assertEqual(
+            schema_errors({"state": "verified", "workaround": _CORE_ISSUE}),
+            ["ipv6.workaround must be a non-empty list of issue URLs"],
+        )
+
+
+class TestTextFindings(unittest.TestCase):
+    def test_an_ipv4_wildcard_bind_is_a_finding(self):
+        self.assertEqual(text_findings("http_addr = 0.0.0.0\n"), [(1, "0.0.0.0 bind")])
+
+    def test_an_ipv4_wildcard_range_is_no_bind(self):
+        self.assertEqual(
+            text_findings("--denied-peer-ip=0.0.0.0-0.255.255.255 0.0.0.0/0"), []
+        )
+
+    def test_a_loopback_listen_is_a_finding(self):
+        self.assertEqual(
+            text_findings("listen-address=127.0.0.1\n"), [(1, "127.0.0.1 bind")]
+        )
+
+    def test_a_loopback_client_url_is_no_bind(self):
+        self.assertEqual(
+            text_findings('test: ["CMD", "curl", "http://127.0.0.1:8080/health"]'),
+            [],
+        )
+        self.assertEqual(text_findings("listen_url: http://127.0.0.1:8080"), [])
+
+    def test_a_resolver_without_ipv6_is_a_finding(self):
+        self.assertEqual(
+            text_findings("resolver 127.0.0.11 ipv6=off valid=30s;"),
+            [(1, "ipv6=off resolver")],
+        )
+
+    def test_an_allowlist_of_ipv4_ranges_only_is_a_finding(self):
+        self.assertEqual(
+            text_findings("ALLOWED_PRIVATE_ADDRESSES: 10.192.200.0/24"),
+            [(1, "IPv4-only allowlist")],
+        )
+        self.assertEqual(
+            text_findings(
+                "ALLOWED: \"{{ lookup('config', 'x', 'networks.local.subnet') }}\""
+            ),
+            [(1, "IPv4-only allowlist")],
+        )
+
+    def test_an_allowlist_with_an_ipv6_range_is_no_finding(self):
+        self.assertEqual(text_findings("mynetworks = 127.0.0.0/8 [::1]/128"), [])
+
+
+class _RoleTree(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        root = Path(self._tmp.name)
+        self.role = root / "roles" / "web-app-demo"
+        self.role.mkdir(parents=True)
+        original = audit.PROJECT_ROOT
+        audit.PROJECT_ROOT = root
+        self.addCleanup(setattr, audit, "PROJECT_ROOT", original)
+
+    def write(self, relative: str, text: str) -> None:
+        path = self.role / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+class TestNetworkSurface(_RoleTree):
+    def test_a_role_without_network_code_has_no_surface(self):
+        self.write(
+            ROLE_FILE_TASKS_MAIN,
+            "- name: Bind the desktop to the agents\n  listen: restart\n",
+        )
+        self.assertFalse(has_network_surface(self.role))
+        self.assertEqual(audit_role(self.role).state, NO_SURFACE)
+
+    def test_a_listen_directive_is_a_surface(self):
+        self.write("templates/site.conf.j2", "listen 8080;\n")
+        self.assertTrue(has_network_surface(self.role))
+        self.assertEqual(audit_role(self.role).state, UNDECLARED)
+
+    def test_an_address_literal_is_a_surface(self):
+        self.write(ROLE_FILE_VARS_MAIN, "UPSTREAM: 10.0.0.5\n")
+        self.assertTrue(has_network_surface(self.role))
+
+
+class TestAuditRole(_RoleTree):
+    def test_a_declared_role_reports_its_state_and_findings(self):
+        self.write(
+            ROLE_FILE_META_NETWORKS, "local:\n  index: 3\nipv6:\n  state: verified\n"
+        )
+        self.write("templates/app.conf.j2", "bind 0.0.0.0\n")
+        row = audit_role(self.role)
+        self.assertEqual(row.state, "verified")
+        self.assertEqual(row.schema, ())
+        self.assertEqual(
+            row.findings,
+            ("roles/web-app-demo/templates/app.conf.j2:1: 0.0.0.0 bind",),
+        )
+
+    def test_a_declared_role_without_ipv6_block_is_undeclared(self):
+        self.write(ROLE_FILE_META_NETWORKS, "local:\n  index: 3\n")
+        row = audit_role(self.role)
+        self.assertEqual(row.state, UNDECLARED)
+        self.assertEqual(row.schema, ("ipv6.state is missing",))
+
+
+if __name__ == "__main__":
+    unittest.main()
