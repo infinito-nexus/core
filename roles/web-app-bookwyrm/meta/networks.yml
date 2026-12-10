@@ -4,3 +4,5 @@ local:
   index: 3
 reachability:
   handover: true # nocheck: network-reachability  BookWyrm admits only its one DOMAIN in ALLOWED_HOSTS and builds every ActivityPub actor and link from it, so the onion host is answered with 400
+ipv6:
+  state: pending
