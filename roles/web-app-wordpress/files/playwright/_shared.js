@@ -262,6 +262,28 @@ async function keycloakUserByName(request, keycloakBaseUrl, realmName, username)
 
 /**
  * Args:
+ *   request: Playwright APIRequestContext.
+ *   keycloakBaseUrl: Keycloak base URL.
+ *   realmName: realm that holds the user.
+ *   username: Keycloak user name.
+ * Returns:
+ *   The paths of every Keycloak group the user is a member of; throws when a lookup fails.
+ */
+async function keycloakUserGroupPaths(request, keycloakBaseUrl, realmName, username) {
+  const user = await keycloakUserByName(request, keycloakBaseUrl, realmName, username);
+  const accessToken = await keycloakAdminToken(request, keycloakBaseUrl);
+  const resp = await request.get(
+    `${keycloakBaseUrl}/admin/realms/${encodeURIComponent(realmName)}/users/${user.id}/groups?max=500`,
+    { headers: { Authorization: `Bearer ${accessToken}` }, timeout: resolveTimeout(30_000) }
+  );
+  if (!resp.ok()) {
+    throw new Error(`Keycloak user-groups lookup failed: ${resp.status()} ${await resp.text()}`);
+  }
+  return (await resp.json()).map((group) => group.path);
+}
+
+/**
+ * Args:
  *   keycloakUser: Keycloak admin representation of biber.
  * Returns:
  *   The address biber's OIDC email claim carries under KEYCLOAK_EMAIL_POLICY, as claimedEmail resolves it.
@@ -573,6 +595,16 @@ function rbacGroupPath(wanted) {
   return match[0];
 }
 
+/**
+ * Returns:
+ *   Every Keycloak group path WORDPRESS_RBAC_GROUP_MAP maps to a WordPress role.
+ */
+function rbacRoleGroupPaths() {
+  return Object.entries(JSON.parse(env.rbacGroupMapJson))
+    .filter(([, entry]) => typeof entry.role === "string")
+    .map(([path]) => path);
+}
+
 async function beforeEach({ page }) {
   await page.setViewportSize({ width: 1440, height: 1100 });
   expect(env.appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
@@ -605,6 +637,7 @@ module.exports = {
   wpSignOut,
   keycloakAdminToken,
   keycloakUserByName,
+  keycloakUserGroupPaths,
   biberClaimedEmail,
   keycloakResolveGroupId,
   keycloakAdminAddUserToGroup,
@@ -616,5 +649,6 @@ module.exports = {
   discourseSearchTopicByTitle,
   discourseDeleteTopic,
   rbacGroupPath,
+  rbacRoleGroupPaths,
   beforeEach,
 };
