@@ -138,12 +138,12 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 ### Role audit
 
-- [ ] Every `meta/networks.yml` declares `ipv6.state`, and a schema check fails on a missing or unknown state.
-- [ ] A schema check fails on `unsupported` without `ipv6.issue` and `ipv6.pr`.
-- [ ] A schema check fails on an `ipv6.workaround` that is not an `infinito-nexus/core` issue URL.
-- [ ] A make target prints the audit report: every role, its state or "no network surface", and its open lint findings.
-- [ ] The static lint fails on a `verified` role with a literal `0.0.0.0` or `127.0.0.1` bind in its templates or vars.
-- [ ] The static lint fails on a `verified` role with an IPv4-only allowlist or an `ipv6=off` resolver.
+- [x] Every `meta/networks.yml` declares `ipv6.state`, and a schema check fails on a missing or unknown state. All 133 start as `pending`; `tests/lint/ansible/roles/meta/test_ipv6_audit.py` runs `schema_errors` of `utils/networks/audit.py` over every file.
+- [x] A schema check fails on `unsupported` without `ipv6.issue` and `ipv6.pr`. Both must be upstream issue and pull request URLs (GitHub, GitLab or Gitea forms), so swapped links fail too: `tests/unit/python/utils/networks/test_audit.py`.
+- [x] A schema check fails on an `ipv6.workaround` that is not an `infinito-nexus/core` issue URL. `workaround` is a non-empty list, one issue per workaround.
+- [x] A make target prints the audit report: every role, its state or "no network surface", and its open lint findings. `make network-ipv6-audit`; a role with network code but no `meta/networks.yml` prints as `undeclared` (20 today, criterion 149).
+- [x] The static lint fails on a `verified` role with a literal `0.0.0.0` or `127.0.0.1` bind in its templates or vars. Every `0.0.0.0` that is not part of a range counts; `127.0.0.1` counts on a line with a `bind` or `listen` key and not as a URL host, so client connects stay out. The runtime probe (148) catches what this heuristic misses.
+- [x] The static lint fails on a `verified` role with an IPv4-only allowlist or an `ipv6=off` resolver. An allowlist line counts as IPv4-only when it holds an IPv4 range or `networks.local.subnet` and no IPv6 range on the same line.
 - [ ] Every in-container bind of a `verified` role renders from `bind_any`.
 - [ ] The CI runtime probe fails when a container of a `verified` role has a listening socket without an IPv6 twin.
 - [ ] Every role whose code binds, listens, resolves or filters by address has a declared state, including host-level roles.
