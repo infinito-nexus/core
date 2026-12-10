@@ -24,3 +24,5 @@ cache:
       repo: raw-crates-static
     huggingface.co:
       repo: raw-huggingface
+ipv6:
+  state: pending
