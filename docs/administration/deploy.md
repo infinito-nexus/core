@@ -83,6 +83,8 @@ security-check:
   version: "{{ lookup('role_version', 'web-app-cst-security-check') }}"
 ```
 
+For a pinned `version` the pull also records the full commit SHA it resolved. A role that builds its application from its own repository checks out `{{ lookup('role_commit', '<group>') }}` instead of a tag, so the build runs exactly the pinned code even if a tag moves. A local source records no commit, and the lookup fails for it.
+
 For the local compose stack, `INFINITO_EXTRA_MOUNTS=<dir>[,<dir>]` mounts each directory read-only at the same path into the `infinito` container, so a local `url` resolves inside it.
 
 ### Private Repositories 🔐
