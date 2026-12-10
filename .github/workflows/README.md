@@ -358,11 +358,16 @@ gh workflow run call-test-deploy.yml --ref <branch> \
 ### IP flavor
 
 `ip_flavor` selects the address families of every compose row. `legacy`, the
-default, keeps the repository's `NETWORK_IP_FAMILIES`; `standard` bakes
-`[ipv6, ipv4]` into the row's host_vars next to the `NETWORK_ULA_PREFIX`
-provisioning pins there. A swarm or host row fails at once, because Swarm does
-not carry IPv6 yet. Like `upgrade`, only [call-test-deploy.yml](call-test-deploy.yml)
-takes the input:
+default, keeps the repository's `NETWORK_IP_FAMILIES` and an IPv4-only stack
+bridge; `standard` bakes `[ipv6, ipv4]` into the row's host_vars next to the
+`NETWORK_ULA_PREFIX` provisioning pins there. It also layers
+[compose/ipv6.override.yml](../../compose/ipv6.override.yml), which gives the
+stack bridge the ULA /64 `INFINITO_SUBNET6` and the container the address
+`INFINITO_IP6_STACK`, its `ip6`, and CoreDNS answers AAAA records with that
+address. GitHub-hosted runners have no IPv6 uplink, so the preflight accepts
+this ULA `ip6` in nested Docker only. A swarm or host row fails at once, because
+Swarm does not carry IPv6 yet. Like `upgrade`, only
+[call-test-deploy.yml](call-test-deploy.yml) takes the input:
 
 ```bash
 gh workflow run call-test-deploy.yml --ref <branch> \
