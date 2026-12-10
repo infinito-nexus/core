@@ -133,6 +133,7 @@ WAZUH_AGENT_SOURCE_PINS:
 WAZUH_AGENT_ARCH_CC: "gcc"
 WAZUH_AGENT_ARCH_CXX: "g++"
 WAZUH_AGENT_BUILD_USER: "{{ lookup('users', 'wazuh-build').username }}"
+WAZUH_AGENT_GROUP: "wazuh"
 WAZUH_AGENT_CONFIG: "{{ [ WAZUH_AGENT_DIR, 'etc', 'ossec.conf' ] | path_join }}"
 WAZUH_AGENT_CLIENT_KEYS: "{{ [ WAZUH_AGENT_DIR, 'etc', 'client.keys' ] | path_join }}"
 

@@ -114,7 +114,7 @@
     src: client.keys.j2
     dest: "{{ WAZUH_AGENT_CLIENT_KEYS }}"
     owner: root
-    group: wazuh
+    group: "{{ WAZUH_AGENT_GROUP }}"
     mode: "0640"
   notify: wazuh-agent-restart
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
@@ -151,7 +151,7 @@
     src: ossec.conf.j2
     dest: "{{ WAZUH_AGENT_CONFIG }}"
     owner: root
-    group: wazuh
+    group: "{{ WAZUH_AGENT_GROUP }}"
     mode: "0640"
   notify: wazuh-agent-restart
 
