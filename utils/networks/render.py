@@ -68,6 +68,8 @@ from utils.networks.attachments import (
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
+BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
+ISOLATED_GATEWAY_MODE = "isolated"
 
 __all__ = [
     "BRIDGE_MTU_OPTION",
@@ -173,7 +175,8 @@ def _close_networks(
     Args:
         lines: the ``networks:`` block rendered so far.
         internal: role-private networks to define after it, each without a
-            route out.
+            route out; a bridge also without an address on the host, so its
+            members cannot reach a host service at the bridge gateway.
         deployment_mode: compose or swarm.
         swarm_encrypted: encrypt the overlay of each internal network.
         bridge_mtu: MTU each internal bridge carries; None leaves Docker's
@@ -191,7 +194,10 @@ def _close_networks(
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
         else:
             lines.append("    driver: bridge")
-            lines.extend(_bridge_mtu_lines(bridge_mtu))
+            lines.extend(_bridge_mtu_lines(bridge_mtu) or ["    driver_opts:"])
+            lines.append(
+                f'      {BRIDGE_GATEWAY_MODE_OPTION}: "{ISOLATED_GATEWAY_MODE}"'
+            )
         lines.append("    internal: true")
     if len(lines) == 1:
         return ""
