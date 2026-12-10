@@ -11,9 +11,7 @@ const WORKSPACE_RESULT_LINE = /^\{"(?:alias|destroyed)"/;
 const RUNNER_EXIT_TRAILER = "Unable to launch the application. Please contact your system administrator for assistance.";
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const REQUEST_MS = 30_000;
-// Exception: Semaphore saves a task's status at once but its output only on a 500 ms batch ticker (TaskPool.handleLogs), so a read right after a finished status can miss the last lines.
 const OUTPUT_SETTLE_MS = 2_000;
-// Semaphore flushes task output every 500 ms; 15 rereads 2 s apart outlast any flush and still end a stuck read.
 const OUTPUT_SETTLE_READS = 15;
 const IPV4_NETWORK = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
 const SMALLEST_TARGET_PREFIX = 30;
@@ -63,7 +61,7 @@ function workspaceSurvey(workspace, action) {
  *
  * Returns:
  *   The response, whatever its status; a failed call throws only the first
- *   line of its error, since the call log below it lists the Authorization header.
+ *   line of its error.
  */
 async function semaphoreFetch(request, url, options) {
   try {
@@ -75,11 +73,6 @@ async function semaphoreFetch(request, url, options) {
 }
 
 /**
- * The call names `method: "password"`: without it Semaphore tries LDAP first
- * and an LDAP dial, bind or search error refuses the local account with 401.
- * Semaphore answers 401 to every password login while
- * SEMAPHORE_PASSWORD_LOGIN_DISABLED is set.
- *
  * Args:
  *   request: a Playwright request context, signed in to Semaphore by this call.
  *   baseUrl: the base URL of Semaphore.
