@@ -696,6 +696,11 @@ network-dns-remove:
 network-dns-setup: wsl2-dns-setup
 	@bash scripts/system/network/dns/setup/linux.sh
 
+.PHONY: network-ipv6-audit
+# Print every role with its IPv6 audit state, its schema errors and its open static findings.
+network-ipv6-audit:
+	@"$${PYTHON}" -m cli.contributing.network.ipv6.audit
+
 .PHONY: network-ipv6-disable
 # Disable IPv6 for local development.
 network-ipv6-disable:
