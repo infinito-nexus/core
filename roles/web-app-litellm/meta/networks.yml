@@ -2,3 +2,5 @@
 local:
   index: 76
   force_bridge: true
+ipv6:
+  state: pending
