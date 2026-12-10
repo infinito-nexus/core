@@ -146,7 +146,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] The static lint fails on a `verified` role with an IPv4-only allowlist or an `ipv6=off` resolver. An allowlist line counts as IPv4-only when it holds an IPv4 range or `networks.local.subnet` and no IPv6 range on the same line.
 - [ ] Every in-container bind of a `verified` role renders from `bind_any`.
 - [ ] The CI runtime probe fails when a container of a `verified` role has a listening socket without an IPv6 twin.
-- [ ] Every role whose code binds, listens, resolves or filters by address has a declared state, including host-level roles.
+- [x] Every role whose code binds, listens, resolves or filters by address has a declared state, including host-level roles. The 20 roles that hold such code without a network of their own carry a `meta/networks.yml` with only the `ipv6` block, and `test_ipv6_audit.py` fails on any role the audit reports as `undeclared`. All 20 were applications already, so the file adds `networks.ipv6` and nothing reads it but the audit.
 - [ ] The audit report lists no `pending` role.
 - [ ] Every `unsupported` role links its upstream issue and its upstream pull request.
 - [ ] Every IPv6 workaround in a role is listed as `ipv6.workaround` with an open `infinito-nexus/core` issue.
