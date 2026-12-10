@@ -23,11 +23,7 @@ CURRENT = "Success: WordPress database already at latest db version 60717."
 
 def _tasks(name: str) -> list[dict]:
     tasks = load_yaml_any(str(TASKS / name), default_if_missing=[])
-    return [
-        inner
-        for task in tasks
-        for inner in (task["block"] if "block" in task else [task])
-    ]
+    return [inner for task in tasks for inner in task.get("block", [task])]
 
 
 def _guarded_by(tasks: list[dict], register: str) -> dict:
@@ -63,7 +59,9 @@ def _read(path: Path) -> str:
 
 class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
     def setUp(self):
-        self.copy = _guarded_by(_tasks("utils/core/sync.yml"), "wordpress_core_versions")
+        self.copy = _guarded_by(
+            _tasks("utils/core/sync.yml"), "wordpress_core_versions"
+        )
         self.lock = _guarded_by(_tasks("02_install.yml"), "wordpress_auto_update_core")
 
     def _copies(self, image: str, volume: str) -> bool:
@@ -143,7 +141,9 @@ class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
 
     def test_a_failed_archive_keeps_the_old_version_for_the_next_deploy(self):
         volume, returncode = self._synced(
-            lambda script: script.replace('-cf "$archive" .', '-cf "$archive" ./missing')
+            lambda script: script.replace(
+                '-cf "$archive" .', '-cf "$archive" ./missing'
+            )
         )
         self.assertNotEqual(returncode, 0)
         self.assertEqual(_read(volume / "wp-includes/version.php"), "7.2")
