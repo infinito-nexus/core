@@ -9,6 +9,8 @@ LEGACY = ["ipv4"]
 GLOBAL_IP6 = "2a01:4f8:c17:1234::1"
 ROUTE = "default via fe80::1 dev eth0 proto ra metric 100 expires 1798sec pref medium\n"
 ULA = "fd3c:9a51:7e02::/48"
+STACK_IP6 = "fd53:73a7:1db0::10"
+STACK_ROUTE = "default via fd53:73a7:1db0::1 dev eth0 metric 1024 pref medium\n"
 
 
 def _errors(**overrides):
@@ -19,6 +21,7 @@ def _errors(**overrides):
         "ipv6_default_routes": ROUTE,
         "ula_prefix": ULA,
         "swarm": False,
+        "nested": False,
     }
     arguments.update(overrides)
     return family_errors(**arguments)
@@ -45,6 +48,7 @@ class TestFamilyErrors(unittest.TestCase):
                 ipv6_default_routes="",
                 ula_prefix="",
                 swarm=True,
+                nested=True,
             ),
             [],
         )
@@ -112,6 +116,80 @@ class TestFamilyErrors(unittest.TestCase):
     def test_swarm_is_refused(self):
         self.assertEqual(
             _errors(swarm=True),
+            ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+        )
+
+    def test_a_nested_host_may_hold_a_ula_ip6(self):
+        self.assertEqual(
+            _errors(
+                ip6=STACK_IP6,
+                host_ipv6_addresses=["fe80::42:acff:fe1e:a", STACK_IP6],
+                ipv6_default_routes=STACK_ROUTE,
+                nested=True,
+            ),
+            [],
+        )
+
+    def test_a_nested_host_still_passes_with_a_global_ip6(self):
+        self.assertEqual(_errors(nested=True), [])
+
+    def test_a_ula_ip6_outside_nested_docker_is_refused(self):
+        self.assertEqual(
+            _errors(ip6=STACK_IP6, host_ipv6_addresses=[STACK_IP6]),
+            [f"standard needs a global ip6, got {STACK_IP6!r}"],
+        )
+
+    def test_a_nested_host_refuses_every_other_non_global_ip6(self):
+        for ip6 in ("", "::1", "fc00::1", "fe80::1", "2001:db8::1", "garbage"):
+            with self.subTest(ip6=ip6):
+                self.assertEqual(
+                    _errors(ip6=ip6, host_ipv6_addresses=[ip6], nested=True),
+                    [
+                        (
+                            "standard needs a global or, in nested Docker, "
+                            f"a ULA ip6, got {ip6!r}"
+                        )
+                    ],
+                )
+
+    def test_a_nested_ula_ip6_must_be_an_address_of_the_host(self):
+        self.assertEqual(
+            _errors(ip6=STACK_IP6, host_ipv6_addresses=[], nested=True),
+            [f"ip6 {STACK_IP6} is not an address of this host"],
+        )
+
+    def test_a_nested_host_still_needs_a_default_route(self):
+        self.assertEqual(
+            _errors(
+                ip6=STACK_IP6,
+                host_ipv6_addresses=[STACK_IP6],
+                ipv6_default_routes="",
+                nested=True,
+            ),
+            ["standard needs an IPv6 default route on this host"],
+        )
+
+    def test_a_nested_ula_ip6_inside_the_deployment_prefix_is_refused(self):
+        ip6 = "fd3c:9a51:7e02:2200::10"
+        self.assertEqual(
+            _errors(ip6=ip6, host_ipv6_addresses=[ip6], nested=True),
+            [
+                (
+                    f"ip6 {ip6} lies inside NETWORK_ULA_PREFIX {ULA}, "
+                    "which the role networks are carved from"
+                )
+            ],
+        )
+
+    def test_a_nested_host_is_still_refused_in_swarm_mode(self):
+        self.assertEqual(
+            _errors(
+                ip6=STACK_IP6,
+                host_ipv6_addresses=[STACK_IP6],
+                ipv6_default_routes=STACK_ROUTE,
+                nested=True,
+                swarm=True,
+            ),
             ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
         )
 
