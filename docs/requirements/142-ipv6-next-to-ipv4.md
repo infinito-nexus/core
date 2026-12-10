@@ -129,7 +129,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 
 - [x] `container_ports` brackets IPv6 addresses.
 - [x] `container_ports` accepts a list of addresses per term and emits one mapping per address. Empty entries are dropped, so an unset IPv6 bind host leaves the IPv4 output unchanged; a list without any address is refused rather than published on every interface.
-- [ ] `DOCKER_PUBLIC_BIND_HOST_V6` exists and is empty in `legacy`.
+- [x] `DOCKER_PUBLIC_BIND_HOST_V6` exists and is empty in `legacy`. In `standard` it is the host's `ip6`, or `::` in nested Docker: `tests/unit/python/group_vars/test_public_bind_host_v6.py`. `lookup('public_bind_hosts', …)` adds it next to `DOCKER_PUBLIC_BIND_HOST` only while the role's network is dual-stack, because without `userland-proxy` Docker forwards an IPv6 host port only to a container with an IPv6 address, and it refuses an address that is not global IPv6: `tests/unit/python/plugins/lookup/test_public_bind_hosts.py`.
 - [x] The LDAPS stream listens on `[::]` as well, and its `listen` line has a space before `ssl`. The twin renders only while `NETWORK_IPV6_ACTIVE`, so `legacy` gains only the space: `tests/unit/python/roles/svc-db-openldap/test_nginx_stream.py`.
 - [ ] The package cache listens on `[::]` as well.
 - [ ] A lint fails on a public-band `listen` without an IPv6 twin.
@@ -157,10 +157,10 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [ ] In `standard`, IPv6 forwarding is enabled after reading the current values, and a SLAAC uplink gets `accept_ra=2`.
 - [x] In `standard`, a `verified` role's network renders `enable_ipv6: true` and its /64 next to its IPv4 subnet. `utils/networks/dual_stack.py` decides the /64 once; the compose render, `lookup('role_subnets', …)` and the `container network create` of a pre-created bridge or overlay (`docker_subnet_args`: `--ipv6` and both `--subnet` flags) all read it, and `legacy` keeps the IPv4 argv unchanged. Proven by unit tests only: no role is `verified` yet and fork CI has no `standard` leg.
 - [x] A shared network stays IPv4 only while its provider or any attached consumer is not `verified`. Every application that can attach as a consumer in the deployment mode counts, deployed or not, so a consumer deployed later cannot meet a network that is already dual-stack: `tests/unit/python/utils/networks/test_dual_stack.py`.
-- [ ] One resolver variable with `ipv6=` following the flavor replaces the `ipv6=off` lines in the webserver core and the package cache.
+- [x] One resolver variable with `ipv6=` following the flavor replaces the `ipv6=off` lines in the webserver core and the package cache. Both render `ipv6={{ NETWORK_RESOLVER_IPV6 }}`; the dev stack, whose networks are IPv4 only, renders the cache frontend with `off`. `tests/lint/ansible/jinja/test_resolver_ipv6_follows_flavor.py` fails on a literal `ipv6=on` or `ipv6=off` in any template or vars file.
 - [ ] Unbound listens on `::` as well, lists the exact /64s next to the IPv4 subnets in its access rules, and sets `do-ip6: yes` in `standard`.
 - [ ] The Tor egress guard sets contain the role /64s next to the role IPv4 subnets.
-- [ ] Trusted-proxy lists contain no `fc00::/7` and no `fe80::/10` entry.
+- [x] Trusted-proxy lists contain no `fc00::/7` and no `fe80::/10` entry. Every role's trusted-proxy setting reads `NETWORK_TRUSTED_PROXY_CIDRS` or `lookup('proxy_hops', …)`; `tests/unit/python/group_vars/test_trusted_proxy_cidrs.py` renders the former in both flavors and fails on an IPv6 entry wider than a /64, and the latter takes its IPv6 entries from `lookup('role_subnets', …)`, which appends only the exact /64 of a dual-stack network.
 - [ ] In a DinD `standard` run, a Debian-based client reaches its `verified` provider over IPv6.
 - [ ] In a DinD `standard` run, an Alpine-based client reaches its `verified` provider over IPv4.
 - [ ] An unpublished port of a dual-stack container cannot be reached over its ULA from another host, even with an injected route.
