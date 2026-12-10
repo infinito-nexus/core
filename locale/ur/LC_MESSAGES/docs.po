@@ -81857,8 +81857,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[اولما](https://ollama.com) ایک مقامی ماڈل سرور ہے جو آپ کے ہارڈ ویئر پر کھلے ایل ایمس چلاتا ہے اور ایک سادہ ایچ ٹی پی کو ظاہر کرتا ہے۔ API."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[اوپن ویبUI MCPs dos](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp)"
+msgstr "[اوپن ویبUI MCPs dos](https://docs.openwebui.com/features/tools/mcp)"
 
 # translated-by: libretranslate
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."
