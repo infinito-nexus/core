@@ -4,3 +4,5 @@ local:
   subnet: 10.7.7.0/24
   index: 83
   outside_pool: true
+ipv6:
+  state: pending
