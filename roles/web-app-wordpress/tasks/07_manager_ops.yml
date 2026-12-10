@@ -42,6 +42,18 @@
     wordpress_update_db.rc != 0
     or wordpress_update_db.stderr is search('failed to upgrade')
 
+- name: "🔎 Verify that no schema statement is still pending"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+      wp eval-file - --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+    stdin: "{{ lookup('file', 'php/schema_pending.php') }}"
+  register: wordpress_schema_pending
+  changed_when: false
+  failed_when: >-
+    wordpress_schema_pending.rc != 0
+    or wordpress_schema_pending.stdout | trim | length > 0
+
 - name: "🛑 Assert every required addon is claimed by an install path"
   ansible.builtin.assert:
     that:

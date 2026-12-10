@@ -148,6 +148,20 @@ class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
         self.assertNotEqual(returncode, 0)
         self.assertEqual(_read(volume / "wp-includes/version.php"), "7.2")
 
+    def test_a_version_copy_cut_short_keeps_the_old_version(self):
+        volume, returncode = self._synced(
+            lambda script: script.replace(
+                'cp "$1/wp-includes/version.php" "$staged"',
+                'head -c 1 "$1/wp-includes/version.php" > "$staged"; false',
+            )
+        )
+        self.assertNotEqual(returncode, 0)
+        self.assertEqual(_read(volume / "wp-includes/version.php"), "7.2")
+        self.assertEqual(
+            sorted((volume / "wp-includes").iterdir()),
+            [volume / "wp-includes/version.php"],
+        )
+
     def test_a_copy_without_the_wp_content_exclude_is_detected(self):
         volume, _ = self._synced(
             lambda script: script.replace(" --exclude=./wp-content", "")
@@ -198,6 +212,46 @@ class TestTheSchemaUpdateReport(unittest.TestCase):
             1, "", "Error: This does not seem to be a WordPress installation."
         )
         self.assertTrue(failed)
+
+
+class TestTheCoreWait(unittest.TestCase):
+    def setUp(self):
+        self.task = _tasks("utils/core/wait.yml")[0]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def _waited(self, stub: str, probes: int) -> int:
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        for name, body in (("container", stub), ("sleep", "exit 0")):
+            script = bin_dir / name
+            script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+            script.chmod(0o755)
+        templar = Templar(
+            loader=DataLoader(),
+            variables={
+                "WORDPRESS_CONTAINER_ADDRESS": "wordpress",
+                "WORDPRESS_DOCKER_HTML_PATH": str(self.root / "html"),
+            },
+        )
+        command = templar.template(
+            trust_as_template(self.task["ansible.builtin.shell"])
+        )
+        result = subprocess.run(
+            ["sh", "-c", command.replace("$(seq 60)", f"$(seq {probes})")],
+            env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+            capture_output=True,
+            check=False,
+        )
+        return result.returncode
+
+    def test_core_that_appears_within_the_window_ends_the_wait(self):
+        stub = '[ -f "$5" ] || { mkdir -p "$(dirname "$5")"; touch "$5"; exit 1; }'
+        self.assertEqual(self._waited(stub, 3), 0)
+
+    def test_core_that_never_appears_leaves_a_nonzero_rc(self):
+        self.assertNotEqual(self._waited("exit 1", 3), 0)
 
 
 if __name__ == "__main__":

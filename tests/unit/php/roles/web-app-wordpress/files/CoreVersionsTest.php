@@ -11,39 +11,66 @@ final class CoreVersionsTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/wordpress-core-versions-' . bin2hex(random_bytes(6));
-        $this->core('image', '7.2.1');
-        $this->core('volume', '7.2');
+        $this->core('image', "<?php\n\$wp_version = '7.2.1';\n\$wp_db_version = 60717;\n");
     }
 
     protected function tearDown(): void
     {
         foreach (['image', 'volume'] as $name) {
-            unlink("$this->root/$name/wp-includes/version.php");
-            rmdir("$this->root/$name/wp-includes");
-            rmdir("$this->root/$name");
+            @unlink("$this->root/$name/wp-includes/version.php");
+            @rmdir("$this->root/$name/wp-includes");
+            @rmdir("$this->root/$name");
         }
         rmdir($this->root);
     }
 
-    private function core(string $name, string $version): void
+    private function core(string $name, ?string $content): void
     {
         mkdir("$this->root/$name/wp-includes", 0700, true);
-        file_put_contents(
-            "$this->root/$name/wp-includes/version.php",
-            "<?php\n\$wp_version = '$version';\n\$wp_db_version = 60717;\n"
-        );
+        if ($content !== null) {
+            file_put_contents("$this->root/$name/wp-includes/version.php", $content);
+        }
     }
 
-    public function testPrintsTheVersionOfEachCoreInArgumentOrder(): void
+    /**
+     * Returns:
+     *     The script's exit code and output lines for the image and the volume.
+     */
+    private function versions(): array
     {
         $script = dirname(__DIR__, 6) . '/roles/web-app-wordpress/files/php/core_versions.php';
         $command = implode(' ', array_map('escapeshellarg', [
             PHP_BINARY, $script, "$this->root/image", "$this->root/volume",
         ]));
-
         exec($command, $output, $code);
+        return [$code, $output];
+    }
 
-        $this->assertSame(0, $code);
-        $this->assertSame(['7.2.1', '7.2'], $output);
+    public function testPrintsTheVersionOfEachCoreInArgumentOrder(): void
+    {
+        $this->core('volume', "<?php\n\$wp_version = '7.2';\n");
+
+        $this->assertSame([0, ['7.2.1', '7.2']], $this->versions());
+    }
+
+    public function testAnEmptyVersionFileReadsAsZero(): void
+    {
+        $this->core('volume', '');
+
+        $this->assertSame([0, ['7.2.1', '0']], $this->versions());
+    }
+
+    public function testATruncatedVersionFileReadsAsZero(): void
+    {
+        $this->core('volume', "<?php\n/**\n * The WordPress version");
+
+        $this->assertSame([0, ['7.2.1', '0']], $this->versions());
+    }
+
+    public function testAMissingVersionFileReadsAsZero(): void
+    {
+        $this->core('volume', null);
+
+        $this->assertSame([0, ['7.2.1', '0']], $this->versions());
     }
 }
