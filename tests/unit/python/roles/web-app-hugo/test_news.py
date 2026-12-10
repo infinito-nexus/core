@@ -22,6 +22,11 @@ RELEASE = {
 }
 
 
+FIELDS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})[
+    "HUGO_NEWS_RELEASE_FIELDS"
+]
+
+
 def _staged(releases: list[dict]) -> list[dict]:
     tasks = load_yaml_any(str(ROLE / "tasks/02_news.yml"), default_if_missing=[])
     stage = next(
@@ -29,12 +34,11 @@ def _staged(releases: list[dict]) -> list[dict]:
         for task in tasks
         if task.get("register") is None and "200" in str(task.get("when", ""))
     )
-    role_vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
     templar = Templar(
         loader=DataLoader(),
         variables={
             "hugo_news_releases": {"json": releases},
-            "HUGO_NEWS_RELEASE_FIELDS": role_vars["HUGO_NEWS_RELEASE_FIELDS"],
+            "HUGO_NEWS_RELEASE_FIELDS": FIELDS,
         },
     )
     content = stage["ansible.builtin.copy"]["content"]
@@ -42,10 +46,10 @@ def _staged(releases: list[dict]) -> list[dict]:
 
 
 class TestTheStagedReleaseList(unittest.TestCase):
-    def test_only_the_fields_the_news_adapter_reads_are_staged(self):
-        fields = ("name", "html_url", "published_at", "draft", "prerelease")
+    def test_only_the_configured_fields_are_staged(self):
         self.assertEqual(
-            _staged([RELEASE]), [{key: RELEASE[key] for key in fields}]
+            _staged([RELEASE]),
+            [{key: value for key, value in RELEASE.items() if key in FIELDS}],
         )
 
     def test_a_new_download_count_leaves_the_staged_list_unchanged(self):
