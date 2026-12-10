@@ -9,3 +9,5 @@ overlay:
     kind: mcp_client
 reachability:
   handover: true # nocheck: network-reachability  listmonk builds every link, form action and OIDC callback from its one app.root_url, so an onion page sends the browser to clearnet
+ipv6:
+  state: pending
