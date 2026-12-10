@@ -5,3 +5,5 @@ local:
   force_bridge: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor') == 'ansible' }}"
 reachability:
   single_mode: true # nocheck: network-reachability  Synapse derives server_name and every MXID from one domain
+ipv6:
+  state: pending
