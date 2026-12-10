@@ -132,9 +132,11 @@ class McpUpstream:
         self.ready = True
 
     def forget_session(self):
+        stream, self.stream = self.stream, None
         self.ready = False
         self.session_id = ""
-        self.stream = None
+        if stream is not None:
+            stream.close()
 
     def call_tool(self, name, arguments):
         """

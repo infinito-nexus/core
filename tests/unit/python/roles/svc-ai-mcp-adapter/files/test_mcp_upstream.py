@@ -141,10 +141,14 @@ class LostStream:
     def __init__(self, error):
         self.error = error
         self.tool_calls = 0
+        self.closed = False
 
     def call(self, method, params, request_id):
         self.tool_calls += 1
         raise self.error(f"{method} got no response on the stream")
+
+    def close(self):
+        self.closed = True
 
 
 def failing_upstream(*failures):
@@ -174,7 +178,8 @@ class TestCallToolRetry(unittest.TestCase):
         with self.assertRaises(module.sse.SseError):
             upstream.call_tool("read_post", {"id": "7"})
         self.assertEqual(
-            (1, None, False), (stream.tool_calls, upstream.stream, upstream.ready)
+            (1, None, False, True),
+            (stream.tool_calls, upstream.stream, upstream.ready, stream.closed),
         )
 
     def test_an_expired_session_is_renewed_and_the_call_sent_again(self) -> None:
