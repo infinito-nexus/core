@@ -63,7 +63,7 @@ def _read(path: Path) -> str:
 
 class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
     def setUp(self):
-        self.copy = _guarded_by(_tasks("utils/core_sync.yml"), "wordpress_core_versions")
+        self.copy = _guarded_by(_tasks("utils/core/sync.yml"), "wordpress_core_versions")
         self.lock = _guarded_by(_tasks("02_install.yml"), "wordpress_auto_update_core")
 
     def _copies(self, image: str, volume: str) -> bool:

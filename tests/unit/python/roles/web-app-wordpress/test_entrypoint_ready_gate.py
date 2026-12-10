@@ -50,7 +50,7 @@ def _core_sync(tasks: list[dict]) -> int:
     return next(
         index
         for index, task in enumerate(tasks)
-        if "utils/core_sync.yml" in str(task.get("include_tasks", ""))
+        if "utils/core/sync.yml" in str(task.get("include_tasks", ""))
     )
 
 
