@@ -45,10 +45,14 @@
     -e COMPOSER_CACHE_DIR=/tmp/composer/cache
     --user {{ MAGENTO_USER }}
     -w {{ MAGENTO_ROOT }}
-    {{ MAGENTO_PHP_CONTAINER_ADDRESS }} composer require --no-update --no-interaction
+    {{ MAGENTO_PHP_CONTAINER_ADDRESS }} composer require --no-install --no-interaction --no-progress
     {{ MAGENTO_COMPOSER_REQUIRE.items() | map('join', ':') | map('quote') | join(' ') }}
   args:
     creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
+  register: magento_composer_pin
+  retries: 3
+  delay: 5
+  until: magento_composer_pin is succeeded
 
 - name: "📦 Install Magento dependencies"
   ansible.builtin.shell: >
