@@ -9,3 +9,5 @@ overlay:
     kind: mcp_client
 reachability:
   handover: true # nocheck: network-reachability  Laravel forces APP_URL, so Snipe-IT redirects every onion request to its one clearnet URL
+ipv6:
+  state: pending
