@@ -126,5 +126,17 @@ class TestHttp2(unittest.TestCase):
         self.assertFalse([block for block in plain if "http2" in block])
 
 
+class TestResolver(unittest.TestCase):
+    def test_the_dev_stack_resolver_asks_for_ipv4_only(self) -> None:
+        resolvers = [
+            line
+            for line in upstreams_conf().splitlines()
+            if line.startswith("resolver ")
+        ]
+
+        self.assertEqual(len(resolvers), 1)
+        self.assertIn(" ipv6=off ", resolvers[0])
+
+
 if __name__ == "__main__":
     unittest.main()
