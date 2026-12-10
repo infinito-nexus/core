@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -16,7 +18,9 @@ from ._script_shims import (
     agent_gone,
     deploy_env,
     host_vars,
+    key_pair,
     planted_without_guard,
+    planted_without_inventory_guard,
     planted_without_kill,
     planted_without_transport_guard,
     workspace_login,
@@ -44,6 +48,46 @@ REFERENCED = """applications:
         key:
           openbao: tenant/ws-a/key#value
 """
+EMPTY_INVENTORY_SHIM = """#!/bin/sh
+cat >/dev/null
+printf '%s\\n' '{"_meta": {"hostvars": {}}}'
+"""
+TARGET = "target"
+ADMIN_LOGIN = "root"
+
+
+def admin_listing(variables, host=TARGET):
+    """Args:
+    variables: the host variables of ``host``, None for a host without any.
+    host: the one host of the inventory.
+
+    Returns:
+        The inventory as ``ansible-inventory --list`` prints it, as JSON.
+    """
+    hostvars = {} if variables is None else {host: variables}
+    return json.dumps(
+        {
+            "_meta": {"hostvars": hostvars},
+            "all": {"children": ["ungrouped"]},
+            "ungrouped": {"hosts": [host]},
+        }
+    )
+
+
+def root_keys(public, permit=None):
+    """Args:
+    public: the public key line ``users.root.authorized_keys`` holds, None
+        for an empty list.
+    permit: ``SYS_SVC_SSHD_PERMIT_ROOT_LOGIN``, None to leave the role
+        default in force.
+
+    Returns:
+        The host variables of an administrator inventory without ``ansible_user``.
+    """
+    variables = {"users": {"root": {"authorized_keys": [public] if public else []}}}
+    if permit is not None:
+        variables["SYS_SVC_SSHD_PERMIT_ROOT_LOGIN"] = permit
+    return variables
 
 
 class DeployScriptTests(unittest.TestCase):
@@ -221,6 +265,86 @@ class DeployScriptTests(unittest.TestCase):
         self.assertNotIn("~/.ssh", call["ssh"])
 
 
+class AdministratorDeployLockoutTests(unittest.TestCase):
+    def setUp(self):
+        self.runner = ScriptRunner()
+        self.addCleanup(self.runner.cleanup)
+        private, self.public = key_pair()
+        socket = self.runner.tmp / "admin.sock"
+        started = subprocess.run(
+            ["ssh-agent", "-s", "-a", str(socket)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        pid = re.search(r"SSH_AGENT_PID=(\d+);", started.stdout).group(1)
+        self.addCleanup(os.kill, int(pid), signal.SIGTERM)
+        subprocess.run(
+            ["ssh-add", "-q", "-"],
+            input=private,
+            env={**os.environ, "SSH_AUTH_SOCK": str(socket)},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.socket = str(socket)
+
+    def deploy(self, listing, directory=SCRIPTS_DIR):
+        env = {
+            "DEPLOY_LOGIN": ADMIN_LOGIN,
+            "DEPLOY_KNOWN_HOSTS": "",
+            "SSH_AUTH_SOCK": self.socket,
+            "SHIM_HOST_VARS": listing,
+        }
+        return self.runner.run("deploy.sh", env, ("devices.yml",), directory=directory)
+
+    def test_an_inventory_keeping_the_root_key_login_deploys_as_the_login(self):
+        run = self.deploy(admin_listing(root_keys(self.public, "prohibit-password")))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        (call,) = self.runner.calls()
+        self.assertEqual(call["argv"][call["argv"].index("-u") + 1], ADMIN_LOGIN)
+
+    def test_a_host_login_of_its_own_outranks_the_deploy_login(self):
+        variables = {
+            "ansible_user": "administrator",
+            "users": {"administrator": {"authorized_keys": [self.public]}},
+        }
+        run = self.deploy(admin_listing(variables))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(len(self.runner.calls()), 1)
+
+    def test_an_inventory_locking_root_out_is_refused_before_any_host(self):
+        cases = {
+            "root login left at the role default": (
+                admin_listing(root_keys(self.public)),
+                f"{TARGET}: SYS_SVC_SSHD_PERMIT_ROOT_LOGIN is no while the login user is root",
+            ),
+            "deploy key missing": (
+                admin_listing(root_keys(None, "prohibit-password")),
+                f"{TARGET}: users.root.authorized_keys lacks ssh-ed25519 SHA256:",
+            ),
+            "host without variables": (
+                admin_listing(None),
+                f"{TARGET}: users.root.authorized_keys is no list",
+            ),
+        }
+        for case, (listing, refusal) in cases.items():
+            with self.subTest(case):
+                run = self.deploy(listing)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn(f"lockout_guard.py: {refusal}", run.stderr)
+                self.assertIn(
+                    f"deploy.sh: the inventory would lock {ADMIN_LOGIN} out", run.stderr
+                )
+                self.assertEqual(self.runner.calls(), [])
+                self.assertNotIn(self.public.split()[1], run.stdout + run.stderr)
+        with self.subTest("negative control: without the guard the deploy runs"):
+            planted = planted_without_inventory_guard(self.runner.tmp)
+            run = self.deploy(admin_listing(root_keys(self.public)), directory=planted)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(len(self.runner.calls()), 1)
+
+
 class TestDeployShVaultPassword(unittest.TestCase):
     def run_deploy(
         self, host_vars: str, password: str | None
@@ -236,10 +360,14 @@ class TestDeployShVaultPassword(unittest.TestCase):
             bin_dir = root / "bin"
             bin_dir.mkdir()
             (bin_dir / "infinito").symlink_to(FAKE_INFINITO)
+            empty_inventory = bin_dir / "ansible-inventory"
+            empty_inventory.write_text(EMPTY_INVENTORY_SHIM, encoding="utf-8")
+            empty_inventory.chmod(0o755)
             (root / "home").mkdir()
             env = {
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "HOME": str(root / "home"),
+                "INFINITO_SRC_DIR": str(PROJECT_ROOT),
                 "DEPLOY_LOGIN": "deploy",
                 "DEPLOY_KNOWN_HOSTS": "",
                 "SSH_AUTH_SOCK": str(root / "agent.sock"),

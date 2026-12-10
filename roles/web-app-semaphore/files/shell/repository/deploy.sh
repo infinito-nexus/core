@@ -10,6 +10,8 @@
 #   DEPLOY_KNOWN_HOSTS     known_hosts lines pinning host keys; empty keeps the
 #                          accept-new policy of ansible.cfg
 #   SSH_AUTH_SOCK          agent holding the deploy key of the inventory
+#   INFINITO_SRC_DIR       the core tree of the runner image, whose
+#                          lockout_guard.py checks every host of the inventory
 #
 # Env of a workspace deploy (WORKSPACE set; the survey and the environment
 # workspace apply wrote):
@@ -64,6 +66,7 @@ else
 	: "${SSH_AUTH_SOCK:?the inventory carries no SSH key}"
 	inventory="$(workspace_inventory "$1")"
 	vault_args=()
+	inventory_vault_args=()
 	inventory_dir="$(dirname "${inventory}")"
 	if grep -rqsF -- '!vault' "${inventory}" "${inventory_dir}/group_vars" "${inventory_dir}/host_vars"; then
 		: "${DEPLOY_VAULT_PASSWORD:?the inventory holds a vault block but the project environment carries no vault password}"
@@ -71,8 +74,13 @@ else
 		(umask 077 && printf '%s' "${DEPLOY_VAULT_PASSWORD}" >"${password_file}")
 		chmod 0400 "${password_file}"
 		vault_args=(--password-file "${password_file}")
+		inventory_vault_args=(--vault-password-file "${password_file}")
 	fi
 	unset DEPLOY_VAULT_PASSWORD
+	helpers="${INFINITO_SRC_DIR:?the runner image names no core tree}/${HELPERS_DIR}"
+	if ! ansible-inventory -i "${inventory}" "${inventory_vault_args[@]}" --list | python3 -I "${helpers}/lockout_guard.py" "${DEPLOY_LOGIN}"; then
+		refuse "the inventory would lock ${DEPLOY_LOGIN} out of a host this deploy reaches"
+	fi
 	known=""
 	if [ -n "${DEPLOY_KNOWN_HOSTS}" ]; then
 		printf '%s\n' "${DEPLOY_KNOWN_HOSTS}" >"${workdir}/known_hosts"

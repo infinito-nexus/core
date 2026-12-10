@@ -83,6 +83,7 @@ AGENT_GONE_SECONDS = 5
 KILL_LINE = '\t\tkill "${TASK_AGENT_PID}" 2>/dev/null || stopped=$?\n'
 GUARD_CALL = 'python3 -I "${helpers}/lockout_guard.py"'
 TRANSPORT_CALL = 'python3 -I "${helpers}/transport_guard.py"'
+INVENTORY_GUARD_CALL = 'python3 -I "${helpers}/lockout_guard.py" "${DEPLOY_LOGIN}"'
 # Exception: a stand-in that exits without reading its stdin (true) lets
 # printf die of SIGPIPE under host.sh's pipefail, so the guard refuses after
 # all, under load.
@@ -188,13 +189,13 @@ def agent_gone(pid):
     return True
 
 
-def _planted(tmp, line, replacement):
+def _planted(tmp, line, replacement, script="lib.sh"):
     planted = Path(tmp) / "planted"
     shutil.copytree(SCRIPTS_DIR, planted)
-    lib = planted / "lib.sh"
+    lib = planted / script
     text = lib.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
     if line not in text:
-        raise AssertionError(f"lib.sh no longer holds {line.strip()}")
+        raise AssertionError(f"{script} no longer holds {line.strip()}")
     lib.write_text(text.replace(line, replacement), encoding="utf-8")
     return planted
 
@@ -217,6 +218,17 @@ def planted_without_guard(tmp):
         A copy of the scripts folder whose ``lib.sh`` never runs the lock-out guard.
     """
     return _planted(tmp, GUARD_CALL, DRAIN)
+
+
+def planted_without_inventory_guard(tmp):
+    """Args:
+    tmp: a scratch directory.
+
+    Returns:
+        A copy of the scripts folder whose ``deploy.sh`` never runs the
+        lock-out guard over the inventory of an administrator deploy.
+    """
+    return _planted(tmp, INVENTORY_GUARD_CALL, DRAIN, script="deploy.sh")
 
 
 def planted_without_transport_guard(tmp):

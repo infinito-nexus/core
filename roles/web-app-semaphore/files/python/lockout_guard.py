@@ -120,19 +120,71 @@ def check(host_vars, agent_keys, permit_default):
         )
 
 
-def main(stdin, stderr):
+def inventory_hosts(listing):
     """Args:
-    stdin: the host variables as JSON.
+    listing: the inventory as ``ansible-inventory --list`` prints it.
+
+    Returns:
+        ``{host: variables}`` for every host of every group, a host without
+        variables mapped to ``{}``.
+    """
+    if not isinstance(listing, dict):
+        raise LockoutError("the inventory listing is no mapping")
+    meta = listing.get("_meta")
+    hostvars = meta.get("hostvars") if isinstance(meta, dict) else None
+    if not isinstance(hostvars, dict):
+        hostvars = {}
+    hosts = dict.fromkeys(hostvars)
+    for name, group in listing.items():
+        members = group.get("hosts") if isinstance(group, dict) else None
+        if name != "_meta" and isinstance(members, list):
+            hosts.update(dict.fromkeys(map(str, members)))
+    return {host: hostvars.get(host, {}) for host in hosts}
+
+
+def check_inventory(listing, login, agent_keys, permit_default):
+    """Args:
+    listing: the inventory as ``ansible-inventory --list`` prints it.
+    login: the account the run passes with ``-u``, in force on every host
+        that names no ``LOGIN_VAR`` of its own.
+    agent_keys: as for :func:`check`.
+    permit_default: as for :func:`check`.
+
+    Raises:
+        LockoutError: :func:`check` refuses a host; the message names it.
+    """
+    for host, variables in inventory_hosts(listing).items():
+        merged = (
+            {LOGIN_VAR: login, **variables} if isinstance(variables, dict) else variables
+        )
+        try:
+            check(merged, agent_keys, permit_default)
+        except LockoutError as error:
+            raise LockoutError(f"{host}: {error}") from None
+
+
+def main(stdin, stderr, argv=()):
+    """Args:
+    stdin: the host variables as JSON; with a login in ``argv``, the
+        inventory as ``ansible-inventory --list`` prints it.
     stderr: where a refusal goes.
+    argv: empty, or the one login the run passes with ``-u``, which checks
+        every host of the inventory.
 
     Returns:
         0 when the run keeps its key login, 1 on a refusal.
     """
     try:
+        if len(argv) > 1:
+            raise LockoutError("takes at most one login")
         listed = subprocess.run(
             ["ssh-add", "-L"], capture_output=True, text=True, check=False
         )
-        check(json.load(stdin), listed.stdout.splitlines(), sshd_default())
+        agent_keys = listed.stdout.splitlines()
+        if argv:
+            check_inventory(json.load(stdin), argv[0], agent_keys, sshd_default())
+        else:
+            check(json.load(stdin), agent_keys, sshd_default())
     except (LockoutError, ValueError, OSError) as error:
         print(f"{SCRIPT}: {error}", file=stderr)
         return 1
@@ -140,4 +192,4 @@ def main(stdin, stderr):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.stdin, sys.stderr))
+    sys.exit(main(sys.stdin, sys.stderr, sys.argv[1:]))
