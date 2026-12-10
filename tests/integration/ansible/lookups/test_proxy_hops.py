@@ -46,6 +46,8 @@ def _variables(applications: dict, mode: str) -> dict:
         "DIR_COMPOSITIONS": "/opt/compose/",
         "group_names": list(GROUP_NAMES),
         "DEPLOYMENT_MODE": mode,
+        "NETWORK_IP_FAMILIES": ["ipv4"],
+        "NETWORK_ULA_PREFIX": "",
         "application_id": APP,
         "networks": {
             "internet": {
