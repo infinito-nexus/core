@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import stat
@@ -69,6 +70,27 @@ class TestBackup(unittest.TestCase):
             _backup(self.host_vars_file)
         self.assertEqual(list(self.host_vars_file.parent.glob("*.backup")), [])
 
+    def test_the_copy_name_is_synced_beside_a_symlinked_source(self):
+        other = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        real = other / "localhost.yml"
+        self.host_vars_file.replace(real)
+        self.host_vars_file.symlink_to(real)
+        synced: list[int] = []
+        real_fsync = os.fsync
+
+        def record(descriptor):
+            info = os.fstat(descriptor)
+            if stat.S_ISDIR(info.st_mode):
+                synced.append(info.st_ino)
+            real_fsync(descriptor)
+
+        with unittest.mock.patch("os.fsync", side_effect=record):
+            copy = _backup(self.host_vars_file)
+
+        self.assertEqual(copy.parent, self.workdir)
+        self.assertEqual(synced, [self.workdir.stat().st_ino])
+
 
 class TestMirrorHostVars(unittest.TestCase):
     def setUp(self):
@@ -129,6 +151,27 @@ class TestMirrorHostVars(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("host: mgr-01", content)
+
+    def test_a_failed_write_keeps_the_kept_subtree_on_disk(self):
+        self.source.write_text(
+            "rotated: true\nansible_host: 10.0.0.1\n", encoding="utf-8"
+        )
+        worker = self.host_vars_dir / "wrk-01.yml"
+        worker.write_text("rotated: false\nansible_host: 10.0.0.2\n", encoding="utf-8")
+
+        with (
+            unittest.mock.patch(
+                f"{MODULE}.dump_document",
+                side_effect=PermissionError("cannot keep group"),
+            ),
+            self.assertRaises(PermissionError),
+        ):
+            _mirror_host_vars(self.host_vars_dir, self.source, keep=["ansible_host"])
+
+        self.assertEqual(
+            worker.read_text(encoding="utf-8"),  # nocheck: cache-read
+            "rotated: false\nansible_host: 10.0.0.2\n",
+        )
 
     def test_a_backup_is_not_mirrored_over(self):
         backup = _backup(self.source)

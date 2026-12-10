@@ -155,6 +155,24 @@ class TestDumpDocument(unittest.TestCase):
 
             self.assertEqual(synced, [(Path(other).stat().st_ino, 2)])
 
+    def test_a_file_owned_by_another_account_is_left_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "host.yml"
+            path.write_text("kept: true\n", encoding="utf-8")
+            path.chmod(0o660)
+
+            with (
+                unittest.mock.patch("os.geteuid", return_value=path.stat().st_uid + 1),
+                self.assertRaisesRegex(PermissionError, "cannot keep owner"),
+            ):
+                dump_document(path, CommentedMap({"kept": False}))
+
+            self.assertEqual(
+                "kept: true\n",
+                path.read_text(encoding="utf-8"),  # nocheck: cache-read tempdir
+            )
+            self.assertEqual(["host.yml"], sorted(p.name for p in Path(tmp).iterdir()))
+
 
 class TestRestoreMetadata(unittest.TestCase):
     def _restore(self, euid, uid, gid, fchown):
@@ -179,7 +197,7 @@ class TestRestoreMetadata(unittest.TestCase):
         fchown = unittest.mock.Mock()
         foreign = os.getegid() + 1
 
-        descriptor, mode = self._restore(1000, 1234, foreign, fchown)
+        descriptor, mode = self._restore(1000, 1000, foreign, fchown)
 
         fchown.assert_called_once_with(descriptor, -1, foreign)
         self.assertEqual(0o640, mode)
@@ -187,7 +205,7 @@ class TestRestoreMetadata(unittest.TestCase):
     def test_the_own_group_needs_no_chown(self):
         fchown = unittest.mock.Mock()
 
-        self._restore(1000, 1234, os.getegid(), fchown)
+        self._restore(1000, 1000, os.getegid(), fchown)
 
         fchown.assert_not_called()
 
@@ -195,7 +213,7 @@ class TestRestoreMetadata(unittest.TestCase):
         fchown = unittest.mock.Mock(side_effect=PermissionError("not permitted"))
 
         with self.assertRaisesRegex(PermissionError, "cannot keep group"):
-            self._restore(1000, 1234, os.getegid() + 1, fchown)
+            self._restore(1000, 1000, os.getegid() + 1, fchown)
 
 
 class TestEnsureMap(unittest.TestCase):

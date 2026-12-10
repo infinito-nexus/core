@@ -28,6 +28,7 @@ from cli.administration.inventory.provision.reset import reset_credentials
 from cli.administration.inventory.ruamel_io import (
     dump_document,
     load_document,
+    sync_directory,
 )
 
 if TYPE_CHECKING:
@@ -92,6 +93,7 @@ def _backup(host_vars_file: Path) -> Path:
         except BaseException:
             copy.unlink(missing_ok=True)
             raise
+        sync_directory(copy.parent)
         return copy
 
 
@@ -143,13 +145,14 @@ def _mirror_host_vars(
             if keep and candidate.exists()
             else {}
         )
-        shutil.copyfile(source, candidate)
         preserved = {path: node for path, node in preserved.items() if node is not None}
         if preserved:
-            document = load_document(candidate)
+            document = load_document(source)
             for path, node in preserved.items():
                 _restore(document, path, node)
             dump_document(candidate, document)
+        else:
+            shutil.copyfile(source, candidate)
         mirrored.append(candidate.stem)
     return mirrored
 

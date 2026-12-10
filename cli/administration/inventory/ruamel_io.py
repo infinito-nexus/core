@@ -68,8 +68,11 @@ def _restore_metadata(
     if existing is None:
         os.fchmod(descriptor, _new_file_mode())
         return
-    if os.geteuid() == 0:
+    euid = os.geteuid()
+    if euid == 0:
         os.fchown(descriptor, existing.st_uid, existing.st_gid)
+    elif existing.st_uid != euid:
+        raise PermissionError(f"cannot keep owner {existing.st_uid} of {target}")
     elif os.fstat(descriptor).st_gid != existing.st_gid:
         try:
             os.fchown(descriptor, -1, existing.st_gid)
@@ -104,11 +107,19 @@ def dump_document(path: Path, document: CommentedMap) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
-    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    sync_directory(target.parent)
+
+
+def sync_directory(directory: Path) -> None:
+    """
+    Args:
+        directory: the directory whose created or renamed names must survive a crash.
+    """
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        os.fsync(directory)
+        os.fsync(descriptor)
     finally:
-        os.close(directory)
+        os.close(descriptor)
 
 
 def ensure_map(node: CommentedMap, key: str) -> CommentedMap:
