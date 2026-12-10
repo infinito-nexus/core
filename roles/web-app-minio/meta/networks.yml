@@ -7,3 +7,5 @@ overlay:
   topology: shared_net
   consumer:
     key: minio
+ipv6:
+  state: pending
