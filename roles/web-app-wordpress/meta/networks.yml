@@ -9,3 +9,5 @@ overlay:
     kind: mcp_client
   proxy_resolvable: true
   proxy_aliases: ["{{ lookup('domain', 'web-app-wordpress') }}"]
+ipv6:
+  state: pending
