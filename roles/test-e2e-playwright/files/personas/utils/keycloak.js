@@ -70,6 +70,7 @@
  *     Deletes the user; a user that is already gone is not an error.
  */
 
+const crypto = require("node:crypto");
 const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("../../timeouts");
 const { hostnameOf } = require("./dom");
@@ -604,8 +605,20 @@ async function keycloakAdminDeleteUser(request, keycloakBaseUrl, realmName, user
   }
 }
 
+/**
+ * Args:
+ *   tag: lowercase letters only, at most 8 characters.
+ *
+ * Returns:
+ *   A fresh username the realm's profile pattern accepts: the tag plus six random characters from a-f and 1-9.
+ */
+function realmUsername(tag) {
+  return `${tag}${crypto.randomBytes(3).toString("hex").replace(/0/g, "z")}`;
+}
+
 module.exports = {
   OIDC_LOGIN_READY_FLAG,
+  realmUsername,
   isAuthChain,
   performKeycloakLoginForm,
   performKeycloakLogin,

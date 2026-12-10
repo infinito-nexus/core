@@ -10,6 +10,7 @@ const {
   keycloakAdminToken,
   keycloakRemoveUserFromGroupViaRest,
   normalizeBaseUrl,
+  realmUsername,
   requireDotenvValue,
 } = require("./personas");
 const {
@@ -975,7 +976,7 @@ exports.register = function (shared) {
 
   async function createMember(page, tag, cleanup) {
     const kc = keycloakEnv();
-    const username = `pw-ws-${tag}-${crypto.randomBytes(4).toString("hex")}`;
+    const username = realmUsername(tag);
     const member = { username, password: `${crypto.randomBytes(18).toString("base64url")}Aa1!` };
     member.id = await keycloakAdminCreateUser(
       page.request,
