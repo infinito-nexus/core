@@ -13,6 +13,9 @@ set -euo pipefail
 #                    rendering every file as the release did, apart from the subnet moves
 #                    and cli/meta/ci/upgrade/parity/allow.yml; needs one pinned variant and
 #                    skips the recover drill; empty = none
+#   INFINITO_IP_FLAVOR="legacy|standard"  legacy keeps the repository's NETWORK_IP_FAMILIES;
+#                    standard bakes [ipv6, ipv4] into host_vars next to the provisioned
+#                    NETWORK_ULA_PREFIX
 #
 # Optional env:
 #   PYTHON="python3"
@@ -23,6 +26,16 @@ set -euo pipefail
 : "${INFINITO_INVENTORY_DIR:?INFINITO_INVENTORY_DIR must be set}"
 : "${INFINITO_DOCKER_VOLUME:?INFINITO_DOCKER_VOLUME must be set}"
 : "${INFINITO_UPGRADE_FROM?INFINITO_UPGRADE_FROM must be set, empty for a deploy without upgrade}"
+: "${INFINITO_IP_FLAVOR:?INFINITO_IP_FLAVOR must be set (legacy or standard)}"
+
+case "${INFINITO_IP_FLAVOR}" in
+legacy) _init_vars='{"ASYNC_ENABLED": false}' ;;
+standard) _init_vars='{"ASYNC_ENABLED": false, "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"]}' ;;
+*)
+	echo "[ERROR] INFINITO_IP_FLAVOR must be legacy or standard, not '${INFINITO_IP_FLAVOR}'" >&2
+	exit 2
+	;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
@@ -257,7 +270,7 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 	echo ">>> init and deploy ${INFINITO_UPGRADE_FROM}, the release this commit upgrades"
 	upgrade_run "${PYTHON}" -m cli.administration.deploy.development init \
 		"${_init_args[@]}" \
-		--vars '{"ASYNC_ENABLED": false}'
+		--vars "${_init_vars}"
 	upgrade_run "${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}"
 	_parity_dir="$(mktemp -d)"
 	echo ">>> networks of ${INFINITO_UPGRADE_FROM}"
@@ -281,10 +294,10 @@ if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 fi
 
 if [[ -z "${INFINITO_UPGRADE_FROM}" ]]; then
-	echo ">>> init inventory (ASYNC_ENABLED=false baked into host_vars)"
+	echo ">>> init inventory (${_init_vars} baked into host_vars)"
 	"${PYTHON}" -m cli.administration.deploy.development init \
 		"${_init_args[@]}" \
-		--vars '{"ASYNC_ENABLED": false}'
+		--vars "${_init_vars}"
 fi
 
 echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, --full-cycle)"
@@ -293,6 +306,11 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 		tee "${_parity_dir}/deploy.log"
 else
 	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+fi
+
+if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
+	echo ">>> networks of the standard flavor"
+	upgrade_networks
 fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
