@@ -8,3 +8,5 @@ overlay:
   consumer:
     kind: services_flags
     key: elasticsearch
+ipv6:
+  state: pending
