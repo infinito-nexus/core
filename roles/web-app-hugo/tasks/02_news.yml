@@ -20,8 +20,19 @@
 
 - name: "📰 Stage the release list for the Hugo build of '{{ application_id }}'"
   ansible.builtin.copy:
-    content: "{{ (hugo_news_releases.json if hugo_news_releases.get('status') == 200 else []) | to_json }}"
+    content: "{{ hugo_news_releases.json | to_json }}"
     dest: "{{ HUGO_NEWS_FILE }}"
+    mode: "0644"
+  when: hugo_news_releases.get('status') == 200
+  notify:
+    - compose-build
+    - compose-up
+
+- name: "📰 Keep the staged release list of '{{ application_id }}', or start an empty one"
+  ansible.builtin.copy:
+    content: "[]"
+    dest: "{{ HUGO_NEWS_FILE }}"
+    force: false
     mode: "0644"
   notify:
     - compose-build
