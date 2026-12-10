@@ -83,7 +83,7 @@
   ansible.builtin.copy:
     dest: "{{ [wazuh_agent_build_dir.path, 'src', 'etc', 'preloaded-vars.conf'] | path_join }}"
     content: |
-      USER_LANGUAGE="en"
+      USER_LANGUAGE="{{ HOST_LL }}"
       USER_NO_STOP="y"
       USER_INSTALL_TYPE="agent"
       USER_DIR="{{ WAZUH_AGENT_DIR }}"
