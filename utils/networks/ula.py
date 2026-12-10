@@ -25,6 +25,18 @@ def generate_ula_prefix() -> str:
     return str(ipaddress.IPv6Network((address, ULA_LENGTH)))
 
 
+def is_local_ula(address: str) -> bool:
+    """Whether ``address`` is an IPv6 address inside ``fd00::/8``.
+
+    Args:
+        address: any string; one that is no IP address is no ULA.
+    """
+    try:
+        return ipaddress.ip_address(address) in _LOCAL_ULA
+    except ValueError:
+        return False
+
+
 def ula_prefix_error(prefix: str) -> str | None:
     """Why ``prefix`` is no usable deployment ULA, or ``None`` when it is.
 
