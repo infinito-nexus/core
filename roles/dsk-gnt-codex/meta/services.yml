@@ -10,7 +10,7 @@ codex:
     host:
       enabled: true
   lifecycle: alpha
-  npm_version: 0.174.0
+  npm_version: 0.175.0
   update:
     key: npm_version
     type: npm
