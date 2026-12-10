@@ -61900,7 +61900,7 @@ msgstr ""
 msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs on your hardware and exposes a simple HTTP API. Prompts and data stay on your machines, making it the backbone for privacy-first AI."
 msgstr ""
 
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
 msgstr ""
 
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."
