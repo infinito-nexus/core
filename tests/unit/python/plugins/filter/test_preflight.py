@@ -83,7 +83,7 @@ class TestPreflightFilters(unittest.TestCase):
 
     def test_the_ip_family_check_takes_the_ansible_values(self):
         self.assertEqual(
-            preflight_ip_families(["ipv4"], "::1", [], "", "", False),
+            preflight_ip_families(["ipv4"], "::1", [], "", "", False, False),
             [],
         )
         self.assertEqual(
@@ -94,8 +94,21 @@ class TestPreflightFilters(unittest.TestCase):
                 "default via fe80::1 dev eth0 proto ra metric 100 pref medium\n",
                 "fd3c:9a51:7e02::/48",
                 True,
+                False,
             ),
             ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+        )
+        self.assertEqual(
+            preflight_ip_families(
+                ["ipv6", "ipv4"],
+                "fd53:73a7:1db0::10",
+                ["fd53:73a7:1db0::10"],
+                "default via fd53:73a7:1db0::1 dev eth0 metric 1024 pref medium\n",
+                "fd3c:9a51:7e02::/48",
+                False,
+                True,
+            ),
+            [],
         )
 
     def test_the_address_plan_check_takes_the_ansible_values(self):
