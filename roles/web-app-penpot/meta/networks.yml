@@ -4,3 +4,5 @@ local:
   index: 48
 reachability:
   handover: true # nocheck: network-reachability  the Penpot frontend calls its API on the one PENPOT_PUBLIC_URI, which the onion CSP blocks as connect-src
+ipv6:
+  state: pending
