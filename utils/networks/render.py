@@ -134,29 +134,24 @@ def compute_external_network_roles(
 def _ipam_lines(
     application_id: str,
     lookup_config: Callable[[str, str, Any], Any],
-    ipv6_active: bool,
+    subnet6: str,
 ) -> list[str]:
     """Render the ipam block of the role's own network.
 
     Args:
         application_id: the role whose ``networks.local`` is rendered.
         lookup_config: resolves a config path of ``application_id``.
-        ipv6_active: whether ``NETWORK_IP_FAMILIES`` holds ``ipv6``.
+        subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for ``application_id``.
 
     Returns:
-        The ``enable_ipv6`` flag when IPv6 is active and
-        ``networks.local.subnet6`` is declared, then the ipam block with the
-        IPv4 subnet and, in that case, the IPv6 one; no lines without an IPv4
-        subnet.
+        The ``enable_ipv6`` flag when ``subnet6`` is set, then the ipam block
+        with the IPv4 subnet and, in that case, the IPv6 one; no lines without
+        an IPv4 subnet.
     """
     subnet = lookup_config(application_id, "networks.local.subnet", "")
     if not subnet:
         return []
-    subnet6 = (
-        lookup_config(application_id, "networks.local.subnet6", "")
-        if ipv6_active
-        else ""
-    )
     lines = ["    enable_ipv6: true"] if subnet6 else []
     lines += [
         "    ipam:",
@@ -179,7 +174,7 @@ def render_compose_networks(
     lookup_database: Callable[[str, str], Any],
     swarm_encrypted: bool = True,
     node_local: bool = False,
-    ipv6_active: bool = False,
+    subnet6: str = "",
 ) -> str:
     if node_local:
         deployment_mode = "compose"
@@ -207,11 +202,11 @@ def render_compose_networks(
             lines.append("    driver_opts:")
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
-                lines.extend(_ipam_lines(application_id, lookup_config, ipv6_active))
+                lines.extend(_ipam_lines(application_id, lookup_config, subnet6))
         elif is_own_shared_net_provider:
             lines.append("    driver: bridge")
         else:
-            ipam = _ipam_lines(application_id, lookup_config, ipv6_active)
+            ipam = _ipam_lines(application_id, lookup_config, subnet6)
             if ipam:
                 if own_entity:
                     lines.append(f"    name: {own_entity}")
