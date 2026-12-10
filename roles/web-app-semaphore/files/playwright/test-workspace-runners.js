@@ -39,6 +39,7 @@ const {
   runTemplate,
   sharedTargetAddress,
   skipWithoutPlatformHost,
+  stageCredentials,
   stageWorkspaceKey,
   storeVaultToken,
   throwawaySshKey,
@@ -1389,9 +1390,11 @@ exports.register = function (shared) {
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
-        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context));
+        const token = await storeVaultToken(fixture.context);
+        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context), token);
         const role = requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_PROBE_ROLE, "SEMAPHORE_WORKSPACE_PROBE_ROLE");
-        const commit = await commitInventory(fixture, address, [role], {}, reference, LABEL);
+        const staged = await stageCredentials(fixture, [role], token);
+        const commit = await commitInventory(fixture, address, [role], staged.vars, reference, LABEL);
         const probe = { host: address, hostKey: sshEd25519PublicLine(), role, commit };
         for (const name of HOST_TEMPLATES) {
           const what = `${LABEL}: ${name} of ws-${fixture.workspace} against ${address} with a host key the target does not hold`;

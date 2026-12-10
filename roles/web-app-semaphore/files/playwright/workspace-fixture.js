@@ -1614,6 +1614,7 @@ module.exports = {
   sharedTargetAddress,
   skipUnlessWorkspaces,
   skipWithoutPlatformHost,
+  stageCredentials,
   stageWorkspaceKey,
   startTask,
   storeVaultToken,
