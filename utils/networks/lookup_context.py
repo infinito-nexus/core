@@ -88,7 +88,16 @@ def build_context(
     )
 
 
-def _required(ctx: NetworkLookupContext, name: str) -> Any:
+def required_var(ctx: NetworkLookupContext, name: str) -> Any:
+    """A play var, rendered.
+
+    Args:
+        ctx: what :func:`build_context` returned.
+        name: the variable name.
+
+    Raises:
+        AnsibleError: the variable is undefined.
+    """
     value = resolve_var(ctx.templar, ctx.vars.get(name))
     if value is None:
         raise AnsibleError(f"{name} is required in variables")
@@ -112,8 +121,8 @@ def context_subnet6(
         AnsibleError: ``NETWORK_IP_FAMILIES`` or ``NETWORK_ULA_PREFIX`` is
             undefined.
     """
-    families = _required(ctx, "NETWORK_IP_FAMILIES")
-    ula_prefix = str(_required(ctx, "NETWORK_ULA_PREFIX")).strip()
+    families = required_var(ctx, "NETWORK_IP_FAMILIES")
+    ula_prefix = str(required_var(ctx, "NETWORK_ULA_PREFIX")).strip()
     return role_subnet6(
         application_id,
         ipv6_active="ipv6" in families,
