@@ -1,7 +1,17 @@
 import unittest
 import unittest.mock as mock
 
-from utils.networks.ula import generate_ula_prefix, ula_prefix_error
+from utils.networks.ula import generate_ula_prefix, is_local_ula, ula_prefix_error
+
+
+class TestIsLocalUla(unittest.TestCase):
+    def test_an_address_in_fd00_8_is_a_ula(self):
+        self.assertTrue(is_local_ula("fd53:73a7:1db0::10"))
+
+    def test_everything_else_is_not(self):
+        for value in ("fc00::1", "2a01:4f8::1", "::1", "fe80::1", "10.0.0.1", "", "x"):
+            with self.subTest(value=value):
+                self.assertFalse(is_local_ula(value))
 
 
 class TestGenerateUlaPrefix(unittest.TestCase):
