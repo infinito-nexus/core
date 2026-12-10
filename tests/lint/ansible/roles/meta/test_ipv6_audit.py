@@ -3,6 +3,7 @@ import unittest
 from utils.networks.audit import (
     ROLES_DIR,
     STATE_VERIFIED,
+    UNDECLARED,
     audit_roles,
     ipv6_block,
     schema_errors,
@@ -22,6 +23,18 @@ class TestIpv6Audit(unittest.TestCase):
             self.fail(
                 "meta/networks.yml MUST carry a valid ipv6 block "
                 "(see docs/contributing/design/role/services/layout.md):\n"
+                + "\n".join(f"  - {o}" for o in offenders)
+            )
+
+    def test_every_role_with_network_code_declares_a_state(self):
+        offenders = [
+            row.role for row in audit_roles(ROLES_DIR) if row.state == UNDECLARED
+        ]
+        if offenders:
+            self.fail(
+                "A role that binds, listens, resolves or filters by address "
+                "MUST declare ipv6.state in meta/networks.yml, a file with "
+                "only the ipv6 block where the role has no network of its own:\n"
                 + "\n".join(f"  - {o}" for o in offenders)
             )
 
