@@ -355,6 +355,21 @@ gh workflow run call-test-deploy.yml --ref <branch> \
   -f upgrade="$(git merge-base HEAD upstream/main)"
 ```
 
+### IP flavor
+
+`ip_flavor` selects the address families of every compose row. `legacy`, the
+default, keeps the repository's `NETWORK_IP_FAMILIES`; `standard` bakes
+`[ipv6, ipv4]` into the row's host_vars next to the `NETWORK_ULA_PREFIX`
+provisioning pins there. A swarm or host row fails at once, because Swarm does
+not carry IPv6 yet. Like `upgrade`, only [call-test-deploy.yml](call-test-deploy.yml)
+takes the input:
+
+```bash
+gh workflow run call-test-deploy.yml --ref <branch> \
+  -f priority='web-app-matomo#0@compose+clearnet%debian/ext4:amd64&direct' \
+  -f ip_flavor=standard
+```
+
 ### Stopping on failure
 
 `chunk_gate` (default `true`) decides whether the chain stops at its first
