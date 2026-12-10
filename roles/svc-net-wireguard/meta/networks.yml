@@ -3,3 +3,5 @@ meshes: []
 interfaces: []
 hub: ""
 roaming: false
+ipv6:
+  state: pending
