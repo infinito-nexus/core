@@ -27,6 +27,16 @@ RUN set -eu; \
         npm install --no-audit --no-fund --no-progress; \
     fi
 
+COPY --chown=hugo:hugo ./services/news/releases.json /src/assets/news/releases.json
+
+RUN set -eu; \
+    adapter=content/en/news/_content.gotmpl; \
+    if [ -f "$adapter" ]; then \
+        grep -qF 'partial "helpers/funcs/get-remote-data.html" $u }}' "$adapter"; \
+        sed -i 's#partial "helpers/funcs/get-remote-data.html" \$u }}#resources.Get "news/releases.json" | transform.Unmarshal }}#' "$adapter"; \
+        if grep -qF 'get-remote-data' "$adapter"; then exit 1; fi; \
+    fi
+
 COPY --chown=hugo:hugo ./services/design/ /design/
 
 RUN set -eu; \

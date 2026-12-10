@@ -19,9 +19,14 @@
     compose_repository_ref: "{{ HUGO_SOURCE_REF }}"
     compose_repository_refspec: "+refs/tags/{{ HUGO_SOURCE_REF }}:refs/tags/{{ HUGO_SOURCE_REF }}"
 
-- name: "🎨 Stage the corporate design for the Hugo build of '{{ application_id }}'"
-  include_tasks: 01_design.yml
+- name: "🏗️ Stage the Hugo build inputs of '{{ application_id }}'"
   when: IS_STACK_HOST | bool
+  block:
+    - name: "🎨 Stage the corporate design for the Hugo build of '{{ application_id }}'"
+      include_tasks: 01_design.yml
+
+    - name: "📰 Stage the release list for the Hugo build of '{{ application_id }}'"
+      include_tasks: 02_news.yml
 
 - name: "🐳 Finalize compose deploy for '{{ application_id }}'"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/finalize.yml') }}"
