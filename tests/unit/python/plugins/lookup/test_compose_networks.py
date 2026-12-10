@@ -65,6 +65,7 @@ class TestComposeNetworksLookup(unittest.TestCase):
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
             "NETWORK_IP_FAMILIES": ["ipv4"],
+            "NETWORK_ULA_PREFIX": "",
             "swarm": {"network": {"encryption": False}},
         }
         lm = _make_lookup(vars_)
@@ -97,6 +98,7 @@ class TestComposeNetworksLookup(unittest.TestCase):
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
             "NETWORK_IP_FAMILIES": ["ipv4"],
+            "NETWORK_ULA_PREFIX": "",
         }
         lm = _make_lookup(vars_)
 
@@ -116,13 +118,20 @@ class TestComposeNetworksLookup(unittest.TestCase):
 
         self.assertTrue(render_mock.call_args.kwargs["swarm_encrypted"])
 
-    def test_ipv6_follows_the_selected_families(self):
-        for families, active in ((["ipv4"], False), (["ipv6", "ipv4"], True)):
-            with self.subTest(families=families):
+    def test_the_subnet6_follows_families_ula_and_mode(self):
+        cases = (
+            (["ipv4"], "fd3c:9a51:7e02::/48", False),
+            (["ipv6", "ipv4"], "fd3c:9a51:7e02::/48", False),
+            (["ipv6", "ipv4"], "", False),
+            (["ipv6", "ipv4"], "fd3c:9a51:7e02::/48", True),
+        )
+        for families, ula, node_local in cases:
+            with self.subTest(families=families, ula=ula, node_local=node_local):
                 vars_ = {
                     "application_id": "web-app-x",
-                    "DEPLOYMENT_MODE": "compose",
+                    "DEPLOYMENT_MODE": "swarm",
                     "NETWORK_IP_FAMILIES": families,
+                    "NETWORK_ULA_PREFIX": ula,
                 }
                 lm = _make_lookup(vars_)
                 with (
@@ -134,6 +143,10 @@ class TestComposeNetworksLookup(unittest.TestCase):
                         "utils.networks.lookup_context.lookup_loader"
                     ) as loader_mock,
                     mock.patch(
+                        "utils.networks.lookup_context.role_subnet6",
+                        return_value="SUBNET6",
+                    ) as gate_mock,
+                    mock.patch(
                         "plugins.lookup.compose_networks.render_compose_networks",
                         return_value="RENDERED",
                     ) as render_mock,
@@ -141,8 +154,31 @@ class TestComposeNetworksLookup(unittest.TestCase):
                     loader_mock.get.return_value = mock.MagicMock(
                         run=lambda *_a, **_k: [""]
                     )
-                    lm.run([], variables=vars_)
-                self.assertIs(render_mock.call_args.kwargs["ipv6_active"], active)
+                    lm.run([], variables=vars_, node_local=node_local)
+                gate = gate_mock.call_args.kwargs
+                self.assertIs(gate["ipv6_active"], families[0] == "ipv6")
+                self.assertEqual(gate["ula_prefix"], ula)
+                self.assertEqual(
+                    gate["deployment_mode"], "compose" if node_local else "swarm"
+                )
+                self.assertEqual(render_mock.call_args.kwargs["subnet6"], "SUBNET6")
+
+    def test_raises_when_the_ula_prefix_is_missing(self):
+        vars_ = {
+            "application_id": "web-app-x",
+            "DEPLOYMENT_MODE": "compose",
+            "NETWORK_IP_FAMILIES": ["ipv4"],
+        }
+        lm = _make_lookup(vars_)
+        with (
+            mock.patch(
+                "utils.networks.lookup_context.build_service_registry_from_applications",
+                return_value={},
+            ),
+            mock.patch("utils.networks.lookup_context.lookup_loader"),
+            self.assertRaisesRegex(AnsibleError, "NETWORK_ULA_PREFIX"),
+        ):
+            lm.run([], variables=vars_)
 
     def test_lookup_closures_pass_arguments_in_expected_order(self):
         """config_lookup.run([app, path, default]) and
@@ -153,6 +189,7 @@ class TestComposeNetworksLookup(unittest.TestCase):
             "IS_COMPOSE_MODE": False,
             "IS_SWARM_MODE": True,
             "NETWORK_IP_FAMILIES": ["ipv4"],
+            "NETWORK_ULA_PREFIX": "",
         }
         lm = _make_lookup(vars_)
 
