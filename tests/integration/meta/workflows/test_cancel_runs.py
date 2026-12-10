@@ -456,6 +456,37 @@ class TestCancelPullRequestRuns(CancelScriptMixin, unittest.TestCase):
         )
         self.assertEqual(cancelled, ["300"])
 
+    def test_a_labeled_run_never_supersedes_the_opened_run(self):
+        queued_runs = """\
+{"workflow_runs":[
+  {
+    "id": 310,
+    "event": "pull_request",
+    "display_title": "pull_request / PR #106 / opened / infinito-nexus:update/x",
+    "created_at": "2026-12-10T15:52:26Z",
+    "head_sha": "deadbeef",
+    "head_branch": "feature/makefile-wsl2",
+    "head_repository": {"full_name": "AlejandroRomanIbanez/core"},
+    "pull_requests": [{"number": 106}]
+  },
+  {
+    "id": 311,
+    "event": "pull_request",
+    "display_title": "pull_request / PR #106 / labeled / infinito-nexus:update/x",
+    "created_at": "2026-12-10T15:52:27Z",
+    "head_sha": "deadbeef",
+    "head_branch": "feature/makefile-wsl2",
+    "head_repository": {"full_name": "AlejandroRomanIbanez/core"},
+    "pull_requests": [{"number": 106}]
+  }
+]}
+"""
+        _, cancelled = self._run_script(
+            runs_by_status={"queued": queued_runs},
+            keep_newest_per="event",
+        )
+        self.assertEqual(cancelled, [])
+
     def test_keeps_the_newest_run_even_when_the_head_sha_moved_on(self):
         _, cancelled = self._run_script(
             runs_by_status={"queued": self.NEWEST_PER_GROUP_RUNS},

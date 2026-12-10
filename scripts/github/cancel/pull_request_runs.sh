@@ -81,6 +81,7 @@ run_ids="$(
       def drop_newest: sort_by([(.run_started_at // .created_at), .id]) | .[:-1];
       def allowlist:
         $include_paths | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0));
+      def labeled_run: (.display_title // "") | test(" / labeled / ");
 
       allowlist as $paths
       | unique_by(.id)
@@ -88,6 +89,7 @@ run_ids="$(
           select($current_run_id == "" or (.id | tostring) != $current_run_id)
           | select($include_paths == "" or ((.path // "") | IN($paths[])))
           | select(.event == "pull_request" or .event == "pull_request_target")
+          | select(labeled_run | not)
           | select(
               any(.pull_requests[]?; (.number // -1) == $pr_number)
               or (
