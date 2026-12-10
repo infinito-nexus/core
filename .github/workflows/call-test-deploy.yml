@@ -88,6 +88,11 @@ on:
         required: false
         type: string
         default: ""
+      ip_flavor:
+        description: "IP flavor of every compose row: legacy keeps the repository's NETWORK_IP_FAMILIES, standard deploys [ipv6, ipv4] with the provisioned NETWORK_ULA_PREFIX."
+        required: false
+        type: string
+        default: legacy
       custom_roles:
         description: "🧩 On: discovery and every deploy row enter the custom-roles environment and pull the private custom roles its CUSTOM_ROLES_DECLARATION declares. Off: none."
         required: false
@@ -183,6 +188,12 @@ on:
         required: false
         type: string
         default: ""
+      ip_flavor:
+        description: "🌐 IP flavor of every compose row; standard runs on compose rows only"
+        required: false
+        type: choice
+        default: legacy
+        options: [legacy, standard]
 
 permissions:
   contents: read
@@ -569,6 +580,16 @@ jobs:
           echo "upgrade=${UPGRADE} runs on compose rows only; --migrate refuses swarm and a ${MODE} row has no compose stacks to move." >&2
           exit 1
 
+      - name: "🛑 Refuse the standard IP flavor on a ${{ matrix.mode }} row"
+        if: ${{ inputs.ip_flavor != 'legacy' && matrix.mode != 'compose' }}
+        shell: bash
+        env:
+          IP_FLAVOR: ${{ inputs.ip_flavor }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          echo "ip_flavor=${IP_FLAVOR} runs on compose rows only; Swarm does not carry IPv6 yet and a ${MODE} row does not take the flavor." >&2
+          exit 1
+
       - name: 🧩 Pull the private custom roles
         if: ${{ inputs.custom_roles }}
         uses: ./.github/actions/custom-roles
@@ -602,6 +623,7 @@ jobs:
           disable: ${{ format('{0} {1}', matrix.disable, inputs.disable) }}
           network: ${{ matrix.network }}
           INFINITO_UPGRADE_FROM: ${{ inputs.upgrade }}
+          INFINITO_IP_FLAVOR: ${{ inputs.ip_flavor }}
           ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
