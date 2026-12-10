@@ -15,7 +15,7 @@ set -euo pipefail
 #                    skips the recover drill; empty = none
 #   INFINITO_IP_FLAVOR="legacy|standard"  legacy keeps the repository's NETWORK_IP_FAMILIES;
 #                    standard bakes [ipv6, ipv4] into host_vars next to the provisioned
-#                    NETWORK_ULA_PREFIX
+#                    NETWORK_ULA_PREFIX, on a stack compose/ipv6.override.yml made dual-stack
 #
 # Optional env:
 #   PYTHON="python3"
