@@ -278,7 +278,6 @@ def make_handler(config, store):
             if body:
                 self.wfile.write(body)
 
-        # Exception: an oversized body is read and thrown away before the 413, because closing on an unread upload resets the connection and the client, or the proxy in front, never sees the status.
         def discard(self, length):
             remaining = min(length, MAX_DISCARD)
             while remaining > 0:
@@ -378,7 +377,6 @@ def make_handler(config, store):
 
 
 def main():
-    # Exception: the front proxy reaches the container through its published port, so its connections arrive from the network gateway; any other peer's X-Real-IP is ignored.
     config = {
         **load_config(os.environ),
         "trusted_proxy": default_gateway(

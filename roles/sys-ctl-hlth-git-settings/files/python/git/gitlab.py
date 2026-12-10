@@ -76,7 +76,6 @@ def commit_verification(api, repo, sha):
         repo: ``group/name``.
         sha: the commit.
     """
-    # Exception: GitLab answers 404 for a commit that carries no signature at all, so a missing signature is a finding, not a failed check.
     signature = api.get(
         f"/projects/{project(repo)}/repository/commits/{sha}/signature",
         missing_ok=True,

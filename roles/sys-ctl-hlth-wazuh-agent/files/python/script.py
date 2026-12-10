@@ -270,7 +270,6 @@ def parse_args(argv=None):
         default="",
         help="resolve-container-id helper used with --manager-stack",
     )
-    # Exception: defaults equal the role's vars so units rendered before the collector freeze keep working without both args.
     parser.add_argument(
         "--wait-file",
         default=DEFAULT_WAIT_FILE,
