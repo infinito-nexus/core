@@ -12,8 +12,9 @@ SUBNETS = {
     ("web-app-bigbluebutton", "networks.local.subnet"): "10.7.7.0/24",
     ("web-app-openpost", "networks.local.subnet"): "192.88.99.0/24",
     ("web-app-gitea", "networks.local.subnet"): "10.192.5.0/24",
-    ("web-app-gitea", "networks.local.subnet6"): "fd3c:9a51:7e02:5::/64",
 }
+DUAL_STACK = {"web-app-gitea": "fd3c:9a51:7e02:5::/64"}
+CONTEXT = mock.MagicMock(deployment_mode="compose")
 
 
 def _config(args, **_):
@@ -37,7 +38,15 @@ def _run(terms, templar=None):
     lookup._templar = templar
     lookup._loader = mock.MagicMock()
     config = mock.MagicMock(run=_config)
-    with mock.patch.object(role_subnets, "lookup_loader") as loader:
+    with (
+        mock.patch.object(role_subnets, "lookup_loader") as loader,
+        mock.patch.object(role_subnets, "build_context", return_value=CONTEXT),
+        mock.patch.object(
+            role_subnets,
+            "context_subnet6",
+            side_effect=lambda _ctx, role, _mode: DUAL_STACK.get(role, ""),
+        ),
+    ):
         loader.get.return_value = config
         return lookup.run(terms, variables={})[0]
 
@@ -49,7 +58,7 @@ class TestRoleSubnets(unittest.TestCase):
             ["192.88.99.0/24", "10.7.7.0/24"],
         )
 
-    def test_a_declared_subnet6_follows_the_ipv4_subnet(self):
+    def test_a_dual_stack_64_follows_the_ipv4_subnet(self):
         self.assertEqual(
             _run(["web-app-gitea", "web-app-bigbluebutton"]),
             ["10.192.5.0/24", "fd3c:9a51:7e02:5::/64", "10.7.7.0/24"],
