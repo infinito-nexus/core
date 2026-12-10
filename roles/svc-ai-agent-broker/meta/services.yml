@@ -43,6 +43,9 @@ agent-broker:
   guide_companions:
     - svc-ai-ollama
     - web-app-keycloak
+    - web-app-hermes
+    - web-app-openclaw
+    - web-app-openwebui
   lifecycle: beta
 
 # nocheck: shared
