@@ -51,7 +51,7 @@ mediawiki:
     swarm:
       enabled: true
   image: mediawiki
-  version: "1.46.4"
+  version: "1.47.0"
   custom: true
   min_storage: 546MB
   backup:
@@ -79,6 +79,7 @@ seaweedfs:
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
   public: true
+  object_acl: true
 # nocheck: playwright-service-flag — design consumer, no Playwright surface (provider: web-svc-design)
 design:
   bond: 1

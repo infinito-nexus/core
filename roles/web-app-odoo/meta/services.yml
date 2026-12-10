@@ -64,7 +64,7 @@ odoo:
     - web-app-keycloak
     - web-app-stalwart
     - web-app-mailu
-  lifecycle: deprecated
+  lifecycle: beta
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
 redis:

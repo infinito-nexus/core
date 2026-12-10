@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from utils.cache.yaml import load_yaml_any as _load_yaml_cached
 from utils.docker.image.architecture_tags import architecture_tags
 from utils.docker.image.pin import pull_reference
+from utils.roles import lifecycle
 from utils.roles.custom import resolve_role_version
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.meta_lookup import services_lifecycle
 from utils.update.base import is_maintained
 
 if TYPE_CHECKING:
@@ -21,7 +23,6 @@ DOCKER_HUB_PREFIXES = (
 )
 
 _PRIVATE_HOST_SUFFIXES = (".local", ".localhost", ".internal")
-RETIRED = "eol"
 
 
 @dataclass(frozen=True)
@@ -179,14 +180,25 @@ def image_source(image: str, version: str) -> str:
         quay.io/keycloak/keycloak + latest -> quay.io/keycloak/keycloak:latest
         ghcr.io/mastodon/mastodon + latest -> ghcr.io/mastodon/mastodon:latest
     """
+    return pull_reference(source_name(image), version)
+
+
+def source_name(image: str) -> str:
+    """
+    Args:
+        image: an image reference, with or without registry, tag or digest.
+
+    Returns:
+        The pull reference of *image* without tag or digest, e.g.
+        ``docker.io/library/postgres`` for ``postgres@sha256:...``.
+    """
     registry = _detect_registry(image)
-    bare = _strip_registry_prefix(image)
-    base, _suffix = split_name_and_suffix(bare)
+    base, _suffix = split_name_and_suffix(_strip_registry_prefix(image))
 
     if registry == "docker.io" and "/" not in base:
         base = f"library/{base}"
 
-    return pull_reference(f"{registry}/{base}", version)
+    return f"{registry}/{base}"
 
 
 def canonical_image_name(image: str) -> str:
@@ -205,20 +217,18 @@ def canonical_image_name(image: str) -> str:
     return base
 
 
-def role_lifecycle(services: dict) -> str:
-    """The role's lifecycle stage, empty when no service names one.
-
+def version_tags(version: str, variants: object) -> list[str]:
+    """
     Args:
-        services: the parsed ``meta/services.yml`` of one role.
+        version: the ``version`` a service declares.
+        variants: the service's ``version_variants``, the suffixes its vars
+            may append to *version*; anything but a list derives nothing.
 
     Returns:
-        The stage of the one entry that carries a ``lifecycle`` field, which
-        is the role's primary service.
+        *version*, then every tag a non-blank suffix derives from it.
     """
-    for entry in services.values():
-        if isinstance(entry, dict) and entry.get("lifecycle"):
-            return str(entry["lifecycle"])
-    return ""
+    suffixes = variants if isinstance(variants, list) else []
+    return [version, *(version + str(s) for s in suffixes if str(s).strip())]
 
 
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
@@ -234,11 +244,8 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     rewritten architecture the same way, carrying that architecture.
 
     Two kinds of role are left out. One the updaters do not maintain
-    (``is_maintained``), and one whose lifecycle is ``eol``: a retired role sits
-    outside the lifecycle envelope ``default.env`` tests, so no deploy can reach
-    its images, and its upstream is free to withdraw them. MinIO's quay tags
-    answer 401 to anonymous pulls and exist nowhere else, which failed the
-    mirror job on every run while nothing could have consumed the result.
+    (``is_maintained``), and one whose lifecycle status lacks the
+    ``image-mirror`` action in ``meta/lifecycle.yml``.
 
     See docs/contributing/artefact/image.md for the full format reference.
     """
@@ -254,7 +261,9 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
         if not isinstance(services, dict):
             continue
 
-        if role_lifecycle(services) == RETIRED:
+        if services_lifecycle(services) in lifecycle.load().without_action(
+            lifecycle.IMAGE_MIRROR
+        ):
             continue
 
         for service_name, service in services.items():
@@ -272,15 +281,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
             if not is_mirrorable_image(image):
                 continue
 
-            variants = service.get("version_variants")
-            suffixes = [""] + [
-                str(suffix)
-                for suffix in (variants if isinstance(variants, list) else [])
-                if str(suffix).strip()
-            ]
-
-            for suffix in suffixes:
-                tag = version + suffix
+            for tag in version_tags(version, service.get("version_variants")):
                 yield ImageRef(
                     role=role_name,
                     service=str(service_name),
@@ -289,7 +290,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
                     source=image_source(image, tag),
                     registry=_detect_registry(image),
                     source_file=ROLE_FILE_META_SERVICES,
-                    derived=bool(suffix),
+                    derived=tag != version,
                 )
 
             tags = architecture_tags(version, service.get("architecture_tags"))

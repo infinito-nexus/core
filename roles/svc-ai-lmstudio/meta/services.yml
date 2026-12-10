@@ -16,7 +16,7 @@ lmstudio:
   image: ubuntu
   version: "27.04"
   custom: true
-  app_version: 0.1.2-1
+  app_version: 0.1.5-1
   update:
     key: app_version
     type: http_regex

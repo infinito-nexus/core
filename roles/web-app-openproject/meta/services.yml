@@ -44,7 +44,7 @@ web:
     internal:
       http: 8080
   image: openproject/openproject
-  version: "17"
+  version: "18"
   custom: true
   backup:
     stop_required: false
@@ -53,11 +53,6 @@ web:
   mem_limit: 6g
   pids_limit: 2048
   min_storage: 1076MB
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "17"
-        until: 2026-12-31
 seeder:
   name: openproject-seeder
   cpus: "0.3"
@@ -164,6 +159,17 @@ openproject:
   proxy:
     service_key: web
     internal_port: 8080
+  api:
+    avatars:
+      local: true
+      gravatar: false
+  oauth:
+    loopback_clients:
+      infinito-hub:
+        name: "{{ SOFTWARE_NAME }} Hub"
+        scopes: api_v3
+        redirect_uris:
+          - http://localhost:8737/api/connect/openproject/callback
   run_after:
     - web-app-keycloak
   lifecycle: beta

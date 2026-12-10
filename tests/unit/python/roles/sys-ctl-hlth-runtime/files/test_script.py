@@ -396,6 +396,8 @@ def _config(**overrides):
         "severity": SEVERITY,
         "fixed_only": True,
         "workers": 2,
+        "cpus": 2.0,
+        "mem_limit": "4g",
         "db_update": True,
         "trivy_unmatched_os": [],
     }
@@ -638,6 +640,51 @@ class TestScanConfig(TestCase):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "workers"):
             _config(workers=0)
 
+    def test_a_cpus_cap_that_is_no_positive_number_is_rejected(self):
+        for cpus in (0, 0.0, -1.0, True, "2.0"):
+            with (
+                self.subTest(cpus=cpus),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "cpus"),
+            ):
+                _config(cpus=cpus)
+
+    def test_a_missing_cap_is_rejected(self):
+        for key in ("cpus", "mem_limit"):
+            raw = {
+                "targets": ["host"],
+                "engines": ["grype"],
+                "severity": {"HIGH": "fail"},
+                "fixed_only": True,
+                "workers": 1,
+                "cpus": 1.0,
+                "mem_limit": "1g",
+                "db_update": True,
+                "trivy_unmatched_os": [],
+            }
+            del raw[key]
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(SCRIPT.ConfigError, f"lacks {key}"),
+            ):
+                SCRIPT.scan_config(raw)
+
+    def test_a_memory_cap_that_is_no_positive_size_is_rejected(self):
+        for mem_limit in ("0g", "0", "4", "4gb", "-1g", "", 4, True):
+            with (
+                self.subTest(mem_limit=mem_limit),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "mem_limit"),
+            ):
+                _config(mem_limit=mem_limit)
+
+    def test_a_cap_of_none_leaves_the_engines_uncapped(self):
+        config = _config(cpus=None, mem_limit=None)
+        self.assertEqual((config.cpus, config.mem_limit), (None, None))
+
+    def test_a_memory_cap_with_a_unit_is_kept(self):
+        for mem_limit in ("4g", "1.5G", "512m"):
+            with self.subTest(mem_limit=mem_limit):
+                self.assertEqual(_config(mem_limit=mem_limit).mem_limit, mem_limit)
+
     def test_an_unmatched_os_entry_without_until_is_rejected(self):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "until"):
             _config(trivy_unmatched_os=[{"name": "centos", "version": "10"}])
@@ -684,6 +731,8 @@ class TestTrivyOsArgs(TestCase):
         root = Path(self.tmp.name)
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root,
             sbom=root,
             work=root,
@@ -1194,6 +1243,8 @@ class TestScan(TestCase):
             (root / name).mkdir()
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root / "db",
             sbom=root / "sbom",
             work=root / "work",
@@ -1588,6 +1639,8 @@ class TestScratch(TestCase):
             (root / name).mkdir()
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root / "db",
             sbom=root / "sbom",
             work=root / "work",
@@ -1723,6 +1776,8 @@ class TestExportsAcrossNodes(TestCase):
             (self.root / node / part).mkdir(parents=True)
         return SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=databases,
             sbom=self.root / node / "sbom",
             work=self.root / node / "work",
@@ -1912,6 +1967,8 @@ class TestCommands(TestCase):
     def setUp(self):
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=Path("/var/cache/v/db"),
             sbom=Path("/var/cache/v/sbom"),
             work=Path("/var/cache/v/run"),
@@ -1946,6 +2003,51 @@ class TestCommands(TestCase):
                 )
                 self.assertIn("TMPDIR=/work/tmp-x", argv)
                 self.assertIn("/var/cache/v/run:/work", argv)
+
+    def _option(self, engine, option, available):
+        with mock.patch.object(
+            SCRIPT.os, "sched_getaffinity", return_value=set(range(available))
+        ):
+            argv = SCRIPT.run_argv(
+                self.layout,
+                engine,
+                f"{engine}:1",
+                [],
+                target=self.host,
+                extra_env={},
+                scratch="tmp-x",
+            )
+        return argv[argv.index(option) + 1]
+
+    def test_every_engine_container_runs_under_the_cpu_and_memory_caps(self):
+        for engine in ("trivy", "grype", "osv", "syft"):
+            with self.subTest(engine=engine):
+                self.assertEqual(self._option(engine, "--cpus", 20), "2.0")
+                self.assertEqual(self._option(engine, "--memory", 20), "4g")
+
+    def test_the_cpu_cap_never_exceeds_the_cpus_of_the_node(self):
+        self.assertEqual(self._option("syft", "--cpus", 1), "1")
+
+    def test_a_cap_of_none_adds_no_flag(self):
+        for cpus, mem_limit, absent in (
+            (None, None, {"--cpus", "--memory"}),
+            (None, "4g", {"--cpus"}),
+            (2.0, None, {"--memory"}),
+        ):
+            layout = dataclasses.replace(self.layout, cpus=cpus, mem_limit=mem_limit)
+            for engine in ("trivy", "grype", "osv", "syft"):
+                with self.subTest(engine=engine, cpus=cpus, mem_limit=mem_limit):
+                    argv = SCRIPT.run_argv(
+                        layout,
+                        engine,
+                        f"{engine}:1",
+                        [],
+                        target=self.host,
+                        extra_env={},
+                        scratch="tmp-x",
+                    )
+                    self.assertFalse(absent & set(argv))
+                    self.assertLessEqual({"--cpus", "--memory"} - absent, set(argv))
 
     def test_the_grype_database_update_writes_its_listing_to_its_scratch(self):
         (step,) = SCRIPT.db_steps("grype", self.layout, "grype:1")
@@ -2761,6 +2863,8 @@ MAIN_SCAN = {
     "severity": SEVERITY,
     "fixed_only": True,
     "workers": 1,
+    "cpus": 1.0,
+    "mem_limit": "1g",
     "db_update": True,
     "trivy_unmatched_os": [],
 }

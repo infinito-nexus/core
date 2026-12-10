@@ -9,7 +9,7 @@ pi:
     host:
       enabled: true
   lifecycle: alpha
-  npm_version: 1.7.0
+  npm_version: 1.9.0
   update:
     key: npm_version
     type: npm

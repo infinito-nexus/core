@@ -18,7 +18,11 @@
   ansible.builtin.file:
     path: "{{ S1_MODELS_DIR }}"
     state: directory
-    mode: "0755"
+    recurse: true
+    follow: false
+    owner: "{{ S1_UID }}"
+    group: "{{ S1_GID }}"
+    mode: "u=rwX,g=rX,o=rX"
   delegate_to: "{{ item }}"
   run_once: true
   loop: "{{ query('node_hosts') }}"
@@ -34,6 +38,10 @@
         notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/shell/entrypoint.sh') }}"
         dest: "{{ [S1_BUILD_DIR, 'entrypoint.sh'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements.txt') }}"
+        dest: "{{ [S1_BUILD_DIR, 'requirements.txt'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
 

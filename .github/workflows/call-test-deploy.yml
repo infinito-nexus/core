@@ -83,6 +83,27 @@ on:
         required: false
         type: string
         default: ""
+      custom_roles:
+        description: "🧩 On: discovery and every deploy row enter the custom-roles environment and pull the private custom roles its CUSTOM_ROLES_DECLARATION declares. Off: none."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      CUSTOM_ROLES_DECLARATION:
+        description: "Environment secret of custom-roles: an applications block of custom-role declarations. The caller passes the name; the value resolves only in a job that entered the environment."
+        required: false
+      CUSTOM_ROLES_APP_CLIENT_ID:
+        description: "Environment secret of custom-roles: client ID of the read-only GitHub App installed on the private custom-role repositories only."
+        required: false
+      CUSTOM_ROLES_APP_PRIVATE_KEY:
+        description: "Environment secret of custom-roles: private key of that GitHub App."
+        required: false
+      API_OPENAI_KEY:
+        required: false
+      API_ANTHROPIC_KEY:
+        required: false
+      API_OPENROUTER_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       distros:
@@ -180,6 +201,7 @@ jobs:
   discover:
     name: 🔍 Batch ${{ inputs.index }}${{ inputs.marker }}
     runs-on: ubuntu-26.04
+    environment: ${{ inputs.custom_roles && 'custom-roles' || '' }}
     timeout-minutes: 60
     outputs:
       apps: ${{ steps.discover.outputs.apps }}
@@ -213,6 +235,14 @@ jobs:
           # shellcheck source=/dev/null
           source scripts/meta/env/load.sh
           echo "${VENV}/bin" >> "${GITHUB_PATH}"
+
+      - name: 🧩 Pull the private custom roles
+        if: ${{ inputs.custom_roles }}
+        uses: ./.github/actions/custom-roles
+        with:
+          declaration: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+          client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
       - name: 🔍 Resolve effective whitelist (diff vs origin/main)
         id: resolve_wl
@@ -359,6 +389,7 @@ jobs:
     name: "${{ matrix.label }}"
     if: needs.discover.outputs.apps != '' && needs.discover.outputs.apps != '[]'
     runs-on: ${{ matrix.runner }}
+    environment: ${{ inputs.custom_roles && 'custom-roles' || '' }}
     timeout-minutes: 355
     needs:
       - discover
@@ -502,7 +533,7 @@ jobs:
         run: scripts/tests/deploy/swarm/utils/topology/export.sh
 
       - name: 🔧 Set up Python
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ matrix.mode == 'swarm' || inputs.custom_roles }}
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -510,13 +541,21 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: 📦 Install project (host venv)
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ matrix.mode == 'swarm' || inputs.custom_roles }}
         shell: bash
         run: |
           make install-force
           # shellcheck source=/dev/null
           source scripts/meta/env/load.sh
           echo "${VENV}/bin" >> "${GITHUB_PATH}"
+
+      - name: 🧩 Pull the private custom roles
+        if: ${{ inputs.custom_roles }}
+        uses: ./.github/actions/custom-roles
+        with:
+          declaration: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+          client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
       - name: "🚀 Drill ${{ matrix.apps }} on ${{ matrix.distro }}/${{ matrix.filesystem }}"
         if: ${{ matrix.mode == 'swarm' }}
@@ -574,7 +613,7 @@ jobs:
             --format markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: "⬆️ Upload role runtimes CSV"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: role-runtimes-${{ matrix.artifact }}
@@ -588,7 +627,7 @@ jobs:
         run: ./scripts/github/runner/dump_state.sh "post-deploy failure (${{ matrix.apps }})"
 
       - name: "⬆️ Upload rescue diagnostics"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: rescue-diagnostics-${{ matrix.artifact }}
@@ -608,7 +647,7 @@ jobs:
           bash "scripts/github/inventory/zip/${kind}_for_upload.sh"
 
       - name: "⬆️ Upload inventory artifact"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7
         with:
           name: inventory-${{ matrix.artifact }}
@@ -616,7 +655,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: "📋 Playwright step summary"
-        if: always()
+        if: ${{ always() && !inputs.custom_roles }}
         shell: bash
         run: |
           set -euo pipefail
@@ -626,7 +665,7 @@ jobs:
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: "⬆️ Upload Playwright artifacts"
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
         uses: actions/upload-artifact@v7.0.1
         with:
           name: playwright-${{ matrix.artifact }}

@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ""
+      custom_roles:
+        description: "🧩 On: validation, discovery and every deploy row enter the custom-roles environment and pull the private custom roles it declares. Off: none, and no job enters the environment."
+        required: false
+        type: boolean
+        default: false
       mode:
         description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm' keeps only the rows those modes can take."
         required: false
@@ -49,6 +54,11 @@ on:
         default: "0"
       chunk_gate:
         description: "🛑 Stop the chunk chain at its first failed chunk; batch 1 also waits for a running workspace test and stops when it failed. On a pull request a failed row also cancels the rest of its chunk. Off: keep deploying every row and chunk."
+        required: false
+        type: boolean
+        default: true
+      deploy:
+        description: "🚀 Run the deploy matrix (batches 0 to 3). Off: only for a pull request on the CI_AUTO_MERGE_RULES fast lane, whose merge needs no deploy proof; lint, tests, images and DNS still run."
         required: false
         type: boolean
         default: true
@@ -110,6 +120,7 @@ jobs:
     with:
       whitelist: ${{ inputs.whitelist }}
       priority: ${{ inputs.priority }}
+      custom_roles: ${{ inputs.custom_roles }}
       mode: ${{ inputs.mode }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
@@ -122,7 +133,10 @@ jobs:
       fork_prereqs: true
       image_wait_attempts: ${{ inputs.image_wait_attempts }}
       image_wait_sleep_seconds: ${{ inputs.image_wait_sleep_seconds }}
-    secrets: inherit
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   security-codeql:
     needs: validate-selection
@@ -177,6 +191,7 @@ jobs:
     name: "0️⃣ Batch${{ needs.validate-selection.outputs.starred > 0 && ' ⭐' || '' }}"
     if: >-
       ${{ !cancelled()
+          && inputs.deploy
           && inputs.resume_from_chunk <= 0
           && needs.lint.result == 'success'
           && needs.test.result == 'success'
@@ -206,10 +221,15 @@ jobs:
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-1-gate:
     name: "1️⃣ Gate"
-    if: ${{ !cancelled() && inputs.chunk_gate && inputs.resume_from_chunk <= 1 }}
+    if: ${{ !cancelled() && inputs.deploy && inputs.chunk_gate && inputs.resume_from_chunk <= 1 }}
     needs:
       - test-deploy-chunk-0
       - test-workspace
@@ -229,6 +249,7 @@ jobs:
     name: "1️⃣ Batch${{ needs.validate-selection.outputs.starred > 1 && ' ⭐' || '' }}"
     if: >-
       ${{ !cancelled()
+          && inputs.deploy
           && inputs.resume_from_chunk <= 1
           && needs.lint.result == 'success'
           && needs.test.result == 'success'
@@ -263,11 +284,17 @@ jobs:
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-2:
     name: "2️⃣ Batch${{ needs.validate-selection.outputs.starred > 2 && ' ⭐' || '' }}"
     if: >-
       ${{ !cancelled()
+          && inputs.deploy
           && inputs.resume_from_chunk <= 2
           && needs.lint.result == 'success'
           && needs.test.result == 'success'
@@ -304,11 +331,17 @@ jobs:
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-deploy-chunk-3:
     name: "3️⃣ Batch${{ needs.validate-selection.outputs.starred > 3 && ' ⭐' || '' }}"
     if: >-
       ${{ !cancelled()
+          && inputs.deploy
           && inputs.resume_from_chunk <= 3
           && needs.lint.result == 'success'
           && needs.test.result == 'success'
@@ -347,6 +380,11 @@ jobs:
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
+      custom_roles: ${{ inputs.custom_roles }}
+    secrets:
+      CUSTOM_ROLES_DECLARATION: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+      CUSTOM_ROLES_APP_CLIENT_ID: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+      CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   test-runner-smoke:
     needs:
@@ -379,7 +417,7 @@ jobs:
       - test-deploy-chunk-1
       - test-deploy-chunk-2
       - test-deploy-chunk-3
-    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.custom_roles }}
     runs-on: ubuntu-26.04
     permissions:
       issues: write

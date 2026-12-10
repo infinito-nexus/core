@@ -21,6 +21,7 @@ import http.client
 import json
 import re
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -32,7 +33,6 @@ from utils.docker.mirror import mirror_image
 from utils.docker.redirect import OPENER
 
 _UA = "infinito-nexus-version-updater"
-_UNKNOWN_PLATFORM = "unknown"
 _CACHE_ROOT = Path(tempfile.gettempdir()) / "infinito-registry-probe"
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"', re.IGNORECASE)
 _CHALLENGE_PARAM_RE = re.compile(r'(\w+)="([^"]*)"')
@@ -42,6 +42,8 @@ _MANIFEST_ACCEPT = (
     "application/vnd.docker.distribution.manifest.list.v2+json, "
     "application/vnd.docker.distribution.manifest.v2+json"
 )
+_TOKENS: dict[tuple[str, str], str] = {}
+_TOKENS_LOCK = threading.Lock()
 
 
 def _registry_host(registry: str | None) -> str:
@@ -83,10 +85,26 @@ def _bearer_token(challenge: str, repo: str) -> str | None:
         urllib.error.URLError,
         OSError,
         http.client.HTTPException,
-        json.JSONDecodeError,
+        ValueError,
     ):
         return None
-    return body.get("token") or body.get("access_token")
+    return _header_token(body)
+
+
+def _header_token(body: object) -> str | None:
+    """
+    Args:
+        body: the decoded answer of a registry token endpoint.
+
+    Returns:
+        Its ``token`` or ``access_token`` when that is a string an
+        ``Authorization`` header can carry, else ``None``.
+    """
+    if not isinstance(body, dict):
+        return None
+    token = body.get("token") or body.get("access_token")
+    usable = isinstance(token, str) and token.isascii() and token.isprintable()
+    return token if usable else None
 
 
 def _request(url: str, repo: str, method: str, accept: str | None):
@@ -95,8 +113,10 @@ def _request(url: str, repo: str, method: str, accept: str | None):
     Returns ``(status, headers, body|None)``, or ``None`` when the host is
     unreachable (connection/timeout).
     """
-    token: str | None = None
-    for _ in (0, 1):
+    key = (urlparse(url).netloc, repo)
+    with _TOKENS_LOCK:
+        token = _TOKENS.get(key)
+    for attempt in (0, 1):
         headers = {"User-Agent": _UA}
         if accept:
             headers["Accept"] = accept
@@ -111,8 +131,13 @@ def _request(url: str, repo: str, method: str, accept: str | None):
                     resp.read() if method != "HEAD" else None,
                 )
         except urllib.error.HTTPError as exc:
-            if exc.code == 401 and token is None:
+            if exc.code == 401 and attempt == 0:
                 token = _bearer_token(exc.headers.get("WWW-Authenticate", ""), repo)
+                with _TOKENS_LOCK:
+                    if token:
+                        _TOKENS[key] = token
+                    else:
+                        _TOKENS.pop(key, None)
                 if token:
                     continue
             return exc.code, exc.headers, None
@@ -122,14 +147,27 @@ def _request(url: str, repo: str, method: str, accept: str | None):
 
 
 def fetch_registry_tags(
-    image: str, max_pages: int = 10, last: str | None = None
+    image: str, max_pages: int = 30, last: str | None = None
 ) -> list[str]:
-    """Return all tags for *image* from its registry (empty on any failure).
+    """Return all tags for *image* from its registry.
 
     ``last`` seeds the OCI pagination cursor: only tags sorting lexically
     after it are returned. Repos like GitLab CNG carry tens of thousands
     of commit-sha tags before the ``v*`` release tags, so an unseeded
     scan exhausts ``max_pages`` without ever reaching them.
+
+    Args:
+        image: image name, with or without registry host.
+        max_pages: pages of 1000 tags to read at most; 30 keeps every
+            listing measured on 2026-12-07 (node: 9373 tags) complete with
+            room to grow, since a listing cut at the cap is unusable.
+        last: pagination cursor to start after.
+
+    Returns:
+        Every tag up to the page without a ``next`` link, or ``[]`` when the
+        listing cannot be read that far: an unresolvable name, a network
+        error, a non-200 status, a malformed page, a ``next`` link off the
+        registry, or a ``next`` link after ``max_pages`` pages.
     """
     resolved = _resolve(image)
     if resolved is None:
@@ -142,23 +180,47 @@ def fetch_registry_tags(
     for _page in range(max_pages):
         result = _request(url, repo, method="GET", accept="application/json")
         if result is None:
-            break
+            return []
         status, resp_headers, body = result
-        if status != 200 or not body:
-            break
-        try:
-            data = json.loads(body.decode())
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            break
-        tags.extend(data.get("tags") or [])
+        page = _page_tags(body) if status == 200 else None
+        if page is None:
+            return []
+        tags.extend(page)
         match = _LINK_NEXT_RE.search(resp_headers.get("Link", "") or "")
         if not match:
-            break
+            return tags
         nxt = urljoin(url, match.group(1))
         target = urlparse(nxt)
         if target.scheme != "https" or target.netloc != urlparse(url).netloc:
-            break
+            return []
         url = nxt
+    return []
+
+
+def _page_tags(body: bytes | None) -> list[str] | None:
+    """
+    Args:
+        body: one ``tags/list`` page as the registry sent it.
+
+    Returns:
+        The page's tags, ``[]`` for a missing or null ``tags`` value as an
+        empty repository answers, or ``None`` for an empty, undecodable or
+        non-object page or any other ``tags`` value that is no list of
+        strings, which makes the listing unusable.
+    """
+    if not body:
+        return None
+    try:
+        data = json.loads(body.decode())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    tags = data.get("tags")
+    if tags is None:
+        return []
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        return None
     return tags
 
 
@@ -365,84 +427,6 @@ def image_platform_digest(
     if isinstance(manifests, list) and manifests:
         return platform_digest(manifests, os_name, architecture)
     return manifest_digest(image, reference)
-
-
-def _platforms_at(image: str, reference: str) -> set[str] | None:
-    doc = fetch_manifest(image, reference)
-    if doc is None:
-        return None
-    manifests = doc.get("manifests")
-    if isinstance(manifests, list) and manifests:
-        found = set()
-        for entry in manifests:
-            if not isinstance(entry, dict):
-                continue
-            platform = entry.get("platform") or {}
-            os_name, architecture = platform.get("os"), platform.get("architecture")
-            if not os_name or not architecture or os_name == _UNKNOWN_PLATFORM:
-                continue
-            found.add(f"{os_name}/{architecture}")
-        return found or None
-    config_digest = (doc.get("config") or {}).get("digest")
-    if not isinstance(config_digest, str) or not config_digest:
-        return None
-    blob = fetch_blob(image, config_digest)
-    if blob is None:
-        return None
-    os_name, architecture = blob.get("os"), blob.get("architecture")
-    if not os_name or not architecture:
-        return None
-    return {f"{os_name}/{architecture}"}
-
-
-def manifest_platforms(image: str, reference: str) -> set[str] | None:
-    """Return the ``os/architecture`` set ``image:reference`` publishes.
-
-    Args:
-        image: image name, with or without registry host.
-        reference: tag or digest.
-
-    Returns:
-        Every platform of a multi-platform index, or the single platform of a
-        one-platform manifest, read from its config blob. ``None`` when the
-        answer is indeterminate: an unresolvable name, a network error, an
-        auth wall, a rate limit, or a body that names no platform at all. A
-        caller must not read ``None`` as "publishes nothing".
-
-    Attestation entries are left out: BuildKit records them in the index under
-    the platform ``unknown/unknown``, and counting them would report an
-    architecture no node can run.
-    """
-    return manifest_platforms_probed(image, reference)[0]
-
-
-def manifest_platforms_probed(
-    image: str, reference: str
-) -> tuple[set[str] | None, str]:
-    """:func:`manifest_platforms` plus which address answered.
-
-    Returns:
-        ``(platforms, source)`` where source is ``cache``, ``mirror``,
-        ``upstream`` or ``none``.
-
-    The platform set is a property of the image rather than of the registry
-    serving it, so the mirror answers it as well as the upstream does and is
-    asked first. That matters more here than for a single probe: a sweep over
-    every pinned image is ~160 manifest reads, and Docker Hub's anonymous
-    allowance is counted per IP and shared by everything else on that address.
-    Determinate answers are cached on disk, so a rerun spends nothing on a pin
-    that did not move.
-    """
-    cached = cache_read("platforms", image, reference)
-    if isinstance(cached, list):
-        return set(cached), "cache"
-    mirrored = mirror_image(image)
-    for candidate in probe_order(image):
-        found = _platforms_at(candidate, reference)
-        if found is not None:
-            cache_write("platforms", sorted(found), image, reference)
-            return found, "mirror" if candidate == mirrored else "upstream"
-    return None, "none"
 
 
 def manifest_digest(image: str, reference: str) -> str | None:
