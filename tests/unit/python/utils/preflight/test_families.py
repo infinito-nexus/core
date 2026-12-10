@@ -201,18 +201,32 @@ class TestFamilyErrors(unittest.TestCase):
 
 
 class TestFamilyPreflightTasks(unittest.TestCase):
-    def test_the_addresses_are_reread_before_every_table_is_probed(self):
-        tasks = load_yaml_any(
+    def setUp(self):
+        self.tasks = load_yaml_any(
             PROJECT_ROOT / "tasks/utils/constructor/preflight/families.yml"
         )
+
+    def _index(self, module):
+        return next(i for i, task in enumerate(self.tasks) if module in task)
+
+    def test_the_addresses_are_reread_before_every_table_is_probed(self):
+        setup = self._index("ansible.builtin.setup")
+        probe = self._index("ansible.builtin.command")
         self.assertEqual(
-            tasks[0]["ansible.builtin.setup"]["gather_subset"],
+            self.tasks[setup]["ansible.builtin.setup"]["gather_subset"],
             ["!all", "!min", "network"],
         )
         self.assertEqual(
-            tasks[1]["ansible.builtin.command"]["argv"],
+            self.tasks[probe]["ansible.builtin.command"]["argv"],
             ["ip", "-6", "route", "show", "default", "table", "all"],
         )
+        self.assertLess(setup, probe)
+
+    def test_ip_is_installed_before_the_facts_and_the_probe_read_it(self):
+        install = self._index("package_install")
+        self.assertEqual(self.tasks[install]["package_install"]["id"], ["iproute"])
+        self.assertLess(install, self._index("ansible.builtin.setup"))
+        self.assertLess(install, self._index("ansible.builtin.command"))
 
 
 if __name__ == "__main__":
