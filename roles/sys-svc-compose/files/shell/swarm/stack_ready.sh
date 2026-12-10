@@ -52,7 +52,6 @@ report_task_states() {
 	printf '%s\n' "${inspect}" | sed 's/^/    /' >&2
 }
 
-# Exception: a task that crashes on start exits before swarm records why, so the only trace of the cause is the container's own output; it is printed once, for the service the gate gives up on, because the caller stops polling on rc 2 and the deploy log is then the only place it survives.
 report_logs() {
 	local logs
 	if ! logs=$(timeout 15 docker service logs --no-trunc --timestamps \
