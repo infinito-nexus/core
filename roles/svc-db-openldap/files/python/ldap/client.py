@@ -1,4 +1,4 @@
-"""Speak just enough LDAPv3 to bind, search and add values, with the standard library only."""
+"""Speak just enough LDAPv3 to bind, search, follow a search and add values, with the standard library only."""
 
 import socket
 import ssl
@@ -22,6 +22,11 @@ MODIFY_RESPONSE = 0x67
 SIMPLE_AUTHENTICATION = 0x80
 FILTER_EQUALITY = 0xA3
 FILTER_PRESENT = 0x87
+CONTROLS = 0xA0
+
+SYNC_REQUEST_CONTROL = "1.3.6.1.4.1.4203.1.9.1.1"
+REFRESH_AND_PERSIST = 3
+NO_TIME_LIMIT = 0
 
 LDAP_VERSION = 3
 SCOPE_BASE = 0
@@ -177,6 +182,38 @@ def present(attribute):
     return tlv(FILTER_PRESENT, attribute.encode("utf-8"))
 
 
+def search_request(base, scope, search_filter, attributes, time_limit):
+    """Return the encoded SearchRequest protocolOp.
+
+    Args:
+        base: the base DN.
+        scope: ``SCOPE_BASE`` or ``SCOPE_ONE_LEVEL``.
+        search_filter: the encoded filter.
+        attributes: the attribute descriptions to return.
+        time_limit: seconds the directory may spend, ``NO_TIME_LIMIT`` for none.
+    """
+    return tlv(
+        SEARCH_REQUEST,
+        text(base)
+        + number(ENUMERATED, scope)
+        + number(ENUMERATED, DEREF_NEVER)
+        + number(INTEGER, SIZE_UNLIMITED)
+        + number(INTEGER, time_limit)
+        + tlv(BOOLEAN, b"\x00")
+        + search_filter
+        + tlv(SEQUENCE, b"".join(text(attribute) for attribute in attributes)),
+    )
+
+
+def sync_request_control():
+    """Return the critical RFC 4533 control that keeps a search open in refreshAndPersist mode."""
+    value = tlv(SEQUENCE, number(ENUMERATED, REFRESH_AND_PERSIST))
+    return tlv(
+        SEQUENCE,
+        text(SYNC_REQUEST_CONTROL) + tlv(BOOLEAN, b"\xff") + tlv(OCTET_STRING, value),
+    )
+
+
 def normalize_dn(dn):
     """Return a DN comparable regardless of case and spacing after commas.
 
@@ -252,14 +289,18 @@ class Connection:
             chunks.extend(chunk)
         return bytes(chunks)
 
-    def send(self, operation):
+    def send(self, operation, controls=()):
         """Send one request and return its message ID.
 
         Args:
             operation: the encoded protocolOp.
+            controls: the encoded controls the request carries.
         """
         self.message_id += 1
-        self.socket.sendall(tlv(SEQUENCE, number(INTEGER, self.message_id) + operation))
+        attached = tlv(CONTROLS, b"".join(controls)) if controls else b""
+        self.socket.sendall(
+            tlv(SEQUENCE, number(INTEGER, self.message_id) + operation + attached)
+        )
         return self.message_id
 
     def message(self):
@@ -311,17 +352,9 @@ class Connection:
             search_filter: the encoded filter.
             attributes: the attribute descriptions to return.
         """
-        request = (
-            text(base)
-            + number(ENUMERATED, scope)
-            + number(ENUMERATED, DEREF_NEVER)
-            + number(INTEGER, SIZE_UNLIMITED)
-            + number(INTEGER, TIMEOUT_SECONDS)
-            + tlv(BOOLEAN, b"\x00")
-            + search_filter
-            + tlv(SEQUENCE, b"".join(text(attribute) for attribute in attributes))
+        message_id = self.send(
+            search_request(base, scope, search_filter, attributes, TIMEOUT_SECONDS)
         )
-        message_id = self.send(tlv(SEARCH_REQUEST, request))
         entries = []
         tag, content = self.response(message_id)
         while tag != SEARCH_RESULT_DONE:
@@ -332,6 +365,35 @@ class Connection:
         if code != SUCCESS:
             raise DirectoryError(f"search answered result code {code}")
         return entries
+
+    def follow(self, base, scope, search_filter, attributes):
+        """Yield the ``(dn, values)`` entries a search finds, then each entry added to or changed in its scope.
+
+        The search stays open through the directory's syncprov overlay; an entry
+        deleted from the scope arrives with its DN and no values.
+
+        Args:
+            base: the base DN.
+            scope: ``SCOPE_BASE`` or ``SCOPE_ONE_LEVEL``.
+            search_filter: the encoded filter.
+            attributes: the attribute descriptions to return.
+
+        Raises:
+            DirectoryError: the directory ended the search or closed the connection.
+        """
+        message_id = self.send(
+            search_request(base, scope, search_filter, attributes, NO_TIME_LIMIT),
+            [sync_request_control()],
+        )
+        self.socket.settimeout(None)
+        while True:
+            tag, content = self.response(message_id)
+            if tag == SEARCH_RESULT_ENTRY:
+                yield parse_entry(content)
+            elif tag == SEARCH_RESULT_DONE:
+                raise DirectoryError(
+                    f"the directory ended the followed search with result code {result_code(content)}"
+                )
 
     def add_values(self, dn, additions):
         """Return the result code of one modify that adds values to an entry.

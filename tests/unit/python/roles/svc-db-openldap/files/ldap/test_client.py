@@ -48,7 +48,7 @@ class FakeSocket:
         self.closed = True
 
 
-class LdapClientTests(unittest.TestCase):
+class ClientCase(unittest.TestCase):
     def setUp(self):
         self.mod = load_module()
 
@@ -69,6 +69,8 @@ class LdapClientTests(unittest.TestCase):
             mod.number(mod.ENUMERATED, code) + mod.text("") + mod.text(""),
         )
 
+
+class LdapClientTests(ClientCase):
     def test_bind_request_matches_the_ldapv3_encoding(self):
         mod = self.mod
         result = mod.number(mod.ENUMERATED, 0) + mod.text("") + mod.text("")
@@ -222,6 +224,135 @@ class LdapClientTests(unittest.TestCase):
     def test_an_unsupported_uri_is_refused_before_connecting(self):
         with self.assertRaises(self.mod.DirectoryError):
             self.mod.Connection("http://openldap:389")
+
+
+class TimedFakeSocket(FakeSocket):
+    def __init__(self, incoming, timeout):
+        super().__init__(incoming)
+        self.timeout = timeout
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+
+class FollowTests(ClientCase):
+    def connection(self, incoming):
+        connection = super().connection(incoming)
+        connection.socket = TimedFakeSocket(incoming, self.mod.TIMEOUT_SECONDS)
+        return connection
+
+    def entry(self, dn, **values):
+        mod = self.mod
+        attributes = b"".join(
+            mod.tlv(
+                mod.SEQUENCE,
+                mod.text(name) + mod.tlv(mod.SET, b"".join(map(mod.text, given))),
+            )
+            for name, given in values.items()
+        )
+        return mod.tlv(
+            mod.SEARCH_RESULT_ENTRY, mod.text(dn) + mod.tlv(mod.SEQUENCE, attributes)
+        )
+
+    def intermediate(self):
+        return self.mod.tlv(0x79, self.mod.tlv(0x80, b"1.3.6.1.4.1.4203.1.9.1.4"))
+
+    def follow(self, connection):
+        return connection.follow(
+            USERS_DN, self.mod.SCOPE_ONE_LEVEL, self.mod.present("uid"), ["uid"]
+        )
+
+    def sent_request(self, connection):
+        """Returns:
+        ``(protocolOp children, control children)`` of the request the connection sent.
+        """
+        mod = self.mod
+        _, message, _ = mod.decode(bytes(connection.socket.sent), 0)
+        items = mod.children(message)
+        operation = mod.children(items[1][1])
+        controls = (
+            [mod.children(control) for _, control in mod.children(items[2][1])]
+            if len(items) > 2
+            else []
+        )
+        return operation, controls
+
+    def test_follow_yields_entries_across_the_refresh_boundary_until_the_search_ends(
+        self,
+    ):
+        mod = self.mod
+        connection = self.connection(
+            self.response(1, self.entry(BIBER_DN, uid=["biber"]))
+            + self.response(1, self.intermediate())
+            + self.response(1, self.entry("uid=otter," + USERS_DN, uid=["otter"]))
+            + self.response(1, self.done(0))
+        )
+        seen = []
+
+        with self.assertRaises(mod.DirectoryError):
+            for found in self.follow(connection):
+                seen.append(found)
+
+        self.assertEqual(
+            seen,
+            [
+                (BIBER_DN, {"uid": ["biber"]}),
+                ("uid=otter," + USERS_DN, {"uid": ["otter"]}),
+            ],
+        )
+
+    def test_a_plain_search_stops_at_the_end_of_the_refresh(self):
+        mod = self.mod
+        connection = self.connection(
+            self.response(1, self.entry(BIBER_DN, uid=["biber"]))
+            + self.response(1, self.done(0))
+        )
+
+        found = connection.search(
+            USERS_DN, mod.SCOPE_ONE_LEVEL, mod.present("uid"), []
+        )
+
+        self.assertEqual(found, [(BIBER_DN, {"uid": ["biber"]})])
+        self.assertEqual(self.sent_request(connection)[1], [])
+
+    def test_follow_asks_for_refresh_and_persist_without_a_time_limit(self):
+        mod = self.mod
+        connection = self.connection(self.response(1, self.done(0)))
+
+        with self.assertRaises(mod.DirectoryError):
+            next(self.follow(connection))
+
+        operation, controls = self.sent_request(connection)
+        self.assertEqual(int.from_bytes(operation[4][1], "big"), mod.NO_TIME_LIMIT)
+        self.assertEqual(len(controls), 1)
+        (_, oid), (_, critical), (_, value) = controls[0]
+        self.assertEqual(oid.decode(), mod.SYNC_REQUEST_CONTROL)
+        self.assertEqual(critical, b"\xff")
+        (_, mode), *_ = mod.children(mod.decode(value, 0)[1])
+        self.assertEqual(int.from_bytes(mode, "big"), mod.REFRESH_AND_PERSIST)
+
+    def test_follow_waits_without_a_timeout_while_a_search_keeps_its_limit(self):
+        mod = self.mod
+        following = self.connection(self.response(1, self.done(0)))
+        searching = self.connection(self.response(1, self.done(0)))
+
+        with self.assertRaises(mod.DirectoryError):
+            next(self.follow(following))
+        searching.search(USERS_DN, mod.SCOPE_ONE_LEVEL, mod.present("uid"), [])
+
+        self.assertIsNone(following.socket.timeout)
+        self.assertEqual(searching.socket.timeout, mod.TIMEOUT_SECONDS)
+
+    def test_a_closed_connection_ends_the_followed_search(self):
+        mod = self.mod
+        connection = self.connection(
+            self.response(1, self.entry(BIBER_DN, uid=["biber"]))
+        )
+        followed = self.follow(connection)
+
+        self.assertEqual(next(followed), (BIBER_DN, {"uid": ["biber"]}))
+        with self.assertRaisesRegex(mod.DirectoryError, "closed the connection"):
+            next(followed)
 
 
 class RecordingContext(ssl.SSLContext):

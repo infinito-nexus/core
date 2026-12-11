@@ -28,6 +28,8 @@ Environment={{ _environment }}
   ('ExecStartPost',   system_service_tpl_exec_start_post),
   ('ExecStopPost',    system_service_tpl_exec_stop_post),
   ('RuntimeMaxSec',   system_service_tpl_runtime),
+  ('Restart',         system_service_tpl_restart),
+  ('RestartSec',      system_service_tpl_restart_sec),
 ] %}
 {% set directive = val | systemd_directive(key) %}
 {% if directive %}

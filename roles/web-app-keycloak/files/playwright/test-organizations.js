@@ -731,7 +731,7 @@ async function appControlProject(sem) {
   throw new Error("Semaphore holds no app-control project with stop templates");
 }
 
-async function semaphoreOidcSignIn(request, user) {
+async function semaphoreOidcLoginUrl(request) {
   const options = await apiFetchOnion(request, `${semaphoreBaseUrl}/api/auth/login`, {
     method: "GET",
     failOnStatusCode: false,
@@ -740,7 +740,33 @@ async function semaphoreOidcSignIn(request, user) {
   expect(options.status(), "Semaphore must describe its login options").toBe(200);
   const provider = ((await options.json()).oidc_providers ?? [])[0];
   expect(Boolean(provider && provider.id), "Semaphore must offer an OIDC provider").toBe(true);
-  const form = await request.get(`${semaphoreBaseUrl}/api/auth/oidc/${encodeURIComponent(provider.id)}/login`, {
+  return `${semaphoreBaseUrl}/api/auth/oidc/${encodeURIComponent(provider.id)}/login`;
+}
+
+async function semaphoreLoginScope(request) {
+  const start = await request.get(await semaphoreOidcLoginUrl(request), {
+    maxRedirects: 0,
+    timeout: resolveTimeout(CALL_MS),
+  });
+  const location = start.headers()["location"] ?? "";
+  expect(location, "Semaphore's OIDC login must redirect to Keycloak's authorization endpoint").toContain(
+    "/protocol/openid-connect/auth",
+  );
+  return new URL(location).searchParams.get("scope");
+}
+
+async function expectSemaphoreAdmits(browser, request, semaphore, user, alias) {
+  const scope = await semaphoreLoginScope(request);
+  const login = jwtPayload((await signIn(browser, semaphore, user, scope)).id_token);
+  expect(
+    { organizations: aliasesOf(login.organization), email: login.email, email_verified: login.email_verified },
+    `the ID token Keycloak issues for Semaphore's scope "${scope}" must carry what Semaphore's email claim admits` +
+      ` (optional scopes of ${semaphore.client.clientId}: ${semaphore.client.optionalClientScopes})`,
+  ).toEqual({ organizations: expect.arrayContaining([alias]), email: expect.stringContaining("@"), email_verified: true });
+}
+
+async function semaphoreOidcSignIn(request, user) {
+  const form = await request.get(await semaphoreOidcLoginUrl(request), {
     timeout: resolveTimeout(CALL_MS),
   });
   expect(form.status(), "Semaphore's OIDC login must reach Keycloak's sign-in page").toBe(200);
@@ -1263,9 +1289,8 @@ function registerWorkspaceTasks() {
       test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
       test.setTimeout(resolveTimeout(FLOW_MS));
       const { kc, sem, users } = ctx;
-      const { X } = ids;
       const operator = users.claims;
-      await ensureRole(kc, (await theOrganization(kc, X)).id, "Operator", operator.id);
+      await ensureRole(kc, (await theOrganization(kc, ids.X)).id, "Operator", operator.id);
       const groups = await kc.json(
         "GET",
         `users/${operator.id}/groups?briefRepresentation=true&first=0&max=100`,
@@ -1288,6 +1313,7 @@ function registerWorkspaceTasks() {
       const appControl = await appControlProject(sem);
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
+        await expectSemaphoreAdmits(browser, context.request, ctx.semaphore, operator, `ws-${ids.X}`);
         await semaphoreOidcSignIn(context.request, operator);
         const listed = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/projects`, {
           method: "GET",
