@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import argparse
+
+from . import probe, run, targets
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python -m cli.meta.ci.ipv6.reachability",
+        description=(
+            "Fail when a glibc client does not reach a dual-stack container "
+            "over its IPv6 /64, or a musl client not over its IPv4 subnet."
+        ),
+    )
+    p.add_argument(
+        "--container",
+        required=True,
+        help="The infinito container whose inner Docker holds the stacks.",
+    )
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    found = targets(run, args.container)
+    results = [item for target in found for item in probe(run, args.container, target)]
+    for item in results:
+        outcome = "ok" if item.ok else f"FAILED {item.error}".rstrip()
+        print(
+            f"[reachability] {item.target.network}: {item.client} -> "
+            f"{item.target.container}:{item.target.port} via "
+            f"{item.address or '-'} {outcome}"
+        )
+    failed = sum(not item.ok for item in results)
+    print(
+        f"[reachability] {len(found)} dual-stack containers, "
+        f"{len(results)} probes, {failed} failed"
+    )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
