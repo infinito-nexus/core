@@ -8,7 +8,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = require("./personas");
 const { sign } = require("./personas/utils/s3");
-const { TASK_FINISHED,sshEd25519PublicLine, strictFlag, targetAddressIn } = require("./personas/utils/workspace");
+const { TASK_FINISHED, settledOutput, sshEd25519PublicLine, strictFlag, targetAddressIn } = require("./personas/utils/workspace");
 const workspaces = require("./workspace-fixture");
 
 const LABEL = "provision";
@@ -1322,12 +1322,14 @@ async function awaitLine(shared, page, projectId, taskId, pattern, runMs, what) 
     .poll(
       async () => {
         task = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}`);
-        lines = (await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`)).map((line) => line.output);
+        const read = () => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+        const finished = TASK_FINISHED.has(task.status);
+        lines = (finished ? await settledOutput(read) : await read()).map((line) => line.output);
         found = lines.map(bare).find((line) => pattern.test(line));
         if (found !== undefined) {
           return "printed";
         }
-        return TASK_FINISHED.has(task.status) ? "finished" : "pending";
+        return finished ? "finished" : "pending";
       },
       { timeout: resolveTimeout(runMs), intervals: [POLL_MS], message: `${what}: task ${taskId} must print a line matching ${pattern}` },
     )

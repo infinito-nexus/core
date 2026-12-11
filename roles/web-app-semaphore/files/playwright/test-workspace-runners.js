@@ -16,6 +16,7 @@ const {
   ANSI,
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
+  settledOutput,
   sshEd25519PublicLine,
   strictFlag,
   targetAddressIn,
@@ -30,7 +31,6 @@ const {
   expectSucceeded,
   fixtureWorkspaceKey,
   namedTemplate,
-  openbaoOrigin,
   pickedCore,
   probeLines,
   requireWorkspaces,
@@ -38,6 +38,7 @@ const {
   runTemplate,
   sharedTargetAddress,
   skipWithoutPlatformHost,
+  stageCredentials,
   stageWorkspaceKey,
   storeVaultToken,
   throwawaySshKey,
@@ -589,6 +590,10 @@ function privateTargetAddress() {
   );
 }
 
+function workspaceBaoOrigin() {
+  return new URL(requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_BAO_ADDR, "SEMAPHORE_WORKSPACE_BAO_ADDR")).origin;
+}
+
 /**
  * Args:
  *   line: the rest of a `PROBE <kind> <check> <verdict> <code>` line.
@@ -733,7 +738,7 @@ exports.register = function (shared) {
         .catch((stop) => console.warn(`${LABEL}: stopping ${what} (task ${taskId}) failed: ${firstLine(stop)}`));
       throw error;
     }
-    const output = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+    const output = await settledOutput(() => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`));
     return {
       id: taskId,
       what,
@@ -1281,7 +1286,7 @@ exports.register = function (shared) {
         await applied(page, ops, workspace, pickedCore(), "");
         await awaitRunnerOnline(page, alias);
         const run = await destroyed(page, ops, workspace, done);
-        expectStep(run, `Align the runner row of ${alias}`, ["changed"]);
+        expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
         expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
         expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
         expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
@@ -1305,7 +1310,7 @@ exports.register = function (shared) {
         const stopped = await destroyRun(page, ops, workspace);
         expectStatus(stopped, "error");
         expectLine(stopped, `organizations carry the marker of ${workspace}`);
-        expectStep(stopped, `Align the runner row of ${alias}`, ["changed"]);
+        expectStep(stopped, `Align the runner row of ${alias}`, ["ok"]);
         expectStep(stopped, `Stop the runner and egress of ${alias}`, ["changed"]);
         await expectNoRunner(page, alias);
         expect(
@@ -1388,9 +1393,11 @@ exports.register = function (shared) {
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
-        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context));
+        const token = await storeVaultToken(fixture.context);
+        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context), token);
         const role = requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_PROBE_ROLE, "SEMAPHORE_WORKSPACE_PROBE_ROLE");
-        const commit = await commitInventory(fixture, address, [role], {}, reference, LABEL);
+        const staged = await stageCredentials(fixture, [role], token);
+        const commit = await commitInventory(fixture, address, [role], staged.vars, reference, LABEL);
         const probe = { host: address, hostKey: sshEd25519PublicLine(), role, commit };
         for (const name of HOST_TEMPLATES) {
           const what = `${LABEL}: ${name} of ws-${fixture.workspace} against ${address} with a host key the target does not hold`;
@@ -1422,7 +1429,7 @@ exports.register = function (shared) {
       );
       expect(hosts.length, `${LABEL}: the deploy must name the host's own addresses`).toBeGreaterThan(0);
       await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-        const openbao = new URL(openbaoOrigin());
+        const openbao = new URL(workspaceBaoOrigin());
         const closed = [
           `metadata=${METADATA}`,
           ...GATEWAY_PORTS.map((port) => `gateway-${port}=GATEWAY:${port}`),
@@ -1471,7 +1478,7 @@ exports.register = function (shared) {
             a.result.project_id,
             ISOLATION_SCRIPT,
             [
-              openbaoOrigin(),
+              workspaceBaoOrigin(),
               a.result.alias,
               b.result.alias,
               `${mount}/data/${path.join("/")}`,

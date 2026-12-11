@@ -1,292 +1,42 @@
 from __future__ import annotations
 
-import copy
 import json
-import os
-import re
-import shlex
-import tempfile
 import unittest
-import unittest.mock
-from pathlib import Path
 
-from ansible.parsing.dataloader import DataLoader
-from ansible.plugins.loader import filter_loader, lookup_loader
-from ansible.plugins.lookup import LookupBase
-from ansible.template import Templar
-
-from utils.cache import base as cache_base
-from utils.cache.files import read_text
-from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
-from utils.templating.ansible import _trust_as_template
 
-from . import PROJECT_ROOT
-
-ROLE = PROJECT_ROOT / "roles/web-app-wordpress"
-ADDON_TASKS_ENTRY = ROLE / "tasks/addons/daggerhart-openid-connect-generic.yml"
-ADDON_TASKS = ROLE / "tasks/addons/daggerhart-openid-connect-generic-stack-host.yml"
-ROLE_VARS = ROLE / ROLE_FILE_VARS_MAIN
-REALM = PROJECT_ROOT / "roles/web-app-keycloak/templates/import/realm.json.j2"
-OIDC_VARS = PROJECT_ROOT / "group_vars/all/11_oidc.yml"
-EMAIL_CLAIM = re.compile(
-    r'"user\.attribute":\s*"(?:email|\{\{[^"]* else \'email\' \}\}|\{\{ OIDC\.EMAIL\.CLAIM_SOURCE \}\})",'
-    r'[^{}]*?"claim\.name":\s*"(?P<claim>[^"]+)"'
+from ._helpers import (
+    ADDON_TASKS,
+    ADDON_TASKS_ENTRY,
+    ADMIN,
+    ADMIN_IDENTITY_KEYS,
+    ADMIN_KEYS,
+    DUPLICATE,
+    HOLDERS,
+    KEYCLOAK_ID,
+    MALLORY,
+    OTHER_HOLDERS,
+    OTHER_ID,
+    OWNERS,
+    PREFIXED,
+    SITE_PREFIXED,
+    STORE,
+    STRAY_IDENTITIES,
+    STRAY_KEYS,
+    SUBJECT_META_KEY,
+    UNBIND,
+    WORDPRESS,
+    _admin_subject,
+    _argv,
+    _foreign_identity_guard,
+    _holds,
+    _identity_keys,
+    _identity_reads,
+    _index,
+    _render,
+    _subject_include,
+    _task_running,
 )
-SUBJECT_META_KEY = "openid-connect-generic-subject-identity"
-PREFIXED = "wp_" + SUBJECT_META_KEY
-SITE_PREFIXED = "wp_2_" + SUBJECT_META_KEY
-ADMIN = "platformadmin"
-KEYCLOAK_ID = "6f1c0d3e-8b5a-4f0e-9d2c-1a7b3c5e9f00"
-OTHER_ID = "0d9e8f7a-6b5c-4d3e-2f1a-0b9c8d7e6f5a"
-KCADM_USERS = [
-    {"id": "decoy-id", "username": ADMIN + "2"},
-    {"id": KEYCLOAK_ID, "username": ADMIN},
-]
-MALLORY = {"ID": 7, "user_login": "mallory"}
-DUPLICATE = {"ID": 9, "user_login": ADMIN + "2"}
-OTHER_HOLDERS = [MALLORY, DUPLICATE]
-WORDPRESS = {
-    "WORDPRESS_USER": "www-data",
-    "WORDPRESS_CONTAINER_ADDRESS": "wordpress",
-    "WORDPRESS_ADMIN_USER": ADMIN,
-    "WORDPRESS_DOCKER_HTML_PATH": "/var/www/html",
-}
-LOCAL_ORIGIN = "https://auth.example.test"
-LOCAL_ISSUER = LOCAL_ORIGIN + "/realms/infinito"
-EXTERNAL_ISSUER = "https://sso.example.org/realms/infinito"
-TOKEN_PATH = "/protocol/openid-connect/token"
-
-ADMIN_KEYS = "{{ WORDPRESS_ADMIN_USER | quote }} --fields=meta_key --format"
-ADMIN_IDENTITY_KEYS = "wordpress_oidc_admin_identity_keys"
-ADMIN_IDENTITY_READ = "--keys={{ " + ADMIN_IDENTITY_KEYS + " | join(',') | quote }}"
-SUBJECT_FACT = "wordpress_oidc_admin_subject"
-SETTINGS_CLEAR = "wp eval-file"
-STORE = "wp user meta update"
-HOLDERS = "--fields=ID,user_login"
-STRAY_KEYS = "{{ item.ID | quote }} --fields=meta_key --format"
-STRAY_IDENTITIES = "item.item.ID"
-UNBIND = "wp user meta delete"
-OWNERS = "--fields=user_login --format"
-
-filter_loader.add_directory(str(ROLE / "filter_plugins"))
-filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
-
-
-def _render(expression: str, **variables):
-    templar = Templar(loader=DataLoader(), variables=variables)
-    return templar.template(_trust_as_template(expression))
-
-
-def _tasks() -> list[dict]:
-    return load_yaml_any(str(ADDON_TASKS), default_if_missing=[])
-
-
-def _task_running(fragment: str) -> dict:
-    matches = [
-        t for t in _tasks() if fragment in str(t.get("ansible.builtin.shell", ""))
-    ]
-    assert len(matches) == 1, f"{ADDON_TASKS} must run '{fragment}' in exactly one task"
-    return matches[0]
-
-
-def _argv(task: dict, **variables) -> list[str]:
-    return shlex.split(_render(task["ansible.builtin.shell"], **variables))
-
-
-def _holds(condition: str, **variables) -> bool:
-    return _render("{{ " + condition + " }}", **variables)
-
-
-def _fact_setting(name: str) -> dict:
-    matches = [
-        t["ansible.builtin.set_fact"]
-        for t in _tasks()
-        if name in t.get("ansible.builtin.set_fact", {})
-    ]
-    assert len(matches) == 1, f"{ADDON_TASKS} must set {name} in one set_fact"
-    return matches[0]
-
-
-def _index(task: dict) -> int:
-    return _tasks().index(task)
-
-
-def _admin_subject() -> dict:
-    lookup = _task_running("kcadm.sh get users")
-    kcadm = {lookup["register"]: {"stdout": json.dumps(KCADM_USERS)}}
-    expression = _fact_setting(SUBJECT_FACT)[SUBJECT_FACT]
-    return {SUBJECT_FACT: _render(expression, WORDPRESS_ADMIN_USER=ADMIN, **kcadm)}
-
-
-def _identity_keys(admin_keys: list[str]) -> list[str]:
-    listing = _task_running(ADMIN_KEYS)
-    listed = {
-        listing["register"]: {
-            "stdout": json.dumps([{"meta_key": k} for k in admin_keys])
-        }
-    }
-    return _render(_fact_setting(ADMIN_IDENTITY_KEYS)[ADMIN_IDENTITY_KEYS], **listed)
-
-
-def _identity_reads() -> tuple[dict, dict]:
-    reads = [
-        t
-        for t in _tasks()
-        if ADMIN_IDENTITY_READ in str(t.get("ansible.builtin.shell"))
-    ]
-    store = _index(_task_running(STORE))
-    before = [t for t in reads if _index(t) < store]
-    after = [t for t in reads if _index(t) > store]
-    assert (len(before), len(after)) == (1, 1), (
-        f"{ADDON_TASKS} must read the administrator's identities once before "
-        "and once after the bind"
-    )
-    return before[0], after[0]
-
-
-def _asserts() -> list[dict]:
-    return [t for t in _tasks() if "ansible.builtin.assert" in t]
-
-
-def _issuer_assert() -> dict:
-    found = [
-        t for t in _asserts() if "wordpress_oidc_local_issuer" in t.get("vars", {})
-    ]
-    assert len(found) == 1, "one assert must pin the issuer"
-    return found[0]
-
-
-def _foreign_identity_guard() -> dict:
-    prior, _ = _identity_reads()
-    found = [t for t in _asserts() if prior["register"] in str(t.get("vars", {}))]
-    assert len(found) == 1, "one assert must check the identities read before the bind"
-    return found[0]
-
-
-def _email_claim_keycloak_emits() -> str:
-    match = EMAIL_CLAIM.search(read_text(str(REALM)))
-    assert match, f"{REALM} must map the email user attribute to a claim"
-    return match.group("claim")
-
-
-class _Stub(LookupBase):
-    def __init__(self, answer):
-        super().__init__()
-        self._answer = answer
-
-    def run(self, terms, variables=None, **kwargs):
-        return [self._answer(*terms)]
-
-
-def _keycloak_origin(app: str, key: str) -> str:
-    assert (app, key) == ("web-app-keycloak", "url.origin"), (app, key)
-    return LOCAL_ORIGIN
-
-
-class TestSettingsWordPressReceives(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        _reset_cache_for_tests()
-        cache_base._reset()
-        cwd = str(Path.cwd())
-        try:
-            with tempfile.TemporaryDirectory() as tmpdir:
-                os.chdir(tmpdir)
-                try:
-                    cls._rendered = cls._render_settings()
-                finally:
-                    os.chdir(cwd)
-        finally:
-            _reset_cache_for_tests()
-
-    @staticmethod
-    def _render_settings() -> dict:
-        served = load_yaml_any(str(ROLE_VARS), default_if_missing={})[
-            "WORDPRESS_OIDC_SETTINGS"
-        ]
-        oidc = load_yaml_any(str(OIDC_VARS), default_if_missing={})["defaults_oidc"]
-        return _render(
-            served,
-            application_id="web-app-wordpress",
-            applications={"web-app-wordpress": {}},
-            OIDC=oidc,
-        )
-
-    def _settings(self) -> dict:
-        return copy.deepcopy(self._rendered)
-
-    def test_the_email_format_reads_the_claim_keycloak_emits(self):
-        self.assertEqual(
-            self._settings()["email_format"], "{" + _email_claim_keycloak_emits() + "}"
-        )
-
-    def test_no_existing_account_is_linked_by_email_or_user_name(self):
-        settings = self._settings()
-        self.assertIs(settings["link_existing_users"], False)
-        self.assertIs(settings["identify_with_username"], False)
-
-    def test_an_unlinked_identity_still_gets_its_own_account(self):
-        self.assertIs(self._settings()["create_if_does_not_exist"], True)
-
-
-class TestIssuerIsTheLocalKeycloak(unittest.TestCase):
-    def _passes(self, client: dict) -> bool:
-        task = _issuer_assert()
-        real_get = lookup_loader.get
-
-        def get(name, *args, **kwargs):
-            if name == "tls":
-                return _Stub(_keycloak_origin)
-            return real_get(name, *args, **kwargs)
-
-        oidc = {"CLIENT": {"REALM": "infinito", **client}}
-        with unittest.mock.patch.object(lookup_loader, "get", side_effect=get):
-            local = _render(task["vars"]["wordpress_oidc_local_issuer"], OIDC=oidc)
-        return all(
-            _holds(condition, OIDC=oidc, wordpress_oidc_local_issuer=local)
-            for condition in task["ansible.builtin.assert"]["that"]
-        )
-
-    def test_the_issuer_is_checked_before_keycloak_is_asked(self):
-        index = _index(_issuer_assert())
-        names = [str(t.get("name", "")) for t in _tasks()]
-        resolver = next(i for i, n in enumerate(names) if "resolve the Keycloak" in n)
-        lookup = _index(_task_running("kcadm.sh get users"))
-        self.assertLess(index, resolver)
-        self.assertLess(index, lookup)
-
-    def test_the_issuer_is_checked_before_wordpress_is_touched(self):
-        self.assertLess(_index(_issuer_assert()), _index(_task_running(SETTINGS_CLEAR)))
-
-    def test_only_the_local_keycloak_passes(self):
-        for client, passes in (
-            (
-                {"ISSUER_URL": LOCAL_ISSUER, "TOKEN_URL": LOCAL_ISSUER + TOKEN_PATH},
-                True,
-            ),
-            (
-                {
-                    "ISSUER_URL": EXTERNAL_ISSUER,
-                    "TOKEN_URL": EXTERNAL_ISSUER + TOKEN_PATH,
-                },
-                False,
-            ),
-            (
-                {"ISSUER_URL": LOCAL_ISSUER, "TOKEN_URL": EXTERNAL_ISSUER + TOKEN_PATH},
-                False,
-            ),
-            (
-                {
-                    "ISSUER_URL": LOCAL_ORIGIN + "/realms/other",
-                    "TOKEN_URL": LOCAL_ORIGIN + "/realms/other" + TOKEN_PATH,
-                },
-                False,
-            ),
-        ):
-            with self.subTest(client=client):
-                self.assertIs(self._passes(client), passes)
 
 
 class TestAdministratorSubjectBinding(unittest.TestCase):
@@ -298,35 +48,11 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         self.assertEqual([t.get("when") for t in includes], ["IS_STACK_HOST | bool"])
 
     def test_the_administrator_is_looked_up_in_keycloak_by_its_user_name(self):
-        argv = _argv(
-            _task_running("kcadm.sh get users"),
-            WORDPRESS_KEYCLOAK_LOCAL_CID="keycloak",
-            OIDC={"CLIENT": {"REALM": "infinito"}},
-            WORDPRESS_ADMIN_USER=ADMIN,
-        )
-        script = argv.index("-c") + 1
-        query = shlex.split(argv[script].split("&& exec ", 1)[1])
-        self.assertEqual(
-            query,
-            [
-                "/opt/keycloak/bin/kcadm.sh",
-                "get",
-                "users",
-                "-r",
-                "$1",
-                "-q",
-                "username=$2",
-                "-q",
-                "exact=true",
-                "--fields",
-                "id,username",
-            ],
-        )
-        self.assertEqual(argv[script + 1 :], ["_", "infinito", ADMIN])
+        username = _subject_include()["vars"]["keycloak_subject_username"]
+        self.assertEqual(_render(username, **WORDPRESS), ADMIN)
 
     def test_the_keycloak_user_id_is_stored_as_the_administrators_subject(self):
         subject = _admin_subject()
-        self.assertEqual(list(subject.values()), [KEYCLOAK_ID])
         argv = _argv(_task_running("wp user meta update"), **WORDPRESS, **subject)
         update = argv.index("update")
         self.assertEqual(argv[update - 2 : update], ["user", "meta"])

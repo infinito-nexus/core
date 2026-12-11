@@ -58,7 +58,7 @@ SINGLE_PROVIDER_JSON = (
     f'"client_secret": "{SECRET}", '
     f'"redirect_url": "https://{CLEAR}/api/auth/oidc/keycloak/redirect", '
     f'"username_claim": "preferred_username", "email_claim": "{EMAIL_CLAIM}", '
-    '"name_claim": "name", "scopes": ["openid", "profile", "email"]}}'
+    '"name_claim": "name", "scopes": ["openid", "profile", "email", "organization:*"]}}'
 )
 
 LISTED = {

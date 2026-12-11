@@ -21,6 +21,8 @@ from pathlib import Path
 from keycloak_admin import KeycloakError, ServiceAccount
 from organization import MARKER, ROLES, WORKSPACE_ID, find, groups
 
+from utils.tls.client import tls_context
+
 PENDING_PREFIX = "workspace.pending."
 INVITE_PREFIX = "workspace.invite."
 KEYCLOAK_ID = WORKSPACE_ID
@@ -54,14 +56,22 @@ def refusal_line(key: str, value: str, reason: str) -> str:
 def service_account(env: dict) -> ServiceAccount:
     """
     Args:
-        env: the task environment with KC_URL, KC_REALM, KC_CLIENT_ID and
-            KC_CLIENT_SECRET_FILE, the file holding the client secret.
+        env: the task environment with KC_URL, KC_REALM, KC_CLIENT_ID,
+            KC_CLIENT_SECRET_FILE, the file holding the client secret, and
+            under ``TLS_MODE`` ``self_signed`` BAO_CACERT, the deployment CA
+            an https KC_URL is verified with beside the system store.
 
     Returns:
         A client signed in by the client-credentials grant of that client.
     """
     secret = Path(env["KC_CLIENT_SECRET_FILE"]).read_text(encoding="utf-8").strip()
-    return ServiceAccount(env["KC_URL"], env["KC_REALM"], env["KC_CLIENT_ID"], secret)
+    return ServiceAccount(
+        env["KC_URL"],
+        env["KC_REALM"],
+        env["KC_CLIENT_ID"],
+        secret,
+        tls_context(env.get("BAO_CACERT") or None),
+    )
 
 
 def keycloak_id(value: str, name: str) -> str:

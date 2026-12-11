@@ -58,11 +58,21 @@ class TestBrowserProxyBypassLookup(unittest.TestCase):
             ),
         )
 
-    def test_a_tor_only_node_bypasses_nothing(self):
+    def test_a_tor_only_node_bypasses_its_clearnet_roles_but_not_the_issuer(self):
         self.assertEqual(
             self._run(
                 ["tor", f"auth.{PRIMARY}"],
                 group_names=["svc-net-tor", "web-app-deployed"],
+                NETWORK_MODE="tor",
+            ),
+            [f"app.{PRIMARY}"],
+        )
+
+    def test_a_tor_only_node_without_clearnet_roles_bypasses_nothing(self):
+        self.assertEqual(
+            self._run(
+                ["tor", f"auth.{PRIMARY}"],
+                group_names=["svc-net-tor"],
                 NETWORK_MODE="tor",
             ),
             [],

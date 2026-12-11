@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 
+require_once dirname(__DIR__) . '/shopware_script.php';
+
 final class UserTest extends TestCase
 {
     private const SCRIPT = '/roles/web-app-shopware/files/php/admin/user.php';
@@ -120,38 +122,14 @@ final class UserTest extends TestCase
      */
     private function runScript(string $source, array $users): array
     {
-        $root = sys_get_temp_dir() . '/shopware-user-' . bin2hex(random_bytes(8));
-        mkdir($root);
-        file_put_contents("$root/stub.php", self::STUB);
-
-        $process = proc_open(
-            [PHP_BINARY, '-d', "auto_prepend_file=$root/stub.php"],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            [
-                'ADMIN_USER' => 'administrator',
-                'ADMIN_PASSWORD' => self::PASSWORD,
-                'ADMIN_FIRST_NAME' => 'administrator',
-                'ADMIN_LAST_NAME' => 'example.org',
-                'ADMIN_EMAIL' => 'administrator@example.org',
-                'STUB_USERS' => json_encode($users),
-                'STUB_LOG' => "$root/log.json",
-                'PATH' => (string) getenv('PATH'),
-            ]
-        );
-        fwrite($pipes[0], $source);
-        fclose($pipes[0]);
-        stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
-
-        $log = json_decode((string) file_get_contents("$root/log.json"), true);
-        unlink("$root/log.json");
-        unlink("$root/stub.php");
-        rmdir($root);
+        [, $stderr, $code, $log] = ShopwareScript::stubbed('user', self::STUB, $source, [
+            'ADMIN_USER' => 'administrator',
+            'ADMIN_PASSWORD' => self::PASSWORD,
+            'ADMIN_FIRST_NAME' => 'administrator',
+            'ADMIN_LAST_NAME' => 'example.org',
+            'ADMIN_EMAIL' => 'administrator@example.org',
+            'STUB_USERS' => json_encode($users),
+        ]);
 
         return [$stderr, $code, $log];
     }

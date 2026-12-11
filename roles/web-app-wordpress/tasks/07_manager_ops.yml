@@ -52,6 +52,17 @@
   include_tasks: 03_multisite.yml
   when: WORDPRESS_MULTISITE_ENABLED | bool
 
+- name: "🗃️ Bring the database schema up to the core in the volume"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp core update-db {{ '--network' if WORDPRESS_MULTISITE_ENABLED | bool else '' }}
+    --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  register: wordpress_update_db
+  changed_when: wordpress_update_db.stdout is search('upgraded successfully')
+  failed_when: >-
+    wordpress_update_db.rc != 0
+    or wordpress_update_db.stderr is search('failed to upgrade')
+
 - name: "🛑 Assert every required addon is claimed by an install path"
   ansible.builtin.assert:
     that:

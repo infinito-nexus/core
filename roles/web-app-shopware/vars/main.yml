@@ -44,7 +44,6 @@ SHOPWARE_OIDC_PLUGIN: KskHeptacomAdminOpenAuth
 SHOPWARE_OIDC_PLUGIN_SETTINGS: "{{ lookup('form_values', application_id, 'plugin_config') }}"
 SHOPWARE_OIDC_CLIENT_SETTINGS: "{{ lookup('form_values', application_id, 'client') }}"
 SHOPWARE_OIDC_INTERNAL_BASE: "{{ lookup('config', application_id, 'services.shopware.oidc_client.internal_origin') }}"
-SHOPWARE_KEYCLOAK_CONTAINER_ADDRESS: "{{ lookup('container_address', 'web-app-keycloak', 'keycloak') }}"
 SHOPWARE_API_BASE: "http://127.0.0.1:{{ lookup('config', application_id, 'services.web.ports.internal.http') }}"
 SHOPWARE_OIDC_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
 SHOPWARE_OIDC_EDITOR_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='editor') }}"

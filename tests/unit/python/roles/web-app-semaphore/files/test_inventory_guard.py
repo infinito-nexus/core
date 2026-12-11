@@ -113,6 +113,7 @@ class InventoryGuardTests(unittest.TestCase):
                         **host,
                         "DOMAIN_PRIMARY": "shop.example.org",
                         "TLS_ENABLED": True,
+                        "TLS_MODE": "self_signed",
                     }
                 }
             },
