@@ -80,6 +80,10 @@
           --entrypoint {{ WAZUH_CERTS_ENTRYPOINT_TARGET | quote }} \
           --env CERT_TOOL_VERSION={{ WAZUH_CERTS_TOOL_VERSION | quote }} \
           --env WAZUH_MANAGER_NODE={{ WAZUH_MANAGER_CONTAINER | quote }} \
+          --env WAZUH_INDEXER_UID={{ WAZUH_INDEXER_UID | quote }} \
+          --env WAZUH_INDEXER_GID={{ WAZUH_INDEXER_GID | quote }} \
+          --env WAZUH_MANAGER_UID={{ WAZUH_MANAGER_UID | quote }} \
+          --env WAZUH_MANAGER_GID={{ WAZUH_MANAGER_GID | quote }} \
           {% for mount in WAZUH_CERTS_GENERATOR_MOUNTS %}--mount {{ mount | quote }} {% endfor %}\
           {{ WAZUH_CERTS_GENERATOR_IMAGE | quote }}
       args:

@@ -28,8 +28,8 @@ SUITECRM_SIBLING_SITE_URLS: "{{ lookup('network_urls', lookup('tls', application
 
 SUITECRM_APP_DIR: /var/www/html
 SUITECRM_SEED_DIR: /usr/src/suitecrm
-SUITECRM_WEB_USER: www-data
-SUITECRM_WEB_GROUP: www-data
+SUITECRM_WEB_USER: "{{ lookup('users', 'www-data').username }}"
+SUITECRM_WEB_GROUP: "{{ lookup('users', 'www-data').username }}"
 
 SUITECRM_SSO_ENABLED: "{{ lookup('sso', application_id, 'is_saml') }}"
 SUITECRM_APP_DEBUG: "{{ (MODE_DEBUG | bool and not (SUITECRM_SSO_ENABLED | bool) and not (IS_SWARM_MODE | bool)) | ternary(1, 0) }}"

@@ -55,4 +55,4 @@
         dest: "{{ OPENPOST_CROSSPOSTER_SECRETS_HOST }}"
         mode: "0400"
         owner: "{{ OPENPOST_CROSSPOSTER_UID }}"
-        group: "{{ OPENPOST_CROSSPOSTER_UID }}"
+        group: "{{ OPENPOST_CROSSPOSTER_GID }}"
