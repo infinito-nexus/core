@@ -212,7 +212,8 @@ ipv6:
 
 A role network becomes dual-stack only in the `standard` flavor, with `NETWORK_ULA_PREFIX` set, and only once its role is `verified`: it then gets `enable_ipv6: true` and the /64 of its `index` next to its IPv4 subnet, and `lookup('role_subnets', …)` returns that /64 after the IPv4 subnet.
 A network that other roles attach to stays IPv4 only while any role that can consume it, deployed or not, is not `verified`.
-A `verified` role MUST pass the static lint in [test_ipv6_audit.py](../../../../../tests/lint/ansible/roles/meta/test_ipv6_audit.py): no literal `0.0.0.0` or `127.0.0.1` bind, no `ipv6=off` resolver and no IPv4-only allowlist in its templates or vars.
+A `verified` role binds its in-container services to `{{ lookup('bind_any', application_id) }}`, which is `::` while the role's network is dual-stack and `0.0.0.0` otherwise. Where the software takes one `host:port` value, `{{ lookup('bind_any', application_id, port) }}` renders `[::]:<port>` or `0.0.0.0:<port>`.
+A `verified` role MUST pass the static lint in [test_ipv6_audit.py](../../../../../tests/lint/ansible/roles/meta/test_ipv6_audit.py): no literal `0.0.0.0`, `::` or `127.0.0.1` bind, no `ipv6=off` resolver and no IPv4-only allowlist in its templates or vars.
 `make network-ipv6-audit` prints every role with its state, `undeclared` for a role that holds network code without `meta/networks.yml`, or `no network surface`, together with its schema errors and its open findings.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪
