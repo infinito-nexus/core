@@ -3,4 +3,4 @@ meshes: []
 local:
   index: 222
 ipv6:
-  state: pending
+  state: verified
