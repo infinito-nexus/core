@@ -22,7 +22,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
 # shellcheck source=/dev/null
-source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|RESCUE_DIAGNOSTICS_BASE|DNS53_SAMPLER_LOG)=' "${REPO_ROOT}/.env")
+source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|RESCUE_DIAGNOSTICS_BASE|DNS53_SAMPLER_LOG|SRC_DIR)=' "${REPO_ROOT}/.env")
 : "${INFINITO_RESCUE_DIAGNOSTICS_BASE:?INFINITO_RESCUE_DIAGNOSTICS_BASE must be set}"
 # shellcheck source=scripts/tests/deploy/utils/rescue/window.sh
 . "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/window.sh"
@@ -212,10 +212,12 @@ docker exec "${_up_container}" install -m 755 \
 
 if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	_carried_inventory="$(dirname "${INFINITO_INVENTORY_DIR}")"
-	echo ">>> Carrying the ${INFINITO_MIGRATION_BASELINE} inventory into ${_up_container}: init merges into it and keeps its credentials"
+	echo ">>> Carrying the credentials of the ${INFINITO_MIGRATION_BASELINE} inventory into ${_up_container}: init rebuilds the rest around them"
 	docker exec "${_up_container}" mkdir -p "${_carried_inventory}"
 	# nocheck: container-cp - host-to-container handover of the baseline deploy's inventory on the CI host itself
 	docker cp "${_carried_inventory}/." "${_up_container}:${_carried_inventory}/"
+	docker exec -w "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}" \
+		python3 -m cli.meta.ci.carry "${_carried_inventory}"
 fi
 
 echo ">>> Starting the :53 sampler inside ${_up_container}"

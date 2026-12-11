@@ -12,7 +12,11 @@ COMPAT_FIXUPS=(
 
 COMPAT_CHECKOUT_FIXUPS=(
 	baseline-test-stages-off
+	baseline-stack-volumes-kept
 )
+
+COMPAT_DOWN_DIR="cli/administration/deploy/development"
+COMPAT_DOWN_VOLUMES='"down", "--remove-orphans", "-v"'
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -78,6 +82,18 @@ compat_baseline_test_stages_off() {
 		_compat_gate_off "${1%/}/${gate%%:*}" "${role}"
 		_compat_required_by_off "${1%/}/roles/${role}/meta/services.yml" "${role}"
 	done
+}
+
+# Param: $1 baseline checkout root
+compat_baseline_stack_volumes_kept() {
+	local dir="${1%/}/${COMPAT_DOWN_DIR}"
+	local -a files
+	mapfile -t files < <(grep -rlF --include='*.py' "${COMPAT_DOWN_VOLUMES}" "${dir}")
+	if ((${#files[@]} == 0)); then
+		echo "[compat] no ${COMPAT_DOWN_VOLUMES} teardown under ${dir}" >&2
+		return 1
+	fi
+	sed -i 's/"down", "--remove-orphans", "-v"/"down", "--remove-orphans"/' "${files[@]}"
 }
 
 # Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS

@@ -78,9 +78,14 @@ itself changes between releases (init, inventory layout, deploy scripts).
   baseline's end-to-end test includes together with their `required_by`, so
   the baseline's required-role check does not demand them, and the tag's own
   `dedicated.sh` (host,
-  compose) or swarm matrix (swarm) deploys the role. Pass 2 runs the tree under
-  test on the same stack, keeping the Docker root and the inventory pass 1
-  generated, so its credentials stay valid. Pass 2 is the regular deploy
+  compose) or swarm matrix (swarm) deploys the role. On host and compose rows
+  both passes share one compose project and the baseline's teardown keeps its
+  volumes, so `/var/lib/infinito` and `/etc/letsencrypt` survive with the Docker
+  root. Pass 2 runs the tree under test on that stack; of the inventory pass 1
+  generated it keeps only the credentials
+  ([carry.py](../../../cli/meta/ci/carry.py)), so they stay valid while init
+  rebuilds every other key against the current role contract, which rejects
+  the keys of removed roles and settings. Pass 2 is the regular deploy
   including `--full-cycle`, so the existing async update pass also runs on the
   upgraded stack; the migration axis adds no second update mechanism.
   [migration.sh](../../../scripts/tests/deploy/utils/migration.sh) wires both
@@ -108,7 +113,7 @@ flowchart TD
     D -- "no: 🆕" --> F["dedicated.sh / swarm matrix<br/>PASS 1 sync + PASS 2 async (--full-cycle)<br/>tests run"]
     D -- "yes: 🪜" --> P1["pass 1: whole Infinito.Nexus checkout of the baseline release<br/>compat.sh disables its e2e tests<br/>release's own dedicated.sh / swarm matrix"]
     P1 -- "fails" --> E1["Baseline deploy failed (tag)"]
-    P1 -- "stack + inventory kept" --> P2["pass 2: tree under test on the same stack<br/>PASS 1 sync + PASS 2 async (--full-cycle)<br/>tests run"]
+    P1 -- "stack + credentials kept" --> P2["pass 2: tree under test on the same stack<br/>PASS 1 sync + PASS 2 async (--full-cycle)<br/>tests run"]
     P2 -- "fails" --> E2["Upgrade deploy failed (from tag)"]
     P2 -- "passes" --> OK["upgrade proven: 🪜 row green"]
     F --> OK2["fresh install proven: 🆕 row green"]

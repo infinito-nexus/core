@@ -22,6 +22,9 @@ TEST_ROLES = "test-e2e-"
 COMPAT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "compat.sh"
 DEFAULTS = PROJECT_ROOT / "default.env"
 FIXTURES = Path(__file__).parent / "fixtures"
+TEARDOWN = Path("cli/administration/deploy/development/down.py")
+TEARDOWN_KEEP = '["down", "--remove-orphans"]'
+TEARDOWN_DROP = '["down", "--remove-orphans", "-v"]'
 TAG = "v1.2.3"
 ORIGIN = "https://example.invalid/infinito-nexus/core.git"
 GIT_ISOLATION = {
@@ -127,7 +130,7 @@ def _baseline_tree(tmp: str, loader: str, *, gateless: bool = False) -> Path:
 
     Returns:
         a stand-in baseline checkout carrying the stage files of the tree
-        under test.
+        under test and a teardown that drops the stack volumes.
     """
     baseline = Path(tmp) / "baseline"
     (baseline / "scripts" / "meta" / "env").mkdir(parents=True)
@@ -135,12 +138,22 @@ def _baseline_tree(tmp: str, loader: str, *, gateless: bool = False) -> Path:
         loader, encoding="utf-8"
     )
     if not gateless:
-        (baseline / "tasks" / "stages").mkdir(parents=True)
-        for stage in STAGES.glob("*.yml"):
-            (baseline / "tasks" / "stages" / stage.name).write_text(
-                read_text(str(stage)), encoding="utf-8"
-            )
+        _stages_here(baseline)
     return baseline
+
+
+def _teardown(root: Path, text: str) -> Path:
+    """Args:
+        root: the checkout the stand-in teardown module lands in.
+        text: its source.
+
+    Returns:
+        the teardown module.
+    """
+    target = root / TEARDOWN
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return target
 
 
 def _pass1(
@@ -257,18 +270,21 @@ def _stages_at(ref: str, root: Path) -> bool:
             (root / path).write_text(
                 git("show", f"{ref}:{path}").stdout, encoding="utf-8"
             )
+    _teardown(root, git("show", f"{ref}:{TEARDOWN.as_posix()}").stdout)
     return True
 
 
 def _stages_here(root: Path) -> None:
     """Args:
-    root: the checkout the working tree's ``tasks/stages`` files land in.
+    root: the checkout the working tree's ``tasks/stages`` files and a
+        stand-in teardown that drops the stack volumes land in.
     """
     (root / "tasks" / "stages").mkdir(parents=True)
     for stage in STAGES.glob("*.yml"):
         (root / "tasks" / "stages" / stage.name).write_text(
             read_text(str(stage)), encoding="utf-8"
         )
+    _teardown(root, f"compose.run({TEARDOWN_DROP})\n")
 
 
 def _checkout_fixups(
@@ -577,6 +593,49 @@ class TestBaselineTestStagesOff(unittest.TestCase):
             helper = _copied_helper(root, kept)
             result, _line, _generated = _pass1(helper, gateless=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class TestBaselineStackVolumesKept(unittest.TestCase):
+    def test_the_floor_release_keeps_the_stack_volumes_after_the_fixup(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            if not _stages_at(BASELINE_FLOOR, root):
+                self.skipTest(f"{BASELINE_FLOOR} is not fetched")
+            before = read_text(str(root / TEARDOWN))
+            result = _checkout_fixups(root)
+            after = (root / TEARDOWN).read_text(encoding="utf-8")  # nocheck: cache-read
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(TEARDOWN_DROP, before)
+        self.assertNotIn(TEARDOWN_DROP, after)
+        self.assertIn(TEARDOWN_KEEP, after)
+
+    def test_a_baseline_without_the_teardown_fails_the_fixup_loudly(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _stages_here(root)
+            _teardown(root, f"compose.run({TEARDOWN_KEEP})\n")
+            result = _checkout_fixups(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("teardown", result.stderr)
+
+    def test_negative_control_without_the_fixup_the_teardown_drops_the_volumes(
+        self,
+    ) -> None:
+        source = read_text(str(COMPAT))
+        kept = source.replace("\tbaseline-stack-volumes-kept\n", "")
+        self.assertNotEqual(kept, source)
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "baseline"
+            root.mkdir()
+            compat = Path(raw) / COMPAT.name
+            compat.write_text(kept, encoding="utf-8")
+            _stages_here(root)
+            result = _checkout_fixups(root, compat)
+            after = (root / TEARDOWN).read_text(encoding="utf-8")  # nocheck: cache-read
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(TEARDOWN_DROP, after)
 
 
 class TestMigrationBaselineDefaults(unittest.TestCase):

@@ -35,6 +35,7 @@ fi
 if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	# shellcheck source=scripts/tests/deploy/utils/migration.sh
 	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
+	export COMPOSE_PROJECT_NAME=infinito-nexus
 	migration_pass1 env INFINITO_PRESERVE_DOCKER_CACHE=true \
 		bash scripts/tests/deploy/ci/dedicated.sh --apps "${apps}"
 	migration_pass2 "${SCRIPT_DIR}/dedicated.sh" --apps "${apps}"

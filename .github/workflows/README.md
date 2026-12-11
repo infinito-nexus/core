@@ -227,11 +227,13 @@ The `migration` input drives the migration axis: 🪜 upgrade, 🆕 fresh. A mig
 role twice on one runner: pass 1 from the role's baseline release with that
 release's own tooling (a self-contained clone of the tag: its `dedicated.sh` for
 host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
-under test on the same stack, keeping the Docker root and the inventory pass 1
-generated, so the credentials stay in force. Before pass 1,
+under test on the same stack, keeping the Docker root, the stack volumes and
+the credentials of the inventory pass 1 generated (`cli.meta.ci.carry` drops
+every other key, init rebuilds them). Before pass 1,
 `compat.sh checkout` turns the `when:` of the baseline's `test-e2e-playwright`
 and `test-e2e-cli` includes to `false` in its checkout, in every mode, and
-fails the row when it cannot find either gate; pass 2 and every row without
+fails the row when it cannot find either gate, and drops the `-v` of its
+`compose down` teardown; pass 2 and every row without
 migration run the tests. The baseline is, per versioned
 dependency of `meta/services.yml` (an `image` with a `version`, a `repository`
 with a `ref`), the newest release tag whose major is lower than at `HEAD`, and
