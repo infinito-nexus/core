@@ -365,7 +365,18 @@ bridge; `standard` bakes `[ipv6, ipv4]` into the row's host_vars next to the
 stack bridge the ULA /64 `INFINITO_SUBNET6` and the container the address
 `INFINITO_IP6_STACK`, its `ip6`, and CoreDNS answers AAAA records with that
 address. GitHub-hosted runners have no IPv6 uplink, so the preflight accepts
-this ULA `ip6` in nested Docker only. A swarm or host row fails at once, because
+this ULA `ip6` in nested Docker only. After the deploy, the row prints the
+inner Docker's IPv6 firewall rules and reads the socket tables of every
+container with an IPv6 address. It fails on an IPv4 listener without an IPv6
+socket on the same protocol and port
+([cli/meta/ci/ipv6/listeners](../../cli/meta/ci/ipv6/listeners/__init__.py)),
+when a Debian client on a dual-stack network does not reach a container over
+its IPv6 /64 or an Alpine client not over its IPv4 subnet
+([cli/meta/ci/ipv6/reachability](../../cli/meta/ci/ipv6/reachability/__init__.py)),
+and when a container on the stack bridge that routes those /64s via the
+infinito container reaches a port without an IPv6 publish
+([cli/meta/ci/ipv6/isolation](../../cli/meta/ci/ipv6/isolation/__init__.py)).
+A swarm or host row fails at once, because
 Swarm does not carry IPv6 yet. Like `upgrade`, only
 [call-test-deploy.yml](call-test-deploy.yml) takes the input:
 
