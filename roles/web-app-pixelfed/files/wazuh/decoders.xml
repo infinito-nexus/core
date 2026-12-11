@@ -7,7 +7,6 @@
 
 <decoder name="pixelfed-access">
   <parent>infinito-pixelfed</parent>
-  <prematch type="pcre2">^\S+ \S+ \S+ \[\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4}\] "</prematch>
-  <regex type="pcre2">^(\S+) \S+ \S+ \[[^\]]+\] "(\w+) (\S+) HTTP/[\d.]+" (\d{3}) </regex>
-  <order>srcip, http_method, http_path, http_status</order>
+  <prematch type="pcre2">^\{"level":"\w+","ts":[\d.eE+-]+,"logger":"http\.log\.access\b</prematch>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
 </decoder>

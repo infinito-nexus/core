@@ -258,6 +258,23 @@ class TestRuleBlockErrors(unittest.TestCase):
             self._errors(_PIXELFED), "rule 100110 is outside 101000-101095"
         )
 
+    def test_app_sample_on_the_http_canary_passes(self):
+        vars_dir = self.roles_dir / "web-app-wazuh" / "vars"
+        vars_dir.mkdir(parents=True)
+        (vars_dir / "main.yml").write_text("WAZUH_HTTP_CANARY_RULE_ID: 100111\n")
+        self._ship(
+            "web-app-pixelfed", "samples.yml", "- log: x\n  rule: 100111\n  level: 3\n"
+        )
+        self.assertEqual(self._errors(_PIXELFED), [])
+
+    def test_app_sample_on_the_http_canary_without_manager_vars_fails(self):
+        self._ship(
+            "web-app-pixelfed", "samples.yml", "- log: x\n  rule: 100111\n  level: 3\n"
+        )
+        self._assert_error(
+            self._errors(_PIXELFED), "rule 100111 is outside 101000-101095"
+        )
+
     def test_sample_with_non_integer_level_fails(self):
         self._ship(
             "web-app-pixelfed",

@@ -5,80 +5,85 @@
 - log: '[2026-10-23 07:00:00] development.CRITICAL: Disk full {"path":"/var/www/storage"}'
   rule: 101002
   level: 10
-- log: "[2026-10-23 07:00:00] production.ERROR: SQLSTATE[HY000] [2002] Connection refused (Connection: mysql, SQL: select * from `users` limit 1)"
+- log: '[2026-10-23 07:00:00] production.ERROR: SQLSTATE[HY000] [2002] Connection refused (Connection: mysql, SQL: select * from `users` limit 1)'
   rule: 101003
   level: 7
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+  rule: 101010
+  level: 3
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login?next=%2Fi%2Fweb","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
   rule: 101010
   level: 3
 - log:
-    - '203.0.113.5 - - [23/Oct/2026:07:00:01 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:02 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:03 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:04 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:05 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:06 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:07 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:08 +0000] "POST /login HTTP/1.1" 302 1446 "curl/8.14.1"'
+    - '{"level":"info","ts":1796971478.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971479.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971480.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971481.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971482.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971483.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971484.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971485.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
   rule: 101011
   level: 10
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "POST /password/email HTTP/1.1" 302 1310 "Mozilla/5.0"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/password/email","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
   rule: 101020
   level: 3
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "POST /password/reset HTTP/1.1" 302 1310 "Mozilla/5.0"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/password/reset","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
   rule: 101021
   level: 5
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "POST /i/admin/users/modlogs/5 HTTP/1.1" 302 1310 "Mozilla/5.0"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/i/admin/users/modlogs/5","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
   rule: 101030
   level: 5
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "POST /oauth/token HTTP/1.1" 200 1310 "python-requests/2.32.3"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/oauth/token","headers":{"User-Agent":["python-requests/2.32.3"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":200,"resp_headers":{}}'
   rule: 101040
   level: 3
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+  rule: 101041
+  level: 1
+- log: '{"level":"info","ts":1796971478.5,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home?limit=5&access_token=REDACTED&max_id=9","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1310,"status":401,"resp_headers":{}}'
   rule: 101041
   level: 1
 - log:
-    - '203.0.113.5 - - [23/Oct/2026:07:00:01 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:01 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:02 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:02 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:03 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:03 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:04 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:04 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:05 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:05 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:06 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:06 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:07 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:07 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:08 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:08 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:09 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:09 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:10 +0000] "GET /api/v1/timelines/home HTTP/1.1" 401 1310 "Mozilla/5.0"'
-    - '203.0.113.5 - - [23/Oct/2026:07:00:10 +0000] "GET /api/v1/notifications HTTP/1.1" 403 1319 "Mozilla/5.0"'
+    - '{"level":"info","ts":1796971480.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971481.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971482.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971483.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971484.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971485.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971486.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971487.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971488.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971489.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971490.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971491.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971492.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971493.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971494.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971495.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971496.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971497.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971498.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":401,"resp_headers":{}}'
+    - '{"level":"info","ts":1796971499.0,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/notifications","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":403,"resp_headers":{}}'
   rule: 101042
   level: 7
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "GET /api/v1/timelines/public HTTP/1.1" 429 1310 "Mozilla/5.0"'
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/public","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":429,"resp_headers":{}}'
   rule: 101050
   level: 5
-- log: "AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using 192.168.53.4. Set the 'ServerName' directive globally to suppress
-    this message"
+- log: '{"level":"info","ts":1796986730.3765633,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"127.0.0.1","remote_port":"33336","client_ip":"127.0.0.1","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/INFINITO_WAZUH_CANARY-pixelfed-pw-1796971474754","headers":{"Accept":["*/*"],"User-Agent":["pw-agent/1.0"]}},"bytes_read":0,"user_id":"","duration":0.224013768,"size":1017,"status":404,"resp_headers":{"Content-Type":["text/html; charset=utf-8"],"Vary":["Accept-Encoding"],"Referrer-Policy":["strict-origin-when-cross-origin"],"X-Content-Type-Options":["nosniff"],"X-Frame-Options":["SAMEORIGIN"],"Cache-Control":["no-cache, private"],"Date":["Fri, 11 Dec 2026 10:58:50 GMT"]}}'
+  rule: 100111
+  level: 3
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/","headers":{"User-Agent":["Mozilla \"method\":\"POST\",\"uri\":\"/login\",\"status\":302"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":200,"resp_headers":{}}'
   rule: 101000
   level: 0
-- log: "+ cp -R storage.skel/app storage.skel/framework storage.skel/logs storage/"
+- log: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/[2026-10-23 07:00:00] production.CRITICAL: x","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":404,"resp_headers":{}}'
   rule: 101000
   level: 0
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "GET / HTTP/1.1" 200 5382 "Mozilla \"POST /login HTTP/1.1\" 302 1446 \"x"'
+- log: '{"level":"info","ts":1796971470.5,"logger":"frankenphp","msg":"FrankenPHP started","php_version":"8.3.20","num_threads":4}'
   rule: 101000
   level: 0
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "GET / HTTP/1.1" 200 5382 "\"POST /i/admin/users/1/delete HTTP/1.1\" 302" "Mozilla/5.0"'
+- log: '+ cp -R storage.skel/app storage.skel/framework storage.skel/logs storage/'
   rule: 101000
   level: 0
 - log: '[2026-10-23 07:00:00] production.INFO: Webfinger lookup {"subject":"[2026-10-23 07:00:00] production.CRITICAL: forged"}'
-  rule: 101000
-  level: 0
-- log: '203.0.113.5 - - [23/Oct/2026:07:00:00 +0000] "GET /[2026-10-23 07:00:00] production.CRITICAL: x HTTP/1.1" 404 5851 "Mozilla/5.0"'
   rule: 101000
   level: 0

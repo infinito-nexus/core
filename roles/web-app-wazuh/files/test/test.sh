@@ -182,7 +182,7 @@ check_per_app_switch() {
 check_secrets() {
 	local password="SYNTHPW-${RUN}" bearer="SYNTHBEARER-${RUN}" key="SYNTHKEY-${RUN}"
 	local reset="SYNTHRESET-${RUN}" confirm="SYNTHCONFIRM-${RUN}" referer="SYNTHREF-${RUN}"
-	local secret where barrier_text="${CANARY_MARKER} i-barrier-${RUN}" remote
+	local secret where barrier_text="${CANARY_MARKER}-i-barrier-${RUN}" remote
 	remote="$(remote_nodes)"
 	if [[ -n "${remote}" ]]; then
 		echo "SKIP: I: ${APP_ENTITY} runs on ${remote}; ${REMOTE_APP_SKIP}, skipping I"
@@ -195,7 +195,7 @@ check_secrets() {
 	"${request[@]}" "${APP_URL}/password/reset/${reset}"
 	"${request[@]}" "${APP_URL}/i/confirm-email/${confirm}/${confirm}"
 	"${request[@]}" -e "${APP_URL}/password/reset/${referer}" "${APP_URL}/"
-	"${request[@]}" "${APP_URL}/${CANARY_MARKER}%20i-barrier-${RUN}"
+	"${request[@]}" "${APP_URL}/${CANARY_MARKER}-i-barrier-${RUN}"
 	wait_alert "${APP_DECODER}" "${barrier_text}"
 	for secret in "${password}" "${bearer}" "${key}" "${reset}" "${confirm}" "${referer}"; do
 		for where in "${ARCHIVES}" "${ALERTS}"; do

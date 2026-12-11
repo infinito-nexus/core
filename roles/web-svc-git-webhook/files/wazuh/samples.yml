@@ -77,3 +77,6 @@
 - log: '{"gh_field": "push.forced", "gh_kind": "unsupported", "gh_provider": "gitlab"}'
   rule: 101170
   level: 3
+- log: '{"gh_kind": "access", "gh_request": "GET /INFINITO_WAZUH_CANARY-git-webhook-deploy-20261023T070000 HTTP/1.1", "gh_srcip": "192.168.201.1", "gh_status": "404"}'
+  rule: 100111
+  level: 3

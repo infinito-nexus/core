@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,6 +42,7 @@ CONTAINER_COMM = "dockerd"
 RESERVED_TAGS = (*OWN_TAGS, JOURNALD_PROGRAM, *SYSTEM_TAGS, CONTAINER_COMM)
 PROVIDER_ENTITY = "wazuh"
 MANAGER_ROLE = "web-app-wazuh"
+HTTP_CANARY_RULE_VAR = "WAZUH_HTTP_CANARY_RULE_ID"
 SERVICE_KEY = "wazuh"
 RULESET_KINDS = ("decoders", "rules")
 SAMPLES_FILE = "samples.yml"
@@ -219,6 +221,7 @@ def _sample_errors(
     allowed: range,
     correlation: dict[int, bool],
     programs: tuple[str, ...] = (),
+    shared_rules: tuple[int, ...] = (),
 ) -> list[str]:
     path = directory / SAMPLES_FILE
     samples = load_yaml_any(str(path), default_if_missing=[]) or []
@@ -242,7 +245,11 @@ def _sample_errors(
         rule, level, log = sample["rule"], sample["level"], sample["log"]
         if not isinstance(level, int) or isinstance(level, bool):
             errors.append(f"{where}: level must be an integer")
-        if not isinstance(rule, int) or isinstance(rule, bool) or rule not in allowed:
+        if (
+            not isinstance(rule, int)
+            or isinstance(rule, bool)
+            or (rule not in allowed and rule not in shared_rules)
+        ):
             errors.append(f"{where}: rule {rule} is outside {allowed[0]}-{allowed[-1]}")
             continue
         covered.add(rule)
@@ -323,13 +330,27 @@ def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str
 
     Args:
         applications: role id to merged application defaults.
-        roles_dir: the directory holding ``<role>/files/wazuh``.
+        roles_dir: the directory holding ``<role>/files/wazuh`` and the manager
+            role's ``vars/main.yml``, whose ``WAZUH_HTTP_CANARY_RULE_ID`` an app
+            sample may name besides its own block, to prove the app's real access
+            log fires the HTTP canary.
 
     Returns:
         One message per violation, empty when everything is consistent.
     """
     errors: list[str] = []
     blocks: list[tuple[int, str]] = []
+    manager_vars = (
+        load_yaml_any(
+            str(roles_dir / MANAGER_ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={}
+        )
+        or {}
+    )
+    shared_rules = tuple(
+        rule
+        for rule in (manager_vars.get(HTTP_CANARY_RULE_VAR),)
+        if isinstance(rule, int)
+    )
     for role in sorted(applications):
         entity = entity_name(role)
         directory = wazuh_dir(roles_dir, role)
@@ -366,7 +387,11 @@ def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str
         errors.extend(file_errors)
         errors.extend(
             _sample_errors(
-                role, directory, range(start, start + APP_RULE_LIMIT), correlation
+                role,
+                directory,
+                range(start, start + APP_RULE_LIMIT),
+                correlation,
+                shared_rules=shared_rules,
             )
         )
     blocks.sort()

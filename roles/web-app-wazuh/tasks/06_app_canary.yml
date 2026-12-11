@@ -22,7 +22,7 @@
 - name: "🐤 Send the HTTP canary to every opted-in app on its local port"
   uri_retry:
     url: >-
-      http://{{ WAZUH_APP_CANARY_HOST }}:{{ lookup('config', item.role, 'services.' ~ item.entity ~ '.ports.local.http') }}/{{ WAZUH_CANARY_MARKER }}%20{{ item.entity
+      http://{{ WAZUH_APP_CANARY_HOST }}:{{ lookup('config', item.role, 'services.' ~ item.entity ~ '.ports.local.http') }}/{{ WAZUH_CANARY_MARKER }}-{{ item.entity
       }}-{{ wazuh_app_canary_run }}
     headers:
       Host: "{{ lookup('tls', item.role, 'domain') }}"
@@ -44,7 +44,7 @@
       - term:
           decoder.name: "{{ wazuh_canary_app.decoder }}"
       - match_phrase:
-          full_log: "{{ WAZUH_CANARY_MARKER }} {{ wazuh_canary_app.entity }}-{{ wazuh_app_canary_run }}"
+          full_log: "{{ WAZUH_CANARY_MARKER }}-{{ wazuh_canary_app.entity }}-{{ wazuh_app_canary_run }}"
   loop: "{{ wazuh_app_canary_entities }}"
   loop_control:
     loop_var: wazuh_canary_app

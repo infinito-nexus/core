@@ -1,5 +1,12 @@
 const { test, expect } = require("@playwright/test");
-const { runAdminFlow, gotoOnion, decodeDotenvQuotedValue, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const {
+  runAdminFlow,
+  gotoOnion,
+  apiFetchOnion,
+  decodeDotenvQuotedValue,
+  normalizeBaseUrl,
+  requireDotenvValue,
+} = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const shared = require("./_shared");
@@ -17,25 +24,35 @@ const pixelfedProgram = decodeDotenvQuotedValue(process.env.PIXELFED_PROGRAM);
 const pixelfedLogLocal = process.env.PIXELFED_LOG_LOCAL === "true";
 const pixelfedNode = decodeDotenvQuotedValue(process.env.PIXELFED_NODE);
 const remoteAppSkip = decodeDotenvQuotedValue(process.env.REMOTE_APP_SKIP);
+const transientProxyError =
+  /Proxy connection timed out|Socks5 proxy rejected connection|Socket closed|socket hang up|ECONNRESET|ETIMEDOUT|ECONNREFUSED/i;
 
 async function searchAlerts(page, marker) {
-  const response = await page.request.post(
-    `${shared.env.appBaseUrl}/api/console/proxy?path=${encodeURIComponent(`${alertsIndex}/_search`)}&method=POST`,
-    {
-      headers: { "osd-xsrf": "true", "content-type": "application/json" },
-      data: {
-        size: 1,
-        query: {
-          bool: {
-            filter: [
-              { term: { "rule.id": httpCanaryRuleId } },
-              { match_phrase: { full_log: marker } },
-            ],
+  let response;
+  try {
+    response = await apiFetchOnion(
+      page.request,
+      `${shared.env.appBaseUrl}/api/console/proxy?path=${encodeURIComponent(`${alertsIndex}/_search`)}&method=POST`,
+      {
+        method: "POST",
+        headers: { "osd-xsrf": "true", "content-type": "application/json" },
+        data: {
+          size: 1,
+          query: {
+            bool: {
+              filter: [
+                { term: { "rule.id": httpCanaryRuleId } },
+                { match_phrase: { full_log: marker } },
+              ],
+            },
           },
         },
       },
-    },
-  );
+    );
+  } catch (err) {
+    if (!transientProxyError.test(String(err && err.message))) throw err;
+    return null;
+  }
   expect(response.status(), "dashboard console proxy answered").toBe(200);
   return (await response.json()).hits.hits;
 }
@@ -66,12 +83,12 @@ test("administrator: a Pixelfed request shows up as its canary alert in the dash
   await runAdminFlow(page, {
     adminInteraction: async (p) => {
       const probe = await p.context().newPage();
-      await gotoOnion(probe, `${pixelfedBaseUrl}/${canaryMarker}%20${marker}`, { waitUntil: "domcontentloaded" });
+      await gotoOnion(probe, `${pixelfedBaseUrl}/${canaryMarker}-${marker}`, { waitUntil: "domcontentloaded" });
       await probe.close();
 
       let hits = [];
       await expect
-        .poll(async () => (hits = await searchAlerts(p, marker)).length, {
+        .poll(async () => (hits = (await searchAlerts(p, marker)) ?? hits).length, {
           timeout: resolveTimeout(canaryWaitMs),
           intervals: [canaryPollMs],
           message: `canary alert for ${marker} in ${alertsIndex}`,
