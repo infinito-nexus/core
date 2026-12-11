@@ -43,18 +43,14 @@
     sysctl_file: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE }}"
   when: network_ipv6_forwarding_accept_ra == '1'
 
-- name: "🔀 Forward IPv6 and restore the default value that writing all overwrites"
+- name: "🔀 Forward IPv6 on every interface, including those created later"
   ansible.posix.sysctl:
-    name: "net.ipv6.conf.{{ item.key }}.forwarding"
-    value: "{{ item.value }}"
+    name: "net.ipv6.conf.{{ item }}.forwarding"
+    value: "1"
     sysctl_set: true
     state: present
     reload: true
     sysctl_file: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE }}"
   loop:
-    - key: all
-      value: "1"
-    - key: default
-      value: "{{ network_ipv6_forwarding_default }}"
-  loop_control:
-    label: "{{ item.key }}={{ item.value }}"
+    - all
+    - default
