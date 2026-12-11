@@ -22,7 +22,8 @@ def run_with_fake_gh(
     script_path: Path,
     gh_body: str,
     env_overrides: dict[str, str],
-    check: bool = True,
+    *,
+    check: bool,
 ) -> subprocess.CompletedProcess:
     """
     Args:

@@ -33,6 +33,7 @@ class TestPullRequestScope(unittest.TestCase):
                     "GITHUB_OUTPUT": str(output_file),
                     "GH_FAKE_PULL_FILES_JSON": files_json,
                 },
+                check=True,
             )
 
             outputs = {}

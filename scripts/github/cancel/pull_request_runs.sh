@@ -69,36 +69,39 @@ disable_ambiguous_branch_fallback
 
 runs="$(collect_runs)"
 
-# shellcheck disable=SC2016
-run_ids="$(
-	superseded_run_ids "${runs}" '
-          def labeled_run: (.display_title // "") | test(" / labeled / ");
+filter="$(
+	cat <<'JQ'
+def labeled_run: (.display_title // "") | test(" / labeled / ");
 
-          select(.event == "pull_request" or .event == "pull_request_target")
-          | select(labeled_run | not)
-          | select(
-              any(.pull_requests[]?; (.number // -1) == $pr_number)
-              or (
-                $pr_head_sha != ""
-                and (.head_sha // "") == $pr_head_sha
-                and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
-                and (
-                  (.head_repository.full_name // "") == $pr_head_repository
-                  or ((.display_title // "") | test("PR #\($pr_number)( |$)"))
-                )
-              )
-              or (
-                $pr_head_ref != ""
-                and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
-                and (.head_branch // "") == $pr_head_ref
-                and (
-                  $pr_head_repository == ""
-                  or (.head_repository.full_name // "") == $pr_head_repository
-                  or (.head_repository.full_name // "") == ""
-                )
-              )
-            )
-    ' \
+select(.event == "pull_request" or .event == "pull_request_target")
+| select(labeled_run | not)
+| select(
+    any(.pull_requests[]?; (.number // -1) == $pr_number)
+    or (
+      $pr_head_sha != ""
+      and (.head_sha // "") == $pr_head_sha
+      and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
+      and (
+        (.head_repository.full_name // "") == $pr_head_repository
+        or ((.display_title // "") | test("PR #\($pr_number)( |$)"))
+      )
+    )
+    or (
+      $pr_head_ref != ""
+      and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
+      and (.head_branch // "") == $pr_head_ref
+      and (
+        $pr_head_repository == ""
+        or (.head_repository.full_name // "") == $pr_head_repository
+        or (.head_repository.full_name // "") == ""
+      )
+    )
+  )
+JQ
+)"
+
+run_ids="$(
+	superseded_run_ids "${runs}" "${filter}" \
 		--argjson pr_number "${PR_NUMBER}" \
 		--arg pr_head_ref "${PR_HEAD_REF}" \
 		--arg pr_head_sha "${PR_HEAD_SHA}" \

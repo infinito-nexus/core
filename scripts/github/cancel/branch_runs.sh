@@ -22,15 +22,16 @@ echo "Searching active workflow runs for branch: ${BRANCH}"
 
 runs="$(collect_runs)"
 
-# shellcheck disable=SC2016
-run_ids="$(
-	superseded_run_ids "${runs}" '
-          select(.path != ".github/workflows/entry-pr-closed-cancel-workflows.yml")
-          | select(
-              .head_branch == $branch
-              or any(.pull_requests[]?; (.head.ref // "") == $branch)
-            )
-    ' --arg branch "${BRANCH}"
+filter="$(
+	cat <<'JQ'
+select(.path != ".github/workflows/entry-pr-closed-cancel-workflows.yml")
+| select(
+    .head_branch == $branch
+    or any(.pull_requests[]?; (.head.ref // "") == $branch)
+  )
+JQ
 )"
+
+run_ids="$(superseded_run_ids "${runs}" "${filter}" --arg branch "${BRANCH}")"
 
 cancel_all "${run_ids}"

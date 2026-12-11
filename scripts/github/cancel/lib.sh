@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Shared by branch_runs.sh and pull_request_runs.sh. Expects REPOSITORY,
-# GH_TOKEN, CURRENT_RUN_ID, INCLUDE_PATHS, KEEP_NEWEST_PER and
-# FORCE_CANCEL_AFTER_SECONDS to be set by the caller.
+# Param: REPOSITORY GH_TOKEN CURRENT_RUN_ID INCLUDE_PATHS KEEP_NEWEST_PER FORCE_CANCEL_AFTER_SECONDS  set by the sourcing script
 
 RUN_STATUSES=(requested pending waiting queued in_progress)
 
@@ -73,12 +71,10 @@ collect_runs() {
 	done
 }
 
-# Args:
-#   $1: the active runs, one JSON object per line, from collect_runs.
-#   $2: a jq filter applied to every run that keeps only the caller's runs.
-#   $3...: jq options that bind the variables the filter reads.
-# Output: the id of every run to cancel, one per line, after CURRENT_RUN_ID,
-#   INCLUDE_PATHS and KEEP_NEWEST_PER were applied.
+# Param: $1  active runs, one JSON object per line, from collect_runs
+# Param: $2  jq filter that keeps only the caller's runs
+# Param: $3...  jq options binding the variables the filter reads
+# Param: stdout  id of every run to cancel, one per line
 superseded_run_ids() {
 	local runs="$1"
 	local filter="$2"

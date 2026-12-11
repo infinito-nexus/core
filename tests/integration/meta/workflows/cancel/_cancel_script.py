@@ -1,8 +1,8 @@
 import tempfile
 from pathlib import Path
 
-from . import PROJECT_ROOT
-from ._fake_gh import logged_lines, run_with_fake_gh
+from tests.integration.meta.workflows import PROJECT_ROOT
+from tests.integration.meta.workflows._fake_gh import logged_lines, run_with_fake_gh
 
 CANCEL_DIR = PROJECT_ROOT / "scripts" / "github" / "cancel"
 EMPTY_RUNS_JSON = '{"workflow_runs":[]}\n'
