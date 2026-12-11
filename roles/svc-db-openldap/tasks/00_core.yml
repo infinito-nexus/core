@@ -232,10 +232,17 @@
         name: sys-ctl-mtn-mailbox-watch
       when: run_once_sys_ctl_mtn_mailbox_watch is not defined
 
-- name: "🧹 Stop the RBAC sync timer from seeding mailboxes under the external policy"
-  ansible.builtin.include_role:
-    name: sys-ctl-mtn-rbac-sync
-    tasks_from: mailbox.yml
-  vars:
-    rbac_sync_mailbox_enabled: false
+- name: "🧹 Stop seeding mailboxes under the external policy"
   when: not (OPENLDAP_EMAIL_MAILBOX | bool)
+  block:
+    - name: "🧹 Stop the RBAC sync timer from seeding mailboxes"
+      ansible.builtin.include_role:
+        name: sys-ctl-mtn-rbac-sync
+        tasks_from: mailbox.yml
+      vars:
+        rbac_sync_mailbox_enabled: false
+
+    - name: "🧹 Retire the mailbox watch"
+      ansible.builtin.include_role:
+        name: sys-ctl-mtn-mailbox-watch
+        tasks_from: retire.yml
