@@ -60,7 +60,7 @@ The agent MAY write to the paths listed in `sandbox.filesystem.allowWrite`. All 
 
 `~/.venvs` is deliberately not writable: `~/.venvs/pkgmgr/bin` is `PATH[0]` for the operator's shells, so a sandboxed command could plant `git`, `python3`, `bash` or `node` there for unsandboxed hooks and shells to execute; gate runs use `env VENV=` virtualenvs under `~/.local/share/worktrees/.venvs`, which the `~/.local/share/worktrees` entry already covers.
 
-Adding entries here widens the agent's effective write scope. New paths SHOULD be justified against the same standard as the existing three (required for normal workflow, no sensitive content, narrow as possible). `~/.local/state/agents-shared/logs` is the one deliberate exception to *no sensitive content*: logs that must survive a reboot can hold deploy credentials, so the grant is bounded by mode `0700` and the 14-day retention of *Command output logging* instead.
+Adding entries here widens the agent's effective write scope. New paths SHOULD be justified against the same standard as the existing entries (required for normal workflow, no sensitive content, narrow as possible). `~/.local/state/agents-shared/logs` is the one deliberate exception to *no sensitive content*: logs that must survive a reboot can hold deploy credentials, so the grant is bounded by mode `0700` and the 14-day retention of *Command output logging* instead.
 
 ## Read Restrictions 🚫
 

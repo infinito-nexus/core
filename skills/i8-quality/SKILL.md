@@ -7,7 +7,8 @@ description: >
 ---
 
 Follow the instructions from AGENTS.md, then run `make quality` (the default
-action of this skill). Stream the output to a log under `/tmp` and iterate: read
+action of this skill). Stream the output to a log under `<logdir>` (the
+*Command output logging* rule of AGENTS.md) and iterate: read
 the per-target result table, not the pipe exit code (which is unreliable), fix
 every failure at its root, and re-run until `make quality` is green end to end.
 

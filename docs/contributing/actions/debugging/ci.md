@@ -13,22 +13,21 @@ If CI fails, follow a clean debugging workflow:
 The CLI under [cli/meta/ci/logs](../../../../cli/meta/ci/logs/README.md) pulls a run's job logs and artefacts in one shot and clusters them by root failure.
 
 ```sh
-# All failed jobs' logs + artefacts (logs/, artifacts/, jobs.json, summary.tsv); agents pass
-# --destination <logdir>/ci/<run-id> per the Command output logging rule of AGENTS.md
-python -m cli.meta.ci.logs.download <run-url> -f --destination <logdir>/ci/<run-id>
+# All failed jobs' logs + artefacts into /tmp/logs/<run-id>/ (logs/, artifacts/, jobs.json, summary.tsv)
+python -m cli.meta.ci.logs.download <run-url> -f
 
 # Group the downloaded logs by their shared failing task, largest cluster first
-python -m cli.meta.ci.logs.analyze <logdir>/ci/<run-id>
+python -m cli.meta.ci.logs.analyze /tmp/logs/<run-id>
 ```
 
-`download` accepts conclusion filters (`-s` success, `-f` failed, `-c` cancelled, `-k` skipped; none fetches all), `-d` for the destination, and `-j` for the worker count.
+`download` accepts conclusion filters (`-s` success, `-f` failed, `-c` cancelled, `-k` skipped; none fetches all), `-d` for the destination, and `-j` for the worker count. Agents pass `-d <logdir>/ci/<run-id>` and analyze that directory, per the *Command output logging* rule of [AGENTS.md](../../../../AGENTS.md).
 The per-job logs carry the real failing task and its error, and the artefacts carry the Playwright `error-context.md`, screenshots, and `playwright-junit.xml`.
 
 ## Important 🚨
 
 - You MUST NOT debug from screenshots alone. Use raw logs.
 - You MUST NOT commit log files to the repository.
-- If a [Playwright](https://playwright.dev/) job fails, you MUST also download the Playwright assets, store them under `<logdir>/ci/<run-id>/`, and analyze them together with the logs.
+- If a [Playwright](https://playwright.dev/) job fails, you MUST also download the Playwright assets, store them next to the job logs (`/tmp/logs/<run-id>/`, for agents `<logdir>/ci/<run-id>/`), and analyze them together with the logs.
 
 ## Manual CI Jobs 🎯
 
