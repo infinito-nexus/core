@@ -76,6 +76,8 @@ APPLICATIONS_WHITELIST: [] # nocheck: unused-var
 
 PRIMARY_APPS: [] # Apps this deploy was asked for; the rest of the round is their dependency closure.
 DEPLOY_IS_UPDATE: false # True on the second deploy of a full-cycle round, which runs again on the state the first one left
+DEPLOY_RUNS_WORKSPACE_SPECS: "{{ (IS_SWARM_MODE | bool) or not (DEPLOY_IS_UPDATE | bool) }}" # Whether the Playwright specs that apply real Semaphore workspaces run; a compose full-cycle round runs them in its first deploy only, swarm in both
+SEMAPHORE_PARTNER_WORKSPACE_SPECS: "{{ 'web-app-semaphore' in group_names and 'web-app-openbao' in group_names and (lookup('config', 'web-app-semaphore', 'services.workspaces-runner.enabled') | bool) and 'partners' in lookup('config', 'web-app-semaphore', 'services.semaphore.workspaces.suites') and DEPLOY_RUNS_WORKSPACE_SPECS | bool }}" # Whether a Semaphore workspace partner (Keycloak, SeaweedFS, Gitea, OpenBao) runs its workspace specs in this deploy
 
 RBAC:
   GROUP:

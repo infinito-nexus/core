@@ -498,6 +498,7 @@ SEMAPHORE_WORKSPACES_SKIP: >-
   {{ 'the inventory declares no services.semaphore.workspaces' if not SEMAPHORE_WORKSPACES_ENABLED | bool
      else 'SSO is off, and every workspace signs in through it' if not SEMAPHORE_OIDC_ENABLED | bool
      else '' }}
+SEMAPHORE_WORKSPACES_SUITES: "{{ lookup('config', application_id, 'services.semaphore.workspaces.suites') if DEPLOY_RUNS_WORKSPACE_SPECS | bool else [] }}"
 SEMAPHORE_WORKSPACE_ALIAS: "ws-{{ WORKSPACE }}"
 SEMAPHORE_WORKSPACE_REPOSITORY_URL: >-
   ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}/{{ SEMAPHORE_WORKSPACES_GITEA_OWNER

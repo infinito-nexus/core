@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const dns = require("node:dns");
+const path = require("node:path");
 const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
@@ -89,11 +90,21 @@ const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a14
 
 const TAR_BLOCK = 512;
 
+function requireSuite() {
+  const suite = path.basename(test.info().file, ".js").replace(/^test-/, "");
+  const suites = decodeDotenvJsonList(process.env.SEMAPHORE_WORKSPACES_SUITES_JSON, "SEMAPHORE_WORKSPACES_SUITES_JSON");
+  test.skip(
+    !suites.includes(suite),
+    `SEMAPHORE_WORKSPACES_SUITES_JSON leaves out ${suite}: services.semaphore.workspaces.suites hands it to another variant of this role`,
+  );
+}
+
 function skipUnlessWorkspaces() {
   test.skip(
     !strictFlag(process.env.SEMAPHORE_WORKSPACES_ENABLED, "SEMAPHORE_WORKSPACES_ENABLED"),
     "SEMAPHORE_WORKSPACES_ENABLED=false: the inventory declares no services.semaphore.workspaces beside services.semaphore.deploy",
   );
+  requireSuite();
 }
 
 function skipWithoutPlatformHost() {
@@ -562,6 +573,7 @@ function requireWorkspaces() {
   }
   const reason = decodeDotenvQuotedValue(raw);
   test.skip(reason !== "", `SEMAPHORE_WORKSPACES_SKIP: ${reason}`);
+  requireSuite();
 }
 
 /**

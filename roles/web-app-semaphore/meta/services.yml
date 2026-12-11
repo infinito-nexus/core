@@ -111,6 +111,14 @@ semaphore:
   workspaces:
     private_targets: []
     invite_client_id: ""
+    suites:
+      - workspace-runners
+      - provision
+      - workspace-export
+      - workspace-logins
+      - workspace-usage
+      - task-token
+      - partners
     export:
       owner_min_age_days: 7
     dns:

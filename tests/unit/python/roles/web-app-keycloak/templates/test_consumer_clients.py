@@ -426,13 +426,13 @@ def semaphore_invite_client_ids() -> list[object]:
 
 
 class TestStoreFixture(unittest.TestCase):
-    def test_only_semaphore_variant_0_names_the_fixture(self) -> None:
+    def test_only_the_semaphore_workspace_variants_name_the_fixture(self) -> None:
         named = [
             position
             for position, value in enumerate(semaphore_invite_client_ids())
             if value == STORE_FIXTURE
         ]
-        self.assertEqual(named, [1])
+        self.assertEqual(named, [1, 4])
 
     def test_the_fixture_is_shaped_like_the_store_client(self) -> None:
         self.assertEqual(fixture_findings(realm(invite_client_id=STORE_FIXTURE)), [])
