@@ -21,6 +21,7 @@ final class CoreVersionsTest extends TestCase
             @rmdir("$this->root/$name/wp-includes");
             @rmdir("$this->root/$name");
         }
+        @unlink("$this->root/executed");
         rmdir($this->root);
     }
 
@@ -72,5 +73,14 @@ final class CoreVersionsTest extends TestCase
         $this->core('volume', null);
 
         $this->assertSame([0, ['7.2.1', '0']], $this->versions());
+    }
+
+    public function testAVolumeVersionFileIsReadWithoutRunningIt(): void
+    {
+        $marker = "$this->root/executed";
+        $this->core('volume', "<?php\nfile_put_contents(" . var_export($marker, true) . ", '1');\n\$wp_version = '7.2';\n");
+
+        $this->assertSame([0, ['7.2.1', '7.2']], $this->versions());
+        $this->assertFileDoesNotExist($marker);
     }
 }

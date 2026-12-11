@@ -41,7 +41,13 @@ final class SchemaPendingTest extends TestCase
         }
         function get_sites($args)
         {
-            return $GLOBALS['state']['sites'];
+            $ids = [];
+            foreach ($GLOBALS['state']['sites'] as $id => $flags) {
+                if (array_filter($flags, static fn ($flag) => ($args[$flag] ?? null) === 0) === []) {
+                    $ids[] = (int) $id;
+                }
+            }
+            return $ids;
         }
         function switch_to_blog($id)
         {
@@ -56,7 +62,7 @@ final class SchemaPendingTest extends TestCase
 
     /**
      * @param bool $multisite                         whether the install is a network
-     * @param list<int> $sites                        site IDs get_sites() returns
+     * @param array<int, list<string>> $sites         site ID to its flags (archived, spam, deleted)
      * @param array<string, array<string, string>> $pending dbDelta() result per schema key
      * @return array{0: int, 1: string, 2: array<string, mixed>} exit code, stdout and the state afterwards
      */
@@ -110,15 +116,30 @@ final class SchemaPendingTest extends TestCase
     {
         $pending = ['all' => [], 'blog:1' => [], 'blog:2' => ['wp_2_posts' => 'Created table wp_2_posts']];
 
-        [$code, $stdout, $state] = $this->runScript(true, [1, 2], $pending);
+        [$code, $stdout, $state] = $this->runScript(true, [1 => [], 2 => []], $pending);
 
         self::assertSame([0, "Created table wp_2_posts\n"], [$code, $stdout]);
         self::assertSame(1, $state['current']);
     }
 
+    public function testANetworkSkipsTheSitesItsUpdaterSkips(): void
+    {
+        $pending = [
+            'all' => [],
+            'blog:1' => [],
+            'blog:2' => ['wp_2_posts' => 'Created table wp_2_posts'],
+            'blog:3' => ['wp_3_posts' => 'Created table wp_3_posts'],
+            'blog:4' => ['wp_4_posts' => 'Created table wp_4_posts'],
+        ];
+
+        [$code, $stdout] = $this->runScript(true, [1 => [], 2 => ['archived'], 3 => ['spam'], 4 => ['deleted']], $pending);
+
+        self::assertSame([0, ''], [$code, $stdout]);
+    }
+
     public function testTheCheckNeverRunsAStatement(): void
     {
-        [, , $state] = $this->runScript(true, [1, 2], ['all' => []]);
+        [, , $state] = $this->runScript(true, [1 => [], 2 => []], ['all' => []]);
 
         self::assertSame([false, false, false], $state['executes']);
     }
