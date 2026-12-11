@@ -6,20 +6,17 @@ import subprocess
 import sys
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from ipaddress import IPv4Address, ip_address, ip_network
 
 from cli.meta.ci.ipv6 import reachability
-from cli.meta.ci.ipv6.reachability import (
-    GLIBC_CLIENT,
-    MUSL_CLIENT,
-    Target,
-    probe,
-    targets,
-)
+from cli.meta.ci.ipv6.reachability import Target, probe, targets
 from cli.meta.ci.ipv6.reachability.__main__ import main
 
 INFINITO = "infinito"
+GLIBC_CLIENT = "python:glibc"
+MUSL_CLIENT = "python:musl"
+CLIENTS = ["--glibc-client", GLIBC_CLIENT, "--musl-client", MUSL_CLIENT]
 ANY4 = str(IPv4Address(0))
 SUBNET4 = "10.192.31.0/24"
 SUBNET6 = "fd3f:6fa1:8374:1f::/64"
@@ -120,9 +117,13 @@ class TestTargets(unittest.TestCase):
             targets(broken, INFINITO)
 
 
+def _probe(docker: FakeDocker) -> list[reachability.Probe]:
+    return probe(docker, INFINITO, TARGET, GLIBC_CLIENT, MUSL_CLIENT)
+
+
 class TestProbe(unittest.TestCase):
     def test_glibc_reaches_the_ula_and_musl_the_ipv4_address(self):
-        results = probe(_docker(), INFINITO, TARGET)
+        results = _probe(_docker())
         self.assertEqual(
             [("glibc", ULA, True), ("musl", IPV4, True)],
             [(r.client, r.address, r.ok) for r in results],
@@ -130,11 +131,11 @@ class TestProbe(unittest.TestCase):
 
     def test_glibc_on_ipv4_fails(self):
         docker = _docker({GLIBC_CLIENT: (0, IPV4), MUSL_CLIENT: (0, IPV4)})
-        self.assertEqual([False, True], [r.ok for r in probe(docker, INFINITO, TARGET)])
+        self.assertEqual([False, True], [r.ok for r in _probe(docker)])
 
     def test_musl_on_the_ula_fails(self):
         docker = _docker({GLIBC_CLIENT: (0, ULA), MUSL_CLIENT: (0, ULA)})
-        self.assertEqual([True, False], [r.ok for r in probe(docker, INFINITO, TARGET)])
+        self.assertEqual([True, False], [r.ok for r in _probe(docker)])
 
     def test_a_refused_connect_fails_with_the_clients_last_line(self):
         docker = _docker(
@@ -143,7 +144,7 @@ class TestProbe(unittest.TestCase):
                 MUSL_CLIENT: (0, IPV4),
             }
         )
-        glibc = probe(docker, INFINITO, TARGET)[0]
+        glibc = _probe(docker)[0]
         self.assertFalse(glibc.ok)
         self.assertEqual("", glibc.address)
         self.assertEqual("ConnectionRefusedError: [Errno 111]", glibc.error)
@@ -156,8 +157,19 @@ class TestMain(unittest.TestCase):
             mock.patch.object(reachability.__main__, "run", docker),
             redirect_stdout(out),
         ):
-            code = main(["--container", INFINITO])
+            code = main(["--container", INFINITO, *CLIENTS])
         return code, out.getvalue()
+
+    def test_both_client_images_are_required(self):
+        for missing in ("--glibc-client", "--musl-client"):
+            argv = ["--container", INFINITO, *CLIENTS]
+            del argv[argv.index(missing) : argv.index(missing) + 2]
+            with (
+                self.subTest(missing=missing),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                main(argv)
 
     def test_both_clients_reaching_their_family_pass(self):
         code, out = self._main(_docker())
