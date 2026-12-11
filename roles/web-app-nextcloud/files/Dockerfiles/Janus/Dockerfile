@@ -35,6 +35,9 @@ RUN set -ex; \
     rename -v ".jcfg.sample" ".jcfg" /usr/local/etc/janus/*.jcfg.sample
 
 FROM ${JANUS_BASE_IMAGE}:${JANUS_BASE_VERSION}
+ARG JANUS_USER
+ARG JANUS_UID
+ARG JANUS_GID
 
 COPY --from=build /usr/local /usr/local
 
@@ -55,7 +58,8 @@ RUN set -ex; \
         libusrsctp \
         libwebsockets; \
     mkdir -p /usr/local/lib/janus/loggers; \
-    adduser -D -H -u 1000 janus
+    addgroup -g "${JANUS_GID}" "${JANUS_USER}"; \
+    adduser -D -H -u "${JANUS_UID}" -G "${JANUS_USER}" "${JANUS_USER}"
 
-USER janus
+USER ${JANUS_UID}:${JANUS_GID}
 ENTRYPOINT ["janus", "--disable-colors", "--log-stdout", "--full-trickle", "--debug-level", "3"]

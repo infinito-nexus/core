@@ -14,6 +14,7 @@
 #   NEXTCLOUD_APPLICATION_CONTAINER       bare nextcloud container name (compose mode)
 #   NEXTCLOUD_APPLICATION_STACK           swarm stack name for nextcloud
 #   NEXTCLOUD_APPLICATION_SERVICE_KEY     swarm service key for nextcloud
+#   NEXTCLOUD_APPLICATION_USER            user occ runs as inside the nextcloud container
 #   MASTODON_APPLICATION_CONTAINER        bare mastodon container name (compose mode)
 #   MASTODON_APPLICATION_STACK            swarm stack name for mastodon
 #   MASTODON_APPLICATION_SERVICE_KEY      swarm service key for mastodon
@@ -71,9 +72,9 @@ if [ "$force_freeing" = true ]; then
         "${NEXTCLOUD_APPLICATION_SERVICE_KEY}" \
         "${NEXTCLOUD_APPLICATION_CONTAINER}") || exit 4
       echo "cleaning up docker nextcloud" &&
-      container exec -u www-data "${nc_addr}" /var/www/html/occ files:cleanup || exit 4
-      container exec -u www-data "${nc_addr}" /var/www/html/occ trashbin:cleanup --all-users || exit 5
-      container exec -u www-data "${nc_addr}" /var/www/html/occ versions:cleanup || exit 6
+      container exec -u "${NEXTCLOUD_APPLICATION_USER}" "${nc_addr}" /var/www/html/occ files:cleanup || exit 4
+      container exec -u "${NEXTCLOUD_APPLICATION_USER}" "${nc_addr}" /var/www/html/occ trashbin:cleanup --all-users || exit 5
+      container exec -u "${NEXTCLOUD_APPLICATION_USER}" "${nc_addr}" /var/www/html/occ versions:cleanup || exit 6
     fi
 
     if [ -n "${MASTODON_APPLICATION_CONTAINER}" ] \

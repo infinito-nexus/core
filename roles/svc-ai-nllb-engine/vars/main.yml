@@ -8,6 +8,9 @@ NLLB_PORT: "{{ lookup('config', application_id, 'services.nllb-engine.ports.inte
 
 NLLB_BASE_IMAGE: "{{ lookup('config', application_id, 'services.nllb-engine.image') }}"
 NLLB_BASE_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.version') }}"
+NLLB_USER: "{{ lookup('users', 'nllb').username }}"
+NLLB_UID: "{{ lookup('users', 'nllb').uid }}"
+NLLB_GID: "{{ lookup('users', 'nllb').gid }}"
 
 NLLB_MODEL: "{{ lookup('config', application_id, 'services.nllb-engine.model') }}"
 NLLB_BEAMS: "{{ lookup('config', application_id, 'services.nllb-engine.beams') }}"
