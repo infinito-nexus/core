@@ -37,13 +37,13 @@ MAGENTO_COMPOSER_SPEC: "{{ MAGENTO_COMPOSER_PACKAGE }}={{ MAGENTO_COMPOSER_VERSI
 MAGENTO_COMPOSER_CLI_VERSION: "{{ lookup('config', application_id, 'services.magento.composer_version') }}"
 MAGENTO_PREDIS_VERSION: "{{ lookup('config', application_id, 'services.magento.predis_version') }}"
 MAGENTO_PREDIS_ALIAS: "{{ lookup('config', application_id, 'services.magento.predis_alias_version') }}"
+MAGENTO_LAMINAS_FILTER_VERSION: "{{ lookup('config', application_id, 'services.magento.laminas_filter_version') }}"
 MAGENTO_COMPOSER_PINS:
   predis/predis: "{{ MAGENTO_PREDIS_VERSION }} as {{ MAGENTO_PREDIS_ALIAS }}"
 MAGENTO_COMPOSER_ADVISORY_WAIVERS:
-  # Exception: Packagist reads GHSA-322h-373j-vqfm as <=3.3.0, which also blocks the patched 2.43.1
   PKSA-xn7j-m1zk-v6f1:
     package: "laminas/laminas-filter"
-    constraint: "^2.43.1"
+    constraint: "^{{ MAGENTO_LAMINAS_FILTER_VERSION }}"
 MAGENTO_COMPOSER_REQUIRE: >-
   {{ MAGENTO_COMPOSER_PINS
      | combine(MAGENTO_COMPOSER_ADVISORY_WAIVERS.values() | items2dict(key_name='package', value_name='constraint')) }}

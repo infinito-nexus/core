@@ -34,7 +34,7 @@ This role deploys **Magento 2** via Docker Compose. It is aligned with the Infin
 
 `MAGENTO_COMPOSER_ADVISORY_WAIVERS` in [`vars/main.yml`](./vars/main.yml) is the only place that waives a Packagist security advisory. Each entry names the advisory ID, the package and a constraint that admits only patched releases. The setup writes every ID into `policy.advisories.ignore-id` and requires every constraint at the root, so a waiver never exists without its pin.
 
-- `PKSA-xn7j-m1zk-v6f1` ([GHSA-322h-373j-vqfm](https://github.com/laminas/laminas-filter/security/advisories/GHSA-322h-373j-vqfm)) with `laminas/laminas-filter ^2.43.1`. laminas lists 2.43.1 as patched, but Packagist records the affected range as `<=3.3.0|3.4.0|3.5.0`, which blocks every release Magento 2.4.9's `^2.33` admits. Drop the entry once the [Packagist advisory](https://packagist.org/api/security-advisories/?packages[]=laminas/laminas-filter) lists 2.43.1 outside its affected range.
+- `PKSA-xn7j-m1zk-v6f1` ([GHSA-322h-373j-vqfm](https://github.com/laminas/laminas-filter/security/advisories/GHSA-322h-373j-vqfm)) with `laminas/laminas-filter ^<laminas_filter_version>`. The version lives in `services.magento.laminas_filter_version` of [`meta/services.yml`](./meta/services.yml), where the updater follows the laminas-filter 2.x tags. laminas lists 2.43.1 as patched, but Packagist records the affected range as `<=3.3.0|3.4.0|3.5.0`, which blocks every release Magento 2.4.9's `^2.33` admits. Drop the entry once the [Packagist advisory](https://packagist.org/api/security-advisories/?packages[]=laminas/laminas-filter) lists 2.43.1 outside its affected range.
 
 ## Persona contract opt-outs
 
