@@ -9,6 +9,7 @@ from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 from plugins.lookup.container_extra_hosts import LookupModule as ExtraHosts
 from plugins.lookup.tor_socks_proxy import resolve_proxy_url
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
@@ -77,6 +78,12 @@ def _service(mode: str) -> dict:
         "TOR_SMTP_IMAGE": SERVICES["tor-smtp"]["image"],
         "TOR_SMTP_VERSION": SERVICES["tor-smtp"]["version"],
         "TOR_SMTP_CONTAINER": SERVICES["tor-smtp"]["name"],
+        **{
+            name: _environment()
+            .from_string(VARS[name])
+            .render(lookup=lambda kind, key: get_user_defaults()[key])
+            for name in ("TOR_SMTP_USER", "TOR_SMTP_UID", "TOR_SMTP_GID")
+        },
     }
 
     def lookup(name: str, *_terms, **kwargs) -> str:

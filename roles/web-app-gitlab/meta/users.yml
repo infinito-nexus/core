@@ -11,4 +11,5 @@ git:
   gid: 1000
   scope: container
   accounts: []
-  description: "Runtime user of the gitea/gitea and GitLab CNG images, git:x:1000:1000 measured with getent; CNG gitlab-rails/Dockerfile.erb adduser git takes the first free uid of its Debian slim base"
+  description: "Runtime user of the gitea/gitea and GitLab CNG images, git:x:1000:1000 measured with getent; CNG gitlab-rails/Dockerfile.erb adduser git takes the
+    first free uid of its Debian slim base"

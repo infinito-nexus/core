@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import os
 import pwd
 import re
@@ -11,16 +12,19 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.users import get_user_defaults
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_VARS_MAIN
+from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.roles.mapping import (
+    ROLE_FILE_META_USERS,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
 
 ROLE = PROJECT_ROOT / "roles/web-app-snipe-it"
 RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
 DOCKERFILE = ROLE / "files/Dockerfile"
-COMPOSE = ROLE / "templates/compose.yml.j2"
+COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 WEB_USER = "SNIPE_IT_WEB_USER"
 WEB_USER_LOOKUP = re.compile(r"\{\{ lookup\('users', '([^']+)'\)\.username \}\}")
-BUILD_USER = re.compile(r"^USER (?!root$)(\S+)$", re.MULTILINE)
 CONVERGE_EXEC = "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c"
 CONVERGE_ARGS = (
     "_ {{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} "
@@ -179,14 +183,60 @@ class TestLdapLogConverge(unittest.TestCase):
         self.assertIn(stranger, finished.stderr)
 
 
+def _instructions(dockerfile: str) -> list[tuple[str, list[str]]]:
+    """
+    Args:
+        dockerfile: the text of a Dockerfile.
+
+    Returns:
+        ``(KEYWORD, arguments)`` per instruction line, comments left out.
+    """
+    return [
+        (parts[0].upper(), parts[1:])
+        for parts in (line.split() for line in dockerfile.splitlines())
+        if parts and not parts[0].startswith("#")
+    ]
+
+
+def _build_args(compose: str) -> dict[str, str]:
+    """
+    Args:
+        compose: the text of the role's compose template.
+
+    Returns:
+        The ``args:`` mapping of its build section, parsed as YAML.
+    """
+    lines = compose.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "args:") + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    block = itertools.takewhile(
+        lambda line: line.startswith(" " * indent), lines[start:]
+    )
+    return load_yaml_str("\n".join(line.strip() for line in block))
+
+
 class TestWebUser(unittest.TestCase):
     def test_the_web_user_is_the_user_the_image_builds_the_code_as(self) -> None:
-        dockerfile = read_text(str(DOCKERFILE))
+        instructions = _instructions(read_text(str(DOCKERFILE)))
         build_arg = f"${{{WEB_USER}}}"
-        self.assertIn(f"ARG {WEB_USER}\n", dockerfile)
-        self.assertEqual([build_arg], BUILD_USER.findall(dockerfile))
-        self.assertIn(f"--chown={build_arg}:{build_arg} ", dockerfile)
-        self.assertIn(f'{WEB_USER}: "{{{{ {WEB_USER} }}}}"', read_text(str(COMPOSE)))
+        self.assertIn(("ARG", [WEB_USER]), instructions)
+        self.assertEqual(
+            [[build_arg]],
+            [args for key, args in instructions if key == "USER" and args != ["root"]],
+        )
+        self.assertEqual(
+            [f"--chown={build_arg}:{build_arg}"],
+            [
+                arg
+                for key, args in instructions
+                if key == "COPY"
+                for arg in args
+                if arg.startswith("--chown=")
+            ],
+        )
+        self.assertEqual(
+            f"{{{{ {WEB_USER} }}}}", _build_args(read_text(str(COMPOSE)))[WEB_USER]
+        )
 
     def test_the_web_user_is_a_container_user_the_role_declares(self) -> None:
         declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[WEB_USER]

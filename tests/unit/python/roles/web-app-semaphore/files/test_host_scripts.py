@@ -12,6 +12,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 from ._script_shims import (
@@ -558,7 +559,7 @@ class HostScriptTests(unittest.TestCase):
         paths = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/05_paths.yml"))
         tasks = load_yaml_any(str(PROJECT_ROOT / "roles/user-backup/tasks/00_core.yml"))
         backup_vars = load_yaml_any(
-            str(PROJECT_ROOT / "roles/user-backup/vars/main.yml")
+            str(PROJECT_ROOT / "roles/user-backup" / ROLE_FILE_VARS_MAIN)
         )
         (backup_key,) = re.findall(
             r"lookup\('users', '([^']+)'\)\.username", backup_vars["USER_BACKUP_USER"]

@@ -145,6 +145,26 @@ class TestValidateVolumesMeta(unittest.TestCase):
             [],
         )
 
+    def test_users_lookup_owner_on_secret_passes(self) -> None:
+        entry = {
+            "type": "secret",
+            "source": "/a",
+            "uid": "{{ lookup('users', 'runner').uid }}",
+            "gid": "{{ lookup('users', 'runner').gid }}",
+        }
+        self.assertEqual(validate_volumes_meta({"x": entry}, "r"), [])
+
+    def test_negative_control_a_users_lookup_of_the_other_field_is_flagged(
+        self,
+    ) -> None:
+        entry = {
+            "type": "secret",
+            "source": "/a",
+            "uid": "{{ lookup('users', 'runner').gid }}",
+        }
+        violations = validate_volumes_meta({"x": entry}, "r")
+        self.assertTrue(any("'uid' must be a numeric id" in v for v in violations))
+
     def test_read_only_only_on_bind_volume(self) -> None:
         violations = validate_volumes_meta(
             {"x": {"type": "config", "source": "/a", "read_only": True}},

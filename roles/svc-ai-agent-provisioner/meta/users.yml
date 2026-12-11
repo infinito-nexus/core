@@ -6,4 +6,5 @@ provisioner:
   gid: 65534
   scope: container
   accounts: []
-  description: "Runtime user the self-built provisioner image creates; Debian adduser --system on python slim, whose passwd holds no system user in 100-999, yields uid 100 in group nogroup 65534"
+  description: "Runtime user the self-built provisioner image creates; Debian adduser --system on python slim, whose passwd holds no system user in 100-999, yields
+    uid 100 in group nogroup 65534"
