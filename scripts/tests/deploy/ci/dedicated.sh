@@ -13,6 +13,7 @@ set -euo pipefail
 #   PYTHON="python3"
 #   variant="<csv>"  pin to one or more matrix rounds, e.g. "2" or "0,1,2"
 #                    (the runner-split bundle from CI discovery); empty = all
+#   INFINITO_MIGRATION_BASELINE="<tag>"  migration pass 2 after a baseline deploy of <tag>
 
 : "${INFINITO_DISTRO:?INFINITO_DISTRO must be set (e.g. arch)}"
 : "${INFINITO_INVENTORY_DIR:?INFINITO_INVENTORY_DIR must be set}"
@@ -21,7 +22,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
 # shellcheck source=/dev/null
-source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|RESCUE_DIAGNOSTICS_BASE|DNS53_SAMPLER_LOG)=' "${REPO_ROOT}/.env")
+source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|RESCUE_DIAGNOSTICS_BASE|DNS53_SAMPLER_LOG|SRC_DIR)=' "${REPO_ROOT}/.env")
 : "${INFINITO_RESCUE_DIAGNOSTICS_BASE:?INFINITO_RESCUE_DIAGNOSTICS_BASE must be set}"
 # shellcheck source=scripts/tests/deploy/utils/rescue/window.sh
 . "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/window.sh"
@@ -188,7 +189,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
+if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" && -z "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	_disk_pct=$(df --output=pcent / | tail -1 | tr -d ' %')
 	if [[ "${_disk_pct}" -ge 70 && -n "${INFINITO_DOCKER_VOLUME:-}" && "${INFINITO_DOCKER_VOLUME}" == /* ]]; then
 		echo ">>> Disk at ${_disk_pct}% — wiping full inner-Docker volume to reclaim space: ${INFINITO_DOCKER_VOLUME}"
@@ -208,6 +209,16 @@ _up_container="${INFINITO_CONTAINER:?INFINITO_CONTAINER is not set (run make dot
 docker exec "${_up_container}" install -m 755 \
 	/opt/src/infinito/roles/sys-ca-selfsigned/files/shell/with-ca-trust.sh \
 	/usr/bin/ca-trust-wrapper 2>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+
+if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
+	_carried_inventory="$(dirname "${INFINITO_INVENTORY_DIR}")"
+	echo ">>> Carrying the credentials of the ${INFINITO_MIGRATION_BASELINE} inventory into ${_up_container}: init rebuilds the rest around them"
+	docker exec "${_up_container}" mkdir -p "${_carried_inventory}"
+	# nocheck: container-cp - host-to-container handover of the baseline deploy's inventory on the CI host itself
+	docker cp "${_carried_inventory}/." "${_up_container}:${_carried_inventory}/"
+	docker exec -w "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}" \
+		python3 -m cli.meta.ci.carry "${INFINITO_INVENTORY_DIR}"
+fi
 
 echo ">>> Starting the :53 sampler inside ${_up_container}"
 docker exec -d \

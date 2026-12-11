@@ -1,5 +1,5 @@
 name: "🕹️ Manual"
-run-name: "🕹️ ${{ inputs.chunk_gate && '🛑 ' || '' }}${{ inputs.offset != '0' && inputs.offset != '' && format('⏩{0} ', inputs.offset) || '' }}${{ inputs.workspace != 'auto' && format('🧑‍💻{0} ', inputs.workspace == 'true' && '是' || '否') || '' }}${{ inputs.network != 'auto' && format('{0} ', inputs.network == 'clearnet' && '🌐' || inputs.network == 'tor' && '🧅' || '🌈') || '' }}${{ inputs.vpn != 'auto' && format('{0} ', inputs.vpn == 'disabled' && '🛣️' || '🚇强制') || '' }}${{ inputs.filesystem != '' && format('🗄️{0} ', inputs.filesystem) || '' }}${{ inputs.architectures != '' && format('🏗️{0} ', inputs.architectures) || '' }}${{ inputs.distros != '' && format('🐧{0} ', inputs.distros) || '' }}${{ inputs.lifecycles != '' && format('♻️{0} ', inputs.lifecycles) || '' }}${{ inputs.mode != 'auto' && format('🚀{0} ', inputs.mode) || '' }}${{ inputs.priority != '' && format('⭐{0} ', inputs.priority) || '' }}${{ inputs.whitelist != '' && format('🎯{0}', inputs.whitelist) || '🔀 diff (origin/main)' }}"
+run-name: "🕹️ ${{ inputs.chunk_gate && '🛑 ' || '' }}${{ inputs.offset != '0' && inputs.offset != '' && format('⏩{0} ', inputs.offset) || '' }}${{ inputs.workspace != 'auto' && format('🧑‍💻{0} ', inputs.workspace == 'true' && '是' || '否') || '' }}${{ inputs.network != 'auto' && format('{0} ', inputs.network == 'clearnet' && '🌐' || inputs.network == 'tor' && '🧅' || '🌈') || '' }}${{ inputs.vpn != 'auto' && format('{0} ', inputs.vpn == 'disabled' && '🛣️' || '🚇强制') || '' }}${{ inputs.migration != 'auto' && format('{0} ', inputs.migration == 'enabled' && '🪜' || '🆕') || '' }}${{ inputs.filesystem != '' && format('🗄️{0} ', inputs.filesystem) || '' }}${{ inputs.architectures != '' && format('🏗️{0} ', inputs.architectures) || '' }}${{ inputs.distros != '' && format('🐧{0} ', inputs.distros) || '' }}${{ inputs.lifecycles != '' && format('♻️{0} ', inputs.lifecycles) || '' }}${{ inputs.mode != 'auto' && format('🚀{0} ', inputs.mode) || '' }}${{ inputs.priority != '' && format('⭐{0} ', inputs.priority) || '' }}${{ inputs.whitelist != '' && format('🎯{0}', inputs.whitelist) || '🔀 diff (origin/main)' }}"
 
 concurrency:
   group: global-ci-${{ github.repository }}-${{ github.ref_name }}
@@ -71,6 +71,15 @@ on:
         options:
           - "auto"
           - "enforced"
+          - "disabled"
+      migration:
+        description: "🪜 Deploy a row's baseline release first, then upgrade it; auto rotates"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "enabled"
           - "disabled"
       meshes:
         description: "🕸️ WireGuard layout meshed swarm rows deploy. Empty: the development lab's"
@@ -145,5 +154,6 @@ jobs:
       workspace_track: ${{ inputs.workspace_track }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
     secrets: inherit

@@ -21,7 +21,7 @@ import sys
 from cli.administration.deploy.ci import gh, runs, selections
 from cli.meta.ci import matrix, query, validate
 from utils.github import run_name
-from utils.github.variant import network, pools, selection, vpn
+from utils.github.variant import migration, network, pools, selection, vpn
 
 _WORKFLOW = "entry-manual-steer.yml"
 _ALL = "__ALL__"
@@ -80,6 +80,7 @@ def _refused(whitelist: str, priority: str, config: dict[str, str]) -> bool:
             lifecycles=config.get("lifecycles", ""),
             label=label,
             priority=label == "priority",
+            migration_mode=migration.resolve_migration_mode(config.get("migration")),
         )
         errors += found
         warnings += warned

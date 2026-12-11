@@ -21,21 +21,30 @@ def main(argv: list[str] | None = None) -> int:
 
     Args:
         argv: command-line arguments; ``--output PATH`` writes the set to PATH
-            instead of the repository's ``.env``, which then stays untouched.
+            instead of the repository's ``.env``, which then stays untouched;
+            ``--defaults PATH`` writes only the values that default.env file
+            declares to stdout, as NUL-terminated ``KEY=VALUE`` pairs, and
+            generates nothing.
 
     Returns:
         0 on success, 2 when default.env is missing.
     """
     parser = argparse.ArgumentParser(prog="python -m cli.meta.env")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--defaults", type=Path)
     args = parser.parse_args([] if argv is None else argv)
-    static_path = REPO_ROOT / "default.env"
+    static_path = args.defaults or REPO_ROOT / "default.env"
     out_path = args.output or REPO_ROOT / ".env"
     out_name = args.output or ".env"
 
     if not static_path.is_file():
         print(f"ERROR: missing {static_path}", file=sys.stderr)
         return 2
+
+    if args.defaults:
+        static, _ = parse_static_env_with_comments(static_path)
+        sys.stdout.write("".join(f"{key}={value}\0" for key, value in static.items()))
+        return 0
 
     if (
         args.output is None

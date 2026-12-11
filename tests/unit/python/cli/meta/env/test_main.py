@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,6 +56,31 @@ class TestDotenvHostOwned(unittest.TestCase):
             ),
             (0, True),
         )
+
+
+class TestDefaults(unittest.TestCase):
+    def _run(self, argv: list[str]) -> tuple[int, str, bool]:
+        with (
+            patch.object(env_main, "write_dotenv") as write_dotenv,
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+        ):
+            rc = env_main.main(argv)
+        return rc, stdout.getvalue(), write_dotenv.called
+
+    def test_the_declared_values_come_back_as_nul_terminated_pairs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            defaults = Path(tmp) / "default.env"
+            defaults.write_text("FIRST=one\nSECOND=two words\n")
+            rc, out, wrote = self._run(["--defaults", str(defaults)])
+        self.assertEqual(rc, 0)
+        self.assertFalse(wrote)
+        pairs = dict(pair.split("=", 1) for pair in out.split("\0") if pair)
+        self.assertEqual(pairs, {"FIRST": "one", "SECOND": "two words"})
+
+    def test_a_missing_defaults_file_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, out, wrote = self._run(["--defaults", str(Path(tmp) / "absent.env")])
+        self.assertEqual((rc, out, wrote), (2, "", False))
 
 
 if __name__ == "__main__":  # pragma: no cover
