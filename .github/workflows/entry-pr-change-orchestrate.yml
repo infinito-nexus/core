@@ -21,7 +21,7 @@ on:
 concurrency:
   group: >-
     ${{ github.event.action == 'labeled'
-        && !contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Run all"]'), github.event.label.name)
+        && !contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)
         && format('pr-label-{0}', github.run_id)
         || format('pr-ci-{0}-{1}-pr-{2}', github.repository, github.event_name, github.event.pull_request.number) }}
   cancel-in-progress: true
@@ -35,7 +35,7 @@ jobs:
     if: >-
       ${{ github.event.pull_request.draft == false
           && (github.event_name == 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-          && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Run all"]'), github.event.label.name)) }}
+          && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)) }}
     runs-on: ubuntu-26.04
     outputs:
       scope: ${{ steps.resolve.outputs.scope }}
@@ -138,7 +138,7 @@ jobs:
     with:
       distros: "arch debian ubuntu fedora centos"
       whitelist: ${{ needs.detect-affected-roles.outputs.whitelist }}
-      chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Run all') }}
+      chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
       deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' }}
 
   prepare-fork-merge-ref:

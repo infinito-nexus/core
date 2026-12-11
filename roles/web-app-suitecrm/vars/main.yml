@@ -32,6 +32,7 @@ SUITECRM_WEB_USER: www-data
 SUITECRM_WEB_GROUP: www-data
 
 SUITECRM_SSO_ENABLED: "{{ lookup('sso', application_id, 'is_saml') }}"
+SUITECRM_APP_DEBUG: "{{ (MODE_DEBUG | bool and not (SUITECRM_SSO_ENABLED | bool) and not (IS_SWARM_MODE | bool)) | ternary(1, 0) }}"
 SUITECRM_SAML_IDP_DESCRIPTOR_URL: "{{ [OIDC.CLIENT.ISSUER_URL, 'protocol/saml/descriptor'] | path_join }}"
 SUITECRM_SAML_SP_ENTITY_ID: "{{ [SUITECRM_URL, 'saml/metadata'] | path_join }}"
 SUITECRM_OIDC_ONION_ISSUER: "{{ (lookup('tls', 'web-app-keycloak', 'domain') | network_of) == 'tor' }}"
