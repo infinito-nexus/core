@@ -1,0 +1,5 @@
+---
+# nocheck: required-by-coverage — included by web-svc-git-webhook, which holds its token, not through the service loader
+git-settings:
+  lifecycle: beta
+  schedule: "*-*-* *:30:00"

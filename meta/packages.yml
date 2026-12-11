@@ -74,6 +74,7 @@ cmake:
     - cmake
   RedHat:
     - cmake
+  batch: false
 
 drawio-desktop:
   Archlinux:
@@ -112,6 +113,18 @@ gamemode:
   centos: [] # nocheck: empty - no source carries it: CentOS Stream 10 ships no gaming daemon, and RPM Fusion's el/updates/10 tree holds none either, in free or nonfree
   fedora:
     - gamemode
+
+gcc:
+  Archlinux:
+    - gcc
+    - gcc-libs
+  Debian:
+    - gcc
+    - libstdc++6
+  RedHat:
+    - gcc
+    - libstdc++
+  batch: false
 
 gimp:
   Archlinux:
@@ -251,6 +264,15 @@ postfix:
   RedHat:
     - postfix
     - postfix-lmdb
+  batch: false
+
+procps:
+  Archlinux:
+    - procps-ng
+  Debian:
+    - procps
+  RedHat:
+    - procps-ng
   batch: false
 
 retext:

@@ -749,6 +749,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "गुणधर्म दोली की CLI को स्थापना करने और अन्य गुणधर्मों द्वारा दाट किए गए डोटफाइ्ल स्लिंक मापनिको को लिंक करने की अनुमति"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -818,6 +822,14 @@ msgstr "Host-डेटा प्रोग्रामिंग फ़ॉक्�
 msgctxt "role:user-root:description"
 msgid "Host-level role provisioning a root RSA 4096-bit SSH key pair for secure automated administrative access"
 msgstr "Host-ढालीली-रोल-प्रोग्रामिंग रूथलिंग RSA 4096-बिट सीएस वैई क्योंय सुरक्षित अतिरिक्त आदेशवाद संचार के लिए"
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-openbao:description"
@@ -1515,6 +1527,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "किरण फिल्सहेडिस की फाइलस्कॉपिंग जीतनी, जबकि किसी भी मॉनट नैसिकल स्थान से अपनी उत्साही टहल से भेज दिया"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2113,6 +2129,10 @@ msgstr ""
 # लिंकिंग वर्तनी વિજ્ઞાનપણ સ્ટાવચર એડિટર Code ને સ્થાનિય વિશિષતાઓ છે
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
+msgstr ""
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version"
 msgstr ""
 
 # translated-by: libretranslate

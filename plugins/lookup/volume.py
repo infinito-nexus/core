@@ -42,6 +42,7 @@ from typing import Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
+from ansible.template import trust_as_template
 
 # nocheck: lookup-cache-import
 from utils.cache.applications import get_application_defaults, get_canonical_volumes
@@ -90,13 +91,18 @@ class LookupModule(LookupBase):
 
         docker_name = entry.get("name", "")
         mounts = entry.get("mounts", [])
+        source = entry.get("source", "")
+        # Exception: Ansible never re-templates a lookup's return value, so a
+        # Jinja source would reach the caller as the raw string.
+        if isinstance(source, str) and "{{" in source and self._templar is not None:
+            source = self._templar.template(trust_as_template(source))
         resolved = {
             "name": entry.get("name") or name,
             "semantic_name": name,
             "docker_name": docker_name,
             "path": entry.get("path", ""),
             "type": entry.get("type", "volume"),
-            "source": entry.get("source", ""),
+            "source": source,
             "nfs": entry.get("nfs", None),
             "mounts": mounts,
             "targets": _targets(mounts),

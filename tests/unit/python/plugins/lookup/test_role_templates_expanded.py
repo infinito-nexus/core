@@ -84,7 +84,7 @@ class TestRoleTemplatesExpanded(unittest.TestCase):
                 ],
                 tree,
             )
-            passed = _run([{"src": "s", "dest": "d", "owner": "www-data"}], tree)
+            passed = _run([{"src": "s", "dest": "/d", "owner": "www-data"}], tree)
         self.assertEqual(globbed[0]["mode"], "0600")
         self.assertEqual(globbed[0]["notify"], ["container-recreate"])
         self.assertEqual(passed[0]["owner"], "www-data")
@@ -94,7 +94,7 @@ class TestRoleTemplatesExpanded(unittest.TestCase):
             globbed = _run(
                 [{"src_glob": "*.j2", "dest_dir": "/opt/x", "notify": []}], tree
             )
-            passed = _run([{"src": "s", "dest": "d", "notify": []}], tree)
+            passed = _run([{"src": "s", "dest": "/d", "notify": []}], tree)
         self.assertEqual(globbed[0]["notify"], [])
         self.assertEqual(passed[0]["notify"], [])
 
@@ -130,6 +130,18 @@ class TestRoleTemplatesExpanded(unittest.TestCase):
                 MODULE.LookupModule().run([_APP, "not-a-list"])
             with self.assertRaises(AnsibleError):
                 MODULE.LookupModule().run([_APP, ["not-a-dict"]])
+
+    def test_an_unresolved_dest_is_rejected(self) -> None:
+        unrendered = (
+            "{{ [lookup('container', 'x', 'directories.instance'), 'a'] | path_join }}"
+        )
+        for dest in ("", "apache-vhost.conf", unrendered, None):
+            with (
+                self.subTest(dest=dest),
+                _Tree() as tree,
+                self.assertRaises(AnsibleError),
+            ):
+                _run([{"src": "a.j2", "dest": dest}], tree)
 
     def test_no_templates_at_all_yields_an_empty_list(self) -> None:
         with _Tree() as tree, patch.object(MODULE, "PROJECT_ROOT", tree.root):

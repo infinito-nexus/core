@@ -112,4 +112,24 @@ class LookupModule(LookupBase):
             for key, value in DEFAULTS.items():
                 item.setdefault(key, value)
             out.append(item)
+        for item in out:
+            _require_resolved_dest(item)
         return [out]
+
+
+def _require_resolved_dest(item: dict) -> None:
+    """Fail on a dest that is empty, relative or still unrendered Jinja.
+
+    Args:
+        item: one expanded template spec.
+
+    Raises:
+        AnsibleError: the dest would make the render create or write a path
+            other than the intended absolute file.
+    """
+    dest = item.get("dest")
+    if not isinstance(dest, str) or not dest.startswith("/") or "{{" in dest:
+        raise AnsibleError(
+            "role_templates_expanded: every dest must be a rendered absolute "
+            f"path, got {dest!r} for src {item.get('src')!r}"
+        )

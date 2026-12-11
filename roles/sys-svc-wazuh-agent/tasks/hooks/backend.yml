@@ -1,0 +1,6 @@
+---
+- name: "🛡️ For '{{ application_id }}': Load the host's Wazuh agent"
+  include_tasks: "{{ role_path }}/tasks/main.yml"
+  when:
+    - lookup('config', application_id, 'services.wazuh.enabled', False) | bool
+    - WAZUH_AGENT_MANAGER_ROLE not in group_names

@@ -1,0 +1,63 @@
+---
+- name: "📦 Install the Python venv module"
+  package_install: # nocheck: package-install only on a host that runs the Wazuh agent, which the agent role decides at run time
+    id:
+      - python3-venv
+
+- name: "🔍 Check that the Docker listener venv runs"
+  ansible.builtin.command:
+    argv:
+      - "{{ WAZUH_AGENT_DOCKER_LISTENER_PYTHON }}"
+      - -c
+      - import docker
+  register: wazuh_agent_docker_listener_venv_check
+  changed_when: false
+  failed_when: false
+
+- name: "🧹 Remove a missing or broken Docker listener venv"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_DOCKER_LISTENER_VENV }}"
+    state: absent
+  when: wazuh_agent_docker_listener_venv_check.rc != 0
+
+- name: "📁 Create the Docker listener requirements directory"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "📄 Copy the Docker listener's pinned requirements"
+  ansible.builtin.copy:
+    src: "docker_listener/{{ item }}"
+    dest: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, item ] | path_join }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.values() | list }}"
+
+- name: "📦 Install the Docker listener's pinned pip, then its packages, into its venv"
+  include_role:
+    name: sys-pip-install
+  vars:
+    virtualenv_path: "{{ WAZUH_AGENT_DOCKER_LISTENER_VENV }}"
+    requirements_files:
+      - "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.pip ] | path_join }}"
+      - "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS.packages ] | path_join }}"
+
+- name: "🔄 Restart the agent after the Docker listener's packages changed"
+  ansible.builtin.debug:
+    msg: "The Docker listener venv changed; the Wazuh agent restarts to load it."
+  changed_when: true
+  notify: wazuh-agent-restart
+  when: sys_pip_install_result is changed
+
+- name: "🔧 Put the Docker listener venv first on the agent's PATH"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host systemd drop-in, every agent host renders it)
+    src: docker-listener-venv.conf.j2
+    dest: "{{ WAZUH_AGENT_DOCKER_LISTENER_DROPIN }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: wazuh-agent-restart
