@@ -115,18 +115,18 @@ class TestForwarding(unittest.TestCase):
         self.assertEqual("2", kernel.values[f"{UPLINK}/accept_ra"])
         self.assertEqual("1", kernel.values["all/forwarding"])
 
-    def test_the_default_value_read_first_is_restored(self):
+    def test_interfaces_created_later_forward_too(self):
         for default in ("0", "1"):
             with self.subTest(default=default):
                 kernel = Kernel("0", default, "1")
                 _walk(kernel, UPLINK)
-                self.assertEqual(default, kernel.values["default/forwarding"])
+                self.assertEqual("1", kernel.values["default/forwarding"])
 
     def test_the_persisted_file_replays_in_a_safe_order_at_boot(self):
         kernel = _boot(_walk(Kernel("0", "0", "1"), UPLINK))
         self.assertTrue(kernel.route)
         self.assertEqual("1", kernel.values["all/forwarding"])
-        self.assertEqual("0", kernel.values["default/forwarding"])
+        self.assertEqual("1", kernel.values["default/forwarding"])
 
     def test_an_uplink_that_ignores_or_already_keeps_advertisements_is_left_alone(self):
         for accept_ra in ("0", "2"):
