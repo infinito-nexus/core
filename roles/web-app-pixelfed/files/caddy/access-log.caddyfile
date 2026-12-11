@@ -1,0 +1,11 @@
+format filter {
+	wrap json
+	request>uri multi_regexp {
+		regexp "([?&])(?:access_token|authorization|code|token|signature)=[^&]*&?" "${1}"
+		regexp "^/password/reset/[^/?]+" "/password/reset/REDACTED"
+		regexp "^/i/confirm-email/[^?]+" "/i/confirm-email/REDACTED"
+		regexp "^/auth/pci/([^/?]+)/[^/?]+" "/auth/pci/${1}/REDACTED"
+		regexp "^/auth/invite/a/[^/?]+" "/auth/invite/a/REDACTED"
+	}
+	request>headers>Referer delete
+}

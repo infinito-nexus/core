@@ -1,4 +1,14 @@
 ---
+- name: "🧹 Stage the Caddy access log filter that drops tokens and the Referer"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-pixelfed/files/caddy/access-log.caddyfile') }}"
+        dest: "{{ PIXELFED_CADDY_ACCESS_LOG_HOST }}"
+        mode: "0644"
+        notify: ["compose-up"]
+
 - name: "✅ Ensure Pixelfed .env ownership and permissions for www-data"
   ansible.builtin.file:
     path: "{{ PIXELFED_ENV_FILE }}"
