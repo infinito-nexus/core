@@ -74,7 +74,14 @@ in order, adapting to the source:
 
 Under the root it recovers the newest generation of each repo
 (`backup-nfs-to-local`, `backup-docker-to-local`, `backup-secrets-to-local`),
-expanding `volume` per docker volume.
+expanding `volume` per docker volume. A `backup-docker-to-local` generation
+always adds a `database` step after its volumes: it replays the dumps and
+fails on a database volume of the target the generation lacks. That step only
+runs on the target itself, since the credentials live in the target's
+`databases.csv`, so `full` onto a remote target refuses such a tree before it
+recovers anything; run `full` on the target with `localhost` instead. Every
+step builds its command before the first one runs, and every step runs even
+after another failed; the run exits with the first failure's code.
 
 ## Safety
 
@@ -112,9 +119,9 @@ recover volume  /backup/HASH/backup-docker-to-local/GEN/matomo_data/files host01
 recover secrets /backup/HASH/backup-secrets-to-local/GEN/files host01
 recover device  /dev/sdb1:usb-backup:20260710153000:/tmp/restored host01
 recover nfs     user@srchost:/backup/HASH/backup-nfs-to-local/GEN/files host01
-recover full    /var/lib/infinito/backup host01
-recover full    user@srchost host01
-recover full    /dev/sdb1:usb-backup host01
+recover full    /var/lib/infinito/backup localhost
+recover full    user@srchost localhost
+recover full    /dev/sdb1:usb-backup localhost
 recover device  user@srchost:/dev/sdb1:usb-backup host01
 recover device  user@srchost:/backup/usb.img:usb-backup host01
 ```
