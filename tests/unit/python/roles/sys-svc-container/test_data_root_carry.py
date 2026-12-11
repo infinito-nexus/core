@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import unittest
 from pathlib import Path
@@ -11,12 +12,19 @@ from ansible.template import Templar, trust_as_template
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files
 
-_TASKS = PROJECT_ROOT / "roles" / "sys-svc-container" / "tasks"
+_ROLE = PROJECT_ROOT / "roles" / "sys-svc-container"
+_TASKS = _ROLE / "tasks"
 _WRITER = _TASKS / "daemon_config.yml"
 _VARIABLE = "SYS_SVC_CONTAINER_DATA_ROOT"
 _READ = "🔎 Read the docker daemon config already on this host"
 _CARRY = "📦 Carry a data-root someone else already set"
-_RENDER = "🔧 Configure the container daemon"
+_RENDER = "🧩 Render the container daemon config"
+
+_spec = importlib.util.spec_from_file_location(
+    "daemon_config", _ROLE / "filter_plugins" / "daemon_config.py"
+)
+daemon_config = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(daemon_config)
 
 
 def _tasks(path: Path) -> list[dict[str, Any]]:
@@ -69,7 +77,11 @@ def _carried(slurped: dict[str, Any]) -> str:
         raise AssertionError(f"{_WRITER.name} has no task '{_CARRY}'")
     templar = Templar(
         loader=DataLoader(),
-        variables={"sys_svc_container_daemon_before": slurped},
+        variables={
+            "sys_svc_container_daemon_current": daemon_config.daemon_config_parsed(
+                slurped
+            )
+        },
     )
     return templar.template(
         trust_as_template(carry["ansible.builtin.set_fact"][_VARIABLE])
