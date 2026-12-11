@@ -23,7 +23,7 @@ GITEA_LDAP_AUTH_ARGS:
   - '--avatar-attribute "{{ GITEA_LDAP_SOURCE.attribute_avatar }}"'
   - '{{ "--synchronize-users" if GITEA_LDAP_SOURCE.is_sync_enabled | bool else "--synchronize-users=false" }}'
 GITEA_OAUTH_SOURCE: "{{ lookup('form_values', application_id, 'oauth_source') }}"
-GITEA_OIDC_SOURCE_NAME: "SSO Login"
+GITEA_OIDC_SOURCE_NAME: "{{ lookup('config', application_id, 'services.gitea.auth.oauth.names') | first }}"
 GITEA_OIDC_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.oidc_client_secret') }}"
 GITEA_OIDC_AUTH_ARGS:
   - "--provider {{ GITEA_OAUTH_SOURCE.oauth2_provider }}"

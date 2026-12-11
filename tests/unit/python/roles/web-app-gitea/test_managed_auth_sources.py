@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import copy
 import re
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 
 from ansible.errors import AnsibleFilterError
 from ansible.parsing.dataloader import DataLoader
+from jinja2 import Environment, StrictUndefined
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
@@ -34,9 +36,10 @@ ARGS = {
     "oauth_source": ("GITEA_OIDC_AUTH_ARGS", "GITEA_OAUTH_SOURCE"),
 }
 NAMES = {
-    "ldap_source": "GITEA_LDAP_SOURCE_NAME",
-    "oauth_source": "GITEA_OIDC_SOURCE_NAME",
+    "GITEA_LDAP_SOURCE_NAME": "ldap",
+    "GITEA_OIDC_SOURCE_NAME": "oauth",
 }
+APPLICATION_ID = "web-app-gitea"
 LDAP_ROW = [
     "3",
     "2",
@@ -87,6 +90,36 @@ def _filter():
     return module.gitea_auth_source_held
 
 
+def _render_name(template: str, services: dict) -> str:
+    """Render a source-name var against ``services`` as its role's config.
+
+    Args:
+        template: the var's value in vars/main.yml.
+        services: the role's meta/services.yml, possibly overridden.
+
+    Returns:
+        The source name the deploy hands to ``gitea admin auth``.
+    """
+
+    def lookup(kind: str, application_id: str, path: str):
+        if (kind, application_id) != ("config", APPLICATION_ID):
+            raise AssertionError(f"unexpected lookup {kind} {application_id}")
+        node = {"services": services}
+        for part in path.split("."):
+            node = node[part]
+        return node
+
+    env = Environment(undefined=StrictUndefined)
+    env.globals["lookup"] = lookup
+    return env.from_string(template).render(application_id=APPLICATION_ID)
+
+
+def _renamed(kind: str, name: str) -> dict:
+    services = copy.deepcopy(load_yaml_any(str(SERVICES)))
+    services["gitea"]["auth"][kind]["names"] = [name]
+    return services
+
+
 def _tasks(path) -> list[dict]:
     return DataLoader().load_from_file(str(path), trusted_as_template=True)
 
@@ -125,10 +158,30 @@ class TestEveryWrittenSettingComesFromItsForm(unittest.TestCase):
                 )
 
     def test_the_record_names_the_source_the_deploy_creates(self) -> None:
-        auth = load_yaml_any(str(SERVICES))["gitea"]["auth"]
+        services = load_yaml_any(str(SERVICES))
         role_vars = load_yaml_str(read_text(str(VARS)))
-        self.assertEqual([role_vars[NAMES["ldap_source"]]], auth["ldap"]["names"])
-        self.assertEqual([role_vars[NAMES["oauth_source"]]], auth["oauth"]["names"])
+        for var, kind in NAMES.items():
+            with self.subTest(var=var):
+                self.assertEqual(
+                    [_render_name(role_vars[var], services)],
+                    services["gitea"]["auth"][kind]["names"],
+                )
+
+    def test_a_renamed_oauth_record_renames_the_source_the_deploy_creates(
+        self,
+    ) -> None:
+        role_vars = load_yaml_str(read_text(str(VARS)))
+        self.assertEqual(
+            "Renamed",
+            _render_name(
+                role_vars["GITEA_OIDC_SOURCE_NAME"], _renamed("oauth", "Renamed")
+            ),
+        )
+
+    def test_negative_control_a_literal_oauth_name_misses_the_rename(self) -> None:
+        self.assertNotEqual(
+            "Renamed", _render_name("SSO Login", _renamed("oauth", "Renamed"))
+        )
 
 
 class TestTheRendererLocksOnlyTheDeploymentsSources(unittest.TestCase):

@@ -37,13 +37,16 @@ def role_vars() -> dict:
     return load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
 
 
+def shipped_gitea() -> dict:
+    return load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))["gitea"]
+
+
 def source_name() -> str:
-    return role_vars()["GITEA_OIDC_SOURCE_NAME"]
+    return shipped_gitea()["auth"]["oauth"]["names"][0]
 
 
 def shipped_oauth2_client() -> dict:
-    services = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
-    return services["gitea"]["configuration"]["oauth2_client"]
+    return shipped_gitea()["configuration"]["oauth2_client"]
 
 
 def oidc_constants() -> dict:
@@ -308,12 +311,11 @@ class TestGiteaOAuth2AccountLinking(unittest.TestCase):
         )
 
     def test_the_source_requests_the_claims_auto_linking_matches(self) -> None:
-        services = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
         self.assertIn(
             '--scopes "{{ GITEA_OAUTH_SOURCE.oauth2_scopes }}"',
             role_vars()["GITEA_OIDC_AUTH_ARGS"],
         )
-        scopes = services["gitea"]["auth"]["oauth"]["scopes"]
+        scopes = shipped_gitea()["auth"]["oauth"]["scopes"]
         self.assertLessEqual({"profile", "email"}, set(scopes.split()))
 
 

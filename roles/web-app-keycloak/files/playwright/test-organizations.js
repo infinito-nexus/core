@@ -83,6 +83,7 @@ const playwrightLogins = workspaceTasks
 const giteaBaseUrl = giteaClientId
   ? normalizeBaseUrl(requireDotenvValue(process.env.GITEA_BASE_URL, "GITEA_BASE_URL"))
   : "";
+const giteaOidcSourceName = giteaClientId ? requireDotenvValue(process.env.GITEA_OIDC_SOURCE, "GITEA_OIDC_SOURCE") : "";
 
 const realmPath = encodeURIComponent(realmName);
 const realmUrl = `${issuerBaseUrl}/realms/${realmPath}`;
@@ -786,14 +787,8 @@ async function semaphoreOidcSignIn(request, user) {
   expect((await me.json()).username, "the Semaphore session must belong to the workspace member").toBe(user.username);
 }
 
-async function giteaOidcSource(request) {
-  const response = await request.get(`${giteaBaseUrl}/user/login`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
-  const location = response.headers()["location"] ?? "";
-  const found = location.includes("/user/oauth2/")
-    ? location
-    : htmlAttribute((/href="([^"]*\/user\/oauth2\/[^"?#/]+)"/.exec(await response.text()) ?? ["", ""])[1]);
-  expect(found, "Gitea's sign-in page must link its OIDC source").toBeTruthy();
-  return new URL(found, giteaBaseUrl).pathname;
+function giteaOidcSource() {
+  return `/user/oauth2/${encodeURIComponent(giteaOidcSourceName)}`;
 }
 
 function bounded(promise, ms) {
@@ -1383,7 +1378,7 @@ function registerWorkspaceTasks() {
       const gitea = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
         const { request } = gitea;
-        const source = await giteaOidcSource(request);
+        const source = giteaOidcSource();
         const start = await request.get(`${giteaBaseUrl}${source}`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
         expect([302, 303, 307], "Gitea must send the browser to Keycloak").toContain(start.status());
         const keycloakAuth = new URL(start.headers()["location"]);
