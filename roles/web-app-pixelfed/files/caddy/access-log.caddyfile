@@ -1,7 +1,7 @@
 format filter {
 	wrap json
 	request>uri multi_regexp {
-		regexp "([?&])(?:access_token|authorization|code|token|signature)=[^&]*&?" "${1}"
+		regexp "([?&](?:access_token|authorization|code|token|signature)=)[^&#]*" "${1}REDACTED"
 		regexp "^/password/reset/[^/?]+" "/password/reset/REDACTED"
 		regexp "^/i/confirm-email/[^?]+" "/i/confirm-email/REDACTED"
 		regexp "^/auth/pci/([^/?]+)/[^/?]+" "/auth/pci/${1}/REDACTED"

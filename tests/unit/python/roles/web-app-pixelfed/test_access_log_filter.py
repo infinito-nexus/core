@@ -33,13 +33,25 @@ def _filtered(uri: str) -> str:
 
 
 class TestAccessLogFilter(unittest.TestCase):
-    def test_secret_query_parameters_are_deleted(self):
+    def test_secret_query_values_are_redacted(self):
         cases = {
-            "/api/v1/timelines/home?access_token=SECRET": "/api/v1/timelines/home?",
-            "/api/v1/timelines/home?limit=5&access_token=SECRET&max_id=9": "/api/v1/timelines/home?limit=5&max_id=9",
-            "/auth/oidc/callback?code=SECRET&state=s1": "/auth/oidc/callback?state=s1",
-            "/.well-known/mercure?authorization=SECRET": "/.well-known/mercure?",
-            "/signed?signature=SECRET&expires=1": "/signed?expires=1",
+            "/api/v1/timelines/home?access_token=SECRET": "/api/v1/timelines/home?access_token=REDACTED",
+            "/api/v1/timelines/home?limit=5&access_token=SECRET&max_id=9": "/api/v1/timelines/home?limit=5&access_token=REDACTED&max_id=9",
+            "/auth/oidc/callback?code=SECRET&state=s1": "/auth/oidc/callback?code=REDACTED&state=s1",
+            "/.well-known/mercure?authorization=SECRET": "/.well-known/mercure?authorization=REDACTED",
+            "/signed?signature=SECRET&expires=1": "/signed?signature=REDACTED&expires=1",
+        }
+        for uri, expected in cases.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(_filtered(uri), expected)
+
+    def test_no_secret_survives_next_to_another(self):
+        cases = {
+            "/x?token=A&token=B": "/x?token=REDACTED&token=REDACTED",
+            "/x?access_token=A&code=B": "/x?access_token=REDACTED&code=REDACTED",
+            "/x?limit=5&token=A": "/x?limit=5&token=REDACTED",
+            "/x?token=A#frag": "/x?token=REDACTED#frag",
+            "/x?token=A&limit=5&code=B": "/x?token=REDACTED&limit=5&code=REDACTED",
         }
         for uri, expected in cases.items():
             with self.subTest(uri=uri):
