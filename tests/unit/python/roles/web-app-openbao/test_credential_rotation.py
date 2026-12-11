@@ -23,7 +23,16 @@ from . import PROJECT_ROOT
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
 TASKS_DIR = ROLE_DIR / "tasks"
 
+
+def _bind_any(name: str, application_id: str, port: str) -> str:
+    if name != "bind_any":
+        raise KeyError(name)
+    return f"{application_id}:{port}"
+
+
 HCL_CONTEXT = {
+    "application_id": "web-app-openbao",
+    "lookup": _bind_any,
     "OPENBAO_LOG_LEVEL": "info",
     "OPENBAO_DATA_DOCKER": "/openbao/file",
     "OPENBAO_NAME": "openbao",
