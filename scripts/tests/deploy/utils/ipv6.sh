@@ -10,7 +10,7 @@ ipv6_listeners() {
 		docker ps --quiet |
 			xargs -r docker inspect --format "{{.Name}} {{.State.Pid}} {{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}" |
 			while read -r name pid ip6; do
-				[ -n "${ip6}" ] || continue
+				case "${ip6}" in *:*) ;; *) continue ;; esac
 				for table in tcp tcp6 udp udp6; do
 					sed "s|^|${name#/} ${table} |" "/proc/${pid}/net/${table}"
 				done
