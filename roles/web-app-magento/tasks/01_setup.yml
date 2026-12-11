@@ -38,6 +38,17 @@
     creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
   when: MAGENTO_COMPOSER_CLI_VERSION not in magento_composer_cli.stdout.split()
 
+- name: "🛡️ Waive the advisories Magento's pins step past"
+  ansible.builtin.shell: >
+    container exec
+    -e COMPOSER_HOME=/tmp/composer
+    --user {{ MAGENTO_USER }}
+    -w {{ MAGENTO_ROOT }}
+    {{ MAGENTO_PHP_CONTAINER_ADDRESS }} composer config --json policy.advisories.ignore-id
+    {{ MAGENTO_COMPOSER_ADVISORY_WAIVERS.keys() | list | to_json | quote }}
+  args:
+    creates: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/bin/magento' ] | path_join }}"
+
 - name: "📌 Pin Magento's root composer requirements"
   ansible.builtin.shell: >
     container exec

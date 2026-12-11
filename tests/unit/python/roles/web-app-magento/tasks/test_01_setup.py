@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import unittest
@@ -16,10 +17,20 @@ _ROLE = PROJECT_ROOT / "roles" / "web-app-magento"
 _SETUP = _ROLE / "tasks" / "01_setup.yml"
 _READ = "🔎 Read the Composer version of Magento's PHP container"
 _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
+_WAIVE = "🛡️ Waive the advisories Magento's pins step past"
 _PIN = "📌 Pin Magento's root composer requirements"
 _INSTALL = "📦 Install Magento dependencies"
 _INLINE_ALIAS = re.compile(r"^(?P<code>\S+) as (?P<alias>\S+)$")
+_FLOOR = re.compile(r"^(\^|>=)\s*(?P<floor>\d+(\.\d+)*)$")
 _ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
+_COMPOSER_VARS = (
+    "MAGENTO_COMPOSER_PINS",
+    "MAGENTO_COMPOSER_ADVISORY_WAIVERS",
+    "MAGENTO_COMPOSER_REQUIRE",
+)
+_LAMINAS_FILTER = "laminas/laminas-filter"
+_LAMINAS_FILTER_ADVISORY = "PKSA-xn7j-m1zk-v6f1"
+_LAMINAS_FILTER_PATCHED = (2, 43, 1)
 
 
 def _magento() -> dict[str, Any]:
@@ -107,20 +118,66 @@ def _requirements(require: dict[str, str]) -> list[str]:
     return _operands(_argv(_PIN, MAGENTO_COMPOSER_REQUIRE=require), "require")
 
 
+def _trusted(value: Any) -> Any:
+    """
+    Args:
+        value: a variable as ``vars/main.yml`` declares it.
+
+    Returns:
+        The value with every string in it trusted as a template.
+    """
+    if isinstance(value, str):
+        return trust_as_template(value)
+    if isinstance(value, dict):
+        return {key: _trusted(item) for key, item in value.items()}
+    return value
+
+
+def _composer_vars() -> dict[str, Any]:
+    """
+    Returns:
+        The role's composer variables, rendered with its predis pins.
+    """
+    magento = _magento()
+    raw = load_yaml(_ROLE / ROLE_FILE_VARS_MAIN)
+    rendered: dict[str, Any] = {
+        "MAGENTO_PREDIS_VERSION": magento["predis_version"],
+        "MAGENTO_PREDIS_ALIAS": magento["predis_alias_version"],
+    }
+    for name in _COMPOSER_VARS:
+        rendered[name] = _templar(**rendered).template(_trusted(raw[name]))
+    return rendered
+
+
 def _require() -> dict[str, str]:
     """
     Returns:
-        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's predis pins.
+        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's pins and waivers.
     """
-    magento = _magento()
-    templar = _templar(
-        MAGENTO_PREDIS_VERSION=magento["predis_version"],
-        MAGENTO_PREDIS_ALIAS=magento["predis_alias_version"],
-    )
-    raw = load_yaml(_ROLE / ROLE_FILE_VARS_MAIN)["MAGENTO_COMPOSER_REQUIRE"]
-    return {
-        name: templar.template(trust_as_template(value)) for name, value in raw.items()
-    }
+    return _composer_vars()["MAGENTO_COMPOSER_REQUIRE"]
+
+
+def _ignored() -> list[str]:
+    """
+    Returns:
+        The advisory IDs the waiver task writes into ``policy.advisories.ignore-id``.
+    """
+    setting, value = _operands(_argv(_WAIVE, **_composer_vars()), "config")
+    assert setting == "policy.advisories.ignore-id"
+    return json.loads(value)
+
+
+def _floor(constraint: str) -> tuple[int, ...]:
+    """
+    Args:
+        constraint: a caret or ``>=`` composer constraint.
+
+    Returns:
+        The lowest version the constraint admits.
+    """
+    match = _FLOOR.match(constraint)
+    assert match is not None, f"{constraint!r} is no caret or >= constraint"
+    return tuple(int(part) for part in match["floor"].split("."))
 
 
 def _upgrades(installed: str, pinned: str) -> bool:
@@ -195,6 +252,47 @@ class TestComposerPins(unittest.TestCase):
             "a volume whose bootstrap ran but whose install failed skips the "
             "bootstrap on the next deploy, so pins tied to the bootstrap never "
             "reach that install",
+        )
+
+
+class TestAdvisoryWaivers(unittest.TestCase):
+    ignored: ClassVar[list[str]]
+    constraints: ClassVar[dict[str, str]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.ignored = _ignored()
+        cls.constraints = dict(arg.split(":", 1) for arg in _requirements(_require()))
+
+    def test_only_the_laminas_filter_advisory_is_ignored(self) -> None:
+        self.assertEqual(self.ignored, [_LAMINAS_FILTER_ADVISORY])
+
+    def test_the_ignore_and_the_laminas_filter_pin_come_together(self) -> None:
+        self.assertEqual(
+            _LAMINAS_FILTER_ADVISORY in self.ignored,
+            _LAMINAS_FILTER in self.constraints,
+            "an ignored advisory without the pin admits the vulnerable releases, "
+            "a pin without the ignore leaves every patched 2.x blocked",
+        )
+
+    def test_the_laminas_filter_pin_admits_only_patched_releases(self) -> None:
+        self.assertGreaterEqual(
+            _floor(self.constraints[_LAMINAS_FILTER]),
+            _LAMINAS_FILTER_PATCHED,
+            "GHSA-322h-373j-vqfm is patched from laminas-filter 2.43.1 on",
+        )
+
+    def test_the_waiver_lands_before_the_pin_resolves(self) -> None:
+        names = [task["name"] for task in _tasks()]
+        self.assertLess(names.index(_WAIVE), names.index(_PIN))
+
+    def test_the_waiver_lands_after_the_composer_upgrade(self) -> None:
+        names = [task["name"] for task in _tasks()]
+        self.assertLess(names.index(_UPGRADE), names.index(_WAIVE))
+
+    def test_every_install_run_carries_the_waiver(self) -> None:
+        self.assertEqual(
+            _task(_WAIVE)["args"]["creates"], _task(_PIN)["args"]["creates"]
         )
 
 
