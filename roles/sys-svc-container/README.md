@@ -32,6 +32,17 @@ When enabled via `CLEANUP` or `RESET`, it will automatically prune unused Docker
   [reap.yml](tasks/utils/prepull/reap.yml) collects the job before the E2E run, or at the start of the destructor on a host without a server stage, and prints the pulls that failed.
   A failed pull or the time limit of `SYS_SVC_CONTAINER_PREPULL_ASYNC_TIME` does not fail the deploy, and each app still pulls its images itself.
 
+## Daemon config
+
+[daemon_config.yml](tasks/daemon_config.yml) writes `/etc/docker/daemon.json` on every host this role manages: on Docker in Docker hosts through [02_docker_in_docker.yml](tasks/02_docker_in_docker.yml), on bare hosts from [00_core.yml](tasks/00_core.yml), and once more from `svc-virt-kata` after it installed its runtimes. It renders [daemon.json.j2](templates/daemon.json.j2) and merges the result into the file already on the host:
+
+- The keys in `SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS` ([vars/main.yml](vars/main.yml)) belong to the role. The render sets them, a managed key the render leaves out is removed, and a value set by hand does not survive.
+- Every other key stays, for example `live-restore`. On a bare host that includes `storage-driver`, `mtu` and `firewall-backend`, which the render sets only on Docker in Docker hosts, and `data-root`, which it carries.
+- `firewall-backend` stays out of bare hosts because a live switch to `nftables` keeps Docker's iptables `FORWARD` policy `DROP` until a reboot, and after the reboot dockerd does not start, since nothing makes IPv4 forwarding persistent.
+- The file is written only when the parsed result differs, so a deploy without changes leaves dockerd alone.
+
+Before it writes, the role reads the `ExecStart` of `docker.service` and stops the deploy when a flag there sets a key the render writes, because dockerd refuses to start with a key set both as a flag and in the file. A changed file restarts dockerd, and with it every container on the host unless `live-restore` is on.
+
 ## Resource limits
 
 [resource.yml.j2](templates/resource.yml.j2) renders the compose `cpus`, `mem_reservation`, `mem_limit` and `pids_limit` of every service, and [deploy.yml.j2](templates/deploy.yml.j2) renders the swarm equivalents. Each value comes from `services.<service>.<key>` of the role's `meta/services.yml`, overridable per host in the inventory, and falls back to the fair share `lookup('resource', …)` computes from the host.
