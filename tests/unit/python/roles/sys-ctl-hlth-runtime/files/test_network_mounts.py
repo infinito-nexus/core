@@ -149,7 +149,7 @@ def _main(mountinfo, targets):
     """
     layouts = []
 
-    def scan(targets, config, images, layout, runner):
+    def scan(targets, config, engines, layout, verdict):
         layouts.append(layout)
         return [], []
 
