@@ -4,11 +4,12 @@
 #   runtime                              install the libraries the KeePassXC AppImage takes from the distribution
 #   mirror <opentofu-dir> <platform>     mirror every provider each root locks for <platform> into the mirror tofurc names;
 #                                        a pair but the last skips the download once the mirror holds all its root locks
-#   validate <opentofu-dir>              init every root offline from that mirror and validate it once per DNS flavor
+#   validate <opentofu-dir>              init every root offline from that mirror and validate it once per DNS flavor, up to 4 pairs at once
 #   lock <opentofu-dir> <root> <platform>...  rewrite the lock file of <root> for every platform
 set -euo pipefail
 
 readonly FLAVORS=(knot route53 cloudflare)
+readonly VALIDATE_LANES=4
 readonly STAND_IN_WORKSPACE="ws-00000000-0000-4000-8000-000000000000"
 readonly STAND_IN_BROKER="http://broker.invalid/client/v4" # nocheck: url
 readonly KEEPASSXC_DNF=("libEGL.so.1()(64bit)" "libGLX.so.0()(64bit)" "libOpenGL.so.0()(64bit)"
@@ -168,6 +169,48 @@ validate_one() {
   printf 'validated %s with %s\n' "$2" "$3"
 }
 
+validate_pair() {
+  local opentofu="$1" root="$2" flavor="$3" log="$4" scratch
+  scratch="$(mktemp -d)"
+  stage "${opentofu}" "${root}" "${flavor}" "${scratch}"
+  validate_one "${scratch}" "${root##*/}" "${flavor}" >"${log}.out" 2>"${log}.err"
+  rm -rf "${scratch}"
+}
+
+validate_all() {
+  local opentofu="$1" lanes logs log root flavor index=0 running=0 failed=0
+  local -a pairs=() root_list=()
+  lanes="$(nproc)"
+  ((lanes <= VALIDATE_LANES)) || lanes="${VALIDATE_LANES}"
+  logs="$(mktemp -d)"
+  readarray -t root_list <<<"$(roots "${opentofu}")"
+  for root in "${root_list[@]}"; do
+    for flavor in "${FLAVORS[@]}"; do
+      if ((running >= lanes)); then
+        wait -n || failed=1
+        running=$((running - 1))
+      fi
+      pairs+=("${logs}/${index}")
+      validate_pair "${opentofu}" "${root}" "${flavor}" "${logs}/${index}" &
+      index=$((index + 1))
+      running=$((running + 1))
+    done
+  done
+  while ((running > 0)); do
+    wait -n || failed=1
+    running=$((running - 1))
+  done
+  for log in "${pairs[@]}"; do
+    [[ ! -f "${log}.out" ]] || cat "${log}.out"
+    [[ ! -f "${log}.err" ]] || cat "${log}.err" >&2
+  done
+  rm -rf "${logs}"
+  if ((failed)); then
+    echo "build.sh: a root failed to validate, its output is above" >&2
+    return 1
+  fi
+}
+
 main() {
   local command="${1:-}"
   case "${command}" in
@@ -196,7 +239,7 @@ main() {
       [[ $# -eq 2 ]] || { echo "build.sh: validate <opentofu-dir>" >&2; return 2; }
       mirror_path "$2" >/dev/null
       export TF_CLI_CONFIG_FILE="$2/tofurc" TF_IN_AUTOMATION=1 TF_INPUT=0
-      each_root_and_flavor "$2" validate_one
+      validate_all "$2"
       ;;
     lock)
       [[ $# -ge 4 ]] || { echo "build.sh: lock <opentofu-dir> <root> <platform>..." >&2; return 2; }

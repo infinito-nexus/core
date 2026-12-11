@@ -585,6 +585,42 @@ class TestOpenTofuLayer(unittest.TestCase):
             self.assertIn("-backend=false", call["argv"])
             self.assertIn("-lockfile=readonly", call["argv"])
 
+    def test_the_validated_record_lists_every_pair_in_root_order(self) -> None:
+        _, validated = self.built()
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+        names = [
+            *sorted(path.name for path in (OPENTOFU / "roots").iterdir()),
+            "records",
+            "zone",
+        ]
+        self.assertEqual(
+            [line for line in validated.stdout.splitlines() if line.startswith("validated ")],
+            [f"validated {name} with {flavor}" for name in names for flavor in FLAVORS],
+        )
+
+    def test_a_broken_pair_fails_validate_and_shows_its_error(self) -> None:
+        broken = self.mirror_of(
+            skip='  if [[ "$3" != knot ]]; then\n', flavor_only=EXTRA_PROVIDER
+        )
+        validated = broken.run("validate", str(broken.opentofu))
+        self.assertNotEqual(validated.returncode, 0)
+        self.assertIn(f"provider {EXTRA_PROVIDER} is not in the mirror", validated.stderr)
+        self.assertIn("validated", validated.stdout)
+
+    def test_negative_control_a_lane_that_drops_its_status_hides_a_broken_pair(
+        self,
+    ) -> None:
+        broken = self.mirror_of(
+            skip='  if [[ "$3" != knot ]]; then\n', flavor_only=EXTRA_PROVIDER
+        )
+        script = broken.directory / "blind.sh"
+        script.write_text(
+            read_text(str(BUILD)).replace("wait -n || failed=1", "wait -n || true"), encoding="utf-8"
+        )
+        broken.script = script
+        validated = broken.run("validate", str(broken.opentofu))
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+
     def test_the_cli_config_installs_from_the_mirror_only(self) -> None:
         _, validated = self.built()
         self.assertEqual(validated.returncode, 0, validated.stderr)

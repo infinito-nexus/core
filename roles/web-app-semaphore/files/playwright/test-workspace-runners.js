@@ -56,7 +56,8 @@ const MEMBERS_TASK_MS = 5 * 60_000;
 const PROBE_TASK_MS = 10 * 60_000;
 const RUNNER_ONLINE_MS = 5 * 60_000;
 const RUNNER_FIRST_POLL_MS = 2 * 60_000;
-const RUNNER_POLL_MS = 5_000;
+const RUNNER_POLL_MS = 1_000;
+const TASK_POLL_MS = 1_000;
 const TASK_START_MS = 5 * 60_000;
 const APP_CONTROL_TASK_MS = 10 * 60_000;
 const TOKEN_LIFETIME_MS = 15 * 60_000;
@@ -730,7 +731,7 @@ exports.register = function (shared) {
             task = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}`);
             return TASK_FINISHED.has(task.status);
           },
-          { timeout: resolveTimeout(runMs), intervals: [5_000], message: `${LABEL}: ${what} (task ${taskId}) must finish` },
+          { timeout: resolveTimeout(runMs), intervals: [TASK_POLL_MS], message: `${LABEL}: ${what} (task ${taskId}) must finish` },
         )
         .toBe(true);
     } catch (error) {
@@ -784,7 +785,7 @@ exports.register = function (shared) {
         },
         {
           timeout: resolveTimeout(TASK_START_MS + PROBE_TASK_MS),
-          intervals: [5_000],
+          intervals: [TASK_POLL_MS],
           message: `${what} (task ${taskId}) must start to hold`,
         },
       )
@@ -1144,6 +1145,46 @@ exports.register = function (shared) {
 
   test.describe("workspace runners", () => {
     test.describe.configure({ retries: 0 });
+    const sharedWorkspace = { open: null, done: new Set() };
+
+    /**
+     * Args:
+     *   page: a page carrying the administrator session.
+     *
+     * Returns:
+     *   `ops`, `workspace`, `run` and `result` of the apply the apply, read key
+     *   and destroy specs share; this worker applies a fresh workspace on the
+     *   first call and again once a spec destroyed it.
+     */
+    async function appliedOnce(page) {
+      if (sharedWorkspace.open === null || sharedWorkspace.done.has(sharedWorkspace.open.workspace)) {
+        skipWithoutPlatformHost();
+        const open = { ops: await operations(page), workspace: crypto.randomUUID() };
+        sharedWorkspace.open = open;
+        Object.assign(open, await applied(page, open.ops, open.workspace, pickedCore(), ""));
+      }
+      return sharedWorkspace.open;
+    }
+
+    test.afterAll(async ({ browser }) => {
+      const open = sharedWorkspace.open;
+      if (open === null || sharedWorkspace.done.has(open.workspace)) {
+        return;
+      }
+      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS));
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        const page = await context.newPage();
+        await signIn(page);
+        const run = await destroyRun(page, open.ops, open.workspace);
+        if (run.status !== "success") {
+          throw new Error(`destroy of ${open.workspace} ended ${run.status}: ${safeLines(run)}`);
+        }
+        sharedWorkspace.done.add(open.workspace);
+      } finally {
+        await context.close();
+      }
+    });
 
     test("runners: no global runner exists", async ({ page, browser }) => {
       test.setTimeout(resolveTimeout(2 * SIGN_IN_MS + 8 * REQUEST_MS));
@@ -1228,21 +1269,67 @@ exports.register = function (shared) {
       requireWorkspaces();
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace] }) => {
-        const alias = `ws-${workspace}`;
-        const { run, result } = await applied(page, ops, workspace, pickedCore(), "");
-        expect(result.alias, `${LABEL}: ${run.what} must name the alias ${alias}`).toBe(alias);
-        expect(await projectIdsNamed(page, alias), `${LABEL}: exactly the project ${alias} the result names must exist`).toEqual([
-          result.project_id,
-        ]);
-        expect((await soleOrganization(page.request, workspace)).name, `${LABEL}: the organization must be named ${alias}`).toBe(alias);
-        const row = await awaitRunnerOnline(page, alias);
-        expect(
-          { project_id: row.project_id, tags: row.tags, max_parallel_tasks: row.max_parallel_tasks, is_default: row.is_default },
-          `${LABEL}: the runner row ${alias} must belong to its project, carry only its tag, take one task and not be a default`,
-        ).toEqual({ project_id: result.project_id, tags: [alias], max_parallel_tasks: 1, is_default: false });
+      const { workspace, run, result } = await appliedOnce(page);
+      const alias = `ws-${workspace}`;
+      expect(result.alias, `${LABEL}: ${run.what} must name the alias ${alias}`).toBe(alias);
+      expect(await projectIdsNamed(page, alias), `${LABEL}: exactly the project ${alias} the result names must exist`).toEqual([
+        result.project_id,
+      ]);
+      expect((await soleOrganization(page.request, workspace)).name, `${LABEL}: the organization must be named ${alias}`).toBe(alias);
+      const row = await awaitRunnerOnline(page, alias);
+      expect(
+        { project_id: row.project_id, tags: row.tags, max_parallel_tasks: row.max_parallel_tasks, is_default: row.is_default },
+        `${LABEL}: the runner row ${alias} must belong to its project, carry only its tag, take one task and not be a default`,
+      ).toEqual({ project_id: result.project_id, tags: [alias], max_parallel_tasks: 1, is_default: false });
+      await shared.logout(page, LABEL);
+    });
+
+    test("workspace: apply hands over the read key's public half", async ({ page }) => {
+      requireWorkspaces();
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      await signIn(page);
+      const { workspace, result } = await appliedOnce(page);
+      expect(Object.keys(result).sort(), `${LABEL}: the result of apply must hold exactly its five keys`).toEqual(RESULT_KEYS);
+      expect(sshPublicShape(result.read_key), `${LABEL}: read_key must be one bare ed25519 public key`).toEqual({
+        type: "ssh-ed25519",
+        words: 0,
+        fields: ["ssh-ed25519", 32],
+        canonical: true,
       });
+      const keyName = `${READ_KEY_PREFIX}${result.read_key}`;
+      const keyIdsOf = async (projectId) =>
+        (await shared.api(page, "GET", `/project/${projectId}/keys`))
+          .filter((key) => key.type === "ssh" && key.name === keyName)
+          .map((key) => key.id);
+      expect(await keyIdsOf(result.project_id), `${LABEL}: the project ws-${workspace} must store the read key once`).toHaveLength(1);
+      const repositoryUrl = result.templates.deploy.git_url;
+      const cloning = Object.entries(result.templates).filter(([, template]) => template.git_url === repositoryUrl);
+      expect(cloning.length, `${LABEL}: the templates of ws-${workspace} must clone the workspace repository`).toBeGreaterThan(
+        HOST_TEMPLATES.length,
+      );
+      for (const [name, template] of cloning) {
+        expect(
+          await keyIdsOf(template.project_id),
+          `${LABEL}: the template "${name}" must clone with the read key whose public half the result names`,
+        ).toEqual([template.ssh_key_id]);
+      }
+      await shared.logout(page, LABEL);
+    });
+
+    test("workspace: destroy leaves nothing of the runner", async ({ page }) => {
+      requireWorkspaces();
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      await signIn(page);
+      const { ops, workspace } = await appliedOnce(page);
+      const alias = `ws-${workspace}`;
+      await awaitRunnerOnline(page, alias);
+      const run = await destroyed(page, ops, workspace, sharedWorkspace.done);
+      expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
+      expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
+      expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
+      expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
+      await expectNoRunner(page, alias);
+      expect(await projectIdsNamed(page, alias), `${LABEL}: the project ${alias} must be gone`).toEqual([]);
       await shared.logout(page, LABEL);
     });
 
@@ -1273,26 +1360,6 @@ exports.register = function (shared) {
           organizationSummary(second.run),
           `${LABEL}: the second apply must create and delete nothing in Keycloak`,
         ).toMatchObject({ created: 0, deleted: 0 });
-      });
-      await shared.logout(page, LABEL);
-    });
-
-    test("workspace: destroy leaves nothing of the runner", async ({ page }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
-      await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace], done }) => {
-        const alias = `ws-${workspace}`;
-        await applied(page, ops, workspace, pickedCore(), "");
-        await awaitRunnerOnline(page, alias);
-        const run = await destroyed(page, ops, workspace, done);
-        expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
-        expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
-        expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
-        expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
-        await expectNoRunner(page, alias);
-        expect(await projectIdsNamed(page, alias), `${LABEL}: the project ${alias} must be gone`).toEqual([]);
       });
       await shared.logout(page, LABEL);
     });
@@ -1553,41 +1620,6 @@ exports.register = function (shared) {
         expectSucceeded(left, after);
         expect(probeLines(left, "leftover-agent"), `${after}: no agent socket and no known_hosts may be left`).toEqual(["refused 0"]);
       });
-    });
-
-    test("workspace: apply hands over the read key's public half", async ({ page }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
-      await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace] }) => {
-        const { result } = await applied(page, ops, workspace, pickedCore(), "");
-        expect(Object.keys(result).sort(), `${LABEL}: the result of apply must hold exactly its five keys`).toEqual(RESULT_KEYS);
-        expect(sshPublicShape(result.read_key), `${LABEL}: read_key must be one bare ed25519 public key`).toEqual({
-          type: "ssh-ed25519",
-          words: 0,
-          fields: ["ssh-ed25519", 32],
-          canonical: true,
-        });
-        const keyName = `${READ_KEY_PREFIX}${result.read_key}`;
-        const keyIdsOf = async (projectId) =>
-          (await shared.api(page, "GET", `/project/${projectId}/keys`))
-            .filter((key) => key.type === "ssh" && key.name === keyName)
-            .map((key) => key.id);
-        expect(await keyIdsOf(result.project_id), `${LABEL}: the project ws-${workspace} must store the read key once`).toHaveLength(1);
-        const repositoryUrl = result.templates.deploy.git_url;
-        const cloning = Object.entries(result.templates).filter(([, template]) => template.git_url === repositoryUrl);
-        expect(cloning.length, `${LABEL}: the templates of ws-${workspace} must clone the workspace repository`).toBeGreaterThan(
-          HOST_TEMPLATES.length,
-        );
-        for (const [name, template] of cloning) {
-          expect(
-            await keyIdsOf(template.project_id),
-            `${LABEL}: the template "${name}" must clone with the read key whose public half the result names`,
-          ).toEqual([template.ssh_key_id]);
-        }
-      });
-      await shared.logout(page, LABEL);
     });
 
     test("members: sync mirrors the organization", async ({ page }) => {
