@@ -18,13 +18,29 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="The infinito container whose inner Docker holds the stacks.",
     )
+    p.add_argument(
+        "--glibc-client",
+        required=True,
+        help="The image of the glibc client, a Debian Python.",
+    )
+    p.add_argument(
+        "--musl-client",
+        required=True,
+        help="The image of the musl client, an Alpine Python.",
+    )
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     found = targets(run, args.container)
-    results = [item for target in found for item in probe(run, args.container, target)]
+    results = [
+        item
+        for target in found
+        for item in probe(
+            run, args.container, target, args.glibc_client, args.musl_client
+        )
+    ]
     for item in results:
         outcome = "ok" if item.ok else f"FAILED {item.error}".rstrip()
         print(
