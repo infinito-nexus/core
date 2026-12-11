@@ -313,7 +313,7 @@ services:
             self.assertEqual(fallback_calls, [[*base_cmd, "build"]])
 
     def _main_with_failing(
-        self, failing: list[str], stderr: str, pids: list[str]
+        self, failing: list[str], stderr: str, pids: list[str | None]
     ) -> tuple[int, list[list[str]], bool]:
         """
         Args:
@@ -411,9 +411,46 @@ services:
         self.assertEqual(rc, self.m.DAEMON_LOST_RC)
         self.assertFalse(locked)
 
-    def test_daemon_pid_is_empty_without_systemd(self) -> None:
+    def test_a_failing_probe_after_a_build_error_still_falls_back(self) -> None:
+        rc, fallback_calls, locked = self._main_with_failing(
+            ["build", "--pull"],
+            "failed to solve: failed to resolve source metadata: toomanyrequests\n",
+            ["4242", None],
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(fallback_calls), 1)
+        self.assertTrue(locked)
+
+    def test_a_daemon_stopped_under_build_pull_fails_instead_of_falling_back(
+        self,
+    ) -> None:
+        rc, fallback_calls, locked = self._main_with_failing(
+            ["build", "--pull"], "failed to solve: canceled\n", ["4242", ""]
+        )
+        self.assertEqual(rc, self.m.DAEMON_LOST_RC)
+        self.assertEqual(fallback_calls, [])
+        self.assertFalse(locked)
+
+    def test_a_lost_daemon_marker_counts_without_a_probe(self) -> None:
+        rc, fallback_calls, locked = self._main_with_failing(
+            ["build", "--pull"],
+            "Cannot connect to the Docker daemon at unix:///run/docker.sock\n",
+            [None, None],
+        )
+        self.assertEqual(rc, self.m.DAEMON_LOST_RC)
+        self.assertEqual(fallback_calls, [])
+        self.assertFalse(locked)
+
+    def test_daemon_pid_is_unknown_without_systemd(self) -> None:
         with patch.object(self.m.shutil, "which", return_value=None):
-            self.assertEqual(self.m.daemon_pid(env={}), "")
+            self.assertIsNone(self.m.daemon_pid(env={}))
+
+    def test_daemon_pid_is_unknown_when_the_probe_fails(self) -> None:
+        with (
+            patch.object(self.m.shutil, "which", return_value="/usr/bin/systemctl"),
+            patch.object(self.m, "run_cmd", return_value=(1, "", "bus error\n")),
+        ):
+            self.assertIsNone(self.m.daemon_pid(env={}))
 
     def test_daemon_pid_reads_the_main_pid_of_docker_service(self) -> None:
         with (

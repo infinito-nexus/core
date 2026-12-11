@@ -1,8 +1,11 @@
+import os
 import re
 import shutil
+import stat
 import tempfile
 import unittest
-import unittest.mock as mock
+import unittest.mock
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cli.administration.inventory.credentials.reset import cli as reset_cli
@@ -14,6 +17,7 @@ from cli.administration.inventory.credentials.reset.cli import (
 )
 from cli.administration.inventory.ruamel_io import load_document
 
+MODULE = "cli.administration.inventory.credentials.reset.cli"
 STAMPED = re.compile(r"^localhost\.yml\.\d{8}T\d{6}Z\.backup$")
 
 
@@ -36,6 +40,59 @@ class TestBackup(unittest.TestCase):
     def test_the_original_survives(self):
         _backup(self.host_vars_file)
         self.assertTrue(self.host_vars_file.exists())
+
+    def test_the_copy_is_readable_by_its_owner_only(self):
+        self.host_vars_file.chmod(0o644)
+        copy = _backup(self.host_vars_file)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
+
+    def test_the_copy_is_never_wider_than_the_source(self):
+        self.host_vars_file.chmod(0o400)
+        copy = _backup(self.host_vars_file)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o400)
+
+    def test_two_copies_in_one_second_keep_both(self):
+        with unittest.mock.patch(f"{MODULE}.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
+            first = _backup(self.host_vars_file)
+            self.host_vars_file.write_text("TLS_ENABLED: false\n", encoding="utf-8")
+            second = _backup(self.host_vars_file)
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            first.read_text(encoding="utf-8"),  # nocheck: cache-read
+            "TLS_ENABLED: true\n",
+        )
+
+    def test_a_failed_copy_leaves_no_backup(self):
+        with (
+            unittest.mock.patch(
+                f"{MODULE}.shutil.copyfileobj", side_effect=OSError("disk full")
+            ),
+            self.assertRaises(OSError),
+        ):
+            _backup(self.host_vars_file)
+        self.assertEqual(list(self.host_vars_file.parent.glob("*.backup")), [])
+
+    def test_the_copy_name_is_synced_beside_a_symlinked_source(self):
+        other = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        real = other / "localhost.yml"
+        self.host_vars_file.replace(real)
+        self.host_vars_file.symlink_to(real)
+        synced: list[int] = []
+        real_fsync = os.fsync
+
+        def record(descriptor):
+            info = os.fstat(descriptor)
+            if stat.S_ISDIR(info.st_mode):
+                synced.append(info.st_ino)
+            real_fsync(descriptor)
+
+        with unittest.mock.patch("os.fsync", side_effect=record):
+            copy = _backup(self.host_vars_file)
+
+        self.assertEqual(copy.parent, self.workdir)
+        self.assertEqual(synced, [self.workdir.stat().st_ino])
 
 
 class TestMirrorHostVars(unittest.TestCase):
@@ -98,6 +155,27 @@ class TestMirrorHostVars(unittest.TestCase):
         )
         self.assertIn("host: mgr-01", content)
 
+    def test_a_failed_write_keeps_the_kept_subtree_on_disk(self):
+        self.source.write_text(
+            "rotated: true\nansible_host: 10.0.0.1\n", encoding="utf-8"
+        )
+        worker = self.host_vars_dir / "wrk-01.yml"
+        worker.write_text("rotated: false\nansible_host: 10.0.0.2\n", encoding="utf-8")
+
+        with (
+            unittest.mock.patch(
+                f"{MODULE}.dump_document",
+                side_effect=PermissionError("cannot keep group"),
+            ),
+            self.assertRaises(PermissionError),
+        ):
+            _mirror_host_vars(self.host_vars_dir, self.source, keep=["ansible_host"])
+
+        self.assertEqual(
+            worker.read_text(encoding="utf-8"),  # nocheck: cache-read
+            "rotated: false\nansible_host: 10.0.0.2\n",
+        )
+
     def test_a_backup_is_not_mirrored_over(self):
         backup = _backup(self.source)
         _mirror_host_vars(self.host_vars_dir, self.source)
@@ -122,11 +200,11 @@ class TestLeakFlag(unittest.TestCase):
 
     def _rotate(self, *flags: str) -> object:
         with (
-            mock.patch.object(reset_cli, "reset_credentials", return_value=0),
-            mock.patch.object(
+            unittest.mock.patch.object(reset_cli, "reset_credentials", return_value=0),
+            unittest.mock.patch.object(
                 reset_cli, "detect_project_root", return_value=self.inventory_dir
             ),
-            mock.patch.object(reset_cli, "build_env_with_project_root"),
+            unittest.mock.patch.object(reset_cli, "build_env_with_project_root"),
         ):
             reset_cli.main(
                 ["--inventory-dir", str(self.inventory_dir), "--schema", *flags]
