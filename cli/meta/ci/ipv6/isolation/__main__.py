@@ -20,12 +20,17 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="The infinito container whose inner Docker holds the stacks.",
     )
+    p.add_argument(
+        "--client",
+        required=True,
+        help="The image of the attacker and the local control, an Alpine Python.",
+    )
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    results = probe(run, args.container, targets(run, args.container))
+    results = probe(run, args.container, targets(run, args.container), args.client)
     for item in results:
         target = item.target
         verdict = f"FAILED {item.failure}" if item.failure else "isolated"
