@@ -125,6 +125,26 @@ class TestTextFindings(unittest.TestCase):
             text_findings("listen-address=127.0.0.1\n"), [(1, "127.0.0.1 bind")]
         )
 
+    def test_a_literal_ipv6_wildcard_bind_is_a_finding(self):
+        for line in (
+            "listen [::]:8080;",
+            'bind_address: "::"',
+            "--listen=:: --port 80",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(text_findings(line), [(1, ":: bind")])
+
+    def test_a_bind_from_the_lookup_or_to_a_host_is_no_finding(self):
+        for line in (
+            "listen [{{ lookup('bind_any', application_id) }}]:8080;",
+            "bind_address: ::1",
+            "listen fd00::1:8080;",
+            "listen_url: http://[::1]:8080",
+            "allow ::ffff:0:0/96;",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(text_findings(line), [])
+
     def test_a_loopback_client_url_is_no_bind(self):
         self.assertEqual(
             text_findings('test: ["CMD", "curl", "http://127.0.0.1:8080/health"]'),
