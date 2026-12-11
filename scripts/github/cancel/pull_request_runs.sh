@@ -74,7 +74,7 @@ filter="$(
 def labeled_run: (.display_title // "") | test(" / labeled / ");
 
 select(.event == "pull_request" or .event == "pull_request_target")
-| select(labeled_run | not)
+| select($keep_newest == "" or (labeled_run | not))
 | select(
     any(.pull_requests[]?; (.number // -1) == $pr_number)
     or (

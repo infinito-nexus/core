@@ -281,8 +281,7 @@ class TestCancelPullRequestRuns(CancelScriptMixin, unittest.TestCase):
         )
         self.assertEqual(cancelled, ["300"])
 
-    def test_a_labeled_run_never_supersedes_the_opened_run(self):
-        queued_runs = """\
+    OPENED_AND_LABELED_RUNS = """\
 {"workflow_runs":[
   {
     "id": 310,
@@ -306,10 +305,18 @@ class TestCancelPullRequestRuns(CancelScriptMixin, unittest.TestCase):
   }
 ]}
 """
+
+    def test_a_labeled_run_never_supersedes_the_opened_run(self):
         _, cancelled = self._run_script(
-            {"queued": queued_runs}, KEEP_NEWEST_PER="event"
+            {"queued": self.OPENED_AND_LABELED_RUNS}, KEEP_NEWEST_PER="event"
         )
         self.assertEqual(cancelled, [])
+
+    def test_close_cleanup_cancels_labeled_runs_too(self):
+        _, cancelled = self._run_script(
+            {"in_progress": self.OPENED_AND_LABELED_RUNS}
+        )
+        self.assertEqual(sorted(cancelled), ["310", "311"])
 
     def test_keeps_the_newest_run_even_when_the_head_sha_moved_on(self):
         _, cancelled = self._run_script(
