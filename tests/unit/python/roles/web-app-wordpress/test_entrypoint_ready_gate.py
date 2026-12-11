@@ -33,10 +33,7 @@ def _first_container_exec(tasks: list[dict]) -> int:
     return next(
         index
         for index, task in enumerate(tasks)
-        if (
-            "container exec" in _shell(task)
-            and not _is_entrypoint_probe(task)
-        )
+        if ("container exec" in _shell(task) and not _is_entrypoint_probe(task))
         or "02_install.yml" in str(task.get("include_tasks", ""))
     )
 
