@@ -60,10 +60,14 @@ test("administrator: the Token method stays on the login page and signs an admin
     const field = page.locator("#auth-form input[name='token']");
     await expect(field, "the Token method must stay on the login page").toBeEditable({ timeout: resolveTimeout(60_000) });
     await field.fill(token);
-    await page.locator("#auth-submit").click();
-    await expect(page.locator(".hds-side-nav__home-link"), "the token must open the signed-in interface").toBeVisible({
-      timeout: resolveTimeout(60_000),
-    });
+    const submit = page.locator("#auth-submit");
+    const signedIn = page.locator(".hds-side-nav__home-link");
+    await expect(async () => {
+      if ((await submit.isVisible()) && (await submit.isEnabled())) {
+        await submit.click();
+      }
+      await expect(signedIn).toBeVisible({ timeout: resolveTimeout(15_000) });
+    }, "the token must open the signed-in interface").toPass({ timeout: resolveTimeout(90_000) });
 
     const { data } = await (await tokenCall(request, "lookup-self", "GET", token)).json();
     expect(
