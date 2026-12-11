@@ -147,7 +147,6 @@ class McpUpstream:
         Returns:
             The upstream's ``result``, or None when its reply is no object.
         """
-        self.handshake()
         envelope = {
             "jsonrpc": "2.0",
             "id": str(uuid.uuid4()),
@@ -155,6 +154,7 @@ class McpUpstream:
             "params": {"name": name, "arguments": arguments or {}},
         }
         try:
+            self.handshake()
             try:
                 parsed, status = self.exchange(envelope)
             except urllib.error.HTTPError as error:

@@ -182,6 +182,15 @@ class TestCallToolRetry(unittest.TestCase):
             (stream.tool_calls, upstream.stream, upstream.ready, stream.closed),
         )
 
+    def test_a_lost_stream_during_the_handshake_is_dropped(self) -> None:
+        module = load(transport="sse")
+        upstream = module.MCP_UPSTREAM
+        stream = LostStream(module.sse.SseError)
+        upstream.stream, upstream.ready = stream, False
+        with self.assertRaises(module.sse.SseError):
+            upstream.call_tool("read_post", {"id": "7"})
+        self.assertEqual((None, True), (upstream.stream, stream.closed))
+
     def test_an_expired_session_is_renewed_and_the_call_sent_again(self) -> None:
         for status in (400, 404):
             with self.subTest(status=status):
