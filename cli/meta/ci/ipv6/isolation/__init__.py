@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 from cli.meta.ci.ipv6 import reachability
 from cli.meta.ci.ipv6.listeners import parse
-from cli.meta.ci.ipv6.reachability import MUSL_CLIENT, checked
+from cli.meta.ci.ipv6.reachability import checked
 
 if TYPE_CHECKING:
     from cli.meta.ci.ipv6.reachability import Runner
@@ -205,13 +205,17 @@ def _outcomes(
     return lines
 
 
-def probe(runner: Runner, container: str, found: list[Target]) -> list[Attempt]:
+def probe(
+    runner: Runner, container: str, found: list[Target], client: str
+) -> list[Attempt]:
     """Attack every target over an injected route and run both controls.
 
     Args:
         runner: runs a command, :func:`reachability.run` outside tests.
         container: the infinito container that holds the inner Docker.
         found: what :func:`targets` returned.
+        client: the image of the attacker and the local control, a Python
+            with ``ip`` and ``sh``.
     """
     if not found:
         return []
@@ -228,7 +232,7 @@ def probe(runner: Runner, container: str, found: list[Target]) -> list[Attempt]:
             "--rm",
             "--network",
             "host",
-            MUSL_CLIENT,
+            client,
             "python",
             "-c",
             CONNECT,
@@ -249,7 +253,7 @@ def probe(runner: Runner, container: str, found: list[Target]) -> list[Attempt]:
             network,
             "--cap-add",
             "NET_ADMIN",
-            MUSL_CLIENT,
+            client,
             "sh",
             "-c",
             " && ".join([*routes, 'exec python -c "$0" "$@"']),
