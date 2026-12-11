@@ -320,10 +320,13 @@ if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
 	ipv6_firewall
 	echo ">>> listeners of the dual-stack containers"
 	ipv6_listeners | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
+	_glibc_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-glibc-client mirror)"
+	_musl_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-musl-client mirror)"
 	echo ">>> glibc and musl clients of the dual-stack containers"
-	"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}"
+	"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}" \
+		--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
 	echo ">>> another host with an injected route to the dual-stack networks"
-	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}"
+	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
 fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
