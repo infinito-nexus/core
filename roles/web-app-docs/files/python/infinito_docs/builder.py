@@ -70,8 +70,8 @@ class Builder:
 
     def _stopped(self, marker, exc):
         """Args:
-            marker: queue file name, ``version`` or ``version:code``.
-            exc: the :class:`BuildStopped` the run raised.
+        marker: queue file name, ``version`` or ``version:code``.
+        exc: the :class:`BuildStopped` the run raised.
         """
         (self.states / f"{marker}.json").unlink(missing_ok=True)
         print(f"build {marker} stopped: {exc}", file=sys.stderr, flush=True)

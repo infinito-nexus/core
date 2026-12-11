@@ -81,7 +81,9 @@ def render_swarm(services=SERVICES):
         return ""
 
     environment = Environment(
-        loader=ChoiceLoader([DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]),
+        loader=ChoiceLoader(
+            [DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]
+        ),
         autoescape=select_autoescape(default_for_string=False),
         trim_blocks=True,
         lstrip_blocks=True,

@@ -155,7 +155,9 @@ def check_inventory(listing, login, agent_keys, permit_default):
     """
     for host, variables in inventory_hosts(listing).items():
         merged = (
-            {LOGIN_VAR: login, **variables} if isinstance(variables, dict) else variables
+            {LOGIN_VAR: login, **variables}
+            if isinstance(variables, dict)
+            else variables
         )
         try:
             check(merged, agent_keys, permit_default)
@@ -174,9 +176,10 @@ def main(stdin, stderr, argv=()):
     Returns:
         0 when the run keeps its key login, 1 on a refusal.
     """
+    if len(argv) > 1:
+        print(f"{SCRIPT}: takes at most one login", file=stderr)
+        return 1
     try:
-        if len(argv) > 1:
-            raise LockoutError("takes at most one login")
         listed = subprocess.run(
             ["ssh-add", "-L"], capture_output=True, text=True, check=False
         )

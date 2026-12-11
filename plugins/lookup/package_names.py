@@ -1,4 +1,4 @@
-"""    {{ lookup('package_names', 'container-runtime') }}
+"""{{ lookup('package_names', 'container-runtime') }}
 
 Args:
     terms: package ids declared in a ``meta/packages.yml``.

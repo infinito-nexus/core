@@ -287,11 +287,11 @@ class FollowTests(ClientCase):
             + self.response(1, self.entry("uid=otter," + USERS_DN, uid=["otter"]))
             + self.response(1, self.done(0))
         )
-        seen = []
+        follow = iter(self.follow(connection))
+        seen = [next(follow), next(follow)]
 
         with self.assertRaises(mod.DirectoryError):
-            for found in self.follow(connection):
-                seen.append(found)
+            next(follow)
 
         self.assertEqual(
             seen,
@@ -308,9 +308,7 @@ class FollowTests(ClientCase):
             + self.response(1, self.done(0))
         )
 
-        found = connection.search(
-            USERS_DN, mod.SCOPE_ONE_LEVEL, mod.present("uid"), []
-        )
+        found = connection.search(USERS_DN, mod.SCOPE_ONE_LEVEL, mod.present("uid"), [])
 
         self.assertEqual(found, [(BIBER_DN, {"uid": ["biber"]})])
         self.assertEqual(self.sent_request(connection)[1], [])

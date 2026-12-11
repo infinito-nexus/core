@@ -142,6 +142,8 @@ def dnf_install(manager):
 
 def dnf_download(manager):
     return f"{manager} --assumeyes upgrade --downloadonly containerd.io docker-ce"
+
+
 APT_DOWNLOAD = (
     "apt-get --assume-yes --download-only --only-upgrade "
     "--allow-change-held-packages install containerd.io docker-ce"
@@ -393,7 +395,9 @@ class TestReconcileRuntime(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn("could not download docker", out)
-        pacman_calls = [line for line in calls.splitlines() if line.startswith("pacman")]
+        pacman_calls = [
+            line for line in calls.splitlines() if line.startswith("pacman")
+        ]
         self.assertEqual(
             pacman_calls,
             [

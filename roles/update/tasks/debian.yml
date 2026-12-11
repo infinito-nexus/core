@@ -18,7 +18,7 @@
     update_apt_query:
       - dpkg-query
       - --show
-      - '--showformat=${db:Status-Status} ${Package}\n'
+      - "--showformat=${db:Status-Status} ${Package}\\n"
   register: update_apt_runtime
   changed_when: false
   failed_when: update_apt_runtime.rc not in [0, 1]

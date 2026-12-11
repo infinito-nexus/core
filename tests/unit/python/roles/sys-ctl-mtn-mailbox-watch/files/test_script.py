@@ -53,7 +53,7 @@ def load_module():
     return module
 
 
-class Stopped(Exception):
+class StoppedError(Exception):
     pass
 
 
@@ -184,13 +184,13 @@ class MainTests(unittest.TestCase):
         def sleep(seconds):
             pauses.append(seconds)
             if len(pauses) == rounds:
-                raise Stopped
+                raise StoppedError
 
         stdout = io.StringIO()
         with (
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(io.StringIO()),
-            self.assertRaises(Stopped),
+            self.assertRaises(StoppedError),
         ):
             self.mod.main(
                 ["--directory", str(self.directory), "--retry-seconds", "2"],

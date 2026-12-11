@@ -110,7 +110,8 @@
 - name: "🔧 Upgrade the container runtime and resync dockerd with containerd"
   become: true
   ansible.builtin.script: >-
-    shell/reconcile_runtime.sh {{ ([SYS_SVC_CONTAINER_RUNTIME_PACKAGE_TIMEOUT, ansible_facts['pkg_mgr']] + SYS_SVC_CONTAINER_RUNTIME_PACKAGES) | map('quote') | join(' ') }}
+    shell/reconcile_runtime.sh {{ ([SYS_SVC_CONTAINER_RUNTIME_PACKAGE_TIMEOUT, ansible_facts['pkg_mgr']] + SYS_SVC_CONTAINER_RUNTIME_PACKAGES) | map('quote') | join('
+    ') }}
   register: sys_svc_container_runtime_reconcile
   changed_when: "'RECONCILED:' in sys_svc_container_runtime_reconcile.stdout"
   throttle: 1

@@ -7,7 +7,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 
 from ansible.errors import AnsibleFilterError
 from ansible.parsing.dataloader import DataLoader
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
@@ -109,7 +109,10 @@ def _render_name(template: str, services: dict) -> str:
             node = node[part]
         return node
 
-    env = Environment(undefined=StrictUndefined)
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.globals["lookup"] = lookup
     return env.from_string(template).render(application_id=APPLICATION_ID)
 

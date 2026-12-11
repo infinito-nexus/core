@@ -64,9 +64,9 @@ class TestInternalNetworks(unittest.TestCase):
         self.assertEqual(networks["default"]["name"], "semaphore")
 
     def test_an_internal_bridge_keeps_its_mtu_next_to_the_isolated_gateway(self):
-        networks = load_yaml_str(compose("compose", internal=("export",), bridge_mtu=1400))[
-            "networks"
-        ]
+        networks = load_yaml_str(
+            compose("compose", internal=("export",), bridge_mtu=1400)
+        )["networks"]
         self.assertEqual(
             networks["export"]["driver_opts"],
             {
@@ -76,9 +76,9 @@ class TestInternalNetworks(unittest.TestCase):
         )
 
     def test_negative_control_the_role_bridge_keeps_its_gateway(self):
-        networks = load_yaml_str(compose("compose", internal=("export",), bridge_mtu=1400))[
-            "networks"
-        ]
+        networks = load_yaml_str(
+            compose("compose", internal=("export",), bridge_mtu=1400)
+        )["networks"]
         self.assertNotIn(
             "com.docker.network.bridge.gateway_mode_ipv4",
             networks["default"].get("driver_opts", {}),

@@ -219,19 +219,18 @@
       delegate_to: "{{ STACK_HOST }}"
   when: OPENLDAP_PROVISION_UPDATE | bool
 
-- name: "⏱️ Load the RBAC sync timer that seeds mailboxes of runtime accounts"
-  ansible.builtin.include_role:
-    name: sys-ctl-mtn-rbac-sync
-  when:
-    - OPENLDAP_EMAIL_MAILBOX | bool
-    - run_once_sys_ctl_mtn_rbac_sync is not defined
+- name: "📬 Seed the mailboxes of runtime accounts"
+  when: OPENLDAP_EMAIL_MAILBOX | bool
+  block:
+    - name: "⏱️ Load the RBAC sync timer that seeds mailboxes of runtime accounts"
+      ansible.builtin.include_role:
+        name: sys-ctl-mtn-rbac-sync
+      when: run_once_sys_ctl_mtn_rbac_sync is not defined
 
-- name: "👂 Load the mailbox watch that seeds runtime accounts as OpenLDAP stores them"
-  ansible.builtin.include_role:
-    name: sys-ctl-mtn-mailbox-watch
-  when:
-    - OPENLDAP_EMAIL_MAILBOX | bool
-    - run_once_sys_ctl_mtn_mailbox_watch is not defined
+    - name: "👂 Load the mailbox watch that seeds runtime accounts as OpenLDAP stores them"
+      ansible.builtin.include_role:
+        name: sys-ctl-mtn-mailbox-watch
+      when: run_once_sys_ctl_mtn_mailbox_watch is not defined
 
 - name: "🧹 Stop the RBAC sync timer from seeding mailboxes under the external policy"
   ansible.builtin.include_role:

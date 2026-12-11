@@ -6,6 +6,8 @@ import unittest
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 GROUP_VARS = "group_vars/all/00_general.yml"
 POLICY = "DEPLOY_RUNS_WORKSPACE_SPECS"
@@ -40,16 +42,19 @@ def expressions() -> dict[str, str]:
         ``{name: expression}`` for the policy, the partner switch, Semaphore's
         suites and every partner's workspace gate.
     """
+    group_vars = load_yaml_any(str(PROJECT_ROOT / GROUP_VARS))
+    semaphore_vars = load_yaml_any(
+        str(PROJECT_ROOT / "roles/web-app-semaphore" / ROLE_FILE_VARS_MAIN)
+    )
     found = {
-        POLICY: _line(GROUP_VARS, rf'^{POLICY}: "(.*)"'),
-        PARTNER: _line(GROUP_VARS, rf'^{PARTNER}: "(.*)"'),
-        "web-app-semaphore": _line(
-            "roles/web-app-semaphore/vars/main.yml",
-            r'^SEMAPHORE_WORKSPACES_SUITES: "(.*)"$',
-        ),
+        POLICY: group_vars[POLICY],
+        PARTNER: group_vars[PARTNER],
+        "web-app-semaphore": semaphore_vars["SEMAPHORE_WORKSPACES_SUITES"],
     }
     for role, key in PARTNERS.items():
-        found[role] = _line(f"roles/{role}/templates/playwright.env.j2", rf"^{key}=(.*)$")
+        found[role] = _line(
+            f"roles/{role}/templates/playwright.env.j2", rf"^{key}=(.*)$"
+        )
     return found
 
 
@@ -86,7 +91,12 @@ def pass_findings(found: dict[str, str]) -> list[str]:
     """
     findings = []
     run, skip = (SUITES, "true"), ([], "false")
-    want = {(False, False): run, (True, False): skip, (False, True): run, (True, True): run}
+    want = {
+        (False, False): run,
+        (True, False): skip,
+        (False, True): run,
+        (True, True): run,
+    }
     for (update, swarm), (suites, gate) in want.items():
         label = f"update={update} swarm={swarm}"
         if render(found, "web-app-semaphore", update, swarm) != suites:
@@ -103,9 +113,13 @@ class TestWorkspaceFirstPass(unittest.TestCase):
     def test_workspace_specs_skip_only_the_compose_update_deploy(self) -> None:
         self.assertEqual(pass_findings(expressions()), [])
 
-    def test_negative_control_without_the_policy_the_compose_update_deploy_runs_them(self) -> None:
+    def test_negative_control_without_the_policy_the_compose_update_deploy_runs_them(
+        self,
+    ) -> None:
         found = expressions()
-        found["web-app-semaphore"] = found["web-app-semaphore"].replace(SEMAPHORE_STRIP, "")
+        found["web-app-semaphore"] = found["web-app-semaphore"].replace(
+            SEMAPHORE_STRIP, ""
+        )
         found[PARTNER] = found[PARTNER].replace(PARTNER_STRIP, "")
         label = "update=True swarm=False"
         self.assertEqual(
@@ -113,7 +127,9 @@ class TestWorkspaceFirstPass(unittest.TestCase):
             [f"web-app-semaphore {label}", *(f"{role} {label}" for role in PARTNERS)],
         )
 
-    def test_negative_control_a_mode_blind_policy_skips_the_swarm_update_deploy(self) -> None:
+    def test_negative_control_a_mode_blind_policy_skips_the_swarm_update_deploy(
+        self,
+    ) -> None:
         found = expressions()
         found[POLICY] = "{{ not (DEPLOY_IS_UPDATE | bool) }}"
         label = "update=True swarm=True"

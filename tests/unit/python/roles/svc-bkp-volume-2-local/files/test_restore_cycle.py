@@ -169,9 +169,7 @@ class TestScratchImage(unittest.TestCase):
     def test_an_unpullable_image_fails_before_the_teardown(self) -> None:
         result = _drill(DOCS, DOWN)
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(
-            result.stderr.count("STUB-PULLED"), len(_slept(result)) + 1
-        )
+        self.assertEqual(result.stderr.count("STUB-PULLED"), len(_slept(result)) + 1)
         self.assertIn("nothing was torn down", result.stdout)
         self.assertNotIn("Stopping every subject", result.stdout)
         self.assertEqual(_emptied(result), [])

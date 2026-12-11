@@ -594,7 +594,11 @@ class TestOpenTofuLayer(unittest.TestCase):
             "zone",
         ]
         self.assertEqual(
-            [line for line in validated.stdout.splitlines() if line.startswith("validated ")],
+            [
+                line
+                for line in validated.stdout.splitlines()
+                if line.startswith("validated ")
+            ],
             [f"validated {name} with {flavor}" for name in names for flavor in FLAVORS],
         )
 
@@ -604,7 +608,9 @@ class TestOpenTofuLayer(unittest.TestCase):
         )
         validated = broken.run("validate", str(broken.opentofu))
         self.assertNotEqual(validated.returncode, 0)
-        self.assertIn(f"provider {EXTRA_PROVIDER} is not in the mirror", validated.stderr)
+        self.assertIn(
+            f"provider {EXTRA_PROVIDER} is not in the mirror", validated.stderr
+        )
         self.assertIn("validated", validated.stdout)
 
     def test_negative_control_a_lane_that_drops_its_status_hides_a_broken_pair(
@@ -615,7 +621,8 @@ class TestOpenTofuLayer(unittest.TestCase):
         )
         script = broken.directory / "blind.sh"
         script.write_text(
-            read_text(str(BUILD)).replace("wait -n || failed=1", "wait -n || true"), encoding="utf-8"
+            read_text(str(BUILD)).replace("wait -n || failed=1", "wait -n || true"),
+            encoding="utf-8",
         )
         broken.script = script
         validated = broken.run("validate", str(broken.opentofu))
