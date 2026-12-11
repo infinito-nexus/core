@@ -1,0 +1,267 @@
+"""Whether another host reaches a dual-stack container over its ULA through an injected route.
+
+An attacker container joins the outer network of the infinito container,
+routes the /64 of every dual-stack network of the inner Docker via the
+infinito container's IPv6 address on it, and connects to every container's
+ULA on its lowest TCP port that has no IPv6 publish. Every connect must fail.
+
+Two controls make that failure mean the infinito container refuses to forward
+the connect: the infinito container itself reaches the same address and port,
+and the attacker reaches the network's gateway, an address of the infinito
+container, through the same route on a port the infinito container serves on
+every IPv6 address.
+
+CLI: ``python -m cli.meta.ci.ipv6.isolation --container <infinito container>``.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from ipaddress import IPv6Address, IPv6Network, ip_address
+from typing import TYPE_CHECKING
+
+from cli.meta.ci.ipv6 import reachability
+from cli.meta.ci.ipv6.listeners import parse
+from cli.meta.ci.ipv6.reachability import MUSL_CLIENT, checked
+
+if TYPE_CHECKING:
+    from cli.meta.ci.ipv6.reachability import Runner
+
+OK = "ok"
+CONNECT = (
+    "import socket, sys\n"
+    "pairs = sys.argv[1:]\n"
+    "for host, port in zip(pairs[::2], pairs[1::2]):\n"
+    "    try:\n"
+    "        socket.create_connection((host, int(port)), timeout=5).close()\n"
+    "        print('ok')\n"
+    "    except OSError as exc:\n"
+    "        print(type(exc).__name__)\n"
+)
+
+
+@dataclass(frozen=True)
+class Target:
+    """A container port the attacker must not reach.
+
+    Args:
+        network: the dual-stack network of the inner Docker.
+        subnet6: the network's IPv6 subnet, which the attacker routes.
+        gateway: the network's IPv6 gateway, an address of the infinito
+            container.
+        container: the container name.
+        address: the container's ULA on the network.
+        port: the lowest TCP port the container serves to IPv6 clients
+            without an IPv6 publish.
+    """
+
+    network: str
+    subnet6: IPv6Network
+    gateway: IPv6Address
+    container: str
+    address: IPv6Address
+    port: int
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """The attack on one target and its two controls.
+
+    Args:
+        target: what the attacker probed.
+        local: the outcome of the infinito container's own connect to the
+            target, ``ok`` or the exception name.
+        gateway: the outcome of the attacker's connect to the target
+            network's gateway.
+        control_port: the port of that gateway connect.
+        attack: the outcome of the attacker's connect to the target.
+    """
+
+    target: Target
+    local: str
+    gateway: str
+    control_port: int
+    attack: str
+
+    @property
+    def failure(self) -> str:
+        """Why the attempt proves no isolation, empty when it does."""
+        if self.local != OK:
+            return f"the infinito container does not reach it ({self.local})"
+        if self.gateway != OK:
+            return f"the injected route does not reach the gateway ({self.gateway})"
+        if self.attack == OK:
+            return "reached over the injected route"
+        return ""
+
+
+def _published_on_ipv6(ports: dict) -> set[int]:
+    found = set()
+    for key, bindings in ports.items():
+        number, _, protocol = key.partition("/")
+        if protocol != "tcp":
+            continue
+        for binding in bindings or []:
+            host = binding["HostIp"]
+            if not host or ip_address(host).version == 6:
+                found.add(int(number))
+    return found
+
+
+def targets(runner: Runner, container: str) -> list[Target]:
+    """The container ports of the dual-stack networks without an IPv6 publish.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container that holds the inner Docker.
+
+    Returns:
+        One target per container and dual-stack network, on the lowest port
+        it serves to IPv6 clients that no IPv6 host address publishes; a
+        container without one is left out.
+    """
+    found = reachability.targets(runner, container)
+    if not found:
+        return []
+    names = sorted({item.container for item in found})
+    inspected = {
+        item["Name"].lstrip("/"): item["NetworkSettings"]
+        for item in json.loads(
+            checked(runner, ["docker", "exec", container, "docker", "inspect", *names])
+        )
+    }
+    result = []
+    for item in found:
+        settings = inspected[item.container]
+        published = _published_on_ipv6(settings["Ports"] or {})
+        ports = [port for port in item.ports if port not in published]
+        if not ports:
+            continue
+        network = settings["Networks"][item.network]
+        if not network["IPv6Gateway"]:
+            raise RuntimeError(f"network {item.network} has no IPv6 gateway")
+        result.append(
+            Target(
+                item.network,
+                item.subnet6,
+                ip_address(network["IPv6Gateway"]),
+                item.container,
+                ip_address(network["GlobalIPv6Address"]),
+                ports[0],
+            )
+        )
+    return result
+
+
+def uplink(runner: Runner, container: str) -> tuple[str, IPv6Address]:
+    """The outer network of the infinito container and its IPv6 address on it.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container.
+
+    Raises:
+        RuntimeError: the container has no IPv6 address on any network.
+    """
+    item = json.loads(checked(runner, ["docker", "inspect", container]))[0]
+    for name, network in sorted(item["NetworkSettings"]["Networks"].items()):
+        if network["GlobalIPv6Address"]:
+            return name, ip_address(network["GlobalIPv6Address"])
+    raise RuntimeError(f"{container} has no IPv6 address on any network")
+
+
+def host_port(runner: Runner, container: str) -> int:
+    """The lowest TCP port the infinito container serves on every IPv6 address.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container.
+
+    Raises:
+        RuntimeError: no socket of the container listens on ``::``.
+    """
+    rows = [
+        f"{container} tcp6 {line}"
+        for line in checked(
+            runner, ["docker", "exec", container, "cat", "/proc/net/tcp6"]
+        ).splitlines()
+    ]
+    _, listeners = parse(rows)
+    ports = sorted(item.port for item in listeners if item.address == IPv6Address(0))
+    if not ports:
+        raise RuntimeError(f"{container} listens on no TCP port of ::")
+    return ports[0]
+
+
+def _outcomes(
+    runner: Runner, argv: list[str], pairs: list[tuple[IPv6Address, int]]
+) -> list[str]:
+    lines = checked(
+        runner, [*argv, *(str(value) for pair in pairs for value in pair)]
+    ).split()
+    if len(lines) != len(pairs):
+        raise RuntimeError(f"{len(pairs)} connects printed {len(lines)} outcomes")
+    return lines
+
+
+def probe(runner: Runner, container: str, found: list[Target]) -> list[Attempt]:
+    """Attack every target over an injected route and run both controls.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container that holds the inner Docker.
+        found: what :func:`targets` returned.
+    """
+    if not found:
+        return []
+    network, via = uplink(runner, container)
+    port = host_port(runner, container)
+    local = _outcomes(
+        runner,
+        [
+            "docker",
+            "exec",
+            container,
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "host",
+            MUSL_CLIENT,
+            "python",
+            "-c",
+            CONNECT,
+        ],
+        [(item.address, item.port) for item in found],
+    )
+    routes = [
+        f"ip -6 route add {subnet} via {via}"
+        for subnet in sorted({item.subnet6 for item in found})
+    ]
+    remote = _outcomes(
+        runner,
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            network,
+            "--cap-add",
+            "NET_ADMIN",
+            MUSL_CLIENT,
+            "sh",
+            "-c",
+            " && ".join([*routes, 'exec python -c "$0" "$@"']),
+            CONNECT,
+        ],
+        [
+            pair
+            for item in found
+            for pair in ((item.gateway, port), (item.address, item.port))
+        ],
+    )
+    return [
+        Attempt(item, local[index], remote[2 * index], port, remote[2 * index + 1])
+        for index, item in enumerate(found)
+    ]
