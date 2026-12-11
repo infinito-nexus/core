@@ -6,6 +6,7 @@ NETWORK_ULA_PREFIX: ""
 NETWORK_IPV6_ACTIVE: "{{ 'ipv6' in NETWORK_IP_FAMILIES }}"
 NETWORK_RESOLVER_IPV6: "{{ NETWORK_IPV6_ACTIVE | bool | on_off }}"
 NETWORK_AAAA_ENABLED: "{{ networks.internet.ip6 | is_global_ip }}"
+NETWORK_IPV6_FORWARDING_SYSCTL_FILE: "/etc/sysctl.d/99-infinito-ipv6-forwarding.conf"
 NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.1.1.1 # nocheck: hardcoded-dns-resolver
   - 8.8.8.8 # nocheck: hardcoded-dns-resolver
