@@ -3,8 +3,8 @@
   ansible.builtin.shell: >
     container exec {{ WORDPRESS_CONTAINER_ADDRESS }} cat /proc/1/comm
   register: wordpress_entrypoint_done
-  retries: 60
-  delay: 2
+  retries: 120
+  delay: 5
   changed_when: false
   until: (wordpress_entrypoint_done.stdout | trim) == 'apache2'
 
