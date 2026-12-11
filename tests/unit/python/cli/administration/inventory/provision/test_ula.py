@@ -70,7 +70,7 @@ class TestEnsureUlaPrefix(unittest.TestCase):
         self.assertEqual(self._held("node-b"), "fd3c:9a51:7e02::/48")
 
     def test_an_invalid_sibling_prefix_is_refused_and_not_copied(self):
-        for invalid in ("fd00::/48", "fd3c:9a51:7e02:5::/64"):
+        for invalid in ("fd00::/48", "fd3c:9a51:7e02:5::/64", "2001:db8::/48"):
             with self.subTest(prefix=invalid):
                 sibling = self.host_vars / "node-a.yml"
                 sibling.write_text(f"NETWORK_ULA_PREFIX: {invalid}\n", encoding="utf-8")
