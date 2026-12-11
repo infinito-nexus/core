@@ -24,9 +24,6 @@ if TYPE_CHECKING:
 
     Runner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
-GLIBC_CLIENT = "python:3.13.15-slim"
-MUSL_CLIENT = "python:3.15.2-alpine3.23"
-CLIENTS = (("glibc", GLIBC_CLIENT, 6), ("musl", MUSL_CLIENT, 4))
 CLIENT_PROBE = (
     "import socket, sys\n"
     "family, kind, _, _, address = socket.getaddrinfo(\n"
@@ -173,16 +170,20 @@ def targets(runner: Runner, container: str) -> list[Target]:
     return sorted(found, key=lambda t: (t.network, t.container))
 
 
-def probe(runner: Runner, container: str, target: Target) -> list[Probe]:
+def probe(
+    runner: Runner, container: str, target: Target, glibc: str, musl: str
+) -> list[Probe]:
     """Let both clients resolve and connect to one target.
 
     Args:
         runner: runs a command, :func:`run` outside tests.
         container: the infinito container that holds the inner Docker.
         target: what both clients probe.
+        glibc: the image of the glibc client, a Debian Python.
+        musl: the image of the musl client, an Alpine Python.
     """
     probes = []
-    for client, image, version in CLIENTS:
+    for client, image, version in (("glibc", glibc, 6), ("musl", musl, 4)):
         done = runner(
             [
                 "docker",
