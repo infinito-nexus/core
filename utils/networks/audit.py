@@ -55,6 +55,9 @@ _IPV4_ANY = re.compile(r"(?<![\w.-])0\.0\.0\.0(?![\d./-])")
 _LOOPBACK_BIND = re.compile(
     r"(?i)\b(?:bind|listen)\w*\b[^\n]*?(?<!://)(?<![\w.])127\.0\.0\.1(?![\d./])"
 )
+_IPV6_ANY_BIND = re.compile(
+    r"(?i)\b(?:bind|listen)\w*\b[^\n]*?(?<![\w:])\[?::(?![\w:])"
+)
 _RESOLVER_IPV6_OFF = re.compile(r"\bipv6=off\b")
 _ALLOWLIST = re.compile(
     r"(?i)allow|trust|whitelist|relaynets|mynetworks|access-control|real_ip_from"
@@ -145,6 +148,8 @@ def text_findings(text: str) -> list[tuple[int, str]]:
             findings.append((number, "0.0.0.0 bind"))
         if _LOOPBACK_BIND.search(line):
             findings.append((number, "127.0.0.1 bind"))
+        if _IPV6_ANY_BIND.search(line):
+            findings.append((number, ":: bind"))
         if _RESOLVER_IPV6_OFF.search(line):
             findings.append((number, "ipv6=off resolver"))
         if (
