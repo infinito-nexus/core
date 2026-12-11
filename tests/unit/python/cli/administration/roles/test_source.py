@@ -111,6 +111,7 @@ class TestStage(_SourceFixture, unittest.TestCase):
         self.assertFalse((target / "Cargo.toml").exists())
         self.assertIn(f"(commit {sha})", origin.provenance)
         self.assertEqual("1.0.0", origin.version)
+        self.assertEqual(sha, origin.commit)
 
     def test_tag_reads_the_version_its_own_commit_declares(self):
         write(self.repo / "Cargo.toml", '[package]\nname = "demo"\nversion = "2.0.0"\n')
@@ -145,6 +146,7 @@ class TestStage(_SourceFixture, unittest.TestCase):
         self.assertFalse((target / "__pycache__").exists())
         self.assertIn("(working tree)", origin.provenance)
         self.assertEqual("1.0.0", origin.version)
+        self.assertEqual("", origin.commit)
 
     def test_local_directory_reads_the_version_of_its_working_tree(self):
         write(

@@ -137,6 +137,8 @@ Demoting to `eol` runs the same list the other way round: set the primary's `ena
 The storage delta on a demoted primary is therefore not the flag alone, and it differs per role: `web-app-minio` went from `enabled: true` to `enabled: false` and lost its `bond: 1` (`test_disabled_service_bond`), `web-app-jira` and `web-app-confluence` gained both a stored `enabled: false` and `shared: true` where their primary declared neither before, and `web-app-phpldapadmin` gained the stored `enabled: false` on its own.
 Examples of `eol` roles at the time of writing include `web-app-confluence`, `web-app-jira`, `web-app-minio`, `web-app-phpldapadmin`.
 
+A `deprecated` role MAY return to the stage it held before deprecation when the maintainers reverse the deprecation and the role still meets that stage's criteria; like the `eol` re-entry this is no predecessor edge, so the graph stays unchanged, and none of the `eol` storage steps above apply.
+
 ## Setting the value ✏️
 
 Set `lifecycle` on the role's primary entity in `meta/services.yml`.

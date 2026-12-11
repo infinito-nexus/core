@@ -324,6 +324,8 @@ def scan_config(p: ModuleType, workers: int):
             "severity": runtime["severity"],
             "fixed_only": runtime["fixed_only"],
             "workers": workers,
+            "cpus": None,
+            "mem_limit": None,
             "db_update": True,
             "trivy_unmatched_os": services["trivy"]["unmatched_os"],
         }
@@ -366,6 +368,8 @@ def main(argv=None) -> int:
     try:
         layout = p.Layout(
             runtime=user_runtime(),
+            cpus=config.cpus,
+            mem_limit=config.mem_limit,
             databases=cache / "db",
             sbom=cache / "sbom",
             work=work,
