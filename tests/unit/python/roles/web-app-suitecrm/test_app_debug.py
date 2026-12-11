@@ -20,7 +20,7 @@ def _ansible_jinja() -> Environment:
     return env
 
 
-def _app_debug(*, debug: bool, sso: bool, mode: str) -> bool:
+def _app_debug(*, debug: bool, sso: bool, mode: str) -> int:
     """
     Args:
         debug: the answer of lookup('debug').
@@ -37,14 +37,12 @@ def _app_debug(*, debug: bool, sso: bool, mode: str) -> bool:
         raise AssertionError(f"APP_DEBUG renders an unexpected lookup{terms}")
 
     expression = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["SUITECRM_APP_DEBUG"]
-    return bool(
-        _ansible_jinja().compile_expression(
-            expression.strip().removeprefix("{{").removesuffix("}}")
-        )(lookup=lookup, SUITECRM_SSO_ENABLED=sso, compose_mode=mode)
-    )
+    return _ansible_jinja().compile_expression(
+        expression.strip().removeprefix("{{").removesuffix("}}")
+    )(lookup=lookup, SUITECRM_SSO_ENABLED=sso, compose_mode=mode)
 
 
-def _env_app_debug(app_debug: bool) -> str:
+def _env_app_debug(app_debug: int) -> str:
     """
     Args:
         app_debug: SUITECRM_APP_DEBUG as vars/main.yml resolves it.
