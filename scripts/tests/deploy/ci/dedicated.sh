@@ -217,7 +217,7 @@ if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	# nocheck: container-cp - host-to-container handover of the baseline deploy's inventory on the CI host itself
 	docker cp "${_carried_inventory}/." "${_up_container}:${_carried_inventory}/"
 	docker exec -w "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}" \
-		python3 -m cli.meta.ci.carry "${_carried_inventory}"
+		python3 -m cli.meta.ci.carry "${INFINITO_INVENTORY_DIR}"
 fi
 
 echo ">>> Starting the :53 sampler inside ${_up_container}"

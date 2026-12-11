@@ -9,7 +9,7 @@ from cli.administration.inventory.validate.applications import (
     compare_application_keys,
 )
 from cli.administration.inventory.validate.users import compare_user_keys
-from cli.meta.ci.carry import carry, main
+from cli.meta.ci.carry.__main__ import carry, inventories_of, main
 
 
 def _vault(indent: int) -> str:
@@ -63,22 +63,37 @@ def _tree(root: Path) -> Path:
 
 
 def _carried() -> tuple[dict, str, list[str]]:
-    """Returns:
-    the carried host_vars document, its text, and which of the vault password
-    file and devices.yml are left in the tree.
+    """
+    Returns:
+        the carried host_vars document, its text, and which of the vault
+        password file and devices.yml are left in the tree.
     """
     with tempfile.TemporaryDirectory() as raw:
         root = Path(raw)
         host_vars = _tree(root)
         carry(root, APPLICATIONS, USERS)
         document = load_document(host_vars)
-        text = host_vars.read_text(encoding="utf-8")  # nocheck: cache-read
+        text = host_vars.read_text(encoding="utf-8")  # nocheck: cache-read -- tempdir
         files = [
             name
             for name in ("round/.password", "round/devices.yml")
             if (root / name).is_file()
         ]
     return document, text, files
+
+
+def _inventories(*names: str) -> list[str]:
+    """Args:
+        names: directories created beside each other before the lookup.
+
+    Returns:
+        the names inventories_of finds for the base inventory ``github``.
+    """
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw)
+        for name in names:
+            (root / name).mkdir()
+        return [path.name for path in inventories_of(root / "github")]
 
 
 class TestCarry(unittest.TestCase):
@@ -130,6 +145,21 @@ class TestCarry(unittest.TestCase):
         ):
             main([str(Path(raw) / "absent")])
         self.assertNotEqual(raised.exception.code, 0)
+
+
+class TestInventoriesOf(unittest.TestCase):
+    def test_the_base_inventory_is_carried(self) -> None:
+        self.assertEqual(_inventories("github"), ["github"])
+
+    def test_the_round_inventories_beside_the_base_are_carried(self) -> None:
+        self.assertEqual(_inventories("github-0", "github-1"), ["github-0", "github-1"])
+
+    def test_negative_control_other_inventories_beside_it_stay_untouched(
+        self,
+    ) -> None:
+        self.assertEqual(
+            _inventories("github", "github-act", "act", "localhost"), ["github"]
+        )
 
 
 if __name__ == "__main__":

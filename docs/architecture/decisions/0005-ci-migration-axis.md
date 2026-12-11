@@ -83,7 +83,7 @@ itself changes between releases (init, inventory layout, deploy scripts).
   volumes, so `/var/lib/infinito` and `/etc/letsencrypt` survive with the Docker
   root. Pass 2 runs the tree under test on that stack; of the inventory pass 1
   generated it keeps only the credentials
-  ([carry.py](../../../cli/meta/ci/carry.py)), so they stay valid while init
+  ([carry](../../../cli/meta/ci/carry/__main__.py)), so they stay valid while init
   rebuilds every other key against the current role contract, which rejects
   the keys of removed roles and settings. Pass 2 is the regular deploy
   including `--full-cycle`, so the existing async update pass also runs on the

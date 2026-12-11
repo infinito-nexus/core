@@ -84,7 +84,7 @@ compat_baseline_test_stages_off() {
 	done
 }
 
-# Param: $1 baseline checkout root
+# Param: $1 - baseline checkout root
 compat_baseline_stack_volumes_kept() {
 	local dir="${1%/}/${COMPAT_DOWN_DIR}"
 	local -a files
