@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from ipaddress import ip_address, ip_network
 
 from cli.meta.ci.ipv6 import isolation, reachability
@@ -19,9 +19,9 @@ from cli.meta.ci.ipv6.isolation import (
     uplink,
 )
 from cli.meta.ci.ipv6.isolation.__main__ import main
-from cli.meta.ci.ipv6.reachability import MUSL_CLIENT
 
 INFINITO = "infinito"
+MUSL_CLIENT = "python:musl"
 OUTER = "infinito_default"
 VIA = "fd00:a::10"
 SUBNET6 = "fd3f:6fa1:8374:1f::/64"
@@ -162,10 +162,14 @@ class TestControls(unittest.TestCase):
             host_port(docker, INFINITO)
 
 
+def _probe(docker: FakeDocker, found: list[Target]) -> list[isolation.Attempt]:
+    return probe(docker, INFINITO, found, MUSL_CLIENT)
+
+
 class TestProbe(unittest.TestCase):
     def test_the_attacker_routes_the_subnet_via_the_infinito_container(self):
         docker = FakeDocker()
-        probe(docker, INFINITO, [TARGET])
+        _probe(docker, [TARGET])
         self.assertEqual(
             [
                 "docker",
@@ -190,13 +194,13 @@ class TestProbe(unittest.TestCase):
 
     def test_the_local_control_runs_in_the_infinito_network_namespace(self):
         docker = FakeDocker()
-        probe(docker, INFINITO, [TARGET])
+        _probe(docker, [TARGET])
         local = docker.run(["docker", "exec", INFINITO, "docker", "run"])
         self.assertEqual(["--network", "host", MUSL_CLIENT], local[6:9])
         self.assertEqual([ULA, "80"], local[-2:])
 
     def test_a_dropped_attack_with_both_controls_passing_is_isolated(self):
-        attempt = probe(FakeDocker(), INFINITO, [TARGET])[0]
+        attempt = _probe(FakeDocker(), [TARGET])[0]
         self.assertEqual(
             ("ok", "ok", "TimeoutError"),
             (attempt.local, attempt.gateway, attempt.attack),
@@ -204,25 +208,25 @@ class TestProbe(unittest.TestCase):
         self.assertEqual("", attempt.failure)
 
     def test_a_reached_port_fails(self):
-        attempt = probe(_docker(remote="ok ok"), INFINITO, [TARGET])[0]
+        attempt = _probe(_docker(remote="ok ok"), [TARGET])[0]
         self.assertEqual("reached over the injected route", attempt.failure)
 
     def test_a_closed_port_proves_nothing(self):
         docker = _docker(local="ConnectionRefusedError")
-        self.assertIn("does not reach it", probe(docker, INFINITO, [TARGET])[0].failure)
+        self.assertIn("does not reach it", _probe(docker, [TARGET])[0].failure)
 
     def test_a_broken_route_proves_nothing(self):
         docker = _docker(remote="TimeoutError TimeoutError")
-        failure = probe(docker, INFINITO, [TARGET])[0].failure
+        failure = _probe(docker, [TARGET])[0].failure
         self.assertIn("does not reach the gateway", failure)
 
     def test_a_missing_outcome_is_refused(self):
         with self.assertRaisesRegex(RuntimeError, "2 connects printed 1 outcomes"):
-            probe(_docker(remote="ok"), INFINITO, [TARGET])
+            _probe(_docker(remote="ok"), [TARGET])
 
     def test_no_target_starts_no_container(self):
         docker = FakeDocker()
-        self.assertEqual([], probe(docker, INFINITO, []))
+        self.assertEqual([], _probe(docker, []))
         self.assertEqual([], docker.calls)
 
 
@@ -234,8 +238,12 @@ class TestMain(unittest.TestCase):
             _found(*found),
             redirect_stdout(out),
         ):
-            code = main(["--container", INFINITO])
+            code = main(["--container", INFINITO, "--client", MUSL_CLIENT])
         return code, out.getvalue()
+
+    def test_the_client_image_is_required(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["--container", INFINITO])
 
     def test_an_isolated_port_passes(self):
         code, out = self._main(FakeDocker(), FOUND)
