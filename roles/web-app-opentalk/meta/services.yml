@@ -118,7 +118,7 @@ controller:
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
-  version: v1.13.11
+  version: v1.14.0
   min_storage: 238MB
   cpus: "2.0"
   mem_reservation: 512m
@@ -133,11 +133,6 @@ livekit:
       relay:
         start: 60000
         end: 60999
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v1.13.11"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — object store, no Playwright surface; the live S3 backend is the seaweedfs block below, web-app-minio is end of life and stays off
 minio:
   enabled: false # nocheck: dynamic-flag

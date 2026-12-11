@@ -21,9 +21,7 @@ def _load_module(rel_path: str, name: str):
     return mod
 
 
-MODULE = _load_module(
-    "roles/web-app-wordpress/filter_plugins/keycloak_user_id.py", "keycloak_user_id"
-)
+MODULE = _load_module("plugins/filter/keycloak_user_id.py", "keycloak_user_id")
 JVM_WARNINGS = (
     (
         "[0.001s][warning][os,container] Cgroup memory controller path at "
