@@ -25,6 +25,9 @@
       args:
         MCP_ADAPTER_BASE_IMAGE: {{ lookup('config', application_id, 'services.jellyfinmcp.image') }}
         MCP_ADAPTER_BASE_VERSION: "{{ lookup('config', application_id, 'services.jellyfinmcp.version') }}"
+        MCP_ADAPTER_USER: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.username') }}"
+        MCP_ADAPTER_UID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.uid') }}"
+        MCP_ADAPTER_GID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.gid') }}"
     {{ lookup('compose_only', 'container_name', JELLYFIN_MCP_CONTAINER) }}
     read_only: true
     cap_drop:

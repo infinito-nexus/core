@@ -14,10 +14,11 @@ from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 from utils.roles.mapping import (
-    ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
+
+from ._volumes import load_volumes
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 SERVER_ENV = ROLE / "templates" / "env.j2"
@@ -372,7 +373,7 @@ def render_env(template: str, variables: dict, provision_env: str) -> dict[str, 
         ``{name: value}`` of the env file ``template`` renders to, the
         container env base left out.
     """
-    volumes = _yaml(ROLE_FILE_META_VOLUMES)
+    volumes = load_volumes()
     environment = Environment(
         loader=DictLoader(
             {
@@ -646,7 +647,7 @@ class TestRunnerIsolation(unittest.TestCase):
         self.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
         self.dockerfile = _text(DOCKERFILE)
         self.variables = _yaml(ROLE_FILE_VARS_MAIN)
-        self.volumes = _yaml(ROLE_FILE_META_VOLUMES)
+        self.volumes = load_volumes()
 
     def test_the_server_hands_every_template_to_the_runner(self):
         self.assertEqual(remote_runner_findings(self.server_env), [])

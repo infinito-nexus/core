@@ -16,7 +16,8 @@ pressure) commands=(trashbin:expire preview:cleanup) ;;
 	exit 64
 	;;
 esac
+user="${NEXTCLOUD_GARBAGE_COLLECTOR_USER:?}"
 
 for command in "${commands[@]}"; do
-	container exec -u "${NEXTCLOUD_GARBAGE_COLLECTOR_USER:?}" "${GARBAGE_COLLECTOR_ADDRESS:?}" timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT:?}" "${NEXTCLOUD_GARBAGE_COLLECTOR_OCC:?}" "${command}"
+	container exec -u "${user}" "${GARBAGE_COLLECTOR_ADDRESS:?}" timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT:?}" "${NEXTCLOUD_GARBAGE_COLLECTOR_OCC:?}" "${command}"
 done

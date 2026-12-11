@@ -7,6 +7,7 @@ from utils.cache.users.accounts import (
     IDENTITY_ACCOUNT,
     holds_directory_only,
 )
+from utils.cache.users.scope import is_container_scoped
 
 
 def _accounts(user):
@@ -29,7 +30,7 @@ def reserved_usernames(users_dict):
     results = []
 
     for user in users_dict.values():
-        if not isinstance(user, dict):
+        if not isinstance(user, dict) or is_container_scoped(user):
             continue
         if IDENTITY_ACCOUNT in _accounts(user):
             continue

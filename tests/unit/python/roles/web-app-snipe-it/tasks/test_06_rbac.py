@@ -10,13 +10,16 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-snipe-it"
 RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
 DOCKERFILE = ROLE / "files/Dockerfile"
+COMPOSE = ROLE / "templates/compose.yml.j2"
 WEB_USER = "SNIPE_IT_WEB_USER"
+WEB_USER_LOOKUP = re.compile(r"\{\{ lookup\('users', '([^']+)'\)\.username \}\}")
 BUILD_USER = re.compile(r"^USER (?!root$)(\S+)$", re.MULTILINE)
 CONVERGE_EXEC = "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c"
 CONVERGE_ARGS = (
@@ -178,8 +181,20 @@ class TestLdapLogConverge(unittest.TestCase):
 
 class TestWebUser(unittest.TestCase):
     def test_the_web_user_is_the_user_the_image_builds_the_code_as(self) -> None:
+        dockerfile = read_text(str(DOCKERFILE))
+        build_arg = f"${{{WEB_USER}}}"
+        self.assertIn(f"ARG {WEB_USER}\n", dockerfile)
+        self.assertEqual([build_arg], BUILD_USER.findall(dockerfile))
+        self.assertIn(f"--chown={build_arg}:{build_arg} ", dockerfile)
+        self.assertIn(f'{WEB_USER}: "{{{{ {WEB_USER} }}}}"', read_text(str(COMPOSE)))
+
+    def test_the_web_user_is_a_container_user_the_role_declares(self) -> None:
         declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[WEB_USER]
-        self.assertEqual([declared], BUILD_USER.findall(read_text(str(DOCKERFILE))))
+        lookup = WEB_USER_LOOKUP.fullmatch(declared)
+        self.assertIsNotNone(lookup, declared)
+        key = lookup.group(1)
+        self.assertIn(key, load_yaml_any(str(ROLE / ROLE_FILE_META_USERS)))
+        self.assertTrue(get_user_defaults()[key]["username"])
 
 
 if __name__ == "__main__":

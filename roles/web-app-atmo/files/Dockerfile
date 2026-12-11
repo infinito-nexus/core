@@ -44,9 +44,11 @@ COPY atmo_bridge/ /opt/atmo/atmo_bridge/
 
 ARG ATMO_DATA_DIR
 ARG ATMO_BRIDGE_STATE_DIR
+ARG ATMO_UID
+ARG ATMO_GID
 RUN mkdir -p "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}" && \
-    chown -R node:node /app/apps/web "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}"
+    chown -R "${ATMO_UID}:${ATMO_GID}" /app/apps/web "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}"
 
 ENV WRANGLER_SEND_METRICS=false
-USER node
+USER ${ATMO_UID}:${ATMO_GID}
 WORKDIR /app/apps/web

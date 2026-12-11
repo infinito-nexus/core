@@ -20,6 +20,8 @@
         ERPNEXT_IMAGE: "{{ ERPNEXT_IMAGE }}"
         ERPNEXT_VERSION: "{{ ERPNEXT_VERSION }}"
         ERPNEXT_LOGIN_RBAC_APP: "{{ ERPNEXT_LOGIN_RBAC_APP }}"
+        ERPNEXT_USER: "{{ ERPNEXT_USER }}"
+        ERPNEXT_GID: "{{ ERPNEXT_GID }}"
     {{ lookup('container_image', application_id, 'erpnext') }}
     {{ lookup('compose_only', 'container_name', ERPNEXT_BACKEND_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}

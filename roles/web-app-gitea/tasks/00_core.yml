@@ -16,6 +16,7 @@
   vars:
     garbage_collector_service_key: gitea
     garbage_collector_environment:
+      GITEA_GARBAGE_COLLECTOR_USER: "{{ GITEA_USER }}"
       GITEA_GARBAGE_COLLECTOR_MINUTES_ROUTINE: "{{ lookup('config', application_id, 'services.gitea.garbage_collector.minutes.routine') }}"
       GITEA_GARBAGE_COLLECTOR_MINUTES_PRESSURE: "{{ lookup('config', application_id, 'services.gitea.garbage_collector.minutes.pressure') }}"
 

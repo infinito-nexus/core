@@ -32,7 +32,9 @@
       args:
         CROSSPOSTER_BASE_IMAGE: "{{ OPENPOST_CROSSPOSTER_BASE_IMAGE }}"
         CROSSPOSTER_BASE_VERSION: "{{ OPENPOST_CROSSPOSTER_BASE_VERSION }}"
+        CROSSPOSTER_USER: "{{ OPENPOST_CROSSPOSTER_USER }}"
         CROSSPOSTER_UID: "{{ OPENPOST_CROSSPOSTER_UID }}"
+        CROSSPOSTER_GID: "{{ OPENPOST_CROSSPOSTER_GID }}"
     {{ lookup('container_image', application_id, service_name, image=OPENPOST_CROSSPOSTER_IMAGE) }}
     {{ lookup('compose_only', 'container_name', OPENPOST_CROSSPOSTER_NAME) }}
     {{ lookup('compose_only', 'pull_policy', 'never') }}
@@ -74,7 +76,9 @@
       args:
         PROVIDER_BASE_IMAGE: "{{ OPENPOST_PROVIDER_BASE_IMAGE }}"
         PROVIDER_BASE_VERSION: "{{ OPENPOST_PROVIDER_BASE_VERSION }}"
+        PROVIDER_USER: "{{ OPENPOST_PROVIDER_USER }}"
         PROVIDER_UID: "{{ OPENPOST_PROVIDER_UID }}"
+        PROVIDER_GID: "{{ OPENPOST_PROVIDER_GID }}"
     {{ lookup('container_image', application_id, service_name, image=OPENPOST_PROVIDER_IMAGE) }}
     {{ lookup('compose_only', 'container_name', OPENPOST_PROVIDER_NAME) }}
     {{ lookup('compose_only', 'pull_policy', 'never') }}

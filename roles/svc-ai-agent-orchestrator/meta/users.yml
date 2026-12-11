@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+orchestrator:
+  username: orchestrator
+  uid: 100
+  gid: 65534
+  scope: container
+  accounts: []
+  description: "Runtime user the self-built orchestrator image creates; Debian adduser --system on python slim, whose passwd holds no system user in 100-999, yields uid 100 in group nogroup 65534"

@@ -182,7 +182,6 @@ provider:
   image: python
   version: 3.15.3-slim
   name: openpost-provider
-  uid: 10002
   cpus: "0.25"
   mem_reservation: 64m
   mem_limit: 128m
@@ -209,7 +208,6 @@ crossposter:
   image: python
   version: 3.15.3-slim
   name: openpost-crossposter
-  uid: 10001
   cpus: "0.25"
   mem_reservation: 64m
   mem_limit: 256m

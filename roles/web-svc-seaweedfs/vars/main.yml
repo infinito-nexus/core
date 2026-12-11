@@ -4,6 +4,7 @@ entity_name: "{{ application_id | entity_name }}"
 
 SEAWEEDFS_CONTAINER: "{{ lookup('config', application_id, 'services.seaweedfs.name') }}"
 SEAWEEDFS_COLLECTION_COUNT: "{{ lookup('objstore_consumers', 'seaweedfs') | length + (1 if SEAWEEDFS_EXPORT.enabled | bool else 0) }}"
+# nocheck: users-from-meta application id of the role that runs exports, no system or container user
 SEAWEEDFS_EXPORT_OWNER: "web-app-semaphore"
 SEAWEEDFS_EXPORT:
   enabled: "{{ lookup('config', SEAWEEDFS_EXPORT_OWNER, 'services.export-runner.enabled', false) | bool }}"

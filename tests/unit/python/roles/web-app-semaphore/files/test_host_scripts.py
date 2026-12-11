@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
@@ -556,12 +557,18 @@ class HostScriptTests(unittest.TestCase):
         script = read_text(str(SCRIPTS_DIR / "host.sh"))
         paths = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/05_paths.yml"))
         tasks = load_yaml_any(str(PROJECT_ROOT / "roles/user-backup/tasks/00_core.yml"))
+        backup_vars = load_yaml_any(
+            str(PROJECT_ROOT / "roles/user-backup/vars/main.yml")
+        )
+        (backup_key,) = re.findall(
+            r"lookup\('users', '([^']+)'\)\.username", backup_vars["USER_BACKUP_USER"]
+        )
         self.assertEqual(
             APP_CONTROL_USER_LINE.findall(script), [paths["APP_CONTROL_USER"]]
         )
         self.assertEqual(
             BACKUP_USER_LINE.findall(script),
-            [t["user"]["name"] for t in tasks if isinstance(t, dict) and "user" in t],
+            [get_user_defaults()[backup_key]["username"]],
         )
         helper = read_text(str(PROJECT_ROOT / RELEASE_HELPER))
         (sudoers_dir,) = re.findall(r'^SUDOERS_DIR = "([^"]+)"$', helper, re.MULTILINE)

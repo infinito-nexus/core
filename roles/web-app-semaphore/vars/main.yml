@@ -39,9 +39,9 @@ SEMAPHORE_ACCESS_KEY_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.c
 SEMAPHORE_COOKIE_HASH: "{{ lookup('config', application_id, 'secrets.credentials.cookie_hash') | regex_replace('^base64:', '') }}"
 SEMAPHORE_COOKIE_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.credentials.cookie_encryption') | regex_replace('^base64:', '') }}"
 
-SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').username }}"
-SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
-SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
+SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'breakglass-admin').username }}"
+SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'breakglass-admin').password }}"
+SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'breakglass-admin').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
 SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
 SEMAPHORE_BREAKGLASS_TOKEN_ENABLED: "{{ SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME | bool and not (SEMAPHORE_LOGIN_FORM | bool) }}"
@@ -493,6 +493,7 @@ SEMAPHORE_STORE_ACCOUNT:
   name: "Store"
   email: "store@semaphore.invalid"
 SEMAPHORE_WORKSPACES_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'workspaces' ] | path_join }}"
+# nocheck: users-from-meta Gitea organization owning the workspace repositories, no system or container user
 SEMAPHORE_WORKSPACES_GITEA_OWNER: "workspaces"
 SEMAPHORE_WORKSPACES_SKIP: >-
   {{ 'the inventory declares no services.semaphore.workspaces' if not SEMAPHORE_WORKSPACES_ENABLED | bool
@@ -515,6 +516,7 @@ SEMAPHORE_WORKSPACE_CORE_PICKS: >-
 SEMAPHORE_WORKSPACE_RUNNER_BASE: "{{ WORKSPACE_CORE_BASE if WORKSPACE_CORE_BASE else SOFTWARE_IMAGE ~ ':v' ~ WORKSPACE_CORE_VERSION }}"
 SEMAPHORE_WORKSPACE_RUNNER_TAG_PREFIX: "{{ SEMAPHORE_WORKSPACE_ALIAS }}-"
 SEMAPHORE_WORKSPACE_RUNNER_IMAGE_TAG: "{{ SEMAPHORE_WORKSPACE_RUNNER_TAG_PREFIX }}{{ SEMAPHORE_WORKSPACE_RUNNER_BASE | regex_replace('^.*:', '') }}"
+# nocheck: users-from-meta workspace runner account whose uid each workspace allocates at deploy time from SEMAPHORE_WORKSPACE_UID_BASE, so no fixed meta/users.yml uid exists
 SEMAPHORE_WORKSPACE_USER: "runner"
 SEMAPHORE_WORKSPACE_HOME: "/home/{{ SEMAPHORE_WORKSPACE_USER }}"
 SEMAPHORE_WORKSPACE_UID_BASE: 64200

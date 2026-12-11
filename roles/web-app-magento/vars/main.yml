@@ -5,7 +5,7 @@ MAGENTO_SYSCTL_PARAMETERS:
   vm.max_map_count: "262144"
 
 MAGENTO_VOLUME: "{{ lookup('volume', application_id, 'data').name }}"
-MAGENTO_USER: "app"
+MAGENTO_USER: "{{ lookup('users', 'app').username }}"
 MAGENTO_ROOT: "/var/www/html"
 MAGENTO_INSTALL_MARKER: "{{ [ magento_volume_mountpoint.stdout | trim, 'html/var/.install-complete' ] | path_join }}"
 

@@ -5,3 +5,10 @@ mcp-web-app-snipe-it:
   accounts: []
   description: Account the Snipe-IT MCP personal access token is minted for; it carries the read permissions the adapter needs
 platform_administrator: {}
+apache:
+  username: apache
+  uid: 100
+  gid: 101
+  scope: container
+  accounts: []
+  description: "snipe/snipe-it *-alpine image (Dockerfile.alpine FROM alpine:3.24, apk add php84-apache2): Alpine apache2 pre-install addgroup -S apache, adduser -S -G apache apache take the first free system ids, apache:x:100:101"

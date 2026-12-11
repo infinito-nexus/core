@@ -64,6 +64,8 @@ JITSI_KEYCLOAK_ADAPTER_PORT: "{{ lookup('config', application_id, 'services.' ~ 
 JITSI_KEYCLOAK_ADAPTER_REF: "{{ lookup('config', application_id, 'services.' ~ JITSI_KEYCLOAK_ADAPTER_SERVICE ~ '.ref') }}"
 JITSI_KEYCLOAK_ADAPTER_SOURCE_URL: "{{ lookup('config', application_id, 'services.' ~ JITSI_KEYCLOAK_ADAPTER_SERVICE ~ '.repository') | replace('https://github.com/',
   'https://raw.githubusercontent.com/') | regex_replace('[.]git$', '') }}/{{ JITSI_KEYCLOAK_ADAPTER_REF }}"
+JITSI_KEYCLOAK_ADAPTER_UID: "{{ lookup('users', 'deno').uid }}"
+JITSI_KEYCLOAK_ADAPTER_GID: "{{ lookup('users', 'deno').gid }}"
 JITSI_KEYCLOAK_ADAPTER_BUILD_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'keycloak-adapter'] | path_join }}"
 JITSI_KEYCLOAK_ADAPTER_PAGE_FILE: "infinito-oidc-adapter.html"
 JITSI_KEYCLOAK_ADAPTER_WEB_FILES:

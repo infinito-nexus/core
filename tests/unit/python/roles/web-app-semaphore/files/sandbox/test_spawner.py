@@ -21,9 +21,10 @@ from pathlib import Path
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 FAKES = importlib.import_module("..provision._fake_provision", __package__)
+load_volumes = importlib.import_module("..._volumes", __package__).load_volumes
 PROCESSES = importlib.import_module("..provision._fake_spawner", __package__)
 ROLE = FAKES.ROLE
 harness_directory = FAKES.harness_directory
@@ -34,7 +35,7 @@ spawner = load("sandbox.spawner")
 admission = spawner.admission
 hardening = spawner.hardening
 privileged = spawner.privileged
-VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
+VOLUMES = load_volumes()
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 SERVICE = "provision-runner"
 RUNNER = VOLUMES["semaphore_provision_runner_token"]["uid"]

@@ -1,0 +1,8 @@
+---
+adapter:
+  username: adapter
+  uid: 10000
+  gid: 10000
+  scope: container
+  accounts: []
+  description: Runtime user the self-built adapter image creates; pinned, it owns no persisted data

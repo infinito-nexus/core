@@ -11,6 +11,7 @@ from ansible.errors import AnsibleError
 from plugins.lookup.container_ports import LookupModule as ContainerPorts
 from utils import infra_inventory
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
 from utils.env.handlers.infinito.cache.conf import KEY as FRONTEND_CONF_KEY
 
@@ -22,7 +23,7 @@ CA = f"{DIR_CACHE}/package/frontend/ca"
 CERTS = f"{DIR_CACHE}/package/frontend/certs"
 PINNED_MAP = "/home/me/.local/share/infinito/cache/upstreams.conf"
 NEXUS_DATA = "/nexus-data"
-NEXUS_UID = "200"
+NEXUS_UID = str(get_user_defaults()["nexus"]["uid"])
 TASKS = render.ROLE / "tasks" / "00_core.yml"
 FILE_MODULE = "ansible.builtin.file"
 COMMAND_MODULE = "ansible.builtin.command"

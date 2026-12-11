@@ -4,6 +4,9 @@ entity_name: "{{ application_id | entity_name }}"
 
 swarm_stack_converge_retries: 600
 
+KIX_UID: "{{ lookup('users', 'kix').uid }}"
+KIX_GID: "{{ lookup('users', 'kix').gid }}"
+
 KIX_PROXY_SERVICE: "proxy"
 KIX_BACKEND_SERVICE: "backend"
 KIX_CONFIG_VOLUME: "{{ lookup('volume', application_id, 'kix_config').name }}"
@@ -41,6 +44,7 @@ KIX_LDAP_SETTINGS: "{{ lookup('form_values', application_id, 'ldap') }}"
 KIX_LDAP_BIND_PW: "{{ LDAP.BIND_CREDENTIAL }}"
 KIX_LDAP_ADMINISTRATOR_GROUP_DN: "{{ lookup('config', application_id, 'services.kix.ldap.administrator_group_dn') }}"
 KIX_LDAP_USER_GROUP_DN: "{{ lookup('config', application_id, 'services.kix.ldap.user_group_dn') }}"
+# nocheck: users-from-meta KIX role name, no system or container user
 KIX_ROLE_SUPERUSER: "Superuser"
 KIX_ROLE_AGENT: "Ticket Agent"
 KIX_LDAP_CONTACT_SYNC: "{{ lookup('config', application_id, 'services.kix.ldap.contact_sync') }}"

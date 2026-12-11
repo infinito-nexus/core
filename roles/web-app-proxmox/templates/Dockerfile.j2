@@ -37,6 +37,7 @@ RUN test -n "${PROXMOX_KEYRING_SHA512}" \
  && rm -rf /var/lib/apt/lists/*
 {% if PROXMOX_IS_VM | bool %}
 
+# nocheck: users-from-meta the launcher uid and gid are the per-deploy application group_id, not an integer meta/users.yml can pin
 RUN test -n "${PROXMOX_LAUNCHER_ID}" \
  && test -n "${PROXMOX_ISO_SHA256}" \
  && groupadd --gid "${PROXMOX_LAUNCHER_ID}" launcher \
@@ -65,6 +66,7 @@ ENV PROXMOX_LAUNCHER_SHARE=${PROXMOX_LAUNCHER_SHARE} \
     PROXMOX_GUEST_DIR=${PROXMOX_GUEST_DIR} \
     PROXMOX_GUEST_BASE_DIR=${PROXMOX_GUEST_BASE_DIR}
 
+# nocheck: users-from-meta the launcher uid and gid are the per-deploy application group_id, not an integer meta/users.yml can pin
 USER launcher
 
 ENTRYPOINT ["proxmox-launcher"]

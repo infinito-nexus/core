@@ -41,6 +41,9 @@ JANUS_HEAD = """  talk:
         JANUS_BASE_VERSION: "<NEXTCLOUD_HPB_JANUS_BASE_VERSION>"
         JANUS_REPOSITORY: "<NEXTCLOUD_HPB_JANUS_REPOSITORY>"
         JANUS_REF: "<NEXTCLOUD_HPB_JANUS_REF>"
+        JANUS_USER: "<NEXTCLOUD_HPB_JANUS_USER>"
+        JANUS_UID: "<NEXTCLOUD_HPB_JANUS_UID>"
+        JANUS_GID: "<NEXTCLOUD_HPB_JANUS_GID>"
     <lookup compose_only ('pull_policy', 'never')>
     <lookup container_image ('web-app-nextcloud', 'talk') {'version': <NEXTCLOUD_HPB_JANUS_TAG>}>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_CONTAINER>)>
@@ -70,7 +73,7 @@ SIGNALING = """  talk_signaling:
     <container-base>
     <lookup container_image ('web-app-nextcloud', 'talk_signaling')>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_SIGNALING_CONTAINER>)>
-    user: "<NEXTCLOUD_HPB_SIGNALING_USER_ID>:<NEXTCLOUD_HPB_SIGNALING_USER_ID>"
+    user: "<NEXTCLOUD_HPB_SIGNALING_USER_ID>:<NEXTCLOUD_HPB_SIGNALING_GROUP_ID>"
     command: ["<NEXTCLOUD_HPB_SIGNALING_BINARY>", "-config", "<NEXTCLOUD_HPB_SIGNALING_CONFIG_TARGET>"]
     <lookup container_healthcheck ('talk_signaling',)>
     \n    secrets:
@@ -86,7 +89,7 @@ NATS = """  talk_nats:
     <container-base>
     <lookup container_image ('web-app-nextcloud', 'talk_nats')>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_NATS_CONTAINER>)>
-    user: "<NEXTCLOUD_HPB_NATS_USER_ID>:<NEXTCLOUD_HPB_NATS_USER_ID>"
+    user: "<NEXTCLOUD_HPB_NATS_USER_ID>:<NEXTCLOUD_HPB_NATS_GROUP_ID>"
     command: ["nats-server", "--addr", "0.0.0.0", "--port", "<NEXTCLOUD_HPB_NATS_PORT>", "--http_port", "<NEXTCLOUD_HPB_NATS_MONITOR_PORT>"]
     <lookup container_healthcheck ('talk_nats',)>
     expose:
@@ -103,7 +106,9 @@ RECORDING = """  talk_recording:
         RECORDING_BASE_VERSION: "<NEXTCLOUD_RECORDING_BASE_VERSION>"
         RECORDING_REPOSITORY: "<NEXTCLOUD_RECORDING_REPOSITORY>"
         RECORDING_REF: "<NEXTCLOUD_RECORDING_REF>"
+        RECORDING_USER: "<NEXTCLOUD_RECORDING_USER>"
         RECORDING_USER_ID: "<NEXTCLOUD_RECORDING_USER_ID>"
+        RECORDING_GROUP_ID: "<NEXTCLOUD_RECORDING_GROUP_ID>"
         RECORDING_DIRECTORY: "<NEXTCLOUD_RECORDING_DIRECTORY>"
         RECORDING_CONFIG_DIRECTORY: "<dirname <NEXTCLOUD_RECORDING_CONFIG_TARGET>>"
         RECORDING_CA_CERT: "<NEXTCLOUD_RECORDING_CA_CERT>"

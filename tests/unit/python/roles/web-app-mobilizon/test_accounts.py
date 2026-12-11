@@ -21,7 +21,7 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-mobilizon"
 ACCOUNT_SCRIPT = ROLE / "files" / "elixir" / "account.exs"
 ACCOUNT_TASKS = ROLE / "tasks" / "01_design.yml"
 ACCOUNT_POLICY = ROLE / ROLE_FILE_META_ACCOUNT
-BRIDGE_ACCOUNT = "web-app-mobilizon-atmo-bridge"
+BRIDGE_ACCOUNT = "atmo-bridge"
 PLATFORM_ADMIN = "platform_administrator"
 
 

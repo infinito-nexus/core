@@ -1,6 +1,7 @@
 ---
+nobody: {}
 platform_administrator: {}
-web-app-mobilizon-atmo-bridge:
+atmo-bridge:
   username: atmo_bridge
   firstname: Infinito
   lastname: Atmo Bridge

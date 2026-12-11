@@ -24,6 +24,9 @@ BOOT_LOCK="${APP_DIR}/data/.infinito-espocrm-boot.lock.d"
 READY_MARKER="${APP_DIR}/data/.infinito-espocrm-boot.ready"
 : "${ESPOCRM_ENTRYPOINT_SCRIPT_ORIGINAL:?ESPOCRM_ENTRYPOINT_SCRIPT_ORIGINAL is required}"
 ORIG_ENTRYPOINT="$ESPOCRM_ENTRYPOINT_SCRIPT_ORIGINAL"
+: "${ESPOCRM_WEB_UID:?ESPOCRM_WEB_UID is required}"
+: "${ESPOCRM_WEB_GID:?ESPOCRM_WEB_GID is required}"
+WEB_OWNER="${ESPOCRM_WEB_UID}:${ESPOCRM_WEB_GID}"
 : "${ESPOCRM_VERSION:?ESPOCRM_VERSION is required (set by the espocrm/espocrm image)}"
 : "${ESPOCRM_CONFIG_LOGGER__PATH:?ESPOCRM_CONFIG_LOGGER__PATH is required}"
 LOG_DIR="${APP_DIR}/$(dirname "$ESPOCRM_CONFIG_LOGGER__PATH")"
@@ -104,7 +107,7 @@ if [ "$_have_lock" = "1" ]; then
   trap 'rmdir "$BOOT_LOCK" 2>/dev/null || true; exit 143' TERM INT  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
   mkdir -p "$SESSION_DIR"
-  chown www-data:www-data "$SESSION_DIR" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+  chown "$WEB_OWNER" "$SESSION_DIR" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
   if [ -f "${APP_DIR}/data/config.php" ]; then
     rm -rf "${APP_DIR}/data/cache"
@@ -164,7 +167,7 @@ if [ "$_have_lock" = "1" ]; then
     log "WARN: Cache clearing skipped or failed (non-critical)."
   fi
 
-  chown -R www-data:www-data \
+  chown -R "$WEB_OWNER" \
     "${APP_DIR}/data" "${APP_DIR}/custom" "${APP_DIR}/client/custom" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
   printf '%s\n' "$ESPOCRM_VERSION" > "$READY_MARKER"
@@ -179,7 +182,7 @@ else
 fi
 
 mkdir -p "$SESSION_DIR"
-chown www-data:www-data "$SESSION_DIR" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+chown "$WEB_OWNER" "$SESSION_DIR" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
 stream_espo_log() {
   while :; do

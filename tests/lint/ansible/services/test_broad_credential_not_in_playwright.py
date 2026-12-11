@@ -15,13 +15,13 @@ _PLANT_TARGET = "roles/web-app-keycloak/" + _ENV_TEMPLATE
 _BROAD_CREDENTIAL = re.compile(
     r"secrets\.credentials\.approle_"
     r"|secrets\.credentials\.store_approle_"
-    r"|['\"]web-app-semaphore-breakglass['\"]"
+    r"|['\"]breakglass-admin['\"]"
 )
 _SEMAPHORE_ADMIN = re.compile(r"\bSEMAPHORE_ADMIN_PASSWORD\b")
 _PLANTS = (
     "X={{ lookup('config', 'web-app-openbao', 'secrets.credentials.approle_secret_id') }}",
     "X={{ lookup('config', 'web-app-openbao', 'secrets.credentials.store_approle_secret_id') }}",
-    "X={{ lookup('users', 'web-app-semaphore-breakglass').password }}",
+    "X={{ lookup('users', 'breakglass-admin').password }}",
     "X={{ SEMAPHORE_ADMIN_PASSWORD }}",
 )
 

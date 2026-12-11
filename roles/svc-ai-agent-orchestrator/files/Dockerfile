@@ -11,7 +11,10 @@ COPY utils /opt/orchestrator/utils
 COPY agents /opt/orchestrator/agents
 COPY roles /opt/orchestrator/roles
 
-RUN adduser --system --no-create-home --disabled-login orchestrator
-USER orchestrator
+ARG AGENT_ORCHESTRATOR_USER
+ARG AGENT_ORCHESTRATOR_UID
+ARG AGENT_ORCHESTRATOR_GID
+RUN adduser --system --no-create-home --disabled-login --uid "${AGENT_ORCHESTRATOR_UID}" --gid "${AGENT_ORCHESTRATOR_GID}" "${AGENT_ORCHESTRATOR_USER}"
+USER ${AGENT_ORCHESTRATOR_UID}:${AGENT_ORCHESTRATOR_GID}
 
 ENTRYPOINT ["python3", "/opt/orchestrator/server.py"]

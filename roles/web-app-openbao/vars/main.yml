@@ -148,8 +148,8 @@ OPENBAO_PLAYWRIGHT_ROLE_ID: "{{ lookup('config', application_id, 'secrets.creden
 OPENBAO_PLAYWRIGHT_SECRET_ID: "{{ lookup('config', application_id, 'secrets.credentials.playwright_approle_secret_id') }}"
 OPENBAO_PLAYWRIGHT_LOGINS:
   semaphore:
-    username: "{{ lookup('users', 'web-app-semaphore-breakglass').username }}"
-    password: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
+    username: "{{ lookup('users', 'breakglass-admin').username }}"
+    password: "{{ lookup('users', 'breakglass-admin').password }}"
   store:
     role_id: "{{ OPENBAO_STORE_ROLE_ID }}"
     secret_id: "{{ OPENBAO_STORE_SECRET_ID }}"

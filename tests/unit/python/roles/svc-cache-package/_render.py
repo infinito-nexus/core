@@ -15,6 +15,7 @@ from plugins.lookup.container_volumes import container_volumes
 from plugins.lookup.volume import LookupModule as VolumeLookup
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml
 from utils.docker.paths_utils import get_docker_paths
 from utils.roles.entity.name import entity_name
@@ -89,8 +90,9 @@ def environment(override: dict[str, Any] | None = None) -> Environment:
         override: the ``services`` keys an inventory sets for the role.
 
     Returns:
-        A Jinja environment whose ``config``, ``container`` and ``volume``
-        lookups resolve like the role's, and whose other lookups echo their terms.
+        A Jinja environment whose ``config``, ``container``, ``volume`` and
+        ``users`` lookups resolve like the role's, and whose other lookups echo
+        their terms.
     """
     apps = applications(override)
     built = Environment(
@@ -114,6 +116,8 @@ def environment(override: dict[str, Any] | None = None) -> Environment:
             )
         if name == "volume":
             return VolumeLookup().run(list(terms))[0]
+        if name == "users":
+            return get_user_defaults()[terms[0]]
         passed = {key: value for key, value in kwargs.items() if value != {}}
         return f"{name}: {json.dumps([list(terms), passed], sort_keys=True)}"
 

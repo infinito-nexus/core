@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+deno:
+  username: deno
+  uid: 1993
+  gid: 1993
+  scope: container
+  accounts: []
+  description: User of the denoland/deno image the keycloak adapter is built on, useradd --uid 1993 --user-group deno in denoland/deno_docker debian.dockerfile

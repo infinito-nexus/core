@@ -15,8 +15,12 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY python/translate_gateway /app/translate_gateway
 COPY python/infinito_decider /app/infinito_decider
 
-RUN adduser --system --no-create-home --disabled-login translate
-USER translate
+ARG TRANSLATE_USER
+ARG TRANSLATE_UID
+ARG TRANSLATE_GID
+RUN groupadd --system --gid "${TRANSLATE_GID}" "${TRANSLATE_USER}" \
+ && useradd --system --uid "${TRANSLATE_UID}" --gid "${TRANSLATE_GID}" --no-create-home --shell /usr/sbin/nologin "${TRANSLATE_USER}"
+USER ${TRANSLATE_UID}:${TRANSLATE_GID}
 
 EXPOSE ${TRANSLATE_PORT}
 CMD ["sh", "-c", "exec uvicorn translate_gateway.asgi:app --host 0.0.0.0 --port \"${TRANSLATE_PORT}\""]
