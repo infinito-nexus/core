@@ -15,7 +15,10 @@ set -euo pipefail
 #                    skips the recover drill; empty = none
 #   INFINITO_IP_FLAVOR="legacy|standard"  legacy keeps the repository's NETWORK_IP_FAMILIES;
 #                    standard bakes [ipv6, ipv4] into host_vars next to the provisioned
-#                    NETWORK_ULA_PREFIX, on a stack compose/ipv6.override.yml made dual-stack
+#                    NETWORK_ULA_PREFIX, on a stack compose/ipv6.override.yml made dual-stack,
+#                    prints the inner docker's IPv6 NAT, and fails when a dual-stack container
+#                    listens on IPv4 without an IPv6 twin or a glibc client does not reach it
+#                    over IPv6 or a musl client not over IPv4
 #
 # Optional env:
 #   PYTHON="python3"
@@ -46,6 +49,8 @@ source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|
 . "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/window.sh"
 # shellcheck source=scripts/tests/deploy/utils/upgrade.sh
 . "${REPO_ROOT}/scripts/tests/deploy/utils/upgrade.sh"
+# shellcheck source=scripts/tests/deploy/utils/ipv6.sh
+. "${REPO_ROOT}/scripts/tests/deploy/utils/ipv6.sh"
 
 apps=""
 
@@ -311,6 +316,14 @@ fi
 if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
 	echo ">>> networks of the standard flavor"
 	upgrade_networks
+	echo ">>> IPv6 firewall of the inner docker"
+	ipv6_firewall
+	echo ">>> listeners of the dual-stack containers"
+	ipv6_listeners | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
+	echo ">>> glibc and musl clients of the dual-stack containers"
+	"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}"
+	echo ">>> another host with an injected route to the dual-stack networks"
+	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}"
 fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
