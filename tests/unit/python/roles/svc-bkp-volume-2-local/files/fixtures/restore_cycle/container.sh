@@ -36,7 +36,12 @@ case "$1" in
         ;;
     pull)
         echo STUB-PULLED >&2
-        [[ -z "${STUB_PULL_FAILS}" ]]
+        if [[ -n "${STUB_PULL_FAILS_FIRST:-}" ]]; then
+            echo pulled >>"${STUB_WORKDIR}/pulls"
+            (( $(wc -l <"${STUB_WORKDIR}/pulls") > STUB_PULL_FAILS_FIRST ))
+        else
+            [[ -z "${STUB_PULL_FAILS}" ]]
+        fi
         ;;
     *)
         exit 64

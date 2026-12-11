@@ -28,11 +28,18 @@ FIXTURES = Path(__file__).parent / "fixtures"
 CONTAINER_STUB = FIXTURES / "restore_cycle" / "container.sh"
 COMPOSE_STUB = FIXTURES / "restore_cycle" / "compose.sh"
 SLEEP_STUB = FIXTURES / "restore_cycle" / "sleep.sh"
-LOCAL, REACHABLE, DOWN = "local", "reachable", "down"
+LOCAL, REACHABLE, DOWN, RECOVERING = "local", "reachable", "down", "recovering"
+OUTAGE_PULLS = 4
+REGISTRY_OUTAGE_S = 300
 REGISTRY = {
     LOCAL: {"STUB_IMAGE_MISSING": "", "STUB_PULL_FAILS": ""},
     REACHABLE: {"STUB_IMAGE_MISSING": "1", "STUB_PULL_FAILS": ""},
     DOWN: {"STUB_IMAGE_MISSING": "1", "STUB_PULL_FAILS": "1"},
+    RECOVERING: {
+        "STUB_IMAGE_MISSING": "1",
+        "STUB_PULL_FAILS": "",
+        "STUB_PULL_FAILS_FIRST": str(OUTAGE_PULLS),
+    },
 }
 STUBS = (
     ("compose", COMPOSE_STUB),
@@ -47,7 +54,8 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         code_derived: the value of BKP_TEST_VOLUMES_CODE_DERIVED, or None to
             leave it unset.
         registry: LOCAL when the scratch image is already on the host,
-            REACHABLE when it must be pulled, DOWN when every pull fails.
+            REACHABLE when it must be pulled, DOWN when every pull fails,
+            RECOVERING when the first OUTAGE_PULLS pulls fail.
 
     Returns:
         The finished drill.
@@ -89,6 +97,14 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
             env=env,
             check=False,
         )
+
+
+def _slept(result: subprocess.CompletedProcess[str]) -> list[int]:
+    return [
+        int(line.removeprefix("STUB-SLEPT "))
+        for line in result.stderr.splitlines()
+        if line.startswith("STUB-SLEPT ")
+    ]
 
 
 def _emptied(result: subprocess.CompletedProcess[str]) -> list[str]:
@@ -153,11 +169,27 @@ class TestScratchImage(unittest.TestCase):
     def test_an_unpullable_image_fails_before_the_teardown(self) -> None:
         result = _drill(DOCS, DOWN)
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(result.stderr.count("STUB-PULLED"), 3)
-        self.assertEqual(result.stderr.count("STUB-SLEPT"), 2)
+        self.assertEqual(
+            result.stderr.count("STUB-PULLED"), len(_slept(result)) + 1
+        )
         self.assertIn("nothing was torn down", result.stdout)
         self.assertNotIn("Stopping every subject", result.stdout)
         self.assertEqual(_emptied(result), [])
+
+    def test_the_pull_outlasts_a_registry_outage_of_minutes(self) -> None:
+        result = _drill(DOCS, DOWN)
+        self.assertGreaterEqual(sum(_slept(result)), REGISTRY_OUTAGE_S)
+
+    def test_a_registry_back_within_the_backoff_does_not_fail_the_drill(
+        self,
+    ) -> None:
+        result = _drill(DOCS, RECOVERING)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr.count("STUB-PULLED"), OUTAGE_PULLS + 1)
+        self.assertLess(
+            result.stdout.index("OK: scratch image scratch:stub is local"),
+            result.stdout.index("Stopping every subject"),
+        )
 
 
 class TestWiring(unittest.TestCase):
