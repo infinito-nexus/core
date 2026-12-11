@@ -143,6 +143,16 @@ backs `.github/workflows/entry-pr-red-base-merge.yml`: `inspect` judges a failed
 outcome. See
 [configuration.md](../../../docs/contributing/tools/github/actions/configuration.md#ci_enable_auto_base_merge-).
 
+## Superseded pull requests
+
+`python -m cli.contributing.update.supersede --repo <owner/name> --pr <number>`
+runs in `.github/workflows/entry-pr-green-update-merge.yml` after the merger
+merged an update PR. It closes, with a comment, every older open PR the same
+bot opened from this repository on the same branch stream (the head branch
+without its `-<YYYYMMDD>-<fingerprint>` suffix) once GitHub reports it as
+conflicting. A PR that still merges cleanly, or whose mergeability GitHub has
+not settled, stays open.
+
 ## App credentials
 
 `python -m cli.contributing.update.apps --repo infinito-nexus/core --updater-slug infinito-nexus-updater --translate-slug infinito-nexus-translator --merge-slug infinito-nexus-merger --downloads ~/Downloads`

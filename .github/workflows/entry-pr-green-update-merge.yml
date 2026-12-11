@@ -81,3 +81,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ steps.gate.outputs.pr }}
         run: gh api --method POST "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" -F body=@"${RUNNER_TEMP}/merge-comment.md"
+
+      - name: 🧹 Close older update PRs the merge left in conflict
+        if: steps.gate.outputs.merge == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gate.outputs.pr }}
+        run: python3 -m cli.contributing.update.supersede --repo "$REPOSITORY" --pr "$PR_NUMBER"

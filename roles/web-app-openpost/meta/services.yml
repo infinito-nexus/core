@@ -164,7 +164,7 @@ provider:
     swarm:
       enabled: true
   image: python
-  version: 3.15.2-slim
+  version: 3.15.3-slim
   name: openpost-provider
   cpus: "0.25"
   mem_reservation: 64m
@@ -190,7 +190,7 @@ crossposter:
     swarm:
       enabled: true
   image: python
-  version: 3.15.2-slim
+  version: 3.15.3-slim
   name: openpost-crossposter
   cpus: "0.25"
   mem_reservation: 64m
