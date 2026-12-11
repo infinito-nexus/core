@@ -4,6 +4,7 @@
     path: "{{ CHECKMK_AGENT_KEYS_FILE }}"
     regexp: "{{ CHECKMK_AGENT_KEY_PATTERN }}"
     state: absent
+  when: hostvars[inventory_hostname]['ansible_user'] is defined
 
 - name: "🗑️ Platform monitoring | Remove the agent script this role installed"
   ansible.builtin.file:
