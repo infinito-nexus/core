@@ -1,68 +1,38 @@
-import os
 import shutil
-import subprocess
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
 
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
+from ._fake_gh import run_with_fake_gh
 
 SCRIPT_PATH = PROJECT_ROOT / "scripts" / "meta" / "resolve" / "pr" / "scope.sh"
+PULL_FILES_GH_BODY = """\
+
+printf '%s\\n' "${GH_FAKE_PULL_FILES_JSON:-}"
+"""
 
 
 @unittest.skipUnless(
     shutil.which("jq"), "jq is required for the shell script under test"
 )
 class TestPullRequestScope(unittest.TestCase):
-    def _write_fake_gh(self, temp_dir: Path) -> None:
-        fake_gh = temp_dir / "gh"
-        fake_gh.write_text(
-            textwrap.dedent(
-                """\
-                #!/usr/bin/env bash
-                set -euo pipefail
-
-                if [[ "${1:-}" != "api" ]]; then
-                    echo "Unsupported gh invocation: $*" >&2
-                    exit 1
-                fi
-
-                printf '%s\n' "${GH_FAKE_PULL_FILES_JSON:-}"
-                """
-            ),
-            encoding="utf-8",
-        )
-        fake_gh.chmod(0o755)
-
     def _run_script(self, *, files_json: str):
         with tempfile.TemporaryDirectory() as temp_dir_str:
             temp_dir = Path(temp_dir_str)
             output_file = temp_dir / "output.txt"
 
-            self._write_fake_gh(temp_dir)
-
-            env = os.environ.copy()
-            env.update(
+            result = run_with_fake_gh(
+                temp_dir,
+                SCRIPT_PATH,
+                PULL_FILES_GH_BODY,
                 {
                     "PR_NUMBER": "42",
-                    "REPOSITORY": "kevinveenbirkenbach/infinito-nexus",
-                    "GH_TOKEN": "test-token",
                     "GITHUB_OUTPUT": str(output_file),
                     "GH_FAKE_PULL_FILES_JSON": files_json,
-                    "PATH": f"{temp_dir}:{env['PATH']}",
-                }
-            )
-
-            result = subprocess.run(
-                ["bash", str(SCRIPT_PATH)],
-                cwd=PROJECT_ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=True,
+                },
             )
 
             outputs = {}

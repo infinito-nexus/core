@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared by branch_runs.sh and pull_request_runs.sh. Expects REPOSITORY,
-# GH_TOKEN and INCLUDE_PATHS to be set by the caller.
+# GH_TOKEN, CURRENT_RUN_ID, INCLUDE_PATHS, KEEP_NEWEST_PER and
+# FORCE_CANCEL_AFTER_SECONDS to be set by the caller.
 
 RUN_STATUSES=(requested pending waiting queued in_progress)
 
@@ -70,6 +71,41 @@ collect_runs() {
 		)" || return 1
 		printf '%s' "${payload}" | jq -c '.workflow_runs[]' || return 1
 	done
+}
+
+# Args:
+#   $1: the active runs, one JSON object per line, from collect_runs.
+#   $2: a jq filter applied to every run that keeps only the caller's runs.
+#   $3...: jq options that bind the variables the filter reads.
+# Output: the id of every run to cancel, one per line, after CURRENT_RUN_ID,
+#   INCLUDE_PATHS and KEEP_NEWEST_PER were applied.
+superseded_run_ids() {
+	local runs="$1"
+	local filter="$2"
+	shift 2
+
+	printf '%s\n' "${runs}" | jq -s -r \
+		--arg current_run_id "${CURRENT_RUN_ID}" \
+		--arg include_paths "${INCLUDE_PATHS}" \
+		--arg keep_newest "${KEEP_NEWEST_PER}" \
+		"$@" '
+      def drop_newest: sort_by([(.run_started_at // .created_at), .id]) | .[:-1];
+      def allowlist:
+        $include_paths | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0));
+
+      allowlist as $paths
+      | unique_by(.id)
+      | map(
+          select($current_run_id == "" or (.id | tostring) != $current_run_id)
+          | select($include_paths == "" or ((.path // "") | IN($paths[])))
+          | '"${filter}"'
+        )
+      | (if $keep_newest == "all" then drop_newest
+         elif $keep_newest == "event" then
+           group_by(.event // "") | map(drop_newest) | flatten
+         else . end)
+      | .[].id
+    '
 }
 
 cancel_run() {
