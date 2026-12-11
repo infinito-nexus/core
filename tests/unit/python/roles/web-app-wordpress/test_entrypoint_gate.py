@@ -7,8 +7,38 @@ from jinja2 import Environment, select_autoescape
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
-TASK_FILE = PROJECT_ROOT / "roles/web-app-wordpress/tasks/07_manager_ops.yml"
+TASKS_DIR = PROJECT_ROOT / "roles/web-app-wordpress/tasks"
+TASK_FILE = TASKS_DIR / "07_manager_ops.yml"
 SHELL_KEYS = ("ansible.builtin.shell", "shell")
+INCLUDE_KEYS = ("include_tasks", "ansible.builtin.include_tasks")
+
+
+def flatten(path) -> list[dict]:
+    """
+    Args:
+        path: a task file of the role.
+
+    Returns:
+        Its tasks in run order, each block and each static include_tasks
+        followed by the tasks it runs.
+    """
+    tasks = []
+    for task in load_yaml_any(str(path), default_if_missing=[]):
+        tasks.append(task)
+        tasks.extend(_children(task, path.parent))
+    return tasks
+
+
+def _children(task: dict, base) -> list[dict]:
+    nested = []
+    for block_task in task.get("block", []):
+        nested.append(block_task)
+        nested.extend(_children(block_task, base))
+    include = next((task[key] for key in INCLUDE_KEYS if key in task), None)
+    if isinstance(include, str) and "{{" not in include:
+        in_role = TASKS_DIR / include
+        nested.extend(flatten(in_role if in_role.is_file() else base / include))
+    return nested
 
 
 def command_text(task: dict) -> str:
@@ -39,7 +69,7 @@ def gate_passes(task: dict, pid1_comm: str) -> bool:
 
 class TestEntrypointGate(unittest.TestCase):
     def setUp(self) -> None:
-        self.tasks = load_yaml_any(str(TASK_FILE), default_if_missing=[])
+        self.tasks = flatten(TASK_FILE)
         self.first_exec = next(
             index
             for index, task in enumerate(self.tasks)

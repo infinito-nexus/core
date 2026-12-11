@@ -1,4 +1,13 @@
 ---
+- name: "⏳ Wait until the image entrypoint handed over to Apache"
+  ansible.builtin.shell: >
+    container exec {{ WORDPRESS_CONTAINER_ADDRESS }} cat /proc/1/comm
+  register: wordpress_entrypoint_done
+  retries: 60
+  delay: 2
+  changed_when: false
+  until: (wordpress_entrypoint_done.stdout | trim) == 'apache2'
+
 - name: "🩹 Repair the core in the volume before the health gate"
   include_tasks: utils/core/sync.yml
 
@@ -12,15 +21,6 @@
   retries: 120
   delay: 5
   until: (wordpress_health.stdout | trim) == 'healthy'
-
-- name: "⏳ Wait until the image entrypoint handed over to Apache"
-  ansible.builtin.shell: >
-    container exec {{ WORDPRESS_CONTAINER_ADDRESS }} cat /proc/1/comm
-  register: wordpress_entrypoint_done
-  retries: 60
-  delay: 2
-  changed_when: false
-  until: (wordpress_entrypoint_done.stdout | trim) == 'apache2'
 
 - name: "🔒 Hand the managed option values to the infinito-managed-options guard"
   ansible.builtin.shell:

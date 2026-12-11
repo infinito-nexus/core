@@ -6,7 +6,7 @@ Gives every account of the users OU its mailbox address `<uid>@<DOMAIN_PRIMARY>`
 
 ## Overview
 
-[svc-db-openldap](../svc-db-openldap/README.md) installs this role on each of its hosts under the `mailbox` policy, retires it under the `external` policy through [tasks/retire.yml](./tasks/retire.yml), which stops, disables and deletes the unit and its script, and loads the `syncprov` overlay on its data backend. [files/python/script.py](./files/python/script.py) holds one RFC 4533 `refreshAndPersist` search open over the `ldapi` socket. The refresh reports every current account, then OpenLDAP pushes each added or changed one. The service seeds each account that has no `mail` with the same `mailbox_seed` logic the [RBAC sync](../sys-ctl-mtn-rbac-sync/README.md) timer runs; that timer stays the reconciler.
+[svc-db-openldap](../svc-db-openldap/README.md) installs this role on each of its hosts under the `mailbox` policy; the `syncprov` overlay the watch reads is loaded on its data backend by every deploy. Under the `external` policy it retires the role through [tasks/retire.yml](./tasks/retire.yml), which stops, disables and deletes the unit and its script. [files/python/script.py](./files/python/script.py) holds one RFC 4533 `refreshAndPersist` search open over the `ldapi` socket. The refresh reports every current account, then OpenLDAP pushes each added or changed one. The service seeds each account that has no `mail` with the same `mailbox_seed` logic the [RBAC sync](../sys-ctl-mtn-rbac-sync/README.md) timer runs; that timer stays the reconciler.
 
 ## Features
 
