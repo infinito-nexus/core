@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextlib
-import shlex
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -9,21 +8,35 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.roles.applications.config import get
+from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.database import (
     REALIGN_CONFIG_KEY,
     REALIGN_TARGET,
     get_database_service_config,
     resolve_database_service_key,
 )
+from utils.roles.db.instances import DbInstancesError
+from utils.roles.db.primary import (
+    client_command,
+    ha_client_service,
+    ha_primary_address,
+    resolver_subshell,
+)
 from utils.roles.entity.name import entity_name
 
+DATABASE_SECRET_WANTS = ("all", "password", "url_full")
 
-def _swarm_address(bin_resolver: str, stack_name: str, service_key: str) -> str:
-    return (
-        f'"$({shlex.quote(bin_resolver)} '
-        f'{shlex.quote(stack_name)} {shlex.quote(service_key)})"'
-    )
+HA_UNAVAILABLE = {
+    "reach_host": "no database port is published, exec into 'address' instead",
+    "service_name": (
+        "it would name the HAProxy endpoint, resolve the primary via "
+        "roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml instead"
+    ),
+    "container": (
+        "the engine has no single container, exec into 'address' or run "
+        "'client' instead"
+    ),
+}
 
 
 class LookupModule(LookupBase):
@@ -37,6 +50,11 @@ class LookupModule(LookupBase):
     Notes:
       - want-path is optional and MUST be the second positional argument if used
       - kwarg want= is NOT supported (use positional want-path)
+      - client_service, client_host, client_port: valid in every form; the
+        swarm service whose local container runs the engine client and the
+        host and port that client connects to. Standalone: service_name and
+        two empty strings (local socket). HA form: the instance service on
+        STACK_HOST (else the first instance) and the write endpoint.
     """
 
     def run(
@@ -118,6 +136,10 @@ class LookupModule(LookupBase):
                 "image": "",
                 "version": "",
                 "reach_host": "127.0.0.1",
+                "client_service": "",
+                "client_host": "",
+                "client_port": "",
+                "client": "",
             }
             return [resolved if want == "all" else resolved.get(want, "")]
 
@@ -153,12 +175,10 @@ class LookupModule(LookupBase):
         network = dbtype if central_enabled else consumer_entity
         username = consumer_entity
 
-        password = get(
-            applications,
-            consumer_id,
-            f"{OVERRIDE_SECTION}.database_password",
-            strict=False,
-            default="",
+        password = (
+            self._password(applications, consumer_id, vars_)
+            if want in DATABASE_SECRET_WANTS
+            else ""
         )
 
         port = get(
@@ -247,9 +267,51 @@ class LookupModule(LookupBase):
                 if bin_resolver
                 else "/usr/bin/resolve-container-id"
             )
-            address = _swarm_address(bin_resolver, db_stack, db_service_key)
+            address = resolver_subshell(bin_resolver, db_stack, db_service_key)
         else:
             address = container
+
+        try:
+            primary = (
+                ha_primary_address(
+                    db_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    bin_resolver=_templated(vars_.get("BIN_RESOLVE_DB_PRIMARY", "")),
+                    stack=db_stack,
+                    engine=dbtype,
+                )
+                if central_enabled
+                else None
+            )
+        except DbInstancesError as exc:
+            raise AnsibleError(f"database: {exc}") from exc
+        reach_host = "127.0.0.1"
+        client_service = service_name
+        client_host = ""
+        client_port = ""
+        if primary is not None:
+            if want in HA_UNAVAILABLE:
+                raise AnsibleError(
+                    f"database: {want} is unavailable for {db_id} in HA form; "
+                    f"{HA_UNAVAILABLE[want]}"
+                )
+            try:
+                client_service = ha_client_service(
+                    db_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    stack=db_stack,
+                    stack_host=_templated(vars_.get("STACK_HOST", "")),
+                )
+            except DbInstancesError as exc:
+                raise AnsibleError(f"database: {exc}") from exc
+            client_host = host
+            client_port = str(port)
+            address = primary
+            container = ""
+            reach_host = ""
+            service_name = ""
 
         resolved = {
             "id": db_id,
@@ -279,10 +341,49 @@ class LookupModule(LookupBase):
             "volume": volume,
             "image": image,
             "version": version,
-            "reach_host": "127.0.0.1",
+            "reach_host": reach_host,
+            "client_service": client_service,
+            "client_host": client_host,
+            "client_port": client_port,
+            "client": client_command(
+                dbtype,
+                address=address,
+                ha=primary is not None,
+                bin_client=_templated(vars_.get("BIN_DB_CLIENT", "")),
+                stack=db_stack,
+                network=network,
+                host=host,
+                port=port,
+            ),
         }
 
         return [resolved if want == "all" else resolved.get(want, "")]
+
+    def _password(
+        self, applications: dict[str, Any], consumer_id: str, vars_: dict[str, Any]
+    ) -> Any:
+        """Args:
+        applications: the unrendered applications payload.
+        consumer_id: the database consumer.
+        vars_: the variables the render sees.
+
+        Returns:
+            The consumer's ``database_password`` as ``lookup('config', ...)``
+            returns it: rendered and an OpenBao reference read.
+        """
+        path = f"{OVERRIDE_SECTION}.database_password"
+        value = get(applications, consumer_id, path, strict=False, default="")
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        return config_value(
+            value,
+            application_id=consumer_id,
+            config_path=path,
+            applications=applications,
+            templar=getattr(self, "_templar", None),
+            variables=vars_,
+            caller="database",
+        )
 
     @staticmethod
     def _require_var(vars_: dict[str, Any], key: str) -> Any:

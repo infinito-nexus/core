@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
 
   {% set service_name = 'prometheus' %}
   {{ service_name }}:
@@ -42,6 +43,7 @@
       - "--config.file={{ ALERTMANAGER_CONFIG_DOCKER }}"
       - "--storage.path={{ lookup('volume', 'web-app-prometheus', 'alertmanager_data').target }}"
     {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
 
   {% set service_name = 'cadvisor' %}
   {{ service_name }}:
@@ -99,6 +101,7 @@
     environment:
       ADAPTER_CONTRACT: {{ PROMETHEUS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ PROMETHEUS_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ PROMETHEUS_MCP_PORT }}"
       ADAPTER_UPSTREAM_KEY: {{ PROMETHEUS_MCP_UPSTREAM_KEY | to_json }}
     expose:

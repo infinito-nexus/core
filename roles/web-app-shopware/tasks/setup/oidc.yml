@@ -16,56 +16,56 @@
       printf '%s' "$installed" | grep -qi installed
   changed_when: false
 
-- name: "🔍 Resolve the Keycloak hosting node and container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
-  vars:
-    resolve_service_key: keycloak
-    resolve_service_name: "{{ lookup('container_service', 'web-app-keycloak', 'keycloak') }}"
-    resolve_output_prefix: SHOPWARE_KEYCLOAK
-    resolve_compose_cid: "{{ SHOPWARE_KEYCLOAK_CONTAINER_ADDRESS }}"
-    resolve_converge_retries: 60
-    resolve_converge_delay: 5
-    resolve_cid_filters: "--filter health=healthy"
-
-- name: "🔍 Read the Keycloak user of the Shopware admin"
-  ansible.builtin.shell: >- # nocheck: container-exec-resolver  SHOPWARE_KEYCLOAK_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-    container exec -i {{ SHOPWARE_KEYCLOAK_LOCAL_CID | quote }} sh -c '
-    /opt/keycloak/bin/kcadm.sh config credentials --server http://127.0.0.1:8080 --realm master
-    --user "$KEYCLOAK_PERMANENT_ADMIN_USERNAME" --password "$KEYCLOAK_PERMANENT_ADMIN_PASSWORD" >&2
-    && exec /opt/keycloak/bin/kcadm.sh get users -r "$1" -q username="$2" -q exact=true --fields id,username' _
-    {{ OIDC.CLIENT.REALM | quote }} {{ lookup('users', 'platform_administrator').username | quote }}
-  register: shopware_keycloak_admin_users
-  changed_when: false
-  retries: 6
-  delay: 10
-  until: shopware_keycloak_admin_users.rc == 0
-  delegate_to: "{{ SHOPWARE_KEYCLOAK_HOST_NODE }}"
-
-- name: "🔗 Pick the Keycloak user id of the Shopware admin"
-  ansible.builtin.set_fact:
-    shopware_oidc_admin_subject: "{{ shopware_keycloak_admin_users.stdout | keycloak_user_id(lookup('users', 'platform_administrator').username) }}"
-
-- name: "🔐 Configure the Keycloak login provider and link the Shopware admin"
+- name: "🔎 Read the stored Keycloak login provider"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-      IFS= read -r ADMIN_PASSWORD && IFS= read -r OIDC_CLIENT_SECRET && export ADMIN_PASSWORD OIDC_CLIENT_SECRET && container exec -i --user {{ SHOPWARE_USER }}
-      -e SHOPWARE_API_BASE={{ SHOPWARE_API_BASE | quote }}
-      -e ADMIN_USER={{ lookup('users', 'platform_administrator').username | quote }}
-      -e ADMIN_PASSWORD
-      -e OIDC_ADMIN_SUBJECT={{ shopware_oidc_admin_subject | quote }}
-      -e OIDC_AUTH_SERVER={{ OIDC.URL | quote }}
-      -e OIDC_INTERNAL_BASE={{ SHOPWARE_OIDC_INTERNAL_BASE | quote }}
-      -e OIDC_REALM={{ OIDC.CLIENT.REALM | quote }}
-      -e OIDC_CLIENT_ID={{ OIDC.CLIENT.ID | quote }}
-      -e OIDC_CLIENT_SECRET
+      container exec -i --user {{ SHOPWARE_USER }}
+      -e SHOPWARE_ROOT={{ SHOPWARE_ROOT | quote }}
+      -e OIDC_CLIENT_MODE=read
+      -e OIDC_CLIENT_SETTINGS={{ SHOPWARE_OIDC_CLIENT_SETTINGS | to_json | quote }}
       {{ SHOPWARE_WEB_LOCAL_CID | quote }}
       php
     stdin: |-
-      {{ lookup('users', 'platform_administrator').password }}
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/php/oidc/client.php') }}
+  register: shopware_oidc_client_stored
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📣 Report the managed Keycloak login provider settings the deploy reverts"
+  include_tasks: "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
+  vars:
+    forms_drift_current:
+      client: "{{ (shopware_oidc_client_stored.stdout_lines | last | from_json).settings }}"
+
+- name: "🔗 Read the Keycloak user id of the Shopware admin"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-keycloak/tasks/utils/subject.yml') }}"
+  vars:
+    keycloak_subject_username: "{{ lookup('users', 'platform_administrator').username }}"
+
+- name: "🔐 Ensure the Keycloak login provider and the admin link"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      IFS= read -r OIDC_CLIENT_SECRET && : "${OIDC_CLIENT_SECRET:?arrived empty on stdin}" && export OIDC_CLIENT_SECRET
+      && container exec -i --user {{ SHOPWARE_USER }}
+      -e SHOPWARE_ROOT={{ SHOPWARE_ROOT | quote }}
+      -e OIDC_CLIENT_SECRET
+      -e OIDC_CLIENT_SETTINGS={{ SHOPWARE_OIDC_CLIENT_SETTINGS | to_json | quote }}
+      -e RBAC_GROUP_CLAIM={{ RBAC.GROUP.CLAIM | quote }}
+      -e RBAC_GROUP_ADMIN={{ SHOPWARE_OIDC_ADMIN_GROUP | quote }}
+      -e RBAC_GROUP_EDITOR={{ SHOPWARE_OIDC_EDITOR_GROUP | quote }}
+      -e ACL_EDITOR_ROLE_NAME={{ SHOPWARE_ACL_EDITOR_ROLE_NAME | quote }}
+      -e ACL_EDITOR_PRIVILEGES={{ SHOPWARE_ACL_EDITOR_PRIVILEGES | to_json | quote }}
+      -e ADMIN_USER={{ lookup('users', 'platform_administrator').username | quote }}
+      -e OIDC_ADMIN_SUBJECT={{ keycloak_subject | quote }}
+      {{ SHOPWARE_WEB_LOCAL_CID | quote }}
+      php
+    stdin: |-
       {{ OIDC.CLIENT.SECRET }}
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}
       {{ lookup('ansible.builtin.file', role_path ~ '/files/php/oidc/client.php') }}
   register: shopware_oidc_client
-  changed_when: "'linked' in shopware_oidc_client.stdout"
+  changed_when: shopware_oidc_client.stdout is search('linked|deleted unmanaged')
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "♻️ Clear the cache so the provider is discovered"

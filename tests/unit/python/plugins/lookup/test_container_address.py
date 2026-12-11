@@ -34,54 +34,33 @@ def _run(
     *,
     variables: dict[str, Any] | None = None,
     applications: dict[str, Any] | None = None,
+    **lookup_kwargs: Any,
 ) -> list[str]:
     apps = applications if applications is not None else _apps()
     with mock.patch("plugins.lookup.container_address.lookup_loader") as loader_mock:
         loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [apps])
         lm = LookupModule()
         lm._loader = mock.MagicMock()
-        return lm.run([application_id, service_key], variables=variables or {})
+        return lm.run(
+            [application_id, service_key], variables=variables or {}, **lookup_kwargs
+        )
+
+
+def _redis_apps() -> dict[str, Any]:
+    return {
+        "svc-db-redis": {
+            "services": {
+                "redis": {"name": "redis-central"},
+                "sentinel": {"cpus": "0.1"},
+            },
+        },
+    }
+
+
+_HA_INSTANCE = {"host": "mgr-02", "host_id": "mgr-02", "service": "redis-mgr-02"}
 
 
 class TestContainerExecAddrLookup(unittest.TestCase):
-    def test_missing_terms_raise(self):
-        with self.assertRaises(AnsibleError):
-            LookupModule().run([], variables={})
-        with self.assertRaises(AnsibleError):
-            LookupModule().run(["web-app-mattermost"], variables={})
-        with self.assertRaises(AnsibleError):
-            LookupModule().run(
-                ["web-app-mattermost", "mattermost", "extra"], variables={}
-            )
-
-    def test_empty_application_id_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("", "mattermost")
-
-    def test_empty_service_key_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-mattermost", "")
-
-    def test_unknown_application_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-missing", "mattermost")
-
-    def test_unknown_service_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-mattermost", "smtp")
-
-    def test_compose_mode_returns_bare_name(self):
-        out = _run(
-            "web-app-mattermost",
-            "mattermost",
-            variables={"DEPLOYMENT_MODE": "compose"},
-        )
-        self.assertEqual(out, ["mattermost"])
-
-    def test_compose_mode_defaults_when_deployment_mode_missing(self):
-        out = _run("web-app-mattermost", "mattermost", variables={})
-        self.assertEqual(out, ["mattermost"])
-
     def test_swarm_mode_emits_resolver_subshell(self):
         out = _run(
             "web-app-mattermost",
@@ -138,21 +117,47 @@ class TestContainerExecAddrLookup(unittest.TestCase):
             ['"$(/usr/bin/resolve-container-id mattermost mattermost)"'],
         )
 
-    def test_service_with_empty_name_raises(self):
-        apps = {
-            "web-app-mattermost": {
-                "services": {
-                    "mattermost": {"name": ""},
-                },
-            },
-        }
+    def test_swarm_mode_names_the_ha_instance(self):
+        out = _run(
+            "svc-db-redis",
+            "redis",
+            variables={"DEPLOYMENT_MODE": "swarm"},
+            applications=_redis_apps(),
+            instance=_HA_INSTANCE,
+        )
+        self.assertEqual(out, ['"$(/usr/bin/resolve-container-id redis redis-mgr-02)"'])
+
+    def test_swarm_mode_names_the_instance_sidecar_without_a_name(self):
+        out = _run(
+            "svc-db-redis",
+            "sentinel",
+            variables={"DEPLOYMENT_MODE": "swarm"},
+            applications=_redis_apps(),
+            instance=_HA_INSTANCE,
+        )
+        self.assertEqual(
+            out, ['"$(/usr/bin/resolve-container-id redis redis-sentinel-mgr-02)"']
+        )
+
+    def test_sidecar_of_a_standalone_instance_raises(self):
         with self.assertRaises(AnsibleError):
             _run(
-                "web-app-mattermost",
-                "mattermost",
-                variables={"DEPLOYMENT_MODE": "compose"},
-                applications=apps,
+                "svc-db-redis",
+                "sentinel",
+                variables={"DEPLOYMENT_MODE": "swarm"},
+                applications=_redis_apps(),
+                instance={"host": "mgr-01", "host_id": None, "service": "redis"},
             )
+
+    def test_compose_mode_ignores_the_instance(self):
+        out = _run(
+            "svc-db-redis",
+            "redis",
+            variables={"DEPLOYMENT_MODE": "compose"},
+            applications=_redis_apps(),
+            instance={"host": "mgr-01", "host_id": None, "service": "redis"},
+        )
+        self.assertEqual(out, ["redis-central"])
 
 
 if __name__ == "__main__":

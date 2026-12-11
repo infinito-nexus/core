@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.server
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,23 +13,27 @@ from pathlib import Path
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.templating.ansible import _trust_as_template
 
 INSTALL = (
     PROJECT_ROOT / "roles/svc-ai-libretranslate-engine/tasks/utils/install_models.yml"
 )
+HEALTH = (
+    PROJECT_ROOT / "roles/svc-ai-libretranslate-engine/files/python/health_ready.py"
+)
 WAIT = "⏳ Wait until {{ application_id }} finished its own boot"
 PREFETCH = "📥 Install the Argos models into {{ application_id }}"
-FAKE_CONTAINER = '#!/bin/sh\nshift 2\nexec "$@"\n'
+FIXTURES = Path(__file__).with_name("fixtures")
+FAKE_CONTAINER = FIXTURES / "exec_passthrough_container_stub.sh"
 RESTARTING = (
     "Error response from daemon: Container "
     "19e44fa354e545a1007b37cfee53f6e064b8c5cbc9ca57a6b2cc09503874ba16"
     " is restarting, wait until the container is running"
 )
-FAKE_RESTARTING = f"#!/bin/sh\necho '{RESTARTING}' >&2\nexit 1\n"
-FAKE_KILLED = "#!/bin/sh\nexit 137\n"
+FAKE_RESTARTING = FIXTURES / "restarting_container_stub.sh"
+FAKE_KILLED = FIXTURES / "killed_container_stub.sh"
 DEAD_PROXY = "http://127.0.0.1:9"
 
 
@@ -74,8 +79,7 @@ class TestBootProbe(unittest.TestCase):
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         self.container = bin_dir / "container"
-        self.container.write_text(FAKE_CONTAINER)
-        self.container.chmod(0o755)
+        self._container(FAKE_CONTAINER)
         (self.root / "venv" / "bin").mkdir(parents=True)
         (self.root / "venv" / "bin" / "python").symlink_to(sys.executable)
         self.env = {
@@ -83,6 +87,7 @@ class TestBootProbe(unittest.TestCase):
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "HTTP_PROXY": DEAD_PROXY,
             "http_proxy": DEAD_PROXY,
+            "STUB_RESTARTING_ERROR": RESTARTING,
         }
         self.env.pop("NO_PROXY", None)
         self.env.pop("no_proxy", None)
@@ -109,10 +114,14 @@ class TestBootProbe(unittest.TestCase):
                 "LIBRETRANSLATE_ENGINE_PORT": port,
             },
         )
+        self.assertEqual(
+            task["args"]["stdin"], "{{ lookup('file', 'python/health_ready.py') }}"
+        )
         run = subprocess.run(
             ["/bin/sh", "-c", command],
             cwd=self.root,
             env=self.env,
+            input=read_text(str(HEALTH)),
             capture_output=True,
             text=True,
             check=False,
@@ -130,8 +139,8 @@ class TestBootProbe(unittest.TestCase):
             for key in ("until", "failed_when")
         )
 
-    def _container(self, script: str) -> None:
-        self.container.write_text(script)
+    def _container(self, fixture: Path) -> None:
+        shutil.copy(fixture, self.container)
 
     def test_a_booted_engine_ends_the_wait(self) -> None:
         self.assertEqual(self._attempt(self.server.server_address[1]), (True, False))

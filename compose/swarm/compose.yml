@@ -27,12 +27,19 @@ x-node: &node
       read_only: true
       bind:
         create_host_path: true
+    - &vulnerability-sbom
+      type: bind
+      source: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      target: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      bind:
+        create_host_path: true
   extra_hosts:
     - "${MGR:?run utils/topology/export.sh first}:${INFINITO_SWARM_MGR_IP:?run utils/topology/export.sh first}"
     - "${WRK1:?run utils/topology/export.sh first}:${INFINITO_SWARM_WRK1_IP:?run utils/topology/export.sh first}"
     - "${WRK2:?run utils/topology/export.sh first}:${INFINITO_SWARM_WRK2_IP:?run utils/topology/export.sh first}"
     - "${NFS_SERVER:?run utils/topology/export.sh first}:${INFINITO_SWARM_NFS_IP:?run utils/topology/export.sh first}"
     - "${BACKUP_NODE:?run utils/topology/export.sh first}:${INFINITO_SWARM_BACKUP_IP:?run utils/topology/export.sh first}"
+    - "${PROXMOX_NODE:?run utils/topology/export.sh first}:${INFINITO_SWARM_PROXMOX_IP:?run utils/topology/export.sh first}"
 
 services:
   nfs-server:
@@ -43,6 +50,7 @@ services:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
       - /lib/modules:/lib/modules:ro
       - *vulnerability-db
+      - *vulnerability-sbom
       - "nfs-export:${NFS_EXPORT_BASE:?run utils/topology/export.sh first}"
     networks:
       lab:
@@ -80,6 +88,15 @@ services:
     networks:
       lab:
         ipv4_address: "${INFINITO_SWARM_BACKUP_IP:?run utils/topology/export.sh first}"
+
+  proxmox-host:
+    <<: *node
+    container_name: "${PROXMOX_NODE:?run utils/topology/export.sh first}"
+    hostname: "${PROXMOX_NODE:?run utils/topology/export.sh first}"
+    profiles: ["proxmox"]
+    networks:
+      lab:
+        ipv4_address: "${INFINITO_SWARM_PROXMOX_IP:?run utils/topology/export.sh first}"
 
 volumes:
   nfs-export:

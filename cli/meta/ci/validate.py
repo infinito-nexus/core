@@ -5,7 +5,7 @@ Usage:
       [--modes auto] [--network auto] [--vpn auto]
       [--distros "..."] [--filesystem "..."]
       [--architectures "..."]
-      [--lifecycles "..."]
+      [--lifecycles "..."] [--require-discovery]
 
 A selection token names a row that has to exist *on this branch*
 (:mod:`utils.github.variant.selection`). Nothing else in the chain can tell
@@ -29,6 +29,11 @@ legitimately names roles the envelope filters out, and it pins the variants a
 change reaches. Role names themselves are checked against `roles/` before the
 run starts (scripts/github/resolve/effective_whitelist.sh), so a typo is caught
 there rather than swallowed here.
+
+``--require-discovery`` makes that warning an error. It is for a caller that
+deploys exactly the row it names, such as ``make swarm-zombie``: there nothing
+else can be discovered instead, so the run would only bring a job up to find
+it has nothing to deploy.
 """
 
 from __future__ import annotations
@@ -54,6 +59,7 @@ def problems(
     lifecycles: str,
     label: str,
     priority: bool = False,
+    discovered_for: str = "",
 ) -> tuple[list[str], list[str]]:
     """Every reason the tokens of one input cannot deploy on this branch.
 
@@ -76,23 +82,32 @@ def problems(
         lifecycles: the run's lifecycle envelope.
         label: the input's name, for the messages.
         priority: whether the tokens lead the priority line.
+        discovered_for: a line holding every role of *tokens*, whose
+            discovery is queried instead, so checks of single tokens of one
+            line share one query; empty queries *tokens* alone.
 
     Returns:
-        ``(errors, warnings)``.
+        ``(errors, warnings)``; every warning names a token whose role the
+        run never discovers.
     """
     pins = selection.parse_list(display_names().decode_list(tokens))
     if not pins:
         return [], []
 
+    queried = (
+        selection.parse_list(display_names().decode_list(discovered_for))
+        if discovered_for
+        else pins
+    )
     discovered = {
         (row["name"], row["variant"]): row
         for row in query.discover_rows(
-            modes, whitelist=selection.names(pins), lifecycles=lifecycles
+            modes, whitelist=selection.names(queried), lifecycles=lifecycles
         )
     }
     rows = {key: query.row_modes(row, modes) for key, row in discovered.items()}
     discovered_apps = {app for app, _variant in rows}
-    declared = get_variants()
+    declared = get_variants(readonly=True)
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -162,6 +177,7 @@ def problems(
                     pin_filesystem=pin.filesystem,
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
+                    pin_topology=pin.topology,
                     states=states_of(pin.app, variant),
                     network_input=network_input,
                     vpn_mode=vpn_mode,
@@ -180,6 +196,33 @@ def problems(
     return errors, warnings
 
 
+def planner_refusals(
+    whitelist: str, priority: str, *, modes: tuple[str, ...], lifecycles: str
+) -> list[str]:
+    """Args:
+        whitelist: whitelist value of the run.
+        priority: priority line of the run.
+        modes: deploy modes the run draws from.
+        lifecycles: lifecycle envelope of the run.
+
+    Returns:
+        the planner's refusal as one error, or nothing when it plans the lists.
+    """
+    if not (whitelist.split() or priority.split()):
+        return []
+    codec = display_names()
+    try:
+        matrix.candidates(
+            modes=modes,
+            whitelist=codec.decode_list(whitelist),
+            priority=codec.decode_list(priority),
+            lifecycles=lifecycles,
+        )
+    except SystemExit as refusal:
+        return [f"whitelist + priority: the deploy planner refuses them: {refusal}"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate a run's selection inputs against this branch."
@@ -193,6 +236,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
     parser.add_argument("--lifecycles", default="")
+    parser.add_argument(
+        "--require-discovery",
+        action="store_true",
+        help="Fail on a token whose role the run never discovers.",
+    )
     args = parser.parse_args(argv)
 
     modes = query.resolve_modes(args.modes)
@@ -204,25 +252,37 @@ def main(argv: list[str] | None = None) -> int:
 
     errors: list[str] = []
     warnings: list[str] = []
-    for label, tokens in (("whitelist", args.whitelist), ("priority", args.priority)):
-        found, warned = problems(
-            tokens,
-            modes=modes,
-            network_input=network_input,
-            vpn_mode=vpn_mode,
-            distros=distros,
-            filesystems=filesystems,
-            architectures=architectures,
-            lifecycles=args.lifecycles,
-            label=label,
-            priority=label == "priority",
-        )
-        errors += found
-        warnings += warned
+    with query.memoized():
+        for label, tokens in (
+            ("whitelist", args.whitelist),
+            ("priority", args.priority),
+        ):
+            found, warned = problems(
+                tokens,
+                modes=modes,
+                network_input=network_input,
+                vpn_mode=vpn_mode,
+                distros=distros,
+                filesystems=filesystems,
+                architectures=architectures,
+                lifecycles=args.lifecycles,
+                label=label,
+                priority=label == "priority",
+            )
+            errors += found
+            warnings += warned
+        if not errors:
+            errors = planner_refusals(
+                args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
+            )
+
+    undiscovered: list[str] = []
+    if args.require_discovery:
+        undiscovered, warnings = warnings, []
 
     for warning in warnings:
         print(f"::warning::{warning}")
-    for error in errors:
+    for error in errors + undiscovered:
         print(f"::error::{error}", file=sys.stderr)
     if errors:
         print(
@@ -230,6 +290,14 @@ def main(argv: list[str] | None = None) -> int:
             f"chunk's discovery or never deploy, so the run is refused here instead.",
             file=sys.stderr,
         )
+    if undiscovered:
+        print(
+            f"\n{len(undiscovered)} selection(s) name a role this run never "
+            f"discovers, so nothing would deploy for them; --require-discovery "
+            f"refuses the run here instead.",
+            file=sys.stderr,
+        )
+    if errors or undiscovered:
         return 1
     print("Selection inputs are valid for this branch.")
     return 0

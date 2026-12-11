@@ -123,6 +123,23 @@ class TestValidatePinnedPasswords(unittest.TestCase):
         self.assertIn("lonely: no pinned password for users.relay;", errors[0])
         self.assertIn("--include <application ids> ", errors[0])
 
+    def test_a_deploy_judges_only_the_hosts_of_its_inventory_file(self):
+        self.write("host_vars/echoserver.yml", VAULTED_PIN)
+        self.write("workspaces.yml", self.devices({"web-app-a": ["platform"]}))
+        self.assertEqual(
+            validate_pinned_passwords(
+                self.inv_dir, self.roles_dir, self.inv_dir / "devices.yml"
+            ),
+            [],
+        )
+
+    def test_negative_control_the_whole_directory_judges_the_other_inventory(self):
+        self.write("host_vars/echoserver.yml", VAULTED_PIN)
+        self.write("workspaces.yml", self.devices({"web-app-a": ["platform"]}))
+        errors = self.validate()
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("platform: "))
+
     def test_a_directory_without_an_inventory_file_has_nothing_to_check(self):
         (self.inv_dir / "devices.yml").unlink()
         self.assertEqual(self.validate(), [])

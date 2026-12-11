@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'jellyfin' %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, 'jellyfin') }}
@@ -33,6 +34,7 @@
     environment: # nocheck: compose-environment-from-env-file jellyfinmcp overrides docker_compose_env with mcp/upstream.env, so the role's templates/env.j2 never reaches it and these keys would instead land in the primary jellyfin container, which must not receive ADAPTER_BEARER
       ADAPTER_CONTRACT: {{ JELLYFIN_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ JELLYFIN_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ JELLYFIN_MCP_PORT }}"
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ JELLYFIN_MCP_UPSTREAM_AUTH_HEADER | to_json }}
       ADAPTER_UPSTREAM_AUTH_FORMAT: {{ JELLYFIN_MCP_UPSTREAM_AUTH_FORMAT | to_json }}

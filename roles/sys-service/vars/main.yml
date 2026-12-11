@@ -47,16 +47,17 @@ system_service_force_linear_sync: "{{ system_service_name in SYS_SERVICE_GROUP_M
 system_service_force_flush_instant: "{{ (SYS_SERVICE_ALL_ENABLED | bool) and not system_service_force_flush_final }}" # When set to true it activates the flushing of services. defaults to SYS_SERVICE_ALL_ENABLED
 system_service_force_flush_final: false # Force run at the end of the play
 system_service_run_once: false # The run at the end of the play fails on its first failure instead of being retried
+system_service_run_detached: false # The start at the end of the play returns while the unit still runs, as a Type=exec unit's does; the play awaits its end after the CLI tests, before the timers unlock
 system_service_suppress_flush: "{{ system_service_force_flush_final | bool }}" # When set to true it suppresses the flushing of services
 system_service_copy_files: true # When set to false file copying will be skipped
 system_service_timer_enabled: false # When set to true timer will be loaded
 system_service_state: "{{ SYS_SERVICE_DEFAULT_STATE }}"
 
-system_service_async_enabled: "{{ ASYNC_ENABLED | bool and not (system_service_force_linear_sync | bool) and system_service_state == omit }}"
+system_service_async_enabled: "{{ not (system_service_force_linear_sync | bool) and system_service_state == omit }}"
 system_service_async: "{{ ASYNC_TIME if system_service_async_enabled | bool else omit }}"
 system_service_poll: "{{ ASYNC_POLL if system_service_async_enabled | bool else omit }}"
 
-system_service_script_base: "{{ system_service_script_src | basename | regex_replace('\\.j2$', '') }}"
+system_service_script_base: "{{ system_service_script_src | basename | regex_replace('[.]j2$', '') }}"
 system_service_script_type: "{{ system_service_script_base | filetype }}"
 system_service_script_inter: "{{ '/bin/bash' if system_service_script_type == 'sh' else ansible_python_interpreter }}"
 system_service_script_exec: "{{ system_service_script_inter }} {{ system_service_id | get_service_script_path( system_service_script_type ) }}"
@@ -73,4 +74,5 @@ system_service_tpl_runtime: "{{ '' if system_service_tpl_type == 'oneshot' else 
 system_service_tpl_exec_start_pre: ""
 system_service_tpl_exec_start: "{{ system_service_script_exec }}"
 system_service_tpl_exec_start_post: ""
+system_service_tpl_exec_stop_post: ""
 system_service_tpl_timeout_start_sec: "{{ SYS_SERVICE_DEFAULT_RUNTIME if system_service_tpl_type == 'oneshot' else '' }}"

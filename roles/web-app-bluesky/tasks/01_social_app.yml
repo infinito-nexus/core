@@ -44,6 +44,7 @@
   loop: "{{ BLUESKY_SAME_ORIGIN_URL_PATCHES }}"
   loop_control:
     label: "{{ item.replace }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: 🔎 Read the patched env module back
   ansible.builtin.slurp:

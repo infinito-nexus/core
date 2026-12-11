@@ -1,0 +1,79 @@
+---
+- name: "⬇️ XWIKI | Fetch REST session + form token (distribution check)"
+  include_tasks: rest_session.yml
+
+- name: "⏳ XWIKI | Wait until the distribution job of the main wiki finished"
+  block:
+    - name: "⬆️ XWIKI | PUT checker page XWiki.CheckDistribution"
+      include_tasks: http.yml
+      vars:
+        xwiki_http_method: PUT
+        xwiki_http_url: "{{ [XWIKI_REST_XWIKI_PAGES, 'CheckDistribution'] | url_join }}"
+        xwiki_http_headers: "{{ xwiki_rest_headers_write }}"
+        xwiki_http_body: "{{ lookup('file', lookup('path_absolute', 'roles/web-app-xwiki/files/xml/check/distribution_page.xml')) }}"
+        xwiki_http_status: [200, 201, 202, 204]
+        xwiki_http_retry_markers: []
+        xwiki_http_retries: 30
+        xwiki_http_delay: 2
+        xwiki_http_timeout: 30
+        xwiki_http_follow_redirects: "safe"
+        xwiki_http_result: _xwiki_distribution_page
+
+    - name: "⏱️ XWIKI | Start the distribution budget of {{ XWIKI_DISTRIBUTION_BUDGET }} s"
+      ansible.builtin.set_fact:
+        _xwiki_distribution_deadline: "{{ now().timestamp() + (XWIKI_DISTRIBUTION_BUDGET | int) }}"
+
+    - name: "⏳ XWIKI | Poll XWiki.CheckDistribution while the job runs"
+      include_tasks: http.yml
+      vars:
+        xwiki_http_method: GET
+        xwiki_http_url: "{{ XWIKI_INTERNAL_URL }}/bin/view/XWiki/CheckDistribution?xpage=plain"
+        xwiki_http_headers: "{{ XWIKI_SUPERADMIN_AUTH_HEADERS }}"
+        xwiki_http_body: ""
+        xwiki_http_status: [200]
+        xwiki_http_retry_markers: ["running=true"]
+        xwiki_http_retries: "{{ XWIKI_DISTRIBUTION_POLLS }}"
+        xwiki_http_delay: "{{ XWIKI_DISTRIBUTION_POLL_DELAY }}"
+        xwiki_http_timeout: "{{ XWIKI_DISTRIBUTION_POLL_TIMEOUT }}"
+        xwiki_http_deadline: "{{ _xwiki_distribution_deadline }}"
+        xwiki_http_follow_redirects: "safe"
+        xwiki_http_result: xwiki_distribution
+
+  rescue:
+    - name: "🛑 XWIKI | Report why the distribution check gave up" # nocheck: rescue-masked-answer http.yml runs under no_log when credentials are masked, so the last checker answer is lost unless this re-raise surfaces its verdict
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name }} gave up (budget {{ XWIKI_DISTRIBUTION_BUDGET }} s); last answer:
+          {{ (_xwiki_http.stdout | from_json).content | xwiki_distribution_verdict
+             if (_xwiki_http.rc | default(1)) == 0 and (_xwiki_http.stdout | default('') | length) > 0
+             else (_xwiki_http.stderr | default('no answer') | trim).splitlines()[-1:] | join }}
+
+  always:
+    - name: "🗑️ XWIKI | Delete XWiki.CheckDistribution while XWiki still answers"
+      when: (_xwiki_http.rc | default(1)) == 0
+      include_tasks:
+        file: http.yml
+        apply:
+          ignore_errors: true
+      vars:
+        xwiki_http_method: DELETE
+        xwiki_http_url: "{{ [XWIKI_REST_XWIKI_PAGES, 'CheckDistribution'] | url_join }}"
+        xwiki_http_headers: "{{ xwiki_rest_headers_write }}"
+        xwiki_http_body: ""
+        xwiki_http_status: [204, 200, 202, 404]
+        xwiki_http_retry_markers: []
+        xwiki_http_retries: 0
+        xwiki_http_delay: 2
+        xwiki_http_timeout: 30
+        xwiki_http_follow_redirects: "safe"
+        xwiki_http_result: _xwiki_distribution_page_deleted
+
+- name: "✅ XWIKI | Assert the distribution job left its default UI installed"
+  vars:
+    xwiki_distribution_verdict_text: "{{ xwiki_distribution.content | xwiki_distribution_verdict }}"
+  ansible.builtin.assert:
+    that: xwiki_distribution_verdict_text == 'DONE'
+    fail_msg: >-
+      {{ xwiki_distribution_verdict_text ~ ' after the budget of ' ~ XWIKI_DISTRIBUTION_BUDGET ~ ' s was exhausted'
+         if xwiki_distribution_verdict_text.startswith('BUSY') else xwiki_distribution_verdict_text }}
+    quiet: true

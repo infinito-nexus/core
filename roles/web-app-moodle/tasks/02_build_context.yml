@@ -1,9 +1,4 @@
 ---
-# Populate the Dockerfile build context with extracted scripts and
-# config so files/Dockerfile can stay lean (just FROM + COPY + RUN).
-# Filenames are read from MOODLE_BUILD_FILES (vars/main.yml) — a single
-# spot consumed here AND referenced literally by the Dockerfile.
-
 - name: "🔧 Set fact: moodle compose dir"
   ansible.builtin.set_fact:
     _moodle_compose_dir: >-
@@ -35,17 +30,30 @@
   loop:
     - { path: "{{ MOODLE_BUILD_FILES.entrypoint }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.release_lib }}", mode: "0644" }
+    - { path: "{{ MOODLE_BUILD_FILES.transit }}", mode: "0755" }
+    - { path: "{{ MOODLE_BUILD_FILES.site_release }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.config_php }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.opcache_ini }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.fpm_pool }}", mode: "0644" }
     - { path: "{{ MOODLE_BUILD_FILES.install_source }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_upgrade_path }}", mode: "0755" }
+    - { path: "{{ MOODLE_BUILD_FILES.install_permissions }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_oidc }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_mcp }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.install_objectfs }}", mode: "0755" }
     - { path: "{{ MOODLE_BUILD_FILES.patch_objectfs }}", mode: "0644" }
   loop_control:
     label: "{{ item.path }}"
+  notify:
+    - compose-build
+    - compose-up
+
+- name: "📋 Copy the local_mfaenforce plugin into compose context"
+  ansible.builtin.copy: # nocheck: stack-host-consumer (02_build_context.yml is parent-gated by IS_STACK_HOST through 01_manager_ops.yml in 00_core.yml)
+    src: "{{ [MOODLE_BUILD_DIR, MOODLE_BUILD_FILES.plugin_mfa_enforce] | path_join }}/"
+    dest: "{{ [_moodle_build_dir, MOODLE_BUILD_FILES.plugin_mfa_enforce] | path_join }}/"
+    mode: "0644"
+    directory_mode: "0755"
   notify:
     - compose-build
     - compose-up

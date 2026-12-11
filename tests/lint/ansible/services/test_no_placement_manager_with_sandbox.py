@@ -12,7 +12,7 @@ the same ``_constraints`` list, which swarm evaluates as a conjunction:
   ``services.kata.enabled`` is truthy (``:18-20``), again role-wide.
 
 ``roles/svc-virt-kata/tasks/00_core.yml:62-70`` adds that label only
-``when: not (IS_STACK_HOST | bool)``, so the manager never carries it. The two
+``when: not (IS_SWARM_MANAGER | bool)``, so no manager ever carries it. The two
 constraints therefore have an empty intersection and the service becomes
 unschedulable: the deploy does not fail at ``docker stack deploy`` but hangs in
 the converge wait, which reads as a timeout rather than as a placement error.
@@ -90,7 +90,7 @@ class TestNoPlacementManagerWithSandbox(unittest.TestCase):
                 "also sets `kata.enabled: true`. Both add a constraint to the "
                 "same list in roles/sys-svc-container/templates/deploy.yml.j2, "
                 "swarm ANDs them, and roles/svc-virt-kata/tasks/00_core.yml "
-                "never labels the stack host, so no node can satisfy both. The "
+                "never labels a swarm manager, so no node can satisfy both. The "
                 "service does not fail to deploy, it fails to schedule and the "
                 "round dies in the converge wait.\n\n"
                 "Default: drop the pin. A sandboxed workload belongs on a "

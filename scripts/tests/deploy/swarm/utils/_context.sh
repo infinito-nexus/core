@@ -21,19 +21,11 @@ CUSTOM_IMAGE_REPO="${ENTITY}_custom"
 
 ROLE_DIR="${_REPO_ROOT}/roles/${APP_ID}"
 
-PRIMARY_SERVICE_KEY="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -c "
-import os, yaml
-key = '${ENTITY}'
-svc = os.path.join('${ROLE_DIR}', 'meta', 'services.yml')
-if os.path.exists(svc):
-    data = yaml.safe_load(open(svc)) or {}
-    entity = data.get('${ENTITY}') if isinstance(data, dict) else None
-    if isinstance(entity, dict):
-        k = (entity.get('proxy') or {}).get('service_key')
-        if isinstance(k, str) and k:
-            key = k
-print(key)
-")"
+_role_fact() {
+	PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -m utils.tests.swarm.role_facts "$1" "${ROLE_DIR}" "$2"
+}
+
+PRIMARY_SERVICE_KEY="$(_role_fact primary-service-key "${ENTITY}")"
 SERVICE_NAME="${STACK_NAME}_${PRIMARY_SERVICE_KEY}"
 
 DB_DEP=none
@@ -45,61 +37,34 @@ if [ -f "${ROLE_DIR}/meta/services.yml" ]; then
 	fi
 fi
 
-DEFAULT_PLACEMENT_MANAGER="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -c "
-from utils.roles.meta_lookup import get_role_placement
-placement = get_role_placement('${ROLE_DIR}', role_name='${APP_ID}') or ''
-print('true' if placement.strip() == 'manager' else 'false')
-")"
-
-PROBE_PORT="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -c "
-import os, yaml
-port = 80
-svc = os.path.join('${ROLE_DIR}', 'meta', 'services.yml')
-if os.path.exists(svc):
-    data = yaml.safe_load(open(svc)) or {}
-    entity = data.get('${ENTITY}') if isinstance(data, dict) else None
-    if isinstance(entity, dict):
-        try:
-            port = entity['ports']['internal']['http'] or 80
-        except Exception:
-            port = 80
-print(port)
-")"
-
-NFS_VOLUMES=""
-BACKUP_NFS_VOLUMES=""
-if [ -f "${ROLE_DIR}/meta/volumes.yml" ]; then
-	_nfs_volumes_py="
-import sys, yaml
-with open('${ROLE_DIR}/meta/volumes.yml') as f:
-    data = yaml.safe_load(f) or {}
-if isinstance(data, list):
-    entries = [e for e in data if isinstance(e, dict)]
-elif isinstance(data, dict):
-    entries = [v for v in data.values() if isinstance(v, dict)]
-else:
-    entries = []
-for v in entries:
-    if v.get('type') != 'volume':
-        continue
-    if v.get('nfs') is False:
-        continue
-    if sys.argv[1:] == ['backed-up'] and v.get('backup') is False:
-        continue
-    docker_name = v.get('docker_name') or v.get('name')
-    if isinstance(docker_name, str):
-        print(docker_name)
-"
-	NFS_VOLUMES="$(python3 -c "${_nfs_volumes_py}")"
-	BACKUP_NFS_VOLUMES="$(python3 -c "${_nfs_volumes_py}" backed-up)"
+HA_DEPS=""
+if [ -f "${ROLE_DIR}/meta/services.yml" ]; then
+	HA_DEPS="$(awk '
+		/^postgres:/ { print "postgres" }
+		/^mariadb:/ { print "mariadb" }
+		/^redis:/ { print "redis" }
+		/^ldap:/ { print "openldap" }
+	' "${ROLE_DIR}/meta/services.yml" | paste -sd' ' -)"
 fi
+
+DEFAULT_PLACEMENT_MANAGER="$(_role_fact placement-manager "${APP_ID}")"
+
+PROBE_PORT="$(_role_fact probe-port "${ENTITY}")"
+
+NFS_VOLUMES="$(_role_fact nfs-volumes all)"
+BACKUP_NFS_VOLUMES="$(_role_fact nfs-volumes backed-up)"
 
 PRIMARY_NFS_VOLUME="${NFS_VOLUMES%%$'\n'*}"
 BACKUP_NFS_VOLUME="${BACKUP_NFS_VOLUMES%%$'\n'*}"
 
 NFS_CHECK_MOUNTPOINT="/mnt/nfs-check"
 
-export APP_ID ENTITY STACK_NAME SERVICE_NAME PRIMARY_SERVICE_KEY CUSTOM_IMAGE_REPO DB_DEP NFS_VOLUMES PRIMARY_NFS_VOLUME BACKUP_NFS_VOLUME DEFAULT_PLACEMENT_MANAGER PROBE_PORT NFS_CHECK_MOUNTPOINT
+FAILOVER_SAVE=""
+if [ -f "${ROLE_DIR}/files/shell/failover_save.sh" ]; then
+	FAILOVER_SAVE="${ROLE_DIR}/files/shell/failover_save.sh"
+fi
+
+export APP_ID ENTITY STACK_NAME SERVICE_NAME PRIMARY_SERVICE_KEY CUSTOM_IMAGE_REPO DB_DEP HA_DEPS NFS_VOLUMES PRIMARY_NFS_VOLUME BACKUP_NFS_VOLUME DEFAULT_PLACEMENT_MANAGER PROBE_PORT NFS_CHECK_MOUNTPOINT FAILOVER_SAVE
 
 # Exits the calling chaos step (09/10/11) with success when the role is
 # manager-pinned (no worker task exists to drain).
@@ -160,6 +125,23 @@ service_replicas() {
 	docker exec "$1" docker service ls \
 		--filter "name=$2" --format '{{.Name}} {{.Replicas}}' |
 		awk -v svc="$2" '$1 == svc { print $2 }'
+}
+
+# Param: $1 node container, $2 app container id, $3 port
+# Succeeds when http://localhost:$3/ inside $2 answers with a status from 200 to 499.
+# Exits 2 when $2 has neither curl nor wget.
+probe_app_http() {
+	docker exec "$1" docker exec "$2" sh -c '
+		if command -v curl >/dev/null 2>&1; then
+			code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "http://localhost:$1/") || exit 1
+		elif command -v wget >/dev/null 2>&1; then
+			code=$(wget -S -O - -T 10 "http://localhost:$1/" 2>&1 >/dev/null |
+				sed -n "s/^ *HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p" | tail -n 1)
+		else
+			exit 2
+		fi
+		echo "HTTP ${code:-none}"
+		[ -n "${code}" ] && [ "${code}" -ge 200 ] && [ "${code}" -lt 500 ]' _ "$3"
 }
 
 # Param: $1 node container, $2 app container id, $3 port
