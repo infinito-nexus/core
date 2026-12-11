@@ -21,8 +21,11 @@ only pins the command and how to read its result.
 Run it in the background, streaming the full output to a log, and give the
 operator the literal command to follow it:
 
-    make quality-high 2>&1 | tee /tmp/make-quality-high-<N>.log
-    tail -f /tmp/make-quality-high-<N>.log
+    make quality-high 2>&1 | tee <logdir>/make-quality-high-<N>.log
+    tail -f <logdir>/make-quality-high-<N>.log
+
+`<logdir>` is the log directory of the *Command output logging* rule in
+`AGENTS.md`; the operator gets it expanded.
 
 Increment `<N>` per pass so runs stay comparable. Nothing else may run while it
 does — no other test, script, or agent. The wall-clock budgets fail under
