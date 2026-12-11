@@ -10,6 +10,7 @@ set -euo pipefail
 #           swarm-zombie release it once the rescue bundle is on the host
 #   disable - comma-separated provider keys removed from the test inventory;
 #             the Tor key pins the swarm step to clearnet
+#   log_dir - directory for the per-step logs; TMPDIR, else /tmp, when unset
 _repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 
 # shellcheck source=scripts/meta/env/load.sh
@@ -26,7 +27,7 @@ fi
 
 : "${keep?keep is required: true keeps each swarm cluster, empty or false releases it}"
 modes="${modes:-compose swarm}"
-_log_dir="${TMPDIR:-/tmp}" # nocheck: posix TMPDIR convention
+_log_dir="${log_dir:-${TMPDIR:-/tmp}}" # nocheck: posix TMPDIR convention
 
 read -ra _apps <<<"${apps//$'\n'/ }"
 read -ra _modes <<<"$modes"

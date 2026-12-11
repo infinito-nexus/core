@@ -24,8 +24,7 @@ operator the literal command to follow it:
     make quality-high 2>&1 | tee <logdir>/make-quality-high-<N>.log
     tail -f <logdir>/make-quality-high-<N>.log
 
-`<logdir>` is the log directory of the *Command output logging* rule in
-`AGENTS.md`; the operator gets it expanded.
+`<logdir>` is the log directory of the *Command output logging* rule in `AGENTS.md`; the operator gets it expanded.
 
 Increment `<N>` per pass so runs stay comparable. Nothing else may run while it
 does — no other test, script, or agent. The wall-clock budgets fail under
