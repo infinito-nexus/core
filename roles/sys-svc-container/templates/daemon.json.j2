@@ -11,7 +11,7 @@
 {% endif %}
 {
 {% if SYS_SVC_CONTAINER_DATA_ROOT | length > 0 %}
-  "data-root": "{{ SYS_SVC_CONTAINER_DATA_ROOT }}",
+  "data-root": {{ SYS_SVC_CONTAINER_DATA_ROOT | to_json }},
 {% endif %}
 {% if lookup('container_dns') %}
   "dns": {{ lookup('container_dns') | to_json }},
