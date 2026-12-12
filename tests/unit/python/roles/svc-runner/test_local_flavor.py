@@ -315,7 +315,7 @@ class TestLocalFlavor(unittest.TestCase):
 
     def test_it_fetches_no_github_runner_binary(self) -> None:
         tasks = _binary_tasks()
-        self.assertEqual(len(tasks), 4, [name for name, _when in tasks])
+        self.assertEqual(len(tasks), 2, [name for name, _when in tasks])
         stat = {"stat": {"exists": False}}
         for name, when in tasks:
             with self.subTest(task=name):
