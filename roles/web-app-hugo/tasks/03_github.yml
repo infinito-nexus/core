@@ -13,7 +13,7 @@
 - name: "⭐ Stage the GitHub repository info of '{{ application_id }}'"
   when: HUGO_DOCS_SOURCE | bool
   block:
-    - name: "⭐ Fetch the Hugo repository info for the GitHub star link of '{{ application_id }}'"
+    - name: "⭐ Fetch the GitHub repository info of '{{ application_id }}'"
       uri_retry:
         url: "{{ HUGO_GITHUB_REPO_URL }}"
         method: GET
