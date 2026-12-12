@@ -7,6 +7,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from cli.administration.inventory.user_renames import (
+    RENAMED_USER_KEYS,
+    migrate_user_keys,
+)
+
 from .credentials_generator import generate_credentials_for_roles
 from .filters import filter_dynamic_inventory, parse_roles_list
 from .host_vars import (
@@ -245,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
         vault_password_file=vault_password_file,
         become_password=args.become_password,
     )
+
+    for old_key in migrate_user_keys(host_vars_file):
+        print(f"[INFO] Moved users.{old_key} to users.{RENAMED_USER_KEYS[old_key]}")
 
     print(
         f"[INFO] Pinned the private IPv6 /48 {ensure_ula_prefix(host_vars_file)} "

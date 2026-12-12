@@ -48,7 +48,12 @@ VARIABLES = {
     "NEXTCLOUD_RECORDING_BASE_VERSION": "3.14.3-alpine3.23",
     "NEXTCLOUD_RECORDING_REPOSITORY": "https://github.com/nextcloud/nextcloud-talk-recording.git",
     "NEXTCLOUD_RECORDING_REF": "v0.2.1",
+    "NEXTCLOUD_RECORDING_USER": "recording",
     "NEXTCLOUD_RECORDING_USER_ID": 122,
+    "NEXTCLOUD_RECORDING_GROUP_ID": 122,
+    "NEXTCLOUD_HPB_JANUS_USER": "janus",
+    "NEXTCLOUD_HPB_JANUS_UID": 1000,
+    "NEXTCLOUD_HPB_JANUS_GID": 1000,
     "NEXTCLOUD_RECORDING_CONFIG_TARGET": "/conf/recording.conf",
     "NEXTCLOUD_RECORDING_CA_CERT": "/tmp/infinito/ca/root-ca.crt",
     "NEXTCLOUD_RECORDING_CA_BUNDLE": "/tmp/infinito/ca/ca-bundle.crt",
@@ -484,7 +489,9 @@ class TestTalkDockerfiles(unittest.TestCase):
             '--depth=1 --single-branch --branch "v0.2.1" /src',
             rendered,
         )
-        self.assertIn('useradd -d "/tmp" --system recording -u "122"', rendered)
+        self.assertIn(
+            'useradd -d "/tmp" --system --uid "122" --gid "122" "recording"', rendered
+        )
         self.assertIn('mkdir -p "/conf"', rendered)
         self.assertIn(
             """printf '{"policies":{"Certificates":{"Install":["%s"]}}}\\n' """
@@ -496,7 +503,7 @@ class TestTalkDockerfiles(unittest.TestCase):
             "\"$(python3 -c 'import certifi; print(certifi.where())')\"",
             rendered,
         )
-        self.assertIn("USER 122", rendered)
+        self.assertIn("USER 122:122", rendered)
         self.assertIn(
             'ENTRYPOINT ["python", "-m", "nextcloud.talk.recording"]', rendered
         )

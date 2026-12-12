@@ -12,8 +12,8 @@ data:
   type: volume
   name: ejabberd_data
   nfs:
-    uid: "9000"
-    gid: "9000"
+    uid: "{{ lookup('users', 'ejabberd').uid }}"
+    gid: "{{ lookup('users', 'ejabberd').gid }}"
     mode: "0770"
   mounts:
     - service: ejabberd
@@ -22,8 +22,8 @@ conf:
   type: volume
   name: ejabberd_conf
   nfs:
-    uid: "9000"
-    gid: "9000"
+    uid: "{{ lookup('users', 'ejabberd').uid }}"
+    gid: "{{ lookup('users', 'ejabberd').gid }}"
     mode: "0770"
   mounts:
     - service: ejabberd
@@ -33,8 +33,8 @@ upload:
   name: ejabberd_upload
   backup: false
   nfs:
-    uid: "9000"
-    gid: "9000"
+    uid: "{{ lookup('users', 'ejabberd').uid }}"
+    gid: "{{ lookup('users', 'ejabberd').gid }}"
     mode: "0770"
   mounts:
     - service: ejabberd
@@ -43,8 +43,8 @@ logs:
   type: volume
   name: ejabberd_logs
   nfs:
-    uid: "9000"
-    gid: "9000"
+    uid: "{{ lookup('users', 'ejabberd').uid }}"
+    gid: "{{ lookup('users', 'ejabberd').gid }}"
     mode: "0770"
   mounts:
     - service: ejabberd
