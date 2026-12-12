@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from ipaddress import IPv4Address, ip_address, ip_network
 
 from cli.meta.ci.ipv6 import reachability
-from cli.meta.ci.ipv6.reachability import Target, probe, targets
+from cli.meta.ci.ipv6.reachability import Target, probe, sweep, targets
 from cli.meta.ci.ipv6.reachability.__main__ import main
 
 INFINITO = "infinito"
@@ -25,6 +25,7 @@ IPV4 = "10.192.31.2"
 TARGET = Target(
     "matomo", ip_network(SUBNET4), ip_network(SUBNET6), "matomo", (80, 8080)
 )
+SWEEP_OK = (0, f"80 {IPV4} ok\n8080 {IPV4} ok\n")
 
 
 def _hex(address: str) -> str:
@@ -54,9 +55,16 @@ def _network(name: str, ipv6: bool, members: list[str]) -> dict:
 
 
 class FakeDocker:
-    def __init__(self, networks: list[dict], clients: dict[str, tuple[int, str]]):
+    def __init__(
+        self,
+        networks: list[dict],
+        clients: dict[str, tuple[int, str]],
+        sweep: tuple[int, str],
+    ):
         self.networks = networks
         self.clients = clients
+        self.sweep = sweep
+        self.sweeps: list[list[str]] = []
         self.tables = {
             "/proc/101/net/tcp": _table((ANY4, 80)),
             "/proc/101/net/tcp6": _table(("::", 8080), ("::", 80)),
@@ -77,6 +85,9 @@ class FakeDocker:
             out = self.pids[rest[-1]] + "\n"
         elif rest[0] == "cat":
             out = self.tables[rest[1]]
+        elif rest[:2] == ["docker", "run"] and rest[8] == reachability.IPV4_SWEEP:
+            self.sweeps.append([rest[5], *rest[9:]])
+            code, out = self.sweep
         elif rest[:2] == ["docker", "run"]:
             code, out = self.clients[rest[5]]
         else:
@@ -86,13 +97,17 @@ class FakeDocker:
         return subprocess.CompletedProcess(argv, 0, out, "")
 
 
-def _docker(clients: dict[str, tuple[int, str]] | None = None) -> FakeDocker:
+def _docker(
+    clients: dict[str, tuple[int, str]] | None = None,
+    sweep: tuple[int, str] | None = None,
+) -> FakeDocker:
     return FakeDocker(
         [
             _network("matomo", True, ["matomo", "worker"]),
             _network("mariadb", False, ["mariadb"]),
         ],
         clients or {GLIBC_CLIENT: (0, ULA + "\n"), MUSL_CLIENT: (0, IPV4 + "\n")},
+        sweep or SWEEP_OK,
     )
 
 
@@ -101,13 +116,13 @@ class TestTargets(unittest.TestCase):
         self.assertEqual([TARGET], targets(_docker(), INFINITO))
 
     def test_no_network_means_no_target(self):
-        self.assertEqual([], targets(FakeDocker([], {}), INFINITO))
+        self.assertEqual([], targets(FakeDocker([], {}, SWEEP_OK), INFINITO))
 
     def test_a_dual_stack_network_without_ipv4_is_refused(self):
         network = _network("matomo", True, ["matomo"])
         network["IPAM"]["Config"] = [{"Subnet": SUBNET6}]
         with self.assertRaisesRegex(RuntimeError, "no IPv4 subnet"):
-            targets(FakeDocker([network], {}), INFINITO)
+            targets(FakeDocker([network], {}, SWEEP_OK), INFINITO)
 
     def test_a_failing_docker_command_is_refused(self):
         def broken(argv):
@@ -149,6 +164,49 @@ class TestProbe(unittest.TestCase):
         self.assertEqual("", glibc.address)
         self.assertEqual("ConnectionRefusedError: [Errno 111]", glibc.error)
 
+    def test_both_clients_connect_to_the_lowest_port(self):
+        self.assertEqual([80, 80], [r.port for r in _probe(_docker())])
+
+
+def _sweep(docker: FakeDocker) -> list[reachability.Probe]:
+    return sweep(docker, INFINITO, TARGET, MUSL_CLIENT)
+
+
+class TestSweep(unittest.TestCase):
+    def test_the_musl_image_connects_to_every_ipv6_port_over_ipv4(self):
+        docker = _docker()
+        results = _sweep(docker)
+        self.assertEqual([[MUSL_CLIENT, "matomo", "80", "8080"]], docker.sweeps)
+        self.assertEqual(
+            [("ipv4", 80, IPV4, "", True), ("ipv4", 8080, IPV4, "", True)],
+            [(r.client, r.port, r.address, r.error, r.ok) for r in results],
+        )
+
+    def test_a_port_refusing_ipv4_fails_with_the_error(self):
+        docker = _docker(
+            sweep=(0, f"80 {IPV4} ok\n8080 {IPV4} ConnectionRefusedError\n")
+        )
+        refused = _sweep(docker)[1]
+        self.assertFalse(refused.ok)
+        self.assertEqual(IPV4, refused.address)
+        self.assertEqual("ConnectionRefusedError", refused.error)
+
+    def test_an_address_outside_the_ipv4_subnet_fails(self):
+        docker = _docker(sweep=(0, "80 10.0.0.9 ok\n8080 10.0.0.9 ok\n"))
+        self.assertEqual([False, False], [r.ok for r in _sweep(docker)])
+
+    def test_a_crashed_client_fails_every_port_with_its_last_line(self):
+        docker = _docker(sweep=(1, "Traceback\nsocket.gaierror: [Errno -2] Name"))
+        results = _sweep(docker)
+        self.assertEqual([False, False], [r.ok for r in results])
+        self.assertEqual(
+            {"socket.gaierror: [Errno -2] Name"}, {r.error for r in results}
+        )
+
+    def test_a_port_the_client_never_reported_fails(self):
+        docker = _docker(sweep=(0, f"80 {IPV4} ok\n"))
+        self.assertEqual("no answer", _sweep(docker)[1].error)
+
 
 class TestMain(unittest.TestCase):
     def _main(self, docker: FakeDocker) -> tuple[int, str]:
@@ -176,7 +234,8 @@ class TestMain(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn(f"[reachability] matomo: glibc -> matomo:80 via {ULA} ok", out)
         self.assertIn(f"[reachability] matomo: musl -> matomo:80 via {IPV4} ok", out)
-        self.assertIn("1 dual-stack containers, 2 probes, 0 failed", out)
+        self.assertIn(f"[reachability] matomo: ipv4 -> matomo:8080 via {IPV4} ok", out)
+        self.assertIn("1 dual-stack containers, 4 probes, 0 failed", out)
 
     def test_a_failed_probe_fails(self):
         code, out = self._main(
@@ -184,6 +243,16 @@ class TestMain(unittest.TestCase):
         )
         self.assertEqual(1, code)
         self.assertIn("glibc -> matomo:80 via - FAILED boom", out)
+
+    def test_a_port_refusing_ipv4_fails(self):
+        code, out = self._main(
+            _docker(sweep=(0, f"80 {IPV4} ok\n8080 {IPV4} ConnectionRefusedError\n"))
+        )
+        self.assertEqual(1, code)
+        self.assertIn(
+            f"ipv4 -> matomo:8080 via {IPV4} FAILED ConnectionRefusedError", out
+        )
+        self.assertIn("4 probes, 1 failed", out)
 
 
 if __name__ == "__main__":  # pragma: no cover
