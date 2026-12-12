@@ -71,6 +71,16 @@ _SURFACE = re.compile(
     r"|(?<![\w.])\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\w.])"
 )
 _ANSIBLE_PROSE = re.compile(r"^\s*(?:-\s+)?(?:name|listen):|^\s*#")
+_NGINX_LISTEN = re.compile(
+    r"^\s*listen\s+(?P<target>(?:\[::\]:)?\{\{.*?\}\}|[^\s;{]+)(?P<flags>[^;\n]*)"
+)
+_LISTEN_IPV4 = re.compile(r"(?:(?:\*|0\.0\.0\.0):)?(?P<port>\d+)")
+_LISTEN_IPV6 = re.compile(r"\[::\]:(?P<port>\d+|\{\{.*\}\})")
+_LISTEN_EXPRESSION = re.compile(r"\{\{.*\}\}")
+_LISTEN_UDP = re.compile(r"\b(?:udp|quic)\b")
+_LISTEN_DUAL = re.compile(r"\bipv6only=off\b")
+LISTEN_WITHOUT_IPV6 = "listen without IPv6 twin"
+LISTEN_WITHOUT_IPV4 = "listen without IPv4 twin"
 
 
 @dataclass(frozen=True)
@@ -133,6 +143,59 @@ def schema_errors(block: object) -> list[str]:
     return errors
 
 
+def _listen_key(port: str, flags: str) -> tuple[str, str]:
+    protocol = "udp" if _LISTEN_UDP.search(flags) else "tcp"
+    return protocol, " ".join(port.split())
+
+
+def listen_pair_findings(lines: list[str]) -> list[tuple[int, str]]:
+    """The nginx ``listen`` directives of one file that serve one family only.
+
+    nginx opens ``[::]:<port>`` with ``IPV6_V6ONLY``, so every port needs an
+    IPv4 ``listen`` (the bare port, ``*:`` or ``0.0.0.0:``) and its
+    ``[::]:<port>`` twin, unless the IPv6 one sets ``ipv6only=off``. A target
+    that is a whole Jinja expression may be an address or a port: it pairs a
+    ``[::]:`` twin of the same expression and is otherwise left out.
+
+    Args:
+        lines: the file content, one entry per line.
+
+    Returns:
+        ``(line, kind)`` per unpaired ``listen``, ``line`` counted from 1.
+    """
+    ipv4: dict[tuple[str, str], list[int]] = {}
+    ipv4_expressions: set[tuple[str, str]] = set()
+    ipv6: dict[tuple[str, str], list[int]] = {}
+    dual: set[tuple[str, str]] = set()
+    for number, line in enumerate(lines, start=1):
+        match = _NGINX_LISTEN.match(line)
+        if not match:
+            continue
+        target, flags = match["target"], match["flags"]
+        if found := _LISTEN_IPV6.fullmatch(target):
+            key = _listen_key(found["port"], flags)
+            ipv6.setdefault(key, []).append(number)
+            if _LISTEN_DUAL.search(flags):
+                dual.add(key)
+        elif found := _LISTEN_IPV4.fullmatch(target):
+            ipv4.setdefault(_listen_key(found["port"], flags), []).append(number)
+        elif _LISTEN_EXPRESSION.fullmatch(target):
+            ipv4_expressions.add(_listen_key(target, flags))
+    findings = [
+        (number, LISTEN_WITHOUT_IPV6)
+        for key, numbers in ipv4.items()
+        if key not in ipv6
+        for number in numbers
+    ]
+    findings.extend(
+        (number, LISTEN_WITHOUT_IPV4)
+        for key, numbers in ipv6.items()
+        if key not in ipv4 and key not in ipv4_expressions and key not in dual
+        for number in numbers
+    )
+    return findings
+
+
 def text_findings(text: str) -> list[tuple[int, str]]:
     """The static IPv6 findings of one file.
 
@@ -142,8 +205,9 @@ def text_findings(text: str) -> list[tuple[int, str]]:
     Returns:
         ``(line, kind)`` per finding, ``line`` counted from 1.
     """
+    lines = text.splitlines()
     findings: list[tuple[int, str]] = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(lines, start=1):
         if _IPV4_ANY.search(line):
             findings.append((number, "0.0.0.0 bind"))
         if _LOOPBACK_BIND.search(line):
@@ -158,7 +222,8 @@ def text_findings(text: str) -> list[tuple[int, str]]:
             and not _IPV6_RANGE.search(line)
         ):
             findings.append((number, "IPv4-only allowlist"))
-    return findings
+    findings.extend(listen_pair_findings(lines))
+    return sorted(findings, key=lambda finding: finding[0])
 
 
 def _files_under(role_dir: Path, subdirs: Iterable[str]) -> Iterator[Path]:
