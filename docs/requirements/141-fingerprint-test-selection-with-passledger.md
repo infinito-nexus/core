@@ -21,7 +21,7 @@ As an agent or contributor waiting for a local gate, I want `make test` to run o
 5. **Ledger of passes only, per test file, in the shared host cache.** SQLite at `/var/cache/infinito/core/cache/tests/ledger.sqlite3`, mounted into the runner; a failure leaves no row. Rejected: per-test-case rows, per-role rows, a per-worktree ledger under `build/`, stamp files.
 6. **CI runs everything.** `INFINITO_TEST_LEDGER=off` is the CI default and `make test ledger=off` reproduces it locally.
 7. **`covers:` is a directive comment.** Category 3 of the comment rule in `AGENTS.md` becomes "Directive" and lists `covers:` beside `nocheck:`. Rejected: a fourth category.
-8. **`passledger` and `infinito-nexus/quality` depend on each other only through a dev dependency.** `passledger` runs `quality` as a pinned dev dependency in its CI; `quality` uses `passledger` at runtime; `passledger` is released first. Changes to `quality` are ordered from the Quality agent, its owner.
+8. **`passledger` depends on `infinito-nexus/quality` only through a dev dependency.** `passledger` runs `quality` as a pinned dev dependency in its CI; `quality` does not use `passledger`. Changes to `quality` are ordered from the Quality agent, its owner.
 9. **Delivery as patches on the IAM head to Stage 2.0**, from the side clone `feature/tests-role-local-passledger`. Rejected: an own pushed branch.
 
 ## Approach
@@ -49,12 +49,7 @@ flowchart TD
         B4 --> B5{"🧪 make test twice: second run selects nothing?"}
         B5 -- "🔴 no: fix" --> B2
     end
-    B5 -- "🟢 yes" --> C1
-    subgraph C["🤝 C · Quality"]
-        C1["📞 Radio call: Quality integrates passledger"] --> C2{"✅ Quality release pins passledger?"}
-        C2 -- "⏳ not yet" --> C1
-    end
-    C2 -- "🟢 yes" --> R1["📦 Requirement 140: move"]
+    B5 -- "🟢 yes" --> R1["📦 Requirement 140: move"]
     R1 --> D1
     subgraph D["🏁 D · Hand-over"]
         D1["🧹 kvb-code-clean, review, make quality-high via queue"] --> D2["📨 Patch bundle to Stage 2.0 by radio call"]
@@ -89,10 +84,6 @@ flowchart TD
 - [ ] A test unchanged against `origin/main` is skipped when the CI run of that main commit is green, and selected when that run is red or missing.
 - [ ] `utils/tests/pytest/longest_first.py` still has a duration for every test file after a selected run.
 - [ ] `AGENTS.md` category 3 reads "Directive" and lists `# covers:`; the comment lint accepts a `covers:` line and still rejects a plain narrating comment.
-
-### Quality
-
-- [ ] The Quality agent confirmed by radio which release of `infinito-nexus/quality` uses `passledger`, and that release pins it.
 
 ### Hand-over
 

@@ -206,9 +206,9 @@ Answered by the operator on 2026-12-06.
 | E2 | Where it lives | own repository, independent of Infinito.Nexus, usable by other software |
 | E3 | Coverage notation | in-file `covers:` directive, matched by one regular expression over comment prefixes |
 | E4 | Implementation language | Python, standard library only |
-| E5 | Name | `passledger`, at `kevinveenbirkenbach/passledger`, tested through and integrated with `infinito-nexus/quality` |
+| E5 | Name | `passledger`, at `kevinveenbirkenbach/passledger`, tested through `infinito-nexus/quality` |
 | F1 | When the main line counts as proof | a test whose fingerprint at `HEAD` equals its fingerprint at the freshly merged `origin/main` is skipped only when the CI run of that main commit was green |
-| F2 | Dependency between `passledger` and `infinito-nexus/quality` | both ways: `passledger` uses `quality` as a pinned dev dependency in its CI, `quality` uses `passledger` at runtime; `passledger` is released first |
+| F2 | Dependency between `passledger` and `infinito-nexus/quality` | one way: `passledger` uses `quality` as a pinned dev dependency in its CI; `quality` does not use `passledger` |
 | G1 | How the core change reaches `feature/iam-profile-rbac` | a side clone on the IAM head, delivered as patches to the line's owner |
 | G2 | How `covers:` enters the comment rule of [AGENTS.md](../../../AGENTS.md) | category 3 becomes "Directive", listing `nocheck` and `covers` |
 | G3 | How open branches survive the move | a hard cut without a freeze: the move lands, the lint forbidding the old locations is active at once, open branches resolve conflicts at their next merge |
