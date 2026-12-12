@@ -40,9 +40,8 @@ Never tune what has not been measured. Sources, in order of authority:
 | What a variant is allowed to cost | the reservation and limit figures of `tests/integration/roles/meta/variants/test_resource_budget.py` against the 32/64 GB caps |
 | What holds a GPU | `make compose-exec cmd='nvidia-smi --query-compute-apps=pid,used_memory --format=csv'` |
 
-A `make` exit code is a lie here: judge a run by its wall-clock table, never by
-`$?`. Stream every run to `/tmp/<slug>-<N>.log` and compare runs by their
-tables rather than by re-running.
+A `make` exit code is a lie here: judge a run by its wall-clock table, never by `$?`.
+Stream every run to `<logdir>/<slug>-<N>.log` (the *Command output logging* rule of `AGENTS.md`) and compare runs by their tables rather than by re-running.
 
 A number taken while another gate, deploy or translation run shared the machine
 is invalid rather than merely noisy, and a comparison built from one is
