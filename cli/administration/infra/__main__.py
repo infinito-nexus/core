@@ -94,10 +94,7 @@ GPU_KEY = "INFINITO_GPU_COUNT"
 GPU_OVERRIDE = "compose/infra-gpu.override.yml"
 PRIMARY = ["bash", "scripts/meta/resolve/repository/primary.sh"]
 IMAGE = ["bash", "scripts/meta/resolve/image/local.sh"]
-IMAGE_LOAD = (
-    'image="$1"; shift; "$@" image inspect "$image" >/dev/null 2>&1 '
-    '|| docker save "$image" | "$@" load'
-)
+IMAGE_LOAD = Path(__file__).with_name("image_load.sh")
 EVICT = [sys.executable, "-m", "cli.meta.cache.evict"]
 RUNNER_COUNT = [sys.executable, "-m", "cli.meta.runner.count"]
 INVENTORY_DIR = Path.home() / "inventories" / "infinito-infra"
@@ -274,7 +271,7 @@ def image_load(argv: list[str], image: str) -> list[str]:
         The call that hands the image from the host's daemon to the infra
         runner's, unless that one already holds it.
     """
-    return ["bash", "-c", IMAGE_LOAD, "image-load", image, *inner_docker(argv, [])]
+    return ["bash", str(IMAGE_LOAD), image, *inner_docker(argv, [])]
 
 
 def _installs(argv: list[str], primary: Path) -> list[list[str]]:

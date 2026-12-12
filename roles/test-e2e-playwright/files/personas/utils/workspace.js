@@ -8,8 +8,11 @@ const TASK_FINISHED = new Set(["success", "error", "stopped", "rejected"]);
 const WORKSPACE_TEMPLATE = "workspace";
 const WORKSPACE_RUN_MS = 30 * 60_000;
 const WORKSPACE_RESULT_LINE = /^\{"(?:alias|destroyed)"/;
+const RUNNER_EXIT_TRAILER = "Unable to launch the application. Please contact your system administrator for assistance.";
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const REQUEST_MS = 30_000;
+const OUTPUT_SETTLE_MS = 2_000;
+const OUTPUT_SETTLE_READS = 15;
 const IPV4_NETWORK = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
 const SMALLEST_TARGET_PREFIX = 30;
 
@@ -58,7 +61,7 @@ function workspaceSurvey(workspace, action) {
  *
  * Returns:
  *   The response, whatever its status; a failed call throws only the first
- *   line of its error, since the call log below it lists the Authorization header.
+ *   line of its error.
  */
 async function semaphoreFetch(request, url, options) {
   try {
@@ -70,11 +73,6 @@ async function semaphoreFetch(request, url, options) {
 }
 
 /**
- * The call names `method: "password"`: without it Semaphore tries LDAP first
- * and an LDAP dial, bind or search error refuses the local account with 401.
- * Semaphore answers 401 to every password login while
- * SEMAPHORE_PASSWORD_LOGIN_DISABLED is set.
- *
  * Args:
  *   request: a Playwright request context, signed in to Semaphore by this call.
  *   baseUrl: the base URL of Semaphore.
@@ -182,8 +180,52 @@ async function runTemplateTask(sem, environment, runMs, intervalMs, what) {
       { timeout: resolveTimeout(runMs), intervals: [intervalMs], message: `${what} task ${task.id} must finish` },
     )
     .toBe(true);
-  const lines = (await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`)).map((line) => line.output);
+  const lines = (await settledOutput(() => sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`))).map(
+    (line) => line.output,
+  );
   return { id: task.id, status: state.status, lines };
+}
+
+/**
+ * Args:
+ *   read: answers the `/output` entries of a finished task.
+ *   pauseMs: the wait between two reads.
+ *   sleep: waits the given milliseconds.
+ *   maxReads: the most reads after the first; the last one is returned when they never settle.
+ *
+ * Returns:
+ *   The entries of the first read that the read `pauseMs` later repeats in number,
+ *   else the entries of the last allowed read.
+ */
+async function settledOutput(
+  read,
+  pauseMs = OUTPUT_SETTLE_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  maxReads = OUTPUT_SETTLE_READS,
+) {
+  let entries = await read();
+  for (let reads = 0; reads < maxReads; reads += 1) {
+    await sleep(pauseMs);
+    const again = await read();
+    if (again.length === entries.length) {
+      return again;
+    }
+    entries = again;
+  }
+  return entries;
+}
+
+/**
+ * Args:
+ *   output: the entries of a task's `/output`, each with its `output` text.
+ *
+ * Returns:
+ *   The trimmed, non-blank lines the application printed, without the
+ *   trailer a Semaphore runner appends after a non-zero exit.
+ */
+function appLines(output) {
+  const lines = output.map((line) => String(line.output).trim()).filter(Boolean);
+  return lines.at(-1) === RUNNER_EXIT_TRAILER ? lines.slice(0, -1) : lines;
 }
 
 /**
@@ -315,6 +357,7 @@ module.exports = {
   WORKSPACE_RESULT_LINE,
   WORKSPACE_RUN_MS,
   WORKSPACE_TEMPLATE,
+  appLines,
   breakglassSession,
   expectWorkspaceSuccess,
   openbaoRead,
@@ -323,6 +366,7 @@ module.exports = {
   semaphoreFetch,
   semaphorePasswordSignIn,
   semaphoreTokenAccount,
+  settledOutput,
   signInSemaphoreBreakglass,
   sshEd25519PublicLine,
   strictFlag,

@@ -146,6 +146,7 @@ seaweedfs:
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
   public: true
+  object_acl: true
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

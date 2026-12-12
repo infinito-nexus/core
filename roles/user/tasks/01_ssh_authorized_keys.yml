@@ -20,14 +20,7 @@
     - name: ✏️ Write authorized_keys for '{{ user_username }}'
       ansible.builtin.copy:
         dest: "{{ user_home }}/.ssh/authorized_keys"
-        content: |
-          {{
-            user_config_effective.authorized_keys
-            | default([])
-            | map('regex_replace', '\\\\n$', '')
-            | map('regex_replace', '\\s+$', '')
-            | join('\n')
-          }}
+        content: "{{ (user_config_effective.authorized_keys | default([]) | map('trim') | join('\n')) ~ '\n' }}"
         owner: "{{ user_username }}"
         group: "{{ user_group }}"
         mode: "0600"

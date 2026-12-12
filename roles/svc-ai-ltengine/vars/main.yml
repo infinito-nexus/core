@@ -17,6 +17,9 @@ LTENGINE_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ 
 
 LTENGINE_BASE_IMAGE: "{{ lookup('config', application_id, 'services.ltengine.image') }}"
 LTENGINE_BASE_VERSION: "{{ lookup('config', application_id, 'services.ltengine.version') }}"
+LTENGINE_USER: "{{ lookup('users', 'ltengine').username }}"
+LTENGINE_UID: "{{ lookup('users', 'ltengine').uid }}"
+LTENGINE_GID: "{{ lookup('users', 'ltengine').gid }}"
 LTENGINE_BUILDER_IMAGE: "{{ lookup('config', application_id, 'services.ltengine.builder_image') }}"
 LTENGINE_BUILDER_VERSION: "{{ lookup('config', application_id, 'services.ltengine.builder_version') }}"
 LTENGINE_RUST_VERSION: "{{ lookup('config', application_id, 'services.ltengine.rust_version') }}"

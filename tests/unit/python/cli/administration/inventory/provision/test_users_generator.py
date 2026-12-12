@@ -26,7 +26,7 @@ from cli.administration.inventory.validate.users import compare_user_keys
 from plugins.filter.reserved_users import non_reserved_users
 from utils.cache import ROLES_DIR
 from utils.cache.files import read_text
-from utils.cache.users import get_user_defaults
+from utils.cache.users import FALLBACK_USER_PASSWORD, get_user_defaults
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
 MODULE = "cli.administration.inventory.provision.users_generator"
@@ -691,7 +691,10 @@ class TestRepositoryCatalogue(unittest.TestCase):
                 or mailu.provisioned_by_mailu(user)
                 or username in directory
             )
-            if created and "strong_password" in str(user["password"]):
+            rerendered = user["password"] == FALLBACK_USER_PASSWORD or (
+                "strong_password" in str(user["password"])
+            )
+            if created and rerendered:
                 with self.subTest(username=username):
                     self.assertIn(username, required)
 

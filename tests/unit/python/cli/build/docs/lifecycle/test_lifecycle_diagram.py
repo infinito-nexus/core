@@ -68,6 +68,21 @@ class TestRender(unittest.TestCase):
         moved["statuses"]["b"] = {**moved["statuses"]["b"], "ci-deploy": ["rest"]}
         self.assertNotIn("c_main -.-> s_b", render(_spot(moved)))
 
+    def test_names_that_differ_only_in_punctuation_get_distinct_nodes(self) -> None:
+        spec = {
+            "contexts": {"rest": {"description": "Everything else."}},
+            "statuses": {
+                "pre-alpha": {"description": "Entry."},
+                "pre_alpha": {"description": "Second.", "predecessors": ["pre-alpha"]},
+            },
+        }
+        nodes = {
+            line.split("[", 1)[0].strip()
+            for line in render(_spot(spec)).splitlines()
+            if line.startswith("    s_") and "[" in line
+        }
+        self.assertEqual(2, len(nodes))
+
 
 class TestReplaceBlock(unittest.TestCase):
     def test_only_the_block_between_the_markers_changes(self) -> None:

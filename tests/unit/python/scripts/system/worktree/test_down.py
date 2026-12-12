@@ -24,6 +24,7 @@ from tests.utils.unprivileged import unprivileged
 from utils.cache.files import PROJECT_ROOT, read_text
 
 WORKTREE_SCRIPTS = PROJECT_ROOT / "scripts" / "system" / "worktree"
+PYTHON3_SHIM = Path(__file__).parent / "fixtures" / "python3.sh"
 GIT_IDENTITY = {
     "GIT_AUTHOR_NAME": "test",
     "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -53,15 +54,15 @@ class WorktreeDownFixture:
         self.argv = self.root / "python3.argv"
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        shim = bin_dir / "python3"
-        shim.write_text(
-            f'#!/bin/sh\nprintf "%s\\n" "$@" > "{self.argv}"\n'
-            f"[ {release_exit} = 0 ] || exit {release_exit}\n"
-            "echo 'Slot 3 of stack feat released.'\n"
-        )
-        shim.chmod(0o755)
+        (bin_dir / "python3").symlink_to(PYTHON3_SHIM)
         path = f"{bin_dir}{os.pathsep}{inherited['PATH']}"
-        self.env = {**inherited, **GIT_IDENTITY, "PATH": path}
+        self.env = {
+            **inherited,
+            **GIT_IDENTITY,
+            "PATH": path,
+            "STUB_ARGV": str(self.argv),
+            "STUB_RELEASE_EXIT": str(release_exit),
+        }
 
         scripts = self.repo / "scripts" / "system" / "worktree"
         scripts.parent.mkdir(parents=True)

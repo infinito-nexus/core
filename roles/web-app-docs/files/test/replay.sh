@@ -61,14 +61,22 @@ target() {
 	ssh "${SSH_OPTIONS[@]}" "root@${TARGET_IP}" "$@"
 }
 
+cleanup_warn() {
+	echo "WARNING: cleanup after the ${DOCS_TEST_ROLE} replay could not $1; the replay verdict stands" >&2
+}
+
 cleanup() {
-	cp -p "${ENV_SNAPSHOT}" "${ENV_FILE}"
-	rm -f "${ENV_SNAPSHOT}"
+	if cp --preserve=timestamps "${ENV_SNAPSHOT}" "${ENV_FILE}" && chmod "${ENV_MODE}" "${ENV_FILE}"; then
+		rm -f "${ENV_SNAPSHOT}" || cleanup_warn "remove ${ENV_SNAPSHOT}"
+	else
+		cleanup_warn "restore ${ENV_FILE}; its original stays in ${ENV_SNAPSHOT}"
+	fi
 	if [ "${RECIPE_WORKDIR_PREEXISTED}" = "0" ]; then
-		rm -rf "${RECIPE_WORKDIR}"
+		rm -rf "${RECIPE_WORKDIR}" || cleanup_warn "remove ${RECIPE_WORKDIR}"
 	fi
 	if [ "${#TRANSIENT_IMAGES[@]}" -gt 0 ]; then
-		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1
+		container image rm -f "${TRANSIENT_IMAGES[@]}" >/dev/null 2>&1 ||
+			cleanup_warn "remove the images ${TRANSIENT_IMAGES[*]}"
 	fi
 	return 0
 }
@@ -214,8 +222,9 @@ else
 	RECIPE_WORKDIR_PREEXISTED=0
 fi
 TRANSIENT_IMAGES=()
+ENV_MODE="$(stat -c '%a' "${ENV_FILE}")"
 ENV_SNAPSHOT="$(mktemp)"
-cp -p "${ENV_FILE}" "${ENV_SNAPSHOT}"
+cp --preserve=timestamps "${ENV_FILE}" "${ENV_SNAPSHOT}"
 trap cleanup EXIT
 
 echo "=== Target: the shared target at ${TARGET_IP} ==="

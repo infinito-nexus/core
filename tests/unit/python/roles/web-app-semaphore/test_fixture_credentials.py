@@ -286,7 +286,7 @@ class TestFixtureWriter(unittest.TestCase):
 
 
 class TestTheReaderIdentity(unittest.TestCase):
-    def test_the_reader_binds_the_workspace_template_of_the_workspaces_project(self):
+    def test_the_reader_binds_the_workspace_and_the_rotation_template(self):
         task = next(
             task
             for task in _tasks(load_yaml_any(str(IDENTITY)))
@@ -295,20 +295,24 @@ class TestTheReaderIdentity(unittest.TestCase):
         )
         identity = task["ansible.builtin.set_fact"]["semaphore_fixture_reader_identity"]
         jinja = environment()
-        workspaces = {
-            "project_id": 3,
-            "templates": {
-                "workspace": {"template_id": 30},
-                "members": {"template_id": 31},
+        facts = {
+            "semaphore_workspaces_identity": {
+                "project_id": 3,
+                "templates": {
+                    "workspace": {"template_id": 30},
+                    "members": {"template_id": 31},
+                },
             },
+            "semaphore_store_rotation_identity": {"project_id": 3, "template_id": 32},
         }
-        rendered = {
-            key: jinja.from_string(value).render(
-                semaphore_workspaces_identity=workspaces
-            )
-            for key, value in identity.items()
-        }
-        self.assertEqual(rendered, {"project_id": "3", "template_id": "30"})
+        self.assertEqual(jinja.from_string(identity["project_id"]).render(**facts), "3")
+        self.assertEqual(
+            [
+                jinja.from_string(value).render(**facts)
+                for value in identity["template_ids"]
+            ],
+            ["30", "32"],
+        )
 
 
 if __name__ == "__main__":

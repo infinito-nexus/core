@@ -24,63 +24,27 @@ DOCS = "docs_docs_sites"
 LOKI = "loki_data"
 CONTAINERS = f"app|app|{APP},docs|docs|{DOCS},loki|loki|{LOKI}"
 EMPTIED = "STUB-EMPTIED "
-CONTAINER_STUB = r"""#!/usr/bin/env bash
-rows() {
-    tr ',' '\n' <<<"${STUB_CONTAINERS}" | sed '/^$/d'
-}
-case "$1" in
-    info)
-        echo inactive
-        ;;
-    ps)
-        if [[ "$*" == *working_dir* ]]; then
-            rows | awk -F'|' -v dir="${STUB_WORKDIR}" '{ print $1 "|" $2 "|" dir }'
-        else
-            rows | awk -F'|' '{ print $1 "|" $2 }'
-        fi
-        ;;
-    inspect)
-        if [[ "$4" != "-f" ]]; then
-            exit 1
-        fi
-        case "$5" in
-            *Mounts*) rows | awk -F'|' -v name="$6" '$1 == name { print $3 }' ;;
-            *NetworkSettings*) echo "net " ;;
-            *ExitCode*) echo "running 0 healthy" ;;
-            *State.Status*) echo exited ;;
-            *) exit 64 ;;
-        esac
-        ;;
-    run)
-        src="${4#*src=}"
-        echo "STUB-EMPTIED ${src%%,*}"
-        ;;
-    volume)
-        ;;
-    image)
-        [[ -z "${STUB_IMAGE_MISSING}" ]]
-        ;;
-    pull)
-        echo STUB-PULLED >&2
-        [[ -z "${STUB_PULL_FAILS}" ]]
-        ;;
-    *)
-        exit 64
-        ;;
-esac
-"""
-COMPOSE_STUB = "#!/usr/bin/env bash\nexit 0\n"
-SLEEP_STUB = "#!/usr/bin/env bash\necho STUB-SLEPT >&2\n"
-LOCAL, REACHABLE, DOWN = "local", "reachable", "down"
+FIXTURES = Path(__file__).parent / "fixtures"
+CONTAINER_STUB = FIXTURES / "restore_cycle" / "container.sh"
+COMPOSE_STUB = FIXTURES / "restore_cycle" / "compose.sh"
+SLEEP_STUB = FIXTURES / "restore_cycle" / "sleep.sh"
+LOCAL, REACHABLE, DOWN, RECOVERING = "local", "reachable", "down", "recovering"
+OUTAGE_PULLS = 4
+REGISTRY_OUTAGE_S = 300
 REGISTRY = {
     LOCAL: {"STUB_IMAGE_MISSING": "", "STUB_PULL_FAILS": ""},
     REACHABLE: {"STUB_IMAGE_MISSING": "1", "STUB_PULL_FAILS": ""},
     DOWN: {"STUB_IMAGE_MISSING": "1", "STUB_PULL_FAILS": "1"},
+    RECOVERING: {
+        "STUB_IMAGE_MISSING": "1",
+        "STUB_PULL_FAILS": "",
+        "STUB_PULL_FAILS_FIRST": str(OUTAGE_PULLS),
+    },
 }
 STUBS = (
-    ("container", CONTAINER_STUB),
     ("compose", COMPOSE_STUB),
     ("sleep", SLEEP_STUB),
+    ("container", CONTAINER_STUB),
 )
 
 
@@ -90,7 +54,8 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         code_derived: the value of BKP_TEST_VOLUMES_CODE_DERIVED, or None to
             leave it unset.
         registry: LOCAL when the scratch image is already on the host,
-            REACHABLE when it must be pulled, DOWN when every pull fails.
+            REACHABLE when it must be pulled, DOWN when every pull fails,
+            RECOVERING when the first OUTAGE_PULLS pulls fail.
 
     Returns:
         The finished drill.
@@ -99,10 +64,8 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         root = Path(scratch)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        for name, body in STUBS:
-            stub = bin_dir / name
-            stub.write_text(body, encoding="utf-8")
-            stub.chmod(0o755)
+        for name, fixture in STUBS:
+            (bin_dir / name).symlink_to(fixture)
         checkout = root / "checkout"
         (checkout / "cli" / "administration" / "recover").mkdir(parents=True)
         workdir = root / "compose"
@@ -134,6 +97,14 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
             env=env,
             check=False,
         )
+
+
+def _slept(result: subprocess.CompletedProcess[str]) -> list[int]:
+    return [
+        int(line.removeprefix("STUB-SLEPT "))
+        for line in result.stderr.splitlines()
+        if line.startswith("STUB-SLEPT ")
+    ]
 
 
 def _emptied(result: subprocess.CompletedProcess[str]) -> list[str]:
@@ -198,11 +169,25 @@ class TestScratchImage(unittest.TestCase):
     def test_an_unpullable_image_fails_before_the_teardown(self) -> None:
         result = _drill(DOCS, DOWN)
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(result.stderr.count("STUB-PULLED"), 3)
-        self.assertEqual(result.stderr.count("STUB-SLEPT"), 2)
+        self.assertEqual(result.stderr.count("STUB-PULLED"), len(_slept(result)) + 1)
         self.assertIn("nothing was torn down", result.stdout)
         self.assertNotIn("Stopping every subject", result.stdout)
         self.assertEqual(_emptied(result), [])
+
+    def test_the_pull_outlasts_a_registry_outage_of_minutes(self) -> None:
+        result = _drill(DOCS, DOWN)
+        self.assertGreaterEqual(sum(_slept(result)), REGISTRY_OUTAGE_S)
+
+    def test_a_registry_back_within_the_backoff_does_not_fail_the_drill(
+        self,
+    ) -> None:
+        result = _drill(DOCS, RECOVERING)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr.count("STUB-PULLED"), OUTAGE_PULLS + 1)
+        self.assertLess(
+            result.stdout.index("OK: scratch image scratch:stub is local"),
+            result.stdout.index("Stopping every subject"),
+        )
 
 
 class TestWiring(unittest.TestCase):

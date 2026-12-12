@@ -2,8 +2,9 @@
 order and invoice for it.
 
 The site skips the setup wizard, so nothing else installs the warehouse type,
-territory, unit, opportunity type and standard price lists the wizard would
-create; the price lists take the Company's currency. An existing
+territory, unit, opportunity type, standard price lists and default address
+template the wizard would create; the price lists take the Company's currency
+and the address template its country. An existing
 Company keeps its abbreviation, country and currency and only gains the records
 it lacks; the global default company is set only while none is.
 
@@ -22,6 +23,10 @@ import json
 import os
 
 import frappe
+from erpnext.regional.address_template.setup import get_address_templates
+from frappe.contacts.doctype.address_template.address_template import (
+    get_default_address_template,
+)
 from frappe.geo.country_info import get_country_info
 from frappe.utils import getdate
 
@@ -224,6 +229,25 @@ def ensure_default_cash_account(company):
     raise SystemExit(f"Company {company!r} has neither a Cash nor a Bank account")
 
 
+def ensure_address_template(company):
+    if frappe.db.get_value("Address Template", {"is_default": 1}, "name"):
+        return []
+    country = frappe.db.get_value("Company", company, "country")
+    if frappe.db.exists("Address Template", country):
+        frappe.db.set_value("Address Template", country, "is_default", 1)
+        return [f"Default Address Template: {country}"]
+    template = dict(get_address_templates()).get(country)
+    insert(
+        "Address Template",
+        {
+            "country": country,
+            "is_default": 1,
+            "template": template or get_default_address_template(),
+        },
+    )
+    return [f"Address Template: {country}"]
+
+
 def ensure_default_company(company):
     defaults = frappe.get_single("Global Defaults")
     if defaults.default_company:
@@ -255,6 +279,7 @@ def main():
         created += ensure_fiscal_year(name)
         created += ensure_tax_accounts(name, company_abbr)
         created += ensure_default_cash_account(name)
+        created += ensure_address_template(name)
         created += ensure_default_company(name)
         frappe.db.commit()
         frappe.clear_cache()

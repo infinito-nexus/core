@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 
+require_once dirname(__DIR__) . '/shopware_script.php';
+
 final class AdminsTest extends TestCase
 {
     private const SCRIPT = '/roles/web-app-shopware/files/php/oidc/admins.php';
@@ -106,39 +108,11 @@ final class AdminsTest extends TestCase
      */
     private function runScript(array $environment, array $rows): array
     {
-        $root = sys_get_temp_dir() . '/shopware-admins-' . bin2hex(random_bytes(8));
-        mkdir($root);
-        file_put_contents("$root/stub.php", self::STUB);
-
         $source = (string) file_get_contents(dirname(__DIR__, 7) . self::SCRIPT);
         $source = str_replace(self::CONNECT, 'new StubPdo(', $source, $replaced);
         $this->assertSame(1, $replaced, 'the script MUST open exactly one PDO connection');
 
-        $process = proc_open(
-            [PHP_BINARY, '-d', "auto_prepend_file=$root/stub.php"],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            $environment + [
-                'STUB_ROWS' => json_encode($rows),
-                'STUB_LOG' => "$root/log.json",
-                'PATH' => (string) getenv('PATH'),
-            ]
-        );
-        fwrite($pipes[0], $source);
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
-
-        $log = json_decode((string) file_get_contents("$root/log.json"), true);
-        unlink("$root/log.json");
-        unlink("$root/stub.php");
-        rmdir($root);
-
-        return [$stdout, $stderr, $code, $log];
+        return ShopwareScript::stubbed('admins', self::STUB, $source, $environment + ['STUB_ROWS' => json_encode($rows)]);
     }
 
     public function testTheKeepListsJoinTheProtectedAccountsWithTheMembersOfEachGroup(): void

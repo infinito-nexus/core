@@ -16,16 +16,7 @@ RESOLVER = (
     / "shell"
     / "resolve_container_id.sh"
 )
-STUB = """#!/bin/sh
-case "$1 $2" in
-"ps --filter") printf '%s\\n' "${FAKE_LOCAL_ID}" | grep . ;;
-"node ls") [ -n "${FAKE_MANAGER}" ] ;;
-"service ps") printf '%s\\n' "${FAKE_TASK_ID}" | grep . ;;
-"inspect --type=task") printf '%s\\n' "${FAKE_TASK_CONTAINER_ID}" | grep . ;;
-"inspect --type=container") [ -n "${FAKE_CONTAINER_LOCAL}" ] ;;
-*) exit 2 ;;
-esac
-"""
+STUB = Path(__file__).parent / "fixtures" / "resolve_container_id_container.sh"
 LOCAL_ID = "0123456789abcdef0123"
 REMOTE_ID = "fedcba9876543210fedc"
 
@@ -34,9 +25,7 @@ class TestResolveContainerId(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.bin = Path(self._tmp.name)
-        stub = self.bin / "container"
-        stub.write_text(STUB)
-        stub.chmod(0o755)
+        (self.bin / "container").symlink_to(STUB)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

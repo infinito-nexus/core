@@ -190,6 +190,7 @@ LISTMONK_MCP_CONTRACT:
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
 LISTMONK_MCP_UPSTREAM_KEY: "{{ lookup('config', application_id, 'secrets.credentials.mcp_upstream_token') }}"
+# nocheck: users-from-meta listmonk API account the MCP token belongs to, no system or container user
 LISTMONK_MCP_UPSTREAM_USER: "mcpreader"
 LISTMONK_MCP_UPSTREAM_ROLE: "mcp-readonly"
 LISTMONK_MCP_UPSTREAM_AUTH_HEADER: "Authorization"

@@ -55,6 +55,7 @@
     image: "{{ RUNNER_SEMAPHORE_IMAGE }}"
     user: "{{ RUNNER_OPERATOR_UID }}:{{ RUNNER_OPERATOR_GID }}"
     entrypoint: ["/usr/local/bin/semaphore", "runner", "start", "--no-config"]
+    init: true
     {{ lookup('compose_only', 'container_name', service_name, node_local=True) }}
     {{ lookup('compose_restart', node_local=True) }}
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}

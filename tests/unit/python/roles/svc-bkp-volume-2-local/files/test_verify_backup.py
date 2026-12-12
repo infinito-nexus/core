@@ -31,6 +31,7 @@ SCRIPT = (
     / "verify"
     / "backup.sh"
 )
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "verify_backup_python3.sh"
 GENERATION = "20260922135655"
 
 
@@ -109,28 +110,23 @@ def _run(repo: str, consumerless: str) -> subprocess.CompletedProcess[str]:
 def _run_from(
     repo: str, consumerless: str, repo_root: str
 ) -> subprocess.CompletedProcess[str]:
-    with tempfile.TemporaryDirectory() as bin_dir:
-        python = Path(bin_dir) / "python3"
-        python.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" -S "$@"\n', encoding="utf-8"
-        )
-        python.chmod(0o755)
-        env = {
-            **{key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
-            "REPO_DIR": repo,
-            "NEWEST_GENERATION": GENERATION,
-            "BKP_TEST_REPO_ROOT": repo_root,
-            "BKP_TEST_PYTHON": str(python),
-            "BKP_TEST_CONSUMERLESS_DB_VOLUMES": consumerless,
-        }
-        return subprocess.run(
-            ["bash", str(SCRIPT)],
-            capture_output=True,
-            text=True,
-            env=env,
-            cwd=repo,
-            check=False,
-        )
+    env = {
+        **{key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
+        "REPO_DIR": repo,
+        "NEWEST_GENERATION": GENERATION,
+        "BKP_TEST_REPO_ROOT": repo_root,
+        "BKP_TEST_PYTHON": str(PYTHON_STUB),
+        "STUB_PYTHON": sys.executable,
+        "BKP_TEST_CONSUMERLESS_DB_VOLUMES": consumerless,
+    }
+    return subprocess.run(
+        ["bash", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=repo,
+        check=False,
+    )
 
 
 class TestVerifyBackup(unittest.TestCase):

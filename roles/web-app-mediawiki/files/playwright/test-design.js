@@ -233,8 +233,8 @@ test("design: corporate tokens apply in light and dark mode", async ({ page: pag
 
 test("design: a new visitor follows the browser preference", async ({ page: page_ }) => {
   skipUnlessServiceEnabled("design");
-  await gotoOnion(page_, page("Main_Page"));
-  await shown(CONTENT)(page_);
+  if (ssoEnabled) await signIn(page_);
+  await openMainPage(page_);
   await expect(page_.locator("html")).toHaveClass(/skin-theme-clientpref-os/);
   await expect(page_.locator("html")).not.toHaveAttribute("data-design-theme");
 });

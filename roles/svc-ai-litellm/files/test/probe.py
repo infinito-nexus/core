@@ -301,7 +301,7 @@ def route_verdict(
 
 
 def oversized_prompt(smallest_window: int, chars_per_token: int) -> tuple[str, int]:
-    """A prompt no route with *smallest_window* can hold, and its token demand.
+    """The shortest prompt no route with *smallest_window* can hold, and its demand.
 
     Args:
         smallest_window: the narrowest window any published route declares.
@@ -309,10 +309,12 @@ def oversized_prompt(smallest_window: int, chars_per_token: int) -> tuple[str, i
             so the demand this returns is the one the hook will compute.
 
     Returns:
-        The prompt and the tokens it demands. ``"x "`` costs one token per two
-        characters on every tokenizer here, so the floor is exact for it.
+        The prompt and the tokens it demands, one token past the window. Every
+        token beyond that is a CPU prefill the routed model pays without
+        proving anything more. ``"x "`` costs one token per two characters on
+        every tokenizer here, so the floor is exact for it.
     """
-    characters = smallest_window * 4
+    characters = -(-(smallest_window + 1) * chars_per_token // 2) * 2
     return "x " * (characters // 2), characters // chars_per_token
 
 

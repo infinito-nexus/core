@@ -11,6 +11,7 @@
         HUGO_BASE_URL: "{{ HUGO_BASE_URL }}"
         HUGO_ENVIRONMENT: "{{ HUGO_ENVIRONMENT }}"
         HUGO_MINIFY: "{{ HUGO_MINIFY | string | lower }}"
+        HUGO_DOCS_SOURCE: "{{ HUGO_DOCS_SOURCE | string | lower }}"
     {{ lookup('container_image', application_id, 'hugo') }}
     {{ lookup('container_ports', ['hugo', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}

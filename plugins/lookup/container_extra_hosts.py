@@ -37,6 +37,8 @@ def one_per_name(entries: list[str]) -> list[str]:
 
 
 class LookupModule(LookupBase):
+    _resolved = False
+
     def run(
         self,
         terms: list[Any] | None,
@@ -56,6 +58,12 @@ class LookupModule(LookupBase):
           host_alias:     also pin `host.docker.internal` to the gateway.
           docker_flags:   emit `--add-host=` flags for a `docker run` command
                           line instead of a compose `extra_hosts:` block.
+          resolved:       pin to the address `host-gateway` stands for (the
+                          docker0 bridge in compose, the STACK_HOST address
+                          from hostvars in swarm, whichever node renders) and
+                          drop the entries that only Docker can resolve, for a
+                          hosts file a container reads itself; use with
+                          entries_only.
 
         Returns a single-element list holding the rendered block, or [""].
         """
@@ -77,6 +85,9 @@ class LookupModule(LookupBase):
                 "pass application_id= explicitly"
             )
 
+        self._resolved = _to_bool(
+            self._render(kwargs.get("resolved", False)), strict=False
+        )
         entries = (
             self._sso_pins(application_id)
             + self._mail_pins(application_id)
@@ -89,6 +100,10 @@ class LookupModule(LookupBase):
             )
         entries += self._caller_entries(kwargs.get("extra_hosts"))
         merged = one_per_name(entries)
+        if self._resolved:
+            merged = [
+                entry for entry in merged if entry.partition(":")[2] != HOST_GATEWAY
+            ]
         if _to_bool(self._render(kwargs.get("entries_only", False)), strict=False):
             return merged
         if not merged:
@@ -241,10 +256,30 @@ class LookupModule(LookupBase):
         ``extra_hosts`` to every task, which is what makes the pin reach the
         one node where openresty publishes.
         """
-        if self._compose_mode() == "compose":
-            return HOST_GATEWAY
-
         facts = self._vars.get("ansible_facts") or {}
+        if self._compose_mode() == "compose":
+            if not self._resolved:
+                return HOST_GATEWAY
+            bridge = str(
+                ((facts.get("docker0") or {}).get("ipv4") or {}).get("address") or ""
+            ).strip()
+            if not bridge:
+                raise AnsibleError(
+                    f"container_extra_hosts: cannot resolve the pin of '{provider_host}' "
+                    "because ansible_facts.docker0.ipv4.address is unset; gather the "
+                    "network facts after Docker created its bridge."
+                )
+            return bridge
+
+        if self._resolved:
+            stack_host = str(
+                resolve_var(
+                    getattr(self, "_templar", None), self._vars.get("STACK_HOST", "")
+                )
+            ).strip()
+            facts = ((self._vars.get("hostvars") or {}).get(stack_host) or {}).get(
+                "ansible_facts"
+            ) or {}
         address = str((facts.get("default_ipv4") or {}).get("address") or "").strip()
         if not address:
             raise AnsibleError(

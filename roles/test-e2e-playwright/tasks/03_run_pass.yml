@@ -14,6 +14,7 @@
     loop_var: playwright_stale_output
 
 - name: 📄 Render .env from templates/playwright.env.j2
+  diff: false
   ansible.builtin.copy:
     dest: "{{ _playwright_stage_dir }}/.env"
     mode: "0600"

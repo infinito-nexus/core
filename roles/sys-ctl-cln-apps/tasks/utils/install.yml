@@ -35,6 +35,7 @@
           'GARBAGE_COLLECTOR_SERVICE_KEY': garbage_collector_service_key,
         } | combine(garbage_collector_environment)
       }}
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📝 Record {{ application_id }} as a garbage collector manifest entry of this play"
   ansible.builtin.set_fact:

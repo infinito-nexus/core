@@ -31,19 +31,7 @@ READ = (
     / "read.yml"
 )
 JOIN = PROJECT_ROOT / "roles" / "svc-swarm-node" / "tasks" / "00_core" / "join.yml"
-FAKE_CONTAINER = """#!/bin/bash
-case "$1 $2" in
-  "info --format")
-    format="$3"
-    format="${format//'{{.Swarm.LocalNodeState}}'/$SWARM_STATE}"
-    printf '%s\\n' "${format//'{{.Swarm.ControlAvailable}}'/$SWARM_CONTROL}"
-    ;;
-  "service ls") echo svc1 ;;
-  "service inspect") echo "port null" ;;
-  "node ls") echo node1 ;;
-  "node inspect") echo "node 10.0.0.2" ;;
-esac
-"""
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "ingress_guard_read_container.sh"
 
 
 def read_script() -> str:
@@ -73,9 +61,7 @@ def run_read(state: str, control: str) -> subprocess.CompletedProcess[str]:
     """
     script = read_script()
     with tempfile.TemporaryDirectory() as bin_dir:
-        fake = Path(bin_dir) / "container"
-        fake.write_text(FAKE_CONTAINER)
-        fake.chmod(0o755)
+        (Path(bin_dir) / "container").symlink_to(FAKE_CONTAINER)
         return subprocess.run(
             ["bash", "-c", script],
             capture_output=True,

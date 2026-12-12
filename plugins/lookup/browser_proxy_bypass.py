@@ -26,9 +26,9 @@ class LookupModule(LookupBase):
     reaches directly instead of through that network's proxy: the domains and
     the ``CURRENT_PLAY_SERVED_DOMAINS`` names of the applications deployed here,
     a ``*.<parent>`` name as ``.<parent>``, the suffix form every Playwright
-    browser and Chromium's ``--proxy-bypass-list`` match, plus ``extra_hosts``
-    (e.g. the SSO issuer), each kept only when its network needs no browser
-    proxy and the node serves that network.
+    browser and Chromium's ``--proxy-bypass-list`` match, each kept when its
+    network needs no browser proxy, plus ``extra_hosts`` (e.g. the SSO issuer)
+    kept only when the node mode also serves their network.
     """
 
     def run(self, terms, variables: dict[str, Any] | None = None, **kwargs):
@@ -62,6 +62,4 @@ class LookupModule(LookupBase):
             for name, app in served_owners(variables).items()
             if app in deployed
         ]
-        return [
-            browser_proxy_bypass(str(terms[0]), mode, [*hosts, *served, *terms[1:]])
-        ]
+        return [browser_proxy_bypass(str(terms[0]), mode, terms[1:], [*hosts, *served])]

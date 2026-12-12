@@ -5,6 +5,10 @@ unset CURL_CA_BUNDLE SSL_CERT_FILE REQUESTS_CA_BUNDLE NODE_EXTRA_CA_CERTS
 
 : "${CERT_TOOL_VERSION:?CERT_TOOL_VERSION must name the wazuh-certs-tool release}"
 : "${WAZUH_MANAGER_NODE:?WAZUH_MANAGER_NODE must name the manager node in /config/certs.yml}"
+: "${WAZUH_INDEXER_UID:?WAZUH_INDEXER_UID is required}"
+: "${WAZUH_INDEXER_GID:?WAZUH_INDEXER_GID is required}"
+: "${WAZUH_MANAGER_UID:?WAZUH_MANAGER_UID is required}"
+: "${WAZUH_MANAGER_GID:?WAZUH_MANAGER_GID is required}"
 
 config_src="/config/certs.yml"
 out_dir="/certificates"
@@ -28,8 +32,8 @@ cp "${out_dir}/root-ca.pem" "${out_dir}/root-ca-manager.pem"
 cp "${out_dir}/root-ca.key" "${out_dir}/root-ca-manager.key"
 
 chmod 0400 "${out_dir}"/*
-chown 1000:1000 "${out_dir}"/*
-chown 999:999 \
+chown "${WAZUH_INDEXER_UID}:${WAZUH_INDEXER_GID}" "${out_dir}"/*
+chown "${WAZUH_MANAGER_UID}:${WAZUH_MANAGER_GID}" \
   "${out_dir}/root-ca-manager.pem" \
   "${out_dir}/root-ca-manager.key" \
   "${out_dir}/${WAZUH_MANAGER_NODE}.pem" \

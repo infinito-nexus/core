@@ -17,10 +17,7 @@ SCRIPT = (
     / "garbage_collector.sh"
 )
 
-FAKE_CONTAINER = """#!/bin/sh
-printf '%s\\n' "$*" >>"$FAKE_LOG"
-[ -z "$FAKE_FAIL_ON" ] || case "$*" in *"$FAKE_FAIL_ON"*) exit 1 ;; esac
-"""
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
 OCC = "exec -u www-data nextcloud timeout 30 /var/www/html/occ"
 
 
@@ -30,9 +27,7 @@ class TestNextcloudGcScript(unittest.TestCase):
         base = Path(self._tmp.name)
         self.bin = base / "bin"
         self.bin.mkdir()
-        fake = self.bin / "container"
-        fake.write_text(FAKE_CONTAINER)
-        fake.chmod(0o755)
+        (self.bin / "container").symlink_to(FAKE_CONTAINER)
         self.log = base / "calls.log"
 
     def tearDown(self) -> None:

@@ -32,6 +32,11 @@ on:
         required: false
         type: string
         default: ""
+      custom_roles:
+        description: "🧩 On: the validation job enters the custom-roles environment and pulls the private custom roles it declares before the selection is validated. Off: none."
+        required: false
+        type: boolean
+        default: false
       mode:
         description: "🚀 Deploy modes the run draws from; narrows what a pinned mode may be."
         required: false
@@ -92,6 +97,16 @@ on:
         required: false
         type: string
         default: "10"
+    secrets:
+      CUSTOM_ROLES_DECLARATION:
+        description: "Environment secret of custom-roles: an applications block of custom-role declarations. The caller passes the name; the value resolves only in a job that entered the environment."
+        required: false
+      CUSTOM_ROLES_APP_CLIENT_ID:
+        description: "Environment secret of custom-roles: client ID of the read-only GitHub App installed on the private custom-role repositories only."
+        required: false
+      CUSTOM_ROLES_APP_PRIVATE_KEY:
+        description: "Environment secret of custom-roles: private key of that GitHub App."
+        required: false
     outputs:
       starred:
         description: "⭐ How many leading batches hold priority rows. Empty: the run has no priority line."
@@ -107,6 +122,7 @@ jobs:
   validation:
     name: ✅ Validation
     runs-on: ubuntu-26.04
+    environment: ${{ inputs.custom_roles && 'custom-roles' || '' }}
     outputs:
       starred: ${{ steps.starred.outputs.count }}
     steps:
@@ -143,16 +159,25 @@ jobs:
         run: bash "${GITHUB_WORKSPACE}/.base-tooling/scripts/git/assert/main_merged.sh"
 
       - name: 🔧 Set up Python
-        if: ${{ inputs.whitelist != '' || inputs.priority != '' }}
+        if: ${{ inputs.whitelist != '' || inputs.priority != '' || inputs.custom_roles }}
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: 📦 Install project (host venv)
-        if: ${{ inputs.whitelist != '' || inputs.priority != '' }}
+        if: ${{ inputs.whitelist != '' || inputs.priority != '' || inputs.custom_roles }}
         working-directory: pr-head
         shell: bash
         run: make install
+
+      - name: 🧩 Pull the private custom roles
+        if: ${{ inputs.custom_roles }}
+        uses: ./pr-head/.github/actions/custom-roles
+        with:
+          declaration: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
+          client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
+          working-directory: pr-head
 
       - name: 🎯 Validate the selection against this branch
         if: ${{ inputs.whitelist != '' || inputs.priority != '' }}

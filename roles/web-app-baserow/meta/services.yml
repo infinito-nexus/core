@@ -73,7 +73,7 @@ baserow:
   backup:
     stop_required: false
   image: baserow/baserow
-  version: 3.0.0
+  version: 3.0.1
   custom: true
   name: baserow
   min_storage: 785MB

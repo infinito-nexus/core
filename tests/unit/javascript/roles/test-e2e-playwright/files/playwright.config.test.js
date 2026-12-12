@@ -100,3 +100,20 @@ test("the onion Firefox fixture drops the Chromium channel every launch inherits
   assert.equal(launched.length, 1);
   assert.equal({ ...inherited, ...launched[0] }.channel, undefined);
 });
+
+test("the runner stamps the run start once, and a worker keeps the stamp it inherited", () => {
+  const runStart = (env) =>
+    loadUnder(
+      "playwright.config.js",
+      {
+        "@playwright/test": { defineConfig: () => process.env.INFINITO_PLAYWRIGHT_RUN_START_MS },
+        "./tests/personas/utils/network": network,
+      },
+      env,
+    );
+  const before = Date.now();
+  const stamped = Number(runStart({}));
+  assert.ok(stamped >= before && stamped <= Date.now(), `stamp ${stamped}`);
+  assert.equal(runStart({ TEST_WORKER_INDEX: "1", INFINITO_PLAYWRIGHT_RUN_START_MS: "1000" }), "1000");
+  assert.equal(runStart({ INFINITO_PLAYWRIGHT_RUN_START_MS: "1000" }), "1000");
+});

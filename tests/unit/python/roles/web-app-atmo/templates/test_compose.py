@@ -8,8 +8,9 @@ from jinja2 import DictLoader, Environment, StrictUndefined
 
 from tests.lint.repository import dockerfile_instructions
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
+from utils.cache.users import get_user_defaults
+from utils.cache.yaml import load_yaml, load_yaml_str
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -20,7 +21,23 @@ INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
     "roles/sys-svc-container/templates/base.yml.j2": "",
 }
+USER_IDS = ("ATMO_UID", "ATMO_GID")
+
+
+def _role_user_ids() -> dict[str, str]:
+    """Returns:
+    ``USER_IDS`` of the role's vars/main.yml, resolved through the users the
+    roles declare as the role's ``users`` lookup resolves them.
+    """
+    declared = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))
+    users = get_user_defaults()
+    environment = Environment(undefined=StrictUndefined, autoescape=False)  # noqa: S701 - renders a plain id, not markup
+    environment.globals["lookup"] = lambda kind, key: {"users": users}[kind][key]
+    return {name: environment.from_string(declared[name]).render() for name in USER_IDS}
+
+
 VARIABLES = {
+    **_role_user_ids(),
     "application_id": "web-app-atmo",
     "container_port": "8080",
     "container_hostname": "atmo-host",
@@ -75,12 +92,7 @@ def render(bridge_enabled: bool) -> dict:
 
 PACKAGE_MANAGER = "pnpm@10.4.1"
 STUBBED = ("git", "node", "npm", "pnpm", "rm")
-STUB = (
-    "#!/usr/bin/env bash\n"
-    'printf "%s\\n" "${0##*/} $*" >>"${STUB_LOG}"\n'
-    '[ "${0##*/} ${1-}" != "${STUB_FAIL-}" ] || exit 1\n'
-    '[ "${0##*/}" != node ] || printf "%s\\n" "${STUB_PACKAGE_MANAGER}"\n'
-)
+STUB = Path(__file__).parent / "fixtures" / "tool.sh"
 SETTINGS = "apps/web/src/lib/atproto/settings.ts"
 UPSTREAM_SIGNUP = "https://selfhosted.social/"
 UPSTREAM_SETTINGS = (
@@ -138,8 +150,7 @@ def _build(
         workdir.mkdir()
         log.touch()
         for name in STUBBED:
-            (bin_dir / name).write_text(STUB, encoding="utf-8")
-            (bin_dir / name).chmod(0o755)
+            (bin_dir / name).symlink_to(STUB)
         for relative, text in files.items():
             (workdir / relative).parent.mkdir(parents=True, exist_ok=True)
             (workdir / relative).write_text(text, encoding="utf-8")

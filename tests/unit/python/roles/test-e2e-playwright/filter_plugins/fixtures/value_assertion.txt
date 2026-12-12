@@ -1,0 +1,182 @@
+  1) tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes
+
+    Error: rotate store credentials task 15 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      290 |         const sem = await semaphore(request, ROTATION_TEMPLATE);
+      291 |         const run = await runTemplateTask(sem, null, ROTATION_RUN_MS, SEMAPHORE_POLL_MS, ROTATION_TEMPLATE);
+    > 292 |         expect(run.status, `${ROTATION_TEMPLATE} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                            ^
+      293 |         rotated = await storeTokens();
+      294 |       }
+      295 |       expect(rotated.length, `${ROTATION_TEMPLATE} must have minted a store token`).toBeGreaterThan(0);
+        at /e2e/tests/test-workspaces.js:292:108
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: rotate store credentials task 16 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      290 |         const sem = await semaphore(request, ROTATION_TEMPLATE);
+      291 |         const run = await runTemplateTask(sem, null, ROTATION_RUN_MS, SEMAPHORE_POLL_MS, ROTATION_TEMPLATE);
+    > 292 |         expect(run.status, `${ROTATION_TEMPLATE} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                            ^
+      293 |         rotated = await storeTokens();
+      294 |       }
+      295 |       expect(rotated.length, `${ROTATION_TEMPLATE} must have minted a store token`).toBeGreaterThan(0);
+        at /e2e/tests/test-workspaces.js:292:108
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: rotate store credentials task 17 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      290 |         const sem = await semaphore(request, ROTATION_TEMPLATE);
+      291 |         const run = await runTemplateTask(sem, null, ROTATION_RUN_MS, SEMAPHORE_POLL_MS, ROTATION_TEMPLATE);
+    > 292 |         expect(run.status, `${ROTATION_TEMPLATE} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                            ^
+      293 |         rotated = await storeTokens();
+      294 |       }
+      295 |       expect(rotated.length, `${ROTATION_TEMPLATE} must have minted a store token`).toBeGreaterThan(0);
+        at /e2e/tests/test-workspaces.js:292:108
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry2/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry2/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only
+
+    Error: workspace apply task 18 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: workspace apply task 20 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: workspace apply task 22 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes
+    tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only
+  8 skipped
+  25 passed (35.3m)

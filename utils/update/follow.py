@@ -13,36 +13,27 @@ core on any other.
 
 from __future__ import annotations
 
-import http.client
-import json
 import sys
-import time
-import urllib.error
 
-from utils.docker.image.ref import dockerhub_repo
+from utils.docker.registry import manifest_digest
 from utils.requires_python import FOLLOW, requires_python, supported_minors
 from utils.update.base import version_depth, version_flavor, version_key
-from utils.update.fetch import get
-
-RETRIES = 3
 
 
 def tag_digest(image: str, tag: str) -> str:
-    """Return the digest Docker Hub reports for ``image:tag``.
+    """Return the digest the registry serves for ``image:tag``.
 
     Args:
         image: Docker Hub reference.
         tag: the tag to resolve.
+
+    Raises:
+        RuntimeError: the registry serves no digest for the tag.
     """
-    url = f"https://hub.docker.com/v2/repositories/{dockerhub_repo(image)}/tags/{tag}"
-    for attempt in range(RETRIES):
-        try:
-            return str(json.loads(get(url))["digest"])
-        except urllib.error.HTTPError as exc:
-            if exc.code != 429 or attempt == RETRIES - 1:
-                raise
-            time.sleep(2**attempt)
-    raise RuntimeError(f"{image}:{tag}: no digest after {RETRIES} attempts")
+    digest = manifest_digest(image, tag)
+    if digest is None:
+        raise RuntimeError(f"{image}:{tag}: the registry serves no digest")
+    return digest
 
 
 def followed_tags(
@@ -61,7 +52,7 @@ def followed_tags(
         The tags unchanged without ``follow``; with ``follow: requires-python``
         the newer tags of the pin's depth and flavor on a Python 3 minor that
         ``requires-python`` admits; otherwise the newer ones that share the
-        followed tag's digest, and none when Docker Hub cannot be read, which
+        followed tag's digest, and none when the registry cannot be read, which
         is reported on stderr.
     """
     follow = config.get("follow") if isinstance(config, dict) else None
@@ -90,15 +81,9 @@ def followed_tags(
     try:
         target = tag_digest(image, str(follow))
         kept = [tag for tag in newer if tag_digest(image, tag) == target]
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        RuntimeError,
-        http.client.HTTPException,
-    ) as exc:
+    except RuntimeError as exc:
         print(
-            f"[follow] WARN {image}:{current}: Docker Hub digests unreadable "
+            f"[follow] WARN {image}:{current}: registry digests unreadable "
             f"({type(exc).__name__}: {exc}); proposing nothing",
             file=sys.stderr,
         )

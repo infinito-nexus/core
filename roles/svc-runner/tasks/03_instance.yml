@@ -49,6 +49,7 @@
     group: "{{ RUNNER_USER }}"
     mode: "0600"
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: 📂 Create the Semaphore runner work directory of instance {{ runner_instance }}
   file:

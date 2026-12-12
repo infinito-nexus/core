@@ -10,6 +10,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.cache.base import _render_with_templar
 from utils.roles.entity.name import entity_name
+from utils.roles.mode_switches import DEBUG_SWITCH, MODE_SWITCHES
 
 
 class ModeSwitchLookup(LookupBase):
@@ -25,8 +26,8 @@ class ModeSwitchLookup(LookupBase):
         ``applications.<role>`` sets it, otherwise the global ``<GLOBAL>``.
     """
 
-    SWITCH: ClassVar[str] = "debug"
-    GLOBAL: ClassVar[str] = "DEBUG"
+    SWITCH: ClassVar[str] = DEBUG_SWITCH
+    GLOBAL: ClassVar[str] = MODE_SWITCHES[DEBUG_SWITCH]
 
     def run(self, terms, variables: dict[str, Any] | None = None, **kwargs):
         if terms and len(terms) > 1:
@@ -88,5 +89,5 @@ class ModeSwitchLookup(LookupBase):
 
 
 class LookupModule(ModeSwitchLookup):
-    SWITCH = "debug"
-    GLOBAL = "DEBUG"
+    SWITCH = DEBUG_SWITCH
+    GLOBAL = MODE_SWITCHES[DEBUG_SWITCH]

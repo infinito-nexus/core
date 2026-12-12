@@ -6,6 +6,8 @@ agent-orchestrator:
       enabled: true
     swarm:
       enabled: true
+  # nocheck: default-placement-manager  the socket proxy and the orchestrator share its unix socket through a node-local volume, so both must run on the one node whose engine the proxy fronts
+  placement: manager
   bond: 1
   enabled: true
   shared: true
@@ -30,6 +32,7 @@ agent-orchestrator:
       http: 8080
   request_timeout: 1800
   poll_interval: 120
+  probe_timeout: 15
   publicly_reachable: false
   checkpoint_retention_days: 30
   cron_entries: []
@@ -38,6 +41,23 @@ agent-orchestrator:
     - svc-db-postgres
     - svc-ai-litellm
   lifecycle: beta
+
+# nocheck: shared
+# nocheck: dynamic-flag
+socket-proxy:
+  backup:
+    stop_required: false
+  bond: 1
+  enabled: true
+  image: wollomatic/socket-proxy
+  version: 1.14.0
+  name: agent-orchestrator-socket-proxy
+  cpus: "0.25"
+  mem_reservation: 16m
+  mem_limit: 64m
+  pids_limit: 128
+  healthcheck:
+    test: ["CMD", "./healthcheck"]
 
 postgres:
   bond: 1

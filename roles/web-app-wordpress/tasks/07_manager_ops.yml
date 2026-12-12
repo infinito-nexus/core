@@ -1,4 +1,16 @@
 ---
+- name: "⏳ Wait until the image entrypoint handed over to Apache"
+  ansible.builtin.shell: >
+    container exec {{ WORDPRESS_CONTAINER_ADDRESS }} cat /proc/1/comm
+  register: wordpress_entrypoint_done
+  retries: 120
+  delay: 5
+  changed_when: false
+  until: (wordpress_entrypoint_done.stdout | trim) == 'apache2'
+
+- name: "🩹 Repair the core in the volume before the health gate"
+  include_tasks: utils/core/sync.yml
+
 - name: "⏳ Wait until the WordPress entrypoint has copied core and is healthy"
   shell: >
     container inspect --type container
@@ -9,15 +21,6 @@
   retries: 120
   delay: 5
   until: (wordpress_health.stdout | trim) == 'healthy'
-
-- name: "⏳ Wait until the image entrypoint handed over to Apache"
-  ansible.builtin.shell: >
-    container exec {{ WORDPRESS_CONTAINER_ADDRESS }} cat /proc/1/comm
-  register: wordpress_entrypoint_done
-  retries: 60
-  delay: 2
-  changed_when: false
-  until: (wordpress_entrypoint_done.stdout | trim) == 'apache2'
 
 - name: "🔒 Hand the managed option values to the infinito-managed-options guard"
   ansible.builtin.shell:
@@ -51,6 +54,29 @@
 - name: "🔄 Convert to Multisite when opted in"
   include_tasks: 03_multisite.yml
   when: WORDPRESS_MULTISITE_ENABLED | bool
+
+- name: "🗃️ Bring the database schema up to the core in the volume"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp core update-db {{ '--network' if WORDPRESS_MULTISITE_ENABLED | bool else '' }}
+    --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  register: wordpress_update_db
+  changed_when: wordpress_update_db.stdout is search('upgraded successfully')
+  failed_when: >-
+    wordpress_update_db.rc != 0
+    or wordpress_update_db.stderr is search('failed to upgrade')
+
+- name: "🔎 Verify that no schema statement is still pending"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+      wp eval-file - --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+    stdin: "{{ lookup('file', 'php/schema_pending.php') }}"
+  register: wordpress_schema_pending
+  changed_when: false
+  failed_when: >-
+    wordpress_schema_pending.rc != 0
+    or wordpress_schema_pending.stdout | trim | length > 0
 
 - name: "🛑 Assert every required addon is claimed by an install path"
   ansible.builtin.assert:

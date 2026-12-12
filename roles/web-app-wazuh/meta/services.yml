@@ -76,7 +76,7 @@ wazuh:
     # nocheck: literal-protocol-lookup  the internal Wazuh manager API on the Docker network serves https only, whatever TLS posture the stack runs
     api_url: "https://{{ lookup('config', 'web-app-wazuh', 'services.manager.name') }}"
     api_port: "{{ lookup('config', 'web-app-wazuh', 'services.manager.ports.internal.api') }}"
-    api_username: "{{ lookup('users', 'web-app-wazuh-api').username }}"
+    api_username: "{{ lookup('users', 'wazuh-wui').username }}"
 certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"

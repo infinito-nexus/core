@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import http.client
-import json
 import re
-import ssl
 import urllib.parse
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,13 +8,16 @@ from typing import TYPE_CHECKING
 from organization import ROLES
 from workspaces import INVITE_PREFIX, PENDING_PREFIX, Workspace
 
+from utils.openbao_client import OpenBaoClient, OpenBaoError
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from keycloak_admin import ServiceAccount
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-INVITE_PATH = "/v1/platform/data/store/invites/{workspace}/{key}"
+INVITE_MOUNT = "platform"
+INVITE_FOLDER = "store/invites"
 
 
 def invitations(kc: ServiceAccount, ws: Workspace, **query: str) -> list[dict]:
@@ -97,30 +97,14 @@ def staged(env: dict, workspace: str, key: str) -> tuple[str, str]:
         The address and role the store staged under
         ``platform/data/store/invites/<workspace>/<key>``.
     """
-    url = urllib.parse.urlsplit(env["BAO_ADDR"])
-    if url.scheme != "https" or not url.hostname:
-        raise ValueError("BAO_ADDR is not an https URL")
     token = Path(env["BAO_TOKEN_FILE"]).read_text(encoding="utf-8").strip()
-    context = ssl.create_default_context(cafile=env.get("BAO_CACERT") or None)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    connection = http.client.HTTPSConnection(
-        url.hostname, url.port or 443, timeout=30, context=context
-    )
     try:
-        connection.request(
-            "GET",
-            url.path.rstrip("/") + INVITE_PATH.format(workspace=workspace, key=key),
-            headers={"X-Vault-Token": token},
+        client = OpenBaoClient(
+            env["BAO_ADDR"], env.get("BAO_CACERT") or None, token, proxy=None
         )
-        response = connection.getresponse()
-        body = response.read()
-    finally:
-        connection.close()
-    if response.status != 200:
-        raise ValueError(
-            f"OpenBao answered {response.status} for the staged invitation {key}"
-        )
-    data = json.loads(body)["data"]["data"]
+        data = client.read_all(INVITE_MOUNT, f"{INVITE_FOLDER}/{workspace}/{key}")
+    except OpenBaoError as exc:
+        raise ValueError(f"the staged invitation {key}: {exc}") from None
     address = str(data["email"]).strip().lower()
     if not EMAIL.match(address):
         raise ValueError(f"the staged invitation {key} holds no valid address")

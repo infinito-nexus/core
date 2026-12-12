@@ -16,7 +16,11 @@ INTERNAL_URL_DEFINITION = re.compile(
     r"(?:\"([^\"]*)\"|'([^']*)'|([^\s#]+))",
     re.MULTILINE,
 )
-LOOPBACK = re.compile(r"^http://(127\.0\.0\.1|localhost|\[::1\]):\d+$")
+LOOPBACK = re.compile(
+    r"^http://(127\.0\.0\.1|localhost|\[::1\]):"
+    r"(\d+|\{\{ lookup\('config', ('web-app-keycloak'|application_id), "
+    r"'services\.keycloak\.ports\.internal\.http'\) \}\})$"
+)
 INTERNAL_URL = "{{ KEYCLOAK_SERVER_INTERNAL_URL }}"
 
 

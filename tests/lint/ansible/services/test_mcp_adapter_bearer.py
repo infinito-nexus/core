@@ -1,12 +1,5 @@
 """Lint: an adapter sidecar is started with the bearer its role declares.
 
-Such a provider holds two unrelated credentials: the token the sidecar presents
-upstream, read with ``lookup('mcp_credential', ...)``, and the bearer a client
-must present to the sidecar, which ``mcp.credential`` declares under the role's
-own ``credentials``. Starting the sidecar with anything else leaves a deployment
-where the declared credential is the one every client is handed and the one the
-endpoint answers 401 to.
-
 The rule ties two sites to one variable: the ``vars/main.yml`` definition that
 reads the declared credential key, and the ``ADAPTER_BEARER`` the sidecar is
 started with.
@@ -24,7 +17,7 @@ from pathlib import Path
 
 from utils.annotations.suppress import is_suppressed_in_head
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.mcp_bearer import adapter_providers
 from utils.roles.mapping import ROLE_FILE_META_MCP
 
 from . import PROJECT_ROOT
@@ -36,17 +29,15 @@ _ADAPTER_ENV = "ADAPTER_BEARER"
 def _adapter_roles() -> list[tuple[Path, str]]:
     """Return the adapter-fronted roles and the credential key each declares."""
     roles: list[tuple[Path, str]] = []
-    for mcp_path in sorted(Path(PROJECT_ROOT, "roles").glob(f"*/{ROLE_FILE_META_MCP}")):
-        mcp = load_yaml_any(str(mcp_path), default_if_missing={})
-        if not isinstance(mcp, Mapping):
-            continue
-        if str(mcp.get("implementation") or "").strip() != "adapter":
-            continue
-        if is_suppressed_in_head(read_text(str(mcp_path)).splitlines(), _RULE):
+    for name, mcp in adapter_providers().items():
+        role = Path(PROJECT_ROOT, "roles", name)
+        if is_suppressed_in_head(
+            read_text(str(role / ROLE_FILE_META_MCP)).splitlines(), _RULE
+        ):
             continue
         credential = mcp.get("credential")
         credential = credential if isinstance(credential, Mapping) else {}
-        roles.append((mcp_path.parent.parent, str(credential.get("key") or "").strip()))
+        roles.append((role, str(credential.get("key") or "").strip()))
     return roles
 
 

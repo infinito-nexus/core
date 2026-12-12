@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import sys
 
+from cli.administration.inventory.user_renames import (
+    MIGRATION_COMMAND,
+    RENAMED_USER_KEYS,
+)
+
 
 def compare_user_keys(users, user_defaults, source) -> list[str]:
     errs: list[str] = []
     for user, conf in users.items():
+        if user in RENAMED_USER_KEYS:
+            errs.append(
+                f"{source}: user key '{user}' was renamed to "
+                f"'{RENAMED_USER_KEYS[user]}'; run `{MIGRATION_COMMAND}` to move "
+                "its pinned values before deploying"
+            )
+            continue
         if user not in user_defaults:
             if not (isinstance(conf, dict) and conf.get("username")):
                 print(f"Warning: {source}: Unknown user '{user}'", file=sys.stderr)

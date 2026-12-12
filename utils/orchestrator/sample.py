@@ -1,12 +1,11 @@
 """The load figures the scheduler tick reads, parsed from what the host prints.
 
-The host's CPU comes from two ``/proc/stat`` reads one tick apart and its GPU
-from ``nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits``.
-The translation lane's own share comes from its container: the CPU from one
-``docker stats --no-stream --format '{{json .}}'`` line, the GPU from the
-``nvidia-smi pmon -c 1 -s u`` rows of the processes ``docker top <container>
--eo pid`` lists. ``lane_sample`` folds them into the ``(host, lane)`` pair
-``load.conditions`` judges, so the lane's own load never pauses it.
+The host's CPU comes from two ``/proc/stat`` reads one tick apart, the
+translation lane's own CPU from one ``docker stats --no-stream --format
+'{{json .}}'`` line of its container. ``lane_sample`` folds them into the
+``(host, lane)`` pair ``load.conditions`` judges, so the lane's own load never
+pauses it. The GPU is not sampled: both GPU figures are ``0``, so the GPU half
+of the day rule counts as met.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from utils.orchestrator.load import Load
 
 _STAT_FIELDS = 8
 _IDLE, _IOWAIT = 3, 4
-_PMON_PID, _PMON_SM = 1, 3
 
 
 def _cpu_times(stat: str) -> tuple[int, int]:
@@ -42,17 +40,6 @@ def cpu_percent(before: str, after: str) -> float:
     return 100.0 * (elapsed - (idle_after - idle_before)) / elapsed
 
 
-def gpu_percent(query: str) -> float:
-    """Return the host's mean GPU use over every GPU, in percent.
-
-    Args:
-        query: the ``nvidia-smi --query-gpu=utilization.gpu`` CSV, one GPU
-            per line, without header and units.
-    """
-    values = [float(line) for line in query.splitlines() if line.strip()]
-    return sum(values) / len(values) if values else 0.0
-
-
 def lane_cpu(stats: str, container: str, cpus: int) -> float:
     """Return the lane container's CPU use as a share of the host's whole
     capacity, in percent; ``0`` when the container is not running.
@@ -71,58 +58,23 @@ def lane_cpu(stats: str, container: str, cpus: int) -> float:
     return 0.0
 
 
-def pids(top: str) -> frozenset[int]:
-    """Return the process ids ``docker top <container> -eo pid`` lists.
-
-    Args:
-        top: its output, a ``PID`` header and one id per line.
-    """
-    return frozenset(int(line) for line in top.split() if line.isdigit())
-
-
-def lane_gpu(pmon: str, lane_pids: frozenset[int], gpus: int) -> float:
-    """Return the lane's GPU use as a share of every GPU, in percent.
-
-    Args:
-        pmon: the ``nvidia-smi pmon -c 1 -s u`` rows; ``-`` counts as 0.
-        lane_pids: the lane container's process ids.
-        gpus: the host's GPU count.
-    """
-    used = 0.0
-    for line in pmon.splitlines():
-        fields = line.split()
-        if len(fields) <= _PMON_SM or line.lstrip().startswith("#"):
-            continue
-        sm = fields[_PMON_SM]
-        if int(fields[_PMON_PID]) in lane_pids and sm != "-":
-            used += float(sm)
-    return used / gpus if gpus else 0.0
-
-
 def lane_sample(
     *,
     stat_before: str,
     stat_after: str,
-    gpu_query: str,
     stats: str,
     container: str,
     cpus: int,
-    pmon: str,
-    top: str,
 ) -> tuple[Load, Load]:
     """Return the ``(host, lane)`` pair of one tick.
 
     Args:
         stat_before: the ``/proc/stat`` text of the previous tick.
         stat_after: the ``/proc/stat`` text of this tick.
-        gpu_query: the ``nvidia-smi`` utilization CSV; ``""`` without a GPU.
         stats: the ``docker stats`` JSON lines.
         container: the lane container's name.
         cpus: the host's CPU count.
-        pmon: the ``nvidia-smi pmon`` rows; ``""`` without a GPU.
-        top: the ``docker top <container> -eo pid`` output.
     """
-    gpus = len([line for line in gpu_query.splitlines() if line.strip()])
-    host = Load(cpu_percent(stat_before, stat_after), gpu_percent(gpu_query))
-    lane = Load(lane_cpu(stats, container, cpus), lane_gpu(pmon, pids(top), gpus))
+    host = Load(cpu_percent(stat_before, stat_after), 0.0)
+    lane = Load(lane_cpu(stats, container, cpus), 0.0)
     return host, lane

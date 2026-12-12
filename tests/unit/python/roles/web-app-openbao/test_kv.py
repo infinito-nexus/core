@@ -12,19 +12,7 @@ from utils.cache.yaml import load_yaml_any
 from . import PROJECT_ROOT
 
 KV_TASKS = PROJECT_ROOT / "roles/web-app-openbao/tasks/utils/kv.yml"
-FAKE_BAO = """#!/bin/sh
-case "$1 $2" in
-"write -field=token") cat >/dev/null; echo fake-token ;;
-"token revoke") ;;
-"kv get") case "$FAKE_KV" in
-  held) echo '{"data": {"data": {"token_id": "t-1"}}}' ;;
-  missing) echo "No value found at $5" >&2; exit 2 ;;
-  sealed) echo "Error making API request. Code: 503. Errors: * Vault is sealed" >&2; exit 2 ;;
-  denied) echo "Error making API request. Code: 403. Errors: * permission denied" >&2; exit 2 ;;
-  esac ;;
-*) exit 97 ;;
-esac
-"""
+FAKE_BAO = Path(__file__).parent / "fixtures" / "kv_bao.sh"
 
 
 def read_script() -> str:
@@ -40,9 +28,7 @@ def read_script() -> str:
 class TestKvRead(unittest.TestCase):
     def read(self, answer: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as scratch:
-            bao = Path(scratch) / "bao"
-            bao.write_text(FAKE_BAO, encoding="utf-8")
-            bao.chmod(0o755)
+            (Path(scratch) / "bao").symlink_to(FAKE_BAO)
             return subprocess.run(
                 ["sh", "-c", read_script(), "openbao-kv", "read", "tenant", "ws/ssh"],
                 input='{"role_id": "r", "secret_id": "s"}\n',

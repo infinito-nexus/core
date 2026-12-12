@@ -22,8 +22,7 @@ if sys.argv[1] == "gone":
 print("{SOCKET}")
 print("runner-" + sys.argv[1])
 """
-SHOWN = ("DOCKER_HOST", "INFINITO_STACK_NAME", "INFINITO_CONTAINER")
-SHOW = "printf '%s\\n' " + " ".join(f'"{key}=${{{key}:-}}"' for key in SHOWN)
+LOAD = Path(__file__).parent / "fixtures" / "load_pool_job" / "load.sh"
 
 
 class TestPoolJob(unittest.TestCase):
@@ -44,7 +43,16 @@ class TestPoolJob(unittest.TestCase):
             (package / "__init__.py").write_text("", encoding="utf-8")
         (package / "__main__.py").write_text(STUB, encoding="utf-8")
 
-    def _load(self, steps: str) -> tuple[int, dict[str, str], str]:
+    def _load(
+        self, exported: dict[str, str], loads: int = 1
+    ) -> tuple[int, dict[str, str], str]:
+        """Args:
+            exported: the variables the caller exports before it sources load.sh.
+            loads: how often the caller sources load.sh.
+
+        Returns:
+            The exit code, the shown variables and stderr of the caller.
+        """
         env = {
             key: value
             for key, value in os.environ.items()
@@ -52,12 +60,9 @@ class TestPoolJob(unittest.TestCase):
             and key not in ("BASH_ENV", "DOCKER_HOST", "PYTHONPATH", "VIRTUAL_ENV")
         }
         env["PYTHONPATH"] = str(self.checkout)
+        env.update(exported)
         done = subprocess.run(
-            [
-                "bash",
-                "-c",
-                f"{steps}\nsource scripts/meta/env/load.sh\n{SHOW}",
-            ],
+            ["bash", str(LOAD), str(loads)],
             env=env,
             cwd=self.checkout,
             capture_output=True,
@@ -68,7 +73,7 @@ class TestPoolJob(unittest.TestCase):
         return done.returncode, shown, done.stderr
 
     def test_a_pool_job_points_docker_and_the_stack_at_its_stack(self) -> None:
-        code, shown, err = self._load("export INFINITO_POOL_JOB=3")
+        code, shown, err = self._load({"INFINITO_POOL_JOB": "3"})
         self.assertEqual(code, 0, err)
         self.assertEqual(
             shown,
@@ -80,51 +85,49 @@ class TestPoolJob(unittest.TestCase):
         )
 
     def test_a_second_load_keeps_the_pool_job(self) -> None:
-        code, shown, err = self._load(
-            "export INFINITO_POOL_JOB=3\nsource scripts/meta/env/load.sh"
-        )
+        code, shown, err = self._load({"INFINITO_POOL_JOB": "3"}, loads=2)
         self.assertEqual([code, shown["DOCKER_HOST"]], [0, SOCKET], err)
         self.assertEqual(shown["INFINITO_STACK_NAME"], "runner-3")
 
     def test_without_a_pool_job_the_loader_changes_nothing(self) -> None:
-        code, shown, err = self._load("export DOCKER_HOST=unix:///run/own.sock")
+        code, shown, err = self._load({"DOCKER_HOST": "unix:///run/own.sock"})
         self.assertEqual(code, 0, err)
         self.assertEqual(
             [shown["DOCKER_HOST"], shown["INFINITO_STACK_NAME"]],
             ["unix:///run/own.sock", ""],
         )
-        code, shown, err = self._load("")
+        code, shown, err = self._load({})
         self.assertEqual(
             [code, shown["DOCKER_HOST"], shown["INFINITO_STACK_NAME"]], [0, "", ""]
         )
 
     def test_a_job_without_a_stack_stops_the_caller(self) -> None:
-        code, shown, err = self._load("export INFINITO_POOL_JOB=gone")
+        code, shown, err = self._load({"INFINITO_POOL_JOB": "gone"})
         self.assertEqual([code, shown], [2, {}])
         self.assertIn("no job gone", err)
 
     def test_a_pool_stack_name_without_a_job_stops_the_caller(self) -> None:
-        for steps in (
-            "export INFINITO_STACK_NAME=runner-2",
-            "export INFINITO_STACK_NAME=runner-2 INFINITO_POOL_RUNNER=false",
+        for exported in (
+            {"INFINITO_STACK_NAME": "runner-2"},
+            {"INFINITO_STACK_NAME": "runner-2", "INFINITO_POOL_RUNNER": "false"},
         ):
-            code, shown, err = self._load(steps)
-            with self.subTest(steps=steps):
+            code, shown, err = self._load(exported)
+            with self.subTest(exported=exported):
                 self.assertEqual([code, shown], [2, {}])
                 self.assertIn("job=<id>", err)
 
     def test_the_pool_runner_itself_and_other_stack_names_load(self) -> None:
-        for steps, stack in (
+        for exported, stack in (
             (
-                "export INFINITO_STACK_NAME=runner-2 INFINITO_POOL_RUNNER=true",
+                {"INFINITO_STACK_NAME": "runner-2", "INFINITO_POOL_RUNNER": "true"},
                 "runner-2",
             ),
-            ("export INFINITO_STACK_NAME=runner-0", "runner-0"),
-            ("export INFINITO_STACK_NAME=runner-x", "runner-x"),
-            ("export INFINITO_STACK_NAME=myrunner-2", "myrunner-2"),
+            ({"INFINITO_STACK_NAME": "runner-0"}, "runner-0"),
+            ({"INFINITO_STACK_NAME": "runner-x"}, "runner-x"),
+            ({"INFINITO_STACK_NAME": "myrunner-2"}, "myrunner-2"),
         ):
-            code, shown, err = self._load(steps)
-            with self.subTest(steps=steps):
+            code, shown, err = self._load(exported)
+            with self.subTest(exported=exported):
                 self.assertEqual([code, shown["INFINITO_STACK_NAME"]], [0, stack], err)
 
     def test_the_refused_prefix_is_the_one_svc_runner_names_its_stacks_with(

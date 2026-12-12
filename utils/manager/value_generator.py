@@ -16,6 +16,13 @@ from cryptography.hazmat.primitives.serialization import (
 from utils.annotations.message import mask
 
 UNDEFINED = "undefined"
+USER_PASSWORD_LENGTH = 64
+USER_PASSWORD_ATTEMPTS = 64
+SHELL_SAFE_MARKS = "-_."
+_USER_PASSWORD_ALPHABET = string.ascii_letters + string.digits + SHELL_SAFE_MARKS
+_USER_PASSWORD_RE = re.compile(
+    r"^[A-Za-z0-9](?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[-_.])[A-Za-z0-9._-]{15,}$"
+)
 
 
 class ValueGenerator:
@@ -42,6 +49,29 @@ class ValueGenerator:
 
     def _is_valid_password(self, password: str) -> bool:
         return bool(self.PASSWORD_REGEX.match(password))
+
+    def generate_user_password(self, length: int = USER_PASSWORD_LENGTH) -> str:
+        """Return a shell-safe password for a declared user.
+
+        Args:
+            length: characters to generate, at least 16.
+
+        Returns:
+            letters, digits and the marks ``-_.``, never a leading ``-``, with
+            one of each class the Keycloak realm policy ``specialChars(1)``
+            counts.
+        """
+        if length < 16:
+            raise ValueError("A user password must be at least 16 characters")
+        for _ in range(USER_PASSWORD_ATTEMPTS):
+            body = [secrets.choice(_USER_PASSWORD_ALPHABET) for _ in range(length)]
+            body[0] = secrets.choice(string.ascii_letters + string.digits)
+            body[secrets.randbelow(length - 1) + 1] = secrets.choice(SHELL_SAFE_MARKS)
+            password = "".join(body)
+            if _USER_PASSWORD_RE.match(password):
+                mask(password)
+                return password
+        raise RuntimeError("Failed to generate a user password after many attempts")
 
     def generate_secure_alphanumeric(self, length: int) -> str:
         """Generate a cryptographically secure random alphanumeric string of the given length."""

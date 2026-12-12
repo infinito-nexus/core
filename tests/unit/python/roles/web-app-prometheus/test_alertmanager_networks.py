@@ -8,7 +8,14 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from ansible.plugins.filter.core import to_bool
-from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
+from jinja2 import (
+    ChoiceLoader,
+    DictLoader,
+    Environment,
+    FileSystemLoader,
+    StrictUndefined,
+    select_autoescape,
+)
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
@@ -89,7 +96,9 @@ def render_services(deployment_mode: str) -> dict[str, dict]:
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
-        loader=DictLoader(INCLUDES),
+        loader=ChoiceLoader(
+            [DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]
+        ),
     )
     env.filters["bool"] = to_bool
     env.filters["to_json"] = json.dumps

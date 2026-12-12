@@ -64,6 +64,20 @@ class LookupModule(LookupBase):
         return [APPLICATIONS[terms[0]]] if terms else [APPLICATIONS]
 """
 
+CONFIG_LOOKUP = """from functools import reduce
+
+from ansible.plugins.lookup import LookupBase
+
+APPLICATIONS = {applications}
+
+
+class LookupModule(LookupBase):
+    def run(self, terms, variables=None, **kwargs):
+        application_id, path = terms[:2]
+        keys = path.split(".")
+        return [reduce(lambda node, key: node[key], keys, APPLICATIONS[application_id])]
+"""
+
 FAKE_CONTAINER = """#!{python}
 import json
 import sys
@@ -149,18 +163,19 @@ CALLER_TASKS = dump_yaml_str(
 )
 
 
-def _service_name(role: str, key: str) -> str:
+def _service(role: str, key: str, *fields: str) -> dict:
     """Args:
         role: the role whose ``meta/services.yml`` declares the service.
         key: the service key.
+        fields: the service's fields to keep.
 
     Returns:
-        The service's real container name.
+        The kept fields of the service as declared.
     """
     services = load_yaml_any(
         str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES)
     )
-    return services[key]["name"]
+    return {field: services[key][field] for field in fields}
 
 
 def _keycloak_target(mode: str) -> str:
@@ -171,7 +186,9 @@ def _keycloak_target(mode: str) -> str:
         The name every call must target: the compose container or the swarm service.
     """
     return (
-        "keycloak_keycloak" if mode == "swarm" else _service_name(KEYCLOAK, "keycloak")
+        "keycloak_keycloak"
+        if mode == "swarm"
+        else _service(KEYCLOAK, "keycloak", "name")["name"]
     )
 
 
@@ -197,13 +214,17 @@ def _build(workdir: Path, mode: str) -> dict[str, str]:
         )
     applications = {
         KEYCLOAK: {
-            "services": {"keycloak": {"name": _service_name(KEYCLOAK, "keycloak")}}
+            "services": {"keycloak": _service(KEYCLOAK, "keycloak", "name", "ports")}
         },
-        CALLER: {"services": {"mastodon": {"name": _service_name(CALLER, "mastodon")}}},
+        CALLER: {"services": {"mastodon": _service(CALLER, "mastodon", "name")}},
     }
-    (lookups / "applications.py").write_text(
-        APPLICATIONS_LOOKUP.format(applications=repr(applications))
-    )
+    for name, body in (
+        ("applications", APPLICATIONS_LOOKUP),
+        ("config", CONFIG_LOOKUP),
+    ):
+        (lookups / f"{name}.py").write_text(
+            body.format(applications=repr(applications))
+        )
     filters = workdir / "filter_plugins"
     filters.mkdir()
     for relative in LINKED_FILTERS:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import io
 import os
 import tempfile
@@ -141,6 +142,89 @@ class TestManifestDigest(unittest.TestCase):
             self.assertIsNone(registry.manifest_digest("postgres", "16"))
 
 
+_HUB_CHALLENGE = (
+    'Bearer realm="https://auth.docker.io/token",service="registry.docker.io",'
+    'scope="repository:library/postgres:pull"'
+)
+
+
+class TestTokenReuse(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(registry._TOKENS, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.issued: list[str] = []
+        self.valid = "fresh"
+        self.token_body = b'{"token": "fresh"}'
+
+    def _open(self, req, *_args, **_kwargs):
+        if req.full_url.startswith("https://auth.docker.io/token"):
+            self.issued.append(req.full_url)
+            return _Resp(body=self.token_body)
+        if req.get_header("Authorization") != f"Bearer {self.valid}":
+            raise _http_error(401, {"WWW-Authenticate": _HUB_CHALLENGE})
+        return _Resp(headers={"Docker-Content-Digest": HEAD})
+
+    def test_one_token_serves_every_head_on_a_repository(self) -> None:
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
+            digests = [registry.manifest_digest("postgres", tag) for tag in "abcde"]
+        self.assertEqual(digests, [HEAD] * 5)
+        self.assertEqual(len(self.issued), 1)
+
+    def test_a_stale_token_is_refreshed_once(self) -> None:
+        registry._TOKENS[("registry-1.docker.io", "library/postgres")] = "stale"
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
+            self.assertEqual(registry.manifest_digest("postgres", "16"), HEAD)
+            self.assertEqual(registry.manifest_digest("postgres", "17"), HEAD)
+        self.assertEqual(len(self.issued), 1)
+
+    def test_a_rejected_fresh_token_is_not_retried_again(self) -> None:
+        self.valid = "never"
+        with mock.patch.object(registry.OPENER, "open", side_effect=self._open):
+            self.assertIsNone(registry.manifest_digest("postgres", "16"))
+        self.assertEqual(len(self.issued), 1)
+
+    def test_an_unreadable_token_answer_leaves_no_digest(self) -> None:
+        for body in (b"\xff\xfe", b'["fresh"]', b"not json"):
+            with (
+                self.subTest(body=body),
+                mock.patch.dict(registry._TOKENS, clear=True),
+                mock.patch.object(registry.OPENER, "open", side_effect=self._open),
+            ):
+                self.token_body = body
+                self.assertIsNone(registry.manifest_digest("postgres", "16"))
+
+    def test_a_token_no_header_can_carry_is_refused(self) -> None:
+        for body in (
+            b'{"token": "a\\nb"}',
+            b'{"token": "a\\r\\nX-Evil: 1"}',
+            b'{"token": 7}',
+            '{"token": "€"}'.encode(),
+        ):
+            with (
+                self.subTest(body=body),
+                mock.patch.object(
+                    registry.OPENER, "open", return_value=_Resp(body=body)
+                ),
+            ):
+                self.assertIsNone(
+                    registry._bearer_token(_HUB_CHALLENGE, "library/postgres")
+                )
+
+    def test_concurrent_heads_all_resolve(self) -> None:
+        with (
+            mock.patch.object(registry.OPENER, "open", side_effect=self._open),
+            concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool,
+        ):
+            digests = list(
+                pool.map(
+                    lambda tag: registry.manifest_digest("postgres", tag),
+                    [str(n) for n in range(32)],
+                )
+            )
+        self.assertEqual(digests, [HEAD] * 32)
+
+
 class TestFetchRegistryTags(unittest.TestCase):
     def test_anonymous_tags(self) -> None:
         with mock.patch.object(
@@ -201,6 +285,58 @@ class TestFetchRegistryTags(unittest.TestCase):
         ):
             self.assertEqual(registry.fetch_registry_tags("foo"), [])
 
+    def test_an_answer_without_a_list_of_tag_strings_returns_empty(self) -> None:
+        for body in (
+            b"[]",
+            b'"tags"',
+            b"7",
+            b'{"tags": "v1.0.0"}',
+            b'{"tags": {"v1": 1}}',
+            b'{"tags": ["v1", 2]}',
+        ):
+            with (
+                self.subTest(body=body),
+                mock.patch.object(
+                    registry.OPENER, "open", return_value=_Resp(body=body)
+                ),
+            ):
+                self.assertEqual(registry.fetch_registry_tags("foo"), [])
+
+    def _listed(self, *pages, max_pages: int = 10) -> tuple[list[str], int]:
+        with mock.patch.object(registry, "_request", side_effect=pages) as requested:
+            tags = registry.fetch_registry_tags("foo", max_pages=max_pages)
+        return tags, requested.call_count
+
+    def test_a_tags_value_that_is_no_list_voids_the_listing(self) -> None:
+        for body in (b'{"tags": 0}', b'{"tags": ""}'):
+            with self.subTest(body=body):
+                self.assertEqual(
+                    self._listed(_linked(body), _final(b'{"tags": ["b"]}')), ([], 1)
+                )
+
+    def test_a_null_or_missing_tags_value_is_an_empty_page(self) -> None:
+        for body in (b'{"tags": null}', b"{}"):
+            with self.subTest(body=body):
+                self.assertEqual(
+                    self._listed(_linked(b'{"tags": ["a"]}'), _final(body)), (["a"], 2)
+                )
+
+    def test_a_listing_broken_after_a_valid_page_returns_empty(self) -> None:
+        for broken in (_final(b'{"tags": "b"}'), (429, _headers(), None), None):
+            with self.subTest(broken=broken):
+                self.assertEqual(
+                    self._listed(_linked(b'{"tags": ["a"]}'), broken), ([], 2)
+                )
+
+    def test_a_listing_longer_than_max_pages_returns_empty(self) -> None:
+        first = _linked(b'{"tags": ["a"]}')
+        for last, expected in (
+            (_final(b'{"tags": ["b"]}'), (["a", "b"], 2)),
+            (_linked(b'{"tags": ["b"]}'), ([], 2)),
+        ):
+            with self.subTest(last=last):
+                self.assertEqual(self._listed(first, last, max_pages=2), expected)
+
     def test_last_cursor_seeds_query(self) -> None:
         with mock.patch.object(
             registry.OPENER,
@@ -236,11 +372,21 @@ class TestFetchRegistryTags(unittest.TestCase):
             "http://registry-1.docker.io/v2/library/foo/tags/list?last=a",
         ):
             with self.subTest(link=link):
-                self.assertEqual(self._page(link), (["a"], [_TAGS]))
+                self.assertEqual(self._page(link), ([], [_TAGS]))
 
 
 _TAGS = "https://registry-1.docker.io/v2/library/foo/tags/list?n=1000"
 _TAGS_NEXT = "https://registry-1.docker.io/v2/library/foo/tags/list?last=a"
+
+
+def _linked(body: bytes) -> tuple[int, Message, bytes]:
+    return 200, _headers({"Link": f'<{_TAGS_NEXT}>; rel="next"'}), body
+
+
+def _final(body: bytes) -> tuple[int, Message, bytes]:
+    return 200, _headers(), body
+
+
 _BLOB = "https://registry-1.docker.io/v2/library/foo/blobs/sha256%3Aabc"
 
 
@@ -266,6 +412,7 @@ class TestBlobRedirect(unittest.TestCase):
             return _reply(req, 307, {"Location": location})
 
         with (
+            mock.patch.dict(registry._TOKENS, clear=True),
             mock.patch.object(registry, "_bearer_token", return_value="tok"),
             mock.patch.object(urllib.request.HTTPSHandler, "https_open", _open),
             mock.patch.object(urllib.request.HTTPHandler, "http_open", _open),

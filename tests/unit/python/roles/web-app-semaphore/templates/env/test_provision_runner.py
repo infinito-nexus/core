@@ -20,9 +20,11 @@ from plugins.lookup.volume import LookupModule as VolumeLookup
 from utils.cache.applications import get_application_defaults
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 FAKES = importlib.import_module("...files.provision._fake_provision", __package__)
+VOLUME_IDS = importlib.import_module("..._volumes", __package__)
+load_volumes = VOLUME_IDS.load_volumes
 hardening = FAKES.load("provision.hardening")
 APPLICATION = "web-app-semaphore"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION
@@ -36,7 +38,7 @@ OPENBAO = "web-app-openbao"
 DOMAIN = "infinito.example"
 EXPRESSION = re.compile(r"\{\{(.*)\}\}", re.DOTALL)
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
-VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
+VOLUMES = load_volumes()
 DECLARED = frozenset(get_application_defaults(roles_dir=PROJECT_ROOT / "roles"))
 
 
@@ -127,7 +129,11 @@ class RoleEnvironment(Environment):
 
     def lookup(self, name, *terms, **_options):
         if name == "volume":
-            return VolumeLookup().run(list(terms))[0]
+            volume = dict(VolumeLookup().run(list(terms))[0])
+            for field in ("uid", "gid"):
+                if field in volume:
+                    volume[field] = VOLUME_IDS.resolve_user_id(volume[field])
+            return volume
         if name == "config":
             if terms[1] not in self.config:
                 raise DeployError(f"{terms[1]}, which the deploy does not set")

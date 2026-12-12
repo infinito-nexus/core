@@ -10,7 +10,7 @@
     xwiki_http_method: PUT
     xwiki_http_url: "{{ [XWIKI_REST_XWIKI_PAGES, 'CheckExtension'] | url_join }}"
     xwiki_http_headers: "{{ xwiki_rest_headers_write }}"
-    xwiki_http_body: "{{ lookup('file', 'xml/check_extension_page.xml') }}"
+    xwiki_http_body: "{{ lookup('file', 'xml/check/extension_page.xml') }}"
     xwiki_http_status: [200, 201, 202, 204]
     xwiki_http_retry_markers: []
     xwiki_http_retries: 30

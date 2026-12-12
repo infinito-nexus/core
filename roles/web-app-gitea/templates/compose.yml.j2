@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
 
   {% set service_name = 'gitea' %}
   {{ service_name }}:
@@ -56,6 +57,9 @@
       args:
         MCP_ADAPTER_BASE_IMAGE: {{ lookup('config', application_id, 'services.giteamcp.image') }}
         MCP_ADAPTER_BASE_VERSION: "{{ lookup('config', application_id, 'services.giteamcp.version') }}"
+        MCP_ADAPTER_USER: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.username') }}"
+        MCP_ADAPTER_UID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.uid') }}"
+        MCP_ADAPTER_GID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.gid') }}"
     {{ lookup('compose_only', 'container_name', GITEA_MCP_CONTAINER) }}
     read_only: true
     cap_drop:
@@ -65,6 +69,7 @@
     environment: # nocheck: compose-environment-from-env-file  docker_compose_env points this service at the generated upstream.env, so env.j2 never reaches it
       ADAPTER_CONTRACT: {{ GITEA_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ GITEA_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ GITEA_MCP_PORT }}"
     expose:
       - "{{ GITEA_MCP_PORT }}"

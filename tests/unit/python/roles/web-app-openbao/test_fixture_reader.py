@@ -22,8 +22,10 @@ FIXTURE_PROBES = {
     "infinito/data/x": set(),
     "auth/jwt/role/workspace-fixture": set(),
 }
-IDENTITY = {"project_id": 3, "template_id": 30}
+WORKSPACE_TEMPLATE = 30
 MEMBERS_TEMPLATE = 31
+ROTATION_TEMPLATE = 32
+IDENTITY = {"project_id": 3, "template_ids": [WORKSPACE_TEMPLATE, ROTATION_TEMPLATE]}
 
 
 def fixture_findings(grants: dict[str, set[str]]) -> list[str]:
@@ -111,27 +113,51 @@ class TestTheFixtureReader(unittest.TestCase):
             with self.subTest(stanza=stanza):
                 self.assertNotEqual(fixture_findings(planted("fixture", stanza)), [])
 
-    def test_the_reader_role_binds_the_workspace_template(self) -> None:
+    def test_the_reader_role_admits_the_workspace_and_the_rotation_template(
+        self,
+    ) -> None:
         body = reader_role(IDENTITY)
-        self.assertEqual(body["bound_claims"], {"project_id": 3, "template_id": [30]})
         self.assertEqual(body["token_policies"], ["fixture"])
         self.assertEqual(body["bound_audiences"], [workspace_config()["audience"]])
         self.assertEqual(body["user_claim"], "sub")
-        self.assertTrue(
-            admits(body, {"aud": "openbao", "project_id": 3, "template_id": 30})
-        )
+        for template in (WORKSPACE_TEMPLATE, ROTATION_TEMPLATE):
+            with self.subTest(template=template):
+                self.assertTrue(
+                    admits(
+                        body,
+                        {"aud": "openbao", "project_id": 3, "template_id": template},
+                    )
+                )
 
     def test_negative_control_a_jwt_of_another_template_is_refused(self) -> None:
         body = reader_role(IDENTITY)
         for name, claims in (
             ("members template", {"project_id": 3, "template_id": MEMBERS_TEMPLATE}),
-            ("other project", {"project_id": 4, "template_id": 30}),
+            ("other project", {"project_id": 4, "template_id": WORKSPACE_TEMPLATE}),
+            (
+                "rotation in other project",
+                {"project_id": 4, "template_id": ROTATION_TEMPLATE},
+            ),
             ("string ids", {"project_id": "3", "template_id": "30"}),
         ):
             with self.subTest(name):
                 self.assertFalse(admits(body, {"aud": "openbao", **claims}))
         self.assertFalse(
-            admits(body, {"aud": "store", "project_id": 3, "template_id": 30})
+            admits(
+                body,
+                {"aud": "store", "project_id": 3, "template_id": WORKSPACE_TEMPLATE},
+            )
+        )
+
+    def test_negative_control_the_workspace_template_alone_refuses_the_rotation(
+        self,
+    ) -> None:
+        body = reader_role({"project_id": 3, "template_ids": [WORKSPACE_TEMPLATE]})
+        self.assertFalse(
+            admits(
+                body,
+                {"aud": "openbao", "project_id": 3, "template_id": ROTATION_TEMPLATE},
+            )
         )
 
     def test_the_binding_waits_for_the_identity_semaphore_hands_over(self) -> None:
@@ -140,8 +166,9 @@ class TestTheFixtureReader(unittest.TestCase):
         environment = env()
         for identity, accepted in (
             (IDENTITY, True),
-            ({"project_id": "3", "template_id": 30}, False),
-            ({"project_id": 3, "template_id": "30"}, False),
+            ({"project_id": "3", "template_ids": [30, 32]}, False),
+            ({"project_id": 3, "template_ids": [30, "32"]}, False),
+            ({"project_id": 3, "template_ids": []}, False),
         ):
             with self.subTest(identity=identity):
                 environment.tests["integer"] = lambda value: isinstance(value, int)

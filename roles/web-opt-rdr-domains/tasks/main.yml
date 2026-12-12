@@ -83,6 +83,6 @@
 - name: 🌐 Deploy the NGINX redirect and HTTP handler configuration of every source
   stack_host_contents:
     files: "{{ redirect_sources | map(attribute='files') | flatten }}"
-    mode: "0644"
+    mode: "{{ lookup('nginx', 'modes.server') }}"
     diff_paths: []
   notify: reload-openresty

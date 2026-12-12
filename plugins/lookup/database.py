@@ -9,7 +9,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.roles.applications.config import get
+from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.database import (
     REALIGN_CONFIG_KEY,
     REALIGN_TARGET,
@@ -17,6 +17,8 @@ from utils.roles.applications.services.database import (
     resolve_database_service_key,
 )
 from utils.roles.entity.name import entity_name
+
+DATABASE_SECRET_WANTS = ("all", "password", "url_full")
 
 
 def _swarm_address(bin_resolver: str, stack_name: str, service_key: str) -> str:
@@ -153,12 +155,10 @@ class LookupModule(LookupBase):
         network = dbtype if central_enabled else consumer_entity
         username = consumer_entity
 
-        password = get(
-            applications,
-            consumer_id,
-            f"{OVERRIDE_SECTION}.database_password",
-            strict=False,
-            default="",
+        password = (
+            self._password(applications, consumer_id, vars_)
+            if want in DATABASE_SECRET_WANTS
+            else ""
         )
 
         port = get(
@@ -283,6 +283,32 @@ class LookupModule(LookupBase):
         }
 
         return [resolved if want == "all" else resolved.get(want, "")]
+
+    def _password(
+        self, applications: dict[str, Any], consumer_id: str, vars_: dict[str, Any]
+    ) -> Any:
+        """Args:
+        applications: the unrendered applications payload.
+        consumer_id: the database consumer.
+        vars_: the variables the render sees.
+
+        Returns:
+            The consumer's ``database_password`` as ``lookup('config', ...)``
+            returns it: rendered and an OpenBao reference read.
+        """
+        path = f"{OVERRIDE_SECTION}.database_password"
+        value = get(applications, consumer_id, path, strict=False, default="")
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        return config_value(
+            value,
+            application_id=consumer_id,
+            config_path=path,
+            applications=applications,
+            templar=getattr(self, "_templar", None),
+            variables=vars_,
+            caller="database",
+        )
 
     @staticmethod
     def _require_var(vars_: dict[str, Any], key: str) -> Any:

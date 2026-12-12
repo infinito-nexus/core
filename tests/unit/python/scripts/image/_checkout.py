@@ -3,13 +3,10 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from utils import PROJECT_ROOT
 from utils.docker.image.toolchain import DOCKERFILE, input_files
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 SUPPORT_FILES = (
     ".gitignore",
@@ -30,29 +27,7 @@ DISTRO = "debian"
 PARENT_IMAGE = "ghcr.io/example/pkgmgr-debian:stable"
 LOADED_FILE_KEY = "INFINITO_ENV_LOADED_FILE"  # nocheck: env-loader-internal-guard
 
-DOCKER_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >>"${STUB_LOG}"
-case "$1 $2" in
-"image inspect")
-\t[ -n "${STUB_PARENT_ID:-}" ] || exit 1
-\tprintf '%s\\n' "${STUB_PARENT_ID}"
-\t;;
-"builder prune")
-\t[ "$3" = "--help" ] && printf '      --max-used-space bytes\\n'
-\t;;
-"image ls")
-\tprintf '%s' "${STUB_IMAGES:-}"
-\t;;
-"ps -a")
-\tprintf '%s' "${STUB_CONTAINER_IMAGES:-}"
-\t;;
-esac
-if [ "$1" = "build" ]; then
-\tfor last; do :; done
-\tfind "${last}" -type f -printf '%P %s\\n' | LC_ALL=C sort >"${STUB_CONTEXT}"
-fi
-exit 0
-"""
+DOCKER_STUB = Path(__file__).parent / "fixtures" / "checkout-docker.sh"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -105,9 +80,7 @@ def stub_docker(base: Path) -> Path:
     """
     bin_dir = base / "bin"
     bin_dir.mkdir()
-    stub = bin_dir / "docker"
-    stub.write_text(DOCKER_STUB)
-    stub.chmod(0o755)
+    (bin_dir / "docker").symlink_to(DOCKER_STUB)
     return bin_dir
 
 

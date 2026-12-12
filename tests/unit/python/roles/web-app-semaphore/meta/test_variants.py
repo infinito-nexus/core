@@ -1,4 +1,4 @@
-"""Semaphore's variant matrix: everything on, docs alone, LDAP alone, onion always."""
+"""Semaphore's variant matrix: everything on, docs alone, LDAP alone, everything on again, onion always."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def enabled_flags(variant: dict, flags: set[str]) -> set[str]:
 
 
 def matrix_findings(base: dict, variants: list) -> list[str]:
-    """Deviations from the V1 / V2 / V3 matrix.
+    """Deviations from the V1 / V2 / V3 / V4 matrix.
 
     Args:
         base: the role's ``meta/services.yml``.
@@ -62,10 +62,10 @@ def matrix_findings(base: dict, variants: list) -> list[str]:
     Returns:
         One message per deviation, empty when the matrix holds.
     """
-    if len(variants) != 3:
-        return [f"expected exactly three variants, found {len(variants)}"]
+    if len(variants) != 4:
+        return [f"expected exactly four variants, found {len(variants)}"]
     flags = integration_flags(base, variants)
-    expected = (flags - {GUIDE}, {GUIDE}, set(LDAP_ROUND))
+    expected = (flags - {GUIDE}, {GUIDE}, set(LDAP_ROUND), flags - {GUIDE})
     findings = []
     for index, (variant, want) in enumerate(zip(variants, expected, strict=True)):
         got = enabled_flags(variant, flags)
@@ -92,12 +92,17 @@ class TestVariantMatrix(unittest.TestCase):
         self.assertLessEqual(LDAP_ROUND, flags)
         self.assertLessEqual({"sso", "gitea", GUIDE}, flags)
 
-    def test_a_fourth_variant_is_reported(self):
+    def test_a_fifth_variant_is_reported(self):
         variants = [*self.variants, copy.deepcopy(self.variants[1])]
         self.assertEqual(
             matrix_findings(self.base, variants),
-            ["expected exactly three variants, found 4"],
+            ["expected exactly four variants, found 5"],
         )
+
+    def test_an_integration_missing_from_the_split_full_round_is_reported(self):
+        variants = copy.deepcopy(self.variants)
+        variants[3]["services"]["lam"]["enabled"] = False
+        self.assertEqual(len(matrix_findings(self.base, variants)), 1)
 
     def test_sso_in_the_ldap_round_is_reported(self):
         variants = copy.deepcopy(self.variants)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,7 @@ EXTRA = (
     "scripts/lint/python.sh",
     "scripts/lint/wrapper.sh",
     "scripts/meta/compose.sh",
+    "scripts/meta/env/container_cpu.sh",
     "scripts/tests/code/wrapper.sh",
     "scripts/tests/runner/down.sh",
     "scripts/tests/runner/lib.sh",
@@ -31,52 +34,22 @@ RUNNER_CHANGES = ("docker run ", "docker start ", "docker rm ")
 RUN_SCRIPT = "scripts/tests/code/run.sh"
 STACK_FLAGS_MODULE = "cli.administration.deploy.development.stack"
 
-DOCKER_STUB = """#!/usr/bin/env bash
-printf 'docker %s\\n' "$*" >>"${STUB_LOG}"
-case "$1" in
-image)
-\t[ -z "${STUB_IMAGE_MISSING:-}" ] || exit 1
-\tprintf 'sha256:parent\\n'
-\t;;
-builder)
-\t[ "$3" = "--help" ] && printf '      --max-used-space bytes\\n'
-\t;;
-inspect)
-\t[ -n "${STUB_RUNNER_STATE:-}" ] || exit 1
-\tcase "$*" in
-\t*State.Running*) printf '%s\\n' "${STUB_RUNNER_STATE}" ;;
-\t*Labels*) printf '%s\\n' "${STUB_RUNNER_ROOTS}" ;;
-\tesac
-\t;;
-compose)
-\tcase "$*" in *" ps -q infinito"*) printf '%s' "${STUB_COMPOSE_PS:-}" ;; esac
-\t;;
-esac
-exit 0
-"""
-
-MAKE_STUB = """#!/usr/bin/env bash
-printf 'make %s\\n' "$*" >>"${STUB_LOG}"
-"""
-
-PYTHON_SHIM = f"""#!/usr/bin/env bash
-if [ "$1 $2 $3" = "-m cli.administration.infra attach" ]; then
-\tprintf 'python %s\\n' "$*" >>"${{STUB_LOG}}"
-\t[ -z "${{STUB_INFRA_NETWORK:-}}" ] || printf '%s\\n' "${{STUB_INFRA_NETWORK}}"
-\texit 0
-fi
-if [ "$1 $2" = "-m {STACK_FLAGS_MODULE}" ]; then
-\tprintf -- '-p\\n%s\\n-f\\ncompose.yml\\n' "${{INFINITO_STACK_NAME}}"
-\texit 0
-fi
-exec {sys.executable} "$@"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+DOCKER_STUB = FIXTURES / "wrapper" / "docker.sh"
+MAKE_STUB = FIXTURES / "wrapper" / "make.sh"
+PYTHON_SHIM = FIXTURES / "wrapper" / "python.sh"
 
 
-def _executable(path: Path, text: str) -> None:
+def _runner_in(call: str) -> str:
+    found = re.search(r"\binfinito-test-[0-9a-f]{16}\b", call)
+    if not found:
+        raise AssertionError(f"no runner name in {call}")
+    return found.group(0)
+
+
+def _executable(path: Path, fixture: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    path.chmod(0o755)
+    path.symlink_to(fixture)
 
 
 class TestWrapperSharedRunner(unittest.TestCase):
@@ -104,8 +77,23 @@ class TestWrapperSharedRunner(unittest.TestCase):
         cls._tmp.cleanup()
 
     def _run(
-        self, checkout: Path, script: str, *args: str, **overrides: str
+        self,
+        checkout: Path,
+        script: str,
+        *args: str,
+        cpus: frozenset[int] = frozenset(),
+        **overrides: str,
     ) -> tuple[subprocess.CompletedProcess, list[str]]:
+        """Args:
+        checkout: the checkout whose wrapper runs.
+        script: the wrapper, relative to the checkout.
+        args: the wrapper's arguments.
+        cpus: the CPUs the wrapper is pinned to; empty leaves its affinity.
+        overrides: environment entries over the loaded env.
+
+        Returns:
+            The finished wrapper and the docker and make calls the stubs logged.
+        """
         env = loaded_env(
             self.base,
             HOME=str(self.home),
@@ -117,6 +105,8 @@ class TestWrapperSharedRunner(unittest.TestCase):
             INFINITO_TEST_RUNNER="docker",
             INFINITO_TEST_TYPE="unit",
             INFINITO_LINT_RUNNER="docker",
+            STUB_PYTHON=sys.executable,
+            STUB_STACK_FLAGS_MODULE=STACK_FLAGS_MODULE,
         )
         env.update(overrides)
         log = Path(env["STUB_LOG"])
@@ -128,14 +118,21 @@ class TestWrapperSharedRunner(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            preexec_fn=(lambda: os.sched_setaffinity(0, cpus)) if cpus else None,
         )
         if not log.exists():
             return done, []
         return done, log.read_text().splitlines()  # nocheck: cache-read  stub call log
 
-    def _test_run(self, checkout: Path, **overrides: str):
+    def _test_run(
+        self, checkout: Path, cpus: frozenset[int] = frozenset(), **overrides: str
+    ):
         return self._run(
-            checkout, "scripts/tests/code/wrapper.sh", RUN_SCRIPT, **overrides
+            checkout,
+            "scripts/tests/code/wrapper.sh",
+            RUN_SCRIPT,
+            cpus=cpus,
+            **overrides,
         )
 
     @staticmethod
@@ -160,10 +157,28 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertIn(f"-e INFINITO_SRC_DIR={self.primary} ", call)
         self.assertIn(f"-e TMPDIR={self._tmpdir(self.primary)} ", call)
         self.assertIn(f"-e BASH_ENV={self.primary}/scripts/meta/env/load.sh ", call)
-        self.assertRegex(call, r" infinito-test-[0-9a-f]{16} bash --login ")
+        self.assertRegex(
+            call, r" infinito-test-[0-9a-f]{16} taskset -c \S+ bash --login "
+        )
         self.assertTrue(
             call.endswith(f"bash --login {self.primary}/{RUN_SCRIPT}"), call
         )
+
+    def test_the_runner_exec_keeps_the_callers_cpu_pin_and_worker_sizing(
+        self,
+    ) -> None:
+        pinned = frozenset({0})
+        sizing = {
+            "INFINITO_WORKER_CPU": "1",
+            "OMP_NUM_THREADS": "2",
+            "OPENBLAS_NUM_THREADS": "3",
+        }
+        done, calls = self._test_run(self.primary, cpus=pinned, **sizing)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        call = self._runner_exec(calls)
+        for name, value in sizing.items():
+            self.assertIn(f"-e {name}={value} ", call)
+        self.assertRegex(call, r" infinito-test-[0-9a-f]{16} taskset -c 0 bash ")
 
     def test_the_test_run_never_starts_a_deploy_stack(self) -> None:
         _, calls = self._test_run(self.primary)
@@ -217,8 +232,7 @@ class TestWrapperSharedRunner(unittest.TestCase):
         _, linked_calls = self._test_run(self.linked)
         primary_exec = self._runner_exec(primary_calls)
         linked_exec = self._runner_exec(linked_calls)
-        name = primary_exec.split(" bash --login ")[0].rsplit(" ", 1)[1]
-        self.assertIn(f" {name} bash --login ", linked_exec)
+        self.assertEqual(_runner_in(primary_exec), _runner_in(linked_exec))
         self.assertIn(f"--workdir {self.linked} ", linked_exec)
         self.assertIn(f"-e TMPDIR={self._tmpdir(self.linked)} ", linked_exec)
         self.assertNotEqual(self._tmpdir(self.linked), self._tmpdir(self.primary))
@@ -242,6 +256,27 @@ class TestWrapperSharedRunner(unittest.TestCase):
         )
         self.assertFalse([call for call in calls if call.startswith("docker run ")])
         self.assertIn(f"--workdir {self.linked} ", self._runner_exec(calls))
+
+    def test_a_stopped_runner_boots_before_its_tmpdir_is_made(self) -> None:
+        done, calls = self._test_run(
+            self.linked,
+            STUB_RUNNER_STATE="false",
+            STUB_RUNNER_ROOTS=f"{self.primary}:{self.worktrees}",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        start = next(call for call in calls if call.startswith("docker start "))
+        booted = next(
+            call
+            for call in calls
+            if " timeout 600 systemctl is-system-running --wait" in call
+        )
+        mkdir = next(
+            call
+            for call in calls
+            if call.endswith(f" mkdir -p {self._tmpdir(self.linked)}")
+        )
+        self.assertLess(calls.index(start), calls.index(booted))
+        self.assertLess(calls.index(booted), calls.index(mkdir))
 
     def test_a_checkout_outside_the_roots_is_refused(self) -> None:
         done, calls = self._test_run(self.outside)
@@ -316,10 +351,10 @@ class TestWrapperSharedRunner(unittest.TestCase):
         done, calls = self._run(self.linked, "scripts/lint/wrapper.sh", "python")
         self.assertEqual(done.returncode, 0, done.stderr)
         call = self._runner_exec(calls)
-        name = (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
+        self.assertEqual(_runner_in(self._runner_exec(test_calls)), _runner_in(call))
+        self.assertTrue(
+            call.endswith(f" bash {self.linked}/scripts/lint/python.sh"), call
         )
-        self.assertIn(f" {name} bash {self.linked}/scripts/lint/python.sh", call)
         self.assertIn(f"--workdir {self.linked} ", call)
         self.assertIn("-e LINT_DIFF_FILES= ", call)
 
@@ -328,15 +363,13 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         call = self._runner_exec(calls)
         self.assertRegex(
-            call, r" infinito-test-[0-9a-f]{16} python3 -m utils\.install\.lint$"
+            call,
+            r" infinito-test-[0-9a-f]{16} taskset -c \S+ python3 -m utils\.install\.lint$",
         )
         self.assertFalse([call for call in calls if call.startswith("make ")])
 
     def test_runner_down_removes_the_runner_of_the_checkouts_image(self) -> None:
-        _, test_calls = self._test_run(self.linked)
-        name = (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
-        )
+        name = self._runner_name()
         done, calls = self._run(
             self.linked, "scripts/tests/runner/down.sh", STUB_RUNNER_STATE="true"
         )
@@ -345,9 +378,7 @@ class TestWrapperSharedRunner(unittest.TestCase):
 
     def _runner_name(self) -> str:
         _, test_calls = self._test_run(self.linked)
-        return (
-            self._runner_exec(test_calls).split(" bash --login ")[0].rsplit(" ", 1)[1]
-        )
+        return _runner_in(self._runner_exec(test_calls))
 
     def test_runner_status_shows_the_runner_of_the_checkouts_image(self) -> None:
         name = self._runner_name()
@@ -384,7 +415,10 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertTrue(
             execs[0].startswith("docker compose -p probe -f compose.yml exec -T ")
         )
-        self.assertIn("--workdir /opt/src/infinito infinito bash --login ", execs[0])
+        self.assertRegex(
+            execs[0],
+            r"--workdir /opt/src/infinito infinito taskset -c \S+ bash --login ",
+        )
         self.assertFalse([call for call in calls if "infinito-test-" in call])
 
     def test_a_named_stack_runs_the_lints_in_its_own_container(self) -> None:

@@ -54,6 +54,11 @@ def main() -> None:
         default=str(PROJECT_ROOT / "roles"),
         help="Path to the repository roles directory.",
     )
+    p.add_argument(
+        "--inventory-file",
+        default=None,
+        help="The inventory file of inventory_dir a deploy reads; host checks count it alone.",
+    )
     args = p.parse_args()
 
     application_defaults = get_application_defaults(roles_dir=args.roles_dir)
@@ -95,7 +100,11 @@ def main() -> None:
         validate_inventory_variables(args.inventory_dir, known, legacy_api_keys(known))
     )
     app_errs.extend(validate_api_keys(args.inventory_dir))
-    app_errs.extend(validate_pinned_passwords(args.inventory_dir, args.roles_dir))
+    app_errs.extend(
+        validate_pinned_passwords(
+            args.inventory_dir, args.roles_dir, args.inventory_file
+        )
+    )
     app_errs.extend(validate_swarm_storage(args.inventory_dir))
     app_errs.extend(validate_mail_wrapper_for_roles(args.inventory_dir, args.roles_dir))
 

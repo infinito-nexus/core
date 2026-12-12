@@ -16,11 +16,11 @@ import os
 import re
 import stat
 import tomllib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 PREFIX: str = "web-app-cst-"
 ROLES_GLOB: str = f"roles/{PREFIX}*"
@@ -86,6 +86,31 @@ def marker_fields(role: Path) -> dict[str, str]:
     if not lines or lines[0] != MARKER_HEADER:
         return {}
     return dict(line.split(": ", 1) for line in lines[1:] if ": " in line)
+
+
+def placed_marker(playbook_dir: str | None, application_id: str) -> dict[str, str]:
+    """
+    Args:
+        playbook_dir: the core checkout whose ``roles/`` holds the role.
+        application_id: a custom role the pull placed under ``roles/``.
+
+    Returns:
+        The pull marker fields of the placed role.
+
+    Raises:
+        CustomRoleError: *application_id* is no custom role, *playbook_dir*
+            is unset, or the pull did not place ``roles/<application_id>``.
+    """
+    if not is_custom(application_id):
+        raise CustomRoleError(
+            f"{application_id!r} is no custom role; only a role the pull places records its source"
+        )
+    if not playbook_dir:
+        raise CustomRoleError("'playbook_dir' is unavailable.")
+    fields = marker_fields(Path(playbook_dir) / "roles" / application_id)
+    if fields.get("directory") != application_id:
+        raise CustomRoleError(f"roles/{application_id} was not placed by a pull")
+    return fields
 
 
 def resolve_role_version(value: str, roles_dir: Path) -> str:

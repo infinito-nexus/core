@@ -69,6 +69,13 @@ class TestFetchDatabases(_Root):
         self.assertTrue(errors[0].startswith("grype database: exited 1"))
         self.assertIn(["db", "update"], [call[-2:] for call in calls])
 
+    def test_the_download_runs_its_engines_uncapped(self):
+        _errors, calls, _downloads = self._fetch(["trivy", "grype"], 0)
+        self.assertTrue(calls)
+        for call in calls:
+            with self.subTest(call=call[-2:]):
+                self.assertFalse({"--cpus", "--memory"} & set(call))
+
     def test_a_download_that_leaves_no_database_is_reported(self):
         errors, _calls, _downloads = self._fetch(["trivy"], 0)
         self.assertTrue(any("provided database" in error for error in errors))

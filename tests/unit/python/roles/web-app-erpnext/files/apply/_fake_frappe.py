@@ -48,7 +48,10 @@ DIRECTORY_FIELDS = {
     "ldap_email_field": "mail",
 }
 CHILD_TABLES = {"Fiscal Year": ("companies",), "User": ("roles", "social_logins")}
+REGIONAL_ADDRESS_TEMPLATES = {"Germany": "{{ address_line1 }} (de)"}
+DEFAULT_ADDRESS_TEMPLATE = "{{ address_line1 }} (frappe)"
 NAME_FIELDS = {
+    "Address Template": "country",
     "Company": "company_name",
     "Customer Group": "customer_group_name",
     "Email Account": "email_account_name",
@@ -460,6 +463,25 @@ class FakeFrappe:
         password = ModuleType("frappe.utils.password")
         password.remove_encrypted_password = self.remove_encrypted_password
         utils.password = password
+        address_template = ModuleType(
+            "frappe.contacts.doctype.address_template.address_template"
+        )
+        address_template.get_default_address_template = lambda: DEFAULT_ADDRESS_TEMPLATE
+        regional_setup = ModuleType("erpnext.regional.address_template.setup")
+        regional_setup.get_address_templates = lambda: list(
+            REGIONAL_ADDRESS_TEMPLATES.items()
+        )
+        packages = {
+            name: ModuleType(name)
+            for name in (
+                "frappe.contacts",
+                "frappe.contacts.doctype",
+                "frappe.contacts.doctype.address_template",
+                "erpnext",
+                "erpnext.regional",
+                "erpnext.regional.address_template",
+            )
+        }
         return {
             "frappe": self,
             "frappe.geo": geo,
@@ -467,6 +489,11 @@ class FakeFrappe:
             "frappe.utils": utils,
             "frappe.utils.password": password,
             ldap_conv.__name__: ldap_conv,
+            **packages,
+            "frappe.contacts.doctype.address_template.address_template": (
+                address_template
+            ),
+            "erpnext.regional.address_template.setup": regional_setup,
             **app_modules(self),
         }
 

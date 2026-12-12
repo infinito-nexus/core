@@ -11,8 +11,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${REPO_ROOT}"
 
+# shellcheck source=scripts/meta/env/load.sh
+source scripts/meta/env/load.sh
+
 matrix="$(./scripts/meta/resolve/apps.sh)"
 [[ -n "$matrix" ]] || matrix='[]'
 
-echo "apps=$matrix" >>"$GITHUB_OUTPUT"
+mask_free_matrix="$("${PYTHON}" -m cli.meta.ci.custom_roles escape <<<"${matrix}")"
+echo "apps=${mask_free_matrix}" >>"$GITHUB_OUTPUT"
 echo "apps=$matrix"

@@ -127,6 +127,33 @@ class TestCompareApplicationKeys(unittest.TestCase):
         self.assertTrue(any(err.endswith("app1: custom") for err in result))
 
 
+class TestModeSwitchOverrides(unittest.TestCase):
+    def _errors(self, services: dict) -> list[str]:
+        apps = {"sys-svc-sshd": {"services": services}}
+        defaults = {"sys-svc-sshd": {"services": {"svc-sshd": {"lifecycle": "beta"}}}}
+        return compare_application_keys(apps, defaults, "src", open_paths={})
+
+    def test_the_primary_entity_switches_need_no_default(self):
+        services = {
+            "svc-sshd": {"debug": {"enabled": True}, "validate": {"enabled": False}}
+        }
+        self.assertEqual(self._errors(services), [])
+
+    def test_an_extra_key_under_a_switch_is_flagged(self):
+        result = self._errors({"svc-sshd": {"debug": {"enabled": True, "level": 3}}})
+        self.assertEqual(
+            result,
+            ["src: Missing default for sys-svc-sshd: services.svc-sshd.debug.level"],
+        )
+
+    def test_a_switch_on_another_entity_is_flagged(self):
+        result = self._errors({"sshd": {"debug": {"enabled": True}}})
+        self.assertEqual(3, len(result))
+        self.assertIn(
+            "src: Missing default for sys-svc-sshd: services.sshd.debug.enabled", result
+        )
+
+
 def _open_defaults() -> dict:
     return {"app1": {"services": {"wp": {"options": {"a": 1}, "title": "t"}}}}
 

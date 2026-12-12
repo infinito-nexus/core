@@ -12,7 +12,6 @@ import io
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -57,6 +56,7 @@ SLOTS = "cli.administration.deploy.development.slots"
 WORKTREE_LIB = ROOT / "scripts" / "system" / "worktree" / "lib.sh"
 MAX_SLOT = re.compile(r"^WORKTREE_MAX_SLOT=(\d+)$", re.MULTILINE)
 LAST = int(MAX_SLOT.search(read_text(str(WORKTREE_LIB)))[1])
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def scratch_dir(test: unittest.TestCase) -> Path:
@@ -136,20 +136,14 @@ class TestNamedStack(unittest.TestCase):
 class TestShellHelper(unittest.TestCase):
     def run_helper(self, **overrides: str) -> list[str]:
         bin_dir = scratch_dir(self)
-        fake = bin_dir / "docker"
-        fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
-        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        (bin_dir / "docker").symlink_to(FIXTURES / "docker.sh")
         env = clean_env(
             PATH=f"{bin_dir}:{os.environ['PATH']}",
             VENV=str(Path(sys.executable).parent.parent),
             **overrides,
         )
         proc = subprocess.run(
-            [
-                "bash",
-                "-c",
-                "source scripts/meta/compose.sh && infinito_compose ps -q infinito",
-            ],
+            ["bash", str(FIXTURES / "infinito_compose.sh"), "ps", "-q", "infinito"],
             env=env,
             cwd=ROOT,
             capture_output=True,
@@ -186,7 +180,7 @@ class TestLoaderContainerNames(unittest.TestCase):
         },
     }
 
-    def load(self, dotenv: dict[str, str], steps: str) -> dict[str, str]:
+    def load(self, dotenv: dict[str, str], *steps: str) -> dict[str, str]:
         checkout = scratch_dir(self)
         loader = checkout / "scripts" / "meta" / "env"
         loader.mkdir(parents=True)
@@ -195,14 +189,9 @@ class TestLoaderContainerNames(unittest.TestCase):
         (checkout / ".env").write_text(
             "".join(f"{k}={v}\n" for k, v in dotenv.items()), encoding="utf-8"
         )
-        show = "printf '%s\\n' " + " ".join(f'"{k}=${{{k}:-}}"' for k in SHOWN)
         proc = subprocess.run(
-            [
-                "bash",
-                "-c",
-                f"load() {{ source scripts/meta/env/load.sh; }}\n{steps}\n{show}",
-            ],
-            env=clean_env(),
+            ["bash", str(FIXTURES / "load_steps.sh"), *steps],
+            env=clean_env(SHOWN_KEYS=" ".join(SHOWN)),
             cwd=checkout,
             capture_output=True,
             text=True,
@@ -214,26 +203,27 @@ class TestLoaderContainerNames(unittest.TestCase):
         self.assertEqual(self.load(self.DOTENV["main"], "load"), self.DOTENV["main"])
 
     def test_unnamed_worktree_keeps_its_pinned_names(self):
-        shown = self.load(self.DOTENV["worktree"], "load\nload")
+        shown = self.load(self.DOTENV["worktree"], "load", "load")
         self.assertEqual(shown, self.DOTENV["worktree"])
 
     def test_a_named_stack_derives_its_container_names(self):
-        shown = self.load(
-            self.DOTENV["worktree"], "export INFINITO_STACK_NAME=demo-1\nload"
-        )
+        shown = self.load(self.DOTENV["worktree"], "INFINITO_STACK_NAME=demo-1", "load")
         self.assertEqual(shown["INFINITO_CONTAINER"], "infinito_nexus_demo_1")
         self.assertEqual(shown["INFINITO_RUNNER_PREFIX"], "infinito-demo-1")
 
     def test_naming_a_stack_after_the_first_load_derives_its_names(self):
         shown = self.load(
-            self.DOTENV["main"], "load\nexport INFINITO_STACK_NAME=demo\nload"
+            self.DOTENV["main"], "load", "INFINITO_STACK_NAME=demo", "load"
         )
         self.assertEqual(shown["INFINITO_CONTAINER"], "infinito_nexus_demo")
 
     def test_dropping_the_name_restores_the_dotenv_names(self):
         shown = self.load(
             self.DOTENV["worktree"],
-            "export INFINITO_STACK_NAME=demo\nload\nexport INFINITO_STACK_NAME=\nload",
+            "INFINITO_STACK_NAME=demo",
+            "load",
+            "INFINITO_STACK_NAME=",
+            "load",
         )
         self.assertEqual(shown, self.DOTENV["worktree"])
 

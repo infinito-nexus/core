@@ -95,10 +95,11 @@ def templar(age=DEFAULT_AGE, retention=RETENTION, drop=(), email=EMAIL):
         "domain": _Stub(lambda app: f"{app}.example.org"),
         "tls": _Stub(lambda term, want: f"https://{term}"),
         "email": _Stub(lambda app: email),
+        "ca_injected": _Stub(lambda app: True),
     }
     facts = {
         "OIDC": {"CLIENT": {"ISSUER_URL": "https://auth.example.org/realms/main"}},
-        "CA_TRUST_CERT_CONTAINER_SELFSIGNED": "/etc/infinito/ca.crt",
+        "CA_TRUST": {"inject_cert_container": "/tmp/infinito/ca/root-ca.crt"},
         "semaphore_workspace_alias": ALIAS,
     }
     return Templar(loader=DataLoader(), variables={**declared, **facts}), stubs
