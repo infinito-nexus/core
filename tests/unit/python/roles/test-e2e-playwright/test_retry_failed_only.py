@@ -16,6 +16,7 @@ from ._spec_secrets_wiring import (
     PATH_FACT,
     PLAIN_TAIL,
     REPORTS_DIR,
+    SECRET_TAIL,
     SECRETS_DIR,
     STAGE_DIR,
     environment,
@@ -34,17 +35,23 @@ RETRY_ARGUMENTS = [
     .render(TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=RECORD_FILE)
     for word in role_vars()["TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS"]
 ]
+NARROWED_TAIL = [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *RETRY_ARGUMENTS])]
 STAGED = {"changed": True, "dest": f"{STAGE_DIR}/{RECORD_FILE}"}
 SKIPPED = {"changed": False, "skipped": True}
+RECORD = {"status": "failed", "failedTests": ["a1b2-c3d4"]}
+MAIN = "03_run_pass.yml"
+NARROW_FILE = "03_run_pass/narrow_retry.yml"
 NARROW = "🔁 Narrow the retry"
 RESET = "🧽 Forget the record"
-PARSE = "🧩 Parse the record"
 STAGE = "📋 Stage them"
 SHOW = "💬 Show whether the retry"
 CLEAR = "🧹 Remove the outputs"
 RETRY_INCLUDE = "🔁 Retry failed roles"
+NARROWED_CONDITION = "if (_playwright_last_failed_narrowed | bool) else ''"
 FIXTURES = Path(__file__).parent / "fixtures"
 SET_FACT = "ansible.builtin.set_fact"
+INCLUDE = "ansible.builtin.include_tasks"
+SLURP = "ansible.builtin.slurp"
 
 
 def record_file() -> str:
@@ -82,13 +89,13 @@ def set_facts(tasks: list[dict], facts: dict, variables: dict) -> dict:
         tasks: the parsed ``set_fact`` tasks, applied in order with each
             task's ``vars`` in scope.
         facts: the facts before the first task.
-        variables: the other variables in scope.
+        variables: the include parameters, which outrank the facts.
 
     Returns:
         The facts after the last task.
     """
     for task in tasks:
-        scope = {**variables, **facts}
+        scope = {**facts, **variables}
         scope.update({k: render(v, **scope) for k, v in task.get("vars", {}).items()})
         facts = {
             **facts,
@@ -100,63 +107,86 @@ def set_facts(tasks: list[dict], facts: dict, variables: dict) -> dict:
     return facts
 
 
-def parsed(variables: dict, block: dict | None = None) -> dict:
+def run_tasks(tasks: list[dict], facts: dict, variables: dict, record: Any) -> dict:
     """Args:
-        variables: the variables in scope, ``_playwright_last_failed`` included.
-        block: the parse block, the role's own when None.
+        tasks: the parsed tasks, run in order; a ``set_fact`` sets its facts,
+            a ``slurp`` reads ``record``, an include runs its file, any other
+            task with ``register`` registers ``STAGED``, a skipped one
+            ``SKIPPED``.
+        facts: the facts before the first task.
+        variables: the include parameters, which outrank the facts.
+        record: the first attempt's record as ``slurped`` takes it.
 
     Returns:
-        The facts the reset and the parse block leave.
+        The facts and registered results after the last task.
     """
-    facts = set_facts([role_task("03_run_pass.yml", RESET)], {}, variables)
-    block = block or role_task("03_run_pass.yml", PARSE)
-    if not holds(block["when"], **variables):
-        return facts
-    try:
-        return set_facts(block["block"], facts, variables)
-    except ValueError:
-        if not block.get("rescue"):
-            raise
-        return set_facts(block["rescue"], facts, variables)
+    for task in tasks:
+        if not holds(task.get("when", []), **{**facts, **variables}):
+            if "register" in task:
+                facts = {**facts, task["register"]: SKIPPED}
+            continue
+        if SET_FACT in task:
+            facts = set_facts([task], facts, variables)
+        elif INCLUDE in task:
+            facts = run_tasks(role_tasks(task[INCLUDE]), facts, variables, record)
+        elif SLURP in task:
+            facts = {**facts, task["register"]: slurped(record)}
+        elif "register" in task:
+            facts = {**facts, task["register"]: STAGED}
+    return facts
 
 
-def pass_vars(record: Any, secrets: bool = False) -> dict:
+def pass_scope(
+    record: Any,
+    secrets: bool = False,
+    retry: bool = True,
+    earlier: dict | None = None,
+    main: list[dict] | None = None,
+) -> dict:
     """Args:
         record: the first attempt's record as ``slurped`` takes it.
         secrets: whether the role ships a spec secrets template.
+        retry: whether the pass belongs to the retry.
+        earlier: the facts an earlier pass or role left, none when None.
+        main: the tasks of ``03_run_pass.yml``, the role's own when None.
 
     Returns:
-        The variables the staging task of a retry sees.
+        The variables and facts the tasks after the narrowing see.
     """
     variables = {
-        "_playwright_last_failed": slurped(record),
+        "_playwright_retry": retry,
         "_playwright_secrets_template_stat": {"stat": {"exists": secrets}},
         "_playwright_stage_dir": STAGE_DIR,
         "_playwright_pass_reports_dir": REPORTS_DIR,
         "application_id": "web-app-x",
         "TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE": RECORD_FILE,
     }
-    return {**variables, **parsed(variables)}
+    tasks = role_tasks(MAIN) if main is None else main
+    clear = next(i for i, task in enumerate(tasks) if task["name"].startswith(CLEAR))
+    return {
+        **run_tasks(tasks[:clear], dict(earlier or {}), variables, record),
+        **variables,
+    }
 
 
-def command_tail(staged: dict | None, argv: str | None = None) -> list:
+def command_tail(scope: dict, argv: str | None = None) -> list:
     """Args:
-        staged: the registered result of the staging task, None for none.
+        scope: the variables and facts of the pass, as ``pass_scope`` returns.
         argv: the argv expression, the run task's own when None.
 
     Returns:
-        What the plain run's container executes after the image.
+        What the run's container executes after the image.
     """
-    facts = {
-        **ARGV_VARS,
-        "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": RETRY_ARGUMENTS,
-        "TEST_E2E_PLAYWRIGHT_MASK_ARGV": [],
-        "_playwright_secrets_template_stat": {"stat": {"exists": False}},
-        PATH_FACT: SECRETS_DIR,
-    }
-    if staged is not None:
-        facts["_playwright_last_failed_staged"] = staged
-    rendered = render(argv or run_argv(), **facts)
+    rendered = render(
+        argv or run_argv(),
+        **{
+            **ARGV_VARS,
+            "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": RETRY_ARGUMENTS,
+            "TEST_E2E_PLAYWRIGHT_MASK_ARGV": [],
+            PATH_FACT: SECRETS_DIR,
+            **scope,
+        },
+    )
     return rendered[rendered.index(ARGV_VARS["TEST_E2E_PLAYWRIGHT_IMAGE"]) + 1 :]
 
 
@@ -179,22 +209,85 @@ def mount(target: str) -> list[str]:
     )
 
 
+def position(tasks: list[dict], prefix: str) -> int:
+    """Args:
+        tasks: the parsed tasks of one file.
+        prefix: the start of the task name.
+
+    Returns:
+        The index of the first task whose name starts with ``prefix``.
+    """
+    return next(i for i, task in enumerate(tasks) if task["name"].startswith(prefix))
+
+
 class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
-    def test_a_staged_record_narrows_the_run_to_last_failed(self) -> None:
-        self.assertEqual(
-            command_tail(STAGED),
-            [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *RETRY_ARGUMENTS])],
-        )
+    def test_every_record_state_picks_the_unfinished_tests_or_the_whole_suite(
+        self,
+    ) -> None:
+        for case, record, secrets, tail in (
+            ("failed tests recorded", RECORD, False, NARROWED_TAIL),
+            ("no record: crashed before results", None, False, PLAIN_TAIL),
+            ("record lists no test", {"failedTests": []}, False, PLAIN_TAIL),
+            ("record without the key", {"status": "interrupted"}, False, PLAIN_TAIL),
+            ("failed tests a string", {"failedTests": "a1b2-c3d4"}, False, PLAIN_TAIL),
+            ("failed tests a mapping", {"failedTests": {"a1b2": 1}}, False, PLAIN_TAIL),
+            ("record no object", ["a1b2-c3d4"], False, PLAIN_TAIL),
+            ("spec secrets run", RECORD, True, SECRET_TAIL),
+        ):
+            with self.subTest(case=case):
+                self.assertEqual(
+                    command_tail(pass_scope(record, secrets=secrets)), tail
+                )
+
+    def test_a_first_attempt_runs_the_whole_suite_whatever_the_record(self) -> None:
+        self.assertEqual(command_tail(pass_scope(RECORD, retry=False)), PLAIN_TAIL)
+
+    def test_a_broken_record_fails_the_parse_loudly(self) -> None:
+        for case, record in (
+            ("empty record file", ""),
+            ("record not JSON", '{"failedTests": ['),
+        ):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                pass_scope(record)
+
+    def test_a_first_attempt_after_an_earlier_narrowed_retry_runs_the_whole_suite(
+        self,
+    ) -> None:
+        earlier = pass_scope(RECORD)
+        self.assertEqual(command_tail(earlier), NARROWED_TAIL)
+        for case, record, retry in (
+            ("first attempt", RECORD, False),
+            ("retry without a record", None, True),
+        ):
+            with self.subTest(case=case):
+                self.assertEqual(
+                    command_tail(pass_scope(record, retry=retry, earlier=earlier)),
+                    PLAIN_TAIL,
+                )
+
+    def test_the_reset_runs_unconditionally_before_the_include_and_clears_its_facts(
+        self,
+    ) -> None:
+        tasks = role_tasks(MAIN)
+        reset, include = position(tasks, RESET), position(tasks, NARROW)
+        self.assertLess(reset, include)
+        self.assertNotIn("when", tasks[reset])
+        self.assertEqual(tasks[include][INCLUDE], NARROW_FILE)
+        set_by_include = {
+            fact
+            for task in role_tasks(NARROW_FILE)
+            if SET_FACT in task
+            for fact in task[SET_FACT]
+        }
+        self.assertLessEqual(set_by_include, set(tasks[reset][SET_FACT]))
 
     def test_the_retry_reads_the_file_the_staging_writes_through_the_stage_mount(
         self,
     ) -> None:
         dest = (
             environment()
-            .from_string(
-                role_task("03_run_pass.yml", STAGE)["ansible.builtin.copy"]["dest"]
-            )
-            .render(**pass_vars(None))
+            .from_string(role_task(NARROW_FILE, STAGE)["ansible.builtin.copy"]["dest"])
+            .render(**pass_scope(None))
         )
         host, container = mount("/e2e")
         read = next(
@@ -204,98 +297,30 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         )
         self.assertEqual(read, dest.replace(host, container, 1))
 
-    def test_a_first_attempt_or_a_retry_without_a_record_runs_the_whole_suite(
-        self,
-    ) -> None:
-        for staged in (None, SKIPPED):
-            with self.subTest(staged=staged):
-                self.assertEqual(command_tail(staged), PLAIN_TAIL)
-
-    def test_only_a_usable_record_of_a_role_without_spec_secrets_is_staged(
-        self,
-    ) -> None:
-        when = role_task("03_run_pass.yml", STAGE)["when"]
-        record = {"status": "failed", "failedTests": ["a1b2-c3d4"]}
-        for case, variables, expected in (
-            ("failed tests recorded", pass_vars(record), True),
-            ("no record: crashed before results", pass_vars(None), False),
-            (
-                "record lists no test",
-                pass_vars({"status": "failed", "failedTests": []}),
-                False,
-            ),
-            ("record without the key", pass_vars({"status": "interrupted"}), False),
-            ("failed tests no list", pass_vars({"failedTests": "a1b2-c3d4"}), False),
-            ("empty record file", pass_vars(""), False),
-            ("record not JSON", pass_vars('{"failedTests": ['), False),
-            ("spec secrets run", pass_vars(record, secrets=True), False),
-        ):
-            with self.subTest(case=case):
-                self.assertEqual(holds(when, **variables), expected)
-
-    def test_an_unreadable_record_is_marked_and_lists_no_test(self) -> None:
-        for case, record, tests, unreadable in (
-            ("failed tests recorded", {"failedTests": ["a1b2"]}, ["a1b2"], False),
-            ("no record", None, [], False),
-            ("failed tests no list", {"failedTests": {"a1b2": 1}}, [], False),
-            ("record no object", ["a1b2"], [], False),
-            ("record without the key", {"status": "interrupted"}, [], False),
-            ("empty record file", "", [], True),
-            ("record not JSON", "{", [], True),
-        ):
-            with self.subTest(case=case):
-                facts = pass_vars(record)
-                self.assertEqual(
-                    (
-                        facts["_playwright_last_failed_tests"],
-                        facts["_playwright_last_failed_unreadable"],
-                    ),
-                    (tests, unreadable),
-                )
-
-    def test_the_reset_clears_every_fact_the_parse_sets_before_it_runs(self) -> None:
-        narrow = role_task("03_run_pass.yml", NARROW)["block"]
-        names = [task["name"] for task in narrow]
-        reset = next(i for i, name in enumerate(names) if name.startswith(RESET))
-        parse = next(i for i, name in enumerate(names) if name.startswith(PARSE))
-        self.assertLess(reset, parse)
-        self.assertNotIn("when", narrow[reset])
-        set_by_parse = {
-            fact
-            for task in narrow[parse]["block"] + narrow[parse]["rescue"]
-            for fact in task[SET_FACT]
-        }
-        self.assertLessEqual(set_by_parse, set(narrow[reset][SET_FACT]))
-
     def test_the_message_renders_for_every_outcome_and_tells_them_apart(self) -> None:
-        msg = role_task("03_run_pass.yml", SHOW)["ansible.builtin.debug"]["msg"]
+        msg = role_task(NARROW_FILE, SHOW)["ansible.builtin.debug"]["msg"]
         record = {"status": "failed", "failedTests": ["a", "b", "c"]}
         env = environment()
         by_reason: dict[str, set[str]] = {}
-        for reason, found, secrets, staged in (
-            ("narrowed", record, False, STAGED),
-            ("crashed", None, False, SKIPPED),
-            ("empty", {"failedTests": []}, False, SKIPPED),
-            ("empty", {"failedTests": "a"}, False, SKIPPED),
-            ("unreadable", "", False, SKIPPED),
-            ("unreadable", "{", False, SKIPPED),
-            ("secrets", record, True, SKIPPED),
+        for reason, found, secrets in (
+            ("narrowed", record, False),
+            ("crashed", None, False),
+            ("empty", {"failedTests": []}, False),
+            ("empty", {"failedTests": "a"}, False),
+            ("secrets", record, True),
         ):
             by_reason.setdefault(reason, set()).add(
-                env.from_string(msg).render(
-                    **pass_vars(found, secrets=secrets),
-                    _playwright_last_failed_staged=staged,
-                )
+                env.from_string(msg).render(**pass_scope(found, secrets=secrets))
             )
         self.assertEqual([len(m) for m in by_reason.values()], [1] * len(by_reason))
         self.assertEqual(len(set().union(*by_reason.values())), len(by_reason))
 
     def test_only_the_retry_include_enables_the_narrowing(self) -> None:
-        when = role_task("03_run_pass.yml", NARROW)["when"]
+        when = role_task(MAIN, NARROW)["when"]
         includes = [
             task
             for task in role_tasks("01_setup/orchestrate.yml")
-            if task.get("ansible.builtin.include_tasks") == "02_run_one.yml"
+            if task.get(INCLUDE) == "02_run_one.yml"
         ]
         enabled = {
             task["name"]: holds(
@@ -312,20 +337,14 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
     def test_the_config_writes_the_record_where_the_retry_reads_it(self) -> None:
         host, container = mount("/reports")
         written = record_file()
-        slurp = role_task("03_run_pass.yml", "📖 Read the tests")
-        read = (
-            environment()
-            .from_string(slurp["ansible.builtin.slurp"]["src"])
-            .render(**pass_vars(None))
-        )
+        slurp = role_task(NARROW_FILE, "📖 Read the tests")
+        read = environment().from_string(slurp[SLURP]["src"]).render(**pass_scope(None))
         self.assertEqual(written.replace(container, host, 1), read)
 
     def test_the_retry_reads_the_record_before_every_pass_removes_it(self) -> None:
-        tasks = role_tasks("03_run_pass.yml")
-        names = [task["name"] for task in tasks]
-        narrow = next(i for i, name in enumerate(names) if name.startswith(NARROW))
-        clear = next(i for i, name in enumerate(names) if name.startswith(CLEAR))
-        self.assertLess(narrow, clear)
+        tasks = role_tasks(MAIN)
+        clear = position(tasks, CLEAR)
+        self.assertLess(position(tasks, NARROW), clear)
         removed = (
             environment(native=True)
             .from_string(tasks[clear]["loop"])
@@ -339,32 +358,39 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
 
 class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
     def test_a_command_that_always_narrows_is_caught(self) -> None:
-        always = run_argv().replace(
-            "if (_playwright_last_failed_staged is defined"
-            " and _playwright_last_failed_staged is not skipped) else ''",
-            "if true else ''",
-        )
-        self.assertNotEqual(always, run_argv())
-        self.assertNotEqual(command_tail(SKIPPED, always), PLAIN_TAIL)
+        self.assertEqual(run_argv().count(NARROWED_CONDITION), 1)
+        always = run_argv().replace(NARROWED_CONDITION, "if true else ''")
+        self.assertNotEqual(command_tail(pass_scope(None), always), PLAIN_TAIL)
 
     def test_a_staging_condition_without_the_empty_check_is_caught(self) -> None:
         when = [
             item
-            for item in role_task("03_run_pass.yml", STAGE)["when"]
+            for item in role_task(NARROW_FILE, STAGE)["when"]
             if "_playwright_last_failed_tests" not in item
         ]
-        self.assertTrue(holds(when, **pass_vars({"failedTests": []})))
+        self.assertTrue(holds(when, **pass_scope({"failedTests": []})))
 
-    def test_a_parse_without_the_rescue_is_caught(self) -> None:
-        block = {
-            key: value
-            for key, value in role_task("03_run_pass.yml", PARSE).items()
-            if key != "rescue"
-        }
-        variables = {"_playwright_last_failed": slurped("{")}
-        self.assertIs(parsed(variables)["_playwright_last_failed_unreadable"], True)
-        with self.assertRaises(ValueError):
-            parsed(variables, block)
+    def test_a_run_pass_without_the_reset_is_caught(self) -> None:
+        earlier = pass_scope(RECORD)
+        unreset = [t for t in role_tasks(MAIN) if not t["name"].startswith(RESET)]
+        self.assertEqual(
+            command_tail(
+                pass_scope(RECORD, retry=False, earlier=earlier, main=unreset)
+            ),
+            NARROWED_TAIL,
+        )
+
+    def test_a_reset_gated_on_the_retry_is_caught(self) -> None:
+        earlier = pass_scope(RECORD)
+        retry_only = role_task(MAIN, NARROW)["when"]
+        gated = [
+            {**t, "when": retry_only} if t["name"].startswith(RESET) else t
+            for t in role_tasks(MAIN)
+        ]
+        self.assertEqual(
+            command_tail(pass_scope(RECORD, retry=False, earlier=earlier, main=gated)),
+            NARROWED_TAIL,
+        )
 
 
 if __name__ == "__main__":
