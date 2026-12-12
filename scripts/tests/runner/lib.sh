@@ -7,7 +7,8 @@
 # Param INFINITO_WORKTREE_ROOTS: colon-separated roots the runner mounts; empty
 #   mounts the primary checkout and ${HOME}/.local/share/worktrees. A new runner
 #   also mounts the git directories of the checkout starting it that lie
-#   outside those roots.
+#   outside those roots, and for object alternates the primary checkout of the
+#   repository they belong to, so its git worktrees run in the same runner.
 # Param infinito_test_runner_exec <checkout> [docker exec options] -- <command>:
 #   runs <command> in the runner with <checkout> as working directory and
 #   INFINITO_SRC_DIR, and a TMPDIR of its own; refuses a checkout that is, or
@@ -61,6 +62,15 @@ _infinito_test_runner_covered() {
 	return 1
 }
 
+_infinito_test_runner_lender() {
+	local path="$1"
+	if [[ "${path}" == */objects ]] && git --git-dir="${path%/objects}" rev-parse --git-dir >/dev/null 2>&1; then
+		git --git-dir="${path%/objects}" worktree list --porcelain | awk '/^worktree / && !found { print substr($0, 10); found = 1 }'
+	else
+		printf '%s\n' "${path}"
+	fi
+}
+
 infinito_test_runner_roots() {
 	local root path
 	local -a found=()
@@ -77,6 +87,7 @@ infinito_test_runner_roots() {
 		fi
 	)
 	while IFS= read -r path; do
+		path="$(_infinito_test_runner_lender "${path}")"
 		if [[ -d "${path}" ]] && ! _infinito_test_runner_covered "${path}" "${found[@]}"; then
 			found+=("${path%/}")
 		fi
