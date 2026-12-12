@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from . import probe, run, targets
+from . import probe, run, sweep, targets
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -10,7 +10,8 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="python -m cli.meta.ci.ipv6.reachability",
         description=(
             "Fail when a glibc client does not reach a dual-stack container "
-            "over its IPv6 /64, or a musl client not over its IPv4 subnet."
+            "over its IPv6 /64, a musl client not over its IPv4 subnet, or a "
+            "port the container serves over IPv6 refuses an IPv4 connect."
         ),
     )
     p.add_argument(
@@ -37,15 +38,16 @@ def main(argv: list[str] | None = None) -> int:
     results = [
         item
         for target in found
-        for item in probe(
-            run, args.container, target, args.glibc_client, args.musl_client
+        for item in (
+            *probe(run, args.container, target, args.glibc_client, args.musl_client),
+            *sweep(run, args.container, target, args.musl_client),
         )
     ]
     for item in results:
         outcome = "ok" if item.ok else f"FAILED {item.error}".rstrip()
         print(
             f"[reachability] {item.target.network}: {item.client} -> "
-            f"{item.target.container}:{item.target.port} via "
+            f"{item.target.container}:{item.port} via "
             f"{item.address or '-'} {outcome}"
         )
     failed = sum(not item.ok for item in results)
