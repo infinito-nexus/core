@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 import shlex
 import unittest
@@ -18,19 +17,12 @@ _ROLE = PROJECT_ROOT / "roles" / "web-app-magento"
 _SETUP = _ROLE / "tasks" / "01_setup.yml"
 _READ = "🔎 Read the Composer version of Magento's PHP container"
 _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
-_WAIVE = "🛡️ Waive the advisories Magento's pins step past"
 _PIN = "📌 Pin Magento's root composer requirements"
 _INSTALL = "📦 Install Magento dependencies"
 _INLINE_ALIAS = re.compile(r"^(?P<code>\S+) as (?P<alias>\S+)$")
 _FLOOR = re.compile(r"^(\^|>=)\s*(?P<floor>\d+(\.\d+)*)$")
 _ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
-_COMPOSER_VARS = (
-    "MAGENTO_COMPOSER_PINS",
-    "MAGENTO_COMPOSER_ADVISORY_WAIVERS",
-    "MAGENTO_COMPOSER_REQUIRE",
-)
 _LAMINAS_FILTER = "laminas/laminas-filter"
-_LAMINAS_FILTER_ADVISORY = "PKSA-xn7j-m1zk-v6f1"
 _LAMINAS_FILTER_PATCHED = (2, 43, 1)
 _LAMINAS_FILTER_VERSION_KEY = "laminas_filter_version"
 
@@ -135,41 +127,28 @@ def _trusted(value: Any) -> Any:
     return value
 
 
-def _composer_vars(magento: dict[str, Any]) -> dict[str, Any]:
+def _composer_require(magento: dict[str, Any]) -> dict[str, str]:
     """
     Args:
         magento: a ``services.magento`` meta entry carrying the pinned versions.
 
     Returns:
-        The role's composer variables, rendered with those pins.
+        ``MAGENTO_COMPOSER_REQUIRE`` rendered with those pins.
     """
     raw = load_yaml(_ROLE / ROLE_FILE_VARS_MAIN)
-    rendered: dict[str, Any] = {
-        "MAGENTO_PREDIS_VERSION": magento["predis_version"],
-        "MAGENTO_PREDIS_ALIAS": magento["predis_alias_version"],
-        "MAGENTO_LAMINAS_FILTER_VERSION": magento["laminas_filter_version"],
-    }
-    for name in _COMPOSER_VARS:
-        rendered[name] = _templar(**rendered).template(_trusted(raw[name]))
-    return rendered
+    return _templar(
+        MAGENTO_PREDIS_VERSION=magento["predis_version"],
+        MAGENTO_PREDIS_ALIAS=magento["predis_alias_version"],
+        MAGENTO_LAMINAS_FILTER_VERSION=magento["laminas_filter_version"],
+    ).template(_trusted(raw["MAGENTO_COMPOSER_REQUIRE"]))
 
 
 def _require() -> dict[str, str]:
     """
     Returns:
-        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's pins and waivers.
+        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's pins.
     """
-    return _composer_vars(_magento())["MAGENTO_COMPOSER_REQUIRE"]
-
-
-def _ignored() -> list[str]:
-    """
-    Returns:
-        The advisory IDs the waiver task writes into ``policy.advisories.ignore-id``.
-    """
-    setting, value = _operands(_argv(_WAIVE, **_composer_vars(_magento())), "config")
-    assert setting == "policy.advisories.ignore-id"
-    return json.loads(value)
+    return _composer_require(_magento())
 
 
 def _floor(constraint: str) -> tuple[int, ...]:
@@ -260,25 +239,12 @@ class TestComposerPins(unittest.TestCase):
         )
 
 
-class TestAdvisoryWaivers(unittest.TestCase):
-    ignored: ClassVar[list[str]]
+class TestLaminasFilterPin(unittest.TestCase):
     constraints: ClassVar[dict[str, str]]
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.ignored = _ignored()
         cls.constraints = dict(arg.split(":", 1) for arg in _requirements(_require()))
-
-    def test_only_the_laminas_filter_advisory_is_ignored(self) -> None:
-        self.assertEqual(self.ignored, [_LAMINAS_FILTER_ADVISORY])
-
-    def test_the_ignore_and_the_laminas_filter_pin_come_together(self) -> None:
-        self.assertEqual(
-            _LAMINAS_FILTER_ADVISORY in self.ignored,
-            _LAMINAS_FILTER in self.constraints,
-            "an ignored advisory without the pin admits the vulnerable releases, "
-            "a pin without the ignore leaves every patched 2.x blocked",
-        )
 
     def test_the_laminas_filter_pin_admits_only_patched_releases(self) -> None:
         self.assertGreaterEqual(
@@ -297,21 +263,7 @@ class TestAdvisoryWaivers(unittest.TestCase):
 
     def test_an_updated_laminas_filter_pin_reaches_composer(self) -> None:
         bumped = {**_magento(), _LAMINAS_FILTER_VERSION_KEY: "2.99.0"}
-        require = _composer_vars(bumped)["MAGENTO_COMPOSER_REQUIRE"]
-        self.assertEqual(require[_LAMINAS_FILTER], "^2.99.0")
-
-    def test_the_waiver_lands_before_the_pin_resolves(self) -> None:
-        names = [task["name"] for task in _tasks()]
-        self.assertLess(names.index(_WAIVE), names.index(_PIN))
-
-    def test_the_waiver_lands_after_the_composer_upgrade(self) -> None:
-        names = [task["name"] for task in _tasks()]
-        self.assertLess(names.index(_UPGRADE), names.index(_WAIVE))
-
-    def test_every_install_run_carries_the_waiver(self) -> None:
-        self.assertEqual(
-            _task(_WAIVE)["args"]["creates"], _task(_PIN)["args"]["creates"]
-        )
+        self.assertEqual(_composer_require(bumped)[_LAMINAS_FILTER], "^2.99.0")
 
 
 class TestComposerUpgrade(unittest.TestCase):
