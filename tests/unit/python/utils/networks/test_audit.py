@@ -4,10 +4,13 @@ from pathlib import Path
 
 from utils.networks import audit
 from utils.networks.audit import (
+    LISTEN_WITHOUT_IPV4,
+    LISTEN_WITHOUT_IPV6,
     NO_SURFACE,
     UNDECLARED,
     audit_role,
     has_network_surface,
+    listen_pair_findings,
     schema_errors,
     text_findings,
 )
@@ -127,16 +130,22 @@ class TestTextFindings(unittest.TestCase):
 
     def test_a_literal_ipv6_wildcard_bind_is_a_finding(self):
         for line in (
-            "listen [::]:8080;",
             'bind_address: "::"',
             "--listen=:: --port 80",
         ):
             with self.subTest(line=line):
                 self.assertEqual(text_findings(line), [(1, ":: bind")])
 
+    def test_a_lone_nginx_ipv6_listen_also_lacks_its_ipv4_twin(self):
+        self.assertEqual(
+            text_findings("listen [::]:8080;"),
+            [(1, ":: bind"), (1, LISTEN_WITHOUT_IPV4)],
+        )
+
     def test_a_bind_from_the_lookup_or_to_a_host_is_no_finding(self):
         for line in (
-            "listen [{{ lookup('bind_any', application_id) }}]:8080;",
+            "address = \"{{ lookup('bind_any', application_id, 8200) }}\"",
+            "    listen {{ target }};",
             "bind_address: ::1",
             "listen fd00::1:8080;",
             "listen_url: http://[::1]:8080",
@@ -172,6 +181,73 @@ class TestTextFindings(unittest.TestCase):
 
     def test_an_allowlist_with_an_ipv6_range_is_no_finding(self):
         self.assertEqual(text_findings("mynetworks = 127.0.0.0/8 [::1]/128"), [])
+
+
+class TestListenPairFindings(unittest.TestCase):
+    def test_a_bare_port_without_its_ipv6_twin_is_a_finding(self):
+        self.assertEqual(
+            listen_pair_findings(["server {", "    listen 80;", "}"]),
+            [(2, LISTEN_WITHOUT_IPV6)],
+        )
+
+    def test_every_ipv4_wildcard_form_pairs_its_ipv6_twin(self):
+        for ipv4 in ("listen 80;", "listen *:80;", "listen 0.0.0.0:80 default_server;"):
+            with self.subTest(ipv4=ipv4):
+                self.assertEqual(
+                    listen_pair_findings([ipv4, "listen [::]:80 default_server;"]), []
+                )
+
+    def test_an_ipv6_listen_without_its_ipv4_twin_is_a_finding(self):
+        self.assertEqual(
+            listen_pair_findings(
+                ["listen 80;", "listen [::]:443 ssl;", "listen [::]:80;"]
+            ),
+            [(2, LISTEN_WITHOUT_IPV4)],
+        )
+
+    def test_an_ipv6_listen_with_ipv6only_off_serves_both_families(self):
+        self.assertEqual(listen_pair_findings(["listen [::]:80 ipv6only=off;"]), [])
+
+    def test_udp_and_tcp_listens_pair_separately(self):
+        self.assertEqual(
+            listen_pair_findings(["listen 443 ssl;", "listen [::]:443 quic;"]),
+            [(1, LISTEN_WITHOUT_IPV6), (2, LISTEN_WITHOUT_IPV4)],
+        )
+
+    def test_a_jinja_port_pairs_the_twin_of_the_same_expression(self):
+        for ipv4, ipv6 in (
+            ("listen {{ MOODLE_NGINX_PORT }};", "listen [::]:{{ MOODLE_NGINX_PORT }};"),
+            (
+                "listen {{ lookup('tls', domain, 'ports.web') }} ssl;",
+                "listen [::]:{{  lookup('tls', domain, 'ports.web') }} ssl;",
+            ),
+        ):
+            with self.subTest(ipv4=ipv4):
+                self.assertEqual(listen_pair_findings([ipv4, ipv6]), [])
+
+    def test_a_lone_jinja_target_may_be_an_address_and_is_left_out(self):
+        self.assertEqual(listen_pair_findings(["    listen {{ target }};"]), [])
+
+    def test_a_lone_jinja_ipv6_twin_lacks_its_ipv4_listen(self):
+        self.assertEqual(
+            listen_pair_findings(["listen [::]:{{ PORT }};"]),
+            [(1, LISTEN_WITHOUT_IPV4)],
+        )
+
+    def test_other_listen_spellings_are_no_nginx_listen(self):
+        self.assertEqual(
+            listen_pair_findings(
+                [
+                    "  listen: restart",
+                    "listen = 0.0.0.0:9000",
+                    "listen-address=127.0.0.1",
+                    "listen 127.0.0.1:8080;",
+                    "listen unix:/run/app.sock;",
+                    "listen fd00::1:8080;",
+                ]
+            ),
+            [],
+        )
 
 
 class _RoleTree(unittest.TestCase):
