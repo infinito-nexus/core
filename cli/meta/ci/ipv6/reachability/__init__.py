@@ -4,7 +4,9 @@ For every network of the inner Docker with IPv6 enabled, and every running
 container on it that serves a TCP port to IPv6 clients, a Debian (glibc) and
 an Alpine (musl) client join the network, resolve the container's name and
 connect to the first address. glibc must pick the network's IPv6 /64 and musl
-its IPv4 subnet, and both connects must succeed.
+its IPv4 subnet, and both connects must succeed. The Alpine image then
+connects over IPv4 to every port the container serves to IPv6 clients, which
+catches an IPv6 socket with ``IPV6_V6ONLY`` and no IPv4 twin.
 
 CLI: ``python -m cli.meta.ci.ipv6.reachability --container <infinito container>``.
 """
@@ -34,6 +36,21 @@ CLIENT_PROBE = (
     "    client.connect(address)\n"
     "print(address[0])\n"
 )
+IPV4_SWEEP = (
+    "import socket, sys\n"
+    "for port in sys.argv[2:]:\n"
+    "    address = socket.getaddrinfo(\n"
+    "        sys.argv[1], int(port), socket.AF_INET, socket.SOCK_STREAM\n"
+    "    )[0][4]\n"
+    "    try:\n"
+    "        socket.create_connection(address, timeout=5).close()\n"
+    "    except OSError as exc:\n"
+    "        print(port, address[0], type(exc).__name__)\n"
+    "    else:\n"
+    "        print(port, address[0], 'ok')\n"
+)
+SWEEP_CLIENT = "ipv4"
+SWEEP_OK = "ok"
 
 
 @dataclass(frozen=True)
@@ -66,16 +83,18 @@ class Probe:
 
     Args:
         target: what the client probed.
-        client: ``glibc`` or ``musl``.
-        address: the first address the client resolved and connected to,
-            empty when it failed.
-        error: the last line the client printed on failure, empty otherwise.
+        client: ``glibc``, ``musl``, or ``ipv4`` for the IPv4 connect to one
+            port the container serves to IPv6 clients.
+        port: the TCP port the client connected to.
+        address: the address the client resolved, empty when it reported none.
+        error: what the client reported on failure, empty otherwise.
         ok: whether the client connected to an address in the subnet of the
-            family its libc prefers.
+            family it is meant to use.
     """
 
     target: Target
     client: str
+    port: int
     address: str
     error: str
     ok: bool
@@ -203,10 +222,65 @@ def probe(
             ]
         )
         if done.returncode != 0:
-            lines = (done.stderr or done.stdout).strip().splitlines()
-            probes.append(Probe(target, client, "", lines[-1] if lines else "", False))
+            probes.append(
+                Probe(target, client, target.port, "", _last_line(done), False)
+            )
             continue
         address = done.stdout.strip()
         subnet = target.subnet6 if version == 6 else target.subnet4
-        probes.append(Probe(target, client, address, "", ip_address(address) in subnet))
+        probes.append(
+            Probe(
+                target, client, target.port, address, "", ip_address(address) in subnet
+            )
+        )
+    return probes
+
+
+def _last_line(done: subprocess.CompletedProcess[str]) -> str:
+    lines = (done.stderr or done.stdout).strip().splitlines()
+    return lines[-1] if lines else ""
+
+
+def sweep(runner: Runner, container: str, target: Target, musl: str) -> list[Probe]:
+    """Connect over IPv4 to every port one target serves to IPv6 clients.
+
+    Args:
+        runner: runs a command, :func:`run` outside tests.
+        container: the infinito container that holds the inner Docker.
+        target: the container whose ports the client connects to.
+        musl: the image of the client, an Alpine Python.
+
+    Returns:
+        One probe per port of ``target.ports``, in their order.
+    """
+    done = runner(
+        [
+            "docker",
+            "exec",
+            container,
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            target.network,
+            musl,
+            "python",
+            "-c",
+            IPV4_SWEEP,
+            target.container,
+            *(str(port) for port in target.ports),
+        ]
+    )
+    answers: dict[int, tuple[str, str]] = {}
+    for line in done.stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0].isdigit():
+            answers[int(fields[0])] = (fields[1], fields[2])
+    missing = (_last_line(done) if done.returncode else "") or "no answer"
+    probes = []
+    for port in target.ports:
+        address, outcome = answers.get(port, ("", missing))
+        ok = outcome == SWEEP_OK and ip_address(address) in target.subnet4
+        error = "" if outcome == SWEEP_OK else outcome
+        probes.append(Probe(target, SWEEP_CLIENT, port, address, error, ok))
     return probes
