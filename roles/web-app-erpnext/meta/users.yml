@@ -6,3 +6,10 @@ erpnext-api-bot:
   accounts: []
   description: API-only Basic-auth bot used by the Playwright suite (NOT an OIDC user)
 platform_administrator: {}
+frappe:
+  username: frappe
+  uid: 1000
+  gid: 0
+  scope: container
+  accounts: []
+  description: "Runtime user of the frappe/erpnext image, measured with getent: frappe:x:1000:0"

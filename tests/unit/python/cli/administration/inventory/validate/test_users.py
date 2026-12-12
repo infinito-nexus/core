@@ -41,6 +41,22 @@ class TestCompareUserKeys(unittest.TestCase):
         self.assertIn("Missing default for user 'alice'", result[0])
         self.assertIn("'extra'", result[0])
 
+    def test_a_renamed_user_key_is_an_error_that_names_the_migration(self):
+        users = {"web-app-semaphore-breakglass": {"password": "secret"}}
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            result = compare_user_keys(users, {"alice": {}}, "src")
+        self.assertEqual(len(result), 1)
+        self.assertIn("breakglass-admin", result[0])
+        self.assertIn("inventory provision", result[0])
+        self.assertNotIn("secret", result[0])
+
+    def test_an_unrelated_unknown_key_stays_a_warning(self):
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            result = compare_user_keys({"web-app-x-old": {}}, {"alice": {}}, "src")
+        self.assertEqual(result, [])
+
     def test_password_key_is_skipped(self):
         users = {"alice": {"password": "secret", "email": "a@example.org"}}
         defaults = {"alice": {"email": "default"}}

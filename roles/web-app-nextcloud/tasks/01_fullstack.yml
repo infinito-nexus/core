@@ -45,7 +45,7 @@
         path: "{{ NEXTCLOUD_WHITEBOARD_SERVICE_DIRECTORY }}"
         state: directory
         owner: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
-        group: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
+        group: "{{ NEXTCLOUD_DOCKER_GROUP_ID }}"
         mode: "0755"
 
     - name: "📄 Deploy Whiteboard Dockerfile to {{ NEXTCLOUD_WHITEBOARD_SERVICE_DOCKERFILE }}"
@@ -61,7 +61,7 @@
     path: "{{ NEXTCLOUD_HOST_CONF_ADD_PATH }}"
     state: directory
     owner: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
-    group: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
+    group: "{{ NEXTCLOUD_DOCKER_GROUP_ID }}"
     mode: "0755"
 
 - name: "📄 Render Nextcloud config at {{ NEXTCLOUD_HOST_CONF_ADD_PATH }} (local + peers)"
@@ -72,7 +72,7 @@
       - src_glob: "config/*.j2"
         dest_dir: "{{ NEXTCLOUD_HOST_CONF_ADD_PATH }}"
         owner: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
-        group: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
+        group: "{{ NEXTCLOUD_DOCKER_GROUP_ID }}"
         mode: "0644"
 
 - name: "🔐 NEXTCLOUD | Ensure host-mounted config files ownership/permissions (recursive)"
@@ -81,7 +81,7 @@
     state: directory
     recurse: true
     owner: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
-    group: "{{ NEXTCLOUD_DOCKER_USER_ID }}"
+    group: "{{ NEXTCLOUD_DOCKER_GROUP_ID }}"
     mode: "u=rwX,g=rX,o=rX"
 
 - name: "📄 Render Nextcloud internal nginx config (local + swarm peers)"
@@ -133,10 +133,10 @@
           - src: "signaling.conf.j2"
             dest: "{{ NEXTCLOUD_HPB_SIGNALING_CONFIG_HOST }}"
             owner: "{{ NEXTCLOUD_HPB_SIGNALING_USER_ID }}"
-            group: "{{ NEXTCLOUD_HPB_SIGNALING_USER_ID }}"
+            group: "{{ NEXTCLOUD_HPB_SIGNALING_GROUP_ID }}"
             mode: "0400"
           - src: "recording.conf.j2"
             dest: "{{ NEXTCLOUD_RECORDING_CONFIG_HOST }}"
             owner: "{{ NEXTCLOUD_RECORDING_USER_ID }}"
-            group: "{{ NEXTCLOUD_RECORDING_USER_ID }}"
+            group: "{{ NEXTCLOUD_RECORDING_GROUP_ID }}"
             mode: "0400"

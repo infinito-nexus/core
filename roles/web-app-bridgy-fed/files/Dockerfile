@@ -46,14 +46,19 @@ PY
 FROM ${PY_BASE}
 
 ARG CONTAINER_PORT
+ARG BRIDGY_USER
+ARG BRIDGY_UID
+ARG BRIDGY_GID
 ENV PORT=${CONTAINER_PORT}
 
 WORKDIR /app
 COPY --from=build /app /app
 COPY --from=build /usr/local /usr/local
 
-RUN useradd -r -m -d /nonroot appuser && chown -R appuser:appuser /app
-USER appuser
+RUN groupadd --system --gid "${BRIDGY_GID}" "${BRIDGY_USER}" \
+ && useradd --system --uid "${BRIDGY_UID}" --gid "${BRIDGY_GID}" -m -d /nonroot "${BRIDGY_USER}" \
+ && chown -R "${BRIDGY_UID}:${BRIDGY_GID}" /app
+USER ${BRIDGY_UID}:${BRIDGY_GID}
 
 EXPOSE ${PORT}
 CMD ["sh", "-lc", "exec gunicorn -w 2 -k gthread -b 0.0.0.0:${PORT} flask_app:app"]
