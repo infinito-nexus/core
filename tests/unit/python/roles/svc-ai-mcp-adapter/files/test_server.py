@@ -330,8 +330,6 @@ AGENT_POLICY = {
 
 
 class TestAgentCallers(unittest.TestCase):
-    """Each agent authenticates with its own token and reaches only its grants."""
-
     def setUp(self):
         self.module = load()
         self.module.AGENT_TOKENS = {"mant0a": "tok-mant", "impl0a": "tok-impl"}
@@ -404,8 +402,6 @@ class TestAgentCallers(unittest.TestCase):
 
 
 class TestAuditConsumer(unittest.TestCase):
-    """The audited consumer is what the bearer proves, never what a header claims."""
-
     FORGED: ClassVar[dict[str, str]] = {"X-Infinito-Consumer": "web-app-forged"}
 
     def setUp(self):

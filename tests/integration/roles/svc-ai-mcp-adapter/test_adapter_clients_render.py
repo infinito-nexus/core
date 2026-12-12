@@ -1,5 +1,3 @@
-"""Every client ``mcp_servers`` hands a token authenticates at its rendered sidecar."""
-
 from __future__ import annotations
 
 import json
