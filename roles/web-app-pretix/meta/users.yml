@@ -1,7 +1,14 @@
 ---
 platform_administrator: {}
-web-app-pretix-breakglass:
+pretix-breakglass:
   username: pretix-breakglass
   accounts: []
   description: Local pretix staff account for break-glass access through /control/login?backend=native while Keycloak signs everyone else in; never provisioned
     in LDAP or Keycloak
+pretixuser:
+  username: pretixuser
+  uid: 15371
+  gid: 15371
+  scope: container
+  accounts: []
+  description: Runtime user of the pretix image, uid from upstream deployment/docker Dockerfile (useradd -u 15371); useradd gives its user group the same id

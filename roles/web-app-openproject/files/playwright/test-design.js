@@ -10,19 +10,13 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { adminUsername, base } = require("./_shared");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const base = normalizeBaseUrl(
-  requireDotenvValue(
-    process.env.OPENPROJECT_BASE_URL || process.env.APP_BASE_URL,
-    "OPENPROJECT_BASE_URL or APP_BASE_URL"
-  )
-).replace(/\/$/, "");
 const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
-const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
 const ssoEnabled = (process.env.SSO_SERVICE_ENABLED || "").toLowerCase() === "true";
 const title = decodeDotenvQuotedValue(process.env.DESIGN_TITLE || "");
@@ -38,6 +32,7 @@ const LOGIN_PASSWORD = "#login-form input#password";
 const LOGIN_SUBMIT = "#login-form [type='submit']";
 const PRIMARY = "#content .Button--primary:visible";
 const THEME_SELECT = "#content form select#pref_theme";
+const ACCOUNT_FORM = `${CONTENT} form[action$='/my/account']`;
 
 let session = null;
 
@@ -180,8 +175,8 @@ test("design: administration tiles and disabled fields take the palette instead 
     await shown(".menu-blocks--container .menu-block")(page);
     await assertToken(page, ".menu-blocks--container .menu-block", "background-color", "--design-surface-2", `admin tile ${mode}`);
     await gotoOnion(page, `${base}/my/account`);
-    await shown(`${CONTENT} form`)(page);
-    await assertToken(page, `${CONTENT} form input.FormControl-input:is([readonly], [disabled])`, "background-color", "--design-surface-3", `read-only field ${mode}`);
+    await shown(ACCOUNT_FORM)(page);
+    await assertToken(page, `${ACCOUNT_FORM} input.FormControl-input:is([readonly], [disabled])`, "background-color", "--design-surface-3", `read-only field ${mode}`);
   }
   await page.emulateMedia({ colorScheme: null });
 });
@@ -289,7 +284,7 @@ function signedInViews() {
     view("backlogs", "/projects/your-scrum-project/backlogs", CONTENT),
     view("wiki", "/projects/demo-project/wiki", CONTENT),
     view("notifications", "/notifications", CONTENT),
-    view("my-account", "/my/account", `${CONTENT} form`),
+    view("my-account", "/my/account", ACCOUNT_FORM),
     view("my-interface", "/my/interface", THEME_SELECT),
     view("admin", "/admin", CONTENT),
     view("admin-users", "/users", `${CONTENT} table`),

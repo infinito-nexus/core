@@ -1,0 +1,55 @@
+name: "🧩 Private custom roles"
+description: "Pull the private custom roles (web-app-cst-*) the custom-roles environment declares into roles/, printing role names only."
+
+inputs:
+  declaration:
+    description: "The environment secret CUSTOM_ROLES_DECLARATION: an applications block of custom-role declarations."
+    required: false
+    default: ""
+  client-id:
+    description: "CUSTOM_ROLES_APP_CLIENT_ID: client ID of the read-only GitHub App installed on the private repositories only."
+    required: true
+  private-key:
+    description: "CUSTOM_ROLES_APP_PRIVATE_KEY: private key of that GitHub App."
+    required: true
+  working-directory:
+    description: "The core checkout whose roles/ receives the custom roles."
+    required: false
+    default: "."
+
+outputs:
+  roles:
+    description: "Space-separated custom roles the declaration names."
+    value: ${{ steps.prepare.outputs.roles }}
+
+runs:
+  using: composite
+  steps:
+    - name: "🧩 Mask the sources and write the declaration"
+      id: prepare
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INFINITO_CUSTOM_ROLES_DECLARATION: ${{ inputs.declaration }}
+      run: |
+        set -euo pipefail
+        source scripts/meta/env/load.sh
+        "${PYTHON}" -m cli.meta.ci.custom_roles prepare --dir "${RUNNER_TEMP}/custom-roles"
+
+    - name: "🔑 Mint a read-only token for the private repositories"
+      id: token
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ steps.prepare.outputs.owner }}
+        repositories: ${{ steps.prepare.outputs.repositories }}
+        permission-contents: read
+
+    - name: "📥 Pull the private custom roles"
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INFINITO_CUSTOM_ROLES_TOKEN: ${{ steps.token.outputs.token }}
+        INFINITO_CUSTOM_ROLES_INVENTORY: ${{ steps.prepare.outputs.inventory }}
+      run: bash scripts/github/custom_roles/pull.sh

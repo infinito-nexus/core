@@ -27,7 +27,7 @@ CHANGELOG = (
 NEWER_CONTROLLER = f"# Changelog\n\n## [17.3.0] - 2027-03-01\n\n{CHANGELOG[13:]}"
 CONTROLLER_RELEASES = (
     "{{ (lookup('file', lookup('path_absolute', 'CHANGELOG.md'))"
-    " | regex_findall('^## [[]([0-9]+[.][0-9]+[.][0-9]+)[]]', multiline=True)"
+    " | regex_findall('^## \\[([0-9]+[.][0-9]+[.][0-9]+)\\]', multiline=True)"
     " | select('version', SEMAPHORE_WORKSPACE_CORE_FLOOR, '>=') | list)"
     " if SEMAPHORE_WORKSPACE_CORE_FLOOR else [] }}"
 )
@@ -50,7 +50,7 @@ OWN_PICKS = {
 UNGATED = "{{ SOFTWARE_IMAGE ~ ':' ~ SOFTWARE_IMAGE_TAG }}"
 UNFLOORED = (
     "{{ lookup('file', lookup('path_absolute', 'CHANGELOG.md'))"
-    " | regex_findall('^## [[]([0-9]+[.][0-9]+[.][0-9]+)[]]', multiline=True) }}"
+    " | regex_findall('^## \\[([0-9]+[.][0-9]+[.][0-9]+)\\]', multiline=True) }}"
 )
 
 

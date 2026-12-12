@@ -26,30 +26,9 @@ RUN chmod 0755 /usr/local/bin/infinito-xwiki-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/infinito-xwiki-entrypoint.sh"]
 CMD ["xwiki"]
 """
-KEYTOOL = """#!/bin/sh
-mode=""
-alias=""
-file=""
-store=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -importcert|-list) mode="$1" ;;
-    -alias) alias="$2"; shift ;;
-    -file) file="$2"; shift ;;
-    -keystore) store="$2"; shift ;;
-  esac
-  shift
-done
-case "$mode" in
-  -importcert) printf '%s %s\\n' "$alias" "$(cat "$file")" >> "$store" ;;
-  -list) grep -q "^$alias " "$store" ;;
-  *) exit 2 ;;
-esac
-"""
-STOCK_ENTRYPOINT = """#!/bin/sh
-printf 'argv=%s\\n' "$*"
-cat "$JAVA_HOME/lib/security/cacerts"
-"""
+FIXTURES = Path(__file__).parent / "fixtures" / "ca_trust"
+KEYTOOL = FIXTURES / "keytool.sh"
+STOCK_ENTRYPOINT = FIXTURES / "docker-entrypoint.sh"
 
 
 def walk(tasks):
@@ -111,10 +90,12 @@ class TestXWikiImageJvmTrust(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.jre = self.root / "jre"
-        write_executable(self.jre / "bin/keytool", KEYTOOL)
+        (self.jre / "bin").mkdir(parents=True)
+        (self.jre / "bin/keytool").symlink_to(KEYTOOL)
         (self.jre / "lib/security").mkdir(parents=True)
         (self.jre / "lib/security/cacerts").write_text(f"{PUBLIC_ROOTS}\n")
-        write_executable(self.root / "bin/docker-entrypoint.sh", STOCK_ENTRYPOINT)
+        (self.root / "bin").mkdir()
+        (self.root / "bin/docker-entrypoint.sh").symlink_to(STOCK_ENTRYPOINT)
         self.ca = self.root / "root-ca.crt"
         self.ca.write_text(CA_PEM)
 

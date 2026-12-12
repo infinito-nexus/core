@@ -17,6 +17,7 @@
     - files: "{{ compose_env_sources }}"
       skip: true
   register: env_template
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Create (optional) compose override for '{{ application_id }}'"
   stack_host_template:

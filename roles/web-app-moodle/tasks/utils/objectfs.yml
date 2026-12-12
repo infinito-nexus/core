@@ -9,7 +9,7 @@
 - name: "🔎 Check the objectfs plugin is baked into the image"
   ansible.builtin.shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec --user root {{ MOODLE_OBJSTORE_LOCAL_CID | quote }} \
-      test -d {{ MOODLE_OBJECTFS_PLUGIN_SOURCE_DIR | quote }}
+      test -d {{ MOODLE_OBJECTFS_PLUGIN_DIR | quote }}
   register: moodle_objectfs_plugin_source
   changed_when: false
   failed_when: false
@@ -21,16 +21,8 @@
     that:
       - moodle_objectfs_plugin_source.rc == 0
     fail_msg: >-
-      {{ MOODLE_OBJECTFS_PLUGIN_SOURCE_DIR }} is missing, so the image carries no
+      {{ MOODLE_OBJECTFS_PLUGIN_DIR }} is missing, so the image carries no
       tool_objectfs plugin and Moodle cannot store its files in SeaweedFS.
-
-- name: "📋 Sync the objectfs plugin into the bootstrapped code volume"
-  ansible.builtin.shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec --user {{ MOODLE_RUNTIME_USER }} {{ MOODLE_OBJSTORE_LOCAL_CID | quote }} \
-      cp -aT {{ MOODLE_OBJECTFS_PLUGIN_SOURCE_DIR | quote }} {{ MOODLE_OBJECTFS_PLUGIN_DIR | quote }}
-  changed_when: false
-  delegate_to: "{{ MOODLE_OBJSTORE_HOST_NODE }}"
-  run_once: true
 
 - name: "▶️ Install the objectfs plugin database records"
   ansible.builtin.shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node

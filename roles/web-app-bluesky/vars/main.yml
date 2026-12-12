@@ -124,7 +124,7 @@ BLUESKY_VIEW_DID: "did:web:{{ BLUESKY_VIEW_DOMAIN_FINAL }}"
 BLUESKY_API_DOMAIN: "{{ lookup('domains', application_id).api }}"
 BLUESKY_PDS_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.api.ports.internal.http') }}"
 
-BLUESKY_PDS_HANDLE_DOMAIN: "{{ DOMAIN_PRIMARY | regex_replace('\\.test$', '.app') }}"
+BLUESKY_PDS_HANDLE_DOMAIN: "{{ DOMAIN_PRIMARY | regex_replace('[.]test$', '.app') }}"
 
 BLUESKY_LDAP_ENABLED: "{{ lookup('config', application_id, 'services.ldap.enabled') }}"
 
@@ -150,6 +150,8 @@ BLUESKY_BROKER_BUILD_CONTEXT: "{{ [ lookup('container', application_id, 'directo
 BLUESKY_BROKER_SRC_DIR: "{{ role_path }}/files/login-broker"
 BLUESKY_BROKER_BASE_IMAGE: "{{ lookup('config', application_id, 'services.broker.image') }}"
 BLUESKY_BROKER_BASE_VERSION: "{{ lookup('config', application_id, 'services.broker.version') }}"
+BLUESKY_BROKER_UID: "{{ lookup('users', 'node').uid }}"
+BLUESKY_BROKER_GID: "{{ lookup('users', 'node').gid }}"
 BLUESKY_BROKER_SERVICE: "broker"
 BLUESKY_BROKER_ENABLED: "{{ (BLUESKY_WEB_ENABLED | bool) and (lookup('config', application_id, 'services.sso.enabled') | bool) }}"
 BLUESKY_BROKER_STORE_PATH: "/data/accounts.json"

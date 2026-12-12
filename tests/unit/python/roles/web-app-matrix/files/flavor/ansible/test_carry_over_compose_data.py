@@ -15,6 +15,7 @@ from jinja2 import Environment, StrictUndefined, meta
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
 
@@ -36,29 +37,7 @@ COMPOSE_KEY = "ed25519 a_CoMp c2VlZC1vZi10aGUtY29tcG9zZS1rZXk\n"
 MDAD_KEY = "ed25519 a_MdAd c2VlZC1vZi10aGUtbWRhZC1rZXk\n"
 MEDIA_FILE = Path("local_content") / "ab" / "cd" / "efghijklmnop"
 
-CONTAINER_STUB = """#!/bin/sh
-case "$1 $2" in
-"volume ls")
-\t[ -z "$STUB_FAIL_LISTING" ] || exit 1
-\tname="${5#name=^}"
-\tname="${name%\\$}"
-\t[ ! -d "$STUB_VOLUMES/$name" ] || echo "$name"
-\t;;
-"volume inspect")
-\t[ -d "$STUB_VOLUMES/$5" ] || exit 1
-\techo "$STUB_VOLUMES/$5"
-\t;;
-"volume create")
-\tmkdir -p "$STUB_VOLUMES/$3"
-\techo "$3"
-\t;;
-*) exit 1 ;;
-esac
-"""
-
-CHOWN_STUB = """#!/bin/sh
-echo "$*" >> "$STUB_LOG"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _volume(application_id: str, name: str) -> dict[str, str]:
@@ -76,6 +55,9 @@ def _volume(application_id: str, name: str) -> dict[str, str]:
 
 
 def _lookup(kind: str, *terms: str) -> dict[str, str]:
+    if kind == "users":
+        (key,) = terms
+        return get_user_defaults()[key]
     if kind != "volume":
         raise AssertionError(f"unexpected lookup {kind!r}")
     return _volume(*terms)
@@ -140,10 +122,8 @@ class _CarryOverCase(unittest.TestCase):
         self.log.touch()
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, body in (("container", CONTAINER_STUB), ("chown", CHOWN_STUB)):
-            stub = self.bin / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name in ("container", "chown"):
+            (self.bin / name).symlink_to(FIXTURES / f"{name}.sh")
 
     def _on(self, volume: str, mount: str, path: str) -> Path:
         relative = Path(self.params[path]).relative_to(self.params[mount])

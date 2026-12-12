@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 
 ALL = "scripts/install/all.sh"
 PYTHON_ENV = "scripts/meta/env/python.sh"
@@ -27,7 +27,7 @@ INPUTS = (
     "requirements/requirements.galaxy.yml",
     "requirements/requirements.git.yml",
 )
-STEP_STUB = '#!/usr/bin/env bash\nprintf "%s\\n" "$0" >>"${INSTALL_LOG}"\n'
+STEP_STUB = read_text(str(Path(__file__).parent / "fixtures" / "install_step.sh"))
 
 
 class TestInstallStamp(unittest.TestCase):

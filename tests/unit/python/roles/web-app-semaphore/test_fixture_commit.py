@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import importlib.util
+import json
 import posixpath
 import re
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
+from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache import ROLES_DIR
 from utils.cache.yaml import load_yaml_any
@@ -19,13 +24,27 @@ SYNC = ROLE / "tasks" / "utils" / "project" / "sync.yml"
 PROVISION_MODULE = "cli.administration.inventory.provision"
 COMMIT_FACT = "semaphore_deploy_fixture_commit"
 PLATFORM_FACT = "semaphore_deploy_fixture_platform_files"
-PLATFORM_FILTERS = {
-    "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}": re.compile(
-        r"\| semaphore_fixture_workspaces\("
-    ),
-    "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST ~ '.yml'] | path_join }}": re.compile(
-        r"\| semaphore_fixture_host_vars\(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES,"
-    ),
+NODE_FACT = "semaphore_deploy_fixture_node_files"
+FINGERPRINT = "SEMAPHORE_DEPLOY_FIXTURE_FINGERPRINT"
+FILTER_PLUGIN = ROLE / "filter_plugins" / "semaphore_fixture_platform.py"
+STACK_NODE = "web-app-semaphore-swarm-mgr-01"
+WORKER_NODE = "web-app-semaphore-swarm-wrk-01"
+SAMPLE_PLATFORM_FILES = [
+    {"path": "workspaces.yml", "content": "all: {}\n"},
+    {
+        "path": f"host_vars/{STACK_NODE}.yml",
+        "content": "DOMAIN_PRIMARY: infinito.example\nansible_host: host.docker.internal\n",
+    },
+]
+SAMPLE_CONNECTIONS = {
+    WORKER_NODE: {"ansible_host": "192.168.244.11", "ansible_connection": "ssh"}
+}
+FINGERPRINT_INPUTS = {
+    "SEMAPHORE_DEPLOY_REPOSITORY_KEY": "repository-key-stub",
+    "SEMAPHORE_DEPLOY_VAULT_PASSWORD": "vault-password-stub",
+    "SEMAPHORE_DEPLOY_FIXTURE_HOST": "target",
+    "SEMAPHORE_DEPLOY_FIXTURE_APPLICATION": "web-app-dashboard",
+    "SEMAPHORE_DEPLOY_FIXTURE_VARS": {},
 }
 INVENTORY_FINDINGS = "semaphore_fixture_inventory_findings"
 INVENTORY_VAR = "semaphore_deploy_fixture_inventory"
@@ -38,6 +57,33 @@ CREDENTIAL_READ = re.compile(
     r"secrets\.credentials|lookup\('users'[^)]*\)\.password|vault_password|repository\.key"
 )
 SCRATCH = "/scratch/fixture"
+PLANTED = "planted-credential-value"
+PLATFORM_INPUTS = {
+    "SEMAPHORE_DEPLOY_FIXTURE_REFERENCES": {},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION": {"ansible_host": "target"},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED": {},
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED": [],
+    "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES": {"platform": "target"},
+    "STACK_HOST": "platform",
+    "SEMAPHORE_DEPLOY_FIXTURE_NODE_GROUPS": [],
+    "SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS": {},
+}
+PLANTED_SOURCES = (
+    {
+        "all": {
+            "children": {
+                "web-app-x": {"hosts": {"platform": {"ansible_password": PLANTED}}}
+            }
+        }
+    },
+    {
+        "ansible_password": PLANTED,
+        "applications": {
+            "web-app-x": {"secrets": {"credentials": {"password": PLANTED}}}
+        },
+        "users": {"administrator": {"username": "administrator", "password": PLANTED}},
+    },
+)
 
 
 def _tasks(node):
@@ -88,22 +134,99 @@ def committed_values(commit_tasks):
     return found
 
 
-def unfiltered_platform_files(files):
+def _filter_plugin():
+    spec = importlib.util.spec_from_file_location(
+        "semaphore_fixture_platform", FILTER_PLUGIN
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def render(expression, **facts):
     """Args:
-    files: the ``semaphore_deploy_fixture_platform_files`` fact as declared.
+    expression: a Jinja expression as a task or the role vars declare it.
+    facts: the names it reads.
 
     Returns:
-        The path of every platform file whose content does not pass the
-        filter that keeps only host names or OpenBao references.
+        The native value the expression renders to, with the role's node
+        filter and the ``to_json`` and ``hash`` filters Ansible supplies.
+    """
+    env = NativeEnvironment(undefined=StrictUndefined)
+    env.filters["semaphore_fixture_node_host_vars"] = (
+        _filter_plugin().semaphore_fixture_node_host_vars
+    )
+    env.filters["to_json"] = json.dumps
+    env.filters["hash"] = lambda value, name: hashlib.new(
+        name, value.encode()
+    ).hexdigest()
+    return env.from_string(str(expression)).render(**facts)
+
+
+def node_files(scope):
+    """Args:
+    scope: as ``fixture_scope`` returns it.
+
+    Returns:
+        The node files fact as ``platform.yml`` renders it for one worker
+        beside the stack host.
+    """
+    return render(
+        scope[NODE_FACT],
+        **{
+            PLATFORM_FACT: SAMPLE_PLATFORM_FILES,
+            "SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS": SAMPLE_CONNECTIONS,
+        },
+    )
+
+
+def write_loop(commit_tasks):
+    """Args:
+    commit_tasks: the parsed ``tasks/utils/project/fixture/commit.yml``.
+
+    Returns:
+        The ``loop`` of the task that writes the platform files into the
+        provisioned inventory.
+    """
+    return next(
+        task["loop"]
+        for task in _tasks(commit_tasks)
+        if str((task.get("ansible.builtin.copy") or {}).get("dest", "")).startswith(
+            f"{{{{ [{INVENTORY_VAR},"
+        )
+    )
+
+
+def written_paths(loop, nodes):
+    """Args:
+    loop: a write loop as ``write_loop`` returns it.
+    nodes: the node files fact.
+
+    Returns:
+        The path of every file the loop writes.
     """
     return [
         entry["path"]
-        for entry in files
-        if entry["path"] not in PLATFORM_FILTERS
-        or not PLATFORM_FILTERS[entry["path"]].search(
-            " ".join(str(entry["content"]).split())
+        for entry in render(
+            loop, **{PLATFORM_FACT: SAMPLE_PLATFORM_FILES, NODE_FACT: nodes}
         )
     ]
+
+
+def fingerprint_of(expression, nodes):
+    """Args:
+    expression: the fingerprint as the role vars declare it.
+    nodes: the node files fact.
+
+    Returns:
+        The rendered fingerprint for the sample platform files.
+    """
+    return render(
+        expression,
+        **FINGERPRINT_INPUTS,
+        **{PLATFORM_FACT: SAMPLE_PLATFORM_FILES, NODE_FACT: nodes},
+    )
 
 
 def _converged(node, name):
@@ -246,6 +369,32 @@ def password_outside_inventory(scope):
     return children == {SCRATCH} and inventory != password
 
 
+def rendered_platform_files(files):
+    """Args:
+    files: the ``semaphore_deploy_fixture_platform_files`` fact as declared.
+
+    Returns:
+        The content of every file, rendered with the role's filters over the
+        ``PLANTED_SOURCES`` platform inventory and host_vars.
+    """
+    plugin = _filter_plugin()
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    env.filters["b64decode"] = lambda value: base64.b64decode(value).decode()
+    for name in ("semaphore_fixture_workspaces", "semaphore_fixture_host_vars"):
+        env.filters[name] = getattr(plugin, name)
+    sources = {
+        "results": [
+            {"content": base64.b64encode(json.dumps(source).encode()).decode()}
+            for source in PLANTED_SOURCES
+        ]
+    }
+    facts = {**PLATFORM_INPUTS, "semaphore_deploy_fixture_platform_sources": sources}
+    return [env.from_string(str(entry["content"])).render(**facts) for entry in files]
+
+
 class TestFixtureCommit(unittest.TestCase):
     def setUp(self):
         self.scope = fixture_scope()
@@ -327,19 +476,61 @@ class TestFixtureCommit(unittest.TestCase):
                 scope = {**self.scope, PASSWORD_VAR: planted}
                 self.assertFalse(password_outside_inventory(scope))
 
-    def test_the_platform_files_reach_the_commit_only_through_their_filters(self):
-        self.assertIn("{{ " + PLATFORM_FACT + " }}", committed_values(self.commit))
-        self.assertEqual(unfiltered_platform_files(self.scope[PLATFORM_FACT]), [])
+    def test_the_platform_files_commit_no_planted_credential(self):
+        rendered = rendered_platform_files(self.scope[PLATFORM_FACT])
+        self.assertIn("administrator", rendered[1])
+        for content in rendered:
+            self.assertNotIn(PLANTED, content)
 
-    def test_negative_control_raw_platform_host_vars_are_caught(self):
-        files = [
-            *self.scope[PLATFORM_FACT][:1],
-            {
-                "path": self.scope[PLATFORM_FACT][1]["path"],
-                "content": "{{ semaphore_deploy_fixture_platform_sources.results[1].content | b64decode }}",
-            },
-        ]
-        self.assertEqual(unfiltered_platform_files(files), [files[1]["path"]])
+    def test_negative_control_a_raw_platform_file_leaks_the_planted_credential(self):
+        declared = self.scope[PLATFORM_FACT]
+        for index, entry in enumerate(declared):
+            raw = {
+                "path": entry["path"],
+                "content": f"{{{{ semaphore_deploy_fixture_platform_sources.results[{index}].content | b64decode }}}}",
+            }
+            files = [raw if at == index else kept for at, kept in enumerate(declared)]
+            with self.subTest(path=entry["path"]):
+                self.assertIn(PLANTED, rendered_platform_files(files)[index])
+
+    def test_every_platform_node_gets_its_host_vars_file_written(self):
+        self.assertEqual(
+            written_paths(write_loop(self.commit), node_files(self.scope)),
+            [
+                "workspaces.yml",
+                f"host_vars/{STACK_NODE}.yml",
+                f"host_vars/{WORKER_NODE}.yml",
+            ],
+        )
+
+    def test_negative_control_a_write_loop_without_the_node_files_misses_the_worker(
+        self,
+    ):
+        loop = write_loop(self.commit)
+        mutated = loop.replace(f" + {NODE_FACT}", "")
+        self.assertNotEqual(mutated, loop)
+        self.assertNotIn(
+            f"host_vars/{WORKER_NODE}.yml",
+            written_paths(mutated, node_files(self.scope)),
+        )
+
+    def test_new_node_files_change_the_fingerprint(self):
+        fingerprint = str(self.scope[FINGERPRINT])
+        self.assertNotEqual(
+            fingerprint_of(fingerprint, []),
+            fingerprint_of(fingerprint, node_files(self.scope)),
+        )
+
+    def test_negative_control_a_fingerprint_without_the_node_files_keeps_a_stale_repository(
+        self,
+    ):
+        fingerprint = str(self.scope[FINGERPRINT])
+        mutated = fingerprint.replace(f", {NODE_FACT}", "")
+        self.assertNotEqual(mutated, fingerprint)
+        self.assertEqual(
+            fingerprint_of(mutated, []),
+            fingerprint_of(mutated, node_files(self.scope)),
+        )
 
     def test_devices_and_workspaces_are_two_inventories(self):
         variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))

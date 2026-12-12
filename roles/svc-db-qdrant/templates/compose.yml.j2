@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'qdrant' %}
   {{ service_name }}:
     {{ lookup('compose_only', 'container_name', QDRANT_CONTAINER) }}
@@ -24,6 +25,9 @@
       args:
         MCP_ADAPTER_BASE_IMAGE: {{ lookup('config', application_id, 'services.qdrantmcp.image') }}
         MCP_ADAPTER_BASE_VERSION: "{{ lookup('config', application_id, 'services.qdrantmcp.version') }}"
+        MCP_ADAPTER_USER: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.username') }}"
+        MCP_ADAPTER_UID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.uid') }}"
+        MCP_ADAPTER_GID: "{{ lookup('config', 'svc-ai-mcp-adapter', 'users.adapter.gid') }}"
     {{ lookup('compose_only', 'container_name', QDRANT_MCP_CONTAINER) }}
     read_only: true
     cap_drop:
@@ -33,6 +37,7 @@
     environment: # nocheck: compose-environment-from-env-file qdrantmcp is not the service env.j2 covers; that single env file is also loaded by the primary qdrant container, so moving these would hand qdrant ADAPTER_BEARER and ADAPTER_UPSTREAM_KEY
       ADAPTER_CONTRACT: {{ QDRANT_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ QDRANT_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ QDRANT_MCP_PORT }}"
       ADAPTER_UPSTREAM_AUTH_FORMAT: "{key}"
       ADAPTER_UPSTREAM_AUTH_HEADER: api-key

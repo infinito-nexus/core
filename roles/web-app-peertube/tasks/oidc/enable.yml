@@ -100,19 +100,21 @@
   changed_when: false
   delegate_to: "{{ PEERTUBE_HOST_NODE }}"
 
-- name: "🔎 Read when the running PeerTube process started"
+- name: "🛑 Fail unless the OIDC plugin redirects a login to the authorize endpoint"
   shell: |
     # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container inspect --type container --format '{{ "{{.State.StartedAt}}" }}' {{ PEERTUBE_LOCAL_CID | quote }}
-  register: _peertube_started_at
-  changed_when: false
-  delegate_to: "{{ PEERTUBE_HOST_NODE }}"
-
-- name: "🛑 Fail if the OIDC plugin registered but never built a client"
-  shell: |
-    # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container logs --since {{ _peertube_started_at.stdout | trim | quote }} {{ PEERTUBE_LOCAL_CID | quote }} 2>&1 | grep -qE 'Initial OpenID discovery failed|Cannot load settings and create open id client'
-  register: _peertube_oidc_discovery_failed
-  failed_when: _peertube_oidc_discovery_failed.rc == 0
+    container exec {{ PEERTUBE_LOCAL_CID | quote }} node -e {{ _peertube_oidc_auth_probe | quote }}
+  vars:
+    _peertube_oidc_auth_url: >-
+      {{ PEERTUBE_NETNS_URL }}/plugins/{{
+      PEERTUBE_OIDC_PLUGIN | regex_replace('^peertube-plugin-', '') }}/{{ PEERTUBE_OIDC_PLUGIN_VERSION }}/auth/openid-connect
+    _peertube_oidc_auth_probe: >-
+      fetch("{{ _peertube_oidc_auth_url }}", { redirect: "manual" }).then(r => {
+      const l = r.headers.get("location") || ""; console.log(r.status, new URL(l, "http://local").pathname);
+      process.exit(r.status === 302 && l.startsWith("{{ OIDC.CLIENT.AUTHORIZE_URL }}?") ? 0 : 1); }, e => { console.log(e.message); process.exit(2); })
+  register: _peertube_oidc_auth_redirect
+  retries: 6
+  delay: 10
+  until: _peertube_oidc_auth_redirect.rc == 0
   changed_when: false
   delegate_to: "{{ PEERTUBE_HOST_NODE }}"

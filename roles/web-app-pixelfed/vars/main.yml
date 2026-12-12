@@ -14,7 +14,7 @@ PIXELFED_LOGIN_2FA: "{{ lookup('config', application_id, 'services.pixelfed.logi
 PIXELFED_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.pixelfed.login.method.registration.enabled') | bool }}"
 PIXELFED_OIDC_ONION_ISSUER: "{{ (lookup('tls', 'web-app-keycloak', 'domain') | network_of) == 'tor' }}"
 PIXELFED_OIDC_SOCKS_PROXY: "{{ lookup('tor_socks_proxy') if PIXELFED_OIDC_ONION_ISSUER | bool else '' }}"
-PIXELFED_APP_USER: "33"
+PIXELFED_APP_USER: "{{ lookup('users', 'www-data').uid }}"
 PIXELFED_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 PIXELFED_CUSTOM_CSS_BEGIN: "/* infinito-design:begin */"
 PIXELFED_CUSTOM_CSS_END: "/* infinito-design:end */"

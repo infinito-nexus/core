@@ -126,6 +126,8 @@ ERPNEXT_RBAC_PROTECTED_OWNERS: >-
 ERPNEXT_SSO_PROVIDER_NAME: "keycloak"
 ERPNEXT_RBAC_DIRECTORY_PROVIDER_NAME: "directory"
 
+ERPNEXT_USER: "{{ lookup('users', 'frappe').username }}"
+ERPNEXT_GID: "{{ lookup('users', 'frappe').gid }}"
 ERPNEXT_LOGIN_RBAC_APP: "infinito_rbac"
 ERPNEXT_LOGIN_RBAC_BUILD_DIR: "{{ [lookup('container', application_id, 'directories.instance'), ERPNEXT_LOGIN_RBAC_APP] | path_join }}"
 ERPNEXT_LOGIN_RBAC_RESTART_MARKER: "{{ ERPNEXT_LOGIN_RBAC_BUILD_DIR }}.restart.pending"

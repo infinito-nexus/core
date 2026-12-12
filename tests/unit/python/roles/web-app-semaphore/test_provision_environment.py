@@ -11,7 +11,9 @@ from jinja2.nativetypes import NativeEnvironment
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+
+from ._volumes import load_volumes, resolve_user_id
 
 ROLE_ID = "web-app-semaphore"
 ROLE = PROJECT_ROOT / "roles" / ROLE_ID
@@ -100,6 +102,8 @@ def render(expression):
         return "True"
     if "'services.task-runner.name') }}" in expression:
         return "/home/semaphore-runner"
+    if resolve_user_id(expression) != expression:
+        return str(resolve_user_id(expression))
     raise AssertionError(f"unexpected expression {expression!r}")
 
 
@@ -189,7 +193,7 @@ class TestProvisionEnvironment(unittest.TestCase):
 
 class TestCatalogMount(unittest.TestCase):
     def setUp(self):
-        self.volumes = load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))
+        self.volumes = load_volumes()
         self.vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
         self.target = self.volumes[CATALOGS]["mounts"][0]["target"]
 

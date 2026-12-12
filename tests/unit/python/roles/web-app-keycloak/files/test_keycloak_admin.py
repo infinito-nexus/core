@@ -42,7 +42,7 @@ class TestKeycloakClient(unittest.TestCase):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
         calls = []
 
-        def urlopen(request, timeout):
+        def urlopen(request, timeout, context):
             calls.append(request.full_url)
             if request.full_url.endswith("/token"):
                 return _Response(token)
@@ -59,7 +59,7 @@ class TestKeycloakClient(unittest.TestCase):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
         calls = []
 
-        def urlopen(request, timeout):
+        def urlopen(request, timeout, context):
             calls.append(request.full_url)
             if request.full_url.endswith("/token"):
                 return _Response(token)
@@ -78,7 +78,7 @@ class TestKeycloakClient(unittest.TestCase):
     def test_an_http_error_names_the_status_but_not_the_body(self):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
 
-        def urlopen(request, timeout):
+        def urlopen(request, timeout, context):
             if request.full_url.endswith("/token"):
                 return _Response(token)
             raise urllib.error.HTTPError(
@@ -98,7 +98,7 @@ class TestKeycloakClient(unittest.TestCase):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
         bodies = []
 
-        def urlopen(request, timeout):
+        def urlopen(request, timeout, context):
             if request.full_url.endswith("/token"):
                 return _Response(token)
             bodies.append((request.get_method(), request.data))
@@ -118,7 +118,7 @@ class TestKeycloakClient(unittest.TestCase):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
         calls = []
 
-        def urlopen(request, timeout):
+        def urlopen(request, timeout, context):
             calls.append((request.full_url, request.data))
             if request.full_url.endswith("/token"):
                 return _Response(token)

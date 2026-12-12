@@ -18,8 +18,12 @@ from utils import PROJECT_ROOT
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 LIBRARY = PROJECT_ROOT / "scripts" / "lint" / "ansible" / "stamp.sh"
+FIXTURES = Path(__file__).parent / "fixtures" / "ansible_stamp"
+CALL = FIXTURES / "call.sh"
 DEMO_TASKS = f"roles/web-app-demo/{ROLE_FILE_TASKS_MAIN}"
-VERSIONS = "#!/bin/sh\nprintf 'ansible-lint 25.1.0\\nansible-core 2.21.4\\nansible absent\\n'\n"
+VERSIONS = FIXTURES / "versions.sh"
+VERSIONS_BUMPED = FIXTURES / "versions_bumped.sh"
+VERSIONS_UNREADABLE = FIXTURES / "versions_unreadable.sh"
 
 
 class TestAnsibleLintStamp(unittest.TestCase):
@@ -51,11 +55,11 @@ class TestAnsibleLintStamp(unittest.TestCase):
     def _write(self, relative: str, content: str) -> None:
         (self.tree / relative).write_text(content)
 
-    def _tool(self, script: str) -> None:
-        self.interpreter.write_text(script)
+    def _tool(self, fixture: Path) -> None:
+        shutil.copyfile(fixture, self.interpreter)
         self.interpreter.chmod(0o755)
 
-    def _bash(self, command: str) -> subprocess.CompletedProcess[str]:
+    def _bash(self, *command: str) -> subprocess.CompletedProcess[str]:
         env = {
             key: value
             for key, value in os.environ.items()
@@ -64,7 +68,7 @@ class TestAnsibleLintStamp(unittest.TestCase):
         env["HOME"] = str(self.home)
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
         return subprocess.run(
-            ["bash", "-c", f"set -euo pipefail\nsource {LIBRARY}\n{command}"],
+            ["bash", str(CALL), str(LIBRARY), *command],
             cwd=self.tree,
             env=env,
             capture_output=True,
@@ -73,22 +77,22 @@ class TestAnsibleLintStamp(unittest.TestCase):
         )
 
     def _fingerprint(self, *scope: str) -> str:
-        proc = self._bash(f"ansible_lint_fingerprint {' '.join(scope)}")
+        proc = self._bash("ansible_lint_fingerprint", *scope)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stdout.strip(), r"^[0-9a-f]{64}$")
         return proc.stdout.strip()
 
     def test_a_recorded_fingerprint_matches_until_an_input_changes(self) -> None:
         before = self._fingerprint("all")
-        recorded = self._bash(
-            f"ansible_lint_stamp_record {before}\nansible_lint_stamp_matches {before}"
-        )
+        recorded = self._bash("ansible_lint_stamp_record", before)
         self.assertEqual(recorded.returncode, 0, recorded.stderr)
+        matched = self._bash("ansible_lint_stamp_matches", before)
+        self.assertEqual(matched.returncode, 0, matched.stderr)
 
         self._write("plugins/filter/demo.py", "VALUE = 2\n")
         after = self._fingerprint("all")
         self.assertNotEqual(after, before)
-        stale = self._bash(f"ansible_lint_stamp_matches {after}")
+        stale = self._bash("ansible_lint_stamp_matches", after)
         self.assertNotEqual(stale.returncode, 0)
 
     def test_every_input_ansible_lint_reads_moves_the_fingerprint(self) -> None:
@@ -96,7 +100,7 @@ class TestAnsibleLintStamp(unittest.TestCase):
             "yaml": lambda: self._write(DEMO_TASKS, "- name: changed\n"),
             "config": lambda: self._write(".ansible-lint", "profile: basic\n"),
             "plugin": lambda: self._write("plugins/filter/demo.py", "VALUE = 3\n"),
-            "tool": lambda: self._tool(VERSIONS.replace("25.1.0", "25.2.0")),
+            "tool": lambda: self._tool(VERSIONS_BUMPED),
         }
         for name, change in changes.items():
             with self.subTest(input=name):
@@ -116,13 +120,12 @@ class TestAnsibleLintStamp(unittest.TestCase):
         self.assertEqual(len({full, one, other}), 3)
 
     def test_unreadable_tool_versions_never_match(self) -> None:
-        self._tool("#!/bin/sh\nexit 1\n")
-        proc = self._bash("ansible_lint_fingerprint all")
+        self._tool(VERSIONS_UNREADABLE)
+        proc = self._bash("ansible_lint_fingerprint", "all")
         self.assertNotEqual(proc.returncode, 0)
 
-        empty = self._bash(
-            'ansible_lint_stamp_record ""\nansible_lint_stamp_matches ""'
-        )
+        self._bash("ansible_lint_stamp_record", "")
+        empty = self._bash("ansible_lint_stamp_matches", "")
         self.assertNotEqual(empty.returncode, 0)
         self.assertFalse((self.tree / "build" / "ansible-lint.stamp").exists())
 

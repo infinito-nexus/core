@@ -20,6 +20,7 @@ const { DERIVED, DERIVED_POLLS, PROBES, probeBody, proveCreateAndDelete } = load
       expect: (actual, message) => ({ toBe: (expected) => assert.equal(actual, expected, message) }),
     },
     "./timeouts": { resolveTimeout: (value) => value },
+    "./_shared": { env: { adminEmail: "administrator@erp.example.org" } },
   },
   { URL, console: { warn: (line) => warnings.push(line) }, setTimeout: (resolve) => resolve() },
 );

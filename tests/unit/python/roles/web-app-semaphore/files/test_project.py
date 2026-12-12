@@ -759,6 +759,15 @@ class LockedTemplateTests(unittest.TestCase):
         ansible = {**body, "app": "ansible", "task_params": {}}
         self.assertFalse(self.mod.same_template(ansible, {**body, "app": "ansible"}))
 
+    def test_same_template_reads_an_off_flag_semaphore_leaves_out(self):
+        body = self.workspace["deploy"]
+        answered = {
+            field: value
+            for field, value in body.items()
+            if field not in self.mod.LOCKED_FLAGS
+        }
+        self.assertTrue(self.mod.same_template(answered, body))
+
     def test_a_template_changed_by_hand_is_realigned_by_the_next_apply(self):
         project_id = self.api.project_id(ALIAS)
         self.workspace["deploy"]["allow_parallel_tasks"] = True

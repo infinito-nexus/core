@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -14,6 +15,15 @@ import yaml
 RUN_TIMEOUT_SECONDS = 3600
 RUN_SILENCE_SECONDS = 3600
 TIMEOUT_RC = 124
+DAEMON_LOST_RC = 75
+DAEMON_LOST_MARKERS = (
+    "rpc error: code = Unavailable",
+    "Cannot connect to the Docker daemon",
+)
+
+
+class DaemonLostError(RuntimeError):
+    pass
 
 
 def run_cmd(cmd: list[str], *, cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
@@ -134,6 +144,52 @@ def run_or_fail(cmd: list[str], *, cwd: Path, env: dict[str, str], label: str) -
         raise RuntimeError(f"{label} failed (rc={rc})")
 
 
+def daemon_pid(*, env: dict[str, str]) -> str | None:
+    """
+    Returns:
+        The MainPID of docker.service; an empty string when systemd reports
+        the daemon stopped (MainPID 0); None when the probe is unavailable
+        (no systemctl, or systemctl failed or printed nothing).
+    """
+    if shutil.which("systemctl") is None:
+        return None
+    rc, out, _err = run_cmd(
+        ["systemctl", "show", "--property=MainPID", "--value", "docker.service"],
+        cwd=Path("/"),
+        env=env,
+    )
+    pid = out.strip()
+    if rc != 0 or not pid:
+        return None
+    return "" if pid == "0" else pid
+
+
+def _describe_pid(pid: str | None) -> str:
+    if pid is None:
+        return "?"
+    return pid or "stopped"
+
+
+def raise_if_daemon_lost(
+    *, before: str | None, output: str, label: str, env: dict[str, str]
+) -> None:
+    """
+    Args:
+        before: ``daemon_pid`` taken before the command ran.
+        output: everything the failed command wrote.
+        label: the command, for the error message.
+        env: environment for the PID probe.
+    """
+    after = daemon_pid(env=env)
+    lost = bool(before) and after is not None and after != before
+    if lost or any(marker in output for marker in DAEMON_LOST_MARKERS):
+        raise DaemonLostError(
+            f"{label} lost the docker daemon (MainPID {_describe_pid(before)} -> "
+            f"{_describe_pid(after)}); a restarted daemon may have stopped running "
+            "containers, so no fallback is attempted"
+        )
+
+
 def base_compose_cmd(*, project: str, cwd: Path) -> list[str]:
     return ["/usr/bin/compose", "--chdir", str(cwd), "--project", project, "--"]
 
@@ -248,6 +304,7 @@ def main() -> int:
     env = dict(os.environ)
 
     base_cmd = base_compose_cmd(project=args.project, cwd=cwd)
+    pid = daemon_pid(env=env)
 
     if not args.skip_build and has_buildable_services(
         base_cmd=base_cmd, cwd=cwd, env=env
@@ -257,6 +314,12 @@ def main() -> int:
         rc, out, err = run_streamed(build_pull_cmd, cwd=cwd, env=env)
         _print_streams(out, err, to_stderr=True)
         if rc != 0:
+            raise_if_daemon_lost(
+                before=pid,
+                output=out + err,
+                label="docker compose build --pull",
+                env=env,
+            )
             run_or_fail(
                 [*base_cmd, "build"],
                 cwd=cwd,
@@ -288,6 +351,9 @@ def main() -> int:
     _print_streams(out, err, to_stderr=True)
 
     if rc != 0:
+        raise_if_daemon_lost(
+            before=pid, output=out + err, label="docker compose pull", env=env
+        )
         rc_images, images_out, _err = run_cmd(
             [*base_cmd, "config", "--images"], cwd=cwd, env=env
         )
@@ -315,10 +381,21 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
+def cli() -> int:
+    """
+    Returns:
+        ``main``'s code, ``DAEMON_LOST_RC`` when the daemon went away, 1 on
+        any other failure.
+    """
     try:
-        rc = main()
+        return main()
+    except DaemonLostError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return DAEMON_LOST_RC
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    raise SystemExit(rc)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

@@ -268,6 +268,26 @@ class TestBuilderLoop(QueueFixture, unittest.TestCase):
         self.assertIn("timed out after", stderr.getvalue())
         self.assertTrue(shelf.servable("latest"), "the builder stopped building")
 
+    def test_a_refused_clone_logs_what_git_said(self) -> None:
+        missing = self.data / "missing.git"
+        shelf = library.Library(
+            str(missing), self.data / "fresh", 1, self.package, self.data / "none"
+        )
+
+        def sleep(_seconds):
+            raise StopBuilderError
+
+        clock = SimpleNamespace(monotonic=time.monotonic, sleep=sleep)
+        with (
+            patch.object(build_queue, "time", clock),
+            redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(StopBuilderError),
+        ):
+            shelf.run_builder(3600)
+
+        self.assertIn(f"fetch of {missing} failed", stderr.getvalue())
+        self.assertIn(str(missing), stderr.getvalue().partition("status 128.")[2])
+
     def test_a_new_builder_clears_the_scratch_a_killed_one_left(self) -> None:
         leftover = self.library.scratch / ".pruned.1.1" / "sites.v1.0.0" / "html"
         leftover.mkdir(parents=True)

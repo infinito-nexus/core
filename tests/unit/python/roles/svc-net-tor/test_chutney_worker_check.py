@@ -7,22 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.networks.reachability import TOR, network
-
 from . import PROJECT_ROOT
 
 TEST_SH = PROJECT_ROOT / "roles" / "svc-net-tor" / "files" / "test" / "test.sh"
+FIXTURES = Path(__file__).parent / "fixtures"
 BOUNDED = "DataDirectory /data\nNumCPUs 1\n"
 UNBOUNDED = "DataDirectory /data\n"
-CONTAINER_STUB = """\
-in_container=/opt/chutney/net/nodes
-exec sh -c "${5//"${in_container}"/"${NODES_DIR}"}"
-"""
-
-
-def _stub(path: Path, body: str) -> None:
-    path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
-    path.chmod(0o755)
 
 
 def _run(
@@ -38,24 +28,26 @@ def _run(
         if unreadable:
             (nodes / unreadable / "torrc").mkdir(parents=True)
         shutil.copy(TEST_SH, root / "test.sh")
-        _stub(root / "onion_ports.py", "exit 0")
+        shutil.copytree(TEST_SH.parent / "onion", root / "onion")
+        shutil.copy(FIXTURES / "_probe.py", root / "onion" / "probe.py")
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        _stub(bin_dir / "curl", "printf 200")
-        _stub(bin_dir / "container", CONTAINER_STUB)
+        shutil.copy(FIXTURES / "container.sh", bin_dir / "container")
         return subprocess.run(
             ["bash", str(root / "test.sh"), "example.onion"],
             env={
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "NODES_DIR": str(nodes),
                 "TOR_SOCKS": "127.0.0.1:9050",
-                "ONION_SUFFIX": network(TOR).suffix,
                 "NGINX_SERVERS_DIR": str(root),
-                "RETRIES": "1",
-                "SLEEP_SECONDS": "0",
                 "TOR_DNSMASQ_CONF": str(root / "tor-onion.conf"),
                 "TOR_CONTAINER": "tor",
                 "TOR_FLAVOR": flavor,
+                "ONION_HOST": "example.onion",
+                "ONION_PORTS": "",
+                "ONION_PORT_RETRIES": "1",
+                "ONION_PORT_TIMEOUT": "1",
+                "SLEEP_SECONDS": "0",
             },
             capture_output=True,
             text=True,
@@ -102,7 +94,8 @@ class TestChutneyWorkerCheck(unittest.TestCase):
 
     def test_the_public_flavor_does_not_run_the_check(self) -> None:
         result = _run({}, flavor="public")
-        self.assertEqual(_verdict(result), "[INFO] 1 probed, 0 failed")
+        self.assertIn("[INFO] 1 probed, 0 failed", result.stdout.splitlines())
+        self.assertNotIn("chutney", result.stdout)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

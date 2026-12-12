@@ -66,6 +66,7 @@
   loop_control:
     label: "{{ item.src }}"
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📋 Copy the static Wazuh assets onto the stack host"
   when: IS_STACK_HOST | bool

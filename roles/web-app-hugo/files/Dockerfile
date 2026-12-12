@@ -14,6 +14,7 @@ FROM ${HUGO_BUILDER_IMAGE}:${HUGO_BUILDER_VERSION} AS builder
 ARG HUGO_BASE_URL
 ARG HUGO_ENVIRONMENT
 ARG HUGO_MINIFY
+ARG HUGO_DOCS_SOURCE
 
 USER root
 RUN install -d -o hugo -g hugo /src /public
@@ -25,6 +26,16 @@ COPY --chown=hugo:hugo ./services/repository/ /src/
 RUN set -eu; \
     if [ -f package.json ]; then \
         npm install --no-audit --no-fund --no-progress; \
+    fi
+
+COPY --chown=hugo:hugo ./services/news/releases.json /src/assets/news/releases.json
+
+RUN set -eu; \
+    adapter=content/en/news/_content.gotmpl; \
+    if [ "${HUGO_DOCS_SOURCE}" = "true" ] && [ -f "$adapter" ]; then \
+        grep -qF 'partial "helpers/funcs/get-remote-data.html"' "$adapter"; \
+        sed -i 's#partial "helpers/funcs/get-remote-data.html" [^ ]* }}#resources.Get "news/releases.json" | transform.Unmarshal }}#' "$adapter"; \
+        if grep -qF 'get-remote-data' "$adapter"; then exit 1; fi; \
     fi
 
 COPY --chown=hugo:hugo ./services/design/ /design/

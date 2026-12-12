@@ -1,0 +1,25 @@
+Exception: Semaphore v2.20.24 sendProgress drops a finished job before Run checks for one, so a one-off runner never exits and takes the next task with the first task's home, while the check in Run fires only for a job that finished after the progress snapshot, whose final status it never sends; the exit moves into sendProgress, once the server acknowledged the finished job and nothing else is queued or running.
+
+--- a/services/runners/job_pool.go
++++ b/services/runners/job_pool.go
+@@ -518,10 +518,6 @@
+ 						launched = true
+ 						fmt.Println("Runner connected")
+ 					}
+-
+-					if util.Config.Runner.OneOff && ok && p.runningJobsCount() > 0 && !p.hasRunningJobs() {
+-						os.Exit(0)
+-					}
+ 				}
+
+ 				if time.Since(lastJobCheck) >= checkInterval {
+@@ -646,6 +642,9 @@
+ 				"status":  string(jp.Status),
+ 			}).Info("Task removed from running list")
+ 			p.deleteRunningJob(jp.ID)
++			if util.Config.Runner.OneOff && p.runningJobsCount() == 0 && p.queueLen() == 0 {
++				os.Exit(0)
++			}
+ 		}
+ 	}
+

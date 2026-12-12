@@ -28,6 +28,13 @@ from ._fake_spawner import FakeSpawner
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 FILES = ROLE / "files"
+CORE_MODULES = (
+    "utils/__init__.py",
+    "utils/tls/__init__.py",
+    "utils/tls/client.py",
+    "utils/networks/__init__.py",
+    "utils/networks/reachability.py",
+)
 INTERFACE = json.loads(read_text(str(FILES / "opentofu" / "interface.json")))
 CREDENTIALS = json.loads(read_text(str(FILES / "opentofu" / "credentials.json")))
 WORKSPACE = "ws-4f1c2a3e-1b2c-4d5e-8f90-0123456789ab"
@@ -611,6 +618,9 @@ class Sandbox:
                 self.core / part,
                 ignore=shutil.ignore_patterns("__pycache__"),
             )
+        for module in CORE_MODULES:
+            (self.directory / "core" / module).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(PROJECT_ROOT / module, self.directory / "core" / module)
         self.checkout = self.directory / "checkout"
         (self.checkout / "provision").mkdir(parents=True)
         self.catalogs = self.directory / "catalogs"

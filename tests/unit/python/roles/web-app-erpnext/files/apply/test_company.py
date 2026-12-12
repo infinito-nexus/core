@@ -6,7 +6,13 @@ import unittest
 from types import SimpleNamespace
 
 from . import PROJECT_ROOT
-from ._fake_frappe import FakeFrappe, LinkValidationError, run_script
+from ._fake_frappe import (
+    DEFAULT_ADDRESS_TEMPLATE,
+    REGIONAL_ADDRESS_TEMPLATES,
+    FakeFrappe,
+    LinkValidationError,
+    run_script,
+)
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-erpnext/files/python/apply/company.py"
 COMPANY = "Infinito.Nexus"
@@ -203,6 +209,40 @@ class TestCompany(unittest.TestCase):
         self.assertEqual(
             self.frappe.singles["Global Defaults"],
             {"default_company": "Other", "default_currency": "USD"},
+        )
+
+    def test_installs_the_regional_address_template_as_default(self) -> None:
+        result = self._run()
+
+        template = self.frappe.records["Address Template"]["Germany"]
+        self.assertEqual(template["is_default"], 1)
+        self.assertEqual(template["template"], REGIONAL_ADDRESS_TEMPLATES["Germany"])
+        self.assertIn("Address Template: Germany", result["created"])
+
+    def test_country_without_regional_template_gets_frappes_default(self) -> None:
+        _seed_company(self.frappe, COMPANY, "XY", default_cash_account="Cash - XY")
+
+        self._run()
+
+        template = self.frappe.records["Address Template"]["United States"]
+        self.assertEqual(template["is_default"], 1)
+        self.assertEqual(template["template"], DEFAULT_ADDRESS_TEMPLATE)
+
+    def test_keeps_an_existing_default_address_template(self) -> None:
+        self.frappe.seed("Address Template", "Austria", country="Austria", is_default=1)
+
+        result = self._run()
+
+        self.assertEqual(list(self.frappe.records["Address Template"]), ["Austria"])
+        self.assertFalse([c for c in result["created"] if "Address Template" in c])
+
+    def test_promotes_the_company_countrys_template_without_a_default(self) -> None:
+        self.frappe.seed("Address Template", "Germany", country="Germany", is_default=0)
+
+        self._run()
+
+        self.assertEqual(
+            self.frappe.records["Address Template"]["Germany"]["is_default"], 1
         )
 
     def test_second_run_creates_nothing(self) -> None:

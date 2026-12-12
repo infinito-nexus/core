@@ -4,6 +4,9 @@
     {{ lookup('template', 'roles/sys-svc-container/templates/build.yml.j2') | indent(4) }}
       args:
         PY_BASE: "{{ TOR_SMTP_IMAGE }}:{{ TOR_SMTP_VERSION }}"
+        TOR_SMTP_USER: "{{ TOR_SMTP_USER }}"
+        TOR_SMTP_UID: "{{ TOR_SMTP_UID }}"
+        TOR_SMTP_GID: "{{ TOR_SMTP_GID }}"
     {{ lookup('container_image', application_id, service_name) }}
     {{ lookup('compose_only', 'container_name', TOR_SMTP_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}

@@ -32,6 +32,7 @@ _VALUES = {
     "distros": "arch debian",
     "priority": "web-app-seed",
     "whitelist": "web-app-x web-app-y",
+    "custom_roles": "true",
     "lifecycles": "stable",
     "mode": "swarm",
     "filesystem": "btrfs",

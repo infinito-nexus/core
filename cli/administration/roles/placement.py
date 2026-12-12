@@ -184,7 +184,9 @@ def _place(
             staging = _holder(work_dir, group, holders) / group
             origin = stage(group, source, staging)
             _check_role(group, staging)
-            write_marker(staging, group, origin.provenance, origin.version)
+            write_marker(
+                staging, group, origin.provenance, origin.version, origin.commit
+            )
             staged.append((staging, roles_dir / group))
             lines.append(f"{group}: {origin.provenance}")
         for _staging, target in staged:

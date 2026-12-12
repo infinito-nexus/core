@@ -14,7 +14,7 @@ from cli.administration.roles import placement
 from cli.administration.roles.marker import MARKER_FILE, is_placed
 from cli.administration.roles.placement import clean, pull
 from utils.cache.files import read_text
-from utils.roles.custom import CustomRoleError
+from utils.roles.custom import CustomRoleError, marker_fields
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
     ROLE_FILE_TASKS_MAIN,
@@ -92,6 +92,15 @@ class TestPullPlacement(_PullFixture, unittest.TestCase):
         self.assertRegex(
             lines[0], rf"^{ROLE}: .* @ v1\.0\.0 \(commit [0-9a-f]{{40}}\)$"
         )
+
+    def test_the_marker_records_the_commit_the_tag_resolved_to(self):
+        self.pull({ROLE: declaration(str(self.repo))})
+        sha = git(self.repo, "rev-parse", "v1.0.0^{commit}").strip()
+        self.assertEqual(sha, marker_fields(self.roles / ROLE)["commit"])
+
+    def test_a_local_working_tree_records_no_commit(self):
+        self.pull({ROLE: declaration(str(self.repo), version=None)})
+        self.assertNotIn("commit", marker_fields(self.roles / ROLE))
 
     def test_placed_role_carries_no_git_metadata(self):
         self.pull({ROLE: declaration(str(self.repo), path=ROLE_PATH)})

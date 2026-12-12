@@ -6,6 +6,7 @@
     mode: "0640"
     force: true
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: 🚿 flush docker service
   meta: flush_handlers

@@ -47,8 +47,8 @@ moodle:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
-  app_version: 5.3.1
-  transit_version: 4.5.16
+  app_version: 5.3.2
+  transit_version: 4.5.17
   update:
     - key: app_version
       type: git_tags
@@ -179,8 +179,9 @@ nginx:
     stop_required: false
   image: nginx
   version: 1.31-alpine
+  custom: moodle-nginx
   name: moodle-nginx
-  min_storage: 227MB
+  min_storage: 512MB
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m

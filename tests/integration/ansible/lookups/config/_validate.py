@@ -86,9 +86,14 @@ def validate_app_path(
     else:
         return
     if dotted.startswith("users."):
-        sub = dotted.split(".", 1)[1]
-        if sub in user_defaults:
-            return
+        canonical = dotted.split(".")[1]
+        app_users = cfg.get("users") if isinstance(cfg, Mapping) else None
+        if not isinstance(app_users, Mapping) or canonical not in app_users:
+            raise PathNotFoundError(
+                f"'{dotted}': '{app_id}' does not declare user '{canonical}'"
+            )
+        assert_nested(user_defaults, dotted.split(".", 1)[1], app_id)
+        return
     if dotted.startswith(f"{OVERRIDE_SECTION}."):
         key = dotted.split(f"{OVERRIDE_SECTION}.", 1)[1]
         secrets_cfg = cfg.get(SECRETS_KEY, {}) if isinstance(cfg, Mapping) else {}

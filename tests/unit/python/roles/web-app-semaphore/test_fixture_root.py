@@ -16,7 +16,7 @@ from ._gates import gated_tasks
 
 ROLE = ROLES_DIR / "web-app-semaphore"
 ROOT = ROLE / "tasks" / "utils" / "project" / "fixture" / "root.yml"
-AUTHORIZE = ROLE / "tasks" / "utils" / "project" / "fixture" / "root" / "authorize.yml"
+WRITE = ROLE / "tasks" / "utils" / "project" / "fixture" / "root" / "write.yml"
 INPUTS = ROLE / "tasks" / "utils" / "project" / "inputs.yml"
 SECRETS = ROLE / ROLE_FILE_META_SECRETS
 APP_CONTROL_VARS = ROLES_DIR / "sys-svc-app-control" / ROLE_FILE_VARS_MAIN
@@ -250,11 +250,7 @@ class TestFixtureRoot(unittest.TestCase):
         ]
         self.assertEqual(
             ungated_writes(list(gated_tasks(ungated))),
-            [
-                t["name"]
-                for t in load_yaml_any(str(AUTHORIZE))
-                if "ansible.builtin.assert" not in t
-            ],
+            [t["name"] for t in load_yaml_any(str(WRITE))],
         )
 
     def test_the_root_tasks_run_on_every_deploy_of_the_project(self):

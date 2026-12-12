@@ -15,9 +15,7 @@ SCRIPT = ROLE_DIR / "files/shell/claude-gateway.sh"
 ENV_PATH = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))["agnt_claude_env_path"]
 SOURCED = re.compile(r"^\s*(?:source|\.)\s+(\S+)\s*$", re.MULTILINE)
 
-CLAUDE_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "${ANTHROPIC_BASE_URL}" "${ANTHROPIC_AUTH_TOKEN}" "${ANTHROPIC_MODEL}" "$@" >"${STUB_LOG}"
-"""
+CLAUDE_STUB = Path(__file__).parent / "fixtures" / "claude.sh"
 
 SETTINGS = (
     "ANTHROPIC_BASE_URL=http://127.0.0.1:8081\n"
@@ -47,9 +45,7 @@ class TestClaudeGateway(unittest.TestCase):
             launcher.write_text(copy)
             bindir = Path(tmp) / "bin"
             bindir.mkdir()
-            stub = bindir / "claude"
-            stub.write_text(CLAUDE_STUB)
-            stub.chmod(0o755)
+            (bindir / "claude").symlink_to(CLAUDE_STUB)
             log = Path(tmp) / "claude.log"
             done = subprocess.run(
                 ["bash", str(launcher), *args],

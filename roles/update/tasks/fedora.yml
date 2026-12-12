@@ -24,6 +24,7 @@
         name: "*"
         state: latest
         update_cache: true
+        exclude: "{{ UPDATE_HELD_PACKAGES }}"
   rescue:
     - name: "🛑 update (dnf) | re-raise anything but packages no mirror serves" # nocheck: rescue-recovery re-fetches metadata a mirror on the previous push served and retries once; the retry fails loud
       ansible.builtin.fail:
@@ -41,3 +42,4 @@
         name: "*"
         state: latest
         update_cache: true
+        exclude: "{{ UPDATE_HELD_PACKAGES }}"

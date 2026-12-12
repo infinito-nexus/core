@@ -279,5 +279,40 @@ class TestBindSourceRendering(unittest.TestCase):
             self._source("{{ undefined_base }}/mirror", {})
 
 
+class TestOwnerRendering(unittest.TestCase):
+    def _owner(self, uid: Any, variables: dict[str, Any]) -> dict[str, Any]:
+        canonical = {
+            "token": {
+                "type": "secret",
+                "source": "/srv/token",
+                "uid": uid,
+                "gid": uid,
+                "mounts": [{"service": "runner", "target": "/run/secrets/token"}],
+            }
+        }
+        lookup = LookupModule(templar=Templar(loader=DataLoader(), variables=variables))
+        with (
+            patch(
+                "plugins.lookup.volume.get_canonical_volumes", return_value=canonical
+            ),
+            patch("plugins.lookup.volume.get_application_defaults"),
+        ):
+            resolved = lookup.run(["web-app-semaphore", "token"], variables=variables)
+        return {key: resolved[0][key] for key in ("uid", "gid")}
+
+    def test_a_templated_owner_is_rendered_to_an_integer(self):
+        self.assertEqual(
+            self._owner("{{ runner.uid }}", {"runner": {"uid": 64101}}),
+            {"uid": 64101, "gid": 64101},
+        )
+
+    def test_a_written_out_owner_is_returned_as_declared(self):
+        self.assertEqual(self._owner(1000, {}), {"uid": 1000, "gid": 1000})
+
+    def test_an_unrenderable_owner_fails_naming_the_field(self):
+        with self.assertRaisesRegex(AnsibleError, "uid of 'token'"):
+            self._owner("{{ undefined_runner.uid }}", {})
+
+
 if __name__ == "__main__":
     unittest.main()

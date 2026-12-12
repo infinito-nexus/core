@@ -72,6 +72,13 @@ cache:
       flavor: raw
       upstream: https://repo.packagist.org/ # nocheck: url the metadata paths under p2/ resolve; the bare root has no index
       content_max_age: "0"
+    raw-pytorch:
+      flavor: raw
+      upstream: https://download.pytorch.org/
+      content_max_age: "0"
+    raw-pytorch-r2:
+      flavor: raw
+      upstream: https://download-r2.pytorch.org/ # nocheck: url the bare root answers 404 (measured); the wheel paths under whl/ resolve
     yum-fedora:
       flavor: yum
       upstream: https://download.fedoraproject.org/pub/fedora/linux/
@@ -101,6 +108,10 @@ cache:
         - "443"
       paths:
         /alpine/: raw-alpine
+    download-r2.pytorch.org:
+      repo: raw-pytorch-r2
+    download.pytorch.org:
+      repo: raw-pytorch
     files.pythonhosted.org:
       repo: pypi-proxy
     index.rubygems.org:

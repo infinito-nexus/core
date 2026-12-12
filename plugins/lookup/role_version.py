@@ -13,13 +13,12 @@ Returns:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.roles.custom import VERSION_MANIFESTS, is_custom, marker_fields
+from utils.roles.custom import VERSION_MANIFESTS, CustomRoleError, placed_marker
 
 
 class LookupModule(LookupBase):
@@ -31,19 +30,12 @@ class LookupModule(LookupBase):
                 "lookup('role_version', application_id) takes exactly one term"
             )
         application_id = str(terms[0])
-        if not is_custom(application_id):
-            raise AnsibleError(
-                f"lookup('role_version'): {application_id!r} is no custom role; "
-                "only a role the pull places records a source version"
+        try:
+            fields = placed_marker(
+                (variables or {}).get("playbook_dir"), application_id
             )
-        base = (variables or {}).get("playbook_dir")
-        if not base:
-            raise AnsibleError("lookup('role_version'): 'playbook_dir' is unavailable.")
-        fields = marker_fields(Path(str(base)) / "roles" / application_id)
-        if fields.get("directory") != application_id:
-            raise AnsibleError(
-                f"lookup('role_version'): roles/{application_id} was not placed by a pull"
-            )
+        except CustomRoleError as exc:
+            raise AnsibleError(f"lookup('role_version'): {exc}") from exc
         version = fields.get("version", "")
         if not version:
             raise AnsibleError(

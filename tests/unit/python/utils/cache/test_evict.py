@@ -736,7 +736,7 @@ class TestNexusEviction(unittest.TestCase):
             self.assertIn("package: blob store 100 -> 100 bytes, cap 0", report)
 
 
-DOCKER_DOWN = "#!/usr/bin/env bash\nexit 1\n"
+DOCKER_DOWN = Path(__file__).parent / "fixtures" / "evict_docker_down.sh"
 
 
 class TestStatus(unittest.TestCase):
@@ -745,8 +745,7 @@ class TestStatus(unittest.TestCase):
             root = Path(tmp)
             bin_dir = root / "bin"
             bin_dir.mkdir()
-            (bin_dir / "docker").write_text(DOCKER_DOWN)
-            (bin_dir / "docker").chmod(0o755)
+            (bin_dir / "docker").symlink_to(DOCKER_DOWN)
             _file(root / "shared" / "pip" / "a.whl", 1)
             env = dict(os.environ)
             env.update(

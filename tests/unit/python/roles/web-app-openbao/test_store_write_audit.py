@@ -14,17 +14,7 @@ from .test_audit_device import FAKE_CONTAINER, ROLE_DIR, hashed, jinja_env, role
 
 PROBE_PATH = "ws-audit-probe/1730000000-4242"
 PROBE_VALUE = "store-audit-0123456789abcdef0123456789abcdef"
-FAKE_BAO = """#!/bin/sh
-printf '%s|%s\\n' "${BAO_TOKEN:-}" "$*" >>"$BAO_FAKE_CALLS"
-case "$*" in
-  *"-format=json -f auth/approle/role/store/secret-id"*)
-    printf '{\\n  "data": {\\n    "secret_id": "sid-1",\\n    "secret_id_accessor": "acc-1"\\n  }\\n}\\n' ;;
-  *"auth/approle/role/store/role-id"*) printf 'rid-1' ;;
-  *"auth/approle/login"*)
-    cat >"$BAO_FAKE_STDIN"
-    printf '{\\n  "auth": {\\n    "client_token": "store-token",\\n    "accessor": "tok-acc-1"\\n  }\\n}\\n' ;;
-esac
-"""
+FAKE_BAO = Path(__file__).parent / "fixtures" / "bao_store_audit.sh"
 
 
 def tasks() -> list[dict[str, Any]]:
@@ -82,9 +72,7 @@ def run_check(register: str, log_lines: list[str]) -> dict[str, Any]:
         )
     )
     with tempfile.TemporaryDirectory() as scratch:
-        container = Path(scratch, "container")
-        container.write_text(FAKE_CONTAINER, encoding="utf-8")
-        container.chmod(0o755)
+        Path(scratch, "container").symlink_to(FAKE_CONTAINER)
         log = Path(scratch, "container.log")
         log.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
         completed = subprocess.run(
@@ -153,9 +141,7 @@ class TestTheProbeScript(unittest.TestCase):
     def run_probe(self) -> tuple[subprocess.CompletedProcess[str], str, str]:
         script = ROLE_DIR / "files/shell/store-audit-probe.sh"
         with tempfile.TemporaryDirectory() as scratch:
-            bao = Path(scratch, "bao")
-            bao.write_text(FAKE_BAO, encoding="utf-8")
-            bao.chmod(0o755)
+            Path(scratch, "bao").symlink_to(FAKE_BAO)
             calls = Path(scratch, "calls")
             stdin = Path(scratch, "stdin")
             completed = subprocess.run(

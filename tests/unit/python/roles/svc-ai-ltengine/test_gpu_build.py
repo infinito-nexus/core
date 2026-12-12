@@ -31,7 +31,7 @@ VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 SERVICES = ROLE_DIR / ROLE_FILE_META_SERVICES
 DOCKERFILE = ROLE_DIR / "files" / "Dockerfile"
 BASE_VERSION = "12.6.3-runtime-ubuntu24.04"
-STUB = '#!/usr/bin/env bash\nprintf \'%s %s\\n\' "${0##*/}" "$*" >> "${STUB_LOG}"\n'
+STUB = Path(__file__).parent / "fixtures" / "log_call.sh"
 
 
 def _build_stage() -> list[tuple[str, str]]:
@@ -69,9 +69,7 @@ def _cargo_argv(features: str) -> list[str]:
         bin_dir.mkdir()
         log = Path(tmp) / "calls.log"
         for name in ("cargo", "install"):
-            stub = bin_dir / name
-            stub.write_text(STUB, encoding="utf-8")
-            stub.chmod(0o755)
+            (bin_dir / name).symlink_to(STUB)
         result = subprocess.run(
             ["bash", "-c", step],
             cwd=tmp,

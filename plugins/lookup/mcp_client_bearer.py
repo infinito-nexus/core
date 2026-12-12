@@ -1,7 +1,7 @@
 """Lookup ``mcp_client_bearer``: the secret a client presents to a provider.
 
-    "{{ lookup('mcp_client_bearer', 'web-app-gitea') }}"
-    -> the bearer an admitted client sends, or "" when none is minted yet
+    "{{ lookup('mcp_client_bearer', 'web-app-gitea', 'test-e2e-cli') }}"
+    -> the bearer that client sends, or "" when none is minted yet
 
 Which secret that is depends on ``mcp.credential.source``: an adapter fronts
 its upstream and issues its own bearer under the role's ``secrets.credentials``,
@@ -24,6 +24,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.roles.applications.mcp import resolve_credential
+from utils.roles.applications.mcp_bearer import client_bearer
 
 
 def resolve_provider_credential(
@@ -70,14 +71,18 @@ class LookupModule(LookupBase):
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> list[Any]:
-        terms = list(terms or [])
-        if len(terms) != 1 or not str(terms[0]).strip():
+        terms = [str(term).strip() for term in terms or []]
+        if len(terms) != 2 or not all(terms):
             raise AnsibleError(
-                "mcp_client_bearer: expected the provider's application_id, "
-                "e.g. lookup('mcp_client_bearer', 'web-app-gitea')"
+                "mcp_client_bearer: expected the provider's and the consumer's "
+                "application_id, e.g. "
+                "lookup('mcp_client_bearer', 'web-app-gitea', 'test-e2e-cli')"
             )
-        application_id = str(terms[0]).strip()
+        application_id, consumer = terms
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
 
         token, _owner, _login = resolve_provider_credential(self, application_id, vars_)
-        return [token]
+        implementation = lookup_loader.get(
+            "config", loader=self._loader, templar=getattr(self, "_templar", None)
+        ).run([application_id, "mcp.implementation", ""], variables=vars_)[0]
+        return [client_bearer(token, implementation, consumer)]

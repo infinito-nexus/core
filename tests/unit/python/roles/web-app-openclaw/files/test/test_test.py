@@ -16,19 +16,7 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-openclaw"
 SCRIPT = ROLE / "files" / "test" / "test.sh"
 TEST_ENV = ROLE / "templates" / "test.env.j2"
 PUBLISHED_KEY = "GATEWAY_PUBLISHED"
-CURL = """url="${@: -1}"
-case "${url}" in
-  */healthz) code="${HEALTHZ_CODE}" ;;
-  *) code="${INVOKE_CODE}" ;;
-esac
-printf '%s' "${code}"
-[ "${code}" != "000" ] || exit 7"""
-
-
-def _executable(path: Path, body: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/usr/bin/env bash\n{body}\n")
-    path.chmod(0o755)
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def published(compose_mode: str) -> str:
@@ -52,8 +40,9 @@ class TestGatewayPortProbe(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.bin = self.root / "bin"
-        _executable(self.bin / "container", "echo paired")
-        _executable(self.bin / "curl", CURL)
+        self.bin.mkdir()
+        for name in ("container", "curl"):
+            (self.bin / name).symlink_to(FIXTURES / f"{name}.sh")
         shutil.copy(SCRIPT, self.root / "test.sh")
         self.env = {
             **os.environ,

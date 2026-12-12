@@ -1212,6 +1212,10 @@ msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
 msgstr ""
 
+msgctxt "role:sys-ctl-mtn-mailbox-watch:description"
+msgid "Long-running service that gives every directory account its mailbox address the moment OpenLDAP reports it"
+msgstr ""
+
 msgctxt "role:sys-svc-mail-smtp:description"
 msgid "Loopback-only Postfix relay for lightweight outbound mail delivery via localhost when no central mail stack runs"
 msgstr ""

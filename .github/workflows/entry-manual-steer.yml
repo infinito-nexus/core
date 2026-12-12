@@ -23,6 +23,11 @@ on:
         required: false
         default: ""
         type: string
+      custom_roles:
+        description: "🧩 Pull private custom roles (needs approval); name them in whitelist or priority"
+        required: false
+        default: false
+        type: boolean
       lifecycles:
         description: "♻️ Lifecycle envelope for test-deploy discovery (comma/space-separated)."
         required: false
@@ -126,6 +131,7 @@ jobs:
     with:
       distros: ${{ inputs.distros }}
       whitelist: ${{ inputs.whitelist }}
+      custom_roles: ${{ inputs.custom_roles }}
       lifecycles: ${{ inputs.lifecycles }}
       mode: ${{ inputs.mode }}
       priority: ${{ inputs.priority }}

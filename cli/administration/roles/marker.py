@@ -18,7 +18,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def marker_text(directory: str, group: str, provenance: str, version: str) -> str:
+def marker_text(
+    directory: str, group: str, provenance: str, version: str, commit: str
+) -> str:
     """Return the content of the marker file.
 
     Args:
@@ -26,15 +28,21 @@ def marker_text(directory: str, group: str, provenance: str, version: str) -> st
         group: the inventory group the role was pulled for.
         provenance: the source and resolved commit the role was placed from.
         version: the semver the source's manifests declare; empty for none.
+        commit: the full SHA a pinned source resolved to; empty for a local one.
     """
     text = (
         f"{MARKER_HEADER}\ndirectory: {directory}\ngroup: {group}\n"
         f"source: {provenance}\n"
     )
-    return f"{text}version: {version}\n" if version else text
+    for name, value in (("version", version), ("commit", commit)):
+        if value:
+            text += f"{name}: {value}\n"
+    return text
 
 
-def write_marker(role: Path, group: str, provenance: str, version: str) -> None:
+def write_marker(
+    role: Path, group: str, provenance: str, version: str, commit: str
+) -> None:
     """Write the marker into a staged role, replacing whatever entry holds its name.
 
     The entry is removed without following it and the marker is created
@@ -46,6 +54,7 @@ def write_marker(role: Path, group: str, provenance: str, version: str) -> None:
         group: the inventory group the role was pulled for.
         provenance: the source and resolved commit the role was placed from.
         version: the semver the source's manifests declare; empty for none.
+        commit: the full SHA a pinned source resolved to; empty for a local one.
     """
     marker = role / MARKER_FILE
     try:
@@ -60,7 +69,7 @@ def write_marker(role: Path, group: str, provenance: str, version: str) -> None:
         marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
     )
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(marker_text(role.name, group, provenance, version))
+        handle.write(marker_text(role.name, group, provenance, version, commit))
 
 
 def is_placed(path: Path) -> bool:

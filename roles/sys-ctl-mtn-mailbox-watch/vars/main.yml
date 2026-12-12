@@ -1,0 +1,11 @@
+---
+system_service_id: sys-ctl-mtn-mailbox-watch
+MAILBOX_WATCH_SCRIPT_DIR: "{{ [ DIR_SCRIPTS_SYSTEMCTL, system_service_id ] | path_join }}"
+MAILBOX_WATCH_UNIT: "{{ lookup('unit_name', system_service_id) }}"
+MAILBOX_WATCH_UNIT_FILE: "{{ [ DIR_SYSTEM_SERVICE, MAILBOX_WATCH_UNIT ] | path_join }}"
+MAILBOX_WATCH_MODULES:
+  - { src: roles/svc-db-openldap/files/python/ldap/client.py, dest: ldap_client.py }
+  - { src: roles/svc-db-openldap/files/python/ldap/mailbox.py, dest: ldap_mailbox.py }
+  - { src: roles/sys-ctl-mtn-rbac-sync/files/python/mailbox_seed.py, dest: mailbox_seed.py }
+MAILBOX_WATCH_RETRY_SECONDS: 5
+MAILBOX_WATCH_RESTART_SECONDS: 30

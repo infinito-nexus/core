@@ -33,19 +33,21 @@ ADMIN_BLOCK = """{% set _ = identities.append({
   "actions": ["Admin", "Read", "Write", "List", "Tagging"]
 }) %}
 """
+
+
+def _consumer(bucket, *, public, object_acl=False):
+    return {
+        "bucket": bucket,
+        "access_key": f"{bucket}-ak",
+        "secret_key": f"{bucket}-sk",
+        "public": public,
+        "object_acl": object_acl,
+    }
+
+
 CONSUMERS = {
-    "web-app-nextcloud": {
-        "bucket": "nextcloud",
-        "access_key": "nc-ak",
-        "secret_key": "nc-sk",
-        "public": False,
-    },
-    "web-app-pixelfed": {
-        "bucket": "pixelfed",
-        "access_key": "px-ak",
-        "secret_key": "px-sk",
-        "public": True,
-    },
+    "web-app-nextcloud": _consumer("nextcloud", public=False),
+    "web-app-pixelfed": _consumer("pixelfed", public=True),
 }
 
 
@@ -248,12 +250,9 @@ class TestS3Identities(unittest.TestCase):
     def test_negative_control_a_consumer_on_the_exports_bucket_fails(self):
         consumers = {
             **CONSUMERS,
-            "web-app-exports": {
-                "bucket": VARS["SEAWEEDFS_EXPORT"]["bucket"],
-                "access_key": "ex-ak",
-                "secret_key": "ex-sk",
-                "public": False,
-            },
+            "web-app-exports": _consumer(
+                VARS["SEAWEEDFS_EXPORT"]["bucket"], public=False
+            ),
         }
         self.assertEqual(
             export_findings(_render(consumers, [], export=True)),
@@ -269,6 +268,48 @@ class TestS3Identities(unittest.TestCase):
                 self.assertRaises(AnsibleFilterError),
             ):
                 template.render(**_variables(records))
+
+
+def _actions(consumers):
+    """Args:
+    consumers: what lookup('objstore', <role>) answers per consumer role.
+
+    Returns:
+        The actions of every rendered identity, keyed by identity name.
+    """
+    return {
+        identity["name"]: identity.get("actions", [])
+        for identity in _render(consumers, [])
+    }
+
+
+class TestAnonymousRead(unittest.TestCase):
+    def test_public_consumer_gets_anonymous_bucket_read(self):
+        identities = _actions({"web-app-foo": _consumer("foo", public=True)})
+        self.assertIn("Read:foo", identities["anonymous"])
+
+    def test_object_acl_consumer_gets_no_anonymous_bucket_read(self):
+        identities = _actions(
+            {
+                "web-app-foo": _consumer("foo", public=True),
+                "web-app-tube": _consumer("tube", public=True, object_acl=True),
+            }
+        )
+        self.assertNotIn("Read:tube", identities["anonymous"])
+        self.assertIn("Read:foo", identities["anonymous"])
+
+    def test_no_anonymous_identity_without_anonymous_grant(self):
+        identities = _actions(
+            {"web-app-tube": _consumer("tube", public=True, object_acl=True)}
+        )
+        self.assertNotIn("anonymous", identities)
+
+    def test_object_acl_consumer_keeps_its_signed_access(self):
+        identities = _actions(
+            {"web-app-tube": _consumer("tube", public=True, object_acl=True)}
+        )
+        self.assertIn("Read:tube", identities["web-app-tube"])
+        self.assertIn("WriteAcp:tube", identities["web-app-tube"])
 
 
 if __name__ == "__main__":

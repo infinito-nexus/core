@@ -31,26 +31,7 @@ VARS = ROLE / ROLE_FILE_VARS_MAIN
 LOKI_HOST = "docs_docs_sites,loki_data"
 IGNORED = "registry.local:5000/grafana/promtail:3.4"
 KEPT = "registry.local:5000/grafana/loki:3.4"
-STUB = """#!/usr/bin/env bash
-if [[ -n "${STUB_FAIL:-}" ]]; then
-    exit 1
-fi
-rows() {
-    tr ',' '\\n' <<<"${STUB_CONTAINERS:-}" | sed '/^$/d'
-}
-if [[ "$*" == "volume ls -q" ]]; then
-    tr ',' '\\n' <<<"${STUB_VOLUMES}" | sed '/^$/d'
-elif [[ "$1 $2 $3" == "ps -q --filter" && "$#" == 4 ]]; then
-    rows | awk -F'|' -v volume="${4#volume=}" '$2 == volume { print $1 }'
-elif [[ "$1 $2 $3 $4 $5" == "inspect --type container --format {{.Config.Image}}" ]]; then
-    shift 5
-    for id in "$@"; do
-        rows | awk -F'|' -v id="${id}" '$1 == id { print $3 }'
-    done
-else
-    exit 64
-fi
-"""
+STUB = Path(__file__).parent / "fixtures" / "subjects_container.sh"
 
 
 def _subjects(
@@ -75,9 +56,7 @@ def _subjects(
         The finished probe.
     """
     with tempfile.TemporaryDirectory() as bin_dir:
-        stub = Path(bin_dir) / "container"
-        stub.write_text(STUB, encoding="utf-8")
-        stub.chmod(0o755)
+        (Path(bin_dir) / "container").symlink_to(STUB)
         env = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",

@@ -1,0 +1,28 @@
+---
+- name: "🔍 Look for the installed mailbox watch unit"
+  ansible.builtin.stat:
+    path: "{{ MAILBOX_WATCH_UNIT_FILE }}"
+  register: mailbox_watch_unit_file
+
+- name: "🧹 Retire the mailbox watch unit"
+  when: mailbox_watch_unit_file.stat.exists
+  block:
+    - name: "⏹️ Stop and disable the mailbox watch"
+      ansible.builtin.systemd:
+        name: "{{ MAILBOX_WATCH_UNIT }}"
+        state: stopped
+        enabled: false
+
+    - name: "🗑️ Delete the mailbox watch unit file"
+      ansible.builtin.file:
+        path: "{{ MAILBOX_WATCH_UNIT_FILE }}"
+        state: absent
+
+    - name: "🔄 Reload systemd after retiring the mailbox watch"
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+- name: "🗑️ Delete the mailbox watch script"
+  ansible.builtin.file:
+    path: "{{ MAILBOX_WATCH_SCRIPT_DIR }}"
+    state: absent

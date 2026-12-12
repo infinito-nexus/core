@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import unittest
+from urllib.parse import urlsplit
+from urllib.request import proxy_bypass_environment
 
 from jinja2 import DictLoader, Environment, select_autoescape
 
@@ -38,6 +40,8 @@ def env_templates():
     environment.filters["to_json"] = json.dumps
     environment.filters["dotenv_quote"] = dotenv_quote
     environment.filters["bool"] = bool
+    environment.filters["combine"] = lambda base, extra: {**base, **extra}
+    environment.filters["urlsplit"] = lambda url, part: getattr(urlsplit(url), part)
     return environment
 
 
@@ -97,6 +101,21 @@ def forwarding_findings(env, image):
     return []
 
 
+def request_proxy(env, url):
+    """Args:
+    env: the environment of a runner, ``{name: value}``.
+    url: the URL the runner requests.
+
+    Returns:
+        The proxy the runner's HTTP client sends that request through, empty
+        when it connects to the host directly.
+    """
+    parts = urlsplit(url)
+    if proxy_bypass_environment(parts.netloc, {"no": env.get("NO_PROXY", "")}):
+        return ""
+    return env.get(f"{parts.scheme.upper()}_PROXY", "")
+
+
 class RunnerForwardedEnvTests(unittest.TestCase):
     def runners(self):
         return {
@@ -122,6 +141,24 @@ class RunnerForwardedEnvTests(unittest.TestCase):
                     {key: env.get(key) for key in REQUIRED},
                     {"EGRESS_PROXY": EGRESS, "HTTPS_PROXY": f"http://{EGRESS}"},
                 )
+
+    def test_the_export_runner_polls_the_server_past_its_egress_proxy(self):
+        env = render_env(EXPORT_ENV)
+        self.assertEqual(request_proxy(env, env["SEMAPHORE_WEB_ROOT"]), "")
+
+    def test_the_export_runner_still_reaches_other_hosts_through_its_proxy(self):
+        env = render_env(EXPORT_ENV)
+        for url in ("https://auth.example.org/realms/main", "http://s3.example.org"):
+            with self.subTest(url):
+                self.assertEqual(request_proxy(env, url), f"http://{EGRESS}")
+
+    def test_negative_control_an_export_runner_without_the_bypass_polls_through_the_proxy(
+        self,
+    ):
+        env = {**render_env(EXPORT_ENV), "NO_PROXY": ""}
+        self.assertEqual(
+            request_proxy(env, env["SEMAPHORE_WEB_ROOT"]), f"http://{EGRESS}"
+        )
 
     def test_negative_control_a_dropped_name_is_found(self):
         for name, (env, image) in self.runners().items():

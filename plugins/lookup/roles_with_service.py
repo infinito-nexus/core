@@ -44,7 +44,7 @@ Kwargs:
     direction: opt-in MCP filter. When set (``server``/``client``/``both``),
         only roles whose block declares that ``direction`` (or ``both``)
         are returned, and each entry additionally carries ``transport``,
-        ``auth``, ``auth_subject``, ``credential`` (``owner``/``source``/
+        ``auth``, ``auth_subject``, ``implementation``, ``credential`` (``owner``/``source``/
         ``key``), ``allowed_consumers``, ``supported_transports``,
         ``supported_auths`` and an ``endpoint`` dict
         (``service_key``, ``path``, ``port`` taken from the
@@ -297,6 +297,7 @@ class LookupModule(LookupBase):
                 )
                 entry["auth"] = block.get("auth")
                 entry["auth_subject"] = block.get("auth_subject")
+                entry["implementation"] = block.get("implementation")
                 entry["credential"] = {
                     "owner": credential.get("owner"),
                     "source": credential.get("source"),

@@ -10,15 +10,11 @@ from utils.cache.yaml import load_yaml_any
 
 from .test_audit_device import ROLE_DIR, jinja_env
 
-FAKE_CONTAINER = '#!/bin/sh\n[ "$1" = exec ] || exit 99\nshift 3\nexec "$@"\n'
-FAKE_BAO = """#!/bin/sh
-printf '%s|%s\\n' "${BAO_TOKEN:-}" "$*" >>"$BAO_FAKE_CALLS"
-case "$*" in
-  *"auth/approle/login"*)
-    cat >/dev/null
-    printf '{\\n  "auth": {\\n    "client_token": "broker-token",\\n    "accessor": "broker-acc-1"\\n  }\\n}\\n' ;;
-esac
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKES = {
+    "container": FIXTURES / "dns_broker" / "container.sh",
+    "bao": FIXTURES / "dns_broker" / "bao.sh",
+}
 
 
 def probe_task() -> dict:
@@ -39,10 +35,8 @@ class TestTheDnsBrokerProbe(unittest.TestCase):
             .render(OPENBAO_LOCAL_CID="openbao-cid", OPENBAO_DNS_BROKER_ROLE_ID="rid")
         )
         with tempfile.TemporaryDirectory() as scratch:
-            for name, body in (("container", FAKE_CONTAINER), ("bao", FAKE_BAO)):
-                tool = Path(scratch, name)
-                tool.write_text(body, encoding="utf-8")
-                tool.chmod(0o755)
+            for name, fixture in FAKES.items():
+                Path(scratch, name).symlink_to(fixture)
             calls = Path(scratch, "calls")
             completed = subprocess.run(
                 ["sh", "-c", command],

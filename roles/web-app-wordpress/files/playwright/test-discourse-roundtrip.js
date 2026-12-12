@@ -53,7 +53,7 @@ exports.register = function (shared) {
       for (const name of [/welcome to the editor/i, /choose a pattern/i]) {
         const dialog = wpPage.getByRole("dialog", { name });
         await wpPage.addLocatorHandler(dialog, async () => {
-          await dialog.getByRole("button", { name: /^close$/i }).click();
+          await wpPage.keyboard.press("Escape");
         });
       }
 
@@ -71,8 +71,11 @@ exports.register = function (shared) {
         editorCanvas.or(topLevelTitleBox).first(),
         "Expected the block editor to render"
       ).toBeVisible({ timeout: resolveTimeout(60_000) });
-      const titleBox =
-        (await editorCanvas.count()) > 0 ? iframedTitleBox : topLevelTitleBox;
+      const iframed = (await editorCanvas.count()) > 0;
+      const titleBox = iframed ? iframedTitleBox : topLevelTitleBox;
+      const bodyParagraph = (iframed ? editorCanvas.contentFrame() : wpPage)
+        .locator("p.wp-block-paragraph[contenteditable='true']")
+        .first();
       await expect(titleBox, "Expected the post title editor").toBeVisible({
         timeout: resolveTimeout(60_000),
       });
@@ -83,7 +86,12 @@ exports.register = function (shared) {
       // search instead of the post body. Pressing Enter at the end of
       // the title block splits a new paragraph below, focused.
       await titleBox.press("Enter");
-      await wpPage.keyboard.type(postBody);
+      await expect(async () => {
+        await bodyParagraph.fill(postBody);
+        await expect(bodyParagraph).toHaveText(postBody, { timeout: resolveTimeout(2_000) });
+      }, "Expected the post body in the first paragraph").toPass({
+        timeout: resolveTimeout(60_000),
+      });
       // Defensive: close the command palette if a previous keypress
       // surfaced it so it doesn't intercept later clicks.
       await wpPage.keyboard.press("Escape").catch(() => {});

@@ -4,18 +4,9 @@ import json
 import os
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
-FAKE_CONTAINER = """#!/bin/sh
-[ "$1" = exec ] || exit 99
-shift
-[ "$1" = -i ] && shift
-shift
-exec "$@"
-"""
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
 
 FAKE_BAO = """
 import json
@@ -203,8 +194,8 @@ def install(scratch: Path) -> dict[str, str]:
         The environment a command runs with to reach the fakes.
     """
     container = scratch / "container"
-    container.write_text(FAKE_CONTAINER, encoding="utf-8")
-    container.chmod(0o755)
+    if not container.is_symlink():
+        container.symlink_to(FAKE_CONTAINER)
     bao = scratch / "bao"
     bao.write_text(f"#!{sys.executable}\n{FAKE_BAO}", encoding="utf-8")
     bao.chmod(0o755)

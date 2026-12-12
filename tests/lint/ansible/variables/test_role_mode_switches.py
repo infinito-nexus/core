@@ -34,8 +34,8 @@ from utils.cache.yaml import load_yaml_any
 from utils.meta.scan import ROLES_DIR, iter_role_dirs
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mode_switches import MODE_SWITCHES as SWITCHES
 
-SWITCHES: dict[str, str] = {"debug": "DEBUG", "validate": "VALIDATE"}
 YAML_SUFFIXES = frozenset({".yml", ".yaml"})
 GLOBAL_NAME = re.compile(rf"(?<![\w.])(?:{'|'.join(SWITCHES.values())})(?!\w)")
 JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)

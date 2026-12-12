@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -25,6 +26,11 @@ DEPLOYED = "deployed"
 LOG_TAIL = 40
 QUEUE_SEPARATOR = ":"
 RUN_SILENCE_SECONDS = 3600
+STOP_SIGNALS = frozenset({signal.SIGTERM, signal.SIGINT, signal.SIGHUP})
+
+
+class BuildStopped(subprocess.CalledProcessError):
+    pass
 
 
 def write_json(path, payload):
@@ -61,6 +67,14 @@ class Builder:
         self._save_state(marker, **{**state, "state": "failed", "ref": ref})
         tail = "\n".join(state["log"])
         print(f"build {marker} failed: {exc}\n{tail}", file=sys.stderr, flush=True)
+
+    def _stopped(self, marker, exc):
+        """Args:
+        marker: queue file name, ``version`` or ``version:code``.
+        exc: the :class:`BuildStopped` the run raised.
+        """
+        (self.states / f"{marker}.json").unlink(missing_ok=True)
+        print(f"build {marker} stopped: {exc}", file=sys.stderr, flush=True)
 
     def _failed_at(self, marker):
         """Return the ref whose build of ``marker`` last failed, else empty.
@@ -99,6 +113,8 @@ class Builder:
             finally:
                 ended.set()
                 watchdog.join()
+        if -process.returncode in STOP_SIGNALS:
+            raise BuildStopped(process.returncode, command)
         if process.returncode:
             raise subprocess.CalledProcessError(process.returncode, command)
 
@@ -177,6 +193,8 @@ class Builder:
             for code in translated:
                 if code in self.preload:
                     self.request(version, code, background=True)
+        except BuildStopped as exc:
+            self._stopped(version, exc)
         except (OSError, subprocess.CalledProcessError, tarfile.TarError) as exc:
             self._failed(version, state, exc, ref)
         finally:
@@ -359,6 +377,8 @@ class Builder:
             )
             self._publish_site(self.translations / version, code, target / "html", ref)
             self._ready(marker)
+        except BuildStopped as exc:
+            self._stopped(marker, exc)
         except (OSError, subprocess.CalledProcessError, tarfile.TarError) as exc:
             self._failed(marker, state, exc, ref)
         finally:

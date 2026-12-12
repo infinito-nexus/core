@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from utils.roles.lifecycle import tested_lifecycles
+from utils.roles.lifecycle import envelope
 from utils.roles.meta_lookup import get_role_lifecycle
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ def classify(
     roles_dir: Path,
 ) -> Coverage:
     """Split every spec into triggered, genuinely uncovered, and excluded."""
-    tested = tested_lifecycles()
+    tested = frozenset(envelope().split())
     triggered: list[Triggered] = []
     uncovered: list[tuple[str, str]] = []
     excluded: list[Excluded] = []

@@ -25,6 +25,7 @@ Environment:
     WEBHOOK_SECRET:             shared secret webhook signatures are checked against.
     PUBLICLY_REACHABLE:         ``true`` receives webhooks; ``false`` also polls.
     POLL_INTERVAL:              seconds between provider polls when not reachable.
+    PROBE_TIMEOUT:              seconds a lane-load read may stall per socket step.
     DATABASE_URL:               svc-db-postgres DSN for checkpoints and audit.
     CHECKPOINT_ENCRYPTION_KEY:  handle the EncryptedSerializer uses; never logged.
     CHECKPOINT_RETENTION_DAYS:  retention of stored checkpoints.
@@ -41,8 +42,9 @@ Environment:
                                 absent, a webhook is audited but not acted on.
     INFINITO_INFRA_RUNNER_CONTAINER: the infra runner holding the translation
                                 tools, whose own load the day rule leaves out;
-                                absent, or without the ``docker`` CLI, no load is
-                                measured and no load rule fires.
+                                absent, no load is measured and no load rule fires.
+    ENGINE_SOCKET:              socket-proxy socket the lane's load is read through;
+                                absent, no load is measured and no load rule fires.
     REQUEST_TIMEOUT:            seconds a proxied request may take.
 """
 
@@ -81,6 +83,7 @@ ORCHESTRATOR_KEY = ENV["ORCHESTRATOR_KEY"]
 WEBHOOK_SECRET = ENV["WEBHOOK_SECRET"].encode()
 PUBLICLY_REACHABLE = ENV["PUBLICLY_REACHABLE"].lower() == "true"
 POLL_INTERVAL = int(ENV["POLL_INTERVAL"])
+PROBE_TIMEOUT = int(ENV["PROBE_TIMEOUT"])
 REQUEST_TIMEOUT = int(ENV["REQUEST_TIMEOUT"])
 CRON_ENTRIES = json.loads(ENV["CRON_ENTRIES"] or "[]")
 CHANNELS = json.loads(ENV["CHANNELS"] or "[]")
@@ -95,6 +98,7 @@ LOCK_DIR = Path(ENV["ORCHESTRATOR_LOCK_DIR"])
 BOARD_URL = ENV["BOARD_URL"]
 GITHUB_TOKEN = ENV.get("GITHUB_TOKEN")
 LANE_CONTAINER = ENV.get("INFINITO_INFRA_RUNNER_CONTAINER")
+ENGINE_SOCKET = ENV.get("ENGINE_SOCKET")
 GITHUB_API = "https://api.github.com"
 GATE_POLL_SECONDS = 5.0
 HERE = Path(__file__).resolve().parent
@@ -451,7 +455,11 @@ def cron_loop():
         time.sleep(60 - time.time() % 60)
         try:
             stat, pair, accelerated = probe.lane_load(
-                stat, container=LANE_CONTAINER, timeout=REQUEST_TIMEOUT, log=log
+                stat,
+                container=LANE_CONTAINER,
+                engine_socket=ENGINE_SOCKET,
+                timeout=PROBE_TIMEOUT,
+                log=log,
             )
             actions = scheduler.tick(
                 CRON_ENTRIES,

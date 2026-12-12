@@ -27,10 +27,7 @@ GITHUB = {
     "GITHUB_REPOSITORY_OWNER": "Acme",
     "INFINITO_GHCR_MIRROR_PREFIX": "mirror",
 }
-FAKE_DOCKER = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >>"${FAKE_DOCKER_CALLS}"
-exit 1
-"""
+FAKE_DOCKER = Path(__file__).parent / "fixtures" / "docker.sh"
 
 
 def resolve(tmp: Path, **overrides: str) -> tuple[subprocess.CompletedProcess, str]:
@@ -43,9 +40,7 @@ def resolve(tmp: Path, **overrides: str) -> tuple[subprocess.CompletedProcess, s
     """
     bin_dir = tmp / "bin"
     bin_dir.mkdir()
-    docker = bin_dir / "docker"
-    docker.write_text(FAKE_DOCKER, encoding="utf-8")
-    docker.chmod(0o755)
+    (bin_dir / "docker").symlink_to(FAKE_DOCKER)
     calls = tmp / "calls"
     calls.touch()
     env = {k: v for k, v in os.environ.items() if k not in STRIPPED}

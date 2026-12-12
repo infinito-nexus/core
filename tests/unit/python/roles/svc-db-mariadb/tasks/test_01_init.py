@@ -28,23 +28,11 @@ ROOT_LOGINS = {
 CLIENT = re.compile(r"(?<![\w-])mariadb(?![\w-])")
 PASSWORD_FLAG = re.compile(r"(?<![\w-])(?:-p|--password)")
 SQL = "SELECT 1;\n"
-CONTAINER = """#!/bin/sh
-printf '%s\\n' "$*" >> "$STUB_LOG/argv"
-shift
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -e|-u|-w) shift 2 ;;
-    -*) shift ;;
-    *) shift; break ;;
-  esac
-done
-exec "$@"
-"""
-MARIADB = """#!/bin/sh
-printf '%s\\n' "$*" >> "$STUB_LOG/argv"
-printf '%s' "$MYSQL_PWD" > "$STUB_LOG/password"
-cat > "$STUB_LOG/sql"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+STUBS = {
+    "container": FIXTURES / "container.sh",
+    "mariadb": FIXTURES / "mariadb.sh",
+}
 
 
 def _tasks(node):
@@ -94,10 +82,8 @@ class TestRootPasswordStaysInTheContainer(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name, body in (("container", CONTAINER), ("mariadb", MARIADB)):
-            stub = self.root / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in STUBS.items():
+            (self.root / name).symlink_to(fixture)
 
     def _run(
         self, shell: str, command: str, password: str

@@ -25,7 +25,7 @@ test:
   enabled: false
   shared: false
   image: alpine
-  version: "3.24"
+  version: "3.25"
   workspace_order:
     SALES_ORDER: DRILL
     LINE: "1"

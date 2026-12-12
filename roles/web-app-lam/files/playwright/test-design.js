@@ -177,6 +177,7 @@ exports.register = function () {
     for (const mode of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: mode });
       await assertToken(page, "body", "background-color", "--design-surface-1", `lam body ${mode}`);
+      await assertToken(page, "div.lam-full-size-background", "background-color", "--design-surface-1", `lam backdrop ${mode}`);
       await assertToken(page, "body", "color", "--design-text", `lam text ${mode}`);
       await assertToken(page, ".roundedShadowBox", "background-color", "--design-surface-2", `lam login box ${mode}`);
       await assertToken(page, LOGIN_BUTTON, "background-color", "--design-primary", `lam login button ${mode}`);

@@ -271,6 +271,15 @@ any database it recreates still running, aborts the run before anything is
 replayed. Database mode is local-only — the credentials live in the target
 host's own `databases.csv`.
 
+A database volume of this host that the generation holds no copy of fails the
+step with exit 1, naming the volume, once every dump the generation does hold
+is replayed. baudolo leaves a volume whose backup failed out of the generation
+and out of its manifest, so the step asks the host which database volumes
+exist: the `<entity>_database` volume of every app with a database and the
+volumes of the `svc-db-*` providers. A database volume held as a file copy,
+such as a provider no app consumes, comes back through its volume step and is
+not reported.
+
 ### A single volume
 
 Run `files/python/recover.py` on the backed-up host to restore one volume's files:

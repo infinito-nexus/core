@@ -18,16 +18,12 @@ KEYS = (
     "INFINITO_CACHE_PACKAGE_HOST_PATH",
     SHARED,
 )
-STUB = "#!/usr/bin/env bash\nexit 0\n"
-RAW_DOCKER_STUB = '#!/usr/bin/env bash\nprintf "raw-docker %s\\n" "$*" >>"$STUB_LOG"\n'
-PYTHON_STUB = """#!/usr/bin/env bash
-printf 'python %s\\n' "$*" >>"$STUB_LOG"
-case "$3" in
-cache-name) echo "inner-$4" ;;
-docker) [[ "$4" == ps ]] && printf '%s\\n' inner-registry inner-package {1..10000} ;;
-esac
-exit 0
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+STUBS = {
+    "docker": FIXTURES / "clean" / "docker.sh",
+    "sudo": FIXTURES / "clean" / "noop.sh",
+    "python-stub": FIXTURES / "clean" / "python.sh",
+}
 
 
 def clean(
@@ -56,10 +52,8 @@ def clean(
             (folder / "blob").write_text("cached")
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        stubs = {"docker": RAW_DOCKER_STUB, "sudo": STUB, "python-stub": PYTHON_STUB}
-        for name, body in stubs.items():
-            (bin_dir / name).write_text(body)
-            (bin_dir / name).chmod(0o755)
+        for name, fixture in STUBS.items():
+            (bin_dir / name).symlink_to(fixture)
         loader.write_text(
             f"export PYTHON={bin_dir / 'python-stub'}\n"
             + "".join(f"export {key}={folders[key]}\n" for key in exported)

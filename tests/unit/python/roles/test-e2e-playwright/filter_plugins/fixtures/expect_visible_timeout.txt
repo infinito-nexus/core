@@ -1,0 +1,136 @@
+  1) tests/test-design.js:174:1 › design: administration tiles and disabled fields take the palette instead of upstream literals
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  locator('#content form').first()
+    Expected: visible
+    Received: hidden
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeVisible" locator('#content form').first() with timeout 10000ms
+      - waiting for locator('#content form').first()
+        24 × locator resolved to <form method="post" data-turbo="false" accept-charset="UTF-8" id="avatar-settings-form" enctype="multipart/form-data" action="/my/avatar/update_settings">…</form>
+           - unexpected value "hidden"
+
+
+      44 | function shown(selector) {
+      45 |   return async (page) => {
+    > 46 |     await expect(page.locator(selector).first()).toBeVisible({ timeout: resolveTimeout(10_000) });
+         |                                                  ^
+      47 |     await expect(page.locator(".op-loading-indicator:visible, .loading-indicator--background:visible")).toHaveCount(0, { timeout: resolveTimeout(10_000) });
+      48 |   };
+      49 | }
+        at /e2e/tests/test-design.js:46:50
+        at /e2e/tests/test-design.js:183:35
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  locator('#content form').first()
+    Expected: visible
+    Received: hidden
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeVisible" locator('#content form').first() with timeout 10000ms
+      - waiting for locator('#content form').first()
+        23 × locator resolved to <form method="post" data-turbo="false" accept-charset="UTF-8" id="avatar-settings-form" enctype="multipart/form-data" action="/my/avatar/update_settings">…</form>
+           - unexpected value "hidden"
+
+
+      44 | function shown(selector) {
+      45 |   return async (page) => {
+    > 46 |     await expect(page.locator(selector).first()).toBeVisible({ timeout: resolveTimeout(10_000) });
+         |                                                  ^
+      47 |     await expect(page.locator(".op-loading-indicator:visible, .loading-indicator--background:visible")).toHaveCount(0, { timeout: resolveTimeout(10_000) });
+      48 |   };
+      49 | }
+        at /e2e/tests/test-design.js:46:50
+        at /e2e/tests/test-design.js:183:35
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  locator('#content form').first()
+    Expected: visible
+    Received: hidden
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeVisible" locator('#content form').first() with timeout 10000ms
+      - waiting for locator('#content form').first()
+        24 × locator resolved to <form method="post" data-turbo="false" accept-charset="UTF-8" id="avatar-settings-form" enctype="multipart/form-data" action="/my/avatar/update_settings">…</form>
+           - unexpected value "hidden"
+
+
+      44 | function shown(selector) {
+      45 |   return async (page) => {
+    > 46 |     await expect(page.locator(selector).first()).toBeVisible({ timeout: resolveTimeout(10_000) });
+         |                                                  ^
+      47 |     await expect(page.locator(".op-loading-indicator:visible, .loading-indicator--background:visible")).toHaveCount(0, { timeout: resolveTimeout(10_000) });
+      48 |   };
+      49 | }
+        at /e2e/tests/test-design.js:46:50
+        at /e2e/tests/test-design.js:183:35
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry2/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-design-administ-a7b42-nstead-of-upstream-literals-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests/test-design.js:174:1 › design: administration tiles and disabled fields take the palette instead of upstream literals
+  7 skipped
+  19 passed (1.6m)

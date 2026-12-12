@@ -32,7 +32,7 @@
   vars:
     KEYCLOAK_EXEC_CONTAINER: "container exec -i {{ OPENTALK_KEYCLOAK_LOCAL_CID | quote }}" # nocheck: container-exec-resolver  OPENTALK_KEYCLOAK_LOCAL_CID resolved at delegate_to runtime
     KEYCLOAK_KCADM: "/opt/keycloak/bin/kcadm.sh"
-    KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:8080"
+    KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
   register: opentalk_kcadm_login
   retries: 6
   delay: 10

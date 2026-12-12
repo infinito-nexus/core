@@ -4,7 +4,6 @@ import base64
 import json
 import os
 import re
-import stat
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +16,7 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from ._fake_pve import PERL, ROLE, SCRIPTS, run_script
 
 SCRIPT = read_text(str(SCRIPTS / "access.pl"))
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 TASK = next(
     task
@@ -275,25 +275,12 @@ class TestLocalRealms(unittest.TestCase):
             self.assertIn(f"-e {name}", cmd)
 
 
-def _fake_container(root: Path) -> Path:
-    tool = root / "container"
-    tool.write_text(
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$@" > "$OUT/argv"\n'
-        'printf \'%s\' "$PROXMOX_REALM_CLIENT_SECRET_B64" > "$OUT/env"\n'
-        'cat > "$OUT/stdin"\n',
-        encoding="utf-8",
-    )
-    tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
-    return tool
-
-
 def _run_cmd(
     cmd: str, stdin: str
 ) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        _fake_container(root)
+        (root / "container").symlink_to(FAKE_CONTAINER)
         result = subprocess.run(
             ["sh", "-c", cmd],
             input=stdin,

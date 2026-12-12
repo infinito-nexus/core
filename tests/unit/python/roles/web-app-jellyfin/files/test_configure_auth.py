@@ -62,64 +62,8 @@ SCENARIOS = {
     ),
 }
 
-_RECORD = r"""#!/usr/bin/env bash
-record() {
-  local file="$1" IFS=$'\x1f'
-  shift
-  printf '%s\x1e' "$*" >> "${STUB_LOG}/${file}"
-}
-"""
-
-STUBS = {
-    "container": _RECORD
-    + r"""record argv container "$@"
-[ "$1" = "exec" ] || exit 0
-shift
-stdin=/dev/null
-if [ "$1" = "-i" ]; then
-  shift
-  stdin="$(mktemp "${STUB_LOG}/stdin.XXXXXX")"
-  cat > "${stdin}"
-  record stdin "${@:2}" "$(cat "${stdin}")"
-fi
-shift
-export TMPDIR="${STUB_CONTAINER_TMP}"
-exec "${@//\/config\//${STUB_CONFIG}/}" < "${stdin}"
-""",
-    "curl": _RECORD
-    + r"""record argv curl "$@"
-url=""
-body=""
-prev=""
-files=()
-for arg in "$@"; do
-  case "${arg}" in
-    http://*) url="${arg}" ;;
-    @-) body="$(cat)" ;;
-  esac
-  if [ "${prev}" = "-H" ] && [ "${arg:0:1}" = "@" ]; then
-    files+=("${arg:1}")
-  fi
-  prev="${arg}"
-done
-for file in "${files[@]}"; do
-  record headers "${url}" "${file}" "$(cat "${file}")"
-done
-case "${url}" in
-  */Users/AuthenticateByName)
-    case "${body}" in
-      *"\"Pw\":\"${STUB_PIN}\""*) printf '%s' "${STUB_PIN_AUTH_RESPONSE}" ;;
-      *) [ ! -e "${STUB_LOG}/password-accepted" ] || printf '%s' "${STUB_AUTH_RESPONSE}" ;;
-    esac
-    ;;
-  */Users/ForgotPassword)
-    printf '{"Pin":"%s"}' "${STUB_PIN}" > "${STUB_CONFIG}/passwordreset.json"
-    ;;
-  */Users/*/Password) : > "${STUB_LOG}/password-accepted" ;;
-esac
-""",
-    "sleep": "#!/bin/sh\nexit 0\n",
-}
+FIXTURES = Path(__file__).parent / "fixtures"
+STUBS = ("container", "curl", "sleep")
 
 
 class _Run(NamedTuple):
@@ -149,10 +93,8 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
     )
     for directory in (stubs, log, tmp, container_tmp, config):
         directory.mkdir(parents=True)
-    for name, body in STUBS.items():
-        stub = stubs / name
-        stub.write_text(body)
-        stub.chmod(0o755)
+    for name in STUBS:
+        (stubs / name).symlink_to(FIXTURES / f"{name}.sh")
     if scenario.password_accepted:
         (log / "password-accepted").touch()
     done = subprocess.run(

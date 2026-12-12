@@ -26,6 +26,7 @@ from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles/web-app-joomla"
 TASKS = "10_ldap.yml"
+CONTAINER_STUB = Path(__file__).parent / "fixtures" / "container.sh"
 DRIFT = "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
 SCOPE = 'form:has([name="jform[params][search_string]"]) '
 LDAP = {
@@ -236,9 +237,7 @@ class TestBindCredentialHandOver(unittest.TestCase):
         )
         stdin = _templated(_trust_as_template(task["args"]["stdin"]), variables, {})
         with tempfile.TemporaryDirectory() as bin_dir:
-            stub = Path(bin_dir) / "container"
-            stub.write_text('#!/bin/sh\nprintf "<%s>" "$J_LDAP_BIND_PASSWORD"\n')
-            stub.chmod(0o755)
+            (Path(bin_dir) / "container").symlink_to(CONTAINER_STUB)
             return subprocess.run(
                 ["bash", "-c", command],
                 input=stdin + "\n",

@@ -18,14 +18,17 @@ LEGEND = (
 
 
 def _id(prefix: str, name: str) -> str:
-    return prefix + "".join(char if char.isalnum() else "_" for char in name)
+    return prefix + "".join(
+        char if char.isalnum() else f"_{ord(char):x}_" for char in name
+    )
 
 
 def render(spot: Lifecycle) -> str:
-    """The managed block: the legend and the Mermaid flowchart.
-
-    Args:
+    """Args:
         spot: the loaded ``meta/lifecycle.yml``.
+
+    Returns:
+        The managed block: the legend and the Mermaid flowchart.
     """
     lines = [LEGEND, "", "```mermaid", "flowchart LR"]
     for name in spot.order:
@@ -50,11 +53,12 @@ def render(spot: Lifecycle) -> str:
 
 
 def replace_block(text: str, block: str) -> str:
-    """*text* with everything between the lifecycle markers replaced by *block*.
-
-    Args:
+    """Args:
         text: the document.
         block: the rendered block.
+
+    Returns:
+        *text* with everything between the markers replaced by *block*.
 
     Raises:
         ValueError: the markers are missing, repeated or out of order.

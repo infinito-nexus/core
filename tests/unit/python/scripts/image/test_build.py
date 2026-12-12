@@ -9,15 +9,7 @@ from utils.cache.files import read_text
 
 SCRIPT = PROJECT_ROOT / "scripts/image/build.sh"
 
-DOCKER_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >>"${STUB_LOG}"
-if [ "$1 $2" = "image inspect" ]; then
-\texit 1
-fi
-if [ "$1 $2 $3" = "builder prune --help" ]; then
-\tprintf '      --max-used-space bytes   Maximum amount of disk space allowed to keep for cache\\n'
-fi
-"""
+DOCKER_STUB = Path(__file__).parent / "fixtures" / "build-labels-docker.sh"
 
 
 class TestImageBuildLabels(unittest.TestCase):
@@ -33,30 +25,23 @@ class TestImageBuildLabels(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / "bin"
             bin_dir.mkdir()
-            stub = bin_dir / "docker"
-            stub.write_text(DOCKER_STUB)
-            stub.chmod(0o755)
+            (bin_dir / "docker").symlink_to(DOCKER_STUB)
             log = Path(tmp) / "calls"
-            env = dict(os.environ)
-            env.update(
-                {
-                    "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
-                    "HOME": tmp,
-                    "STUB_LOG": str(log),
-                    "INFINITO_DISTRO": "debian",
-                    "INFINITO_PARENT_IMAGE": "debian:stable",
-                    "INFINITO_IMAGE_REPOSITORY": "probe",
-                    "INFINITO_SRC_DIR": "/opt/src/infinito",
-                    "INFINITO_VENV_DIR": "/opt/venvs/infinito",
-                    "INFINITO_PACKAGE_INSTALL_SCRIPT": "package.sh",
-                    "INFINITO_PYTHON_INSTALL_SCRIPT": "python.sh",
-                    "INFINITO_DOCKER_CLI_INSTALL_SCRIPT": "docker-cli.sh",
-                    "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
-                    "INFINITO_GPU_COUNT": "0",
-                }
-            )
-            for key in ("GITHUB_REPOSITORY", "GITHUB_REPOSITORY_OWNER", "OWNER"):
-                env.pop(key, None)
+            env = {
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                "HOME": tmp,
+                "STUB_LOG": str(log),
+                "INFINITO_DISTRO": "debian",
+                "INFINITO_PARENT_IMAGE": "debian:stable",
+                "INFINITO_IMAGE_REPOSITORY": "probe",
+                "INFINITO_SRC_DIR": "/opt/src/infinito",
+                "INFINITO_VENV_DIR": "/opt/venvs/infinito",
+                "INFINITO_PACKAGE_INSTALL_SCRIPT": "package.sh",
+                "INFINITO_PYTHON_INSTALL_SCRIPT": "python.sh",
+                "INFINITO_DOCKER_CLI_INSTALL_SCRIPT": "docker-cli.sh",
+                "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
+                "INFINITO_GPU_COUNT": "0",
+            }
             done = subprocess.run(
                 ["bash", str(SCRIPT), *args],
                 cwd=tmp,

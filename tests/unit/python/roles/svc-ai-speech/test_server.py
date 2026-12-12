@@ -28,6 +28,7 @@ from plugins.filter.resource_filter import resolve_cpus
 from plugins.lookup.cache_artefacts import LookupModule as CacheArtefacts
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.docker.image.architecture_tags import architecture_tags
 from utils.roles.entity.name import entity_name
@@ -87,6 +88,8 @@ def _artefacts() -> dict:
 
 
 def _lookup(name, *terms, **_kwargs):
+    if name == "users":
+        return get_user_defaults()[terms[0]]
     if terms[0] != ROLE:
         raise AssertionError(f"unexpected lookup {name} {terms}")
     if name == "config":

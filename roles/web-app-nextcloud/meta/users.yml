@@ -13,4 +13,33 @@ mcp-web-app-nextcloud:
   lastname: MCP
   accounts: []
   description: Account the Nextcloud MCP app password is issued for; an app password carries the full rights of its account
+nobody: {}
 platform_administrator: {}
+www-data-alpine:
+  username: www-data
+  uid: 82
+  gid: 82
+  scope: container
+  accounts: []
+  description: "nextcloud:*-fpm-alpine image (FROM php:*-fpm-alpine): docker-library/php alpine Dockerfile adduser -u 82 www-data, Alpine group www-data 82"
+spreedbackend:
+  username: spreedbackend
+  uid: 850
+  gid: 850
+  scope: container
+  accounts: []
+  description: "strukturag/nextcloud-spreed-signaling image: v2.2.0 docker/server/Dockerfile addgroup -g 850, adduser --uid 850 spreedbackend"
+recording:
+  username: recording
+  uid: 122
+  gid: 122
+  scope: container
+  accounts: []
+  description: "talk recording image built by files/Dockerfiles/Recording/Dockerfile with this uid and gid pinned"
+janus:
+  username: janus
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "talk Janus image built by files/Dockerfiles/Janus/Dockerfile with this uid and gid pinned"

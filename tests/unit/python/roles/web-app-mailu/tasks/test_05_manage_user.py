@@ -20,22 +20,7 @@ PASSWORDS = (
     "S3cr3t\\back\\slash",
     "S3cr3t trailing  ",
 )
-CONTAINER = """#!/bin/sh
-printf '%s\\n' "$*" >> "$STUB_LOG/argv"
-shift
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -e|-u|-w) shift 2 ;;
-    -*) shift ;;
-    *) shift; break ;;
-  esac
-done
-exec "$@"
-"""
-FLASK = """#!/bin/sh
-for argument in "$@"; do last="$argument"; done
-printf '%s' "$last" > "$STUB_LOG/password"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _command(prefix: str) -> str:
@@ -62,10 +47,8 @@ class TestManageUserStdin(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name, body in (("container", CONTAINER), ("flask", FLASK)):
-            stub = self.root / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name in ("container", "flask"):
+            (self.root / name).symlink_to(FIXTURES / f"{name}.sh")
 
     def _run(self, shell: str, prefix: str, stdin: str) -> subprocess.CompletedProcess:
         for log in ("argv", "password"):

@@ -1,4 +1,4 @@
-{# Param semaphore_workspace_platform: [{host, port}] of Semaphore, Gitea and OpenBao on their front-proxy ports. #}
+{# Param semaphore_workspace_platform: [{host, port, connect}] of Semaphore, Gitea and OpenBao on their front-proxy ports; connect true admits a CONNECT tunnel (TLS, ssh), false a plain-http request of a network without TLS. #}
 {# Param semaphore_workspace_targets: WORKSPACE_TARGETS as workspace.py pinned them, [{host, port, address}]. #}
 {# Param semaphore_workspace_closed: the networks and host addresses no target reaches. #}
 http_port 3128
@@ -11,7 +11,7 @@ acl CONNECT method CONNECT
 {% for pair in semaphore_workspace_platform %}
 acl platform_{{ loop.index }}_host dstdomain {{ pair.host }}
 acl platform_{{ loop.index }}_port port {{ pair.port | int }}
-http_access allow CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+http_access allow {{ '' if pair.connect else '!' }}CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
 {% endfor %}
 acl closed dst {{ semaphore_workspace_closed | join(' ') }}
 http_access deny closed

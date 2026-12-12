@@ -1,11 +1,14 @@
+import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from ansible.errors import AnsibleFilterError, AnsibleUndefinedVariable
+from ansible.errors import AnsibleError, AnsibleFilterError, AnsibleUndefinedVariable
 from ansible.template import AnsibleUndefined
 
+from utils.cache.base import _render_with_templar
 from utils.cache.yaml import load_yaml_any
+from utils.openbao_client import OpenBaoError, resolve
 from utils.roles.mapping import ROLE_FILE_META_SECRETS
 
 
@@ -147,3 +150,33 @@ def get(
         if obj is _MISSING:
             return default if default is not None else False
     return obj
+
+
+def config_value(
+    value, *, application_id, config_path, applications, templar, variables, caller
+):
+    """Args:
+    value: what :func:`get` read at ``config_path`` of ``application_id``.
+    application_id: the application, named in every failure.
+    config_path: the dotted path the value was read at.
+    applications: the unrendered applications the value came from.
+    templar: the lookup's templar, ``None`` to skip the render.
+    variables: the variables the render sees.
+    caller: the lookup every failure starts with.
+
+    Returns:
+        The value as ``lookup('config', ...)`` returns it: rendered, its vault
+        strings decrypted and an OpenBao reference below
+        ``secrets.credentials`` replaced by the field it names. A reference
+        that cannot be read raises :class:`AnsibleError`.
+    """
+    rendered = _render_with_templar(
+        value,
+        templar=templar,
+        variables=variables,
+        raw_applications=applications,
+    )
+    try:
+        return resolve(rendered, config_path, application_id, os.environ)
+    except OpenBaoError as exc:
+        raise AnsibleError(f"{caller}: {exc}") from None
