@@ -47,7 +47,7 @@
       run_once: true
   when:
     - stack_batch_deferring | length > 0
-    - groups.get('svc-prx-openresty', []) | length > 0
+    - (groups['svc-prx-openresty'] | default([])) | length > 0
 
 - name: "🧱 Serve each deferred late front as its own one-item batch"
   ansible.builtin.include_tasks: batch/serve.yml

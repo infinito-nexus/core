@@ -19,7 +19,7 @@
       delegate_to: "{{ ACCESS_EDGE_HOST }}"
       run_once: true
   when:
-    - groups.get('svc-prx-openresty', []) | length > 0
+    - (groups['svc-prx-openresty'] | default([])) | length > 0
     - not (stack_batch_running | bool)
 
 - name: "🧱 Serve the late front of '{{ stack_late_application_id }}' with one more reload"
