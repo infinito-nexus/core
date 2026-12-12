@@ -48,10 +48,6 @@ SET_FACT = "ansible.builtin.set_fact"
 
 
 def record_file() -> str:
-    """Returns:
-    The ``outputFile`` the last-failed reporter of ``playwright.config.js``
-    writes under a stub ``@playwright/test``, empty without one.
-    """
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "node_modules" / "@playwright" / "test"
         stub.mkdir(parents=True)
