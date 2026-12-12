@@ -95,9 +95,9 @@ class TestSbomCacheAcrossNodes(TestCase):
             _findings, errors = fixtures.SCRIPT.scan(
                 targets or self._targets(node, images),
                 fixtures._config(engines=["syft", "grype"]),
-                self.images,
+                fixtures.SCRIPT.Engines(self.images, runner),
                 layout,
-                runner,
+                "",
             )
         return runner, errors
 
