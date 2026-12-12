@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -77,6 +78,7 @@ DB_MARKERS = {
     "grype": ("6/vulnerability.db",),
     "osv": (OSV_DB_LAYOUT,),
 }
+GRYPE_MAX_BUILT_AGE = dt.timedelta(hours=120)
 
 
 @dataclass(frozen=True)
@@ -1801,6 +1803,49 @@ def database_version(databases: Path, engine: str) -> list[str] | None:
     return stamps
 
 
+def grype_database_current(databases: Path) -> bool:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+
+    Returns:
+        Whether Grype's database records a build time within
+        :data:`GRYPE_MAX_BUILT_AGE`, the age past which Grype refuses to
+        scan; ``False`` when the build time cannot be read.
+    """
+    path = databases / "grype" / DB_MARKERS["grype"][0]
+    try:
+        with contextlib.closing(
+            sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)
+        ) as db:
+            row = db.execute("SELECT build_timestamp FROM db_metadata").fetchone()
+        age = dt.datetime.now(tz=dt.UTC) - dt.datetime.fromisoformat(row[0])
+    except (sqlite3.Error, TypeError, ValueError):
+        return False
+    return age <= GRYPE_MAX_BUILT_AGE
+
+
+def database_stamp(
+    databases: Path, engine: str, config: ScanConfig
+) -> list[str] | None:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+        engine: the engine.
+        config: the scan configuration.
+
+    Returns:
+        The :func:`database_version` a reused report must match; ``None``
+        when no report may be reused: OSV refreshes its database inside the
+        scan, or Grype's database is past the age its own check refuses.
+    """
+    if engine == "osv" and config.db_update:
+        return None
+    if engine == "grype" and not grype_database_current(databases):
+        return None
+    return database_version(databases, engine)
+
+
 def file_digest(path: Path) -> str | None:
     """
     Returns:
@@ -2412,10 +2457,7 @@ def reuse_of(
             for engine in used
         },
         databases={
-            engine: None
-            if engine == "osv" and config.db_update
-            else database_version(layout.databases, engine)
-            for engine in used
+            engine: database_stamp(layout.databases, engine, config) for engine in used
         },
         verdict=verdict,
     )

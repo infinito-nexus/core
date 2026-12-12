@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import datetime as dt
 import functools
 import io
 import re
+import sqlite3
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,6 +51,14 @@ CASES = {
 }
 VERDICT = SCRIPT.verdict_inputs(_config(), _suppressions())
 DURATION = re.compile(r"^⏱️ (?P<label>.+): \d+\.\d+s$")
+GRYPE_CASES = ("grype", "runtime.grype")
+
+
+def grype_database(path: Path, built: dt.datetime) -> None:
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("CREATE TABLE db_metadata (build_timestamp TEXT)")
+        db.execute("INSERT INTO db_metadata VALUES (?)", (str(built),))
+        db.commit()
 
 
 class TestReportReuse(TestCase):
@@ -77,7 +87,10 @@ class TestReportReuse(TestCase):
                 if marker == SCRIPT.OSV_DB_LAYOUT:
                     path = path / "npm.zip"
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("db", encoding="utf-8")
+                if engine == "grype":
+                    grype_database(path, dt.datetime.now(tz=dt.UTC))
+                else:
+                    path.write_text("db", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -108,7 +121,11 @@ class TestReportReuse(TestCase):
         path = self.layout.databases / engine / marker
         if path.is_dir():
             path = path / "npm.zip"
-        path.write_text("refreshed db", encoding="utf-8")
+        if engine == "grype":
+            path.unlink()
+            grype_database(path, dt.datetime.now(tz=dt.UTC))
+        else:
+            path.write_text("refreshed db", encoding="utf-8")
 
     def _forget(self):
         for stale in self.layout.sbom.iterdir():
@@ -192,6 +209,30 @@ class TestReportReuse(TestCase):
                 self.assertEqual(
                     self._rescanned(name, lambda: None, CENTOS_TARGET, suppressed), 1
                 )
+
+    def test_a_grype_database_past_its_allowed_age_scans_again(self):
+        for name in GRYPE_CASES:
+            with self.subTest(name):
+                engines, _engine, marker = CASES[name]
+                self._forget()
+                self._scan(engines, CENTOS_TARGET, VERDICT)
+                with mock.patch.object(SCRIPT, "GRYPE_MAX_BUILT_AGE", dt.timedelta(0)):
+                    _findings, runner, _out = self._scan(
+                        engines, CENTOS_TARGET, VERDICT
+                    )
+                self.assertEqual(self._runs(runner, marker), 1)
+
+    def test_an_unreadable_grype_build_time_reuses_nothing(self):
+        (self.layout.databases / "grype" / SCRIPT.DB_MARKERS["grype"][0]).write_text(
+            "db", encoding="utf-8"
+        )
+        for name in GRYPE_CASES:
+            with self.subTest(name):
+                engines, _engine, marker = CASES[name]
+                self._forget()
+                self._scan(engines, CENTOS_TARGET, VERDICT)
+                _findings, runner, _out = self._scan(engines, CENTOS_TARGET, VERDICT)
+                self.assertEqual(self._runs(runner, marker), 1)
 
     def test_osv_refreshing_its_database_inside_the_scan_reuses_nothing(self):
         engines, _engine, marker = CASES["osv"]
