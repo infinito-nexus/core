@@ -246,6 +246,8 @@ async function assertCspMetaParity(page, headerDirectives, label) {
   }
 }
 
+const CSP_TEXT = /content security policy|\bcsp\b/i;
+
 /** Collect console errors, page errors and the CSP-related subset of both.
  *
  * @param {import("@playwright/test").Page} page page to listen on.
@@ -262,7 +264,7 @@ function attachDiagnostics(page) {
       consoleErrors.push(message.text());
     }
 
-    if (/content security policy|csp/i.test(message.text())) {
+    if (CSP_TEXT.test(message.text())) {
       cspRelated.push({ source: "console", text: message.text() });
     }
   });
@@ -271,7 +273,7 @@ function attachDiagnostics(page) {
     const text = String(error);
     pageErrors.push(text);
 
-    if (/content security policy|csp/i.test(text)) {
+    if (CSP_TEXT.test(text)) {
       cspRelated.push({ source: "pageerror", text });
     }
   });
