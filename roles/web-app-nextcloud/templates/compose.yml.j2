@@ -35,7 +35,7 @@
       NC_serverid: "1"
       {% endif %}
     sysctls:
-      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ENABLED | bool) | int }}"
+      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ACTIVE | bool) | int }}"
     healthcheck:
       test: ["CMD", "su", "{{ NEXTCLOUD_DOCKER_USER }}", "-s", "/bin/sh", "-c", "php -r 'exit(@fsockopen(\"127.0.0.1\", {{ NEXTCLOUD_FPM_PORT }}) ? 0 : 1);' && php {{ NEXTCLOUD_INTERNAL_OCC_COMMAND }} status"]
       # nocheck: healthcheck-timing-override  occ boots the whole Nextcloud stack per probe, so it stays off a 30s loop
@@ -104,7 +104,7 @@
     {% endif %}
     expose:
       - "{{ NEXTCLOUD_HPB_JANUS_PORT }}"
-    {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', own_network_only=True, provider_self_alias=False, ipv4_address=NEXTCLOUD_HPB_JANUS_TURN_PEER) | indent(4) }}
     {% endif %}
 
   {% set service_name = NEXTCLOUD_HPB_SIGNALING_SERVICE %}
@@ -171,7 +171,7 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     entrypoint: /cron.sh
     sysctls:
-      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ENABLED | bool) | int }}"
+      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ACTIVE | bool) | int }}"
     healthcheck:
       test: ["CMD", "su", "{{ NEXTCLOUD_DOCKER_USER }}", "-s", "/bin/sh", "-c", "php {{ NEXTCLOUD_INTERNAL_OCC_COMMAND }} status"]
       # nocheck: healthcheck-timing-override  occ boots the whole Nextcloud stack per probe, so it stays off a 30s loop
@@ -196,7 +196,7 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     entrypoint: ["su", "{{ NEXTCLOUD_DOCKER_USER }}", "-s", "/bin/sh", "-c", "while true; do php {{ NEXTCLOUD_INTERNAL_OCC_COMMAND }} taskprocessing:worker -t 60 || sleep 10; done"]
     sysctls:
-      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ENABLED | bool) | int }}"
+      net.ipv6.conf.all.disable_ipv6: "{{ (not NETWORK_IPV6_ACTIVE | bool) | int }}"
     healthcheck:
       test: ["CMD", "su", "{{ NEXTCLOUD_DOCKER_USER }}", "-s", "/bin/sh", "-c", "php {{ NEXTCLOUD_INTERNAL_OCC_COMMAND }} status"]
       # nocheck: healthcheck-timing-override  occ boots the whole Nextcloud stack per probe, so it stays off a 30s loop

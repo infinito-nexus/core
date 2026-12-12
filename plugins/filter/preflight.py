@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleFilterError
 
+from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
+from utils.preflight.migration import migration_stacks
+from utils.preflight.plan import address_plan_errors, plan_disagreements
 from utils.preflight.ports import (
     containerised_pids,
     parse_listeners,
@@ -84,10 +87,126 @@ def preflight_port_conflicts(
     )
 
 
+def preflight_ip_families(
+    families: Sequence[str],
+    ip6: str,
+    host_ipv6_addresses: Sequence[str],
+    ipv6_default_routes: str,
+    ula_prefix: str,
+    swarm: bool,
+    nested: bool,
+) -> list[str]:
+    """Every reason the host cannot run the flavor ``NETWORK_IP_FAMILIES`` selects.
+
+    Args:
+        families: ``NETWORK_IP_FAMILIES``.
+        ip6: ``networks.internet.ip6``.
+        host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
+        ipv6_default_routes: the stdout of ``ip -6 route show default table all``.
+        ula_prefix: ``NETWORK_ULA_PREFIX``.
+        swarm: ``IS_SWARM_MODE | bool``.
+        nested: ``DOCKER_IN_CONTAINER | bool``.
+    """
+    return family_errors(
+        list(families),
+        str(ip6),
+        list(host_ipv6_addresses),
+        str(ipv6_default_routes),
+        str(ula_prefix),
+        bool(swarm),
+        bool(nested),
+    )
+
+
+def preflight_address_plan(
+    role_pool: str,
+    docker_pools: Sequence[Mapping[str, Any]],
+    tor_virtual: str,
+    mesh_pool: str,
+    nested_docker_pools: Sequence[Mapping[str, Any]],
+    nested_docker_bip: str,
+    ula_prefix: str,
+) -> list[str]:
+    """Every overlap between two ranges of the deployment's address plan.
+
+    Args:
+        role_pool: ``NETWORK_ROLE_INDEX_POOL``.
+        docker_pools: ``NETWORK_DOCKER_ADDRESS_POOLS``.
+        tor_virtual: ``NETWORK_TOR_VIRTUAL_CIDR``.
+        mesh_pool: ``NETWORK_MESH_POOL``.
+        nested_docker_pools: ``NETWORK_NESTED_DOCKER_ADDRESS_POOLS``.
+        nested_docker_bip: ``NETWORK_NESTED_DOCKER_BIP``.
+        ula_prefix: ``NETWORK_ULA_PREFIX``.
+    """
+    return address_plan_errors(
+        str(role_pool),
+        list(docker_pools),
+        str(tor_virtual),
+        str(mesh_pool),
+        list(nested_docker_pools),
+        str(nested_docker_bip),
+        str(ula_prefix),
+    )
+
+
+def preflight_plan_agreement(
+    hosts: Sequence[str], hostvars: Mapping[str, Any], names: Sequence[str]
+) -> list[str]:
+    """Every address plan variable the hosts of one swarm set differently.
+
+    Args:
+        hosts: ``ansible_play_hosts_all``.
+        hostvars: ``hostvars``.
+        names: the variables every host of the swarm derives its role
+            networks from.
+    """
+    try:
+        settings = {
+            str(host): {str(name): hostvars[host][name] for name in names}
+            for host in hosts
+        }
+    except KeyError as exc:
+        raise AnsibleFilterError(
+            f"preflight_plan_agreement: a host lacks {exc}"
+        ) from exc
+    return plan_disagreements(settings)
+
+
+def preflight_migration_stacks(
+    results: Sequence[Mapping[str, Any]],
+    compositions: str,
+    entities: Sequence[str],
+) -> dict[str, list[str]]:
+    """The compose stacks a migration stops, and the containers it cannot.
+
+    Args:
+        results: the registered loop results of ``container ps --all`` per
+            moved network, formatted as ``<names>\\t<compose working dir>``.
+        compositions: ``DIR_COMPOSITIONS`` resolved by ``realpath``.
+        entities: ``lookup('deploy_entities', group_names)``.
+    """
+    try:
+        listings = {
+            str(result[result["ansible_loop_var"]]): list(result["stdout_lines"])
+            for result in results
+        }
+    except (KeyError, TypeError) as exc:
+        raise AnsibleFilterError(
+            f"preflight_migration_stacks: unreadable container listing: {exc}"
+        ) from exc
+    return migration_stacks(
+        listings, str(compositions), [str(entity) for entity in entities]
+    )
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
+            "preflight_address_plan": preflight_address_plan,
             "preflight_disk_usage": preflight_disk_usage,
+            "preflight_ip_families": preflight_ip_families,
+            "preflight_migration_stacks": preflight_migration_stacks,
+            "preflight_plan_agreement": preflight_plan_agreement,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
         }

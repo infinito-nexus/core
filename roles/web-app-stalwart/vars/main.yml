@@ -89,6 +89,7 @@ STALWART_WEBUI_OAUTH_CLIENT_ID: "{{ lookup('config', application_id, 'services.s
 STALWART_WEBUI_BASE_URL: "{{ lookup('canonical_url', application_id) }}"
 
 STALWART_IP4_PUBLIC: "{{ DOCKER_PUBLIC_BIND_HOST }}"
+STALWART_PUBLIC_BIND_HOSTS: "{{ lookup('public_bind_hosts', application_id) }}"
 STALWART_ACTIVE_PROVIDER: "{{ lookup('mail_provider') == application_id }}"
 
 STALWART_ADMIN_USER: "{{ lookup('users', 'stalwartadmin').username }}"

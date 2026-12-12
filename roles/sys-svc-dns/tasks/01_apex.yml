@@ -24,7 +24,20 @@
     ttl: 1
     state: present
   when:
-    - (networks.internet.ip6 | default('') | trim) != ''
+    - NETWORK_AAAA_ENABLED | bool
+  # rationale: async; no register and no notify, nothing reads AAAA back
+  async: "{{ ASYNC_TIME if ASYNC_ENABLED | bool else omit }}"
+  poll: "{{ ASYNC_POLL if ASYNC_ENABLED | bool else omit }}"
+
+- name: "🗑️ Remove every AAAA @ for {{ base_domain }} while no global ip6 is published"
+  community.general.cloudflare_dns:
+    api_token: "{{ lookup('api', 'cloudflare.api_token') }}"
+    zone: "{{ base_domain }}"
+    type: AAAA
+    name: "@"
+    state: absent
+  when:
+    - not (NETWORK_AAAA_ENABLED | bool)
   # rationale: async; last task of the file, no register and no notify, nothing reads AAAA back
   async: "{{ ASYNC_TIME if ASYNC_ENABLED | bool else omit }}"
   poll: "{{ ASYNC_POLL if ASYNC_ENABLED | bool else omit }}"

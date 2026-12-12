@@ -330,6 +330,62 @@ The `vulnerability-db` job of [call-test-deploy.yml](call-test-deploy.yml) downl
 Under act these steps are skipped: the deploy draws its engine and refreshes the shared host directory `INFINITO_VULNERABILITY_DB_HOST_PATH`, which [workflow.sh](../../scripts/tests/deploy/act/workflow.sh) binds into the job container at the same path.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
 
+### Upgrade
+
+`upgrade` names a commit or branch of the repository a compose row deploys
+first. The row checks it out, initialises the inventory and deploys with that
+code, then returns to the commit under test, which deploys over it with
+`--migrate` on the same host and inventory, so its backup runs after the
+migration stopped the stacks. The row prints the inner networks
+before and after, and fails when a named volume of the release is gone or
+carries another creation time afterwards. A row needs exactly one pinned
+variant, because a later round purges the entities of the first, and it skips
+the recover drill, whose restore recreates the volumes the check compares. A
+swarm or host row fails at once.
+
+Only [call-test-deploy.yml](call-test-deploy.yml) takes the input, so an upgrade
+is dispatched on it directly, once a run on the same commit has built its
+`ci-<sha>` image. Its default `index` of `0` deploys the first chunk, which
+holds only the priority line, so fully pinned priority tokens are the whole
+deploy:
+
+```bash
+gh workflow run call-test-deploy.yml --ref <branch> \
+  -f priority='web-app-matomo#0@compose+clearnet%debian/ext4:amd64' \
+  -f upgrade="$(git merge-base HEAD upstream/main)"
+```
+
+### IP flavor
+
+`ip_flavor` selects the address families of every compose row. `legacy`, the
+default, keeps the repository's `NETWORK_IP_FAMILIES` and an IPv4-only stack
+bridge; `standard` bakes `[ipv6, ipv4]` into the row's host_vars next to the
+`NETWORK_ULA_PREFIX` provisioning pins there. It also layers
+[compose/ipv6.override.yml](../../compose/ipv6.override.yml), which gives the
+stack bridge the ULA /64 `INFINITO_SUBNET6` and the container the address
+`INFINITO_IP6_STACK`, its `ip6`, and CoreDNS answers AAAA records with that
+address. GitHub-hosted runners have no IPv6 uplink, so the preflight accepts
+this ULA `ip6` in nested Docker only. After the deploy, the row prints the
+inner Docker's IPv6 firewall rules and reads the socket tables of every
+container with an IPv6 address. It fails on an IPv4 listener without an IPv6
+socket on the same protocol and port
+([cli/meta/ci/ipv6/listeners](../../cli/meta/ci/ipv6/listeners/__init__.py)),
+when a Debian client on a dual-stack network does not reach a container over
+its IPv6 /64 or an Alpine client not over its IPv4 subnet
+([cli/meta/ci/ipv6/reachability](../../cli/meta/ci/ipv6/reachability/__init__.py)),
+and when a container on the stack bridge that routes those /64s via the
+infinito container reaches a port without an IPv6 publish
+([cli/meta/ci/ipv6/isolation](../../cli/meta/ci/ipv6/isolation/__init__.py)).
+A swarm or host row fails at once, because
+Swarm does not carry IPv6 yet. Like `upgrade`, only
+[call-test-deploy.yml](call-test-deploy.yml) takes the input:
+
+```bash
+gh workflow run call-test-deploy.yml --ref <branch> \
+  -f priority='web-app-matomo#0@compose+clearnet%debian/ext4:amd64&direct' \
+  -f ip_flavor=standard
+```
+
 ### Stopping on failure
 
 `chunk_gate` (default `true`) decides whether the chain stops at its first

@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.33.0/24
+  index: 33
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -9,3 +9,5 @@ overlay:
     kind: mcp_client
 reachability:
   handover: true # nocheck: network-reachability  Mattermost builds every OAuth callback from its one SiteURL
+ipv6:
+  state: pending

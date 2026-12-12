@@ -97,6 +97,39 @@ def _assign_nested(root: dict[str, Any], parts: tuple[str, ...], value: Any) -> 
     node[parts[-1]] = value
 
 
+def derive_local_networks(applications: dict[str, Any], pool: str) -> None:
+    """Give every indexed ``networks.local`` the IPv4 ``subnet`` its slot of
+    ``pool`` holds, and a ``dns_resolver_host`` the ``dns_resolver`` address
+    it names there.
+
+    Args:
+        applications: the merged payload; each changed ``networks`` mapping is
+            replaced by a copy, because the inventory overrides share them.
+        pool: the play's ``NETWORK_ROLE_INDEX_POOL``.
+
+    Raises:
+        ValueError: a role's index, prefix length or resolver host does not
+            fit its slot.
+    """
+    from utils.networks.address import subnet_host
+    from utils.networks.plan import local_subnet
+
+    for application_id, config in applications.items():
+        networks = config.get("networks") if isinstance(config, dict) else None
+        local = networks.get("local") if isinstance(networks, dict) else None
+        if not isinstance(local, dict) or "index" not in local:
+            continue
+        try:
+            resolved = {**local, "subnet": local_subnet(local, pool)}
+            if "dns_resolver_host" in local:
+                resolved["dns_resolver"] = subnet_host(
+                    resolved["subnet"], local["dns_resolver_host"]
+                )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{application_id} networks.local: {exc}") from exc
+        config["networks"] = {**networks, "local": resolved}
+
+
 def _build_role_base_config(
     role_dir: Path,
     roles_dir: Path,
@@ -360,6 +393,8 @@ def get_merged_applications(
     guard releases. Without that, one template render recomputed the payload
     for every ``lookup('applications')`` it made.
     """
+    from utils.networks.plan import play_role_index_pool
+
     from .users import get_merged_users
 
     variables = variables or {}
@@ -385,6 +420,7 @@ def get_merged_applications(
     overrides = _resolve_override_mapping(variables, "applications", templar=templar)
 
     merged = merge_with_defaults(defaults, overrides)
+    derive_local_networks(merged, play_role_index_pool(variables, templar))
 
     if nested:
         payloads = getattr(_RENDER_GUARD, "nested_payloads", None)

@@ -1,4 +1,6 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.21.0/24
+  index: 21
+ipv6:
+  state: pending

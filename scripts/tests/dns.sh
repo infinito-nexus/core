@@ -7,6 +7,10 @@ source scripts/meta/env/load.sh
 : "${INFINITO_DNS_IP:?Missing INFINITO_DNS_IP in .env}"
 : "${INFINITO_DOMAIN:?Missing INFINITO_DOMAIN in .env}"
 : "${INFINITO_IP4:?Missing INFINITO_IP4 in .env}"
+: "${INFINITO_IP_FLAVOR:?Missing INFINITO_IP_FLAVOR in .env}"
+if [ "${INFINITO_IP_FLAVOR}" = "standard" ]; then
+	: "${INFINITO_IP6_STACK:?Missing INFINITO_IP6_STACK in .env; run 'make dotenv'}"
+fi
 : "${INFINITO_CONTAINER:?Missing INFINITO_CONTAINER env (e.g. infinito_nexus_arch)}"
 
 SUBDOMAIN="foo.${INFINITO_DOMAIN}"
@@ -81,6 +85,14 @@ if command -v dig >/dev/null 2>&1; then
 	echo "${status2}" | grep -qi "SERVFAIL" && fail "AAAA lookup returned SERVFAIL for ${SUBDOMAIN}"
 
 	ok "AAAA sanity check passed (no SERVFAIL)"
+
+	if [ "${INFINITO_IP_FLAVOR}" = "standard" ]; then
+		b1="$(dig @"${INFINITO_DNS_IP}" "${INFINITO_DOMAIN}" AAAA +short | head -n1 || true)"
+		b2="$(dig @"${INFINITO_DNS_IP}" "${SUBDOMAIN}" AAAA +short | head -n1 || true)"
+		[ "${b1}" = "${INFINITO_IP6_STACK}" ] || fail "${INFINITO_DOMAIN} AAAA failed (got '${b1}')"
+		[ "${b2}" = "${INFINITO_IP6_STACK}" ] || fail "${SUBDOMAIN} AAAA failed (got '${b2}')"
+		ok "AAAA -> ${INFINITO_IP6_STACK}"
+	fi
 else
 	warn "dig not found on host — skipping AAAA sanity test"
 fi
@@ -105,15 +117,22 @@ docker exec "${INFINITO_CONTAINER}" sh -lc "
   cat /etc/resolv.conf || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
   echo
 
-  echo '>>> getent hosts'
-  h1=\$(getent hosts ${INFINITO_DOMAIN} | awk '{print \$1}' || true)
-  h2=\$(getent hosts ${SUBDOMAIN} | awk '{print \$1}' || true)
+  echo '>>> getent ahostsv4'
+  h1=\$(getent ahostsv4 ${INFINITO_DOMAIN} | awk 'NR == 1 {print \$1}' || true)
+  h2=\$(getent ahostsv4 ${SUBDOMAIN} | awk 'NR == 1 {print \$1}' || true)
 
   echo \"${INFINITO_DOMAIN} -> \${h1}\"
   echo \"${SUBDOMAIN} -> \${h2}\"
 
   [ \"\${h1}\" = \"${IP4_EXPECTED}\" ] || exit 11
   [ \"\${h2}\" = \"${IP4_EXPECTED}\" ] || exit 12
+
+  if [ \"${INFINITO_IP_FLAVOR}\" = standard ]; then
+    echo '>>> getent ahostsv6'
+    v1=\$(getent ahostsv6 ${INFINITO_DOMAIN} | awk 'NR == 1 {print \$1}' || true)
+    echo \"${INFINITO_DOMAIN} -> \${v1}\"
+    [ \"\${v1}\" = \"${INFINITO_IP6_STACK:-}\" ] || exit 13
+  fi
 "
 
 ok "Outer container DNS works"

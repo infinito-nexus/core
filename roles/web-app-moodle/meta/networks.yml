@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.39.0/24
+  index: 39
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -10,3 +10,5 @@ overlay:
     kind: mcp_client
 reachability:
   handover: true # nocheck: network-reachability  Moodle answers every host other than its one wwwroot with a 303 to that wwwroot, so the onion sibling only ever hands over to clearnet
+ipv6:
+  state: pending

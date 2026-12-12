@@ -1,7 +1,9 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.232.0/24
+  index: 232
 overlay:
   modes: [compose, swarm]
   topology: shared_net
+ipv6:
+  state: pending

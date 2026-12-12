@@ -1,6 +1,7 @@
 """Check that the docker networks on a host belong to the roles that own them:
 named after the entity, labelled with it as compose project, holding a subnet
 inside the declared block, and no network on a subnet another role declares.
+A network that only left its declared block is one a migration may remove.
 """
 
 from __future__ import annotations
@@ -30,6 +31,59 @@ def _within(subnets: list[Network], block: Network) -> bool:
     return bool(held) and all(entry.subnet_of(block) for entry in held)
 
 
+def _owners(
+    declared: Mapping[str, Iterable[tuple[str, str]]],
+) -> dict[str, list[tuple[str, Network]]]:
+    return {
+        entity: [
+            (role, ipaddress.ip_network(subnet)) for role, subnet in sorted(claims)
+        ]
+        for entity, claims in sorted(declared.items())
+    }
+
+
+def _project(network: Mapping[str, Any]) -> str:
+    return (network.get("Labels") or {}).get(PROJECT_LABEL, "")
+
+
+def _drifted(subnets: list[Network], claims: list[tuple[str, Network]]) -> bool:
+    return not any(_within(subnets, subnet) for _, subnet in claims)
+
+
+def _foreign(project: str, name: str, claims: list[tuple[str, Network]]) -> bool:
+    return bool(project) and project not in {name} | {role for role, _ in claims}
+
+
+def relocatable_networks(
+    networks: Iterable[Mapping[str, Any]],
+    declared: Mapping[str, Iterable[tuple[str, str]]],
+) -> list[str]:
+    """The networks a migration removes so the deploy recreates them.
+
+    Args:
+        networks: ``docker network inspect`` objects of every network on the host.
+        declared: entity name -> every (role id, declared subnet), as
+            :func:`ownership_errors` takes it.
+
+    Returns:
+        The sorted names of the networks :func:`ownership_errors` reports as
+        drifted from every subnet their entity declares, without the ones
+        whose compose project label names another project.
+    """
+    owners = _owners(declared)
+    relocatable = []
+    for network in networks:
+        name = str(network.get("Name", ""))
+        claims = owners.get(name)
+        if (
+            claims
+            and _drifted(_subnets(network), claims)
+            and not _foreign(_project(network), name, claims)
+        ):
+            relocatable.append(name)
+    return sorted(relocatable)
+
+
 def ownership_errors(
     networks: Iterable[Mapping[str, Any]],
     declared: Mapping[str, Iterable[tuple[str, str]]],
@@ -51,20 +105,15 @@ def ownership_errors(
         or labelled with a declaring role id as older deploys did, passes on
         its subnet alone; a label naming another project fails.
     """
-    owners = {
-        entity: [
-            (role, ipaddress.ip_network(subnet)) for role, subnet in sorted(claims)
-        ]
-        for entity, claims in sorted(declared.items())
-    }
+    owners = _owners(declared)
     errors: list[str] = []
     for network in networks:
         name = str(network.get("Name", ""))
         subnets = _subnets(network)
-        project = (network.get("Labels") or {}).get(PROJECT_LABEL, "")
+        project = _project(network)
         if name in owners:
             claims = owners[name]
-            if not any(_within(subnets, subnet) for _, subnet in claims):
+            if _drifted(subnets, claims):
                 versions = {subnet.version for _, subnet in claims}
                 listing = (
                     ", ".join(
@@ -76,7 +125,7 @@ def ownership_errors(
                     f"{role} declares {subnet}" for role, subnet in claims
                 )
                 errors.append(f"network '{name}' holds {listing}, but {expected}")
-            if project and project not in {name} | {role for role, _ in claims}:
+            if _foreign(project, name, claims):
                 errors.append(
                     f"network '{name}' belongs to compose project '{project}', "
                     f"but it is the network of {' or '.join(role for role, _ in claims)}"

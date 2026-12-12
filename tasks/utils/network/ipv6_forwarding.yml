@@ -1,0 +1,56 @@
+---
+- name: "🧩 Find the interface of the IPv6 default route"
+  ansible.builtin.set_fact:
+    network_ipv6_forwarding_uplink: "{{ ansible_facts['default_ipv6']['interface'] | default('') }}"
+
+- name: "🔍 Read the IPv6 forwarding values before changing them"
+  ansible.builtin.slurp:
+    src: "/proc/sys/net/ipv6/conf/{{ item }}/forwarding"
+  loop:
+    - all
+    - default
+  register: network_ipv6_forwarding_before
+
+- name: "🔍 Read whether the IPv6 uplink accepts router advertisements"
+  ansible.builtin.slurp:
+    src: "/proc/sys/net/ipv6/conf/{{ network_ipv6_forwarding_uplink }}/accept_ra"
+  register: network_ipv6_forwarding_uplink_before
+  when: network_ipv6_forwarding_uplink | length > 0
+
+- name: "🧩 Keep the values found"
+  ansible.builtin.set_fact:
+    network_ipv6_forwarding_all: "{{ network_ipv6_forwarding_before.results[0].content | b64decode | trim }}"
+    network_ipv6_forwarding_default: "{{ network_ipv6_forwarding_before.results[1].content | b64decode | trim }}"
+    network_ipv6_forwarding_accept_ra: >-
+      {{ (network_ipv6_forwarding_uplink_before.content | b64decode | trim)
+         if network_ipv6_forwarding_uplink | length > 0 else '' }}
+
+- name: "📣 Report the IPv6 forwarding values found"
+  ansible.builtin.debug:
+    msg: >-
+      IPv6 forwarding all={{ network_ipv6_forwarding_all }}
+      default={{ network_ipv6_forwarding_default }},
+      uplink {{ network_ipv6_forwarding_uplink or '-' }}
+      accept_ra={{ network_ipv6_forwarding_accept_ra or '-' }}
+
+- name: "🔀 Keep the SLAAC uplink's RA routes before forwarding purges them"
+  ansible.posix.sysctl:
+    name: "net.ipv6.conf.{{ network_ipv6_forwarding_uplink }}.accept_ra"
+    value: "2"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE }}"
+  when: network_ipv6_forwarding_accept_ra == '1'
+
+- name: "🔀 Forward IPv6 on every interface, including those created later"
+  ansible.posix.sysctl:
+    name: "net.ipv6.conf.{{ item }}.forwarding"
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE }}"
+  loop:
+    - all
+    - default

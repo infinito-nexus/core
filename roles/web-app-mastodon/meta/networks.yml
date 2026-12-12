@@ -1,6 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.30.0/24
+  index: 30
 reachability:
   handover: true # nocheck: network-reachability  Mastodon builds asset, ActivityPub and OAuth callback URLs from its one LOCAL_DOMAIN
+ipv6:
+  state: pending

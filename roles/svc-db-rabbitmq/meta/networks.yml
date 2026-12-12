@@ -1,10 +1,12 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.209.0/24
+  index: 209
 overlay:
   modes: [compose, swarm]
   topology: shared_net
   consumer:
     kind: services_flags
     key: rabbitmq
+ipv6:
+  state: pending

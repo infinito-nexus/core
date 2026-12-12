@@ -48,9 +48,9 @@ def build_env(
     (see :func:`utils.env.parser.parse_static_env_with_comments`).
     Dynamic keys carry their comments via each handler's ``COMMENT``
     constant. ``custom.env`` overrides run after every handler (see
-    :func:`apply_custom_env`); only ``INFINITO_IP_RANGE`` is derived after
-    them, because it follows the final ``INFINITO_SUBNET`` a worktree pins
-    there.
+    :func:`apply_custom_env`); only ``INFINITO_IP_RANGE`` and
+    ``INFINITO_IP_RANGE6`` are derived after them, because they follow the
+    final ``INFINITO_SUBNET`` and ``INFINITO_SUBNET6`` a worktree pins there.
     """
     on_gha, on_act = detect_gha_act()
     ctx = BuildContext(

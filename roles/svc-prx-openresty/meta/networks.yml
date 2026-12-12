@@ -1,10 +1,12 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.107.0/24
+  index: 107
 overlay:
   modes: [swarm]
   topology: shared_net
   collect_proxy_resolvable: true
   consumer:
     kind: web_facing
+ipv6:
+  state: pending

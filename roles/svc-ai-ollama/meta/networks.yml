@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.203.0/24
+  index: 203
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -15,3 +15,5 @@ cache:
       repo: raw-ollama-registry
       paths:
         /v2/: raw-ollama-registry
+ipv6:
+  state: pending

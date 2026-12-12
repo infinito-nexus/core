@@ -23,6 +23,8 @@ from __future__ import annotations
 import re
 import unittest
 
+import jinja2
+
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
@@ -124,6 +126,51 @@ class TestGuardedPorts(unittest.TestCase):
             "the resolver carries ordinary name resolution for everything the "
             "node routes, so it takes the internal set, not the container pools",
         )
+
+
+def _rendered_guard() -> tuple[list[dict], list[str]]:
+    environment = jinja2.Environment(
+        trim_blocks=True,
+        autoescape=jinja2.select_autoescape(default_for_string=False),
+    )
+    guarded = [
+        {**entry, "port": str(9000 + index)}
+        for index, entry in enumerate(
+            load_yaml_any(str(VARS))["TOR_EGRESS_GUARDED_PORTS"]
+        )
+    ]
+    text = environment.from_string(read_text(str(FRAGMENT))).render(
+        FIREWALL_TABLE="probe",
+        TOR_EGRESS_CLIENT_CIDRS=["127.0.0.0/8"],
+        TOR_EGRESS_CLIENT_IPV6_CIDRS=["::1/128"],
+        NETWORK_INTERNAL_CIDRS=["127.0.0.0/8"],
+        NETWORK_INTERNAL_IPV6_CIDRS=["::1/128"],
+        TOR_EGRESS_GUARDED_PORTS=guarded,
+        TOR_EGRESS_VIRTUAL_NET_IPV4="10.240.0.0/12",
+        TOR_TRANS_PORT="9040",
+        TOR_CONTAINER_DNS_HOST="",
+    )
+    return guarded, [line.strip() for line in text.splitlines()]
+
+
+class TestGuardCoversIpv6(unittest.TestCase):
+    def test_every_guarded_port_drops_foreign_ipv6(self) -> None:
+        guarded, lines = _rendered_guard()
+        for entry in guarded:
+            with self.subTest(entry=entry):
+                self.assertIn(
+                    f"ip6 saddr != @{entry['admitted']}_ipv6 "
+                    f"{entry['protocol']} dport {entry['port']} drop",
+                    lines,
+                    "an `ip saddr` rule never matches an IPv6 packet, so without "
+                    "its ip6 twin the port answers every IPv6 source",
+                )
+
+    def test_every_admitted_set_has_an_ipv6_twin(self) -> None:
+        guarded, lines = _rendered_guard()
+        for admitted in {entry["admitted"] for entry in guarded}:
+            with self.subTest(admitted=admitted):
+                self.assertIn(f"set {admitted}_ipv6 {{", lines)
 
 
 if __name__ == "__main__":

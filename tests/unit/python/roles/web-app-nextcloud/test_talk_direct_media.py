@@ -61,7 +61,7 @@ JANUS_BRIDGE = (
     + """
     expose:
       - "<NEXTCLOUD_HPB_JANUS_PORT>"
-    <lookup container_networks () {'own_network_only': True, 'provider_self_alias': False}>"""
+    <lookup container_networks () {'ipv4_address': <NEXTCLOUD_HPB_JANUS_TURN_PEER>, 'own_network_only': True, 'provider_self_alias': False}>"""
 )
 
 DIRECT_PORT = (

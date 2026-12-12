@@ -1,5 +1,6 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.106.0/24
-  dns_resolver: 192.168.106.29
+  index: 106
+ipv6:
+  state: pending

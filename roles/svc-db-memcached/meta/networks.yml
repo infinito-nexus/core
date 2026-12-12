@@ -1,10 +1,12 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.210.0/24
+  index: 210
 overlay:
   modes: [compose, swarm]
   topology: shared_net
   consumer:
     kind: services_flags
     key: memcached
+ipv6:
+  state: pending

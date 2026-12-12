@@ -633,7 +633,7 @@ class TestApplyDefaultsMatchThePlugin(unittest.TestCase):
         self.assertNotIn("proxied", cname_args)
         self.assertNotIn("proxied", srv_args)
         self.assertEqual(srv_args["priority"], "{{ item.priority }}")
-        self.assertEqual(a_args["content"], "{{ item.content }}")
+        self.assertEqual(a_args["content"], "{{ item.content | default(omit) }}")
         self.assertEqual(cname_args["value"], "{{ item.value }}")
         self.assertEqual(srv_args["value"], "{{ item.value }}")
 

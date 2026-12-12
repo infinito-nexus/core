@@ -251,6 +251,17 @@ compose-inner-run:
 compose-inventory-refresh:
 	@bash scripts/tests/deploy/local/reset/inventory.sh
 
+.PHONY: compose-network-migrate
+# Move the role networks of the running stack that left their subnet onto the address plan and redeploy every app of its inventory, keeping volumes.
+# Usage: make compose-network-migrate [variant=...] [debug=...]
+# Note: runs `infinito administration deploy dedicated --migrate` through the update router; docs/administration/deploy.md covers other hosts.
+# Param variant: matrix round index whose inventory the redeploy uses
+# Param debug: true | false (default: from default.env)
+compose-network-migrate:
+	@$(if $(debug),INFINITO_DEBUG="$(debug)") \
+	 mode=update apps= bundles= INFINITO_MIGRATE=true \
+	 bash scripts/tests/deploy/local/deploy/main.sh
+
 .PHONY: compose-network-recreate
 # Recreate the stack's default network after an IPAM change, keeping volumes and reattaching foreign stacks.
 compose-network-recreate: install
@@ -684,6 +695,11 @@ network-dns-remove:
 # Configure DNS on Linux.
 network-dns-setup: wsl2-dns-setup
 	@bash scripts/system/network/dns/setup/linux.sh
+
+.PHONY: network-ipv6-audit
+# Print every role with its IPv6 audit state, its schema errors and its open static findings.
+network-ipv6-audit:
+	@"$${PYTHON}" -m cli.contributing.network.ipv6.audit
 
 .PHONY: network-ipv6-disable
 # Disable IPv6 for local development.

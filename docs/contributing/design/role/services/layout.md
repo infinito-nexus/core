@@ -175,25 +175,56 @@ credentials:
 
 If a single role defines the same credential key in both a schema definition and a runtime value, the loader MUST stop and surface the collision instead of silently merging.
 
-## Per-Role Networks: `meta/server.yml.networks` 🌐
+## Per-Role Networks: `meta/networks.yml` 🌐
 
-`networks:` is a top-level section of each role's `meta/server.yml`.
-The file-root convention applies: there is no wrapping `server:` key, and the file content IS `applications.<app>.server`.
+The file-root convention applies: there is no wrapping `networks:` key, and the file content IS `applications.<app>.networks`.
 
 ```yaml
-# roles/<role>/meta/server.yml
-# ... existing csp / domains / status_codes ...
-networks:
-  local:
-    subnet: 192.168.101.112/28        # required; CIDR of the role's docker network
-    dns_resolver: 192.168.102.29      # optional, only when a fixed DNS resolver IP is needed (today: mailu)
-    outside_pool: true                # optional, only when something outside the repository pins the subnet outside NETWORK_ROLE_SUBNET_POOL (today: bigbluebutton, openpost)
+# roles/<role>/meta/networks.yml
+local:
+  index: 105                        # required; slot of NETWORK_ROLE_INDEX_POOL, assigned once and never changed
+  prefixlen: 28                     # optional, only for a network that takes the start of its /24 slot (today: web-svc-api)
+  dns_resolver_host: 53             # optional, host number of a fixed resolver address inside the subnet (today: unbound, read as networks.local.dns_resolver)
+  subnet: 10.7.7.0/24               # only with outside_pool, when something outside the repository pins the IPv4 subnet
+  outside_pool: true                # optional, only next to such a subnet (today: bigbluebutton, openpost)
+ipv6:
+  state: pending                    # required; see the IPv6 audit below
 ```
 
 The role's name is implied by the path.
 There is NO `web-app-<role>` key inside the file.
-The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool}`.
+The materialised path is `applications.<role>.networks.local.{index,prefixlen,subnet,outside_pool}`; `lookup('applications')` derives `subnet` from `index` and the play's `NETWORK_ROLE_INDEX_POOL`, so consumers read `networks.local.subnet` either way.
+`infinito contributing network address suggest` names the next free index.
 `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES` collects every role that sets `outside_pool` through `lookup('role_subnet_exceptions')`.
+
+### IPv6 Audit: `ipv6` 🧪
+
+Every `meta/networks.yml` carries an `ipv6` block that records the role's IPv6 audit:
+
+```yaml
+ipv6:
+  state: unsupported                                          # required; pending | verified | unsupported
+  issue: https://github.com/<upstream>/<project>/issues/<n>   # required for unsupported
+  pr: https://github.com/<upstream>/<project>/pull/<n>        # required for unsupported
+  workaround:                                                 # optional; one infinito-nexus/core issue per workaround in the role
+    - https://github.com/infinito-nexus/core/issues/<n>
+```
+
+A role network becomes dual-stack only in the `standard` flavor, with `NETWORK_ULA_PREFIX` set, and only once its role is `verified`: it then gets `enable_ipv6: true` and the /64 of its `index` next to its IPv4 subnet, and `lookup('role_subnets', …)` returns that /64 after the IPv4 subnet.
+A network that other roles attach to stays IPv4 only while any role that can consume it, deployed or not, is not `verified`.
+A `verified` role binds its in-container services through `bind_any` in the form its software needs, so every listener serves both families on a dual-stack network and `legacy` renders as before:
+
+| Software | Form | IPv4-only network | Dual-stack network |
+|---|---|---|---|
+| Its `::` socket accepts IPv4 too (Go) | `lookup('bind_any', application_id)` | `0.0.0.0` | `::` |
+| The same, one `host:port` value | `lookup('bind_any', application_id, port)` | `0.0.0.0:<port>` | `[::]:<port>` |
+| Its IPv6 socket is `IPV6_V6ONLY` (nginx, asyncio, Redis) | `query('bind_any', application_id, families=True)` | `0.0.0.0` | `0.0.0.0`, `::` |
+| nginx `listen`, one directive per entry | `query('bind_any', application_id, port, families=True)` | `<port>` | `<port>`, `[::]:<port>` |
+| One host value with its own every-family token (uvicorn: `''`) | `lookup('bind_any', application_id, all_families='')` | `0.0.0.0` | the token |
+
+`always=True` renders the dual-stack column in every flavor, for a bind `main` already renders as a literal `::`.
+A `verified` role MUST pass the static lint in [test_ipv6_audit.py](../../../../../tests/lint/ansible/roles/meta/test_ipv6_audit.py): no literal `0.0.0.0`, `::` or `127.0.0.1` bind, no nginx `listen` that serves one family only, no `ipv6=off` resolver and no IPv4-only allowlist in its templates or vars.
+`make network-ipv6-audit` prints every role with its state, `undeclared` for a role that holds network code without `meta/networks.yml`, or `no network surface`, together with its schema errors and its open findings.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪
 

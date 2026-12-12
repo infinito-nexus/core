@@ -33,6 +33,26 @@ When you need to redeploy after changes, repeat the same two `infinito` commands
 1. Re-run `infinito administration inventory provision ...` to refresh the inventory file and included app list.
 2. Re-run `infinito administration deploy dedicated ...` against the same inventory file.
 
+## Address Migration 🚚
+
+A release that moves role networks to other subnets leaves the networks of a running host on their old ones, and the pre-flight refuses the next deploy, naming each network. Deploy every application once with `--migrate`:
+
+```bash
+infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
+  --password-file /etc/infinito.nexus/inventories/production/.password \
+  --migrate
+```
+
+Before the network check of the pre-flight, the migration runs `compose down` on every compose stack in `/opt/compose/` that has a container on a moved network, which keeps named volumes and bind mounts, and removes the moved networks. The deploy's backup copies the volumes of those stacks and leaves the stacks down. The deploy then recreates each network on its new subnet and starts the stacks again. On a host whose networks match their subnets, `--migrate` changes nothing.
+
+The migration refuses:
+
+- a stack on a moved network that the deploy does not start again, such as the stack of an application `--id` leaves out. Add the application to `--id` or deploy without it;
+- a swarm host;
+- a container on a moved network that no compose stack in `/opt/compose/` holds. Stop and remove it, then deploy with `--migrate` again.
+
+An anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
+
 ## Rotate Credentials 🔑
 
 To replace the generated secrets of one or more apps, renew them in the inventory, then redeploy those apps:

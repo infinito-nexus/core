@@ -40,6 +40,7 @@ TOR_EGRESS_GUARDED_PORTS:
     protocol: udp
     admitted: internal
 TOR_EGRESS_CLIENT_CIDRS: "{{ lookup('tor_egress_clients') }}"
+TOR_EGRESS_CLIENT_IPV6_CIDRS: "{{ [NETWORK_LOOPBACK_IPV6_CIDR] }}"
 TOR_DNSMASQ_DROPIN: "/etc/systemd/system/dnsmasq.service.d/infinito-restart.conf"
 # nocheck: host-local-fact  meta/services.yml pins this role to the manager, so the fact describes the node the hidden service forwards on
 TOR_CONTAINER_DNS_HOST: "{{ ansible_facts['docker0']['ipv4']['address'] | default('', true) }}"

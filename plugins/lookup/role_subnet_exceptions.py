@@ -1,5 +1,5 @@
 """Lookup ``role_subnet_exceptions``: the roles whose local subnet sits outside
-``NETWORK_ROLE_SUBNET_POOL``.
+``NETWORK_ROLE_INDEX_POOL``.
 
 Usage:
 

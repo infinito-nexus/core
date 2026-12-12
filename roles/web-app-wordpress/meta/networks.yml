@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.63.0/24
+  index: 63
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -9,3 +9,5 @@ overlay:
     kind: mcp_client
   proxy_resolvable: true
   proxy_aliases: ["{{ lookup('domain', 'web-app-wordpress') }}"]
+ipv6:
+  state: pending

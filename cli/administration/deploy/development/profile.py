@@ -96,3 +96,16 @@ class Profile:
     def host_pacman_cache(self) -> str:
         """Host pacman cache the runner mounts read-only, empty when there is none."""
         return (os.environ.get("INFINITO_CACHE_HOST_PACMAN_PATH") or "").strip()
+
+    def ipv6_stack(self) -> bool:
+        """True iff INFINITO_IP_FLAVOR is standard, whose bridge carries an IPv6 /64.
+
+        Raises:
+            SystemExit: the flavor is neither legacy nor standard.
+        """
+        flavor = (os.environ.get("INFINITO_IP_FLAVOR") or "").strip()
+        if flavor not in ("", "legacy", "standard"):
+            raise SystemExit(
+                f"INFINITO_IP_FLAVOR must be legacy or standard, not {flavor!r}"
+            )
+        return flavor == "standard"

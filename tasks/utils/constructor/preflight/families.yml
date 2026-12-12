@@ -1,0 +1,37 @@
+---
+# include-gated: when: NETWORK_IP_FAMILIES != ['ipv4']
+- name: "📦 Install ip ahead of the batch for the network facts and the route probe"
+  package_install:
+    id:
+      - iproute
+
+- name: "🔍 Re-read the addresses of the host after a possible update reboot"
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - "!min"
+      - network
+
+- name: "🔍 Read the IPv6 default routes of every routing table of the host"
+  ansible.builtin.command:
+    argv: [ip, "-6", route, show, default, table, all]
+  register: preflight_ipv6_default_routes
+  changed_when: false
+
+- name: "🛑 Fail when the host cannot run the flavor NETWORK_IP_FAMILIES selects"
+  ansible.builtin.assert:
+    that: preflight_family_errors | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_family_errors | join('; ') }}.
+      Set NETWORK_IP_FAMILIES to [ipv4] for the legacy flavor, or give the host
+      a global IPv6 address, an IPv6 default route and a NETWORK_ULA_PREFIX first.
+  vars:
+    preflight_family_errors: >-
+      {{ NETWORK_IP_FAMILIES | preflight_ip_families(
+           networks.internet.ip6,
+           ansible_facts['all_ipv6_addresses'],
+           preflight_ipv6_default_routes.stdout,
+           NETWORK_ULA_PREFIX,
+           IS_SWARM_MODE | bool,
+           DOCKER_IN_CONTAINER | bool) }}

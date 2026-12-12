@@ -8,6 +8,17 @@ set -euo pipefail
 # Required env:
 #   INFINITO_DISTRO="arch|debian|ubuntu|fedora|centos"
 #   INFINITO_INVENTORY_DIR="/path/to/inventory"
+#   INFINITO_UPGRADE_FROM="<ref>|"  a commit or branch of origin deploys first and this
+#                    commit deploys over it with --migrate, keeping every named volume and
+#                    rendering every file as the release did, apart from the subnet moves
+#                    and cli/meta/ci/upgrade/parity/allow.yml; needs one pinned variant and
+#                    skips the recover drill; empty = none
+#   INFINITO_IP_FLAVOR="legacy|standard"  legacy keeps the repository's NETWORK_IP_FAMILIES;
+#                    standard bakes [ipv6, ipv4] into host_vars next to the provisioned
+#                    NETWORK_ULA_PREFIX, on a stack compose/ipv6.override.yml made dual-stack,
+#                    prints the inner docker's IPv6 NAT, and fails when a dual-stack container
+#                    listens on IPv4 without an IPv6 twin or a glibc client does not reach it
+#                    over IPv6 or a musl client not over IPv4
 #
 # Optional env:
 #   PYTHON="python3"
@@ -17,6 +28,17 @@ set -euo pipefail
 : "${INFINITO_DISTRO:?INFINITO_DISTRO must be set (e.g. arch)}"
 : "${INFINITO_INVENTORY_DIR:?INFINITO_INVENTORY_DIR must be set}"
 : "${INFINITO_DOCKER_VOLUME:?INFINITO_DOCKER_VOLUME must be set}"
+: "${INFINITO_UPGRADE_FROM?INFINITO_UPGRADE_FROM must be set, empty for a deploy without upgrade}"
+: "${INFINITO_IP_FLAVOR:?INFINITO_IP_FLAVOR must be set (legacy or standard)}"
+
+case "${INFINITO_IP_FLAVOR}" in
+legacy) _init_vars='{"ASYNC_ENABLED": false}' ;;
+standard) _init_vars='{"ASYNC_ENABLED": false, "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"]}' ;;
+*)
+	echo "[ERROR] INFINITO_IP_FLAVOR must be legacy or standard, not '${INFINITO_IP_FLAVOR}'" >&2
+	exit 2
+	;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
@@ -25,6 +47,10 @@ source <(grep -E '^INFINITO_(PLAYWRIGHT_REPORTS_BASE_DIR|RESCUE_DIAGNOSTICS_DIR|
 : "${INFINITO_RESCUE_DIAGNOSTICS_BASE:?INFINITO_RESCUE_DIAGNOSTICS_BASE must be set}"
 # shellcheck source=scripts/tests/deploy/utils/rescue/window.sh
 . "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/window.sh"
+# shellcheck source=scripts/tests/deploy/utils/upgrade.sh
+. "${REPO_ROOT}/scripts/tests/deploy/utils/upgrade.sh"
+# shellcheck source=scripts/tests/deploy/utils/ipv6.sh
+. "${REPO_ROOT}/scripts/tests/deploy/utils/ipv6.sh"
 
 apps=""
 
@@ -184,8 +210,13 @@ cleanup() {
 	echo ">>> Docker disk usage after HARD cleanup"
 	docker system df || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	echo ">>> HARD cleanup finished"
+
+	if [[ -n "${_parity_dir}" ]]; then
+		rm -rf "${_parity_dir}"
+	fi
 	return $rc
 }
+_parity_dir=""
 trap cleanup EXIT
 
 if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
@@ -234,6 +265,30 @@ if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
 	_init_args+=(--force-storage-constrained false)
 fi
 
+_deploy_passthrough=()
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	: "${variant:?An upgrade deploys one pinned variant; set variant=<index>}"
+	if [[ ! "${variant}" =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] An upgrade deploys one pinned variant, not '${variant}'" >&2
+		exit 2
+	fi
+	echo ">>> init and deploy ${INFINITO_UPGRADE_FROM}, the release this commit upgrades"
+	upgrade_run "${PYTHON}" -m cli.administration.deploy.development init \
+		"${_init_args[@]}" \
+		--vars "${_init_vars}"
+	upgrade_run "${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}"
+	_parity_dir="$(mktemp -d)"
+	echo ">>> networks of ${INFINITO_UPGRADE_FROM}"
+	upgrade_networks | tee "${_parity_dir}/networks-before"
+	_volumes_before="$(upgrade_volumes)"
+	if [[ -z "${_volumes_before}" ]]; then
+		echo "[ERROR] ${INFINITO_UPGRADE_FROM} left no named volume for the upgrade to keep" >&2
+		exit 1
+	fi
+	export INFINITO_RECOVER_DRILL=false
+	_deploy_passthrough=(-- --migrate)
+fi
+
 if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 	echo ">>> Scaling Ansible retries by ${INFINITO_TIMEOUT_MULTIPLIER}x (slow hardware detected)"
 	docker exec \
@@ -243,13 +298,54 @@ if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 		bash /opt/src/infinito/scripts/tests/deploy/ci/multiply-timeouts.sh
 fi
 
-echo ">>> init inventory (ASYNC_ENABLED=false baked into host_vars)"
-"${PYTHON}" -m cli.administration.deploy.development init \
-	"${_init_args[@]}" \
-	--vars '{"ASYNC_ENABLED": false}'
+if [[ -z "${INFINITO_UPGRADE_FROM}" ]]; then
+	echo ">>> init inventory (${_init_vars} baked into host_vars)"
+	"${PYTHON}" -m cli.administration.deploy.development init \
+		"${_init_args[@]}" \
+		--vars "${_init_vars}"
+fi
 
 echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, --full-cycle)"
-"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}" |
+		tee "${_parity_dir}/deploy.log"
+else
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+fi
+
+if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
+	echo ">>> networks of the standard flavor"
+	upgrade_networks
+	echo ">>> IPv6 firewall of the inner docker"
+	ipv6_firewall
+	echo ">>> listeners of the dual-stack containers"
+	ipv6_listeners | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
+	_glibc_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-glibc-client mirror)"
+	_musl_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-musl-client mirror)"
+	echo ">>> glibc and musl clients of the dual-stack containers"
+	"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}" \
+		--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
+	echo ">>> another host with an injected route to the dual-stack networks"
+	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
+fi
+
+if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+	echo ">>> networks after the migration from ${INFINITO_UPGRADE_FROM}"
+	upgrade_networks | tee "${_parity_dir}/networks-after"
+	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_volumes))"
+	if [[ -n "${_volumes_lost}" ]]; then
+		echo "[ERROR] The upgrade from ${INFINITO_UPGRADE_FROM} lost or recreated these named volumes:" >&2
+		echo "${_volumes_lost}" >&2
+		exit 1
+	fi
+	echo ">>> The upgrade from ${INFINITO_UPGRADE_FROM} kept all $(wc -l <<<"${_volumes_before}") named volumes"
+	echo ">>> rendered files of this commit against ${INFINITO_UPGRADE_FROM}"
+	"${PYTHON}" -m cli.meta.ci.upgrade.parity \
+		--log "${_parity_dir}/deploy.log" \
+		--networks-before "${_parity_dir}/networks-before" \
+		--networks-after "${_parity_dir}/networks-after" \
+		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml"
+fi
 
 echo ">>> DISK / DOCKER STATE AFTER DEPLOY (before cleanup, distro=${INFINITO_DISTRO})"
 df -h || true            # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error

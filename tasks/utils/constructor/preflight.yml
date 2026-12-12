@@ -8,6 +8,41 @@
   ansible.builtin.include_tasks: preflight/kernel_clock.yml
   when: not (DOCKER_IN_CONTAINER | bool)
 
+- name: "🛫 Verify that the host can run the flavor NETWORK_IP_FAMILIES selects"
+  ansible.builtin.include_tasks: preflight/families.yml
+  when: NETWORK_IP_FAMILIES != ['ipv4']
+
+- name: "🛑 Fail when two ranges of the address plan overlap"
+  ansible.builtin.assert:
+    that: preflight_plan_overlaps | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_plan_overlaps | join('; ') }}.
+      Move the overridden range so every range of the address plan stays disjoint.
+  vars:
+    preflight_plan_overlaps: >-
+      {{ NETWORK_ROLE_INDEX_POOL | preflight_address_plan(
+           NETWORK_DOCKER_ADDRESS_POOLS,
+           NETWORK_TOR_VIRTUAL_CIDR,
+           NETWORK_MESH_POOL,
+           NETWORK_NESTED_DOCKER_ADDRESS_POOLS,
+           NETWORK_NESTED_DOCKER_BIP,
+           NETWORK_ULA_PREFIX) }}
+
+- name: "🛑 Fail when the hosts of the swarm disagree on the address plan"
+  ansible.builtin.assert:
+    that: preflight_plan_disagreements | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_plan_disagreements | join('; ') }}.
+      Set the same value in the host_vars of every host of the swarm, so every
+      host derives the same role networks.
+  vars:
+    preflight_plan_disagreements: >-
+      {{ ansible_play_hosts_all | preflight_plan_agreement(
+           hostvars, ['NETWORK_ROLE_INDEX_POOL', 'NETWORK_ULA_PREFIX']) }}
+  when: IS_SWARM_MODE | bool
+
 - name: "🛫 Verify that the filesystems of the deploy have room left"
   ansible.builtin.include_tasks: preflight/disk.yml
   vars:

@@ -1,6 +1,6 @@
-import ipaddress
-
 from ansible.errors import AnsibleFilterError
+
+from utils.networks.address import is_global_ip
 
 
 def _validate(d: str) -> None:
@@ -81,13 +81,6 @@ def _parents_from(domains: list[str], apex: str, *, min_child_depth: int) -> lis
     return sorted(parents)
 
 
-def _is_global(ip: str) -> bool:
-    try:
-        return ipaddress.ip_address(ip).is_global
-    except Exception:
-        return False
-
-
 def _build_wildcard_records(
     parents: list[str],
     apex: str,
@@ -104,6 +97,7 @@ def _build_wildcard_records(
         raise AnsibleFilterError("ip4 required")
 
     records: list[dict] = []
+    publish_aaaa = ipv6_enabled and is_global_ip(ip6)
 
     def _add(name: str, rtype: str, content: str):
         records.append(
@@ -124,8 +118,12 @@ def _build_wildcard_records(
             rel = p[: -len(apex) - 1]
             wc = "*" if not rel else f"*.{rel}"
         _add(wc, "A", str(ip4))
-        if ipv6_enabled and ip6 and _is_global(str(ip6)):
+        if publish_aaaa:
             _add(wc, "AAAA", str(ip6))
+        else:
+            records.append(
+                {"zone": apex, "type": "AAAA", "name": wc, "state": "absent"}
+            )
     return records
 
 

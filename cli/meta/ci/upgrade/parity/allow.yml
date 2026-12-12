@@ -1,0 +1,36 @@
+- kind: redeploy
+  path: /opt/compose/matomo/.env/bootstrap.env
+  line: '^\+MATOMO_BOOTSTRAP_TOKEN_AUTH='
+  reason: The first deploy's bootstrap issues the API token, and every later deploy renders it.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^\+\s+--(denied|allowed)-peer-ip=\S+$'
+  reason: coturn refuses relays toward non-public ranges and admits only the TURN peers of the host's roles.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^\+\s+--no-tcp-relay$'
+  reason: coturn relays no TCP, so no client opens TCP connections through it.
+- kind: security
+  path: /opt/compose/coturn/compose.yml
+  line: '^-\s+--external-ip=::1$'
+  reason: coturn no longer announces the loopback placeholder as its external IPv6 address.
+- kind: security
+  path: /opt/compose/nextcloud/compose.yml
+  line: '^\+\s+ipv4_address: \S+$'
+  reason: Janus sits on the one TURN peer address coturn admits.
+- kind: security
+  path: /opt/compose/nextcloud/compose.yml
+  line: '^-\s+\{\}$'
+  reason: The pinned Janus attachment carries its address instead of an empty mapping.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^-limit_(req|conn)_zone\s+\$binary_remote_addr zone=mcp_\w+_(req|conn):10m( rate=\d+r/s)?;$'
+  reason: The MCP rate and connection limits no longer key on the bare client address.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^\+(map \$binary_remote_addr \$mcp_\w+_key \{|\s+"~\^\(\?s\)\(\.\{8\}\)\.\{8\}\$" \$1;|\s+default \$binary_remote_addr;|\})$'
+  reason: The MCP limit key truncates an IPv6 client to its /64 and keeps an IPv4 client's full address.
+- kind: security
+  path: /etc/nginx/conf.d/global/mcp-*.conf
+  line: '^\+limit_(req|conn)_zone\s+\$mcp_\w+_key zone=mcp_\w+_(req|conn):10m( rate=\d+r/s)?;$'
+  reason: The MCP rate and connection limits key on that truncated address, so one /64 shares one bucket.

@@ -1,9 +1,11 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.17.0/24
+  index: 17
 overlay:
   modes: [compose, swarm]
   topology: shared_net
   consumer:
     kind: mcp_client
+ipv6:
+  state: pending

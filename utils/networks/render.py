@@ -131,6 +131,39 @@ def compute_external_network_roles(
     return roles
 
 
+def _ipam_lines(
+    application_id: str,
+    lookup_config: Callable[[str, str, Any], Any],
+    subnet6: str,
+) -> list[str]:
+    """Render the ipam block of the role's own network.
+
+    Args:
+        application_id: the role whose ``networks.local`` is rendered.
+        lookup_config: resolves a config path of ``application_id``.
+        subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for ``application_id``.
+
+    Returns:
+        The ``enable_ipv6`` flag when ``subnet6`` is set, then the ipam block
+        with the IPv4 subnet and, in that case, the IPv6 one; no lines without
+        an IPv4 subnet.
+    """
+    subnet = lookup_config(application_id, "networks.local.subnet", "")
+    if not subnet:
+        return []
+    lines = ["    enable_ipv6: true"] if subnet6 else []
+    lines += [
+        "    ipam:",
+        "      driver: default",
+        "      config:",
+        f"        - subnet: {subnet}",
+    ]
+    if subnet6:
+        lines.append(f"        - subnet: {subnet6}")
+    return lines
+
+
 def render_compose_networks(
     *,
     application_id: str,
@@ -141,6 +174,7 @@ def render_compose_networks(
     lookup_database: Callable[[str, str], Any],
     swarm_encrypted: bool = True,
     node_local: bool = False,
+    subnet6: str = "",
 ) -> str:
     if node_local:
         deployment_mode = "compose"
@@ -168,24 +202,16 @@ def render_compose_networks(
             lines.append("    driver_opts:")
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
-                subnet = lookup_config(application_id, "networks.local.subnet", "")
-                if subnet:
-                    lines.append("    ipam:")
-                    lines.append("      driver: default")
-                    lines.append("      config:")
-                    lines.append(f"        - subnet: {subnet}")
+                lines.extend(_ipam_lines(application_id, lookup_config, subnet6))
         elif is_own_shared_net_provider:
             lines.append("    driver: bridge")
         else:
-            subnet = lookup_config(application_id, "networks.local.subnet", "")
-            if subnet:
+            ipam = _ipam_lines(application_id, lookup_config, subnet6)
+            if ipam:
                 if own_entity:
                     lines.append(f"    name: {own_entity}")
                 lines.append("    driver: bridge")
-                lines.append("    ipam:")
-                lines.append("      driver: default")
-                lines.append("      config:")
-                lines.append(f"        - subnet: {subnet}")
+                lines.extend(ipam)
 
     if len(lines) == 1:
         return ""
@@ -205,6 +231,7 @@ def render_container_networks(
     node_local: bool = False,
     own_network_only: bool = False,
     aliases: list[str] | None = None,
+    ipv4_address: str = "",
 ) -> str:
     if node_local:
         deployment_mode = "compose"
@@ -213,6 +240,8 @@ def render_container_networks(
     )
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
+    pin = ipv4_address if deployment_mode == "compose" else ""
+    pinned = False
     lines: list[str] = ["networks:"]
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
@@ -223,11 +252,19 @@ def render_container_networks(
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
             aliases = []
+        if pin and att["is_provider"]:
+            lines.append(f"    ipv4_address: {pin}")
+            pinned = True
         if aliases:
             lines.append("    aliases:")
             lines.extend(f"      - {alias}" for alias in aliases)
-        else:
+        elif not (pin and att["is_provider"]):
             lines.append("    {}")
+    if pin and not pinned:
+        raise ValueError(
+            f"{application_id}: ipv4_address {pin} needs the role's own network, "
+            "and the service joins none"
+        )
 
     if own_network_only:
         if len(lines) == 1:
