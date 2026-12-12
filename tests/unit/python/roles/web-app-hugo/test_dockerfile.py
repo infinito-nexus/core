@@ -65,6 +65,17 @@ class TestTheGitHubInfoRewrite(unittest.TestCase):
     def test_the_hugo_docs_info_without_the_remote_fetch_fails(self):
         self.assertNotEqual(_built("info", INFO, "true", INFO_CUSTOM)[0], 0)
 
+    def test_the_hugo_docs_source_without_the_info_partial_fails(self):
+        with tempfile.TemporaryDirectory() as src:
+            result = subprocess.run(
+                ["sh", "-c", _step("info")],
+                cwd=src,
+                env={"HUGO_DOCS_SOURCE": "true", "PATH": "/usr/bin:/bin"},
+                capture_output=True,
+                check=False,
+            )
+        self.assertNotEqual(result.returncode, 0)
+
     def test_another_source_keeps_its_info(self):
         for info in (INFO_UPSTREAM, INFO_CUSTOM):
             with self.subTest(info=info):
