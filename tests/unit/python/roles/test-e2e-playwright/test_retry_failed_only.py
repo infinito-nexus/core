@@ -37,15 +37,14 @@ RETRY_ARGUMENTS = [
 STAGED = {"changed": True, "dest": f"{STAGE_DIR}/{RECORD_FILE}"}
 SKIPPED = {"changed": False, "skipped": True}
 NARROW = "🔁 Narrow the retry"
+RESET = "🧽 Forget the record"
+PARSE = "🧩 Parse the record"
 STAGE = "📋 Stage them"
 SHOW = "💬 Show whether the retry"
 CLEAR = "🧹 Remove the outputs"
 RETRY_INCLUDE = "🔁 Retry failed roles"
-SHOW_RECORD_FILE = (
-    "const c = require(process.argv[1]);"
-    " const r = c.reporter.find((e) => String(e[0]).includes('last-failed'));"
-    " console.log(r ? r[1].outputFile : '');"
-)
+FIXTURES = Path(__file__).parent / "fixtures"
+SET_FACT = "ansible.builtin.set_fact"
 
 
 def record_file() -> str:
@@ -57,35 +56,85 @@ def record_file() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "node_modules" / "@playwright" / "test"
         stub.mkdir(parents=True)
-        (stub / "index.js").write_text("exports.defineConfig = (config) => config;\n")
+        shutil.copyfile(FIXTURES / "playwright_test_stub.js", stub / "index.js")
         config = Path(tmp) / CONFIG.name
         config.write_text(read_text(str(CONFIG)))
         timeouts = {
             f"PLAYWRIGHT_{name}_TIMEOUT": "1"
             for name in ("TEST", "EXPECT", "NAVIGATION", "ACTION")
         }
-        return node(SHOW_RECORD_FILE, str(config), **timeouts)
+        return node(
+            read_text(str(FIXTURES / "show_record_file.js")), str(config), **timeouts
+        )
 
 
 def slurped(record: Any) -> dict:
     """Return what ``slurp`` registers for a record file.
 
     Args:
-        record: the record's JSON value, None for a missing file.
+        record: the record's JSON value, a ``str`` for the file's raw text,
+            None for a missing file.
     """
     if record is None:
         return {"failed": True, "msg": "file not found"}
-    return {"content": base64.b64encode(json.dumps(record).encode()).decode()}
+    text = record if isinstance(record, str) else json.dumps(record)
+    return {"content": base64.b64encode(text.encode()).decode()}
+
+
+def set_facts(tasks: list[dict], facts: dict, variables: dict) -> dict:
+    """Apply ``set_fact`` tasks in order, each task's ``vars`` in scope.
+
+    Args:
+        tasks: the parsed ``set_fact`` tasks.
+        facts: the facts before the first task.
+        variables: the other variables in scope.
+
+    Returns:
+        The facts after the last task.
+    """
+    for task in tasks:
+        scope = {**variables, **facts}
+        scope.update({k: render(v, **scope) for k, v in task.get("vars", {}).items()})
+        facts = {
+            **facts,
+            **{
+                k: render(v, **scope) if isinstance(v, str) else v
+                for k, v in task[SET_FACT].items()
+            },
+        }
+    return facts
+
+
+def parsed(variables: dict, block: dict | None = None) -> dict:
+    """Run the reset and the parse block of the narrowing on a slurped record.
+
+    Args:
+        variables: the variables in scope, ``_playwright_last_failed`` included.
+        block: the parse block, the role's own when None.
+
+    Returns:
+        The facts the reset and the parse block leave.
+    """
+    facts = set_facts([role_task("03_run_pass.yml", RESET)], {}, variables)
+    block = block or role_task("03_run_pass.yml", PARSE)
+    if not holds(block["when"], **variables):
+        return facts
+    try:
+        return set_facts(block["block"], facts, variables)
+    except ValueError:
+        if not block.get("rescue"):
+            raise
+        return set_facts(block["rescue"], facts, variables)
 
 
 def pass_vars(record: Any, secrets: bool = False) -> dict:
     """Return the variables the staging task of a retry sees.
 
     Args:
-        record: the first attempt's record, None when it wrote none.
+        record: the first attempt's record as ``slurped`` takes it.
         secrets: whether the role ships a spec secrets template.
     """
-    return {
+    variables = {
         "_playwright_last_failed": slurped(record),
         "_playwright_secrets_template_stat": {"stat": {"exists": secrets}},
         "_playwright_stage_dir": STAGE_DIR,
@@ -93,6 +142,7 @@ def pass_vars(record: Any, secrets: bool = False) -> dict:
         "application_id": "web-app-x",
         "TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE": RECORD_FILE,
     }
+    return {**variables, **parsed(variables)}
 
 
 def command_tail(staged: dict | None, argv: str | None = None) -> list:
@@ -170,28 +220,70 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
                 False,
             ),
             ("record without the key", pass_vars({"status": "interrupted"}), False),
+            ("failed tests no list", pass_vars({"failedTests": "a1b2-c3d4"}), False),
+            ("empty record file", pass_vars(""), False),
+            ("record not JSON", pass_vars('{"failedTests": ['), False),
             ("spec secrets run", pass_vars(record, secrets=True), False),
         ):
             with self.subTest(case=case):
                 self.assertEqual(holds(when, **variables), expected)
 
+    def test_an_unreadable_record_is_marked_and_lists_no_test(self) -> None:
+        for case, record, tests, unreadable in (
+            ("failed tests recorded", {"failedTests": ["a1b2"]}, ["a1b2"], False),
+            ("no record", None, [], False),
+            ("failed tests no list", {"failedTests": {"a1b2": 1}}, [], False),
+            ("record no object", ["a1b2"], [], False),
+            ("record without the key", {"status": "interrupted"}, [], False),
+            ("empty record file", "", [], True),
+            ("record not JSON", "{", [], True),
+        ):
+            with self.subTest(case=case):
+                facts = pass_vars(record)
+                self.assertEqual(
+                    (
+                        facts["_playwright_last_failed_tests"],
+                        facts["_playwright_last_failed_unreadable"],
+                    ),
+                    (tests, unreadable),
+                )
+
+    def test_the_reset_clears_every_fact_the_parse_sets_before_it_runs(self) -> None:
+        narrow = role_task("03_run_pass.yml", NARROW)["block"]
+        names = [task["name"] for task in narrow]
+        reset = next(i for i, name in enumerate(names) if name.startswith(RESET))
+        parse = next(i for i, name in enumerate(names) if name.startswith(PARSE))
+        self.assertLess(reset, parse)
+        self.assertNotIn("when", narrow[reset])
+        set_by_parse = {
+            fact
+            for task in narrow[parse]["block"] + narrow[parse]["rescue"]
+            for fact in task[SET_FACT]
+        }
+        self.assertLessEqual(set_by_parse, set(narrow[reset][SET_FACT]))
+
     def test_the_message_renders_for_every_outcome_and_tells_them_apart(self) -> None:
         msg = role_task("03_run_pass.yml", SHOW)["ansible.builtin.debug"]["msg"]
         record = {"status": "failed", "failedTests": ["a", "b", "c"]}
         env = environment()
-        rendered = {
-            case: env.from_string(msg).render(
-                **pass_vars(found, secrets=secrets),
-                _playwright_last_failed_staged=staged,
+        by_reason: dict[str, set[str]] = {}
+        for reason, found, secrets, staged in (
+            ("narrowed", record, False, STAGED),
+            ("crashed", None, False, SKIPPED),
+            ("empty", {"failedTests": []}, False, SKIPPED),
+            ("empty", {"failedTests": "a"}, False, SKIPPED),
+            ("unreadable", "", False, SKIPPED),
+            ("unreadable", "{", False, SKIPPED),
+            ("secrets", record, True, SKIPPED),
+        ):
+            by_reason.setdefault(reason, set()).add(
+                env.from_string(msg).render(
+                    **pass_vars(found, secrets=secrets),
+                    _playwright_last_failed_staged=staged,
+                )
             )
-            for case, found, secrets, staged in (
-                ("narrowed", record, False, STAGED),
-                ("crashed", None, False, SKIPPED),
-                ("empty", {"failedTests": []}, False, SKIPPED),
-                ("secrets", record, True, SKIPPED),
-            )
-        }
-        self.assertEqual(len(set(rendered.values())), len(rendered))
+        self.assertEqual([len(m) for m in by_reason.values()], [1] * len(by_reason))
+        self.assertEqual(len(set().union(*by_reason.values())), len(by_reason))
 
     def test_only_the_retry_include_enables_the_narrowing(self) -> None:
         when = role_task("03_run_pass.yml", NARROW)["when"]
@@ -263,9 +355,20 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
         when = [
             item
             for item in role_task("03_run_pass.yml", STAGE)["when"]
-            if "failedTests" not in item
+            if "_playwright_last_failed_tests" not in item
         ]
         self.assertTrue(holds(when, **pass_vars({"failedTests": []})))
+
+    def test_a_parse_without_the_rescue_is_caught(self) -> None:
+        block = {
+            key: value
+            for key, value in role_task("03_run_pass.yml", PARSE).items()
+            if key != "rescue"
+        }
+        variables = {"_playwright_last_failed": slurped("{")}
+        self.assertIs(parsed(variables)["_playwright_last_failed_unreadable"], True)
+        with self.assertRaises(ValueError):
+            parsed(variables, block)
 
 
 if __name__ == "__main__":
