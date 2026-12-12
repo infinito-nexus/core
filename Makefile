@@ -744,8 +744,9 @@ roles-pull:
 # Param modes: optional mode sequence (default "compose swarm"; append k8s once it exists).
 # Param keep: true keeps each validated swarm cluster instead of releasing it.
 # Param disable: optional comma-separated provider keys removed from the test inventory (e.g. matomo,dashboard,prometheus,email,css).
+# Param log_dir: optional directory for the per-step logs (default TMPDIR, else /tmp).
 roundtrip:
-	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' bash scripts/tests/deploy/roundtrip.sh
+	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' log_dir='$(log_dir)' bash scripts/tests/deploy/roundtrip.sh
 
 .PHONY: runner-ci-deploy
 # Provision self-hosted CI runner instances on a remote host.
