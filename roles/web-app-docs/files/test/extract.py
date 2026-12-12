@@ -8,13 +8,14 @@ so the fetch polls. The block is taken from the first ``<pre>`` after the
 Production heading, which is what a reader copies.
 
 Usage:
-  extract.py <base-url> <role> [--timeout SECONDS]
+  extract.py <base-url> <role> [--timeout SECONDS] [--cafile PATH]
 """
 
 from __future__ import annotations
 
 import argparse
 import html
+import ssl
 import sys
 import time
 import urllib.error
@@ -74,13 +75,19 @@ def page_url(base: str, role: str) -> str:
     return f"{base.rstrip('/')}/{VERSION}/roles/{role}/README.html"
 
 
-def fetch(url: str, timeout: float, poll: float = 15.0) -> str:
+def fetch(
+    url: str,
+    timeout: float,
+    poll: float = 15.0,
+    context: ssl.SSLContext | None = None,
+) -> str:
     """Return the page body, waiting while the site builds the version.
 
     Args:
         url: the page to read.
         timeout: seconds to keep waiting for the build.
         poll: seconds between attempts.
+        context: TLS context for an https address, None for the default trust.
 
     Raises:
         TimeoutError: the site kept answering 202 until the deadline.
@@ -88,7 +95,7 @@ def fetch(url: str, timeout: float, poll: float = 15.0) -> str:
     deadline = time.monotonic() + timeout
     while True:
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 — http to the local stack
+            with urllib.request.urlopen(url, timeout=60, context=context) as response:  # noqa: S310 - the stack's own documentation service
                 if response.status != BUILDING:
                     return response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
@@ -108,19 +115,22 @@ def fetch(url: str, timeout: float, poll: float = 15.0) -> str:
         time.sleep(poll)
 
 
-def block(base: str, role: str, timeout: float) -> str:
+def block(
+    base: str, role: str, timeout: float, context: ssl.SSLContext | None = None
+) -> str:
     """Return the production commands ``role``'s published page shows.
 
     Args:
         base: documentation service URL.
         role: the role whose instructions to read.
         timeout: seconds to wait for an on-demand build.
+        context: TLS context for an https base, None for the default trust.
 
     Raises:
         ValueError: the page carries no production block.
     """
     parser = Block()
-    parser.feed(fetch(page_url(base, role), timeout))
+    parser.feed(fetch(page_url(base, role), timeout, context=context))
     if not parser.text.strip():
         raise ValueError(f"{role}: the published page shows no {HEADING} block")
     return parser.text
@@ -131,9 +141,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("base")
     parser.add_argument("role")
     parser.add_argument("--timeout", type=float, default=2400)
+    parser.add_argument("--cafile", default="")
     args = parser.parse_args(argv)
 
-    print(block(args.base, args.role, args.timeout), end="")
+    context = ssl.create_default_context(cafile=args.cafile) if args.cafile else None
+    print(block(args.base, args.role, args.timeout, context=context), end="")
     return 0
 
 

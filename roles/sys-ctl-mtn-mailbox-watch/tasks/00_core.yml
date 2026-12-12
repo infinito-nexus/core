@@ -1,0 +1,34 @@
+---
+- name: "📁 Create the mailbox watch script directory"
+  ansible.builtin.file:
+    path: "{{ MAILBOX_WATCH_SCRIPT_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📋 Install the modules the mailbox watch imports"
+  ansible.builtin.copy:
+    src: "{{ lookup('path_absolute', item.src) }}"
+    dest: "{{ [ MAILBOX_WATCH_SCRIPT_DIR, item.dest ] | path_join }}"
+    mode: "0644"
+  loop: "{{ MAILBOX_WATCH_MODULES }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  register: mailbox_watch_modules
+
+- name: "👂 Install the mailbox watch service"
+  include_role:
+    name: sys-service
+  vars:
+    system_service_state: restarted
+    system_service_tpl_type: simple
+    system_service_tpl_runtime: ""
+    system_service_tpl_restart: always
+    system_service_tpl_restart_sec: "{{ MAILBOX_WATCH_RESTART_SECONDS }}s"
+    system_service_tpl_wanted_by: multi-user.target
+    system_service_tpl_exec_start: >-
+      {{ system_service_script_exec }}
+      --directory {{ DIR_RBAC_SYNC }}
+      --retry-seconds {{ MAILBOX_WATCH_RETRY_SECONDS }}
+    system_service_force_flush_instant: "{{ (mailbox_watch_modules is changed) or (SYS_SERVICE_ALL_ENABLED | bool) }}"
+
+- include_tasks: utils/once/flag.yml

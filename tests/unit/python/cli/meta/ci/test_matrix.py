@@ -79,6 +79,18 @@ class TestChunksOf(unittest.TestCase):
             "budget fills, or the rows a short priority chunk leaves go unplanned",
         )
 
+    def test_an_unlimited_budget_plans_every_regular_row(self) -> None:
+        entries = [
+            _entry(f"web-app-{index:02d}", "0", "compose") for index in range(25)
+        ]
+        with (
+            mock.patch.object(matrix.slots, "chunk_size", return_value=10),
+            mock.patch.object(matrix.slots, "chunk_blocks", return_value=3),
+            mock.patch.object(matrix.slots, "available", return_value=None),
+        ):
+            chunks = matrix.chunks_of(entries, 0)
+        self.assertEqual([len(chunk) for chunk in chunks], [10, 10, 5])
+
     def test_priority_chunks_are_sorted_on_their_own(self) -> None:
         entries = [
             _entry("web-app-z", "0", "compose", priority=True),
@@ -208,20 +220,34 @@ class TestCandidates(unittest.TestCase):
         _row("web-app-b", 1),
     ]
 
-    def _candidates(self, priority: str) -> list[dict]:
+    def _candidates(self, priority: str, whitelist: str = "") -> list[dict]:
         with mock.patch.object(
             matrix.query, "discover_rows", return_value=list(self._DISCOVERED)
         ):
             return matrix.candidates(
-                modes=("compose",), whitelist="", priority=priority, lifecycles=""
+                modes=("compose",),
+                whitelist=whitelist,
+                priority=priority,
+                lifecycles="",
             )
 
-    def _regular(self, priority: str) -> set[tuple[str, int]]:
+    def _regular(self, priority: str, whitelist: str = "") -> set[tuple[str, int]]:
         return {
             (row["name"], row["variant"])
-            for row in self._candidates(priority)
+            for row in self._candidates(priority, whitelist)
             if not row["priority"]
         }
+
+    def test_a_whitelist_the_priority_line_fully_leads_adds_no_regular_row(
+        self,
+    ) -> None:
+        self.assertEqual(self._regular("web-app-b#0", "web-app-b#0@compose"), set())
+
+    def test_a_whitelist_pin_the_priority_line_leads_is_planned_once(self) -> None:
+        self.assertEqual(
+            self._regular("web-app-b#0", "web-app-b#0@compose web-app-b#1"),
+            {("web-app-b", 1)},
+        )
 
     def test_a_pinned_variant_leaves_its_siblings_in_the_regular_line(self) -> None:
         self.assertEqual(

@@ -74,7 +74,14 @@ in order, adapting to the source:
 
 Under the root it recovers the newest generation of each repo
 (`backup-nfs-to-local`, `backup-docker-to-local`, `backup-secrets-to-local`),
-expanding `volume` per docker volume.
+expanding `volume` per docker volume. A `backup-docker-to-local` generation
+always adds a `database` step after its volumes: it replays the dumps and
+fails on a database volume of the target the generation lacks. That step only
+runs on the target itself, since the credentials live in the target's
+`databases.csv`, so `full` onto a remote target refuses such a tree before it
+recovers anything; run `full` on the target with `localhost` instead. Every
+step builds its command before the first one runs, and every step runs even
+after another failed; the run exits with the first failure's code.
 
 ## Safety
 
@@ -83,12 +90,23 @@ role's backup unit as a rollback point. `--no-safety-backup` skips that
 (only when the target holds nothing worth saving: fresh host / empty /
 disposable). `--preview` prints the exact commands without running them.
 
+A tree pulled from a remote host, or recovered from a remote device, lands in
+an owner-only stage under a random name in the temp directory, never under a
+fixed `/tmp` path. A remote block device is recovered into a directory the
+host's own `mktemp -d` creates, which is removed after the pull. `full`
+removes its local stage after every run, failed or not, so a failed run pulls
+the tree again; a stage that cannot be removed is named in a warning. The
+standalone `device` recovery of a remote source keeps its tree, since it is the
+result, and prints where it lies.
+
 ## Layout
 
 | file | responsibility |
 |---|---|
 | `recoverers.py` | abstract `Recoverer` + one subclass per type, source parsing/validation |
 | `full.py` | `full` orchestration: resolve source, discover repos, recover in order |
+| `remote.py` | remote device source: recover over ssh or pull the image, then pull the tree |
+| `stage.py` | owner-only staging directories, local and on the remote host |
 | `paths.py` | standard filesystem layout (backup root, export base, secrets, mount) |
 | `__main__.py` | argparse entry + dispatch |
 | `schema.yml` | the recovery schema |
@@ -101,9 +119,9 @@ recover volume  /backup/HASH/backup-docker-to-local/GEN/matomo_data/files host01
 recover secrets /backup/HASH/backup-secrets-to-local/GEN/files host01
 recover device  /dev/sdb1:usb-backup:20260710153000:/tmp/restored host01
 recover nfs     user@srchost:/backup/HASH/backup-nfs-to-local/GEN/files host01
-recover full    /var/lib/infinito/backup host01
-recover full    user@srchost host01
-recover full    /dev/sdb1:usb-backup host01
+recover full    /var/lib/infinito/backup localhost
+recover full    user@srchost localhost
+recover full    /dev/sdb1:usb-backup localhost
 recover device  user@srchost:/dev/sdb1:usb-backup host01
 recover device  user@srchost:/backup/usb.img:usb-backup host01
 ```

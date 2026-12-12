@@ -1,0 +1,11 @@
+---
+workspace:
+  description: Platform account a shared workspace IDE instance acts as. Non-privileged by design, with its own mailbox. Per-agent and per-user instances act as
+    their owning account instead, provisioned by svc-ai-agent-broker.
+openvscode-server:
+  username: openvscode-server
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: User of the gitpod/openvscode-server image, groupadd/useradd USER_UID 1000 in gitpod-io/openvscode-server Dockerfile

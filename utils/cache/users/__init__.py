@@ -14,7 +14,6 @@ from collections import OrderedDict
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
 
 from utils.cache import tokens as _tokens
 from utils.cache.base import (
@@ -27,12 +26,20 @@ from utils.cache.base import (
     _stable_variables_signature,
 )
 from utils.cache.carrier import _carried_users, merged_users_cache_key
+from utils.cache.users.accounts import holds_directory_only
+from utils.cache.users.email_policy import apply_email_policy as _apply_email_policy
+from utils.cache.users.email_policy import (
+    drop_mail_domain_secondaries as _drop_mail_domain_secondaries,
+)
 from utils.cache.users.forwards import validate_forwards as _validate_forwards
 from utils.cache.users.placeholders import (
     substitute_primary_domain_placeholder as _substitute_primary_domain_placeholder,
 )
 from utils.cache.users.placeholders import (
     substitute_scalar_placeholders as _substitute_scalar_placeholders,
+)
+from utils.cache.users.reservations import (
+    materialize_domain_label_reservations as _materialize_domain_label_reservations,
 )
 from utils.cache.users.scope import is_container_scoped as _is_container_scoped
 from utils.cache.users.scope import (
@@ -41,6 +48,8 @@ from utils.cache.users.scope import (
 from utils.cache.users.scope import validate_redeclaration as _validate_redeclaration
 from utils.cache.users.scope import validate_role_scopes as _validate_role_scopes
 from utils.cache.yaml import load_yaml as _load_yaml_cached
+from utils.mail.policy import POLICY_MAILBOX, resolve_policy
+from utils.manager.value_generator import USER_PASSWORD_LENGTH
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
 if TYPE_CHECKING:
@@ -52,6 +61,7 @@ RETIRED_UIDS = frozenset({1020})
 
 _USERS_DEFAULTS_CACHE: dict[str, dict[str, Any]] = {}
 _MERGED_USERS_CACHE: dict[tuple, dict[str, Any]] = {}
+FALLBACK_USER_PASSWORD = f"{{{{ {USER_PASSWORD_LENGTH} | user_password }}}}"
 
 
 def _merge_users(
@@ -170,6 +180,14 @@ def _build_users(
         next_uid += 1
         return free_uid
 
+    allocated = {
+        key: overrides["uid"] if "uid" in overrides else allocate_uid()
+        for key, overrides in sorted(
+            defs.items(),
+            key=lambda item: holds_directory_only(item[1].get("accounts") or []),
+        )
+    }
+
     for key, overrides in defs.items():
         username = overrides.get("username", key)
         firstname = overrides.get("firstname", f"{username}")
@@ -191,7 +209,7 @@ def _build_users(
         tokens = overrides.get("tokens", {})
         authorized_keys = overrides.get("authorized_keys", [])
 
-        uid = overrides["uid"] if "uid" in overrides else allocate_uid()
+        uid = allocated[key]
         gid = overrides.get("gid", uid)
 
         users[key] = {
@@ -271,60 +289,6 @@ def _hydrate_users_tokens(
     return out
 
 
-def _materialize_domain_label_reservations(
-    users: Mapping[str, Any] | None,
-    variables: Mapping[str, Any] | None,
-    templar: Any = None,
-) -> dict[str, Any]:
-    """Reserve one username per label of the deployment's primary domain.
-
-    Args:
-        users: the users resolved so far.
-        variables: play variables; ``DOMAIN_PRIMARY`` wins over
-            ``SYSTEM_EMAIL_DOMAIN``.
-        templar: optional templar used to render a templated candidate.
-
-    Returns:
-        A copy of ``users`` with one ``domain_label_<n>`` entry per label.
-    """
-    from utils.templating.ansible import _templar_render_best_effort
-
-    def _normalize_domain_candidate(value: Any) -> str:
-        text = str(value or "").strip()
-        if not text:
-            return ""
-        if ("{{" in text or "{%" in text) and variables:
-            text = str(
-                _templar_render_best_effort(templar, text, dict(variables))
-            ).strip()
-        if "://" in text:
-            parsed = urlparse(text)
-            text = parsed.hostname or text
-        return text.split("/", 1)[0].split(":", 1)[0].strip()
-
-    out: dict[str, Any] = copy.deepcopy(dict(users or {}))
-    variables = variables or {}
-
-    primary_domain = ""
-    for candidate_key in ("DOMAIN_PRIMARY", "SYSTEM_EMAIL_DOMAIN"):
-        primary_domain = _normalize_domain_candidate(variables.get(candidate_key))
-        if primary_domain:
-            break
-
-    for index, label in enumerate(
-        label for label in primary_domain.split(".") if label
-    ):
-        out[f"domain_label_{index}"] = {
-            "description": (
-                f"Auto generated account reserving the domain label '{label}'"
-            ),
-            "username": label,
-            "accounts": [],
-        }
-
-    return out
-
-
 def get_user_defaults(
     *, roles_dir: str | os.PathLike[str] | None = None
 ) -> dict[str, Any]:
@@ -346,7 +310,7 @@ def get_user_defaults(
             definitions,
             primary_domain="{{ DOMAIN_PRIMARY }}",
             start_id=1001,
-            become_pwd="{{ 42 | strong_password }}",  # noqa: S106  Jinja expression rendered to a password at runtime, not a literal credential
+            become_pwd=FALLBACK_USER_PASSWORD,
         )
         cached = {key: built[key] for key in sorted(built)}
         _USERS_DEFAULTS_CACHE[key] = cached
@@ -372,11 +336,16 @@ def get_merged_users(
     resolved_roles_dir = _resolve_roles_dir(roles_dir=roles_dir)
     tokens_file = _tokens.resolve_tokens_file(variables)
     snapshot = _tokens.snapshot(variables)
+    overrides = _resolve_override_mapping(variables, "users", templar=templar)
+    policy = resolve_policy(
+        _resolve_override_mapping(variables, "applications", templar=templar)
+    )
     cache_key = (
         _cache_key(resolved_roles_dir),
         _stable_variables_signature(source_variables),
         _tokens.store_signature(variables, tokens_file),
         templar is not None,
+        policy,
     )
     cached = _MERGED_USERS_CACHE.get(cache_key)
     if cached is not None:
@@ -392,9 +361,11 @@ def get_merged_users(
             return carried
 
     defaults = get_user_defaults(roles_dir=roles_dir)
-    overrides = _resolve_override_mapping(variables, "users", templar=templar)
 
-    merged = _apply_account_defaults(_merge_users(defaults, overrides))
+    merged = _apply_email_policy(
+        _apply_account_defaults(_merge_users(defaults, overrides)),
+        policy == POLICY_MAILBOX,
+    )
     _validate_forwards(merged)
     hydrated = _hydrate_users_tokens(
         merged,
@@ -419,11 +390,13 @@ def get_merged_users(
         materialized = _substitute_scalar_placeholders(
             materialized, variables, templar=templar
         )
-        rendered = _render_with_templar(
-            materialized,
-            templar=templar,
-            variables=variables,
-            raw_users=materialized,
+        rendered = _drop_mail_domain_secondaries(
+            _render_with_templar(
+                materialized,
+                templar=templar,
+                variables=variables,
+                raw_users=materialized,
+            )
         )
     finally:
         _RENDER_GUARD.users = False

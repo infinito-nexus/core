@@ -7,7 +7,7 @@ ARG MCP_ADAPTER_BASE_VERSION
 FROM ${MCP_ADAPTER_BASE_IMAGE}:${MCP_ADAPTER_BASE_VERSION}
 
 WORKDIR /opt/adapter
-COPY policy.py passthrough.py server.py sse.py /opt/adapter/
+COPY auth.py firewall.py policy.py passthrough.py server.py sse.py /opt/adapter/
 
 ARG MCP_ADAPTER_USER
 ARG MCP_ADAPTER_UID

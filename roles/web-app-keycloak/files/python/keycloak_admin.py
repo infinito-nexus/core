@@ -1,9 +1,11 @@
 """Keycloak admin REST client shared by the scripts beside this module.
 
 Exports:
-    KeycloakError: an HTTP error status, naming method, path and status but never the body.
+    KeycloakError: a failed call, naming method and path but never the body.
+    KeycloakHTTPError: a KeycloakError carrying the HTTP status as ``status``.
     container_credentials: the permanent admin read from ``/proc/<pid>/environ`` of the Keycloak container.
     Keycloak: client whose ``call`` paths are relative to ``/admin/realms/<realm>/`` and ``admin`` paths to ``/admin/realms/``.
+    ServiceAccount: a Keycloak client signed in by the client-credentials grant of a confidential client of its realm.
     ADMIN_ENV_KEYS: container environment keys of the permanent admin user and password.
     PAGE: page size of every paged listing.
     TOKEN_MARGIN: seconds before expiry at which the master realm token is renewed.
@@ -20,6 +22,7 @@ import urllib.request
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import ssl
     from pathlib import Path
 
 ADMIN_ENV_KEYS = (
@@ -32,6 +35,19 @@ TOKEN_MARGIN = 30
 
 class KeycloakError(Exception):
     pass
+
+
+class KeycloakHTTPError(KeycloakError):
+    """
+    Args:
+        method: HTTP method.
+        path: path below ``/admin/realms/``.
+        status: the HTTP status Keycloak answered.
+    """
+
+    def __init__(self, method: str, path: str, status: int) -> None:
+        super().__init__(f"{method} {path}: HTTP {status}")
+        self.status = status
 
 
 def container_credentials(environ: Path) -> tuple[str, str]:
@@ -55,31 +71,48 @@ class Keycloak:
         realm: realm every ``call`` path is relative to.
         user: master realm administrator.
         password: that administrator's password.
+        context: TLS context an https ``url`` is verified with; None uses
+            Python's default trust.
     """
 
-    def __init__(self, url: str, realm: str, user: str, password: str) -> None:
+    def __init__(
+        self,
+        url: str,
+        realm: str,
+        user: str,
+        password: str,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
         self.url = url.rstrip("/")
         self.realm = realm
-        self._form = urllib.parse.urlencode(
-            {
-                "client_id": "admin-cli",
-                "grant_type": "password",
-                "username": user,
-                "password": password,
-            }
-        ).encode()
+        self._form = urllib.parse.urlencode(self._grant(user, password)).encode()
+        self._context = context
         self._lock = threading.Lock()
         self._token = ""
         self._expires = 0.0
 
+    def _token_realm(self) -> str:
+        return "master"
+
+    def _grant(self, principal: str, credential: str) -> dict[str, str]:
+        return {
+            "client_id": "admin-cli",
+            "grant_type": "password",
+            "username": principal,
+            "password": credential,
+        }
+
     def _bearer(self) -> str:
         with self._lock:
             if time.monotonic() > self._expires - TOKEN_MARGIN:
+                token_realm = urllib.parse.quote(self._token_realm(), safe="")
                 request = urllib.request.Request(  # noqa: S310 fixed local Keycloak origin
-                    f"{self.url}/realms/master/protocol/openid-connect/token",
+                    f"{self.url}/realms/{token_realm}/protocol/openid-connect/token",
                     data=self._form,
                 )
-                with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 fixed local Keycloak origin
+                with urllib.request.urlopen(  # noqa: S310 fixed local Keycloak origin
+                    request, timeout=30, context=self._context
+                ) as response:
                     body = json.load(response)
                 self._token = body["access_token"]
                 self._expires = time.monotonic() + int(body["expires_in"])
@@ -110,21 +143,46 @@ class Keycloak:
             timeout: seconds the request may take.
         """
         data = b"" if payload is None else json.dumps(payload).encode()
+        return self._send(method, path, data, "application/json", timeout)
+
+    def submit(self, path: str, fields: dict[str, str]) -> tuple[object, str]:
+        """
+        Args:
+            path: path below ``/admin/realms/<realm>/``, query included.
+            fields: the form fields, sent form-encoded by POST.
+
+        Returns:
+            The decoded body and the id the ``Location`` header names.
+        """
+        data = urllib.parse.urlencode(fields).encode()
+        return self._send(
+            "POST",
+            f"{self.realm}/{path}",
+            data,
+            "application/x-www-form-urlencoded",
+            60,
+        )
+
+    def _send(
+        self, method: str, path: str, data: bytes, content_type: str, timeout: int
+    ) -> tuple[object, str]:
         request = urllib.request.Request(  # noqa: S310 fixed local Keycloak origin
             f"{self.url}/admin/realms/{path}",
-            data=data if method in ("POST", "PUT") else None,
+            data=data if method in ("POST", "PUT") or data else None,
             headers={
                 "Authorization": self._bearer(),
-                "Content-Type": "application/json",
+                "Content-Type": content_type,
             },
             method=method,
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 fixed local Keycloak origin
+            with urllib.request.urlopen(  # noqa: S310 fixed local Keycloak origin
+                request, timeout=timeout, context=self._context
+            ) as response:
                 raw = response.read()
                 location = response.headers.get("Location") or ""
         except urllib.error.HTTPError as error:
-            raise KeycloakError(f"{method} {path}: HTTP {error.code}") from None
+            raise KeycloakHTTPError(method, path.split("?", 1)[0], error.code) from None
         return (json.loads(raw) if raw else None), location.rsplit("/", 1)[-1]
 
     def children(self, group_id: str) -> list[dict]:
@@ -142,3 +200,34 @@ class Keycloak:
             found.extend(page)
             if len(page) < PAGE:
                 return found
+
+
+class ServiceAccount(Keycloak):
+    """
+    Args:
+        url: Keycloak base URL.
+        realm: realm of the client and of every ``call`` path.
+        client_id: the confidential client.
+        secret: that client's secret.
+        context: see ``Keycloak``.
+    """
+
+    def __init__(
+        self,
+        url: str,
+        realm: str,
+        client_id: str,
+        secret: str,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
+        super().__init__(url, realm, client_id, secret, context)
+
+    def _token_realm(self) -> str:
+        return self.realm
+
+    def _grant(self, principal: str, credential: str) -> dict[str, str]:
+        return {
+            "client_id": principal,
+            "client_secret": credential,
+            "grant_type": "client_credentials",
+        }

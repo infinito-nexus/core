@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
 
   {% if IS_COMPOSE_MODE %}
   {% set service_name = ZAMMAD_PRECHECK_SERVICE %}
@@ -123,6 +124,7 @@
     environment: # nocheck: compose-environment-from-env-file mcp-adapter-only keys; the shared env.j2 would leak ADAPTER_BEARER into every zammad service, and swarm does not unescape the $$ of ADAPTER_CONTRACT in an env file
       ADAPTER_CONTRACT: {{ ZAMMAD_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ ZAMMAD_MCP_BEARER | to_json }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ ZAMMAD_MCP_PORT }}"
       ADAPTER_UPSTREAM_KEY: {{ ZAMMAD_MCP_UPSTREAM_KEY | to_json }}
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ ZAMMAD_MCP_UPSTREAM_AUTH_HEADER | to_json }}

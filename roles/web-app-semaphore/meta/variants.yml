@@ -1,4 +1,5 @@
 ---
+# nocheck: variant-limit: all workspace specs in one round outran the CI job budget, so variant 3 runs workspace-runners and partners
 - services:
     docs:
       enabled: false
@@ -33,8 +34,47 @@
       shared: true
     tor:
       enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam: # nocheck: variants-services-match
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision
+          - workspace-export
+          - workspace-logins
+          - workspace-usage
+          - task-token
 
 - services:
+    semaphore:
+      login:
+        method:
+          2fa:
+            enforced: false
+      workspaces:
+        dns:
+          flavor: route53
     docs:
       enabled: true
       shared: true
@@ -69,8 +109,25 @@
       shared: false # nocheck: variants-static-override backup shared stays literally true
     tor:
       enabled: true
+    gitea:
+      enabled: false
+      shared: false
+    openbao:
+      enabled: false
+      shared: false
+    knot:
+      enabled: false
+      shared: false
 
 - services:
+    semaphore:
+      login:
+        method:
+          2fa:
+            enforced: false
+      workspaces:
+        dns:
+          flavor: cloudflare
     container_backup:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -83,6 +140,9 @@
     email:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    lam:
+      enabled: true
+      shared: true
     ldap:
       enabled: true
       shared: true
@@ -102,3 +162,75 @@
       shared: false # nocheck: variants-static-override backup shared stays literally true
     tor:
       enabled: true
+    gitea:
+      enabled: false
+      shared: false
+    openbao:
+      enabled: false
+      shared: false
+    knot:
+      enabled: false
+      shared: false
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners
+          - partners

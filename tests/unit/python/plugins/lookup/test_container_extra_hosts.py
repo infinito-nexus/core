@@ -7,6 +7,7 @@ from plugins.lookup.container_extra_hosts import LookupModule
 
 ONION = "auth." + "b" * 56 + ".onion"
 MAIL_ONION = "mail." + "c" * 56 + ".onion"
+PEER_ONION = "matrix." + "d" * 56 + ".onion"
 
 
 class TestContainerExtraHostsLookup(unittest.TestCase):
@@ -89,6 +90,12 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
             self._run(
                 _sso_enabled=False, _email_enabled=True, _mail_host="mail.example.org"
             ),
+            "",
+        )
+
+    def test_a_relay_on_the_internal_mail_network_is_left_to_its_dns(self):
+        self.assertEqual(
+            self._run(_sso_enabled=False, _email_enabled=True, _mail_host="stalwart"),
             "",
         )
 
@@ -238,6 +245,71 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
             block.splitlines()[1], '  - "host.docker.internal:host-gateway"'
         )
 
+    def _swarm_entries(self, **kwargs):
+        variables = {
+            "application_id": "web-app-wordpress",
+            "_sso_enabled": True,
+            "_provider_domain": ONION,
+            "DEPLOYMENT_MODE": "swarm",
+            "ansible_facts": {"default_ipv4": {"address": "10.0.0.7"}},
+        }
+        return self.lookup.run(None, variables=variables, entries_only=True, **kwargs)
+
+    def test_the_wordpress_pins_hold_one_host_gateway_line(self):
+        self.assertEqual(
+            self._swarm_entries(host_alias=True),
+            ["host.docker.internal:host-gateway", f"{ONION}:10.0.0.7"],
+        )
+
+    def test_a_consumer_without_host_alias_holds_one_host_gateway_line(self):
+        self.assertEqual(
+            self._swarm_entries(),
+            ["host.docker.internal:host-gateway", f"{ONION}:10.0.0.7"],
+        )
+
+    def test_host_gateway_wins_over_an_earlier_address_for_the_alias(self):
+        self.assertEqual(
+            self.lookup.run(
+                None,
+                variables={
+                    "application_id": "web-app-wordpress",
+                    "_sso_enabled": False,
+                    "DEPLOYMENT_MODE": "compose",
+                },
+                entries_only=True,
+                extra_hosts=[
+                    "host.docker.internal:10.0.0.7",
+                    "host.docker.internal:host-gateway",
+                ],
+            ),
+            ["host.docker.internal:host-gateway"],
+        )
+
+    def test_host_alias_alone_keeps_the_stack_host_address(self):
+        self.assertEqual(
+            self.lookup.run(
+                None,
+                variables={
+                    "application_id": "web-app-moodle",
+                    "_sso_enabled": False,
+                    "DEPLOYMENT_MODE": "swarm",
+                    "ansible_facts": {"default_ipv4": {"address": "10.0.0.7"}},
+                },
+                entries_only=True,
+                host_alias=True,
+            ),
+            ["host.docker.internal:10.0.0.7"],
+        )
+
+    def test_any_other_name_keeps_its_first_address(self):
+        self.assertEqual(
+            self._run(
+                _sso_enabled=False,
+                extra_hosts=["db.example:10.0.0.9", "db.example:10.0.0.10"],
+            ),
+            'extra_hosts:\n  - "db.example:10.0.0.9"',
+        )
+
     def test_empty_entries_are_dropped(self):
         self.assertEqual(
             self._run(_sso_enabled=False, extra_hosts=["", None, "  "]), ""
@@ -279,6 +351,140 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
 
     def test_entries_only_is_empty_without_sso(self):
         self.assertEqual(self._run_entries(_sso_enabled=False), [])
+
+    def _run_peers(self, onion_peers, **overrides):
+        variables = {
+            "application_id": "web-app-keycloak",
+            "_sso_enabled": False,
+            "DEPLOYMENT_MODE": "compose",
+            **overrides,
+        }
+        return self.lookup.run(
+            None, variables=variables, onion_peers=onion_peers, entries_only=True
+        )
+
+    def test_an_onion_backchannel_peer_is_pinned_to_the_proxy(self):
+        url = f"http://{PEER_ONION}/_synapse/client/oidc/backchannel_logout"
+        self.assertEqual(self._run_peers([url]), [f"{PEER_ONION}:host-gateway"])
+
+    def test_swarm_pins_an_onion_peer_to_the_node_address(self):
+        self.assertEqual(
+            self._run_peers(
+                [f"http://{PEER_ONION}/x"],
+                DEPLOYMENT_MODE="swarm",
+                ansible_facts={"default_ipv4": {"address": "10.0.0.7"}},
+            ),
+            [f"{PEER_ONION}:10.0.0.7"],
+        )
+
+    def test_a_clearnet_peer_is_left_to_dns(self):
+        self.assertEqual(
+            self._run_peers(
+                ["https://matrix.example.com/_synapse/x", "matrix.example.com"]
+            ),
+            [],
+        )
+
+    def test_a_bare_onion_host_is_accepted_as_a_peer(self):
+        self.assertEqual(self._run_peers(PEER_ONION), [f"{PEER_ONION}:host-gateway"])
+
+    def test_no_peers_add_nothing(self):
+        self.assertEqual(self._run_peers([]), [])
+
+    def _run_resolved(self, **overrides):
+        variables = {
+            "application_id": "web-app-semaphore",
+            "_sso_enabled": True,
+            "_provider_domain": ONION,
+            "DEPLOYMENT_MODE": "compose",
+            "ansible_facts": {
+                "docker0": {"ipv4": {"address": "172.17.0.1"}},
+                "default_ipv4": {"address": "10.0.0.7"},
+            },
+            **overrides,
+        }
+        return self.lookup.run(
+            None,
+            variables=variables,
+            onion_peers=[f"http://{PEER_ONION}/v1", "https://git.example.org"],
+            entries_only=True,
+            resolved=True,
+        )
+
+    def test_resolved_pins_carry_the_bridge_address_a_hosts_file_can_hold(self):
+        self.assertEqual(
+            self._run_resolved(),
+            [f"{ONION}:172.17.0.1", f"{PEER_ONION}:172.17.0.1"],
+        )
+
+    def test_resolved_swarm_pins_carry_the_stack_host_address_not_the_local_one(
+        self,
+    ):
+        self.assertEqual(
+            self._run_resolved(
+                DEPLOYMENT_MODE="swarm",
+                STACK_HOST="manager-1",
+                hostvars={
+                    "manager-1": {
+                        "ansible_facts": {"default_ipv4": {"address": "10.0.0.9"}}
+                    }
+                },
+            ),
+            [f"{ONION}:10.0.0.9", f"{PEER_ONION}:10.0.0.9"],
+        )
+
+    def test_resolved_swarm_pins_without_stack_host_facts_are_refused(self):
+        with self.assertRaises(AnsibleError):
+            self._run_resolved(
+                DEPLOYMENT_MODE="swarm", STACK_HOST="manager-1", hostvars={}
+            )
+
+    def test_resolved_pins_without_a_bridge_fact_are_refused(self):
+        with self.assertRaises(AnsibleError):
+            self._run_resolved(ansible_facts={})
+
+    def _run_proxy_peers(self, proxy_peers, **overrides):
+        variables = {
+            "application_id": "web-svc-access-request",
+            "_sso_enabled": True,
+            "_provider_domain": "auth.example.org",
+            "DEPLOYMENT_MODE": "compose",
+            **overrides,
+        }
+        return self.lookup.run(
+            None, variables=variables, proxy_peers=proxy_peers, entries_only=True
+        )
+
+    def test_compose_pins_a_clearnet_proxy_peer_to_the_host_gateway(self):
+        self.assertEqual(
+            self._run_proxy_peers(["auth.example.org"]),
+            ["auth.example.org:host-gateway"],
+        )
+
+    def test_swarm_pins_a_clearnet_proxy_peer_to_the_stack_host_not_the_local_node(
+        self,
+    ):
+        self.assertEqual(
+            self._run_proxy_peers(
+                ["https://auth.example.org/realms/main"],
+                DEPLOYMENT_MODE="swarm",
+                ansible_facts={"default_ipv4": {"address": "10.0.0.7"}},
+            ),
+            ["auth.example.org:10.0.0.7"],
+        )
+
+    def test_an_onion_provider_named_as_proxy_peer_keeps_one_pin(self):
+        self.assertEqual(
+            self._run_proxy_peers([ONION], _provider_domain=ONION),
+            ["host.docker.internal:host-gateway", f"{ONION}:host-gateway"],
+        )
+
+    def test_swarm_proxy_peer_without_facts_raises(self):
+        with self.assertRaises(AnsibleError):
+            self._run_proxy_peers(["auth.example.org"], DEPLOYMENT_MODE="swarm")
+
+    def test_no_proxy_peers_add_nothing(self):
+        self.assertEqual(self._run_proxy_peers(None), [])
 
 
 if __name__ == "__main__":

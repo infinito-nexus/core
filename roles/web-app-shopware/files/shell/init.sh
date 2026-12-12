@@ -107,9 +107,8 @@ if [ "$FIRST_INSTALL" -eq 1 ]; then
   log "Performing first-time Shopware installation..."
   $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console system:install --basic-setup --create-database
   log "Locking the 'admin' account that --basic-setup creates with the published default password..."
-  DEFAULT_ADMIN_PASSWORD="$($PHP_BIN -r 'echo bin2hex(random_bytes(32));')"
-  $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console user:change-password admin \
-    --password="$DEFAULT_ADMIN_PASSWORD"
+  $PHP_BIN -r 'echo bin2hex(random_bytes(32)), PHP_EOL;' \
+    | $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console user:change-password admin
   mkdir -p "$(dirname "$MARKER")"
   : > "$MARKER"
 fi

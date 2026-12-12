@@ -1,0 +1,12 @@
+Exception: Semaphore v2.20.24 newHTTPClient sets no Proxy, so the runner ignores HTTPS_PROXY; drop with semaphoreui/semaphore#4494.
+
+--- a/services/runners/job_pool.go
++++ b/services/runners/job_pool.go
+@@ -71,6 +71,7 @@
+
+ 	return &http.Client{
+ 		Transport: &http.Transport{
++			Proxy:                 http.ProxyFromEnvironment,
+ 			TLSClientConfig:       tlsConfig,
+ 			DialContext:           dialer.DialContext,
+ 			TLSHandshakeTimeout:   timeout,

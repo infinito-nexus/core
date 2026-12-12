@@ -224,8 +224,8 @@
       enabled: false
       shared: false
     ldap:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     logout:
       enabled: false
       shared: false

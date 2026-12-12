@@ -21,18 +21,6 @@ localcache:
       target: &moodle_localcache /var/www/moodlelocalcache
     - service: cron
       target: *moodle_localcache
-
-code:
-  type: volume
-  name: moodle_code
-  mounts:
-    - service: moodle
-      target: &var_www_html_target /var/www/html
-    - service: nginx
-      target: *var_www_html_target
-      read_only: true
-    - service: cron
-      target: *var_www_html_target
 nginx_conf:
   type: config
   source: "{{ [lookup('container', 'web-app-moodle', 'directories.instance'), 'nginx.conf'] | path_join }}"

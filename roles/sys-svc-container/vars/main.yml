@@ -36,6 +36,13 @@ SYS_SVC_CONTAINER_DPKG_ARCH_BY_ANSIBLE_ARCH:
   s390x: s390x
   riscv64: riscv64
 
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS: "{{ lookup('config', 'sys-svc-container', 'services.fuse_overlayfs') }}"
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_SHA256: "{{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS.get('sha256_' ~ ansible_facts['architecture'], '') }}"
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_URL: >-
+  {{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS.get('url_' ~ ansible_facts['architecture'], '')
+     | replace('{version}', SYS_SVC_CONTAINER_FUSE_OVERLAYFS.version) }}
+SYS_SVC_CONTAINER_FUSE_OVERLAYFS_BINARY: /usr/local/bin/fuse-overlayfs
+
 SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY:
   Archlinux: nftables
 
@@ -45,6 +52,9 @@ SYS_SVC_CONTAINER_NESTED_VIRTUALIZATION:
   - podman
   - lxc
   - container
+
+SYS_SVC_CONTAINER_RUNTIME_PACKAGES: "{{ lookup('package_names', 'container-runtime') }}"
+SYS_SVC_CONTAINER_RUNTIME_PACKAGE_TIMEOUT: "{{ lookup('timeout', 600) | int }}"
 
 SYS_SVC_CONTAINER_GPU_DRIVER: /usr/bin/nvidia-smi
 SYS_SVC_CONTAINER_GPU_QUERY: "{{ SYS_SVC_CONTAINER_GPU_DRIVER }} --query-gpu=memory.total,uuid --format=csv,noheader,nounits"

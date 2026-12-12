@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 import unittest.mock
 
@@ -22,6 +23,9 @@ WEB = SERVICES["web"]
 APP_SERVICES = ("web", "worker", "cron", "seeder")
 REGISTRY = {"host": "registry.example", "port": "5000"}
 PREFIX = {"compose": "", "swarm": "registry.example:5000/"}
+LOGGING = load_yaml_str(
+    read_text(str(PROJECT_ROOT / "group_vars" / "all" / "22_logging.yml"))
+)
 
 INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": "services:\n\n",
@@ -65,10 +69,13 @@ def render(template: str, mode: str) -> dict:
         lstrip_blocks=True,
         loader=DictLoader(INCLUDES),
     )
+    env.filters["to_json"] = json.dumps
 
     def lookup(name, *terms, **_kwargs):
         if name == "template":
-            return env.from_string(read_text(str(PROJECT_ROOT / terms[0]))).render()
+            return env.from_string(read_text(str(PROJECT_ROOT / terms[0]))).render(
+                application_id=APP, DOCKER_LOG_LABEL=LOGGING["DOCKER_LOG_LABEL"]
+            )
         if name == "compose_only":
             return ComposeOnlyLookup().run(list(terms), variables=variables)[0]
         if name == "container_image" and terms[0] == APP:

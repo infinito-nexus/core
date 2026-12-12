@@ -57,7 +57,8 @@ PACMAN_STUB = (
     "fi\n"
     f"exit {PACMAN_FAILED}\n"
 )
-RESYNC_UPGRADE = "--sync --refresh --refresh --sysupgrade --noconfirm"
+HELD = "containerd,docker"
+RESYNC_UPGRADE = f"--sync --refresh --refresh --sysupgrade --noconfirm --ignore {HELD}"
 
 
 def text(lines):
@@ -99,8 +100,9 @@ class TestAlarmMirror(unittest.TestCase):
         if lines is not None:
             self.mirrorlist.write_text(text(lines))
         env = dict(self.env, PACMAN_SERVES=serves)
+        held = [HELD] if verb == "retry" else []
         done = subprocess.run(
-            ["bash", str(SCRIPT), verb, str(self.mirrorlist)],
+            ["bash", str(SCRIPT), verb, str(self.mirrorlist), *held],
             env=env,
             capture_output=True,
             text=True,

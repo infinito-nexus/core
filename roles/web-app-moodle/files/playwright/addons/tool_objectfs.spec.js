@@ -25,6 +25,6 @@ test("addon tool_objectfs: the plugin is installed and listed among Moodle's plu
     body,
     "Moodle's plugin overview must list tool_objectfs; the component is absent when " +
       "tasks/utils/objectfs.yml did not reach upgrade.php, so the plugin directory sits in " +
-      "the code volume without its tables",
+      "the image without its tables",
   ).toContain("tool_objectfs");
 });
