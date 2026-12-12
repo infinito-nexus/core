@@ -37,8 +37,16 @@ MAGENTO_COMPOSER_SPEC: "{{ MAGENTO_COMPOSER_PACKAGE }}={{ MAGENTO_COMPOSER_VERSI
 MAGENTO_COMPOSER_CLI_VERSION: "{{ lookup('config', application_id, 'services.magento.composer_version') }}"
 MAGENTO_PREDIS_VERSION: "{{ lookup('config', application_id, 'services.magento.predis_version') }}"
 MAGENTO_PREDIS_ALIAS: "{{ lookup('config', application_id, 'services.magento.predis_alias_version') }}"
-MAGENTO_COMPOSER_REQUIRE:
+MAGENTO_LAMINAS_FILTER_VERSION: "{{ lookup('config', application_id, 'services.magento.laminas_filter_version') }}"
+MAGENTO_COMPOSER_PINS:
   predis/predis: "{{ MAGENTO_PREDIS_VERSION }} as {{ MAGENTO_PREDIS_ALIAS }}"
+MAGENTO_COMPOSER_ADVISORY_WAIVERS:
+  PKSA-xn7j-m1zk-v6f1:
+    package: "laminas/laminas-filter"
+    constraint: "^{{ MAGENTO_LAMINAS_FILTER_VERSION }}"
+MAGENTO_COMPOSER_REQUIRE: >-
+  {{ MAGENTO_COMPOSER_PINS
+     | combine(MAGENTO_COMPOSER_ADVISORY_WAIVERS.values() | items2dict(key_name='package', value_name='constraint')) }}
 
 MAGENTO_TWO_FACTOR_ENABLED: "{{ lookup('config', application_id, 'services.two_factor.enabled') | bool }}"
 MAGENTO_TWO_FACTOR_MODULES:
