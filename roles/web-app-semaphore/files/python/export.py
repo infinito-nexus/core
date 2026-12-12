@@ -287,8 +287,7 @@ def failure(exc: BaseException) -> str:
         and not isinstance(exc, urllib.error.URLError)
         and exc.filename
     ):
-        code = errno.errorcode.get(exc.errno, exc.errno)
-        return f"{type(exc).__name__} {code} {exc.filename}"
+        return f"{type(exc).__name__} {errno.errorcode.get(exc.errno)} {exc.filename}"
     return type(exc).__name__
 
 
