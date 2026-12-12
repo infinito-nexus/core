@@ -96,6 +96,12 @@ _MODULE_MASKED_PARAMS = frozenset(
         "bind_pw",
     }
 )
+_ENV_WRITER = re.compile(r"(?:^|[._])(?:template|copy|replace|lineinfile|blockinfile)$")
+_ENV_FILE = re.compile(r"\.env\b(?!\.)")
+_ENV_TEMPLATE = re.compile(r"(?i)(?<![a-z0-9])env\.j2\b")
+_ENV_NAME = re.compile(r"(?i)^(?!ansible_env$)(?:\w*_)?env(?:_files?|_paths?)?$")
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PATH_ABSOLUTE = re.compile(r"path_absolute['\"]\s*,\s*['\"]([^'\"]+)['\"]")
 _ROLE_PATH = re.compile(r"\{\{\s*role_path\s*\}\}/(.+)$")
 
@@ -108,12 +114,65 @@ def _has_secret(value: object) -> bool:
     return any(_SECRET.search(span) for span in _JINJA.findall(str(value)))
 
 
+def _jinja_names(value: object) -> list[str]:
+    return [
+        name
+        for span in _JINJA.findall(str(value))
+        for name in _IDENTIFIER.findall(_QUOTED.sub("", span))
+    ]
+
+
+def _names_env_file(value: object) -> bool:
+    text = str(value)
+    return bool(
+        _ENV_FILE.search(text)
+        or _ENV_TEMPLATE.search(text)
+        or any(_ENV_NAME.search(name) for name in _jinja_names(text))
+    )
+
+
+def _keeps_existing_file(args: dict) -> bool:
+    content = args.get("content")
+    return (
+        isinstance(content, str)
+        and not _JINJA.search(content)
+        and str(args.get("force")).lower() in ("false", "no")
+    )
+
+
+def writes_env_file(task: dict) -> bool:
+    """Whether a task writes an env file, whose content ``--diff`` prints.
+
+    Args:
+      task: one parsed task mapping without block keys.
+    """
+    control = task.get("loop_control")
+    loop_var = control.get("loop_var", "item") if isinstance(control, dict) else "item"
+    loops = [v for k, v in task.items() if k == "loop" or k.startswith("with_")]
+    for key, args in task.items():
+        if not _ENV_WRITER.search(key) or not isinstance(args, dict):
+            continue
+        if _keeps_existing_file(args):
+            continue
+        targets = [args[k] for k in ("dest", "path") if k in args]
+        src = args.get("src", "")
+        if _ENV_TEMPLATE.search(str(src)) or any(map(_names_env_file, targets)):
+            return True
+        if any(loop_var in _jinja_names(v) for v in [*targets, src]) and any(
+            map(_names_env_file, loops)
+        ):
+            return True
+    return False
+
+
 def carries_unmasked_secret(task: dict) -> bool:
     """Whether a leaf task prints a credential no module masking hides.
 
     Args:
       task: one parsed task mapping without block keys.
     """
+    if writes_env_file(task):
+        return True
     for key, value in task.items():
         if key in _TASK_KEYWORDS:
             continue
@@ -213,15 +272,24 @@ def find_leaks(tasks_by_file: dict[Path, list]) -> list[tuple[Path, str]]:
     return [(path, name) for path, name in leaks if not covered(path, frozenset())]
 
 
+def is_scanned(parts: tuple[str, ...]) -> bool:
+    """Whether a project file holds role tasks this lint checks.
+
+    Args:
+      parts: the file path's parts relative to the project root.
+    """
+    return (
+        len(parts) >= 3
+        and parts[0] == "roles"
+        and not parts[1].startswith("test-")
+        and parts[2] in ("tasks", "handlers")
+    )
+
+
 def _task_files() -> dict[Path, tuple[list, list[str]]]:
     files = {}
     for path, content in iter_project_files_with_content(extensions=(".yml",)):
-        parts = Path(path).relative_to(PROJECT_ROOT).parts
-        if (
-            len(parts) < 3
-            or parts[0] != "roles"
-            or parts[2] not in ("tasks", "handlers")
-        ):
+        if not is_scanned(Path(path).relative_to(PROJECT_ROOT).parts):
             continue
         data = load_yaml_str(content)
         if isinstance(data, list):
@@ -382,6 +450,147 @@ class TestParentMasking(unittest.TestCase):
             "file": {"path": "{{ DIR_SECRETS }}", "state": "directory"},
         }
         self.assertEqual(self._leaks([task]), [])
+
+    def test_a_template_writing_an_env_file_is_a_credential_task(self) -> None:
+        tasks = [
+            {
+                "name": "env",
+                "stack_host_template": {
+                    "src": "env.j2",
+                    "dest": "{{ lookup('container', application_id, 'files.env') }}",
+                },
+            },
+            {
+                "name": "dotenv",
+                "template": {"src": "x.j2", "dest": "/opt/app/.env"},
+            },
+            {
+                "name": "masked",
+                "template": {"src": "x.j2", "dest": "/opt/app/.env"},
+                "no_log": "{{ MASK_CREDENTIALS_IN_LOGS | bool }}",
+            },
+            {
+                "name": "key names",
+                "copy": {"content": "A\n", "dest": "/opt/app/.env.keys"},
+            },
+        ]
+        self.assertEqual(self._leaks(tasks), ["env", "dotenv"])
+
+    def test_test_roles_are_left_to_the_no_log_ban(self) -> None:
+        self.assertTrue(is_scanned(("roles", "web-app-x", "tasks", "main.yml")))
+        self.assertFalse(is_scanned(("roles", "test-e2e-cli", "tasks", "run_one.yml")))
+
+
+class TestEnvFileWriters(unittest.TestCase):
+    FILE = TestParentMasking.ROOT / "env.yml"
+
+    def _leaks(self, tasks: list) -> list[str]:
+        return [name for _, name in find_leaks({self.FILE: tasks})]
+
+    def test_a_target_variable_named_like_an_env_file_is_a_credential_task(
+        self,
+    ) -> None:
+        tasks = [
+            {
+                "name": "db env",
+                "stack_host_template": {"src": "x.j2", "dest": "{{ _database_env }}"},
+            },
+            {
+                "name": "env file",
+                "template": {"src": "x.j2", "dest": "{{ APP_BOOTSTRAP_ENV_FILE }}"},
+            },
+            {
+                "name": "env path",
+                "ansible.builtin.replace": {
+                    "path": "{{ APP_ENV_PATH }}",
+                    "regexp": "a",
+                    "replace": "b",
+                },
+            },
+            {
+                "name": "env files",
+                "ansible.builtin.lineinfile": {
+                    "path": "{{ APP_ENV_FILES[name] }}",
+                    "line": "A=1",
+                },
+            },
+        ]
+        self.assertEqual(
+            self._leaks(tasks), ["db env", "env file", "env path", "env files"]
+        )
+
+    def test_an_env_template_source_is_a_credential_task(self) -> None:
+        tasks = [
+            {
+                "name": "dotted",
+                "stack_host_template": {"src": "vendor.env.j2", "dest": "{{ A[b] }}"},
+            },
+            {
+                "name": "underscored",
+                "template": {"src": "runner/instance_env.j2", "dest": "{{ D }}/x"},
+            },
+        ]
+        self.assertEqual(self._leaks(tasks), ["dotted", "underscored"])
+
+    def test_a_loop_item_target_counts_when_the_loop_names_env_files(self) -> None:
+        tasks = [
+            {
+                "name": "item dest",
+                "stack_host_template": {
+                    "src": "{{ item.src }}",
+                    "dest": "{{ item.dest }}",
+                },
+                "loop": [{"src": "manager.j2", "dest": "{{ APP_MANAGER_ENV_FILE }}"}],
+            },
+            {
+                "name": "loop var",
+                "ansible.builtin.copy": {"src": "a", "dest": "{{ target }}"},
+                "with_items": ["/opt/app/.env"],
+                "loop_control": {"loop_var": "target"},
+            },
+            {
+                "name": "plain loop",
+                "template": {"src": "{{ item }}.j2", "dest": "{{ D }}/{{ item }}"},
+                "loop": ["app.conf", "users.yml"],
+            },
+        ]
+        self.assertEqual(self._leaks(tasks), ["item dest", "loop var"])
+
+    def test_lookalike_names_and_untouched_files_are_not_env_writers(self) -> None:
+        tasks = [
+            {
+                "name": "ansible_env",
+                "copy": {"src": "a", "dest": "{{ ansible_env.HOME }}/.bashrc"},
+            },
+            {
+                "name": "environment",
+                "template": {"src": "environment.yml.j2", "dest": "{{ ENVIRONMENT }}"},
+            },
+            {
+                "name": "env dir",
+                "template": {"src": "a.j2", "dest": "{{ APP_ENV_DIR }}/a.conf"},
+            },
+            {
+                "name": "not a writer",
+                "ansible.builtin.file": {"path": "{{ APP_ENV_FILE }}", "mode": "0600"},
+            },
+            {
+                "name": "empty placeholder",
+                "ansible.builtin.copy": {
+                    "content": "",
+                    "dest": "/opt/app/upstream.env",
+                    "force": False,
+                },
+            },
+        ]
+        self.assertEqual(self._leaks(tasks), [])
+
+    def test_an_overwriting_literal_copy_still_counts(self) -> None:
+        task = {
+            "name": "truncate",
+            "ansible.builtin.copy": {"content": "", "dest": "/opt/app/.env"},
+        }
+        self.assertEqual(self._leaks([task]), ["truncate"])
 
 
 class TestSuppression(unittest.TestCase):

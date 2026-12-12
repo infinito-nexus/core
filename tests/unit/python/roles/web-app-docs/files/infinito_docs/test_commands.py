@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cli.build.docs.lifecycle import DOC
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
@@ -108,9 +109,11 @@ class TestLifecycleDiagramStep(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def test_a_new_checkout_renders_the_diagram_last(self) -> None:
-        commands = builders.generate_commands(self._checkout(spot=True, generator=True))
+        root = self._checkout(spot=True, generator=True)
+        doc = root / DOC
         self.assertEqual(
-            [sys.executable, "-P", "-m", builders.LIFECYCLE_MODULE], commands[-1]
+            [sys.executable, "-P", "-m", builders.LIFECYCLE_MODULE, "--doc", str(doc)],
+            builders.generate_commands(root)[-1],
         )
 
     def test_an_old_checkout_builds_unchanged(self) -> None:

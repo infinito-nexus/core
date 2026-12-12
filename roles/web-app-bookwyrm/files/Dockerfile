@@ -42,10 +42,14 @@ COPY header_auth.py /app/bookwyrm/header_auth.py
 COPY settings_patch.py /tmp/settings_patch.py
 RUN cat /tmp/settings_patch.py >> /app/bookwyrm/settings.py
 
-RUN adduser --disabled-password --gecos '' bookwyrm \
+ARG BOOKWYRM_USER
+ARG BOOKWYRM_UID
+ARG BOOKWYRM_GID
+RUN groupadd --gid "${BOOKWYRM_GID}" "${BOOKWYRM_USER}" \
+ && useradd --uid "${BOOKWYRM_UID}" --gid "${BOOKWYRM_GID}" --create-home --shell /bin/bash "${BOOKWYRM_USER}" \
  && mkdir -p /app/data /app/media \
- && chown -R bookwyrm:bookwyrm /app /venv
+ && chown -R "${BOOKWYRM_UID}:${BOOKWYRM_GID}" /app /venv
 
-COPY --chown=bookwyrm:bookwyrm infinito.scss /app/bookwyrm/static/css/themes/infinito.scss
+COPY --chown=${BOOKWYRM_UID}:${BOOKWYRM_GID} infinito.scss /app/bookwyrm/static/css/themes/infinito.scss
 
-USER bookwyrm
+USER ${BOOKWYRM_UID}:${BOOKWYRM_GID}

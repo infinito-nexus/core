@@ -1,5 +1,5 @@
 ---
-user: git
+user: {{ GITLAB_USER }}
 gitlab_url: "http://{{ GITLAB_WORKHORSE_SERVICE_NAME }}:{{ GITLAB_WORKHORSE_PORT }}/"
 secret_file: /srv/gitlab-secrets/.gitlab_shell_secret
 auth_file: "/home/git/.ssh/authorized_keys"

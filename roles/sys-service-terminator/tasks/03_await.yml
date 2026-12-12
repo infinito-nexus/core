@@ -1,0 +1,46 @@
+---
+- name: "⏳ Await the end of the units still running in the background"
+  ansible.builtin.command:
+    argv: [systemctl, --no-pager, show, -p, LoadState, -p, ActiveState, -p, Result, "{{ item }}"]
+  loop: "{{ system_service_run_awaited | default([]) }}"
+  vars:
+    system_service_run_await_polls: "{{ ((SYS_SERVICE_RUNNER_DETACHED_TIME | int) / 5) | round(0, 'ceil') | int }}"
+  register: system_service_run_awaited_states
+  until: >-
+    system_service_run_awaited_states.stdout_lines | intersect(['ActiveState=inactive', 'ActiveState=failed']) | length > 0
+    or (system_service_run_awaited_states.attempts | default(0) | int) > (system_service_run_await_polls | int)
+  retries: "{{ system_service_run_await_polls }}"
+  delay: 5
+  changed_when: false
+  failed_when: false
+
+- name: "🧮 Collect the awaited units that did not end with success"
+  ansible.builtin.set_fact:
+    system_service_run_awaited_failures: >-
+      {{
+        system_service_run_awaited_states.results | default([]) | map(attribute='item') | list
+        | difference(
+            system_service_run_awaited_states.results | default([])
+            | selectattr('stdout_lines', 'contains', 'LoadState=loaded')
+            | selectattr('stdout_lines', 'contains', 'ActiveState=inactive')
+            | selectattr('stdout_lines', 'contains', 'Result=success')
+            | map(attribute='item') | list
+          )
+      }}
+
+- name: "🐛 Show the diagnostics of every awaited unit that did not succeed"
+  ansible.builtin.include_role:
+    name: sys-service
+    tasks_from: utils/debug.yml
+  vars:
+    system_service_debug_unit: "{{ system_service_run_failed_unit }}"
+  loop: "{{ system_service_run_awaited_failures }}"
+  loop_control:
+    loop_var: system_service_run_failed_unit
+
+- name: "🛑 Fail on every awaited unit that did not succeed"
+  ansible.builtin.fail:
+    msg: >-
+      {{ system_service_run_awaited_failures | join(', ') }} did not end with
+      Result=success within {{ SYS_SERVICE_RUNNER_DETACHED_TIME }}s of the await
+  when: system_service_run_awaited_failures | length > 0

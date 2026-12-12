@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import stat
 import subprocess
 import tempfile
 import unittest
@@ -20,15 +19,8 @@ IMAGE = b"debian cloud image\n"
 PIN = hashlib.sha256(IMAGE).hexdigest()
 TEMPLATES = PROXMOX["workspaces"]["templates"]
 
-_FAKES = {
-    "curl": 'out=""; while [ "$#" -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done; cp "$FAKE_IMAGE" "$out"\n',
-    "qm": (
-        'printf "qm %s\\n" "$*" >> "$FAKE_LOG"\n'
-        'if [ "$1" = config ] && [ -f "$FAKE_CONFIGS/$2" ]; then cat "$FAKE_CONFIGS/$2"; exit 0; fi\n'
-        '[ "$1" = config ] && exit 2\n'
-        "exit 0\n"
-    ),
-}
+FIXTURES = Path(__file__).parent / "fixtures" / "templates"
+_FAKES = ("curl", "qm")
 
 
 @dataclass
@@ -61,10 +53,8 @@ def run_templates(
         root = Path(tmp)
         tools = root / "bin"
         tools.mkdir()
-        for name, body in _FAKES.items():
-            tool = tools / name
-            tool.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
-            tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+        for name in _FAKES:
+            (tools / name).symlink_to(FIXTURES / f"{name}.sh")
         (root / "configs").mkdir()
         for vmid, text in (configs or {}).items():
             (root / "configs" / str(vmid)).write_text(text, encoding="utf-8")

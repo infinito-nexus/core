@@ -38,7 +38,7 @@ import unittest
 
 from utils.annotations.message import warning
 from utils.docker.image.discovery import iter_role_images
-from utils.docker.registry import manifest_platforms
+from utils.docker.platforms import manifest_platforms
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update.base import resolve_max_fetch_workers
 

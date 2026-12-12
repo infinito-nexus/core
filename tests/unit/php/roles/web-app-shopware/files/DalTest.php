@@ -5,6 +5,8 @@ declare(strict_types=1);
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/shopware_script.php';
+
 final class DalTest extends TestCase
 {
     private const DAL = '/roles/web-app-shopware/files/php/dal.php';
@@ -54,37 +56,16 @@ final class DalTest extends TestCase
      */
     private function runJob(string $job, array $environment, ?string $shopware = null): array
     {
-        $dal = rtrim((string) file_get_contents(dirname(__DIR__, 6) . self::DAL));
-        $command = [PHP_BINARY];
-        $prepend = null;
-        if ($shopware !== null) {
-            $dal = str_replace('function container(', 'function unused_container(', $dal, $replaced);
-            $this->assertSame(1, $replaced, 'dal.php MUST reach Shopware through exactly one container() function');
-            $prepend = sys_get_temp_dir() . '/shopware-dal-stub-' . bin2hex(random_bytes(8)) . '.php';
-            file_put_contents($prepend, $shopware);
-            $command = [PHP_BINARY, '-d', "auto_prepend_file={$prepend}"];
+        $source = ShopwareScript::dal(dirname(__DIR__, 6) . self::DAL, $shopware === null ? [] : ['container']) . "\n" . $job;
+        if ($shopware === null) {
+            return ShopwareScript::pipe($source, $environment);
         }
-        $source = $dal . "\n" . $job;
+        $prepend = sys_get_temp_dir() . '/shopware-dal-stub-' . bin2hex(random_bytes(8)) . '.php';
+        file_put_contents($prepend, $shopware);
+        $result = ShopwareScript::pipe($source, $environment, $prepend);
+        unlink($prepend);
 
-        $process = proc_open(
-            $command,
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            $environment + ['PATH' => (string) getenv('PATH')]
-        );
-        fwrite($pipes[0], $source);
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
-        if ($prepend !== null) {
-            unlink($prepend);
-        }
-
-        return [$stdout, $stderr, $code];
+        return $result;
     }
 
     /**

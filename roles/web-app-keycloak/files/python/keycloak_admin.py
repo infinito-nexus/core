@@ -22,6 +22,7 @@ import urllib.request
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import ssl
     from pathlib import Path
 
 ADMIN_ENV_KEYS = (
@@ -70,12 +71,22 @@ class Keycloak:
         realm: realm every ``call`` path is relative to.
         user: master realm administrator.
         password: that administrator's password.
+        context: TLS context an https ``url`` is verified with; None uses
+            Python's default trust.
     """
 
-    def __init__(self, url: str, realm: str, user: str, password: str) -> None:
+    def __init__(
+        self,
+        url: str,
+        realm: str,
+        user: str,
+        password: str,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
         self.url = url.rstrip("/")
         self.realm = realm
         self._form = urllib.parse.urlencode(self._grant(user, password)).encode()
+        self._context = context
         self._lock = threading.Lock()
         self._token = ""
         self._expires = 0.0
@@ -99,7 +110,9 @@ class Keycloak:
                     f"{self.url}/realms/{token_realm}/protocol/openid-connect/token",
                     data=self._form,
                 )
-                with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 fixed local Keycloak origin
+                with urllib.request.urlopen(  # noqa: S310 fixed local Keycloak origin
+                    request, timeout=30, context=self._context
+                ) as response:
                     body = json.load(response)
                 self._token = body["access_token"]
                 self._expires = time.monotonic() + int(body["expires_in"])
@@ -163,7 +176,9 @@ class Keycloak:
             method=method,
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 fixed local Keycloak origin
+            with urllib.request.urlopen(  # noqa: S310 fixed local Keycloak origin
+                request, timeout=timeout, context=self._context
+            ) as response:
                 raw = response.read()
                 location = response.headers.get("Location") or ""
         except urllib.error.HTTPError as error:
@@ -194,10 +209,18 @@ class ServiceAccount(Keycloak):
         realm: realm of the client and of every ``call`` path.
         client_id: the confidential client.
         secret: that client's secret.
+        context: see ``Keycloak``.
     """
 
-    def __init__(self, url: str, realm: str, client_id: str, secret: str) -> None:
-        super().__init__(url, realm, client_id, secret)
+    def __init__(
+        self,
+        url: str,
+        realm: str,
+        client_id: str,
+        secret: str,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
+        super().__init__(url, realm, client_id, secret, context)
 
     def _token_realm(self) -> str:
         return self.realm

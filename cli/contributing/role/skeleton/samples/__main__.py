@@ -31,7 +31,7 @@ def place(manifest_file: Path, roles_dir: Path) -> Path:
     if manifest is None:
         raise RenderError([f"{manifest_file.name}: {error}" for error in errors])
     role_dir = render(manifest, roles_dir, force=False)
-    write_marker(role_dir, role_dir.name, f"{PROVENANCE} {manifest_file.name}", "")
+    write_marker(role_dir, role_dir.name, f"{PROVENANCE} {manifest_file.name}", "", "")
     return role_dir
 
 

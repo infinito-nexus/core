@@ -1,0 +1,13 @@
+---
+- name: "⏳ Wait until WordPress core files exist in {{ WORDPRESS_DOCKER_HTML_PATH }}"
+  ansible.builtin.shell: >
+    for _ in $(seq 60); do
+    container exec {{ WORDPRESS_CONTAINER_ADDRESS }}
+    test -f {{ (WORDPRESS_DOCKER_HTML_PATH ~ '/wp-includes/version.php') | quote }}
+    && exit 0;
+    sleep 2;
+    done;
+    exit 1
+  register: wp_core_present
+  changed_when: false
+  failed_when: false

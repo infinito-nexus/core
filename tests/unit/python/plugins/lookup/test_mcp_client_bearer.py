@@ -24,21 +24,21 @@ ADAPTER_CREDENTIAL = {
 CONSUMER = "test-e2e-cli"
 
 
-def _load_module():
-    path = PROJECT_ROOT / "plugins/lookup/mcp_client_bearer.py"
-    spec = importlib.util.spec_from_file_location("lookup_mcp_client_bearer", str(path))
+def _load(name, relative):
+    spec = importlib.util.spec_from_file_location(name, str(PROJECT_ROOT / relative))
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(module)
     return module
 
 
-def _load_adapter_auth():
-    path = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python/auth.py"
-    spec = importlib.util.spec_from_file_location("adapter_auth_bearer", str(path))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load_module():
+    return _load("lookup_mcp_client_bearer", "plugins/lookup/mcp_client_bearer.py")
+
+
+ADAPTER_AUTH = _load(
+    "adapter_auth_round_trip", "roles/svc-ai-mcp-adapter/files/python/auth.py"
+)
 
 
 class _DummyTemplar:
@@ -95,27 +95,43 @@ class TestMcpClientBearerLookup(unittest.TestCase):
         )
 
     def test_the_adapter_image_admits_the_bearer_the_client_is_handed(self):
-        auth = _load_adapter_auth()
         self.assertEqual(
             CONSUMER,
-            auth.authorize_consumer(
+            ADAPTER_AUTH.authorize_consumer(
                 "adapter-secret",
                 ["web-app-openwebui", CONSUMER],
                 f"Bearer {self._adapter_bearer(CONSUMER)}",
             ),
         )
 
+    def test_the_adapter_accepts_the_bearer_only_from_its_consumer(self):
+        bearer = self._adapter_bearer("web-app-openwebui")
+        self.assertEqual(
+            "web-app-openwebui",
+            ADAPTER_AUTH.authorize_consumer(
+                "adapter-secret", ["web-app-openwebui"], f"Bearer {bearer}"
+            ),
+        )
+        with self.assertRaises(PermissionError):
+            ADAPTER_AUTH.authorize_consumer(
+                "adapter-secret", ["web-app-hermes"], f"Bearer {bearer}"
+            )
+
+    def test_each_consumer_of_an_adapter_gets_its_own_bearer(self):
+        bearers = {
+            consumer: self._adapter_bearer(consumer)
+            for consumer in ("web-app-openwebui", CONSUMER)
+        }
+        self.assertEqual(2, len(set(bearers.values())))
+        self.assertNotIn("adapter-secret", bearers.values())
+
     def test_negative_control_a_lookup_handing_out_the_base_is_refused(self):
-        auth = _load_adapter_auth()
         with patch.object(self.mod, "client_token", lambda _i, token, _c: token):
             handed = self._adapter_bearer(CONSUMER)
         with self.assertRaises(PermissionError):
-            auth.authorize_consumer("adapter-secret", [CONSUMER], f"Bearer {handed}")
-
-    def test_two_clients_never_share_a_bearer(self):
-        self.assertNotEqual(
-            self._adapter_bearer(CONSUMER), self._adapter_bearer("web-app-openwebui")
-        )
+            ADAPTER_AUTH.authorize_consumer(
+                "adapter-secret", [CONSUMER], f"Bearer {handed}"
+            )
 
     def test_a_native_provider_answers_with_the_stored_token(self):
         credential = {
@@ -123,17 +139,19 @@ class TestMcpClientBearerLookup(unittest.TestCase):
             "source": "token_store",
             "key": "web-app-nextcloud",
         }
-        self.assertEqual(
-            ["stored-token"],
-            self._run(
-                ["web-app-nextcloud", CONSUMER],
-                credential,
-                users={"tokens": {"web-app-nextcloud": "stored-token"}},
-                implementation="native",
-            ),
-        )
+        for implementation in ("native", "plugin"):
+            with self.subTest(implementation=implementation):
+                self.assertEqual(
+                    ["stored-token"],
+                    self._run(
+                        ["web-app-nextcloud", CONSUMER],
+                        credential,
+                        users={"tokens": {"web-app-nextcloud": "stored-token"}},
+                        implementation=implementation,
+                    ),
+                )
 
-    def test_a_provider_without_a_secret_yet_reads_empty(self):
+    def test_an_adapter_without_a_secret_yet_reads_empty(self):
         self.assertEqual(
             [""], self._run(["web-app-gitea", CONSUMER], ADAPTER_CREDENTIAL)
         )
@@ -144,8 +162,12 @@ class TestMcpClientBearerLookup(unittest.TestCase):
 
     def test_a_missing_consumer_raises(self):
         for terms in ([], ["web-app-gitea"], ["web-app-gitea", " "]):
-            with self.subTest(terms=terms), self.assertRaises(AnsibleError):
-                self._run(terms, ADAPTER_CREDENTIAL)
+            for credential in (ADAPTER_CREDENTIAL, {}):
+                with (
+                    self.subTest(terms=terms, credential=credential),
+                    self.assertRaises(AnsibleError),
+                ):
+                    self._run(terms, credential)
 
 
 if __name__ == "__main__":

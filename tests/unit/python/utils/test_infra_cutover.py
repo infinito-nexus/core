@@ -675,11 +675,7 @@ class TestTheBaseIsPreparedBeforeTheDaemonBindsIt(unittest.TestCase):
             self.assertEqual([created, refused, moved.is_dir()], [0, 2, True])
 
 
-_DOCKER_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >>"${DOCKER_LOG}"
-case " $* " in *" up --detach --wait "*) exit 97 ;; esac
-exit 0
-"""
+_DOCKER_STUB = Path(__file__).parent / "fixtures" / "infra_cutover_docker.sh"
 _RUNNER_START = 97
 _GIB = 1024**3
 _CI_FREE = 117 * _GIB
@@ -722,8 +718,7 @@ class TestTheWorkspaceJobReachesTheRunnerStart(unittest.TestCase):
         _root, env = _derived_env(job)
         docker = disk / "bin" / "docker"
         docker.parent.mkdir()
-        docker.write_text(_DOCKER_STUB)
-        docker.chmod(0o755)
+        docker.symlink_to(_DOCKER_STUB)
         log = disk / "docker.log"
         log.touch()
         runner = {

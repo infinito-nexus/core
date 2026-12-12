@@ -155,11 +155,7 @@ def main():
 main()
 """
 
-STUB_CONTAINER = """#!/bin/sh
-echo "$*" >> "$STUB_CONTAINER_LOG"
-printf '%s\\n' "$STUB_TEST_STDERR" >&2
-exit "$STUB_TEST_RC"
-"""
+STUB_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
 
 PLAYBOOK = """---
 - name: Run the front batch of svc-stack against stub dependencies
@@ -245,8 +241,8 @@ def _build(workdir: Path, *, guard: bool) -> None:
     )
     _write(workdir / "lookup/timeout.py", STUB_LOOKUP.replace("{RESULT}", "terms[0]"))
     _write(workdir / "library/uri_probe_batch.py", STUB_PROBE)
-    _write(workdir / "bin/container", STUB_CONTAINER)
-    (workdir / "bin/container").chmod(0o755)
+    (workdir / "bin").mkdir(parents=True, exist_ok=True)
+    (workdir / "bin/container").symlink_to(STUB_CONTAINER)
     _write(workdir / "play.yml", PLAYBOOK)
 
 

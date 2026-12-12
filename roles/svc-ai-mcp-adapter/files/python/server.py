@@ -94,11 +94,7 @@ if AUTH_MODE == AUTH_MODE_OIDC:
 else:
     AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
 BEARER = os.environ.get("ADAPTER_BEARER", "")
-CLIENTS = json.loads(os.environ.get("ADAPTER_CLIENTS") or "[]")
-if not isinstance(CLIENTS, list) or not all(
-    isinstance(client, str) and client for client in CLIENTS
-):
-    raise ValueError("ADAPTER_CLIENTS is not a JSON list of application ids")
+CLIENTS = auth.parse_clients(os.environ.get("ADAPTER_CLIENTS", ""))
 AGENT_POLICIES = json.loads(os.environ.get("ADAPTER_AGENT_POLICIES") or "{}")
 AGENT_HEADER = "X-Infinito-Agent"
 UPSTREAM_KEY = os.environ.get("ADAPTER_UPSTREAM_KEY", "")

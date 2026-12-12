@@ -7,6 +7,16 @@
     - compose-build
     - container-recreate
     - compose-service-up
+    - compose-pending
+
+- name: "📌 Mark compose up pending until it succeeds"
+  stack_host_copy:
+    content: ""
+    dest: "{{ COMPOSE_UP_PENDING_MARKER }}"
+    mode: "0640"
+  when: compose_mode == 'compose'
+  listen:
+    - compose-pending
 
 - name: "🔁 Update the config and secret hashes in compose.yml"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/rehash_configs.yml') }}"
@@ -33,7 +43,7 @@
   timeout: "{{ lookup('timeout', 3600) | int }}"
   retries: 10
   delay: 30
-  until: pull is succeeded
+  until: pull is succeeded or (pull.rc is defined and pull.rc == 75)
   listen:
     - compose-up
 

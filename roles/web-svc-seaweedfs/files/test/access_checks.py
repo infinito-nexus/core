@@ -135,6 +135,40 @@ def check_anonymous_reads_public(
     return []
 
 
+def check_object_acl_polarity(
+    engine: Engine, consumer: tuple[str, str], bucket: str, key: str, blob: bytes
+) -> list[str]:
+    ak, sk = consumer
+    failures = []
+    for acl, expected in (("public-read", 200), ("private", 403)):
+        object_key = f"{key}-{acl}"
+        status, body, _ = engine.request(
+            "PUT",
+            f"/{bucket}/{object_key}",
+            payload=blob,
+            access_key=ak,
+            secret_key=sk,
+            extra_headers={"x-amz-acl": acl},
+        )
+        if status not in (200, 204):
+            failures.append(
+                f"D2b: consumer could not write {bucket}/{object_key} with ACL {acl}: "
+                f"{status} {body[:200]!r}"
+            )
+            continue
+        status, body, _ = engine.request("GET", f"/{bucket}/{object_key}")
+        if status != expected:
+            failures.append(
+                f"D2b: unsigned read of {bucket}/{object_key} (ACL {acl}) answered {status}, "
+                f"expected {expected}: the object ACL does not decide anonymous reads"
+            )
+        elif expected == 200 and body != blob:
+            failures.append(
+                f"D2b: {bucket}/{object_key} read back {len(body)} bytes, wrote {len(blob)}"
+            )
+    return failures
+
+
 def check_console_ports_unpublished(host: str, ports: dict[str, int]) -> list[str]:
     failures = []
     for name, port in ports.items():

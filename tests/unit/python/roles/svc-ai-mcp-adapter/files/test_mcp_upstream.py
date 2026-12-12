@@ -91,6 +91,20 @@ class TestSseUpstream(unittest.TestCase):
             module.MCP_UPSTREAM.handshake()
         self.assertEqual({"Authorization": "Bearer upstream-secret"}, made[0].headers)
 
+    def test_an_upstream_without_a_declared_transport_is_reached_by_post(
+        self,
+    ) -> None:
+        module = load()
+        opener = FailingToolCalls(())
+        module.MCP_UPSTREAM.opener = opener
+
+        def refuse(*_args, **_kwargs):
+            raise AssertionError("a streamable HTTP upstream must not open a stream")
+
+        with patch.object(module.sse, "SseSession", refuse):
+            module.MCP_UPSTREAM.call_tool("read_post", {"id": "7"})
+        self.assertEqual(1, opener.tool_calls)
+
     def test_an_unknown_transport_is_refused_at_load(self) -> None:
         with self.assertRaises(Exception) as caught:
             load(transport="carrier-pigeon")

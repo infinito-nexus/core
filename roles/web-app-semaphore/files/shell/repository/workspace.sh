@@ -58,7 +58,8 @@ echo "${SCRIPT}: ${WORKSPACE_ACTION} ws-${WORKSPACE}"
 preflight="$(realpath "${here}/../../python/bao/preflight.py")"
 (
 	cd "${INFINITO_SRC_DIR:?the runner image names no core tree}"
-	BAO_ROLE="${BAO_FIXTURE_ROLE-}" python3 "${preflight}" "${inventory}" \
+	BAO_ROLE="${BAO_FIXTURE_ROLE?the project environment names no BAO_FIXTURE_ROLE, which SEMAPHORE_WORKSPACES_VARIABLES of web-app-semaphore sets}" \
+		python3 "${preflight}" "${inventory}" \
 		ansible-playbook -i "${inventory}" playbook-workspace.yml \
 		--vault-password-file "${password_file}" \
 		-u "${DEPLOY_LOGIN}" \

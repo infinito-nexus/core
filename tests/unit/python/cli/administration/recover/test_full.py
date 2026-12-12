@@ -41,7 +41,7 @@ class PlanTest(unittest.TestCase):
             self._tree(root)
             steps, _unreadable = full.plan(root)
             types = [t for t, _ in steps]
-            self.assertEqual(types, ["nfs", "volume", "volume", "secrets"])
+            self.assertEqual(types, ["nfs", "volume", "volume", "database", "secrets"])
             self.assertTrue(
                 steps[0][1].endswith("backup-nfs-to-local/20260101000000/files")
             )
@@ -62,7 +62,7 @@ class PlanTest(unittest.TestCase):
                     ["nfs", "volume", "volume", "database", "secrets"],
                 )
 
-    def test_negative_control_a_file_that_is_no_dump_adds_no_database_step(self):
+    def test_a_generation_without_a_dump_still_gets_the_database_step(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._tree(root)
@@ -70,7 +70,79 @@ class PlanTest(unittest.TestCase):
             (generation / "pg_data/sql").mkdir()
             (generation / "pg_data/sql/zammad.backup.sql.tmp").write_bytes(b"")
             steps, _unreadable = full.plan(root)
-            self.assertNotIn("database", [t for t, _ in steps])
+            self.assertIn(("database", str(generation)), steps)
+
+    def test_a_failing_step_does_not_skip_the_later_ones(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._tree(root)
+            generation = root / "HASH/backup-docker-to-local/20260101000000"
+            (generation / "pg_data/sql").mkdir()
+            (generation / "pg_data/sql/zammad.backup.sql.gz").write_bytes(b"")
+            ran = []
+
+            def fake_run(cmd, check):
+                step = next(
+                    rtype
+                    for rtype in ("database", "nfs", "secrets", "volume")
+                    if any(rtype in part for part in cmd)
+                )
+                ran.append(step)
+                return subprocess.CompletedProcess(cmd, 3 if step == "database" else 0)
+
+            with (
+                patch.object(full.subprocess, "run", side_effect=fake_run),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                returncode = full._recover_under(
+                    root, "localhost", preview=False, service_backup=False
+                )
+        self.assertEqual(ran, ["nfs", "volume", "volume", "database", "secrets"])
+        self.assertEqual(returncode, 3)
+
+    def test_a_remote_target_recovers_nothing_when_a_step_cannot_go_there(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._tree(root)
+            ran = []
+
+            def fake_run(cmd, check):
+                ran.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with (
+                patch.object(full.subprocess, "run", side_effect=fake_run),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                returncode = full._recover_under(
+                    root, "host01", preview=False, service_backup=False
+                )
+        self.assertEqual(ran, [], "a step ran before the plan was refused")
+        self.assertEqual(returncode, 2)
+
+    def test_negative_control_a_remote_target_without_a_volume_repo_recovers(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "HASH/backup-secrets-to-local/20260101000000/files").mkdir(
+                parents=True
+            )
+            ran = []
+
+            def fake_run(cmd, check):
+                ran.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with (
+                patch.object(full.subprocess, "run", side_effect=fake_run),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                returncode = full._recover_under(
+                    root, "host01", preview=False, service_backup=False
+                )
+        self.assertEqual(len(ran), 1)
+        self.assertEqual(returncode, 0)
 
     def test_plan_picks_newest_generation(self):
         with tempfile.TemporaryDirectory() as td:
@@ -419,7 +491,7 @@ class TestUnreadableManifest(unittest.TestCase):
 
     def test_the_intact_repo_is_still_planned(self) -> None:
         steps, _unreadable = full.plan(self._root())
-        self.assertEqual([rtype for rtype, _src in steps], ["volume"])
+        self.assertEqual([rtype for rtype, _src in steps], ["volume", "database"])
 
     def test_the_skipped_repo_is_named(self) -> None:
         _steps, unreadable = full.plan(self._root())

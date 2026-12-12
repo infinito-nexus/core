@@ -32,6 +32,7 @@ from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-gitlab"
 TASKS = ROLE / "tasks" / "utils" / "platform_admin.yml"
+CONTAINER_STUB = Path(__file__).parent / "fixtures" / "container.sh"
 
 STUBS = """
 require 'json'
@@ -210,9 +211,7 @@ class TestRailsSteps(unittest.TestCase):
     ) -> subprocess.CompletedProcess:
         command, stdin = _runner_task(design_enabled, design_files or [])
         with tempfile.TemporaryDirectory() as bin_dir:
-            stub = Path(bin_dir) / "container"
-            stub.write_text('#!/bin/sh\nexec ruby -e "$STUB_RUBY"\n')
-            stub.chmod(0o755)
+            (Path(bin_dir) / "container").symlink_to(CONTAINER_STUB)
             env = {
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "STUB_RUBY": STUBS,

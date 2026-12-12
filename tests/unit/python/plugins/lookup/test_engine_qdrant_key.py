@@ -13,9 +13,15 @@ import importlib
 import unittest
 
 plugin_module = importlib.import_module("plugins.lookup.engine")
-qdrant_consumer_key = plugin_module.qdrant_consumer_key
 
 SVC = "svc-db-qdrant"
+
+
+def qdrant_consumer_key(applications: dict, svc_id: str) -> str:
+    return plugin_module.qdrant_consumer_key(
+        applications, svc_id, templar=None, variables={}
+    )
+
 
 BOTH_KEYS = {
     SVC: {

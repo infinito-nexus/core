@@ -29,7 +29,7 @@
             (
               (nextcloud_admin_ldap_search | default({})).get('stdout', '')
             )
-            | regex_findall('\(([^)]+)\)')
+            | regex_findall('[(]([^)]+)[)]')
           )
         )
         | unique

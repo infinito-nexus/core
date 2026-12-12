@@ -138,24 +138,6 @@ class TestEnvironmentTemplate(unittest.TestCase):
                     PROVIDER_VALUES["ADAPTER_BEARER"], rendered["ADAPTER_BEARER"]
                 )
 
-    def test_the_cli_test_client_joins_only_a_test_runtimes_bearer_mode(
-        self,
-    ) -> None:
-        source = read_text(str(TEMPLATE))
-        tester = ai_var("MCP_TEST_CONSUMER")
-        for mode, test_runtime, admitted in (
-            ("bearer", True, True),
-            ("bearer", False, False),
-            ("oidc", True, False),
-        ):
-            with self.subTest(mode=mode, test_runtime=test_runtime):
-                clients = json.loads(
-                    render(source, mode, PROVIDER_VALUES, test_runtime=test_runtime)[
-                        "ADAPTER_CLIENTS"
-                    ]
-                )
-                self.assertEqual(admitted, tester in clients)
-
     def test_bearer_mode_carries_the_provider_bearer_and_no_issuer(self) -> None:
         rendered = render(read_text(str(TEMPLATE)), "bearer", PROVIDER_VALUES)
         self.assertEqual(PROVIDER_VALUES["ADAPTER_BEARER"], rendered["ADAPTER_BEARER"])

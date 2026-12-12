@@ -16,7 +16,7 @@ SCRIPT = (
     / "utils"
     / "cache-retry.sh"
 )
-NEXUS_STUB = '_cache_retry_nexus() { echo "nexus $*"; return 1; }'
+INVALIDATE = Path(__file__).parent / "fixtures" / "invalidate_nexus.sh"
 
 
 def _invalidate(pool_runner: str) -> str:
@@ -27,11 +27,7 @@ def _invalidate(pool_runner: str) -> str:
     }
     env["INFINITO_POOL_RUNNER"] = pool_runner
     return subprocess.run(
-        [
-            "bash",
-            "-c",
-            f'source "{SCRIPT}"\n{NEXUS_STUB}\n_cache_retry_invalidate_nexus',
-        ],
+        ["bash", str(INVALIDATE), str(SCRIPT)],
         env=env,
         capture_output=True,
         text=True,

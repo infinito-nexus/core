@@ -1,6 +1,7 @@
 const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-const { isSplitRealmOidc, resolveTimeout } = require("./timeouts");
+const { admitAttempt, finishAttempt, isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 const {
   apiFetchOnion,
   decodeDotenvQuotedValue,
@@ -14,7 +15,9 @@ const {
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
   WORKSPACE_RUN_MS,
+  appLines,
   semaphoreFetch,
+  settledOutput,
   signInSemaphoreBreakglass,
   workspaceSurvey,
 } = require("./personas/utils/workspace");
@@ -80,6 +83,7 @@ const playwrightLogins = workspaceTasks
 const giteaBaseUrl = giteaClientId
   ? normalizeBaseUrl(requireDotenvValue(process.env.GITEA_BASE_URL, "GITEA_BASE_URL"))
   : "";
+const giteaOidcSourceName = giteaClientId ? requireDotenvValue(process.env.GITEA_OIDC_SOURCE, "GITEA_OIDC_SOURCE") : "";
 
 const realmPath = encodeURIComponent(realmName);
 const realmUrl = `${issuerBaseUrl}/realms/${realmPath}`;
@@ -610,8 +614,7 @@ async function runTask(sem, template, environment, budgetMs) {
       { timeout: resolveTimeout(budgetMs), intervals: [3_000], message: `the ${template} task ${task.id} must finish` },
     )
     .toBe(true);
-  const output = await sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`);
-  const lines = output.map((line) => String(line.output).trim()).filter(Boolean);
+  const lines = appLines(await settledOutput(() => sem.call("GET", `/project/${sem.projectId}/tasks/${task.id}/output`)));
   return { template, id: task.id, status: record.status, record, lines, started, finished: Date.now() };
 }
 
@@ -729,7 +732,7 @@ async function appControlProject(sem) {
   throw new Error("Semaphore holds no app-control project with stop templates");
 }
 
-async function semaphoreOidcSignIn(request, user) {
+async function semaphoreOidcLoginUrl(request) {
   const options = await apiFetchOnion(request, `${semaphoreBaseUrl}/api/auth/login`, {
     method: "GET",
     failOnStatusCode: false,
@@ -738,7 +741,33 @@ async function semaphoreOidcSignIn(request, user) {
   expect(options.status(), "Semaphore must describe its login options").toBe(200);
   const provider = ((await options.json()).oidc_providers ?? [])[0];
   expect(Boolean(provider && provider.id), "Semaphore must offer an OIDC provider").toBe(true);
-  const form = await request.get(`${semaphoreBaseUrl}/api/auth/oidc/${encodeURIComponent(provider.id)}/login`, {
+  return `${semaphoreBaseUrl}/api/auth/oidc/${encodeURIComponent(provider.id)}/login`;
+}
+
+async function semaphoreLoginScope(request) {
+  const start = await request.get(await semaphoreOidcLoginUrl(request), {
+    maxRedirects: 0,
+    timeout: resolveTimeout(CALL_MS),
+  });
+  const location = start.headers()["location"] ?? "";
+  expect(location, "Semaphore's OIDC login must redirect to Keycloak's authorization endpoint").toContain(
+    "/protocol/openid-connect/auth",
+  );
+  return new URL(location).searchParams.get("scope");
+}
+
+async function expectSemaphoreAdmits(browser, request, semaphore, user, alias) {
+  const scope = await semaphoreLoginScope(request);
+  const login = jwtPayload((await signIn(browser, semaphore, user, scope)).id_token);
+  expect(
+    { organizations: aliasesOf(login.organization), email: login.email, email_verified: login.email_verified },
+    `the ID token Keycloak issues for Semaphore's scope "${scope}" must carry what Semaphore's email claim admits` +
+      ` (optional scopes of ${semaphore.client.clientId}: ${semaphore.client.optionalClientScopes})`,
+  ).toEqual({ organizations: expect.arrayContaining([alias]), email: expect.stringContaining("@"), email_verified: true });
+}
+
+async function semaphoreOidcSignIn(request, user) {
+  const form = await request.get(await semaphoreOidcLoginUrl(request), {
     timeout: resolveTimeout(CALL_MS),
   });
   expect(form.status(), "Semaphore's OIDC login must reach Keycloak's sign-in page").toBe(200);
@@ -758,14 +787,8 @@ async function semaphoreOidcSignIn(request, user) {
   expect((await me.json()).username, "the Semaphore session must belong to the workspace member").toBe(user.username);
 }
 
-async function giteaOidcSource(request) {
-  const response = await request.get(`${giteaBaseUrl}/user/login`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
-  const location = response.headers()["location"] ?? "";
-  const found = location.includes("/user/oauth2/")
-    ? location
-    : htmlAttribute((/href="([^"]*\/user\/oauth2\/[^"?#/]+)"/.exec(await response.text()) ?? ["", ""])[1]);
-  expect(found, "Gitea's sign-in page must link its OIDC source").toBeTruthy();
-  return new URL(found, giteaBaseUrl).pathname;
+function giteaOidcSource() {
+  return `/user/oauth2/${encodeURIComponent(giteaOidcSourceName)}`;
 }
 
 function bounded(promise, ms) {
@@ -811,6 +834,11 @@ function registerWorkspaceTasks() {
     const ids = { X: randomUUID(), Y: randomUUID(), Z: randomUUID() };
     const state = { failed: false, applied: [], handmade: [], staged: [], projects: {} };
     let ctx = null;
+    let attempt = null;
+
+    function attemptLedger() {
+      return path.join(test.info().project.outputDir, "keycloak-organizations-workspace-tasks.attempts.json");
+    }
 
     async function stage(workspace, key, email, role) {
       state.staged.push([workspace, key]);
@@ -831,6 +859,11 @@ function registerWorkspaceTasks() {
 
     test.beforeAll(async ({ browser }) => {
       test.setTimeout(resolveTimeout(FLOW_MS));
+      const admission = admitAttempt(attemptLedger(), Date.now());
+      if ("refused" in admission) {
+        throw new Error(`the workspace tasks refuse this retry: ${admission.refused}`);
+      }
+      attempt = admission.attempt;
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       const api = context.request;
       const kc = keycloakAdmin(api);
@@ -893,6 +926,12 @@ function registerWorkspaceTasks() {
       ]);
     });
 
+    test.afterAll(async () => {
+      if (attempt !== null) {
+        finishAttempt(attemptLedger(), attempt, Date.now());
+      }
+    });
+
     test("organizations: apply creates one marked organization", async () => {
       test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 3 * MEMBERS_RUN_MS));
       const { kc, sem } = ctx;
@@ -906,16 +945,6 @@ function registerWorkspaceTasks() {
       expect(created.alias, "the organization must carry the alias ws-<id>").toBe(`ws-${X}`);
       expect(attributesOf(created)[MARKER], "the organization must carry the marker").toEqual([X]);
       expect((await organizationsAliased(kc, `ws-${X}`)).map((organization) => organization.id)).toEqual([created.id]);
-
-      workspaceResult(await workspaceTask(sem, X, "apply"));
-      expect(
-        (await markedOrganizations(kc, X)).map((organization) => organization.id),
-        "a second apply must find the organization by its marker",
-      ).toEqual([created.id]);
-      expect(
-        (await organizationsAliased(kc, `ws-${X}`)).map((organization) => organization.id),
-        "a second apply must create no organization",
-      ).toEqual([created.id]);
 
       const handmade = await kc.send("POST", "organizations", { name: `ws-${Z}`, alias: `ws-${Z}`, enabled: true });
       expect(handmade.status(), "the super administrator must create the unmarked organization").toBe(201);
@@ -932,8 +961,9 @@ function registerWorkspaceTasks() {
       expect(collision.status, `apply of ${Z}, whose alias an unmarked organization holds, must fail`).toBe("error");
       expect(await markedOrganizations(kc, Z), "the failed apply must mark no organization").toEqual([]);
       expect(await snapshot(), "the failed apply must change nothing").toEqual(before);
+      const ownCreate = (event) => event.operationType === "CREATE" && eventPath(event) === `organizations/${handmadeId}`;
       const writes = (await adminEventsIn(kc, windowOf(collision))).filter(
-        (event) => eventPath(event).includes(handmadeId) || eventPath(event).includes(Z),
+        (event) => !ownCreate(event) && (eventPath(event).includes(handmadeId) || eventPath(event).includes(Z)),
       );
       expect(writes, "the admin events of the failed apply must hold no write").toEqual([]);
       await kc.json("DELETE", `organizations/${handmadeId}`, undefined, 204, "deleting the unmarked organization");
@@ -961,6 +991,14 @@ function registerWorkspaceTasks() {
 
       const again = await workspaceTask(sem, Y, "apply");
       workspaceResult(again);
+      expect(
+        (await markedOrganizations(kc, Y)).map((marked) => marked.id),
+        "a second apply must find the organization by its marker",
+      ).toEqual([organization.id]);
+      expect(
+        (await organizationsAliased(kc, `ws-${Y}`)).map((aliased) => aliased.id),
+        "a second apply must create no organization",
+      ).toEqual([organization.id]);
       expect(await structureOf(kc, organization.id, clientUuid, Y), "a second apply must change nothing").toEqual(structure);
       const groupIds = structure.groups.map((group) => group.id);
       const writes = (await adminEventsIn(kc, windowOf(again))).filter((event) => {
@@ -1246,9 +1284,8 @@ function registerWorkspaceTasks() {
       test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
       test.setTimeout(resolveTimeout(FLOW_MS));
       const { kc, sem, users } = ctx;
-      const { X } = ids;
       const operator = users.claims;
-      await ensureRole(kc, (await theOrganization(kc, X)).id, "Operator", operator.id);
+      await ensureRole(kc, (await theOrganization(kc, ids.X)).id, "Operator", operator.id);
       const groups = await kc.json(
         "GET",
         `users/${operator.id}/groups?briefRepresentation=true&first=0&max=100`,
@@ -1271,6 +1308,7 @@ function registerWorkspaceTasks() {
       const appControl = await appControlProject(sem);
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
+        await expectSemaphoreAdmits(browser, context.request, ctx.semaphore, operator, `ws-${ids.X}`);
         await semaphoreOidcSignIn(context.request, operator);
         const listed = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/projects`, {
           method: "GET",
@@ -1340,7 +1378,7 @@ function registerWorkspaceTasks() {
       const gitea = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
         const { request } = gitea;
-        const source = await giteaOidcSource(request);
+        const source = giteaOidcSource();
         const start = await request.get(`${giteaBaseUrl}${source}`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
         expect([302, 303, 307], "Gitea must send the browser to Keycloak").toContain(start.status());
         const keycloakAuth = new URL(start.headers()["location"]);

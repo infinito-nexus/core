@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -33,7 +35,15 @@ from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.github.variant.pools import ARCHITECTURES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
-from ._fake_opentofu_build import FLAVORS, OPENTOFU, Build, roots
+from ._fake_opentofu_build import (
+    EXTRA_PROVIDER,
+    FLAVORS,
+    OPENTOFU,
+    SKIP_DOWNLOAD,
+    Build,
+    plant_flavor_provider,
+    roots,
+)
 
 ROLE = "web-app-semaphore"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
@@ -51,9 +61,9 @@ SCRIPTS_DIR = f"roles/{ROLE}/files/shell/repository"
 DOCKERFILE_TEXT = "FROM ${SEMAPHORE_RUNNER_BASE_IMAGE}\n"
 SCRIPTS = {"app-control.sh": "echo stop\n", "deploy.sh": "echo deploy\n"}
 SKIPPED = {"changed": False, "skipped": True}
-RUNNER = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))[
-    "task-runner"
-]
+SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
+RUNNER = SERVICES["task-runner"]
+SERVER_SOURCE = ("builder_image", "builder_version", "source_url", "source_sha256")
 PINS = tuple(
     f"{tool}_{key}"
     for tool in ("opentofu", "age", "keepassxc")
@@ -85,6 +95,10 @@ NAMES = (
     "SEMAPHORE_RUNNER_PRUNED_IMAGES",
 )
 RUNNER_SCRIPT = ROLE_DIR / "files" / "shell" / "runner" / "build.sh"
+FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_TOFU = read_text(str(FIXTURES / "tofu.sh"))
+FAKE_AGE = read_text(str(FIXTURES / "age.sh"))
+FAKE_KEEPASSXC = read_text(str(FIXTURES / "keepassxc-cli.sh"))
 
 
 def run_runner_script(*args: str, src: str) -> subprocess.CompletedProcess:
@@ -176,6 +190,10 @@ def resolve(
     config = {
         "services.semaphore.image": SERVER_IMAGE,
         "services.semaphore.version": server_version,
+        **{
+            f"services.semaphore.{key}": SERVICES["semaphore"][key]
+            for key in SERVER_SOURCE
+        },
         "services.task-runner.name": "semaphore-runner",
         **{f"services.task-runner.{key}": RUNNER[key] for key in PINS if key in RUNNER},
     }
@@ -246,6 +264,31 @@ def rendered(deploy: dict) -> str:
     return dump_yaml_str(
         {"services": {"semaphore": {}, "task-runner": runner}}, sort_keys=True
     )
+
+
+INSTALLATION = re.compile(r"\bprovider_installation\s*\{")
+INSTALLATION_METHOD = re.compile(r"(\w+)\s*\{([^{}]*)\}")
+MIRROR_PATH = re.compile(r'^\s*path\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
+
+
+def installation_methods(config: str | None) -> list[tuple[str, str | None]]:
+    """Args:
+        config: the text of the CLI configuration a ``tofu`` call read, or ``None``.
+
+    Returns:
+        ``(method, path)`` of every provider installation method it offers, in order.
+    """
+    start = INSTALLATION.search(config or "")
+    if start is None:
+        return []
+    depth, end = 1, start.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(config[end], 0)
+        end += 1
+    return [
+        (kind, next(iter(MIRROR_PATH.findall(body)), None))
+        for kind, body in INSTALLATION_METHOD.findall(config[start.end() : end - 1])
+    ]
 
 
 class TestDecision(unittest.TestCase):
@@ -519,7 +562,7 @@ class TestOpenTofuLayer(unittest.TestCase):
             ),
         )
         self.assertRegex(args["SEMAPHORE_OPENTOFU_SHA256"], r"^[0-9a-f]{64}$")
-        archive, digest = self.build.archive("#!/bin/sh\necho OpenTofu v1.13.9\n")
+        archive, digest = self.build.archive(FAKE_TOFU)
         binary = self.build.prefix() / "bin" / "tofu"
         for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
             with self.subTest(sum=wrong):
@@ -542,14 +585,167 @@ class TestOpenTofuLayer(unittest.TestCase):
             self.assertIn("-backend=false", call["argv"])
             self.assertIn("-lockfile=readonly", call["argv"])
 
+    def test_the_validated_record_lists_every_pair_in_root_order(self) -> None:
+        _, validated = self.built()
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+        names = [
+            *sorted(path.name for path in (OPENTOFU / "roots").iterdir()),
+            "records",
+            "zone",
+        ]
+        self.assertEqual(
+            [
+                line
+                for line in validated.stdout.splitlines()
+                if line.startswith("validated ")
+            ],
+            [f"validated {name} with {flavor}" for name in names for flavor in FLAVORS],
+        )
+
+    def test_a_broken_pair_fails_validate_and_shows_its_error(self) -> None:
+        broken = self.mirror_of(
+            skip='  if [[ "$3" != knot ]]; then\n', flavor_only=EXTRA_PROVIDER
+        )
+        validated = broken.run("validate", str(broken.opentofu))
+        self.assertNotEqual(validated.returncode, 0)
+        self.assertIn(
+            f"provider {EXTRA_PROVIDER} is not in the mirror", validated.stderr
+        )
+        self.assertIn("validated", validated.stdout)
+
+    def test_negative_control_a_lane_that_drops_its_status_hides_a_broken_pair(
+        self,
+    ) -> None:
+        broken = self.mirror_of(
+            skip='  if [[ "$3" != knot ]]; then\n', flavor_only=EXTRA_PROVIDER
+        )
+        script = broken.directory / "blind.sh"
+        script.write_text(
+            read_text(str(BUILD)).replace("wait -n || failed=1", "wait -n || true"),
+            encoding="utf-8",
+        )
+        broken.script = script
+        validated = broken.run("validate", str(broken.opentofu))
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+
+    def test_the_cli_config_installs_from_the_mirror_only(self) -> None:
+        _, validated = self.built()
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+        self.assertTrue(self.build.mirrored())
+        inits = [c for c in self.build.calls() if c["argv"][0] == "init"]
+        self.assertTrue(inits)
+        for call in inits:
+            self.assertEqual(
+                installation_methods(call["cli_config_text"]),
+                [("filesystem_mirror", str(self.build.mirror))],
+            )
+
     def test_the_mirror_installs_the_module_tree_of_every_root_first(self) -> None:
         mirror_calls, _ = self.built()
-        steps = [call["argv"][:2] for call in mirror_calls]
-        pair = [["get"], ["providers", "mirror"]]
-        self.assertEqual(steps, pair * len(roots()) * len(FLAVORS))
-        for get, mirror in zip(mirror_calls[::2], mirror_calls[1::2], strict=True):
-            self.assertEqual(get["main"], mirror["main"])
-            self.assertIsNone(get["cli_config"])
+        gets = [call for call in mirror_calls if call["argv"] == ["get"]]
+        self.assertEqual(
+            sorted((roots()[get["main"]], get["dns"]) for get in gets),
+            sorted((root, dns) for root in roots().values() for dns in self.dns()),
+        )
+        self.assertTrue(all(get["cli_config"] is None for get in gets))
+        for before, call in itertools.pairwise(mirror_calls):
+            if call["argv"][:2] == ["providers", "mirror"]:
+                self.assertEqual(before["argv"], ["get"])
+                self.assertEqual(before["main"], call["main"])
+
+    def dns(self):
+        return [
+            read_text(str(OPENTOFU / "modules" / f"dns-{flavor}" / "main.tf.json"))
+            for flavor in FLAVORS
+        ]
+
+    def mirror_of(self, skip=SKIP_DOWNLOAD, flavor_only=None):
+        """Args:
+            skip: the line of ``build.sh`` that decides whether a pair skips its download.
+            flavor_only: a provider only the ``route53`` flavor requires, pinned by every root lock.
+
+        Returns:
+            The :class:`Build` after a successful ``mirror``.
+        """
+        build = Build(RUNNER["opentofu_version"])
+        self.addCleanup(build.close)
+        if flavor_only:
+            plant_flavor_provider(build.opentofu, flavor_only)
+        script = build.directory / "build.sh"
+        script.write_text(
+            read_text(str(BUILD)).replace(SKIP_DOWNLOAD, skip), encoding="utf-8"
+        )
+        build.script = script
+        result = build.run("mirror", str(build.opentofu), "linux_amd64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return build
+
+    def test_the_mirror_equals_one_download_per_root_and_flavor(self) -> None:
+        every = self.mirror_of(skip="  if false; then\n")
+        skipped = self.mirror_of()
+        self.assertEqual(skipped.mirrored(), every.mirrored())
+        self.assertLess(len(skipped.downloads()), len(every.downloads()))
+        self.assertEqual(set(skipped.downloads()), set(every.downloads()))
+        validated = skipped.run("validate", str(skipped.opentofu))
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+
+    def second_platform(self, check):
+        """Args:
+            check: the archive suffix ``build.sh`` looks for, in place of ``_${PLATFORM}.zip``.
+
+        Returns:
+            ``(downloads of linux_arm64 alone, downloads of linux_arm64 after linux_amd64)``.
+        """
+        alone = Build(RUNNER["opentofu_version"])
+        self.addCleanup(alone.close)
+        result = alone.run("mirror", str(alone.opentofu), "linux_arm64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        both = self.mirror_of()
+        script = both.directory / "second.sh"
+        script.write_text(
+            read_text(str(BUILD)).replace("_${PLATFORM}.zip", check), encoding="utf-8"
+        )
+        both.script = script
+        result = both.run("mirror", str(both.opentofu), "linux_arm64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return sorted(alone.downloads()), sorted(both.downloads())
+
+    def test_packages_of_another_platform_never_count_as_mirrored(self) -> None:
+        alone, after = self.second_platform("_${PLATFORM}.zip")
+        self.assertEqual(after, alone)
+
+    def test_negative_control_a_check_blind_to_the_platform_skips_its_packages(
+        self,
+    ) -> None:
+        alone, after = self.second_platform("_linux_amd64.zip")
+        self.assertNotEqual(after, alone)
+
+    def test_a_provider_of_one_flavor_alone_is_still_mirrored(self) -> None:
+        every = self.mirror_of(skip="  if false; then\n", flavor_only=EXTRA_PROVIDER)
+        skipped = self.mirror_of(flavor_only=EXTRA_PROVIDER)
+        self.assertEqual(skipped.mirrored(), every.mirrored())
+        self.assertTrue(
+            any(path.startswith(EXTRA_PROVIDER) for path in skipped.mirrored())
+        )
+        validated = skipped.run("validate", str(skipped.opentofu))
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+
+    def test_negative_control_skipping_by_flavor_loses_a_provider(self) -> None:
+        every = self.mirror_of(skip="  if false; then\n", flavor_only=EXTRA_PROVIDER)
+        by_flavor = self.mirror_of(
+            skip='  if [[ "$3" != knot ]]; then\n', flavor_only=EXTRA_PROVIDER
+        )
+        self.assertNotEqual(by_flavor.mirrored(), every.mirrored())
+        validated = by_flavor.run("validate", str(by_flavor.opentofu))
+        self.assertNotEqual(validated.returncode, 0)
+
+    def test_negative_control_skipping_the_final_pair_changes_the_indexes(
+        self,
+    ) -> None:
+        every = self.mirror_of(skip="  if false; then\n")
+        unpinned = self.mirror_of(skip='  if mirror_holds_lock "$1"; then\n')
+        self.assertEqual(set(unpinned.mirrored()), set(every.mirrored()))
+        self.assertNotEqual(unpinned.mirrored(), every.mirrored())
 
     def test_the_lock_installs_the_module_tree_first(self) -> None:
         root = self.build.opentofu / "roots" / "hetzner"
@@ -631,8 +827,8 @@ class TestExportTools(unittest.TestCase):
         ``{tool: (archive, sha256, binary, version line)}`` of release-shaped fakes.
         """
         prefix = self.build.prefix()
-        age, age_sum = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
-        kpx, kpx_sum = self.build.appimage("keepassxc-cli", "#!/bin/sh\necho 2.8.0\n")
+        age, age_sum = self.build.archive(FAKE_AGE, "age/age")
+        kpx, kpx_sum = self.build.appimage("keepassxc-cli", FAKE_KEEPASSXC)
         return {
             "age": (age, age_sum, prefix / "bin" / "age", "v1.3.2"),
             "keepassxc": (kpx, kpx_sum, prefix / "bin" / "keepassxc-cli", "2.8.0"),
@@ -689,7 +885,7 @@ class TestExportTools(unittest.TestCase):
         planted = self.build.directory / "build.sh"
         planted.write_text(text.replace(check, "| cat >/dev/null\n"), encoding="utf-8")
         self.build.script = planted
-        archive, _digest = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
+        archive, _digest = self.build.archive(FAKE_AGE, "age/age")
         binary = self.build.prefix() / "bin" / "age"
         result = self.build.run("install", str(archive), "0" * 64, str(binary))
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -33,6 +33,7 @@ RESULT_VAR = {
     "compose": "matomo_bootstrap_compose",
     "swarm": "matomo_bootstrap_swarm",
 }
+CONTAINER_STUB = Path(__file__).parent / "fixtures" / "container.sh"
 
 _TRUTHY = frozenset({"1", "true", "yes", "y", "on"})
 
@@ -81,9 +82,7 @@ def _probe(task: dict, config: str | None) -> subprocess.CompletedProcess:
     environment.filters["quote"] = shlex.quote
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        stub = root / "container"
-        stub.write_text('#!/bin/sh\nshift 2\nexec "$@"\n')
-        stub.chmod(0o755)
+        (root / "container").symlink_to(CONTAINER_STUB)
         path = root / "config.ini.php"
         if config is not None:
             path.write_text(config)

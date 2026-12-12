@@ -8,6 +8,7 @@ const {
   keycloakAdminToken,
   normalizeBaseUrl,
   performKeycloakLoginForm,
+  realmUsername,
   requireDotenvValue,
   webmailSsoLogin,
 } = require("./personas");
@@ -248,7 +249,7 @@ exports.register = function (shared) {
      */
     async function scratchUser(tag) {
       const admin = superAdmin();
-      const username = `export-${tag}-${crypto.randomBytes(4).toString("hex")}`;
+      const username = realmUsername(tag);
       const user = {
         username,
         email: subAddress(shared.env.biberEmail, username),

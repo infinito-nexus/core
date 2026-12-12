@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 from contextlib import redirect_stderr
+from functools import partial
 from pathlib import Path
 from unittest import TestCase, main, mock
 
@@ -14,6 +15,8 @@ from baudolo.restore.paths import BackupPaths
 from utils.recovery import databases
 from utils.recovery import docker as recovery_docker
 from utils.recovery.layout import MANIFEST_FILE, MANIFEST_SCHEMA
+from utils.roles.applications.services.database import RDBMS_SERVICE_KEYS
+from utils.roles.entity.name import entity_name
 
 APPLICATIONS = {
     "web-app-zammad": {"services": {"postgres": {"enabled": True}}},
@@ -59,6 +62,26 @@ class TestEngineResolution(TestCase):
         engines = databases.engine_by_key()
         self.assertEqual(engines["postgres"], "postgres")
         self.assertEqual(engines["zammad"], "postgres")
+
+
+class TestDatabaseVolumes(TestCase):
+    def test_every_app_with_a_database_names_its_dedicated_volume(self):
+        volumes = databases.database_volumes(APPLICATIONS)
+        self.assertIn("zammad_database", volumes)
+        self.assertIn("nextcloud_database", volumes)
+        self.assertNotIn("static_database", volumes)
+
+    def test_a_provider_volume_goes_by_its_pinned_or_its_prefixed_name(self):
+        provider_volumes = {"data": {"name": "pinned_data"}, "logs": {}}
+        with mock.patch.object(
+            databases, "get_canonical_volumes", lambda role: provider_volumes
+        ):
+            volumes = databases.database_volumes(APPLICATIONS)
+        for engine in RDBMS_SERVICE_KEYS:
+            provider = f"{databases.PROVIDER_PREFIX}{engine}"
+            self.assertIn(f"{entity_name(provider)}_logs", volumes)
+        self.assertIn("pinned_data", volumes)
+        self.assertNotIn(f"{entity_name('svc-db-postgres')}_data", volumes)
 
 
 class TestLayoutFollowsBaudolo(TestCase):
@@ -539,9 +562,93 @@ class TestReplay(TestCase):
             "the replay must not query the engine version itself",
         )
 
+    def on_host(self, volumes, generation_dir=None):
+        """
+        Args:
+            volumes: the names ``docker volume ls`` answers with.
+            generation_dir: the generation to replay, this test's own by default.
+
+        Returns:
+            The calls, and the RecoveryError raised or None.
+        """
+        calls = []
+
+        def fake_run(argv, secret="", stdin=None):
+            calls.append(argv)
+            return "\n".join(volumes) if argv[1:3] == ["volume", "ls"] else ""
+
+        with (
+            mock.patch.object(recovery_docker, "_run", fake_run),
+            mock.patch.object(recovery_docker, "consumers_running", lambda *a, **k: []),
+            mock.patch.object(
+                recovery_docker, "container_of_volume", lambda *a, **k: "postgres-1"
+            ),
+            mock.patch.object(
+                databases,
+                "database_volumes",
+                partial(databases.database_volumes, APPLICATIONS),
+            ),
+            mock.patch.object(databases, "get_canonical_volumes", lambda role: {}),
+        ):
+            try:
+                databases.replay(
+                    generation_dir or self.generation, self.csv, engines=self.engines
+                )
+            except databases.RecoveryError as error:
+                return calls, error
+        return calls, None
+
+    def restores(self, calls):
+        return [argv for argv in calls if argv[0] == "baudolo-restore"]
+
     def test_a_generation_without_dumps_is_not_an_error(self):
         empty = generation(Path(tempfile.mkdtemp()))
-        self.assertEqual(databases.replay(empty, self.csv, engines=self.engines), 0)
+        calls, error = self.on_host(["zammad_uploads"], empty)
+        self.assertIsNone(error)
+        self.assertEqual(self.restores(calls), [])
+
+    def test_a_database_volume_left_out_fails_after_the_rest_is_replayed(self):
+        calls, error = self.on_host(["postgres", "zammad_database"])
+        self.assertIsNotNone(error, "a database volume the generation lacks passed")
+        self.assertIn("zammad_database", str(error))
+        self.assertEqual(len(self.restores(calls)), 1)
+
+    def test_a_generation_left_without_any_dump_fails_before_replaying(self):
+        empty = generation(Path(tempfile.mkdtemp()))
+        calls, error = self.on_host(["zammad_database"], empty)
+        self.assertIsNotNone(error, "a database volume the generation lacks passed")
+        self.assertIn("zammad_database", str(error))
+        self.assertEqual(self.restores(calls), [])
+
+    def test_a_database_volume_held_as_a_file_copy_is_not_reported(self):
+        (self.generation / "zammad_database/files").mkdir(parents=True)
+        (self.generation / MANIFEST_FILE).write_text(
+            json.dumps(
+                {
+                    "schema": MANIFEST_SCHEMA,
+                    "volumes": {
+                        "postgres": {
+                            "database": True,
+                            "dumped": True,
+                            "engine": "postgres",
+                        },
+                        "zammad_database": {
+                            "database": True,
+                            "dumped": False,
+                            "engine": "postgres",
+                        },
+                    },
+                }
+            )
+        )
+        calls, error = self.on_host(["postgres", "zammad_database"])
+        self.assertIsNone(error)
+        self.assertEqual(len(self.restores(calls)), 1)
+
+    def test_a_volume_without_a_database_is_owed_nothing(self):
+        calls, error = self.on_host(["postgres", "zammad_uploads", "nextcloud_data"])
+        self.assertIsNone(error)
+        self.assertEqual(len(self.restores(calls)), 1)
 
     def test_a_missing_generation_aborts(self):
         with self.assertRaises(databases.RecoveryError):

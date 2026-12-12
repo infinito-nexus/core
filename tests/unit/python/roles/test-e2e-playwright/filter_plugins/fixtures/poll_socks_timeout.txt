@@ -1,0 +1,292 @@
+  1) tests/test-foreign-deploy.js:149:3 › administrator: the foreign-server deploy template deploys onto the shared target and the deployed application answers there
+
+    Error: administrator-deploy: https://html.dmwsaf6vuu7t27uxwfjcbol2fhltxrq6sj2dhvf2s4skfbpoaqpirwid.onion/ must answer from the shared target "target" (172.30.0.20) after the deploy
+
+    administrator-deploy: https://html.dmwsaf6vuu7t27uxwfjcbol2fhltxrq6sj2dhvf2s4skfbpoaqpirwid.onion/ must answer from the shared target "target" (172.30.0.20) after the deploy
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: Any<Number>
+    Received: "page.goto: net::ERR_SOCKS_CONNECTION_FAILED at https://html.dmwsaf6vuu7t27uxwfjcbol2fhltxrq6sj2dhvf2s4skfbpoaqpirwid.onion/"
+
+    Call Log:
+    - Timeout 600000ms exceeded while waiting on the predicate
+
+      130 |           },
+      131 |         )
+    > 132 |         .toEqual(expect.any(Number));
+          |          ^
+      133 |       expect(ANSWER_STATUSES, `${label}: ${targetUrl.href} on the shared target answered HTTP ${response.status()}`).toContain(
+      134 |         response.status(),
+      135 |       );
+        at assertTargetAnswers (/e2e/tests/test-foreign-deploy.js:132:10)
+        at /e2e/tests/test-foreign-deploy.js:198:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: administrator-deploy: port 443 of the shared target "target" (172.30.0.20) must refuse before the deploy. An open port means a deploy or replay used the target since its last reset (run make compose-target-reset); any other code means this container cannot reach the target
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "ECONNREFUSED"
+    Received: "open"
+
+      169 |         "An open port means a deploy or replay used the target since its last reset (run make compose-target-reset); " +
+      170 |         "any other code means this container cannot reach the target",
+    > 171 |     ).toBe(UNCLAIMED_TARGET);
+          |       ^
+      172 |
+      173 |     let taskId;
+      174 |     try {
+        at /e2e/tests/test-foreign-deploy.js:171:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: administrator-deploy: port 443 of the shared target "target" (172.30.0.20) must refuse before the deploy. An open port means a deploy or replay used the target since its last reset (run make compose-target-reset); any other code means this container cannot reach the target
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "ECONNREFUSED"
+    Received: "open"
+
+      169 |         "An open port means a deploy or replay used the target since its last reset (run make compose-target-reset); " +
+      170 |         "any other code means this container cannot reach the target",
+    > 171 |     ).toBe(UNCLAIMED_TARGET);
+          |       ^
+      172 |
+      173 |     let taskId;
+      174 |     try {
+        at /e2e/tests/test-foreign-deploy.js:171:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry2/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-administrator-t-bcf25-d-application-answers-there-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests/test-workspace-runners.js:1213:5 › workspace runners › workspace: apply creates project, runner row and runner
+
+    Error: workspace-runners: workspace apply of b324b7db-56d3-44d8-8fc5-41e3333d6410 (task 27) must end success, it ended error; its refusals and failed steps:
+    workspace.sh: apply ws-b324b7db-56d3-44d8-8fc5-41e3333d6410
+    bao/preflight.py: the inventory holds 9 OpenBao references: BAO_ADDR must be an https:// URL
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      340 |     run.status,
+      341 |     `${LABEL}: ${run.what} (task ${run.id}) must end ${status}, it ended ${run.status}; its refusals and failed steps:\n${safeLines(run)}`,
+    > 342 |   ).toBe(status);
+          |     ^
+      343 | }
+      344 |
+      345 | function lineIndex(run, needle) {
+        at expectStatus (/e2e/tests/test-workspace-runners.js:342:5)
+        at applied (/e2e/tests/test-workspace-runners.js:843:5)
+        at /e2e/tests/test-workspace-runners.js:1220:33
+        at withCleanup (/e2e/tests/test-workspace-runners.js:314:24)
+        at /e2e/tests/test-workspace-runners.js:1218:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-b5c73-oject-runner-row-and-runner/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-b5c73-oject-runner-row-and-runner/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-workspace-runne-b5c73-oject-runner-row-and-runner/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-b5c73-oject-runner-row-and-runner/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-workspace-runne-b5c73-oject-runner-row-and-runner/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) tests/test-workspace-runners.js:1235:5 › workspace runners › workspace: a second apply changes nothing
+
+    Error: workspace-runners: workspace apply of b618369f-dba0-40b6-9744-aeda58af1468 (task 29) must end success, it ended error; its refusals and failed steps:
+    workspace.sh: apply ws-b618369f-dba0-40b6-9744-aeda58af1468
+    bao/preflight.py: the inventory holds 9 OpenBao references: BAO_ADDR must be an https:// URL
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      340 |     run.status,
+      341 |     `${LABEL}: ${run.what} (task ${run.id}) must end ${status}, it ended ${run.status}; its refusals and failed steps:\n${safeLines(run)}`,
+    > 342 |   ).toBe(status);
+          |     ^
+      343 | }
+      344 |
+      345 | function lineIndex(run, needle) {
+        at expectStatus (/e2e/tests/test-workspace-runners.js:342:5)
+        at applied (/e2e/tests/test-workspace-runners.js:843:5)
+        at /e2e/tests/test-workspace-runners.js:1242:23
+        at withCleanup (/e2e/tests/test-workspace-runners.js:314:24)
+        at /e2e/tests/test-workspace-runners.js:1240:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-3e194-econd-apply-changes-nothing/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-3e194-econd-apply-changes-nothing/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-workspace-runne-3e194-econd-apply-changes-nothing/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-3e194-econd-apply-changes-nothing/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-workspace-runne-3e194-econd-apply-changes-nothing/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) tests/test-workspace-runners.js:1266:5 › workspace runners › workspace: destroy leaves nothing of the runner
+
+    Error: workspace-runners: workspace apply of 94f474a4-b2a0-4f5f-93a5-0b4ccc16ff7c (task 31) must end success, it ended error; its refusals and failed steps:
+    workspace.sh: apply ws-94f474a4-b2a0-4f5f-93a5-0b4ccc16ff7c
+    bao/preflight.py: the inventory holds 9 OpenBao references: BAO_ADDR must be an https:// URL
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      340 |     run.status,
+      341 |     `${LABEL}: ${run.what} (task ${run.id}) must end ${status}, it ended ${run.status}; its refusals and failed steps:\n${safeLines(run)}`,
+    > 342 |   ).toBe(status);
+          |     ^
+      343 | }
+      344 |
+      345 | function lineIndex(run, needle) {
+        at expectStatus (/e2e/tests/test-workspace-runners.js:342:5)
+        at applied (/e2e/tests/test-workspace-runners.js:843:5)
+        at /e2e/tests/test-workspace-runners.js:1273:9
+        at withCleanup (/e2e/tests/test-workspace-runners.js:314:24)
+        at /e2e/tests/test-workspace-runners.js:1271:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-1a15a-eaves-nothing-of-the-runner/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-1a15a-eaves-nothing-of-the-runner/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-workspace-runne-1a15a-eaves-nothing-of-the-runner/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-1a15a-eaves-nothing-of-the-runner/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-workspace-runne-1a15a-eaves-nothing-of-the-runner/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) tests/test-workspace-runners.js:1286:5 › workspace runners › workspace: a stopped destroy finishes when run again
+
+    Error: workspace-runners: workspace apply of 89240ae1-40d9-479d-bd80-444a0a9fcf20 (task 33) must end success, it ended error; its refusals and failed steps:
+    workspace.sh: apply ws-89240ae1-40d9-479d-bd80-444a0a9fcf20
+    bao/preflight.py: the inventory holds 9 OpenBao references: BAO_ADDR must be an https:// URL
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      340 |     run.status,
+      341 |     `${LABEL}: ${run.what} (task ${run.id}) must end ${status}, it ended ${run.status}; its refusals and failed steps:\n${safeLines(run)}`,
+    > 342 |   ).toBe(status);
+          |     ^
+      343 | }
+      344 |
+      345 | function lineIndex(run, needle) {
+        at expectStatus (/e2e/tests/test-workspace-runners.js:342:5)
+        at applied (/e2e/tests/test-workspace-runners.js:843:5)
+        at /e2e/tests/test-workspace-runners.js:1293:9
+        at withCleanup (/e2e/tests/test-workspace-runners.js:314:24)
+        at /e2e/tests/test-workspace-runners.js:1291:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-61a0e-roy-finishes-when-run-again/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-61a0e-roy-finishes-when-run-again/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/test-results/playwright-workspace-runne-61a0e-roy-finishes-when-run-again/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-workspace-runne-61a0e-roy-finishes-when-run-again/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-workspace-runne-61a0e-roy-finishes-when-run-again/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5 failed
+    tests/test-foreign-deploy.js:149:3 › administrator: the foreign-server deploy template deploys onto the shared target and the deployed application answers there
+    tests/test-workspace-runners.js:1213:5 › workspace runners › workspace: apply creates project, runner row and runner
+    tests/test-workspace-runners.js:1235:5 › workspace runners › workspace: a second apply changes nothing
+    tests/test-workspace-runners.js:1266:5 › workspace runners › workspace: destroy leaves nothing of the runner
+    tests/test-workspace-runners.js:1286:5 › workspace runners › workspace: a stopped destroy finishes when run again
+  8 skipped
+  84 did not run
+  19 passed (27.0m)
+  1 error was not a part of any test, see above for details

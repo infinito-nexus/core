@@ -32,6 +32,7 @@ VARS = ROLE / ROLE_FILE_VARS_MAIN
 LDAP_TASKS = ROLE / "tasks" / "01_ldap.yml"
 BOOTSTRAP = ROLE / "files" / "shell" / "ldap" / "bootstrap.sh"
 READ_CONFIG = ROLE / "files" / "shell" / "ldap" / "read_config.sh"
+LDAPSEARCH_STUB = Path(__file__).parent / "fixtures" / "ldapsearch.sh"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT_TASKS = "tasks/utils/forms/drift.yml"
@@ -103,13 +104,26 @@ def _task(fragment: str) -> int:
     )
 
 
-def _read_config(ldapsearch: str, attributes: str) -> subprocess.CompletedProcess:
+def _read_config(
+    attributes: str, *, ldif: str = "", exit_code: int = 0, args_attribute: str = ""
+) -> subprocess.CompletedProcess:
+    """Args:
+        attributes: the value of FD_READ_ATTRIBUTES.
+        ldif: what the ldapsearch stub prints.
+        exit_code: the ldapsearch stub's exit code.
+        args_attribute: when set, the stub also prints its arguments as the
+            value of this attribute.
+
+    Returns:
+        The finished read.
+    """
     with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "ldapsearch"
-        stub.write_text(f"#!/usr/bin/env bash\n{ldapsearch}\n", encoding="utf-8")
-        stub.chmod(0o755)
+        (Path(tmp) / "ldapsearch").symlink_to(LDAPSEARCH_STUB)
         env = {
             "PATH": f"{tmp}:{os.environ['PATH']}",
+            "STUB_LDIF": ldif,
+            "STUB_EXIT": str(exit_code),
+            "STUB_ARGS_ATTRIBUTE": args_attribute,
             "FD_READ_ATTRIBUTES": attributes,
             "LDAP01_HOST": "ldap",
             "LDAP01_PORT": "389",
@@ -248,10 +262,10 @@ class TestConfigForm(unittest.TestCase):
 
     def test_the_read_prints_only_the_requested_attributes(self) -> None:
         ldif = (
-            "printf 'dn: cn=config\\nfdLoginMethod: LoginPost\\n"
-            "fdTheme: breezy\\nfdHttpHeaderAuthHeaderName: X_REMOTE\\n'"
+            "dn: cn=config\nfdLoginMethod: LoginPost\n"
+            "fdTheme: breezy\nfdHttpHeaderAuthHeaderName: X_REMOTE\n"
         )
-        result = _read_config(ldif, " ".join(ENFORCED))
+        result = _read_config(" ".join(ENFORCED), ldif=ldif)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
             "fdLoginMethod: LoginPost\nfdHttpHeaderAuthHeaderName: X_REMOTE\n",
@@ -259,19 +273,19 @@ class TestConfigForm(unittest.TestCase):
         )
 
     def test_the_read_holds_nothing_before_the_bootstrap(self) -> None:
-        result = _read_config("exit 32", " ".join(ENFORCED))
+        result = _read_config(" ".join(ENFORCED), exit_code=32)
         self.assertEqual((0, ""), (result.returncode, result.stdout))
 
     def test_the_read_fails_on_any_other_ldap_error(self) -> None:
-        result = _read_config("exit 49", " ".join(ENFORCED))
+        result = _read_config(" ".join(ENFORCED), exit_code=49)
         self.assertEqual(49, result.returncode)
 
     def test_the_read_fails_when_the_attribute_match_itself_fails(self) -> None:
-        result = _read_config("printf 'fdTheme: breezy\\n'", "fdTheme[")
+        result = _read_config("fdTheme[", ldif="fdTheme: breezy\n")
         self.assertEqual(2, result.returncode, result.stderr)
 
     def test_the_bind_password_never_reaches_the_arguments(self) -> None:
-        result = _read_config('printf "fdLoginMethod: %s\\n" "$*"', " ".join(ENFORCED))
+        result = _read_config(" ".join(ENFORCED), args_attribute="fdLoginMethod")
         self.assertNotIn("bind-value-0", result.stdout)
         self.assertIn("-y", result.stdout.split())
 

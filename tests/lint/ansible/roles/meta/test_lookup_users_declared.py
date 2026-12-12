@@ -31,7 +31,7 @@ class TestLookupUsersDeclared(unittest.TestCase):
         (``cli/administration/inventory/provision/users_generator.py``) pins
         one password per user declared by a role resolved into the inventory,
         and those are the invokable roles. A user declared only by a
-        non-invokable role keeps the ``{{ 42 | strong_password }}`` fallback,
+        non-invokable role keeps the ``FALLBACK_USER_PASSWORD`` template,
         so the task that creates the account and the task that later
         authenticates as it read two different secrets.
 

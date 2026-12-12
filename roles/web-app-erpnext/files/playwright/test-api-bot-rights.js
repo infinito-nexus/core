@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
+const { env } = require("./_shared");
 
 const serverScriptsEnabled = process.env.SERVER_SCRIPTS_ENABLED === "true";
 
@@ -45,7 +46,7 @@ const PROBES = {
     enabled: 0,
   }),
   User: ({ slug }) => ({
-    email: `${slug.replaceAll("_", "-")}@example.invalid`,
+    email: `${slug.replaceAll("_", "-")}@${env.adminEmail.split("@")[1]}`,
     first_name: PROBE,
     send_welcome_email: 0,
     enabled: 0,

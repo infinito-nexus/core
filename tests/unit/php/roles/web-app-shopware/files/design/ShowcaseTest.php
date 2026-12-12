@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 
+require_once dirname(__DIR__) . '/shopware_script.php';
+
 final class ShowcaseTest extends TestCase
 {
     private const DAL = '/roles/web-app-shopware/files/php/dal.php';
@@ -108,42 +110,15 @@ final class ShowcaseTest extends TestCase
      */
     private function runScript(array $environment, array $responses): array
     {
-        $root = sys_get_temp_dir() . '/shopware-showcase-' . bin2hex(random_bytes(8));
-        mkdir($root);
-        file_put_contents("$root/stub.php", self::STUB);
+        $source = ShopwareScript::dal(dirname(__DIR__, 7) . self::DAL, ['dal', 'container'])
+            . "\n" . (string) file_get_contents(dirname(__DIR__, 7) . self::SCRIPT);
 
-        $head = rtrim((string) file_get_contents(dirname(__DIR__, 7) . self::DAL));
-        foreach (['dal', 'container'] as $function) {
-            $head = str_replace("function {$function}(", "function unused_{$function}(", $head, $replaced);
-            $this->assertSame(1, $replaced, "dal.php MUST reach Shopware through exactly one {$function}() function");
-        }
-        $source = $head . "\n" . (string) file_get_contents(dirname(__DIR__, 7) . self::SCRIPT);
-
-        $process = proc_open(
-            [PHP_BINARY, '-d', "auto_prepend_file=$root/stub.php"],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            $environment + [
-                'STUB_RESPONSES' => json_encode($responses),
-                'STUB_LOG' => "$root/log.json",
-                'PATH' => (string) getenv('PATH'),
-            ]
+        return ShopwareScript::stubbed(
+            'showcase',
+            self::STUB,
+            $source,
+            $environment + ['STUB_RESPONSES' => json_encode($responses)]
         );
-        fwrite($pipes[0], $source);
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
-
-        $calls = json_decode((string) file_get_contents("$root/log.json"), true);
-        unlink("$root/log.json");
-        unlink("$root/stub.php");
-        rmdir($root);
-
-        return [$stdout, $stderr, $code, $calls];
     }
 
     /**

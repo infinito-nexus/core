@@ -34,6 +34,53 @@ test("a failed ansible step reports its banner and host, never its result body",
   assert.doesNotMatch(report, /s3cr3t/);
 });
 
+test("a failed loop item reports its banner, host and item, never its result body", () => {
+  const report = picked(
+    "TASK [web-app-semaphore : 🔑 Store the runner token] ***",
+    'failed: [main] (item=runner-1) => {"ansible_loop_var": "item", "msg": "token=s3cr3t"}',
+  );
+  assert.equal(report, "TASK [web-app-semaphore : 🔑 Store the runner token] *** failed: [main] (item=runner-1)");
+  assert.doesNotMatch(report, /s3cr3t/);
+});
+
+test("a third-party error inside a yaml result body stays out", () => {
+  const report = picked(
+    "TASK [web-app-gitea : 📥 Clone the inventory] ***",
+    "fatal: [main]: FAILED! => changed=true",
+    "  cmd: git clone https://user:s3cr3t@git.example/repo.git",
+    "  stderr: |-",
+    "    fatal: unable to access 'https://user:s3cr3t@git.example/repo.git/': 403",
+    "    ERROR! s3cr3t",
+    "    [ERROR]: s3cr3t",
+    "    failed s3cr3t",
+    "  stderr_lines:",
+    "  - 'fatal: unable to access ''https://user:s3cr3t@git.example/repo.git/'': 403'",
+    "  - failed s3cr3t",
+  );
+  assert.equal(report, "TASK [web-app-gitea : 📥 Clone the inventory] *** fatal: [main]: FAILED!");
+  assert.doesNotMatch(report, /s3cr3t/);
+});
+
+test("a script's own failed line reaches the report, at top level and inside a body", () => {
+  const own = "members.py: failed the workspace ws-1 has no organization";
+  const body = "organization.py: failed 2 organizations carry the marker of ws-1";
+  const report = picked(
+    own,
+    "TASK [web-app-keycloak : ⚠️ Workspace | Fail on a refused or failed organization step] ***",
+    "fatal: [main]: FAILED! => changed=false",
+    "  msg:",
+    `  - '${body}'`,
+  );
+  assert.equal(
+    report,
+    `${own}\nTASK [web-app-keycloak : ⚠️ Workspace | Fail on a refused or failed organization step] *** fatal: [main]: FAILED!\n${body}`,
+  );
+});
+
+test("negative control: an unnamed failed line stays out, also at top level", () => {
+  assert.equal(picked("failed token=s3cr3t", "  - failed token=s3cr3t"), "(none)");
+});
+
 test("negative control: ordinary output and result bodies stay out", () => {
   assert.equal(picked('ok: [main] => {"password": "hunter2"}', "changed: [main]", "PLAY RECAP ***"), "(none)");
 });

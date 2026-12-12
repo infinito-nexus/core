@@ -24,7 +24,7 @@ PARTNERS = (
     "web-svc-seaweedfs",
 )
 SMALLEST_TARGET_PREFIX = 30
-ROUNDS = ((SEMAPHORE, 0), (INCUS, 0))
+ROUNDS = ((SEMAPHORE, 0), (SEMAPHORE, 3), (INCUS, 0))
 
 
 @functools.cache

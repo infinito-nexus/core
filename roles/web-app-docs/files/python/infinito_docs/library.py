@@ -258,6 +258,7 @@ class Library(Sites, Queue, Builder):
                 ],
                 check=True,
                 capture_output=True,
+                text=True,
                 timeout=GIT_TIMEOUT_SECONDS,
             )
             shutil.rmtree(self.mirror, ignore_errors=True)

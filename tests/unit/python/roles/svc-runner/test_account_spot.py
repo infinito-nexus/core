@@ -10,7 +10,7 @@ render = importlib.import_module("tests.unit.python.roles.svc-runner._render")
 DOCKERFILE = render.ROLE / "files" / "Dockerfile"
 LOCAL_SUITE = render.ROLE / "files" / "test" / "local.sh"
 PASSED = {
-    DOCKERFILE: ("USER ${RUNNER_USER}", "USER {name}"),
+    DOCKERFILE: ('echo "${RUNNER_USER} ALL=', 'echo "{name} ALL='),
     LOCAL_SUITE: (
         "chown -R ${RUNNER_USER}:${RUNNER_USER}",
         "chown -R {name}:{name}",

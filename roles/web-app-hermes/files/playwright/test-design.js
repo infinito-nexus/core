@@ -20,6 +20,8 @@ const DIVIDER = "main [class~='border-border']";
 const SIDEBAR_LOGO = "#app-sidebar > div:first-child > div:first-child > span:last-child";
 const CORPORATE_THEME = /Corporate design/;
 const CORPORATE_THEME_NAME = "corporate";
+const DARK_THEME = "Midnight";
+const DARK_THEME_NAME = "midnight";
 const TERMINAL_PAINTED_BYTES = 8_000;
 const TERMINAL_STARTUP_MS = 15_000;
 const SHOWCASE_JOB = "Design showcase";
@@ -185,6 +187,25 @@ async function awaitPersistedTheme(page, baseUrl, name) {
 
 /**
  * Args:
+ *   page: signed-in dashboard page whose theme test failed halfway.
+ *   baseUrl: dashboard origin.
+ */
+async function restoreCorporateTheme(page, baseUrl) {
+  const restore = (async () => {
+    await chooseTheme(page, CORPORATE_THEME);
+    await awaitPersistedTheme(page, baseUrl, CORPORATE_THEME_NAME);
+  })();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("restoring the theme timed out")), resolveTimeout(90_000));
+  });
+  await Promise.race([restore, deadline])
+    .catch((err) => console.warn(`hermes: corporate theme not restored: ${err.message}`))
+    .finally(() => clearTimeout(timer));
+}
+
+/**
+ * Args:
  *   page: signed-in dashboard page that loads the kanban plugin stylesheet.
  *
  * Returns:
@@ -308,21 +329,28 @@ exports.register = function (shared) {
     await expect(html, "the corporate theme follows the browser preference").not.toHaveAttribute("data-design-theme");
     const lightSurface = await tokenValue(page, "--design-surface-1", "background-color");
 
-    await chooseTheme(page, "Midnight");
-    await expect(html).toHaveAttribute("data-design-theme", "dark");
-    const darkSurface = await tokenValue(page, "--design-surface-1", "background-color");
-    expect(darkSurface, "a dark dashboard theme must switch the tokens while the browser prefers light").not.toBe(
-      lightSurface,
-    );
-    await expect(page.locator(SHELL), "a chosen theme must keep its own palette").not.toHaveCSS(
-      "background-color",
-      darkSurface,
-    );
+    await chooseTheme(page, DARK_THEME);
+    let restored = false;
+    try {
+      await expect(html).toHaveAttribute("data-design-theme", "dark");
+      await awaitPersistedTheme(page, shared.env.baseUrl, DARK_THEME_NAME);
+      const darkSurface = await tokenValue(page, "--design-surface-1", "background-color");
+      expect(darkSurface, "a dark dashboard theme must switch the tokens while the browser prefers light").not.toBe(
+        lightSurface,
+      );
+      await expect(page.locator(SHELL), "a chosen theme must keep its own palette").not.toHaveCSS(
+        "background-color",
+        darkSurface,
+      );
 
-    await chooseTheme(page, CORPORATE_THEME);
-    await expect(html).not.toHaveAttribute("data-design-theme");
-    await assertToken(page, SHELL, "background-color", "--design-surface-1", "corporate theme chosen again");
-    await awaitPersistedTheme(page, shared.env.baseUrl, CORPORATE_THEME_NAME);
+      await chooseTheme(page, CORPORATE_THEME);
+      await expect(html).not.toHaveAttribute("data-design-theme");
+      await assertToken(page, SHELL, "background-color", "--design-surface-1", "corporate theme chosen again");
+      await awaitPersistedTheme(page, shared.env.baseUrl, CORPORATE_THEME_NAME);
+      restored = true;
+    } finally {
+      if (!restored) await restoreCorporateTheme(page, shared.env.baseUrl);
+    }
   });
 
   test("design: the dashboard shows the generated logo and the configured title", async ({ page }) => {

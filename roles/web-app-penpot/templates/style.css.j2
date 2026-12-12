@@ -147,6 +147,10 @@ body [class*="__form-submit-btn"]:disabled {
   --button-border-color: var(--design-surface-3);
   --button-fg-color: var(--design-text-muted);
 }
+body li[class*="_dashboard_sidebar__sidebar-nav-item"] {
+  --color-background-secondary: var(--design-surface-hover);
+  --color-background-quaternary: var(--design-surface-active);
+}
 {% if design.logo is string %}
 a[class*="main_ui_auth__logo-btn"] {
   display: block;

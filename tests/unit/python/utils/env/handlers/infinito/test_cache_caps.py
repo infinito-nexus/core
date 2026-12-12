@@ -20,7 +20,7 @@ FIXED = {
     "INFINITO_CACHE_DISK_FLOOR": "15g",
 }
 
-DF_STUB = "#!/usr/bin/env bash\nprintf 'Avail\\n%s\\n' \"${STUB_AVAIL_GB}\"\n"
+DF_STUB = Path(__file__).parent / "fixtures" / "cache_caps_df.sh"
 
 
 def _written(
@@ -38,9 +38,7 @@ def _written(
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        stub = bin_dir / "df"
-        stub.write_text(DF_STUB)
-        stub.chmod(0o755)
+        (bin_dir / "df").symlink_to(DF_STUB)
         checkout = Path(tmp) / "checkout"
         checkout.mkdir()
         if custom:

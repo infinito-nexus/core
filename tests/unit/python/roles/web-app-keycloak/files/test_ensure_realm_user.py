@@ -20,25 +20,7 @@ PASSWORDS = (
     "S3cr3t\\back\\slash",
     "S3cr3t trailing  ",
 )
-CONTAINER = """#!/bin/sh
-printf '%s\\n' "$*" >> "$STUB_LOG/argv"
-shift
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -e|-u|-w) shift 2 ;;
-    -*) shift ;;
-    *) shift; break ;;
-  esac
-done
-exec "$@"
-"""
-KCADM = f"""#!/bin/sh
-printf '%s\\n' "$*" >> "$STUB_LOG/argv"
-case "$1 $2" in
-  "get users") printf 'id\\n{USER_ID}\\n' ;;
-  "update users/{USER_ID}/reset-password") cat > "$STUB_LOG/credential" ;;
-esac
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 class TestEnsureRealmUser(unittest.TestCase):
@@ -46,16 +28,15 @@ class TestEnsureRealmUser(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name, body in (("container", CONTAINER), ("kcadm.sh", KCADM)):
-            stub = self.root / name
-            stub.write_text(body)
-            stub.chmod(0o755)
+        for name, fixture in (("container", "container.sh"), ("kcadm.sh", "kcadm.sh")):
+            (self.root / name).symlink_to(FIXTURES / fixture)
 
     def _run(self, stdin: str) -> subprocess.CompletedProcess:
         env = {
             **os.environ,
             "PATH": f"{self.root}:{os.environ['PATH']}",
             "STUB_LOG": str(self.root),
+            "STUB_USER_ID": USER_ID,
             "KEYCLOAK_EXEC_CONTAINER": "container exec -i keycloak",
             "KEYCLOAK_KCADM": str(self.root / "kcadm.sh"),
             "KEYCLOAK_REALM": "infinito",

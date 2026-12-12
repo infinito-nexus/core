@@ -50,7 +50,9 @@ def create_app(gateway, engines, *, detector=None):
     Returns:
         The FastAPI application.
     """
-    app = FastAPI(title=NAME)
+    app = FastAPI(
+        title=NAME, telemetry={"tracing": False, "metrics": False, "logs": False}
+    )
 
     def _detector():
         if detector is not None:

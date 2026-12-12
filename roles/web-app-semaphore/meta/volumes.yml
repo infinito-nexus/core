@@ -9,8 +9,8 @@ semaphore_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'runner.token' ] | path_join }}"
   mode: "0400"
-  uid: 64101
-  gid: 64101
+  uid: "{{ lookup('users', 'semaphore-runner').uid }}"
+  gid: "{{ lookup('users', 'semaphore-runner').gid }}"
   mounts:
     - service: task-runner
       target: &semaphore_runner_token_target /run/secrets/semaphore-runner-token
@@ -19,8 +19,8 @@ semaphore_deploy_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'deploy-runner.token' ] | path_join }}"
   mode: "0400"
-  uid: 64101
-  gid: 64101
+  uid: "{{ lookup('users', 'semaphore-runner').uid }}"
+  gid: "{{ lookup('users', 'semaphore-runner').gid }}"
   mounts:
     - service: deploy-runner
       target: *semaphore_runner_token_target
@@ -30,8 +30,8 @@ semaphore_workspaces_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'workspaces-runner.token' ] | path_join }}"
   mode: "0400"
-  uid: 64101
-  gid: 64101
+  uid: "{{ lookup('users', 'semaphore-runner').uid }}"
+  gid: "{{ lookup('users', 'semaphore-runner').gid }}"
   mounts:
     - service: workspaces-runner
       target: *semaphore_runner_token_target
@@ -41,8 +41,8 @@ semaphore_provision_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'provision-runner.token' ] | path_join }}"
   mode: "0400"
-  uid: 64101
-  gid: 64101
+  uid: "{{ lookup('users', 'semaphore-runner').uid }}"
+  gid: "{{ lookup('users', 'semaphore-runner').gid }}"
   mounts:
     - service: provision-runner
       target: *semaphore_runner_token_target
@@ -52,8 +52,8 @@ semaphore_dns_broker_login:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'dns-broker.json' ] | path_join }}"
   mode: "0400"
-  uid: 64102
-  gid: 64102
+  uid: "{{ lookup('users', 'dns-broker').uid }}"
+  gid: "{{ lookup('users', 'dns-broker').gid }}"
   mounts:
     - service: provision-runner
       target: /run/secrets/dns-broker-login
@@ -63,8 +63,8 @@ semaphore_export_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'export-runner.token' ] | path_join }}"
   mode: "0400"
-  uid: 64101
-  gid: 64101
+  uid: "{{ lookup('users', 'semaphore-runner').uid }}"
+  gid: "{{ lookup('users', 'semaphore-runner').gid }}"
   mounts:
     - service: export-runner
       target: *semaphore_runner_token_target

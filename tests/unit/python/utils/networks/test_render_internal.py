@@ -9,6 +9,11 @@ from ._render_helpers import _const_lookup_config, _const_lookup_database, _enti
 
 APP = "web-app-semaphore"
 SUBNET = "192.168.216.0/24"
+ISOLATED_BRIDGE = {
+    "driver": "bridge",
+    "driver_opts": {"com.docker.network.bridge.gateway_mode_ipv4": "isolated"},
+    "internal": True,
+}
 
 
 def compose(mode, **kwargs):
@@ -55,8 +60,29 @@ class TestInternalNetworks(unittest.TestCase):
         extended = compose("compose", internal=("export",))
         self.assertTrue(extended.startswith(plain))
         networks = load_yaml_str(extended)["networks"]
-        self.assertEqual(networks["export"], {"driver": "bridge", "internal": True})
+        self.assertEqual(networks["export"], ISOLATED_BRIDGE)
         self.assertEqual(networks["default"]["name"], "semaphore")
+
+    def test_an_internal_bridge_keeps_its_mtu_next_to_the_isolated_gateway(self):
+        networks = load_yaml_str(
+            compose("compose", internal=("export",), bridge_mtu=1400)
+        )["networks"]
+        self.assertEqual(
+            networks["export"]["driver_opts"],
+            {
+                "com.docker.network.driver.mtu": "1400",
+                "com.docker.network.bridge.gateway_mode_ipv4": "isolated",
+            },
+        )
+
+    def test_negative_control_the_role_bridge_keeps_its_gateway(self):
+        networks = load_yaml_str(
+            compose("compose", internal=("export",), bridge_mtu=1400)
+        )["networks"]
+        self.assertNotIn(
+            "com.docker.network.bridge.gateway_mode_ipv4",
+            networks["default"].get("driver_opts", {}),
+        )
 
     def test_swarm_defines_an_encrypted_internal_overlay(self):
         networks = load_yaml_str(compose("swarm", internal=("export",)))["networks"]
@@ -79,9 +105,7 @@ class TestInternalNetworks(unittest.TestCase):
                 "swarm", internal=("workspace",), internal_only=True, node_local=True
             )
         )["networks"]
-        self.assertEqual(
-            networks, {"workspace": {"driver": "bridge", "internal": True}}
-        )
+        self.assertEqual(networks, {"workspace": ISOLATED_BRIDGE})
         self.assertEqual(compose("compose", internal_only=True), "")
 
     def test_a_member_joins_only_the_internal_network(self):
@@ -91,6 +115,24 @@ class TestInternalNetworks(unittest.TestCase):
         self.assertEqual(
             attachment(internal="export", egress=True), {"export": {}, "default": {}}
         )
+
+    def test_a_served_internal_network_is_joined_next_to_the_role_networks(self):
+        networks = attachment(serves=("export",))
+        self.assertEqual(networks["export"], {})
+        self.assertIn("default", networks)
+
+    def test_negative_control_without_serves_no_internal_network_is_joined(self):
+        self.assertNotIn("export", attachment())
+        self.assertNotIn("export", attachment(serves=()))
+
+    def test_an_invalid_served_name_is_refused(self):
+        for name in ("", "default", "a b"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                attachment(serves=(name,))
+
+    def test_a_bare_string_for_serves_is_refused(self):
+        with self.assertRaises(TypeError):
+            attachment(serves="export")
 
     def test_negative_control_a_service_without_internal_joins_default(self):
         self.assertIn("default", attachment())

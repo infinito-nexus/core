@@ -205,9 +205,7 @@ def scan_tree(
     scanners = [engine for engine, lines in databases.items() if not lines]
 
     pending = [
-        target
-        for target in targets
-        if not all(path.is_file() for path in p.sbom_paths(layout, target))
+        target for target in targets if not p.reusable(p.sbom_paths(layout, target))
     ]
     results = p.run_lanes(
         [[sbom_step(p, layout, target, sources[target.ref])] for target in pending],
@@ -324,6 +322,8 @@ def scan_config(p: ModuleType, workers: int):
             "severity": runtime["severity"],
             "fixed_only": runtime["fixed_only"],
             "workers": workers,
+            "cpus": None,
+            "mem_limit": None,
             "db_update": True,
             "trivy_unmatched_os": services["trivy"]["unmatched_os"],
         }
@@ -366,6 +366,8 @@ def main(argv=None) -> int:
     try:
         layout = p.Layout(
             runtime=user_runtime(),
+            cpus=config.cpus,
+            mem_limit=config.mem_limit,
             databases=cache / "db",
             sbom=cache / "sbom",
             work=work,
@@ -375,7 +377,7 @@ def main(argv=None) -> int:
         findings, scan_errors = scan_tree(
             p, targets, sources, config, layout, p.default_runner
         )
-        p.prune_sboms(layout, targets)
+        p.prune_sboms(layout)
     finally:
         shutil.rmtree(work)
     errors += scan_errors

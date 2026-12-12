@@ -19,9 +19,16 @@ server
       if not token then
         return ngx.exit(ngx.HTTP_UNAUTHORIZED)
       end
+      local accepted = {
+        ["{{ LOKI_PUSH_TOKEN_SHA256 }}"] = true,
+{% for retired_digest, retired_until in loki_retired_push_digests.items() %}
+        ["{{ retired_digest }}"] = {{ retired_until | int }},
+{% endfor %}
+      }
       local digest = require("resty.sha256"):new()
       digest:update(token)
-      if require("resty.string").to_hex(digest:final()) ~= "{{ LOKI_PUSH_TOKEN_SHA256 }}" then
+      local expiry = accepted[require("resty.string").to_hex(digest:final())]
+      if expiry == nil or (expiry ~= true and ngx.time() >= expiry) then
         return ngx.exit(ngx.HTTP_UNAUTHORIZED)
       end
       if ngx.var.http_x_scope_orgid ~= "{{ LOKI_TENANT }}" then

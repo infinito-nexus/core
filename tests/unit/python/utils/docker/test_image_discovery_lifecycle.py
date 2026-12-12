@@ -5,8 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.docker.image.discovery import iter_role_images, role_lifecycle
+from utils.docker.image.discovery import iter_role_images
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.meta_lookup import services_lifecycle
 
 SUPPORTED = """---
 demo:
@@ -26,6 +27,13 @@ demo:
 client:
   image: quay.io/minio/mc
   version: RELEASE.2025-08-13T08-35-41Z
+"""
+
+DEPRECATED = """---
+demo:
+  image: odoo
+  version: "18.0"
+  lifecycle: deprecated
 """
 
 UNSTAGED = """---
@@ -57,6 +65,9 @@ class TestImageDiscoveryLifecycle(unittest.TestCase):
         """Its upstream may withdraw the images; no deploy can reach them."""
         self.assertEqual(set(), self._images(RETIRED))
 
+    def test_a_deprecated_role_yields_none_of_its_services(self) -> None:
+        self.assertEqual(set(), self._images(DEPRECATED))
+
     def test_the_sibling_of_a_retired_service_goes_with_it(self) -> None:
         """Only the primary entry carries the stage, and it speaks for the role."""
         self.assertNotIn("client", self._images(RETIRED))
@@ -71,14 +82,14 @@ class TestImageDiscoveryLifecycle(unittest.TestCase):
 class TestRoleLifecycle(unittest.TestCase):
     def test_it_reads_the_entry_that_carries_the_field(self) -> None:
         self.assertEqual(
-            "eol", role_lifecycle({"a": {"image": "x"}, "b": {"lifecycle": "eol"}})
+            "eol", services_lifecycle({"a": {"image": "x"}, "b": {"lifecycle": "eol"}})
         )
 
     def test_it_is_empty_when_no_entry_carries_one(self) -> None:
-        self.assertEqual("", role_lifecycle({"a": {"image": "x"}}))
+        self.assertEqual("", services_lifecycle({"a": {"image": "x"}}))
 
     def test_a_non_mapping_entry_does_not_break_it(self) -> None:
-        self.assertEqual("", role_lifecycle({"a": "scalar"}))
+        self.assertEqual("", services_lifecycle({"a": "scalar"}))
 
 
 if __name__ == "__main__":

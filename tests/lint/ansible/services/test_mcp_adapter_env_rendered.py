@@ -174,7 +174,6 @@ def render_service(
     contract_client: bool = False,
     group_paths: list[tuple[str, str]] | None = None,
     origin: str = "https://auth.example",
-    test_runtime: bool = False,
     clients_asked: list[tuple[str, bool]] | None = None,
 ) -> dict:
     """
@@ -186,7 +185,6 @@ def render_service(
         group_paths: collects ``(application_id, role)`` of every
             ``rbac_group_path`` lookup the include makes.
         origin: the Keycloak origin ``OIDC.CLIENT`` is derived from.
-        test_runtime: the value of ``MCP_TEST_RUNTIME``.
         clients_asked: collects ``(application_id, oidc)`` of every
             ``mcp_adapter_clients`` lookup the include makes.
 
@@ -228,8 +226,6 @@ def render_service(
         application_id="web-app-example",
         MCP_ADAPTER_AUTH_MODE=mode,
         MCP_ADAPTER_AUDIENCE_PREFIX=AUDIENCE_PREFIX,
-        MCP_TEST_RUNTIME=test_runtime,
-        MCP_TEST_CONSUMER=ai_var("MCP_TEST_CONSUMER"),
         MCP_CONTRACT_CLIENT_ID=ai_var("MCP_CONTRACT_CLIENT_ID"),
         MCP_CONTRACT_CLIENT_ENABLED=contract_client,
         lookup=lookup,

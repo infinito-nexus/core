@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from utils.roles.devices import get_role_requires_devices
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import (
     MetaServicesShapeError,
@@ -22,7 +23,6 @@ from utils.roles.meta_lookup import (
     get_role_built_services,
     get_role_lifecycle,
     get_role_placement,
-    get_role_requires_devices,
     get_role_run_after,
     get_role_skip,
     iter_roles_with_placement,

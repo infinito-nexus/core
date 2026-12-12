@@ -38,5 +38,5 @@ PGADMIN_OAUTH2_CONFIG:
     OAUTH2_ADDITIONAL_CLAIMS: "{{ {RBAC.GROUP.CLAIM: PGADMIN_OAUTH2_LOGIN_GROUPS} }}"
     OAUTH2_LOGOUT_URL: "{{ OIDC.CLIENT.LOGOUT_URL }}?post_logout_redirect_uri={redirect_uri}&id_token_hint={id_token}"
 
-PGADMIN_USER: 5050
-PGADMIN_GROUP: "{{ PGADMIN_USER }}"
+PGADMIN_USER: "{{ lookup('users', 'pgadmin').uid }}"
+PGADMIN_GROUP: "{{ lookup('users', 'pgadmin').gid }}"

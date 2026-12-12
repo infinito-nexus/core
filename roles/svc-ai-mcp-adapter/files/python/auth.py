@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -39,30 +40,47 @@ def consumer_bearer(base: str, consumer: str) -> str:
     return hmac.new(base.encode(), consumer.encode(), hashlib.sha256).hexdigest()
 
 
+def parse_clients(raw: str) -> tuple[str, ...]:
+    """
+    Args:
+        raw: ``ADAPTER_CLIENTS``, a JSON list of client application ids, or
+            empty for none.
+
+    Returns:
+        The admitted client application ids.
+
+    Raises:
+        ValueError: the value is not a list of non-empty strings.
+    """
+    clients = json.loads(raw or "[]")
+    if not isinstance(clients, list) or not all(
+        isinstance(client, str) and client for client in clients
+    ):
+        raise ValueError("ADAPTER_CLIENTS is not a JSON list of application ids")
+    return tuple(clients)
+
+
 def authorize_consumer(base: str, consumers: Iterable[str], presented: str) -> str:
     """
     Args:
-        base: the provider's own bearer, the derivation key.
+        base: the provider's own bearer, the derivation key; never accepted as
+            a bearer itself.
         consumers: the client application ids this adapter admits.
         presented: the ``Authorization`` header value the caller sent.
 
     Returns:
-        The consumer whose derived bearer was presented.
+        The one consumer whose derived bearer was presented, compared against
+        every admitted consumer without an early exit.
     """
-    token = presented_token(presented)
-    matched = ""
-    for consumer in consumers:
-        if (
-            base
-            and token
-            and hmac.compare_digest(
-                token.encode(), consumer_bearer(base, consumer).encode()
-            )
-        ):
-            matched = consumer
-    if not matched:
+    token = presented_token(presented).encode()
+    matches = [
+        consumer
+        for consumer in consumers
+        if hmac.compare_digest(token, consumer_bearer(base, consumer).encode())
+    ]
+    if not base or not token or len(matches) != 1:
         raise PermissionError(DENY_UNAUTHENTICATED)
-    return matched
+    return matches[0]
 
 
 def authorize_client(expected: str, presented: str) -> None:
@@ -80,15 +98,16 @@ def authorize_client(expected: str, presented: str) -> None:
         raise PermissionError(DENY_UNAUTHENTICATED)
 
 
-def authorize_agent(tokens: Mapping[str, str], agent: str, presented: str) -> None:
-    """Refuse a caller whose bearer is not the token of the agent it names.
-
+def authorize_agent(tokens: Mapping[str, str], agent: str, presented: str) -> str:
+    """
     Args:
         tokens: agent account name to the token issued to that agent.
         agent: the agent the caller names in ``X-Infinito-Agent``.
         presented: the ``Authorization`` header value the caller sent.
 
-    The bearer is compared against the named agent's token only, in constant
-    time, so one agent's token never authenticates another agent.
+    Returns:
+        ``agent``, once its token matched in constant time, so one agent's
+        token never authenticates another agent.
     """
     authorize_client(tokens.get(agent, ""), presented)
+    return agent

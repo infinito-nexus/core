@@ -1412,6 +1412,10 @@ msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
 msgstr ""
 
+msgctxt "role:sys-ctl-mtn-mailbox-watch:description"
+msgid "Long-running service that gives every directory account its mailbox address the moment OpenLDAP reports it"
+msgstr ""
+
 # izany natamitatana ny tena-tontany amin'ny tontany sy ny tena-tontany
 # amin'ny teho ny tontany ny tena-tontany ny tena-tontany ny tontany ny teho
 # ny tontany ny tena-tontany ny tontany ny teho ny tontany

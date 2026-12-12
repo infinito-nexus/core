@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from baudolo.databases import CLUSTER_ROW, DatabasesCsvError, Row, read_rows
 from baudolo.restore.db.cluster import dump_inventory
 
-from utils.cache.applications import get_application_defaults
+from utils.cache.applications import get_application_defaults, get_canonical_volumes
 from utils.recovery import docker as recovery_docker
 from utils.recovery import manifest
 from utils.recovery.docker import RecoveryError
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 RESTORE_BIN = "baudolo-restore"
 
 DEDICATED_VOLUME_SUFFIX = "_database"
+PROVIDER_PREFIX = "svc-db-"
 CLUSTER_ENGINE = "postgres"
 CONTROL_DATABASES = frozenset({"postgres", "template0", "template1"})
 
@@ -108,6 +109,55 @@ def engine_by_key(
     if generation_dir is not None:
         mapping.update(manifest.engine_by_volume(generation_dir))
     return mapping
+
+
+def database_volumes(applications: Mapping[str, object] | None = None) -> set[str]:
+    """
+    Args:
+        applications: the materialised application payload; loaded from the
+            repository when omitted.
+
+    Returns:
+        The ``<entity>_database`` volume of every application with a database
+        service, and every volume of the ``svc-db-<engine>`` providers, each
+        under the name docker lists it by.
+    """
+    payload = get_application_defaults() if applications is None else applications
+    names = {
+        f"{entity_name(application_id)}{DEDICATED_VOLUME_SUFFIX}"
+        for application_id in payload
+        if resolve_database_service_key(payload, application_id)
+    }
+    for engine in RDBMS_SERVICE_KEYS:
+        provider = f"{PROVIDER_PREFIX}{engine}"
+        for key, entry in get_canonical_volumes(provider).items():
+            pinned = entry.get("name") if isinstance(entry, dict) else None
+            names.add(pinned or f"{entity_name(provider)}_{key}")
+    return names
+
+
+def unheld_volumes(generation_dir: Path, docker_host: str | None = None) -> list[str]:
+    """
+    Args:
+        generation_dir: <backups>/<machine-hash>/<repo>/<generation>.
+        docker_host: remote docker endpoint, or None for this host.
+
+    Returns:
+        The database volumes of the host the generation holds no copy of,
+        sorted.
+    """
+    held = {path.name for path in generation_dir.iterdir() if path.is_dir()}
+    unheld = set(recovery_docker.volumes(docker_host)) - held
+    return sorted(unheld & database_volumes()) if unheld else []
+
+
+def _unheld_message(generation: Generation, volumes: list[str]) -> str:
+    return (
+        f"generation {generation.name} holds no copy of database volume(s) "
+        f"{', '.join(volumes)} on this host, so they were not restored; a "
+        "volume whose backup failed is left out of its generation, as is one "
+        "created after it"
+    )
 
 
 def generation_of(generation_dir: Path) -> Generation:
@@ -337,12 +387,7 @@ def replay(
     docker_host: str | None = None,
     engines: Mapping[str, str] | None = None,
 ) -> int:
-    """Replay every database dump of a generation, single and cluster alike.
-
-    Whether the dump is readable by the engine it goes into is decided by
-    ``baudolo-restore`` itself, which compares the dump's header against the
-    running server before its pre-clean drops anything.
-
+    """
     Args:
         generation_dir: <backups>/<machine-hash>/<repo>/<generation>.
         csv_path: the host's databases.csv.
@@ -354,13 +399,19 @@ def replay(
 
     Raises:
         RecoveryError: a consumer of a database is still running, a dump has
-            no credentials row, or its engine is unknown to the repository.
+            no credentials row, or its engine is unknown to the repository;
+            all before anything is replayed. Also, once every dump present is
+            replayed, a database volume of the host the generation holds no
+            copy of (:func:`unheld_volumes`).
     """
     if not generation_dir.is_dir():
         raise RecoveryError(f"{generation_dir} is not a directory")
     generation = generation_of(generation_dir)
     dumps, clusters = dumps_of(generation_dir)
+    unheld = unheld_volumes(generation_dir, docker_host)
     if not dumps and not clusters:
+        if unheld:
+            raise RecoveryError(_unheld_message(generation, unheld))
         print(f"OK: generation {generation.name} carries no database dumps")
         return 0
 
@@ -415,4 +466,8 @@ def replay(
             ).strip()
         )
         print(f"OK: replayed {engine} dump '{dump.database}' into {container}")
+    if unheld:
+        raise RecoveryError(
+            f"every dump was replayed, but {_unheld_message(generation, unheld)}"
+        )
     return len(dumps) + len(clusters)

@@ -116,8 +116,6 @@ def adapter_service(
         "application_id": "web-app-example",
         "MCP_ADAPTER_AUTH_MODE": mode,
         "MCP_ADAPTER_AUDIENCE_PREFIX": AUDIENCE_PREFIX,
-        "MCP_TEST_RUNTIME": True,
-        "MCP_TEST_CONSUMER": ai_var("MCP_TEST_CONSUMER"),
         "MCP_CONTRACT_CLIENT_ID": ai_var("MCP_CONTRACT_CLIENT_ID"),
         "MCP_CONTRACT_CLIENT_ENABLED": False,
         "OIDC": {"CLIENT": oidc_client(origin)},

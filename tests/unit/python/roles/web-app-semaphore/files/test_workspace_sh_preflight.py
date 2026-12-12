@@ -86,6 +86,13 @@ class WorkspacePreflightTests(ScriptCase, unittest.TestCase):
         self.assertEqual(self.stub.login_count, self.logins)
         self.assertFalse(self.record.exists(), "the playbook ran with the members role")
 
+    def test_an_environment_without_the_fixture_role_variable_is_refused(self):
+        run = self.run_script({**self.login_env(), "BAO_FIXTURE_ROLE": None})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("SEMAPHORE_WORKSPACES_VARIABLES", run.stderr)
+        self.assertEqual(self.stub.login_count, self.logins)
+        self.assertFalse(self.record.exists(), "the playbook ran")
+
     def test_a_denied_reference_stops_before_the_playbook(self):
         (self.checkout / "host_vars" / "platform.yml").write_text(
             HOST_VARS.replace("platform/fixture/", "platform/store/"),

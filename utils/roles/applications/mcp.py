@@ -77,7 +77,10 @@ MCP_AUTHS = frozenset(
     {"oidc", "app_password", "basic_auth", "bearer_token", "upstream_session", "none"}
 )
 MCP_AUTH_SUBJECTS = frozenset({"user", "service_account", "administrator", "none"})
-MCP_IMPLEMENTATIONS = frozenset({"native", "plugin", "sidecar", "adapter", "external"})
+MCP_IMPLEMENTATION_ADAPTER = "adapter"
+MCP_IMPLEMENTATIONS = frozenset(
+    {"native", "plugin", "sidecar", MCP_IMPLEMENTATION_ADAPTER, "external"}
+)
 
 MCP_CLASSIFICATIONS = frozenset(
     {
@@ -417,7 +420,11 @@ def client_token(implementation: object, token: str, consumer: str) -> str:
         The consumer bearer of ``consumer`` for an adapter provider, else
         ``token`` unchanged.
     """
-    return consumer_bearer(token, consumer) if implementation == "adapter" else token
+    return (
+        consumer_bearer(token, consumer)
+        if implementation == MCP_IMPLEMENTATION_ADAPTER
+        else token
+    )
 
 
 def resolve_credential(
@@ -431,7 +438,10 @@ def resolve_credential(
         server: a discovered ``direction=server`` entry.
         users: the merged users mapping, carrying each principal's tokens.
         role_credentials: the provider role's own ``secrets.credentials``
-            mapping, which is where every other consumer addresses them.
+            mapping, which is where every other consumer addresses them. Its
+            ``get`` runs only for a complete ``credentials`` declaration whose
+            owner may hold a secret, so a mapping that reads OpenBao on
+            ``get`` reads nothing for any other provider.
 
     The owner is the users-dict key the token store writes under; the login is
     the name the principal answers to on the wire. They diverge as soon as the

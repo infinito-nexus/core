@@ -24,7 +24,7 @@
 
 - name: "⚠️ Workspace | Fail on a refused or failed organization step"
   ansible.builtin.fail:
-    msg: "{{ kc_workspace_organization.stdout_lines | select('match', '^failed ') | list }}"
+    msg: "{{ kc_workspace_organization.stdout_lines | select('match', '^organization[.]py: failed ') | list }}"
   when: kc_workspace_organization.rc != 0
 
 - name: "📤 Workspace | Hand the Owner group id to the roles after this one"

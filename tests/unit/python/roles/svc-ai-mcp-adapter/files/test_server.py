@@ -8,6 +8,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from typing import ClassVar
 from unittest.mock import patch
 
 from utils.networks.reachability import TOR, network
@@ -17,6 +18,21 @@ from ._tokens import ISSUER, JWKS_URL, NOW, Realm, claims
 
 FILES_DIR = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python"
 MODULE_PATH = FILES_DIR / "server.py"
+
+BASE = "real"
+CLIENTS = ["web-app-hermes", "web-app-openwebui"]
+
+
+def derived(consumer, base=BASE):
+    """
+    Args:
+        consumer: the client's application id.
+        base: the provider's base bearer.
+    """
+    return hmac.new(base.encode(), consumer.encode(), hashlib.sha256).hexdigest()
+
+
+CLIENT_AUTH = f"Bearer {derived('web-app-openwebui')}"
 
 TOOLS = {
     "example_list": {"method": "GET", "path": "/api/things"},
@@ -33,37 +49,21 @@ LIMITS = {
     "stream_seconds": 300,
 }
 
-BASE_BEARER = "real"
 CLIENT = "web-app-openwebui"
 BEARER_ENV = {
     "ADAPTER_AUTH_MODE": "bearer",
-    "ADAPTER_BEARER": BASE_BEARER,
-    "ADAPTER_CLIENTS": json.dumps([CLIENT]),
+    "ADAPTER_BEARER": BASE,
+    "ADAPTER_CLIENTS": json.dumps(CLIENTS),
 }
 
 
-def derived_bearer(consumer):
-    """
-    Args:
-        consumer: the client application id.
-
-    Returns:
-        The per-consumer bearer derived from ``BASE_BEARER``.
-    """
-    return hmac.new(BASE_BEARER.encode(), consumer.encode(), hashlib.sha256).hexdigest()
-
-
-CLIENT_AUTHORIZATION = f"Bearer {derived_bearer(CLIENT)}"
-
-
-def load(auth_env=None, **overrides):
+def load(auth_env=None, clients=CLIENTS, **overrides):
     """Import the adapter server the way the image lays it out.
-
-    ``server.py`` imports ``policy`` as a sibling, so its own directory has to
-    be importable before the module body runs.
 
     Args:
         auth_env: authentication variables replacing the ``bearer`` mode ones.
+        clients: the ``ADAPTER_CLIENTS`` the ``bearer`` mode sidecar is started
+            with.
         overrides: contract keys added to or replacing the default contract.
     """
     spec = importlib.util.spec_from_file_location("adapter_server", MODULE_PATH)
@@ -84,7 +84,7 @@ def load(auth_env=None, **overrides):
         env = {
             "ADAPTER_CONTRACT": json.dumps(contract),
             "ADAPTER_PORT": "8080",
-            **(auth_env or BEARER_ENV),
+            **(auth_env or {**BEARER_ENV, "ADAPTER_CLIENTS": json.dumps(clients)}),
         }
         with patch.dict("os.environ", env, clear=False):
             spec.loader.exec_module(module)
@@ -128,7 +128,7 @@ class TestNotificationHandling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _self, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": CLIENT_AUTHORIZATION,
+            "Authorization": CLIENT_AUTH,
         }
         handler.do_POST()
         return recorder
@@ -265,7 +265,7 @@ class TestConcurrencyCeiling(unittest.TestCase):
         handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
         handler.headers = {
             "Content-Length": str(len(payload)),
-            "Authorization": CLIENT_AUTHORIZATION,
+            "Authorization": CLIENT_AUTH,
         }
 
         def _dispatch(*_args):
@@ -378,6 +378,10 @@ class TestAgentCallers(unittest.TestCase):
     def test_the_shared_bearer_does_not_authenticate_an_agent(self):
         self.assertEqual(401, self._handle("mant0a", "real", "example_list").status)
 
+    def test_a_derived_consumer_bearer_does_not_authenticate_an_agent(self):
+        recorder = self._handle("mant0a", derived("web-app-openwebui"), "example_list")
+        self.assertEqual(401, recorder.status)
+
     def test_a_call_outside_the_grants_is_refused_with_the_matched_rule(self):
         recorder = self._handle("mant0a", "tok-mant", "example_get")
         self.assertEqual(403, recorder.status)
@@ -399,6 +403,89 @@ class TestAgentCallers(unittest.TestCase):
         self.assertEqual(403, recorder.status)
 
 
+class TestAuditConsumer(unittest.TestCase):
+    """The audited consumer is what the bearer proves, never what a header claims."""
+
+    FORGED: ClassVar[dict[str, str]] = {"X-Infinito-Consumer": "web-app-forged"}
+
+    def setUp(self):
+        self.module = load()
+        self.module.AGENT_TOKENS = {"mant0a": "tok-mant"}
+        self.module.AGENT_POLICIES = {"mant0a": AGENT_POLICY}
+        self.module.CONTRACT["limits"]["request_bytes"] = 4096
+
+    def _audited(self, headers, module=None):
+        module = module or self.module
+        module.CONTRACT["limits"]["request_bytes"] = 4096
+        handler = module.Handler.__new__(module.Handler)
+        recorder = Recorder()
+        handler.send_response = recorder.send_response
+        handler.send_header = recorder.send_header
+        handler.end_headers = recorder.end_headers
+        handler.wfile = type("W", (), {"write": lambda _s, _data: None})()
+        handler.path = module.ENDPOINT
+        request = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "example_list", "arguments": {}},
+        }
+        payload = json.dumps(request).encode()
+        handler.rfile = type("R", (), {"read": lambda _s, _n: payload})()
+        handler.headers = {"Content-Length": str(len(payload)), **headers}
+        events = []
+        with (
+            patch.object(module, "call_upstream", lambda *_a: {"ok": True}),
+            patch.object(module, "log", events.append),
+        ):
+            handler.do_POST()
+        return recorder.status, [event["consumer"] for event in events]
+
+    def test_each_admitted_consumer_is_dispatched_and_audited_by_name(self):
+        for consumer in CLIENTS:
+            with self.subTest(consumer=consumer):
+                self.assertEqual(
+                    (200, [consumer]),
+                    self._audited({"Authorization": f"Bearer {derived(consumer)}"}),
+                )
+
+    def test_a_forged_consumer_header_does_not_rename_a_client(self):
+        status, consumers = self._audited({"Authorization": CLIENT_AUTH, **self.FORGED})
+        self.assertEqual((200, ["web-app-openwebui"]), (status, consumers))
+
+    def test_the_base_bearer_is_refused_on_the_client_path(self):
+        self.assertEqual((401, []), self._audited({"Authorization": f"Bearer {BASE}"}))
+
+    def test_a_bearer_derived_for_an_unadmitted_consumer_is_refused(self):
+        self.assertEqual(
+            (401, []),
+            self._audited({"Authorization": f"Bearer {derived('web-app-openclaw')}"}),
+        )
+
+    def test_no_admitted_consumer_refuses_every_client(self):
+        self.assertEqual(
+            (401, []),
+            self._audited({"Authorization": CLIENT_AUTH}, module=load(clients=[])),
+        )
+
+    def test_a_forged_consumer_header_does_not_rename_an_agent(self):
+        status, consumers = self._audited(
+            {
+                "Authorization": "Bearer tok-mant",
+                self.module.AGENT_HEADER: "mant0a",
+                **self.FORGED,
+            }
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(["mant0a"], consumers)
+
+    def test_a_forged_header_without_a_valid_bearer_is_refused_unaudited(self):
+        status, consumers = self._audited(
+            {"Authorization": "Bearer wrong", **self.FORGED}
+        )
+        self.assertEqual((401, []), (status, consumers))
+
+
 class TestContentLength(unittest.TestCase):
     def setUp(self):
         self.module = load()
@@ -417,7 +504,7 @@ class TestContentLength(unittest.TestCase):
         )()
         handler.headers = {
             "Content-Length": content_length,
-            "Authorization": CLIENT_AUTHORIZATION,
+            "Authorization": CLIENT_AUTH,
         }
         handler.do_POST()
         return recorder.status, reads
@@ -441,7 +528,7 @@ OIDC_ENV = {
     "ADAPTER_OIDC_ONION_SUFFIX": network(TOR).suffix,
     "ADAPTER_OIDC_GROUP": "/roles/web-app-example/mcp",
     "ADAPTER_OIDC_GROUPS_CLAIM": "groups",
-    "ADAPTER_BEARER": BASE_BEARER,
+    "ADAPTER_BEARER": BASE,
     "ADAPTER_CLIENTS": json.dumps([CLIENT]),
 }
 APP_GROUP = OIDC_ENV["ADAPTER_OIDC_GROUP"]
@@ -566,8 +653,8 @@ class TestAuthModes(unittest.TestCase):
     def test_oidc_mode_refuses_the_base_and_every_unadmitted_bearer(self):
         module = oidc_module(self.realm)
         for name, bearer in (
-            ("own base bearer", BASE_BEARER),
-            ("bearer of a consumer not admitted", derived_bearer("web-app-flowise")),
+            ("own base bearer", BASE),
+            ("bearer of a consumer not admitted", derived("web-app-flowise")),
         ):
             with self.subTest(bearer=name):
                 self.assertEqual(401, call(module, f"Bearer {bearer}").status)
@@ -578,7 +665,7 @@ class TestAuthModes(unittest.TestCase):
         with patch.object(module, "log", events.append):
             recorder = call(
                 module,
-                CLIENT_AUTHORIZATION,
+                CLIENT_AUTH,
                 extra={"X-Infinito-Consumer": "web-app-forged"},
             )
         self.assertEqual(200, recorder.status)
@@ -587,12 +674,12 @@ class TestAuthModes(unittest.TestCase):
     def test_negative_control_an_adapter_admitting_the_base_is_caught(self):
         module = oidc_module(self.realm)
         with patch.object(module.auth, "consumer_bearer", lambda base, _c: base):
-            self.assertEqual(200, call(module, f"Bearer {BASE_BEARER}").status)
+            self.assertEqual(200, call(module, f"Bearer {BASE}").status)
 
     def test_a_consumer_bearer_works_through_a_keycloak_outage(self):
         module = oidc_module(self.realm)
         module.VERIFIER._fetch = lambda _url: [{"kty": "RSA"}]
-        self.assertEqual(200, call(module, CLIENT_AUTHORIZATION).status)
+        self.assertEqual(200, call(module, CLIENT_AUTH).status)
         self.assertEqual(503, call(module, f"Bearer {self.user_token()}").status)
 
     def test_oidc_mode_refuses_a_token_for_the_broker(self):
@@ -613,11 +700,11 @@ class TestAuthModes(unittest.TestCase):
     def test_bearer_mode_admits_derived_bearers_only(self):
         module = load()
         module.CONTRACT["limits"]["request_bytes"] = 4096
-        self.assertEqual(200, call(module, CLIENT_AUTHORIZATION).status)
+        self.assertEqual(200, call(module, CLIENT_AUTH).status)
         for name, authorization in (
-            ("base bearer", f"Bearer {BASE_BEARER}"),
+            ("base bearer", f"Bearer {BASE}"),
             ("keycloak token", f"Bearer {self.user_token()}"),
-            ("unadmitted consumer", f"Bearer {derived_bearer('web-app-flowise')}"),
+            ("unadmitted consumer", f"Bearer {derived('web-app-flowise')}"),
         ):
             with self.subTest(authorization=name):
                 self.assertEqual(401, call(module, authorization).status)
@@ -625,9 +712,7 @@ class TestAuthModes(unittest.TestCase):
     def test_a_consumer_bearer_with_an_agent_header_is_refused(self):
         module = load()
         module.CONTRACT["limits"]["request_bytes"] = 4096
-        recorder = call(
-            module, CLIENT_AUTHORIZATION, extra={module.AGENT_HEADER: CLIENT}
-        )
+        recorder = call(module, CLIENT_AUTH, extra={module.AGENT_HEADER: CLIENT})
         self.assertEqual(401, recorder.status)
 
     def test_malformed_clients_refuse_to_start(self):

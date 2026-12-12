@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml
+from utils.docker.gpu import accelerated
 from utils.i18n.client import merge
 from utils.infra import (
     GATEWAY_PORT_KEY,
@@ -40,25 +41,6 @@ DEPLOY_PID_FILE = Path("build") / "deploy.pid"
 DEPLOY_ROUTER = "deploy/main.sh"
 GPU_STAMP = Path("build") / "tools-gpu.stamp"
 PIVOT_LANGUAGE = "en"
-
-
-def accelerated() -> bool:
-    """Return whether Docker can hand an NVIDIA GPU to a container.
-
-    ``INFINITO_GPU_COUNT`` is the single point of truth the deploys read, so an
-    operator who sets it to 0 turns the GPU off here too. It is only derived
-    from the daemon where the variable is absent.
-    """
-    reserved = (os.environ.get("INFINITO_GPU_COUNT") or "").strip()
-    if reserved:
-        return reserved not in ("0", "none")
-    runtimes = subprocess.run(
-        ["docker", "info", "--format", "{{json .Runtimes}}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return "nvidia" in runtimes.stdout
 
 
 def service_url(root: Path) -> str:

@@ -88,7 +88,7 @@ Without the node pin a reschedule moves the gitaly task to an empty node-local v
 On each version bump of `services.webservice.version`:
 
 1. Follow the upstream upgrade path stops between the old and new version; the `migrations` one-shot fails hard on skipped stops.
-2. Diff the CNG repo `dev/` config templates (`webservice-config`, `sidekiq-config`, `workhorse-config`, `shell-config`, `gitaly-config`) between the two tags and mirror schema changes into `templates/config/`.
+2. Diff the CNG repo `dev/` config templates (`webservice-config`, `sidekiq-config`, `workhorse-config`, `shell-config`, `gitaly-config`) between the two tags and mirror schema changes into `templates/config/`. Keep `runtime_dir` out of the gitaly config: gitaly names that directory after its PID and does not remove a stale one, and a container restarted in place reuses the PID, so a single unclean exit, such as a stop during boot, keeps gitaly in a restart loop.
 
 ## Omissions
 

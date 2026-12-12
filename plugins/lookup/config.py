@@ -12,8 +12,8 @@ from utils.cache.base import _fingerprint_scope, _render_with_templar
 
 # nocheck: lookup-cache-import (config resolves user values via the users SPOT)
 from utils.cache.users import get_merged_users
-from utils.openbao_client import OpenBaoError, resolve, resolve_users
-from utils.roles.applications.config import get
+from utils.openbao_client import OpenBaoError, resolve_users
+from utils.roles.applications.config import config_value, get
 
 
 class LookupModule(LookupBase):
@@ -133,16 +133,14 @@ class LookupModule(LookupBase):
             skip_missing_app=not strict,
         )
 
-        value = _render_with_templar(
-            value,
-            templar=templar,
-            variables=variables,
-            raw_applications=applications,
-        )
-
-        try:
-            value = resolve(value, config_path, application_id, os.environ)
-        except OpenBaoError as exc:
-            raise AnsibleError(f"lookup('config', ...): {exc}") from None
-
-        return [value]
+        return [
+            config_value(
+                value,
+                application_id=application_id,
+                config_path=config_path,
+                applications=applications,
+                templar=templar,
+                variables=variables,
+                caller="lookup('config', ...)",
+            )
+        ]
