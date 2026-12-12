@@ -41,7 +41,7 @@ INSTANCE_KEYS = (
     "INVENTORY_DIR",
 )
 BINARY_MODULES = ("uri_retry", "get_url_retry", "unarchive", "set_fact")
-BINARY_MARKERS = ("actions/runner", "actions-runner", "runner_resolved_version")
+BINARY_MARKERS = ("actions/runner", "actions-runner")
 ASSERT_MODULES = ("assert", "ansible.builtin.assert")
 QUEUE_ENV_KEYS = (
     "INFINITO_RUNNER_QUEUE_DIR",
