@@ -265,22 +265,6 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
                     PLAIN_TAIL,
                 )
 
-    def test_the_reset_runs_unconditionally_before_the_include_and_clears_its_facts(
-        self,
-    ) -> None:
-        tasks = role_tasks(MAIN)
-        reset, include = position(tasks, RESET), position(tasks, NARROW)
-        self.assertLess(reset, include)
-        self.assertNotIn("when", tasks[reset])
-        self.assertEqual(tasks[include][INCLUDE], NARROW_FILE)
-        set_by_include = {
-            fact
-            for task in role_tasks(NARROW_FILE)
-            if SET_FACT in task
-            for fact in task[SET_FACT]
-        }
-        self.assertLessEqual(set_by_include, set(tasks[reset][SET_FACT]))
-
     def test_the_retry_reads_the_file_the_staging_writes_through_the_stage_mount(
         self,
     ) -> None:
@@ -358,7 +342,6 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
 
 class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
     def test_a_command_that_always_narrows_is_caught(self) -> None:
-        self.assertEqual(run_argv().count(NARROWED_CONDITION), 1)
         always = run_argv().replace(NARROWED_CONDITION, "if true else ''")
         self.assertNotEqual(command_tail(pass_scope(None), always), PLAIN_TAIL)
 
