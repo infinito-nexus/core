@@ -212,8 +212,18 @@ ipv6:
 
 A role network becomes dual-stack only in the `standard` flavor, with `NETWORK_ULA_PREFIX` set, and only once its role is `verified`: it then gets `enable_ipv6: true` and the /64 of its `index` next to its IPv4 subnet, and `lookup('role_subnets', …)` returns that /64 after the IPv4 subnet.
 A network that other roles attach to stays IPv4 only while any role that can consume it, deployed or not, is not `verified`.
-A `verified` role binds its in-container services to `{{ lookup('bind_any', application_id) }}`, which is `::` while the role's network is dual-stack and `0.0.0.0` otherwise. Where the software takes one `host:port` value, `{{ lookup('bind_any', application_id, port) }}` renders `[::]:<port>` or `0.0.0.0:<port>`.
-A `verified` role MUST pass the static lint in [test_ipv6_audit.py](../../../../../tests/lint/ansible/roles/meta/test_ipv6_audit.py): no literal `0.0.0.0`, `::` or `127.0.0.1` bind, no `ipv6=off` resolver and no IPv4-only allowlist in its templates or vars.
+A `verified` role binds its in-container services through `bind_any` in the form its software needs, so every listener serves both families on a dual-stack network and `legacy` renders as before:
+
+| Software | Form | IPv4-only network | Dual-stack network |
+|---|---|---|---|
+| Its `::` socket accepts IPv4 too (Go) | `lookup('bind_any', application_id)` | `0.0.0.0` | `::` |
+| The same, one `host:port` value | `lookup('bind_any', application_id, port)` | `0.0.0.0:<port>` | `[::]:<port>` |
+| Its IPv6 socket is `IPV6_V6ONLY` (nginx, asyncio, Redis) | `query('bind_any', application_id, families=True)` | `0.0.0.0` | `0.0.0.0`, `::` |
+| nginx `listen`, one directive per entry | `query('bind_any', application_id, port, families=True)` | `<port>` | `<port>`, `[::]:<port>` |
+| One host value with its own every-family token (uvicorn: `''`) | `lookup('bind_any', application_id, all_families='')` | `0.0.0.0` | the token |
+
+`always=True` renders the dual-stack column in every flavor, for a bind `main` already renders as a literal `::`.
+A `verified` role MUST pass the static lint in [test_ipv6_audit.py](../../../../../tests/lint/ansible/roles/meta/test_ipv6_audit.py): no literal `0.0.0.0`, `::` or `127.0.0.1` bind, no nginx `listen` that serves one family only, no `ipv6=off` resolver and no IPv4-only allowlist in its templates or vars.
 `make network-ipv6-audit` prints every role with its state, `undeclared` for a role that holds network code without `meta/networks.yml`, or `no network surface`, together with its schema errors and its open findings.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪
