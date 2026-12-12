@@ -16,7 +16,7 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i -e MATTERMOST_KEYCLOAK_ADMIN_PASS {{ MATTERMOST_KC_LOCAL_CID | quote }}
     sh -lc '/opt/keycloak/bin/kcadm.sh config credentials
-    --server "http://localhost:8080"
+    --server {{ KEYCLOAK_SERVER_INTERNAL_URL }}
     --realm master
     --user "{{ MATTERMOST_KEYCLOAK_ADMIN_USER }}"
     --password "$MATTERMOST_KEYCLOAK_ADMIN_PASS"'
