@@ -9,7 +9,11 @@ FROM ${MCP_ADAPTER_BASE_IMAGE}:${MCP_ADAPTER_BASE_VERSION}
 WORKDIR /opt/adapter
 COPY policy.py passthrough.py server.py sse.py /opt/adapter/
 
-RUN adduser --system --no-create-home --disabled-login adapter
-USER adapter
+ARG MCP_ADAPTER_USER
+ARG MCP_ADAPTER_UID
+ARG MCP_ADAPTER_GID
+RUN groupadd --system --gid "${MCP_ADAPTER_GID}" "${MCP_ADAPTER_USER}" \
+ && useradd --system --uid "${MCP_ADAPTER_UID}" --gid "${MCP_ADAPTER_GID}" --no-create-home --shell /usr/sbin/nologin "${MCP_ADAPTER_USER}"
+USER ${MCP_ADAPTER_UID}:${MCP_ADAPTER_GID}
 
 ENTRYPOINT ["python3", "/opt/adapter/server.py"]

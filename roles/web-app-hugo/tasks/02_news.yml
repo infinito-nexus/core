@@ -1,0 +1,47 @@
+---
+- name: "📰 Fetch the Hugo release list for the news page of '{{ application_id }}'"
+  uri_retry:
+    url: "{{ HUGO_NEWS_RELEASES_URL }}"
+    method: GET
+    status_code: 200
+    return_content: true
+  register: hugo_news_releases
+  until: hugo_news_releases.get('status') == 200
+  retries: 3
+  delay: 5
+  failed_when: false
+  when: HUGO_DOCS_SOURCE | bool
+
+- name: "📁 Create the news directory of '{{ application_id }}'"
+  ansible.builtin.file:
+    path: "{{ HUGO_NEWS_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📰 Stage the release list for the Hugo build of '{{ application_id }}'"
+  ansible.builtin.copy:
+    content: >-
+      {{ hugo_news_releases.json
+         | map('dict2items')
+         | map('selectattr', 'key', 'in', HUGO_NEWS_RELEASE_FIELDS)
+         | map('items2dict')
+         | list
+         | to_json }}
+    dest: "{{ HUGO_NEWS_FILE }}"
+    mode: "0644"
+  when: hugo_news_releases.get('status') == 200
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up
+
+- name: "📰 Keep the staged release list of '{{ application_id }}', or start an empty one"
+  ansible.builtin.copy:
+    content: "[]"
+    dest: "{{ HUGO_NEWS_FILE }}"
+    force: false
+    mode: "0644"
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up

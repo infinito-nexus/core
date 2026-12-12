@@ -1,23 +1,47 @@
 ---
-- name: "⏳ Wait until WordPress core files exist in {{ WORDPRESS_DOCKER_HTML_PATH }}"
-  shell: >
-    container exec {{ WORDPRESS_CONTAINER_ADDRESS }}
-    test -f {{ WORDPRESS_DOCKER_HTML_PATH }}/wp-includes/version.php
-  register: wp_core_present
-  retries: 60
-  delay: 2
-  changed_when: false
-  until: wp_core_present.rc == 0
-  failed_when: false
+- name: "⏳ Check whether the volume holds WordPress core"
+  include_tasks: utils/core/wait.yml
 
 - name: "🌱 Seed WordPress core into volume if missing"
   when: wp_core_present.rc != 0
-  shell: >
-    container exec -u root {{ WORDPRESS_CONTAINER_ADDRESS }} sh -lc
-    'set -e;
-     echo "[seed] WP core missing, copying from /usr/src/wordpress -> {{ WORDPRESS_DOCKER_HTML_PATH }}";
-     cp -a /usr/src/wordpress/. {{ WORDPRESS_DOCKER_HTML_PATH }}/;
-     chown -R {{ WORDPRESS_USER }}:{{ WORDPRESS_USER }} {{ WORDPRESS_DOCKER_HTML_PATH }}'
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i -u root {{ WORDPRESS_CONTAINER_ADDRESS }}
+      sh -s -- {{ WORDPRESS_DOCKER_IMAGE_CORE_PATH | quote }} {{ WORDPRESS_DOCKER_HTML_PATH | quote }} {{ WORDPRESS_USER | quote }}
+    stdin: "{{ lookup('file', 'shell/core/seed.sh') }}"
+  changed_when: true
+
+- name: "🔒 Read whether WordPress may update its core in the background"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config get WP_AUTO_UPDATE_CORE --type=constant --format=json --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  register: wordpress_auto_update_core
+  changed_when: false
+  failed_when: false
+
+- name: "🔒 Keep core on the image pin: no background core updates"
+  when: (wordpress_auto_update_core.stdout | trim) != 'false'
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config set WP_AUTO_UPDATE_CORE false --raw --type=constant --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  changed_when: true
+
+- name: "🔍 Read the theme a fresh install and every new site start with"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config get WP_DEFAULT_THEME --type=constant
+    --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+  register: wordpress_default_theme
+  changed_when: false
+  failed_when: wordpress_default_theme.rc not in [0, 1]
+
+- name: "🎨 Pin the theme a fresh install and every new site start with"
+  when: wordpress_default_theme.stdout | trim != WORDPRESS_DEFAULT_THEME
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config set WP_DEFAULT_THEME {{ WORDPRESS_DEFAULT_THEME | quote }}
+    --type=constant
+    --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
   changed_when: true
 
 - name: "▶️ Run WordPress core install via WP CLI"

@@ -16,7 +16,7 @@ PR = WORKFLOWS / "entry-pr-change-orchestrate.yml"
 SUPERSEDED = WORKFLOWS / "entry-cancel-superseded.yml"
 ORCHESTRATOR = WORKFLOWS / "call-orchestrator.yml"
 DEPLOY = WORKFLOWS / "call-test-deploy.yml"
-RUN_ALL = "🏃 Run all"
+MARATHON = "🏃 Marathon"
 _LIST_RE = re.compile(r"fromJSON\('(\[[^']*\])'\)")
 _READ_RE = re.compile(r"labels\.\*\.name, '([^']+)'")
 
@@ -59,14 +59,14 @@ class TestPrCiLabels(unittest.TestCase):
 
     def test_every_label_the_workflow_reads_restarts_it(self) -> None:
         read = {name for text in _strings(self.pr) for name in _READ_RE.findall(text)}
-        self.assertIn(RUN_ALL, read)
+        self.assertIn(MARATHON, read)
         self.assertLessEqual(read, set(self.restart))
 
-    def test_run_all_turns_the_chunk_gate_off(self) -> None:
+    def test_marathon_turns_the_chunk_gate_off(self) -> None:
         chunk_gate = self.pr["jobs"]["ci-orchestrator"]["with"]["chunk_gate"]
         self.assertEqual(
             chunk_gate,
-            f"${{{{ !contains(github.event.pull_request.labels.*.name, '{RUN_ALL}') }}}}",
+            f"${{{{ !contains(github.event.pull_request.labels.*.name, '{MARATHON}') }}}}",
         )
 
     def test_every_chunk_hands_the_gate_to_its_matrix(self) -> None:

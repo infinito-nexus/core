@@ -55,6 +55,7 @@ CHECKMK_MCP_CONTRACT:
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
 CHECKMK_MCP_UPSTREAM_KEY: "{{ lookup('config', application_id, 'secrets.credentials.mcp_upstream_token') }}"
+# nocheck: users-from-meta Checkmk automation account the MCP token belongs to, no system or container user
 CHECKMK_MCP_UPSTREAM_USER: "mcpreader"
 CHECKMK_MCP_UPSTREAM_AUTH_HEADER: "Authorization"
 CHECKMK_MCP_UPSTREAM_AUTH_FORMAT: "Bearer {{ CHECKMK_MCP_UPSTREAM_USER }} {key}"
