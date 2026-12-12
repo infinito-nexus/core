@@ -13,7 +13,6 @@ from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
-SHARED_TARGET_SUITE = "workspace-runners"
 TARGET_SUBNETS = ("INFINITO_SUBNET", "INFINITO_SWARM_LAB_SUBNET")
 
 
@@ -28,12 +27,13 @@ def shared_target_rounds(variants: list) -> list[int]:
         variants: the entries of the role's ``meta/variants.yml``.
 
     Returns:
-        The index of every variant whose suites list workspaces at the shared target.
+        The index of every variant that runs a workspace suite, since every
+        suite opens its workspaces at the shared target.
     """
     return [
         index
         for index, variant in enumerate(variants)
-        if SHARED_TARGET_SUITE in (_workspaces(variant).get("suites") or [])
+        if _workspaces(variant).get("suites")
     ]
 
 
