@@ -45,6 +45,9 @@ RUN cargo build --locked --release -p ltengine ${LTENGINE_FEATURES:+--features "
 FROM ${LTENGINE_BASE_IMAGE}:${LTENGINE_BASE_VERSION}
 
 ARG LTENGINE_MODELS_DIR
+ARG LTENGINE_USER
+ARG LTENGINE_UID
+ARG LTENGINE_GID
 
 RUN rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/cuda*.list \
   && apt-get -o Acquire::Retries=3 update \
@@ -54,11 +57,12 @@ RUN rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/cuda*.list \
     libssl3 \
   && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --system --no-create-home --shell /usr/sbin/nologin ltengine \
+RUN groupadd --system --gid "${LTENGINE_GID}" "${LTENGINE_USER}" \
+  && useradd --system --uid "${LTENGINE_UID}" --gid "${LTENGINE_GID}" --no-create-home --shell /usr/sbin/nologin "${LTENGINE_USER}" \
   && mkdir -p "${LTENGINE_MODELS_DIR}" \
-  && chown ltengine:ltengine "${LTENGINE_MODELS_DIR}"
+  && chown "${LTENGINE_UID}:${LTENGINE_GID}" "${LTENGINE_MODELS_DIR}"
 
 COPY --from=build /out/ltengine /usr/local/bin/ltengine
 
-USER ltengine
+USER ${LTENGINE_UID}:${LTENGINE_GID}
 CMD ["sh", "-c", "exec ltengine --host \"${LTENGINE_HOST}\" --port \"${LTENGINE_PORT}\" --model \"${LTENGINE_MODEL}\" --model-file \"${LTENGINE_MODEL_FILE}\" --char-limit \"${LTENGINE_CHAR_LIMIT}\""]

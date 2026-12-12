@@ -8,6 +8,9 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
+from utils.cache.users import get_user_defaults
+
+GITEA_USER = get_user_defaults()["git"]["username"]
 
 SCRIPT = (
     PROJECT_ROOT
@@ -52,6 +55,7 @@ class TestGiteaGcScript(unittest.TestCase):
                 "GARBAGE_COLLECTOR_APP_TIMEOUT": "30",
                 "GITEA_GARBAGE_COLLECTOR_MINUTES_ROUTINE": "60",
                 "GITEA_GARBAGE_COLLECTOR_MINUTES_PRESSURE": "10",
+                "GITEA_GARBAGE_COLLECTOR_USER": GITEA_USER,
                 "FAKE_ROOT": str(self.root),
                 "FAKE_CONTAINER_ROOT": CONTAINER_ROOT,
                 **extra,

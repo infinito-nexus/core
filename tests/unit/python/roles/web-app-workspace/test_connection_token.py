@@ -17,6 +17,7 @@ from utils.cache.applications import (
     get_variant_overrides_only,
 )
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
 from utils.roles.applications.services.sso import get_sso_config
 from utils.roles.applications.status_codes import declared_status_codes
@@ -67,11 +68,13 @@ def stub_lookup(gated: bool) -> Callable[..., Any]:
 
     Returns:
         A ``lookup`` that reads ``config`` and ``volume`` from the role's own
-        meta files, renders ``container_ports`` as the ``ports`` its terms
-        request and answers every other plugin with an empty string.
+        meta files, ``users`` from the users the roles declare, renders
+        ``container_ports`` as the ``ports`` its terms request and answers
+        every other plugin with an empty string.
     """
     services = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
     volumes = load_yaml(str(ROLE / ROLE_FILE_META_VOLUMES))
+    users = get_user_defaults()
 
     def lookup(plugin: str, *terms: Any, **_kwargs: Any) -> Any:
         if plugin == "sso" and terms == (APPLICATION_ID, "is_proxy_gated"):
@@ -81,6 +84,8 @@ def stub_lookup(gated: bool) -> Callable[..., Any]:
         if plugin == "volume" and terms[:1] == (APPLICATION_ID,):
             entry = volumes[terms[1]]
             return {**entry, "target": entry["mounts"][0]["target"]}
+        if plugin == "users":
+            return users[terms[0]]
         if plugin == "config" and terms[:1] == (APPLICATION_ID,):
             value: Any = {"services": services}
             for key in str(terms[1]).split("."):

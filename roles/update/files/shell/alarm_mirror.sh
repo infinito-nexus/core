@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: $1 demote or retry, $2 the pacman mirrorlist. Only a mirrorlist with an active Server on the Arch Linux ARM geo host mirror.archlinuxarm.org is touched. A missing mirrorlist counts as one without that host. demote moves every geo Server behind the last concrete Server, prints the new first Server and exits 3; it exits 0 and prints nothing when nothing moved. retry moves the first concrete Server behind the last concrete one, then re-syncs the databases and upgrades, at most once for every concrete mirror after the first; it exits 0 after the upgrade that succeeded, with pacman's code when none did, and 1 when it retried nothing.
+# Param: $1 demote or retry, $2 the pacman mirrorlist, $3 (retry only) the comma-separated packages the upgrade ignores. Only a mirrorlist with an active Server on the Arch Linux ARM geo host mirror.archlinuxarm.org is touched. A missing mirrorlist counts as one without that host. demote moves every geo Server behind the last concrete Server, prints the new first Server and exits 3; it exits 0 and prints nothing when nothing moved. retry moves the first concrete Server behind the last concrete one, then re-syncs the databases and upgrades, at most once for every concrete mirror after the first; it exits 0 after the upgrade that succeeded, with pacman's code when none did, and 1 when it retried nothing.
 set -euo pipefail
 
 verb="$1"
@@ -82,7 +82,7 @@ retry)
 	for ((rotation = 1; rotation < ${#concrete[@]}; rotation++)); do
 		move_behind "${concrete[0]}" "${concrete[-1]}"
 		status=0
-		pacman --sync --refresh --refresh --sysupgrade --noconfirm >&2 || status=$?
+		pacman --sync --refresh --refresh --sysupgrade --noconfirm --ignore "$3" >&2 || status=$?
 		if ((status == 0)); then
 			lead
 			exit 0

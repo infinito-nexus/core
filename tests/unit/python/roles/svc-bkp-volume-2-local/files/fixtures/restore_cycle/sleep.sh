@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-echo STUB-SLEPT >&2
+echo "STUB-SLEPT $1" >&2

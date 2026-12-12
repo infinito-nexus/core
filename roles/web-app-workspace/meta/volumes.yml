@@ -9,8 +9,8 @@ workspace_connection_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-workspace', 'directories.instance'), 'connection-token' ] | path_join }}"
   mode: "0400"
-  uid: 1000
-  gid: 1000
+  uid: "{{ lookup('users', 'openvscode-server').uid }}"
+  gid: "{{ lookup('users', 'openvscode-server').gid }}"
   mounts:
     - service: workspace
       target: /run/secrets/workspace-connection-token

@@ -3,7 +3,9 @@ ARG RECORDING_BASE_VERSION
 FROM ${RECORDING_BASE_IMAGE}:${RECORDING_BASE_VERSION}
 ARG RECORDING_REPOSITORY
 ARG RECORDING_REF
+ARG RECORDING_USER
 ARG RECORDING_USER_ID
+ARG RECORDING_GROUP_ID
 ARG RECORDING_DIRECTORY
 ARG RECORDING_CONFIG_DIRECTORY
 
@@ -27,12 +29,13 @@ RUN set -ex; \
         build-base \
         linux-headers \
         geckodriver; \
-    useradd -d "${RECORDING_DIRECTORY}" --system recording -u "${RECORDING_USER_ID}"; \
+    groupadd --system --gid "${RECORDING_GROUP_ID}" "${RECORDING_USER}"; \
+    useradd -d "${RECORDING_DIRECTORY}" --system --uid "${RECORDING_USER_ID}" --gid "${RECORDING_GROUP_ID}" "${RECORDING_USER}"; \
     git clone --recursive "${RECORDING_REPOSITORY}" --depth=1 --single-branch --branch "${RECORDING_REF}" /src; \
     python3 -m pip install --no-cache-dir /src; \
     rm -rf /src; \
     mkdir -p "${RECORDING_CONFIG_DIRECTORY}"; \
-    chown recording:recording -R "${RECORDING_DIRECTORY}"; \
+    chown -R "${RECORDING_USER_ID}:${RECORDING_GROUP_ID}" "${RECORDING_DIRECTORY}"; \
     apk del --no-cache \
         git \
         shadow \
@@ -50,5 +53,5 @@ RUN if [ -n "${RECORDING_CA_CERT}" ]; then \
     fi
 
 WORKDIR ${RECORDING_DIRECTORY}
-USER ${RECORDING_USER_ID}
+USER ${RECORDING_USER_ID}:${RECORDING_GROUP_ID}
 ENTRYPOINT ["python", "-m", "nextcloud.talk.recording"]

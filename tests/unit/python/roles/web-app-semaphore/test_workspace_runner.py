@@ -422,6 +422,11 @@ def lockdown_findings(project):
         findings.append(f"the runner joins {runner.get('networks')}")
     if project["networks"]["workspace"].get("internal") is not True:
         findings.append("the workspace network has a route out")
+    gateway = (project["networks"]["workspace"].get("driver_opts") or {}).get(
+        "com.docker.network.bridge.gateway_mode_ipv4"
+    )
+    if gateway != "isolated":
+        findings.append("the host answers at the workspace bridge gateway")
     return findings
 
 
@@ -933,6 +938,9 @@ class TestWorkspaceRunner(unittest.TestCase):
             ),
             "second network": lambda r, p: r["networks"].update(default={}),
             "routed network": lambda r, p: p["networks"]["workspace"].pop("internal"),
+            "host gateway": lambda r, p: p["networks"]["workspace"]["driver_opts"].pop(
+                "com.docker.network.bridge.gateway_mode_ipv4"
+            ),
         }
         for name, plant in plants.items():
             with self.subTest(name):

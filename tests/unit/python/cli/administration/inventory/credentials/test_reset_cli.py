@@ -4,7 +4,7 @@ import shutil
 import stat
 import tempfile
 import unittest
-import unittest.mock
+import unittest.mock as mock
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -52,7 +52,7 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o400)
 
     def test_two_copies_in_one_second_keep_both(self):
-        with unittest.mock.patch(f"{MODULE}.datetime") as clock:
+        with mock.patch(f"{MODULE}.datetime") as clock:
             clock.now.return_value = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
             first = _backup(self.host_vars_file)
             self.host_vars_file.write_text("TLS_ENABLED: false\n", encoding="utf-8")
@@ -65,7 +65,7 @@ class TestBackup(unittest.TestCase):
 
     def test_a_failed_copy_leaves_no_backup(self):
         with (
-            unittest.mock.patch(
+            mock.patch(
                 f"{MODULE}.shutil.copyfileobj", side_effect=OSError("disk full")
             ),
             self.assertRaises(OSError),
@@ -88,7 +88,7 @@ class TestBackup(unittest.TestCase):
                 synced.append(info.st_ino)
             real_fsync(descriptor)
 
-        with unittest.mock.patch("os.fsync", side_effect=record):
+        with mock.patch("os.fsync", side_effect=record):
             copy = _backup(self.host_vars_file)
 
         self.assertEqual(copy.parent, self.workdir)
@@ -163,7 +163,7 @@ class TestMirrorHostVars(unittest.TestCase):
         worker.write_text("rotated: false\nansible_host: 10.0.0.2\n", encoding="utf-8")
 
         with (
-            unittest.mock.patch(
+            mock.patch(
                 f"{MODULE}.dump_document",
                 side_effect=PermissionError("cannot keep group"),
             ),
@@ -200,11 +200,11 @@ class TestLeakFlag(unittest.TestCase):
 
     def _rotate(self, *flags: str) -> object:
         with (
-            unittest.mock.patch.object(reset_cli, "reset_credentials", return_value=0),
-            unittest.mock.patch.object(
+            mock.patch.object(reset_cli, "reset_credentials", return_value=0),
+            mock.patch.object(
                 reset_cli, "detect_project_root", return_value=self.inventory_dir
             ),
-            unittest.mock.patch.object(reset_cli, "build_env_with_project_root"),
+            mock.patch.object(reset_cli, "build_env_with_project_root"),
         ):
             reset_cli.main(
                 ["--inventory-dir", str(self.inventory_dir), "--schema", *flags]

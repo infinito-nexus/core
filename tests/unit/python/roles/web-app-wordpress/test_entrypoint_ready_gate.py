@@ -23,11 +23,17 @@ def _is_health_gate(task: dict) -> bool:
     )
 
 
+def _is_entrypoint_probe(task: dict) -> bool:
+    return _shell(task).strip().endswith("cat /proc/1/comm") and "'apache2'" in str(
+        task.get("until", "")
+    )
+
+
 def _first_container_exec(tasks: list[dict]) -> int:
     return next(
         index
         for index, task in enumerate(tasks)
-        if "container exec" in _shell(task)
+        if ("container exec" in _shell(task) and not _is_entrypoint_probe(task))
         or "02_install.yml" in str(task.get("include_tasks", ""))
     )
 

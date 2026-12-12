@@ -7,6 +7,7 @@ through :class:`Library`, on the fixture its sibling module owns.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import unittest
@@ -48,6 +49,19 @@ class TestBuilder(LibraryFixture, unittest.TestCase):
             )
 
         self.assertEqual(state["log"][-1], "14")
+
+    def test_a_run_ended_by_a_stop_signal_raises_build_stopped(self) -> None:
+        state: dict = {"log": [], "progress": 0}
+        command = [
+            sys.executable,
+            "-c",
+            "import os, signal; os.kill(os.getpid(), signal.SIGTERM)",
+        ]
+
+        with self.assertRaises(builder.BuildStopped):
+            self.library._run(
+                "latest", state, command, dict(os.environ), str(self.data)
+            )
 
     def test_latest_is_built_from_the_last_commit(self) -> None:
         self.library.build("latest")
@@ -259,6 +273,34 @@ class TestBuilder(LibraryFixture, unittest.TestCase):
         )
         self.assertTrue(self.library.servable("latest"))
         self.assertFalse(self.library.translation_servable("latest", "de"))
+
+    def _language_build_ending_in(self, error) -> None:
+        self._translated_repo("de")
+        _commit(self.repo, "first")
+        self.library.fetch()
+        self.library.build("latest")
+
+        with patch.object(builder.Builder, "_run", side_effect=error):
+            self.library.build_language("latest", "de")
+
+    def test_a_stopped_language_build_is_not_remembered_as_failed(self) -> None:
+        self._language_build_ending_in(
+            builder.BuildStopped(-signal.SIGTERM, ["sphinx-build"])
+        )
+
+        self.assertFalse(
+            self.library.failed("latest", "de"),
+            "a build the container stop killed must be retried on the next request",
+        )
+
+    def test_a_language_build_that_dies_on_its_own_is_remembered_as_failed(
+        self,
+    ) -> None:
+        self._language_build_ending_in(
+            subprocess.CalledProcessError(2, ["sphinx-build"])
+        )
+
+        self.assertTrue(self.library.failed("latest", "de"))
 
     def test_an_index_write_that_fails_leaves_the_version_unpublished(self) -> None:
         self._translated_repo("de")

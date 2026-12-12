@@ -178,16 +178,16 @@ for name in "${RUNNING[@]}"; do
 done
 echo "OK: network attachments recorded for ${#NETWORKS[@]} container(s)"
 
-for attempt in 1 2 3; do
+for delay in 10 20 40 60 90 120 0; do
     if container image inspect "${BKP_TEST_SCRATCH_IMAGE}" >/dev/null 2>&1 ||
         container pull "${BKP_TEST_SCRATCH_IMAGE}" >/dev/null; then
         break
     fi
-    if (( attempt == 3 )); then
+    if (( delay == 0 )); then
         echo "FAIL: scratch image ${BKP_TEST_SCRATCH_IMAGE} could not be pulled; nothing was torn down"
         exit 1
     fi
-    sleep 10
+    sleep "${delay}"
 done
 echo "OK: scratch image ${BKP_TEST_SCRATCH_IMAGE} is local"
 

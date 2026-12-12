@@ -637,16 +637,13 @@ class TestManagedOptionsGuard(unittest.TestCase):
         self.assertNotIn("home", managed["option"])
 
     def test_the_values_reach_the_container_before_any_wordpress_command(self):
-        self.assertEqual(
-            0, _position("Repair the core in the volume before the health gate")
-        )
-        self.assertEqual(
-            1, _position("Wait until the WordPress entrypoint has copied core")
-        )
-        self.assertEqual(
-            2, _position("Wait until the image entrypoint handed over to Apache")
-        )
-        self.assertEqual(3, _position(self.TASK))
+        steps = [
+            _position("Wait until the image entrypoint handed over to Apache"),
+            _position("Repair the core in the volume before the health gate"),
+            _position("Wait until the WordPress entrypoint has copied core"),
+            _position(self.TASK),
+        ]
+        self.assertEqual(sorted(steps), steps)
         self.assertLess(_position(self.TASK), _position("Install declared mu-plugins"))
 
     def test_the_values_travel_on_stdin_and_stay_out_of_the_log(self):

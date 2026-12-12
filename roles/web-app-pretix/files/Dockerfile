@@ -2,6 +2,10 @@ ARG PRETIX_BASE_IMAGE
 ARG PRETIX_BASE_VERSION
 FROM ${PRETIX_BASE_IMAGE}:${PRETIX_BASE_VERSION}
 
+ARG PRETIX_USER
+ARG PRETIX_UID
+ARG PRETIX_GID
+
 RUN curl -fsSL --connect-timeout 5 --max-time 300 https://deb.nodesource.com/setup_22.x | bash - && \
     rm -rf /var/lib/apt/lists/* && \
     apt-get -o Acquire::Retries=3 update && \
@@ -33,9 +37,10 @@ RUN curl -fsSL --connect-timeout 5 --max-time 300 https://deb.nodesource.com/set
     /usr/sbin/update-locale LANG=C.UTF-8 && \
     mkdir /etc/pretix && \
     mkdir /data && \
-    useradd -ms /bin/bash -d /pretix -u 15371 pretixuser && \
+    groupadd --gid "${PRETIX_GID}" "${PRETIX_USER}" && \
+    useradd -ms /bin/bash -d /pretix --uid "${PRETIX_UID}" --gid "${PRETIX_GID}" "${PRETIX_USER}" && \
     chmod 0755 /pretix && \
-    echo 'pretixuser ALL=(ALL) NOPASSWD:SETENV: /usr/bin/supervisord' >> /etc/sudoers && \
+    echo "${PRETIX_USER} ALL=(ALL) NOPASSWD:SETENV: /usr/bin/supervisord" >> /etc/sudoers && \
     mkdir /static && \
     mkdir /etc/supervisord
 
@@ -75,13 +80,13 @@ RUN chmod +x /usr/local/bin/pretix && \
     cd /pretix/src && \
     rm -f pretix.cfg && \
     mkdir -p data && \
-    chown -R pretixuser:pretixuser /pretix /data data && \
-    sudo -u pretixuser make production
+    chown -R "${PRETIX_UID}:${PRETIX_GID}" /pretix /data data && \
+    sudo -u "${PRETIX_USER}" make production
 
 ARG PRETIX_SOURCE_VERSION
 LABEL org.opencontainers.image.version="${PRETIX_SOURCE_VERSION}"
 
-USER pretixuser
+USER ${PRETIX_UID}:${PRETIX_GID}
 VOLUME ["/etc/pretix", "/data"]
 EXPOSE 80
 ENTRYPOINT ["pretix"]

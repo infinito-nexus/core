@@ -36,7 +36,7 @@ JOOMLA_USER_NAME: "{{ lookup('users', 'platform_administrator').username }}"
 JOOMLA_USER: "{{ JOOMLA_USER_NAME | capitalize }}"
 JOOMLA_USER_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
 JOOMLA_USER_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
-JOOMLA_WEB_USER: "www-data"
+JOOMLA_WEB_USER: "{{ lookup('users', 'www-data').username }}"
 
 JOOMLA_PROFILE_FIELDS: ["address1", "address2", "city", "region", "country", "postal_code", "phone", "website", "favoritebook", "aboutme", "dob"]
 JOOMLA_PROFILE_SHOWN: >-

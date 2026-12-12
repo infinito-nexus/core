@@ -126,6 +126,12 @@
       - "SOURCE={{ postgres_cluster.source }}"
       - --env
       - "MAJORS={{ postgres_cluster.majors | join(' ') }}"
+      - --env
+      - "PG_OS_USER={{ POSTGRES_OS_USER }}"
+      - --env
+      - "PG_OS_UID={{ POSTGRES_OS_UID }}"
+      - --env
+      - "PG_OS_GID={{ POSTGRES_OS_GID }}"
       - "{{ POSTGRES_UPGRADE_IMAGE }}:{{ postgres_cluster.majors | join('-') }}"
   register: postgres_upgrade_run
   changed_when: true

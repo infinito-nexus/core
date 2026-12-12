@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import errno
+import importlib
 import json
 import os
 import shutil
@@ -17,16 +18,18 @@ from pathlib import Path, PurePosixPath
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from ._fake_provision import ROLE, harness_directory, load
 from ._fake_spawner import FakeSpawner, held, inode
 from ._tofu_case import READY_BOUND, TofuCase, provision, sandbox
 
+load_volumes = importlib.import_module("..._volumes", __package__).load_volumes
+
 spawner = load("sandbox.spawner")
 hardening = spawner.hardening
 privileged = spawner.privileged
-VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
+VOLUMES = load_volumes()
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 SERVICE = "provision-runner"
 RUNNER = VOLUMES["semaphore_provision_runner_token"]["uid"]

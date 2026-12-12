@@ -15,6 +15,7 @@ from jinja2 import Environment, StrictUndefined, meta
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
 
@@ -54,6 +55,9 @@ def _volume(application_id: str, name: str) -> dict[str, str]:
 
 
 def _lookup(kind: str, *terms: str) -> dict[str, str]:
+    if kind == "users":
+        (key,) = terms
+        return get_user_defaults()[key]
     if kind != "volume":
         raise AssertionError(f"unexpected lookup {kind!r}")
     return _volume(*terms)
