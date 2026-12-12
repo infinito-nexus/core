@@ -1,0 +1,8 @@
+---
+redis:
+  username: redis
+  uid: 999
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "redis:*-alpine image: redis/docker-library-redis alpine Dockerfile addgroup -S -g 1000 redis, adduser -S -G redis -u 999 redis"

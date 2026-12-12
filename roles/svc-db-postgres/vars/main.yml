@@ -43,8 +43,10 @@ POSTGRES_TUNING:
 
 POSTGRES_INSTANCES: "{{ lookup('db_instances', application_id) }}"
 POSTGRES_HA: "{{ POSTGRES_INSTANCES.form == 'ha' }}"
-POSTGRES_SUPERUSER: postgres
+POSTGRES_SUPERUSER: "{{ POSTGRES_OS_USER }}"
+# nocheck: users-from-meta PostgreSQL replication login role, no system or container user
 POSTGRES_REPLICATION_USER: replicator
+# nocheck: users-from-meta PostgreSQL pg_rewind login role, no system or container user
 POSTGRES_REWIND_USER: rewinder
 POSTGRES_REPLICATION_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_REPLICATION_PASSWORD') }}"
 POSTGRES_REWIND_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_REWIND_PASSWORD') }}"
@@ -53,6 +55,7 @@ POSTGRES_PATRONI_ETCD_PASSWORD: "{{ lookup('config', application_id, 'secrets.cr
 POSTGRES_PATRONI_ETCD_USER: "{{ lookup('config', application_id, 'services.etcd.user') }}"
 POSTGRES_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.postgres.ports.internal.postgres') }}"
 POSTGRES_PATRONI_PORT: "{{ lookup('config', application_id, 'services.postgres.ports.internal.patroni') }}"
+# nocheck: users-from-meta Patroni REST API login account, no system or container user
 POSTGRES_PATRONI_USER: patroni
 POSTGRES_PATRONI_SECRET_TARGET: "{{ lookup('volume', application_id, 'patroni_cfg').target }}"
 POSTGRES_PATRONI_ETCD_CA_TARGET: "{{ lookup('volume', application_id, 'etcd_ca').target }}"

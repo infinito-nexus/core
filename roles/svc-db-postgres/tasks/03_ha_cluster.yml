@@ -1,7 +1,7 @@
 ---
 - name: "🔍 POSTGRES | Members registered in the coordination store"
   ansible.builtin.shell: >
-    container exec --user postgres {{ lookup('container_address', application_id, entity_name, instance=item) }}
+    container exec --user {{ POSTGRES_OS_USER }} {{ lookup('container_address', application_id, entity_name, instance=item) }}
     {{ POSTGRES_PATRONICTL }} list --format json
   register: postgres_dcs_members
   delegate_to: "{{ item.host }}"
@@ -49,7 +49,7 @@
 
 - name: "⚙️ POSTGRES | Re-apply the Patroni cluster configuration"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  POSTGRES_PRIMARY_CID is the Patroni primary resolved at runtime
-    container exec -i --user postgres {{ POSTGRES_PRIMARY_CID | quote }}
+    container exec -i --user {{ POSTGRES_OS_USER }} {{ POSTGRES_PRIMARY_CID | quote }}
     {{ POSTGRES_PATRONICTL }} edit-config --force --apply -
   args:
     stdin: "{{ POSTGRES_PATRONI_DYNAMIC | to_nice_yaml }}"
@@ -62,7 +62,7 @@
 
 - name: "🔍 POSTGRES | List members waiting for a restart"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  POSTGRES_PRIMARY_CID is the Patroni primary resolved at runtime
-    container exec --user postgres {{ POSTGRES_PRIMARY_CID | quote }}
+    container exec --user {{ POSTGRES_OS_USER }} {{ POSTGRES_PRIMARY_CID | quote }}
     {{ POSTGRES_PATRONICTL }} list --format json
   register: postgres_members
   delegate_to: "{{ POSTGRES_PRIMARY_NODE }}"

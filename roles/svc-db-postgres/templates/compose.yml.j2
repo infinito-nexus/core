@@ -20,6 +20,8 @@
       DB_PATRONI_API_PORT: "{{ POSTGRES_PATRONI_PORT }}"
       DB_BOOTSTRAP_ALLOWED: "{{ db_instance.legacy | bool | lower }}"
       DB_BOOTSTRAP_GRACE: "{{ POSTGRES_PATRONI_BOOTSTRAP_GRACE_S }}"
+      DB_OS_USER: "{{ POSTGRES_OS_USER }}"
+      DB_OS_GID: "{{ POSTGRES_OS_GID }}"
     {% else %}
     command:
       - "postgres"

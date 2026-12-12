@@ -29,8 +29,12 @@ REDIS_HA_PORT: "{{ lookup('config', application_id, 'services.redis.ports.intern
 REDIS_SENTINEL_PORT: "{{ lookup('config', application_id, 'services.sentinel.ports.internal.sentinel') }}"
 REDIS_SENTINEL_CLI: >-
   sh -c 'REDISCLI_AUTH=$(cat "$SENTINEL_PASSWORD_FILE") exec redis-cli -p "$SENTINEL_PORT" SENTINEL "$@"' sentinel
+REDIS_OS_USER: "{{ lookup('users', 'redis').username }}"
+# nocheck: users-from-meta Redis ACL login of the Sentinels, no system or container user
 REDIS_SENTINEL_USER: "sentinel"
+# nocheck: users-from-meta Redis ACL login of the HAProxy health check, no system or container user
 REDIS_HAPROXY_CHECK_USER: "haproxy-check"
+# nocheck: users-from-meta Redis ACL login of the replicas, no system or container user
 REDIS_REPLICA_USER: "replica"
 REDIS_SENTINEL_QUORUM: 2
 REDIS_SENTINEL_DOWN_AFTER_MS: 5000

@@ -53,8 +53,8 @@ ha_elector_cnf:
   type: secret
   source: "{{ [lookup('container', 'svc-db-mariadb', 'directories.volumes'), 'elector.cnf'] | path_join }}"
   mode: "0400"
-  uid: 999
-  gid: 999
+  uid: "{{ lookup('users', 'mysql-container').uid }}"
+  gid: "{{ lookup('users', 'mysql-container').gid }}"
   mounts:
     - service: mariadb
       target: /run/secrets/mariadb/elector.cnf
@@ -64,8 +64,8 @@ ha_replication_password:
   type: secret
   source: "{{ [lookup('container', 'svc-db-mariadb', 'directories.volumes'), 'replication.password'] | path_join }}"
   mode: "0400"
-  uid: 999
-  gid: 999
+  uid: "{{ lookup('users', 'mysql-container').uid }}"
+  gid: "{{ lookup('users', 'mysql-container').gid }}"
   mounts:
     - service: mariadb
       target: /run/secrets/mariadb/replication.password
@@ -75,8 +75,8 @@ ha_etcd_password:
   type: secret
   source: "{{ [lookup('container', 'svc-db-mariadb', 'directories.volumes'), 'etcd.password'] | path_join }}"
   mode: "0400"
-  uid: 999
-  gid: 999
+  uid: "{{ lookup('users', 'mysql-container').uid }}"
+  gid: "{{ lookup('users', 'mysql-container').gid }}"
   mounts:
     - service: mariadb
       target: /run/secrets/mariadb/etcd.password

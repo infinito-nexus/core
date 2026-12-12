@@ -29,8 +29,8 @@ tls_key:
   type: secret
   source: "{{ [lookup('container', 'svc-dcs-etcd', 'directories.config'), 'tls', 'etcd.key'] | path_join }}"
   mode: "0400"
-  uid: 65532
-  gid: 65532
+  uid: "{{ lookup('users', 'nonroot').uid }}"
+  gid: "{{ lookup('users', 'nonroot').gid }}"
   mounts:
     - service: etcd
       target: /etc/etcd/tls/etcd.key

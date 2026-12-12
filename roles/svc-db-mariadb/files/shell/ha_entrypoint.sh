@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Param: MARIADB_HA_BOOTSTRAP  1 on the instance that may initialise an empty data directory
 # Param: MARIADB_SEED_PORT     port an empty or diverged instance receives its seed stream on
+# Param: ELECTOR_MARIADB_LOCAL_USER - image user the seed tools and the elector run as, also their unix_socket SQL login
 # Param: ELECTOR_*             options of the writer elector (python -m infinito_elector); without ELECTOR_HOST_ID the stock entrypoint runs (standalone form)
 set -euo pipefail
 
@@ -8,6 +9,7 @@ if [ -z "${ELECTOR_HOST_ID:-}" ]; then
   exec docker-entrypoint.sh "$@"
 fi
 
+os_user="${ELECTOR_MARIADB_LOCAL_USER:?}"
 datadir=/var/lib/mysql
 ready="${datadir}/.infinito-ha-ready"
 recovered="${datadir}/.infinito-ha-recovered"
@@ -16,7 +18,7 @@ db=""
 elector=""
 
 semi_sync_master() {
-  gosu mysql mariadb --no-defaults --user="${ELECTOR_MARIADB_LOCAL_USER:?}" --socket="${ELECTOR_MARIADB_SOCKET:?}" \
+  gosu "$os_user" mariadb --no-defaults --user="$os_user" --socket="${ELECTOR_MARIADB_SOCKET:?}" \
     --connect-timeout=2 -N -B -e 'SELECT @@GLOBAL.rpl_semi_sync_master_enabled' 2>/dev/null
 }
 
@@ -63,14 +65,14 @@ donor=""
 if [ -e "$reseed" ]; then
   echo "infinito-ha: discarding ${datadir} and seeding it from a peer" >&2
   find "$datadir" -mindepth 1 -maxdepth 1 ! -name .instance.lock ! -name "$(basename "$reseed")" -exec rm -rf {} +
-  chown mysql:mysql "$datadir"
-  until donor="$(gosu mysql python3 -m infinito_elector.mariadb_seed request)"; do
+  chown "${os_user}:" "$datadir"
+  until donor="$(gosu "$os_user" python3 -m infinito_elector.mariadb_seed request)"; do
     echo "infinito-ha: no peer can donate a seed yet" >&2
     sleep 10
   done
   echo "infinito-ha: ${donor} streams the seed to port ${MARIADB_SEED_PORT}" >&2
-  gosu mysql python3 "${ELECTOR_SEED_RELAY:?}" recv "${MARIADB_SEED_PORT}" "${ELECTOR_REPLICATION_PASSWORD_FILE:?}" 600 | gosu mysql mbstream -x -C "$datadir"
-  gosu mysql mariadb-backup --prepare --target-dir="$datadir"
+  gosu "$os_user" python3 "${ELECTOR_SEED_RELAY:?}" recv "${MARIADB_SEED_PORT}" "${ELECTOR_REPLICATION_PASSWORD_FILE:?}" 600 | gosu "$os_user" mbstream -x -C "$datadir"
+  gosu "$os_user" mariadb-backup --prepare --target-dir="$datadir"
 fi
 
 docker-entrypoint.sh "$@" &
@@ -81,7 +83,7 @@ if [ -n "$donor" ]; then
     kill -0 "$db" 2>/dev/null || shutdown 1
     sleep 1
   done
-  gosu mysql python3 -m infinito_elector.mariadb_seed attach "$donor"
+  gosu "$os_user" python3 -m infinito_elector.mariadb_seed attach "$donor"
   touch "$ready"
   rm -f "$reseed"
   echo "infinito-ha: seeded from ${donor} and attached" >&2
@@ -97,7 +99,7 @@ until mariadb-admin --socket="${ELECTOR_MARIADB_SOCKET:?}" ping --silent >/dev/n
   sleep 1
 done
 
-gosu mysql python3 -m infinito_elector &
+gosu "$os_user" python3 -m infinito_elector &
 elector=$!
 
 exited=""

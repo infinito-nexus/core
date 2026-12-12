@@ -1,0 +1,8 @@
+---
+mysql-container:
+  username: mysql
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: "mariadb image: MariaDB/mariadb-docker Dockerfile FROM ubuntu groupadd -r mysql, useradd -r -g mysql mysql, the first system ids 999"

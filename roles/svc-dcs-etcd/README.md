@@ -35,7 +35,7 @@ etcd is Swarm-only infrastructure the project owns. On Kubernetes the database o
   Users, roles and passwords are reconciled on every deploy with `etcdctl` run through `container exec` on the first member's host.
 - **Credentials:** the `root` password is declared in this role's `meta/secrets.yml` and kept on the host so a rotation can still authenticate with the old one; every consumer password lives in the consumer's role. None is mounted into etcd.
 - **Network:** etcd sits on its own encrypted overlay, which only the database stacks join. No port is published.
-- **Container hardening:** read-only root filesystem, no Docker socket, every capability dropped (`cap_drop: [ALL]`) and a non-root user. The role builds a thin image on the official distroless one with `USER ${ETCD_UID}` (the uid of the `tls_key` secret in `meta/volumes.yml`, 65532), and the service sets the same `user:`. The build copies the data directory owned by that uid, so the Swarm-created data volume inherits its ownership and the image needs no shell to change it.
+- **Container hardening:** read-only root filesystem, no Docker socket, every capability dropped (`cap_drop: [ALL]`) and a non-root user. The role builds a thin image on the official distroless one with `USER ${ETCD_UID}` (the uid of the `tls_key` secret in `meta/volumes.yml`: the distroless `nonroot` user of `meta/users.yml`, 65532), and the service sets the same `user:`. The build copies the data directory owned by that uid, so the Swarm-created data volume inherits its ownership and the image needs no shell to change it.
 
 ## Image
 

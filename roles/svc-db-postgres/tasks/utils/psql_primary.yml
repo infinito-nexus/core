@@ -5,7 +5,7 @@
 # Param: psql_cid       - container id to exec into (peer auth as postgres)
 - name: "🐘 POSTGRES | Apply {{ psql_template }} via peer socket"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  psql_cid is the Patroni primary resolved at runtime
-    container exec -i --user postgres {{ psql_cid | quote }}
+    container exec -i --user {{ POSTGRES_OS_USER }} {{ psql_cid | quote }}
     psql -X -q -d {{ psql_database | quote }} -v ON_ERROR_STOP=1 -f -
   args:
     stdin: "{{ lookup('template', 'sql/' ~ psql_template) }}"
