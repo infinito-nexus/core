@@ -8,6 +8,7 @@ SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS:
   - dns-opts
   - dns-search
   - insecure-registries
+  - ip6tables
   - log-driver
   - log-opts
   - registry-mirrors
