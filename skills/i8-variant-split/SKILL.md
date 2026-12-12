@@ -39,8 +39,7 @@ call a loss covered.
 
 ## Procedure
 
-Stream every command to `/tmp/variant-split-<slug>-<N>.log` and read the log
-rather than re-running it.
+Stream every command to `<logdir>/variant-split-<slug>-<N>.log` (the *Command output logging* rule of `AGENTS.md`) and read the log rather than re-running it.
 
 1. **Snapshot before.** On a tree whose `roles/` equals the merge target:
    `python -m cli.meta.ci.variant_split snapshot --seed <run id> --out /tmp/vs/before.json`.
