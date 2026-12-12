@@ -34,7 +34,7 @@ _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile
 read -r -a _targets <<<"${test_paths:-${_suite_dir}}"
 # shellcheck source=scripts/tests/ledger/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../ledger/lib.sh"
-_ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt" # nocheck: makefile-supplied
+_ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt"                                                      # nocheck: makefile-supplied
 if infinito_test_ledger_select "${INFINITO_TEST_TYPE}" "${_ledger_list}" ${test_paths:+"${_targets[@]}"}; then # nocheck: makefile-supplied
 	mapfile -t _targets <"${_ledger_list}"
 	if ((${#_targets[@]} == 0)); then

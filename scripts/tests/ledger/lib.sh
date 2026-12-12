@@ -32,7 +32,9 @@ infinito_test_ledger_on() {
 }
 
 _infinito_test_ledger() {
-	PASSLEDGER_DB="${INFINITO_TEST_LEDGER_DIR}/ledger.sqlite3" "${PYTHON:?source scripts/meta/env/load.sh}" -m passledger "$@"
+	PASSLEDGER_DB="${INFINITO_TEST_LEDGER_DIR}/ledger.sqlite3" \
+		GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' \
+		"${PYTHON:?source scripts/meta/env/load.sh}" -m passledger "$@"
 }
 
 infinito_test_ledger_select() {
@@ -40,6 +42,7 @@ infinito_test_ledger_select() {
 	shift 2
 	rm -f "${plan}"
 	infinito_test_ledger_on || return 1
+	bash scripts/install/dev-extras.sh
 	mkdir -p build/passledger
 	_infinito_test_ledger select --suite "${suite}" --plan "${plan}" "$@" >"${list}" || {
 		rm -f "${plan}"
