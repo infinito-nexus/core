@@ -40,7 +40,7 @@ dev = [
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
-  "passledger==0.1.1",
+  "passledger==0.1.2",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
