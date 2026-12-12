@@ -14,14 +14,17 @@ SUBNET6 = "fd7a:5002:655d:5c::/64"
 ANY4 = str(IPv4Address(0))
 
 
-def _run(subnet6: str, *terms, mode: str = "compose"):
+def _run(subnet6: str, *terms, mode: str = "compose", **options):
     ctx = mock.MagicMock(templar=None, vars={}, deployment_mode=mode)
     with (
         mock.patch.object(bind_any, "build_context", return_value=ctx),
         mock.patch.object(bind_any, "context_subnet6", return_value=subnet6) as of,
     ):
-        result = LookupModule().run([APP, *terms], variables={})
-    of.assert_called_once_with(ctx, APP, mode)
+        result = LookupModule().run([APP, *terms], variables={}, **options)
+    if options.get("always"):
+        of.assert_not_called()
+    else:
+        of.assert_called_once_with(ctx, APP, mode)
     return result
 
 
@@ -69,6 +72,61 @@ class TestBindAny(unittest.TestCase):
         for terms in ([], [APP, 80, 80], [""]):
             with self.subTest(terms=terms), self.assertRaises(AnsibleError):
                 LookupModule().run(terms, variables={})
+
+
+class TestFamilies(unittest.TestCase):
+    def test_an_ipv4_only_network_binds_one_ipv4_wildcard(self):
+        self.assertEqual([ANY4], _run("", families=True))
+
+    def test_a_dual_stack_network_binds_one_wildcard_per_family(self):
+        self.assertEqual([ANY4, "::"], _run(SUBNET6, families=True))
+
+    def test_a_port_yields_the_nginx_listen_targets(self):
+        self.assertEqual(["80"], _run("", 80, families=True))
+        self.assertEqual(["80", "[::]:80"], _run(SUBNET6, "80", families=True))
+
+    def test_families_must_be_a_boolean(self):
+        with self.assertRaisesRegex(AnsibleError, "families must be a boolean"):
+            LookupModule().run([APP], variables={}, families="true")
+
+
+class TestAlways(unittest.TestCase):
+    def test_the_ipv6_wildcard_renders_without_asking_the_network(self):
+        self.assertEqual(["::"], _run("", always=True))
+        self.assertEqual(["[::]:5222"], _run("", 5222, always=True))
+
+    def test_both_listen_targets_render_on_every_network(self):
+        self.assertEqual(["80", "[::]:80"], _run("", 80, families=True, always=True))
+
+
+class TestAllFamilies(unittest.TestCase):
+    def test_a_dual_stack_network_renders_the_softwares_token(self):
+        self.assertEqual([""], _run(SUBNET6, all_families=""))
+
+    def test_an_ipv4_only_network_renders_the_ipv4_wildcard(self):
+        self.assertEqual([ANY4], _run("", all_families=""))
+
+    def test_the_token_takes_no_port_families_or_always(self):
+        for terms, options in (
+            ([APP, 80], {"all_families": ""}),
+            ([APP], {"all_families": "", "families": True}),
+            ([APP], {"all_families": "", "always": True}),
+        ):
+            with (
+                self.subTest(terms=terms, options=options),
+                self.assertRaisesRegex(AnsibleError, "all_families takes no"),
+            ):
+                LookupModule().run(terms, variables={}, **options)
+
+    def test_the_token_must_be_a_string(self):
+        with self.assertRaisesRegex(AnsibleError, "all_families must be a string"):
+            LookupModule().run([APP], variables={}, all_families=0)
+
+
+class TestOptions(unittest.TestCase):
+    def test_an_unknown_option_is_refused(self):
+        with self.assertRaisesRegex(AnsibleError, "unknown option dual"):
+            LookupModule().run([APP], variables={}, dual=True)
 
 
 if __name__ == "__main__":  # pragma: no cover
