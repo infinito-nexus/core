@@ -19,6 +19,8 @@ test("email: an admin password-reset request reaches the administrator's mailbox
   const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
   const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD || "");
   expect(adminEmail, "ADMIN_EMAIL must be set").toBeTruthy();
+  expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
+  expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
   await openAdminSignInForm(page);
   await page.locator(".action-forgotpassword").click({ timeout: resolveTimeout(30_000) });
