@@ -48,10 +48,9 @@ SET_FACT = "ansible.builtin.set_fact"
 
 
 def record_file() -> str:
-    """Load ``playwright.config.js`` with a stub ``@playwright/test``.
-
-    Returns:
-        The ``outputFile`` its last-failed reporter writes, empty without one.
+    """Returns:
+    The ``outputFile`` the last-failed reporter of ``playwright.config.js``
+    writes under a stub ``@playwright/test``, empty without one.
     """
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "node_modules" / "@playwright" / "test"
@@ -69,11 +68,12 @@ def record_file() -> str:
 
 
 def slurped(record: Any) -> dict:
-    """Return what ``slurp`` registers for a record file.
-
-    Args:
+    """Args:
         record: the record's JSON value, a ``str`` for the file's raw text,
             None for a missing file.
+
+    Returns:
+        What ``slurp`` registers for that record file.
     """
     if record is None:
         return {"failed": True, "msg": "file not found"}
@@ -82,10 +82,9 @@ def slurped(record: Any) -> dict:
 
 
 def set_facts(tasks: list[dict], facts: dict, variables: dict) -> dict:
-    """Apply ``set_fact`` tasks in order, each task's ``vars`` in scope.
-
-    Args:
-        tasks: the parsed ``set_fact`` tasks.
+    """Args:
+        tasks: the parsed ``set_fact`` tasks, applied in order with each
+            task's ``vars`` in scope.
         facts: the facts before the first task.
         variables: the other variables in scope.
 
@@ -106,9 +105,7 @@ def set_facts(tasks: list[dict], facts: dict, variables: dict) -> dict:
 
 
 def parsed(variables: dict, block: dict | None = None) -> dict:
-    """Run the reset and the parse block of the narrowing on a slurped record.
-
-    Args:
+    """Args:
         variables: the variables in scope, ``_playwright_last_failed`` included.
         block: the parse block, the role's own when None.
 
@@ -128,11 +125,12 @@ def parsed(variables: dict, block: dict | None = None) -> dict:
 
 
 def pass_vars(record: Any, secrets: bool = False) -> dict:
-    """Return the variables the staging task of a retry sees.
-
-    Args:
+    """Args:
         record: the first attempt's record as ``slurped`` takes it.
         secrets: whether the role ships a spec secrets template.
+
+    Returns:
+        The variables the staging task of a retry sees.
     """
     variables = {
         "_playwright_last_failed": slurped(record),
@@ -146,11 +144,12 @@ def pass_vars(record: Any, secrets: bool = False) -> dict:
 
 
 def command_tail(staged: dict | None, argv: str | None = None) -> list:
-    """Render what the plain run's container executes after the image.
-
-    Args:
+    """Args:
         staged: the registered result of the staging task, None for none.
         argv: the argv expression, the run task's own when None.
+
+    Returns:
+        What the plain run's container executes after the image.
     """
     facts = {
         **ARGV_VARS,
@@ -163,6 +162,25 @@ def command_tail(staged: dict | None, argv: str | None = None) -> list:
         facts["_playwright_last_failed_staged"] = staged
     rendered = render(argv or run_argv(), **facts)
     return rendered[rendered.index(ARGV_VARS["TEST_E2E_PLAYWRIGHT_IMAGE"]) + 1 :]
+
+
+def mount(target: str) -> list[str]:
+    """Args:
+        target: the container path the plain run mounts, such as ``/e2e``.
+
+    Returns:
+        The host path and the container path of that mount.
+    """
+    mounted = render(
+        run_argv(),
+        **ARGV_VARS,
+        TEST_E2E_PLAYWRIGHT_MASK_ARGV=[],
+        _playwright_secrets_template_stat={"stat": {"exists": False}},
+        **{PATH_FACT: SECRETS_DIR},
+    )
+    return next(
+        item.split(":")[:2] for item in mounted if str(item).endswith(f":{target}")
+    )
 
 
 class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
@@ -182,16 +200,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
             )
             .render(**pass_vars(None))
         )
-        mounted = render(
-            run_argv(),
-            **ARGV_VARS,
-            TEST_E2E_PLAYWRIGHT_MASK_ARGV=[],
-            _playwright_secrets_template_stat={"stat": {"exists": False}},
-            **{PATH_FACT: SECRETS_DIR},
-        )
-        host, container = next(
-            item.split(":")[:2] for item in mounted if str(item).endswith(":/e2e")
-        )
+        host, container = mount("/e2e")
         read = next(
             word.split("=", 1)[1]
             for word in RETRY_ARGUMENTS
@@ -305,16 +314,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_config_writes_the_record_where_the_retry_reads_it(self) -> None:
-        mounted = render(
-            run_argv(),
-            **ARGV_VARS,
-            TEST_E2E_PLAYWRIGHT_MASK_ARGV=[],
-            _playwright_secrets_template_stat={"stat": {"exists": False}},
-            **{PATH_FACT: SECRETS_DIR},
-        )
-        host, container = next(
-            item.split(":")[:2] for item in mounted if str(item).endswith(":/reports")
-        )
+        host, container = mount("/reports")
         written = record_file()
         slurp = role_task("03_run_pass.yml", "📖 Read the tests")
         read = (

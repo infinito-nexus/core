@@ -11,8 +11,6 @@ const LastFailedReporter = require(REPORTER);
 const { failedTestIds } = LastFailedReporter;
 
 /**
- * A suite shaped like the one Playwright hands its reporters.
- *
  * Args:
  *   type: root, project, file or describe.
  *   mode: its `_parallelMode`, undefined to leave the field out.
@@ -27,18 +25,15 @@ function suite(type, mode, entries) {
 }
 
 /**
- * A test shaped like Playwright's TestCase after a run.
- *
  * Args:
  *   id: its id.
  *   outcome: expected, unexpected, flaky or skipped.
  *   statuses: the status of each of its results.
- *   expectedStatus: passed, or skipped for a test the spec skips.
  */
-function testCase(id, outcome, statuses, expectedStatus = "passed") {
+function testCase(id, outcome, statuses) {
   return {
     id,
-    expectedStatus,
+    expectedStatus: "passed",
     results: statuses.map((status) => ({ status })),
     outcome: () => outcome,
     ok: () => outcome === "expected" || outcome === "flaky" || outcome === "skipped",
@@ -67,8 +62,6 @@ function serialGroupRun(ids) {
 }
 
 /**
- * Load the reporter with one piece of its source replaced, for a negative control.
- *
  * Args:
  *   from: text the reporter holds exactly once.
  *   to: its replacement.
@@ -88,7 +81,7 @@ test("a failed test in a default-mode file reruns alone, passed and skipped test
         testCase("claims-target", "expected", ["passed"]),
         testCase("flaky", "flaky", ["failed", "passed"]),
         testCase("broken", "unexpected", ["failed", "failed", "failed"]),
-        testCase("skipped-by-spec", "skipped", ["skipped"], "skipped"),
+        { ...testCase("skipped-by-spec", "skipped", ["skipped"]), expectedStatus: "skipped" },
       ]),
     ]),
     ["broken"],

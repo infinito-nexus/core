@@ -2,10 +2,11 @@ const fs = require("fs");
 const path = require("path");
 
 /**
- * Whether a test has to run again: it failed, or it never finished.
- *
  * Args:
  *   test: a Playwright reporter TestCase.
+ *
+ * Returns:
+ *   Whether the test failed or never finished.
  */
 function unfinished(test) {
   if (!test.ok()) return true;
@@ -18,13 +19,6 @@ function unfinished(test) {
 }
 
 /**
- * The suite a rerun of a test has to take whole.
- *
- * Playwright's own --last-failed filters single tests and so drops the
- * passed tests a serial group's later tests build on. This walks the
- * private `_parallelMode` Playwright sets on every suite; a suite without
- * it means that API changed, and the whole file is the safe scope then.
- *
  * Args:
  *   test: a Playwright reporter TestCase.
  *
@@ -45,8 +39,6 @@ function rerunScope(test) {
 }
 
 /**
- * The ids of every test the retry has to run.
- *
  * Args:
  *   suite: the root suite of the run.
  *
