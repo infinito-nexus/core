@@ -17,6 +17,8 @@
 _infinito_test_runner_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # shellcheck source=scripts/meta/env/container_cpu.sh
 source "${_infinito_test_runner_repo}/scripts/meta/env/container_cpu.sh"
+# shellcheck source=scripts/tests/ledger/lib.sh
+source "${_infinito_test_runner_repo}/scripts/tests/ledger/lib.sh"
 _infinito_test_runner_down_target="make test-runner-down"
 _infinito_test_runner_roots_label="nexus.infinito.worktree-roots"
 # Exception: INFINITO_SRC_DIR is a build argument of the image tag, captured here
@@ -114,6 +116,9 @@ infinito_test_runner_up() {
 			mounts+=(-v "${root}:${root}")
 			roots="${roots:+${roots}:}${root}"
 		done < <(infinito_test_runner_roots)
+		if [[ "${INFINITO_TEST_LEDGER:?source scripts/meta/env/load.sh}" == "true" ]] && infinito_test_ledger_local && mkdir -p "${INFINITO_TEST_LEDGER_DIR:?source scripts/meta/env/load.sh}"; then
+			mounts+=(-v "${INFINITO_TEST_LEDGER_DIR}:${INFINITO_TEST_LEDGER_DIR}")
+		fi
 		network="$(infinito_test_runner_network)"
 		if [[ -n "${network}" ]]; then
 			networks=(--network "${network}")

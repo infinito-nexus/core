@@ -17,6 +17,10 @@ ifdef job
 export INFINITO_POOL_JOB := $(job)
 endif
 
+ifeq ($(ledger),off)
+export INFINITO_TEST_LEDGER := false
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: act-debug
