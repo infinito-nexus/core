@@ -11,5 +11,7 @@ COPY --chmod=644 forwarded_scheme.ts /tmp/forwarded_scheme.ts
 RUN deno run --allow-read=/app/adapter.ts --allow-write=/app/adapter.ts /tmp/forwarded_scheme.ts /app/adapter.ts
 RUN deno cache /app/adapter.ts
 
-USER deno
+ARG KEYCLOAK_ADAPTER_UID
+ARG KEYCLOAK_ADAPTER_GID
+USER ${KEYCLOAK_ADAPTER_UID}:${KEYCLOAK_ADAPTER_GID}
 CMD ["deno", "run", "--allow-net", "--allow-env", "/app/adapter.ts"]

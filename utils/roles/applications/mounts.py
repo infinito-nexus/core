@@ -49,11 +49,13 @@ The legacy list-of-dicts shape is no longer accepted.
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+_USER_OWNER = re.compile(r"^\{\{ lookup\('users', '[^']+'\)\.(?P<field>uid|gid) \}\}$")
 _VALID_TYPES = frozenset({"bind", "volume", "config", "secret", "tmpfs"})
 _TYPE_REQUIRES_SOURCE = frozenset({"bind", "config", "secret"})
 _TYPE_HAS_MODE = frozenset({"config", "secret"})
@@ -74,6 +76,23 @@ def _is_octal_mode(value: Any) -> bool:
     return (
         isinstance(value, str) and value.startswith("0") and value.lstrip("0").isdigit()
     )
+
+
+def _is_owner(value: Any, owner: str) -> bool:
+    """
+    Args:
+        value: a ``uid`` or ``gid`` of a config or secret entry.
+        owner: ``uid`` or ``gid``, the field ``value`` was read from.
+
+    Returns:
+        True for an integer id or a ``lookup('users', ...)`` of the same field.
+    """
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    match = _USER_OWNER.match(value) if isinstance(value, str) else None
+    return bool(match) and match["field"] == owner
 
 
 def _derived_violations(prefix: str, entry: dict[str, Any], vtype: Any) -> list[str]:
@@ -194,11 +213,11 @@ def validate_volumes_meta(
                 violations.append(
                     f"{prefix}: '{owner}' is only valid for type config/secret (got type={vtype!r})"
                 )
-            if owner in entry and (
-                isinstance(entry[owner], bool) or not isinstance(entry[owner], int)
-            ):
+            if owner in entry and not _is_owner(entry[owner], owner):
                 violations.append(
-                    f"{prefix}: '{owner}' must be a numeric id, got {entry[owner]!r}"
+                    f"{prefix}: '{owner}' must be a numeric id or "
+                    f"\"{{{{ lookup('users', '<key>').{owner} }}}}\", "
+                    f"got {entry[owner]!r}"
                 )
 
         if "read_only" in entry and vtype not in _TYPE_HAS_READ_ONLY:

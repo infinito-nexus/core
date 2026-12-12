@@ -41,6 +41,12 @@ from utils.cache.users.placeholders import (
 from utils.cache.users.reservations import (
     materialize_domain_label_reservations as _materialize_domain_label_reservations,
 )
+from utils.cache.users.scope import is_container_scoped as _is_container_scoped
+from utils.cache.users.scope import (
+    validate_container_keys as _validate_container_keys,
+)
+from utils.cache.users.scope import validate_redeclaration as _validate_redeclaration
+from utils.cache.users.scope import validate_role_scopes as _validate_role_scopes
 from utils.cache.yaml import load_yaml as _load_yaml_cached
 from utils.mail.policy import POLICY_MAILBOX, resolve_policy
 from utils.manager.value_generator import USER_PASSWORD_LENGTH
@@ -48,6 +54,10 @@ from utils.roles.mapping import ROLE_FILE_META_USERS
 
 if TYPE_CHECKING:
     import os
+
+# Exception: never drop an entry; freeing it shifts every later allocated uid,
+# which Keycloak stores as the LDAP uidNumber (1020: nobody before 65534).
+RETIRED_UIDS = frozenset({1020})
 
 _USERS_DEFAULTS_CACHE: dict[str, dict[str, Any]] = {}
 _MERGED_USERS_CACHE: dict[tuple, dict[str, Any]] = {}
@@ -106,6 +116,7 @@ def _load_user_defs(roles_dir: Path) -> OrderedDict[str, dict[str, Any]]:
         users = _load_yaml_cached(Path(filepath), default_if_missing={})
         if not isinstance(users, dict):
             continue
+        _validate_role_scopes(users, filepath)
 
         for key, overrides in users.items():
             if not isinstance(overrides, dict):
@@ -116,6 +127,7 @@ def _load_user_defs(roles_dir: Path) -> OrderedDict[str, dict[str, Any]]:
                 continue
 
             existing = merged[key]
+            _validate_redeclaration(key, existing, overrides, filepath)
             for field, value in overrides.items():
                 if field not in existing:
                     existing[field] = copy.deepcopy(value)
@@ -137,6 +149,7 @@ def _load_user_defs(roles_dir: Path) -> OrderedDict[str, dict[str, Any]]:
                         f"'{current}', tried to set '{value}' in {filepath}"
                     )
 
+    _validate_container_keys(merged)
     return merged
 
 
@@ -147,10 +160,10 @@ def _build_users(
     become_pwd: str,
 ) -> OrderedDict[str, dict[str, Any]]:
     users: OrderedDict[str, dict[str, Any]] = OrderedDict()
-    used_uids = set()
+    used_uids = set(RETIRED_UIDS)
 
     for key, overrides in defs.items():
-        if "uid" in overrides:
+        if "uid" in overrides and not _is_container_scoped(overrides):
             uid = overrides["uid"]
             if uid in used_uids:
                 raise ValueError(f"Duplicate uid {uid} for user '{key}'")
@@ -215,10 +228,14 @@ def _build_users(
             "forward": forward,
             "description": description,
         }
+        if "scope" in overrides:
+            users[key]["scope"] = overrides["scope"]
 
     seen_usernames: set[str] = set()
     seen_emails: set[str] = set()
     for entry in users.values():
+        if _is_container_scoped(entry):
+            continue
         username = entry["username"]
         email = entry["email"]
         if username in seen_usernames:
@@ -281,8 +298,14 @@ def get_user_defaults(
     if cached is None:
         definitions = _load_user_defs(resolved_roles_dir)
         for reserved_username in _compute_reserved_usernames(resolved_roles_dir):
-            if reserved_username not in definitions:
+            declared = definitions.get(reserved_username)
+            if declared is None:
                 definitions[reserved_username] = {"accounts": []}
+            elif _is_container_scoped(declared):
+                definitions[f"reserved_{reserved_username}"] = {
+                    "username": reserved_username,
+                    "accounts": [],
+                }
         built = _build_users(
             definitions,
             primary_domain="{{ DOMAIN_PRIMARY }}",

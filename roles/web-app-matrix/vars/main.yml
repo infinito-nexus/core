@@ -51,8 +51,8 @@ MATRIX_SYNAPSE_VOLUME: "{{ lookup('volume', application_id, 'synapse_data').name
 MATRIX_SYNAPSE_DATA_PATH: "{{ lookup('volume', application_id, 'synapse_data').target }}"
 MATRIX_SYNAPSE_SIGNING_KEY_PATH: "{{ [ MATRIX_SYNAPSE_DATA_PATH, MATRIX_SYNAPSE_DOMAIN ~ '.signing.key' ] | path_join }}"
 MATRIX_SYNAPSE_MEDIA_STORE_PATH: "{{ [ MATRIX_SYNAPSE_DATA_PATH, 'media_store' ] | path_join }}"
-MATRIX_SYNAPSE_UID: 991
-MATRIX_SYNAPSE_GID: 991
+MATRIX_SYNAPSE_UID: "{{ lookup('users', 'synapse').uid }}"
+MATRIX_SYNAPSE_GID: "{{ lookup('users', 'synapse').gid }}"
 MATRIX_MDAD_SERVICE_KEY: "matrix"
 MATRIX_MDAD_CONTAINER: "{{ application_id | entity_name }}"
 MATRIX_MDAD_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, MATRIX_MDAD_SERVICE_KEY) }}"

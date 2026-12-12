@@ -7,8 +7,8 @@
   file:
     path: "{{ DIR_BACKUPS }}"
     state: directory
-    owner: backup
-    group: backup
+    owner: "{{ USER_BACKUP_USER }}"
+    group: "{{ USER_BACKUP_USER }}"
     mode: "0700"
 
 - name: 🔎 Detect the filesystem backing the backups root
@@ -19,7 +19,7 @@
 
 - name: 🔎 Probe whether that filesystem serves POSIX ACLs
   ansible.builtin.command:
-    cmd: "setfacl -m user:backup:rwx {{ DIR_BACKUPS }}"
+    cmd: "setfacl -m user:{{ USER_BACKUP_USER }}:rwx {{ DIR_BACKUPS }}"
   register: _backups_acl_probe
   changed_when: false
   failed_when: false
@@ -30,7 +30,7 @@
 
 - name: 📁 Fix ownership level 0..2 directories to backup:backup
   ansible.builtin.shell: >
-    find "{{ DIR_BACKUPS }}" -mindepth 0 -maxdepth 2 -xdev -type d -exec chown backup:backup {} +
+    find "{{ DIR_BACKUPS }}" -mindepth 0 -maxdepth 2 -xdev -type d -exec chown {{ USER_BACKUP_USER }}:{{ USER_BACKUP_USER }} {} +
   changed_when: false
 
 - name: 📁 Fix perms level 0..2 directories to 0700

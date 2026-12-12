@@ -53,6 +53,17 @@ if [ "${HAVE_DOCKER}" = "1" ]; then
 	printf '%s' "${TOKEN}" >"${VOL_FILES}/${MARKER}"
 	docker volume rm -f "${VOL}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	docker volume create "${VOL}" >/dev/null
+	# Exception: `recover full` fails on a database volume of this host the generation lacks, so the seeded generation holds each one as an empty dump dir.
+	PYTHONPATH="${REPO}" python3 - "$(dirname "${VOL_FILES}")/.." <<'PY'
+import sys
+from pathlib import Path
+
+from utils.recovery.databases import unheld_volumes
+
+generation = Path(sys.argv[1]).resolve()
+for volume in unheld_volumes(generation):
+    (generation / volume / "sql").mkdir(parents=True)
+PY
 fi
 
 echo "==> [2/3] recover full ${ROOT} localhost (the full planner recovers every seeded repo)"

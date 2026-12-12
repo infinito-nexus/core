@@ -38,7 +38,7 @@ buildkit:
   enabled: false
   shared: false
   image: moby/buildkit
-  version: "v0.35.1"
+  version: "v0.35.2"
 # nocheck: dynamic-flag
 act-runner:
   enabled: false

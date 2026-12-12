@@ -3,16 +3,16 @@
   ansible.builtin.file:
     path: "{{ USER_BACKUP_HOME }}"
     state: directory
-    owner: backup
-    group: backup
+    owner: "{{ USER_BACKUP_USER }}"
+    group: "{{ USER_BACKUP_USER }}"
     mode: "0700"
 
 - name: "📁 create {{ USER_BACKUP_WRAPPER_DST }}"
   ansible.builtin.template: # nocheck: stack-host-template (per-host backup user wrapper, lives in backup home on every backed-up host)
     src: "ssh-wrapper.sh.j2"
     dest: "{{ USER_BACKUP_WRAPPER_DST }}"
-    owner: backup
-    group: backup
+    owner: "{{ USER_BACKUP_USER }}"
+    group: "{{ USER_BACKUP_USER }}"
     mode: "0700"
 
 - name: "✏️ Write authorized_keys for 'backup' via shared user role (wrapped)"

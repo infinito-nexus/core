@@ -13,7 +13,7 @@
     dest: "{{ OPENPOST_PROVIDER_KEY_HOST }}"
     remote_src: true
     owner: "{{ OPENPOST_PROVIDER_UID }}"
-    group: "{{ OPENPOST_PROVIDER_UID }}"
+    group: "{{ OPENPOST_PROVIDER_GID }}"
     mode: "0400"
   delegate_to: "{{ STACK_HOST }}"
   run_once: true
@@ -42,4 +42,4 @@
         dest: "{{ OPENPOST_PROVIDER_CONFIG_HOST }}"
         mode: "0400"
         owner: "{{ OPENPOST_PROVIDER_UID }}"
-        group: "{{ OPENPOST_PROVIDER_UID }}"
+        group: "{{ OPENPOST_PROVIDER_GID }}"

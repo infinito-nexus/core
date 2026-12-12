@@ -14,7 +14,7 @@ ollama:
   backup:
     stop_required: false
   image: ollama/ollama
-  version: 0.40.21
+  version: 0.40.22
   name: ollama
   gpu: true
   min_storage: 3473MB

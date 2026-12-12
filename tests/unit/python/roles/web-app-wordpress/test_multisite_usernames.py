@@ -6,6 +6,7 @@ import re
 import unittest
 
 from utils.cache.users import get_user_defaults
+from utils.cache.users.scope import is_container_scoped
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -50,7 +51,8 @@ class TestMultisiteUsernames(unittest.TestCase):
         offenders = {
             key: refusals
             for key in load_yaml(str(ROLE_USERS))
-            if (refusals := multisite_refusals(str(users[key]["username"])))
+            if not is_container_scoped(users[key])
+            and (refusals := multisite_refusals(str(users[key]["username"])))
         }
         self.assertEqual({}, offenders)
 

@@ -75,4 +75,6 @@ system_service_tpl_exec_start_pre: ""
 system_service_tpl_exec_start: "{{ system_service_script_exec }}"
 system_service_tpl_exec_start_post: ""
 system_service_tpl_exec_stop_post: ""
+system_service_tpl_restart: "" # Restart= policy of a long-running unit, empty for none
+system_service_tpl_restart_sec: "" # RestartSec= pause before such a restart, empty for the systemd default
 system_service_tpl_timeout_start_sec: "{{ SYS_SERVICE_DEFAULT_RUNTIME if system_service_tpl_type == 'oneshot' else '' }}"

@@ -5,7 +5,7 @@ container_hostname: "{{ lookup('container_hostname', application_id) }}"
 PRETIX_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 PRETIX_HOSTNAME: "{{ container_hostname }}"
 
-PRETIX_NATIVE_ADMIN: "{{ lookup('users', 'web-app-pretix-breakglass' if PRETIX_OIDC_ENABLED | bool else 'platform_administrator') }}"
+PRETIX_NATIVE_ADMIN: "{{ lookup('users', 'pretix-breakglass' if PRETIX_OIDC_ENABLED | bool else 'platform_administrator') }}"
 
 PRETIX_LOGIN_SSO: "{{ lookup('config', application_id, 'services.pretix.login.method.sso.enabled') | bool }}"
 PRETIX_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.pretix.login.method.native.enabled') | bool }}"
@@ -65,6 +65,9 @@ PRETIX_SOURCE_VERSION: "{{ lookup('config', 'web-app-pretix', 'services.pretix.s
 PRETIX_SOURCE_DOCKERFILE_NAME: "Dockerfile.infinito"
 PRETIX_BASE_IMAGE: "{{ lookup('config', application_id, 'services.pretix.image') }}"
 PRETIX_BASE_VERSION: "{{ lookup('config', application_id, 'services.pretix.version') }}"
+PRETIX_USER: "{{ lookup('users', 'pretixuser').username }}"
+PRETIX_UID: "{{ lookup('users', 'pretixuser').uid }}"
+PRETIX_GID: "{{ lookup('users', 'pretixuser').gid }}"
 PRETIX_CONTAINER: "{{ lookup('config', application_id, 'services.pretix.name') }}"
 PRETIX_MCP_ENABLED: "{{ lookup('config', application_id, 'services.pretixmcp.enabled') | bool }}"
 PRETIX_MCP_SERVICE_KEY: "pretixmcp"

@@ -144,25 +144,34 @@ def run_or_fail(cmd: list[str], *, cwd: Path, env: dict[str, str], label: str) -
         raise RuntimeError(f"{label} failed (rc={rc})")
 
 
-def daemon_pid(*, env: dict[str, str]) -> str:
+def daemon_pid(*, env: dict[str, str]) -> str | None:
     """
     Returns:
-        The MainPID of docker.service, or an empty string where systemd does
-        not manage the daemon.
+        The MainPID of docker.service; an empty string when systemd reports
+        the daemon stopped (MainPID 0); None when the probe is unavailable
+        (no systemctl, or systemctl failed or printed nothing).
     """
     if shutil.which("systemctl") is None:
-        return ""
+        return None
     rc, out, _err = run_cmd(
         ["systemctl", "show", "--property=MainPID", "--value", "docker.service"],
         cwd=Path("/"),
         env=env,
     )
     pid = out.strip()
-    return pid if rc == 0 and pid != "0" else ""
+    if rc != 0 or not pid:
+        return None
+    return "" if pid == "0" else pid
+
+
+def _describe_pid(pid: str | None) -> str:
+    if pid is None:
+        return "?"
+    return pid or "stopped"
 
 
 def raise_if_daemon_lost(
-    *, before: str, output: str, label: str, env: dict[str, str]
+    *, before: str | None, output: str, label: str, env: dict[str, str]
 ) -> None:
     """
     Args:
@@ -172,11 +181,11 @@ def raise_if_daemon_lost(
         env: environment for the PID probe.
     """
     after = daemon_pid(env=env)
-    restarted = bool(before) and after != before
-    if restarted or any(marker in output for marker in DAEMON_LOST_MARKERS):
+    lost = bool(before) and after is not None and after != before
+    if lost or any(marker in output for marker in DAEMON_LOST_MARKERS):
         raise DaemonLostError(
-            f"{label} lost the docker daemon (MainPID {before or '?'} -> "
-            f"{after or '?'}); a restarted daemon may have stopped running "
+            f"{label} lost the docker daemon (MainPID {_describe_pid(before)} -> "
+            f"{_describe_pid(after)}); a restarted daemon may have stopped running "
             "containers, so no fallback is attempted"
         )
 

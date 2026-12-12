@@ -25,6 +25,7 @@ RUN pip3 install --no-cache-dir --break-system-packages --no-deps \
     -r /tmp/pip/requirements-no-deps.txt \
     && rm -rf /tmp/pip
 
+# nocheck: users-from-meta the odoo.deb postinst picks the odoo uid at image build, no upstream file states it
 RUN mkdir -p /var/log/odoo && \
     chown -R odoo:odoo /var/log/odoo
 
@@ -34,6 +35,7 @@ COPY ${ODOO_ENTRYPOINT_SCRIPT_HOST_REL} ${ODOO_ENTRYPOINT_SCRIPT_DOCKER}
 RUN chmod +x "${ODOO_ENTRYPOINT_SCRIPT_DOCKER}" \
     && ln -sf "${ODOO_ENTRYPOINT_SCRIPT_DOCKER}" /usr/local/bin/entrypoint-odoo
 
+# nocheck: users-from-meta the odoo.deb postinst picks the odoo uid at image build, no upstream file states it
 USER odoo
 
 ENTRYPOINT ["/usr/local/bin/entrypoint-odoo"]

@@ -2,3 +2,10 @@
 platform_administrator:
   tokens:
     web-app-matomo: ""
+www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+  description: "Web server user of the images built on Debian (php apache and fpm images and their derivatives): Debian base-passwd passwd.master www-data 33:33"

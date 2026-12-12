@@ -64,6 +64,7 @@ CHECKMK_MCP_CONTRACT:
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
 CHECKMK_MCP_UPSTREAM_KEY: "{{ lookup('config', application_id, 'secrets.credentials.mcp_upstream_token') }}"
+# nocheck: users-from-meta Checkmk automation account the MCP token belongs to, no system or container user
 CHECKMK_MCP_UPSTREAM_USER: "mcpreader"
 CHECKMK_MCP_UPSTREAM_AUTH_HEADER: "Authorization"
 CHECKMK_MCP_UPSTREAM_AUTH_FORMAT: "Bearer {{ CHECKMK_MCP_UPSTREAM_USER }} {key}"
@@ -72,6 +73,7 @@ CHECKMK_POOL_HOST: "infinito-infra"
 CHECKMK_POOL_FILE: "{{ [lookup('volume', application_id, 'checkmk_pool').target, 'pool.txt'] | path_join }}"
 CHECKMK_POOL_API: "http://localhost:{{ container_port }}/{{ CHECKMK_SITE }}/check_mk/api/1.0"
 CHECKMK_MONITORING_ENABLED: "{{ 'web-app-semaphore' in groups and groups['web-app-semaphore'] | length > 0 and 'web-app-openbao' in groups and groups['web-app-openbao'] | length > 0 }}"
+# nocheck: users-from-meta Checkmk automation account that shares customer instances, no system or container user
 CHECKMK_MONITORING_USER: "monitoring"
 CHECKMK_MONITORING_ROLE: "workspaces"
 CHECKMK_MONITORING_GROUP: "workspaces"

@@ -2,11 +2,17 @@
 # Param: PGROOT  mount point of the data volume inside the container
 # Param: SOURCE  directory of the old cluster relative to PGROOT, empty for PGROOT itself
 # Param: MAJORS  space-separated majors from the old cluster's up to the target's
+# Param: PG_OS_USER  image user that owns the cluster files
+# Param: PG_OS_UID  uid of PG_OS_USER
+# Param: PG_OS_GID  gid of PG_OS_USER
 set -euo pipefail
 
 : "${PGROOT:?PGROOT must name the volume mount}"
 : "${SOURCE?SOURCE must be set, empty for the volume root}"
 : "${MAJORS:?MAJORS must list the majors from old to target}"
+: "${PG_OS_USER:?PG_OS_USER must name the image user owning the cluster}"
+: "${PG_OS_UID:?PG_OS_UID must be the uid of PG_OS_USER}"
+: "${PG_OS_GID:?PG_OS_GID must be the gid of PG_OS_USER}"
 
 log() {
 	echo "[pg-upgrade] $*"
@@ -18,7 +24,7 @@ die() {
 }
 
 as_postgres() {
-	gosu postgres "$@"
+	gosu "${PG_OS_USER}" "$@"
 }
 
 show_failure() {
@@ -88,14 +94,14 @@ upgrade_step() {
 	[[ ! -e "${new_dir}" ]] || die "${new_dir} exists already"
 
 	log "PostgreSQL ${old} -> ${new}: ${old_dir} -> ${new_dir}"
-	find "${old_dir}" -xdev \! -user postgres -exec chown postgres:postgres {} +
+	find "${old_dir}" -xdev \! -user "${PG_OS_UID}" -exec chown "${PG_OS_UID}:${PG_OS_GID}" {} +
 	mkdir -p "${step_dir}"
 	rm -rf "${work}"
 	mkdir -m 0700 "${work}"
-	chown postgres:postgres "${step_dir}" "${work}"
+	chown "${PG_OS_UID}:${PG_OS_GID}" "${step_dir}" "${work}"
 
 	sock="$(mktemp -d)"
-	chown postgres:postgres "${sock}"
+	chown "${PG_OS_UID}:${PG_OS_GID}" "${sock}"
 	probe_old_cluster "${bin_old}" "${old_dir}" "${sock}"
 
 	checksum="$(as_postgres "${bin_old}/pg_controldata" "${old_dir}" | sed -n 's/^Data page checksum version: *//p')"

@@ -18,7 +18,7 @@ ROLES = PROJECT_ROOT / "roles"
 ROLE = ROLES / "web-app-atmo"
 TEMPLATE = "roles/web-app-atmo/templates/env/bridge.j2"
 INCLUDE = "roles/sys-svc-container/templates/env.j2"
-BRIDGE_ACCOUNT = "web-app-mobilizon-atmo-bridge"
+BRIDGE_ACCOUNT = "atmo-bridge"
 PLATFORM_ADMIN = "platform_administrator"
 VARIABLES = {
     "HOST_TIMEZONE": "UTC",

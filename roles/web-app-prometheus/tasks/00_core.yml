@@ -29,7 +29,7 @@
     path: "{{ lookup('volume', application_id, 'instances').source }}"
     state: directory
     owner: root
-    group: "65534"
+    group: "{{ lookup('users', 'nobody').gid }}"
     mode: "0750"
 
 - name: "📄 Render Prometheus config files (local + swarm peers)"

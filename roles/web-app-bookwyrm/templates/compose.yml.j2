@@ -15,6 +15,9 @@
         BOOKWYRM_VERSION:    "{{ BOOKWYRM_VERSION }}"
         BOOKWYRM_REPOSITORY: "{{ BOOKWYRM_REPOSITORY }}"
         BOOKWYRM_REF:        "{{ BOOKWYRM_REF }}"
+        BOOKWYRM_USER:       "{{ BOOKWYRM_USER }}"
+        BOOKWYRM_UID:        "{{ BOOKWYRM_UID }}"
+        BOOKWYRM_GID:        "{{ BOOKWYRM_GID }}"
     {{ lookup('container_image', application_id, 'bookwyrm') }}
     {{ lookup('compose_only', 'container_name', BOOKWYRM_CONTAINER) }}
     hostname: "{{ container_hostname }}"

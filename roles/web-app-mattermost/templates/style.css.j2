@@ -107,6 +107,7 @@ html:not([data-design-app-theme="custom"]) body {
 }
 
 html:not([data-design-app-theme="custom"]) body .btn-primary,
+html:not([data-design-app-theme="custom"]) body [class*="_button--emphasis-primary_"]:not([class*="_button--destructive_"]),
 html:not([data-design-app-theme="custom"]) body .SendMessageButton {
 {% for name, token in fills.items() %}
   --{{ name }}: var(--design-{{ token }});

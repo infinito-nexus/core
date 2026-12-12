@@ -21,10 +21,16 @@ def _index(tasks, needle):
     )
 
 
+def _flatten(tasks):
+    for task in tasks:
+        yield task
+        yield from _flatten(task.get("block", []))
+
+
 def _seed_includes(tasks):
     return [
         task
-        for task in tasks
+        for task in _flatten(tasks)
         if task.get("ansible.builtin.include_role", {}).get("tasks_from") == SEED_TASKS
     ]
 

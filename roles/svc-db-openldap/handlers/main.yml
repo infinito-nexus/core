@@ -51,6 +51,32 @@
   register: r
   failed_when: r.rc not in [0, 68]
 
+- name: 🔌 Load syncprov module in OpenLDAP (cn=config via EXTERNAL)
+  ansible.builtin.shell: >-
+    container exec -i {{ lookup('container_address', 'svc-db-openldap', 'openldap') }}
+    ldapmodify -Q -Y EXTERNAL -H {{ OPENLDAP_CONFIG_URI }}
+    -f "{{ [OPENLDAP_LDIF_PATH_DOCKER, 'configuration/08_syncprov_module.ldif'] | path_join }}"
+  vars:
+    compose_mode_force: ""
+  listen:
+    - "import-configuration-ldif-files"
+  register: r
+  failed_when: >-
+    r.rc != 0 and
+    not (r.stderr | default('') | ldap_modify_noop)
+
+- name: ➕ Add syncprov overlay (cn=config via EXTERNAL)
+  ansible.builtin.shell: >-
+    container exec -i {{ lookup('container_address', 'svc-db-openldap', 'openldap') }}
+    ldapadd -Q -Y EXTERNAL -H {{ OPENLDAP_CONFIG_URI }}
+    -f "{{ [OPENLDAP_LDIF_PATH_DOCKER, 'configuration/09_syncprov_overlay.ldif'] | path_join }}"
+  vars:
+    compose_mode_force: ""
+  listen:
+    - "import-configuration-ldif-files"
+  register: r
+  failed_when: r.rc not in [0, 68]
+
 - name: 🛂 Converge the data backend ACL (cn=config via EXTERNAL)
   ansible.builtin.shell: >-
     container exec -i {{ lookup('container_address', 'svc-db-openldap', 'openldap') }}

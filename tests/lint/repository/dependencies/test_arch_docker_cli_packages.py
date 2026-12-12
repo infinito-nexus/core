@@ -12,7 +12,11 @@ from . import PROJECT_ROOT
 PKGBUILD = PROJECT_ROOT / "packaging" / "arch" / "PKGBUILD"
 ROLE_PACKAGES = PROJECT_ROOT / "roles" / "sys-svc-container" / "meta" / "packages.yml"
 SOURCE_DEPENDS = Path(__file__).parent / "fixtures" / "pkgbuild_depends.sh"
-ROLE_SET = {"docker-cli": {"Archlinux": ["docker", "docker-buildx", "docker-compose"]}}
+ROLE_IDS = ("container-runtime", "docker-cli")
+ROLE_SET = {
+    "container-runtime": {"Archlinux": ["docker"]},
+    "docker-cli": {"Archlinux": ["docker-buildx", "docker-compose"]},
+}
 
 
 def pkgbuild_depends(path: Path) -> list[str]:
@@ -38,10 +42,16 @@ def missing_docker_cli_packages(path: Path, packages: dict) -> list[str]:
         packages: a parsed ``meta/packages.yml`` of sys-svc-container.
 
     Returns:
-        Every Archlinux ``docker-cli`` package the PKGBUILD does not depend on.
+        Every Archlinux ``container-runtime`` and ``docker-cli`` package the
+        PKGBUILD does not depend on.
     """
     depends = set(pkgbuild_depends(path))
-    return [name for name in packages["docker-cli"]["Archlinux"] if name not in depends]
+    return [
+        name
+        for package_id in ROLE_IDS
+        for name in packages[package_id]["Archlinux"]
+        if name not in depends
+    ]
 
 
 def _pkgbuild(folder: str, depends: str) -> Path:
