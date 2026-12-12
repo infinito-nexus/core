@@ -1,5 +1,6 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
   {% set service_update_order = 'stop-first' %}
+  {% set service_replicas_forced = 1 %}
   {% set service_name = 'mattermost' %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
