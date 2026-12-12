@@ -6,6 +6,6 @@
 #   path      role directory inside the repository, named like the group
 web-app-cst-cosmos:
   url: https://github.com/kevinveenbirkenbach/cosmos.git
-  version: v0.6.1
-  commit: 4c063bebd8d588053ae67964238121f9f0440720
+  version: v0.6.2
+  commit: 44b2d050ea0f4f595cc254f9ddc1e9835c9b495a
   path: ansible/roles/web-app-cst-cosmos
