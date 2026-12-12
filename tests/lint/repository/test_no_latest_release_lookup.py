@@ -2,27 +2,29 @@ from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 
-from utils.cache.files import read_text
+from utils.cache.files import iter_project_files_with_content
 
 from . import PROJECT_ROOT
 
-_DEPLOY_DIRS = ("roles", "tasks", "playbooks", "group_vars", "templates")
-_SUFFIXES = frozenset({".yml", ".yaml", ".j2", ".sh", ".py"})
+_DEPLOY_DIRS = frozenset({"roles", "tasks", "playbooks", "group_vars", "templates"})
+_SUFFIXES = (".yml", ".yaml", ".j2", ".sh", ".py")
 _LATEST_RE = re.compile(r"github\.com/(?:repos/)?[\w.-]+/[\w.-]+/releases/latest\b")
 
 
 def _offenders() -> list[str]:
     offenders: list[str] = []
-    for top in _DEPLOY_DIRS:
-        for path in sorted((PROJECT_ROOT / top).rglob("*")):
-            if path.suffix not in _SUFFIXES or not path.is_file():
-                continue
-            rel = path.relative_to(PROJECT_ROOT).as_posix()
-            for number, line in enumerate(read_text(str(path)).splitlines(), 1):
-                if _LATEST_RE.search(line):
-                    offenders.append(f"{rel}:{number}: {line.strip()[:100]}")
-    return offenders
+    for path, text in iter_project_files_with_content(
+        extensions=_SUFFIXES, exclude_tests=True
+    ):
+        rel = Path(path).relative_to(PROJECT_ROOT).as_posix()
+        if rel.split("/", 1)[0] not in _DEPLOY_DIRS:
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if _LATEST_RE.search(line):
+                offenders.append(f"{rel}:{number}: {line.strip()[:100]}")
+    return sorted(offenders)
 
 
 class TestNoLatestReleaseLookup(unittest.TestCase):
