@@ -1,2 +1,9 @@
 ---
 platform_administrator: {}
+pgadmin:
+  username: pgadmin
+  uid: 5050
+  gid: 0
+  scope: container
+  accounts: []
+  description: "Runtime user of dpage/pgadmin4, measured with getent: pgadmin:x:5050:0"

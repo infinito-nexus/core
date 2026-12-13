@@ -20,7 +20,7 @@ fi
 
 if [[ -z "${CI_SYNC_MAIN_TOKEN:-}" ]]; then
 	echo "ERROR: secret CI_SYNC_MAIN_TOKEN is not set, so ${GITHUB_REPOSITORY}:main cannot be synced from ${source_remote}." >&2
-	echo "Create it as described in docs/contributing/tools/github/actions/secrets.md, or disable the sync through the repository variable CI_SYNC_MAIN_SOURCE_REPOSITORY." >&2
+	echo "Create it with 'make ci-sync-main-token-setup repo=${GITHUB_REPOSITORY}' (docs/contributing/tools/github/actions/secrets.md), or disable the sync through the repository variable CI_SYNC_MAIN_SOURCE_REPOSITORY." >&2
 	exit 1
 fi
 

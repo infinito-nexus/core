@@ -31,8 +31,8 @@ OPENPOST_TRUSTED_PROXY_CIDRS: >-
   {%- endfor -%}
   {{ _cidrs }}
 
-OPENPOST_ADMIN_USERNAME: "{{ lookup('users', 'web-app-openpost-breakglass').username }}"
-OPENPOST_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-openpost-breakglass').password }}"
+OPENPOST_ADMIN_USERNAME: "{{ lookup('users', 'openpost-breakglass').username }}"
+OPENPOST_ADMIN_PASSWORD: "{{ lookup('users', 'openpost-breakglass').password }}"
 OPENPOST_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email | regex_replace('@', '+' ~ OPENPOST_ADMIN_USERNAME ~ '@') }}"
 OPENPOST_ORGANISATION_WORKSPACE: "{{ SOFTWARE_NAME }}"
 
@@ -65,7 +65,9 @@ OPENPOST_SIMULATOR_HOSTS: "{{ lookup('config', application_id, 'services.simulat
 OPENPOST_PROVIDER: "{{ lookup('config', application_id, 'services.provider') }}"
 OPENPOST_PROVIDER_ENABLED: "{{ lookup('config', application_id, 'services.provider.enabled') | bool }}"
 OPENPOST_PROVIDER_NAME: "{{ OPENPOST_PROVIDER.name }}"
-OPENPOST_PROVIDER_UID: "{{ OPENPOST_PROVIDER.uid }}"
+OPENPOST_PROVIDER_USER: "{{ lookup('users', 'provider').username }}"
+OPENPOST_PROVIDER_UID: "{{ lookup('users', 'provider').uid }}"
+OPENPOST_PROVIDER_GID: "{{ lookup('users', 'provider').gid }}"
 OPENPOST_PROVIDER_HOSTS: "{{ OPENPOST_PROVIDER.network_aliases }}"
 OPENPOST_PROVIDER_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'provider'] | path_join }}"
 OPENPOST_PROVIDER_CONFIG_HOST: "{{ [OPENPOST_PROVIDER_DIR, 'provider.json'] | path_join }}"
@@ -116,7 +118,9 @@ OPENPOST_CROSSPOSTER_ROUTES: >-
   {{ _routes }}
 OPENPOST_CROSSPOSTER_ENABLED: "{{ lookup('config', application_id, 'services.crossposter.enabled') | bool }}"
 OPENPOST_CROSSPOSTER_NAME: "{{ OPENPOST_CROSSPOSTER.name }}"
-OPENPOST_CROSSPOSTER_UID: "{{ OPENPOST_CROSSPOSTER.uid }}"
+OPENPOST_CROSSPOSTER_USER: "{{ lookup('users', 'crossposter').username }}"
+OPENPOST_CROSSPOSTER_UID: "{{ lookup('users', 'crossposter').uid }}"
+OPENPOST_CROSSPOSTER_GID: "{{ lookup('users', 'crossposter').gid }}"
 OPENPOST_CROSSPOSTER_TOKEN_NAME: "crossposter"
 OPENPOST_CROSSPOSTER_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'crossposter'] | path_join }}"
 OPENPOST_CROSSPOSTER_STATE_FILE: "{{ [OPENPOST_CROSSPOSTER_DIR, 'state.json'] | path_join }}"
@@ -133,7 +137,7 @@ OPENPOST_CROSSPOSTER_SEED_PROBES:
   mastodon: /api/v1/accounts/verify_credentials
   pixelfed: /api/v1/accounts/verify_credentials
   peertube: /api/v1/users/me
-OPENPOST_PIXELFED_PHP_USER: "33"
+OPENPOST_PIXELFED_PHP_USER: "{{ lookup('config', 'web-app-pixelfed', 'users.www-data.uid') }}"
 OPENPOST_PIXELFED_APP_DIR: "{{ lookup('volume', 'web-app-pixelfed', 'data').target | dirname }}"
 OPENPOST_SEED_PEERTUBE_USERNAME: "root"
 OPENPOST_SEED_PEERTUBE_PASSWORD: "{{ (lookup('users', 'platform_administrator').password | string)[:50] }}"

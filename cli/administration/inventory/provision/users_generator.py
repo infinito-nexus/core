@@ -20,6 +20,7 @@ from cli.administration.inventory.ruamel_io import (
     vault_value,
 )
 from utils.cache.users import get_user_defaults
+from utils.cache.users.scope import is_container_scoped
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -130,6 +131,8 @@ def required_user_policies(
 
     required: dict[str, dict[str, str | None]] = {}
     for username, declared in declarations.items():
+        if all(is_container_scoped(overrides) for _, overrides in declared):
+            continue
         by_resolved_role = any(users_file in resolved for users_file, _ in declared)
         stated = any(
             isinstance(overrides.get("password"), str) for _, overrides in declared

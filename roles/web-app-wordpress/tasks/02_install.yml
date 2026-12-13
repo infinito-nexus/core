@@ -26,6 +26,24 @@
     wp config set WP_AUTO_UPDATE_CORE false --raw --type=constant --path={{ WORDPRESS_DOCKER_HTML_PATH }}
   changed_when: true
 
+- name: "🔍 Read the theme a fresh install and every new site start with"
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config get WP_DEFAULT_THEME --type=constant
+    --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+  register: wordpress_default_theme
+  changed_when: false
+  failed_when: wordpress_default_theme.rc not in [0, 1]
+
+- name: "🎨 Pin the theme a fresh install and every new site start with"
+  when: wordpress_default_theme.stdout | trim != WORDPRESS_DEFAULT_THEME
+  ansible.builtin.shell: >
+    container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+    wp config set WP_DEFAULT_THEME {{ WORDPRESS_DEFAULT_THEME | quote }}
+    --type=constant
+    --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+  changed_when: true
+
 - name: "▶️ Run WordPress core install via WP CLI"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   shell: >

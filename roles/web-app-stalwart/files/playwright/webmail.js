@@ -1,6 +1,6 @@
 const { expect } = require("@playwright/test");
 
-const { performKeycloakLoginForm, gotoOnion, waitForEmailInMailbox } = require("./personas");
+const { performKeycloakLoginForm, gotoOnion, roundcubeSettled, waitForEmailInMailbox } = require("./personas");
 const { webmailBaseUrl, expectedOidcAuthUrl } = require("./env");
 const { resolveTimeout } = require("./timeouts");
 
@@ -21,18 +21,6 @@ async function roundcubeSsoLogin(page, username, password) {
   await performKeycloakLoginForm(page, username, password);
   await page.locator("#messagelist, .compose, a[href*='_action=compose'], .toolbar").first()
     .waitFor({ state: "visible", timeout: resolveTimeout(60_000) });
-}
-
-/**
- * Args:
- *   page: Playwright page on a Roundcube view; resolves once its init ran and none of its requests is in flight.
- */
-async function roundcubeSettled(page) {
-  await page.waitForFunction(
-    () => Boolean(window.rcmail && window.rcmail.loaded && window.jQuery && window.jQuery.active === 0),
-    null,
-    { timeout: resolveTimeout(30_000) },
-  );
 }
 
 async function sendMail(page, recipient, subject, body) {
@@ -64,4 +52,4 @@ async function roundcubeLogout(page) {
   await logout.first().click();
 }
 
-module.exports = { roundcubeSsoLogin, roundcubeLogout, roundcubeSettled, sendMail, waitForEmailInMailbox };
+module.exports = { roundcubeSsoLogin, roundcubeLogout, sendMail, waitForEmailInMailbox };

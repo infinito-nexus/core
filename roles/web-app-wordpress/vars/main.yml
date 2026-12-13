@@ -27,7 +27,7 @@ WORDPRESS_MU_PLUGINS: "{{ lookup('config', application_id, 'addons') | dict2item
 WORDPRESS_ADDONS_INSTALLED: "{{ (WORDPRESS_PLUGINS + WORDPRESS_MU_PLUGINS) | map(attribute='key') | list }}"
 WORDPRESS_ADDONS_REQUIRED: "{{ lookup('config', application_id, 'addons') | dict2items | selectattr('value.required', 'defined') | selectattr('value.required') |
   map(attribute='key') | list }}"
-WORDPRESS_USER: "www-data"
+WORDPRESS_USER: "{{ lookup('users', 'www-data').username }}"
 WORDPRESS_LITELLM_ENV_ID: "{{ lookup('config', application_id, 'addons.ai-engine.config.environment.id') }}"
 WORDPRESS_MCP_ENABLED: "{{ lookup('config', application_id, 'mcp.enabled') }}"
 WORDPRESS_MCP_SERVICE_KEY: "{{ lookup('config', application_id, 'mcp.endpoint.service_key') }}"
@@ -100,13 +100,13 @@ WORDPRESS_DESIGN_PALETTE: "{{ lookup('design_palette', lookup('config', 'web-svc
 WORDPRESS_DESIGN_SYNC: >-
   mkdir -p "$(dirname "$1")" && cat > "$1.new" &&
   if cmp -s "$1.new" "$1"; then rm "$1.new"; else mv "$1.new" "$1" && echo CHANGED; fi
+WORDPRESS_DEFAULT_THEME: twentytwentyfive
 WORDPRESS_DESIGN_CONFIG:
   enabled: "{{ WORDPRESS_DESIGN_ENABLED | string | lower }}"
   directory: "{{ WORDPRESS_DESIGN_DIRECTORY }}"
   logos: "{{ WORDPRESS_DESIGN_LOGOS if WORDPRESS_DESIGN.logo is string else {} }}"
   stylesheets: "{{ WORDPRESS_DESIGN_STYLESHEETS }}"
-  global_styles:
-    twentytwentyfive: "{{ lookup('file', [role_path, 'files/json/global-styles.twentytwentyfive.json'] | path_join) | from_json }}"
+  global_styles: "{{ {WORDPRESS_DEFAULT_THEME: lookup('file', [role_path, 'files/json/global-styles.' ~ WORDPRESS_DEFAULT_THEME ~ '.json'] | path_join) | from_json} }}"
   scheme:
     name: "{{ service_provider.platform.titel }}"
     colors:

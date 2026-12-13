@@ -21,6 +21,8 @@ _oidc_client_id: "{{ OIDC_OVERRIDE.CLIENT.ID if OIDC_OVERRIDE is defined and OID
 _oidc_account_url: "{{ _oidc_client_issuer_url ~ '/account' }}"
 _oidc_protocol_oidc: "{{ _oidc_client_issuer_url ~ '/protocol/openid-connect' }}"
 
+KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
+
 defaults_oidc:
   URL: "{{ _oidc_url }}"
   CLIENT:

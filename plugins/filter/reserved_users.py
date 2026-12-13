@@ -2,6 +2,8 @@ import re
 
 from ansible.errors import AnsibleFilterError
 
+from utils.cache.users.scope import is_container_scoped
+
 
 def _accounts(user):
     accounts = user.get("accounts", [])
@@ -23,7 +25,7 @@ def reserved_usernames(users_dict):
     results = []
 
     for user in users_dict.values():
-        if not isinstance(user, dict):
+        if not isinstance(user, dict) or is_container_scoped(user):
             continue
         if "identity" in _accounts(user):
             continue

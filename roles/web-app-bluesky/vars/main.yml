@@ -152,6 +152,8 @@ BLUESKY_BROKER_BUILD_CONTEXT: "{{ [ lookup('container', application_id, 'directo
 BLUESKY_BROKER_SRC_DIR: "{{ role_path }}/files/login-broker"
 BLUESKY_BROKER_BASE_IMAGE: "{{ lookup('config', application_id, 'services.broker.image') }}"
 BLUESKY_BROKER_BASE_VERSION: "{{ lookup('config', application_id, 'services.broker.version') }}"
+BLUESKY_BROKER_UID: "{{ lookup('users', 'node').uid }}"
+BLUESKY_BROKER_GID: "{{ lookup('users', 'node').gid }}"
 BLUESKY_BROKER_SERVICE: "broker"
 BLUESKY_BROKER_STORE_PATH: "/data/accounts.json"
 BLUESKY_BROKER_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ BLUESKY_BROKER_SERVICE ~ '.name') }}"
