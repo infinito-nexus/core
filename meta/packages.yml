@@ -223,6 +223,15 @@ nfs-client:
     - nfs-utils
   batch: false
 
+nftables:
+  Archlinux:
+    - nftables
+  Debian:
+    - nftables
+  RedHat:
+    - nftables
+  batch: false
+
 npm:
   Archlinux:
     - npm
