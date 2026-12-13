@@ -12,5 +12,5 @@
   when: wireguard_present.rc != 0
 
 - name: "♻️ Converge the live '{{ mesh_name }}'"
-  ansible.builtin.include_tasks: utils/interface_live.yml
+  ansible.builtin.include_tasks: utils/interface/live.yml
   when: wireguard_present.rc == 0
