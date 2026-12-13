@@ -1,4 +1,7 @@
 ---
+nftables:
+  shared: true
+
 wireguard:
   Archlinux:
     - procps-ng
