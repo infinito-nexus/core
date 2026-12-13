@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, sleep
 
-from keycloak_admin import KeycloakError, ServiceAccount
+from keycloak_admin import KeycloakError, KeycloakHTTPError, ServiceAccount
 from organization import MARKER, ROLES, WORKSPACE_ID, find, groups
 
 from utils.tls.client import tls_context
@@ -263,7 +263,9 @@ class Workspace:
         Returns:
             The workspace, reloaded every CLAIM_POLL_SECONDS until none of its
             members is :meth:`unclaimed`; as it stands, after one stderr line,
-            once CLAIM_WAIT_SECONDS passed or a reload failed.
+            once CLAIM_WAIT_SECONDS passed or a reload failed on transport
+            (KeycloakHTTPError, OSError, HTTPException). A reload that finds
+            the workspace broken raises KeycloakError.
         """
         deadline = monotonic() + CLAIM_WAIT_SECONDS
         loaded = cls.load(kc, workspace, action)
@@ -282,7 +284,7 @@ class Workspace:
             sleep(CLAIM_POLL_SECONDS)
             try:
                 loaded = cls.load(kc, workspace, action)
-            except (KeycloakError, OSError, http.client.HTTPException) as error:
+            except (KeycloakHTTPError, OSError, http.client.HTTPException) as error:
                 print(
                     f"reload for the {claim_source} claim of "
                     + " ".join(waiting)

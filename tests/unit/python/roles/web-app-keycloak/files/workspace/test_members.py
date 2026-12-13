@@ -778,7 +778,7 @@ class TestOutput(unittest.TestCase):
 
     def test_a_failed_reload_ends_the_wait_with_the_roster_loaded(self) -> None:
         for error in (
-            workspaces.KeycloakError("503"),
+            workspaces.KeycloakHTTPError("GET", "organizations", 503),
             ConnectionResetError("503"),
             http.client.BadStatusLine("\x15\x03\x01 not-http\r\n"),
         ):
@@ -790,6 +790,18 @@ class TestOutput(unittest.TestCase):
                 self.assertEqual(err.count("\n"), 1)
                 self.assertIn(type(error).__name__, err)
                 self.assertIn(BOB, err)
+
+    def test_a_workspace_broken_during_the_wait_aborts_the_task(self) -> None:
+        def break_workspace(paused: int) -> None:
+            org_id = next(iter(self.h.kc.org_groups))
+            groups = self.h.kc.org_groups[org_id]
+            groups.pop(next(iter(groups)))
+
+        self.h.roster.unlink(missing_ok=True)
+        status, pauses, _ = self.waited_sync(MAILBOX, break_workspace)
+        self.assertNotEqual(status, 0)
+        self.assertEqual(pauses, 1)
+        self.assertFalse(self.h.roster.exists())
 
     def test_members_prints_each_change(self) -> None:
         status, lines = self.h.task(
