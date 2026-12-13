@@ -27,6 +27,7 @@ OTHER_ROLE = "ws-probe-provision"
 TOKEN = "s.probe"
 OWN = "tenant/data/ws-probe/playwright-isolation-probe"
 FOREIGN = "platform/data/provision/hetzner"
+DROPPED = "tenant/data/ws-probe/connection-dropped"
 LOGIN = "/v1/auth/jwt/login"
 REVOKE = "/v1/auth/token/revoke-self"
 
@@ -51,6 +52,8 @@ class _OpenBaoBehindProxy(BaseHTTPRequestHandler):
         self.server.seen.append((self.command, self.path))
         path = self.path.removeprefix(self.server.origin)
         token = self.headers.get("X-Vault-Token")
+        if path == f"/v1/{DROPPED}":
+            return
         if path == LOGIN and body.get("role") == ROLE:
             status, answer = 200, {"auth": {"client_token": TOKEN}}
         elif path == LOGIN:
@@ -152,6 +155,22 @@ class OpenBaoProbeTests(unittest.TestCase):
                 ("POST", ONION + LOGIN),
             ],
         )
+
+    def test_a_path_without_an_answer_reports_000_and_the_token_is_still_revoked(self):
+        code, out, err = self.run_probe(
+            "isolation", ONION, "none", ROLE, OWN, DROPPED, FOREIGN
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(
+            _lines(out, "status"), [f"{OWN} 404", f"{DROPPED} 000", f"{FOREIGN} 403"]
+        )
+        self.assertEqual(self.server.seen[-1], ("POST", ONION + REVOKE))
+
+    def test_logins_without_a_role_report_no_login(self):
+        code, out, err = self.run_probe("logins", ONION, "none")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(_lines(out, "login"), [])
+        self.assertEqual(self.server.seen, [])
 
     def test_a_refused_login_reports_no_status(self):
         code, out, _ = self.run_probe("isolation", ONION, "none", OTHER_ROLE, FOREIGN)

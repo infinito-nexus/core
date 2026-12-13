@@ -34,6 +34,7 @@ TASK_JWT_ENV = "SEMAPHORE_JWT"
 LOGIN_PATH = "auth/jwt/login"
 REVOKE_PATH = "auth/token/revoke-self"
 TIMEOUT_SECONDS = 30
+NO_ANSWER_STATUS = "000"
 
 
 class ProbeError(Exception):
@@ -151,13 +152,28 @@ def isolation(open_url, origin, env, role, paths, out):
     if not token:
         print(f"PROBE login failed {status}", file=out)
         return 1
-    for path in paths:
-        print(
-            f"PROBE status {path} {call(open_url, origin, 'GET', path, token)[0]}",
-            file=out,
-        )
-    call(open_url, origin, "POST", REVOKE_PATH, token)
+    try:
+        for path in paths:
+            try:
+                status = call(open_url, origin, "GET", path, token)[0]
+            except ProbeError:
+                status = NO_ANSWER_STATUS
+            print(f"PROBE status {path} {status}", file=out)
+    finally:
+        revoke(open_url, origin, token)
     return 0
+
+
+def revoke(open_url, origin, token):
+    """Args:
+        open_url: see ``opener``.
+        origin: the OpenBao origin.
+        token: the token to revoke; an unanswered call leaves it to its TTL.
+    """
+    try:
+        call(open_url, origin, "POST", REVOKE_PATH, token)
+    except ProbeError:
+        return
 
 
 def logins(open_url, origin, env, roles, out):
@@ -175,7 +191,7 @@ def logins(open_url, origin, env, roles, out):
         status, token = login(open_url, origin, env, role)
         print(f"PROBE login {role} {status}", file=out)
         if token:
-            call(open_url, origin, "POST", REVOKE_PATH, token)
+            revoke(open_url, origin, token)
     return 0
 
 
@@ -190,19 +206,23 @@ def main(argv, env, out, err, open_url=None):
     Returns:
         The exit code.
     """
-    if len(argv) < 4 or argv[0] not in MODES:
+    if (
+        len(argv) < 3
+        or argv[0] not in MODES
+        or (argv[0] == "isolation" and len(argv) < 4)
+    ):
         print(
             f"openbao_probe.py: expects {'|'.join(MODES)} <origin> <cafile> <role> ...",
             file=err,
         )
         return 2
-    mode, origin, cafile, role, *rest = argv
+    mode, origin, cafile, *rest = argv
     open_url = open_url or opener(cafile, env)
     try:
         code = (
-            isolation(open_url, origin, env, role, rest, out)
+            isolation(open_url, origin, env, rest[0], rest[1:], out)
             if mode == "isolation"
-            else logins(open_url, origin, env, [role, *rest], out)
+            else logins(open_url, origin, env, rest, out)
         )
     except ProbeError as error:
         print(f"openbao_probe.py: {error}", file=err)

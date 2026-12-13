@@ -9,6 +9,8 @@ const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-semaphore/files/playwright/test-workspace-survival.js");
 const APP_CONTROL = { name: "app-control", id: 1 };
 const MOVED_PROJECT = 999;
+const RUNNER_TAG = "export-runner";
+const LINK = "https://store.example/export.tar";
 
 /**
  * Returns:
@@ -29,6 +31,8 @@ function platform() {
     unstaged: [],
     events: [],
     hang: null,
+    failTeardown: false,
+    secret: null,
   };
 }
 
@@ -57,10 +61,22 @@ function fakeShared(state) {
   return {
     env: { projectName: APP_CONTROL.name, userGroupPath: "/users" },
     signInAsAdministrator: async () => {},
+    beforeEach: async () => {},
+    signInViaOidc: async () => {},
+    logout: async () => {},
     apiResponse: async () => ({ status: () => 204 }),
     api: async (page, method, url, body) => {
       if (url === "/users") {
         return [];
+      }
+      if (url === "/runners") {
+        return [{ tags: [RUNNER_TAG], active: true }];
+      }
+      if (url === "/projects") {
+        return [...state.projects.values()].map((id) => ({ id }));
+      }
+      if (/\/schedules$/.test(url)) {
+        return [{ template_id: 1, active: true, cron_format: "5 4 * * 1" }];
       }
       const [, id] = url.match(/^\/project\/\d+\/environment(?:\/(\d+))?$/);
       const others = state.environments.filter((environment) => String(environment.id) !== id);
@@ -95,6 +111,9 @@ function fakeWorkspaces(state) {
     skipWithoutPlatformHost: () => {},
     workspaceFixture: () => ({ workspace: crypto.randomUUID(), applying: false, destroyed: false, giteaToken: null, repository: false, staged: [] }),
     openWorkspace: async (shared, browser, fixture) => {
+      if (state.hang === "open") {
+        return NEVER;
+      }
       fixture.context = await browser.newContext();
       fixture.page = {};
       Object.assign(fixture, { applying: true, repository: true });
@@ -106,6 +125,9 @@ function fakeWorkspaces(state) {
     closeWorkspace: async (shared, fixture) => {
       if (state.hang === "destroy") {
         return NEVER;
+      }
+      if (state.failTeardown) {
+        throw new Error("the teardown of the workspace failed");
       }
       if (fixture.applying && !fixture.destroyed) {
         state.destroyed.push(fixture.workspace);
@@ -124,7 +146,25 @@ function fakeWorkspaces(state) {
       return { id: state.moved.has(name) ? MOVED_PROJECT : state.projects.get(name) };
     },
     storeVaultToken: async () => "vault",
-    vaultWrite: async () => {},
+    vaultWrite: async (context, token, mount, path, fields) => {
+      state.secret = fields.value;
+      if (state.hang === "plant") {
+        return NEVER;
+      }
+    },
+    namedTemplate: async () => ({ id: 1 }),
+    runProbe: async (shared, fixture, projectId, script, args) => ({ nonce: args[0] }),
+    probeLines: (run) => [run.nonce],
+    expectSucceeded: () => {},
+    runTemplate: async () => ({ lines: [LINK] }),
+    lastLine: (lines) => lines[lines.length - 1],
+    http: async () => ({ body: async () => Buffer.alloc(0) }),
+    expectStatus: async () => {},
+    readTar: () => [{ name: "passphrase.age", data: Buffer.alloc(0) }, { name: "secrets.kdbx", data: Buffer.alloc(0) }],
+    ageIdentity: () => ({ privateKey: "key" }),
+    ageDecrypt: () => Buffer.from("passphrase"),
+    readKdbx: () => [{ Title: "survival/planted#value", Password: state.secret }],
+    registerRecipient: async () => {},
     storeGiteaToken: async () => "gitea",
     markedOrganization: async () => "organization",
     keycloakAdmin: async (context, method) => (method === "GET" ? [{ name: "Owner", id: "owners" }] : null),
@@ -161,7 +201,7 @@ function load(state) {
         keycloakAdminCreateUser: async (request, base, realm, user) => `id-${user.username}`,
         keycloakAdminDeleteUser: async (request, base, realm, id) => state.deleted.push(id),
         realmUsername: (tag) => `${tag}${state.applied}`,
-        requireDotenvValue: (value) => value,
+        requireDotenvValue: (value) => value ?? RUNNER_TAG,
       },
       "./personas/utils/workspace": { strictFlag: (value) => value === "true" },
       "./workspace-fixture": fakeWorkspaces(state),
@@ -171,8 +211,17 @@ function load(state) {
   globals.module.exports.register(fakeShared(state));
   const browser = { newContext: async () => ({ newPage: async () => ({}), close: async () => {}, request: {} }) };
   return (update) => {
+    const previous = process.env.DEPLOY_IS_UPDATE;
     process.env.DEPLOY_IS_UPDATE = String(update);
-    return bodies[0]({ browser });
+    try {
+      return bodies[0]({ browser });
+    } finally {
+      if (previous === undefined) {
+        delete process.env.DEPLOY_IS_UPDATE;
+      } else {
+        process.env.DEPLOY_IS_UPDATE = previous;
+      }
+    }
   };
 }
 
@@ -267,4 +316,88 @@ test("a retry after a check the timeout ended reports it and releases the plant"
     markers(state).map((marker) => [marker.SURVIVAL_OWNER_ID, /did not finish/.test(marker.SURVIVAL_VERDICT)]),
     [[undefined, true]],
   );
+});
+
+test("a plant the timeout cut off is swept by the rerun and never planted twice", async () => {
+  const state = platform();
+  const run = load(state);
+  state.hang = "plant";
+  assert.equal(await stalled(run(false)), "stalled");
+  const [partial] = markers(state);
+  state.hang = null;
+  await run(false);
+  assert.deepEqual(state.destroyed, [partial.SURVIVAL_WORKSPACE]);
+  assert.deepEqual(
+    markers(state).map((marker) => [marker.SURVIVAL_WORKSPACE === partial.SURVIVAL_WORKSPACE, marker.SURVIVAL_PLANTING]),
+    [[false, undefined]],
+  );
+});
+
+test("a plant cut off before the apply is swept without a destroy and never planted twice", async () => {
+  const state = platform();
+  const run = load(state);
+  state.hang = "open";
+  assert.equal(await stalled(run(false)), "stalled");
+  const [partial] = markers(state);
+  state.hang = null;
+  await run(false);
+  assert.deepEqual(state.destroyed, []);
+  assert.deepEqual(state.unstaged, [`ws-${partial.SURVIVAL_WORKSPACE}/survival/planted`]);
+  assert.deepEqual(
+    markers(state).map((marker) => [marker.SURVIVAL_WORKSPACE === partial.SURVIVAL_WORKSPACE, marker.SURVIVAL_PLANTING]),
+    [[false, undefined]],
+  );
+});
+
+test("the update deploy never verifies a plant that did not finish and releases it", async () => {
+  const state = platform();
+  const run = load(state);
+  state.hang = "plant";
+  assert.equal(await stalled(run(false)), "stalled");
+  const [partial] = markers(state);
+  state.hang = null;
+  await assert.rejects(run(true), /did not finish planting ws-\S+, so there is nothing to check/);
+  assert.deepEqual(state.destroyed, [partial.SURVIVAL_WORKSPACE]);
+  assert.deepEqual(markers(state), []);
+});
+
+test("a teardown failure after a passed survival check does not poison the retry", async () => {
+  const state = platform();
+  const run = load(state);
+  await run(false);
+  const [planted] = markers(state);
+  state.failTeardown = true;
+  await assert.rejects(run(true), /the teardown of the workspace failed/);
+  assert.deepEqual(
+    markers(state).map((marker) => [marker.SURVIVAL_OWNER_ID, marker.SURVIVAL_VERDICT]),
+    [[planted.SURVIVAL_OWNER_ID, ""]],
+  );
+  state.failTeardown = false;
+  await run(true);
+  assert.deepEqual(state.destroyed, [planted.SURVIVAL_WORKSPACE]);
+  assert.deepEqual(
+    markers(state).map((marker) => [marker.SURVIVAL_OWNER_ID, marker.SURVIVAL_VERDICT]),
+    [[undefined, ""]],
+  );
+});
+
+test("the helper leaves DEPLOY_IS_UPDATE as it found it", async () => {
+  const before = process.env.DEPLOY_IS_UPDATE;
+  try {
+    for (const previous of [undefined, "sentinel"]) {
+      if (previous === undefined) {
+        delete process.env.DEPLOY_IS_UPDATE;
+      } else {
+        process.env.DEPLOY_IS_UPDATE = previous;
+      }
+      await load(platform())(false);
+      assert.equal(process.env.DEPLOY_IS_UPDATE, previous);
+    }
+  } finally {
+    if (before === undefined) {
+      delete process.env.DEPLOY_IS_UPDATE;
+    } else {
+      process.env.DEPLOY_IS_UPDATE = before;
+    }
+  }
 });

@@ -1510,7 +1510,8 @@ async function openbaoReach(shared, fixture) {
  */
 function openbaoProbe(mode) {
   const program = fs.readFileSync(`${__dirname}/${OPENBAO_PROBE}`, "utf8");
-  return `exec python3 -I - ${mode} "$@" <<'PY'\n${program}PY\n`;
+  const body = program.endsWith("\n") ? program : `${program}\n`;
+  return `exec python3 -I - ${mode} "$@" <<'PY'\n${body}PY\n`;
 }
 
 /**
