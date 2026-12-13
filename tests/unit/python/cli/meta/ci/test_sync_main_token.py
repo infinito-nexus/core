@@ -4,6 +4,8 @@ import contextlib
 import io
 import subprocess
 import unittest
+from datetime import date
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from cli.meta.ci import sync_main_token as wizard
@@ -15,14 +17,18 @@ TOKEN = "github_pat_11SECRETBODY"
 class FakeGh:
     def __init__(
         self,
-        logged_in: bool = True,
+        logged_out: bool = False,
         stored: str = "",
-        seen: str = REPO,
+        list_fails: bool = False,
+        blind: bool = False,
+        seen_other: str = "",
         set_fails: bool = False,
     ):
-        self.logged_in = logged_in
+        self.logged_out = logged_out
         self.stored = stored
-        self.seen = seen
+        self.list_fails = list_fails
+        self.blind = blind
+        self.seen = seen_other or REPO
         self.set_fails = set_fails
         self.calls: list[tuple[list[str], str | None, str | None]] = []
 
@@ -30,11 +36,11 @@ class FakeGh:
         self.calls.append((list(args), stdin, token))
         stdout, code = "", 0
         if args[:2] == ["auth", "status"]:
-            code = 0 if self.logged_in else 1
+            code = int(self.logged_out)
         elif args[:2] == ["secret", "list"]:
-            stdout = self.stored
+            stdout, code = self.stored, int(self.list_fails)
         elif args[:2] == ["api", f"/repos/{REPO}"]:
-            stdout, code = (f"{self.seen}\n", 0) if self.seen else ("", 1)
+            stdout, code = ("", 1) if self.blind else (f"{self.seen}\n", 0)
         elif args[:2] == ["secret", "set"]:
             code = 1 if self.set_fails else 0
         return subprocess.CompletedProcess(["gh", *args], code, stdout, "")
@@ -43,7 +49,7 @@ class FakeGh:
         return [call for call in self.calls if call[0][:2] == ["secret", "set"]]
 
 
-def run(gh: FakeGh, answers: list[str], token: str = TOKEN) -> tuple[int, str]:
+def run(gh: FakeGh, answers: list[str], token: str) -> tuple[int, str]:
     out = io.StringIO()
     replies = iter(answers)
     with contextlib.redirect_stdout(out):
@@ -54,7 +60,7 @@ def run(gh: FakeGh, answers: list[str], token: str = TOKEN) -> tuple[int, str]:
 class TestTheWizard(unittest.TestCase):
     def test_the_token_goes_to_the_fork_on_stdin_and_never_into_an_argument(self):
         gh = FakeGh()
-        code, out = run(gh, [])
+        code, out = run(gh, [], TOKEN)
         self.assertEqual(code, 0)
         [(args, stdin, token)] = gh.stores()
         self.assertEqual(args, ["secret", "set", wizard.NAME, "--repo", REPO])
@@ -64,21 +70,20 @@ class TestTheWizard(unittest.TestCase):
 
     def test_the_proof_runs_as_the_pasted_token(self):
         gh = FakeGh()
-        run(gh, [])
+        run(gh, [], TOKEN)
         proofs = [call for call in gh.calls if call[0][:2] == ["api", f"/repos/{REPO}"]]
         self.assertEqual([call[2] for call in proofs], [TOKEN])
 
     def test_a_classic_token_is_refused(self):
         gh = FakeGh()
-        code, _ = run(gh, [], token="ghp_CLASSICSECRET")
+        code, _ = run(gh, [], "ghp_CLASSICSECRET")
         self.assertEqual(code, 1)
         self.assertEqual(gh.stores(), [])
 
     def test_a_token_that_cannot_see_the_fork_is_refused(self):
-        for seen in ("", "acme/other"):
-            with self.subTest(seen=seen):
-                gh = FakeGh(seen=seen)
-                code, _ = run(gh, [])
+        for gh in (FakeGh(blind=True), FakeGh(seen_other="acme/other")):
+            with self.subTest(blind=gh.blind, seen=gh.seen):
+                code, _ = run(gh, [], TOKEN)
                 self.assertEqual(code, 1)
                 self.assertEqual(gh.stores(), [])
 
@@ -86,14 +91,30 @@ class TestTheWizard(unittest.TestCase):
         for answer, stores in (("", 0), ("n", 0), ("y", 1)):
             with self.subTest(answer=answer):
                 gh = FakeGh(stored=f"OTHER\n{wizard.NAME}\n")
-                code, _ = run(gh, [answer])
+                code, _ = run(gh, [answer], TOKEN)
                 self.assertEqual(code, 0)
                 self.assertEqual(len(gh.stores()), stores)
 
-    def test_it_stops_without_a_gh_login(self):
-        gh = FakeGh(logged_in=False)
-        self.assertEqual(run(gh, [])[0], 1)
+    def test_it_stops_when_gh_cannot_list_the_secrets(self):
+        gh = FakeGh(list_fails=True)
+        self.assertEqual(run(gh, [], TOKEN)[0], 1)
         self.assertEqual(gh.stores(), [])
+
+    def test_it_stops_without_a_gh_login(self):
+        gh = FakeGh(logged_out=True)
+        self.assertEqual(run(gh, [], TOKEN)[0], 1)
+        self.assertEqual(gh.stores(), [])
+
+    def test_it_stops_without_gh_before_asking_anything(self):
+        out = io.StringIO()
+        with (
+            mock.patch.object(wizard.shutil, "which", return_value=None),
+            mock.patch.object(wizard, "run") as wizard_run,
+            contextlib.redirect_stdout(out),
+        ):
+            code = wizard.main(["--repo", REPO])
+        self.assertEqual(code, 1)
+        wizard_run.assert_not_called()
 
     def test_it_stops_on_a_repo_that_is_no_owner_and_name(self):
         out = io.StringIO()
@@ -102,16 +123,23 @@ class TestTheWizard(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_a_refused_store_fails(self):
-        self.assertEqual(run(FakeGh(set_fails=True), [])[0], 1)
+        self.assertEqual(run(FakeGh(set_fails=True), [], TOKEN)[0], 1)
 
     def test_the_page_asks_for_the_fork_owner_and_the_permissions_the_push_needs(self):
-        query = parse_qs(urlsplit(wizard.token_url(REPO)).query)
+        query = parse_qs(urlsplit(wizard.token_url(REPO, date(2026, 12, 13))).query)
         self.assertEqual(query["target_name"], ["acme"])
         self.assertEqual(
             {key: query[key] for key in wizard.PERMISSIONS},
             {key: [value] for key, value in wizard.PERMISSIONS.items()},
         )
         self.assertLessEqual(len(query["name"][0]), 40)
+
+    def test_a_rerun_on_another_day_names_a_new_token(self):
+        names = {
+            parse_qs(urlsplit(wizard.token_url(REPO, day)).query)["name"][0]
+            for day in (date(2026, 12, 13), date(2027, 3, 1))
+        }
+        self.assertEqual(len(names), 2)
 
 
 if __name__ == "__main__":
