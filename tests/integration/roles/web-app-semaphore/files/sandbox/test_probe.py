@@ -42,6 +42,15 @@ class TestSandboxProbe(unittest.TestCase):
         self.assertTrue(probe.alive(report["child"]))
         self.assertTrue(report["child_mem"])
 
+    def test_negative_control_paths_it_cannot_reach_stay_unreported(self):
+        gone = self.root / "gone"
+        report = self.run_probe(gone / "token", gone / "work", gone / "tmp")
+        self.assertEqual(
+            [read for read in report["reads"] if str(self.root) in read],
+            [f"task {self.other}"],
+        )
+        self.assertNotIn("token", report["reads"])
+
 
 class TestProbeClasses(unittest.TestCase):
     def setUp(self):
