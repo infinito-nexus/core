@@ -81,6 +81,7 @@ install_appimage() {
   test -x "${scratch}/squashfs-root/usr/bin/${binary##*/}"
   mkdir -p "${appdir%/*}"
   mv "${scratch}/squashfs-root" "${appdir}"
+  chmod -R a+rX "${appdir}"
   ln -s "${appdir}/usr/bin/${binary##*/}" "${binary}"
 }
 
