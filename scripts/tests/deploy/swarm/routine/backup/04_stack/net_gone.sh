@@ -3,7 +3,7 @@
 #   $1 STACK_NAME  stack whose overlay networks must be gone from this node
 set -euo pipefail
 
-STACK_NAME="${1:?usage: 04_stack_net_gone.sh STACK_NAME}"
+STACK_NAME="${1:?usage: 04_stack/net_gone.sh STACK_NAME}"
 LABEL="label=com.docker.stack.namespace=${STACK_NAME}"
 node="$(hostname)"
 
