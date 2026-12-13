@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 Ask = Callable[[str], str]
@@ -48,11 +48,11 @@ def run_gh(
     )
 
 
-def token_url(repo: str, today: date) -> str:
+def token_url(repo: str, created: datetime) -> str:
     """
     Args:
         repo: the ``owner/repo`` whose ``main`` the token pushes.
-        today: the day the token is created, part of its name.
+        created: when the token is created; its minute is part of the name.
 
     Returns:
         The GitHub page creating a fine-grained token for the repository's owner
@@ -60,7 +60,7 @@ def token_url(repo: str, today: date) -> str:
     """
     owner = repo.partition("/")[0]
     query = {
-        "name": f"{NAME} {today.isoformat()}",
+        "name": f"{NAME} {created:%Y-%m-%d %H:%M}",
         "description": f"Pushes the synced main into {repo} for the Sync main job.",
         "target_name": owner,
         **PERMISSIONS,
@@ -155,7 +155,7 @@ def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
             print(f"Kept the stored {NAME}.")
             return 0
         print("2/4 Creating the token")
-        print(f"  Open {token_url(repo, datetime.now(UTC).date())}")
+        print(f"  Open {token_url(repo, datetime.now(UTC))}")
         print(f"  Repository access: Only select repositories, {repo} alone.")
         print("  Pick an expiration date and note it, then generate the token.")
         token = secret_ask("  Paste the token (not echoed): ").strip()

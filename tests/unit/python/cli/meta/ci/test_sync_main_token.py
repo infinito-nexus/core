@@ -4,7 +4,7 @@ import contextlib
 import io
 import subprocess
 import unittest
-from datetime import date
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,37 +12,32 @@ from cli.meta.ci import sync_main_token as wizard
 
 REPO = "acme/infinito-nexus-core"
 TOKEN = "github_pat_11SECRETBODY"
+CREATED = datetime(2026, 12, 13, 2, 58, tzinfo=UTC)
 
 
 class FakeGh:
     def __init__(
-        self,
-        logged_out: bool = False,
-        stored: str = "",
-        list_fails: bool = False,
-        blind: bool = False,
-        seen_other: str = "",
-        set_fails: bool = False,
+        self, stored: str = "", seen_other: str = "", fails: tuple[str, ...] = ()
     ):
-        self.logged_out = logged_out
+        """
+        Args:
+            stored: the secret names ``gh secret list`` prints.
+            seen_other: the repository the token sees instead of the fork.
+            fails: the ``gh`` calls, by their first two words, that exit 1.
+        """
         self.stored = stored
-        self.list_fails = list_fails
-        self.blind = blind
         self.seen = seen_other or REPO
-        self.set_fails = set_fails
+        self.fails = fails
         self.calls: list[tuple[list[str], str | None, str | None]] = []
 
     def __call__(self, args, stdin, token):
         self.calls.append((list(args), stdin, token))
-        stdout, code = "", 0
-        if args[:2] == ["auth", "status"]:
-            code = int(self.logged_out)
-        elif args[:2] == ["secret", "list"]:
-            stdout, code = self.stored, int(self.list_fails)
+        code = int(" ".join(args[:2]) in self.fails)
+        stdout = ""
+        if args[:2] == ["secret", "list"]:
+            stdout = self.stored
         elif args[:2] == ["api", f"/repos/{REPO}"]:
-            stdout, code = ("", 1) if self.blind else (f"{self.seen}\n", 0)
-        elif args[:2] == ["secret", "set"]:
-            code = 1 if self.set_fails else 0
+            stdout = f"{self.seen}\n"
         return subprocess.CompletedProcess(["gh", *args], code, stdout, "")
 
     def stores(self) -> list[tuple[list[str], str | None, str | None]]:
@@ -81,8 +76,11 @@ class TestTheWizard(unittest.TestCase):
         self.assertEqual(gh.stores(), [])
 
     def test_a_token_that_cannot_see_the_fork_is_refused(self):
-        for gh in (FakeGh(blind=True), FakeGh(seen_other="acme/other")):
-            with self.subTest(blind=gh.blind, seen=gh.seen):
+        for gh in (
+            FakeGh(fails=("api /repos/" + REPO,)),
+            FakeGh(seen_other="acme/other"),
+        ):
+            with self.subTest(fails=gh.fails, seen=gh.seen):
                 code, _ = run(gh, [], TOKEN)
                 self.assertEqual(code, 1)
                 self.assertEqual(gh.stores(), [])
@@ -96,12 +94,12 @@ class TestTheWizard(unittest.TestCase):
                 self.assertEqual(len(gh.stores()), stores)
 
     def test_it_stops_when_gh_cannot_list_the_secrets(self):
-        gh = FakeGh(list_fails=True)
+        gh = FakeGh(fails=("secret list",))
         self.assertEqual(run(gh, [], TOKEN)[0], 1)
         self.assertEqual(gh.stores(), [])
 
     def test_it_stops_without_a_gh_login(self):
-        gh = FakeGh(logged_out=True)
+        gh = FakeGh(fails=("auth status",))
         self.assertEqual(run(gh, [], TOKEN)[0], 1)
         self.assertEqual(gh.stores(), [])
 
@@ -123,10 +121,10 @@ class TestTheWizard(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_a_refused_store_fails(self):
-        self.assertEqual(run(FakeGh(set_fails=True), [], TOKEN)[0], 1)
+        self.assertEqual(run(FakeGh(fails=("secret set",)), [], TOKEN)[0], 1)
 
     def test_the_page_asks_for_the_fork_owner_and_the_permissions_the_push_needs(self):
-        query = parse_qs(urlsplit(wizard.token_url(REPO, date(2026, 12, 13))).query)
+        query = parse_qs(urlsplit(wizard.token_url(REPO, CREATED)).query)
         self.assertEqual(query["target_name"], ["acme"])
         self.assertEqual(
             {key: query[key] for key in wizard.PERMISSIONS},
@@ -134,10 +132,10 @@ class TestTheWizard(unittest.TestCase):
         )
         self.assertLessEqual(len(query["name"][0]), 40)
 
-    def test_a_rerun_on_another_day_names_a_new_token(self):
+    def test_a_rerun_a_minute_later_names_a_new_token(self):
         names = {
-            parse_qs(urlsplit(wizard.token_url(REPO, day)).query)["name"][0]
-            for day in (date(2026, 12, 13), date(2027, 3, 1))
+            parse_qs(urlsplit(wizard.token_url(REPO, created)).query)["name"][0]
+            for created in (CREATED, CREATED + timedelta(minutes=1))
         }
         self.assertEqual(len(names), 2)
 
