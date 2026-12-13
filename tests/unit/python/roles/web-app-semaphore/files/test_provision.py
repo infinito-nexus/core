@@ -82,11 +82,20 @@ class TestProviderTokenIsolation(unittest.TestCase):
 
 
 class ScsCase(TempCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.records = {}
+        cls.platform = FakePlatform(cls.records, {})
+        cls.addClassCleanup(cls.platform.stop)
+
     def setUp(self):
         super().setUp()
-        self.records = {CUSTOMER_SCS: dict(CUSTOMER), PLATFORM_SCS: dict(PLATFORM)}
-        self.platform = FakePlatform(self.records, {})
-        self.addCleanup(self.platform.stop)
+        self.records.clear()
+        self.records.update(
+            {CUSTOMER_SCS: dict(CUSTOMER), PLATFORM_SCS: dict(PLATFORM)}
+        )
+        self.platform.reads.clear()
+        self.platform.logins.clear()
         self.bao = provision.remote.OpenBao(self.platform.origin, "")
         self.bao.login(f"{WORKSPACE}-provision", JWT)
         patcher = mock.patch.object(

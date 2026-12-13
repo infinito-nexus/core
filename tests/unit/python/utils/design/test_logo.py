@@ -60,10 +60,14 @@ class TestRenderAssets(unittest.TestCase):
         "#00152c",
     )
 
-    def test_every_slot_renders_png_and_svg_at_its_size(self) -> None:
-        assets = render_assets(
-            LOGO, "Gitea", "git.example.org", *self.COLORS, self.SLOTS
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.assets = render_assets(
+            LOGO, "Gitea", "git.example.org", *cls.COLORS, cls.SLOTS
         )
+
+    def test_every_slot_renders_png_and_svg_at_its_size(self) -> None:
+        assets = self.assets
         for name, spec in self.SLOTS.items():
             with self.subTest(slot=name):
                 image = Image.open(io.BytesIO(assets[f"{name}.png"]))
@@ -75,9 +79,7 @@ class TestRenderAssets(unittest.TestCase):
                 self.assertTrue(svg.endswith("</svg>"))
 
     def test_text_carries_fill_and_outline(self) -> None:
-        assets = render_assets(
-            LOGO, "Gitea", "git.example.org", *self.COLORS, self.SLOTS
-        )
+        assets = self.assets
         texts = TEXT_RE.findall(assets["banner.svg"].decode("utf-8"))
         self.assertEqual(
             [content for _, content in texts], ["Gitea", "git.example.org"]
@@ -88,9 +90,7 @@ class TestRenderAssets(unittest.TestCase):
             self.assertIn("textLength=", attrs)
 
     def test_frame_slot_takes_the_frame_colors(self) -> None:
-        assets = render_assets(
-            LOGO, "Gitea", "git.example.org", *self.COLORS, self.SLOTS
-        )
+        assets = self.assets
         texts = TEXT_RE.findall(assets["topbar.svg"].decode("utf-8"))
         self.assertEqual([content for _, content in texts], ["Gitea"])
         for attrs, _ in texts:
@@ -99,9 +99,7 @@ class TestRenderAssets(unittest.TestCase):
         self.assertNotEqual(assets["topbar.png"], assets["header.png"])
 
     def test_page_slots_switch_text_colors_in_dark_mode(self) -> None:
-        assets = render_assets(
-            LOGO, "Gitea", "git.example.org", *self.COLORS, self.SLOTS
-        )
+        assets = self.assets
         dark_rule = (
             "@media (prefers-color-scheme: dark){text{fill:#7fb2ff;stroke:#0b1220}}"
         )
@@ -113,9 +111,7 @@ class TestRenderAssets(unittest.TestCase):
                 self.assertNotIn(b"<style", assets[f"{name}.svg"])
 
     def test_favicon_holds_every_size(self) -> None:
-        assets = render_assets(
-            LOGO, "Gitea", "git.example.org", *self.COLORS, self.SLOTS
-        )
+        assets = self.assets
         icon = Image.open(io.BytesIO(assets["favicon.ico"]))
         self.assertEqual(icon.info["sizes"], {(16, 16), (32, 32), (48, 48), (64, 64)})
 

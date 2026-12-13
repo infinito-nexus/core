@@ -12,6 +12,7 @@ the payloads it cached that way.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import unittest
@@ -73,6 +74,13 @@ def tearDownModule() -> None:
     _reset_rendered_caches_for_tests()
 
 
+@functools.cache
+def _role_vars(role: str) -> Mapping[str, Any]:
+    return DataLoader().load_from_file(
+        str(ROLES / role / ROLE_FILE_VARS_MAIN), trusted_as_template=True
+    )
+
+
 def render(
     role: str,
     template: str,
@@ -102,9 +110,7 @@ def render(
             login["method"][method] = {"enabled": enabled}
     loader = DataLoader()
     variables = {
-        **loader.load_from_file(
-            str(ROLES / role / ROLE_FILE_VARS_MAIN), trusted_as_template=True
-        ),
+        **_role_vars(role),
         **extra,
         "group_names": sorted({role, *mode}),
         "applications": applications,

@@ -14,6 +14,7 @@ import tempfile
 import textwrap
 import unittest
 import urllib.parse
+from functools import cache
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
@@ -210,9 +211,6 @@ def _services(path: str):
     return node
 
 
-CLIENT_ID = _services("services.sso.oidc.clients.dashboard")
-
-
 def _lookup(name, *args, **_kwargs):
     if name == "config" and args[1] == "services.tor.enabled":
         return False
@@ -226,9 +224,13 @@ def _lookup(name, *args, **_kwargs):
 
 
 LOGOUT_URL = f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/logout"
-LOGOUT_I18N = keyed_catalogue(
-    PROJECT_ROOT, logout_context, load_yaml(CATALOGUE), PROJECT_ROOT, "core"
-)
+
+
+@cache
+def _logout_i18n() -> dict[str, dict[str, str]]:
+    return keyed_catalogue(
+        PROJECT_ROOT, logout_context, load_yaml(CATALOGUE), PROJECT_ROOT, "core"
+    )
 
 
 def _context() -> dict:
@@ -256,7 +258,7 @@ def _context() -> dict:
         "DASHBOARD_OIDC_ENABLED": True,
         "DASHBOARD_KEYCLOAK_IFRAME_ENABLED": False,
         "DASHBOARD_KEYCLOAK_LOGIN_URL": f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/auth",
-        "DASHBOARD_OIDC_CLIENT_ID": CLIENT_ID,
+        "DASHBOARD_OIDC_CLIENT_ID": _services("services.sso.oidc.clients.dashboard"),
         "DASHBOARD_LOCATION_SILENT_CHECK": role_vars["DASHBOARD_LOCATION_SILENT_CHECK"],
         "DASHBOARD_LOGOUT_EVERYWHERE_MARKER": _services(
             "services.sso.oidc.logout_everywhere"
@@ -264,7 +266,7 @@ def _context() -> dict:
         "DASHBOARD_LOGOUT_EVERYWHERE_CLASS": role_vars[
             "DASHBOARD_LOGOUT_EVERYWHERE_CLASS"
         ],
-        "DASHBOARD_LOGOUT_I18N": LOGOUT_I18N,
+        "DASHBOARD_LOGOUT_I18N": _logout_i18n(),
         "RBAC": {"GROUP": {"CLAIM": "groups"}},
     }
 
@@ -282,6 +284,7 @@ def _render(template: str) -> str:
     return env.get_template(template).render(**_context())
 
 
+@cache
 def _account_items() -> dict[str, dict]:
     """Return the Account menu items of the rendered header, keyed by name."""
     header = load_yaml_str(_render(MENU))["header"]["children"]
@@ -289,31 +292,31 @@ def _account_items() -> dict[str, dict]:
     return {item["name"]: item for item in account["children"]}
 
 
-DEVICE_ITEM = _account_items()[LOGOUT_I18N["en"]["choice_device"]]
-EVERYWHERE_ITEM = _account_items()[LOGOUT_I18N["en"]["choice_everywhere"]]
+def _item(choice: str) -> dict:
+    return _account_items()[_logout_i18n()["en"][choice]]
 
 
 class TestAccountMenuChoices(unittest.TestCase):
     def test_this_device_is_a_plain_link_to_the_confirmation_page(self) -> None:
-        self.assertEqual(DEVICE_ITEM["url"], LOGOUT_URL)
-        self.assertNotIn("id_token_hint", DEVICE_ITEM["url"])
-        self.assertEqual(DEVICE_ITEM["target"], "_top")
-        self.assertNotIn("onclick", DEVICE_ITEM)
+        self.assertEqual(_item("choice_device")["url"], LOGOUT_URL)
+        self.assertNotIn("id_token_hint", _item("choice_device")["url"])
+        self.assertEqual(_item("choice_device")["target"], "_top")
+        self.assertNotIn("onclick", _item("choice_device"))
 
     def test_this_device_carries_no_marker_the_dashboard_intercepts(self) -> None:
         self.assertNotIn(
             _context()["DASHBOARD_LOGOUT_EVERYWHERE_CLASS"],
-            DEVICE_ITEM["icon"]["class"].split(),
+            _item("choice_device")["icon"]["class"].split(),
         )
 
     def test_everywhere_leads_to_the_dashboard_marker(self) -> None:
         self.assertEqual(
-            EVERYWHERE_ITEM["url"],
+            _item("choice_everywhere")["url"],
             DASHBOARD + _services("services.sso.oidc.logout_everywhere"),
         )
         self.assertIn(
             _context()["DASHBOARD_LOGOUT_EVERYWHERE_CLASS"],
-            EVERYWHERE_ITEM["icon"]["class"].split(),
+            _item("choice_everywhere")["icon"]["class"].split(),
         )
 
 
@@ -331,9 +334,9 @@ class TestDashboardLogoutChoices(unittest.TestCase):
                     str(driver),
                     str(script),
                     f"{KEYCLOAK}/realms/{REALM}/account",
-                    CLIENT_ID,
-                    DEVICE_ITEM["icon"]["class"],
-                    EVERYWHERE_ITEM["icon"]["class"],
+                    _services("services.sso.oidc.clients.dashboard"),
+                    _item("choice_device")["icon"]["class"],
+                    _item("choice_everywhere")["icon"]["class"],
                     DASHBOARD,
                 ],
                 capture_output=True,

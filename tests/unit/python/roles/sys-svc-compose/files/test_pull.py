@@ -26,10 +26,13 @@ def _load_module(rel_path: str, name: str) -> ModuleType:
 
 
 class TestComposePull(unittest.TestCase):
-    def setUp(self) -> None:
-        self.m = _load_module(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.m = _load_module(
             "roles/sys-svc-compose/files/python/pull.py", "compose_pull_mod"
         )
+
+    def setUp(self) -> None:
         no_systemd = patch("shutil.which", return_value=None)
         no_systemd.start()
         self.addCleanup(no_systemd.stop)
@@ -692,8 +695,9 @@ class TestBuildHandlersSharePullCache(unittest.TestCase):
 
 
 class TestPullHandlerStopsOnALostDaemon(unittest.TestCase):
-    def setUp(self) -> None:
-        self.m = _load_module(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.m = _load_module(
             "roles/sys-svc-compose/files/python/pull.py", "compose_pull_mod_rc"
         )
         handler = next(
@@ -705,7 +709,7 @@ class TestPullHandlerStopsOnALostDaemon(unittest.TestCase):
         )
         env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
         env.tests["succeeded"] = lambda result: not result.get("failed", False)
-        self.until = env.compile_expression(handler["until"])
+        cls.until = staticmethod(env.compile_expression(handler["until"]))
 
     def test_a_lost_daemon_ends_the_retries(self) -> None:
         self.assertTrue(self.until(pull={"failed": True, "rc": self.m.DAEMON_LOST_RC}))

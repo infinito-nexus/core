@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import importlib.util
 import itertools
 import json
@@ -122,6 +123,11 @@ def to_bool(value: Any) -> bool:
     return str(value).strip().lower() in ("true", "yes", "on", "1")
 
 
+@functools.cache
+def _ansible_registry() -> tuple[dict[str, Any], dict[str, Any]]:
+    return AnsibleFilters().filters(), AnsibleTests().tests()
+
+
 def jinja(native: bool) -> Environment:
     """Return a strict Jinja environment carrying the filters and tests the role uses.
 
@@ -134,12 +140,18 @@ def jinja(native: bool) -> Environment:
     env = (NativeEnvironment if native else Environment)(
         autoescape=True, undefined=StrictUndefined
     )
-    env.filters.update(AnsibleFilters().filters())
-    env.tests.update(AnsibleTests().tests())
+    filters, tests = _ansible_registry()
+    env.filters.update(filters)
+    env.tests.update(tests)
     env.filters["bool"] = to_bool
     env.filters["xwiki_enabled_install_items"] = _filters.xwiki_enabled_install_items
     env.filters["xwiki_extension_status"] = _filters.xwiki_extension_status
     return env
+
+
+@functools.cache
+def _shared_jinja(native: bool) -> Environment:
+    return jinja(native)
 
 
 def render(value: Any, context: dict[str, Any]) -> Any:
@@ -157,7 +169,7 @@ def render(value: Any, context: dict[str, Any]) -> Any:
     if isinstance(value, list):
         return [render(item, context) for item in value]
     if isinstance(value, str):
-        return jinja(native=True).from_string(value).render(context)
+        return _shared_jinja(native=True).from_string(value).render(context)
     return value
 
 
@@ -193,6 +205,7 @@ def tasks_of(path: Any) -> list[dict[str, Any]]:
     return flatten(load_yaml_str(read_text(str(path))))
 
 
+@functools.cache
 def role_vars() -> dict[str, Any]:
     """Return the role's vars/main.yml unrendered.
 
@@ -238,6 +251,7 @@ def scoped_tasks_of(path: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     return scoped(load_yaml_str(read_text(str(path))), {})
 
 
+@functools.cache
 def render_stages() -> list[dict[str, Any]]:
     """Return the vars in scope at every xwiki.properties render, in deploy order.
 
@@ -262,7 +276,7 @@ def switches_of(stage: dict[str, Any], flags: dict[str, bool]) -> tuple[bool, ..
     Returns:
         ``(oidc, ldap, s3)`` as the render sees them.
     """
-    env = jinja(native=False)
+    env = _shared_jinja(native=False)
     return tuple(
         to_bool(env.from_string(str(stage[name])).render(**flags)) for name in SWITCHES
     )
@@ -518,6 +532,11 @@ def without_blob_extension(flags: dict[str, bool]) -> set[str] | None:
     return {plugin["id"] for plugin in plugins(flags)} - {BLOB_S3}
 
 
+@functools.cache
+def _probed(wiki: Callable[[dict[str, bool]], set[str] | None]) -> tuple[dict, ...]:
+    return tuple({**flags, READY: probe(flags, wiki(flags))} for flags in flag_sets())
+
+
 def inventories(
     wiki: Callable[[dict[str, bool]], set[str] | None],
 ) -> list[dict[str, bool]]:
@@ -530,7 +549,7 @@ def inventories(
         One mapping per entry of ``flag_sets()`` carrying
         ``xwiki_extensions_ready`` as the probe chain sets it.
     """
-    return [{**flags, READY: probe(flags, wiki(flags))} for flags in flag_sets()]
+    return [dict(flags) for flags in _probed(wiki)]
 
 
 class Placeholder(str):
@@ -542,6 +561,7 @@ class Placeholder(str):
         return Placeholder(f"{self}.{name}")
 
 
+@functools.cache
 def include_chain_vars() -> set[str]:
     """Return the defaults and vars of the roles svc-stack includes down to sys-svc-compose.
 
@@ -625,6 +645,7 @@ def render_compose(scope: dict[str, Any], flags: dict[str, bool], origin: str) -
     return env.from_string(source).render(context)
 
 
+@functools.cache
 def compose_scopes() -> dict[str, dict[str, Any]]:
     """Return the vars in scope at the bootstrap and the final compose.yml render.
 

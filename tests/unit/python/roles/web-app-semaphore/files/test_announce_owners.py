@@ -111,12 +111,18 @@ class Realm:
 
 
 class AnnounceCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self.stub = OpenBaoStub(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.stub = OpenBaoStub(
             tokens={BAO_TOKEN: ["platform/export/"]},
             logins={(announce.ROLE, JWT): BAO_TOKEN},
         )
-        self.addCleanup(self.stub.close)
+        cls.addClassCleanup(cls.stub.close)
+
+    def setUp(self) -> None:
+        self.stub.kv.clear()
+        self.stub.requests.clear()
+        self.stub.login_count = 0
         self.stub.put(
             "platform/export/keycloak",
             {"client_id": "export", "client_secret": CLIENT_SECRET},

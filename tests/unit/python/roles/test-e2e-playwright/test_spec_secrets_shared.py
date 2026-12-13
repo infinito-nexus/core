@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import os
 import re
 import subprocess
@@ -152,12 +153,12 @@ def squat_violations(tasks: list[dict]) -> list[str]:
     return problems
 
 
+@functools.cache
 def helper_texts() -> dict[str, str]:
-    """Read every file that starts a helper of the role with ``python3``.
-
+    """
     Returns:
         The text of each role task file, of ``vars/main.yml`` and of
-        ``rerun-spec.sh`` by path.
+        ``rerun-spec.sh`` by path, scanned once; copy it before changing it.
     """
     tasks = str(ROLE / "tasks") + os.sep
     paths = [
@@ -295,7 +296,7 @@ class TestSpecSecretsSharedNegativeControls(unittest.TestCase):
         )
 
     def test_a_helper_started_without_isolation_is_caught(self) -> None:
-        texts = helper_texts()
+        texts = dict(helper_texts())
         vars_main = str(ROLE / ROLE_FILE_VARS_MAIN)
         texts[vars_main] = texts[vars_main].replace("'-I', ", "", 1)
         self.assertEqual(unisolated(texts), [vars_main])

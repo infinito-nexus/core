@@ -9,7 +9,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from utils.cache.applications import (
-    get_merged_applications,
+    get_lazy_applications,
     get_variant_overrides_only,
 )
 from utils.domains.default_primary import default_domain_primary
@@ -31,7 +31,7 @@ def _rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any
             README replay on the shared target.
 
     Returns:
-        The role's configuration as ``get_merged_applications`` renders it
+        The role's configuration as ``get_lazy_applications`` renders it
         with a real Ansible templar.
     """
     applications = {APP: copy.deepcopy(override)} if override else {}
@@ -39,7 +39,7 @@ def _rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        return get_merged_applications(variables=variables, templar=templar)[APP]
+        return get_lazy_applications(variables=variables, templar=templar)[APP]
 
 
 @functools.cache

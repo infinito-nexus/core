@@ -650,13 +650,14 @@ def runner_env_findings(env: str) -> list[str]:
 
 
 class TestRunnerIsolation(unittest.TestCase):
-    def setUp(self):
-        self.server_env = _text(SERVER_ENV)
-        self.runner_env = _text(RUNNER_ENV)
-        self.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
-        self.dockerfile = _text(DOCKERFILE)
-        self.variables = _yaml(ROLE_FILE_VARS_MAIN)
-        self.volumes = load_volumes()
+    @classmethod
+    def setUpClass(cls):
+        cls.server_env = _text(SERVER_ENV)
+        cls.runner_env = _text(RUNNER_ENV)
+        cls.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
+        cls.dockerfile = _text(DOCKERFILE)
+        cls.variables = _yaml(ROLE_FILE_VARS_MAIN)
+        cls.volumes = load_volumes()
 
     def test_the_server_hands_every_template_to_the_runner(self):
         self.assertEqual(remote_runner_findings(self.server_env), [])

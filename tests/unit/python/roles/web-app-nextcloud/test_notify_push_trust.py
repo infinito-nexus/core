@@ -15,6 +15,7 @@ and ``container_networks`` lookups in both deployment modes.
 from __future__ import annotations
 
 import contextlib
+import copy
 import re
 import unittest
 from ipaddress import ip_address, ip_network
@@ -114,6 +115,8 @@ class _Stack:
 
     def __init__(self, applications: dict, mode: str) -> None:
         self.mode = mode
+        self._rendered: dict = {}
+        self._networks = None
         self.variables = _variables(applications, mode)
         loader = DataLoader()
         self.hops = self._lookup(ProxyHopsLookup, [APP])
@@ -204,13 +207,21 @@ class _Stack:
             expression: a value of ``vars/main.yml`` or ``vars/system.yml``.
             enabled: the value of ``NEXTCLOUD_NOTIFY_PUSH_ENABLED``.
         """
-        env = NativeEnvironment(undefined=StrictUndefined)
-        return env.from_string(expression).render(
-            self._context(env, expression, enabled)
-        )
+        key = (expression, enabled)
+        if key not in self._rendered:
+            env = NativeEnvironment(undefined=StrictUndefined)
+            self._rendered[key] = env.from_string(expression).render(
+                self._context(env, expression, enabled)
+            )
+        return copy.deepcopy(self._rendered[key])
 
     def push_networks(self) -> dict:
         """The daemon's ``networks:`` mapping as ``compose.yml.j2`` renders it."""
+        if self._networks is None:
+            self._networks = self._render_push_networks()
+        return copy.deepcopy(self._networks)
+
+    def _render_push_networks(self) -> dict:
         fragment = _push_networks_fragment()
         env = Environment(
             undefined=StrictUndefined,

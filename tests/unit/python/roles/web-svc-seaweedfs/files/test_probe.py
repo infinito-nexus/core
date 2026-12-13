@@ -498,11 +498,16 @@ def _probe_on(node: FakeSwarmNode) -> tuple[int, list[str], mock.MagicMock]:
 
 
 class TestSwarmProbe(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.healthy_node = FakeSwarmNode()
+        cls.healthy_run = _probe_on(cls.healthy_node)
+
     def test_swarm_reaches_the_gateway_in_its_container_and_never_the_host_port(
         self,
     ) -> None:
-        node = FakeSwarmNode()
-        status, failures, host_port = _probe_on(node)
+        node = self.healthy_node
+        status, failures, host_port = self.healthy_run
         self.assertEqual([], failures)
         self.assertEqual(0, status)
         host_port.assert_not_called()
@@ -527,8 +532,7 @@ class TestSwarmProbe(unittest.TestCase):
     def test_the_restart_check_leaves_one_engine_on_the_data_directory(
         self,
     ) -> None:
-        node = FakeSwarmNode()
-        _probe_on(node)
+        node = self.healthy_node
         self.assertEqual(["cid2"], node.running())
         self.assertNotIn(["container", "restart", "cid1"], node.calls)
 

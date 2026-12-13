@@ -662,6 +662,27 @@ class Sandbox:
         spec["zone"]["api"] = f"{self.platform.origin}{CLOUDFLARE_ZONES}"
         credentials.write_text(json.dumps(spec), encoding="utf-8")
 
+    def reset(self):
+        platform = self.platform
+        platform.secrets.clear()
+        platform.secrets.update(default_secrets(self.dns.port))
+        platform.objects.clear()
+        platform.zones.clear()
+        platform.reads.clear()
+        platform.logins.clear()
+        platform.children.clear()
+        platform.revoked.clear()
+        platform.revoke_status = 204
+        platform.s3_requests.clear()
+        platform.cloudflare_requests.clear()
+        platform.cloudflare_answer = None
+        self.dns.questions.clear()
+        self.write_catalogs(services_catalog())
+        self.set_plan({"state": [], "outputs": OUTPUTS})
+        self.log.unlink(missing_ok=True)
+        for tfvars in (self.checkout / "provision").glob("*.tfvars.json"):
+            tfvars.unlink()
+
     def write_catalogs(self, catalogs):
         for provider, catalog in catalogs.items():
             (self.catalogs / f"{provider}.json").write_text(

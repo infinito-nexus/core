@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import unittest
 import unittest.mock as mock
 
@@ -39,6 +40,7 @@ class _Config(LookupBase):
         return [node]
 
 
+@functools.cache
 def load(path):
     return DataLoader().load_from_file(str(path), trusted_as_template=True)
 
@@ -52,7 +54,7 @@ def project_url(leaked=None):
         The API URL the stop and start template sync of the destructor stage
         talks to.
     """
-    variables = load(ROLE / ROLE_FILE_VARS_MAIN)
+    variables = dict(load(ROLE / ROLE_FILE_VARS_MAIN))
     if leaked is not None:
         variables.update(load(leaked))
     variables["application_id"] = APPLICATION_ID
