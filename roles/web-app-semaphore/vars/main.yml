@@ -420,6 +420,7 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   KC_INVITE_CLIENT_ID: "{{ SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID }}"
   KC_RBAC_GROUP_ROOT: "{{ RBAC.GROUP.NAME }}"
   KC_SIGN_IN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
+  KC_EMAIL_CLAIM_SOURCE: "{{ OIDC.EMAIL.CLAIM_SOURCE }}"
   BAO_ADDR: "{{ lookup('tls', lookup('domain', 'web-app-openbao'), 'url.origin') }}"
   BAO_ROLE: "{{ SEMAPHORE_WORKSPACES_BAO_ROLE }}"
   BAO_STORE_CREDENTIALS_ROLE: "{{ SEMAPHORE_STORE_CREDENTIALS_BAO_ROLE }}"
