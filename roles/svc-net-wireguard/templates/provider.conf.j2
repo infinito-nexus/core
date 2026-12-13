@@ -16,8 +16,8 @@ PreUp = while ip -4 rule del priority {{ _priority | int }} 2>/dev/null; do :; d
 {% for _rule in _rules %}
 PostUp = ip -4 rule add {{ _rule }}
 {% endfor %}
-{% for _priority in _priorities | reverse %}
-PreDown = while ip -4 rule del priority {{ _priority | int }} 2>/dev/null; do :; done
+{% for _rule in _rules | reverse %}
+PreDown = ip -4 rule del {{ _rule }} 2>/dev/null || true
 {% endfor %}
 
 [Peer]

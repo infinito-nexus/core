@@ -1,0 +1,3 @@
+{% for _priority in _priorities %}
+PreUp = ip -4 rule del priority {{ _priority | int }}
+{% endfor %}

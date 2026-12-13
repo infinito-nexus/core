@@ -288,7 +288,8 @@ The tunnel is `wg-provider`, rendered to `/etc/wireguard/wg-provider.conf` and r
 It dials the endpoint at the IPv4 address the deploy resolved and uses the measured tunnel MTU.
 Its `allowed_ips` routes go into table `51820` only.
 On the way up, `wg-quick` adds the rule `priority 32100 lookup main suppress_prefixlength 0`, so every non-default route of `main` (LAN, Docker and Incus bridges, the meshes) keeps winning, and then one `priority 32101 from <subnet> lookup 51820` per scope subnet.
-On the way down, and again before it comes up, it deletes every rule at priority 32100 and 32101, whatever subnets the rendered file names: a restart after a narrowed scope leaves no rule of a dropped subnet behind, and a start after an unclean stop does not fail on leftovers.
+On the way down it deletes exactly these rules in reverse order, skipping one that is already gone, so a restart after a widened scope does not fail on a subnet the old start never added.
+Before it comes up it deletes every rule at priority 32100 and 32101, whatever subnets the rendered file names: a restart after a narrowed scope leaves no rule of a dropped subnet behind, and a start after an unclean stop does not fail on leftovers.
 The role owns both priorities.
 Only default-route traffic of the scope enters the provider's table.
 

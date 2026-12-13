@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -114,6 +115,13 @@ class Kernel:
             return []
         return json.loads(state.read_text())  # nocheck: cache-read stub state
 
+    def journal(self) -> list[tuple[str, dict[str, str]]]:
+        state = self.bin / "journal.json"
+        if not state.exists():
+            return []
+        entries = json.loads(state.read_text())  # nocheck: cache-read stub state
+        return [(verb, selector) for verb, selector in entries]
+
     def hooks(self, rendered: str, *keys: str) -> list[str]:
         """
         Args:
@@ -156,6 +164,89 @@ def ordering_findings(rendered: str, scope_v4: list[str]) -> list[str]:
     if not int(SUPPRESS) < int(SCOPE):
         return ["the suppress rule does not precede the scope rules in priority"]
     return []
+
+
+HOOK_VARIANTS = FAKE_IP.with_name("hooks")
+WIDER = {
+    **PROFILE,
+    "scope": {
+        **PROFILE["scope"],
+        "bridges": [
+            *PROFILE["scope"]["bridges"],
+            {"name": "oldbr0", "subnet": "192.168.244.0/24"},
+        ],
+    },
+}
+
+
+def variant(key: str, replacement: str = "") -> str:
+    """
+    Args:
+        key: the wg-quick hook whose rendering loop the variant replaces.
+        replacement: the name of a loop in fixtures/hooks to render instead;
+            empty drops the hook.
+
+    Returns:
+        The provider template with that one hook loop replaced.
+    """
+    source = read_text(TEMPLATE)
+    loop = re.search(
+        rf"^{{% for [^\n]*%}}\n{key} = [^\n]*\n{{% endfor %}}\n",
+        source,
+        re.MULTILINE,
+    )
+    if loop is None:
+        raise AssertionError(f"the template renders no {key} loop")
+    instead = read_text(str(HOOK_VARIANTS / replacement)) if replacement else ""
+    return source.replace(loop.group(0), instead)
+
+
+def added_rules(rendered: str) -> list[dict[str, str]]:
+    return [
+        rule(command)[1]
+        for command in values(sections(rendered)["Interface"], "PostUp")
+    ]
+
+
+def teardown_findings(rendered: str) -> list[str]:
+    with tempfile.TemporaryDirectory() as root:
+        kernel = Kernel(root)
+        failed = kernel.hooks(rendered, "PreUp", "PostUp")
+        added = kernel.journal()
+        failed += kernel.hooks(rendered, "PreDown")
+        removed = kernel.journal()[len(added) :]
+        left = kernel.rules()
+    expected = [("del", selector) for _, selector in reversed(added)]
+    findings = [f"a hook failed: {command}" for command in failed]
+    if not added or removed != expected:
+        findings.append("PreDown does not delete the PostUp rules in reverse order")
+    if left:
+        findings.append(f"PreDown left {left}")
+    return findings
+
+
+def restart_findings(rendered: str) -> list[str]:
+    with tempfile.TemporaryDirectory() as root:
+        kernel = Kernel(root)
+        clean = kernel.hooks(rendered, "PreUp", "PostUp")
+        unclean = kernel.hooks(rendered, "PreUp", "PostUp")
+        left = kernel.rules()
+    findings = [*clean, *unclean]
+    if left != added_rules(rendered):
+        findings.append(f"the restart left {left}")
+    return findings
+
+
+def rescope_findings(before: str, after: str) -> list[str]:
+    with tempfile.TemporaryDirectory() as root:
+        kernel = Kernel(root)
+        kernel.hooks(before, "PreUp", "PostUp")
+        failed = kernel.hooks(after, "PreDown", "PreUp", "PostUp")
+        left = kernel.rules()
+    findings = [f"a hook failed: {command}" for command in failed]
+    if left != added_rules(after):
+        findings.append(f"the restart left {left}")
+    return findings
 
 
 class TestProviderRendering(unittest.TestCase):
@@ -201,45 +292,31 @@ class TestProviderRendering(unittest.TestCase):
         )
         self.assertTrue(ordering_findings(render(source=without), scope_v4))
 
-    def test_a_stop_removes_every_rule_the_start_added(self) -> None:
-        with tempfile.TemporaryDirectory() as root:
-            kernel = Kernel(root)
-            self.assertEqual([], kernel.hooks(self.rendered, "PreUp", "PostUp"))
-            self.assertTrue(kernel.rules())
-            self.assertEqual([], kernel.hooks(self.rendered, "PreDown"))
-            self.assertEqual([], kernel.rules())
+    def test_predown_deletes_what_postup_added(self) -> None:
+        self.assertEqual([], teardown_findings(self.rendered))
+        unreversed = variant("PreDown", "pre_down_unreversed")
+        self.assertTrue(teardown_findings(render(source=unreversed)))
 
     def test_a_restart_after_an_unclean_stop_finds_no_stale_rule(self) -> None:
-        with tempfile.TemporaryDirectory() as root:
-            kernel = Kernel(root)
-            kernel.hooks(self.rendered, "PreUp", "PostUp")
-            self.assertEqual([], kernel.hooks(self.rendered, "PreUp", "PostUp"))
-            self.assertTrue(kernel.hooks(self.rendered, "PostUp"))
-
-    def test_a_narrowed_scope_leaves_no_rule_of_the_old_scope(self) -> None:
-        wider = {
-            **PROFILE,
-            "scope": {
-                **PROFILE["scope"],
-                "bridges": [
-                    *PROFILE["scope"]["bridges"],
-                    {"name": "oldbr0", "subnet": "192.168.244.0/24"},
-                ],
-            },
+        self.assertEqual([], restart_findings(self.rendered))
+        controls = {
+            "without PreUp": variant("PreUp"),
+            "intolerant PreUp": variant("PreUp", "pre_up_intolerant"),
         }
-        exact = read_text(TEMPLATE).replace(
-            "{% for _priority in _priorities | reverse %}\n"
-            "PreDown = while ip -4 rule del priority {{ _priority | int }}"
-            " 2>/dev/null; do :; done\n",
-            "{% for _rule in _rules | reverse %}\n"
-            "PreDown = ip -4 rule del {{ _rule }}\n",
+        for name, source in controls.items():
+            with self.subTest(control=name):
+                self.assertTrue(restart_findings(render(source=source)))
+
+    def test_a_rescoped_restart_keeps_only_the_new_scope_rules(self) -> None:
+        wider = render(profile=WIDER)
+        self.assertEqual([], rescope_findings(wider, self.rendered))
+        self.assertEqual([], rescope_findings(self.rendered, wider))
+        per_rule = variant("PreUp", "pre_up_per_rule")
+        self.assertTrue(rescope_findings(wider, render(source=per_rule)))
+        intolerant = variant("PreDown", "pre_down_intolerant")
+        self.assertTrue(
+            rescope_findings(self.rendered, render(source=intolerant, profile=WIDER))
         )
-        for source, stale in ((None, False), (exact, True)):
-            with self.subTest(exact=stale), tempfile.TemporaryDirectory() as root:
-                kernel = Kernel(root)
-                kernel.hooks(render(profile=wider), "PreUp", "PostUp")
-                kernel.hooks(render(source=source), "PreDown")
-                self.assertEqual(stale, bool(kernel.rules()))
 
 
 if __name__ == "__main__":
