@@ -109,10 +109,7 @@ class TofuCase(unittest.TestCase):
         done = threading.Event()
 
         def run():
-            deadline = time.monotonic() + READY_BOUND
-            while not marker.exists() and time.monotonic() < deadline:
-                time.sleep(READY_POLL)
-            if marker.exists():
+            if self.appeared(marker):
                 done.set()
                 action()
 
@@ -120,6 +117,19 @@ class TofuCase(unittest.TestCase):
         thread.start()
         self.addCleanup(thread.join)
         self.helpers.append((marker, thread, done))
+
+    @staticmethod
+    def appeared(marker):
+        """Args:
+            marker: a file to wait for, at most :data:`READY_BOUND` seconds.
+
+        Returns:
+            Whether it exists by then.
+        """
+        deadline = time.monotonic() + READY_BOUND
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(READY_POLL)
+        return marker.exists()
 
     @staticmethod
     def send(signum):
