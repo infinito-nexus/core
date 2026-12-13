@@ -38,7 +38,7 @@ sequenceDiagram
     alt stack workload
         M->>M: docker stack rm + wait
         M->>M: every node waits until the stack's networks are gone
-        Note over M: leftover on a worker: dockerd restart; on the manager: network rm
+        Note over M: leftover on a worker: dockerd restart, on the manager: network rm
     else node-local workload
         M->>M: stop compose project on every node
     end

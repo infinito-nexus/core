@@ -36,7 +36,9 @@ docker network ls --filter "${LABEL}" --format '      {{.ID}} {{.Name}} {{.Drive
 
 if [ "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true" ]; then
 	echo "    ${node}: manager, removing them through the swarm API"
-	docker network ls -q --filter "${LABEL}" | xargs -r docker network rm
+	if ! docker network ls -q --filter "${LABEL}" | xargs -r docker network rm; then
+		echo "    ${node}: network rm reported an error, re-checking"
+	fi
 else
 	echo "    ${node}: worker, restarting dockerd to drop the leaked local copy"
 	systemctl restart docker
