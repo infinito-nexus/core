@@ -21,6 +21,13 @@ not() {
 	! "$@"
 }
 
+reaches_at() {
+	local from="$1" to="$2" mesh="$3" target="$4"
+	check "${from} pings ${to} at ${target} over ${mesh}" pings "${from}" "${target}"
+	check "${from} opens SSH to ${target} over ${mesh} and lands on ${to}" lands_on "${from}" "${target}" "${to}"
+	check "${from} pulls ${BULK_BYTES} bytes from ${to} at ${target} over ${mesh} intact" carries_bulk "${from}" "${to}" "${target}"
+}
+
 expect_reach() {
 	local from="$1" to="$2" mesh="$3" target
 	target="$(address "${to}" "${mesh}")"
@@ -28,9 +35,66 @@ expect_reach() {
 		check "${to} holds an address on ${mesh}" false
 		return
 	fi
-	check "${from} pings ${to} at ${target} over ${mesh}" pings "${from}" "${target}"
-	check "${from} opens SSH to ${target} over ${mesh} and lands on ${to}" lands_on "${from}" "${target}" "${to}"
-	check "${from} pulls ${BULK_BYTES} bytes from ${to} over ${mesh} intact" carries_bulk "${from}" "${to}" "${target}"
+	reaches_at "${from}" "${to}" "${mesh}" "${target}"
+}
+
+expect_dual_reach() {
+	local from="$1" to="$2" mesh="$3" target
+	expect_reach "${from}" "${to}" "${mesh}"
+	target="$(address6 "${to}" "${mesh}")"
+	if [[ -z "${target}" ]]; then
+		check "${to} holds an IPv6 address on ${mesh}" false
+		return
+	fi
+	reaches_at "${from}" "${to}" "${mesh}" "${target}"
+}
+
+expect_dual_addressed() {
+	local hub="$1" spoke="$2" mesh="$3" hub4 hub6 spoke4 spoke6 subnet subnet6
+	hub4="$(address "${hub}" "${mesh}")"
+	hub6="$(address6 "${hub}" "${mesh}")"
+	spoke4="$(address "${spoke}" "${mesh}")"
+	spoke6="$(address6 "${spoke}" "${mesh}")"
+	if [[ -z "${hub4}" || -z "${hub6}" || -z "${spoke4}" || -z "${spoke6}" ]]; then
+		check "${hub} and ${spoke} hold an IPv4 and an IPv6 address on ${mesh}" false
+		return
+	fi
+	subnet="${hub4%.*}.0/24"
+	subnet6="${hub6%::*}::/64"
+	check "${hub} holds ${hub4}/24 and ${hub6}/64 on ${mesh}" conf_has "${hub}" "${mesh}" "^Address = ${hub4//./\\.}/24, ${hub6}/64$"
+	check "${spoke} holds ${spoke4}/24 and ${spoke6}/64 on ${mesh}" conf_has "${spoke}" "${mesh}" "^Address = ${spoke4//./\\.}/24, ${spoke6}/64$"
+	check "${hub} routes only ${spoke4}/32 and ${spoke6}/128 to ${spoke} on ${mesh}" conf_has "${hub}" "${mesh}" "^AllowedIPs = ${spoke4//./\\.}/32, ${spoke6}/128$"
+	check "${spoke} routes ${subnet} and ${subnet6} to ${hub} on ${mesh}" conf_has "${spoke}" "${mesh}" "^AllowedIPs = ${subnet//./\\.}, ${subnet6}$"
+	check "${spoke} carries a full-MTU IPv6 packet to ${hub6} over ${mesh} unfragmented" fits_unfragmented "${spoke}" "${hub6}" "${mesh}" 48
+}
+
+expect_dual_isolated() {
+	local from="$1" to="$2" mesh="$3" via="$4" hub="$5" target
+	for target in "$(address "${to}" "${mesh}")" "$(address6 "${to}" "${mesh}")"; do
+		if [[ -z "${target}" ]]; then
+			check "${to} holds an IPv4 and an IPv6 address on ${mesh}" false
+			return
+		fi
+		check "${from} does not ping ${to} at ${target} over ${mesh}" not pings "${from}" "${target}"
+		check "WireGuard on ${from} refuses ${target} routed into ${via}" refused_by_wireguard "${from}" "${target}" "${via}"
+		check "${hub} drops what ${from} forges through ${via} to ${target}" dropped_by_hub "${from}" "${hub}" "${via}" "${target}"
+	done
+}
+
+expect_hub_bounds_underlay() {
+	local from="$1" to="$2" via="$3" hub="$4" target
+	for target in "$(underlay_ipv4 "${from}" "${to}")" "$(underlay_ipv6 "${from}" "${to}")"; do
+		if [[ -z "${target}" ]]; then
+			check "${to} holds an IPv4 and an IPv6 underlay address" false
+			return
+		fi
+		check "${hub} drops what ${from} forges through ${via} to ${to}'s underlay address ${target}" dropped_by_hub "${from}" "${hub}" "${via}" "${target}"
+	done
+}
+
+expect_forwards_ipv6() {
+	local hub="$1"
+	check "${hub} forwards IPv6" forwards_ipv6 "${hub}"
 }
 
 expect_roaming() {
