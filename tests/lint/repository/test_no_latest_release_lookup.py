@@ -7,6 +7,7 @@ import unittest.mock
 from pathlib import Path
 
 from utils.cache.files import iter_project_files, read_text
+from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -47,11 +48,9 @@ class TestUnreadableDeployFileFailsTheScan(unittest.TestCase):
     def test_a_deploy_file_that_is_not_utf8_is_reported_not_skipped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            broken = root / "roles" / "demo" / "tasks" / "main.yml"
+            broken = root / "roles" / "demo" / ROLE_FILE_TASKS_MAIN
             broken.parent.mkdir(parents=True)
-            broken.write_bytes(
-                b"url: https://github.com/o/r/releases/latest \xff\xfe\n"
-            )
+            broken.write_bytes(b"url: github.com/o/r/releases/latest \xff\xfe\n")
             with (
                 unittest.mock.patch(f"{__name__}.PROJECT_ROOT", root),
                 unittest.mock.patch(
