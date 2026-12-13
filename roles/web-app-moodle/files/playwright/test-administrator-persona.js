@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
+const { gotoOnion } = require("./personas");
 
 exports.register = function (shared) {
   test("administrator: app → universal logout", async ({ page }) => {
@@ -18,5 +19,24 @@ exports.register = function (shared) {
         }
       },
     });
+
+    if (!shared.env.ssoEnabled) return;
+
+    await gotoOnion(page, `${shared.env.moodleBaseUrl}/login/index.php`, {
+      waitUntil: "domcontentloaded",
+      timeout: resolveTimeout(60_000),
+    }).catch(() => {});
+    await expect(
+      page.locator("input[name='password'], input#password").first(),
+      "after the Moodle logout, opening the Moodle login must stop at the Keycloak login form; landing in Moodle instead means auth_oidc single_logout did not end the Keycloak session and the administrator was silently logged in again",
+    ).toBeVisible({ timeout: resolveTimeout(60_000) });
+    expect(
+      page.url(),
+      "the password form after the Moodle logout must be Keycloak's openid-connect authorization endpoint, not a Moodle page",
+    ).toMatch(/openid-connect\/auth/i);
+    await expect(
+      page.locator(shared.USER_MENU).first(),
+      "no authenticated Moodle surface may render after the Moodle logout",
+    ).toBeHidden({ timeout: resolveTimeout(5_000) });
   });
 };

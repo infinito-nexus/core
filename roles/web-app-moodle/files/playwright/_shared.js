@@ -174,6 +174,7 @@ const setMiddleNameViaAccountRest = async ({
 };
 
 module.exports = {
+  USER_MENU,
   env,
   beforeEach,
   loginAsSiteAdmin,
