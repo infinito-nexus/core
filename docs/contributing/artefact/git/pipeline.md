@@ -4,7 +4,7 @@ This document describes the CI pipeline structure, entry points, and gates used 
 
 ## Overview 🗺️
 
-CI is triggered automatically on pull-request events and on pushes to the branches listed in the entry-workflow row in [workflows.md](../../tools/github/actions/workflows.md). The pipeline is composed of reusable workflow files under [.github/workflows/](../../../../.github/workflows/). The central coordinator is [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml), which is called by the entry workflows.
+CI is triggered automatically on pull-request events and on pushes to the branches listed in the entry-workflow row in [workflows.md](../../tools/github/actions/workflows.md); a push to a branch without an open PR runs only when the repository variable `CI_RUN_ON_BRANCH_PUSH` is `true`, see [configuration.md](../../tools/github/actions/configuration.md). The pipeline is composed of reusable workflow files under [.github/workflows/](../../../../.github/workflows/). The central coordinator is [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml), which is called by the entry workflows.
 
 ## Entry Points 🚪
 
