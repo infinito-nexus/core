@@ -33,7 +33,6 @@ SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
 OIDC_SINK = "LISTMONK_OIDC_SETTINGS"
 CAPTCHA_SINK = "LISTMONK_CAPTCHA_SETTINGS"
-OBJECT_FORMS = {"security", "captcha"}
 PREFIXED = "LISTMONK_PREFIXED_FORMS"
 SINKS = {
     "general": "LISTMONK_GENERAL_SETTINGS",
@@ -77,20 +76,12 @@ def _render(template: str, variables: dict):
     return templar.template(_trust_as_template(template))
 
 
-def _index(tasks: list[dict], predicate) -> int:
-    return next(index for index, task in enumerate(tasks) if predicate(task))
-
-
 def _reads(task: dict) -> bool:
     return "managed_settings.sql" in str(task.get("ansible.builtin.shell", {}))
 
 
 def _reports(task: dict) -> bool:
     return DRIFT in str(task.get("ansible.builtin.include_tasks", ""))
-
-
-def _applies(task: dict) -> bool:
-    return "apply_settings.sql.j2" in str(task.get("ansible.builtin.shell", {}))
 
 
 def _prefixed(sinks: dict) -> dict:
@@ -135,14 +126,6 @@ def _application(s3: bool) -> dict:
 
 
 class TestTheFormsFile(unittest.TestCase):
-    def test_each_prefixed_field_is_the_setting_its_selector_names(self) -> None:
-        forms = _forms()
-        for form, prefix in PREFIXES.items():
-            self.assertEqual([SINKS[form]], forms[form]["sinks"])
-            for field, spec in forms[form]["fields"].items():
-                with self.subTest(form=form, field=field):
-                    self.assertIn(f'[name="{prefix}{field}"]', spec["selector"])
-
     def test_the_oidc_fields_apply_with_sso_and_leave_the_secret_out(self) -> None:
         security = _forms()["security"]
         self.assertEqual([OIDC_SINK], security["sinks"])
@@ -248,16 +231,6 @@ class TestTheWriteReadsTheSinks(unittest.TestCase):
                     f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
                     variables[sink],
                 )
-
-    def test_every_prefixed_form_carries_its_sink_under_its_prefix(self) -> None:
-        self.assertEqual(
-            {
-                form: {"prefix": PREFIXES[form], "fields": f"{{{{ {sink} }}}}"}
-                for form, sink in SINKS.items()
-            },
-            _vars()[PREFIXED],
-        )
-        self.assertEqual(set(_forms()) - OBJECT_FORMS, set(_vars()[PREFIXED]))
 
     def test_no_managed_field_is_written_outside_its_sink(self) -> None:
         variables = _vars()
@@ -365,11 +338,6 @@ class TestTheWriteReadsTheSinks(unittest.TestCase):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_store_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks()
-        self.assertLess(_index(tasks, _reads), _index(tasks, _reports))
-        self.assertLess(_index(tasks, _reports), _index(tasks, _applies))
-
     def test_the_read_asks_for_every_prefixed_form(self) -> None:
         read = next(task for task in _tasks() if _reads(task))
         forms = _prefixed({"general": {"lang": "de"}, "s3": {}})

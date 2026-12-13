@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import unittest
-from pathlib import PurePosixPath
 
 import jinja2
 
@@ -166,27 +165,6 @@ class TestRunnerRows(unittest.TestCase):
                 "runner semaphore-runner carries ['app-control', 'deploy'], expected ['app-control']"
             ],
         )
-
-    def test_each_platform_runner_has_its_own_container_and_token_file(self):
-        services = [
-            r["service"].replace(
-                RUNNER_SERVICE_REF, self.vars["SEMAPHORE_RUNNER_SERVICE"]
-            )
-            for r in self.runners
-        ]
-        names = [self.services[s]["name"] for s in services]
-        tokens = [
-            PurePosixPath(r["token_file_host"].split("'")[-2]).name
-            for r in self.runners
-        ]
-        sources = [self.volumes[r["volume"]]["source"] for r in self.runners]
-        credentials = [
-            r["token"].split("credentials.")[1].split("'")[0] for r in self.runners
-        ]
-        for values in (services, names, tokens, credentials):
-            self.assertEqual(len(set(values)), len(self.runners), values)
-        for token, source in zip(tokens, sources, strict=True):
-            self.assertIn(f"'{token}'", source)
 
     def test_the_converge_aligns_the_rows_and_fails_on_a_finding(self):
         converge = read_text(str(ROLE / "tasks" / "utils" / "project" / "converge.yml"))

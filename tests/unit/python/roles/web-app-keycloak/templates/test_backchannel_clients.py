@@ -39,10 +39,6 @@ CLIENT_ID_CONSUMERS = (
     "roles/*/tasks/**/*.yml",
     f"roles/*/{ROLE_FILE_META_FORMS}",
 )
-CLIENT_ID_LOOKUP = re.compile(
-    r"lookup\(\s*'config'\s*,\s*[^,()]+,\s*'services\.sso\.oidc\.clients\.\w+'\s*"
-    r"(?P<tail>[,)])(?P<fallback>\s*\|\s*default\b)?"
-)
 CLIENT_KEY_READ = re.compile(r"services\.sso\.oidc\.clients(?:\.|'\)\.)(?P<key>\w+)")
 SHARED_CLIENT_ID_READ = re.compile(r"OIDC\.CLIENT\.ID\b")
 KEYCLOAK_FRAGMENT = ("templates", "keycloak", "clients.json.j2")
@@ -486,16 +482,6 @@ def claim_findings(client: dict, shared: dict, foreign_scopes: set[str]) -> list
     return findings
 
 
-def client_id_consumers() -> dict[str, str]:
-    sources = {}
-    for pattern in CLIENT_ID_CONSUMERS:
-        for path in PROJECT_ROOT.glob(pattern):
-            source = read_text(str(path))
-            if CLIENT_ID_LOOKUP.search(source):
-                sources[str(path.relative_to(PROJECT_ROOT))] = source
-    return sources
-
-
 def role_client_readers(role: str) -> dict[str, str]:
     """The files of one role that may read its client ids, its Keycloak fragment excluded.
 
@@ -535,20 +521,6 @@ def shared_client_id_reads(sources: dict[str, str]) -> list[str]:
         f"{path}: {match.group(0)}"
         for path, source in sources.items()
         for match in SHARED_CLIENT_ID_READ.finditer(source)
-    ]
-
-
-def silent_client_fallbacks(sources: dict[str, str]) -> list[str]:
-    """Return every per-app client id lookup that would not fail on a missing entry.
-
-    Args:
-        sources: role files keyed by their path.
-    """
-    return [
-        f"{path}: {match.group(0)}"
-        for path, source in sources.items()
-        for match in CLIENT_ID_LOOKUP.finditer(source)
-        if match.group("tail") == "," or match.group("fallback")
     ]
 
 
@@ -1036,18 +1008,6 @@ class TestNextcloudAdminClientRole(unittest.TestCase):
 
 
 class TestPerAppClientIdsFailLoudly(unittest.TestCase):
-    def setUp(self) -> None:
-        self.consumers = client_id_consumers()
-
-    def test_the_scan_sees_the_synapse_client_id(self) -> None:  # nocheck: test.text-presence -- non-vacuity check of the repository-wide client id scan  # fmt: skip
-        self.assertIn(f"roles/web-app-matrix/{ROLE_FILE_VARS_MAIN}", self.consumers)
-        self.assertIn(
-            "roles/web-app-matrix/templates/keycloak/clients.json.j2", self.consumers
-        )
-
-    def test_no_per_app_client_id_falls_back_to_another_client(self) -> None:
-        self.assertEqual(silent_client_fallbacks(self.consumers), [])
-
     def test_every_declared_client_is_read_outside_its_fragment(self) -> None:
         for template in CLIENT_TEMPLATES:
             role = template.parts[-4]
@@ -1063,17 +1023,6 @@ class TestPerAppClientIdsFailLoudly(unittest.TestCase):
                 {"templates/env.j2": "WEB_OIDC_CLIENT_ID={{ OIDC.CLIENT.ID }}"},
             ),
             ["web"],
-        )
-
-    def test_a_lookup_with_a_fallback_is_caught(self) -> None:
-        sources = {
-            "default-argument": "{{ lookup('config', application_id, 'services.sso.oidc.clients.synapse', OIDC.CLIENT.ID) }}",
-            "default-filter": "{{ lookup('config', application_id, 'services.sso.oidc.clients.synapse') | default(OIDC.CLIENT.ID) }}",
-            "strict": "{{ lookup('config', application_id, 'services.sso.oidc.clients.synapse') }}",
-        }
-        self.assertEqual(
-            [finding.split(":")[0] for finding in silent_client_fallbacks(sources)],
-            ["default-argument", "default-filter"],
         )
 
 

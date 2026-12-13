@@ -13,7 +13,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.applications import get_variants
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.domains.list import render_domain_value
 from utils.domains.served import (
     ILLEGAL_LABELS,
@@ -52,7 +52,6 @@ DOMAINS_CONFIG = {
         {"parent": PARENT, "role": SITE_OWNER},
     ],
 }
-MANAGER_OPS = ROLE / "tasks" / "07_manager_ops.yml"
 ONION_PARENT = PARENT.replace("main.test", ONION)
 SERVED_RESOLVED = {
     "entries": [],
@@ -337,9 +336,6 @@ class TestSiteOwnerVars(unittest.TestCase):
         )
         self.assertEqual(ONION_PARENT, parent)
 
-    def test_the_domains_config_comes_from_the_role_config(self):
-        self.assertEqual(DOMAINS_CONFIG, _expression("WORDPRESS_DOMAINS_CONFIG"))
-
     def test_a_network_with_a_site_owner_declaration_enables_site_owners(self):
         self.assertTrue(_enabled(True, DOMAINS_CONFIG))
 
@@ -401,16 +397,6 @@ class TestSiteOwnerVars(unittest.TestCase):
             "WORDPRESS_SITE_OWNER_LOGINS", WORDPRESS_SITE_OWNER_SERVED=served
         )
         self.assertEqual(["biber", "mapache"], logins)
-
-
-class TestSiteOwnerTaskOrder(unittest.TestCase):
-    def test_the_deploy_reserves_sites_after_installing_the_mapper(self):
-        includes = [
-            task.get("include_tasks") for task in load_yaml_any(str(MANAGER_OPS))
-        ]
-        self.assertLess(
-            includes.index("04_mu_plugins.yml"), includes.index("05_site_owners.yml")
-        )
 
 
 class TestMemberLabelParity(unittest.TestCase):

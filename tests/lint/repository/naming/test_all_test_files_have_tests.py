@@ -29,7 +29,8 @@ class TestTestFilesContainUnittestTests(unittest.TestCase):
         """
         Return True if the file contains at least one unittest-runnable test:
         - a function named test_* at module level (rare), OR
-        - a class inheriting from unittest.TestCase (directly or via alias) with at least one method test_*.
+        - a class inheriting from unittest.TestCase (directly or via alias) with at least one method test_*, OR
+        - a call of utils.tests.buckets.register, which builds one TestCase per bucket.
         """
         src = read_text(path)
 
@@ -68,6 +69,21 @@ class TestTestFilesContainUnittestTests(unittest.TestCase):
                 return True
             if isinstance(node, ast.AsyncFunctionDef) and node.name.startswith("test_"):
                 return True
+
+        registers = {
+            n.asname or n.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module == "utils.tests.buckets"
+            for n in node.names
+            if n.name == "register"
+        }
+        if any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in registers
+            for node in ast.walk(tree)
+        ):
+            return True
 
         local_testcases: set[str] = set()
         for node in tree.body:

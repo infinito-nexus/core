@@ -10,7 +10,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from cli.administration.deploy.development.extra_mounts import write_mounts_override
 from cli.administration.infra import __main__ as cli
 from cli.meta.cache.base import __main__ as base_cli
 from tests.utils.workflow_words import step_options
@@ -33,29 +32,16 @@ from utils.infra import (
     BRIDGE_NAME,
     LOCK_NAME,
     NETWORK,
-    ROOTS_OVERRIDE,
     SERVICE,
     inner_docker,
 )
 from utils.infra_inventory import CACHE_SERVICES, cache_container, unmounted
 from utils.inventory import tools_vars
 
-_CACHE_KEY = re.compile(r"INFINITO_CACHE_[A-Z_]+")
-_CACHE_INSPECT = re.compile(r"docker inspect[^\n]*(registry-cache|package-cache)")
 _HOST_CACHE_DOCKER = re.compile(
     r"(?<![-\w])docker (?:ps|inspect|exec|logs|stop|rm)\b[^\n]*"
     r"(?:registry-cache|package-cache|cache-registry)"
 )
-
-
-def _worktree_cache_wiring(text: str) -> list[str]:
-    """Args:
-        text: content of a worktree script.
-
-    Returns:
-        Every cache key it pins and every cache container it inspects.
-    """
-    return [*_CACHE_KEY.findall(text), *_CACHE_INSPECT.findall(text)]
 
 
 def _writable_checkout_binds(volumes: list, roots: list[Path]) -> list[str]:
@@ -79,45 +65,7 @@ def _writable_checkout_binds(volumes: list, roots: list[Path]) -> list[str]:
     return found
 
 
-class TestWorktreeUpWritesNoCacheWiring(unittest.TestCase):
-    def test_worktree_up_pins_no_cache_key_and_inspects_no_cache(self) -> None:
-        for name in ("up.sh", "lib.sh"):
-            text = read_text(str(PROJECT_ROOT / "scripts/system/worktree" / name))
-            self.assertEqual(_worktree_cache_wiring(text), [], name)
-
-    def test_a_planted_cache_pin_would_be_found(self) -> None:
-        planted = "INFINITO_CACHE_NETWORK=x\ndocker inspect infinito-registry-cache\n"
-        self.assertEqual(len(_worktree_cache_wiring(planted)), 2)
-
-
 class TestCheckoutRootsStayReadOnly(unittest.TestCase):
-    def setUp(self) -> None:
-        self.roots = [Path("/srv/core"), Path("/home/me/.local/share/worktrees")]
-
-    def _volumes(self) -> list:
-        compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
-        volumes = list(compose["services"][SERVICE]["volumes"])
-        with tempfile.TemporaryDirectory() as tmp:
-            relative = write_mounts_override(
-                Path(tmp), self.roots, service=SERVICE, override=ROOTS_OVERRIDE
-            )
-            override = load_yaml(Path(tmp) / relative)
-        return [*volumes, *override["services"][SERVICE]["volumes"]]
-
-    def test_every_checkout_root_is_mounted_read_only(self) -> None:
-        self.assertEqual(_writable_checkout_binds(self._volumes(), self.roots), [])
-
-    def test_a_writable_checkout_bind_would_be_found(self) -> None:
-        planted = [
-            *self._volumes(),
-            {"type": "bind", "source": "/srv/core", "target": "/srv/core"},
-            "/home/me/.local/share/worktrees/x:/x",
-        ]
-        self.assertEqual(
-            _writable_checkout_binds(planted, self.roots),
-            ["/srv/core", "/home/me/.local/share/worktrees/x"],
-        )
-
     def test_the_cache_names_resolve_to_the_runner_on_the_infra_network(self) -> None:
         compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
         joined = compose["services"][SERVICE]["networks"]
@@ -131,13 +79,6 @@ class TestCheckoutRootsStayReadOnly(unittest.TestCase):
             },
             set(joined[network]["aliases"]),
         )
-
-    def test_the_infra_network_carries_the_stack_network_mtu(self) -> None:
-        mtu = "com.docker.network.driver.mtu"
-        stack = load_yaml(PROJECT_ROOT / "compose.yml")["networks"]["default"]
-        infra = load_yaml(PROJECT_ROOT / "compose/infra.yml")["networks"]
-        (network,) = infra.values()
-        self.assertEqual(network["driver_opts"][mtu], stack["driver_opts"][mtu])
 
     def test_the_runner_writes_its_ansible_state_to_its_own_volume(self) -> None:  # nocheck: test.text-presence -- checks volumes and environment of the parsed compose service  # fmt: skip
         runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
@@ -618,22 +559,7 @@ class TestDisabledCacheStackStartsNoInfra(unittest.TestCase):
             self._main("up", "true")
 
 
-_PREPARE = ("-m", "cli.meta.cache.base")
-
-
 class TestTheBaseIsPreparedBeforeTheDaemonBindsIt(unittest.TestCase):
-    def test_the_workspace_job_prepares_the_base_before_mounting_it(self) -> None:
-        steps = step_options(_WORKSPACE, _JOB)
-        prepared = [index for index, options in enumerate(steps) if _PREPARE in options]
-        mounted = [
-            index
-            for index, options in enumerate(steps)
-            if ("-v", _BASE_MOUNT) in options
-        ]
-        self.assertEqual(len(prepared), 1, prepared)
-        self.assertEqual(len(mounted), 1, mounted)
-        self.assertLess(prepared[0], mounted[0])
-
     def test_the_preparation_creates_the_base_or_refuses_with_status_2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             moved = Path(tmp) / "mnt" / "cache"

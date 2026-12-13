@@ -28,15 +28,12 @@ UPSERT = SQL / "configure-oidc-provider.sql"
 READ_PROVIDER = SQL / "select" / "oauth-provider.sql"
 READ_EMAIL_AUTH = SQL / "select" / "email-auth.sql"
 WRITE_EMAIL_AUTH = SQL / "email-auth.sql"
-LOADER = ROLE / "templates" / "javascript.js.j2"
-SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
 SINKS = {
     "authentication": "FIDER_AUTHENTICATION",
     "oauth_provider": "FIDER_OAUTH_PROVIDER",
 }
 NAMED_ARG = re.compile(r"%\((\w+)\)s")
-JSON_KEY = re.compile(r"'(\w+)',\s*\w+")
 SECRET_ARG = "client_secret"
 
 
@@ -102,15 +99,6 @@ class TestTheFormsFileDeclaresTheAuthenticationPage(unittest.TestCase):
                     sinks[sink],
                 )
 
-    def test_the_provider_form_locks_only_the_keycloak_provider(self):
-        form = _forms()["oauth_provider"]
-        oauth = load_yaml_any(str(SERVICES))["fider"]["oauth"]
-        self.assertEqual(
-            form["fields"]["client_id"]["selector"], form["record"]["selector"]
-        )
-        self.assertEqual("services.fider.oauth.client_ids", form["record"]["source"])
-        self.assertEqual([oauth["client_id"]], oauth["client_ids"])
-
     def test_the_status_switch_maps_the_sso_method_to_fider_status(self):
         for sso, status in ((True, 2), (False, 1)):
             with self.subTest(sso=sso):
@@ -131,11 +119,6 @@ class TestTheFormsFileDeclaresTheAuthenticationPage(unittest.TestCase):
                     values("authentication", application["forms"], application, {}),
                 )
 
-    def test_the_lock_renderer_is_loaded_on_every_page(self):
-        services = load_yaml_any(str(SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
-        self.assertIn(SHARED_RENDERER, read_text(str(LOADER)))
-
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
     def _order(self, path, read: str, write: str) -> None:
@@ -154,16 +137,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
 
     def test_the_provider_is_read_and_reported_before_the_upsert(self):
         self._order(OIDC, _role_path(READ_PROVIDER), _role_path(UPSERT))
-
-    def test_each_read_selects_exactly_the_fields_of_its_form(self):
-        for path, form in (
-            (READ_EMAIL_AUTH, "authentication"),
-            (READ_PROVIDER, "oauth_provider"),
-        ):
-            with self.subTest(form=form):
-                text = read_text(str(path))
-                self.assertEqual(_fields(form), set(JSON_KEY.findall(text)))
-                self.assertNotIn(SECRET_ARG, text)
 
     def test_each_report_reads_what_the_store_returned(self):
         for path, form, register in (

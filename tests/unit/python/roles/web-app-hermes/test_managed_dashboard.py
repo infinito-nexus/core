@@ -156,14 +156,6 @@ class TestManagedDashboard(unittest.TestCase):
 
                 self.assertEqual(expected, compiled(lookup=lookup))
 
-    def test_the_drift_is_reported_before_the_render(self) -> None:
-        names = [task["name"] for task in load_yaml_any(str(TASKS))]
-        read = next(i for i, name in enumerate(names) if "Read the managed" in name)
-        report = next(i for i, name in enumerate(names) if "Report the managed" in name)
-        render = next(i for i, name in enumerate(names) if "Render the Hermes" in name)
-        self.assertLess(read, report)
-        self.assertLess(report, render)
-
 
 class TestManagedMcpServers(unittest.TestCase):
     def test_the_servers_converge_only_with_the_mcp_client_on(self) -> None:

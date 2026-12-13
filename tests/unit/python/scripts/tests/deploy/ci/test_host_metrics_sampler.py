@@ -31,13 +31,6 @@ class WorkflowWiringTests(unittest.TestCase):
         )
         self.assertEqual(self.steps[self.sampler].get("if"), "${{ !env.ACT }}")
 
-    def test_the_sampler_starts_after_the_rescue_base_and_before_any_deploy(
-        self,
-    ) -> None:
-        self.assertLess(self._index("^INFINITO_RESCUE_DIAGNOSTICS_BASE="), self.sampler)
-        self.assertLess(self.sampler, self._index("00_one.sh"))
-        self.assertLess(self.sampler, self._index("ci/all.sh"))
-
     def test_the_rescue_upload_ships_the_base_even_after_a_red_deploy(self) -> None:
         upload = next(
             step

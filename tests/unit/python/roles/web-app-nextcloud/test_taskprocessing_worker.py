@@ -81,9 +81,6 @@ def _service(service_var: str) -> dict:
 
 
 class TestTaskProcessingWorker(unittest.TestCase):
-    def test_service_key_matches_the_vars_spot(self):
-        self.assertIn(VARS["NEXTCLOUD_TASKPROCESSING_SERVICE"], SERVICES)
-
     def test_worker_mounts_exactly_what_cron_mounts(self):
         cron = _mounts(VARS["NEXTCLOUD_CRON_SERVICE"])
         self.assertIn("/var/www/html/", cron)

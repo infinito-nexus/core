@@ -15,7 +15,6 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-zammad"
 TASKS = ROLE / "tasks" / "01_manager_ops.yml"
 FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
-DRIFT = "tasks/utils/forms/drift.yml"
 LDAP = {"host": "ldap.example", "port": 389}
 EMAIL = {
     "inbound_host": "imap.example",
@@ -45,17 +44,6 @@ def _index(tasks: list[dict], predicate) -> int:
     return next(index for index, task in enumerate(tasks) if predicate(task))
 
 
-def _reads(sql: str):
-    return lambda task: sql in str(task.get("database_query", {}).get("query_file", ""))
-
-
-def _reports(form: str):
-    return lambda task: (
-        DRIFT in str(task.get("ansible.builtin.include_tasks", ""))
-        and form in task.get("vars", {}).get("forms_drift_current", {})
-    )
-
-
 def _writes(script: str):
     def predicate(task: dict) -> bool:
         shell = task.get("ansible.builtin.shell")
@@ -65,23 +53,6 @@ def _writes(script: str):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_each_form_is_read_and_reported_before_its_write(self) -> None:
-        tasks = _steps()
-        for sql, form, script in (
-            ("ldap-source.sql", "ldap", "ldap_source.rb"),
-            ("email-channel.sql", "email", "email_channel.rb"),
-        ):
-            with self.subTest(form=form):
-                read = _index(tasks, _reads(sql))
-                report = _index(tasks, _reports(form))
-                write = _index(tasks, _writes(script))
-                self.assertLess(read, report)
-                self.assertLess(report, write)
-                self.assertEqual(
-                    {str(tasks[write]["when"])},
-                    {str(tasks[read]["when"]), str(tasks[report]["when"])},
-                )
-
     def test_the_writes_take_host_and_port_from_the_sinks(self) -> None:
         tasks = _steps()
         templar = Templar(

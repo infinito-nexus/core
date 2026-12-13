@@ -1,4 +1,3 @@
-import importlib
 import os
 import subprocess
 import tempfile
@@ -9,14 +8,47 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from utils import PROJECT_ROOT
-
-unit = importlib.import_module(
-    "tests.unit.python.roles.sys-svc-compose.files.test_prune"
+from utils.roles.mapping import (
+    ROLE_FILE_DEFAULTS_MAIN,
+    ROLE_FILE_HANDLERS_MAIN,
+    ROLE_FILE_META_SERVICES,
 )
-PRUNE_HANDLER = unit.PRUNE_HANDLER
-RECORD_HANDLER = unit.RECORD_HANDLER
-ROLE_VARIABLES = unit.ROLE_VARIABLES
-handler_env = unit.handler_env
+
+ROLE = PROJECT_ROOT / "roles/sys-svc-compose"
+
+DEFAULTS = DataLoader().load_from_file(
+    str(ROLE / ROLE_FILE_DEFAULTS_MAIN), trusted_as_template=True
+)
+PRUNE = DataLoader().load_from_file(str(ROLE / ROLE_FILE_META_SERVICES))["svc-compose"][
+    "prune"
+]
+ROLE_VARIABLES = {
+    **DEFAULTS,
+    "COMPOSE_PRUNE_FREE_FLOOR_MIB": PRUNE["free_floor_mib"],
+    "COMPOSE_PRUNE_REPEAT_BELOW_PERCENT": PRUNE["repeat_below_percent"],
+}
+HANDLERS = DataLoader().load_from_file(
+    str(ROLE / ROLE_FILE_HANDLERS_MAIN), trusted_as_template=True
+)
+PRUNE_HANDLER = next(h for h in HANDLERS if "ansible.builtin.script" in h)
+RECORD_HANDLER = next(h for h in HANDLERS if "ansible.builtin.set_fact" in h)
+
+
+def handler_env(last_free_mib):
+    """
+    Args:
+        last_free_mib: compose_prune_last_free_mib when the prune handler runs.
+
+    Returns:
+        The environment the prune handler passes prune.sh under the role
+        defaults and the prune values of meta/services.yml.
+    """
+    variables = {**ROLE_VARIABLES, "compose_prune_last_free_mib": last_free_mib}
+    rendered = Templar(loader=DataLoader(), variables=variables).template(
+        PRUNE_HANDLER["environment"]
+    )
+    return {key: str(value) for key, value in rendered.items()}
+
 
 SCRIPT = PROJECT_ROOT / "roles/sys-svc-compose/files/shell/prune.sh"
 

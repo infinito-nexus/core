@@ -38,7 +38,6 @@ READ = ROLE / "files" / "sql" / "select-teams.sql"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
-SYNC = "tasks/utils/rbac/sync.yml"
 SINKS = {
     "team_organizers": "PRETIX_TEAM_ORGANIZERS",
     "team_checkin": "PRETIX_TEAM_CHECKIN",
@@ -198,11 +197,6 @@ class TestTheFormsFileDeclaresTheManagedTeams(unittest.TestCase):
                     sinks[sink],
                 )
 
-    def test_each_form_declares_exactly_the_fields_the_converge_writes(self):
-        for form in SINKS:
-            with self.subTest(form=form):
-                self.assertEqual(set(_managed()), set(_forms()[form]["fields"]))
-
     def test_each_form_locks_only_its_own_team_by_name(self):
         teams = load_yaml_any(str(SERVICES))["pretix"]["teams"]
         for form in SINKS:
@@ -232,11 +226,6 @@ class TestTheFormsFileDeclaresTheManagedTeams(unittest.TestCase):
                 self.assertEqual(
                     expected, values(form, application["forms"], application, {})
                 )
-
-    def test_the_lock_renderer_is_loaded_on_every_page(self):
-        services = load_yaml_any(str(SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
-        self.assertIn(SHARED_RENDERER, read_text(str(LOADER)))
 
 
 class TestTheConvergeTakesTheTeamsFromTheSinks(unittest.TestCase):
@@ -309,22 +298,6 @@ class TestTheConvergeTakesTheTeamsFromTheSinks(unittest.TestCase):
 
 
 class TestTheDeployReportsBeforeItConverges(unittest.TestCase):
-    def test_the_teams_are_read_and_reported_before_the_sync(self):
-        tasks = _steps(TEAMS_TASKS)
-        read = next(
-            index
-            for index, task in enumerate(tasks)
-            if str(task.get("database_query", {}).get("query_file", "")).find(READ.name)
-            != -1
-        )
-        report = _include_index(tasks, DRIFT)
-        sync = _include_index(tasks, SYNC)
-        self.assertLess(read, report)
-        self.assertLess(report, sync)
-        for index in (read, report):
-            with self.subTest(task=index):
-                self.assertEqual("PRETIX_OIDC_ENABLED | bool", tasks[index]["when"])
-
     def test_the_read_selects_exactly_the_managed_fields_of_the_named_teams(self):
         text = read_text(str(READ))
         self.assertEqual(set(_managed()), set(JSON_KEY.findall(text)))

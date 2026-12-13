@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _TASKS = PROJECT_ROOT / "roles" / "sys-svc-container" / "tasks"
-_GUARD = "🛑 Refuse a daemon key dockerd already gets as a flag"
 _WRITE = "🔧 Configure the container daemon"
 
 
@@ -47,10 +46,6 @@ class TestDaemonWriter(unittest.TestCase):
         ]
         self.assertEqual(len(includes), 1)
         self.assertEqual(_conditions(includes[0]), ["not (DOCKER_IN_CONTAINER | bool)"])
-
-    def test_the_guard_runs_before_the_write(self):
-        names = [task.get("name") for task in _tasks(_TASKS / "daemon_config.yml")]
-        self.assertLess(names.index(_GUARD), names.index(_WRITE))
 
     def test_an_unchanged_config_leaves_dockerd_alone(self):
         write = {

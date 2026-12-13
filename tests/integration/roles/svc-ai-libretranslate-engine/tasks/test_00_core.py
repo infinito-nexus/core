@@ -6,9 +6,32 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_argv = importlib.import_module(
-    "tests.unit.python.roles.svc-ai-libretranslate-engine.tasks.test_00_core"
-)._argv
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
+
+from utils.templating.ansible import _trust_as_template
+
+_lint = importlib.import_module(
+    "tests.lint.roles.svc-ai-libretranslate-engine.tasks.test_00_core"
+)
+
+
+def _argv(models_dir: Path) -> list[str]:
+    """
+    Args:
+        models_dir: the directory the prune task points at.
+
+    Returns:
+        The prune task's argv, rendered.
+    """
+    templar = Templar(
+        loader=DataLoader(),
+        variables={"LIBRETRANSLATE_ENGINE_MODELS_DIR": str(models_dir)},
+    )
+    return [
+        str(templar.template(_trust_as_template(str(part))))
+        for part in _lint._task(_lint.PRUNE)["ansible.builtin.command"]["argv"]
+    ]
 
 
 class TestPrunePartialPackages(unittest.TestCase):

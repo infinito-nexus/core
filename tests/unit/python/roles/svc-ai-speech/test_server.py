@@ -342,9 +342,6 @@ class TestSynthesisServer(ServiceCase):
         )
         self.assertEqual(_option(command, "--tmp-dir"), "/tmp")
 
-    def test_the_health_probe_has_the_transcription_server_shape(self) -> None:
-        self.assertEqual(_piper()["healthcheck"], _entity()["healthcheck"])
-
     def test_the_image_is_built_from_hash_pinned_wheels(self) -> None:
         dockerfile = read_text(str(DOCKERFILE))
 

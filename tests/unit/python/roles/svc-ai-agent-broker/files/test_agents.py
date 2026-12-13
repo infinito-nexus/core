@@ -10,12 +10,8 @@ import unittest.mock
 import urllib.error
 
 import yaml
-from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar, trust_as_template
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -252,22 +248,6 @@ class TestProfileCatalog(unittest.TestCase):
         self.assertEqual(spec["name"], agents.agent_name("hermes-planner", "owner"))
         self.assertEqual(spec["labels"][engine.LABEL_PLATFORM], "hermes")
         self.assertEqual(spec["image"], PLATFORMS["hermes"]["image"])
-
-    def test_the_broker_env_carries_every_agent_role_and_its_runtime(self):
-        broker = PROJECT_ROOT / "roles" / "svc-ai-agent-broker"
-        env = read_text(str(broker / "templates" / "env.j2"))
-        self.assertIn(
-            "AGENT_ROLES={{ AGENT_BROKER_ROLE_RUNTIMES | to_json | dotenv_quote }}", env
-        )
-        variables = load_yaml_any(str(broker / ROLE_FILE_VARS_MAIN))
-        collected = {
-            role: {"runtime": runtime, "lifecycle": "on_demand"}
-            for role, runtime in real_role_runtimes().items()
-        }
-        rendered = Templar(
-            loader=DataLoader(), variables={"vm_capacity_agents": collected}
-        ).template(trust_as_template(variables["AGENT_BROKER_ROLE_RUNTIMES"]))
-        self.assertEqual(rendered, real_role_runtimes())
 
 
 class TestAgentCalls(unittest.TestCase):

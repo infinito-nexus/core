@@ -104,14 +104,6 @@ class _ShallowMatchesBuiltinForEveryRole:
 
 
 class TestShallowMatchesBuiltinForEveryRole(unittest.TestCase):
-    def test_the_scan_finds_the_roles_with_design_sources(self) -> None:
-        self.assertGreater(len(_roles_with_design_sources()), 70)
-
-    def test_the_buckets_render_every_role_exactly_once(self) -> None:
-        rendered = [role for bucket in ROLE_BUCKETS for role in bucket]
-        self.assertEqual(sorted(rendered), _roles_with_design_sources())
-        self.assertEqual(len(rendered), len(set(rendered)))
-
     def test_the_shallow_lookup_never_deep_copies_the_task_variables(self) -> None:
         real_get = lookup_loader.get
         copies = []

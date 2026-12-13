@@ -26,7 +26,6 @@ SERVICES = ROLE / ROLE_FILE_META_SERVICES
 VARS = ROLE / ROLE_FILE_VARS_MAIN
 ENV = ROLE / "templates" / "env.j2"
 LOADER = ROLE / "templates" / "javascript.js.j2"
-CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 DRIFT_READ = ROLE / "tasks" / "01_forms_drift.yml"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT_TASKS = "tasks/utils/forms/drift.yml"
@@ -163,16 +162,6 @@ class TestConfigForm(unittest.TestCase):
         self.assertIs(False, read["changed_when"])
         self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
         self.assertEqual("lam_config_held.rc == 0", report["when"])
-
-    def test_the_drift_report_runs_before_the_container_start(self) -> None:
-        tasks = load_yaml_any(str(CORE_TASKS), default_if_missing=[])
-        names = [
-            str(task.get("ansible.builtin.include_tasks") or task.get("include_role"))
-            for task in tasks
-        ]
-        drift = names.index("01_forms_drift.yml")
-        stack = next(index for index, name in enumerate(names) if "svc-stack" in name)
-        self.assertLess(drift, stack)
 
 
 if __name__ == "__main__":

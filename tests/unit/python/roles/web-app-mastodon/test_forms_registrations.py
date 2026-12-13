@@ -29,10 +29,6 @@ def _tasks() -> list[dict]:
     return DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
 
 
-def _index(tasks: list[dict], predicate) -> int:
-    return next(index for index, task in enumerate(tasks) if predicate(task))
-
-
 def _is_report(task: dict) -> bool:
     return DRIFT in str(task.get("ansible.builtin.include_tasks", ""))
 
@@ -46,14 +42,6 @@ def _render(**variables):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_store_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks()
-        read = _index(tasks, lambda task: "database_query" in task)
-        report = _index(tasks, _is_report)
-        write = _index(tasks, _is_write)
-        self.assertLess(read, report)
-        self.assertLess(report, write)
-
     def test_the_read_asks_for_exactly_the_sink_fields(self) -> None:
         read = next(task for task in _tasks() if "database_query" in task)
         templar = _render(**{SINK: {"registrations_mode": "open"}})

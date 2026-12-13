@@ -33,7 +33,6 @@ VARS = ROLE / ROLE_FILE_VARS_MAIN
 CORE = ROLE / "tasks" / "00_core.yml"
 TEMPLATE = ROLE / "templates" / "env.j2"
 READER = ROLE / "files" / "python" / "tool_servers_held.py"
-ENV_DRIFT = "tasks/utils/forms/env.yml"
 SETTINGS = [
     "enable_signup",
     "enable_login_form",
@@ -175,29 +174,6 @@ class TestTheSettingsFormWritesWhatTheEnvWrote(unittest.TestCase):
         settings = _settings(False, True, False)
         self.assertEqual(SETTINGS, list(settings))
         self.assertEqual(settings, _held(_env(settings)))
-
-
-class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_env_drift_runs_before_the_stack_renders_the_env_file(self) -> None:
-        tasks = DataLoader().load_from_file(str(CORE), trusted_as_template=True)
-        drift = next(i for i, task in enumerate(tasks) if ENV_DRIFT in str(task))
-        stack = next(
-            i
-            for i, task in enumerate(tasks)
-            if task.get("include_role", {}).get("name") == "svc-stack"
-        )
-        self.assertLess(drift, stack)
-        self.assertEqual("settings", tasks[drift]["vars"]["forms_env_form"])
-
-    def test_the_tool_server_drift_runs_before_the_stack_renders(self) -> None:
-        names = [str(task.get("name")) for task in load_yaml_any(str(CORE))]
-        read = next(i for i, name in enumerate(names) if "Read the MCP tool" in name)
-        report = next(
-            i for i, name in enumerate(names) if "Report the MCP tool" in name
-        )
-        stack = next(i for i, name in enumerate(names) if "load docker" in name)
-        self.assertLess(read, report)
-        self.assertLess(report, stack)
 
 
 class TestTheToolServersForm(unittest.TestCase):

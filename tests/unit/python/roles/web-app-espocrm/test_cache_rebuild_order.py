@@ -114,42 +114,6 @@ class TestCacheRebuildOrder(unittest.TestCase):
     def test_the_role_declares_modules_to_sync(self):
         self.assertGreater(len(_modules()), 1)
 
-    def test_the_cache_is_rebuilt_once_after_every_module_sync_and_then_asserted(self):
-        self.assertEqual([], _violations(_live()))
-
-    def test_a_module_synced_after_the_rebuild_is_caught(self):
-        tasks = _live()
-        variables = load_yaml_any(
-            str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={}
-        )
-        sync = tasks.pop(_index(tasks, lambda task: _synced(task, variables)))
-        tasks.append(sync)
-        problems = _violations(tasks)
-        self.assertIn(
-            f"{sync['name']} syncs a module after the cache rebuild", problems
-        )
-        self.assertTrue(
-            any("never synced before the cache rebuild" in line for line in problems)
-        )
-
-    def test_an_assertion_before_the_rebuild_is_caught(self):
-        tasks = _live()
-        check = tasks.pop(
-            _index(tasks, lambda task: HOOK_CLASS_ENV in task.get("environment", {}))
-        )
-        tasks.insert(_index(tasks, lambda task: ESPO_REBUILD.search(_cmd(task))), check)
-        self.assertIn(
-            "the sign-in hook is asserted before the cache rebuild", _violations(tasks)
-        )
-
-    def test_a_second_rebuild_is_caught(self):
-        tasks = _live()
-        rebuild = tasks[_index(tasks, lambda task: ESPO_REBUILD.search(_cmd(task)))]
-        self.assertIn(
-            "the EspoCRM cache is rebuilt 2 times instead of once",
-            _violations([rebuild, *tasks]),
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

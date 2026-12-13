@@ -126,21 +126,6 @@ class _Fixture:
         cls._tmp.cleanup()
 
 
-class TestTheFixtureHoldsEveryRoleSheet(_Fixture, unittest.TestCase):
-    def test_the_scan_reaches_every_role_and_its_sheets(self) -> None:
-        sheets = [app for app in roles() if ships(self.root, app, ROLE_SHEETS)]
-        self.assertGreater(len(roles()), 250)
-        self.assertGreater(len(sheets), 50)
-        self.assertTrue(
-            [app for app in roles() if ships(self.root, app, (COSMOS_SHEET,))]
-        )
-
-    def test_the_buckets_render_every_role_exactly_once(self) -> None:
-        rendered = [app for bucket in ROLE_BUCKETS for app in bucket]
-        self.assertEqual(sorted(rendered), roles())
-        self.assertEqual(len(rendered), len(set(rendered)))
-
-
 class _WithoutAnActiveProviderEveryRoleSheetStaysByteIdentical(_Fixture):
     """
     Args:

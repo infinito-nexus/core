@@ -5,13 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-unit = importlib.import_module(
-    "tests.unit.python.roles.svc-db-mariadb.tasks.test_01_init"
+_lint = importlib.import_module("tests.lint.roles.svc-db-mariadb.tasks.test_01_init")
+_root_logins = _lint._root_logins
+
+SHELLS = tuple(shell for shell in ("/bin/sh", "/usr/bin/dash") if Path(shell).exists())
+PASSWORDS = (
+    "S3cr3t with space",
+    "S3cr3t'single\"double",
+    "S3cr3t$HOME$(id)`id`",
+    "S3cr3t\\back\\slash",
+    "S3cr3t trailing  ",
 )
-PASSWORDS = unit.PASSWORDS
-SHELLS = unit.SHELLS
-SQL = unit.SQL
-_root_logins = unit._root_logins
+SQL = "SELECT 1;\n"
 
 FIXTURES = Path(__file__).parent / "fixtures"
 STUBS = {

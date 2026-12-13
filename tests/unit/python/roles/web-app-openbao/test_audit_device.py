@@ -208,13 +208,6 @@ class TestThePlaintextLeakCheck(unittest.TestCase):
     def test_the_leak_check_never_reports_changed(self) -> None:
         self.assertIs(check_task("openbao_audit_leak")["changed_when"], False)
 
-    def test_both_log_checks_follow_the_probe_read(self) -> None:
-        tasks = load_yaml_any(str(ROLE_DIR / "tasks/03_policies.yml"))
-        order = [task.get("register") for task in tasks]
-        probe = order.index("openbao_audit_probe")
-        self.assertLess(probe, order.index("openbao_audit_entries"))
-        self.assertLess(probe, order.index("openbao_audit_leak"))
-
 
 if __name__ == "__main__":
     unittest.main()

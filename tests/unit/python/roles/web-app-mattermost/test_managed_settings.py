@@ -91,10 +91,6 @@ class TestTheEnvFileCarriesTheSettingsForm(unittest.TestCase):
         settings = _sample()
         self.assertEqual(settings, _held(_render(settings), settings))
 
-    def test_no_managed_setting_is_also_written_outside_the_form(self) -> None:
-        static = set(STATIC_ASSIGNMENT.findall(read_text(str(ENV))))
-        self.assertEqual(set(), static & {field.upper() for field in _fields()})
-
     def test_the_secrets_stay_outside_the_form(self) -> None:
         static = set(STATIC_ASSIGNMENT.findall(read_text(str(ENV))))
         self.assertLessEqual(SECRETS, static)

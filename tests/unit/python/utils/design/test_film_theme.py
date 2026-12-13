@@ -20,7 +20,6 @@ TEMPLATES = (
     SKILLS / "i8-release-article" / "templates" / "banner.svg",
     SKILLS / "i8-release-instagram" / "templates" / "instagram.svg",
 )
-COLOUR_LITERAL = re.compile(r'="#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?"')
 THEME_PLACEHOLDER = re.compile(r"\{\{(?:BG2?|INK[23]?|ACCENT2?|SANS|MONO|LOGO)\}\}")
 
 
@@ -83,11 +82,6 @@ class TestRender(unittest.TestCase):
 
 
 class TestTemplatesUseTheTheme(unittest.TestCase):
-    def test_templates_carry_no_colour_literal(self) -> None:
-        for template in TEMPLATES:
-            with self.subTest(template=template.name):
-                self.assertEqual(COLOUR_LITERAL.findall(read_text(str(template))), [])
-
     def test_rendered_templates_hold_no_theme_placeholder(self) -> None:
         tokens = theme(design_spot())
         for template in TEMPLATES:

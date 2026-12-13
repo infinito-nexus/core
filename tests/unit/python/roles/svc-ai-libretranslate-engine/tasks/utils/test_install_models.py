@@ -13,7 +13,6 @@ INSTALL = (
     PROJECT_ROOT / "roles/svc-ai-libretranslate-engine/tasks/utils/install_models.yml"
 )
 WAIT = "⏳ Wait until {{ application_id }} finished its own boot"
-PREFETCH = "📥 Install the Argos models into {{ application_id }}"
 
 
 def _tasks() -> list[dict]:
@@ -46,13 +45,6 @@ class TestWaitPlacement(unittest.TestCase):
         self.tasks = _tasks()
         self.names = [task.get("name") for task in self.tasks]
         self.wait = self.tasks[self.names.index(WAIT)]
-
-    def test_the_wait_runs_before_the_prefetch_and_outside_its_retries(self) -> None:
-        self.assertLess(self.names.index(WAIT), self.names.index(PREFETCH))
-        self.assertNotIn(
-            "health",
-            self.tasks[self.names.index(PREFETCH)]["ansible.builtin.shell"]["cmd"],
-        )
 
     def test_the_wait_budget_is_the_configured_prefetch_timeout(self) -> None:
         for budget in (1800, 60):

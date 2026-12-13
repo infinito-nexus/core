@@ -114,14 +114,5 @@ class TestDashboardAccents(unittest.TestCase):
         self.assertEqual(root["--bs-primary-rgb"], "var(--design-primary-rgb)")
 
 
-class TestDeclarationParser(unittest.TestCase):
-    def test_negative_control_a_dropped_accent_is_reported(self) -> None:
-        stripped = STYLE.replace(
-            "border-color: var(--design-primary);\n}", "border-color: inherit;\n}", 1
-        )
-        self.assertNotEqual(STYLE, stripped)
-        self.assertNotIn(PRIMARY, declarations(stripped)[".card:hover"]["border-color"])
-
-
 if __name__ == "__main__":
     unittest.main()

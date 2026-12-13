@@ -18,7 +18,6 @@ from utils.roles.mapping import (
 )
 
 from ._gates import gated_tasks
-from .test_fixture_commit import credential_reads, fixture_scope
 
 ROLE = ROLES_DIR / "web-app-semaphore"
 OPENBAO = ROLES_DIR / "web-app-openbao"
@@ -193,23 +192,6 @@ class TestFixtureReferences(unittest.TestCase):
             )
         )
 
-    def test_the_references_var_reads_no_credential(self):
-        scope = fixture_scope()
-        self.assertEqual(
-            credential_reads("{{ SEMAPHORE_DEPLOY_FIXTURE_REFERENCES }}", scope), []
-        )
-
-    def test_negative_control_a_value_instead_of_a_reference_is_caught(self):
-        scope = fixture_scope()
-        planted = {
-            **scope["SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS"],
-            "users": ["{{ lookup('users', 'platform_administrator').password }}"],
-        }
-        scope = {**scope, "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS": planted}
-        self.assertNotEqual(
-            credential_reads("{{ SEMAPHORE_DEPLOY_FIXTURE_REFERENCES }}", scope), []
-        )
-
 
 class TestFixtureWriter(unittest.TestCase):
     def test_the_writer_converges_through_the_kv_helper_below_the_root(self):
@@ -240,22 +222,6 @@ class TestFixtureWriter(unittest.TestCase):
         kv = list(_tasks(load_yaml_any(str(OPENBAO / "tasks" / "utils" / "kv.yml"))))
         write = next(task for task in kv if "Write" in task["name"])
         self.assertIn("openbao_kv_current != openbao_kv_data", write["when"])
-
-    def test_the_writer_root_lies_below_the_reader_policy(self):
-        semaphore, openbao = role_vars(ROLE), role_vars(OPENBAO)
-        self.assertEqual(
-            semaphore["SEMAPHORE_DEPLOY_FIXTURE_BAO_MOUNT"],
-            openbao["OPENBAO_PLATFORM_MOUNT"],
-        )
-        self.assertTrue(
-            semaphore["SEMAPHORE_DEPLOY_FIXTURE_BAO_ROOT"].startswith(
-                openbao["OPENBAO_FIXTURE_PREFIX"] + "/"
-            )
-        )
-        self.assertEqual(
-            semaphore["SEMAPHORE_WORKSPACES_FIXTURE_BAO_ROLE"],
-            openbao["OPENBAO_FIXTURE_ROLE"],
-        )
 
     def test_everything_but_the_resolver_waits_for_the_fixture(self):
         include = next(

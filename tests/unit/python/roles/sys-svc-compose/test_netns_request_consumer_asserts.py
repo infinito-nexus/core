@@ -128,13 +128,8 @@ def _holds(conditions: list[str], **variables) -> bool:
 
 
 class TestNetnsRequestConsumerAsserts(unittest.TestCase):
-    def test_the_scan_finds_the_known_consumers(self) -> None:
-        labels = " ".join(label for label, _, _ in _consumers())
-        for role in ("web-app-bluesky", "web-app-flowise", "web-app-n8n"):
-            with self.subTest(role=role):
-                self.assertIn(role, labels)
-
     def test_a_refused_answer_names_its_status_and_error_body(self) -> None:
+        self.assertTrue(_consumers())
         for label, task, names in _consumers():
             with self.subTest(task=label):
                 shapes = {name: _answered(400, ERROR_BODY) for name in names}

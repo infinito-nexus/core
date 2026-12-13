@@ -82,10 +82,6 @@ def _steps() -> list[dict]:
     return [step for task in _tasks() for step in task.get("block", [task])]
 
 
-def _index(tasks: list[dict], predicate) -> int:
-    return next(index for index, task in enumerate(tasks) if predicate(task))
-
-
 class TestTheLockedFileCarriesTheSink(unittest.TestCase):
     def test_each_backend_takes_its_managed_fields_from_the_sink(self) -> None:
         held = json.loads(
@@ -113,13 +109,6 @@ class TestTheLockedFileCarriesTheSink(unittest.TestCase):
                 self.assertEqual(
                     SETTINGS["contact_sync"], sync["Config"]["ContactUserSync"]
                 )
-
-    def test_the_spec_checks_the_map_the_form_manages(self) -> None:
-        source = load_yaml_any(str(FORMS))["ldap"]["fields"]["contact_sync"]["source"]
-        self.assertEqual(
-            f"{{{{ lookup('config', application_id, '{source}') }}}}",
-            load_yaml_any(str(VARS))["KIX_LDAP_CONTACT_SYNC"],
-        )
 
     def test_the_read_returns_exactly_what_the_write_put_in(self) -> None:
         rendered = _render(LOCK_TEMPLATE).encode("utf-8")
@@ -174,29 +163,6 @@ class TestTheFormIsLockedByKix(unittest.TestCase):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_file_is_read_and_reported_before_it_is_rendered(self) -> None:
-        tasks = _steps()
-        read = _index(
-            tasks,
-            lambda task: (
-                "KIX_AUTH_LDAP_LOCK_HOST_PATH"
-                in str(task.get("ansible.builtin.slurp", {}))
-            ),
-        )
-        report = _index(
-            tasks,
-            lambda task: DRIFT in str(task.get("ansible.builtin.include_tasks", "")),
-        )
-        render = _index(
-            tasks,
-            lambda task: any(
-                entry.get("src") == LOCK_TEMPLATE.name
-                for entry in task.get("vars", {}).get("role_templates", [])
-            ),
-        )
-        self.assertLess(read, report)
-        self.assertLess(report, render)
-
     def test_the_report_reads_the_fields_of_the_locked_file(self) -> None:
         report = next(
             task

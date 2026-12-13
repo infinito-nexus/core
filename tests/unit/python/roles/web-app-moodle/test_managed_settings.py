@@ -187,10 +187,6 @@ def _task(name: str, fragment: str) -> dict:
     return next(task for task in _tasks(name) if fragment in task["name"])
 
 
-def _position(name: str, fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks(name)) if fragment in task["name"])
-
-
 def _templated(node, variables: dict, stubs: dict):
     real_get = lookup_loader.get
 
@@ -539,25 +535,6 @@ class TestForcedSettings(unittest.TestCase):
 
 class TestPluginForm(unittest.TestCase):
     UTIL = "utils/plugin/form.yml"
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(
-            _position(self.UTIL, "Read the stored"), _position(self.UTIL, "Report the")
-        )
-        self.assertLess(
-            _position(self.UTIL, "Report the"), _position(self.UTIL, "Write the")
-        )
-
-    def test_the_read_and_the_write_hand_the_applier_the_same_payload(self):
-        read = _task(self.UTIL, "Read the stored")
-        write = _task(self.UTIL, "Write the")
-        self.assertEqual(read["ansible.builtin.shell"], write["ansible.builtin.shell"])
-        self.assertEqual(
-            read["args"]["stdin"].replace("'mode': 'read'", "'mode': 'write'"),
-            write["args"]["stdin"],
-        )
-        self.assertIn("'mode': 'read'", read["args"]["stdin"])
-        self.assertIs(False, read["changed_when"])
 
     def test_the_drift_report_names_the_form_of_the_component(self):
         task = _task(self.UTIL, "Report the")

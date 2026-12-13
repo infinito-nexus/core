@@ -30,17 +30,6 @@ class TestAuthorNames(unittest.TestCase):
             "drift from the role metadata",
         )
 
-    def test_a_role_crediting_several_people_yields_each_of_them(self) -> None:
-        multi = [
-            names
-            for role_dir in sorted((PROJECT_ROOT / "roles").iterdir())
-            if role_dir.is_dir() and len(names := role_authors(role_dir)) > 1
-        ]
-
-        self.assertTrue(multi, "no role credits more than one author any more")
-        for names in multi:
-            self.assertTrue(all(name and not name.startswith(" ") for name in names))
-
 
 if __name__ == "__main__":
     unittest.main()

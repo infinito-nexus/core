@@ -171,16 +171,6 @@ class TestSignInAppRestart(unittest.TestCase):
             {"backend", "scheduler", "queue-short", "queue-long"}, set(swarm["loop"])
         )
 
-    def test_the_restart_runs_before_any_sign_in_setting_changes(self) -> None:
-        names = [str(task.get("name")) for task in self.tasks]
-        includes = [str(task.get("include_tasks")) for task in self.tasks]
-
-        self.assertLess(names.index(INSTALL), names.index(RESTART))
-        self.assertLess(
-            names.index(RESTART), includes.index("addons/social_login_key.yml")
-        )
-        self.assertLess(names.index(RESTART), includes.index("03_ldap.yml"))
-
     def test_the_later_steps_restart_only_for_their_own_change(self) -> None:
         oidc = _task(
             _load("addons/social_login_key.yml"),

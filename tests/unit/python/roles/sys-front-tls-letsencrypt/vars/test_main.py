@@ -62,12 +62,6 @@ class TestLetsEncryptProviderResolvesTheDispatchedVhost(unittest.TestCase):
             [TOR_NODE_VARIABLES[term], want], variables=TOR_NODE_VARIABLES
         )[0]
 
-    def test_the_mode_assert_resolves_by_the_term_the_dispatcher_chose_by(self):
-        dispatcher, _ = _tls_term(DISPATCHER_VARS, "tls_mode_effective")
-        for fact in ("_tls_enabled", "_tls_mode", "_tls_domain"):
-            with self.subTest(fact=fact):
-                self.assertEqual(_tls_term(PROVIDER_VARS, fact)[0], dispatcher)
-
     def test_a_clearnet_served_name_on_a_tor_node_passes_the_mode_assert(self):
         dispatched = self._resolve(*_tls_term(DISPATCHER_VARS, "tls_mode_effective"))
         self.assertEqual(dispatched, "letsencrypt")

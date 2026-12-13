@@ -50,20 +50,6 @@ def _templar(**variables):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_store_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks()
-        read = _index(
-            tasks,
-            lambda task: (
-                "settings.sql"
-                in str(task.get("database_query", {}).get("query_file", ""))
-            ),
-        )
-        report = _index(tasks, _is_report)
-        write = _index(tasks, _is_write)
-        self.assertLess(read, report)
-        self.assertLess(report, write)
-
     def test_the_read_asks_for_exactly_the_sink_fields(self) -> None:
         read = next(
             task

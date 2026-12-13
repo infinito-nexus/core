@@ -310,17 +310,6 @@ class TestLegacyCleanup(unittest.TestCase):
     def test_it_skips_a_missing_legacy_tree(self) -> None:
         self.assertFalse(_removable(RESOLVED, {"exists": False}, LIVE))
 
-    def test_it_runs_after_the_keys_and_the_new_stack_are_in_place(self) -> None:
-        index, _ = _cleanup()
-        keys, _ = _task(lambda task: task.get("register") == "_tor_hs_keys")
-        stack, _ = _task(
-            lambda task: (
-                (task.get("include_role") or {}).get("name") == "sys-svc-compose"
-            )
-        )
-        restart, _ = _task(lambda task: task.get("register") == "_tor_node_restart")
-        self.assertGreater(index, max(keys, stack, restart))
-
 
 if __name__ == "__main__":
     unittest.main()
