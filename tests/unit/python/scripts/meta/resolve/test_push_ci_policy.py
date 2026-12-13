@@ -93,13 +93,15 @@ class TestPushCiPolicy(unittest.TestCase):
         self.assertEqual(outputs["should_run"], "true")
         self.assertEqual(outputs["skip_reason"], "not-a-branch-creation")
 
-    def test_branch_creation_rules_still_apply_after_the_gate_opens(self) -> None:
+    def test_open_gate_still_skips_a_branch_created_from_main(self) -> None:
         self._assert_skipped(
             self._decide(
                 BRANCH, created=True, sha_in_main=True, CI_RUN_ON_BRANCH_PUSH="true"
             ),
             "branch-created-from-commit-already-in-main",
         )
+
+    def test_open_gate_runs_a_branch_created_from_new_work(self) -> None:
         outputs = self._decide(BRANCH, created=True, CI_RUN_ON_BRANCH_PUSH="true")
         self.assertEqual(outputs["should_run"], "true")
         self.assertEqual(
@@ -119,6 +121,8 @@ class TestPushCiPolicy(unittest.TestCase):
             self._decide(MAIN, CI_RUN_ON_BRANCH_PUSH="true"),
             "main-push-gated-by-ci-run-on-main",
         )
+
+    def test_main_runs_when_its_own_gate_is_open(self) -> None:
         outputs = self._decide(MAIN, CI_RUN_ON_MAIN="true")
         self.assertEqual(outputs["should_run"], "true")
         self.assertEqual(outputs["skip_reason"], "not-a-branch-creation")
