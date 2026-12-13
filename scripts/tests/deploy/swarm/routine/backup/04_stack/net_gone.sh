@@ -5,7 +5,7 @@ set -euo pipefail
 
 STACK_NAME="${1:?usage: 04_stack/net_gone.sh STACK_NAME}"
 LABEL="label=com.docker.stack.namespace=${STACK_NAME}"
-node="$(hostname)"
+node="$(uname -n)"
 
 wait_gone() {
 	local nets
