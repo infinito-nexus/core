@@ -24,6 +24,14 @@
     vm_capacity_problems: >-
       {{ vm_capacity_agents | agent_vm_problems(vm_capacity_kind, inventory_hostname, groups['all']) }}
 
+- name: "🔍 Read the free space of every filesystem on {{ inventory_hostname }}"
+  ansible.builtin.command: df -B1 --output=avail,target
+  register: vm_capacity_df
+  changed_when: false
+  failed_when: vm_capacity_df.stdout_lines | length < 2
+  check_mode: false
+  become: true
+
 - name: "🛑 Refuse a VM host that cannot hold the warm pool and the running agents"
   ansible.builtin.assert:
     that:
@@ -45,7 +53,7 @@
            vm_capacity_reserve,
            (ansible_facts['memory_mb']['nocache']['free'] | int) * 1048576,
            vm_capacity_running_memory,
-           ansible_facts['mounts'],
+           vm_capacity_df.stdout | df_mounts,
            vm_capacity_storage_path,
            vm_capacity_pool_size,
            vm_capacity_pool_used,
