@@ -242,7 +242,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
                     command_tail(pass_scope(record, secrets=secrets)), tail
                 )
 
-    def test_a_command_that_chains_shell_statements_reruns_the_whole_suite(
+    def test_a_command_with_shell_separator_characters_reruns_the_whole_suite(
         self,
     ) -> None:
         for chained in (
@@ -251,6 +251,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
             "npx playwright test || true",
             "npx playwright test | tee /reports/out.txt",
             "npx playwright test\nexit 0",
+            "npx playwright test --grep 'a|b'",
         ):
             with self.subTest(command=chained):
                 self.assertEqual(

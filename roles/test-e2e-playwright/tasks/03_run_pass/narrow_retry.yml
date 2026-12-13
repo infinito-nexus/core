@@ -47,7 +47,7 @@
                   if _playwright_secrets_template_stat.stat.exists
                   else ('the first attempt ended before Playwright recorded its failed tests'
                         if _playwright_last_failed.content is not defined
-                        else ('the test command chains shell statements, so the retry cannot append --last-failed to it'
+                        else ('the test command contains shell separator characters, so the retry does not append --last-failed to it'
                               if _playwright_last_failed_tests | length > 0
                               else 'the record of the first attempt lists no failed test')))) }}
   changed_when: false
