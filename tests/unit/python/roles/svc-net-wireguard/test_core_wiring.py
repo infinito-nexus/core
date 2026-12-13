@@ -10,7 +10,7 @@ from utils.cache.yaml import load_yaml_any
 
 CORE = Path(PROJECT_ROOT) / "roles" / "svc-net-wireguard" / "tasks" / "00_core.yml"
 IPV6_FORWARDING = "utils/network/ipv6_forwarding.yml"
-INTERFACE_UP = "utils/interface_up.yml"
+INTERFACE_UP = "utils/interface/up.yml"
 FRAGMENT = "roles/svc-net-firewall/tasks/02_fragment.yml"
 
 _ENV = Environment(autoescape=True)
