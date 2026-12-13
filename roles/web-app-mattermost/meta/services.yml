@@ -56,6 +56,7 @@ mattermost:
   backup:
     stop_required: false
   name: mattermost
+  replicas: 1 # nocheck: single-replica  Team Edition has no cluster support, so each replica keeps its own channel-member and post caches; a DM created on one replica answers 403 create_post on the others
   cpus: "1.0"
   mem_reservation: 512m
   mem_limit: 1g

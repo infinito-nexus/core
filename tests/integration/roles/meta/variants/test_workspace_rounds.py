@@ -4,18 +4,23 @@ import copy
 import functools
 import ipaddress
 import unittest
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
+from cli.meta.ci import query
+from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.variants import (
     _resolve_round_include,
     services_overrides_for_round,
 )
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 from . import PROJECT_ROOT
 
 ROLES_DIR = str(PROJECT_ROOT / "roles")
 SEMAPHORE = "web-app-semaphore"
 INCUS = "svc-virt-incus"
+PROXMOX = "web-app-proxmox"
+PROVISION = "provision"
 PARTNERS = (
     SEMAPHORE,
     "web-app-openbao",
@@ -24,7 +29,8 @@ PARTNERS = (
     "web-svc-seaweedfs",
 )
 SMALLEST_TARGET_PREFIX = 30
-ROUNDS = ((SEMAPHORE, 0), (SEMAPHORE, 3), (INCUS, 0))
+ROUNDS = ((SEMAPHORE, 0), (SEMAPHORE, 3), (SEMAPHORE, 4), (INCUS, 0))
+PROVIDER_ROUNDS = ((INCUS, 0), (PROXMOX, 0))
 
 
 @functools.cache
@@ -34,6 +40,27 @@ def _overrides(primary: str, index: int) -> dict[str, dict]:
         round_index=index,
         primary_app_variants={primary: index},
     )
+
+
+@functools.cache
+def _semaphore_rows() -> tuple[dict, ...]:
+    return tuple(query.discover_rows(whitelist=SEMAPHORE))
+
+
+def _semaphore_rounds() -> dict[int, tuple[str, ...]]:
+    count = len(
+        load_yaml_any(PROJECT_ROOT / "roles" / SEMAPHORE / ROLE_FILE_META_VARIANTS)
+    )
+    return {
+        index: active_suites(_overrides(SEMAPHORE, index)) for index in range(count)
+    }
+
+
+def _declared_suites() -> list[str]:
+    services = load_yaml_any(
+        PROJECT_ROOT / "roles" / SEMAPHORE / ROLE_FILE_META_SERVICES
+    )
+    return list(_path(services, "semaphore", "workspaces", "suites") or [])
 
 
 def _path(services: Mapping, *keys: str) -> object:
@@ -54,6 +81,90 @@ def _wide_ipv4(networks: object) -> bool:
         if parsed.version == 4 and parsed.prefixlen <= SMALLEST_TARGET_PREFIX:
             return True
     return False
+
+
+def active_suites(overrides: Mapping[str, Mapping]) -> tuple[str, ...]:
+    """Args:
+        overrides: a round's merged services map per role.
+
+    Returns:
+        The workspace suites Semaphore runs in the round: its
+        ``workspaces.suites`` once ``deploy`` and ``workspaces`` are both set,
+        as ``SEMAPHORE_WORKSPACES_ENABLED`` demands, else none.
+    """
+    entry = _path(overrides.get(SEMAPHORE) or {}, "semaphore") or {}
+    if not isinstance(entry, Mapping) or "deploy" not in entry:
+        return ()
+    return tuple(_path(entry, "workspaces", "suites") or ())
+
+
+def suite_findings(
+    declared: Sequence[str], suites_per_round: Mapping[int, Sequence[str]]
+) -> list[str]:
+    """Args:
+        declared: every suite ``meta/services.yml`` names.
+        suites_per_round: Semaphore's round index -> the suites it runs there.
+
+    Returns:
+        One message per suite that no Semaphore round or more than one runs.
+    """
+    findings = []
+    for suite in declared:
+        rounds = [
+            index for index, suites in suites_per_round.items() if suite in suites
+        ]
+        if len(rounds) != 1:
+            findings.append(f"{suite} runs in Semaphore rounds {rounds}, not in one")
+    return findings
+
+
+def provider_findings(
+    overrides_per_round: Mapping[tuple[str, int], Mapping[str, Mapping]],
+) -> list[str]:
+    """Args:
+        overrides_per_round: (primary, round index) -> the merged services map
+            per role of that provider round.
+
+    Returns:
+        One message per provider round that deploys no Semaphore or whose
+        Semaphore skips the provision suite, so its incus or proxmox lifecycle
+        specs run nowhere.
+    """
+    findings = []
+    for (primary, index), overrides in overrides_per_round.items():
+        include = _resolve_round_include(
+            primary_apps=[primary], services_overrides=dict(overrides)
+        )
+        suites = active_suites(overrides)
+        if SEMAPHORE not in include:
+            findings.append(f"{primary}#{index}: the round deploys no {SEMAPHORE}")
+        elif PROVISION not in suites:
+            findings.append(
+                f"{primary}#{index}: Semaphore runs {list(suites)}, without {PROVISION}"
+            )
+    return findings
+
+
+def own_job_findings(rows: Sequence[Mapping], role: str, count: int) -> list[str]:
+    """Args:
+        rows: the CI discovery rows, as ``cli.meta.ci.query.discover_rows``
+            returns them.
+        role: the role whose variants must each get a job.
+        count: how many variants the role declares.
+
+    Returns:
+        One message per variant of *role* that has not exactly one row.
+    """
+    findings = []
+    for index in range(count):
+        matching = [
+            row
+            for row in rows
+            if row.get("name") == role and row.get("variant") == index
+        ]
+        if len(matching) != 1:
+            findings.append(f"{role}#{index}: {len(matching)} discovery rows")
+    return findings
 
 
 def round_findings(primary: str, overrides: Mapping[str, Mapping]) -> list[str]:
@@ -135,6 +246,97 @@ class TestWorkspaceRounds(unittest.TestCase):
             with self.subTest(primary=primary, round=index):
                 self.assertEqual(
                     round_findings(primary, _overrides(primary, index)), []
+                )
+
+    def test_every_suite_runs_in_exactly_one_semaphore_round(self) -> None:
+        declared = _declared_suites()
+        self.assertIn(PROVISION, declared)
+        self.assertEqual(suite_findings(declared, _semaphore_rounds()), [])
+
+    def test_negative_control_a_suite_in_two_rounds_or_none_is_reported(self) -> None:
+        rounds = _semaphore_rounds()
+        home = next(index for index, suites in rounds.items() if PROVISION in suites)
+        other = next(
+            index for index, suites in rounds.items() if suites and index != home
+        )
+        doubled = {**rounds, other: (*rounds[other], PROVISION)}
+        dropped = {**rounds, home: tuple(s for s in rounds[home] if s != PROVISION)}
+        for case in (doubled, dropped):
+            with self.subTest(rounds=case):
+                self.assertEqual(
+                    [
+                        f.split(" ", 1)[0]
+                        for f in suite_findings(_declared_suites(), case)
+                    ],
+                    [PROVISION],
+                )
+
+    def test_every_semaphore_variant_gets_a_job_of_its_own(self) -> None:
+        count = len(_semaphore_rounds())
+        self.assertEqual(own_job_findings(_semaphore_rows(), SEMAPHORE, count), [])
+
+    def test_negative_control_a_missing_or_doubled_variant_row_is_reported(
+        self,
+    ) -> None:
+        rows = list(_semaphore_rows())
+        last = len(_semaphore_rounds()) - 1
+        newest = [row for row in rows if row.get("variant") == last]
+        cases = {
+            "missing": [row for row in rows if row.get("variant") != last],
+            "doubled": rows + newest,
+        }
+        for name, case in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(
+                    [
+                        f.split(":", 1)[0]
+                        for f in own_job_findings(case, SEMAPHORE, last + 1)
+                    ],
+                    [f"{SEMAPHORE}#{last}"],
+                )
+
+    def test_every_provider_round_runs_the_provision_suite(self) -> None:
+        rounds = {
+            (primary, index): _overrides(primary, index)
+            for primary, index in PROVIDER_ROUNDS
+        }
+        self.assertEqual(provider_findings(rounds), [])
+
+    def test_negative_control_a_provider_round_without_semaphore_is_reported(
+        self,
+    ) -> None:
+        for primary, index in PROVIDER_ROUNDS:
+            with self.subTest(primary=primary):
+                overrides = _switched(
+                    _overrides(primary, index),
+                    primary,
+                    ("semaphore",),
+                    {"enabled": False, "shared": False},
+                )
+                self.assertEqual(
+                    provider_findings({(primary, index): overrides}),
+                    [f"{primary}#{index}: the round deploys no {SEMAPHORE}"],
+                )
+
+    def test_negative_control_a_provider_round_without_provision_is_reported(
+        self,
+    ) -> None:
+        rounds = _semaphore_rounds()
+        without = next(
+            index
+            for index, suites in rounds.items()
+            if suites and PROVISION not in suites
+        )
+        for primary, index in PROVIDER_ROUNDS:
+            with self.subTest(primary=primary):
+                overrides = _switched(
+                    _overrides(primary, index),
+                    SEMAPHORE,
+                    ("semaphore", "workspaces", "suites"),
+                    list(rounds[without]),
+                )
+                self.assertEqual(
+                    len(provider_findings({(primary, index): overrides})), 1
                 )
 
     def test_negative_control_semaphore_without_openbao_is_reported(self) -> None:

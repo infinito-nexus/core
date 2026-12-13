@@ -24,6 +24,9 @@ RUNNER = "provision-runner"
 OTHER_RUNNERS = ("task-runner", "deploy-runner", "workspaces-runner", "export-runner")
 HOST_DIR = "/opt/compositions/web-app-semaphore/catalogs"
 PLANTED_ROLE = "x-planted-semaphore"
+CA_FILE = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "02_tls.yml"))[
+    "CA_TRUST"
+]["cert_container"]
 
 
 def read_names(source):
@@ -102,6 +105,8 @@ def render(expression):
         return "True"
     if "'services.task-runner.name') }}" in expression:
         return "/home/semaphore-runner"
+    if expression == "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}":
+        return CA_FILE
     if resolve_user_id(expression) != expression:
         return str(resolve_user_id(expression))
     raise AssertionError(f"unexpected expression {expression!r}")

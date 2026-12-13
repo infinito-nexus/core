@@ -18,6 +18,7 @@ RUNNER_IMAGE_TAG: "{{ lookup('config', application_id, 'services.runner.image_ta
 RUNNER_IMAGE_REF: "{{ SWARM_REGISTRY_PREFIX }}{{ RUNNER_IMAGE_NAME }}:{{ RUNNER_IMAGE_TAG }}"
 RUNNER_INSTALL_DIR: "{{ lookup('config', application_id, 'services.runner.install_dir') }}"
 RUNNER_COMPOSE_UP_PENDING_MARKER: "{{ [lookup('container', application_id, 'directories.instance'), '.compose-up-pending'] | path_join }}"
+RUNNER_VERSION: "{{ lookup('config', application_id, 'services.runner.runner_version') }}"
 RUNNER_CPUS: "{{ lookup('cpus', application_id, 'runner') | int }}"
 RUNNER_BASE_IMAGE: "{{ lookup('config', application_id, 'services.runner.image') }}:{{ lookup('config', application_id, 'services.runner.version') }}"
 RUNNER_DOCKER_GID_FALLBACK: "{{ lookup('config', application_id, 'services.runner.docker_gid_fallback') }}"

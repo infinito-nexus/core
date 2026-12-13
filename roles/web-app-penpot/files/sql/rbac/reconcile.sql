@@ -36,7 +36,7 @@ WITH created AS (
   RETURNING id
 ), drafts AS (
   INSERT INTO project (id, team_id, name, is_default)
-  SELECT uuid_generate_v4(), id, 'Drafts', true FROM created
+  SELECT gen_random_uuid(), id, 'Drafts', true FROM created
   RETURNING id
 ), drafts_owner AS (
   INSERT INTO project_profile_rel (profile_id, project_id, is_owner, is_admin, can_edit)

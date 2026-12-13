@@ -7,10 +7,8 @@ description: >
 routines: []
 ---
 
-Follow the instructions from AGENTS.md, then run `make quality` (the default
-action of this skill). Stream the output to a log under `/tmp` and iterate: read
-the per-target result table, not the pipe exit code (which is unreliable), fix
-every failure at its root, and re-run until `make quality` is green end to end.
+Follow the instructions from AGENTS.md, then run `make quality` (the default action of this skill).
+Stream the output to a log under `<logdir>` (the *Command output logging* rule of AGENTS.md) and iterate: read the per-target result table, not the pipe exit code (which is unreliable), fix every failure at its root, and re-run until `make quality` is green end to end.
 
 The gate runs in the shared test runner `infinito-test-<hash>` of this checkout's toolchain image, with the checkout as working directory, and starts no deploy stack (`coredns`, `infinito`, `target`, `target-resolver`).
 The first test or lint call on the machine starts that runner, and every later call from a checkout with the same image reuses it.

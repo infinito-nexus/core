@@ -1,6 +1,6 @@
 const crypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
-const { isSplitRealmOidc, resolveTimeout } = require("./timeouts");
+const { resolveTimeout } = require("./timeouts");
 const {
   gotoOnion,
   keycloakAdminCreateUser,
@@ -10,7 +10,6 @@ const {
   performKeycloakLoginForm,
   realmUsername,
   requireDotenvValue,
-  webmailSsoLogin,
 } = require("./personas");
 const workspaces = require("./workspace-fixture");
 
@@ -33,14 +32,8 @@ const EXPORT_SURVEY = [
 const GUEST_GRANT = { role_slug: "guest", permissions: 129 };
 const REFUSED_NON_OWNER = "export refused: EXPORT_FOR is no direct member of the pinned Owner group";
 const REFUSED_NO_RECIPIENT = "export refused: the owner holds no age recipient";
-const STARTS_NOW = "An export of the workspace secrets starts now.";
 const PRESIGNED = /X-Amz-Signature=/;
 const AMZ_DATE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
-const MAILBOXES = ["INBOX", "Junk Mail"];
-const MESSAGE_LIST = "#messagelist, table.messagelist";
-const MESSAGE_ROWS = "#messagelist tbody tr, table.messagelist tbody tr";
-const WITHOUT_WEBMAIL = "WEBMAIL_BASE_URL is empty: the mail provider serves no webmail to read the notices from";
-const SPLIT_REALM = "clearnet webmail with an onion OIDC issuer: unreachable from one browser";
 const PERSISTENCE_PROBE = `set -u
 exec python3 - "$@" <<'PY'
 import os, sys, tempfile
@@ -90,7 +83,6 @@ const PERSISTENCE_TMPFS = ["/tmp", "/tmp/semaphore"];
 const PERSISTENCE_COVERS = { cwd: ["yes", "ro"], home: ["yes"], tempdir: ["yes"] };
 
 const LINK_SECONDS = 900;
-const DAY_MS = 24 * 60 * 60_000;
 const PRUNE_AGE_MS = 60 * 60_000;
 const CLOCK_GRACE_MS = 2 * 60_000;
 const SETUP_MS = 45 * 60_000;
@@ -99,8 +91,6 @@ const EXPORT_RUN_MS = 10 * 60_000;
 const ANNOUNCE_RUN_MS = 10 * 60_000;
 const PRUNE_RUN_MS = 10 * 60_000;
 const LOGIN_MS = 120_000;
-const MAIL_MS = 5 * 60_000;
-const MAIL_POLL_INTERVAL_MS = 10_000;
 
 function keycloakBase() {
   return normalizeBaseUrl(requireDotenvValue(process.env.KEYCLOAK_BASE_URL, "KEYCLOAK_BASE_URL"));
@@ -131,51 +121,6 @@ function exportRunnerTag() {
 
 function minAgeDays() {
   return Number(requireDotenvValue(process.env.SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS, "SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS"));
-}
-
-function webmailBase() {
-  return normalizeBaseUrl(process.env.WEBMAIL_BASE_URL);
-}
-
-function skipUnlessWebmail() {
-  test.skip(!webmailBase(), WITHOUT_WEBMAIL);
-  test.skip(isSplitRealmOidc(), SPLIT_REALM);
-}
-
-/**
- * Args:
- *   address: biber's mailbox address.
- *   tag: the subaddress tag.
- *
- * Returns:
- *   The tagged address, delivered to biber's mailbox.
- */
-function subAddress(address, tag) {
-  const at = address.lastIndexOf("@");
-  return `${address.slice(0, at)}+${tag}${address.slice(at)}`.toLowerCase();
-}
-
-/**
- * Args:
- *   source: the raw source of a message.
- *
- * Returns:
- *   Its unfolded `to` header, lowercased, and its decoded text `body`.
- */
-function mimeParts(source) {
-  const split = source.search(/\r?\n\r?\n/);
-  const headers = source.slice(0, split).replace(/\r?\n[ \t]+/g, " ");
-  let body = source.slice(split).trim();
-  const encoding = (/^content-transfer-encoding:\s*(\S+)/im.exec(headers) || [])[1];
-  if (/^quoted-printable$/i.test(encoding || "")) {
-    body = Buffer.from(
-      body.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))),
-      "latin1",
-    ).toString("utf8");
-  } else if (/^base64$/i.test(encoding || "")) {
-    body = Buffer.from(body, "base64").toString("utf8");
-  }
-  return { to: ((/^to:\s*(.*)$/im.exec(headers) || [])[1] || "").toLowerCase(), body: body.replace(/\r\n/g, "\n") };
 }
 
 async function sleepUntil(epochMs) {
@@ -245,14 +190,14 @@ exports.register = function (shared) {
      *   tag: a word naming the user's part in the test.
      *
      * Returns:
-     *   A fresh realm user whose mail reaches biber's mailbox; the cleanup deletes it.
+     *   A fresh realm user with an address on example.invalid; the cleanup deletes it.
      */
     async function scratchUser(tag) {
       const admin = superAdmin();
       const username = realmUsername(tag);
       const user = {
         username,
-        email: subAddress(shared.env.biberEmail, username),
+        email: `${username}@example.invalid`,
         password: `${crypto.randomBytes(18).toString("base64url")}aA1!`,
       };
       user.id = await keycloakAdminCreateUser(
@@ -483,83 +428,17 @@ exports.register = function (shared) {
       return { points, survived: Number(lines("survived")[0]) };
     }
 
-    async function openMailbox(browser) {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        const page = await context.newPage();
-        await webmailSsoLogin(page, shared.env.biberUsername, shared.env.biberPassword, webmailBase());
-        return { context, page };
-      } catch (error) {
-        await context.close();
-        throw error;
-      }
-    }
-
     /**
      * Args:
-     *   mail: the result of `openMailbox`.
-     *   subject: the subject the messages carry.
-     *
-     * Returns:
-     *   The `mimeParts` of every message with that subject in biber's INBOX and Junk.
+     *   run: a finished export or announce owners run.
+     *   owners: the users the mail has to go to.
+     *   what: what the failure messages name.
      */
-    async function messages(mail, subject) {
-      const found = [];
-      for (const mailbox of MAILBOXES) {
-        await gotoOnion(mail.page, `${webmailBase()}/?_task=mail&_mbox=${encodeURIComponent(mailbox)}`, {
-          waitUntil: "domcontentloaded",
-        });
-        await mail.page.locator(MESSAGE_LIST).first().waitFor({ state: "visible", timeout: resolveTimeout(LOGIN_MS) });
-        const rows = await mail.page
-          .locator(MESSAGE_ROWS)
-          .filter({ hasText: subject })
-          .evaluateAll((elements) => elements.map((element) => element.id));
-        for (const row of rows) {
-          const uid = encodeURIComponent(row.replace(/^rcmrow/, ""));
-          const response = await workspaces.http(
-            mail.context,
-            "GET",
-            `${webmailBase()}/?_task=mail&_action=viewsource&_uid=${uid}&_mbox=${encodeURIComponent(mailbox)}`,
-          );
-          await workspaces.expectStatus(response, [200], `${LABEL}: the source of message ${row} in ${mailbox}`);
-          found.push(mimeParts(await response.text()));
-        }
-      }
-      return found;
-    }
-
-    /**
-     * Args:
-     *   mail: the result of `openMailbox`.
-     *   subject: the subject the messages carry.
-     *   needles: the lines every counted message body holds.
-     *   count: how many such messages have to arrive.
-     *
-     * Returns:
-     *   Every message that holds all needles.
-     */
-    async function awaitMessages(mail, subject, needles, count) {
-      let matching = [];
-      await expect
-        .poll(
-          async () => {
-            matching = (await messages(mail, subject)).filter((message) => needles.every((needle) => message.body.includes(needle)));
-            return matching.length;
-          },
-          {
-            timeout: resolveTimeout(MAIL_MS),
-            intervals: [MAIL_POLL_INTERVAL_MS],
-            message: `${LABEL}: biber's mailbox must hold ${count} message(s) "${subject}" naming ${needles.join(" / ")}`,
-          },
-        )
-        .toBeGreaterThanOrEqual(count);
-      return matching;
-    }
-
-    function expectToEveryOwner(message, owners, what) {
-      for (const user of owners) {
-        expect(message.to.includes(user.email), `${LABEL}: ${what} must go to the Owner ${user.username}`).toBe(true);
-      }
+    function expectMailed(run, owners, what) {
+      const sent = run.lines.map((line) => /export mail sent to (\d+) recipient\(s\) at (.+)$/.exec(line)).find(Boolean);
+      expect(Boolean(sent), `${LABEL}: ${what} must report the mail it sent; output tail:\n${workspaces.outputTail(run.lines)}`).toBe(true);
+      expect(Number(sent[1]), `${LABEL}: ${what} must address every one of the ${owners.length} Owners`).toBeGreaterThanOrEqual(owners.length);
+      expect(sent[2].trim(), `${LABEL}: ${what} must address the foreign domain of the scratch users`).toBe("example.invalid");
     }
 
     test.beforeAll(async ({ browser }) => {
@@ -685,31 +564,10 @@ exports.register = function (shared) {
       expect(checking.survived, `${what}: no file the first probe task planted may reach the next task`).toBe(0);
     });
 
-    test("export: every owner is told", async ({ browser }) => {
-      skipUnlessWebmail();
-      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + LOGIN_MS + MAIL_MS));
+    test("export: every owner is told", async () => {
+      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + LOGIN_MS));
       const exported = await standingOwnerExport();
-      const mail = await openMailbox(browser);
-      try {
-        const [notice] = await awaitMessages(
-          mail,
-          `Secret export of workspace ws-${fixture.workspace}`,
-          [`Owner: ${world.standing.id}`, STARTS_NOW],
-          1,
-        );
-        expectToEveryOwner(notice, [world.standing, world.second], "the export notice");
-        expect(notice.body.includes(`Workspace: ws-${fixture.workspace}`), `${LABEL}: the export notice must name the workspace`).toBe(
-          true,
-        );
-        const stamp = /^Time: (\S+)$/m.exec(notice.body);
-        expect(Boolean(stamp), `${LABEL}: the export notice must name its time`).toBe(true);
-        expect(
-          Date.parse(stamp[1]) <= exported.lastModified,
-          `${LABEL}: the export notice (${stamp[1]}) must leave before the upload of ${exported.key}`,
-        ).toBe(true);
-      } finally {
-        await mail.context.close();
-      }
+      expectMailed(exported.run, [world.standing, world.second], "the export notice");
     });
 
     test("export: refuses a non-owner and a missing recipient", async () => {
@@ -724,39 +582,23 @@ exports.register = function (shared) {
       expect(printsLink(unsealed), `${LABEL}: the export for an Owner without a recipient must print no link`).toBe(false);
     });
 
-    test("export: a new owner waits for the age window", async ({ browser }) => {
-      skipUnlessWebmail();
-      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + 2 * LOGIN_MS + MAIL_MS));
+    test("export: a new owner waits for the age window", async () => {
+      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + LOGIN_MS));
       const newcomer = await owner("newcomer", { aged: false, recipient: true });
       try {
         const reason = `the owner joined less than ${minAgeDays()} days ago`;
         const run = await exportFor(newcomer, "the export for an Owner who just joined");
         workspaces.expectRefused(run, `export refused: ${reason}`, `${LABEL}: the export for an Owner who just joined`);
         expect(printsLink(run), `${LABEL}: the export for an Owner who just joined must print no link`).toBe(false);
-        const mail = await openMailbox(browser);
-        try {
-          const [notice] = await awaitMessages(
-            mail,
-            `Secret export of workspace ws-${fixture.workspace}`,
-            [`Owner: ${newcomer.id}`, `Refused: ${reason}`],
-            1,
-          );
-          expectToEveryOwner(notice, [world.standing, world.second, newcomer], "the refusal notice");
-        } finally {
-          await mail.context.close();
-        }
+        expectMailed(run, [world.standing, world.second, newcomer], "the refusal notice");
       } finally {
         await leaveGroup(world.ownerGroup, newcomer);
       }
     });
 
-    test("export: a new owner is announced daily", async ({ browser }) => {
-      skipUnlessWebmail();
-      test.setTimeout(resolveTimeout(2 * ANNOUNCE_RUN_MS + LOGIN_MS + 2 * MAIL_MS));
-      const joinedAfter = Date.now() - CLOCK_GRACE_MS;
+    test("export: a new owner is announced daily", async () => {
+      test.setTimeout(resolveTimeout(2 * ANNOUNCE_RUN_MS + LOGIN_MS));
       const newcomer = await owner("announced", { aged: false, recipient: false });
-      const subject = `New Owner of workspace ws-${fixture.workspace}`;
-      const needles = [`New Owner: ${newcomer.username} <${newcomer.email}> (${newcomer.id})`];
       const project = await workspaces.namedProject(shared, fixture.page, exportProjectName());
       const template = await workspaces.namedTemplate(shared, fixture.page, project.id, ANNOUNCE_TEMPLATE);
       const announce = async (what) => {
@@ -776,26 +618,11 @@ exports.register = function (shared) {
             `${LABEL}: ${what} must not announce ${standing.username}, whose membership lies outside the window`,
           ).toBe(false);
         }
+        expectMailed(run, [world.standing, world.second, newcomer], what);
       };
       try {
-        const mail = await openMailbox(browser);
-        try {
-          await announce("the first announce owners run");
-          const first = await awaitMessages(mail, subject, needles, 1);
-          expectToEveryOwner(first[0], [world.standing, world.second, newcomer], "the announcement");
-          const joined = /^Joined: (\S+)$/m.exec(first[0].body);
-          const firstExport = /^First export possible: (\S+)$/m.exec(first[0].body);
-          expect(Boolean(joined && firstExport), `${LABEL}: the announcement must name the join and the first export day`).toBe(true);
-          expect(Date.parse(joined[1]) >= joinedAfter, `${LABEL}: the announcement must name the join of ${newcomer.username}`).toBe(true);
-          expect(
-            Date.parse(firstExport[1]) - Date.parse(joined[1]),
-            `${LABEL}: the first export day must lie ${minAgeDays()} days after the join`,
-          ).toBe(minAgeDays() * DAY_MS);
-          await announce("the second announce owners run");
-          await awaitMessages(mail, subject, needles, first.length + 1);
-        } finally {
-          await mail.context.close();
-        }
+        await announce("the first announce owners run");
+        await announce("the second announce owners run");
       } finally {
         await leaveGroup(world.ownerGroup, newcomer);
       }

@@ -80,7 +80,7 @@ jobs:
           vmstat -w 15 &
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || :' EXIT
-          make test targets="${TEST_TARGETS}" 2>&1 | tee /tmp/test-output.txt
+          make test targets="${TEST_TARGETS}" ledger=off 2>&1 | tee /tmp/test-output.txt
 
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}
