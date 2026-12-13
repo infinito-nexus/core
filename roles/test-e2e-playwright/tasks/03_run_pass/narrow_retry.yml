@@ -28,6 +28,7 @@
   when:
     - not _playwright_secrets_template_stat.stat.exists
     - _playwright_last_failed_tests | length > 0
+    - TEST_E2E_PLAYWRIGHT_COMMAND is not search('[;&|\n]')
 
 - name: 🎯 Narrow the retry's run to the staged tests
   ansible.builtin.set_fact:
@@ -46,5 +47,7 @@
                   if _playwright_secrets_template_stat.stat.exists
                   else ('the first attempt ended before Playwright recorded its failed tests'
                         if _playwright_last_failed.content is not defined
-                        else 'the record of the first attempt lists no failed test'))) }}
+                        else ('the test command contains shell separator characters, so the retry does not append --last-failed to it'
+                              if _playwright_last_failed_tests | length > 0
+                              else 'the record of the first attempt lists no failed test')))) }}
   changed_when: false
