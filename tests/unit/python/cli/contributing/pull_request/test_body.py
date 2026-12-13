@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import functools
-import subprocess
-import sys
 import unittest
-from pathlib import Path
 
 from jinja2 import UndefinedError
 
@@ -20,20 +17,6 @@ from cli.contributing.pull_request.body import (
 from cli.meta.ci.subset_roles import extract_roles
 from utils.cache.files import read_text
 
-SCORE_ARGS = (
-    "--fix",
-    "92",
-    "--break",
-    "3",
-    "--efficiency",
-    "-",
-    "--speed",
-    "-",
-    "--security",
-    "100",
-    "--critical",
-    "0",
-)
 SCORE_TABLE = (
     "| 🎯 Fix | 💥 Break | 💸 Tokens | ⏱️ Velocity | 🛡️ Security | 🏆 Score | Gate |\n"
     "| --- | --- | --- | --- | --- | --- | --- |\n"
@@ -47,9 +30,6 @@ MESSAGE_BLOCK = (
     "🛡️ Security: 100 %\n"
     "🏆 Score: 89\n"
     "🚦 Gate: ✅ 90/5, tokens and velocity <= 100, security 100 %"
-)
-SCORE_SCRIPT = (
-    Path.home() / ".claude" / "skills" / "kvb-check-score" / "scripts" / "score.py"
 )
 FORMER_TYPES = (
     "agents",
@@ -197,21 +177,6 @@ class TestScoreBlock(unittest.TestCase):
     def test_a_ragged_table_is_refused(self) -> None:
         with self.assertRaisesRegex(TemplateError, "differ in width"):
             markdown_table("| a | b |\n| --- | --- |\n| 1 |")
-
-    @unittest.skipUnless(
-        SCORE_SCRIPT.is_file(), "kvb-check-score is not installed on this host"
-    )
-    def test_the_commit_message_form_is_unchanged(self) -> None:
-        def score(layout: str) -> str:
-            return subprocess.run(
-                [sys.executable, str(SCORE_SCRIPT), *SCORE_ARGS, layout],
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout.rstrip("\n")
-
-        self.assertEqual(score("--message-block"), MESSAGE_BLOCK)
-        self.assertEqual(score("--table"), SCORE_TABLE)
 
 
 class TestContract(unittest.TestCase):

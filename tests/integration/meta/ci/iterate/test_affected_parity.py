@@ -153,7 +153,7 @@ class TestRealPathsReachTheirConsumers(unittest.TestCase):
     def test_script_a_test_builds_from_segments_runs_that_test(self) -> None:
         change = self._classify("scripts/github/split_runner_apps.sh", "a\n", "b\n")
         self.assertIn(
-            "tests/unit/python/cli/gha/test_split_runner_apps.py", change.tests
+            "tests/integration/cli/gha/test_split_runner_apps.py", change.tests
         )
 
     def test_negative_control_respaced_role_value_is_format_only(self) -> None:

@@ -5,20 +5,18 @@ import hashlib
 import io
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import time
 import unittest
 import urllib.parse
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Self
 from unittest.mock import patch
 
 from cli.meta.cache.evict import __main__ as evict_cli
-from tests.utils.make_target import run_target
-from utils import PROJECT_ROOT
+from cli.meta.cache.status import __main__ as status_cli
 from utils.cache import evict
 from utils.cache.artefacts import Artefact
 from utils.cache.evict import (
@@ -736,45 +734,34 @@ class TestNexusEviction(unittest.TestCase):
             self.assertIn("package: blob store 100 -> 100 bytes, cap 0", report)
 
 
-DOCKER_DOWN = Path(__file__).parent / "fixtures" / "evict_docker_down.sh"
-
-
 class TestStatus(unittest.TestCase):
     def test_status_prints_one_object_per_cache_without_any_running_stack(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            (bin_dir / "docker").symlink_to(DOCKER_DOWN)
             _file(root / "shared" / "pip" / "a.whl", 1)
-            env = dict(os.environ)
-            env.update(
-                {
-                    "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
-                    "PYTHONPATH": str(PROJECT_ROOT),
-                    "INFINITO_CACHE_REGISTRY_HOST_PATH": str(root / "registry"),
-                    "INFINITO_CACHE_PACKAGE_HOST_PATH": str(root / "package"),
-                    "INFINITO_CACHE_SHARED_HOST_PATH": str(root / "shared"),
-                    "INFINITO_TOOLS_MODELS_HOST_PATH": str(root / "models"),
-                    "INFINITO_CACHE_REGISTRY_MAX_SIZE": "40g",
-                    "INFINITO_CACHE_PACKAGE_BLOBSTORE_MAX": "20g",
-                    "INFINITO_CACHE_SHARED_MAX_SIZE": "10g",
-                    "INFINITO_TOOLS_MODELS_MAX_SIZE": "30g",
-                    "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
-                    "INFINITO_CACHE_MAX_IDLE_DAYS": "30",
-                    "INFINITO_CACHE_DISK_FLOOR": "15g",
-                }
-            )
-            done = subprocess.run(
-                [sys.executable, "-m", "cli.meta.cache.status"],
-                cwd=PROJECT_ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        rows = [json.loads(line) for line in done.stdout.splitlines()]
+            env = {
+                "INFINITO_CACHE_REGISTRY_HOST_PATH": str(root / "registry"),
+                "INFINITO_CACHE_PACKAGE_HOST_PATH": str(root / "package"),
+                "INFINITO_CACHE_SHARED_HOST_PATH": str(root / "shared"),
+                "INFINITO_TOOLS_MODELS_HOST_PATH": str(root / "models"),
+                "INFINITO_CACHE_REGISTRY_MAX_SIZE": "40g",
+                "INFINITO_CACHE_PACKAGE_BLOBSTORE_MAX": "20g",
+                "INFINITO_CACHE_SHARED_MAX_SIZE": "10g",
+                "INFINITO_TOOLS_MODELS_MAX_SIZE": "30g",
+                "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
+                "INFINITO_CACHE_MAX_IDLE_DAYS": "30",
+                "INFINITO_CACHE_DISK_FLOOR": "15g",
+            }
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (
+                patch.dict(os.environ, env),
+                patch.object(status_cli, "run_command", return_value=None),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                returncode = status_cli.main()
+        self.assertEqual(returncode, 0, stderr.getvalue())
+        rows = [json.loads(line) for line in stdout.getvalue().splitlines()]
         self.assertEqual([row["name"] for row in rows], [spec.name for spec in CACHES])
         for row in rows:
             self.assertEqual(
@@ -802,7 +789,7 @@ class TestStatus(unittest.TestCase):
         )
         pin_rows = [
             json.loads(line)
-            for line in done.stderr.splitlines()
+            for line in stderr.getvalue().splitlines()
             if line.startswith("{")
         ]
         self.assertEqual([row["cache"] for row in pin_rows], ["pin"])
@@ -813,16 +800,6 @@ class TestStatus(unittest.TestCase):
             lambda _command: f'{{"Type":"Images","Size":"1GB"}}\n{line}\n'
         )
         self.assertEqual(usage, Usage(used=28_500_000_000, complete=True))
-
-    def test_the_make_targets_run_the_cache_cli(self) -> None:
-        for target, module in (
-            ("cache-evict", "cli.meta.cache.evict"),
-            ("cache-status", "cli.meta.cache.status"),
-        ):
-            with self.subTest(target=target):
-                done, calls = run_target(target, (), (), {})
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(calls, [f"python -m {module}"])
 
 
 if __name__ == "__main__":
