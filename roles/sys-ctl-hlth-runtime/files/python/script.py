@@ -60,6 +60,9 @@ OSV_MISSING_DB = re.compile(r"could not load db for (.+?) ecosystem")
 SUCCESS = frozenset({0})
 OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
+OS_PACKAGE_TYPES = frozenset({"deb", "rpm", "apk"})
+OWNERSHIP_RELATION = "ownership-by-file-overlap"
+SYFT_ID_QUALIFIER = "package-id"
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
 MAJOR_VERSION = re.compile(r"[0-9]+")
 MEM_LIMIT = re.compile(r"(?=[0-9.]*[1-9])[0-9]+(\.[0-9]+)?[bkmg]", re.IGNORECASE)
@@ -946,18 +949,64 @@ def parse_osv(report: Mapping, target_of: Callable[[str], str]) -> list[Finding]
     return findings
 
 
-def osv_sbom(cyclonedx: Mapping) -> dict:
+def os_owned_ids(syft: Mapping) -> frozenset[str]:
+    """
+    Args:
+        syft: a Syft ``syft-json`` document.
+
+    Returns:
+        The ids of every artifact whose files a ``deb``, ``rpm`` or ``apk``
+        package of the same version owns, as Grype drops them; a copy
+        vendored at its own version (``wheel`` inside ``python3-setuptools``)
+        stays.
+    """
+    artifacts = {artifact["id"]: artifact for artifact in syft.get("artifacts") or []}
+    owned = set()
+    for relation in syft.get("artifactRelationships") or []:
+        parent = artifacts.get(relation.get("parent")) or {}
+        version = (artifacts.get(relation.get("child")) or {}).get("version")
+        if (
+            relation.get("type") == OWNERSHIP_RELATION
+            and parent.get("type") in OS_PACKAGE_TYPES
+            and version
+            and str(parent.get("version") or "").startswith(version)
+        ):
+            owned.add(relation["child"])
+    return frozenset(owned)
+
+
+def syft_id(component: Mapping) -> str:
+    """
+    Returns:
+        The Syft artifact id of a CycloneDX component: the ``package-id``
+        qualifier of its ``bom-ref``, else the ``bom-ref`` itself.
+    """
+    bom_ref = component.get("bom-ref") or ""
+    qualifiers = urllib.parse.parse_qs(bom_ref.partition("?")[2])
+    return (qualifiers.get(SYFT_ID_QUALIFIER) or [bom_ref])[0]
+
+
+def osv_sbom(cyclonedx: Mapping, syft: Mapping) -> dict:
     """Return a CycloneDX copy whose distro purls name the source package.
 
     OSV keys Debian, Ubuntu and Alpine advisories by source package, while
     Syft names the binary package and carries the source in the ``upstream``
-    qualifier (``libssl3`` from ``openssl``).
+    qualifier (``libssl3`` from ``openssl``). Components an OS package owns
+    are dropped: the CycloneDX format loses that ownership, so OSV would
+    report a dpkg-installed ``python3-pil`` as the PyPI package ``pillow``.
 
     Args:
         cyclonedx: a Syft ``cyclonedx-json`` document.
+        syft: the ``syft-json`` document of the same scan.
     """
     document = json.loads(json.dumps(cyclonedx))
-    for component in document.get("components") or []:
+    owned = os_owned_ids(syft)
+    document["components"] = [
+        component
+        for component in document.get("components") or []
+        if syft_id(component) not in owned
+    ]
+    for component in document["components"]:
         purl = component.get("purl") or ""
         kind = purl.removeprefix("pkg:").partition("/")[0]
         match = UPSTREAM_QUALIFIER.search(purl)
@@ -2560,9 +2609,9 @@ def osv_sbom_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
     batch = []
     stores = []
     for target in sbom_ready:
-        cdx = sbom_paths(planner.layout, target)[1]
+        syft, cdx = (_read_json(path) for path in sbom_paths(planner.layout, target))
         rewritten = planner.layout.work / f"{target.key}.osv.cdx.json"
-        rewritten.write_text(json.dumps(osv_sbom(_read_json(cdx))), encoding="utf-8")
+        rewritten.write_text(json.dumps(osv_sbom(cdx, syft)), encoding="utf-8")
         subject = [target.ref, file_digest(rewritten)]
         args = osv_args(planner.config, f"{WORK}/osv.json")
         hit, fingerprint = planner.restore(target, "osv", subject, args)
