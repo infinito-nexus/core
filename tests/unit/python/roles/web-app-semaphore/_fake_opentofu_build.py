@@ -17,13 +17,20 @@ ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 OPENTOFU = ROLE_DIR / "files" / "opentofu"
 BUILD = ROLE_DIR / "files" / "shell" / "opentofu" / "build.sh"
 FLAVORS = ("knot", "route53", "cloudflare")
-SKIP_DOWNLOAD = (
-    '  if [[ "$2/$3" != "${FINAL_PAIR}" ]] && mirror_holds_lock "$1"; then\n'
-)
+SKIP_DOWNLOAD = '  if mirror_holds_lock "$1"; then\n'
+HELD_DIRECTORY = '"${MIRROR}/${address}/${version}/${PLATFORM}"'
 EXTRA_PROVIDER = "registry.opentofu.org/example/extra"
 MIRROR_LINE = re.compile(r'^(\s*path\s*=\s*)"[^"]+"(\s*)$', re.MULTILINE)
+FAKE_UNZIP = """#!{python}
+import sys, zipfile
+quiet, archive, into, target = sys.argv[1:]
+if (quiet, into) != ("-q", "-d"):
+    sys.exit(f"unzip stand-in: unexpected {{sys.argv[1:]}}")
+with zipfile.ZipFile(archive) as packed:
+    packed.extractall(target)
+"""
 FAKE_TOFU = """#!{python}
-import json, os, pathlib, re, sys
+import json, os, pathlib, re, sys, zipfile
 args = sys.argv[1:]
 cwd = pathlib.Path.cwd()
 if args and args[0].startswith("-chdir="):
@@ -80,7 +87,7 @@ def locked():
     return pins
 if args[:2] == ["providers", "mirror"]:
     platform = next(a.split("=", 1)[1] for a in args if a.startswith("-platform="))
-    out, pins, fetched = pathlib.Path(args[-1]), locked(), set()
+    out, pins = pathlib.Path(args[-1]), locked()
     wanted = required(cwd)
     for spec in modules.values():
         wanted |= required(cwd / spec["source"])
@@ -88,20 +95,15 @@ if args[:2] == ["providers", "mirror"]:
         if provider not in pins:
             print(f"Failed to find {{provider}} in the lock file", file=sys.stderr)
             sys.exit(1)
-        name = f"terraform-provider-{{provider.rsplit('/', 1)[1]}}_{{pins[provider]}}_{{platform}}.zip"
+        kind, version = provider.rsplit("/", 1)[1], pins[provider]
         (out / provider).mkdir(parents=True, exist_ok=True)
-        (out / provider / name).write_text(f"{{provider}} {{pins[provider]}} {{platform}}")
-        fetched.add(provider)
+        name = f"terraform-provider-{{kind}}_{{version}}_{{platform}}.zip"
+        with zipfile.ZipFile(out / provider / name, "w") as archive:
+            archive.writestr(f"terraform-provider-{{kind}}_v{{version}}_x5", f"{{provider}} {{version}} {{platform}}")
+        (out / provider / f"{{version}}.json").write_text("{{}}")
+        (out / provider / "index.json").write_text("{{}}")
         with open(os.environ["FAKE_TOFU_LOG"] + ".downloads", "a") as handle:
-            handle.write(f"{{provider}} {{pins[provider]}} {{platform}}\\n")
-    indexes = {{}}
-    for archive in out.glob("*/*/*/terraform-provider-*.zip"):
-        provider = str(archive.parent.relative_to(out))
-        _, version, *target = archive.stem.split("_")
-        hashes = "computed" if provider in fetched else "fallback"
-        indexes.setdefault(archive.parent / f"{{version}}.json", {{}})["_".join(target)] = hashes
-    for index, archives in indexes.items():
-        index.write_text(json.dumps(archives, sort_keys=True))
+            handle.write(f"{{provider}} {{version}} {{platform}}\\n")
 if command == "init":
     config = pathlib.Path(os.environ["TF_CLI_CONFIG_FILE"]).read_text()
     mirror = pathlib.Path(re.search(r'path\\s*=\\s*"([^"]+)"', config).group(1))
@@ -137,6 +139,9 @@ class Build:
             FAKE_TOFU.format(python=sys.executable, version=version), encoding="utf-8"
         )
         tofu.chmod(0o755)
+        unzip = self.bin / "unzip"
+        unzip.write_text(FAKE_UNZIP.format(python=sys.executable), encoding="utf-8")
+        unzip.chmod(0o755)
         self.log = self.directory / "tofu.log"
         self.script = BUILD
 
@@ -181,13 +186,14 @@ class Build:
 
     def mirrored(self):
         """Returns:
-        ``{path relative to the mirror: text}`` of every file in the mirror.
+        ``{path relative to the mirror: content}`` of every file in the mirror.
         """
         found = {}
-        for path in sorted(self.mirror.glob("*/*/*/*")):
+        walk = self.mirror.rglob("*")  # nocheck: project-walk  tempdir stub
+        for path in sorted(walk):
             if path.is_file():
-                text = path.read_text()  # nocheck: cache-read  stub mirror files
-                found[str(path.relative_to(self.mirror))] = text
+                data = path.read_bytes()  # nocheck: cache-read  stub mirror files
+                found[str(path.relative_to(self.mirror))] = data
         return found
 
     def archive(self, script, member="tofu"):

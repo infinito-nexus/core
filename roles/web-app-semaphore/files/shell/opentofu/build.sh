@@ -3,7 +3,7 @@
 #   install <archive> <sha256> <binary>  verify a pinned .tar.gz or .AppImage release, install its file named like <binary> as <binary>
 #   runtime                              install the libraries the KeePassXC AppImage takes from the distribution
 #   mirror <opentofu-dir> <platform>     mirror every provider each root locks for <platform> into the mirror tofurc names;
-#                                        a pair but the last skips the download once the mirror holds all its root locks;
+#                                        a pair skips the download once the mirror holds all its root locks;
 #                                        the mirror ends in the unpacked layout, so init links providers instead of copying them
 #   validate <opentofu-dir>              init every root offline from that mirror and validate it once per DNS flavor, up to 4 pairs at once
 #   lock <opentofu-dir> <root> <platform>...  rewrite the lock file of <root> for every platform
@@ -184,7 +184,7 @@ unpack_mirror() {
 
 mirror_one() {
   install_modules "$1"
-  if [[ "$2/$3" != "${FINAL_PAIR}" ]] && mirror_holds_lock "$1"; then
+  if mirror_holds_lock "$1"; then
     printf 'mirror holds every provider %s locks for %s, skipped with %s\n' "$2" "${PLATFORM}" "$3"
     return 0
   fi
@@ -273,8 +273,6 @@ main() {
       fi
       PLATFORM="$3"
       MIRROR="$(mirror_path "$2")"
-      FINAL_PAIR="$(roots "$2" | tail -n 1)"
-      FINAL_PAIR="${FINAL_PAIR##*/}/${FLAVORS[-1]}"
       mkdir -p "${MIRROR}"
       each_root_and_flavor "$2" mirror_one
       unpack_mirror
