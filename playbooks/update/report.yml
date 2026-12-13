@@ -4,7 +4,7 @@
   become: true
   gather_facts: false
   vars:
-    update_check_roles_dir: "{{ lookup('path_absolute', '../../roles') }}"
+    update_check_roles_dir: "{{ lookup('path_absolute', 'roles') }}"
     update_check_deployed: "{{ lookup('application_closure', group_names) }}"
     update_check_compose_volumes: {}
     update_check_secret_files: >-
