@@ -1,0 +1,56 @@
+---
+# Param: egress_scope_containers  the ids of the scoped containers to inspect.
+# Param: egress_scope_own  scope network name to the bridge name, subnet and bind allowlist its role keeps to, from the egress_scope_networks filter.
+# Param: egress_scope_dns  the scope's resolvers every container must use.
+- name: "🔍 Inspect the scoped containers"
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'inspect', '--type', 'container'] + egress_scope_containers }}" # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
+  register: egress_scope_inspected
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔍 Inspect the networks they join"
+  vars:
+    egress_scope_joined: "{{ egress_scope_inspected.stdout | from_json | egress_scope_joined_networks }}"
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'network', 'inspect'] + egress_scope_joined }}" # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
+  when: egress_scope_joined | length > 0
+  register: egress_scope_networks_inspected
+  changed_when: false
+
+- name: "🔍 Inspect the named volumes they mount"
+  vars:
+    egress_scope_mounted: "{{ egress_scope_inspected.stdout | from_json | egress_scope_mounted_volumes }}"
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'volume', 'inspect'] + egress_scope_mounted }}" # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
+  when: egress_scope_mounted | length > 0
+  register: egress_scope_volumes_inspected
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🛑 Remove and refuse every scoped container that may leave its scope"
+  vars:
+    egress_scope_networks: "{{ egress_scope_networks_inspected.stdout | default('[]') | from_json }}"
+    egress_scope_volumes: "{{ egress_scope_volumes_inspected.stdout | default('[]') | from_json }}"
+    egress_scope_breaching: >-
+      {{ egress_scope_inspected.stdout | from_json
+         | egress_scope_inspect_breaching(egress_scope_own,
+             egress_scope_networks, egress_scope_volumes, egress_scope_dns) }}
+    egress_scope_running_findings: >-
+      {{ egress_scope_inspected.stdout | from_json
+         | egress_scope_inspect_findings(egress_scope_own,
+             egress_scope_networks, egress_scope_volumes, egress_scope_dns) }}
+  when: egress_scope_breaching | length > 0
+  block:
+    - name: "🗑️ Remove the scoped containers that may leave their scope"
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'rm', '--force'] + egress_scope_breaching }}" # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
+      changed_when: true
+
+    - name: "🛑 Refuse the scoped containers that were removed"
+      ansible.builtin.fail:
+        msg: >-
+          {{ egress_scope_running_findings | join('; ') }}. A scoped role's
+          containers keep to the container allowlists of the provider egress
+          scope (svc-net-wireguard README); the offending containers were
+          removed, fix and redeploy the role.

@@ -36,10 +36,13 @@ source "${DIR}/lib/hosts.sh"
 source "${DIR}/lib/probes.sh"
 # shellcheck source=roles/svc-net-wireguard/files/test/lib/checks.sh
 source "${DIR}/lib/checks.sh"
+# shellcheck source=roles/svc-net-wireguard/files/test/lib/provider.sh
+source "${DIR}/lib/provider.sh"
 
 cleanup() {
 	local status=$? teardown=0
 	hosts_compose down --remove-orphans >/dev/null 2>&1 || teardown=$?
+	provider_cleanup || teardown=$?
 	rm -rf "${WORK}"
 	restore_ipv6_forwarding
 	if ((teardown != 0)); then
@@ -176,8 +179,10 @@ expect_refused "${HOST_III} refuses ${HUB_IPV6} on delta while it holds no IPv6 
 	"has no IPv6 route to ${HUB_IPV6}" "${HOST_III}" delta
 with_ipv6_route "${HOST_III}" "${HUB_IPV6}"
 
+run_provider_scenario
+
 if ((failures > 0)); then
-	echo "[FATAL] ${failures} mesh assertion(s) failed" >&2
+	echo "[FATAL] ${failures} mesh or provider assertion(s) failed" >&2
 	exit 1
 fi
 echo "[OK] full meshes: I and II reach each other, II and III reach each other, I and III do not"
@@ -185,3 +190,4 @@ echo "[OK] hub I: it deployed without the roaming II, and II and III reach each 
 echo "[OK] IPv6 hub I: II and III dial its IPv6 literal and its AAAA-only name, and reach each other through it"
 echo "[OK] dual-stack hub I: II and III dial it over IPv4 on zeta and over IPv6 on eta, every host sized for IPv6"
 echo "[OK] refused before rendering: an AAAA-only name on an IPv4 mesh, an IPv4 endpoint on an IPv6 mesh, an IPv6 endpoint without a route"
+echo "[OK] provider: the scope leaves only through the provider tunnel and stays closed without it"

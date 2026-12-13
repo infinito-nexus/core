@@ -1,0 +1,26 @@
+---
+# Param: egress_scope_projects  the compose project names whose containers must stay inside the scope.
+# Param: egress_scope_own  scope network name to the bridge name, subnet and bind allowlist its role keeps to, from the egress_scope_networks filter.
+# Param: egress_scope_dns  the scope's resolvers every container must use.
+- name: "🔍 List the containers of every scoped compose project"
+  ansible.builtin.command:
+    argv:
+      - docker # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
+      - ps
+      - --all
+      - --quiet
+      - --filter
+      - "label=com.docker.compose.project={{ egress_scope_project }}"
+  loop: "{{ egress_scope_projects }}"
+  loop_control:
+    loop_var: egress_scope_project
+  register: egress_scope_listed
+  changed_when: false
+
+- name: "🧭 Check that every scoped container stays inside its scope"
+  vars:
+    egress_scope_containers: >-
+      {{ egress_scope_listed.results | map(attribute='stdout_lines')
+         | flatten | unique | list }}
+  when: egress_scope_containers | length > 0
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running/check.yml') }}"

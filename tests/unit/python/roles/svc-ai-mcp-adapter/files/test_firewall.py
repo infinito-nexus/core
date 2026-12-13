@@ -5,7 +5,9 @@ from __future__ import annotations
 import importlib.util
 import json
 import unittest
+from typing import ClassVar
 
+from utils.agents import naming
 from utils.firewall.compile import decide, mcp_policy, resolve
 
 from . import PROJECT_ROOT
@@ -82,6 +84,35 @@ class TestAgentFirewall(unittest.TestCase):
                         firewall.firewall_verdict(agent_policy(), target, action)[0],
                         decide(resolved, "mcp", target, action),
                     )
+
+
+class TestPolicyByAccountCode(unittest.TestCase):
+    POLICY: ClassVar[dict] = {"allow": [], "ask": [], "deny": []}
+
+    def test_an_account_finds_the_policy_of_its_code(self):
+        self.assertIs(
+            self.POLICY, firewall.agent_policy({"asst": self.POLICY}, "asst0biber")
+        )
+
+    def test_an_own_account_entry_wins_over_its_code(self):
+        own = {"allow": [], "ask": [], "deny": []}
+        policies = {"asst": self.POLICY, "asst0biber": own}
+        self.assertIs(own, firewall.agent_policy(policies, "asst0biber"))
+
+    def test_a_name_without_the_agent_form_gets_no_code_policy(self):
+        for name in ("asstbiber", "asst0", "ast0biber", "asst0bi0ber", "asst0Biber"):
+            with self.subTest(name=name):
+                self.assertEqual({}, firewall.agent_policy({"asst": self.POLICY}, name))
+
+    def test_the_adapter_reads_agent_names_exactly_as_the_provisioner_writes_them(
+        self,
+    ):
+        for name in ("asst0biber", "asst0bi0ber", "asst0", "ast0biber", "asst0b" * 4):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    naming.is_agent_name(name),
+                    bool(firewall.AGENT_ACCOUNT.fullmatch(name)),
+                )
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ class TestProviderLists(unittest.TestCase):
         ]
         return ast.literal_eval(
             env.from_string(self.source[name]).render(
-                LITELLM_PROVIDER_KEYS=provider_keys,
+                LITELLM_PROVIDER_KEY_POOLS=provider_keys,
                 LITELLM_KEYED_PROVIDERS=keyed if keyed is not None else [],
                 AI_MOCK_PROVIDER=_MOCK,
             )
@@ -52,17 +52,17 @@ class TestProviderLists(unittest.TestCase):
         return self._render("LITELLM_KEYED_PROVIDERS", provider_keys)
 
     def test_a_provider_without_a_key_is_not_keyed(self) -> None:
-        self.assertNotIn("openai", self._keyed({"openai": "", "anthropic": "sk-x"}))
+        self.assertNotIn("openai", self._keyed({"openai": [], "anthropic": ["sk-x"]}))
 
     def test_a_provider_with_a_key_is_keyed(self) -> None:
-        self.assertIn("anthropic", self._keyed({"openai": "", "anthropic": "sk-x"}))
+        self.assertIn("anthropic", self._keyed({"openai": [], "anthropic": ["sk-x"]}))
 
     def test_the_mock_is_never_keyed(self) -> None:
         self.assertNotIn(
             _MOCK,
-            self._keyed({"openai": "sk-x"}),
+            self._keyed({"openai": ["sk-x"]}),
             "env.j2 emits <PROVIDER>_API_KEY for every keyed provider by indexing "
-            "LITELLM_PROVIDER_KEYS, so a keyless entry here fails the render",
+            "LITELLM_PROVIDER_KEY_POOLS, so a keyless entry here fails the render",
         )
 
     def test_the_mock_is_served_without_any_key(self) -> None:

@@ -159,6 +159,36 @@ class TestContainerNetworksLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             self._run_with_configured_aliases(None)
 
+    def test_a_named_own_bridge_pins_the_default_gateway(self):
+        for bridge_name, pinned in (
+            ("wgs0123456789ab", True),
+            ("", False),
+            (None, False),
+        ):
+            vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}
+            if bridge_name is not None:
+                vars_["container_bridge_name"] = bridge_name
+            lm = _make_lookup(vars_)
+            with (
+                mock.patch(
+                    "utils.networks.lookup_context.build_service_registry_from_applications",
+                    return_value={},
+                ),
+                mock.patch(
+                    "utils.networks.lookup_context.lookup_loader"
+                ) as loader_mock,
+                mock.patch(
+                    "plugins.lookup.container_networks.render_container_networks",
+                    return_value="RENDERED",
+                ) as render_mock,
+            ):
+                loader_mock.get.return_value = mock.MagicMock(
+                    run=lambda *_a, **_k: [{}]
+                )
+                lm.run([], variables=vars_)
+            with self.subTest(bridge_name=bridge_name):
+                self.assertIs(pinned, render_mock.call_args.kwargs["default_gateway"])
+
     def test_falls_back_to_compose_when_deployment_mode_unset(self):
         vars_ = {"application_id": "web-app-x"}
         lm = _make_lookup(vars_)

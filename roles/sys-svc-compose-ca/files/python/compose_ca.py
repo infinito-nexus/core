@@ -275,7 +275,18 @@ def docker_image_has_bin_sh(
 ) -> bool | None:
     """Best-effort detection whether the image provides /bin/sh."""
     rc, _out, _err = run(
-        ["docker", "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", "exit 0"],
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--entrypoint",
+            "/bin/sh",
+            "--network",
+            "none",
+            image,
+            "-c",
+            "exit 0",
+        ],
         cwd=cwd,
         env=env,
         timeout=60,

@@ -1,6 +1,6 @@
 ---
 cli:
-  timeout: 1800
+  timeout: 2700
   controller_only: true
   requires:
     - sys-svc-container

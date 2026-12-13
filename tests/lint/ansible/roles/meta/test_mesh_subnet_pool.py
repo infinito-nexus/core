@@ -19,6 +19,7 @@ from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 
 from . import PROJECT_ROOT
 
+PROVIDER_KEY = "provider"
 NETWORKS_FILE = PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml"
 DEVELOPMENT_LAYOUT = PROJECT_ROOT / "inventories" / "development" / "wireguard.yml"
 EXAMPLES_DIR = PROJECT_ROOT / "inventories" / "examples"
@@ -93,9 +94,13 @@ class TestTheRolesShipNoMesh(unittest.TestCase):
             str(PROJECT_ROOT / "roles" / APPLICATION_ID / ROLE_FILE_META_NETWORKS),
             default_if_missing={},
         )
+        mesh_keys = (MESHES_KEY, INTERFACES_KEY, HUB_KEY, ROAMING_KEY)
         self.assertEqual(
             {MESHES_KEY: [], INTERFACES_KEY: [], HUB_KEY: "", ROAMING_KEY: False},
-            networks,
+            {key: networks[key] for key in mesh_keys if key in networks},
+        )
+        self.assertEqual(
+            {PROVIDER_KEY}, set(networks) - set(mesh_keys), "unexpected networks keys"
         )
 
 

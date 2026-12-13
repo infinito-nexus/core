@@ -1258,10 +1258,9 @@ msgctxt "rbac:web-app-kix:user:description"
 msgid "KIX agent who signs in to the agent portal and works on tickets with the Ticket Agent role, without system administration"
 msgstr ""
 
-# translated-by: libretranslate
 msgctxt "role:svc-net-wireguard:description"
-msgid "Kernel WireGuard tunnels, hub-and-spoke meshes under a swarm manager and full meshes between Compose hosts"
-msgstr "कर्नेल WireGuard सुरंगों, हब और स्पोक जाल एक swarm प्रबंधक के तहत और Compose होस्ट के बीच पूर्ण जाल"
+msgid "Kernel WireGuard meshes (hub-and-spoke, full) and a VPN provider client with scoped egress and killswitch"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-jupyter:description"

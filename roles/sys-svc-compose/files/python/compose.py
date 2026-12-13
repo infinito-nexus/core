@@ -196,10 +196,24 @@ def resolve_files(project_dir: Path, files: list[str]) -> list[Path]:
 
 
 _ENV_PARSING_SUBCOMMANDS = {"build", "config"}
+_NO_ENV_RESOLUTION = "--no-env-resolution"
 
 
 def _subcommand(passthrough: list[str]) -> str:
     return passthrough[0] if passthrough else ""
+
+
+def _parses_env_files(passthrough: list[str]) -> bool:
+    """Args:
+        passthrough: the docker compose arguments.
+
+    Returns:
+        True for `build` and for a `config` that resolves them.
+    """
+    subcommand = _subcommand(passthrough)
+    if subcommand == "config" and _NO_ENV_RESOLUTION in passthrough:
+        return False
+    return subcommand in _ENV_PARSING_SUBCOMMANDS
 
 
 def strip_env_files(project_dir: Path, files: list[Path]) -> list[Path]:
@@ -237,8 +251,20 @@ def build_cmd(
     project_dir: Path,
     passthrough: list[str],
     extra_files: list[str] | None = None,
+    project_directory: Path | None = None,
 ) -> list[str] | None:
-    """Compose files (extra_files last); None for `up` with no services."""
+    """
+    Args:
+        project: the compose project name.
+        project_dir: the directory the compose and env files are read from.
+        passthrough: the docker compose arguments.
+        extra_files: compose files appended after the detected ones.
+        project_directory: the directory relative paths resolve against.
+
+    Returns:
+        The docker compose command, extra_files last; None for `up` with no
+        services.
+    """
     files = detect_compose_files(project_dir)
 
     if extra_files:
@@ -251,15 +277,14 @@ def build_cmd(
 
     cmd: list[str] = ["docker", "compose", "-p", project]
 
-    if _subcommand(passthrough) in _ENV_PARSING_SUBCOMMANDS:
-        for f in strip_env_files(project_dir, files):
-            cmd += ["-f", str(f)]
-    else:
-        for f in files:
-            cmd += ["-f", str(f)]
-        env_file = detect_env_file(project_dir)
-        if env_file:
-            cmd += ["--env-file", str(env_file)]
+    env_parsing = _parses_env_files(passthrough)
+    for f in strip_env_files(project_dir, files) if env_parsing else files:
+        cmd += ["-f", str(f)]
+    env_file = detect_env_file(project_dir)
+    if env_file and not env_parsing:
+        cmd += ["--env-file", str(env_file)]
+    if project_directory is not None:
+        cmd += ["--project-directory", str(project_directory)]
 
     cmd += passthrough
     return cmd
@@ -283,6 +308,10 @@ def main() -> int:
     ap.add_argument(
         "--project",
         help="Compose project name (-p) (default: basename of chdir)",
+    )
+    ap.add_argument(
+        "--project-directory",
+        help="Directory relative paths resolve against (default: chdir)",
     )
     ap.add_argument(
         "--debug",
@@ -321,6 +350,9 @@ def main() -> int:
             project_dir=project_dir,
             passthrough=passthrough,
             extra_files=args.files,
+            project_directory=(
+                Path(args.project_directory) if args.project_directory else None
+            ),
         )
     except Exception as exc:
         print(f"[compose] {exc}", file=sys.stderr)

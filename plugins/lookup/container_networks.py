@@ -27,7 +27,11 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.networks.lookup_context import build_context, resolve_var
+from utils.networks.lookup_context import (
+    build_context,
+    resolve_var,
+    scope_bridge_name,
+)
 from utils.networks.render import render_container_networks
 from utils.roles.entity.name import entity_name
 
@@ -72,6 +76,8 @@ class LookupModule(LookupBase):
                     "must be a list of non-empty strings"
                 )
 
+        bridge_name = scope_bridge_name(ctx)
+
         return [
             render_container_networks(
                 application_id=str(application_id),
@@ -88,5 +94,6 @@ class LookupModule(LookupBase):
                 egress=bool(kwargs.get("egress", False)),
                 serves=serves,
                 aliases=aliases,
+                default_gateway=bool(bridge_name),
             )
         ]

@@ -24,16 +24,20 @@ class _Templar:
         return self.rendered
 
 
-def _run(terms, templar=None):
+def _config_run(args, **_):
+    if args[0] not in SUBNETS and len(args) < 3:
+        raise AnsibleError(f"{args[0]} has no {args[1]}")
+    return [SUBNETS.get(args[0])]
+
+
+def _run(terms, templar=None, **kwargs):
     lookup = LookupModule()
     lookup._templar = templar
     lookup._loader = mock.MagicMock()
-    config = mock.MagicMock(
-        run=lambda args, **_: [SUBNETS.get(args[0])],
-    )
+    config = mock.MagicMock(run=_config_run)
     with mock.patch.object(role_subnets, "lookup_loader") as loader:
         loader.get.return_value = config
-        return lookup.run(terms, variables={})[0]
+        return lookup.run(terms, variables={}, **kwargs)[0]
 
 
 class TestRoleSubnets(unittest.TestCase):
@@ -59,6 +63,12 @@ class TestRoleSubnets(unittest.TestCase):
     def test_a_role_without_a_subnet_fails(self):
         with self.assertRaises(AnsibleError):
             _run(["web-app-unknown"])
+
+    def test_optional_keeps_a_role_without_a_subnet_in_its_place(self):
+        self.assertEqual(
+            _run(["web-app-unknown", "web-app-openpost"], optional=True),
+            ["", "192.88.99.0/24"],
+        )
 
     def test_no_role_fails(self):
         with self.assertRaises(AnsibleError):

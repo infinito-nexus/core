@@ -199,6 +199,35 @@ def organizations_context(enabled: bool, invite_client_id: str | None = None) ->
     return resolved
 
 
+AI_VARS = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/16_ai.yml"))
+MCP_CONTRACT_CLIENT_SECRET = "b" * 64
+
+
+def mcp_contract_context(enabled: bool) -> dict:
+    """
+    Args:
+        enabled: value of ``MCP_CONTRACT_CLIENT_ENABLED``.
+
+    Returns:
+        The contract client's variables, its secret resolved through ``vars/main.yml``.
+    """
+
+    def lookup(name, _application_id, path):
+        assert name == "config", name
+        assert path == "secrets.credentials.mcp_contract_client_secret", path
+        return MCP_CONTRACT_CLIENT_SECRET
+
+    env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
+    expression = ROLE_VARS["KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET"].strip()
+    return {
+        "MCP_CONTRACT_CLIENT_ENABLED": enabled,
+        "MCP_CONTRACT_CLIENT_ID": AI_VARS["MCP_CONTRACT_CLIENT_ID"],
+        "KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET": env.compile_expression(
+            expression.removeprefix("{{").removesuffix("}}")
+        )(lookup=lookup, application_id="web-app-keycloak"),
+    }
+
+
 APP_URL = "https://suite.crm.example.com"
 ONION_URL = "http://suite.crm." + "a" * 56 + ".onion"
 
@@ -217,6 +246,11 @@ CONTEXT = {
     **realm_context({"totp_enabled": False, "totp_enforced": False}),
     "KEYCLOAK_LDAP_ENABLED": True,
     "KEYCLOAK_MOODLE_ENABLED": True,
+    "MCP_ADAPTER_AUDIENCES": [
+        "mcp-adapter-web-app-gitea",
+        "mcp-adapter-web-app-zammad",
+    ],
+    "KEYCLOAK_AGENT_IDENTITY_ENABLED": True,
     "KEYCLOAK_RESERVED_USERNAMES_REGEX": "^(root|admin)$",
     "IAM_USERNAME_MAX_LENGTH": 15,
     "IAM_ACCOUNT_MAX_LENGTH": 20,
@@ -247,6 +281,7 @@ CONTEXT = {
     "KEYCLOAK_ADMIN_EVENTS_EXPIRATION": ADMIN_EVENTS_DAYS * 86400,
     **usage_context(),
     **organizations_context(False),
+    **mcp_contract_context(False),
     "KEYCLOAK_PROXY_CLIENTS": [],
     "LDAP_ONLY": False,
     "OIDC": {

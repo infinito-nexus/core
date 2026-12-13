@@ -88,6 +88,9 @@ OLD_CONSUMERS = {
 ADDED_PARAMETERS = {
     "svc-runner": {"vm.max_map_count": "262144"},
 }
+OLD_INCLUDE_CONTEXT = {
+    "svc-net-wireguard": {"WIREGUARD_IS_HUB": True, "WIREGUARD_PROVIDER_SCOPED": False},
+}
 MAP_COUNT_KEY = "vm.max_map_count"
 MAP_COUNT_FLOOR = 262144
 SEARCH_ENGINE_CONSUMERS = {
@@ -242,7 +245,9 @@ def _consumer_effect(role, in_container):
     owner = env.from_string(raw[f"{prefix}_SYSCTL_OWNER"]).render(
         application_id=raw["application_id"]
     )
-    parameters = raw[f"{prefix}_SYSCTL_PARAMETERS"]
+    parameters = _render(
+        raw[f"{prefix}_SYSCTL_PARAMETERS"], OLD_INCLUDE_CONTEXT.get(role, {}), env
+    )
     retired = raw.get(f"{prefix}_SYSCTL_RETIRED_FILES", [])
     resolved = _resolve(
         {

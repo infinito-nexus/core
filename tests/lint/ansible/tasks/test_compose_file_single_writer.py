@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 
 COMPOSE_ROLE = "sys-svc-compose"
 COMPOSE_FILES_STEP = PROJECT_ROOT / "roles" / COMPOSE_ROLE / "tasks" / "04_files.yml"
+COMPOSE_FILES_PARTS = (
+    COMPOSE_FILES_STEP,
+    *sorted(COMPOSE_FILES_STEP.with_suffix("").glob("*.yml")),
+)
 
 SOURCES: dict[str, tuple[str, ...]] = {
     "dockerfile": ("templates/Dockerfile.j2", "files/Dockerfile"),
@@ -226,7 +230,12 @@ def compose_modes() -> dict[str, str]:
         ``files.<key>`` to the mode ``04_files.yml`` renders it with.
     """
     modes: dict[str, str] = {}
-    for task in iter_tasks(load_yaml_any(str(COMPOSE_FILES_STEP))):
+    tasks = [
+        task
+        for part in COMPOSE_FILES_PARTS
+        for task in iter_tasks(load_yaml_any(str(part)))
+    ]
+    for task in tasks:
         args = task.get("stack_host_template")
         if not isinstance(args, dict):
             continue
@@ -333,7 +342,7 @@ def violations(
 
 class TestComposeFileSingleWriter(unittest.TestCase):
     def test_compose_renders_every_managed_file(self) -> None:
-        text = read_text(str(COMPOSE_FILES_STEP))
+        text = "\n".join(read_text(str(part)) for part in COMPOSE_FILES_PARTS)
         self.assertEqual(sorted(compose_modes()), sorted(SOURCES))
         for candidates in SOURCES.values():
             for candidate in candidates:

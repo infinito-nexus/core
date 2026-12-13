@@ -3,6 +3,8 @@
 # See docs/contributing/artefact/files/role/variants.md for the file format.
 
 - services:
+    robot:
+      isolation: docker
     docs:
       enabled: true
       shared: true
@@ -13,6 +15,8 @@
 
 # nocheck: variants-explicit-disables shared stays true for both agents by contract; enabled alone selects the embodied one
 - services:
+    robot:
+      isolation: docker
     docs:
       enabled: false
       shared: false

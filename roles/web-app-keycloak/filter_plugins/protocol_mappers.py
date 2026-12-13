@@ -44,9 +44,44 @@ def kc_missing_protocol_mappers(desired, current, drifted):
     return [mapper for mapper in desired if mapper["name"] not in kept]
 
 
+AUDIENCE_MAPPER = "oidc-audience-mapper"
+AUDIENCE_KEYS = ("included.custom.audience", "included.client.audience")
+
+
+def _audience(mapper):
+    config = mapper.get("config") or {}
+    return next((config[key] for key in AUDIENCE_KEYS if config.get(key)), None)
+
+
+def kc_retired_adapter_audience_mappers(current, desired, prefix):
+    """
+    Args:
+        current: protocol mappers Keycloak holds.
+        desired: protocol mappers of the realm dictionary.
+        prefix: ``MCP_ADAPTER_AUDIENCE_PREFIX``; an audience equal to it or
+            starting with ``<prefix>-`` belongs to this repository, any other
+            audience to the operator.
+
+    Returns:
+        The ``current`` audience mappers whose audience is an adapter audience
+        that no desired mapper names, and whose name no desired mapper carries.
+    """
+    names = {mapper["name"] for mapper in desired}
+    audiences = {_audience(mapper) for mapper in desired}
+    return [
+        mapper
+        for mapper in current
+        if mapper.get("protocolMapper") == AUDIENCE_MAPPER
+        and mapper["name"] not in names
+        and (audience := _audience(mapper)) not in audiences
+        and (audience == prefix or str(audience).startswith(f"{prefix}-"))
+    ]
+
+
 class FilterModule:
     def filters(self):
         return {
             "kc_drifted_protocol_mappers": kc_drifted_protocol_mappers,
             "kc_missing_protocol_mappers": kc_missing_protocol_mappers,
+            "kc_retired_adapter_audience_mappers": kc_retired_adapter_audience_mappers,
         }

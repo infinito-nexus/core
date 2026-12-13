@@ -1,0 +1,29 @@
+---
+- name: "🧮 Start the mcp group list of the contract client"
+  ansible.builtin.set_fact:
+    kc_mcp_contract_groups: []
+
+- name: "🔧 Add the mcp group of every OIDC MCP provider"
+  ansible.builtin.set_fact:
+    kc_mcp_contract_groups: "{{ kc_mcp_contract_groups + ['/' ~ lookup('rbac_group_path', application_id=kc_mcp_provider, role='mcp')] }}"
+  loop: "{{ MCP_ADAPTER_OIDC_PROVIDERS }}"
+  loop_control:
+    loop_var: kc_mcp_provider
+
+- name: "🤖 Converge the mcp groups of the contract client's service account"
+  ansible.builtin.include_tasks:
+    file: "{{ role_path }}/tasks/utils/rest_script.yml"
+    apply:
+      delegate_to: "{{ KEYCLOAK_HOST_NODE }}"
+  vars:
+    rest_script: rbac/mcp_contract_member.py
+    rest_script_env: {}
+    rest_script_stdin: "{{ {'client': MCP_CONTRACT_CLIENT_ID, 'groups': kc_mcp_contract_groups} | to_json }}"
+    rest_script_ok_rcs: [0, 1]
+    rest_script_changed: "changed=[1-9]"
+    rest_script_register: kc_mcp_contract_member
+
+- name: "⚠️ Report a failed mcp group convergence"
+  ansible.builtin.fail:
+    msg: "{{ kc_mcp_contract_member.stdout_lines | select('match', '^(failed|missing) ') | list }}"
+  when: kc_mcp_contract_member.rc != 0

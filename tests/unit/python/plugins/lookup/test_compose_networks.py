@@ -132,6 +132,35 @@ class TestComposeNetworksLookup(unittest.TestCase):
                 lm.run([], variables=vars_)
                 self.assertEqual(render_mock.call_args.kwargs["bridge_mtu"], expected)
 
+    def test_the_container_bridge_name_reaches_the_renderer(self):
+        for bridge_name, expected in (
+            ("wgs0123456789ab", "wgs0123456789ab"),
+            (None, ""),
+        ):
+            vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}
+            if bridge_name is not None:
+                vars_["container_bridge_name"] = bridge_name
+            lm = _make_lookup(vars_)
+            with (
+                self.subTest(bridge_name=bridge_name),
+                mock.patch(
+                    "utils.networks.lookup_context.build_service_registry_from_applications",
+                    return_value={},
+                ),
+                mock.patch(
+                    "utils.networks.lookup_context.lookup_loader"
+                ) as loader_mock,
+                mock.patch(
+                    "plugins.lookup.compose_networks.render_compose_networks",
+                    return_value="RENDERED",
+                ) as render_mock,
+            ):
+                loader_mock.get.return_value = mock.MagicMock(
+                    run=lambda *_a, **_k: [""]
+                )
+                lm.run([], variables=vars_)
+                self.assertEqual(render_mock.call_args.kwargs["bridge_name"], expected)
+
     def test_lookup_closures_pass_arguments_in_expected_order(self):
         """config_lookup.run([app, path, default]) and
         database_lookup.run([app, key]), both with variables=vars_."""

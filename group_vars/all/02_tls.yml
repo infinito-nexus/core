@@ -36,6 +36,11 @@ CA_TRUST:
   inject_wrapper_container: "/tmp/infinito/bin/with-ca-trust.sh"
   php_ini_host: "{{ BIN_CA_PHP_INI }}"
   inject_php_ini_container: "/usr/local/etc/php/conf.d/zz-infinito-ca-trust.ini"
+CA_TRUST_HOST_FILES:
+  - "{{ CA_TRUST.cert_host }}"
+  - "{{ CA_TRUST.bundle_host }}"
+  - "{{ CA_TRUST.wrapper_host }}"
+  - "{{ CA_TRUST.php_ini_host }}"
 CA_TRUST_SYSTEMD_ENV:
   - "CA_TRUST_CERT_HOST={{ CA_TRUST.cert_host }}"
   - "CA_TRUST_BUNDLE={{ CA_TRUST.bundle_host }}"

@@ -1,5 +1,4 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
 
   {% set service_name = 'mattermost' %}
   {{ service_name }}:
@@ -44,11 +43,12 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file mattermostmcp overrides docker_compose_env with mcp/upstream.env, so this role's env.j2 never reaches it and these keys would instead land in the primary mattermost container, which must not receive ADAPTER_BEARER; ADAPTER_CONTRACT also carries compose $$ escaping that an env_file would not unescape
-      ADAPTER_CONTRACT: {{ MATTERMOST_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ MATTERMOST_MCP_BEARER | to_json }}
-      {{ adapter_clients() }}
-      ADAPTER_PORT: "{{ MATTERMOST_MCP_PORT }}"
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': MATTERMOST_MCP_CONTRACT,
+         'ADAPTER_BEARER': MATTERMOST_MCP_BEARER,
+         'ADAPTER_PORT': MATTERMOST_MCP_PORT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ MATTERMOST_MCP_PORT }}"
     {{ lookup('container_healthcheck', 'mattermostmcp') | indent(4) }}

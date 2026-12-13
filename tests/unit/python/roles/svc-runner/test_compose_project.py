@@ -89,7 +89,9 @@ class TestRunnerComposeProject(unittest.TestCase):
         wrapper = _load_wrapper()
         captured = {}
 
-        def build_cmd(project, project_dir, passthrough, extra_files=None):
+        def build_cmd(
+            project, project_dir, passthrough, extra_files=None, project_directory=None
+        ):
             captured["project"] = project
 
         with (

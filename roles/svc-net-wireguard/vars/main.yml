@@ -11,7 +11,48 @@ WIREGUARD_ACTIVE_MESHES: >-
 
 WIREGUARD_MESH_NAMES: "{{ WIREGUARD_ACTIVE_MESHES.keys() | list | sort }}"
 
-WIREGUARD_MESHLESS_COMPOSE_HOST: "{{ IS_COMPOSE_MODE and WIREGUARD_MESH_NAMES | length == 0 }}"
+WIREGUARD_PROVIDER: "{{ lookup('config', application_id, 'networks.provider') }}"
+WIREGUARD_PROVIDER_ENABLED: "{{ WIREGUARD_PROVIDER.enabled is sameas true }}"
+WIREGUARD_PROVIDER_ACCEPTED: "{{ WIREGUARD_PROVIDER_ENABLED | bool and WIREGUARD_PROVIDER_VIOLATIONS | length == 0 }}"
+WIREGUARD_PROVIDER_SCOPED: >-
+  {{ WIREGUARD_PROVIDER_ACCEPTED | bool
+     and (WIREGUARD_PROVIDER.scope.roles + WIREGUARD_PROVIDER.scope.bridges) | length > 0 }}
+WIREGUARD_PROVIDER_INTERFACE: "wg-provider"
+WIREGUARD_PROVIDER_TABLE: 51820
+WIREGUARD_PROVIDER_SUPPRESS_PRIORITY: 32100
+WIREGUARD_PROVIDER_SCOPE_PRIORITY: 32101
+WIREGUARD_PROVIDER_KEEPALIVE: 25
+WIREGUARD_PROVIDER_DOCKER_MIN_VERSION: "{{ CONTAINER_SCOPE_MIN_VERSIONS.engine }}"
+WIREGUARD_PROVIDER_CONFIG: "{{ [WIREGUARD_CONFIG_DIR, WIREGUARD_PROVIDER_INTERFACE ~ '.conf'] | path_join }}"
+WIREGUARD_PROVIDER_UNIT: "wg-quick@{{ WIREGUARD_PROVIDER_INTERFACE }}.service"
+WIREGUARD_PROVIDER_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.provider_private_key', '') }}"
+WIREGUARD_PROVIDER_PRESHARED_KEY: "{{ lookup('config', application_id, 'secrets.credentials.provider_preshared_key', '') }}"
+WIREGUARD_PROVIDER_ROLE_SUBNETS: >-
+  {{ dict(WIREGUARD_PROVIDER.scope.roles
+          | zip(lookup('role_subnets', WIREGUARD_PROVIDER.scope.roles, optional=True)))
+     if WIREGUARD_PROVIDER.scope.roles | length > 0 else {} }}
+WIREGUARD_PROVIDER_LOCAL_V4: "{{ NETWORK_INTERNAL_CIDRS + ['169.254.0.0/16', '224.0.0.0/4', '255.255.255.255'] }}"
+WIREGUARD_PROVIDER_VIOLATIONS: >-
+  {{ WIREGUARD_PROVIDER | provider_violations(
+       private_key=WIREGUARD_PROVIDER_PRIVATE_KEY,
+       preshared_key=WIREGUARD_PROVIDER_PRESHARED_KEY,
+       interface=WIREGUARD_PROVIDER_INTERFACE,
+       meshes=WIREGUARD_ACTIVE_MESHES,
+       role_subnets=WIREGUARD_PROVIDER_ROLE_SUBNETS,
+       mesh_pool=NETWORK_MESH_POOL,
+       internal_cidrs=NETWORK_INTERNAL_CIDRS,
+       dns_port=NETWORK_DNS_PORT) }}
+WIREGUARD_PROVIDER_PLAN: >-
+  {{ WIREGUARD_PROVIDER | provider_plan(
+       meshes=WIREGUARD_ACTIVE_MESHES,
+       role_subnets=WIREGUARD_PROVIDER_ROLE_SUBNETS,
+       local_v4=WIREGUARD_PROVIDER_LOCAL_V4) }}
+WIREGUARD_PROVIDER_ENDPOINTS: "{{ [WIREGUARD_PROVIDER.endpoint.host] if WIREGUARD_PROVIDER_ACCEPTED | bool else [] }}"
+WIREGUARD_TOR_ROUTE: "{{ lookup('config', 'svc-net-tor', 'services.tor.egress.route') }}"
+
+WIREGUARD_MESHLESS_COMPOSE_HOST: >-
+  {{ IS_COMPOSE_MODE and WIREGUARD_MESH_NAMES | length == 0
+     and not WIREGUARD_PROVIDER_ENABLED | bool }}
 
 WIREGUARD_SWARM_MANAGER: "{{ 'svc-swarm-manager' in group_names }}"
 
@@ -25,8 +66,9 @@ WIREGUARD_IS_HUB: >-
   {{ WIREGUARD_ACTIVE_MESHES.values() | map(attribute='is_hub') | select | list | length > 0 }}
 
 WIREGUARD_SYSCTL_OWNER: "{{ application_id | entity_name }}"
-WIREGUARD_SYSCTL_PARAMETERS:
-  net.ipv4.ip_forward: "1"
+WIREGUARD_SYSCTL_PARAMETERS: >-
+  {{ {'net.ipv4.ip_forward': '1'}
+     if WIREGUARD_IS_HUB | bool or WIREGUARD_PROVIDER_SCOPED | bool else {} }}
 WIREGUARD_SYSCTL_RETIRED_FILES: ["/etc/sysctl.conf"]
 
 WIREGUARD_DIALLED_PEERS: >-
@@ -39,7 +81,11 @@ WIREGUARD_EXPECTED_PEERS: "{{ WIREGUARD_DIALLED_PEERS | map(attribute='address')
 
 WIREGUARD_DIALLED_ENDPOINTS_IPV4: "{{ WIREGUARD_ACTIVE_MESHES | mesh_dialled_endpoints(4) }}"
 
+WIREGUARD_RESOLVED_ENDPOINTS_IPV4: "{{ (WIREGUARD_DIALLED_ENDPOINTS_IPV4 + WIREGUARD_PROVIDER_ENDPOINTS) | unique | list }}"
+
 WIREGUARD_DIALLED_ENDPOINTS_IPV6: "{{ WIREGUARD_ACTIVE_MESHES | mesh_dialled_endpoints(6) }}"
+
+WIREGUARD_PROVIDER_DIALLED_IPV4: "{{ WIREGUARD_PROVIDER_ENDPOINTS | map('extract', wireguard_underlay) | list }}"
 
 WIREGUARD_HEADER_BYTES_IPV4: 60
 WIREGUARD_HEADER_BYTES_IPV6: 80
@@ -48,9 +94,12 @@ WIREGUARD_VXLAN_HEADER_BYTES: 50
 WIREGUARD_PMTU_RESOLVERS_IPV6: "{{ lookup('config', application_id, 'services.wireguard.pmtu_resolvers_ipv6') }}"
 
 WIREGUARD_PMTU_TARGETS: >-
-  {{ WIREGUARD_ACTIVE_MESHES
-     | mesh_pmtu_targets(wireguard_pins, NETWORK_PUBLIC_DNS_RESOLVERS,
-                         WIREGUARD_PMTU_RESOLVERS_IPV6) }}
+  {{ ((WIREGUARD_ACTIVE_MESHES
+       | mesh_pmtu_targets(wireguard_pins, NETWORK_PUBLIC_DNS_RESOLVERS,
+                           WIREGUARD_PMTU_RESOLVERS_IPV6))
+      + WIREGUARD_PROVIDER_DIALLED_IPV4)
+     | unique | list
+     | default(NETWORK_PUBLIC_DNS_RESOLVERS, true) }}
 
 WIREGUARD_TUNNEL_HEADER_BYTES: >-
   {{ WIREGUARD_PMTU_TARGETS

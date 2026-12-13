@@ -1,0 +1,52 @@
+---
+- name: "🔍 Read whether {{ svc_virt_incus_home_name }} runs"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - list
+      - "^{{ svc_virt_incus_home_name }}$"
+      - --project
+      - "{{ svc_virt_incus_home_project }}"
+      - --format
+      - csv
+      - --columns
+      - s
+  register: svc_virt_incus_snap_state
+  changed_when: false
+  become: true
+
+- name: "🔍 Read the snapshot certificate inside {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - file
+      - pull
+      - "{{ svc_virt_incus_home_name }}{{ INCUS_SNAPSHOT_CERT_DIR }}/client.crt"
+      - "-"
+      - --project
+      - "{{ svc_virt_incus_home_project }}"
+  register: svc_virt_incus_snap_present
+  changed_when: false
+  failed_when: false
+  become: true
+  when: (svc_virt_incus_snap_state.stdout | trim) == 'RUNNING'
+
+- name: "🧾 Name the snapshot trust entries of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.set_fact:
+    svc_virt_incus_snap_trust: >-
+      {{ svc_virt_incus_home_trust | selectattr('name', 'equalto', INCUS_SNAPSHOT_CERT_PREFIX ~ svc_virt_incus_home_name)
+         | selectattr('description', 'defined') | selectattr('description', 'equalto', INCUS_SNAPSHOT_MARKER) | list }}
+
+- name: "🧾 Decide whether {{ svc_virt_incus_home_name }} needs a new snapshot certificate"
+  ansible.builtin.set_fact:
+    svc_virt_incus_snap_issue: >-
+      {{ (svc_virt_incus_snap_state.stdout | trim) == 'RUNNING'
+         and not (svc_virt_incus_snap_trust | length == 1
+                  and svc_virt_incus_snap_trust[0].restricted | bool
+                  and svc_virt_incus_snap_trust[0].projects == [svc_virt_incus_home_project]
+                  and svc_virt_incus_snap_present.rc == 0
+                  and (svc_virt_incus_snap_present.stdout | trim) == (svc_virt_incus_snap_trust[0].certificate | trim)) }}
+
+- name: "🔑 Issue the snapshot certificate of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.include_tasks: issue.yml
+  when: svc_virt_incus_snap_issue | bool

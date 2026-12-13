@@ -3,3 +3,19 @@ meshes: []
 interfaces: []
 hub: ""
 roaming: false
+provider:
+  enabled: false
+  address: ""
+  public_key: ""
+  endpoint:
+    host: ""
+    port: 0
+  allowed_ips: ["0.0.0.0/0"]
+  dns: []
+  scope:
+    roles: []
+    bridges: []
+  forwards: []
+  lan_ports: []
+  lan_egress: []
+  mesh: []

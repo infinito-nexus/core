@@ -11,6 +11,13 @@
     env_file:
       - "{{ lookup('container', application_id, 'files.env') }}"
 {% endif %}
+{% set service_resolvers = lookup('service_resolvers', wantlist=True) %}
+{% if service_resolvers | length > 0 %}
+    dns:
+{% for resolver in service_resolvers %}
+      - "{{ resolver }}"
+{% endfor %}
+{% endif %}
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
 {% if IS_COMPOSE_MODE %}
 {% filter indent(4, True) %}

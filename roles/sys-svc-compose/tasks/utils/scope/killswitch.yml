@@ -1,0 +1,39 @@
+---
+- name: "📄 Load the fragment naming of svc-net-firewall for '{{ application_id }}'"
+  ansible.builtin.include_vars:
+    file: "{{ lookup('path_absolute', 'roles/svc-net-firewall/vars/main.yml') }}"
+    name: egress_scope_firewall
+
+- name: "🔍 Read the interfaces the provider killswitch covers for '{{ application_id }}'"
+  vars:
+    FIREWALL_FRAGMENT_ROLE: svc-net-wireguard
+  ansible.builtin.command:
+    argv:
+      - nft
+      - --json
+      - list
+      - set
+      - inet
+      - "{{ egress_scope_firewall.FIREWALL_TABLE }}"
+      - scope_ifaces
+  register: egress_scope_killswitch
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "🛑 Refuse '{{ application_id }}' while the killswitch misses its bridge"
+  vars:
+    egress_scope_covered: >-
+      {{ (egress_scope_killswitch.stdout | default('{}', true) | from_json).nftables | default([])
+         | selectattr('set', 'defined') | map(attribute='set')
+         | map(attribute='elem', default=[]) | flatten }}
+  ansible.builtin.assert:
+    that:
+      - egress_scope_killswitch.rc == 0
+      - container_bridge_name in egress_scope_covered
+    fail_msg: >-
+      The loaded killswitch of svc-net-wireguard does not cover the bridge
+      '{{ container_bridge_name }}' of '{{ application_id }}', so its egress
+      would leave through the host uplink. Deploy svc-net-wireguard first,
+      then '{{ application_id }}'.
+    quiet: true

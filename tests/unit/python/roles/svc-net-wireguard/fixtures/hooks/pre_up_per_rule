@@ -1,0 +1,3 @@
+{% for _rule in _rules %}
+PreUp = ip -4 rule del {{ _rule }} 2>/dev/null || true
+{% endfor %}

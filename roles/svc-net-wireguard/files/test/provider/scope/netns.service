@@ -1,0 +1,11 @@
+[Unit]
+Description=Lab namespaces scope and other behind scopebr0 and otherbr0
+After=lab-uplink.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/scope-netns.sh 192.168.251.2
+
+[Install]
+WantedBy=multi-user.target

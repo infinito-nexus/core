@@ -12,7 +12,10 @@ Usage:
 
 Terms may be role ids or lists of them, mixed. A role that declares no local
 subnet raises, because a silently dropped entry would narrow whatever firewall
-or trust list consumes the result.
+or trust list consumes the result. Pass ``optional=True`` to get ``""`` for
+such a role instead, in its place:
+
+    {{ lookup('role_subnets', SOME_ROLE_LIST, optional=True) }}   # ['', '10.7.7.0/24']
 
 A term may also be the unrendered template text of a group var such as
 ``NETWORK_ROLE_SUBNET_EXCEPTION_ROLES``, which reaches a lookup as the file
@@ -66,11 +69,13 @@ class LookupModule(LookupBase):
             loader=getattr(self, "_loader", None),
             templar=templar,
         )
+        optional = bool(kwargs.get("optional", False))
         subnets: list[str] = []
         for role in roles:
-            value = config.run([role, _SUBNET_PATH], variables=variables)[0]
+            query = [role, _SUBNET_PATH, None] if optional else [role, _SUBNET_PATH]
+            value = config.run(query, variables=variables)[0]
             text = "" if value is None else str(value).strip()
-            if not text:
+            if not text and not optional:
                 raise AnsibleError(f"role_subnets: '{role}' declares no {_SUBNET_PATH}")
             subnets.append(text)
         return [subnets]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,10 @@ BASE_ENV = {
     "MCP_URL": "http://example:8080/mcp",
     "MCP_TRANSPORT": "streamable_http",
     "MCP_AUTH_HEADER": "Bearer token",
+    "MCP_AUTH_MODE": "bearer",
+    "MCP_CLIENT_ID": "",
+    "MCP_CLIENT_SECRET": "",
+    "MCP_TOKEN_URL": "",
 }
 
 
@@ -27,8 +32,12 @@ def load(*, allowlist, serves):
         "MCP_EXPECTED_TOOLS": json.dumps(allowlist),
         "MCP_UPSTREAM_SERVES": json.dumps(serves),
     }
-    with patch.dict("os.environ", env, clear=False):
-        spec.loader.exec_module(module)
+    sys.path.insert(0, str(MODULE_PATH.parent))
+    try:
+        with patch.dict("os.environ", env, clear=False):
+            spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(MODULE_PATH.parent))
     return module
 
 

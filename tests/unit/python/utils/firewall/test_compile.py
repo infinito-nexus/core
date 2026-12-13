@@ -27,6 +27,7 @@ from utils.firewall.compile import (
     expand,
     managed_settings,
     narrow,
+    provider_mcp_policy,
     resolve,
     write_gate,
 )
@@ -597,6 +598,45 @@ class TestInteractiveSettings(unittest.TestCase):
         expanded = expand(resolve(self.roles, "session"), {})
         self.assertIn(
             "Bash(echo ${HOME_DIR})", managed_settings(expanded)["permissions"]["allow"]
+        )
+
+
+class TestProviderMcpPolicy(unittest.TestCase):
+    ROLES: ClassVar[dict] = {
+        "reader": {"allow": ["mcp(web-app-gitea/list_repos):read"]},
+        "everywhere": {"allow": ["mcp(*/search):read"]},
+        "locked": {
+            "includes": ["reader"],
+            "deny": ["mcp(web-app-gitea/list_repos):read"],
+        },
+        "other": {"allow": ["mcp(web-app-gitlab/list_projects):read"]},
+    }
+
+    def test_only_rules_on_the_provider_reach_its_adapter(self) -> None:
+        policy = provider_mcp_policy(self.ROLES, ["reader", "other"], "web-app-gitea")
+        self.assertEqual(
+            ["web-app-gitea/list_repos"], [r["target"] for r in policy["allow"]]
+        )
+
+    def test_a_wildcard_provider_rule_reaches_every_adapter(self) -> None:
+        policy = provider_mcp_policy(self.ROLES, ["everywhere"], "web-app-gitea")
+        self.assertEqual(["*/search"], [r["target"] for r in policy["allow"]])
+
+    def test_a_deny_of_an_included_role_travels_with_it(self) -> None:
+        policy = provider_mcp_policy(self.ROLES, ["locked"], "web-app-gitea")
+        self.assertEqual(
+            "deny",
+            decide(
+                resolve(self.ROLES, "locked"), "mcp", "web-app-gitea/list_repos", "read"
+            ),
+        )
+        self.assertEqual(
+            ["web-app-gitea/list_repos"], [r["target"] for r in policy["deny"]]
+        )
+
+    def test_an_agent_without_rules_on_the_provider_gets_no_entry(self) -> None:
+        self.assertEqual(
+            {}, provider_mcp_policy(self.ROLES, ["other"], "web-app-gitea")
         )
 
 

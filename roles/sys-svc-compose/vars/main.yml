@@ -7,6 +7,11 @@ COMPOSE_PRUNE_REPEAT_BELOW_PERCENT: "{{ lookup('config', 'sys-svc-compose', 'ser
 COMPOSE_REPOSITORY_REF_KIND: "{{ lookup('config', application_id, 'services.' ~ (application_id | entity_name) ~ '.ref_kind') }}"
 COMPOSE_REPOSITORY_REFSPEC: "{{ compose_repository_ref | git_refspec(COMPOSE_REPOSITORY_REF_KIND) }}"
 COMPOSE_UP_PENDING_MARKER: "{{ [lookup('container', application_id, 'directories.instance'), '.compose-up-pending'] | path_join }}"
+COMPOSE_EGRESS_SCOPE: >-
+  {{ [application_id] | egress_scope_networks(
+       {application_id: container_bridge_name},
+       {application_id: lookup('config', application_id, 'networks.local.subnet', '')},
+       DIR_COMPOSITIONS, CA_TRUST_HOST_FILES) }}
 
 COMPOSE_RETIRED_SERVICE_ID: "sys-ctl-rpr-container-hard" # Names a removed role on purpose: hosts that ran it keep its units until tasks/retire.yml deletes them
 COMPOSE_RETIRED_UNITS:

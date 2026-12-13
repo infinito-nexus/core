@@ -1,17 +1,7 @@
-"""Lookup ``mcp_client_bearer``: the secret a client presents to a provider.
-
+"""
+Usage:
     "{{ lookup('mcp_client_bearer', 'web-app-gitea', 'test-e2e-cli') }}"
     -> the bearer that client sends, or "" when none is minted yet
-
-Which secret that is depends on ``mcp.credential.source``: an adapter fronts
-its upstream and issues its own bearer under the role's ``secrets.credentials``,
-while a native or plugin provider hands out the token its principal holds in
-the store. Reading the wrong one yields a secret that exists, authenticates
-something, and is rejected by the endpoint under test.
-
-The choice is not repeated here: it is ``resolve_credential``, the same
-function ``mcp_servers`` renders every client's connection with, so a test
-built on this lookup measures the credential the deployment actually ships.
 """
 
 from __future__ import annotations
@@ -23,20 +13,21 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
-from utils.roles.applications.mcp import resolve_credential
-from utils.roles.applications.mcp_bearer import client_bearer
+from utils.roles.applications.mcp import client_token, resolve_credential
 
 
 def resolve_provider_credential(
     lookup: LookupBase, application_id: str, variables: dict[str, Any]
 ) -> tuple[str, str, str]:
-    """Return ``(token, owner, login)`` as every client renderer resolves them.
-
+    """
     Args:
         lookup: the lookup instance whose loader and templar run the
             ``config`` and ``users`` sub-lookups.
         application_id: the provider role whose credential is wanted.
         variables: the templar variables in scope for those sub-lookups.
+
+    Returns:
+        ``(token, owner, login)`` of the provider credential.
     """
     templar = getattr(lookup, "_templar", None)
     config = lookup_loader.get("config", loader=lookup._loader, templar=templar)
@@ -74,9 +65,9 @@ class LookupModule(LookupBase):
         terms = [str(term).strip() for term in terms or []]
         if len(terms) != 2 or not all(terms):
             raise AnsibleError(
-                "mcp_client_bearer: expected the provider's and the consumer's "
-                "application_id, e.g. "
-                "lookup('mcp_client_bearer', 'web-app-gitea', 'test-e2e-cli')"
+                "mcp_client_bearer: expected the provider's and the client's "
+                "application_id, e.g. lookup('mcp_client_bearer', "
+                "'web-app-gitea', 'test-e2e-cli')"
             )
         application_id, consumer = terms
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
@@ -85,4 +76,4 @@ class LookupModule(LookupBase):
         implementation = lookup_loader.get(
             "config", loader=self._loader, templar=getattr(self, "_templar", None)
         ).run([application_id, "mcp.implementation", ""], variables=vars_)[0]
-        return [client_bearer(token, implementation, consumer)]
+        return [client_token(implementation, token, consumer)]

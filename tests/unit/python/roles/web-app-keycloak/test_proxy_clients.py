@@ -224,6 +224,8 @@ class TestProxyClientConverge(unittest.TestCase):
         return role_var(
             "KEYCLOAK_SETTINGS_CLIENT_IDS",
             KEYCLOAK_CLIENT_ID=SHARED,
+            KEYCLOAK_AUDIENCE_CLIENT_IDS=[],
+            KEYCLOAK_MCP_CONTRACT_CLIENT_IDS=[],
             KEYCLOAK_DECLARED_CLIENT_IDS=[],
             KEYCLOAK_PROXY_CLIENT_IDS=proxy_ids,
             KEYCLOAK_SAML_CLIENT_IDS=[],
@@ -255,6 +257,7 @@ class TestProxyClientConverge(unittest.TestCase):
                         "KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS",
                         KEYCLOAK_DICTIONARY_REALM=self.realm,
                         KEYCLOAK_DECLARED_CLIENT_IDS=[],
+                        KEYCLOAK_MCP_CONTRACT_CLIENT_IDS=[],
                         KEYCLOAK_PROXY_CLIENT_IDS=proxy_ids,
                     ),
                     expected,

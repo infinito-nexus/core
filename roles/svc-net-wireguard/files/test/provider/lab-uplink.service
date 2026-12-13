@@ -1,0 +1,12 @@
+[Unit]
+Description=Lab uplink through the household router
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ip route replace default via 192.168.251.2
+ExecStart=/bin/sh -c 'printf "nameserver 192.168.251.2\\n" >/etc/resolv.conf'
+
+[Install]
+WantedBy=multi-user.target

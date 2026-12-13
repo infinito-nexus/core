@@ -26,23 +26,6 @@
   when:
     - dockerfile_src | default('') | length > 0
 
-- name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.env') }}'"
-  stack_host_template:
-    src: "{{ item }}"
-    dest: "{{ lookup('container', application_id, 'files.env') }}"
-    mode: "0640"
-    force: true
-  notify:
-    - compose-up
-    - compose-build
-  with_first_found:
-    - files:
-        - "{{ application_id | abs_role_path_by_application_id }}/templates/env.j2"
-        - "{{ application_id | abs_role_path_by_application_id }}/files/env"
-      skip: true
-  register: env_template
-  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
-
 - name: "📁 Create (optional) per-service env files for '{{ application_id }}'"
   stack_host_template:
     src: "{{ item }}"
@@ -57,32 +40,30 @@
     label: "{{ item | basename }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-- name: "📁 Create (optional) compose override for '{{ application_id }}'"
-  stack_host_template:
-    src: "{{ item }}"
-    dest: "{{ lookup('container', application_id, 'files.compose_override') }}"
-    mode: "0640"
-    force: true
-  notify: compose-up
-  with_first_found:
-    - files:
-        - "{{ application_id | abs_role_path_by_application_id }}/templates/compose.override.yml.j2"
-        - "{{ application_id | abs_role_path_by_application_id }}/files/compose.override.yml"
-      skip: true
-  register: compose_override_template
+- name: "📁 Stage, vet and write the compose files of '{{ application_id }}'"
+  vars:
+    compose_scope_vetted: "{{ container_bridge_name | length > 0 and not ansible_check_mode }}"
+    compose_env_sources:
+      - "{{ application_id | abs_role_path_by_application_id }}/templates/env.j2"
+      - "{{ application_id | abs_role_path_by_application_id }}/files/env"
+    compose_override_sources:
+      - "{{ application_id | abs_role_path_by_application_id }}/templates/compose.override.yml.j2"
+      - "{{ application_id | abs_role_path_by_application_id }}/files/compose.override.yml"
+  block:
+    - name: "🛂 Stage and vet the compose project of scoped '{{ application_id }}'"
+      when: compose_scope_vetted | bool
+      ansible.builtin.include_tasks: 04_files/stage.yml
 
-- name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.compose') }}'"
-  stack_host_template:
-    src: "{{ item }}"
-    dest: "{{ lookup('container', application_id, 'files.compose') }}"
-    mode: "0640"
-    force: true
-  with_first_found:
-    - files:
-        - "compose.yml.j2"
-      skip: true
-  register: docker_compose_template
-  notify: compose-up
+    - name: "📁 Write the env and compose files of '{{ application_id }}'"
+      ansible.builtin.include_tasks: 04_files/write.yml
+  always:
+    - name: "🧹 Remove the staging directory of '{{ application_id }}'"
+      ansible.builtin.file:
+        path: "{{ compose_scope_stage.path }}"
+        state: absent
+      when:
+        - compose_scope_vetted | bool
+        - compose_scope_stage.path is defined
 
 - name: "🔨 Refresh the build inputs of '{{ application_id }}'"
   when: docker_compose_template is changed

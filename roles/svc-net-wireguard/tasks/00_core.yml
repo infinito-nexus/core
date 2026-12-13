@@ -12,10 +12,13 @@
   ansible.builtin.fail:
     msg: >-
       {{ inventory_hostname }} is to carry WireGuard but its inventory declares
-      no WireGuard mesh. Run cli.administration.inventory.mesh over every
-      inventory of this deploy before the play; the mesh is written by that one
-      cross-host pass, never by this role.
-  when: WIREGUARD_MESH_NAMES | length == 0
+      no WireGuard mesh and no enabled networks.provider. Run
+      cli.administration.inventory.mesh over every inventory of this deploy
+      before the play; the mesh is written by that one cross-host pass, never
+      by this role.
+  when:
+    - WIREGUARD_MESH_NAMES | length == 0
+    - not WIREGUARD_PROVIDER_ENABLED | bool
 
 - name: "📦 Install the WireGuard tooling"
   package_install: # nocheck: package-install the mesh bootstrap runs before the update role and the batch run
@@ -37,7 +40,7 @@
       - getent
       - ahostsv4
       - "{{ endpoint }}"
-  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS_IPV4 }}"
+  loop: "{{ WIREGUARD_RESOLVED_ENDPOINTS_IPV4 }}"
   loop_control:
     loop_var: endpoint
   register: wireguard_underlay_lookup
@@ -57,11 +60,16 @@
   changed_when: false
   failed_when: wireguard_underlay_lookup_ipv6.rc not in [0, 2]
 
+- name: "🔧 Map every endpoint resolved over IPv4 to its address"
+  ansible.builtin.set_fact:
+    wireguard_underlay: "{{ wireguard_underlay_lookup.results | mesh_underlay }}"
+  changed_when: false
+
 - name: "🔧 Pin every dialled endpoint to the address its mesh dials"
   ansible.builtin.set_fact:
     wireguard_pins: >-
       {{ WIREGUARD_ACTIVE_MESHES
-         | mesh_pins(wireguard_underlay_lookup.results | mesh_underlay,
+         | mesh_pins(wireguard_underlay,
                      wireguard_underlay_lookup_ipv6.results | mesh_underlay_ipv6) }}
   changed_when: false
 
@@ -69,13 +77,17 @@
   ansible.builtin.fail:
     msg: >-
       {{ unresolved_ipv4 | join(', ') }} resolved to no IPv4 address on
-      {{ inventory_hostname }}. The mesh underlay is IPv4: give the name an A
-      record this host's resolver answers, give the host an IPv4 address,
-      pass the peer's IPv4 address as --endpoint to
-      cli.administration.inventory.mesh, or mark the mesh underlay: ipv6 to
+      {{ inventory_hostname }}. The mesh and provider underlay is IPv4: give
+      the name an A record this host's resolver answers, give the host an
+      IPv4 address, pass the peer's IPv4 address as --endpoint to
+      cli.administration.inventory.mesh or the provider's as
+      networks.provider.endpoint.host, or mark the mesh underlay: ipv6 to
       dial it over IPv6.
   vars:
-    unresolved_ipv4: "{{ WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins, 4) }}"
+    unresolved_ipv4: >-
+      {{ ((WIREGUARD_ACTIVE_MESHES | mesh_unpinned(wireguard_pins, 4))
+          + (WIREGUARD_PROVIDER_ENDPOINTS | reject('in', wireguard_underlay) | list))
+         | unique | list }}
   when: unresolved_ipv4 | length > 0
 
 - name: "🛑 Fail when a dialled endpoint has no IPv6 address on this host"
@@ -172,14 +184,14 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: wireguard_rendered
 
-- name: "🔀 Enable forwarding on the hub"
+- name: "🔀 Enable forwarding on the hub and for the provider scope"
   ansible.builtin.include_role:
     name: sys-sysctl
   vars:
     sys_sysctl_owner: "{{ WIREGUARD_SYSCTL_OWNER }}"
     sys_sysctl_parameters: "{{ WIREGUARD_SYSCTL_PARAMETERS }}"
     sys_sysctl_retired_files: "{{ WIREGUARD_SYSCTL_RETIRED_FILES }}"
-  when: WIREGUARD_IS_HUB | bool
+  when: WIREGUARD_SYSCTL_PARAMETERS | length > 0
 
 - name: "🚿 Bring every rendered interface up"
   ansible.builtin.include_tasks: utils/interface_up.yml
@@ -189,3 +201,7 @@
 
 - name: "✅ Gate: prove the layer works before anything depends on it"
   ansible.builtin.include_tasks: 01_gate.yml
+
+- name: "🚇 Bring the provider tunnel up behind its killswitch"
+  ansible.builtin.include_tasks: 02_provider.yml
+  when: WIREGUARD_PROVIDER_ENABLED | bool

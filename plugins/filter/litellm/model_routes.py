@@ -11,6 +11,8 @@ names, so a locally served model outranks a declared one, and the earlier
 backend outranks the later.
 """
 
+from plugins.filter.litellm.key_pool import litellm_key_env
+
 
 def _local_route(
     alias, model, api_base, *, max_tokens, timeout, context, traits, api_key=None
@@ -39,6 +41,7 @@ def litellm_model_routes(
     max_tokens,
     timeout,
     mock_provider,
+    key_counts,
     router_alias=None,
 ):
     """Every model LiteLLM publishes, as ``{alias, params, context, traits}``.
@@ -62,6 +65,10 @@ def litellm_model_routes(
         timeout: upstream timeout every calling route carries.
         mock_provider: the provider name that marks a mock, passed in rather
             than hardcoded so this and the Ansible side cannot drift apart.
+        key_counts: provider -> number of keys in its pool. A declared model
+            is published once per key under the same alias, each copy reading
+            its own key variable, so LiteLLM's router balances across the keys
+            and fails over when one is rate limited, rejected or out of quota.
         router_alias: when given and at least one route exists, one further
             route under that alias. The pre-call hook rewrites it to whichever
             route can serve the request, so this entry exists to make the alias
@@ -113,16 +120,18 @@ def litellm_model_routes(
         alias = model["alias"]
         context = model.get("context")
         if model.get("provider") == mock_provider:
-            params = {
-                "model": f"openai/{alias}",
-                "api_key": mock_provider,
-                "mock_response": model["response"],
-                "max_tokens": max_tokens,
-            }
+            variants = [
+                {
+                    "model": f"openai/{alias}",
+                    "api_key": mock_provider,
+                    "mock_response": model["response"],
+                    "max_tokens": max_tokens,
+                }
+            ]
         else:
             params = {
                 "model": model["model"],
-                "api_key": f"os.environ/{model['provider'].upper()}_API_KEY",
+                "api_key": f"os.environ/{litellm_key_env(model['provider'], 0)}",
                 "timeout": timeout,
             }
             if "max_output_tokens" in model:
@@ -142,13 +151,21 @@ def litellm_model_routes(
                         "Declared models with api_base require explicit traits.local"
                     )
                 params["api_base"] = model["api_base"]
-        routes.append(
+            variants = [
+                {
+                    **params,
+                    "api_key": f"os.environ/{litellm_key_env(model['provider'], index)}",
+                }
+                for index in range(key_counts[model["provider"]])
+            ]
+        routes.extend(
             {
                 "alias": alias,
-                "params": params,
+                "params": variant,
                 "context": context,
                 "traits": model.get("traits"),
             }
+            for variant in variants
         )
 
     if router_alias and routes:

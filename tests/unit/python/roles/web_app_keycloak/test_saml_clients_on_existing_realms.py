@@ -3,7 +3,7 @@ import unittest
 import unittest.mock as mock
 
 from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar
+from ansible.template import Templar, trust_as_template
 from jinja2 import Environment
 
 from utils.cache.yaml import load_yaml_any
@@ -13,6 +13,9 @@ from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-keycloak"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
+MCP_CONTRACT = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/16_ai.yml"))[
+    "MCP_CONTRACT_CLIENT_ID"
+]
 
 SMTP = {"host": "mail.example", "password": "pw"}
 OTP_POLICY = {
@@ -45,6 +48,8 @@ REALM = {
     "attributes": {"adminEventsExpiration": "31536000", "frontendUrl": ""},
     **OTP_POLICY,
 }
+MCP_ADAPTER = "mcp-adapter-web-app-gitea"
+MCP_ADAPTERS = [MCP_ADAPTER, "mcp-adapter-web-app-zammad"]
 WORKSPACE_CLIENTS = [
     {"clientId": "workspaces", "protocol": "openid-connect"},
     {"clientId": "workspace-members", "protocol": "openid-connect"},
@@ -65,6 +70,8 @@ def render(name: str, declared_client_ids: list[str]):
         "KEYCLOAK_DECLARED_CLIENT_IDS": declared_client_ids,
         "KEYCLOAK_PROXY_CLIENTS": [],
         "KEYCLOAK_REALM": "cymais",
+        "MCP_ADAPTER_AUDIENCES": MCP_ADAPTERS,
+        "MCP_CONTRACT_CLIENT_ID": MCP_CONTRACT,
     }
     templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
     return templar.template(declared[name])
@@ -109,6 +116,39 @@ class TestDeclaredClientMappersReachExistingRealms(unittest.TestCase):
 
     def test_no_declared_client_selects_nothing(self):
         self.assertEqual([], render("KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS", []))
+
+    def contract_mapper_clients(self):
+        mappers = [
+            {"name": f"audience {a}", "protocolMapper": "oidc-audience-mapper"}
+            for a in MCP_ADAPTERS
+        ]
+        realm = {
+            **REALM,
+            "clients": [{"clientId": MCP_CONTRACT, "protocolMappers": mappers}],
+        }
+        with mock.patch.dict(globals(), {"REALM": realm}):
+            return render("KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS", [])
+
+    def test_the_contract_clients_adapter_audiences_reach_existing_realms(self):
+        self.assertEqual([MCP_CONTRACT], self.contract_mapper_clients())
+
+    def test_negative_control_a_list_without_the_contract_client_misses_it(self):
+        declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
+        narrowed = trust_as_template(
+            declared["KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS"].replace(
+                " + KEYCLOAK_MCP_CONTRACT_CLIENT_IDS", ""
+            )
+        )
+        self.assertNotEqual(declared["KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS"], narrowed)
+        with mock.patch.object(
+            DataLoader,
+            "load_from_file",
+            lambda _self, _path, **_kw: {
+                **declared,
+                "KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS": narrowed,
+            },
+        ):
+            self.assertEqual([], self.contract_mapper_clients())
 
 
 class TestSettingsSpec(unittest.TestCase):
@@ -182,6 +222,43 @@ class TestSettingsSpec(unittest.TestCase):
                 "workspace-members",
             ],
         )
+
+    def test_the_mcp_adapter_audience_client_reaches_existing_realms(self):
+        realm = {
+            **REALM,
+            "clients": [
+                *REALM["clients"],
+                *({"clientId": a, "protocol": "openid-connect"} for a in MCP_ADAPTERS),
+                {"clientId": "mcp-adapter", "protocol": "openid-connect"},
+            ],
+        }
+        with mock.patch.dict(globals(), {"REALM": realm}):
+            ids = render("KEYCLOAK_SETTINGS_CLIENT_IDS", [])
+            missing = render("KEYCLOAK_SETTINGS_MISSING_CLIENT_IDS", [])
+        self.assertEqual(
+            MCP_ADAPTERS, [i for i in ids if str(i).startswith("mcp-adapter")]
+        )
+        self.assertEqual([], missing)
+
+    def test_the_audience_check_needs_the_client_in_the_dictionary(self):
+        self.assertNotIn(MCP_ADAPTER, render("KEYCLOAK_SETTINGS_CLIENT_IDS", []))
+
+    def test_the_mcp_contract_client_reaches_existing_realms(self):
+        realm = {
+            **REALM,
+            "clients": [
+                *REALM["clients"],
+                {"clientId": MCP_CONTRACT, "protocol": "openid-connect"},
+            ],
+        }
+        with mock.patch.dict(globals(), {"REALM": realm}):
+            ids = render("KEYCLOAK_SETTINGS_CLIENT_IDS", [])
+            missing = render("KEYCLOAK_SETTINGS_MISSING_CLIENT_IDS", [])
+        self.assertIn(MCP_CONTRACT, ids)
+        self.assertEqual([], missing)
+
+    def test_negative_control_no_contract_client_without_it_in_the_dictionary(self):
+        self.assertNotIn(MCP_CONTRACT, render("KEYCLOAK_SETTINGS_CLIENT_IDS", []))
 
     def test_without_workspace_clients_in_the_dictionary_none_is_converged(self):
         ids = render("KEYCLOAK_SETTINGS_CLIENT_IDS", [])

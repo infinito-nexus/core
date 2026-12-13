@@ -1,0 +1,84 @@
+---
+- name: "🔑 Generate the snapshot key pair of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - ec
+      - -pkeyopt
+      - ec_paramgen_curve:secp384r1
+      - -noenc
+      - -keyout
+      - "-"
+      - -subj
+      - "/CN={{ INCUS_SNAPSHOT_CERT_PREFIX }}{{ svc_virt_incus_home_name }}"
+      - -days
+      - "{{ INCUS_SNAPSHOT_CERT_DAYS }}"
+  register: svc_virt_incus_snap_keypair
+  changed_when: true
+  delegate_to: localhost
+  become: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Trust the snapshot certificate of {{ svc_virt_incus_home_project }}"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - config
+      - trust
+      - add-certificate
+      - /dev/stdin
+      - --name
+      - "{{ INCUS_SNAPSHOT_CERT_PREFIX }}{{ svc_virt_incus_home_name }}"
+      - --description
+      - "{{ INCUS_SNAPSHOT_MARKER }}"
+      - --restricted
+      - --projects
+      - "{{ svc_virt_incus_home_project }}"
+    stdin: "{{ svc_virt_incus_snap_keypair.stdout | regex_search('(?s)-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----') }}"
+  changed_when: true
+  become: true
+
+- name: "📥 Push the snapshot certificate and key into {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - file
+      - push
+      - "-"
+      - "{{ svc_virt_incus_home_name }}{{ INCUS_SNAPSHOT_CERT_DIR }}/{{ item.file }}"
+      - --project
+      - "{{ svc_virt_incus_home_project }}"
+      - --create-dirs
+      - --mode
+      - "0600"
+      - --uid
+      - "0"
+      - --gid
+      - "0"
+    stdin: "{{ svc_virt_incus_snap_keypair.stdout | regex_search(item.pattern) }}"
+  loop:
+    - file: client.crt
+      pattern: (?s)-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----
+    - file: client.key
+      pattern: (?s)-----BEGIN PRIVATE KEY-----.*?-----END PRIVATE KEY-----
+  loop_control:
+    label: "{{ item.file }}"
+  register: svc_virt_incus_snap_pushed
+  until: svc_virt_incus_snap_pushed.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: true
+  become: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🗑️ Drop the stale snapshot trust entries of {{ svc_virt_incus_home_name }}"
+  ansible.builtin.command:
+    argv: [incus, config, trust, remove, "{{ item.fingerprint }}"]
+  loop: "{{ svc_virt_incus_snap_trust }}"
+  loop_control:
+    label: "{{ item.fingerprint }}"
+  changed_when: true
+  become: true

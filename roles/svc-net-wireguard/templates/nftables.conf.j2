@@ -1,0 +1,125 @@
+{% set _plan = WIREGUARD_PROVIDER_PLAN %}
+{% set _tunnel = '"' ~ WIREGUARD_PROVIDER_INTERFACE ~ '"' %}
+{% set _scoped = _plan.scope_v4 | length > 0 %}
+{% set _not_lan = '"' ~ (([WIREGUARD_PROVIDER_INTERFACE] + _plan.mesh_names) | join('", "')) ~ '"' %}
+table inet {{ FIREWALL_TABLE }}
+delete table inet {{ FIREWALL_TABLE }}
+table inet {{ FIREWALL_TABLE }} {
+{% if _scoped %}
+  set scope_v4 {
+    type ipv4_addr
+    flags interval
+    auto-merge
+    elements = { {{ _plan.scope_v4 | join(', ') }} }
+  }
+
+  set scope_ifaces {
+    type ifname
+    elements = { "{{ _plan.scope_ifaces | join('", "') }}" }
+  }
+
+  set local_v4 {
+    type ipv4_addr
+    flags interval
+    auto-merge
+    elements = { {{ _plan.local_v4 | join(', ') }} }
+  }
+
+  set provider_dns {
+    type ipv4_addr
+    elements = { {{ _plan.dns | join(', ') }} }
+  }
+
+{% for _name, _elements in [('forwards', _plan.forward_elements), ('lan_egress', _plan.lan_egress)] %}
+  set {{ _name }} {
+    type ipv4_addr . inet_proto . inet_service
+{% if _elements | length > 0 %}
+    elements = { {{ _elements | join(', ') }} }
+{% endif %}
+  }
+
+{% endfor %}
+{% for _protocol, _ports in _plan.lan_ports.items() %}
+  set lan_{{ _protocol }} {
+    type inet_service
+{% if _ports | length > 0 %}
+    elements = { {{ _ports | join(', ') }} }
+{% endif %}
+  }
+
+{% endfor %}
+{% endif %}
+  chain input {
+    type filter hook input priority filter - 10; policy accept;
+    iifname {{ _tunnel }} drop
+{% if _scoped %}
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 ct direction reply accept
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    meta nfproto ipv4 iifname @scope_ifaces udp dport 67 accept
+    ip saddr @scope_v4 drop
+    iifname @scope_ifaces drop
+{% endif %}
+  }
+
+  chain forward {
+    type filter hook forward priority filter - 10; policy accept;
+{% if _scoped %}
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 oifname {{ _tunnel }} accept
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 ip daddr @scope_v4 accept
+{% for _rule in _plan.mesh %}
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 oifname "{{ _rule.interface }}" ip daddr {{ _rule.address }} {{ _rule.protocol }} dport {{ _rule.port }} accept
+{% endfor %}
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 ct direction original ip daddr . meta l4proto . th dport @lan_egress accept
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip saddr @scope_v4 ct direction reply ip daddr @local_v4 accept
+    ip saddr @scope_v4 drop
+    iifname @scope_ifaces oifname != {{ _tunnel }} drop
+{# nocheck: firewall-fragment-accept  skips the tunnel and scope drops below #}
+    ip daddr @scope_v4 ct direction reply accept
+{# nocheck: firewall-fragment-accept  skips the tunnel and scope drops below #}
+    ip daddr @scope_v4 ct state related accept
+{# nocheck: firewall-fragment-accept  skips the tunnel drop below #}
+    iifname {{ _tunnel }} ct status dnat ip daddr . meta l4proto . th dport @forwards accept
+{% endif %}
+    iifname {{ _tunnel }} drop
+{% if _scoped %}
+{% for _protocol, _ports in _plan.lan_ports.items() if _ports | length > 0 %}
+{# nocheck: firewall-fragment-accept  skips the scope drop below #}
+    ip daddr @scope_v4 ct direction original ip saddr @local_v4 iifname != { {{ _not_lan }} } meta l4proto {{ _protocol }} ct original proto-dst @lan_{{ _protocol }} accept
+{% endfor %}
+    ip daddr @scope_v4 drop
+    meta nfproto ipv6 iifname @scope_ifaces drop
+    meta nfproto ipv6 oifname @scope_ifaces drop
+{% endif %}
+  }
+{% if _scoped %}
+
+  chain prerouting_spoof {
+    type filter hook prerouting priority raw; policy accept;
+    iifname @scope_ifaces ip saddr != @scope_v4 ip saddr != 0.0.0.0 drop
+    meta nfproto ipv6 iifname @scope_ifaces drop
+  }
+
+  chain prerouting_nat {
+    type nat hook prerouting priority dstnat - 10; policy accept;
+    ip saddr @scope_v4 meta l4proto { tcp, udp } th dport {{ NETWORK_DNS_PORT }} ip daddr != @provider_dns dnat ip to {{ _plan.dns | first }}
+{% for _forward in _plan.forwards %}
+    iifname {{ _tunnel }} {{ _forward.protocol }} dport {{ _forward.port }} dnat ip to {{ _forward.target }}:{{ _forward.target_port }}
+{% endfor %}
+  }
+
+  chain postrouting_nat {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname {{ _tunnel }} ip saddr @scope_v4 masquerade
+{% if _plan.mesh_ifaces | length > 0 %}
+    oifname { "{{ _plan.mesh_ifaces | join('", "') }}" } ip saddr @scope_v4 masquerade
+{% endif %}
+    ip saddr @scope_v4 ip daddr . meta l4proto . th dport @lan_egress masquerade
+  }
+{% endif %}
+}

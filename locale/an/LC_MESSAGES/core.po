@@ -1245,7 +1245,7 @@ msgid "KIX agent who signs in to the agent portal and works on tickets with the 
 msgstr ""
 
 msgctxt "role:svc-net-wireguard:description"
-msgid "Kernel WireGuard tunnels, hub-and-spoke meshes under a swarm manager and full meshes between Compose hosts"
+msgid "Kernel WireGuard meshes (hub-and-spoke, full) and a VPN provider client with scoped egress and killswitch"
 msgstr ""
 
 # translated-by: libretranslate

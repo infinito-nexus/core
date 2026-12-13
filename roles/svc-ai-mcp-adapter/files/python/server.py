@@ -1,21 +1,33 @@
-"""Streamable-HTTP MCP server fronting one provider application.
-
-Implements the three methods a tools-only server needs — ``initialize``,
-``tools/list`` and ``tools/call`` — over JSON-RPC on a single endpoint. A
-tools-only server never has to stream, so every response is a plain JSON body
-and no SSE session state exists to get wrong.
-
-Every decision lives in :mod:`policy` and :mod:`firewall`; this module only moves bytes.
-
+"""
 Environment:
     ADAPTER_CONTRACT:            the rendered contract JSON.
-    ADAPTER_BEARER:              key each admitted client's bearer is derived
-                                 from; never accepted as a bearer itself.
-    ADAPTER_CLIENTS:             JSON list of admitted client application ids;
-                                 each MUST present the bearer derived for it.
-    ADAPTER_AGENT_TOKENS:        JSON object, agent account to its own bearer;
-                                 a caller naming an agent in X-Infinito-Agent
-                                 MUST present that agent's bearer.
+    ADAPTER_AUTH_MODE:           ``oidc`` accepts the Keycloak access tokens
+                                 :mod:`oidc` verifies; ``bearer`` accepts the
+                                 agent bearers below instead. Both accept the
+                                 consumer bearers of ``ADAPTER_CLIENTS``.
+    ADAPTER_OIDC_ISSUER:         realm issuer, ``oidc`` mode.
+    ADAPTER_OIDC_JWKS_URL:       realm key set endpoint, ``oidc`` mode.
+    ADAPTER_OIDC_AUDIENCE:       this adapter's own audience, which a token
+                                 MUST name, ``oidc`` mode.
+    ADAPTER_OIDC_AZP:            JSON list of clients a token MAY be issued
+                                 to, ``oidc`` mode.
+    ADAPTER_OIDC_AGENTS:         JSON object, agent client to the one account
+                                 it speaks for, ``oidc`` mode.
+    ADAPTER_OIDC_ONION_SUFFIX:   tor host suffix, rendered from
+                                 ``network_suffix``; a plain ``http`` key set
+                                 is fetched only from such a host, ``oidc``
+                                 mode.
+    ADAPTER_OIDC_GROUP:          group path every caller's token MUST list,
+                                 ``oidc`` mode.
+    ADAPTER_OIDC_GROUPS_CLAIM:   claim carrying the caller's group paths,
+                                 ``oidc`` mode.
+    ADAPTER_BEARER:              the provider's own bearer; it only keys
+                                 ``auth.consumer_bearer``.
+    ADAPTER_CLIENTS:             JSON list of the client application ids that
+                                 MAY present their derived consumer bearer.
+    ADAPTER_AGENT_TOKENS:       JSON object, agent account to its own bearer,
+                                 ``bearer`` mode: a caller naming an agent in
+                                 X-Infinito-Agent MUST present that bearer.
     ADAPTER_AGENT_POLICIES:      JSON object, agent account to its compiled
                                  firewall ``mcp_policy``.
     ADAPTER_UPSTREAM_KEY:        credential this adapter presents to the provider.
@@ -34,7 +46,6 @@ import os
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -42,11 +53,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
 import firewall
+import mcp_upstream
+import oidc
 import passthrough
 import policy
 import sse
 
-PROTOCOL_VERSION = "2025-06-18"
 ENDPOINT = "/mcp"
 HEALTH = "/health"
 
@@ -62,9 +74,27 @@ UPSTREAM_TRANSPORT = (
     if UPSTREAM_IS_MCP
     else passthrough.TRANSPORT_STREAMABLE
 )
+AUTH_MODE_OIDC = "oidc"
+AUTH_MODE_BEARER = "bearer"
+AUTH_MODE = os.environ["ADAPTER_AUTH_MODE"]
+if AUTH_MODE not in (AUTH_MODE_OIDC, AUTH_MODE_BEARER):
+    raise ValueError(f"ADAPTER_AUTH_MODE {AUTH_MODE!r} is neither oidc nor bearer")
+VERIFIER = None
+GROUP = ""
+GROUPS_CLAIM = ""
+AGENT_TOKENS = {}
+if AUTH_MODE == AUTH_MODE_OIDC:
+    VERIFIER = oidc.from_environment(os.environ, "ADAPTER_OIDC")
+    GROUP = os.environ["ADAPTER_OIDC_GROUP"]
+    GROUPS_CLAIM = os.environ["ADAPTER_OIDC_GROUPS_CLAIM"]
+    if not GROUP or not GROUPS_CLAIM:
+        raise ValueError(
+            "ADAPTER_OIDC_GROUP and ADAPTER_OIDC_GROUPS_CLAIM are required"
+        )
+else:
+    AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
 BEARER = os.environ.get("ADAPTER_BEARER", "")
 CLIENTS = auth.parse_clients(os.environ.get("ADAPTER_CLIENTS", ""))
-AGENT_TOKENS = json.loads(os.environ.get("ADAPTER_AGENT_TOKENS") or "{}")
 AGENT_POLICIES = json.loads(os.environ.get("ADAPTER_AGENT_POLICIES") or "{}")
 AGENT_HEADER = "X-Infinito-Agent"
 UPSTREAM_KEY = os.environ.get("ADAPTER_UPSTREAM_KEY", "")
@@ -162,131 +192,12 @@ def call_upstream(method, path, arguments):
     return parsed
 
 
-UPSTREAM_SESSION = {"id": "", "ready": False}
-SSE = {"session": None}
-SESSION_HEADER = "Mcp-Session-Id"
-
-
-def post_upstream(envelope):
-    """Return ``(parsed, status)`` of one JSON-RPC POST to the upstream.
-
-    Args:
-        envelope: the JSON-RPC request object to send.
-    """
-    request = urllib.request.Request(  # noqa: S310 - fixed http:// base from the contract, no user-supplied scheme
-        UPSTREAM_URL,
-        data=json.dumps(envelope).encode(),
-        method="POST",
-    )
-    request.add_header("Content-Type", "application/json")
-    request.add_header("Accept", "application/json, text/event-stream")
-    request.add_header("MCP-Protocol-Version", PROTOCOL_VERSION)
-    if UPSTREAM_SESSION["id"]:
-        request.add_header(SESSION_HEADER, UPSTREAM_SESSION["id"])
-    add_upstream_headers(request)
-
-    with OPENER.open(
-        request, timeout=CONTRACT["limits"]["timeout_seconds"]
-    ) as response:
-        body = response.read(CONTRACT["limits"]["response_bytes"] + 1)
-        content_type = response.headers.get("Content-Type", "")
-        session = response.headers.get(SESSION_HEADER)
-        status = response.status
-
-    if session:
-        UPSTREAM_SESSION["id"] = session
-    if len(body) > CONTRACT["limits"]["response_bytes"]:
-        raise ValueError("response_too_large")
-    return passthrough.decode_jsonrpc(body, content_type), status
-
-
-def sse_session():
-    """Return the open SSE session, opening it on first use.
-
-    The stream is the response channel, so it stays open for the life of the
-    adapter rather than being reopened per call.
-    """
-    if SSE["session"] is None:
-        SSE["session"] = sse.SseSession(
-            UPSTREAM_URL,
-            headers=upstream_headers(),
-            timeout=CONTRACT["limits"]["timeout_seconds"],
-        ).open()
-    return SSE["session"]
-
-
-def exchange(envelope):
-    """Return ``(parsed, status)`` of one JSON-RPC exchange with the upstream.
-
-    Args:
-        envelope: the JSON-RPC request object to send.
-
-    Classic SSE carries the response on a stream the adapter already holds
-    open, so it reports the status the caller compares against rather than one
-    a POST returned.
-    """
-    if UPSTREAM_TRANSPORT != passthrough.TRANSPORT_SSE:
-        return post_upstream(envelope)
-
-    session = sse_session()
-    if "id" not in envelope:
-        session.notify(envelope["method"], envelope.get("params"))
-        return None, 202
-    return (
-        session.call(envelope["method"], envelope.get("params"), envelope["id"]),
-        200,
-    )
-
-
-def handshake_upstream():
-    if UPSTREAM_SESSION["ready"]:
-        return
-    parsed, _ = exchange(
-        {
-            "jsonrpc": "2.0",
-            "id": str(uuid.uuid4()),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "infinito-mcp-adapter", "version": "1"},
-            },
-        }
-    )
-    if isinstance(parsed, dict) and parsed.get("error"):
-        raise ValueError(f"upstream_error: initialize {str(parsed['error'])[:160]}")
-    exchange({"jsonrpc": "2.0", "method": "notifications/initialized"})
-    UPSTREAM_SESSION["ready"] = True
-
-
-def call_upstream_mcp(name, arguments):
-    """Return the result of one ``tools/call`` against an MCP upstream.
-
-    Args:
-        name: the tool name, already authorised against the contract.
-        arguments: client arguments, forwarded unchanged.
-    """
-    handshake_upstream()
-    envelope = {
-        "jsonrpc": "2.0",
-        "id": str(uuid.uuid4()),
-        "method": "tools/call",
-        "params": {"name": name, "arguments": arguments or {}},
-    }
-    try:
-        parsed, status = exchange(envelope)
-    except (urllib.error.HTTPError, sse.SseError):
-        UPSTREAM_SESSION["ready"] = False
-        UPSTREAM_SESSION["id"] = ""
-        SSE["session"] = None
-        handshake_upstream()
-        parsed, status = exchange(envelope)
-
-    if isinstance(parsed, dict) and parsed.get("error"):
-        raise passthrough.UpstreamError(
-            f"upstream_error: {str(parsed['error'])[:200]}", status=status
-        )
-    return parsed.get("result") if isinstance(parsed, dict) else None
+MCP_UPSTREAM = mcp_upstream.McpUpstream(
+    mcp_upstream.Endpoint(UPSTREAM_URL, UPSTREAM_TRANSPORT),
+    CONTRACT["limits"],
+    OPENER,
+    upstream_headers,
+)
 
 
 def tool_descriptors():
@@ -314,7 +225,7 @@ def dispatch(request, consumer, correlation_id):
 
     if method == "initialize":
         return {
-            "protocolVersion": PROTOCOL_VERSION,
+            "protocolVersion": mcp_upstream.PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": CONTRACT["provider"], "version": "1"},
         }
@@ -336,7 +247,7 @@ def dispatch(request, consumer, correlation_id):
     started = time.monotonic()
     try:
         payload = (
-            call_upstream_mcp(tool, arguments)
+            MCP_UPSTREAM.call_tool(tool, arguments)
             if UPSTREAM_IS_MCP
             else call_upstream(upstream_method, path, arguments)
         )
@@ -371,6 +282,39 @@ def dispatch(request, consumer, correlation_id):
     }
 
 
+class GroupRequiredError(Exception):
+    pass
+
+
+def authenticate(headers):
+    """
+    Args:
+        headers: the request headers.
+
+    Returns:
+        ``(consumer, agent)`` of the caller.
+    """
+    authorization = headers.get("Authorization", "")
+    agent = "" if VERIFIER is not None else headers.get(AGENT_HEADER, "")
+    if not agent:
+        try:
+            return auth.authorize_consumer(BEARER, CLIENTS, authorization), ""
+        except PermissionError:
+            if VERIFIER is None:
+                raise
+    if VERIFIER is not None:
+        claims = VERIFIER.verify(oidc.bearer(authorization))
+        username = str(claims.get(oidc.USERNAME_CLAIM) or "")
+        if not username:
+            raise oidc.RefusedError(f"{oidc.BEARER_ERROR}: no username")
+        if not oidc.holds_group(claims, GROUP, GROUPS_CLAIM):
+            raise GroupRequiredError(GROUP)
+        is_agent = VERIFIER.is_agent(str(claims.get("azp") or ""))
+        return username, username if is_agent else ""
+    auth.authorize_agent(AGENT_TOKENS, agent, authorization)
+    return agent, agent
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -401,16 +345,16 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(404, {"error": "not_found"})
             return
 
-        agent = self.headers.get(AGENT_HEADER, "")
-        presented = self.headers.get("Authorization", "")
         try:
-            consumer = (
-                auth.authorize_agent(AGENT_TOKENS, agent, presented)
-                if agent
-                else auth.authorize_client(BEARER, CLIENTS, presented)
-            )
+            consumer, agent = authenticate(self.headers)
         except PermissionError:
             self._respond(401, {"error": auth.DENY_UNAUTHENTICATED})
+            return
+        except GroupRequiredError:
+            self._respond(403, {"error": "rbac_group_required"})
+            return
+        except oidc.UnavailableError:
+            self._respond(503, {"error": "key_set_unavailable"})
             return
 
         length = policy.request_length(self.headers.get("Content-Length"))

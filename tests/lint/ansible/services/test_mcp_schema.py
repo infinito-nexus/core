@@ -713,6 +713,14 @@ class TestMcpSchema(unittest.TestCase):
                     f"assumes when nothing says otherwise",
                 )
 
+        if "oidc" in adapter and not isinstance(adapter["oidc"], bool):
+            flag(
+                "oidc",
+                f"{prefix}.adapter.oidc must be a literal boolean; the adapter "
+                f"takes Keycloak tokens wherever Keycloak is deployed, false keeps "
+                f"it on consumer bearers, true demands Keycloak",
+            )
+
         if (
             "upstream_credential" in adapter
             and adapter["upstream_credential"] is not True
