@@ -124,7 +124,8 @@ def plan_mesh(
         endpoints: hostname to the underlay address its peers dial; a host
             left out is dialled by its hostname, a roaming spoke takes none.
         addresses: hostname to the mesh address it already holds, kept across
-            a rotation.
+            a rotation; a ``dual`` mesh gives the member the same offset in
+            its IPv6 tunnel range.
     """
     held = {} if rotate else dict(existing_public_keys or {})
     underlay = dict(endpoints or {})
@@ -140,6 +141,7 @@ def plan_mesh(
 
     def member(host: str, offset: int, is_hub: bool) -> MeshMember:
         address = _address(spec.subnet, offset)
+        address6 = _address(spec.subnet6, offset) if spec.subnet6 else ""
         endpoint = "" if host in roaming else underlay.get(host, host)
         if host in held:
             return MeshMember(
@@ -150,6 +152,7 @@ def plan_mesh(
                 is_hub=is_hub,
                 endpoint=endpoint,
                 roaming=host in roaming,
+                address6=address6,
             )
         private_key = generate_private_key()
         return MeshMember(
@@ -160,6 +163,7 @@ def plan_mesh(
             is_hub=is_hub,
             endpoint=endpoint,
             roaming=host in roaming,
+            address6=address6,
         )
 
     members = [member(hub, HUB_OFFSET, True)] if hub else []
