@@ -12,6 +12,7 @@ from cli.administration.deploy.ci.trigger import __main__ as trigger
 from cli.meta.ci import matrix
 from tests.utils.ci.job_names import deploy_job_name
 from tests.utils.ci.run_name import render
+from utils.github.variant.migration import MIGRATION_MODES
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS
 from utils.github.variant.selection import MIGRATION_SEPARATOR
 
@@ -280,6 +281,25 @@ class TestTriggerMain(unittest.TestCase):
             entries=self._RANKING,
         )
         self.assertEqual(calls[0][4]["offset"], "web-app-c#0")
+
+    def test_the_ranking_walks_the_migration_axis_the_validation_checks(
+        self,
+    ) -> None:
+        for mode in MIGRATION_MODES:
+            with (
+                self.subTest(migration=mode),
+                mock.patch.object(matrix, "entries_of", return_value=[]) as ranked,
+                mock.patch.object(
+                    trigger.validate, "problems", return_value=([], [])
+                ) as validated,
+            ):
+                config = {"migration": mode}
+                trigger._ranking(f"web-app-a#0{MIGRATION_SEPARATOR}on", config)
+                trigger._refused(f"web-app-a#0{MIGRATION_SEPARATOR}on", "", config)
+                self.assertEqual(
+                    ranked.call_args.kwargs.get("migration_mode"),
+                    validated.call_args.kwargs["migration_mode"],
+                )
 
     def test_failed_nothing_does_not_dispatch(self) -> None:
         green = [

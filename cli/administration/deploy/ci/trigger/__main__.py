@@ -45,6 +45,7 @@ def _ranking(whitelist: str, config: dict[str, str]) -> list[dict[str, str]]:
         distros=pools.resolve_distros(config.get("distros")),
         filesystems=pools.resolve_filesystems(config.get("filesystem")),
         architectures=pools.resolve_architectures(config.get("architectures")),
+        migration_mode=migration.resolve_migration_mode(config.get("migration")),
     )
 
 
