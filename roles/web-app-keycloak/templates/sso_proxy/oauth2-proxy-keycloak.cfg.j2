@@ -4,6 +4,8 @@ cookie_secret           =   "{{ lookup('config', sso_proxy_application_id, 'secr
 {% set _network_domains = _domain_list | in_network(sso_proxy_network) %}
 {% set _network_primary = _network_domains | first %}
 cookie_secure           =   "{{ lookup('tls', _network_primary, 'enabled') | string | lower }}"
+cookie_csrf_per_request =   true
+cookie_csrf_per_request_limit = 5
 {% set _sso_upstream_mode = (compose_mode_force | default('')) or DEPLOYMENT_MODE %}
 upstreams               =   "http://{{ ((sso_proxy_application_id | entity_name) ~ '_') if _sso_upstream_mode == 'swarm' else '' }}{{ lookup('sso', sso_proxy_application_id, 'oauth2_origin_host') }}:{{ lookup('sso', sso_proxy_application_id, 'oauth2_origin_port') }}"  # nocheck: literal-protocol-lookup  Internal docker upstream is plaintext by design.
 {% set _cookie_domains = lookup('sso_cookie_domains', sso_proxy_application_id) %}

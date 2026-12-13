@@ -54,22 +54,9 @@
     group: "{{ RUNNER_USER }}"
     mode: "0755"
 
-- name: 🔍 Fetch latest GitHub Actions runner version tag
-  uri_retry:
-    url: https://api.github.com/repos/actions/runner/releases/latest
-    return_content: true
-  register: _runner_latest_release
-  delegate_to: localhost
-  become: false
-  changed_when: false
-
-- name: 🏷️ Set resolved runner version
-  set_fact:
-    runner_resolved_version: "{{ _runner_latest_release.json.tag_name | regex_replace('^v', '') }}"
-
 - name: ⬇️ Download GitHub Actions runner binary
   get_url_retry:
-    url: "https://github.com/actions/runner/releases/download/v{{ runner_resolved_version }}/actions-runner-linux-x64-{{ runner_resolved_version }}.tar.gz"
+    url: "https://github.com/actions/runner/releases/download/v{{ RUNNER_VERSION }}/actions-runner-linux-x64-{{ RUNNER_VERSION }}.tar.gz"
     dest: "{{ RUNNER_INSTALL_DIR }}/actions-runner.tar.gz"
     owner: "{{ RUNNER_USER }}"
     group: "{{ RUNNER_USER }}"
