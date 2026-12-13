@@ -35,8 +35,8 @@ exports.register = function (shared) {
       "Keycloak must ask for the password again after the Moodle logout",
     ).toBeVisible({ timeout: resolveTimeout(30_000) });
     await expect(
-      page.locator(shared.USER_MENU).first(),
-      "no authenticated Moodle surface may render after the Moodle logout",
-    ).toBeHidden({ timeout: resolveTimeout(5_000) });
+      page,
+      "the password form must be Keycloak's, so the page must still be the authorization endpoint once it rendered",
+    ).toHaveURL(/openid-connect\/auth/i);
   });
 };
