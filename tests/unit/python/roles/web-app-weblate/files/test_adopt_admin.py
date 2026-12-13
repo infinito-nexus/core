@@ -99,14 +99,24 @@ class FakeUser:
         pk: primary key.
         username: login name.
         usable_password: whether ``has_usable_password`` answers True.
+        is_superuser: False while ``createadmin`` has inserted the user but not
+            yet granted superuser in its last save.
     """
 
     objects: FakeManager
 
-    def __init__(self, pk: int, username: str, *, usable_password: bool = True):
+    def __init__(
+        self,
+        pk: int,
+        username: str,
+        *,
+        usable_password: bool = True,
+        is_superuser: bool = True,
+    ):
         self.pk = pk
         self.username = username
         self.usable_password = usable_password
+        self.is_superuser = is_superuser
 
     def save(self, update_fields) -> None:
         self.saved = tuple(update_fields)
@@ -222,6 +232,22 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
             "through an oidc association on the Keycloak sub instead",
         )
         self.assertFalse(admin.usable_password)
+
+    def test_a_bootstrap_user_createadmin_is_still_writing_is_not_renamed(self):
+        db = Database()
+        half = db.user(1, "admin", is_superuser=False)
+        with self.assertRaises(SystemExit) as wait:
+            adopt(db)
+        self.assertNotIn(
+            STOP_MARKER,
+            str(wait.exception.code),
+            "the task must retry this run, not stop on it",
+        )
+        self.assertEqual(half.username, "admin")
+        self.assertEqual(bindings(db), [])
+        half.is_superuser = True
+        self.assertIn("ADOPTED=1", adopt(db))
+        self.assertEqual(half.username, ADMIN)
 
     def test_a_second_run_changes_nothing(self):
         db = Database()

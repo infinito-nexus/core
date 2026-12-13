@@ -27,17 +27,15 @@ async function landing(page) {
  * Args:
  *   page: Playwright page of a context without a Magento admin session.
  *
- * Returns "admin" when the password opened the admin, "second factor" when Magento asks for one.
+ * Leaves the page on Magento's own admin sign-in form, past the oauth2-proxy's Keycloak sign-in when SSO gates the vhost.
  */
-async function adminPasswordSignIn(page) {
+async function openAdminSignInForm(page) {
   const base = normalizeBaseUrl(process.env.APP_BASE_URL || "");
   const username = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
   const password = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
-  const nativePassword = decodeDotenvQuotedValue(process.env.ADMIN_NATIVE_PASSWORD || "");
 
   expect(base, "APP_BASE_URL must be set").toBeTruthy();
   expect(username, "ADMIN_USERNAME must be set").toBeTruthy();
-  expect(nativePassword, "ADMIN_NATIVE_PASSWORD must be set").toBeTruthy();
 
   await gotoOnion(page, `${base}/admin`);
   if (page.url().includes("openid-connect/auth")) {
@@ -45,6 +43,21 @@ async function adminPasswordSignIn(page) {
     await expect.poll(() => page.url(), { timeout: resolveTimeout(60_000) }).toContain(base);
     await gotoOnion(page, `${base}/admin`);
   }
+}
+
+/**
+ * Args:
+ *   page: Playwright page of a context without a Magento admin session.
+ *
+ * Returns "admin" when the password opened the admin, "second factor" when Magento asks for one.
+ */
+async function adminPasswordSignIn(page) {
+  const username = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
+  const nativePassword = decodeDotenvQuotedValue(process.env.ADMIN_NATIVE_PASSWORD || "");
+
+  expect(nativePassword, "ADMIN_NATIVE_PASSWORD must be set").toBeTruthy();
+
+  await openAdminSignInForm(page);
 
   await page.locator("#username").fill(username);
   // Playwright prints the value of a fill() that times out, so the field has to be ready before the password goes in.
@@ -86,5 +99,6 @@ module.exports = {
   adminPasswordSignIn,
   adminSignIn,
   hideUsageNotice,
+  openAdminSignInForm,
   twoFactorEnabled,
 };
