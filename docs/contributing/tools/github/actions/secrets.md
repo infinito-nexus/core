@@ -28,6 +28,8 @@ Repository secrets MUST be set under **Settings → Secrets and variables → Ac
 
 ### How to create the token 🛠️
 
+Run `make ci-sync-main-token-setup repo=<owner>/<fork>` on a host where `gh` is logged in as the fork's owner. It prints the token page with the name, the owner and both write permissions filled in, reads the pasted token without echo, refuses a classic token or one that cannot see the fork, and stores it through `gh secret set` on stdin. Rerun it to replace the token before it expires. The steps it walks through, by hand:
+
 1. Open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** on the account that owns the fork.
 2. Set **Resource owner** to that account and **Repository access** to **Only select repositories**, selecting the fork alone.
 3. Grant these repository permissions and nothing else:

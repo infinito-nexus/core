@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from urllib.parse import urlencode
+
+Ask = Callable[[str], str]
+Runner = Callable[[list[str], str | None, str | None], subprocess.CompletedProcess]
+
+NAME = "CI_SYNC_MAIN_TOKEN"
+PERMISSIONS = {"contents": "write", "workflows": "write"}
+
+_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
+
+
+class SetupError(Exception):
+    pass
+
+
+def run_gh(
+    args: list[str], stdin: str | None, token: str | None
+) -> subprocess.CompletedProcess:
+    """
+    Args:
+        args: the arguments after ``gh``.
+        stdin: text passed on standard input, ``None`` for none.
+        token: a token ``gh`` authenticates with instead of its login, ``None``
+            for the login.
+
+    Returns:
+        The completed ``gh`` process with captured output.
+    """
+    env = None if token is None else {**os.environ, "GH_TOKEN": token}
+    return subprocess.run(
+        ["gh", *args],
+        input=stdin,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def token_url(repo: str) -> str:
+    """
+    Args:
+        repo: the ``owner/repo`` whose ``main`` the token pushes.
+
+    Returns:
+        The GitHub page creating a fine-grained token for the repository's owner
+        with Contents and Workflows write.
+    """
+    owner, _, name = repo.partition("/")
+    query = {
+        "name": f"{NAME} {name}"[:40],
+        "description": f"Pushes the synced main into {repo} for the Sync main job.",
+        "target_name": owner,
+        **PERMISSIONS,
+    }
+    return f"https://github.com/settings/personal-access-tokens/new?{urlencode(query)}"
+
+
+def wanted(repo: str, ask: Ask, gh: Runner) -> bool:
+    """
+    Args:
+        repo: the ``owner/repo`` to look in.
+        ask: prompts the operator and returns the answer.
+        gh: runs ``gh`` and returns the completed process.
+
+    Returns:
+        Whether a token is to be stored: the secret is missing, or the operator
+        replaces the stored one.
+
+    Raises:
+        SetupError: ``gh`` cannot list the repository secrets.
+    """
+    listed = gh(
+        ["secret", "list", "--repo", repo, "--json", "name", "--jq", ".[].name"],
+        None,
+        None,
+    )
+    if listed.returncode != 0:
+        raise SetupError(f"gh cannot list the secrets of {repo}")
+    if NAME not in listed.stdout.split():
+        return True
+    answer = ask(f"{repo} already holds {NAME}. Replace it? [y/N]: ")
+    return answer.strip().lower() == "y"
+
+
+def prove(repo: str, token: str, gh: Runner) -> None:
+    """
+    Args:
+        repo: the ``owner/repo`` the token must reach.
+        token: the pasted token.
+        gh: runs ``gh`` and returns the completed process.
+
+    Raises:
+        SetupError: the token is no fine-grained token or cannot see the repository.
+    """
+    if not token.startswith("github_pat_"):
+        raise SetupError(
+            "that is no fine-grained token (github_pat_...); a classic token "
+            "reaches every repository of the account, nothing stored"
+        )
+    seen = gh(["api", f"/repos/{repo}", "--jq", ".full_name"], None, token)
+    if seen.returncode != 0 or seen.stdout.strip().lower() != repo.lower():
+        raise SetupError(
+            f"the token cannot see {repo}; select it under Repository access, "
+            "nothing stored"
+        )
+
+
+def store(repo: str, token: str, gh: Runner) -> None:
+    """
+    Args:
+        repo: the ``owner/repo`` that gets the secret.
+        token: the proven token, handed to ``gh secret set`` on stdin.
+        gh: runs ``gh`` and returns the completed process.
+
+    Raises:
+        SetupError: ``gh`` refused the secret.
+    """
+    if gh(["secret", "set", NAME, "--repo", repo], token, None).returncode != 0:
+        raise SetupError(f"gh secret set failed for {NAME}")
+
+
+def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
+    """
+    Args:
+        repo: the ``owner/repo`` whose Sync main job pushes with the token.
+        ask: prompts the operator and returns the answer.
+        secret_ask: prompts without echo and returns the answer.
+        gh: runs ``gh`` and returns the completed process.
+
+    Returns:
+        0 once the secret is stored or kept, else 1.
+    """
+    if not _SLUG.match(repo):
+        print(f"{repo!r} is no owner/repo")
+        return 1
+    print("1/4 Checking the gh login")
+    if gh(["auth", "status"], None, None).returncode != 0:
+        print("gh is not logged in; run 'gh auth login' and start again")
+        return 1
+    try:
+        if not wanted(repo, ask, gh):
+            print(f"Kept the stored {NAME}.")
+            return 0
+        print("2/4 Creating the token")
+        print(f"  Open {token_url(repo)}")
+        print(f"  Repository access: Only select repositories, {repo} alone.")
+        print("  Pick an expiration date and note it, then generate the token.")
+        token = secret_ask("  Paste the token (not echoed): ").strip()
+        print(f"3/4 Proving the token reaches {repo}")
+        prove(repo, token, gh)
+        print(f"4/4 Storing {NAME} in {repo}")
+        store(repo, token, gh)
+    except SetupError as exc:
+        print(exc)
+        return 1
+    print("Done. Run this wizard again before the token expires.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m cli.meta.ci.sync_main_token",
+        description=f"Create the {NAME} secret the Sync main job of a fork pushes with.",
+    )
+    parser.add_argument(
+        "--repo", required=True, help="owner/repo of the fork whose main is synced."
+    )
+    args = parser.parse_args(argv)
+    return run(args.repo, input, getpass.getpass, run_gh)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
