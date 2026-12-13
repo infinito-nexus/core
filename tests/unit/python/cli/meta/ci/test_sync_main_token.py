@@ -83,7 +83,7 @@ class TestTheWizard(unittest.TestCase):
                 code, out = run(gh, [], TOKEN)
                 self.assertEqual(code, 1)
                 self.assertEqual(gh.stores(), [])
-                self.assertIn(wizard.TOKENS_PAGE, out)
+                self.assertIn("stays valid", out)
 
     def test_a_stored_secret_is_kept_unless_the_operator_replaces_it(self):
         for answer, stores in (("", 0), ("n", 0), ("y", 1)):
@@ -92,7 +92,7 @@ class TestTheWizard(unittest.TestCase):
                 code, out = run(gh, [answer], TOKEN)
                 self.assertEqual(code, 0)
                 self.assertEqual(len(gh.stores()), stores)
-                self.assertEqual(wizard.TOKENS_PAGE in out, bool(stores))
+                self.assertEqual("stays valid" in out, bool(stores))
 
     def test_it_stops_when_gh_cannot_list_the_secrets(self):
         gh = FakeGh(fails=("secret list",))
