@@ -19,14 +19,12 @@
             'type': 'AAAA',
             'zone': (BLUESKY_API_DOMAIN | to_zone),
             'name': BLUESKY_API_DOMAIN,
-            'content': (networks.internet.ip6 | default('')),
             'proxied': False,
             'solo': True,
-            'state': (
-              ((networks.internet.ip6 is defined) and ((networks.internet.ip6 | string) | length > 0))
-              | ternary('present','absent')
-            ),
-          },
+          } | combine(
+            (NETWORK_AAAA_PUBLISHED | bool)
+            | ternary({'state': 'present', 'content': networks.internet.ip6}, {'state': 'absent'})
+          ),
           {
             'type': 'TXT',
             'zone': (DOMAIN_PRIMARY | to_zone),
@@ -48,15 +46,11 @@
             'solo': True,
             'zone': (BLUESKY_WEB_DOMAIN | to_zone),
             'name': BLUESKY_WEB_DOMAIN,
-            'content': (networks.internet.ip6 | default('')),
             'proxied': False,
-            'state': (
-              ((BLUESKY_WEB_ENABLED | bool)
-               and (networks.internet.ip6 is defined)
-               and ((networks.internet.ip6 | string) | length > 0))
-              | ternary('present','absent')
-            ),
-          },
+          } | combine(
+            ((BLUESKY_WEB_ENABLED | bool) and (NETWORK_AAAA_PUBLISHED | bool))
+            | ternary({'state': 'present', 'content': networks.internet.ip6}, {'state': 'absent'})
+          ),
         ]
         +
         (
@@ -79,15 +73,11 @@
                 'solo': True,
                 'zone': (BLUESKY_VIEW_DOMAIN_FINAL | to_zone),
                 'name': BLUESKY_VIEW_DOMAIN_FINAL,
-                'content': (networks.internet.ip6 | default('')),
                 'proxied': False,
-                'state': (
-                  ((BLUESKY_VIEW_ENABLED | bool)
-                   and (networks.internet.ip6 is defined)
-                   and ((networks.internet.ip6 | string) | length > 0))
-                  | ternary('present','absent')
-                ),
-              }
+              } | combine(
+                ((BLUESKY_VIEW_ENABLED | bool) and (NETWORK_AAAA_PUBLISHED | bool))
+                | ternary({'state': 'present', 'content': networks.internet.ip6}, {'state': 'absent'})
+              )
             ],
             [])
         )
