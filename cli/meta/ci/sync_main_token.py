@@ -16,6 +16,7 @@ Runner = Callable[[list[str], str | None, str | None], subprocess.CompletedProce
 
 NAME = "CI_SYNC_MAIN_TOKEN"
 PERMISSIONS = {"contents": "write", "workflows": "write"}
+TOKENS_PAGE = "https://github.com/settings/personal-access-tokens"
 
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
 
@@ -52,7 +53,7 @@ def token_url(repo: str, created: datetime) -> str:
     """
     Args:
         repo: the ``owner/repo`` whose ``main`` the token pushes.
-        created: when the token is created; its minute is part of the name.
+        created: when the token is created, in UTC; its second is part of the name.
 
     Returns:
         The GitHub page creating a fine-grained token for the repository's owner
@@ -60,12 +61,12 @@ def token_url(repo: str, created: datetime) -> str:
     """
     owner = repo.partition("/")[0]
     query = {
-        "name": f"{NAME} {created:%Y-%m-%d %H:%M}",
+        "name": f"{NAME} {created:%Y%m%dT%H%M%SZ}",
         "description": f"Pushes the synced main into {repo} for the Sync main job.",
         "target_name": owner,
         **PERMISSIONS,
     }
-    return f"https://github.com/settings/personal-access-tokens/new?{urlencode(query)}"
+    return f"{TOKENS_PAGE}/new?{urlencode(query)}"
 
 
 def wanted(repo: str, ask: Ask, gh: Runner) -> bool:
@@ -150,6 +151,7 @@ def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
     if gh(["auth", "status", "--hostname", "github.com"], None, None).returncode != 0:
         print("gh is not logged in; run 'gh auth login' and start again")
         return 1
+    token = None
     try:
         if not wanted(repo, ask, gh):
             print(f"Kept the stored {NAME}.")
@@ -165,11 +167,14 @@ def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
         store(repo, token, gh)
     except SetupError as exc:
         print(exc)
+        if token is not None:
+            print(f"Delete the generated token at {TOKENS_PAGE}; it stays valid.")
         return 1
     print(
         "Done. The next Sync main run proves the write access; "
         "run this wizard again before the token expires."
     )
+    print(f"Delete any token this one replaces at {TOKENS_PAGE}; it stays valid.")
     return 0
 
 

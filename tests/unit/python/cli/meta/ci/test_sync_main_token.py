@@ -3,9 +3,8 @@ from __future__ import annotations
 import contextlib
 import io
 import subprocess
-import unittest
+import unittest.mock
 from datetime import UTC, datetime, timedelta
-from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from cli.meta.ci import sync_main_token as wizard
@@ -81,22 +80,26 @@ class TestTheWizard(unittest.TestCase):
             FakeGh(seen_other="acme/other"),
         ):
             with self.subTest(fails=gh.fails, seen=gh.seen):
-                code, _ = run(gh, [], TOKEN)
+                code, out = run(gh, [], TOKEN)
                 self.assertEqual(code, 1)
                 self.assertEqual(gh.stores(), [])
+                self.assertIn(wizard.TOKENS_PAGE, out)
 
     def test_a_stored_secret_is_kept_unless_the_operator_replaces_it(self):
         for answer, stores in (("", 0), ("n", 0), ("y", 1)):
             with self.subTest(answer=answer):
                 gh = FakeGh(stored=f"OTHER\n{wizard.NAME}\n")
-                code, _ = run(gh, [answer], TOKEN)
+                code, out = run(gh, [answer], TOKEN)
                 self.assertEqual(code, 0)
                 self.assertEqual(len(gh.stores()), stores)
+                self.assertEqual(wizard.TOKENS_PAGE in out, bool(stores))
 
     def test_it_stops_when_gh_cannot_list_the_secrets(self):
         gh = FakeGh(fails=("secret list",))
-        self.assertEqual(run(gh, [], TOKEN)[0], 1)
+        code, out = run(gh, [], TOKEN)
+        self.assertEqual(code, 1)
         self.assertEqual(gh.stores(), [])
+        self.assertNotIn(wizard.TOKENS_PAGE, out)
 
     def test_it_stops_without_a_gh_login(self):
         gh = FakeGh(fails=("auth status",))
@@ -106,8 +109,8 @@ class TestTheWizard(unittest.TestCase):
     def test_it_stops_without_gh_before_asking_anything(self):
         out = io.StringIO()
         with (
-            mock.patch.object(wizard.shutil, "which", return_value=None),
-            mock.patch.object(wizard, "run") as wizard_run,
+            unittest.mock.patch.object(wizard.shutil, "which", return_value=None),
+            unittest.mock.patch.object(wizard, "run") as wizard_run,
             contextlib.redirect_stdout(out),
         ):
             code = wizard.main(["--repo", REPO])
@@ -132,10 +135,10 @@ class TestTheWizard(unittest.TestCase):
         )
         self.assertLessEqual(len(query["name"][0]), 40)
 
-    def test_a_rerun_a_minute_later_names_a_new_token(self):
+    def test_a_rerun_a_second_later_names_a_new_token(self):
         names = {
             parse_qs(urlsplit(wizard.token_url(REPO, created)).query)["name"][0]
-            for created in (CREATED, CREATED + timedelta(minutes=1))
+            for created in (CREATED, CREATED + timedelta(seconds=1))
         }
         self.assertEqual(len(names), 2)
 
