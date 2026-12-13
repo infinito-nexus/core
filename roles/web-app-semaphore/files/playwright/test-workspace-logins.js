@@ -43,7 +43,8 @@ if not addr:
 cafile = os.environ.get("BAO_CACERT") or os.environ.get("PROVISION_CA_FILE") or None
 handlers = [urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=cafile))]
 if os.environ.get("EGRESS_PROXY"):
-    handlers.append(urllib.request.ProxyHandler({"https": "http://" + os.environ["EGRESS_PROXY"]}))
+    proxy = "http://" + os.environ["EGRESS_PROXY"]
+    handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
 opener = urllib.request.build_opener(*handlers)
 def call(method, path, token=None, body=None):
     headers = {"Content-Type": "application/json"}
