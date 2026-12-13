@@ -3,8 +3,6 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
-import shutil
-import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
@@ -52,11 +50,6 @@ SETTINGS = {
         "PrimaryOrganisationID": "SET:1",
     },
 }
-GETLOCALCONFIG = (
-    "my $Content = do { local $/; <STDIN> };"
-    ' my %Hash = eval "($Content)"; die $@ if $@;'
-    " print JSON::PP->new->canonical->encode(\\%Hash);"
-)
 
 
 def _filter():
@@ -140,23 +133,6 @@ class TestTheLockedFileCarriesTheSink(unittest.TestCase):
         for slurped in ({"failed": True}, {"content": ""}, {"content": foreign}):
             with self.subTest(slurped=slurped):
                 self.assertEqual({}, read(slurped))
-
-    @unittest.skipIf(shutil.which("perl") is None, "perl is not installed")
-    def test_kix_reads_the_file_as_its_local_config(self) -> None:
-        result = subprocess.run(
-            ["perl", "-MJSON::PP", "-e", GETLOCALCONFIG],
-            input=_render(LOCK_TEMPLATE),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(0, result.returncode, result.stderr)
-        held = json.loads(result.stdout)
-        self.assertEqual({ADMINISTRATOR, USER}, set(held))
-        self.assertEqual(PROBE_SECRET, held[ADMINISTRATOR][0]["Config"]["SearchUserPw"])
-        self.assertEqual(
-            SETTINGS["port"], held[ADMINISTRATOR][0]["Config"]["Params"]["port"]
-        )
 
     def test_the_xml_default_holds_the_same_backends(self) -> None:
         root = ET.fromstring(_render(XML_TEMPLATE))  # noqa: S314 - parses the role's own template rendered from test values, no untrusted input

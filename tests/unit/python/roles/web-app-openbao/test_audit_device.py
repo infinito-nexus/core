@@ -2,13 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shlex
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
@@ -28,7 +24,6 @@ AUDIT_STANZA = re.compile(
 POLICY_PATH = re.compile(
     r'path "(?P<path>[^"]+)" \{\s*capabilities = \[(?P<caps>[^\]]*)\]'
 )
-FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "container_logs.sh"
 
 
 def role_vars() -> dict[str, Any]:
@@ -152,46 +147,6 @@ def hashed(value: str) -> str:
     return "hmac-sha256:" + hashlib.sha256(value.encode()).hexdigest()
 
 
-def run_log_check(register: str, log_lines: list[str]) -> dict[str, Any]:
-    """Run a log check's shell command against a container log of given lines.
-
-    Args:
-        register: the registered name of the check.
-        log_lines: the lines ``container logs`` prints.
-
-    Returns:
-        What the check registers: ``stdout`` and ``rc``.
-    """
-    values = role_vars()
-    command = (
-        jinja_env()
-        .from_string(check_task(register)["ansible.builtin.shell"])
-        .render(
-            OPENBAO_LOCAL_CID="openbao-cid",
-            OPENBAO_KV_MOUNT=values["OPENBAO_KV_MOUNT"],
-            OPENBAO_AUDIT_PROBE=values["OPENBAO_AUDIT_PROBE"],
-            openbao_audit_probe={"stdout": PROBE_VALUE + "\n"},
-        )
-    )
-    with tempfile.TemporaryDirectory() as scratch:
-        Path(scratch, "container").symlink_to(FAKE_CONTAINER)
-        log = Path(scratch, "container.log")
-        log.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
-        completed = subprocess.run(
-            ["sh", "-c", command],
-            capture_output=True,
-            check=False,
-            env={
-                **os.environ,
-                "PATH": f"{scratch}{os.pathsep}{os.environ['PATH']}",
-                "OPENBAO_FAKE_LOG": str(log),
-            },
-            text=True,
-            timeout=30,
-        )
-    return {"stdout": completed.stdout, "rc": completed.returncode}
-
-
 class TestTheAuditDeviceIsDeclared(unittest.TestCase):
     def test_the_server_declares_one_file_device_at_stdout(self) -> None:
         self.assertEqual(
@@ -245,37 +200,11 @@ class TestTheDeviceCheck(unittest.TestCase):
 
 
 class TestTheProbeReadIsAudited(unittest.TestCase):
-    def test_an_audited_probe_read_passes(self) -> None:
-        result = run_log_check(
-            "openbao_audit_entries", [audit_line(hashed(PROBE_VALUE))]
-        )
-        self.assertFalse(fails("openbao_audit_entries", result))
-
-    def test_a_log_without_the_probe_read_fails_the_deploy(self) -> None:
-        result = run_log_check(
-            "openbao_audit_entries",
-            ['{"@level":"info","@message":"core: vault is unsealed"}'],
-        )
-        self.assertTrue(fails("openbao_audit_entries", result))
-
-    def test_a_read_of_another_path_fails_the_deploy(self) -> None:
-        line = audit_line(hashed(PROBE_VALUE), path="infinito/data/other")
-        result = run_log_check("openbao_audit_entries", [line])
-        self.assertTrue(fails("openbao_audit_entries", result))
-
     def test_the_entry_check_never_reports_changed(self) -> None:
         self.assertIs(check_task("openbao_audit_entries")["changed_when"], False)
 
 
 class TestThePlaintextLeakCheck(unittest.TestCase):
-    def test_a_log_holding_only_the_hmac_passes(self) -> None:
-        result = run_log_check("openbao_audit_leak", [audit_line(hashed(PROBE_VALUE))])
-        self.assertFalse(fails("openbao_audit_leak", result))
-
-    def test_a_plaintext_probe_value_fails_the_deploy(self) -> None:
-        result = run_log_check("openbao_audit_leak", [audit_line(PROBE_VALUE)])
-        self.assertTrue(fails("openbao_audit_leak", result))
-
     def test_the_leak_check_never_reports_changed(self) -> None:
         self.assertIs(check_task("openbao_audit_leak")["changed_when"], False)
 

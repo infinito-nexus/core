@@ -1,20 +1,16 @@
 from __future__ import annotations
 
-import json
-import os
-import subprocess
-import sys
+import contextlib
+import importlib.util
+import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from ._spec_secrets_fakes import MASKER, VALUE, install, make_run, scratch_text
+from ._spec_secrets_fakes import MASKER, VALUE, install, scratch_text
 from ._spec_secrets_wiring import GUARD, SECRETS_DIR, render_argv, run_argv
 
-FAKE_MASKER = (
-    "import json, pathlib, sys\n"
-    "pathlib.Path(sys.argv[-1]).write_text(json.dumps(sys.argv[1:]))\n"
-)
 GUARD_EXPRESSION = (
     "['python3', '-I', '-B', TEST_E2E_PLAYWRIGHT_TOOLS_DIR ~ '/spec_secrets.py',"
     " 'guard']"
@@ -55,18 +51,17 @@ def guarded(*replacements: tuple[str, str]) -> dict[str, tuple[int, list[str] | 
                 raise AssertionError(f"the helper no longer holds {old!r} once")
             source = source.replace(old, new)
         helper.write_text(source, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("installed_spec_secrets", helper)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
         masker, foreign = root / "bin" / MASKER.name, root / "foreign.py"
-        for script in (masker, foreign):
-            script.write_text(FAKE_MASKER, encoding="utf-8")
-        tools = root / "tools"
-        tools.mkdir()
-        (tools / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
-        (tools / "python3").chmod(0o755)
-        directory = make_run(helper, f"LONG_KEY={VALUE}\n")
+        directory = module.create()
+        (directory / ".rendered").write_text(f"LONG_KEY={VALUE}\n", encoding="utf-8")
+        module.split(directory)
         elsewhere = root / "elsewhere"
         elsewhere.mkdir(mode=0o700)
-        reports, probe = str(root / "reports"), str(root / "probe.json")
-        tail = ["container", "run", "image", "--", probe]
+        reports = str(root / "reports")
+        tail = ["container", "run", "image", "--", str(root / "probe.json")]
         commands = {
             "accepted": [*PYTHON, str(masker), "mask", str(directory), reports, "--"],
             "masker off": [],
@@ -91,17 +86,15 @@ def guarded(*replacements: tuple[str, str]) -> dict[str, tuple[int, list[str] | 
         }
         found = {}
         for name in CASES:
-            Path(probe).unlink(missing_ok=True)
-            result = subprocess.run(
-                [sys.executable, str(helper), "guard", *commands[name], *tail],
-                capture_output=True,
-                check=False,
-                env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"},
-            )
-            ran = (
-                json.loads(scratch_text(Path(probe))) if Path(probe).exists() else None
-            )
-            found[name] = (result.returncode, ran)
+            code = 1
+            with (
+                patch.object(module.os, "execvp") as execvp,
+                contextlib.redirect_stderr(io.StringIO()),
+                contextlib.suppress(IndexError),
+            ):
+                code = module.main(["spec_secrets.py", "guard", *commands[name], *tail])
+            ran = [*execvp.call_args.args[1][4:]] if execvp.called else None
+            found[name] = (code, ran)
         found["accepted argv"] = (0, [*commands["accepted"][4:], *tail])
         return found
 

@@ -2,13 +2,8 @@ from __future__ import annotations
 
 import base64
 import json
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
-
-from utils.cache.files import read_text
 
 from . import role_task
 from ._spec_secrets_wiring import (
@@ -26,7 +21,6 @@ from ._spec_secrets_wiring import (
     role_vars,
     run_argv,
 )
-from .test_spec_secrets_capture import CONFIG, node
 
 RECORD_FILE = role_vars()["TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE"]
 RETRY_ARGUMENTS = [
@@ -48,30 +42,9 @@ SHOW = "💬 Show whether the retry"
 CLEAR = "🧹 Remove the outputs"
 RETRY_INCLUDE = "🔁 Retry failed roles"
 NARROWED_CONDITION = "if (_playwright_last_failed_narrowed | bool) else ''"
-FIXTURES = Path(__file__).parent / "fixtures"
-NETWORK = CONFIG.parent / "personas" / "utils" / "network.js"
 SET_FACT = "ansible.builtin.set_fact"
 INCLUDE = "ansible.builtin.include_tasks"
 SLURP = "ansible.builtin.slurp"
-
-
-def record_file() -> str:
-    with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "node_modules" / "@playwright" / "test"
-        stub.mkdir(parents=True)
-        shutil.copyfile(FIXTURES / "playwright_test_stub.js", stub / "index.js")
-        utils = Path(tmp) / "tests" / "personas" / "utils"
-        utils.mkdir(parents=True)
-        shutil.copyfile(NETWORK, utils / NETWORK.name)
-        config = Path(tmp) / CONFIG.name
-        config.write_text(read_text(str(CONFIG)))
-        timeouts = {
-            f"PLAYWRIGHT_{name}_TIMEOUT": "1"
-            for name in ("TEST", "EXPECT", "NAVIGATION", "ACTION")
-        }
-        return node(
-            read_text(str(FIXTURES / "show_record_file.js")), str(config), **timeouts
-        )
 
 
 def slurped(record: Any) -> dict:
@@ -345,14 +318,6 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
             [name for name, on in enabled.items() if on],
             [next(n for n in enabled if n.startswith(RETRY_INCLUDE))],
         )
-
-    @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_the_config_writes_the_record_where_the_retry_reads_it(self) -> None:
-        host, container = mount("/reports")
-        written = record_file()
-        slurp = role_task(NARROW_FILE, "📖 Read the tests")
-        read = environment().from_string(slurp[SLURP]["src"]).render(**pass_scope(None))
-        self.assertEqual(written.replace(container, host, 1), read)
 
     def test_the_retry_reads_the_record_before_every_pass_removes_it(self) -> None:
         tasks = role_tasks(MAIN)

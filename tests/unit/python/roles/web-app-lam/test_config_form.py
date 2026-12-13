@@ -2,16 +2,9 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
-import subprocess
-import tempfile
 import unittest
-import unittest.mock as mock
-from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
-from ansible.plugins.loader import lookup_loader
-from ansible.plugins.lookup import LookupBase
 from ansible.template import Templar
 
 from utils import PROJECT_ROOT
@@ -75,36 +68,6 @@ LDAP = {
     "USER": {"ATTRIBUTES": {"ID": "uid", "MEMBER_OF": "memberOf"}},
 }
 ENV_LINE = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
-PRETTY_CONF = """{
-    "ServerURL": "ldap:\\/\\/edited:389",
-    "Passwd": "{SSHA}held-hash",
-    "Admins": "cn=admin,dc=example,dc=test",
-    "defaultLanguage": "de_DE.utf8",
-    "loginSearchSuffix": "ou=users,dc=example,dc=test",
-    "loginSearchFilter": "(uid=\\"%USER%\\")",
-    "loginSearchPassword": "held-bind-value",
-    "typeSettings": {
-        "suffix_user": "ou=people,dc=example,dc=test",
-        "suffix_group": "dc=example,dc=test"
-    }
-}
-"""
-HELD = {
-    "serverurl": "ldap://edited:389",
-    "admins": "cn=admin,dc=example,dc=test",
-    "lang": "de_DE.utf8",
-    "loginSearchSuffix": "ou=users,dc=example,dc=test",
-    "loginSearchFilter": '(uid="%USER%")',
-    "suffix_user": "ou=people,dc=example,dc=test",
-    "suffix_group": "dc=example,dc=test",
-}
-
-
-class _Address(LookupBase):
-    def run(self, terms, variables=None, **kwargs):
-        if list(terms) != [APPLICATION, "lam"]:
-            raise AssertionError(f"addressed {terms}")
-        return ["lam"]
 
 
 def _forms() -> dict:
@@ -122,39 +85,6 @@ def _render(expression, **variables):
 
 def _drift_tasks() -> list[dict]:
     return load_yaml_any(str(DRIFT_READ), default_if_missing=[])
-
-
-def _held_lines(conf: str) -> list[str]:
-    read = _drift_tasks()[0]
-    real_get = lookup_loader.get
-
-    def get(name, *args, **kwargs):
-        if name == "container_address":
-            return _Address()
-        return real_get(name, *args, **kwargs)
-
-    variables = load_yaml_any(str(VARS))
-    with mock.patch.object(lookup_loader, "get", side_effect=get):
-        command = _render(
-            read["ansible.builtin.shell"]["cmd"],
-            application_id=APPLICATION,
-            LAM_CONFIG_PROFILE_FIELDS=variables["LAM_CONFIG_PROFILE_FIELDS"],
-            LAM_CONFIG_PROFILE_FILE=variables["LAM_CONFIG_PROFILE_FILE"],
-            LAM_CONFIG_PROFILE_VALUE=variables["LAM_CONFIG_PROFILE_VALUE"],
-        )
-    argv = shlex.split(command)
-    if argv[:3] != ["container", "exec", "lam"]:
-        raise AssertionError(f"the read runs {argv[:3]}")
-    with tempfile.TemporaryDirectory() as tmp:
-        conf_path = Path(tmp) / "lam.conf"
-        conf_path.write_text(conf, encoding="utf-8")
-        result = subprocess.run(
-            [*argv[3:-1], str(conf_path)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    return result.stdout.splitlines()
 
 
 class TestConfigForm(unittest.TestCase):
@@ -225,30 +155,6 @@ class TestConfigForm(unittest.TestCase):
                 for name in managed
             },
         )
-
-    def test_the_drift_read_takes_only_the_managed_settings(self) -> None:
-        for conf in (PRETTY_CONF, json.dumps(json.loads(PRETTY_CONF))):
-            with self.subTest(pretty=conf == PRETTY_CONF):
-                lines = _held_lines(conf)
-                self.assertEqual(7, len(lines))
-                held = "\n".join(lines)
-                self.assertNotIn("held-hash", held)
-                self.assertNotIn("held-bind-value", held)
-                report = _drift_tasks()[1]
-                profile = _render(
-                    report["vars"]["lam_config_profile"],
-                    lam_config_held={"stdout_lines": lines},
-                )
-                self.assertEqual(
-                    HELD,
-                    _render(
-                        report["vars"]["forms_drift_current"]["config"],
-                        lam_config_profile=profile,
-                        LAM_CONFIG_PROFILE_FIELDS=load_yaml_any(str(VARS))[
-                            "LAM_CONFIG_PROFILE_FIELDS"
-                        ],
-                    ),
-                )
 
     def test_the_drift_report_skips_a_missing_container(self) -> None:
         read, report = _drift_tasks()

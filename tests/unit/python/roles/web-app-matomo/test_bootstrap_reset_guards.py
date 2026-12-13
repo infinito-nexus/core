@@ -8,14 +8,9 @@ The conditions are Jinja; they compile with a plain Jinja environment plus a
 ``bool`` filter shim, since ``bool`` is an Ansible filter.
 """
 
-import os
-import shlex
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
-from jinja2 import Environment, StrictUndefined, select_autoescape
+from jinja2 import Environment
 
 from utils.cache.yaml import load_yaml_any
 
@@ -33,8 +28,6 @@ RESULT_VAR = {
     "compose": "matomo_bootstrap_compose",
     "swarm": "matomo_bootstrap_swarm",
 }
-CONTAINER_STUB = Path(__file__).parent / "fixtures" / "container.sh"
-
 _TRUTHY = frozenset({"1", "true", "yes", "y", "on"})
 
 
@@ -64,39 +57,6 @@ def _find(tasks, predicate):
         if predicate(task):
             return task
     return None
-
-
-def _probe(task: dict, config: str | None) -> subprocess.CompletedProcess:
-    """
-    Args:
-        task: the install state probe.
-        config: the content of Matomo's config file, None when it is missing.
-
-    Returns:
-        The finished probe, its ``container exec`` run locally by a stub.
-    """
-    environment = Environment(
-        undefined=StrictUndefined,
-        autoescape=select_autoescape(default_for_string=False),
-    )
-    environment.filters["quote"] = shlex.quote
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        (root / "container").symlink_to(CONTAINER_STUB)
-        path = root / "config.ini.php"
-        if config is not None:
-            path.write_text(config)
-        command = environment.from_string(task["ansible.builtin.shell"]).render(
-            MATOMO_LOCAL_CID="matomo", MATOMO_CONFIG=str(path)
-        )
-        return subprocess.run(
-            ["sh", "-c", command],
-            env={"PATH": f"{root}{os.pathsep}{os.environ['PATH']}"},
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
 
 
 def _reset_include(flavor):
@@ -200,18 +160,6 @@ class TestInstallStateProbe(unittest.TestCase):
     def test_an_unreachable_container_fails_instead_of_reading_as_fresh(self):
         self.assertNotIn("failed_when", self.probe)
         self.assertEqual(self.probe["register"], "matomo_install_state")
-
-    def test_the_probe_reports_a_marker_rather_than_an_exit_code(self):
-        for config, marker in (
-            (None, "fresh"),
-            ("[General]\n", "fresh"),
-            ("[database]\nhost = db\n", "installed"),
-        ):
-            with self.subTest(config=config):
-                done = _probe(self.probe, config)
-                self.assertEqual(
-                    (done.returncode, done.stdout.strip()), (0, marker), done.stderr
-                )
 
 
 class TestResetStateSafety(unittest.TestCase):

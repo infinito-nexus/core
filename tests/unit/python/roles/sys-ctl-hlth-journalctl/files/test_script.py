@@ -1,23 +1,31 @@
+import contextlib
+import importlib.util
+import io
 import json
-import os
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
+from unittest.mock import patch
 
 from utils import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles/sys-ctl-hlth-journalctl/files/python/script.py"
+_SPEC = importlib.util.spec_from_file_location("sys_ctl_hlth_journalctl_script", SCRIPT)
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
 
-JOURNALCTL_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >"${STUB_DIR}/args"
-cat "${STUB_DIR}/journal"
-if [ "${STUB_RC}" -ne 0 ]; then
-\techo "journalctl: unrecognized option '--output-fields'" >&2
-fi
-exit "${STUB_RC}"
-"""
+STDERR_MESSAGE = "journalctl: unrecognized option '--output-fields'\n"
+
+
+class _Journal:
+    def __init__(self, lines, returncode):
+        self.stdout = iter(lines)
+        self.returncode = returncode
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
 
 APP_ERROR = {
     "MESSAGE": "ERROR: pixelfed queue failed",
@@ -47,36 +55,30 @@ SYSTEM_INFO = {
 
 class TestHlthJournalctlScript(unittest.TestCase):
     def run_script(self, *entries, rc=0):
-        """Run the health script against a stubbed journalctl.
-
+        """
         Args:
-            entries: journal entries the stub prints, one JSON object per line.
-            rc: exit code of the stubbed journalctl.
+            entries: journal entries the fake prints, one JSON object per line.
+            rc: exit code of the fake journalctl.
 
         Returns:
             Tuple of the exit code, the script output, and the journalctl arguments.
         """
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_dir = Path(tmp)
-            stub = bin_dir / "journalctl"
-            stub.write_text(JOURNALCTL_STUB)
-            stub.chmod(0o755)
-            (bin_dir / "journal").write_text(
-                "".join(json.dumps(entry) + "\n" for entry in entries)
-            )
-            env = dict(os.environ)
-            env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
-            env["STUB_DIR"] = tmp
-            env["STUB_RC"] = str(rc)
-            done = subprocess.run(
-                [sys.executable, str(SCRIPT)],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            args = (bin_dir / "args").read_text()  # nocheck: cache-read tempdir fixture
-            return done.returncode, done.stdout, args
+        lines = [json.dumps(entry) + "\n" for entry in entries]
+        argv = []
+
+        def popen(command, *, stderr, **_):
+            argv.extend(command)
+            if rc:
+                stderr.write(STDERR_MESSAGE)
+            return _Journal(lines, rc)
+
+        out = io.StringIO()
+        with (
+            patch.object(script.subprocess, "Popen", side_effect=popen),
+            contextlib.redirect_stdout(out),
+        ):
+            code = script.main()
+        return code, out.getvalue(), " ".join(argv)
 
     def test_reads_the_journal_as_json_with_the_source_fields(self):
         _, _, args = self.run_script(SYSTEM_INFO)
