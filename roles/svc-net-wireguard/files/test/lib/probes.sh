@@ -122,7 +122,7 @@ forwards_ipv6() {
 fits_unfragmented() {
 	local from="$1" target="$2" mesh="$3" header="$4" mtu
 	mtu="$(on "${from}" cat "/sys/class/net/${mesh}/mtu")"
-	on "${from}" ping "$(ip_family "${target}")" -c 2 -W 2 -M do -s "$((mtu - header))" "${target}" >/dev/null 2>&1
+	on "${from}" ping "$(ip_family "${target}")" -c 2 -W 2 -M "do" -s "$((mtu - header))" "${target}" >/dev/null 2>&1
 }
 
 ssh_to() {
