@@ -1,15 +1,3 @@
-"""Forbid role Dockerfiles from fetching build inputs from a public CDN.
-
-A Dockerfile that downloads from a CDN host (``ADD https://cdn.jsdelivr.net/...``,
-``curl https://unpkg.com/...``) makes the image build depend on resolving that
-host from the BuildKit builder, which fails intermittently on CI nodes with
-``no such host``. Fetch the artefact as a package through the package manager
-the build already uses (``npm pack``, ``pip``) and verify it against a pinned
-digest instead.
-
-Suppress a single line with ``# nocheck: cdn-fetch``.
-"""
-
 from __future__ import annotations
 
 import re
@@ -45,10 +33,11 @@ class TestNoCdnFetchInDockerfiles(unittest.TestCase):
         self.assertFalse(
             offenders,
             "Dockerfiles fetch from a CDN host; install the artefact as a "
-            "package (npm pack / pip) and verify its digest instead:\n"
+            "package (npm pack / pip) and verify its digest instead, or "
+            f"suppress one line with '# nocheck: {_RULE}':\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     unittest.main()

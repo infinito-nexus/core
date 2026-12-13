@@ -11,7 +11,8 @@ ARG MERMAID_SHA256
 WORKDIR /mermaid
 RUN set -eu; \
     npm pack --silent --no-audit --no-fund "mermaid@${MERMAID_VERSION}"; \
-    echo "${MERMAID_SHA256}  mermaid-${MERMAID_VERSION}.tgz" | sha256sum -c -; \
+    printf '%s  %s\n' "${MERMAID_SHA256}" "mermaid-${MERMAID_VERSION}.tgz" > mermaid.sha256; \
+    sha256sum -c mermaid.sha256; \
     tar -xzf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js
 
 FROM ${DOCS_IMAGE}:${DOCS_VERSION}
