@@ -90,10 +90,12 @@ class TestTheWizard(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(len(gh.stores()), stores)
 
-    def test_it_stops_without_a_gh_login_or_a_valid_repo(self):
+    def test_it_stops_without_a_gh_login(self):
         gh = FakeGh(logged_in=False)
         self.assertEqual(run(gh, [])[0], 1)
         self.assertEqual(gh.stores(), [])
+
+    def test_it_stops_on_a_repo_that_is_no_owner_and_name(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = wizard.run("not a repo", input, input, FakeGh())

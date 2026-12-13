@@ -4,6 +4,7 @@ import argparse
 import getpass
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -144,7 +145,7 @@ def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
         print(f"{repo!r} is no owner/repo")
         return 1
     print("1/4 Checking the gh login")
-    if gh(["auth", "status"], None, None).returncode != 0:
+    if gh(["auth", "status", "--hostname", "github.com"], None, None).returncode != 0:
         print("gh is not logged in; run 'gh auth login' and start again")
         return 1
     try:
@@ -156,14 +157,17 @@ def run(repo: str, ask: Ask, secret_ask: Ask, gh: Runner) -> int:
         print(f"  Repository access: Only select repositories, {repo} alone.")
         print("  Pick an expiration date and note it, then generate the token.")
         token = secret_ask("  Paste the token (not echoed): ").strip()
-        print(f"3/4 Proving the token reaches {repo}")
+        print(f"3/4 Checking the token is valid and sees {repo}")
         prove(repo, token, gh)
         print(f"4/4 Storing {NAME} in {repo}")
         store(repo, token, gh)
     except SetupError as exc:
         print(exc)
         return 1
-    print("Done. Run this wizard again before the token expires.")
+    print(
+        "Done. The next Sync main run proves the write access; "
+        "run this wizard again before the token expires."
+    )
     return 0
 
 
@@ -176,6 +180,9 @@ def main(argv: list[str] | None = None) -> int:
         "--repo", required=True, help="owner/repo of the fork whose main is synced."
     )
     args = parser.parse_args(argv)
+    if shutil.which("gh") is None:
+        print("gh is not installed; install the GitHub CLI and start again")
+        return 1
     return run(args.repo, input, getpass.getpass, run_gh)
 
 
