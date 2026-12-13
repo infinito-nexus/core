@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import warnings
 from collections.abc import Callable
 from datetime import UTC, datetime
 from urllib.parse import urlencode
@@ -36,9 +37,12 @@ def run_gh(
             for the login.
 
     Returns:
-        The completed ``gh`` process with captured output.
+        The completed ``gh`` process with captured output, run against
+        github.com whatever host ``GH_HOST`` names.
     """
-    env = None if token is None else {**os.environ, "GH_TOKEN": token}
+    env = {**os.environ, "GH_HOST": "github.com"}
+    if token is not None:
+        env["GH_TOKEN"] = token
     return subprocess.run(
         ["gh", *args],
         input=stdin,
@@ -47,6 +51,28 @@ def run_gh(
         text=True,
         check=False,
     )
+
+
+def ask_hidden(prompt: str) -> str:
+    """
+    Args:
+        prompt: the prompt the terminal shows.
+
+    Returns:
+        The answer, typed without echo.
+
+    Raises:
+        SetupError: no terminal hides the answer, so nothing was read.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(prompt)
+        except getpass.GetPassWarning:
+            raise SetupError(
+                "no terminal hides the token, nothing read; start again in a "
+                f"terminal (ssh -t) and delete the unused token at {TOKENS_PAGE}"
+            ) from None
 
 
 def token_url(repo: str, created: datetime) -> str:
@@ -190,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which("gh") is None:
         print("gh is not installed; install the GitHub CLI and start again")
         return 1
-    return run(args.repo, input, getpass.getpass, run_gh)
+    return run(args.repo, input, ask_hidden, run_gh)
 
 
 if __name__ == "__main__":

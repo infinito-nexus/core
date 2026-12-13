@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import getpass
 import io
 import subprocess
 import unittest.mock
+import warnings
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -141,6 +143,39 @@ class TestTheWizard(unittest.TestCase):
             for created in (CREATED, CREATED + timedelta(seconds=1))
         }
         self.assertEqual(len(names), 2)
+
+    def test_without_a_terminal_the_token_is_never_read(self):
+        read: list[str] = []
+
+        def fallback(prompt: str) -> str:
+            warnings.warn("echo", getpass.GetPassWarning, stacklevel=2)
+            read.append(prompt)
+            return TOKEN
+
+        gh = FakeGh()
+        with (
+            unittest.mock.patch.object(wizard.getpass, "getpass", fallback),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            code = wizard.run(REPO, input, wizard.ask_hidden, gh)
+        self.assertEqual((code, read, gh.stores()), (1, [], []))
+
+
+class TestGh(unittest.TestCase):
+    def test_every_call_targets_github_com_whatever_host_is_inherited(self):
+        for token in (None, TOKEN):
+            with (
+                self.subTest(token=token is not None),
+                unittest.mock.patch.dict(
+                    wizard.os.environ, {"GH_HOST": "ghe.example.com"}, clear=True
+                ),
+                unittest.mock.patch.object(wizard.subprocess, "run") as gh_run,
+            ):
+                wizard.run_gh(["auth", "status"], None, token)
+                env = gh_run.call_args.kwargs["env"]
+                self.assertEqual(
+                    (env["GH_HOST"], env.get("GH_TOKEN")), ("github.com", token)
+                )
 
 
 if __name__ == "__main__":
