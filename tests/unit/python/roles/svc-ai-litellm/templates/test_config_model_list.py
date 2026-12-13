@@ -16,6 +16,11 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from plugins.filter.litellm.key_pool import (
+    litellm_key_counts,
+    litellm_key_pools,
+    litellm_key_retry_policies,
+)
 from plugins.filter.litellm.model_routes import litellm_model_routes
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils.cache.files import read_text
@@ -26,9 +31,10 @@ from . import PROJECT_ROOT
 
 TEMPLATE = PROJECT_ROOT / "roles/svc-ai-litellm/templates/config.yaml.j2"
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"  # nocheck: url
-REMOTE_MODELS = load_yaml(
-    PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_SERVICES
-)["litellm"]["remote_models"]
+SERVICES = load_yaml(PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_SERVICES)[
+    "litellm"
+]
+REMOTE_MODELS = SERVICES["remote_models"]
 BONSAI = {
     "alias": "openrouter/ternary-bonsai-2-27b",
     "model": "openrouter/prism-ml/ternary-bonsai-2-27b",
@@ -87,7 +93,8 @@ def render(
     Args:
         ollama: preload entries svc-ai-ollama declares; empty means not deployed.
         lmstudio: preload entries svc-ai-lmstudio declares; empty means not deployed.
-        keys: provider -> key value; a provider absent from it stays unkeyed.
+        keys: provider -> key value, or list of key values for a pooled
+            provider; a provider absent from it stays unkeyed.
         remote_models: the services.litellm.remote_models list in effect.
         router_alias: the router's alias; empty publishes no router route, which
             is what every case that predates the router expects.
@@ -105,6 +112,11 @@ def render(
     env.filters["bool"] = _ansible_bool
     env.filters["to_json"] = json.dumps
     env.filters["litellm_model_routes"] = litellm_model_routes
+    env.filters["litellm_key_retry_policies"] = litellm_key_retry_policies
+    pools = {
+        name: [key] if isinstance(key, str) else list(key)
+        for name, key in (keys or {}).items()
+    }
     rendered = env.from_string(read_text(str(TEMPLATE))).render(
         LITELLM_OLLAMA_BACKEND=str(bool(ollama)),
         LITELLM_LMSTUDIO_BACKEND=str(bool(lmstudio)),
@@ -115,8 +127,14 @@ def render(
         LITELLM_MAX_OUTPUT_TOKENS=512,
         LITELLM_UPSTREAM_TIMEOUT=60,
         LITELLM_REMOTE_MODELS=list(remote_models),
-        LITELLM_SERVED_PROVIDERS=[name for name, key in (keys or {}).items() if key]
+        LITELLM_SERVED_PROVIDERS=[name for name, pool in pools.items() if any(pool)]
         + [MOCK["provider"]],
+        LITELLM_PROVIDER_KEY_COUNTS=litellm_key_counts(
+            litellm_key_pools(
+                {name: pool[0] for name, pool in pools.items()},
+                {name: pool[1:] for name, pool in pools.items()},
+            )
+        ),
         LITELLM_ROUTER_ALIAS=router_alias,
         LITELLM_MEASURED_SPEED=measured_speed or {},
         LITELLM_UI_LOGO_URL=logo_url,
@@ -453,6 +471,75 @@ class TestMeasuredSpeed(unittest.TestCase):
     def test_a_rate_for_a_model_that_is_gone_publishes_nothing(self) -> None:
         entry = self._entry(measured_speed={"a-model-nobody-serves": 41.7})
         self.assertNotIn("model_info", entry)
+
+
+class TestKeyPools(unittest.TestCase):
+    ALIAS = "anthropic/claude-sonnet-4-5"
+    KEYS = ("sk-ant-first-fixture", "sk-ant-second-fixture", "sk-ant-third-fixture")
+
+    def _deployments(self, config):
+        return [
+            entry for entry in config["model_list"] if entry["model_name"] == self.ALIAS
+        ]
+
+    def test_one_key_publishes_one_deployment_and_no_router_settings(self) -> None:
+        config = render(keys={"anthropic": self.KEYS[0]})
+        deployments = self._deployments(config)
+        self.assertEqual(len(deployments), 1)
+        self.assertEqual(
+            deployments[0]["litellm_params"]["api_key"],
+            "os.environ/ANTHROPIC_API_KEY",
+        )
+        self.assertNotIn("router_settings", config)
+
+    def test_three_keys_publish_three_deployments_under_one_alias(self) -> None:
+        deployments = self._deployments(render(keys={"anthropic": self.KEYS}))
+        self.assertEqual(len(deployments), 3)
+        self.assertEqual(
+            {entry["litellm_params"]["model"] for entry in deployments},
+            {self.ALIAS},
+        )
+        self.assertEqual(
+            [entry["litellm_params"]["api_key"] for entry in deployments],
+            [
+                "os.environ/ANTHROPIC_API_KEY",
+                "os.environ/ANTHROPIC_API_KEY_2",
+                "os.environ/ANTHROPIC_API_KEY_3",
+            ],
+        )
+
+    def test_an_exhausted_key_moves_the_request_to_another_key(self) -> None:
+        policies = render(keys={"anthropic": self.KEYS})["router_settings"][
+            "model_group_retry_policy"
+        ]
+        self.assertEqual(set(policies), {self.ALIAS})
+        self.assertEqual(
+            policies[self.ALIAS]["BadRequestErrorRetries"],
+            2,
+            "LiteLLM raises a 400 such as an exhausted credit balance at once "
+            "unless the model group's retry policy names BadRequestError",
+        )
+        self.assertEqual(policies[self.ALIAS]["AuthenticationErrorRetries"], 2)
+        self.assertEqual(policies[self.ALIAS]["RateLimitErrorRetries"], 2)
+
+    def test_a_single_key_provider_beside_a_pool_keeps_default_retries(
+        self,
+    ) -> None:
+        policies = render(keys={"anthropic": self.KEYS, "openai": "sk-oa-fixture"})[
+            "router_settings"
+        ]["model_group_retry_policy"]
+        self.assertNotIn("openai/gpt-4o-mini", policies)
+
+    def test_the_config_names_variables_never_key_values(self) -> None:
+        rendered = json.dumps(render(keys={"anthropic": self.KEYS}))
+        for key in self.KEYS:
+            self.assertNotIn(key, rendered)
+
+    def test_a_repeated_key_is_one_deployment(self) -> None:
+        deployments = self._deployments(
+            render(keys={"anthropic": [self.KEYS[0], self.KEYS[0]]})
+        )
+        self.assertEqual(len(deployments), 1)
 
 
 class TestHookRegistration(unittest.TestCase):

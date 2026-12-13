@@ -44,7 +44,13 @@ LITELLM_PROVIDER_KEYS:
   anthropic: "{{ lookup('config', application_id, 'secrets.credentials.anthropic_api_key') }}"
   openrouter: "{{ lookup('config', application_id, 'secrets.credentials.openrouter_api_key') }}"
   freellmapi: "{{ lookup('users', 'platform_administrator', {}).get('tokens', {}).get('svc-ai-freellmapi', '') if LITELLM_FREELLMAPI_BACKEND | bool else '' }}"
-LITELLM_KEYED_PROVIDERS: "{{ LITELLM_PROVIDER_KEYS | dict2items | selectattr('value') | map(attribute='key') | list }}"
+LITELLM_PROVIDER_EXTRA_KEYS:
+  openai: "{{ lookup('config', application_id, 'secrets.credentials.openai_api_keys') }}"
+  anthropic: "{{ lookup('config', application_id, 'secrets.credentials.anthropic_api_keys') }}"
+  openrouter: "{{ lookup('config', application_id, 'secrets.credentials.openrouter_api_keys') }}"
+LITELLM_PROVIDER_KEY_POOLS: "{{ LITELLM_PROVIDER_KEYS | litellm_key_pools(LITELLM_PROVIDER_EXTRA_KEYS) }}"
+LITELLM_PROVIDER_KEY_COUNTS: "{{ LITELLM_PROVIDER_KEY_POOLS | litellm_key_counts }}"
+LITELLM_KEYED_PROVIDERS: "{{ LITELLM_PROVIDER_KEY_POOLS | dict2items | selectattr('value') | map(attribute='key') | list }}"
 
 LITELLM_SERVED_PROVIDERS: "{{ LITELLM_KEYED_PROVIDERS + [AI_MOCK_PROVIDER] }}"
 LITELLM_UNRANKED_ALIASES: "{{ ([LITELLM_ROUTER_ALIAS] + (AI_FREELLMAPI_MODELS | map(attribute='alias') | list) + (LITELLM_REMOTE_MODELS | selectattr('provider', 'equalto',

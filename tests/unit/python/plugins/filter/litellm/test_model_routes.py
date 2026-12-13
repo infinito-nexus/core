@@ -24,7 +24,7 @@ MOCK = {
 }
 
 
-def routes(ollama=(), lmstudio=(), declared=()):
+def routes(ollama=(), lmstudio=(), declared=(), key_counts=None):
     return litellm_model_routes(
         list(ollama),
         list(lmstudio),
@@ -34,6 +34,7 @@ def routes(ollama=(), lmstudio=(), declared=()):
         max_tokens=512,
         timeout=60,
         mock_provider=MOCK["provider"],
+        key_counts=key_counts or {REMOTE["provider"]: 1},
     )
 
 

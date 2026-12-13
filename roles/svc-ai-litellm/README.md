@@ -15,6 +15,7 @@ This role deploys LiteLLM as a shared gateway container in Compose and Swarm dep
 - **Speech transcription:** while [svc-ai-speech](../svc-ai-speech/README.md) runs on the host, `/v1/audio/transcriptions` answers for its `services.speech.model_alias` (`whisper-1`) from that server, with the server's own `request_timeout`; without it the gateway publishes no audio route. The route declares `model_info.mode: audio_transcription`, so the router never picks it for a chat request and it does not count as a local chat route that would hold a request on the cluster, and it is left out of the speed measurement.
 - **Speech synthesis:** while [svc-ai-speech](../svc-ai-speech/README.md) runs on the host, `/v1/audio/speech` answers for its `services.piper.model_alias` (`tts-1`) from that role's piper server at `PIPER_BASE_LOCAL_URL`, with the server's own `request_timeout`; without it the gateway publishes no synthesis route. The route declares `model_info.mode: audio_speech`, so the router never picks it for a chat request, and it is left out of the speed measurement like the transcription route.
 - **Remote providers:** OpenAI, Anthropic and OpenRouter each add their models when a key is configured. The keys are declared in `meta/secrets.yml` with the `type` and `regex` their value must satisfy, and default to the central `API.<provider>.api_key` entry; an unset key leaves that provider's routes unpublished.
+- **Several keys per provider:** `API.<provider>.api_keys` (credential `<provider>_api_keys`) lists further keys beside `api_key`, which stays required. Set the list in the `API` mapping: the inventory manager writes credentials as strings and replaces a list stored under `applications.svc-ai-litellm.secrets.credentials` with the default on its next run. Every key becomes its own deployment of each of that provider's models under the same alias, reading `<PROVIDER>_API_KEY`, `<PROVIDER>_API_KEY_2`, and so on, so LiteLLM's router spreads requests across the keys. Every alias of a provider with several keys gets a `router_settings.model_group_retry_policy` entry retrying `BadRequestError`, `AuthenticationError` and `RateLimitError` once per other key, and content policy refusals not at all; LiteLLM skips a deployment that answered a non-retryable status on the retry, so an Anthropic key whose credit balance is exhausted (HTTP 400) hands the request to the next key. Without the entry LiteLLM raises a 400 at once. Single-key aliases get no entry, and a deployment without any pooled provider renders no `router_settings`, as before. Provider validation probes every model once per key.
 - **Configurable remote models:** The published remote models are the `litellm.remote_models` list in `meta/services.yml`, each entry an `alias`, the LiteLLM `model` string and its `provider`, plus an optional `context` in tokens and an optional `max_output_tokens` that becomes the route's `max_tokens` and aborts the deploy unless it is a positive integer. A remote route without it sets no bound, so the client's own limit applies; the shared `services.litellm.max_output_tokens` bounds only the local Ollama and LM Studio routes. An inventory replaces the list through `applications.svc-ai-litellm.services.litellm.remote_models`, and a provider without a key slot aborts the deploy.
 - **Declared context windows:** A model entry carrying `context` publishes it as `model_info.max_input_tokens`, and an Ollama entry also runs with that window as `num_ctx` instead of the server's default, so a caller's prompt is not silently truncated.
 - **Per-consumer virtual keys:** Each consuming application receives its own virtual key, created through the gateway admin API under an alias naming that application.
@@ -169,11 +170,14 @@ explicit endpoint sends the request to OpenRouter. The provider validation uses
 the same endpoint as the rendered route. The client-facing alias is unchanged.
 
 `tasks/utils/validate/providers.yml` validates every declared remote model whose provider
-has a configured key, after the gateway container starts and before consumers
-are provisioned. It reads the actual provider key from that container and sends
+has a configured key, once per key of that provider, after the gateway container
+starts and before consumers are provisioned. It reads the actual provider key from
+that container and sends
 a direct provider request through the installed LiteLLM SDK, without the gateway
 router or its fallbacks. Missing keys, authentication failures, insufficient
 credit, denied access, unavailable models and rate limits fail the deploy.
+With several keys a model passes when at least one key answers; the failing
+keys are reported by variable name only and stay in rotation for failover.
 Providers without keys and mock models are excluded.
 
 Each check requires a nonempty text answer and requests at most
