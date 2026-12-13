@@ -24,12 +24,12 @@
     ttl: 1
     state: present
   when:
-    - NETWORK_AAAA_ENABLED | bool
+    - NETWORK_AAAA_PUBLISHED | bool
   # rationale: async; no register and no notify, nothing reads AAAA back
   async: "{{ ASYNC_TIME if ASYNC_ENABLED | bool else omit }}"
   poll: "{{ ASYNC_POLL if ASYNC_ENABLED | bool else omit }}"
 
-- name: "🗑️ Remove every AAAA @ for {{ base_domain }} while no global ip6 is published"
+- name: "🗑️ Remove every AAAA @ for {{ base_domain }} while AAAA publication is off"
   community.general.cloudflare_dns:
     api_token: "{{ lookup('api', 'cloudflare.api_token') }}"
     zone: "{{ base_domain }}"
@@ -37,7 +37,7 @@
     name: "@"
     state: absent
   when:
-    - not (NETWORK_AAAA_ENABLED | bool)
+    - not (NETWORK_AAAA_PUBLISHED | bool)
   # rationale: async; last task of the file, no register and no notify, nothing reads AAAA back
   async: "{{ ASYNC_TIME if ASYNC_ENABLED | bool else omit }}"
   poll: "{{ ASYNC_POLL if ASYNC_ENABLED | bool else omit }}"
