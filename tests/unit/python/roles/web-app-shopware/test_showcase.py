@@ -133,18 +133,6 @@ class TestShowcaseSeed(unittest.TestCase):
                     templar.template(_vars()["SHOPWARE_SHOWCASE_SEEDED"]), expected
                 )
 
-    def test_no_role_ships_spec_secrets(self) -> None:
-        self.assertEqual(
-            [
-                path
-                for path in iter_project_files()
-                if path.endswith(
-                    os.sep + "templates" + os.sep + "playwright.secrets.j2"
-                )
-            ],
-            [],
-        )
-
     def test_the_removed_design_integration_stays_removed(self) -> None:
         for part in ("tasks", "files", "templates", "vars", "meta"):
             with self.subTest(part=part):

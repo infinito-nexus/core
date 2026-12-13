@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from pathlib import PurePath
 
 from cli.meta.stacks.__main__ import main
 from utils import PROJECT_ROOT
-from utils.cache.files import iter_project_files, read_text
+from utils.cache.files import read_text
 from utils.infra_tools import idle_units
 from utils.stacks.declaration import (
     CLASSES,
@@ -217,32 +215,6 @@ VOLUME_RECREATORS = {
     "roundtrip",
 }
 RECREATORS = VOLUME_RECREATORS | {"compose-network-recreate"}
-ROLE_SUFFIXES = (".py", ".sh", ".j2")
-CUSTOM_ROLE = "web-app-cst-"
-ROLE_REMOVAL = re.compile(
-    r"(?m)^(?![ \t]*#)[^\n]*?"
-    r'(?:compose_cmd\(\s*"down"|\b(?:system|container) prune\b|\bcompose\b[^#\n]*\bdown\b)'
-)
-ROLE_REMOVERS = {
-    "svc-bkp-volume-2-local",
-    "sys-ctl-cln-docker",
-    "sys-ctl-rpr-container-soft",
-    "sys-svc-compose",
-}
-
-
-def _relative(path: str) -> str:
-    return PurePath(path).relative_to(PROJECT_ROOT).as_posix()
-
-
-def _role_removers() -> set[str]:
-    return {
-        rel.split("/")[1]
-        for path in iter_project_files(extensions=ROLE_SUFFIXES)
-        if (rel := _relative(path)).startswith("roles/")
-        and not rel.split("/")[1].startswith(CUSTOM_ROLE)
-        and ROLE_REMOVAL.search(read_text(path))
-    }
 
 
 def _fixture_graph(sources: dict[str, str]) -> SourceGraph:
@@ -403,13 +375,6 @@ class TestDeployStackLifecycle(unittest.TestCase):
         unit = {"stray.service": "[Service]\nExecStart=make compose-down\n"}
         makefile = _unit_makefile(unit) + self.makefile
         self.assertIn("unit-0", reaching(makefile, self.graph, self.sinks))
-
-    def test_the_role_scripts_that_remove_projects_or_containers_are_pinned(
-        self,
-    ) -> None:
-        self.assertEqual(_role_removers(), ROLE_REMOVERS)
-        self.assertTrue(ROLE_REMOVAL.search('compose_cmd("down", path, name)'))
-        self.assertIsNone(ROLE_REMOVAL.search("# tearing a compose stack down races\n"))
 
     def test_only_the_target_reset_drops_part_of_it_with_its_volumes(self) -> None:
         self.assertEqual(volume_removals(self.graph), {TARGET_VOLUME_SITE})

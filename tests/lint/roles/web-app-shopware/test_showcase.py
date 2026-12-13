@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 import re
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
 
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
+from utils.cache.files import iter_project_files, read_text
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-shopware"
@@ -26,6 +27,18 @@ class TestShowcaseSeed(unittest.TestCase):
         self.assertEqual(
             RUNTIME_GATE.findall(_vars()["SHOPWARE_SHOWCASE_ENABLED"]),
             RUNTIME_GATE.findall(playwright)[:1],
+        )
+
+    def test_no_role_ships_spec_secrets(self) -> None:
+        self.assertEqual(
+            [
+                path
+                for path in iter_project_files()
+                if path.endswith(
+                    os.sep + "templates" + os.sep + "playwright.secrets.j2"
+                )
+            ],
+            [],
         )
 
 

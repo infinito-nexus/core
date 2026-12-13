@@ -9,7 +9,7 @@ from ansible.errors import AnsibleError
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT
 from utils.templating.ansible import _trust_as_template
 
 ROLES = PROJECT_ROOT / "roles"

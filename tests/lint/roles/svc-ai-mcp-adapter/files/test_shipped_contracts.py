@@ -24,11 +24,9 @@ import json
 import sys
 import unittest
 
-from utils.cache.files import read_text
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_MCP
-
-from . import PROJECT_ROOT
 
 FILES_DIR = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python"
 

@@ -49,7 +49,9 @@ def covered(globs: list[str]) -> set[str]:
         The files those globs match, relative to ``files``, with the semantics
         of Ansible's ``fileglob``: ``glob.glob``, files only.
     """
-    files = tuple(iter_project_files())
+    files = tuple(
+        path for path in iter_project_files() if path.startswith(f"{FILES}{os.sep}")
+    )
     return {
         Path(path).relative_to(FILES).as_posix()
         for pattern in globs

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import shutil
 import tempfile
 import unittest
@@ -10,13 +11,14 @@ from typing import ClassVar
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.tests.buckets import buckets, register
 
-from .test_resolve_render_once import (
-    DESIGN_DIR,
-    DOMAIN,
-    ONION,
-    resolve_tasks,
-    run_tasks,
+_unit = importlib.import_module(
+    "tests.unit.python.roles.sys-front-inj-design.test_resolve_render_once"
 )
+DESIGN_DIR = _unit.DESIGN_DIR
+DOMAIN = _unit.DOMAIN
+ONION = _unit.ONION
+resolve_tasks = _unit.resolve_tasks
+run_tasks = _unit.run_tasks
 
 COSMOS = "web-app-cst-cosmos"
 ROLE_SHEETS = ("templates/style.css.j2", "files/style.css", "files/logo.css")

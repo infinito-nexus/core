@@ -4,11 +4,10 @@ import importlib
 import unittest
 from unittest.mock import MagicMock, patch
 
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.e2e_cli import E2E_CLI_ROLE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
-
-from . import PROJECT_ROOT
 
 clients_lookup = importlib.import_module("plugins.lookup.mcp_adapter_clients")
 e2e_cli_lookup = importlib.import_module("plugins.lookup.e2e_cli")

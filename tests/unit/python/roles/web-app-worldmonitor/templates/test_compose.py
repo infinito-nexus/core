@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import posixpath
 import unittest
@@ -36,9 +37,22 @@ REDIS_SERVICES = load_yaml_str(
 )
 VARS = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 CORE_TASKS = load_yaml_str(read_text(str(ROLE / "tasks" / "00_core.yml")))
-ROLE_FILES = sorted(
-    Path(path) for path in iter_project_files() if path.startswith(f"{ROLE}{os.sep}")
-)
+
+
+@functools.cache
+def _role_files() -> tuple[Path, ...]:
+    """
+    Returns:
+        Every project file of the role, sorted.
+    """
+    return tuple(
+        sorted(
+            Path(path)
+            for path in iter_project_files()
+            if path.startswith(f"{ROLE}{os.sep}")
+        )
+    )
+
 
 CLONE = "/opt/compose/worldmonitor/repository"
 BIND_HOST = "127.0.0.1"
@@ -290,7 +304,7 @@ class TestComposeBuilds(unittest.TestCase):
 
     def test_the_role_ships_no_dockerfile_of_its_own(self) -> None:
         self.assertEqual(
-            [path for path in ROLE_FILES if path.name.startswith("Dockerfile")], []
+            [path for path in _role_files() if path.name.startswith("Dockerfile")], []
         )
 
 
@@ -327,7 +341,7 @@ class TestPublishedPorts(unittest.TestCase):
 
 class TestAuthBypassFlags(unittest.TestCase):
     def test_no_role_file_sets_an_auth_bypass_flag(self) -> None:
-        for path in ROLE_FILES:
+        for path in _role_files():
             if path.name == "README.md":
                 continue
             text = read_text(str(path))
