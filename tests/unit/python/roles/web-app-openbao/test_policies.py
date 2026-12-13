@@ -37,6 +37,7 @@ STORE_GRANTS = {
     "auth/approle/role/store/secret-id": {"update"},
     "auth/approle/role/store/secret-id-accessor/destroy": {"update"},
     "auth/approle/role/store/secret-id/lookup": {"update"},
+    "auth/token/revoke-self": {"update"},
 }
 INVITE_METADATA = "platform/metadata/store/invites/ws-0a/3f2a"
 ZONE_TOKEN = "platform/data/provision/cloudflare-zones"
