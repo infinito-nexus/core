@@ -38,6 +38,7 @@ Run `make ci-sync-main-token-setup repo=<owner>/<fork>` on a host where `gh` is 
    - `Metadata`: **Read** (default, cannot be removed).
 4. Choose an expiration date and note it; an expired token fails the job like a missing one.
 5. In the fork, add it under **Settings → Secrets and variables → Actions → Secrets → New repository secret** as `CI_SYNC_MAIN_TOKEN`.
+6. Delete the token it replaces under **Fine-grained tokens**: a replaced token keeps its write access until it expires.
 
 ### Failure mode when the secret is missing 💥
 
