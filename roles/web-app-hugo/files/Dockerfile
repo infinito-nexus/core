@@ -38,6 +38,16 @@ RUN set -eu; \
         if grep -qF 'get-remote-data' "$adapter"; then exit 1; fi; \
     fi
 
+COPY --chown=hugo:hugo ./services/github/ /src/assets/github/
+
+RUN set -eu; \
+    info=layouts/_partials/helpers/funcs/get-github-info.html; \
+    if [ "${HUGO_DOCS_SOURCE}" = "true" ]; then \
+        grep -qF 'resources.GetRemote' "$info"; \
+        sed -i 's#resources.GetRemote [^)]*#resources.Get "github/hugo.json"#' "$info"; \
+        if grep -qF 'GetRemote' "$info"; then exit 1; fi; \
+    fi
+
 COPY --chown=hugo:hugo ./services/design/ /design/
 
 RUN set -eu; \
