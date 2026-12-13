@@ -40,7 +40,7 @@ KEPT = {
     "screenshot": "on",
     "video": "on",
     "outputDir": "/reports/test-results",
-    "reporters": ["list", "github", "junit", "html"],
+    "reporters": ["list", "github", "junit", "html", "./tests/last-failed-reporter.js"],
     "left": ["PW_TEST_REPORTER", "DEBUG", "PLAYWRIGHT_JUNIT_OUTPUT_FILE"],
     "prompt": "",
     "snapshots": "",
