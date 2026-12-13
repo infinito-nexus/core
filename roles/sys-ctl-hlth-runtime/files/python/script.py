@@ -961,29 +961,47 @@ def os_owned_ids(syft: Mapping) -> frozenset[str]:
         stays.
     """
     artifacts = {artifact["id"]: artifact for artifact in syft.get("artifacts") or []}
-    owned = set()
-    for relation in syft.get("artifactRelationships") or []:
-        parent = artifacts.get(relation.get("parent")) or {}
-        version = (artifacts.get(relation.get("child")) or {}).get("version")
-        if (
-            relation.get("type") == OWNERSHIP_RELATION
-            and parent.get("type") in OS_PACKAGE_TYPES
-            and version
-            and str(parent.get("version") or "").startswith(version)
-        ):
-            owned.add(relation["child"])
-    return frozenset(owned)
+    return frozenset(
+        relation["child"]
+        for relation in syft.get("artifactRelationships") or []
+        if relation["type"] == OWNERSHIP_RELATION
+        and same_version_os_owner(
+            artifacts[relation["parent"]], artifacts[relation["child"]]
+        )
+    )
 
 
-def syft_id(component: Mapping) -> str:
+def same_version_os_owner(parent: Mapping, child: Mapping) -> bool:
+    """
+    Args:
+        parent: the owning Syft artifact of an ownership relation.
+        child: the owned Syft artifact.
+
+    Returns:
+        Whether ``parent`` is a distro package whose version starts with the
+        non-empty version of ``child``.
+    """
+    return (
+        parent["type"] in OS_PACKAGE_TYPES
+        and bool(child["version"])
+        and parent["version"].startswith(child["version"])
+    )
+
+
+def syft_id(component: Mapping) -> str | None:
     """
     Returns:
         The Syft artifact id of a CycloneDX component: the ``package-id``
-        qualifier of its ``bom-ref``, else the ``bom-ref`` itself.
+        qualifier of its ``bom-ref``, the bare ``bom-ref`` when it carries
+        none, ``None`` without a ``bom-ref``.
     """
-    bom_ref = component.get("bom-ref") or ""
-    qualifiers = urllib.parse.parse_qs(bom_ref.partition("?")[2])
-    return (qualifiers.get(SYFT_ID_QUALIFIER) or [bom_ref])[0]
+    bom_ref = component.get("bom-ref")
+    if bom_ref is None:
+        return None
+    for key, value in urllib.parse.parse_qsl(bom_ref.partition("?")[2]):
+        if key == SYFT_ID_QUALIFIER:
+            return value
+    return bom_ref
 
 
 def osv_sbom(cyclonedx: Mapping, syft: Mapping) -> dict:
