@@ -166,9 +166,9 @@ def isolation(open_url, origin, env, role, paths, out):
 
 def revoke(open_url, origin, token):
     """Args:
-        open_url: see ``opener``.
-        origin: the OpenBao origin.
-        token: the token to revoke; an unanswered call leaves it to its TTL.
+    open_url: see ``opener``.
+    origin: the OpenBao origin.
+    token: the token to revoke; an unanswered call leaves it to its TTL.
     """
     try:
         call(open_url, origin, "POST", REVOKE_PATH, token)

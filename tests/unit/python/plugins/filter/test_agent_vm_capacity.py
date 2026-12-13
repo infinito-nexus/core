@@ -1,7 +1,7 @@
 import unittest
 
 from ansible.plugins.filter.core import dict_to_list_of_dict_key_value_elements
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.filter.agent_vm_capacity import (
     FilterModule,
@@ -73,7 +73,10 @@ def _container_shortages(expression: str) -> list[str]:
         The shortages it computes for an Incus host in a container, whose
         ``ansible_facts.mounts`` hold no root filesystem.
     """
-    env = Environment(undefined=StrictUndefined)
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.filters.update(FilterModule().filters())
     env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements
     env.globals["lookup"] = lambda *args: 1
