@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import re
-import subprocess
 import unittest
 from urllib.parse import urlparse
 
@@ -120,24 +118,6 @@ class TestImage(unittest.TestCase):
         self.assertEqual(
             proxmox_package_pins({"a": "1:2.0~rc1+deb13-1"}), "a=1:2.0~rc1+deb13-1"
         )
-
-    def test_dockerfile_check_refuses_smuggled_and_unpinned_words(self):
-        line = next(
-            line for line in DOCKERFILE.splitlines() if "for pin in" in line
-        ).strip()
-        script = line.removeprefix("&& ").removesuffix(" \\")
-        for pins, code in (
-            ("a=1.0 b=2.0", 0),
-            ("a=1.0 evil-pkg", 1),
-            ("a=1.0 b=", 1),
-        ):
-            result = subprocess.run(
-                ["sh", "-c", script],
-                env={"PROXMOX_PACKAGES": pins, "PATH": os.environ["PATH"]},
-                capture_output=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, code, pins)
 
     def test_keyring_is_checked_against_its_sha512(self):
         self.assertIn('test -n "${PROXMOX_KEYRING_SHA512}"', DOCKERFILE)

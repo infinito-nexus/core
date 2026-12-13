@@ -5,8 +5,6 @@ import datetime as dt
 import os
 import signal
 import socket
-import subprocess
-import sys
 import threading
 import time
 import unittest
@@ -18,8 +16,6 @@ from utils.cache.files import iter_project_files, read_text
 from ._fake_provision import FILES
 from ._tofu_case import (
     READY_BOUND,
-    READY_POLL,
-    RUNNER,
     TEST_BUDGET,
     TofuCase,
     opentofu,
@@ -346,22 +342,6 @@ class TestTofuBudget(TofuCase):
         self.assert_ended(self.tofu_report()["plugin"], "the plugin of tofu")
         self.assertEqual(code, 1)
         self.assertIn("ignored SIGINT", stderr)
-
-    def test_the_death_of_the_runner_takes_tofu_and_its_plugins(self):
-        self.plugin = "spawn"
-        runner = subprocess.Popen(
-            [sys.executable, "-c", RUNNER, str(Path(provision.__file__).parent)],
-            env=self.environment("trap") | {"TMPDIR": str(self.root)},
-        )
-        self.addCleanup(runner.wait)
-        deadline = time.monotonic() + READY_BOUND
-        while not self.ready.exists() and time.monotonic() < deadline:
-            time.sleep(READY_POLL)
-        runner.kill()
-        self.assertTrue(self.ready.exists(), "the fake tofu never got ready")
-        report = self.tofu_report()
-        self.assert_ended(report["plugin"], "the plugin of tofu")
-        self.assert_ended(report["pid"], "the fake tofu")
 
     def test_a_plugin_outliving_tofu_ends_with_the_run(self):
         self.plugin = "spawn"

@@ -1,34 +1,19 @@
 from __future__ import annotations
 
+import contextlib
 import importlib
-import json
-import subprocess
+import importlib.util
+import io
 import sys
 import tempfile
+import types
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 PYTHON_DIR = importlib.import_module(
     "tests.unit.python.roles.web-app-semaphore.files._semaphore_fake"
 ).PYTHON_DIR
-STUB = """import json, os
-from pathlib import Path
-
-
-class OpenBaoError(Exception):
-    pass
-
-
-class Client:
-    token = "s.tasktoken"
-
-
-def login(environ):
-    Path(os.environ["STUB_RECORD"]).write_text(json.dumps(sorted(environ)))
-    if os.environ.get("STUB_REFUSE"):
-        raise OpenBaoError("OpenBao refused the task token login to auth/jwt role members (HTTP 403)")
-    return Client()
-"""
 TASK = {
     "BAO_ADDR": "https://openbao.example.org",
     "BAO_CACERT": "/etc/ssl/certs/infinito-ca.pem",
@@ -37,54 +22,65 @@ TASK = {
 }
 
 
+class OpenBaoError(Exception):
+    pass
+
+
+def load_login():
+    spec = importlib.util.spec_from_file_location(
+        "bao_login_under_test", PYTHON_DIR / "bao" / "login.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class BaoLoginTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.tmp = Path(scratch.name)
-        utils = self.tmp / "src" / "utils"
-        utils.mkdir(parents=True)
-        (utils / "__init__.py").write_text("", encoding="utf-8")
-        (utils / "openbao_client.py").write_text(STUB, encoding="utf-8")
-        self.record = self.tmp / "record.json"
         self.token = self.tmp / "bao-token"
+        self.logins = []
 
-    def run_login(self, **extra):
+    def run_login(self, refuse=False):
+        def login(environ):
+            self.logins.append(sorted(environ))
+            if refuse:
+                raise OpenBaoError(
+                    "OpenBao refused the task token login to auth/jwt role members (HTTP 403)"
+                )
+            return types.SimpleNamespace(token="s.tasktoken")
+
+        client = types.SimpleNamespace(login=login, OpenBaoError=OpenBaoError)
         env = {
-            "PATH": "/usr/bin:/bin",
             "INFINITO_SRC_DIR": str(self.tmp / "src"),
-            "STUB_RECORD": str(self.record),
             "BAO_TOKEN": "s.operatortoken",
             **TASK,
-            **extra,
         }
-        return subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                str(PYTHON_DIR / "bao" / "login.py"),
-                str(self.token),
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(sys.modules, {"utils.openbao_client": client}),
+            mock.patch.object(sys, "path", list(sys.path)),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = load_login().main([str(self.token)], env)
+        return code, out.getvalue(), err.getvalue()
 
     def test_the_wrapper_logs_in_with_the_task_token_only(self):
-        run = self.run_login()
-        self.assertEqual(run.returncode, 0, run.stderr)
-        recorded = self.record.read_text()  # nocheck: cache-read tempdir
-        self.assertEqual(json.loads(recorded), sorted(TASK))
+        code, out, err = self.run_login()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.logins, [sorted(TASK)])
         token = self.token.read_text()  # nocheck: cache-read tempdir
         self.assertEqual(token, "s.tasktoken")
         self.assertEqual(self.token.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(run.stdout, "")
+        self.assertEqual(out, "")
 
     def test_a_refused_login_writes_no_token(self):
-        run = self.run_login(STUB_REFUSE="1")
-        self.assertEqual(run.returncode, 1)
-        self.assertIn("bao/login.py: OpenBao refused", run.stderr)
+        code, _, err = self.run_login(refuse=True)
+        self.assertEqual(code, 1)
+        self.assertIn("bao/login.py: OpenBao refused", err)
         self.assertFalse(self.token.exists())
 
 

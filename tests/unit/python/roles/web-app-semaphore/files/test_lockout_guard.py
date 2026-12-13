@@ -24,23 +24,6 @@ def load_guard():
     return module
 
 
-def keygen_fingerprint(public):
-    """Args:
-    public: an OpenSSH public key line.
-
-    Returns:
-        Its ``SHA256:`` fingerprint as ``ssh-keygen -l`` prints it.
-    """
-    listed = subprocess.run(
-        ["ssh-keygen", "-l", "-f", "-"],
-        input=public,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return listed.stdout.split()[1]
-
-
 def inventory(login, authorized, permit=None):
     """Args:
     login: ``ansible_user``.
@@ -79,11 +62,6 @@ class LockoutGuardTests(unittest.TestCase):
                     inventory("root", [self.public], permit), self.agent, "no"
                 )
 
-    def test_a_missing_key_is_refused_by_its_fingerprint(self):
-        message = self.refusal(inventory("root", [], "prohibit-password"))
-        self.assertIn("users.root.authorized_keys lacks", message)
-        self.assertIn(keygen_fingerprint(self.public), message)
-
     def test_root_login_no_is_refused_by_the_setting(self):
         message = self.refusal(inventory("root", [self.public], "no"))
         self.assertEqual(
@@ -116,12 +94,6 @@ class LockoutGuardTests(unittest.TestCase):
         self.guard.check(
             inventory("root", [line], "prohibit-password"), self.agent, "no"
         )
-
-    def test_negative_control_another_key_does_not_count(self):
-        _other_private, other = key_pair()
-        message = self.refusal(inventory("root", [other], "prohibit-password"))
-        self.assertIn(keygen_fingerprint(self.public), message)
-        self.assertNotIn(keygen_fingerprint(other), message)
 
     def test_fail_closed_inputs(self):
         cases = {

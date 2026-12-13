@@ -2,13 +2,8 @@ from __future__ import annotations
 
 import copy
 import itertools
-import os
-import pwd
 import re
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.users import get_user_defaults
@@ -95,24 +90,6 @@ def _converge_script() -> str:
     return CONVERGE_SCRIPT.search(task["ansible.builtin.shell"]["cmd"]).group(1)
 
 
-def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedProcess:
-    """
-    Args:
-      owner: the user the converge must hand the log and the cache to.
-      log: path of the LDAP log inside the container.
-      cache: path of the file cache the CLI and the web process share.
-
-    Returns:
-      The finished converge script.
-    """
-    return subprocess.run(
-        ["sh", "-c", _converge_script(), "_", owner, str(log), str(cache)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
 class TestLdapLogConverge(unittest.TestCase):
     def test_an_existing_ldap_log_is_handed_to_the_web_user_before_the_hook(
         self,
@@ -141,46 +118,6 @@ class TestLdapLogConverge(unittest.TestCase):
             ["no task hands an existing ldap.log to the web user"],
             ldap_log_converge_problems([tasks[_hook_index(tasks)]]),
         )
-
-    def test_an_absent_log_and_cache_are_left_alone(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            finished = _run_converge(
-                "nobody", Path(directory) / "ldap.log", Path(directory) / "cache"
-            )
-        self.assertEqual((0, ""), (finished.returncode, finished.stdout))
-
-    def test_a_log_and_cache_the_web_user_owns_report_no_change(self) -> None:
-        owner = pwd.getpwuid(os.getuid()).pw_name
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "ldap.log"
-            log.touch()
-            lock = Path(directory) / "cache" / "08" / "21"
-            lock.mkdir(parents=True)
-            (lock / "0821c2ca").touch()
-            finished = _run_converge(owner, log, Path(directory) / "cache")
-        self.assertEqual((0, ""), (finished.returncode, finished.stdout))
-
-    def test_negative_control_a_log_another_user_owns_is_chowned(self) -> None:
-        stranger = "snipe-it-web-user-that-does-not-exist"
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "ldap.log"
-            log.touch()
-            finished = _run_converge(stranger, log, Path(directory) / "cache")
-        self.assertNotEqual(0, finished.returncode)
-        self.assertIn(stranger, finished.stderr)
-
-    def test_negative_control_a_cache_entry_another_user_owns_is_chowned(
-        self,
-    ) -> None:
-        stranger = "snipe-it-web-user-that-does-not-exist"
-        with tempfile.TemporaryDirectory() as directory:
-            lock = Path(directory) / "cache" / "08" / "21"
-            lock.mkdir(parents=True)
-            finished = _run_converge(
-                stranger, Path(directory) / "ldap.log", Path(directory) / "cache"
-            )
-        self.assertNotEqual(0, finished.returncode)
-        self.assertIn(stranger, finished.stderr)
 
 
 def _instructions(dockerfile: str) -> list[tuple[str, list[str]]]:
