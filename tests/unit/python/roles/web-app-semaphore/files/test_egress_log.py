@@ -11,6 +11,8 @@ import unittest.mock as mock
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
+from jinja2 import Environment, select_autoescape
+
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -18,6 +20,9 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 PROBE = ROLE / "files" / "test" / "egress_log.py"
 SPEC = ROLE / "files" / "playwright" / "test-workspace-runners.js"
+RUNNERS_SUITE = SPEC.stem.removeprefix("test-")
+CHECK_SKIP = "SEMAPHORE_EGRESS_CHECK_SKIP"
+SSO_OFF = "SSO is off, and every workspace signs in through it"
 TEST_ENV = ROLE / "templates" / "test.env.j2"
 TEST_SH = ROLE / "files" / "test" / "test.sh"
 COMPOSE = ROLE / "templates" / "workspace" / "compose.yml.j2"
@@ -297,11 +302,12 @@ def skip_findings(test_sh, fixture, runners):
 
     Returns:
         Every skip of the CLI check or of the workspace specs that reads
-        another source than ``SEMAPHORE_WORKSPACES_SKIP``.
+        another source than ``SEMAPHORE_WORKSPACES_SKIP``, which
+        ``SEMAPHORE_EGRESS_CHECK_SKIP`` hands on to the check.
     """
     findings = []
     if env_value("SEMAPHORE_TEST_WORKSPACES_SKIP") != (
-        "{{ SEMAPHORE_WORKSPACES_SKIP | quote }}"
+        f"{{{{ {CHECK_SKIP} | quote }}}}"
     ):
         findings.append("test.env carries another skip")
     if PLAYWRIGHT_SKIP not in read_text(str(PLAYWRIGHT_ENV)):
@@ -340,6 +346,53 @@ class TestOneSkipSource(unittest.TestCase):
         self.assertEqual(
             skip_findings(planted_sh, self.fixture, planted_spec),
             [f"test.sh skips on {R8_SKIP}", "the runners spec skips on its own"],
+        )
+
+
+def check_skip(expression, skip, suites):
+    """Args:
+    expression: the ``vars/main.yml`` expression of ``SEMAPHORE_EGRESS_CHECK_SKIP``.
+    skip: ``SEMAPHORE_WORKSPACES_SKIP`` of the deploy.
+    suites: ``SEMAPHORE_WORKSPACES_SUITES`` of the deploy.
+
+    Returns:
+        The skip reason the CLI check reads, empty when the check runs.
+    """
+    environment = Environment(autoescape=select_autoescape(default_for_string=False))
+    template = environment.from_string(expression)
+    return template.render(
+        SEMAPHORE_WORKSPACES_SKIP=skip, SEMAPHORE_WORKSPACES_SUITES=suites
+    ).strip()
+
+
+def suite_findings(expression):
+    """Args:
+    expression: the ``vars/main.yml`` expression of ``SEMAPHORE_EGRESS_CHECK_SKIP``.
+
+    Returns:
+        Every deploy in which the CLI check and the egress spec disagree: the
+        spec runs only without a workspace skip and with its suite listed, as
+        ``requireWorkspaces`` decides, and a workspace skip reaches the check
+        unchanged.
+    """
+    findings = []
+    for skip in ("", SSO_OFF):
+        for suites in ([RUNNERS_SUITE, "partners"], ["provision"], []):
+            reason = check_skip(expression, skip, suites)
+            spec_runs = not skip and RUNNERS_SUITE in suites
+            if spec_runs == bool(reason) or (skip and reason != skip):
+                findings.append(f"skip={skip!r} suites={suites}")
+    return findings
+
+
+class TestEgressCheckFollowsTheSuite(unittest.TestCase):
+    def test_the_check_runs_exactly_where_the_egress_spec_runs(self):
+        self.assertEqual(suite_findings(VARS[CHECK_SKIP]), [])
+
+    def test_negative_control_the_workspace_skip_alone_demands_a_left_out_spec(self):
+        self.assertEqual(
+            suite_findings("{{ SEMAPHORE_WORKSPACES_SKIP }}"),
+            ["skip='' suites=['provision']", "skip='' suites=[]"],
         )
 
 
