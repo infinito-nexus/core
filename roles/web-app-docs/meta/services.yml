@@ -32,14 +32,19 @@ docs:
   follow: requires-python
   custom: true
   source_repository: "{{ SOFTWARE_REPOSITORY }}"
+  builder_image: node
+  builder_version: 26.15.0-slim
   mermaid_version: 12.4.1
-  mermaid_sha256: 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820
+  mermaid_sha256: 451500a73f3f24f6c973ba489dd12cdefa393511d14c3425037b5ba022a34dd6
   update:
+    - key: builder_version
+      type: registry_tags
+      image: node
     - key: mermaid_version
       type: npm
       package: mermaid
       checksum_key: mermaid_sha256
-      checksum_url: "https://cdn.jsdelivr.net/npm/mermaid@{version}/dist/mermaid.min.js"
+      checksum_url: "https://registry.npmjs.org/mermaid/-/mermaid-{version}.tgz"
   fetch_interval: 900
   build:
     sphinx_process_mb: 5120

@@ -5,11 +5,22 @@
     state: directory
     mode: "0755"
 
+- name: 🧽 Forget the record an earlier pass or role parsed, so the run starts unnarrowed
+  ansible.builtin.set_fact:
+    _playwright_last_failed_tests: []
+    _playwright_last_failed_narrowed: false
+
+- name: 🔁 Narrow the retry to the tests the first attempt left unfinished
+  ansible.builtin.include_tasks: 03_run_pass/narrow_retry.yml
+  when: _playwright_retry | default(false) | bool
+
 - name: 🧹 Remove the outputs an earlier run left unarchived, never a variant-* slot
   ansible.builtin.file:
     path: "{{ playwright_stale_output }}"
     state: absent
-  loop: "{{ ['playwright-junit.xml', 'playwright-report', 'test-results', 'run-parallel'] | map('regex_replace', '^', _playwright_pass_reports_dir ~ '/') | list }}"
+  loop: >-
+    {{ ['playwright-junit.xml', 'playwright-report', 'test-results', 'run-parallel', TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE]
+       | map('regex_replace', '^', _playwright_pass_reports_dir ~ '/') | list }}
   loop_control:
     loop_var: playwright_stale_output
 
@@ -143,7 +154,9 @@
             + ['-w', '/e2e']
             + [TEST_E2E_PLAYWRIGHT_IMAGE]
             + ((['--'] + TEST_E2E_PLAYWRIGHT_ARGUMENTS) if (_playwright_secrets_template_stat.stat.exists | bool)
-               else ['/bin/bash', '-lc', TEST_E2E_PLAYWRIGHT_COMMAND])
+               else ['/bin/bash', '-lc', TEST_E2E_PLAYWRIGHT_COMMAND
+                     ~ ((' ' ~ TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS | map('quote') | join(' '))
+                        if (_playwright_last_failed_narrowed | bool) else '')])
           }}
       timeout: "{{ lookup('timeout', TEST_E2E_PLAYWRIGHT_RUN_TIMEOUT_EFFECTIVE) | int }}"
       environment: &playwright_environment >-
