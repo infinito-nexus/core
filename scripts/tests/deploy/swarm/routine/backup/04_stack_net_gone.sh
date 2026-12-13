@@ -34,7 +34,11 @@ wait_gone 60 && exit 0
 echo "    ${node}: ${STACK_NAME} networks still present after 120s:"
 docker network ls --filter "${LABEL}" --format '      {{.ID}} {{.Name}} {{.Driver}} {{.Scope}}'
 
-if [ "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true" ]; then
+if ! control="$(docker info --format '{{.Swarm.ControlAvailable}}')"; then
+	echo "FAILURE: ${node}: docker info failed"
+	exit 1
+fi
+if [ "${control}" = "true" ]; then
 	echo "    ${node}: manager, removing them through the swarm API"
 	if ! docker network ls -q --filter "${LABEL}" | xargs -r docker network rm; then
 		echo "    ${node}: network rm reported an error, re-checking"
