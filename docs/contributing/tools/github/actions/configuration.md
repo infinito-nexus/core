@@ -124,7 +124,7 @@ The gate is applied inside [push_ci_policy.sh](../../../../../scripts/meta/resol
 | *(not set / empty)* | yes | CI skipped ✓ |
 | `true` | yes | CI runs ✓ |
 | any other value | yes | CI skipped ✓ |
-| *(any)* | no | Unaffected (CI runs per branch rules) ✓ |
+| *(any)* | no | Unaffected; branch pushes follow `CI_RUN_ON_BRANCH_PUSH` ✓ |
 
 ## `CI_ENABLE_AUTO_UPDATES` 🔄
 
