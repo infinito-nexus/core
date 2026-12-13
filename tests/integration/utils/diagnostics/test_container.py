@@ -169,5 +169,24 @@ class RecurseTests(unittest.TestCase):
         self.assertEqual(len(snapshots), 1, proc.stderr)
 
 
+class HelperTests(unittest.TestCase):
+    def test_run_never_raises_on_missing_binary(self):
+        mod = _load()
+        result = mod.best_effort.run(["/does/not/exist-xyz"])
+        self.assertEqual(result.returncode, 124)
+
+
+class DeadlineTests(unittest.TestCase):
+    def test_a_running_command_is_cut_at_the_deadline(self):
+        mod = _load()
+        with mock.patch.dict(
+            os.environ, {mod.best_effort.DEADLINE_ENV: str(time.time() + 1)}
+        ):
+            started = time.monotonic()
+            result = mod.best_effort.run(["sleep", "30"])
+        self.assertEqual(result.returncode, 124)
+        self.assertLess(time.monotonic() - started, 10)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -77,11 +77,6 @@ class HelperTests(unittest.TestCase):
             "proc-net-stat-nf-conntrack.txt",
         )
 
-    def test_run_never_raises_on_missing_binary(self):
-        mod = _load()
-        result = mod.best_effort.run(["/does/not/exist-xyz"])
-        self.assertEqual(result.returncode, 124)
-
     def test_a_silent_failure_records_its_exit_status(self):
         mod = _load()
         with tempfile.TemporaryDirectory() as td:
@@ -737,16 +732,6 @@ class DeadlineTests(unittest.TestCase):
         spawn.assert_not_called()
         self.assertEqual(result.returncode, 124)
         self.assertEqual(result.stderr, mod.best_effort.SKIPPED)
-
-    def test_a_running_command_is_cut_at_the_deadline(self):
-        mod = _load()
-        with mock.patch.dict(
-            os.environ, {mod.best_effort.DEADLINE_ENV: str(time.time() + 1)}
-        ):
-            started = time.monotonic()
-            result = mod.best_effort.run(["sleep", "30"])
-        self.assertEqual(result.returncode, 124)
-        self.assertLess(time.monotonic() - started, 10)
 
     def test_the_deadline_reaches_the_nested_capture(self):
         mod = _load()
