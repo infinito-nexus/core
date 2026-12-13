@@ -401,6 +401,37 @@ class TestTheLabUnderTheThreeMeshExample(MeshOnDisk, unittest.TestCase):
         self.assertTrue(self._entry("swarm-mgr-01", "alpha")["primary"])
         self.assertFalse(self._entry("swarm-mgr-01", "beta")["primary"])
 
+    def test_the_hub_forwards_each_spoke_only_into_what_it_routes_there(self):
+        for hub_entry in interface_entries(self.host_vars, "swarm-mgr-01"):
+            name = hub_entry["name"]
+            granted = {
+                source: rule["ranges"]
+                for rule in hub_entry["forwards"]
+                for source in rule["sources"]
+            }
+            routed = {
+                f"{entry['address']}/32": _hub_routes([entry])[name][0].split(", ")
+                for entry in (self._entry(host, name) for host in HOSTS)
+                if entry and not entry["is_hub"]
+            }
+            with self.subTest(mesh=name):
+                self.assertEqual(routed, granted)
+
+    def test_a_spoke_of_two_meshes_may_not_reach_the_pool_through_the_second(self):
+        gamma = self._entry("nfs-server", "gamma")["address"] + "/32"
+        rules = self._entry("swarm-mgr-01", "gamma")["forwards"]
+        self.assertEqual(
+            [["10.100.12.0/24"]],
+            [rule["ranges"] for rule in rules if gamma in rule["sources"]],
+        )
+
+    def test_a_spoke_carries_no_forwards(self):
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                if not entry["is_hub"]:
+                    with self.subTest(host=host, mesh=entry["name"]):
+                        self.assertNotIn("forwards", entry)
+
 
 class TestNoTwoInterfacesClaimOneRoute(unittest.TestCase):
     def test_every_host_routes_each_prefix_through_one_interface(self):
