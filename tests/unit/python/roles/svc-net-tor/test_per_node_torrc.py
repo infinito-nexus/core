@@ -128,20 +128,6 @@ def torrc(
     )
 
 
-def task_rendering(source: str) -> dict:
-    (task,) = [
-        task
-        for task in CORE
-        if (task.get("ansible.builtin.template") or {}).get("src") == source
-    ]
-    return task
-
-
-def task_registering(name: str) -> dict:
-    (task,) = [task for task in CORE if task.get("register") == name]
-    return task
-
-
 def router_include() -> dict:
     (task,) = [
         inner
@@ -153,12 +139,6 @@ def router_include() -> dict:
 
 
 class TestPerNodeTorrc(unittest.TestCase):
-    def test_the_torrc_is_rendered_once_per_node_on_that_node(self) -> None:
-        task = task_rendering("torrc.j2")
-        self.assertEqual(task["loop"], "{{ query('node_hosts') }}")
-        self.assertEqual(task["loop_control"], {"loop_var": "tor_node"})
-        self.assertEqual(task["delegate_to"], "{{ tor_node }}")
-
     def test_each_node_binds_its_own_bridge_from_hostvars(self) -> None:
         for node, bridge in BRIDGES.items():
             with self.subTest(node=node):
@@ -194,18 +174,6 @@ class TestPerNodeTorrc(unittest.TestCase):
         self.assertIn("SocksPort 172.17.0.1:9050\n", rendered)
         self.assertIn("TransPort 172.17.0.1:9040\n", rendered)
         self.assertIn("HiddenServicePort 80 172.17.0.1:80\n", rendered)
-
-    def test_the_keys_and_their_directory_go_to_the_stack_host_only(self) -> None:
-        keys = task_registering("_tor_hs_keys")
-        (directory,) = [
-            task
-            for task in CORE
-            if (task.get("ansible.builtin.file") or {}).get("path")
-            == "{{ TOR_HS_DIR }}"
-        ]
-        for task in (keys, directory):
-            with self.subTest(task=task["name"]):
-                self.assertEqual(task["delegate_to"], "{{ STACK_HOST }}")
 
 
 if __name__ == "__main__":

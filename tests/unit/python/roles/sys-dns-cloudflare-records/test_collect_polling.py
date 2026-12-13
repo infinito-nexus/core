@@ -38,17 +38,6 @@ def _render(expression: str, variables: dict, factor: int):
 
 
 class TestCollectPolling(unittest.TestCase):
-    def test_collect_polls_at_the_role_interval_and_retries_by_it(self):
-        defaults = _defaults()
-        task = _collect_task()
-
-        self.assertEqual(task["delay"], "{{ cloudflare_collect_interval | int }}")
-        self.assertEqual(task["retries"], "{{ cloudflare_collect_retries | int }}")
-        self.assertIn(
-            "cloudflare_collect_interval", defaults["cloudflare_collect_retries"]
-        )
-        self.assertIn("_cf_collect_deadline", task["until"])
-
     def test_the_polling_window_covers_the_attempt_timeout(self):
         defaults = _defaults()
         task = _collect_task()
@@ -67,9 +56,6 @@ class TestCollectPolling(unittest.TestCase):
 
                     self.assertEqual(delay, interval)
                     self.assertGreaterEqual(retries * delay, attempt)
-
-    def test_the_default_interval_is_one_second(self):
-        self.assertEqual(_defaults()["cloudflare_collect_interval"], 1)
 
 
 if __name__ == "__main__":

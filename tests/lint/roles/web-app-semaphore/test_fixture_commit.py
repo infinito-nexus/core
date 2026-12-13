@@ -5,6 +5,7 @@ import re
 import unittest
 
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _unit = importlib.import_module(
     "tests.unit.python.roles.web-app-semaphore.test_fixture_commit"
@@ -14,6 +15,10 @@ PROVISION_MODULE = _unit.PROVISION_MODULE
 INVENTORY_VAR = _unit.INVENTORY_VAR
 COMMIT_FACT = _unit.COMMIT_FACT
 fixture_scope = _unit.fixture_scope
+PLATFORM_FACT = _unit.PLATFORM_FACT
+ROLE = _unit.ROLE
+SYNC = ROLE / "tasks" / "utils" / "project" / "sync.yml"
+INVENTORY_FINDINGS = "semaphore_fixture_inventory_findings"
 
 LITERAL = re.compile(r"'[^']*'|\"[^\"]*\"")
 REFERENCE = re.compile(r"(?<![.\w])([A-Za-z_]\w*)((?:\.[A-Za-z_]\w*)*)")
@@ -64,6 +69,81 @@ def _resolve(name, attributes, scope):
             return value
         value = value[attribute]
     return value
+
+
+def _converged(node, name):
+    if isinstance(node, list):
+        return next((found for item in node if (found := _converged(item, name))), None)
+    if isinstance(node, dict):
+        if name in (node.get("vars") or {}):
+            return node["vars"][name]
+        return _converged(node.get("block"), name)
+    return None
+
+
+def inventory_findings(variables, commit_tasks, platform_files, sync_tasks):
+    """Args:
+    variables: the role vars.
+    commit_tasks: the parsed ``tasks/utils/project/fixture/commit.yml``.
+    platform_files: the ``semaphore_deploy_fixture_platform_files`` fact.
+    sync_tasks: the parsed ``tasks/utils/project/sync.yml``.
+
+    Returns:
+        One message per way the ``deploy`` template could reach the platform
+        host or the Workspaces project could read another inventory.
+    """
+    findings = []
+    argv = next(
+        a
+        for t in _tasks(commit_tasks)
+        if PROVISION_MODULE
+        in (a := (t.get("ansible.builtin.command") or {}).get("argv") or [])
+    )
+    if argv[argv.index("--host") + 1] != "{{ SEMAPHORE_DEPLOY_FIXTURE_HOST }}":
+        findings.append(
+            "the provision of devices.yml names another host than the target"
+        )
+    if (
+        variables["SEMAPHORE_DEPLOY_FIXTURE_HOST"]
+        == variables["SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST"]
+    ):
+        findings.append("the target and the platform host share a name")
+    if (
+        variables["SEMAPHORE_WORKSPACES_INVENTORY_FILE"]
+        == variables["SEMAPHORE_DEPLOY_INVENTORY_FILE"]
+    ):
+        findings.append(
+            "the Workspaces project and the deploy template share an inventory file"
+        )
+    if (
+        variables["SEMAPHORE_WORKSPACES_VARIABLES"]["WORKSPACE_INVENTORY_FILE"]
+        != "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}"
+    ):
+        findings.append(
+            "WORKSPACE_INVENTORY_FILE names another file than workspaces.yml"
+        )
+    deploy = _converged(sync_tasks, "semaphore_project_deploy") or {}
+    if (deploy.get("task_template") or {}).get(
+        "playbook"
+    ) != "{{ SEMAPHORE_DEPLOY_INVENTORY_FILE }}":
+        findings.append("the deploy template runs another inventory than devices.yml")
+    if [entry["path"] for entry in platform_files][:1] != [
+        "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}"
+    ]:
+        findings.append(
+            "the platform host is written to another inventory than workspaces.yml"
+        )
+    checks = [
+        i
+        for i, t in enumerate(_tasks(commit_tasks))
+        if INVENTORY_FINDINGS in str(t.get("vars"))
+    ]
+    collect = [
+        i for i, t in enumerate(_tasks(commit_tasks)) if "ansible.builtin.find" in t
+    ]
+    if not checks or not collect or checks[0] > collect[0]:
+        findings.append("no inventory check runs before the commit collects its files")
+    return findings
 
 
 def credential_reads(raw, scope):
@@ -167,6 +247,61 @@ class TestFixtureCommit(unittest.TestCase):
         self.assertEqual(
             credential_reads("{{ SEMAPHORE_DEPLOY_FIXTURE_VARS | to_json }}", scope), []
         )
+
+    def test_devices_and_workspaces_are_two_inventories(self):
+        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
+        self.assertEqual(
+            inventory_findings(
+                variables,
+                self.commit,
+                self.scope[PLATFORM_FACT],
+                load_yaml_any(str(SYNC)),
+            ),
+            [],
+        )
+
+    def test_negative_control_a_platform_host_planted_in_devices_is_caught(self):
+        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
+        sync = load_yaml_any(str(SYNC))
+        planted_commit = [
+            {
+                "ansible.builtin.command": {
+                    "argv": [
+                        PROVISION_MODULE,
+                        "--host",
+                        "{{ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST }}",
+                    ]
+                }
+            },
+            *self.commit,
+        ]
+        planted_vars = {
+            **variables,
+            "SEMAPHORE_WORKSPACES_VARIABLES": {
+                **variables["SEMAPHORE_WORKSPACES_VARIABLES"],
+                "WORKSPACE_INVENTORY_FILE": "{{ SEMAPHORE_DEPLOY_INVENTORY_FILE }}",
+            },
+        }
+        reversed_files = list(reversed(self.scope[PLATFORM_FACT]))
+        for label, args, finding in (
+            (
+                "provision",
+                (variables, planted_commit, self.scope[PLATFORM_FACT], sync),
+                "the provision of devices.yml names another host than the target",
+            ),
+            (
+                "environment",
+                (planted_vars, self.commit, self.scope[PLATFORM_FACT], sync),
+                "WORKSPACE_INVENTORY_FILE names another file than workspaces.yml",
+            ),
+            (
+                "files",
+                (variables, self.commit, reversed_files, sync),
+                "the platform host is written to another inventory than workspaces.yml",
+            ),
+        ):
+            with self.subTest(planted=label):
+                self.assertEqual(inventory_findings(*args), [finding])
 
 
 if __name__ == "__main__":

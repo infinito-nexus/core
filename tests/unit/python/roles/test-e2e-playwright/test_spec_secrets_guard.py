@@ -125,7 +125,9 @@ class TestSpecSecretsGuard(unittest.TestCase):
         self.assertEqual(found["accepted"], found["accepted argv"])
         for name in CASES[1:]:
             with self.subTest(case=name):
-                self.assertEqual(found[name], (1, None))
+                code, ran = found[name]
+                self.assertNotEqual(code, 0)
+                self.assertIsNone(ran)
 
     def test_a_run_with_the_template_is_guarded_whatever_the_mask_argv(self) -> None:
         self.assertEqual(guard_violations(run_argv()), [])

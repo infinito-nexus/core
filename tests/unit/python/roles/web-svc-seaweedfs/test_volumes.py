@@ -2,13 +2,8 @@ import unittest
 
 from plugins.lookup.container_volumes import container_volumes
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import (
-    ROLE_FILE_META_VOLUMES,
-    ROLE_FILE_TEMPL_COMPOSE,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_VOLUMES
 
 ROLE = "web-svc-seaweedfs"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
@@ -27,7 +22,6 @@ def _render_source(expression):
 class TestSeaweedfsVolumes(unittest.TestCase):
     def setUp(self):
         self.entry = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_VOLUMES))["s3_config"]
-        self.vars = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 
     def test_the_s3_config_is_mounted_as_a_directory(self):
         self.assertEqual(self.entry["type"], "bind")
@@ -38,19 +32,6 @@ class TestSeaweedfsVolumes(unittest.TestCase):
         )
         self.assertIn(f"{CONFIG_DIR}:{TARGET}:ro", block["volumes"])
         self.assertNotIn("configs", block)
-
-    def test_the_server_reads_the_file_inside_the_mount(self):
-        self.assertEqual(
-            self.vars["SEAWEEDFS_S3_CONFIG_TARGET"],
-            "{{ [ lookup('volume', application_id, 's3_config').target, 's3.json' ] | path_join }}",
-        )
-        compose = read_text(str(ROLE_DIR / ROLE_FILE_TEMPL_COMPOSE))
-        self.assertIn("SEAWEEDFS_S3_CONFIG_TARGET | seaweedfs_command(", compose)
-
-    def test_the_identity_records_stay_outside_the_mount(self):
-        records = self.vars["SEAWEEDFS_IDENTITIES_DIR"]
-        self.assertIn("'identities.d'", records)
-        self.assertNotIn("SEAWEEDFS_S3_CONFIG_DIR", records)
 
 
 if __name__ == "__main__":

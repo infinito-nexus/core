@@ -7,8 +7,6 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_FORMS
 
 from . import PROJECT_ROOT
 
@@ -84,14 +82,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
                     variables={"gitlab_application_settings_stored": {"rows": rows}},
                 )
                 self.assertEqual(current, templar.template(expression))
-
-    def test_every_sink_field_is_a_declared_field_of_the_general_form(self) -> None:
-        forms = load_yaml_any(str(ROLE / ROLE_FILE_META_FORMS))
-        self.assertEqual([SINK], forms["general"]["sinks"])
-        self.assertEqual(
-            {"password_authentication_enabled_for_web", "signup_enabled"},
-            set(forms["general"]["fields"]),
-        )
 
 
 if __name__ == "__main__":

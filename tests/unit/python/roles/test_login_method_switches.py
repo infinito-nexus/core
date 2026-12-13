@@ -361,9 +361,6 @@ class TestInjectedScriptSwitchMattermost(unittest.TestCase):
     ROLE = "web-app-mattermost"
     HIDDEN = mattermost_form_parts()
 
-    def test_the_spec_lists_the_parts(self) -> None:  # nocheck: test.text-presence -- non-vacuity guard of the list the rendered-script tests below assert  # fmt: skip
-        self.assertNotEqual((), self.HIDDEN)
-
     def _script(self, mode: tuple[str, ...], **methods: bool) -> str:
         template = read_text(str(ROLES / self.ROLE / "templates/javascript.js.j2"))
         flags = {self.ROLE: {f"mattermost.{m}": v for m, v in methods.items()}}

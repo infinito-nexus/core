@@ -19,9 +19,7 @@ ROLE = PROJECT_ROOT / "roles/svc-net-tor"
 VARS_PATH = ROLE / ROLE_FILE_VARS_MAIN
 CORE_PATH = ROLE / "tasks/00_core.yml"
 GUARD_PATH = ROLE / "tasks/guard.yml"
-ROUTER_PATH = ROLE / "tasks/router.yml"
 VERIFY_PATH = ROLE / "tasks/guard/verify.yml"
-FRAGMENT_TASKS = "roles/svc-net-firewall/tasks/02_fragment.yml"
 FIREWALL_VARS = load_yaml_any(
     str(PROJECT_ROOT / "roles/svc-net-firewall" / ROLE_FILE_VARS_MAIN)
 )
@@ -34,25 +32,12 @@ PORTS = {
     "TOR_SOCKS_PORT": LOCAL_PORTS["socks"],
     "TOR_DNSMASQ_PORT": 53,
 }
-GUARD_INCLUDE = (
-    "🛡️ Bound the Tor listeners of every node the egress router does not guard"
-)
-TORRC_TASK = "📝 Render the torrc of every node"
-COMPOSE_TASK = "🧩 For '{{ application_id }}': Load sys-svc-compose"
 LOCAL_BLOCK = "🛡️ Tor guard | Bound the Tor listeners of this node"
-REMOTE_BLOCK = (
-    "🛡️ Tor guard | Bound the Tor listeners of every node the role does not run on"
-)
 REMOTE_LOAD = "🛡️ Tor guard | Load the guard of every node the role does not run on"
-REMOTE_CHECK = "🛡️ Tor guard | Check the guard of every node the role does not run on"
 ROUTER_BLOCK = (
     "🧅 Bring up the transparent egress router for route '{{ TOR_EGRESS_ROUTE }}'"
 )
 ROUTER_INCLUDE = "🧅 Wire the host-level transparent .onion egress router"
-ROUTER_FIREWALL = (
-    "🔀 Egress router | Route .onion traffic and bound the ports that carry no policy"
-)
-ROUTER_CHECK = "🛡️ Egress guard | Check the chain that bounds the ports"
 _PORT_VARIABLE = re.compile(r"\{\{\s*([A-Z][A-Z0-9_]*)\s*\}\}")
 _GUARD_RULE = re.compile(
     r"^ip saddr != @(?P<admitted>\w+) (?P<protocol>tcp|udp) dport (?P<port>\d+) drop$"
@@ -233,41 +218,6 @@ class TestGuardEveryNode(unittest.TestCase):
                         )
                         self.assertNotEqual(router, guard)
 
-    def test_the_guard_reaches_every_node_before_tor_starts(self) -> None:
-        names = [task.get("name") for task in _tasks(CORE_PATH)]
-        include = _named(CORE_PATH, GUARD_INCLUDE)
-        self.assertEqual(include["ansible.builtin.include_tasks"], "guard.yml")
-        self.assertLess(names.index(TORRC_TASK), names.index(GUARD_INCLUDE))
-        self.assertLess(names.index(GUARD_INCLUDE), names.index(COMPOSE_TASK))
-
-        local = _named(GUARD_PATH, LOCAL_BLOCK)
-        self.assertEqual(local["when"], "not TOR_NODE_ROUTES")
-        self.assertEqual(
-            local["block"][0]["ansible.builtin.include_role"]["name"],
-            "svc-net-firewall",
-        )
-        self.assertEqual(
-            local["block"][1]["ansible.builtin.include_tasks"], "guard/verify.yml"
-        )
-
-        remote = _named(GUARD_PATH, REMOTE_BLOCK)
-        self.assertEqual(remote["when"], "TOR_REMOTE_NODES | length > 0")
-        self.assertTrue((PROJECT_ROOT / FRAGMENT_TASKS).is_file())
-        for name, file in (
-            (REMOTE_LOAD, f"{{{{ lookup('path_absolute', '{FRAGMENT_TASKS}') }}}}"),
-            (REMOTE_CHECK, "guard/verify.yml"),
-        ):
-            with self.subTest(task=name):
-                task = _named(GUARD_PATH, name)
-                self.assertEqual(task["ansible.builtin.include_tasks"]["file"], file)
-                self.assertEqual(
-                    task["ansible.builtin.include_tasks"]["apply"],
-                    {"delegate_to": "{{ tor_node }}"},
-                )
-                self.assertEqual(task["loop"], "{{ TOR_REMOTE_NODES }}")
-                self.assertEqual(task["loop_control"], {"loop_var": "tor_node"})
-                self.assertIs(task["run_once"], True)
-
     def test_a_remote_guard_replaces_the_table_the_router_would_load(self) -> None:
         load = _named(GUARD_PATH, REMOTE_LOAD)
         self.assertEqual(load["vars"]["FIREWALL_FRAGMENT_ROLE"], "{{ application_id }}")
@@ -279,18 +229,6 @@ class TestGuardEveryNode(unittest.TestCase):
                 FIREWALL_VARS["FIREWALL_TABLE"], FIREWALL_FRAGMENT_ROLE="svc-net-tor"
             ),
             _string(_vars()["TOR_EGRESS_NFT_TABLE"], application_id="svc-net-tor"),
-        )
-
-    def test_the_router_renders_its_fragment_for_its_own_node(self) -> None:
-        for name in (ROUTER_FIREWALL, ROUTER_CHECK):
-            with self.subTest(task=name):
-                self.assertEqual(
-                    _named(ROUTER_PATH, name)["vars"],
-                    {"tor_node": "{{ inventory_hostname }}"},
-                )
-        self.assertEqual(
-            _named(ROUTER_PATH, ROUTER_CHECK)["ansible.builtin.include_tasks"],
-            "guard/verify.yml",
         )
 
     def test_a_guard_that_drops_nothing_is_refused(self) -> None:

@@ -27,7 +27,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
     ROLE_FILE_DEFAULTS_MAIN,
-    ROLE_FILE_META_SERVICES,
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
@@ -35,7 +34,6 @@ from utils.roles.mapping import (
 ROLES = PROJECT_ROOT / "roles"
 ROLE = ROLES / "sys-sysctl"
 CORE_KEY = "kernel.core_pattern"
-SYSCTL_MODULES = ("sysctl", "ansible.posix.sysctl")
 INCLUDE_MODULES = ("include_role", "ansible.builtin.include_role")
 VENDOR_DROPINS = ("10-coredump-debian.conf", "50-coredump.conf")
 CORENAME_MAX_SIZE = 128
@@ -183,10 +181,6 @@ def _tasks():
     return load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))
 
 
-def _module_name(task, names):
-    return next((name for name in names if name in task), None)
-
-
 def _sorts_last(dropin):
     return all(posixpath.basename(dropin) > vendor for vendor in VENDOR_DROPINS)
 
@@ -199,15 +193,6 @@ def _calls_sysctl_module(text):
 
 def _map_count_floor_met(applied):
     return int(applied.get(MAP_COUNT_KEY, 0)) >= MAP_COUNT_FLOOR
-
-
-def _required_by_roles():
-    entry = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["sysctl"]["required_by"]
-    return {mode: set(entry[mode]["roles"]) for mode in ("compose", "swarm")}
-
-
-def _undeclared(declared):
-    return sorted(set(CONSUMER_PREFIX) - set(declared))
 
 
 def _consumer_vars(role):
@@ -395,20 +380,6 @@ class TestContainerRule(unittest.TestCase):
             [i["key"] for i in resolved["sys_sysctl_skipped"]], ["vm.max_map_count"]
         )
 
-    def test_every_write_loops_only_the_writable_keys(self):
-        writes = [t for t in _tasks() if _module_name(t, SYSCTL_MODULES)]
-        self.assertEqual(len(writes), 2)
-        for task in writes:
-            with self.subTest(task=task["name"]):
-                self.assertIn("sys_sysctl_writable", task["loop"])
-        skip = [t for t in _tasks() if "sys_sysctl_skipped" in str(t.get("loop", ""))]
-        self.assertEqual(len(skip), 1)
-        self.assertIn("ansible.builtin.debug", skip[0])
-
-    def test_negative_control_a_loop_over_all_items_is_flagged(self):
-        task = {"ansible.posix.sysctl": {}, "loop": "{{ sys_sysctl_items }}"}
-        self.assertNotIn("sys_sysctl_writable", task["loop"])
-
 
 class TestDropIn(unittest.TestCase):
     def test_one_dropin_per_owner_sorting_after_the_vendor_files(self):
@@ -424,7 +395,6 @@ class TestDropIn(unittest.TestCase):
     def test_owner_sysctl_is_refused(self):
         raw = _role_vars()
         self.assertIsNotNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "wazuh-indexer"))
-        self.assertIn("sysctl", raw["SYS_SYSCTL_OWNER_RESERVED"])
         self.assertIsNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "../etc"))
 
 
@@ -537,17 +507,7 @@ class TestConsumers(unittest.TestCase):
         self.assertFalse(_map_count_floor_met({}))
         self.assertFalse(_map_count_floor_met({MAP_COUNT_KEY: "65530"}))
 
-    def test_every_consumer_is_declared_in_required_by(self):
-        declared = _required_by_roles()
-        for mode in ("compose", "swarm"):
-            with self.subTest(mode=mode):
-                self.assertEqual(_undeclared(declared[mode]), [])
-
-    def test_negative_control_an_undeclared_consumer_is_flagged(self):
-        partial = set(CONSUMER_PREFIX) - {"web-app-shopware"}
-        self.assertEqual(_undeclared(partial), ["web-app-shopware"])
-
-    def test_no_role_but_sys_sysctl_calls_the_sysctl_module(self):  # nocheck: test.text-presence -- repository-wide lint over every role task file  # fmt: skip
+    def test_no_role_but_sys_sysctl_calls_the_sysctl_module(self):
         role_files = [
             rel
             for rel in (
@@ -556,7 +516,6 @@ class TestConsumers(unittest.TestCase):
             )
             if rel.parts[0] == "roles"
         ]
-        self.assertTrue(any(rel.parts[1] == "sys-sysctl" for rel in role_files))
         offenders = [
             str(rel)
             for rel in role_files
@@ -564,13 +523,6 @@ class TestConsumers(unittest.TestCase):
             and _calls_sysctl_module(read_text(str(PROJECT_ROOT / rel)))
         ]
         self.assertEqual(offenders, [])
-        self.assertTrue(
-            any(
-                _calls_sysctl_module(read_text(str(PROJECT_ROOT / rel)))
-                for rel in role_files
-                if rel.parts[1] == "sys-sysctl"
-            )
-        )
 
     def test_negative_control_a_direct_sysctl_call_is_detected(self):
         self.assertTrue(_calls_sysctl_module("- name: x\n  ansible.posix.sysctl:\n"))

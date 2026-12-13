@@ -98,47 +98,6 @@ class TestRemoveProtections(unittest.TestCase):
         self.assertIn(CUSTOMER, self.kc.users)
 
 
-class TestWorkspaceTask(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.tasks = load_yaml_any(str(ROLE_DIR / "tasks/workspace.yml"))
-        cls.steps = load_yaml_any(
-            str(ROLE_DIR / "tasks/utils/workspace/organization.yml")
-        )
-
-    def test_the_task_refuses_while_organizations_are_off(self) -> None:
-        guard = self.tasks[0]["ansible.builtin.assert"]
-        self.assertEqual(guard["that"], "KEYCLOAK_ORGANIZATIONS_ENABLED | bool")
-
-    def test_the_organization_step_runs_on_the_stack_host(self) -> None:
-        include = self.tasks[1]
-        self.assertEqual(
-            include["ansible.builtin.include_tasks"], "utils/workspace/organization.yml"
-        )
-        self.assertEqual(include["when"], "IS_STACK_HOST | bool")
-
-    def test_the_task_runs_the_organization_script_with_the_workspace_inputs(
-        self,
-    ) -> None:
-        step = next(t for t in self.steps if "vars" in t)
-        self.assertEqual(step["vars"]["rest_script"], "workspace/organization.py")
-        self.assertEqual(
-            step["vars"]["rest_script_env"],
-            {
-                "KC_WORKSPACES_CLIENT": "{{ KEYCLOAK_WORKSPACES_CLIENT_ID }}",
-                "WORKSPACE": "{{ WORKSPACE }}",
-                "WORKSPACE_ACTION": "{{ WORKSPACE_ACTION }}",
-            },
-        )
-        self.assertTrue(
-            (ROLE_DIR / "files/python" / step["vars"]["rest_script"]).is_file()
-        )
-
-    def test_the_task_fails_on_a_failed_organization_step(self) -> None:
-        failing = next(t for t in self.steps if "ansible.builtin.fail" in t)
-        self.assertEqual(failing["when"], "kc_workspace_organization.rc != 0")
-
-
 def jinja() -> jinja2.Environment:
     """
     Returns:

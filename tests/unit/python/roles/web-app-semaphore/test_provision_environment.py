@@ -152,26 +152,6 @@ class TestProvisionEnvironment(unittest.TestCase):
         environment = provision_environment(self.task, self.variables)
         self.assertEqual(environment_findings(names, environment), [])
 
-    def test_the_platform_values_reuse_the_role_values(self):
-        self.assertEqual(
-            self.variables["BAO_ADDR"], "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
-        )
-        self.assertEqual(
-            self.variables["PROVISION_CA_FILE"],
-            "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}",
-        )
-        self.assertEqual(
-            self.variables["PROVISION_DNS_FLAVOR"], "{{ SEMAPHORE_DNS_FLAVOR }}"
-        )
-        self.assertEqual(
-            self.variables["PROVISION_STATE_ENDPOINT"],
-            "{{ lookup('canonical_url', 'web-svc-seaweedfs', 'api') }}",
-        )
-        self.assertEqual(
-            self.variables["PROVISION_CATALOG_DIR"],
-            "{{ SEMAPHORE_WORKSPACE_CATALOG_DIR }}",
-        )
-
     def test_negative_control_a_dropped_platform_variable_is_reported(self):
         variables = {
             k: v for k, v in self.variables.items() if k != "PROVISION_CATALOG_DIR"

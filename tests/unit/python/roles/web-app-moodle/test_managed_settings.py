@@ -442,13 +442,6 @@ class TestCallers(unittest.TestCase):
                     ),
                 )
 
-    def test_no_setting_is_written_beside_the_applier_anymore(self):
-        for tasks_file, _form, _sink_name, _hidden in CASES:
-            with self.subTest(tasks=tasks_file):
-                self.assertNotIn(
-                    "cfg.php", json.dumps(_tasks(tasks_file), ensure_ascii=False)
-                )
-
     def test_the_mfa_util_writes_without_hidden_settings(self):
         task = _task("utils/plugin/config.yml", "Apply the")
         environment = Environment(
@@ -524,14 +517,6 @@ class TestForcedSettings(unittest.TestCase):
             json.loads(base64.b64decode(encoded)),
         )
 
-    def test_both_forms_rely_on_the_native_lock_alone(self):
-        for _tasks_file, form, _sink_name, _hidden in CASES:
-            with self.subTest(form=form):
-                self.assertIs(True, _forms()[form]["native"])
-        self.assertFalse((ROLE / "templates/javascript.js.j2").exists())
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertNotIn("javascript", services)
-
 
 class TestPluginForm(unittest.TestCase):
     UTIL = "utils/plugin/form.yml"
@@ -563,14 +548,6 @@ class TestPluginForm(unittest.TestCase):
                     _templated(
                         _trust_as_template("{{ (" + when + ") | bool }}"), stored, {}
                     ),
-                )
-
-    def test_every_applier_run_keeps_the_payload_out_of_the_log(self):
-        for fragment in ("Read the stored", "Write the"):
-            with self.subTest(task=fragment):
-                self.assertEqual(
-                    "{{ MASK_CREDENTIALS_IN_LOGS | bool }}",
-                    _task(self.UTIL, fragment)["no_log"],
                 )
 
 

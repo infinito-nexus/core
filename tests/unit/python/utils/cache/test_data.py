@@ -5,10 +5,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from utils.cache import PROJECT_ROOT
 from utils.cache.applications import get_application_defaults
 from utils.cache.base import (
-    ROLES_DIR,
     _deep_merge,
     _fingerprint_mapping,
     _stable_variables_signature,
@@ -450,31 +448,6 @@ class TestGetUserDefaults(unittest.TestCase):
 
 
 class TestImplicitRolesDir(unittest.TestCase):
-    """Pin the implicit ROLES_DIR to the actual repo `roles/` directory.
-
-    Why pin: when this module was at `utils/runtime_data.py`,
-    `parents[1]` resolved to the repo root. After the move to
-    `utils/cache/base.py` (and previously `utils/cache/data.py`),
-    `parents[1]` silently became `utils/`, which is itself a python
-    package. Glob walks like
-    `<utils>/roles/*/meta/users.yml` then yielded zero matches and
-    `lookup('users', 'contact')` started failing during deploy as if
-    `contact` were undefined. Encode the invariant explicitly so any
-    future move that changes the depth is caught here, not by a
-    multi-hour deploy that fails inside Ansible.
-    """
-
-    def test_project_root_is_repo_root(self):
-        self.assertTrue(
-            (PROJECT_ROOT / "roles").is_dir(),
-            f"expected <repo>/roles under PROJECT_ROOT={PROJECT_ROOT}",
-        )
-        self.assertTrue(
-            (PROJECT_ROOT / "cli").is_dir(),
-            f"expected <repo>/cli under PROJECT_ROOT={PROJECT_ROOT}",
-        )
-        self.assertEqual(ROLES_DIR, PROJECT_ROOT / "roles")
-
     def test_implicit_user_defaults_include_role_defined_users(self):
         defaults = get_user_defaults()
         self.assertIn("contact", defaults)

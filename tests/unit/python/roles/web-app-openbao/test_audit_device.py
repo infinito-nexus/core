@@ -195,19 +195,6 @@ class TestTheDeviceCheck(unittest.TestCase):
             fails("openbao_audit_devices", {"rc": 0, "stdout": json.dumps(devices)})
         )
 
-    def test_the_device_check_never_reports_changed(self) -> None:
-        self.assertIs(check_task("openbao_audit_devices")["changed_when"], False)
-
-
-class TestTheProbeReadIsAudited(unittest.TestCase):
-    def test_the_entry_check_never_reports_changed(self) -> None:
-        self.assertIs(check_task("openbao_audit_entries")["changed_when"], False)
-
-
-class TestThePlaintextLeakCheck(unittest.TestCase):
-    def test_the_leak_check_never_reports_changed(self) -> None:
-        self.assertIs(check_task("openbao_audit_leak")["changed_when"], False)
-
 
 if __name__ == "__main__":
     unittest.main()

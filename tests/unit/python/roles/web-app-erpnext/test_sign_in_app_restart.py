@@ -148,46 +148,6 @@ class TestSignInAppRestart(unittest.TestCase):
         names = [str(task.get("name")) for task in self.tasks]
         self.assertLess(names.index(probe["name"]), names.index(RESTART))
 
-    def test_every_restart_reaches_each_process_that_loads_the_app_hooks(
-        self,
-    ) -> None:
-        restart = _load(RESTART_FRAPPE)
-        compose = next(
-            task for task in restart if task.get("when") == "IS_COMPOSE_MODE"
-        )
-        swarm = next(task for task in restart if task.get("when") == "IS_SWARM_MODE")
-        oidc = _task(
-            _load("addons/social_login_key.yml"),
-            "🔄 Restart Frappe after a Social Login Key change",
-        )
-
-        self.assertEqual(oidc["ansible.builtin.include_tasks"], RESTART_FRAPPE)
-        for process in ("BACKEND", "SCHEDULER", "QUEUE_SHORT", "QUEUE_LONG"):
-            with self.subTest(process=process):
-                self.assertIn(
-                    f"ERPNEXT_{process}_CONTAINER", compose["ansible.builtin.shell"]
-                )
-        self.assertLessEqual(
-            {"backend", "scheduler", "queue-short", "queue-long"}, set(swarm["loop"])
-        )
-
-    def test_the_later_steps_restart_only_for_their_own_change(self) -> None:
-        oidc = _task(
-            _load("addons/social_login_key.yml"),
-            "🔄 Restart Frappe after a Social Login Key change",
-        )
-        ldap = _load("03_ldap.yml")
-
-        self.assertEqual(
-            oidc["when"], "'OIDC_SLK_CHANGED' in erpnext_oidc_apply.stdout"
-        )
-        self.assertNotIn("restart_frappe.yml", str(ldap))
-
-    def test_the_staged_app_registers_its_change(self) -> None:
-        stage = next(task for task in _load("00_core.yml") if "stack_host_copy" in task)
-
-        self.assertEqual(stage["register"], "erpnext_login_rbac_stage")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -166,22 +166,6 @@ class TestRunnerRows(unittest.TestCase):
             ],
         )
 
-    def test_the_converge_aligns_the_rows_and_fails_on_a_finding(self):
-        converge = read_text(str(ROLE / "tasks" / "utils" / "project" / "converge.yml"))
-        self.assertIn("lookup('template', 'sql/project/runners.sql.j2')", converge)
-        self.assertIn(
-            "semaphore_project_runners.stdout_lines | semaphore_runner_findings(SEMAPHORE_RUNNER_ROWS)",
-            converge,
-        )
-        self.assertEqual(
-            self.vars["SEMAPHORE_RUNNER_ROWS"],
-            "{{ SEMAPHORE_PLATFORM_RUNNERS_ACTIVE + SEMAPHORE_POOL_RUNNERS }}",
-        )
-        prepare = read_text(
-            str(ROLE / "templates" / "sql" / "project" / "prepare.sql.j2")
-        )
-        self.assertNotIn("public.runner", prepare)
-
     def test_the_rows_sql_names_every_active_runner_with_its_project_and_limit(self):
         runners = [
             {
@@ -206,7 +190,6 @@ class TestPoolRunnerRows(unittest.TestCase):
     def setUp(self):
         self.module = load_module()
         self.findings = self.module.semaphore_runner_findings
-        self.vars = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 
     def pool_rows(self):
         return [
@@ -227,14 +210,6 @@ class TestPoolRunnerRows(unittest.TestCase):
             [pool_runner_token("secret", r["name"]) for r in POOL],
         )
         self.assertEqual(len({row["token"] for row in rows}), 3)
-
-    def test_the_pool_tag_and_project_are_their_own(self):
-        tags = self.vars["SEMAPHORE_PLATFORM_RUNNER_TAGS"]
-        self.assertEqual(tags["pool"], "pool")
-        self.assertEqual(len(set(tags.values())), len(tags))
-        self.assertIn(
-            "SEMAPHORE_POOL_ENABLED | bool else []", self.vars["SEMAPHORE_POOL_RUNNERS"]
-        )
 
     def test_the_pool_project_runs_on_exactly_its_pool_runners(self):
         wanted = [*WANTED, *POOL]

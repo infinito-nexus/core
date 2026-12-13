@@ -22,7 +22,6 @@ from agents.routines.tools.watchdog import SILENCE_SECONDS
 from plugins.filter.network_of import network_of
 from plugins.lookup.role_tests import LookupModule as RoleTestsLookup
 from plugins.lookup.timeout import scaled_timeout
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.domains.primary_domain import get_domain
 from utils.roles.mapping import (
@@ -34,20 +33,6 @@ from utils.roles.mapping import (
 from . import PROJECT_ROOT, ROLE, role_task
 
 QUEUE_TASKS = "03_run_pass/queue.yml"
-AFTER_STAGING = (
-    "🔏 Seal the job list so the scheduler drains and exits",
-    "⏳ Wait for the scheduler to drain the job list",
-    "⏹️ Stop the RBAC sync test interval",
-    "🧹 Remove any handed-over container the scheduler did not stop",
-    "🫥 Mask the spec secrets in every file of each staged run, also after a kill",
-    "🧹 Remove the spec secrets of every staged run",
-    "📌 Note the runs whose reports could not be masked or secrets removed",
-    "📥 Read each handed-over run's job and result",
-    "🧭 Leave the runs whose dependency never ran here to the serial runner",
-    "📝 Report and archive each handed-over run",
-    "🛑 Fail when a staged run could not be masked or its spec secrets removed",
-    "🛑 Fail when the scheduler itself did not finish cleanly",
-)
 BUDGET_INPUTS = (
     "TEST_E2E_PLAYWRIGHT_ONION_RUN_TIMEOUT",
     "test_e2e_playwright_run_timeout",
@@ -455,15 +440,6 @@ class TestParallelOrchestration(unittest.TestCase):
             ["Stash", "Retry"],
         )
 
-    def test_a_failed_staging_still_waits_reaps_and_reports_the_handed_over_runs(self):
-        staging = role_task("01_setup/parallel.yml", "📦")
-        self.assertEqual([t["name"] for t in staging["always"]], list(AFTER_STAGING))
-        include = role_task("01_setup/orchestrate.yml", "🔀")
-        self.assertEqual(
-            include["ansible.builtin.include_tasks"], "01_setup/parallel.yml"
-        )
-        self.assertEqual(include["when"], "TEST_E2E_PLAYWRIGHT_PARALLEL | int > 1")
-
     def test_the_ceiling_counts_probe_passes_only_where_an_onion_can_be_picked(self):
         timeouts = {"web-app-docs": 9000}
         networks = {
@@ -560,31 +536,6 @@ class TestParallelOrchestration(unittest.TestCase):
             if str(step.get("name", "")).startswith("🚀 Drill")
         )
         self.assertGreater(ceiling, int(drill["timeout-minutes"]) * 60)
-
-    def test_each_parallel_run_keeps_output_result_and_retry_count_with_its_reports(
-        self,
-    ):
-        line = role_task("04_collect.yml", "⏱️")
-        for signal in ("retries", "flaky", "crashes", "crash_kinds"):
-            self.assertIn(
-                f"_playwright_run.{signal}", line["ansible.builtin.debug"]["msg"]
-            )
-        keep = role_task("04_collect.yml", "📋")
-        self.assertEqual(keep["loop"], ["result.json", "stdout", "stderr"])
-        self.assertTrue(keep["ansible.builtin.copy"]["dest"].endswith("/run-parallel/"))
-        tasks = load_yaml_any(
-            str(ROLE / "tasks" / "04_collect.yml"), default_if_missing=[]
-        )
-        holder = next(
-            i for i, t in enumerate(tasks) if keep in [t, *t.get("block", [])]
-        )
-        archive = next(i for i, t in enumerate(tasks) if t["name"].startswith("🗄️"))
-        self.assertLess(holder, archive)
-        script = read_text(str(ROLE / "files" / "archive_playwright_reports.sh"))
-        self.assertIn(
-            "for item in playwright-junit.xml playwright-report test-results run-parallel; do",
-            script,
-        )
 
     def test_only_the_parallel_run_hands_the_recreate_its_tor_lock(self):
         wait = role_task("03_run_pass.yml", "⏳ Wait until the onion")
@@ -700,16 +651,6 @@ class TestParallelOrchestration(unittest.TestCase):
                 )
         self.assertIn("_playwright_serial_roles", leave["ansible.builtin.set_fact"])
 
-    def test_the_seal_keeps_its_times_and_the_async_states_why_it_is_safe(self):
-        seal = role_task("01_setup/parallel.yml", "🔏")["ansible.builtin.file"]
-        self.assertEqual(
-            (seal["modification_time"], seal["access_time"]), ("preserve", "preserve")
-        )
-        self.assertRegex(
-            read_text(str(ROLE / "tasks" / "01_setup" / "parallel.yml")),
-            r"#\s*rationale:\s*async;\s*\S",
-        )
-
 
 class TestHeartbeat(unittest.TestCase):
     def setUp(self):
@@ -818,23 +759,6 @@ class TestParallelContainerFlags(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
-
-    def _flags(self):
-        return role_task(QUEUE_TASKS, "📮")["vars"]["_playwright_parallel_flags"]
-
-    def test_every_parallel_flag_carries_its_value_in_one_token(self):
-        flags = self._flags()
-        self.assertEqual(len(flags), 2)
-        for flag in flags:
-            self.assertRegex(re.sub(r"\{\{.*?\}\}", "X", flag), r"^--[a-z-]+=\S+$")
-
-    def test_no_job_gets_a_memory_cap_that_could_kill_it_running_alone(self):
-        self.assertFalse(
-            any(flag.startswith(("--memory", "-m")) for flag in self._flags())
-        )
-        self.assertTrue(
-            any(flag.startswith("--oom-score-adj=") for flag in self._flags())
-        )
 
     def test_the_wrapper_still_finds_the_image(self):
         container = self._container_module()

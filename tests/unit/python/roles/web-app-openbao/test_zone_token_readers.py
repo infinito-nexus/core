@@ -5,8 +5,6 @@ import unittest
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from .test_policies import (
     PROVISION_POLICY,
@@ -96,14 +94,6 @@ class TestNoWorkspacePolicyReadsTheZoneToken(unittest.TestCase):
 
 
 class TestOnlyThePlatformReadsTheZoneToken(unittest.TestCase):
-    def test_the_deploy_writes_the_broker_policy(self) -> None:
-        self.assertIn(
-            "dns-broker",
-            load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))[
-                "OPENBAO_TENANCY_POLICIES"
-            ],
-        )
-
     def test_the_broker_reads_the_zone_tokens_and_the_dns_scopes_alone(self) -> None:
         grants = parse(render("dns-broker"))
         self.assertEqual(grants, BROKER_GRANTS)

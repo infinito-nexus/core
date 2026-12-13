@@ -17,7 +17,7 @@ QUERY = (
 
 
 class TestQuery(unittest.TestCase):
-    def test_the_query_returns_hashes_not_secrets(self):
+    def test_the_query_returns_hashes_not_secrets(self):  # nocheck: test.text-presence -- lint: every secret column of the query is md5-wrapped  # fmt: skip
         sql = read_text(str(QUERY))
         secrets = [
             match

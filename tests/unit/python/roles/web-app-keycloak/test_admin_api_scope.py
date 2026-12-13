@@ -21,20 +21,12 @@ from .test_usage_client_tasks import ENV, KCADM, REALM, argv, evaluate, holds
 
 SCOPE = ROLE_VARS["KEYCLOAK_ADMIN_API_SCOPE"]
 UTIL = ROLE_DIR / "tasks/utils/admin_api_scope.yml"
-UTIL_REF = "utils/admin_api_scope.yml"
-ROUTINES = ROLE_DIR / "tasks/03_manager_ops/update_routines.yml"
 ALL_ON = {**organizations_context(True), "KEYCLOAK_USAGE_CLIENT_ENABLED": True}
 ADMIN_API_CLIENTS = {
     CONTEXT["KEYCLOAK_USAGE_CLIENT_ID"],
     ALL_ON["KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID"],
     ALL_ON["KEYCLOAK_EXPORT_CLIENT_ID"],
 }
-COMMAND_MODULES = (
-    "ansible.builtin.shell",
-    "shell",
-    "ansible.builtin.command",
-    "command",
-)
 SCOPE_ID = "s-admin"
 CLIENT = {"id": "c1", "clientId": "opentalk-controller"}
 OTHER = {"id": "c2", "clientId": "other"}
@@ -110,39 +102,6 @@ def role_var(name: str, **context):
     env.tests["contains"] = lambda seq, value: value in seq
     bare = ROLE_VARS[name].strip().removeprefix("{{").removesuffix("}}")
     return env.compile_expression(bare)(**context)
-
-
-def every_task(tasks):
-    """
-    Args:
-        tasks: a task list.
-
-    Returns:
-        Every task of the list, the tasks of its blocks included.
-    """
-    for task in tasks or []:
-        if not isinstance(task, dict):
-            continue
-        yield task
-        for section in ("block", "rescue", "always"):
-            yield from every_task(task.get(section))
-
-
-def command_text(task: dict) -> str:
-    """
-    Args:
-        task: one task.
-
-    Returns:
-        The command text of a shell or command task, else an empty string.
-    """
-    for module in COMMAND_MODULES:
-        params = task.get(module)
-        if isinstance(params, dict):
-            return json.dumps(params)
-        if params is not None:
-            return str(params)
-    return ""
 
 
 def scopes_stdout(*names: str) -> dict:
@@ -378,29 +337,6 @@ class TestAdminApiScopeRoutine(unittest.TestCase):
         self.assertFalse(
             holds(self.put["when"], **context, item=context["held_result"])
         )
-
-    def test_the_routine_only_reads_and_assigns(self) -> None:
-        verbs = {
-            command_text(task).split("}}", 1)[1].split()[0]
-            for task in every_task(load_yaml_any(str(UTIL)))
-            if command_text(task)
-        }
-        self.assertEqual(verbs, {"get", "update"})
-
-
-class TestAdminApiScopeCallers(unittest.TestCase):
-    def test_the_realm_check_runs_before_the_settings_converge(self) -> None:
-        routines = load_yaml_any(str(ROUTINES))
-        includes = [str(task.get("include_tasks", "")) for task in routines]
-        check = next(i for i, path in enumerate(includes) if path.endswith(UTIL_REF))
-        settings = next(i for i, path in enumerate(includes) if "01_settings" in path)
-        self.assertLess(check, settings)
-        task = routines[check]
-        self.assertEqual(task["vars"]["keycloak_admin_api_clients"], [])
-        self.assertEqual(
-            task["vars"]["keycloak_admin_api_kcadm"], "{{ KEYCLOAK_EXEC_KCADM }}"
-        )
-        self.assertEqual(task["when"], "KEYCLOAK_ADMIN_API_CLIENT_IDS | length > 0")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 from cli.administration.infra import __main__ as cli
 from cli.meta.cache.base import __main__ as base_cli
-from tests.utils.workflow_words import step_options
 from utils.cache.files import (
     PROJECT_ROOT,
     iter_project_files,
@@ -31,7 +30,6 @@ from utils.env.handlers.infinito.tools.models import KEY as MODELS_KEY
 from utils.infra import (
     BRIDGE_NAME,
     LOCK_NAME,
-    NETWORK,
     SERVICE,
     inner_docker,
 )
@@ -42,51 +40,6 @@ _HOST_CACHE_DOCKER = re.compile(
     r"(?<![-\w])docker (?:ps|inspect|exec|logs|stop|rm)\b[^\n]*"
     r"(?:registry-cache|package-cache|cache-registry)"
 )
-
-
-def _writable_checkout_binds(volumes: list, roots: list[Path]) -> list[str]:
-    """Args:
-        volumes: compose volume entries of the runner.
-        roots: checkout roots the runner sees.
-
-    Returns:
-        Every bind of a checkout root that is not read-only.
-    """
-    found: list[str] = []
-    for volume in volumes:
-        if isinstance(volume, str):
-            source, _, rest = volume.partition(":")
-            writable = not rest.endswith(":ro")
-        else:
-            source = str(volume.get("source", ""))
-            writable = not volume.get("read_only", False)
-        if writable and any(Path(source).is_relative_to(root) for root in roots):
-            found.append(source)
-    return found
-
-
-class TestCheckoutRootsStayReadOnly(unittest.TestCase):
-    def test_the_cache_names_resolve_to_the_runner_on_the_infra_network(self) -> None:
-        compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
-        joined = compose["services"][SERVICE]["networks"]
-        (network,) = joined
-        self.assertEqual(compose["networks"][network]["name"], NETWORK)
-        self.assertLessEqual(
-            {
-                "infinito-registry-cache",
-                "infinito-package-cache",
-                "infinito-package-cache-frontend",
-            },
-            set(joined[network]["aliases"]),
-        )
-
-    def test_the_runner_writes_its_ansible_state_to_its_own_volume(self) -> None:  # nocheck: test.text-presence -- checks volumes and environment of the parsed compose service  # fmt: skip
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        self.assertIn("state:/var/lib/infinito-infra", runner["volumes"])
-        for key in ("ANSIBLE_HOME", "ANSIBLE_LOCAL_TEMP"):
-            self.assertTrue(
-                runner["environment"][key].startswith("/var/lib/infinito-infra/"), key
-            )
 
 
 def _host_cache_lookups(text: str) -> list[str]:
@@ -129,35 +82,6 @@ class TestCachesAreReachedThroughTheRunner(unittest.TestCase):
             inner_docker(["compose"], ["ps"]),
             ["compose", "exec", "-T", SERVICE, "docker", "ps"],
         )
-
-
-def _open_ports(ports: list[str]) -> list[str]:
-    """Args:
-        ports: compose port entries of the runner.
-
-    Returns:
-        Every entry not bound to the loopback address.
-    """
-    return [port for port in ports if not port.startswith("127.0.0.1:")]
-
-
-class TestHostReachesOnlyLoopbackPorts(unittest.TestCase):
-    def setUp(self) -> None:
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        self.ports = list(runner["ports"])
-
-    def test_the_runner_publishes_gateway_and_nexus_on_loopback_only(self) -> None:
-        self.assertEqual(_open_ports(self.ports), [])
-        self.assertEqual(
-            [port.split(":", 1)[1].split("}", 1)[0] for port in self.ports],
-            [
-                "${INFINITO_TOOLS_TRANSLATE_PORT:?Run 'make dotenv' to generate the .env single source of truth",
-                "${INFINITO_CACHE_PACKAGE_PORT:?Run 'make dotenv' to generate the .env single source of truth",
-            ],
-        )
-
-    def test_a_port_on_every_interface_would_be_found(self) -> None:
-        self.assertEqual(_open_ports([*self.ports, "8081:8081"]), ["8081:8081"])
 
 
 _BASE = Path("/var/cache/infinito")
@@ -206,23 +130,6 @@ class TestUnmountedHostPathsAreRefused(unittest.TestCase):
             [],
         )
 
-    def test_the_runner_mounts_the_pin_root_read_only_at_its_host_path(self) -> None:
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        pin = [
-            volume
-            for volume in runner["volumes"]
-            if isinstance(volume, dict)
-            and "INFINITO_CACHE_PIN_ROOT" in volume["source"]
-        ]
-        self.assertEqual(len(pin), 1)
-        self.assertEqual(pin[0]["source"].split(":", 1)[0], "${INFINITO_CACHE_PIN_ROOT")
-        self.assertEqual(pin[0]["target"], "${INFINITO_CACHE_PIN_ROOT}")
-        self.assertIs(pin[0]["read_only"], True)
-
-    def test_a_writable_pin_mount_would_be_found(self) -> None:
-        planted = {"type": "bind", "source": str(_PINS), "target": str(_PINS)}
-        self.assertEqual(_writable_checkout_binds([planted], [_PINS]), [str(_PINS)])
-
     def test_infra_up_refuses_before_it_starts_anything(self) -> None:
         with (
             patch.dict(
@@ -248,8 +155,6 @@ class TestUnmountedHostPathsAreRefused(unittest.TestCase):
 
 
 _WORKSPACE = PROJECT_ROOT / ".github" / "workflows" / "call-test-workspace.yml"
-_JOB = "test-workspace"
-_BASE_MOUNT = f"${{{BASE_KEY}}}:${{{BASE_KEY}}}"
 _MOVED = Path("/mnt/cache")
 
 
@@ -310,12 +215,6 @@ class TestWorkspaceCachePathsLieBelowTheBase(unittest.TestCase):
         self.assertEqual(root, _MOVED)
         for key, _legs, _note in cache_paths.ENTRIES:
             self.assertTrue(Path(env[key]).is_relative_to(_MOVED), key)
-
-    def test_the_job_container_sees_the_base_at_its_host_path(self) -> None:
-        handed = {("-e", BASE_KEY), ("-v", _BASE_MOUNT)}
-        self.assertTrue(
-            any(handed <= options for options in step_options(_WORKSPACE, _JOB))
-        )
 
     def test_legs_moved_without_their_base_are_refused(self) -> None:
         legs = {

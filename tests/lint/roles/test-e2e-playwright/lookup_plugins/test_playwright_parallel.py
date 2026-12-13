@@ -27,10 +27,10 @@ _plugin = _load_module()
 
 
 def declared_caps() -> dict:
-    """Collect every role's ``playwright.parallel`` entry.
-
+    """
     Returns:
-        The declared value per role name, for the roles that declare one.
+        The declared ``playwright.parallel`` value per role name, for the roles
+        that declare one.
     """
     found = {}
     for role in sorted(

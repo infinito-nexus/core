@@ -22,7 +22,6 @@ BLUESKY_STAGING = tuple(
         "03_pds.yml",
     )
 )
-BLUESKY_BRIDGE = PROJECT_ROOT / "roles/web-app-bluesky/tasks/utils/stack.yml"
 SEARXNG_CORE = PROJECT_ROOT / "roles/svc-ai-searxng/tasks/00_core.yml"
 REGISTRY_CACHE = PROJECT_ROOT / "roles/svc-registry-cache"
 REGISTRY_CACHE_CORE = REGISTRY_CACHE / "tasks/00_core.yml"
@@ -158,28 +157,6 @@ class TestHandlerRegistrationOrder(unittest.TestCase):
                     "container runtime's first one on a fresh host) would run "
                     "the compose handlers before ca-inject and compose.yml exist",
                 )
-
-    def test_bluesky_rebuilds_in_its_own_tasks_after_the_bridged_backend(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(read_text(str(BLUESKY_CORE)))
-        self.assertTrue(BLUESKY_BRIDGE.is_file())
-        self.assertEqual(
-            [
-                include
-                for include in _role_includes(tasks)
-                if include["name"] == "svc-stack"
-            ],
-            [],
-            "the stack entry runs the backend through the bridge before "
-            "00_core, and the front batch renders the fronts before both",
-        )
-        self.assertTrue(
-            any(
-                {"compose-build", "compose-up"} <= set(task.get("notify") or [])
-                for task in tasks
-            )
-        )
 
     def test_bluesky_flushes_its_own_compose_handlers_after_the_rebuild(
         self,

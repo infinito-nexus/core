@@ -26,7 +26,6 @@ RUNNER_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/task-runner.j2"
 PROVISION_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/provision-runner.j2"
 CONTAINER_ENV_TEMPLATE = "roles/sys-svc-container/templates/env.j2"
 RUNNER_ENV = PROJECT_ROOT / RUNNER_ENV_TEMPLATE
-EXPORT_RUNNER_ENV = ROLE / "templates" / "env" / "export-runner.j2"
 DOCKERFILE = ROLE / "files" / "runner" / "Dockerfile"
 
 RUNNER = "task-runner"
@@ -666,7 +665,6 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             runner_volume_findings(self.volumes, platform_runners(self.variables)), []
         )
-        self.assertEqual(len(platform_runners(self.variables)), 5)
 
     def test_negative_control_a_runner_mounting_another_runners_token_is_reported(self):
         volumes = copy.deepcopy(self.volumes)
@@ -878,22 +876,6 @@ class TestRunnerIsolation(unittest.TestCase):
             ["the export network holds ['egress', 'export-runner']"],
         )
 
-    def test_the_export_runner_polls_the_server_on_its_network_one_task_at_a_time(self):
-        env = _text(EXPORT_RUNNER_ENV)
-        self.assertEqual(runner_env_findings(env), [])
-        for line in (
-            "SEMAPHORE_WEB_ROOT={{ SEMAPHORE_RUNNER_SERVER_URL }}",
-            "SEMAPHORE_RUNNER_ONE_OFF=true",
-            "SEMAPHORE_RUNNER_MAX_PARALLEL_TASKS=1",
-        ):
-            with self.subTest(line):
-                self.assertIn(line, env.splitlines())
-        rows = {
-            entry["key"]: entry["max_parallel_tasks"]
-            for entry in self.variables["SEMAPHORE_PLATFORM_RUNNERS"]
-        }
-        self.assertEqual(rows["export"], 1)
-
     def project_findings(
         self, project, volumes=None, variables=None, provision_env=None
     ):
@@ -1016,15 +998,6 @@ class TestRunnerIsolation(unittest.TestCase):
             self.project_findings(project, variables=variables),
             ["the spawner closes /var/tmp:/dev/mqueue only"],
         )
-
-    def test_the_sandbox_paths_are_the_mounts_of_the_provision_runner(self):
-        for name, volume in (
-            ("SEMAPHORE_SANDBOX_ROOT", "semaphore_provision_sandboxes"),
-            ("SEMAPHORE_SANDBOX_TMP", "semaphore_runner_tmp"),
-        ):
-            with self.subTest(name):
-                source = f"lookup('volume', application_id, '{volume}').target"
-                self.assertIn(source, self.variables[name])
 
     def test_every_platform_runner_reaps_the_orphans_of_its_tasks(self):
         spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]

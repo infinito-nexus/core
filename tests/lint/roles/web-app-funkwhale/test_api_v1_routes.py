@@ -44,9 +44,7 @@ def _v1_references() -> list[tuple[str, str]]:
 
 
 class TestApiV1Routes(unittest.TestCase):
-    def test_every_v1_reference_names_a_route_funkwhale_2_still_serves(
-        self,
-    ) -> None:
+    def test_every_v1_reference_names_a_route_funkwhale_2_still_serves(self) -> None:  # nocheck: test.text-presence -- absence scan over every api/v1 reference the role ships, with the scan's non-vacuity check  # fmt: skip
         references = _v1_references()
         self.assertTrue(references)
         stale = sorted(

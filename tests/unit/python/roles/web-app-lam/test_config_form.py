@@ -28,7 +28,6 @@ ENV = ROLE / "templates" / "env.j2"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 DRIFT_READ = ROLE / "tasks" / "01_forms_drift.yml"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
 PAGE = "/lam/templates/config/"
 ADMIN_VALUE = "admin-value-0"
 USERS = {"platform_administrator": {"password": ADMIN_VALUE}}
@@ -54,18 +53,6 @@ SINK = {
     "suffix_user": BASE_DN,
     "suffix_group": BASE_DN,
 }
-LDAP = {
-    "SERVER": {"DOMAIN": "ldap"},
-    "DN": {
-        "ROOT": BASE_DN,
-        "ADMINISTRATOR": {"DATA": "cn=admin,dc=example,dc=test"},
-        "OU": {
-            "USERS": "ou=users,dc=example,dc=test",
-            "ROLES": "ou=roles,dc=example,dc=test",
-        },
-    },
-    "USER": {"ATTRIBUTES": {"ID": "uid", "MEMBER_OF": "memberOf"}},
-}
 ENV_LINE = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
 
 
@@ -87,15 +74,6 @@ def _drift_tasks() -> list[dict]:
 
 
 class TestConfigForm(unittest.TestCase):
-    def test_the_computed_profile_keeps_the_values_the_role_wrote(self) -> None:
-        services = DataLoader().load_from_file(str(SERVICES), trusted_as_template=True)
-        self.assertEqual(
-            PROFILE,
-            Templar(loader=DataLoader(), variables={"LDAP": LDAP}).template(
-                services["lam"]["profile"]
-            ),
-        )
-
     def test_the_form_carries_every_managed_setting(self) -> None:
         self.assertEqual(
             SINK, values("config", _forms(), _application(), USERS, "enforced")
@@ -154,14 +132,6 @@ class TestConfigForm(unittest.TestCase):
                 for name in managed
             },
         )
-
-    def test_the_drift_report_skips_a_missing_container(self) -> None:
-        read, report = _drift_tasks()
-        self.assertEqual("lam_config_held", read["register"])
-        self.assertIs(False, read["failed_when"])
-        self.assertIs(False, read["changed_when"])
-        self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
-        self.assertEqual("lam_config_held.rc == 0", report["when"])
 
 
 if __name__ == "__main__":

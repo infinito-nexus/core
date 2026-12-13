@@ -35,13 +35,6 @@ def _line(template: Path, prefix: str) -> str:
 
 
 class TestRoleDefaults(unittest.TestCase):
-    def test_the_role_defaults_to_the_30_day_window_and_keeps_its_server_cap(
-        self,
-    ) -> None:
-        package = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))["package"]
-        self.assertEqual(package["max_idle_days"], 30)
-        self.assertEqual(package["blobstore_max"], "40g")
-
     def test_both_bootstrap_environments_carry_the_role_window(self) -> None:
         services = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
 

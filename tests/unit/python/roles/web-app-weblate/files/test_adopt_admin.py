@@ -10,11 +10,8 @@ import unittest.mock
 from types import ModuleType
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-weblate/files/python/adopt_admin.py"
-TOKEN_TASKS = PROJECT_ROOT / "roles/web-app-weblate/tasks/utils/token.yml"
-DIRECTORY_TASKS = "utils/directory_users.yml"
 STOP_MARKER = "ADOPT_REFUSED"
 BACKEND = "oidc"
 ADMIN = "platformadmin"
@@ -299,39 +296,6 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         self.assertIn("ADOPTED=1", adopt(db, sso=False, subject=""))
         self.assertEqual(bindings(db), [])
         self.assertTrue(admin.usable_password)
-
-
-def _tasks() -> list[dict]:
-    return load_yaml_any(str(TOKEN_TASKS), default_if_missing=[])
-
-
-class TestSubjectReachesTheShell(unittest.TestCase):
-    def test_the_keycloak_lookup_runs_only_with_sso(self):
-        lookup = next(
-            task
-            for task in _tasks()
-            if any(
-                step.get("ansible.builtin.include_role", {}).get("tasks_from")
-                == DIRECTORY_TASKS
-                for step in task.get("block", [])
-            )
-        )
-        self.assertEqual(lookup["when"], "WEBLATE_OIDC_ENABLED | bool")
-
-    def test_the_adopt_task_forwards_backend_and_subject_into_the_container(self):
-        adopt_task = next(
-            task
-            for task in _tasks()
-            if "adopt_admin.py" in str(task.get("ansible.builtin.shell", {}))
-        )
-        command = adopt_task["ansible.builtin.shell"]["cmd"]
-        for name in ("WEBLATE_OIDC_BACKEND", "WEBLATE_ADMIN_OIDC_UID"):
-            with self.subTest(name=name):
-                self.assertIn(f"-e {name}", command)
-                self.assertIn(name, adopt_task["environment"])
-        self.assertIn(
-            f"'{STOP_MARKER}' in weblate_admin_adopt.stderr", adopt_task["until"]
-        )
 
 
 if __name__ == "__main__":

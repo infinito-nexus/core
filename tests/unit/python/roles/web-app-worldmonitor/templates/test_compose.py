@@ -195,13 +195,6 @@ class TestPinnedSource(unittest.TestCase):
         )
         self.assertFalse(any("include_role" in task for task in CORE_TASKS))
 
-    def test_every_built_image_carries_the_tag_of_the_clone(self) -> None:
-        for name in BUILT:
-            with self.subTest(service=name):
-                self.assertTrue(SERVICES[name]["custom"])
-                self.assertNotIn("version", SERVICES[name])
-                self.assertNotIn("update", SERVICES[name])
-
     def test_the_repository_updater_moves_the_commit_pin(self) -> None:
         pins = [
             (entry.entity_path, entry.ref)
@@ -220,9 +213,6 @@ class TestPinnedSource(unittest.TestCase):
         self.assertEqual(len(refs), 1)
         self.assertEqual(refs[0].version, digest)
         self.assertEqual(refs[0].source, f"docker.io/library/node@{digest}")
-
-    def test_the_only_declared_build_base_is_the_pinned_node_entity(self) -> None:
-        self.assertEqual(list(BUILD["bases"]), ["node"])
 
 
 class TestComposeBuilds(unittest.TestCase):

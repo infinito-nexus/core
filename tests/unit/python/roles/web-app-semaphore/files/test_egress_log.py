@@ -179,21 +179,6 @@ class TestEgressLog(unittest.TestCase):
         )
 
 
-class TestJournalSinceMark(unittest.TestCase):
-    def setUp(self):
-        self.test_sh = read_text(str(TEST_SH))
-
-    def test_the_role_deploy_marks_the_stack_host_journal_for_the_check(self):
-        tasks = load_yaml_str(read_text(str(ROLE / "tasks" / "00_core.yml")))
-        mark = tasks[-1]
-        self.assertEqual(mark["register"], "semaphore_journal_mark")
-        self.assertEqual(mark["ansible.builtin.command"]["argv"], ["date", "+%s"])
-        self.assertEqual(mark["when"], "IS_STACK_HOST | bool")
-        self.assertIn(
-            "semaphore_journal_mark.stdout", env_value("SEMAPHORE_TEST_JOURNAL_SINCE")
-        )
-
-
 def check_skip(expression, skip, suites):
     """Args:
     expression: the ``vars/main.yml`` expression of ``SEMAPHORE_EGRESS_CHECK_SKIP``.

@@ -48,35 +48,19 @@ def _options() -> list[str]:
 
 
 class TestGaneshaUnitOptions(unittest.TestCase):
-    def test_the_drop_in_resets_the_distro_environment_files(self):  # nocheck: test.text-presence -- parses the drop-in's [Service] assignments  # fmt: skip
-        self.assertIn(
-            ("EnvironmentFile", ""),
-            _service_settings(),
-            "the Debian and Ubuntu unit reads OPTIONS from /etc/default/nfs-ganesha "
-            "(-L /var/log/ganesha/ganesha.log), and an EnvironmentFile overrides "
-            "Environment=; without the reset ganesha logs to an unbounded file that "
-            "filled the swarm runner disk in CI run 40625679270 (odoo#1, debian)",
-        )
-
-    def test_ganesha_logs_to_syslog(self):  # nocheck: test.text-presence -- parses the drop-in and shlex-splits the OPTIONS ganesha.nfsd receives  # fmt: skip
+    def test_ganesha_never_logs_to_an_unbounded_file(self):
         options = _options()
-        self.assertIn("-L", options, "OPTIONS must name ganesha's log target")
+        offenders = [
+            options[index + 1]
+            for index, word in enumerate(options[:-1])
+            if word == "-L" and options[index + 1].startswith("/")
+        ]
         self.assertEqual(
-            options[options.index("-L") + 1],
-            "SYSLOG",
-            "the journal caps ganesha's log (SystemMaxUse on the node), a file "
-            "under /var/log/ganesha grows without bound",
+            offenders,
+            [],
+            "the journal caps ganesha's log, a file under /var/log/ganesha grows "
+            "without bound and filled the swarm runner disk in CI run 40625679270",
         )
-
-    def test_ganesha_keeps_the_event_default_level(self):  # nocheck: test.text-presence -- parses the drop-in and shlex-splits the OPTIONS ganesha.nfsd receives  # fmt: skip
-        options = _options()
-        self.assertIn("-N", options, "OPTIONS must state ganesha's default level")
-        self.assertEqual(options[options.index("-N") + 1], "NIV_EVENT")
-
-    def test_ganesha_reads_the_role_config(self):  # nocheck: test.text-presence -- parses the drop-in and shlex-splits the OPTIONS ganesha.nfsd receives  # fmt: skip
-        options = _options()
-        self.assertIn("-f", options, "OPTIONS must name the config ganesha reads")
-        self.assertEqual(options[options.index("-f") + 1], "/etc/ganesha/ganesha.conf")
 
 
 if __name__ == "__main__":

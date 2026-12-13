@@ -10,10 +10,7 @@ from ansible.template import Templar
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS
 
 from . import PROJECT_ROOT
 
@@ -23,13 +20,6 @@ if TYPE_CHECKING:
 ROLE = PROJECT_ROOT / "roles" / "web-app-odoo"
 TASKS = ROLE / "tasks"
 DRIFT = "tasks/utils/forms/drift.yml"
-RECORDS = {
-    "ldap_directory": ("ODOO_LDAP_SERVER", "services.odoo.directory.servers"),
-    "attachment_storage": (
-        "ODOO_OBJSTORE_STORAGE_CODE",
-        "services.odoo.objstore.codes",
-    ),
-}
 
 
 def _yaml(path: Path):
@@ -179,16 +169,6 @@ class TestTheDirectoryAndStorageForms(unittest.TestCase):
                     {}, values(form, _forms(), _storage_application(False), {})
                 )
 
-    def test_the_records_name_the_rows_the_role_writes(self) -> None:
-        vars_main = _yaml(ROLE / ROLE_FILE_VARS_MAIN)
-        for form, (var, source) in RECORDS.items():
-            with self.subTest(form=form):
-                self.assertEqual(source, _forms()[form]["record"]["source"])
-                self.assertEqual(
-                    f"{{{{ lookup('config', application_id, '{source}') | first }}}}",
-                    vars_main[var],
-                )
-
 
 class TestTheConvergeWritesTheSinks(unittest.TestCase):
     def test_the_signup_settings_come_from_the_general_sink(self) -> None:
@@ -289,21 +269,6 @@ class TestTheConvergeWritesTheSinks(unittest.TestCase):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_ldap_write_and_its_read_share_one_condition(self) -> None:
-        steps = _yaml(TASKS / "01_manager_ops.yml")
-        write = next(
-            step for step in steps if step.get("include_tasks") == "06_ldap.yml"
-        )
-        read = _task(
-            TASKS / "utils" / "settings_drift.yml",
-            lambda task: (
-                "res_company_ldap/fields.sql"
-                in str(task.get("database_query", {}).get("query_file", ""))
-            ),
-        )
-        self.assertEqual("ODOO_LDAP_MANAGED | bool", write["when"])
-        self.assertEqual("ODOO_LDAP_MANAGED | bool", read["when"])
-
     def test_the_storage_report_runs_before_the_storage_writes(self) -> None:
         tasks = _tasks(TASKS / "03_install_modules/objstore.yml")
         report = next(

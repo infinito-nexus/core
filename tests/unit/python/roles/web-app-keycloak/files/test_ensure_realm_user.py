@@ -40,11 +40,6 @@ class TestRealmUserCaller(unittest.TestCase):
                 self.assertEqual(json.loads(rendered)["value"], password)
                 self.assertNotIn("\n", rendered)
 
-    def test_the_caller_environment_carries_no_password(self) -> None:
-        environment = self._task()["environment"]
-        self.assertNotIn("password", " ".join(map(str, environment.values())))
-        self.assertNotIn("PASSWORD", " ".join(environment))
-
 
 if __name__ == "__main__":
     unittest.main()

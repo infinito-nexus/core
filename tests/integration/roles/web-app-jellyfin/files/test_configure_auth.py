@@ -1,4 +1,3 @@
-import importlib
 import os
 import re
 import subprocess
@@ -7,11 +6,9 @@ import unittest
 from pathlib import Path
 from typing import NamedTuple
 
-from utils.cache.files import read_text
+from utils.cache.files import PROJECT_ROOT, read_text
 
-SCRIPT = importlib.import_module(
-    "tests.unit.python.roles.web-app-jellyfin.files.test_configure_auth"
-).SCRIPT
+SCRIPT = PROJECT_ROOT / "roles/web-app-jellyfin/files/shell/configure-auth.sh"
 
 AUTH_RESPONSE = (
     '{"User":{"Name":"administrator","ServerId":"e5c","Id":"a1b2c3d4",'

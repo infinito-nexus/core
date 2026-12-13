@@ -8,7 +8,6 @@ from ansible.errors import AnsibleUndefinedVariable
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils.cache import PROJECT_ROOT as WALKED_ROOT
 from utils.cache.files import iter_project_files_with_content, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.templating.ansible import _trust_as_template
@@ -149,15 +148,6 @@ def _reader_tasks(reader: str) -> list[dict]:
 
 
 class TestEveryIncludeOfTheMemberUtilsPassesItsParameters(unittest.TestCase):
-    def test_the_walk_covers_this_checkout(self) -> None:
-        self.assertEqual(Path(WALKED_ROOT).resolve(), PROJECT_ROOT)
-
-    def test_the_utils_document_the_attribute_parameters(self) -> None:  # nocheck: test.text-presence -- non-vacuity guard: the parsed Param docs drive the include-parameter lint below  # fmt: skip
-        self.assertIn("rbac_sync_attributes", _params(SYNC))
-        self.assertIn("rbac_sync_attributes", _params(COLLECT))
-        self.assertIn("rbac_members_attributes", _params(MEMBERS))
-        self.assertIn("rbac_users_attributes", _params(USERS))
-
     def test_every_member_search_renders_along_every_include_chain(self) -> None:
         for path, includes in _roots().items():
             for task, target in includes:

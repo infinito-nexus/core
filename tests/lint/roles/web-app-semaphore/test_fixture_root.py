@@ -167,7 +167,7 @@ class TestFixtureRoot(unittest.TestCase):
             distinct_findings(self.vars, load_yaml_any(str(APP_CONTROL_VARS))), []
         )
 
-    def test_negative_control_a_fixture_key_equal_to_app_control_or_target_is_caught(
+    def test_negative_control_a_fixture_key_equal_to_app_control_or_target_is_caught(  # nocheck: test.text-presence -- runs distinct_findings on planted vars
         self,
     ):
         app_control = load_yaml_any(str(APP_CONTROL_VARS))

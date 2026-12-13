@@ -68,6 +68,14 @@ class TestTheRecoveryKeyIsKeptAndUsable(unittest.TestCase):
         )
         self.assertLess(load, login)
 
+    def test_the_recovery_path_ends_by_rebuilding_the_approle(self):
+        tasks = tasks_of("utils/recover.yml")
+        self.assertEqual(
+            tasks[-1]["ansible.builtin.include_tasks"],
+            "../02_auth.yml",
+            "minting a root token without re-pinning leaves the deploy no better off",
+        )
+
 
 class TestTheAppliedStateIsRecorded(unittest.TestCase):
     def test_the_record_is_the_last_thing_the_rotation_does(self):

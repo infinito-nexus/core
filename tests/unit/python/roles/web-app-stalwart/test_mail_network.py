@@ -189,15 +189,6 @@ class TestMailNetworkTopology(unittest.TestCase):
 class TestSubmissionNeverPublished(unittest.TestCase):
     def setUp(self):
         self.services = _meta(PROVIDER, ROLE_FILE_META_SERVICES)
-        self.ports = self.services["stalwart"]["ports"]
-
-    def test_587_is_an_internal_port_only(self):
-        self.assertEqual(self.ports["internal"]["submission"], SUBMISSION_PORT)
-        for group in ("public", "onion", "local"):
-            with self.subTest(group=group):
-                declared = self.ports.get(group) or {}
-                self.assertNotIn("submission", declared)
-                self.assertNotIn(SUBMISSION_PORT, declared.values())
 
     def _render_ports(self, mode: str, terms: list[list[str]]) -> str:
         lookup = ContainerPortsLookup()

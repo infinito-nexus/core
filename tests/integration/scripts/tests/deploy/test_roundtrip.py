@@ -243,9 +243,6 @@ def drill_tail(assert_rc: int) -> subprocess.CompletedProcess:
 
 
 class TestRoundtripMarker(unittest.TestCase):
-    def setUp(self) -> None:
-        self.gate = read_text(str(GATE))
-
     def test_the_drill_completes_with_the_marker_after_the_state_assertion(
         self,
     ) -> None:
@@ -278,9 +275,6 @@ class TestRoundtripMarker(unittest.TestCase):
                     preflight="",
                 )
                 self.assertEqual(run.returncode, code, run.stderr)
-
-    def test_the_gate_no_longer_matches_a_workflow_step_name(self) -> None:
-        self.assertNotIn("provision/deploy/e2e/verify per round", self.gate)
 
 
 class TestRoundtripSwarmNetwork(unittest.TestCase):

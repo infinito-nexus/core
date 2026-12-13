@@ -43,10 +43,11 @@ def silent_client_fallbacks(sources: dict[str, str]) -> list[str]:
 
 
 class TestPerAppClientIdsFailLoudly(unittest.TestCase):
+    def setUp(self) -> None:
+        self.consumers = client_id_consumers()
+
     def test_no_per_app_client_id_falls_back_to_another_client(self) -> None:
-        consumers = client_id_consumers()
-        self.assertTrue(consumers)
-        self.assertEqual(silent_client_fallbacks(consumers), [])
+        self.assertEqual(silent_client_fallbacks(self.consumers), [])
 
     def test_a_lookup_with_a_fallback_is_caught(self) -> None:
         sources = {

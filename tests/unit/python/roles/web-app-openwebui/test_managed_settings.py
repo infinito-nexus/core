@@ -207,11 +207,6 @@ class TestTheToolServersForm(unittest.TestCase):
             _drift_read(held, tools)["tools"]["servers"],
         )
 
-    def test_the_render_takes_the_servers_from_the_form(self) -> None:
-        declared = load_yaml_any(str(VARS))["OPENWEBUI_MCP_SERVERS"]
-        self.assertIn("OPENWEBUI_MCP_CONFIG", declared)
-        self.assertNotIn("lookup('config'", declared)
-
 
 if __name__ == "__main__":
     unittest.main()

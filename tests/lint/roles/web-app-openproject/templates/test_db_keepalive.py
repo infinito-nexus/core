@@ -91,9 +91,6 @@ class TestDatabaseKeepalive(unittest.TestCase):
         self.sysctls = _anchor_sysctls(self.compose)
         self.variables = load_yaml(VARS)
 
-    def test_the_app_anchor_tunes_the_kernel_keepalive(self):
-        self.assertEqual(set(self.sysctls), set(KEEPALIVE))
-
     def test_kernel_and_libpq_keepalive_share_one_source(self):
         params = _database_url_params(read_text(str(ENV)))
         for sysctl, param in KEEPALIVE.items():

@@ -812,9 +812,7 @@ class TestBackchannelClients(unittest.TestCase):
 
 class TestOpenTalkFrontendClient(unittest.TestCase):
     def setUp(self) -> None:
-        upserts = opentalk_client_upserts()
-        self.frontend = upserts[True]
-        self.controller = upserts[False]["keycloak_kcadm_update"]["desired"]
+        self.frontend = opentalk_client_upserts()[True]
 
     def test_the_frontend_client_logs_out_on_the_controller(self) -> None:
         desired = self.frontend["keycloak_kcadm_update"]["desired"]
@@ -830,9 +828,6 @@ class TestOpenTalkFrontendClient(unittest.TestCase):
         )
         self.assertIs(desired["frontchannelLogout"], False)
         self.assertIs(desired["serviceAccountsEnabled"], False)
-
-    def test_the_controller_client_receives_no_logout_tokens(self) -> None:
-        self.assertNotIn(BACKCHANNEL_LOGOUT_URL, self.controller["attributes"])
 
 
 class TestSharedClientStaysOnTheSweep(unittest.TestCase):

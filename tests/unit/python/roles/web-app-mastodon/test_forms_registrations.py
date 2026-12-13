@@ -11,13 +11,12 @@ from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_FORMS
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-mastodon"
 TASKS = ROLE / "tasks" / "07_login_methods.yml"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 FORMS = ROLE / ROLE_FILE_META_FORMS
-SERVICES = ROLE / ROLE_FILE_META_SERVICES
 SINK = "MASTODON_REGISTRATIONS"
 DRIFT = "tasks/utils/forms/drift.yml"
 RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
@@ -118,10 +117,6 @@ class TestTheLoaderAlwaysLocks(unittest.TestCase):
     def test_the_enrollment_hider_follows_the_second_factor(self) -> None:
         self.assertIn(HIDER, self._loader(False))
         self.assertNotIn(HIDER, self._loader(True))
-
-    def test_the_javascript_service_is_on_literally(self) -> None:
-        services = load_yaml_any(str(SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib
 import os
 import subprocess
 import tempfile
@@ -8,15 +7,23 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
-
-_unit = importlib.import_module(
-    "tests.unit.python.scripts.github.runner.test_raise_sysctl_floors"
-)
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 SCRIPT = PROJECT_ROOT / "scripts" / "github" / "runner" / "raise_sysctl_floors.sh"
-RUNNER_VARS = _unit.RUNNER_VARS
-INSTANCES_KEY = _unit.INSTANCES_KEY
-runner_floors = _unit.runner_floors
+RUNNER_VARS = PROJECT_ROOT / "roles" / "svc-runner" / ROLE_FILE_VARS_MAIN
+INSTANCES_KEY = "fs.inotify.max_user_instances"
+
+
+def runner_floors() -> dict[str, str]:
+    """
+    Returns:
+        RUNNER_SYSCTL_PARAMETERS of svc-runner as strings.
+    """
+    parameters = load_yaml_any(str(RUNNER_VARS))["RUNNER_SYSCTL_PARAMETERS"]
+    return {key: str(value) for key, value in parameters.items()}
+
+
 HOSTED_IMAGE = {
     "fs.inotify.max_user_instances": "1280",
     "fs.inotify.max_user_watches": "655360",

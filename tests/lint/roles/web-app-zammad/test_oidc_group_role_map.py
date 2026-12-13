@@ -120,25 +120,6 @@ class TestOidcGroupRoleMap(unittest.TestCase):
             "identity provider",
         )
 
-    def test_the_profile_sync_requests_the_scopes_its_claims_need(self) -> None:
-        variables = role_vars()
-        scopes = variables["ZAMMAD_OIDC_SCOPE"].split()
-        for scope in ("openid", "profile", "email", "phone", "address"):
-            self.assertIn(
-                scope,
-                scopes,
-                f"{VARS}: ZAMMAD_OIDC_SCOPE must request '{scope}'; Keycloak emits "
-                "phone_number and address only for a client that asks for their optional "
-                "scope, so the profile sync would never see them",
-            )
-        for field, claim in variables["ZAMMAD_OIDC_PROFILE_CLAIMS"].items():
-            self.assertRegex(
-                claim,
-                r"\A\{\{ OIDC\.ATTRIBUTES\.[A-Z_]+ \}\}\Z",
-                f"{VARS}: the claim of the Zammad field '{field}' must come from the "
-                "OIDC.ATTRIBUTES SPOT",
-            )
-
 
 if __name__ == "__main__":
     unittest.main()

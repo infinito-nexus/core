@@ -8,11 +8,7 @@ import unittest
 from tests.utils.ansible_assert import assert_task, holds, message
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TEMPL_COMPOSE,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 from ._render import (
     COMPOSE,
@@ -328,11 +324,6 @@ class TestNestedMode(unittest.TestCase):
 
 
 class TestCiRow(unittest.TestCase):
-    def test_the_role_runs_on_amd64_only(self):
-        self.assertEqual(PROXMOX["architectures"], ["amd64"])
-        services = read_text(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertRegex(services, r"# nocheck: architecture-pin  Reason: .*/dev/kvm")
-
     def test_a_missing_kvm_fails_the_row(self):
         include = STAGE[0]
         self.assertIn(

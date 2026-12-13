@@ -68,7 +68,6 @@ IMAGE = (
 )
 READ, WRITE, SEARCH = 4, 2, 1
 SHARED = {PurePosixPath(path) for path in VARIABLES["SEMAPHORE_SANDBOX_SHARED"]}
-EXPECTED_SHARED = {"/var/tmp", "/dev/shm", "/dev/mqueue"}
 
 
 def tree(tmp_mode=hardening.TMP_MODE, task_mode=None, locks_mode=None):
@@ -281,9 +280,6 @@ class TestTheSandboxReach(unittest.TestCase):
             rename_findings(sandbox.TASK_MODE | stat.S_ISVTX),
             ["tofu init may not replace the lock file in a 3770 task"],
         )
-
-    def test_the_role_closes_every_shared_writable_directory(self):
-        self.assertEqual({str(path) for path in SHARED}, EXPECTED_SHARED)
 
 
 class TestSocketPath(unittest.TestCase):

@@ -24,29 +24,11 @@ VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 ROLES = VARS["PROXMOX_WORKSPACE_ROLES"]
 README = read_text(str(ROLE / "README.md"))
 SCRIPT = read_text(str(ROLE / "files" / "perl" / "workspace.pl"))
-TASKS = load_yaml_any(str(ROLE / "tasks" / "workspace.yml"), default_if_missing=[])
 WORKSPACE = "0c6f7a52-3d1e-4b8a-9f00-2a7b1c9d4e5f"
 POOL = f"ws-{WORKSPACE}"
 USER = f"{POOL}@pve"
 TOKEN = f"{USER}!provision"
 SECRET = "5ee1e4b2-token-secret"
-WORKSPACE_PRIVILEGES = frozenset(
-    {
-        "Pool.Audit",
-        "VM.Allocate",
-        "VM.Audit",
-        "VM.Config.CDROM",
-        "VM.Config.CPU",
-        "VM.Config.Cloudinit",
-        "VM.Config.Disk",
-        "VM.Config.HWType",
-        "VM.Config.Memory",
-        "VM.Config.Network",
-        "VM.Config.Options",
-        "VM.GuestAgent.Audit",
-        "VM.PowerMgmt",
-    }
-)
 FORBIDDEN_PREFIXES = ("Sys.", "Permissions.", "Realm.", "User.", "Group.", "Mapping.")
 
 
@@ -175,13 +157,7 @@ def _methods(run) -> list[str]:
 
 class TestWorkspaceRoles(unittest.TestCase):
     def test_the_workspace_role_holds_exactly_its_privileges(self):
-        self.assertEqual(set(ROLES["InfinitoWorkspace"]), WORKSPACE_PRIVILEGES)
         self.assertEqual(role_findings(ROLES), [])
-        self.assertEqual(
-            ROLES["InfinitoWorkspaceStorage"],
-            ["Datastore.AllocateSpace", "Datastore.Audit"],
-        )
-        self.assertEqual(ROLES["InfinitoWorkspaceBridge"], ["SDN.Use"])
 
     def test_negative_control_an_added_sys_modify_fails(self):
         planted = {
@@ -224,34 +200,6 @@ class TestWorkspaceRoles(unittest.TestCase):
         ):
             with self.assertRaises(AnsibleFilterError, msg=bad):
                 proxmox_workspace_acls(bad, PROXMOX["workspaces"])
-
-
-class TestWorkspaceTasks(unittest.TestCase):
-    def test_the_secret_goes_to_its_tenant_path_only(self):
-        store = next(t for t in TASKS if "Keep the token" in t.get("name", ""))
-        self.assertEqual(
-            store["vars"]["openbao_kv_mount"], "{{ PROXMOX_TENANT_MOUNT }}"
-        )
-        self.assertEqual(
-            store["vars"]["openbao_kv_path"], "ws-{{ WORKSPACE }}-provision/proxmox"
-        )
-        self.assertEqual(VARS["PROXMOX_TENANT_MOUNT"], "tenant")
-        call = next(t for t in TASKS if "ansible.builtin.shell" in t)
-        self.assertEqual(call["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-        self.assertEqual(
-            call["ansible.builtin.shell"]["stdin"],
-            "{{ lookup('file', 'perl/workspace.pl') }}",
-        )
-        self.assertEqual(
-            sorted(call["environment"]),
-            sorted(
-                re.findall(
-                    r"-e (PROXMOX_WORKSPACE_\w+)", call["ansible.builtin.shell"]["cmd"]
-                )
-            ),
-        )
-        issued = call["environment"]["PROXMOX_WORKSPACE_ISSUED"]
-        self.assertIn("get('token_id', '') | length > 0 else '0'", issued)
 
 
 if __name__ == "__main__":

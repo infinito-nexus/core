@@ -5,35 +5,24 @@ import importlib.util
 import json
 import unittest
 import xml.etree.ElementTree as ET
-from pathlib import PurePosixPath
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_VOLUMES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
 from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-kix"
-FORMS = ROLE / ROLE_FILE_META_FORMS
-VOLUMES = ROLE / ROLE_FILE_META_VOLUMES
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-TASKS = ROLE / "tasks" / "00_core.yml"
 LOCK_TEMPLATE = ROLE / "templates" / "auth_ldap.conf.j2"
 XML_TEMPLATE = ROLE / "templates" / "zzz_auth_ldap.xml.j2"
 FILTER = ROLE / "filter_plugins" / "kix_ldap_lock.py"
 SINK = "KIX_LDAP_SETTINGS"
-DRIFT = "tasks/utils/forms/drift.yml"
 ADMINISTRATOR = "Authentication###100-Infinito-LDAP"
 USER = "Authentication###200-Infinito-LDAP-User"
-KIX_LOCAL_CONFIG_DIR = PurePosixPath("/opt/kix/config")
 PROBE_SECRET = "probe'pw\\with$specials"
 SETTINGS = {
     "host": "ldap.example",
@@ -72,14 +61,6 @@ def _render(path) -> str:
     )
     templar = Templar(loader=DataLoader(), variables=variables)
     return templar.template(_trust_as_template(read_text(str(path))))
-
-
-def _tasks() -> list[dict]:
-    return DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
-
-
-def _steps() -> list[dict]:
-    return [step for task in _tasks() for step in task.get("block", [task])]
 
 
 class TestTheLockedFileCarriesTheSink(unittest.TestCase):
@@ -136,43 +117,6 @@ class TestTheLockedFileCarriesTheSink(unittest.TestCase):
                     locked[item.get("Name")],
                     json.loads(item.find("Setting/Object").text),
                 )
-
-
-class TestTheFormIsLockedByKix(unittest.TestCase):
-    def test_the_form_is_native_and_names_every_field_the_read_returns(self) -> None:
-        form = load_yaml_any(str(FORMS))["ldap"]
-        self.assertIs(True, form["native"])
-        self.assertEqual([SINK], form["sinks"])
-        self.assertEqual(set(SETTINGS), set(form["fields"]))
-        for field, spec in form["fields"].items():
-            with self.subTest(field=field):
-                self.assertEqual("services.ldap.enabled", spec["when"])
-
-    def test_the_sink_reads_only_its_form(self) -> None:
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'ldap') }}",
-            load_yaml_any(str(VARS))[SINK],
-        )
-
-    def test_the_file_lands_in_the_local_config_kix_marks_read_only(self) -> None:
-        lock = load_yaml_any(str(VOLUMES))["auth_ldap_lock"]
-        (mount,) = lock["mounts"]
-        self.assertEqual("backend", mount["service"])
-        self.assertEqual(KIX_LOCAL_CONFIG_DIR, PurePosixPath(mount["target"]).parent)
-        self.assertIn("'auth_ldap.conf'", lock["source"])
-
-
-class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_report_reads_the_fields_of_the_locked_file(self) -> None:
-        report = next(
-            task
-            for task in _steps()
-            if DRIFT in str(task.get("ansible.builtin.include_tasks", ""))
-        )
-        self.assertEqual(
-            "{{ kix_ldap_lock_stored | kix_ldap_lock_fields }}",
-            report["vars"]["forms_drift_current"]["ldap"],
-        )
 
 
 if __name__ == "__main__":

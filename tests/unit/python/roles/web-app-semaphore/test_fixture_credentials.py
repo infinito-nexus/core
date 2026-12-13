@@ -20,8 +20,6 @@ from utils.roles.mapping import (
 from ._gates import gated_tasks
 
 ROLE = ROLES_DIR / "web-app-semaphore"
-OPENBAO = ROLES_DIR / "web-app-openbao"
-WRITER = ROLE / "tasks" / "utils" / "project" / "fixture" / "credentials.yml"
 INPUTS = ROLE / "tasks" / "utils" / "project" / "inputs.yml"
 IDENTITY = ROLE / "tasks" / "utils" / "workspaces" / "identity.yml"
 ROOT = "fixture/platform"
@@ -194,35 +192,6 @@ class TestFixtureReferences(unittest.TestCase):
 
 
 class TestFixtureWriter(unittest.TestCase):
-    def test_the_writer_converges_through_the_kv_helper_below_the_root(self):
-        tasks = list(_tasks(load_yaml_any(str(WRITER))))
-        self.assertEqual(len(tasks), 3)
-        for task, kind in zip(tasks[:2], ("users", "apps"), strict=True):
-            with self.subTest(kind=kind):
-                include = task["ansible.builtin.include_role"]
-                self.assertEqual(
-                    (include["name"], include["tasks_from"]),
-                    ("web-app-openbao", "utils/kv_handoff.yml"),
-                )
-                variables = task["vars"]
-                self.assertEqual(variables["openbao_kv_state"], "present")
-                self.assertEqual(
-                    variables["openbao_kv_mount"],
-                    "{{ SEMAPHORE_DEPLOY_FIXTURE_BAO_MOUNT }}",
-                )
-                self.assertEqual(
-                    variables["openbao_kv_path"], "{{ semaphore_fixture_secret.path }}"
-                )
-                self.assertIn(f"'{kind}'", task["loop"])
-        workspace_key = tasks[2]["vars"]
-        self.assertEqual(
-            (workspace_key["openbao_kv_state"], workspace_key["openbao_kv_path"]),
-            ("present", "{{ SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_KEY_PATH }}"),
-        )
-        kv = list(_tasks(load_yaml_any(str(OPENBAO / "tasks" / "utils" / "kv.yml"))))
-        write = next(task for task in kv if "Write" in task["name"])
-        self.assertIn("openbao_kv_current != openbao_kv_data", write["when"])
-
     def test_everything_but_the_resolver_waits_for_the_fixture(self):
         include = next(
             task

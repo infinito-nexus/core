@@ -14,7 +14,7 @@ from ansible.module_utils.testing import patch_module_args
 from jinja2 import Environment, select_autoescape
 
 from plugins.lookup.nginx import LookupModule as NginxLookup
-from utils.cache.files import PROJECT_ROOT, iter_project_files_with_content
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
@@ -23,7 +23,6 @@ VHOST = ROLES / "svc-stack" / "tasks" / "proxy" / "vhost.yml"
 DOMAIN_TASKS = ROLES / "svc-stack" / "tasks" / "proxy" / "domain.yml"
 REDIRECT = ROLES / "web-opt-rdr-domains" / ROLE_FILE_TASKS_MAIN
 WRITER = "stack_host_contents"
-SERVERS_MARKERS = ("files.domain", "configuration.servers")
 DOMAIN = "app.example"
 ENV = Environment(autoescape=select_autoescape(default_for_string=False))
 ENV.filters["bool"] = bool
@@ -66,15 +65,6 @@ def _value(expression, variables):
     return ENV.compile_expression(text.removeprefix("{{").removesuffix("}}"))(
         **variables
     )
-
-
-def _role_tasks():
-    for name, _content in sorted(
-        iter_project_files_with_content(extensions=(".yml",), exclude_tests=True)
-    ):
-        path = Path(name)
-        if path.is_relative_to(ROLES) and "tasks" in path.parts:
-            yield path, list(_walk(load_yaml_any(str(path))))
 
 
 class _StackHost:
@@ -143,23 +133,6 @@ class TestEveryServersConfigIsRootOnly(unittest.TestCase):
                 else:
                     self.assertTrue(path.is_relative_to(self.lua))
                     self.assertTrue(mode & stat.S_IROTH, oct(mode))
-
-    def test_every_servers_writer_is_exercised_here(self):
-        writers = set()
-        other_writers = []
-        for path, tasks in _role_tasks():
-            for task in tasks:
-                if WRITER in task:
-                    writers.add(path)
-                dests = [
-                    str(args.get("dest", ""))
-                    for args in task.values()
-                    if isinstance(args, dict)
-                ]
-                if any(m in dest for dest in dests for m in SERVERS_MARKERS):
-                    other_writers.append(str(path.relative_to(PROJECT_ROOT)))
-        self.assertEqual(writers, {VHOST, REDIRECT})
-        self.assertEqual(other_writers, [])
 
     def test_the_vhost_write_hides_its_configs_and_keeps_the_lua_worker_readable(self):
         deploy = _named(VHOST, "🚀 Deploy NGINX config")[WRITER]

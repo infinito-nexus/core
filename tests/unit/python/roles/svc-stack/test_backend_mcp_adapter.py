@@ -5,18 +5,11 @@ import unittest
 from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_MCP,
-    ROLE_FILE_VARS_MAIN,
-)
 
 BACKEND = PROJECT_ROOT / "roles/svc-stack/tasks/backend.yml"
 INSTANCE = "roles/svc-ai-mcp-adapter/tasks/instance.yml"
-INSTANCE_DIR = (
-    "[lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join"
-)
 CONSUMER = "web-app-consumer"
 INSTANCE_ROOT = "/srv/instances/web-app-consumer"
 ADAPTER = {
@@ -86,15 +79,6 @@ def _staged(config: dict) -> bool:
     return all(bool(_evaluate(clause, config)) for clause in _staging()["when"])
 
 
-def _adapter_roles() -> dict[str, dict]:
-    found = {}
-    for path in sorted(PROJECT_ROOT.glob(f"roles/*/{ROLE_FILE_META_MCP}")):
-        mcp = load_yaml_any(str(path))
-        if mcp.get("implementation") == "adapter":
-            found[path.relative_to(PROJECT_ROOT / "roles").parts[0]] = mcp
-    return found
-
-
 class TestBackendMcpAdapter(unittest.TestCase):
     def test_the_staging_runs_for_an_enabled_adapter_consumer(self) -> None:
         self.assertTrue(_staged(ADAPTER))
@@ -122,14 +106,6 @@ class TestBackendMcpAdapter(unittest.TestCase):
         self.assertIs(_evaluate(upstream_key, ADAPTER), True)
         keyless = {**ADAPTER, "mcp": {**ADAPTER["mcp"], "adapter": {}}}
         self.assertIs(_evaluate(upstream_key, keyless), False)
-
-    def test_every_adapter_role_builds_from_the_staged_dir(self) -> None:  # nocheck: test.text-presence -- policy lint over every role whose meta/mcp.yml declares an adapter  # fmt: skip
-        for role in _adapter_roles():
-            with self.subTest(role=role):
-                vars_main = read_text(
-                    str(PROJECT_ROOT / "roles" / role / ROLE_FILE_VARS_MAIN)
-                )
-                self.assertIn(INSTANCE_DIR, vars_main)
 
 
 if __name__ == "__main__":

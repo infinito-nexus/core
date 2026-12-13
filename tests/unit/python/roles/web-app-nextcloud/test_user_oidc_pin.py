@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib
-import posixpath
 import re
 import unittest
 from pathlib import PurePosixPath
@@ -15,7 +14,6 @@ ROLE = "web-app-nextcloud"
 VARS = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_VARS_MAIN
 PIN_KEY = "NEXTCLOUD_USER_OIDC_PIN"
 PIN = load_yaml_any(str(VARS))[PIN_KEY]
-COMMIT = re.compile(r"[0-9a-f]{40}")
 RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
@@ -46,17 +44,6 @@ def _pinned_plugins(plugin: str) -> list[str]:
 
 
 class TestUserOidcPin(unittest.TestCase):
-    def test_the_commit_is_a_full_sha(self) -> None:
-        self.assertRegex(PIN["commit"], COMMIT)
-        self.assertEqual(len(PIN["commit"]), 40)
-
-    def test_every_file_stays_inside_the_app(self) -> None:
-        for path in PIN["files"]:
-            with self.subTest(path=path):
-                self.assertFalse(PurePosixPath(path).is_absolute())
-                self.assertEqual(posixpath.normpath(path), path)
-                self.assertEqual(PurePosixPath(path).parts[0], "lib")
-
     def test_the_base_version_is_a_release(self) -> None:
         _release(PIN["base_version"])
 

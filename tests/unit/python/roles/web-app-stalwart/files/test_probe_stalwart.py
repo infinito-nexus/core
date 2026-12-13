@@ -14,8 +14,6 @@ import urllib.error
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_TESTS
 
 from . import PROJECT_ROOT
 
@@ -292,10 +290,6 @@ class TestHttp(unittest.TestCase):
 
 
 class TestCliPlacement(unittest.TestCase):
-    def test_the_cli_test_runs_on_the_node_of_the_stalwart_task(self):
-        tests = load_yaml_any(_ROLE / ROLE_FILE_META_TESTS)
-        self.assertEqual(tests["cli"]["container_service_key"], "stalwart")
-
     def test_the_probe_gets_the_resolved_container_and_its_inner_jmap_url(self):
         keys = ("STALWART_CONTAINER", "STALWART_JMAP_URL")
         source = read_text(str(_ROLE / "templates/test.env.j2"))

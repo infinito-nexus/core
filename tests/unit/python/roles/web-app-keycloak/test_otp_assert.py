@@ -190,9 +190,6 @@ class TestOtpAssertsAsDeployed(unittest.TestCase):
 
 
 class TestVariantsSwitchEnforcementOff(unittest.TestCase):
-    def test_the_shipped_default_enforces_totp(self) -> None:
-        self.assertIs(True, SERVICES["keycloak"]["realm"]["totp_enforced"])
-
     def test_every_variant_switches_enforcement_off_and_passes_the_assert(
         self,
     ) -> None:

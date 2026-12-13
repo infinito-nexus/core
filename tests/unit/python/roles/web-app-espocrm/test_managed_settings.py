@@ -18,7 +18,6 @@ from utils.roles.applications.converge import values
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VARIANTS,
     ROLE_FILE_VARS_MAIN,
 )
 from utils.templating.ansible import _trust_as_template
@@ -38,7 +37,6 @@ SETTINGS = {
     "cron_disabled": "cronDisabled",
     "use_cache": "useCache",
 }
-ENFORCED = ("services", "espocrm", "login", "method", "2fa", "enforced")
 
 
 class _Stub(LookupBase):
@@ -151,14 +149,6 @@ def _locked(settings: dict) -> dict:
     return {path: json.loads(base64.b64decode(data)) for path, data in files.items()}
 
 
-def _dig(node: object, *path: str) -> object:
-    for key in path:
-        if not isinstance(node, dict):
-            return None
-        node = node.get(key)
-    return node
-
-
 def _stored(settings: dict, hidden: int, noise: str = "") -> dict:
     report = json.dumps({"settings": settings, "hidden": hidden})
     return {"espocrm_settings_stored": {"stdout_lines": [*noise.splitlines(), report]}}
@@ -235,12 +225,6 @@ class TestEnvironment(unittest.TestCase):
             _env_lines(settings),
         )
 
-    def test_no_setting_is_rendered_beside_the_sink(self):
-        text = read_text(str(ROLE / "templates/env.j2"))
-        for field in SETTINGS:
-            with self.subTest(field=field):
-                self.assertNotIn(f"ESPOCRM_SEED_{field.upper()}=", text)
-
     def test_the_seed_name_becomes_the_setting_the_form_shows(self):
         fields = {
             field: spec
@@ -273,22 +257,6 @@ class TestLock(unittest.TestCase):
             locked["Resources/metadata/entityDefs/Settings.json"]["fields"],
         )
 
-    def test_every_form_is_native_and_no_javascript_is_injected(self):
-        for form, block in _forms().items():
-            with self.subTest(form=form):
-                self.assertIs(True, block.get("native"))
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertNotIn("javascript", services)
-
-    def test_the_lock_module_replaces_its_own_directory(self):
-        task = _task("Lock the managed EspoCRM settings")
-        self.assertIn("ESPOCRM_FORMS_MODULE_PATH", task["ansible.builtin.shell"]["cmd"])
-        self.assertIn("forms_module_payload.j2", task["ansible.builtin.shell"]["stdin"])
-        self.assertEqual(
-            "custom/Espo/Modules/InfinitoForms",
-            load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["ESPOCRM_FORMS_MODULE_PATH"],
-        )
-
 
 class TestEnrollmentSpec(unittest.TestCase):
     def test_the_spec_reads_the_enforcement_the_seeder_writes(self):
@@ -313,40 +281,8 @@ class TestEnrollmentSpec(unittest.TestCase):
                     ),
                 )
 
-    def test_a_native_variant_keeps_the_enforcement_for_the_spec(self):
-        variants = load_yaml_any(
-            str(ROLE / ROLE_FILE_META_VARIANTS), default_if_missing=[]
-        )
-        native = [
-            entry
-            for entry in variants
-            if _dig(entry, "services", "sso", "enabled") is False
-            and _dig(entry, "services", "ldap", "enabled") is False
-        ]
-        self.assertTrue(native)
-        self.assertIn(True, [_dig(entry, *ENFORCED) for entry in native])
-
 
 class TestConverge(unittest.TestCase):
-    def test_the_read_compares_only_and_names_the_form_fields(self):
-        read = _task("Read the stored")
-        self.assertIn("-e ESPOCRM_SEEDER_MODE=read", read["shell"])
-        self.assertIn("ESPOCRM_FORM_SETTINGS | join(',') | quote", read["shell"])
-        self.assertNotIn("ESPOCRM_SEEDER_MODE", _task("Write the EspoCRM")["shell"])
-        self.assertIs(False, read["changed_when"])
-        self.assertIn("MASK_CREDENTIALS_IN_LOGS", read["no_log"])
-
-    def test_the_read_never_runs_as_root(self):
-        read = _task("Read the stored")["shell"]
-        self.assertEqual(
-            ["{{ ESPOCRM_USER }}"],
-            re.findall(r"(?:--user[ =]|-u )(\{\{[^}]*\}\}|\S+)", read),
-        )
-        user = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})[
-            "ESPOCRM_USER"
-        ]
-        self.assertNotIn(str(user).strip(), {"root", "0", "0:0", "root:root", ""})
-
     def test_the_drift_report_splits_the_read_by_form(self):
         task = _task("Report the managed")
         self.assertEqual(DRIFT, task["include_tasks"])

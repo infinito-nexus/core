@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import re
 import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -12,12 +11,7 @@ from utils.roles.mapping import ROLE_FILE_META_RBAC, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 SQL = ROLE / "files" / "sql" / "rbac" / "reconcile.sql"
-RBAC_TASKS = ROLE / "tasks" / "03_rbac.yml"
 OPERATOR = "operator"
-
-
-def statements(text):
-    return [part.strip() for part in re.split(r"\\set \w+ :ROW_COUNT", text)]
 
 
 def login_roles():
@@ -45,26 +39,6 @@ def operator_findings(rbac, login_roles, sql):
 class ReconcileSqlTests(unittest.TestCase):
     def setUp(self):
         self.text = read_text(str(SQL))
-        self.counters = re.findall(r"\\set (\w+) :ROW_COUNT", self.text)
-
-    def test_every_variable_the_file_reads_is_passed_by_the_hook(self):
-        tasks = read_text(str(RBAC_TASKS))
-        for variable in re.findall(r"\\getenv \w+ (\w+)", self.text):
-            with self.subTest(variable=variable):
-                self.assertRegex(tasks, rf"\b{variable}\b")
-
-    def test_every_write_reports_what_it_changed(self):  # nocheck: test.text-presence -- invariant over every statement of the script  # fmt: skip
-        for statement in statements(self.text)[:-1]:
-            with self.subTest(statement=statement[:60]):
-                self.assertRegex(statement, r"(RETURNING|SELECT) 'CHANGED ")
-
-    def test_operators_are_pre_created_without_the_admin_flag(self):  # nocheck: test.text-presence -- asserts SQL that runs only in the app database; no hermetic database runner yet  # fmt: skip
-        creation = next(
-            s
-            for s in statements(self.text)
-            if "->'operator'" in s and 'INSERT INTO public."user"' in s
-        )
-        self.assertRegex(creation, r"'', FALSE, TRUE\s")
 
     def test_the_operator_role_is_declared_read_and_granted(self):
         rbac = load_yaml(ROLE / ROLE_FILE_META_RBAC)

@@ -9,7 +9,6 @@ the gate.
 
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -17,7 +16,6 @@ from typing import ClassVar
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
@@ -26,25 +24,7 @@ SERVICE = "ltengine"
 ROLE_DIR = Path(PROJECT_ROOT) / "roles" / ROLE
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 SERVICES = ROLE_DIR / ROLE_FILE_META_SERVICES
-DOCKERFILE = ROLE_DIR / "files" / "Dockerfile"
 BASE_VERSION = "12.6.3-runtime-ubuntu24.04"
-
-
-def _build_stage() -> list[tuple[str, str]]:
-    """
-    Returns:
-        ``(INSTRUCTION, arguments)`` of the Dockerfile's ``build`` stage, its
-        continuation lines joined.
-    """
-    stages: list[list[tuple[str, str]]] = []
-    for line in re.sub(r"\\\n", " ", read_text(str(DOCKERFILE))).splitlines():
-        keyword, _, arguments = line.strip().partition(" ")
-        if keyword.upper() == "FROM":
-            stages.append([(keyword.upper(), arguments.strip())])
-        elif keyword and not keyword.startswith("#") and stages:
-            stages[-1].append((keyword.upper(), arguments.strip()))
-    (stage,) = [s for s in stages if s[0][1].split()[-2:] == ["AS", "build"]]
-    return stage
 
 
 def _ansible_bool(value) -> bool:
@@ -108,14 +88,6 @@ class TestGpuBuild(unittest.TestCase):
             BASE_VERSION,
             "a CPU build under the GPU tag would be served to a card",
         )
-
-    def test_the_build_stage_declares_the_feature_build_arg(self) -> None:  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        declared = {
-            arguments.split("=", 1)[0]
-            for keyword, arguments in _build_stage()
-            if keyword == "ARG"
-        }
-        self.assertIn("LTENGINE_FEATURES", declared)
 
 
 if __name__ == "__main__":

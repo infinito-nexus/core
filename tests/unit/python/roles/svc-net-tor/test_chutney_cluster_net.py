@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import unittest
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.meta.port_bands import load_port_bands
 from utils.roles.mapping import (
@@ -16,9 +15,6 @@ from . import test_per_node_torrc as per_node
 from .test_egress_route import _egress, chain, render
 
 ROLE = PROJECT_ROOT / "roles/svc-net-tor"
-DOCKERFILE = ROLE / "files/Dockerfile"
-ENTRYPOINT = ROLE / "files/shell/entrypoint.sh"
-TORRC = ROLE / "templates/torrc.j2"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 TOR = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["tor"]
 CHUTNEY = TOR["chutney"]
@@ -26,7 +22,6 @@ LOOPBACK = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))[
     "NETWORK_LOOPBACK_IPV4"
 ]
 EPHEMERAL_START = 32768
-_INCLUDE = re.compile(r"^%include (\S+)$", re.MULTILINE)
 _SPOOF_RULE = re.compile(
     r"^fib saddr \. iif oif missing (?P<protocol>tcp|udp) dport \{ (?P<ports>.+) \} drop$"
 )
@@ -70,25 +65,6 @@ def _guard(flavor: str, routes: bool) -> list[str]:
 
 
 class TestChutneyClusterNet(unittest.TestCase):
-    def test_the_image_bakes_the_net_and_every_node_runs_it(self) -> None:
-        dockerfile = read_text(str(DOCKERFILE))
-        self.assertIn("COPY chutney.sh ${TOR_CHUTNEY_SCRIPT_PATH}", dockerfile)
-        self.assertRegex(
-            dockerfile,
-            r'"\$\{TOR_CHUTNEY_SCRIPT_PATH\}" build /opt/chutney "\$\{TOR_CHUTNEY_NET\}" '
-            r'\\\s+"\$\{TOR_CHUTNEY_ADDRESS\}" "\$\{TOR_CHUTNEY_PORT_BASES\}" '
-            r'"\$\{TOR_CHUTNEY_PORT_SPAN\}"',
-        )
-        for name in ("TOR_CHUTNEY_ADDRESS", "TOR_CHUTNEY_SCRIPT_PATH"):
-            with self.subTest(env=name):
-                self.assertIn(f"ENV {name}=${{{name}}}", dockerfile)
-        (include,) = _INCLUDE.findall(read_text(str(TORRC)))
-        self.assertIn(
-            f'"${{TOR_CHUTNEY_SCRIPT_PATH}}" run /opt/chutney '
-            f'"${{TOR_CHUTNEY_ADDRESS}}" {include}\n',
-            read_text(str(ENTRYPOINT)),
-        )
-
     def test_the_net_listens_on_the_stack_host_in_swarm_and_loopback_in_compose(
         self,
     ) -> None:

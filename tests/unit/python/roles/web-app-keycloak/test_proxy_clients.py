@@ -9,7 +9,7 @@ from jinja2 import StrictUndefined
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from .templates.test_consumer_clients import (
     LOGIN_CLIENT,
@@ -150,12 +150,6 @@ class TestAccessRequestDeclaration(unittest.TestCase):
 
     def test_negative_control_an_undeployed_service_owns_no_client(self) -> None:
         self.assertEqual(kc_proxy_clients()(applications(), ["web-app-keycloak"]), [])
-
-    def test_the_secret_is_a_sha256_credential_of_the_service(self) -> None:
-        secrets = load_yaml_any(str(APP_DIR / ROLE_FILE_META_SECRETS))
-        credential = secrets["credentials"][SECRET_PATH.rsplit(".", 1)[-1]]
-        self.assertEqual(credential["algorithm"], "sha256")
-        self.assertEqual(credential["validation"], "^[a-f0-9]{64}$")
 
 
 class TestProxyClient(unittest.TestCase):

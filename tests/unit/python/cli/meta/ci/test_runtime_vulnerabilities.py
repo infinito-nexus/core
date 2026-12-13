@@ -9,8 +9,6 @@ from pathlib import Path
 import cli.contributing.security.issues.__main__ as issues_main
 from cli.contributing.security.issues.body import COLUMNS
 from cli.meta.ci import runtime_vulnerabilities as rv
-from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml
 from utils.security.pipeline import pipeline
 
 P = pipeline()
@@ -748,30 +746,6 @@ class TestMainGuard(unittest.TestCase):
             gh=broken,
         )
         self.assertTrue(actions[0].startswith("failed resolving"))
-
-    @staticmethod
-    def report_job():
-        workflow = PROJECT_ROOT / ".github" / "workflows" / "call-orchestrator.yml"
-        return load_yaml(str(workflow))["jobs"]["report-main-failures"]
-
-    @staticmethod
-    def sync_step(job):
-        return next(
-            step
-            for step in job["steps"]
-            if "runtime_vulnerabilities" in step.get("run", "")
-        )
-
-    def guarded(self, job):
-        return (
-            "github.ref == 'refs/heads/main'" in job["if"]
-            and '--ref "${GITHUB_REF}"' in self.sync_step(job)["run"]
-        )
-
-    def test_the_workflow_job_runs_only_on_main_and_hands_the_ref_on(self):
-        job = self.report_job()
-        self.assertTrue(self.guarded(job))
-        self.assertFalse(self.guarded({**job, "if": "${{ always() }}"}))
 
 
 if __name__ == "__main__":

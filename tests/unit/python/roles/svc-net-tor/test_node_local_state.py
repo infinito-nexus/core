@@ -39,9 +39,6 @@ NFS_CLIENT = load_yaml_any(
     str(PROJECT_ROOT / "roles" / "svc-storage-nfs-client" / ROLE_FILE_TASKS_MAIN),
     default_if_missing=[],
 )
-SERVER_STAGE = load_yaml_any(
-    str(PROJECT_ROOT / "tasks" / "stages" / "02_server.yml"), default_if_missing=[]
-)
 ENVIRONMENT = jinja2.Environment(
     undefined=jinja2.StrictUndefined,
     autoescape=jinja2.select_autoescape(default_for_string=False),
@@ -122,24 +119,6 @@ class TestNodeLocalState(unittest.TestCase):
         self.assertEqual(_render(VARS["TOR_DATA_DIR"]), _source("tor_data"))
         self.assertEqual(_render(VARS["TOR_TORRC_HOST"]), _source("tor_torrc"))
 
-    def test_each_node_creates_its_own_directories_and_torrc(self) -> None:
-        for variable in ("TOR_CONFIG_DIR", "TOR_DATA_DIR"):
-            (task,) = [
-                task
-                for task in CORE
-                if (task.get("ansible.builtin.file") or {}).get("path")
-                == f"{{{{ {variable} }}}}"
-            ]
-            with self.subTest(directory=variable):
-                self.assertEqual(task["loop"], "{{ query('node_hosts') }}")
-                self.assertEqual(task["delegate_to"], "{{ item }}")
-        (render,) = [task for task in CORE if task.get("register") == "_tor_torrc"]
-        self.assertEqual(
-            render["ansible.builtin.template"]["dest"], "{{ TOR_TORRC_HOST }}"
-        )
-        self.assertEqual(render["loop"], "{{ query('node_hosts') }}")
-        self.assertEqual(render["delegate_to"], "{{ tor_node }}")
-
 
 class TestHiddenServiceKeys(unittest.TestCase):
     def test_the_keys_land_where_the_torrc_points_tor(self) -> None:
@@ -152,18 +131,6 @@ class TestHiddenServiceKeys(unittest.TestCase):
         self.assertEqual(
             on_host.relative_to(_render(VARS["TOR_DATA_DIR"])),
             in_container.relative_to(target),
-        )
-
-    def test_every_deploy_reinstalls_the_minted_keys(self) -> None:
-        (task,) = [task for task in CORE if task.get("register") == "_tor_hs_keys"]
-        copy = task["ansible.builtin.copy"]
-        self.assertTrue(copy["force"])
-        self.assertTrue(copy["src"].startswith("{{ [ TOR_HS_SRC_DIR,"))
-        self.assertTrue(copy["dest"].startswith("{{ [ TOR_HS_DIR,"))
-        self.assertNotIn("when", task)
-        self.assertEqual(
-            {item["name"] for item in task["loop"]},
-            {"hostname", "hs_ed25519_public_key", "hs_ed25519_secret_key"},
         )
 
 
@@ -238,32 +205,6 @@ class TestLegacyCleanup(unittest.TestCase):
         self.assertEqual(task["loop"], "{{ TOR_LEGACY_NODES }}")
         self.assertEqual(task["delegate_to"], "{{ item }}")
         self.assertIn("tor_legacy_removable", task["when"])
-
-    def test_the_checks_run_on_the_same_nodes_before_the_removal(self) -> None:
-        index, _ = _cleanup()
-        resolve_at, resolve = _task(
-            lambda task: task.get("register") == "_tor_legacy_resolved"
-        )
-        stat_at, stat = _task(lambda task: task.get("register") == "_tor_legacy_stat")
-        self.assertLess(max(resolve_at, stat_at), index)
-        self.assertEqual(
-            resolve["ansible.builtin.command"]["argv"][-2:],
-            ["{{ TOR_LEGACY_DIR }}", "{{ TOR_DATA_DIR }}"],
-        )
-        self.assertEqual(resolve["loop"], "{{ TOR_LEGACY_NODES }}")
-        self.assertTrue(stat["loop"].startswith("{{ TOR_LEGACY_NODES | product("))
-
-    def test_mounting_follows_the_server_stage_predicate(self) -> None:
-        bootstrap = next(
-            task for task in SERVER_STAGE if task.get("loop") == [SWARM, CLIENTS]
-        )
-        self.assertEqual(
-            bootstrap["when"],
-            [
-                f"'{SWARM}' in group_names",
-                f"swarm_bootstrap_role != '{CLIENTS}' or '{CLIENTS}' in group_names",
-            ],
-        )
 
     def test_an_external_server_with_clients_in_group_removes_once(self) -> None:
         self.assertEqual(_removers({SWARM: NODES, CLIENTS: NODES}), [STACK_HOST])

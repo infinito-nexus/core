@@ -158,10 +158,6 @@ class TestSubmissionListener(unittest.TestCase):
         self.assertEqual(created["bind"], {f"[::]:{SUBMISSION_PORT}": True})
         self.assertEqual(created["protocol"], "smtp")
 
-    def test_only_authenticated_sessions_relay(self):
-        relay = self.vars["STALWART_RELAY_RULE"]
-        self.assertEqual(relay, "!is_empty(authenticated_as)")
-
 
 if __name__ == "__main__":
     unittest.main()

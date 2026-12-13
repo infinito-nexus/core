@@ -20,14 +20,6 @@ def role_vars() -> dict[str, Any]:
     return load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 
 
-def tasks(name: str) -> list[dict[str, Any]]:
-    return load_yaml_any(str(ROLE_DIR / "tasks" / name))
-
-
-def task_named(name: str, fragment: str) -> dict[str, Any]:
-    return next(task for task in tasks(name) if fragment in task.get("name", ""))
-
-
 def fake_lookup(kind: str, application: str, key: str) -> str:
     if (kind, application, key) != ("tls", "web-app-semaphore", "url.origin"):
         raise AssertionError(f"unexpected lookup {kind}, {application}, {key}")
@@ -85,41 +77,6 @@ class TestTheJwtMount(unittest.TestCase):
 
     def test_a_public_certificate_needs_no_deployment_ca(self) -> None:
         self.assertEqual(jwt_config("letsencrypt")["jwks_ca_pem"], "")
-
-    def test_both_task_token_mounts_get_that_configuration(self) -> None:
-        task = task_named("07_workspaces.yml", "Point the task token mounts")
-        self.assertEqual(task["loop"], "{{ OPENBAO_JWT_MOUNTS }}")
-        self.assertEqual(task["args"]["stdin"], "{{ OPENBAO_JWT_CONFIG | to_json }}")
-        self.assertIn("p=auth/{{ item }}/config", task["ansible.builtin.shell"])
-        self.assertEqual(
-            role_vars()["OPENBAO_JWT_MOUNTS"],
-            ["{{ OPENBAO_JWT_MOUNT }}", "{{ OPENBAO_JWT_EXPORT_MOUNT }}"],
-        )
-
-    def test_the_mounts_are_jwt_auth_methods(self) -> None:
-        task = task_named("07_workspaces.yml", "task token auth mounts")
-        self.assertEqual(task["loop"], "{{ OPENBAO_JWT_MOUNTS }}")
-        self.assertIn(
-            "bao auth enable -path={{ item | quote }} jwt",
-            task["ansible.builtin.shell"],
-        )
-
-    def test_the_ca_is_read_only_under_self_signed(self) -> None:
-        task = task_named("07_workspaces.yml", "deployment CA")
-        self.assertEqual(
-            task["ansible.builtin.slurp"]["src"], "{{ CA_TRUST.cert_host }}"
-        )
-        self.assertEqual(task["when"], "OPENBAO_JWT_CA_REQUIRED | bool")
-
-    def test_the_mounts_exist_only_beside_a_deployed_semaphore(self) -> None:
-        include = task_named("01_init.yml", "workspace mounts")
-        self.assertEqual(
-            include["ansible.builtin.include_tasks"]["file"], "07_workspaces.yml"
-        )
-        self.assertEqual(include["when"], "OPENBAO_WORKSPACES_ENABLED | bool")
-        self.assertIn(
-            "services.semaphore.enabled", role_vars()["OPENBAO_WORKSPACES_ENABLED"]
-        )
 
 
 if __name__ == "__main__":

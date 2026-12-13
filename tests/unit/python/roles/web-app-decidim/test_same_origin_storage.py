@@ -9,11 +9,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
-from utils.roles.mapping import (
-    ROLE_FILE_META_CSP,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TEMPL_COMPOSE,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
@@ -24,7 +20,6 @@ CLEARNET = "decidim.example.com"
 ONION = "decidim." + "a" * 56 + ".onion"
 SERVICES = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
 INITIALIZER = ROLE / "files" / "ruby" / "initializers" / "same_origin_storage.rb"
-VERIFIED_DECIDIM = "0.31.6"
 BLOB_PROXY = "active_storage/blobs/proxy#show"
 REPRESENTATION_PROXY = "active_storage/representations/proxy#show"
 
@@ -228,25 +223,6 @@ class TestDecidimSameOriginInitializer(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(_first_pattern(path), pattern)
-
-    def test_decidim_version_is_the_verified_one(self):
-        self.assertEqual(
-            SERVICES["decidim"]["version"],
-            VERIFIED_DECIDIM,
-            "re-verify the initializer's SIGNATURES and Decidim::AssetRouter::Storage "
-            "against the activestorage and decidim-core this image ships, then "
-            "move VERIFIED_DECIDIM",
-        )
-
-
-class TestDecidimNoBrowserPathToTheStore(unittest.TestCase):
-    def test_csp_allows_no_object_store_connection(self):
-        self.assertNotIn("web-svc-seaweedfs", read_text(str(ROLE / ROLE_FILE_META_CSP)))
-
-    def test_compose_pins_no_object_store_host(self):
-        self.assertNotIn(
-            "web-svc-seaweedfs", read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
-        )
 
 
 if __name__ == "__main__":

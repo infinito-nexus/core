@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import unittest
@@ -7,8 +8,15 @@ import unittest
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 
+_unit = importlib.import_module(
+    "tests.unit.python.roles.web-app-keycloak.test_admin_api_scope"
+)
+UTIL = _unit.UTIL
 REALM_MANAGEMENT = "realm-management"
 UTIL_REF = "utils/admin_api_scope.yml"
+ROUTINES = (
+    PROJECT_ROOT / "roles/web-app-keycloak/tasks/03_manager_ops/update_routines.yml"
+)
 OPENTALK = PROJECT_ROOT / "roles/web-app-opentalk/tasks/02_keycloak_client.yml"
 ROLES_DIR = f"{PROJECT_ROOT / 'roles'}{os.sep}"
 COMMAND_MODULES = (
@@ -116,7 +124,30 @@ def role_task_files() -> dict[str, list]:
     }
 
 
+class TestAdminApiScopeRoutine(unittest.TestCase):
+    def test_the_routine_only_reads_and_assigns(self) -> None:
+        verbs = {
+            command_text(task).split("}}", 1)[1].split()[0]
+            for task in every_task(load_yaml_any(str(UTIL)))
+            if command_text(task)
+        }
+        self.assertEqual(verbs, {"get", "update"})
+
+
 class TestAdminApiScopeCallers(unittest.TestCase):
+    def test_the_realm_check_runs_before_the_settings_converge(self) -> None:
+        routines = load_yaml_any(str(ROUTINES))
+        includes = [str(task.get("include_tasks", "")) for task in routines]
+        check = next(i for i, path in enumerate(includes) if path.endswith(UTIL_REF))
+        settings = next(i for i, path in enumerate(includes) if "01_settings" in path)
+        self.assertLess(check, settings)
+        task = routines[check]
+        self.assertEqual(task["vars"]["keycloak_admin_api_clients"], [])
+        self.assertEqual(
+            task["vars"]["keycloak_admin_api_kcadm"], "{{ KEYCLOAK_EXEC_KCADM }}"
+        )
+        self.assertEqual(task["when"], "KEYCLOAK_ADMIN_API_CLIENT_IDS | length > 0")
+
     def test_opentalk_assigns_the_scope_after_granting_its_roles(self) -> None:
         tasks = load_yaml_any(str(OPENTALK))
         grant = next(i for i, t in enumerate(tasks) if grants_realm_management(t))

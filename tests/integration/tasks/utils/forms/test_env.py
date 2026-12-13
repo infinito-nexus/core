@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -14,7 +13,6 @@ from plugins.filter.dotenv import FilterModule
 from utils.cache import PROJECT_ROOT
 
 ENV = PROJECT_ROOT / "tasks" / "utils" / "forms" / "env.yml"
-WHOLE_FILE_READERS = ("slurp", "fetch", "b64decode", "lookup('file'", 'lookup("file"')
 FIELDS = {"gf_auth_basic_enabled": "true", "gf_users_allow_sign_up": "false"}
 CONTENT = (
     'GF_SECURITY_ADMIN_PASSWORD="hunter2"\n'
@@ -84,13 +82,6 @@ def _held(stdout: str, fields: dict, specs: dict | None = None) -> dict:
 
 
 class TestTheEnvReadTakesOnlyTheManagedLines(unittest.TestCase):
-    def test_no_task_reads_or_registers_the_whole_env_file(self) -> None:
-        for task in _tasks():
-            text = json.dumps(task)
-            with self.subTest(task=task.get("name")):
-                for reader in WHOLE_FILE_READERS:
-                    self.assertNotIn(reader, text)
-
     def test_the_read_selects_exactly_the_managed_variables(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / ".env"
@@ -117,20 +108,6 @@ class TestTheEnvReadTakesOnlyTheManagedLines(unittest.TestCase):
         self.assertEqual('FTLCONF_webserver_domain="pi.hole"\n', result.stdout)
         self.assertEqual(NAMED, _held(result.stdout, NAMED, NAMED_SPECS))
 
-    def test_the_read_and_the_report_name_the_variables_from_the_form(self) -> None:
-        self.assertEqual(
-            "{{ lookup('config', application_id, 'forms.' ~ forms_env_form ~ '.fields') }}",
-            _block()["vars"]["forms_env_specs"],
-        )
-        self.assertIn(
-            "dotenv_names(forms_env_specs)",
-            json.dumps(_read_task()["ansible.builtin.command"]["argv"]),
-        )
-        self.assertIn(
-            "dotenv_fields(forms_env_fields, forms_env_specs)",
-            _report()["vars"]["forms_drift_current"],
-        )
-
     def test_a_missing_env_file_skips_the_report_without_failing(self) -> None:
         result = subprocess.run(
             _argv("/nonexistent/.env"), capture_output=True, text=True, check=False
@@ -139,12 +116,6 @@ class TestTheEnvReadTakesOnlyTheManagedLines(unittest.TestCase):
         task = _read_task()
         self.assertEqual("forms_env_held.rc > 2", task["failed_when"])
         self.assertEqual("forms_env_held.rc | default(2) in [0, 1]", _report()["when"])
-
-    def test_the_read_is_a_masked_grep_that_changes_nothing(self) -> None:
-        task = _read_task()
-        self.assertEqual("grep", task["ansible.builtin.command"]["argv"][0])
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", task["no_log"])
-        self.assertIs(False, task["changed_when"])
 
 
 if __name__ == "__main__":

@@ -7,10 +7,17 @@ from tests.lint.ansible.services.test_litellm_consumer_contract import (
 )
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import (
+    ROLE_FILE_META_MCP,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
 
 BACKEND = PROJECT_ROOT / "roles/svc-stack/tasks/backend.yml"
 INSTANCE = "roles/svc-ai-mcp-adapter/tasks/instance.yml"
+INSTANCE_DIR = (
+    "[lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join"
+)
 COMPOSE = "Load sys-svc-compose"
 CREDENTIAL_FILE = "upstream.env"
 
@@ -26,6 +33,16 @@ def _adapter_roles() -> dict[str, dict]:
         if mcp.get("implementation") == "adapter":
             found[path.relative_to(PROJECT_ROOT / "roles").parts[0]] = mcp
     return found
+
+
+class TestBackendMcpAdapter(unittest.TestCase):
+    def test_every_adapter_role_builds_from_the_staged_dir(self) -> None:  # nocheck: test.text-presence -- policy lint over every role whose meta/mcp.yml declares an adapter  # fmt: skip
+        for role in _adapter_roles():
+            with self.subTest(role=role):
+                vars_main = read_text(
+                    str(PROJECT_ROOT / "roles" / role / ROLE_FILE_VARS_MAIN)
+                )
+                self.assertIn(INSTANCE_DIR, vars_main)
 
 
 class TestBackendMcpAdapterStaging(unittest.TestCase):

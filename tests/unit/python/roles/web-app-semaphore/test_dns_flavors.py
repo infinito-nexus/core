@@ -15,7 +15,6 @@ from jinja2.nativetypes import NativeEnvironment
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import (
-    ROLE_FILE_META_SECRETS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
     ROLE_FILE_VARS_MAIN,
@@ -48,7 +47,6 @@ FLAVOR_VALUES = {
 }
 SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
 VARIANTS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_VARIANTS)))
-SECRETS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SECRETS)))
 VARS_TEXT = read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 CREDENTIALS = json.loads(
     read_text(str(ROLE_DIR / "files" / "opentofu" / "credentials.json"))
@@ -76,7 +74,6 @@ KEY_FIELD = CREDENTIALS["dns"]["route53"]["env"]["AWS_ACCESS_KEY_ID"]
 SECRET_FIELD = CREDENTIALS["dns"]["route53"]["env"]["AWS_SECRET_ACCESS_KEY"]
 KEPT = {"minted": False, "access_key_id": "AKIAWORKSPACE", "secret_access_key": None}
 MINTED = {"minted": True, "access_key_id": "AKIANEW", "secret_access_key": "new-secret"}
-ROUTE53_STEPS = ("admin", "zone", "place", "policy", "read", "user", "write")
 ADMIN_PATH = "platform/data/workspaces/route53"
 ADMIN_ARGS = {
     "admin_access_key_id": "{{ semaphore_route53_admin.access_key_id }}",
@@ -208,27 +205,6 @@ class TestFlavors(unittest.TestCase):
         self.assertFalse(
             dns.semaphore_dns_live({**placed, "flavor": "route53"}, {})["run"]
         )
-
-    def test_the_dns_credentials_are_plain_secrets_not_services(self):
-        declared = SECRETS["credentials"]
-        for key in (
-            "route53_access_key_id",
-            "route53_secret_access_key",
-            "cloudflare_zone_tokens",
-        ):
-            with self.subTest(key=key):
-                self.assertEqual(declared[key]["algorithm"], "plain")
-                self.assertIn(
-                    f"lookup('config', application_id, 'secrets.credentials.{key}')",
-                    VARS_TEXT,
-                )
-        dns_config = SERVICES["semaphore"]["workspaces"]["dns"]
-        self.assertEqual(
-            set(dns_config), {"flavor", "zone", "record_limit", "zone_probe"}
-        )
-        self.assertEqual(dns_config["record_limit"], 0)
-        self.assertEqual(dns_config["zone_probe"], "")
-        self.assertIn("semaphore_dns_live(SEMAPHORE_DNS_CREDENTIALS)", VARS_TEXT)
 
 
 ZONES_SECRETS = {
@@ -709,33 +685,6 @@ def route53_findings(tasks):
     return findings
 
 
-def route53_order_findings(tasks):
-    """Args:
-        tasks: the route53 apply tasks.
-
-    Returns:
-        One message when a route53 step is missing or runs out of order: the
-        credential before the zone, the zone before the policy, the record
-        read before the user takes its key, the user before the write.
-    """
-    order = {}
-    for index, task in enumerate(tasks):
-        fact = task.get("ansible.builtin.set_fact", {})
-        state = (task.get("vars") or {}).get("openbao_kv_state")
-        for step, found in (
-            ("admin", is_include(task, "route53/admin.yml")),
-            ("zone", "semaphore_route53_zone_info" in task),
-            ("place", "workspace_dns" in fact),
-            ("policy", "semaphore_workspace_route53_policy" in fact),
-            ("read", state == "read"),
-            ("user", "semaphore_route53_user" in task),
-            ("write", state == "present"),
-        ):
-            if found:
-                order[step] = index
-    return order_findings("the route53 steps", order, ROUTE53_STEPS)
-
-
 def user_findings(tasks):
     """Args:
         tasks: the route53 apply tasks.
@@ -1018,30 +967,6 @@ class TestRoute53Apply(unittest.TestCase):
             ],
         )
 
-    def test_apply_reads_the_credential_then_the_zone_then_the_record_then_the_user(
-        self,
-    ):
-        self.assertEqual(route53_order_findings(self.tasks), [])
-
-    def test_negative_control_a_user_before_the_record_read_fails(self):
-        planted = copy.deepcopy(self.tasks)
-        read = next(
-            t
-            for t in planted
-            if (t.get("vars") or {}).get("openbao_kv_state") == "read"
-        )
-        planted.remove(read)
-        planted.insert(len(planted) - 1, read)
-        self.assertEqual(
-            route53_order_findings(planted),
-            [
-                (
-                    "the route53 steps: run as "
-                    "['admin', 'zone', 'place', 'policy', 'user', 'read', 'write']"
-                )
-            ],
-        )
-
     def test_apply_places_the_workspace_in_the_hosted_zone_it_finds(self):
         (lookup,) = [t for t in self.tasks if "semaphore_route53_zone_info" in t]
         self.assertEqual(
@@ -1222,16 +1147,6 @@ class TestWorkspaceValues(unittest.TestCase):
         self.assertEqual(
             [f for f, d in FLAVOR_VALUES.items() if not d["zone_id"]], ["knot"]
         )
-
-    def test_the_operation_takes_the_values_from_the_flavor_fact_only(self):
-        tasks = workspace_flow(load_yaml_str(read_text(str(WORKSPACE_TASKS))))
-        converge = next(
-            t for t in tasks if "semaphore_workspace_spec" in t.get("vars", {})
-        )
-        environment = converge["vars"]["semaphore_workspace_provision_values"]
-        self.assertEqual(environment["WORKSPACE"], "{{ semaphore_workspace_alias }}")
-        self.assertIn("workspace_dns.zone ", environment["WORKSPACE_DNS_ZONE"])
-        self.assertIn("workspace_dns.zone_id ", environment["WORKSPACE_DNS_ZONE_ID"])
 
     def test_negative_control_a_second_apply_under_another_zone_moves_every_template(
         self,

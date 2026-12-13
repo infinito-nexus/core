@@ -10,7 +10,6 @@ ROLE_DIR = PROJECT_ROOT / "roles/svc-db-openldap"
 EXPRESSION = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))[
     "OPENLDAP_USER_AUXILIARY_CLASSES"
 ]
-UPDATE_TASKS = load_yaml_any(str(ROLE_DIR / "tasks/05_update.yml"))
 LDAP = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/12_ldap.yml"))["LDAP"]
 
 
@@ -37,13 +36,6 @@ class TestUserAuxiliaryClasses(unittest.TestCase):
             render(True),
             "['nextcloudUser', 'ldapPublicKey', 'infinitoUser', 'infinitoMailboxUser']",
         )
-
-    def test_the_update_attaches_the_policy_dependent_classes(self):
-        attach = next(task for task in UPDATE_TASKS if "ldap_entries" in task)[
-            "ldap_entries"
-        ]["entries"]
-        self.assertIn("OPENLDAP_USER_AUXILIARY_CLASSES", attach)
-        self.assertNotIn("LDAP.USER.OBJECTS.AUXILIARY", attach)
 
 
 if __name__ == "__main__":

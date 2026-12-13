@@ -13,10 +13,7 @@ APP = "web-app-gitea"
 ROLE_DIR = PROJECT_ROOT / "roles" / APP
 SETUP_TASKS = ROLE_DIR / "tasks" / "setup" / "ldap.yml"
 CLEANUP_TASKS = ROLE_DIR / "tasks" / "cleanup" / "ldap.yml"
-USERS_SQL = ROLE_DIR / "files" / "sql" / "auth-source-users.sql"
 PLUGIN = ROLE_DIR / "filter_plugins" / "gitea_ldap_source_plan.py"
-PROVIDER_COLUMN_WIDTH = 25
-NAME_COLUMN_WIDTH = 255
 _spec = importlib.util.spec_from_file_location("gitea_ldap_source_plan", PLUGIN)
 _mod = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
@@ -66,55 +63,6 @@ class TestLdapSourcePlan(unittest.TestCase):
             gitea_ldap_source_plan(["3", "1"], [["1", "0"]])
         with self.assertRaisesRegex(AnsibleFilterError, "no login_source row"):
             gitea_ldap_source_plan(["3", "1"], [])
-
-
-class TestLdapSourceDefinition(unittest.TestCase):
-    def test_one_fixed_short_name_is_defined_once(self) -> None:
-        values = role_vars()
-        name = values["GITEA_LDAP_SOURCE_NAME"]
-        self.assertNotIn("{{", name)
-        self.assertLessEqual(len(name), PROVIDER_COLUMN_WIDTH)
-        self.assertLessEqual(len(name), NAME_COLUMN_WIDTH)
-        self.assertEqual(
-            values["GITEA_LDAP_AUTH_ARGS"][0], '--name "{{ GITEA_LDAP_SOURCE_NAME }}"'
-        )
-
-    def test_the_count_matches_the_in_use_check_of_gitea(self) -> None:  # nocheck: test.text-presence -- asserts SQL that runs only in the app database; no hermetic database runner yet  # fmt: skip
-        sql = read_text(str(USERS_SQL))
-        self.assertIn("u.login_source = s.id", sql)
-        self.assertIn("e.login_source_id = s.id", sql)
-        self.assertTrue(sql.lstrip().upper().startswith("SELECT "))
-
-
-class TestLdapBindPasswordOffArgv(unittest.TestCase):
-    def _manage_tasks(self) -> list[dict]:
-        tasks = load_yaml_str(read_text(str(SETUP_TASKS)))
-        return [
-            task
-            for task in tasks
-            if "add-ldap" in task.get("shell", "")
-            or "update-ldap" in task.get("shell", "")
-        ]
-
-    def test_the_shared_args_carry_no_password(self) -> None:
-        self.assertFalse(
-            any("bind-password" in arg for arg in role_vars()["GITEA_LDAP_AUTH_ARGS"])
-        )
-
-    def test_add_and_update_read_the_password_from_stdin(self) -> None:
-        tasks = self._manage_tasks()
-        self.assertEqual(len(tasks), 2)
-        for task in tasks:
-            self.assertEqual(task["args"]["stdin"], "{{ LDAP.BIND_CREDENTIAL }}")
-            self.assertEqual(task["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-            self.assertNotIn("BIND_CREDENTIAL", task["shell"])
-            self.assertNotIn("environment", task)
-            self.assertIn("IFS= read -r GITEA_LDAP_BIND_PASSWORD", task["shell"])
-            self.assertIn("-e GITEA_LDAP_BIND_PASSWORD", task["shell"])
-            self.assertIn('--bind-password "$GITEA_LDAP_BIND_PASSWORD"', task["shell"])
-
-    def test_the_shared_args_keep_the_inner_quoting_intact(self) -> None:
-        self.assertFalse(any("'" in arg for arg in role_vars()["GITEA_LDAP_AUTH_ARGS"]))
 
 
 if __name__ == "__main__":

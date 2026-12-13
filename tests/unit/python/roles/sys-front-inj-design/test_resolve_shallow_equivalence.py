@@ -64,21 +64,6 @@ def _outcome(tasks, app, vhost, logo) -> tuple[object, ...]:
     return ("facts", facts, {k: type(v) for k, v in facts.items()}, renders)
 
 
-class TestResolveTasksRenderShallow(unittest.TestCase):
-    def test_every_template_lookup_of_both_tasks_is_shallow(self) -> None:  # nocheck: test.text-presence -- non-vacuity guard: the render-equivalence tests swap this lookup in the parsed tasks  # fmt: skip
-        for task in resolve_tasks():
-            with self.subTest(task=task["name"]):
-                text = repr(task)
-                self.assertNotIn(BUILTIN, text)
-                self.assertIn(SHALLOW, text)
-
-    def test_the_base_overlay_restores_the_builtin_lookup(self) -> None:
-        for task in base_tasks():
-            with self.subTest(task=task["name"]):
-                self.assertNotIn(SHALLOW, repr(task))
-                self.assertIn(BUILTIN, repr(task))
-
-
 class _ShallowMatchesBuiltinForEveryRole:
     """
     Args:
@@ -91,6 +76,8 @@ class _ShallowMatchesBuiltinForEveryRole:
         self,
     ) -> None:
         shallow_tasks, builtin_tasks = resolve_tasks(), base_tasks()
+        self.assertNotEqual(shallow_tasks, builtin_tasks)
+        self.assertNotIn(SHALLOW, repr(builtin_tasks))
         rendered = 0
         for app in self.roles:
             for vhost in (f"x.app.{DOMAIN}", f"x.app.{ONION}"):

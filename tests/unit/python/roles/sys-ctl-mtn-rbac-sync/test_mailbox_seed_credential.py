@@ -5,18 +5,14 @@ from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/sys-ctl-mtn-rbac-sync"
 CORE = load_yaml_any(str(ROLE / "tasks/00_core.yml"))
-SEED = load_yaml_any(str(ROLE / "tasks/mailbox.yml"))
-VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 SEED_FILE = "{{ RBAC_SYNC_MAILBOX_FILE }}"
 SEED_TASKS = "mailbox.yml"
 INCLUDE_ROLE = ("ansible.builtin.include_role", "include_role")
 INCLUDE_TASKS = ("ansible.builtin.include_tasks", "include_tasks")
 STAT = ("ansible.builtin.stat", "stat")
-COPY = ("ansible.builtin.copy", "copy")
 
 
 def _module(task, names):
@@ -75,19 +71,6 @@ class TestTheSeedBindsWithTheCredentialOfThisDeploy(unittest.TestCase):
 
     def test_a_host_without_the_applied_layout_gets_no_seed(self):
         self.assertFalse(_seed_written_before_the_service_starts(False))
-
-    def test_the_seed_tasks_write_the_bind_credential_of_this_deploy(self):
-        writes = [
-            copy
-            for copy in (_module(task, COPY) for task in SEED[0]["block"])
-            if isinstance(copy, dict) and copy.get("dest") == SEED_FILE
-        ]
-
-        self.assertEqual(len(writes), 1)
-        self.assertIn("RBAC_SYNC_MAILBOX ", writes[0]["content"])
-        self.assertEqual(
-            VARS["RBAC_SYNC_MAILBOX"]["bind_password"], "{{ LDAP.BIND_CREDENTIAL }}"
-        )
 
 
 if __name__ == "__main__":

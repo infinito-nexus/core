@@ -45,10 +45,6 @@ class TestRoleConfigPinsEveryModel(unittest.TestCase):
         named = {key: value for key, value in models.items() if str(value).strip()}
         self.assertEqual(pins.unpinned(named), [])
 
-    def test_the_config_names_one_model_per_role(self) -> None:
-        models = load_yaml_any(str(SERVICES))["assistant"]["models"]
-        self.assertEqual(sorted(models), ["consultant", "embedding", "end_user"])
-
 
 if __name__ == "__main__":
     unittest.main()

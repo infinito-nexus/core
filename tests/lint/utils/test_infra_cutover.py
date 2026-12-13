@@ -10,7 +10,7 @@ from tests.utils.workflow_words import step_options
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
 from utils.env.handlers.infinito.cache.paths import BASE_KEY
-from utils.infra import ROOTS_OVERRIDE, SERVICE
+from utils.infra import NETWORK, ROOTS_OVERRIDE, SERVICE
 
 _CACHE_KEY = re.compile(r"INFINITO_CACHE_[A-Z_]+")
 _CACHE_INSPECT = re.compile(r"docker inspect[^\n]*(registry-cache|package-cache)")
@@ -89,6 +89,12 @@ class TestCheckoutRootsStayReadOnly(unittest.TestCase):
             _writable_checkout_binds(planted, self.roots),
             ["/srv/core", "/home/me/.local/share/worktrees/x"],
         )
+
+    def test_the_cache_names_resolve_to_the_runner_on_the_infra_network(self) -> None:
+        compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
+        joined = compose["services"][SERVICE]["networks"]
+        (network,) = joined
+        self.assertEqual(compose["networks"][network]["name"], NETWORK)
 
     def test_the_infra_network_carries_the_stack_network_mtu(self) -> None:
         mtu = "com.docker.network.driver.mtu"

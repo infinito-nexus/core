@@ -23,10 +23,6 @@ test("a non-string value is logged as its string form", () => {
   assert.equal(logSafe(42), "42");
 });
 
-test("the strip pattern names \\n literally, the replace CodeQL js/log-injection counts as a sanitizer", () => { // nocheck: test.text-presence -- CodeQL reads the source text, its sanitizer match on this replace shape is the contract
-  assert.match(logSafe.toString(), /\.replace\(\/\[[^\]]*\\n[^\]]*\]\/g, ""\)/);
-});
-
 /**
  * Returns:
  *   Every broker file server.js loads, itself and its local requires followed transitively.

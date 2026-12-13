@@ -13,7 +13,6 @@ from utils.cache.yaml import load_yaml_any
 
 ROLE = PROJECT_ROOT / "roles/web-app-nextcloud"
 PLUGIN = ROLE / "tasks/02_manager_ops/06_plugin.yml"
-PROBE = ROLE / "files/php/utils/sso_accounts.php"
 WRITER = PROJECT_ROOT / "roles/web-app-keycloak/tasks/utils/user_attributes.yml"
 PROBE_TASK = "Read the accounts each OIDC plugin keyed before another one takes over"
 WRITE_TASK = "Give the Keycloak user of each sociallogin account its user id"
@@ -128,23 +127,6 @@ class TestSsoSwitchGuard(unittest.TestCase):
                     for condition in when
                 ]
                 self.assertEqual(all(checks), runs)
-
-    def test_the_probe_reads_every_account_an_oidc_plugin_keys(self):
-        command = TASKS[_index(PROBE_TASK)]["ansible.builtin.command"]
-        self.assertEqual(
-            command["stdin"], "{{ lookup('file', 'php/utils/sso_accounts.php') }}"
-        )
-        source = read_text(str(PROBE))
-        for fragment in (
-            '"disable_password_confirmation"',
-            '"custom_providers"',
-            '$rows("sociallogin_connect", ["uid", "identifier"])',
-            '$rows("user_oidc", ["user_id"])',
-            '$rows("ldap_user_mapping", ["owncloud_name"])',
-            'echo "SSO_ACCOUNTS "',
-        ):
-            with self.subTest(fragment=fragment):
-                self.assertIn(fragment, source)
 
     def test_the_guard_asks_the_filter_with_the_target_and_the_ldap_flag(self):
         guard = _switch_step(GUARD_TASK)

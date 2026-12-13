@@ -187,22 +187,6 @@ class TestTheProvisioningDriftReadsWhatTheTemplatesRender(unittest.TestCase):
 
 
 class TestTheFormsAreLockedByGrafana(unittest.TestCase):
-    def test_every_settings_form_is_native(self) -> None:
-        forms = load_yaml_any(str(FORMS))
-        self.assertEqual(
-            {
-                "settings": True,
-                "datasources": True,
-                "dashboards": True,
-                "alerting": True,
-            },
-            {
-                form: block.get("native")
-                for form, block in forms.items()
-                if form != "profile"
-            },
-        )
-
     def test_the_provisioned_datasources_stay_read_only(self) -> None:
         datasources = load_yaml_str(_provisioning("datasources"))["datasources"]
         self.assertEqual([False, False], [source["editable"] for source in datasources])

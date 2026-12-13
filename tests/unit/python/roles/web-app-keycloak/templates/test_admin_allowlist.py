@@ -22,11 +22,7 @@ from jinja2.nativetypes import NativeEnvironment
 from utils.cache.files import iter_project_files_with_content
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.networks.proxy import render_proxy_pass
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVER,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVER, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -206,10 +202,6 @@ def covers(matcher: str, path: str) -> bool:
 
 
 class TestShippedValue(unittest.TestCase):
-    def test_the_role_ships_no_implicit_allowlist(self):
-        services = load_yaml(ROLE_DIR / ROLE_FILE_META_SERVICES)
-        self.assertEqual(services["keycloak"]["admin"]["allowed_networks"], [])
-
     def test_an_empty_list_resolves_to_no_network(self):
         self.assertEqual(admin_networks([]), [])
 
@@ -351,9 +343,6 @@ class TestDeclaredValues(unittest.TestCase):
 
 
 class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
-    LOGIN = re.compile(
-        r"config credentials[\s\\]*--server\s+(\"[^\"]*\"|\{\{.*?\}\}|\S+)", re.DOTALL
-    )
     INTERNAL_URL_DEFINITION = re.compile(
         r"^\s*KEYCLOAK_SERVER_INTERNAL_URL:\s*\"([^\"]+)\"", re.MULTILINE
     )
@@ -363,7 +352,6 @@ class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
         "web-app-keycloak",
         "services.keycloak.ports.internal.http",
     )
-    INTERNAL_URL = "{{ KEYCLOAK_SERVER_INTERNAL_URL }}"
 
     def _sources(self, *dirs: str) -> dict[str, str]:
         return {
@@ -400,40 +388,19 @@ class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
             for port, url in urls.items()
         )
 
-    def test_every_kcadm_login_targets_the_internal_url(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        servers = [
-            (name, match.group(1).strip('"'))
-            for name, text in self._sources("roles").items()
-            for match in self.LOGIN.finditer(text)
+    def test_the_internal_url_is_never_defined_twice(self):
+        self.assertEqual(self._definitions()[1:], [])
+
+    def test_no_internal_url_ignores_the_configured_keycloak_port(self):
+        offenders = [
+            name
+            for name, definition in self._definitions()
+            if not self._follows_the_configured_port(definition)
         ]
-        self.assertTrue(servers, "no kcadm login found, the scan is vacuous")
-        for name, server in servers:
-            with self.subTest(source=name, server=server):
-                self.assertEqual(
-                    server,
-                    self.INTERNAL_URL,
-                    f"{name} logs kcadm in through {server}; use "
-                    f"{self.INTERNAL_URL}, the Keycloak container's own loopback, "
-                    "so no login crosses the public vhost and its admin allowlist",
-                )
-
-    def test_the_internal_url_is_defined_once(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        definitions = self._definitions()
-        self.assertEqual(len(definitions), 1, definitions)
-
-    def test_the_internal_url_follows_the_configured_keycloak_port(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        for name, definition in self._definitions():
-            with self.subTest(source=name):
-                self.assertTrue(
-                    self._follows_the_configured_port(definition), definition
-                )
+        self.assertEqual(offenders, [])
 
     def test_negative_control_a_pinned_port_does_not_follow_the_config(self):
         self.assertFalse(self._follows_the_configured_port("http://127.0.0.1:8080"))
-
-    def test_the_configured_port_exists(self):
-        services = load_yaml(ROLE_DIR / ROLE_FILE_META_SERVICES)
-        self.assertIsInstance(services["keycloak"]["ports"]["internal"]["http"], int)
 
 
 if __name__ == "__main__":

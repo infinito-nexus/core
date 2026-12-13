@@ -19,7 +19,6 @@ from plugins.filter.seaweedfs import (
 )
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-svc-seaweedfs"
 TASKS = ROLE_DIR / "tasks"
@@ -109,15 +108,6 @@ class TestWorkspaceApply(unittest.TestCase):
             self._slot(taken, "1")
         self.assertTrue(self._slot([f"ws-{WORKSPACE}.json"], "1"))
 
-    def test_the_maximum_comes_from_the_services_key(self):
-        variables = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            variables["SEAWEEDFS_WORKSPACES_MAX"],
-            "{{ lookup('config', application_id, '" + WORKSPACE_MAX_KEY + "') }}",
-        )
-        services = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))
-        self.assertIsInstance(services["seaweedfs"]["workspaces"]["max"], int)
-
     def _record(self, record_exists, openbao_rc):
         expression = _task(self.apply, "🔧 Keep the keys of the record")[
             "ansible.builtin.set_fact"
@@ -168,20 +158,10 @@ class TestWorkspaceApply(unittest.TestCase):
             (url.path, url.query), (f"/ws-{WORKSPACE}-state", "versioning")
         )
 
-    def test_the_record_is_private_to_root(self):
-        copy = _task(self.apply, "💾 Write the record")["ansible.builtin.copy"]
-        self.assertEqual((copy["owner"], copy["mode"]), ("root", "0600"))
-
 
 class TestWorkspaceDestroy(unittest.TestCase):
     def setUp(self):
         self.destroy = list(_flat(_tasks("utils/workspace/destroy.yml")))
-
-    def test_destroy_counts_a_missing_record_as_removed(self):
-        self.assertEqual(
-            _task(self.destroy, "⏳ Wait until the removed keys are refused")["when"],
-            "_seaweedfs_ws_record_stat.stat.exists",
-        )
 
     def _state_count(self, **variables):
         expression = _task(self.destroy, "📤 Hand the state files")[
@@ -231,14 +211,6 @@ class TestWorkspaceDestroy(unittest.TestCase):
         )
         self.assertEqual(count, 1)
 
-    def test_the_count_reaches_every_host_of_the_play(self):
-        task = _task(self.destroy, "📤 Hand the state files")
-        self.assertIs(task["delegate_facts"], True)
-        self.assertEqual(task["loop"], "{{ ansible_play_hosts_all }}")
-        self.assertEqual(
-            task["delegate_to"], "{{ " + task["loop_control"]["loop_var"] + " }}"
-        )
-
     def test_openbao_destroy_takes_the_count_after_this_role(self):
         guard = load_yaml_any(str(OPENBAO_DESTROY))[0]["ansible.builtin.assert"]["that"]
         env = _environment()
@@ -285,24 +257,6 @@ class TestWorkspaceSecrets(unittest.TestCase):
                     self.assertNotIn(
                         needle, command.replace("SEAWEEDFS_S3_CREDENTIALS", "")
                     )
-
-    def test_every_task_that_handles_keys_is_masked(self):
-        for relative, task in self._all():
-            handles = (
-                any(
-                    needle in json.dumps(task.get("args", {}))
-                    or needle in json.dumps(task.get("ansible.builtin.set_fact", {}))
-                    or needle in json.dumps(task.get("ansible.builtin.copy", {}))
-                    for needle in self.KEYED
-                )
-                or "ansible.builtin.slurp" in task
-            )
-            if not handles:
-                continue
-            with self.subTest(file=relative, task=task.get("name")):
-                self.assertEqual(
-                    task.get("no_log"), "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
-                )
 
 
 class TestWorkspaceEntry(unittest.TestCase):

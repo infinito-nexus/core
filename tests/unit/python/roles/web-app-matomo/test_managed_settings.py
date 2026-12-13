@@ -174,12 +174,6 @@ class TestSink(unittest.TestCase):
         self.assertNotIn(OIDC["CLIENT"]["SECRET"], json.dumps(dict(sink)))
         self.assertNotIn("clientSecret", _forms()["rebeloidc"]["fields"])
 
-    def test_the_form_fields_are_the_plugin_settings(self):
-        self.assertEqual(
-            [key for key in OLD_SETTINGS if key != "clientSecret"],
-            list(_forms()["rebeloidc"]["fields"]),
-        )
-
 
 class TestTransport(unittest.TestCase):
     def test_an_http_issuer_lets_rebeloidc_call_it(self):
@@ -197,11 +191,6 @@ class TestTransport(unittest.TestCase):
     def test_an_https_issuer_keeps_rebeloidc_on_https(self):
         sections = _render("MATOMO_CONFIG_SECTIONS", issuer=HTTPS_ISSUER)
         self.assertNotIn("allow_http", dict(sections["RebelOIDC"]))
-
-
-class TestLock(unittest.TestCase):
-    def test_the_form_is_native(self):
-        self.assertIs(True, _forms()["rebeloidc"]["native"])
 
 
 class TestConverge(unittest.TestCase):

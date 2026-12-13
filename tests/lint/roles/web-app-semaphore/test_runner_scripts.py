@@ -42,7 +42,7 @@ class TestRunnerSourcesDigest(unittest.TestCase):
     def test_every_called_python_file_feeds_the_runner_digest(self) -> None:
         self.assertEqual(uncovered_calls(self.globs), [])
 
-    def test_negative_control_the_shell_glob_alone_misses_the_python_files(
+    def test_negative_control_the_shell_glob_alone_misses_the_python_files(  # nocheck: test.text-presence -- runs uncovered_calls on a planted glob list
         self,
     ) -> None:
         self.assertTrue(uncovered_calls(["shell/repository/*"]))

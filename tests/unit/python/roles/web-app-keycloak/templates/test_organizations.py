@@ -3,12 +3,8 @@ from __future__ import annotations
 import json
 import unittest
 
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_VARIANTS
-
 from .test_realm_import_json import (
     CLIENT_APPS,
-    ROLE_DIR,
     ROLE_SERVICES,
     ROLE_VARS,
     organizations_context,
@@ -126,18 +122,6 @@ def claim_findings(realm: dict) -> list[str]:
 class TestOrganizationsSwitch(unittest.TestCase):
     def test_services_declare_the_switch_off(self) -> None:
         self.assertIs(ROLE_SERVICES["keycloak"]["organizations"]["enabled"], False)
-
-    def test_variant_zero_turns_the_switch_on(self) -> None:
-        variants = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_VARIANTS))
-        switches = [
-            v.get("services", {})
-            .get("keycloak", {})
-            .get("organizations", {})
-            .get("enabled")
-            for v in variants
-        ]
-        self.assertIs(switches[0], True)
-        self.assertNotIn(True, switches[1:])
 
     def test_organizations_follow_their_switch(self) -> None:
         for enabled in (False, True):

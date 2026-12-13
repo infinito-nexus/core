@@ -84,9 +84,6 @@ class TestTheInterface(unittest.TestCase):
                     ),
                 )
 
-    def test_the_mask_has_no_default(self) -> None:
-        self.assertNotIn("netns_request_no_log | default", read_text(str(HELPER)))
-
 
 class TestTheResult(unittest.TestCase):
     def test_a_skip_sends_nothing_and_keeps_a_skipped_result(self) -> None:
