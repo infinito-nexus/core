@@ -17,6 +17,11 @@
  *     back into the mailbox — so the helper waits for whichever of the two
  *     surfaces arrives instead of hanging on the form.
  *
+ *   `roundcubeSettled(page, mailbox = null)`
+ *     Resolves once Roundcube's init ran and none of its requests is in flight.
+ *     With a `mailbox` it also waits until that folder is the open one, so a
+ *     failed folder switch never reads the previous folder's list.
+ *
  *   `mailboxBaseline(page, baseUrl, subject, testInfo)`
  *     Counts the messages whose subject matches, per polled folder, before the
  *     caller triggers a new one. A mailbox that outlives a run still holds the
@@ -74,7 +79,7 @@ async function webmailSsoLogin(page, username, password, baseUrl) {
 }
 
 function messageRows(page, subject) {
-  return page.locator("#messagelist tbody tr, table.messagelist tbody tr").filter({ hasText: subject });
+  return page.locator(MESSAGE_LIST).locator("tbody tr").filter({ hasText: subject });
 }
 
 function messageRow(page, subject) {
@@ -88,6 +93,21 @@ async function openMailbox(page, baseUrl, mailbox) {
   await page.waitForTimeout(resolveTimeout(2_000));
 }
 
+async function roundcubeSettled(page, mailbox = null) {
+  await page.waitForFunction(
+    (mbox) =>
+      Boolean(
+        window.rcmail &&
+          window.rcmail.loaded &&
+          (mbox === null || window.rcmail.env.mailbox === mbox) &&
+          window.jQuery &&
+          window.jQuery.active === 0,
+      ),
+    mailbox,
+    { timeout: resolveTimeout(30_000) },
+  );
+}
+
 async function mailboxBaseline(page, baseUrl, subject, testInfo) {
   const stored = path.join(testInfo.project.outputDir, `mailbox-baseline-${testInfo.testId}.json`);
   if (testInfo.retry > 0 && fs.existsSync(stored)) {
@@ -97,11 +117,7 @@ async function mailboxBaseline(page, baseUrl, subject, testInfo) {
   for (const mailbox of MAILBOXES) {
     await openMailbox(page, baseUrl, mailbox);
     await page.locator(MESSAGE_LIST).first().waitFor({ state: "attached", timeout: resolveTimeout(30_000) });
-    await page.waitForFunction(
-      () => Boolean(window.rcmail && window.rcmail.loaded && window.jQuery && window.jQuery.active === 0),
-      null,
-      { timeout: resolveTimeout(30_000) },
-    );
+    await roundcubeSettled(page, mailbox);
     baseline[mailbox] = await messageRows(page, subject).count();
   }
   fs.mkdirSync(path.dirname(stored), { recursive: true });
@@ -128,4 +144,4 @@ async function waitForEmailInMailbox(page, baseUrl, subject, timeout = resolveTi
   );
 }
 
-module.exports = { mailboxBaseline, webmailSsoLogin, waitForEmailInMailbox };
+module.exports = { mailboxBaseline, roundcubeSettled, webmailSsoLogin, waitForEmailInMailbox };

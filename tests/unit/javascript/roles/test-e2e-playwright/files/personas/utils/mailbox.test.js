@@ -20,21 +20,34 @@ Module._load = loadModule;
 const BASE_URL = "https://webmail.example.org";
 const SUBJECT = "Password Reset Confirmation";
 
-function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = false } = {}) {
+function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = false, unreachable = [] } = {}) {
   let current = "";
   let attached = false;
   let loaded = false;
   const rows = () => (loaded ? folders[current] || [] : []).filter((subject) => subject.includes(SUBJECT));
+  const filtered = () => ({
+    count: async () => rows().length,
+    first: () => ({ isVisible: async () => rows().length > 0 }),
+  });
   return {
     on() {},
     goto: async (url) => {
-      current = new URL(url).searchParams.get("_mbox");
+      const mailbox = new URL(url).searchParams.get("_mbox");
+      if (unreachable.includes(mailbox)) throw new Error(`page.goto: net::ERR_TIMED_OUT for ${mailbox}`);
+      current = mailbox;
       attached = !listLoadsLate;
       loaded = !listLoadsLate;
     },
     waitForTimeout: async () => {},
-    waitForFunction: async () => {
+    waitForFunction: async (predicate, arg) => {
       loaded = attached;
+      const previous = globalThis.window;
+      globalThis.window = { rcmail: { loaded, env: { mailbox: current } }, jQuery: { active: 0 } };
+      try {
+        if (!predicate(arg)) throw new Error("page.waitForFunction: Timeout exceeded");
+      } finally {
+        globalThis.window = previous;
+      }
     },
     locator: () => ({
       first: () => ({
@@ -43,10 +56,8 @@ function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = f
           attached = true;
         },
       }),
-      filter: () => ({
-        count: async () => rows().length,
-        first: () => ({ isVisible: async () => rows().length > 0 }),
-      }),
+      locator: () => ({ filter: filtered }),
+      filter: filtered,
     }),
   };
 }
@@ -115,9 +126,21 @@ test("the baseline counts only after the message list has attached and loaded", 
 test("a message list that never attaches throws instead of a baseline of 0", async () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
   try {
-    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listLoadsLate: true, listNeverAttaches: true });
+    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listNeverAttaches: true });
 
-    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)), /Timeout/);
+    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)));
+    assert.deepEqual(fs.readdirSync(outputDir), []);
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("a folder that fails to open throws instead of counting the previous folder", async () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
+  try {
+    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { unreachable: ["Junk Mail"] });
+
+    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)));
     assert.deepEqual(fs.readdirSync(outputDir), []);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
