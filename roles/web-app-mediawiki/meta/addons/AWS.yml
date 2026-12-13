@@ -3,7 +3,7 @@ enabled: "{{ lookup('config', 'web-app-mediawiki', 'services.seaweedfs.enabled')
 required: true
 mechanism: extension
 source: upstream
-version: v0.14.0
+version: v0.15.0
 bridges:
   - seaweedfs
 update:
@@ -11,4 +11,4 @@ update:
   catalog: github-releases
   upstream_id: edwardspec/mediawiki-aws-s3
 config:
-  archive: "https://codeload.github.com/edwardspec/mediawiki-aws-s3/tar.gz/refs/tags/v0.14.0"
+  archive: "https://codeload.github.com/edwardspec/mediawiki-aws-s3/tar.gz/refs/tags/v0.15.0"

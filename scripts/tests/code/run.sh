@@ -32,6 +32,16 @@ bash "$(dirname "${BASH_SOURCE[0]}")/../../install/dev-extras.sh" || echo "dev e
 _suite_dir="tests/${INFINITO_TEST_TYPE}"                     # nocheck: makefile-supplied
 _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile-supplied
 read -r -a _targets <<<"${test_paths:-${_suite_dir}}"
+# shellcheck source=scripts/tests/ledger/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../ledger/lib.sh"
+_ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt"                                                      # nocheck: makefile-supplied
+if infinito_test_ledger_select "${INFINITO_TEST_TYPE}" "${_ledger_list}" ${test_paths:+"${_targets[@]}"}; then # nocheck: makefile-supplied
+	mapfile -t _targets <"${_ledger_list}"
+	if ((${#_targets[@]} == 0)); then
+		echo "passledger: every ${INFINITO_TEST_TYPE} test passed on its current inputs; nothing to run" # nocheck: makefile-supplied
+		exit 0
+	fi
+fi
 if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	mkdir -p build/test-reports
 	: "${INFINITO_WORKER_CPU:?INFINITO_WORKER_CPU must be set (provided by default.env via the env loader)}"
@@ -48,6 +58,7 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 		unset _scratch_root
 		export PYTHONPYCACHEPREFIX
 	fi
+	_status=0
 	"${PYTHON}" -m utils.tests.cpu_pin "${INFINITO_WORKER_CPU}" \
 		"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p no:cacheprovider \
 		--import-mode=importlib \
@@ -55,7 +66,9 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 		-o consider_namespace_packages=true \
 		-o "norecursedirs=.* *.egg dist node_modules venv" \
 		-o python_functions= \
-		-o "python_files=${INFINITO_TEST_PATTERN}"
+		-o "python_files=${INFINITO_TEST_PATTERN}" || _status=$?
+	infinito_test_ledger_record "${INFINITO_TEST_TYPE}" "${_junit_report}" # nocheck: makefile-supplied
+	exit "${_status}"
 elif [ -n "${test_paths:-}" ]; then
 	"${PYTHON}" -m unittest "${_targets[@]}"
 else

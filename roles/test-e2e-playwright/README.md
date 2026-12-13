@@ -33,6 +33,7 @@ This role:
 - Runs Playwright in Docker with stable browser settings (`--ipc=host`, `--shm-size=1g`) and without core dumps (`--ulimit=core=0`), so a crashing browser cannot fill the container's disk
 - Runs the suite once per role on one network it is served on (`lookup('network_siblings', ...)`), picked at random when there are several and kept for the flake retry, with the `.env` rendered for that network's vhost
 - Runs a role without a domain (`application_id not in lookup('domains')`) once on no network: no network pick, no readiness wait, no onion probe, and its reports under `<application_id>`
+- Retries a failed role once, a suite-budget timeout excepted, rerunning only the tests its first attempt left unfinished: `files/last-failed-reporter.js` records the failed, interrupted and never started tests in `TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE` of the reports dir, each with every test of its outermost serial group, and the retry passes that record to `--last-failed`, so a spec that passed, such as one that claims a shared target, does not run twice. A first attempt that left no record or no failed test, and every role with spec secrets, gets the whole suite again, and the retry says which it runs; a record that is not JSON fails the retry
 - Stores per-role reports/artifacts under `TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR/<application_id>`, or under `<application_id>+<network>` when the pick is not the canonical network
 
 ## Features
