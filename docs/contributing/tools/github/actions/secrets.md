@@ -28,6 +28,8 @@ Repository secrets MUST be set under **Settings → Secrets and variables → Ac
 
 ### How to create the token 🛠️
 
+Run `make ci-sync-main-token-setup repo=<owner>/<fork>` on a host where `gh` is logged in as the fork's owner. It prints the token page with the name, the owner and both write permissions filled in, reads the pasted token without echo, refuses a classic token or one that cannot see the fork, and stores it through `gh secret set` on stdin. It cannot read which repositories and permissions the token holds: a public fork is visible to any valid token, so the repository selection on the token page stays the operator's, and the next Sync main run proves the write access. Rerun it to replace the token before it expires. The steps it walks through, by hand:
+
 1. Open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** on the account that owns the fork.
 2. Set **Resource owner** to that account and **Repository access** to **Only select repositories**, selecting the fork alone.
 3. Grant these repository permissions and nothing else:
@@ -36,6 +38,7 @@ Repository secrets MUST be set under **Settings → Secrets and variables → Ac
    - `Metadata`: **Read** (default, cannot be removed).
 4. Choose an expiration date and note it; an expired token fails the job like a missing one.
 5. In the fork, add it under **Settings → Secrets and variables → Actions → Secrets → New repository secret** as `CI_SYNC_MAIN_TOKEN`.
+6. Delete the token it replaces under **Fine-grained tokens**: a replaced token keeps its write access until it expires.
 
 ### Failure mode when the secret is missing 💥
 

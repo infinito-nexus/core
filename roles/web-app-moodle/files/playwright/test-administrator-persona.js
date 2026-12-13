@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
+const { gotoOnion } = require("./personas");
 
 exports.register = function (shared) {
   test("administrator: app → universal logout", async ({ page }) => {
@@ -18,5 +19,24 @@ exports.register = function (shared) {
         }
       },
     });
+
+    if (!shared.env.ssoEnabled) return;
+
+    await gotoOnion(page, `${shared.env.moodleBaseUrl}/auth/oidc/?source=loginpage`, {
+      waitUntil: "domcontentloaded",
+      timeout: resolveTimeout(60_000),
+    });
+    await expect(
+      page,
+      "after the Moodle logout, starting the Moodle OIDC login must stop at Keycloak's authorization endpoint; a redirect back into Moodle means auth_oidc single_logout did not end the Keycloak session and the administrator was silently logged in again",
+    ).toHaveURL(/openid-connect\/auth/i, { timeout: resolveTimeout(60_000) });
+    await expect(
+      page.locator("input[name='password'], input#password").first(),
+      "Keycloak must ask for the password again after the Moodle logout",
+    ).toBeVisible({ timeout: resolveTimeout(30_000) });
+    await expect(
+      page,
+      "the password form must be Keycloak's, so the page must still be the authorization endpoint once it rendered",
+    ).toHaveURL(/openid-connect\/auth/i);
   });
 };
