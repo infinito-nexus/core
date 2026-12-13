@@ -15,6 +15,7 @@ from utils.templating.ansible import _trust_as_template
 
 TASKS = PROJECT_ROOT / "roles/web-app-keycloak/tasks/utils/subject.yml"
 SERVICES = PROJECT_ROOT / "roles/web-app-keycloak" / ROLE_FILE_META_SERVICES
+OIDC_VARS = PROJECT_ROOT / "group_vars/all/11_oidc.yml"
 USER = "platformadmin"
 USER_ID = "id-of-platformadmin"
 KCADM_USERS = [
@@ -49,13 +50,13 @@ def _resolved(name: str, value: str) -> dict:
 
 def _read_argv() -> list[str]:
     task = _task("ansible.builtin.shell")
-    own = {name: _render(value) for name, value in task.get("vars", {}).items()}
+    internal_url = load_yaml_any(str(OIDC_VARS))["KEYCLOAK_SERVER_INTERNAL_URL"]
     return shlex.split(
         _render(
             task["ansible.builtin.shell"],
             **CALLER,
             **_resolved("LOCAL_CID", "kc"),
-            **own,
+            KEYCLOAK_SERVER_INTERNAL_URL=_render(internal_url),
         )
     )
 

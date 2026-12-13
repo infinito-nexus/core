@@ -109,7 +109,7 @@ moodle:
     authendpoint: "{{ OIDC.CLIENT.AUTHORIZE_URL }}"
     exchange_endpoint: "{{ OIDC.CLIENT.TOKEN_URL }}"
     username_claim: "{{ OIDC.ATTRIBUTES.USERNAME }}"
-    single_sign_off: 1
+    single_logout: 1
     logouturi: "{{ OIDC.CLIENT.LOGOUT_URL }}"
     opname: "{{ OIDC.BUTTON_TEXT }}"
     icon: "moodle:t/lock"

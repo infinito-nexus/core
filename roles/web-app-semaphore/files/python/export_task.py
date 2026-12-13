@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import smtplib
+import sys
 import urllib.parse
 from collections.abc import Callable, Mapping
 from email.message import EmailMessage
@@ -381,9 +382,8 @@ class ExportTask:
         """
         message = EmailMessage()
         message["From"] = self.env["EXPORT_MAIL_FROM"]
-        message["To"] = ", ".join(
-            str(member["email"]) for member in members if member.get("email")
-        )
+        recipients = [str(member["email"]) for member in members if member.get("email")]
+        message["To"] = ", ".join(recipients)
         message["Subject"] = subject
         message.set_content(text)
         address = (self.env["EXPORT_MAIL_HOST"], int(self.env["EXPORT_MAIL_PORT"]))
@@ -402,6 +402,11 @@ class ExportTask:
                 login = self.bao.read_all(PLATFORM_MOUNT, MAIL_LOGIN_PATH)
                 smtp.login(login["username"], login["password"])
             smtp.send_message(message)
+        domains = sorted({address.rpartition("@")[2] for address in recipients})
+        print(
+            f"export mail sent to {len(recipients)} recipient(s) at {', '.join(domains)}",
+            file=sys.stderr,
+        )
 
     def s3_credentials(self) -> dict[str, Any]:
         return self.bao.read_all(PLATFORM_MOUNT, S3_LOGIN_PATH)

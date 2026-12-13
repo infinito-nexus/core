@@ -197,6 +197,7 @@ SCRATCH_VOLUMES = ("semaphore_runner_tmp", "semaphore_runner_work")
 READ_ONLY_BINDS = {"provision-runner": ("semaphore_provision_catalogs",)}
 HOME_TMPFS = {EXPORT_RUNNER: ("semaphore_export_runner_home",)}
 BROKER_SECRETS = {"provision-runner": (BROKER_VOLUME,)}
+TRUST_CONFIGS = {"provision-runner": ("semaphore_provision_ca",)}
 
 
 def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
@@ -206,8 +207,9 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
 
     Returns:
         Every mount of a platform runner beyond its own runner token, its tmpfs
-        scratch, its ``HOME_TMPFS``, its ``READ_ONLY_BINDS`` and its
-        ``BROKER_SECRETS``.
+        scratch, its ``HOME_TMPFS``, its ``READ_ONLY_BINDS``, its
+        ``BROKER_SECRETS`` and its ``TRUST_CONFIGS``, each of the last a
+        config no uid may write.
     """
     findings = []
     for service, token in runners.items():
@@ -219,7 +221,8 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
         binds = READ_ONLY_BINDS.get(service, ())
         homes = HOME_TMPFS.get(service, ()) + SANDBOX_TMPFS.get(service, ())
         brokers = BROKER_SECRETS.get(service, ())
-        expected = sorted([token, *SCRATCH_VOLUMES, *binds, *homes, *brokers])
+        trusts = TRUST_CONFIGS.get(service, ())
+        expected = sorted([token, *SCRATCH_VOLUMES, *binds, *homes, *brokers, *trusts])
         if mounted != expected:
             findings.append(f"{service} mounts {mounted}, expected only {expected}")
         elif volumes[token].get("type") != "secret":
@@ -243,6 +246,12 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
             and not (
                 volumes[name].get("type") == "bind" and volumes[name].get("read_only")
             )
+        )
+        findings.extend(
+            f"{name} is no read-only config"
+            for name in trusts
+            if volumes[name].get("type") != "config"
+            or int(str(volumes[name].get("mode", "0644")), 8) & 0o222
         )
     findings.extend(
         f"{name} is no tmpfs"
@@ -682,6 +691,14 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             runner_volume_findings(volumes, platform_runners(self.variables)),
             ["semaphore_provision_catalogs is no read-only bind"],
+        )
+
+    def test_negative_control_a_writable_ca_config_is_reported(self):
+        volumes = copy.deepcopy(self.volumes)
+        volumes["semaphore_provision_ca"]["mode"] = "0666"
+        self.assertEqual(
+            runner_volume_findings(volumes, platform_runners(self.variables)),
+            ["semaphore_provision_ca is no read-only config"],
         )
 
     def test_negative_control_an_export_runner_writing_to_disk_is_reported(self):

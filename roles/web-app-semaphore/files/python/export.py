@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import html
 import os
 import re
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.error
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -271,6 +273,24 @@ def run(environ: Mapping[str, str], opener: Opener, workdir: Path) -> str:
         archive.unlink(missing_ok=True)
 
 
+def failure(exc: BaseException) -> str:
+    """
+    Args:
+        exc: the error that ended the export.
+
+    Returns:
+        Its type name; for a local file or exec error also the errno name and
+        the path. A URL error keeps only its type, its filename is the presigned link.
+    """
+    if (
+        isinstance(exc, OSError)
+        and not isinstance(exc, urllib.error.URLError)
+        and exc.filename
+    ):
+        return f"{type(exc).__name__} {errno.errorcode.get(exc.errno)} {exc.filename}"
+    return type(exc).__name__
+
+
 def main(argv: list[str]) -> int:
     if argv:
         print(f"export: takes no argument, got {argv[0]!r}", file=sys.stderr)
@@ -282,7 +302,7 @@ def main(argv: list[str]) -> int:
         print(f"export refused: {exc}", file=sys.stderr)
         return 1
     except (OSError, subprocess.CalledProcessError, smtplib.SMTPException) as exc:
-        print(f"export failed: {type(exc).__name__}", file=sys.stderr)
+        print(f"export failed: {failure(exc)}", file=sys.stderr)
         return 1
     print(link)
     return 0

@@ -41,6 +41,7 @@ PROBE_ROLE = "probe-caller"
 LINKED_ROLES = (KEYCLOAK, "sys-svc-compose")
 LINKED_LOOKUPS = ("container_address", "container_service", "path_absolute")
 LINKED_FILTERS = (Path("get") / "entity_name.py",)
+LINKED_GROUP_VARS = (Path("all") / "11_oidc.yml",)
 PLAYBOOK_TIMEOUT = 300
 MODES = ("compose", "swarm")
 VERBS = {
@@ -229,6 +230,11 @@ def _build(workdir: Path, mode: str) -> dict[str, str]:
     filters.mkdir()
     for relative in LINKED_FILTERS:
         (filters / relative.name).symlink_to(PROJECT_ROOT / "plugins/filter" / relative)
+    for relative in LINKED_GROUP_VARS:
+        (workdir / "group_vars" / relative).parent.mkdir(parents=True, exist_ok=True)
+        (workdir / "group_vars" / relative).symlink_to(
+            PROJECT_ROOT / "group_vars" / relative
+        )
     caller = workdir / "roles" / PROBE_ROLE
     for relative, body in (
         (ROLE_FILE_VARS_MAIN, f"---\napplication_id: {CALLER}\n"),

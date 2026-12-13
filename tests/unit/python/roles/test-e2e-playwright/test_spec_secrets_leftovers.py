@@ -23,7 +23,7 @@ from ._spec_secrets_fakes import (
     load_masker,
     scratch_text,
 )
-from ._spec_secrets_wiring import environment, render, role_tasks
+from ._spec_secrets_wiring import environment, render, role_tasks, role_vars
 from .test_spec_secrets_rerun import RERUN, edited, rerun
 from .test_spec_secrets_trust import (
     OWN_UID,
@@ -270,7 +270,13 @@ def pass_cleared(run_pass: list[dict], reports: Path) -> list[Path]:
         if made.get("state") != "absent" or "when" in task:
             continue
         loop_var = task.get("loop_control", {}).get("loop_var", "item")
-        items = render(str(task["loop"]), _playwright_pass_reports_dir=str(reports))
+        items = render(
+            str(task["loop"]),
+            _playwright_pass_reports_dir=str(reports),
+            TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=role_vars()[
+                "TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE"
+            ],
+        )
         cleared += [
             Path(render(str(made["path"]), **{loop_var: item})) for item in items
         ]

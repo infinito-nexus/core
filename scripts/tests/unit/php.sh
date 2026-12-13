@@ -15,4 +15,6 @@ bash scripts/install/php.sh
 junit_report="build/test-reports/${INFINITO_TEST_TYPE:?INFINITO_TEST_TYPE must be set}.xml" # nocheck: makefile-supplied
 mkdir -p build/test-reports
 
-exec vendor/bin/phpunit --log-junit "${junit_report}"
+# shellcheck source=scripts/tests/ledger/lib.sh
+source scripts/tests/ledger/lib.sh
+infinito_test_ledger_exec "${INFINITO_TEST_TYPE}" "${junit_report}" -- vendor/bin/phpunit --log-junit "${junit_report}" # nocheck: makefile-supplied
