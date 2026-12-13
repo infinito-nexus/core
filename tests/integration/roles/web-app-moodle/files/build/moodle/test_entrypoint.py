@@ -83,7 +83,11 @@ class TestMoodleEntrypoint(unittest.TestCase):
         done = self.start()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
-            [line for line in self.logged(self.attribute_log) if str(self.data) in line],
+            [
+                line
+                for line in self.logged(self.attribute_log)
+                if str(self.data) in line
+            ],
             [],
             "on an NFS data volume every chown is a round trip, so a start that "
             "rewrites an unchanged tree stalls the healthcheck again",

@@ -108,7 +108,12 @@ class TestTheInfraStackPublishesOnLoopbackOnly(unittest.TestCase):
             "--env-file",
             str(self.env_file),
         ]
-        self.assertEqual(open_ports(published_ports(argv, self.environ)), [])
+        ports = published_ports(argv, self.environ)
+        self.assertTrue(
+            any(ports.values()),
+            "the infra render publishes no port, so the loopback check would pass vacuously",
+        )
+        self.assertEqual(open_ports(ports), [])
 
     def test_a_port_on_every_interface_is_caught(self) -> None:
         fixture = self.root / "compose.json"
