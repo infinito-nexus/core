@@ -52,9 +52,11 @@
   register: wireguard_ping
 
 - name: "📏 Prove the path carries a full-size payload without fragmenting"
-  ansible.builtin.command: >-
-    {{ WIREGUARD_PING_BINARY }} -c 2 -W 2 -M do
-    -s {{ wireguard_overlay_mtu | int - 28 }} {{ item | quote }}
+  ansible.builtin.command:
+    argv: >-
+      {{ item | mesh_mtu_probe(wireguard_overlay_mtu, WIREGUARD_PING_BINARY,
+                               WIREGUARD_ICMP_HEADER_BYTES_IPV4,
+                               WIREGUARD_ICMP_HEADER_BYTES_IPV6) }}
   loop: "{{ WIREGUARD_EXPECTED_PEERS }}"
   register: wireguard_mtu_probe
   changed_when: false
