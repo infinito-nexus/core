@@ -36,6 +36,7 @@ two_factor:
   enabled: "{{ 'web-app-email' in group_names and 'web-app-keycloak' not in group_names }}"
 php:
   image: markoshust/magento-php
+  ca_client: true
   version: 8.5-fpm # nocheck: docker-version magento/product-community-edition 2.4.9 accepts php ~8.3.0||~8.4.0||~8.5.0; PHP 8.6 support is tracked upstream in https://github.com/magento/magento2/issues/41994
   name: magento-php
   ports:
