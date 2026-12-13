@@ -20,16 +20,29 @@ Module._load = loadModule;
 const BASE_URL = "https://webmail.example.org";
 const SUBJECT = "Password Reset Confirmation";
 
-function fakeMailboxPage(folders) {
+function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = false } = {}) {
   let current = "";
-  const rows = () => (folders[current] || []).filter((subject) => subject.includes(SUBJECT));
+  let attached = false;
+  let loaded = false;
+  const rows = () => (loaded ? folders[current] || [] : []).filter((subject) => subject.includes(SUBJECT));
   return {
     on() {},
     goto: async (url) => {
       current = new URL(url).searchParams.get("_mbox");
+      attached = !listLoadsLate;
+      loaded = !listLoadsLate;
     },
     waitForTimeout: async () => {},
+    waitForFunction: async () => {
+      loaded = attached;
+    },
     locator: () => ({
+      first: () => ({
+        waitFor: async () => {
+          if (listNeverAttaches) throw new Error("locator.waitFor: Timeout exceeded");
+          attached = true;
+        },
+      }),
       filter: () => ({
         count: async () => rows().length,
         first: () => ({ isVisible: async () => rows().length > 0 }),
@@ -81,6 +94,31 @@ test("a retry keeps the baseline of the first attempt", async () => {
 
     assert.deepEqual(first, { INBOX: 1, "Junk Mail": 0 });
     assert.deepEqual(retried, first);
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("the baseline counts only after the message list has attached and loaded", async () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
+  try {
+    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listLoadsLate: true });
+
+    const baseline = await mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir));
+
+    assert.deepEqual(baseline, { INBOX: 1, "Junk Mail": 0 });
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("a message list that never attaches throws instead of a baseline of 0", async () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
+  try {
+    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listLoadsLate: true, listNeverAttaches: true });
+
+    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)), /Timeout/);
+    assert.deepEqual(fs.readdirSync(outputDir), []);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
   }

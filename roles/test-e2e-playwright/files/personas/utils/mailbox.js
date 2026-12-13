@@ -43,6 +43,7 @@ const { gotoOnion } = require("./onion");
 const { resolveTimeout } = require("../../timeouts");
 
 const MAIL_UI = "#messagelist, .compose, a[href*='_action=compose'], .toolbar";
+const MESSAGE_LIST = "#messagelist, table.messagelist";
 const SSO_CONTROL = /sso|single sign.?on|login with|openid/i;
 
 const MAILBOXES = ["INBOX", "Junk Mail"];
@@ -95,6 +96,12 @@ async function mailboxBaseline(page, baseUrl, subject, testInfo) {
   const baseline = {};
   for (const mailbox of MAILBOXES) {
     await openMailbox(page, baseUrl, mailbox);
+    await page.locator(MESSAGE_LIST).first().waitFor({ state: "attached", timeout: resolveTimeout(30_000) });
+    await page.waitForFunction(
+      () => Boolean(window.rcmail && window.rcmail.loaded && window.jQuery && window.jQuery.active === 0),
+      null,
+      { timeout: resolveTimeout(30_000) },
+    );
     baseline[mailbox] = await messageRows(page, subject).count();
   }
   fs.mkdirSync(path.dirname(stored), { recursive: true });
