@@ -17,13 +17,26 @@
  *     back into the mailbox — so the helper waits for whichever of the two
  *     surfaces arrives instead of hanging on the form.
  *
- *   `waitForEmailInMailbox(page, baseUrl, subject, timeout)`
+ *   `mailboxBaseline(page, baseUrl, subject, testInfo)`
+ *     Counts the messages whose subject matches, per polled folder, before the
+ *     caller triggers a new one. A mailbox that outlives a run still holds the
+ *     message an earlier run triggered, and that one must not prove this run.
+ *     The first attempt stores the counts under the project's output directory
+ *     and every retry reads them back, so a message an earlier attempt of the
+ *     same run triggered still counts when the retry is throttled.
+ *
+ *   `waitForEmailInMailbox(page, baseUrl, subject, timeout, baseline = {})`
  *     Polls INBOX and Junk for a message whose subject matches, and returns its
- *     row. Junk is not a fallback for a broken setup: a test domain publishes no
- *     mail-auth DNS, so a correctly delivered message is legitimately filed
- *     there. Folders are switched by `_mbox` URL, because clicking a folder link
- *     hangs when the row it points at is not actionable yet.
+ *     row. With a `baseline` from `mailboxBaseline` it waits for a folder to hold
+ *     more matching messages than the baseline counted there. Junk is not a
+ *     fallback for a broken setup: a test domain publishes no mail-auth DNS, so a
+ *     correctly delivered message is legitimately filed there. Folders are
+ *     switched by `_mbox` URL, because clicking a folder link hangs when the row
+ *     it points at is not actionable yet.
  */
+
+const fs = require("node:fs");
+const path = require("node:path");
 
 const { performKeycloakLoginForm } = require("./keycloak");
 const { gotoOnion } = require("./onion");
@@ -59,22 +72,46 @@ async function webmailSsoLogin(page, username, password, baseUrl) {
   await mailUi.waitFor({ state: "visible", timeout: resolveTimeout(60_000) });
 }
 
-function messageRow(page, subject) {
-  return page
-    .locator("#messagelist tbody tr, table.messagelist tbody tr")
-    .filter({ hasText: subject })
-    .first();
+function messageRows(page, subject) {
+  return page.locator("#messagelist tbody tr, table.messagelist tbody tr").filter({ hasText: subject });
 }
 
-async function waitForEmailInMailbox(page, baseUrl, subject, timeout = resolveTimeout(90_000)) {
+function messageRow(page, subject) {
+  return messageRows(page, subject).first();
+}
+
+async function openMailbox(page, baseUrl, mailbox) {
+  await gotoOnion(page, `${baseUrl}/?_task=mail&_mbox=${encodeURIComponent(mailbox)}`, {
+    waitUntil: "domcontentloaded",
+  }).catch(() => {});
+  await page.waitForTimeout(resolveTimeout(2_000));
+}
+
+async function mailboxBaseline(page, baseUrl, subject, testInfo) {
+  const stored = path.join(testInfo.project.outputDir, `mailbox-baseline-${testInfo.testId}.json`);
+  if (testInfo.retry > 0 && fs.existsSync(stored)) {
+    return JSON.parse(fs.readFileSync(stored, "utf8"));
+  }
+  const baseline = {};
+  for (const mailbox of MAILBOXES) {
+    await openMailbox(page, baseUrl, mailbox);
+    baseline[mailbox] = await messageRows(page, subject).count();
+  }
+  fs.mkdirSync(path.dirname(stored), { recursive: true });
+  fs.writeFileSync(stored, JSON.stringify(baseline));
+  return baseline;
+}
+
+async function waitForEmailInMailbox(page, baseUrl, subject, timeout = resolveTimeout(90_000), baseline = {}) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     for (const mailbox of MAILBOXES) {
-      await gotoOnion(page, `${baseUrl}/?_task=mail&_mbox=${encodeURIComponent(mailbox)}`, {
-        waitUntil: "domcontentloaded",
-      }).catch(() => {});
-      await page.waitForTimeout(resolveTimeout(2_000));
-      if (await messageRow(page, subject).isVisible().catch(() => false)) {
+      await openMailbox(page, baseUrl, mailbox);
+      if (
+        (await messageRow(page, subject).isVisible().catch(() => false)) &&
+        (baseline[mailbox] === undefined ||
+          (await messageRows(page, subject).count().catch(() => 0)) > baseline[mailbox])
+      ) {
         return messageRow(page, subject);
       }
     }
@@ -84,4 +121,4 @@ async function waitForEmailInMailbox(page, baseUrl, subject, timeout = resolveTi
   );
 }
 
-module.exports = { webmailSsoLogin, waitForEmailInMailbox };
+module.exports = { mailboxBaseline, webmailSsoLogin, waitForEmailInMailbox };
