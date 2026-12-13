@@ -59,10 +59,13 @@ group; outside swarm mode a host the mesh CLI gave no mesh is skipped.
 - Per-host interfaces rendered from inventory state, with each private key
   vault-encrypted in exactly one host's `host_vars`.
 - Forwarding enabled only on the hub, which is the only member with peers in
-  every plane.
+  every plane, and bounded on every member by an nft chain per mesh that
+  drops what the topology does not route, in both families.
 - Tunnels over an IPv4 or an IPv6 underlay, so a hub behind DS-Lite without
   a public IPv4 address stays reachable, while every mesh keeps its IPv4
   addresses.
+- IPv6 inside the tunnel next to IPv4 for a mesh declared `overlay: dual`,
+  addressed from the deployment's ULA prefix.
 - A hard gate that fails the deploy before swarm initialises when an awaited
   peer has no handshake from the last 180 seconds, WireGuard's session
   lifetime, or the path will not carry a full-size payload. A spoke
@@ -142,9 +145,10 @@ python3 -m cli.administration.inventory.mesh \
 
 - Only the hub listens, so only its UDP port must be reachable. Every spoke
   dials it with `PersistentKeepalive = 25` and routes the mesh range through
-  it; the hub enables `net.ipv4.ip_forward` and forwards between them. On a
-  Docker host whose `FORWARD` policy is `DROP`, accept traffic between the mesh
-  interfaces in that chain.
+  it; the hub enables `net.ipv4.ip_forward`, and IPv6 forwarding when one of
+  its meshes is `dual`, and forwards between them. On a Docker host whose
+  `FORWARD` policy is `DROP`, accept traffic between the mesh interfaces in
+  that chain.
 - The hub's deploy waits for every spoke that does not roam, a roaming
   spoke's deploy only for the hub. Deploy the hub first.
 - A subnet outside `NETWORK_MESH_POOL` is refused; set the pool in the
@@ -154,9 +158,53 @@ python3 -m cli.administration.inventory.mesh \
   `networks.interfaces: [{name: wg0, host: <host>, address: <address>}]`.
 - A host deployed with its own vault password takes
   `--host-vault-password-file <host>=<file>`, so its private key opens there.
-- Inside the tunnel a mesh is IPv4 only. The underlay that carries the tunnel
-  is IPv4, or IPv6 for a mesh declared with `underlay: ipv6`, and never
-  changes on its own. Each deploy resolves every endpoint a host dials in the
+- Inside the tunnel a mesh carries IPv4, and IPv6 next to it when declared
+  with `overlay: dual`; `overlay: ipv4` or no key keeps it IPv4 only, and any
+  other value fails the mesh CLI:
+
+  ```yaml
+  applications:
+    svc-net-wireguard:
+      networks:
+        hub: galaxyserver
+        meshes:
+          - name: wg0
+            subnet: 10.100.1.0/24
+            listen_port: 51871
+            overlay: dual
+  ```
+
+  A `dual` mesh takes its IPv6 range from the WireGuard block,
+  `<prefix>:2100::/56`, of the deployment's `NETWORK_ULA_PREFIX`, which the
+  `host_vars` of every member must hold with one value. The /24 number n of
+  `NETWORK_MESH_POOL` becomes the /64 number n of that block, so a member
+  holds the same offset in both families and a routed range of k /24s maps to
+  the aligned range of k /64s. Two `dual` meshes inside one /24 would share a
+  /64, so the CLI refuses them, as it refuses a range outside the pool. Each
+  peer's `AllowedIPs` carries a /128 next to its /32, and the hub's carries
+  the IPv6 image of the routed range next to the IPv4 one. The hub reads its
+  IPv6 forwarding values before it turns forwarding on, and first sets
+  `accept_ra=2` on an uplink that takes its address from router
+  advertisements, so that uplink keeps its default route. A live interface
+  whose addresses changed goes down and up again; any other live interface
+  is synced in place.
+- Every member renders `/etc/nftables.d/svc-net-wireguard.conf` through
+  [svc-net-firewall](../svc-net-firewall/README.md) and loads it before an
+  interface comes up; each interface's `PreUp` loads it again, so a manual
+  `wg-quick up` never runs without it. Its table
+  `infinito_svc_net_wireguard` sends every packet forwarded from a mesh
+  interface through that mesh's chain `mesh_<name>`. Replies and
+  Docker-published ports return from it. On the hub, so does a spoke's
+  tunnel address leaving through a mesh interface toward the ranges its own
+  `AllowedIPs` route through the hub, which the mesh CLI writes as the hub's
+  `forwards`. Everything else, in either family, is counted and dropped:
+  spokes of meshes whose `routed_range` is their own subnet reach neither
+  each other's meshes nor anything behind the hub. The table only drops, so
+  what it lets through still meets every other `FORWARD` chain of the host.
+  `nft list chain inet infinito_svc_net_wireguard mesh_<name>` shows the drop
+  counter.
+- The underlay that carries the tunnel is IPv4, or IPv6 for a mesh declared
+  with `underlay: ipv6`, and never changes on its own. Each deploy resolves every endpoint a host dials in the
   family of its mesh, with `getent ahostsv4` or `getent ahostsv6` on that
   host, writes the address into `Endpoint`, measures the path MTU against it
   and subtracts the tunnel header: 60 bytes over IPv4, 80 over IPv6. An IPv6
@@ -194,7 +242,9 @@ python3 -m cli.administration.inventory.mesh \
   addresses the host dials on it. A mesh it dials nobody on adds the public
   resolvers of its family, unless the host already dials an address of that
   family on another mesh. One IPv6 target among them makes the host subtract
-  80 bytes everywhere.
+  80 bytes everywhere. The gate then pings every tunnel address of each peer
+  the host dials with an unfragmentable overlay-sized packet: `ping -4`
+  leaves 28 bytes for the headers, `ping -6` 48.
 - An endpoint without an address in its mesh's family, an unreachable
   resolver, or a host with no address of that family fails the deploy before
   the interface is rendered, naming the endpoint and the family; pass the
