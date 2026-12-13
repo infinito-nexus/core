@@ -236,7 +236,7 @@ def scan_tree(
                 json.dumps(p.osv_sbom(json.loads(read_text(str(cdx))))),
                 encoding="utf-8",
             )
-        lanes.append([p.osv_sbom_step(layout, images["osv"], ready, config)])
+        lanes.append([p.osv_sbom_step(layout, images["osv"], ready, config.db_update)])
     errors += p._flat(p.run_lanes(lanes, runner, config.workers, layout))
 
     findings = []
@@ -328,6 +328,7 @@ def scan_config(p: ModuleType, workers: int):
             "mem_limit": None,
             "db_update": True,
             "trivy_unmatched_os": services["trivy"]["unmatched_os"],
+            "osv_db_max_age_hours": services["osv"]["db_max_age_hours"],
         }
     )
 
