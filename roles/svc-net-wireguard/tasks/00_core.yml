@@ -219,7 +219,7 @@
   when: WIREGUARD_HUB_DUAL | bool
 
 - name: "🚿 Bring every rendered interface up"
-  ansible.builtin.include_tasks: utils/interface_up.yml
+  ansible.builtin.include_tasks: utils/interface/up.yml
   loop: "{{ WIREGUARD_MESH_NAMES }}"
   loop_control:
     loop_var: mesh_name
