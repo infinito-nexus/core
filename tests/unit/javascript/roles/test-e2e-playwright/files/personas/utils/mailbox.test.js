@@ -29,6 +29,15 @@ function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = f
     count: async () => rows().length,
     first: () => ({ isVisible: async () => rows().length > 0 }),
   });
+  const inFakeWindow = (fn, arg) => {
+    const previous = globalThis.window;
+    globalThis.window = { rcmail: { loaded, env: { mailbox: current } }, jQuery: { active: 0 } };
+    try {
+      return fn(arg);
+    } finally {
+      globalThis.window = previous;
+    }
+  };
   return {
     on() {},
     goto: async (url) => {
@@ -39,15 +48,10 @@ function fakeMailboxPage(folders, { listLoadsLate = false, listNeverAttaches = f
       loaded = !listLoadsLate;
     },
     waitForTimeout: async () => {},
+    evaluate: async (fn, arg) => inFakeWindow(fn, arg),
     waitForFunction: async (predicate, arg) => {
       loaded = attached;
-      const previous = globalThis.window;
-      globalThis.window = { rcmail: { loaded, env: { mailbox: current } }, jQuery: { active: 0 } };
-      try {
-        if (!predicate(arg)) throw new Error("page.waitForFunction: Timeout exceeded");
-      } finally {
-        globalThis.window = previous;
-      }
+      if (!inFakeWindow(predicate, arg)) throw new Error("page.waitForFunction: Timeout exceeded");
     },
     locator: () => ({
       first: () => ({
@@ -93,9 +97,26 @@ test("a caller without a baseline still gets any matching message", async () => 
   assert.equal(await row.isVisible(), true);
 });
 
-test("a retry keeps the baseline of the first attempt", async () => {
+async function withOutputDir(run) {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
   try {
+    await run(outputDir);
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+}
+
+async function assertBaselineRejectsWithoutStoring(pageOptions, failingWait) {
+  await withOutputDir(async (outputDir) => {
+    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, pageOptions);
+
+    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)), failingWait);
+    assert.deepEqual(fs.readdirSync(outputDir), []);
+  });
+}
+
+test("a retry keeps the baseline of the first attempt", () =>
+  withOutputDir(async (outputDir) => {
     const folders = { INBOX: [SUBJECT] };
     const page = fakeMailboxPage(folders);
     const first = await mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir));
@@ -105,44 +126,28 @@ test("a retry keeps the baseline of the first attempt", async () => {
 
     assert.deepEqual(first, { INBOX: 1, "Junk Mail": 0 });
     assert.deepEqual(retried, first);
-  } finally {
-    fs.rmSync(outputDir, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("the baseline counts only after the message list has attached and loaded", async () => {
-  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
-  try {
+test("the baseline counts only after the message list has attached and loaded", () =>
+  withOutputDir(async (outputDir) => {
     const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listLoadsLate: true });
 
     const baseline = await mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir));
 
     assert.deepEqual(baseline, { INBOX: 1, "Junk Mail": 0 });
-  } finally {
-    fs.rmSync(outputDir, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("a message list that never attaches throws instead of a baseline of 0", async () => {
-  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
-  try {
-    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { listNeverAttaches: true });
+test("a message list that never attaches throws instead of a baseline of 0", () =>
+  assertBaselineRejectsWithoutStoring({ listNeverAttaches: true }, /locator\.waitFor/));
 
-    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)));
-    assert.deepEqual(fs.readdirSync(outputDir), []);
-  } finally {
-    fs.rmSync(outputDir, { recursive: true, force: true });
-  }
-});
+test("a folder that fails to open throws instead of counting the previous folder", () =>
+  assertBaselineRejectsWithoutStoring({ unreachable: ["Junk Mail"] }, /waitForFunction/));
 
-test("a folder that fails to open throws instead of counting the previous folder", async () => {
-  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "mailbox-baseline-"));
-  try {
-    const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { unreachable: ["Junk Mail"] });
+test("a poll whose folder switch fails does not read the previous folder", async () => {
+  const page = fakeMailboxPage({ INBOX: [SUBJECT] }, { unreachable: ["Junk Mail"] });
 
-    await assert.rejects(mailboxBaseline(page, BASE_URL, SUBJECT, fakeTestInfo(0, outputDir)));
-    assert.deepEqual(fs.readdirSync(outputDir), []);
-  } finally {
-    fs.rmSync(outputDir, { recursive: true, force: true });
-  }
+  await assert.rejects(
+    waitForEmailInMailbox(page, BASE_URL, SUBJECT, 50, { INBOX: 1, "Junk Mail": 0 }),
+    /Timed out waiting for a message matching/,
+  );
 });

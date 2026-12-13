@@ -33,7 +33,8 @@
  *   `waitForEmailInMailbox(page, baseUrl, subject, timeout, baseline = {})`
  *     Polls INBOX and Junk for a message whose subject matches, and returns its
  *     row. With a `baseline` from `mailboxBaseline` it waits for a folder to hold
- *     more matching messages than the baseline counted there. Junk is not a
+ *     more matching messages than the baseline counted there. A folder whose
+ *     switch failed is skipped for that round instead of read. Junk is not a
  *     fallback for a broken setup: a test domain publishes no mail-auth DNS, so a
  *     correctly delivered message is legitimately filed there. Folders are
  *     switched by `_mbox` URL, because clicking a folder link hangs when the row
@@ -108,6 +109,12 @@ async function roundcubeSettled(page, mailbox = null) {
   );
 }
 
+async function isOpenMailbox(page, mailbox) {
+  return page
+    .evaluate((mbox) => Boolean(window.rcmail && window.rcmail.env && window.rcmail.env.mailbox === mbox), mailbox)
+    .catch(() => false);
+}
+
 async function mailboxBaseline(page, baseUrl, subject, testInfo) {
   const stored = path.join(testInfo.project.outputDir, `mailbox-baseline-${testInfo.testId}.json`);
   if (testInfo.retry > 0 && fs.existsSync(stored)) {
@@ -131,6 +138,7 @@ async function waitForEmailInMailbox(page, baseUrl, subject, timeout = resolveTi
     for (const mailbox of MAILBOXES) {
       await openMailbox(page, baseUrl, mailbox);
       if (
+        (await isOpenMailbox(page, mailbox)) &&
         (await messageRow(page, subject).isVisible().catch(() => false)) &&
         (baseline[mailbox] === undefined ||
           (await messageRows(page, subject).count().catch(() => 0)) > baseline[mailbox])
