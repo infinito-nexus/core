@@ -46,8 +46,9 @@
         parallelism: {{ service_update_parallelism | default(1) }}
         delay: {{ '0s' if _replicas_line == 'replicas: 1' else service_update_delay | default('10s') }}
         failure_action: continue
-{% if service_update_order is defined %}
-        order: {{ service_update_order }}
+{% set _update_order = lookup('applications') | resource_filter(application_id, 'update_order', service_name | default(''), '') %}
+{% if _update_order != '' %}
+        order: {{ _update_order }}
 {% endif %}
       restart_policy:
         condition: {{ docker_restart_policy | default(DOCKER_RESTART_POLICY) | swarm_restart_condition }}

@@ -1,5 +1,4 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-  {% set service_update_order = 'stop-first' %}
   {% for grafana_instance in GRAFANA_INSTANCES %}
   {% set service_name = 'grafana' | labelled(grafana_instance.label, '-') %}
   {% set grafana_domain = lookup('domains')[application_id] | domain_strings | in_network(grafana_instance.network) | first %}
