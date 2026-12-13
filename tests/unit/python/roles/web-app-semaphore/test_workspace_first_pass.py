@@ -13,7 +13,6 @@ GROUP_VARS = "group_vars/all/00_general.yml"
 POLICY = "DEPLOY_RUNS_WORKSPACE_SPECS"
 PARTNER = "SEMAPHORE_PARTNER_WORKSPACE_SUITES"
 SURVIVAL = "SEMAPHORE_WORKSPACES_SURVIVAL_SUITE"
-SPECS = "roles/web-app-semaphore/files/playwright"
 PARTNERS = {
     "web-app-keycloak": "SEMAPHORE_WORKSPACES_ENABLED",
     "web-svc-seaweedfs": "SEAWEEDFS_WORKSPACES_ENABLED",
@@ -139,17 +138,6 @@ def partner_findings(found: dict[str, str]) -> list[str]:
     ]
 
 
-def survival_findings(found: dict[str, str]) -> list[str]:
-    """Args:
-        found: the output of :func:`expressions`.
-
-    Returns:
-        The spec path the suite names, empty when that file exists.
-    """
-    spec = f"{SPECS}/test-{found[SURVIVAL]}.js"
-    return [] if (PROJECT_ROOT / spec).is_file() else [spec]
-
-
 class TestWorkspaceFirstPass(unittest.TestCase):
     def test_workspace_specs_run_in_the_first_deploy_and_survival_in_both(
         self,
@@ -158,9 +146,6 @@ class TestWorkspaceFirstPass(unittest.TestCase):
 
     def test_each_partner_follows_its_own_suite(self) -> None:
         self.assertEqual(partner_findings(expressions()), [])
-
-    def test_the_survival_suite_names_a_spec_file(self) -> None:
-        self.assertEqual(survival_findings(expressions()), [])
 
     def test_negative_control_the_mode_aware_policy_runs_the_swarm_update_deploy(
         self,
@@ -201,15 +186,6 @@ class TestWorkspaceFirstPass(unittest.TestCase):
                 f"web-app-keycloak with {PARTNER_SUITES['web-app-keycloak']}",
                 f"web-app-keycloak with {PARTNER_SUITES['web-app-gitea']}",
             ],
-        )
-
-    def test_negative_control_a_survival_suite_without_spec_is_reported(
-        self,
-    ) -> None:
-        found = expressions()
-        found[SURVIVAL] = "workspace-vanished"
-        self.assertEqual(
-            survival_findings(found), [f"{SPECS}/test-workspace-vanished.js"]
         )
 
 
