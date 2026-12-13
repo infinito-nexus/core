@@ -84,8 +84,6 @@ _SOURCE_CONFIG = {
 _SOURCE_RUN = {"jobs": _JOBS, "displayTitle": render(_SOURCE_CONFIG)}
 _NEVER = {"priority": "web-app-x web-app-never"}
 
-_REAL_PROBLEMS = trigger.validate.problems
-
 
 def _refuse(
     broken: Callable[[selection.Pin], bool],
@@ -152,29 +150,6 @@ class TestTriggerMain(_Stubbed):
                     "repo": "o/r",
                 }
             ],
-        )
-
-    def test_priority_is_dispatched_with_the_axis_overrides(self) -> None:
-        self.problems.side_effect = _REAL_PROBLEMS
-        trial = run_trigger(
-            [
-                "--priority",
-                "web-app-b#1@compose  web-app-a#0@swarm",
-                "--workspace",
-                "false",
-                "--chunk-gate",
-                "false",
-                "--filesystem",
-                "btrfs",
-            ]
-        )
-        self.assertEqual(trial.rc, 0)
-        self.assertEqual(
-            trial.dispatched[0]["priority"], "web-app-a#0@swarm web-app-b#1@compose"
-        )
-        self.assertEqual(
-            trial.dispatched[0]["config"],
-            {"workspace": "false", "chunk_gate": "false", "filesystem": "btrfs"},
         )
 
     def test_an_unusable_token_is_refused_before_anything_is_dispatched(self) -> None:

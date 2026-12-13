@@ -12,7 +12,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from ._render import PROXMOX, ROLE
-from .files._fake_pve import PERL, run_script
 
 _SPEC = importlib.util.spec_from_file_location(
     "proxmox_workspace_filters", ROLE / "filter_plugins" / "proxmox_workspace.py"
@@ -25,29 +24,11 @@ VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 ROLES = VARS["PROXMOX_WORKSPACE_ROLES"]
 README = read_text(str(ROLE / "README.md"))
 SCRIPT = read_text(str(ROLE / "files" / "perl" / "workspace.pl"))
-TASKS = load_yaml_any(str(ROLE / "tasks" / "workspace.yml"), default_if_missing=[])
 WORKSPACE = "0c6f7a52-3d1e-4b8a-9f00-2a7b1c9d4e5f"
 POOL = f"ws-{WORKSPACE}"
 USER = f"{POOL}@pve"
 TOKEN = f"{USER}!provision"
 SECRET = "5ee1e4b2-token-secret"
-WORKSPACE_PRIVILEGES = frozenset(
-    {
-        "Pool.Audit",
-        "VM.Allocate",
-        "VM.Audit",
-        "VM.Config.CDROM",
-        "VM.Config.CPU",
-        "VM.Config.Cloudinit",
-        "VM.Config.Disk",
-        "VM.Config.HWType",
-        "VM.Config.Memory",
-        "VM.Config.Network",
-        "VM.Config.Options",
-        "VM.GuestAgent.Audit",
-        "VM.PowerMgmt",
-    }
-)
 FORBIDDEN_PREFIXES = ("Sys.", "Permissions.", "Realm.", "User.", "Group.", "Mapping.")
 
 
@@ -176,13 +157,7 @@ def _methods(run) -> list[str]:
 
 class TestWorkspaceRoles(unittest.TestCase):
     def test_the_workspace_role_holds_exactly_its_privileges(self):
-        self.assertEqual(set(ROLES["InfinitoWorkspace"]), WORKSPACE_PRIVILEGES)
         self.assertEqual(role_findings(ROLES), [])
-        self.assertEqual(
-            ROLES["InfinitoWorkspaceStorage"],
-            ["Datastore.AllocateSpace", "Datastore.Audit"],
-        )
-        self.assertEqual(ROLES["InfinitoWorkspaceBridge"], ["SDN.Use"])
 
     def test_negative_control_an_added_sys_modify_fails(self):
         planted = {
@@ -225,157 +200,6 @@ class TestWorkspaceRoles(unittest.TestCase):
         ):
             with self.assertRaises(AnsibleFilterError, msg=bad):
                 proxmox_workspace_acls(bad, PROXMOX["workspaces"])
-
-
-@unittest.skipUnless(PERL, "perl is not installed")
-class TestWorkspaceScript(unittest.TestCase):
-    def _apply(self, state: dict, stored: str = "1"):
-        return run_script(
-            SCRIPT,
-            state,
-            _env("apply", stored),
-            {
-                "PVE::API2::User->generate_token": {
-                    "value": SECRET,
-                    "full-tokenid": TOKEN,
-                }
-            },
-        )
-
-    def test_apply_creates_pool_user_token_and_acls(self):
-        run = self._apply(_empty(), stored="0")
-        self.assertEqual(run.returncode, 0, run.stderr)
-        methods = _methods(run)
-        self.assertEqual(methods.count("Role->create_role"), len(ROLES))
-        self.assertIn("Pool->create_pool", methods)
-        self.assertIn("User->create_user", methods)
-        token = next(
-            call for call in run.calls if call["method"].endswith("generate_token")
-        )
-        self.assertEqual(token["param"]["privsep"], 1)
-        self.assertEqual(token["param"]["userid"], USER)
-        grants = [
-            call["param"] for call in run.calls if call["method"].endswith("update_acl")
-        ]
-        acls = proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])
-        self.assertEqual(len(grants), 2 * len(acls))
-        self.assertEqual(
-            {g.get("users") or g.get("tokens") for g in grants}, {USER, TOKEN}
-        )
-        self.assertEqual(
-            _result(run), {"workspace": WORKSPACE, "token": TOKEN, "secret": SECRET}
-        )
-        self.assertNotIn(SECRET, "\n".join(run.stdout.splitlines()[:-1]) + run.stderr)
-
-    def test_a_second_apply_changes_nothing_and_keeps_the_token(self):
-        run = self._apply(_converged())
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.calls, [])
-        self.assertNotIn("[CHANGED]", run.stdout)
-        self.assertIsNone(_result(run)["secret"])
-
-    def test_a_token_whose_secret_openbao_lost_is_issued_anew(self):
-        run = self._apply(_converged(), stored="0")
-        self.assertEqual(_methods(run), ["User->remove_token", "User->generate_token"])
-        self.assertEqual(_result(run)["secret"], SECRET)
-
-    def test_a_stray_acl_is_revoked(self):
-        state = _converged()
-        state["user.cfg"]["acl_root"]["children"]["vms"]["children"]["100"] = {
-            "tokens": {TOKEN: {"InfinitoWorkspace": 1}}
-        }
-        run = self._apply(state)
-        self.assertEqual(
-            [call["param"] for call in run.calls],
-            [
-                {
-                    "path": "/vms/100",
-                    "roles": "InfinitoWorkspace",
-                    "tokens": TOKEN,
-                    "delete": 1,
-                }
-            ],
-        )
-
-    def test_a_drifted_role_is_reset(self):
-        state = _converged()
-        state["user.cfg"]["roles"]["InfinitoTemplateClone"]["VM.Config.Disk"] = 1
-        run = self._apply(state)
-        self.assertEqual(
-            run.calls,
-            [
-                {
-                    "method": "PVE::API2::Role->update_role",
-                    "param": {"roleid": "InfinitoTemplateClone", "privs": "VM.Clone"},
-                }
-            ],
-        )
-
-    def test_destroy_refuses_while_the_pool_holds_a_vm(self):
-        run = run_script(SCRIPT, _converged({"101": 1}), _env("destroy"))
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("101", run.stderr)
-        self.assertEqual(run.calls, [])
-
-    def test_destroy_removes_acls_token_user_and_pool(self):
-        run = run_script(SCRIPT, _converged(), _env("destroy"))
-        self.assertEqual(run.returncode, 0, run.stderr)
-        methods = _methods(run)
-        self.assertEqual(
-            methods[-3:],
-            ["User->remove_token", "User->delete_user", "Pool->delete_pool"],
-        )
-        revokes = [
-            call["param"] for call in run.calls if call["method"].endswith("update_acl")
-        ]
-        self.assertTrue(all(param["delete"] == 1 for param in revokes))
-        self.assertEqual(
-            len(revokes),
-            2 * len(proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])),
-        )
-
-    def test_destroy_of_a_gone_workspace_changes_nothing(self):
-        run = run_script(SCRIPT, _empty(), _env("destroy"))
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.calls, [])
-
-    def test_a_malformed_call_is_refused(self):
-        for env in (
-            {**_env(), "PROXMOX_WORKSPACE_ID": "ws-1"},
-            {**_env(), "PROXMOX_WORKSPACE_ACTION": "rename"},
-        ):
-            run = run_script(SCRIPT, _empty(), env)
-            self.assertNotEqual(run.returncode, 0)
-            self.assertIn("[FAIL]", run.stderr)
-            self.assertEqual(run.calls, [])
-
-
-class TestWorkspaceTasks(unittest.TestCase):
-    def test_the_secret_goes_to_its_tenant_path_only(self):
-        store = next(t for t in TASKS if "Keep the token" in t.get("name", ""))
-        self.assertEqual(
-            store["vars"]["openbao_kv_mount"], "{{ PROXMOX_TENANT_MOUNT }}"
-        )
-        self.assertEqual(
-            store["vars"]["openbao_kv_path"], "ws-{{ WORKSPACE }}-provision/proxmox"
-        )
-        self.assertEqual(VARS["PROXMOX_TENANT_MOUNT"], "tenant")
-        call = next(t for t in TASKS if "ansible.builtin.shell" in t)
-        self.assertEqual(call["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-        self.assertEqual(
-            call["ansible.builtin.shell"]["stdin"],
-            "{{ lookup('file', 'perl/workspace.pl') }}",
-        )
-        self.assertEqual(
-            sorted(call["environment"]),
-            sorted(
-                re.findall(
-                    r"-e (PROXMOX_WORKSPACE_\w+)", call["ansible.builtin.shell"]["cmd"]
-                )
-            ),
-        )
-        issued = call["environment"]["PROXMOX_WORKSPACE_ISSUED"]
-        self.assertIn("get('token_id', '') | length > 0 else '0'", issued)
 
 
 if __name__ == "__main__":

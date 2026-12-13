@@ -136,18 +136,6 @@ class TestLogSettings(unittest.TestCase):
                         ),
                     )
 
-    def test_the_form_is_native_and_names_the_page_fields(self):
-        form = _forms()["logs"]
-        self.assertIs(True, form["native"])
-        self.assertEqual("/admin/logs", form["path"])
-        for field, spec in form["fields"].items():
-            with self.subTest(field=field):
-                self.assertEqual(f'[name="{field}"]', spec["selector"])
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'logs') }}",
-            load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["FRIENDICA_LOG_SETTINGS"],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

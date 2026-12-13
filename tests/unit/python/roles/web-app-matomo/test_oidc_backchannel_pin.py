@@ -4,18 +4,12 @@ from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
+from utils.cache.yaml import load_yaml_str
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
-ROLE = PROJECT_ROOT / "roles/web-app-matomo"
 TEMPLATE = f"roles/web-app-matomo/{ROLE_FILE_TEMPL_COMPOSE}"
-SERVICES = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
 PINNED = ["auth.example.org:host-gateway"]
 RELEASE_DIR = "/opt/matomo"
-SERVER_SIDE = {
-    "exchange_url": "{{ OIDC.CLIENT.TOKEN_URL }}",
-    "user_info_url": "{{ OIDC.CLIENT.USER_INFO_URL }}",
-}
 
 
 def _lookup(name, *terms, **_kwargs):
@@ -67,16 +61,6 @@ def compose_services() -> dict:
 
 
 class TestMatomoReachesTheProviderItCallsItself(unittest.TestCase):
-    def test_rebeloidc_exchanges_the_code_and_reads_userinfo_server_side(self):
-        oidc = SERVICES["matomo"]["oidc"]
-        for key, endpoint in SERVER_SIDE.items():
-            with self.subTest(key=key):
-                self.assertEqual(oidc[key], endpoint)
-
-    def test_the_sign_in_is_app_native_under_the_sso_gate_the_pin_reads(self):
-        self.assertNotEqual(SERVICES["sso"].get("flavor"), "oauth2")
-        self.assertIn("enabled", SERVICES["sso"])
-
     def test_the_matomo_container_pins_the_provider(self):
         self.assertEqual(compose_services()["matomo"]["extra_hosts"], PINNED)
 

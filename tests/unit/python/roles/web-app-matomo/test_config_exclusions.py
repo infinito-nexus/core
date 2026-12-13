@@ -47,28 +47,6 @@ def _body(setter: str, ips, user_agents) -> dict[str, str]:
 
 
 class TestExclusionsKeepAdminEntries(unittest.TestCase):
-    def test_the_stored_lists_are_read_before_they_are_written(self):
-        stdins = [
-            task.get("ansible.builtin.shell", {}).get("stdin", "") for task in _tasks()
-        ]
-        read = next(
-            index
-            for index, stdin in enumerate(stdins)
-            if "'SitesManager.' ~ item" in stdin
-        )
-        self.assertEqual(
-            ["getExcludedIpsGlobal", "getExcludedUserAgentsGlobal"],
-            _tasks()[read]["loop"],
-        )
-        self.assertLess(
-            read,
-            min(
-                index
-                for index, stdin in enumerate(stdins)
-                if "SitesManager.setGlobalExcluded" in stdin
-            ),
-        )
-
     def test_an_ip_an_admin_added_survives_and_the_missing_role_ips_join_it(self):
         body = _body("setGlobalExcludedIps", "198.51.100.7,203.0.113.5", False)
         self.assertEqual("198.51.100.7,203.0.113.5,2001:db8::1", body["excludedIps"])

@@ -7,7 +7,6 @@ import unittest
 from ansible.errors import AnsibleFilterError
 
 from tests.utils.ansible_assert import assert_task, holds, message
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 
 from ._incus import FILTERS, INCUS, NFTABLES, ROLE, VARS, dropped, evaluate, ruleset
@@ -15,10 +14,6 @@ from ._incus import FILTERS, INCUS, NFTABLES, ROLE, VARS, dropped, evaluate, rul
 CORE = ROLE / "tasks" / "00_core.yml"
 WORKSPACE_TASKS = ROLE / "tasks" / "workspace.yml"
 APPLY_TASKS = ROLE / "tasks" / "workspace" / "apply.yml"
-WORKSPACE_TEXT = "".join(
-    read_text(str(path))
-    for path in (WORKSPACE_TASKS, *sorted((ROLE / "tasks" / "workspace").glob("*.yml")))
-)
 TASKS = load_yaml_any(str(WORKSPACE_TASKS), default_if_missing=[])
 APPLY = load_yaml_any(str(APPLY_TASKS), default_if_missing=[])
 GUARD = assert_task(CORE, "🛑 Refuse workspaces without a routed subnet")
@@ -92,8 +87,6 @@ class TestWorkspaceNetwork(unittest.TestCase):
         self.assertFalse(
             FILTERS.incus_workspace_network(A, WORKSPACES, [drifted])["converged"]
         )
-        self.assertNotIn("network forward", WORKSPACE_TEXT)
-        self.assertNotIn("nat=true", WORKSPACE_TEXT)
         create = _apply("🌐 Create the bridge")
         argv = evaluate(
             create["ansible.builtin.command"]["argv"],

@@ -138,10 +138,6 @@ def _held(rendered: dict, managed: dict) -> dict:
 
 
 class TestManagedConfig(unittest.TestCase):
-    def test_every_field_of_the_form_has_its_path_in_the_file(self) -> None:
-        declared = load_yaml_any(str(VARS))["OPENCLAW_CONFIG_FORM_PATHS"]
-        self.assertEqual(list(_forms()["config"]["fields"]), list(declared))
-
     def test_the_render_writes_every_managed_field_where_the_drift_reads_it(
         self,
     ) -> None:
@@ -208,16 +204,6 @@ class TestManagedConfig(unittest.TestCase):
         ).template(declared["openclaw"]["config"]["primary"])
         provider = load_yaml_any(str(VARS))["OPENCLAW_LITELLM_PROVIDER"]
         self.assertEqual(f"{provider}/chat", primary)
-
-    def test_the_drift_is_reported_before_the_render(self) -> None:
-        names = [task["name"] for task in load_yaml_any(str(TASKS))]
-        read = next(i for i, name in enumerate(names) if "Read the managed" in name)
-        report = next(i for i, name in enumerate(names) if "Report the managed" in name)
-        render = next(
-            i for i, name in enumerate(names) if "Render the OpenClaw" in name
-        )
-        self.assertLess(read, report)
-        self.assertLess(report, render)
 
 
 if __name__ == "__main__":

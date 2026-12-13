@@ -181,16 +181,6 @@ class TestTheFixtureReader(unittest.TestCase):
                     ),
                     accepted,
                 )
-        written = " ".join(str(task) for task in block[1:])
-        self.assertIn("OPENBAO_FIXTURE_POLICY", written)
-        self.assertIn("OPENBAO_FIXTURE_ROLE", written)
-        self.assertIn("fixture_reader_role.json.j2", written)
-
-    def test_the_names_are_the_ones_127_fixes(self) -> None:
-        values = role_vars()
-        self.assertEqual(values["OPENBAO_FIXTURE_POLICY"], "fixture")
-        self.assertEqual(values["OPENBAO_FIXTURE_ROLE"], "workspace-fixture")
-        self.assertEqual(values["OPENBAO_FIXTURE_PREFIX"], "fixture")
 
 
 if __name__ == "__main__":

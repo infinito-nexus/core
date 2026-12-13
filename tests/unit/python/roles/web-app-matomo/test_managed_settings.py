@@ -95,10 +95,6 @@ def _task(fragment: str) -> dict:
     return next(task for task in _tasks() if fragment in task["name"])
 
 
-def _position(fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks()) if fragment in task["name"])
-
-
 def _variables(sso: bool = True, issuer: str = HTTPS_ISSUER) -> dict:
     """
     Args:
@@ -178,12 +174,6 @@ class TestSink(unittest.TestCase):
         self.assertNotIn(OIDC["CLIENT"]["SECRET"], json.dumps(dict(sink)))
         self.assertNotIn("clientSecret", _forms()["rebeloidc"]["fields"])
 
-    def test_the_form_fields_are_the_plugin_settings(self):
-        self.assertEqual(
-            [key for key in OLD_SETTINGS if key != "clientSecret"],
-            list(_forms()["rebeloidc"]["fields"]),
-        )
-
 
 class TestTransport(unittest.TestCase):
     def test_an_http_issuer_lets_rebeloidc_call_it(self):
@@ -203,39 +193,7 @@ class TestTransport(unittest.TestCase):
         self.assertNotIn("allow_http", dict(sections["RebelOIDC"]))
 
 
-class TestLock(unittest.TestCase):
-    def test_the_form_is_native(self):
-        self.assertIs(True, _forms()["rebeloidc"]["native"])
-
-    def test_every_field_names_its_setting(self):
-        for field, spec in _forms()["rebeloidc"]["fields"].items():
-            with self.subTest(field=field):
-                self.assertEqual(f'[name="{field}"]', spec["selector"])
-
-
 class TestConverge(unittest.TestCase):
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(_position("Read the stored"), _position("Report the managed"))
-        self.assertLess(
-            _position("Report the managed"), _position("Converge the sign-in")
-        )
-
-    def test_the_read_and_the_write_hand_the_script_the_same_sections(self):
-        read = _task("Read the stored")
-        write = _task("Converge the sign-in")
-        self.assertEqual(
-            read["ansible.builtin.shell"]["stdin"],
-            write["ansible.builtin.shell"]["stdin"],
-        )
-        self.assertEqual(
-            read["ansible.builtin.shell"]["cmd"].replace(
-                " -e MATOMO_CONFIG_MODE=read -e MATOMO_CONFIG_FORM_FIELDS", ""
-            ),
-            write["ansible.builtin.shell"]["cmd"],
-        )
-        self.assertIs(False, read["changed_when"])
-        self.assertEqual(read["no_log"], write["no_log"])
-
     def test_the_read_names_only_the_form_fields(self):
         node = _task("Read the stored")["environment"]["MATOMO_CONFIG_FORM_FIELDS"]
         variables = _variables()

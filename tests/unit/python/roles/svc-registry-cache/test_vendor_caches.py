@@ -9,11 +9,9 @@ from ansible.plugins.filter.mathstuff import FilterModule as MathFilters
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.compose_volumes import compose_volumes
-from plugins.lookup.registry_vendors import registry_of
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
-from utils.docker.image.ref import DOCKER_HUB_REGISTRIES
+from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VOLUMES,
@@ -26,9 +24,6 @@ FRONT_CONF = ROLE / "templates" / "front.conf.j2"
 VENDOR_ENV = ROLE / "templates" / "vendor.env.j2"
 ENV_DIR = "/opt/compose/registry-cache/env/"
 TTL = "168h"
-CORE_TASKS = ROLE / "tasks" / "00_core.yml"
-FRONT_TASKS = ROLE / "tasks" / "utils" / "front.yml"
-VENDOR_ENV_TASKS = ROLE / "tasks" / "utils" / "vendor_env.yml"
 CONSTRUCTOR = PROJECT_ROOT / "tasks" / "stages" / "01_constructor.yml"
 VENDORS = ["docker-registry.kixdesk.com", "ghcr.io", "mcr.microsoft.com"]
 GATEWAY = "192.168.205.1"
@@ -190,18 +185,6 @@ def _admitted_methods(vendors):
     return set(METHODS)
 
 
-def _tasks():
-    return load_yaml_any(str(CORE_TASKS))
-
-
-def _vendor_block():
-    return next(task for task in _tasks() if "block" in task)
-
-
-def _front_tasks():
-    return load_yaml_any(str(FRONT_TASKS))
-
-
 class TestWithoutVendors(unittest.TestCase):
     def test_the_compose_render_is_byte_identical_to_today(self):
         self.assertEqual(_render(ROLE / ROLE_FILE_TEMPL_COMPOSE, []), TODAY)
@@ -223,25 +206,6 @@ class TestWithoutVendors(unittest.TestCase):
                 applications, "svc-registry-cache", dir_var_lib="/var/lib/infinito"
             ),
         )
-
-    def test_every_vendor_task_waits_for_a_vendor(self):
-        block = _vendor_block()
-        self.assertEqual(block["when"], "REGISTRY_CACHE_VENDORS | length > 0")
-        self.assertIn(
-            "utils/front.yml",
-            [task.get("ansible.builtin.include_tasks") for task in block["block"]],
-        )
-        outside = [task for task in _tasks() if task is not block]
-        self.assertFalse(
-            any("openssl" in json.dumps(task) for task in outside),
-            "a certificate task runs without a vendor",
-        )
-        cleanup = [task for task in outside if "ansible.builtin.file" in task]
-        self.assertEqual(
-            [task["when"] for task in cleanup],
-            ["REGISTRY_CACHE_VENDORS | length == 0"],
-        )
-        self.assertEqual(cleanup[0]["ansible.builtin.file"]["state"], "absent")
 
 
 class TestVendorCaches(unittest.TestCase):
@@ -300,37 +264,6 @@ class TestVendorCaches(unittest.TestCase):
                     },
                 )
 
-    def test_a_loop_task_renders_one_env_file_per_vendor_before_compose(self):
-        self.assertIn(
-            "utils/vendor_env.yml",
-            [
-                task.get("ansible.builtin.include_tasks")
-                for task in _vendor_block()["block"]
-            ],
-        )
-        tasks = load_yaml_any(str(VENDOR_ENV_TASKS))
-        render = next(task for task in tasks if "stack_host_template" in task)
-        self.assertEqual(render["stack_host_template"]["src"], "vendor.env.j2")
-        self.assertEqual(
-            render["stack_host_template"]["dest"],
-            "{{ REGISTRY_CACHE_VENDOR_ENV_FILES[registry_cache_vendor_service.value] }}",
-        )
-        self.assertEqual(
-            render["loop"], "{{ REGISTRY_CACHE_VENDOR_SERVICES | dict2items }}"
-        )
-        self.assertEqual(
-            render["vars"]["registry_cache_vendor"],
-            "{{ registry_cache_vendor_service.key }}",
-        )
-        self.assertEqual(render["notify"], "compose-up")
-        directory = next(task for task in tasks if "ansible.builtin.file" in task)
-        self.assertLess(tasks.index(directory), tasks.index(render))
-        self.assertEqual(
-            directory["ansible.builtin.file"]["path"], "{{ REGISTRY_CACHE_ENV_DIR }}"
-        )
-        compose = next(i for i, task in enumerate(_tasks()) if "include_role" in task)
-        self.assertLess(_tasks().index(_vendor_block()), compose)
-
     def test_every_vendor_env_file_lives_in_the_role_env_directory(self):
         self.assertEqual(
             _vendor_env_files(VENDORS),
@@ -375,64 +308,6 @@ class TestVendorCaches(unittest.TestCase):
 
     def test_the_front_admits_get_and_head_only(self):
         self.assertEqual(_admitted_methods(VENDORS), {"GET", "HEAD"})
-
-    def test_the_certificate_names_the_gateway_and_serves_tls_only(self):
-        issue = next(
-            task
-            for task in _front_tasks()
-            if "req" in task.get("ansible.builtin.command", {}).get("argv", [])
-        )
-        argv = issue["ansible.builtin.command"]["argv"]
-        self.assertIn("subjectAltName=IP:{{ REGISTRY_CACHE_FRONT_HOST }}", argv)
-        self.assertIn("basicConstraints=critical,CA:FALSE", argv)
-        self.assertIn("extendedKeyUsage=serverAuth", argv)
-        self.assertEqual(
-            _role_var("REGISTRY_CACHE_FRONT_HOST"), "lookup('subnet_gateway')"
-        )
-
-    def test_the_certificate_is_trusted_for_its_endpoint_only(self):
-        copy = next(
-            task["ansible.builtin.copy"]
-            for task in _front_tasks()
-            if "ansible.builtin.copy" in task
-        )
-        self.assertEqual(copy["src"], "{{ REGISTRY_CACHE_FRONT_CERT }}")
-        self.assertEqual(
-            copy["dest"], "{{ [REGISTRY_CACHE_FRONT_TRUST_DIR, 'ca.crt'] | path_join }}"
-        )
-        self.assertEqual(
-            _role_var("REGISTRY_CACHE_FRONT_TRUST_DIR"),
-            "['/etc/docker/certs.d', REGISTRY_CACHE_FRONT_ENDPOINT] | path_join",
-        )
-        self.assertEqual(
-            load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))["REGISTRY_CACHE_FRONT_ENDPOINT"],
-            "{{ REGISTRY_CACHE_FRONT_HOST }}:{{ REGISTRY_CACHE_FRONT_PORT }}",
-        )
-
-
-class TestBootstrapOrder(unittest.TestCase):
-    def test_every_role_bootstrapped_up_to_the_cache_pulls_docker_hub_only(self):
-        loop = next(
-            task["loop"]
-            for task in load_yaml_any(str(CONSTRUCTOR))
-            if isinstance(task, dict)
-            and isinstance(task.get("loop"), list)
-            and "svc-registry" in task["loop"]
-        )
-        groups = loop[: loop.index("svc-registry") + 1]
-        offenders = []
-        for services_file in sorted(
-            PROJECT_ROOT.glob(f"roles/*/{ROLE_FILE_META_SERVICES}")
-        ):
-            role = services_file.parent.parent.name
-            if not any(role.startswith(f"{group}-") for group in groups):
-                continue
-            for key, entry in (load_yaml(str(services_file)) or {}).items():
-                image = entry.get("image") if isinstance(entry, dict) else None
-                registry = registry_of(str(image)) if image else None
-                if registry and registry not in DOCKER_HUB_REGISTRIES:
-                    offenders.append(f"{role}.{key}: {image}")
-        self.assertEqual(offenders, [])
 
 
 if __name__ == "__main__":

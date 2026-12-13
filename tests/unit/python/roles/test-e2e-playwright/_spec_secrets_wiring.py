@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import re
 
 import jinja2
@@ -241,9 +242,9 @@ def prune_violations(orchestrate: list[dict]) -> list[str]:
     return problems
 
 
+@functools.cache
 def environment(native: bool = False, strict: bool = False) -> jinja2.Environment:
-    """Build a Jinja environment with Ansible's filters and tests.
-
+    """
     Args:
         native: whether templates render to Python values instead of text.
         strict: whether using an undefined value raises, as Ansible does.

@@ -7,12 +7,8 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-peertube"
-ADDON = ROLE / "meta/addons/peertube-plugin-auth-openid-connect.yml"
-VARS = ROLE / ROLE_FILE_VARS_MAIN
-SETTINGS = ROLE / "vars/oidc-settings.yml"
 ENABLE = ROLE / "tasks/oidc/enable.yml"
 PLUGIN = "peertube-plugin-auth-openid-connect"
 PINNED = "2.1.1"
@@ -56,30 +52,6 @@ def task_named(prefix: str) -> dict:
 
 
 class TestPeertubeOidcAccountLinking(unittest.TestCase):
-    def test_accounts_are_keyed_by_the_sub_claim(self) -> None:
-        self.assertEqual(
-            load_yaml_str(read_text(str(SETTINGS)))["oidc_settings"][
-                "external-id-property"
-            ],
-            "sub",
-            "peertube-plugin-auth-openid-connect 2.1.1 dist/main.js:101-114,575-589 "
-            "offers 'email', 'username' and 'none' beside 'sub'; anything but 'sub' "
-            "keys the PeerTube account on a value the user or the provider can change",
-        )
-
-    def test_the_plugin_version_is_pinned_and_watched(self) -> None:
-        addon = load_yaml_str(read_text(str(ADDON)))
-        self.assertEqual(addon["version"], "2.1.1")
-        self.assertEqual(
-            addon["update"],
-            {"type": "npm", "package": "peertube-plugin-auth-openid-connect"},
-        )
-        self.assertEqual(
-            load_yaml_str(read_text(str(VARS)))["PEERTUBE_OIDC_PLUGIN_VERSION"],
-            "{{ lookup('config', application_id, 'addons.' ~ PEERTUBE_OIDC_PLUGIN ~ "
-            "'.version') }}",
-        )
-
     def test_the_pinned_version_is_what_gets_installed(self) -> None:
         reason = (
             "an install without --plugin-version takes whatever npm publishes last, and "

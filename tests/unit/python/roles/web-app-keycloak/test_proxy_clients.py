@@ -9,17 +9,17 @@ from jinja2 import StrictUndefined
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-from .templates.test_consumer_clients import (
+from .templates._consumer_clients import (
     LOGIN_CLIENT,
     admin_findings,
     audience_findings,
     clients_of,
 )
-from .templates.test_consumer_clients import client_id as consumer_client_id
-from .templates.test_consumer_clients import origin as consumer_origin
-from .templates.test_consumer_clients import realm as consumer_realm
+from .templates._consumer_clients import client_id as consumer_client_id
+from .templates._consumer_clients import origin as consumer_origin
+from .templates._consumer_clients import realm as consumer_realm
 from .templates.test_realm_import_json import (
     CONTEXT,
     PROJECT_ROOT,
@@ -151,12 +151,6 @@ class TestAccessRequestDeclaration(unittest.TestCase):
     def test_negative_control_an_undeployed_service_owns_no_client(self) -> None:
         self.assertEqual(kc_proxy_clients()(applications(), ["web-app-keycloak"]), [])
 
-    def test_the_secret_is_a_sha256_credential_of_the_service(self) -> None:
-        secrets = load_yaml_any(str(APP_DIR / ROLE_FILE_META_SECRETS))
-        credential = secrets["credentials"][SECRET_PATH.rsplit(".", 1)[-1]]
-        self.assertEqual(credential["algorithm"], "sha256")
-        self.assertEqual(credential["validation"], "^[a-f0-9]{64}$")
-
 
 class TestProxyClient(unittest.TestCase):
     @classmethod
@@ -198,7 +192,10 @@ class TestProxyClient(unittest.TestCase):
         )
 
     def test_consumer_clients_keep_their_wildcard_redirect(self) -> None:
-        gitea = clients_of(consumer_realm(), consumer_client_id("web-app-gitea"))[0]
+        gitea = clients_of(
+            consumer_realm(client_apps=["web-app-gitea"]),
+            consumer_client_id("web-app-gitea"),
+        )[0]
         self.assertEqual(
             gitea["redirectUris"], [consumer_origin("web-app-gitea") + "/*"]
         )

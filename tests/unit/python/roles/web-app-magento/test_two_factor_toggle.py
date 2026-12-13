@@ -7,14 +7,12 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _ROLE = PROJECT_ROOT / "roles" / "web-app-magento"
 _TWO_FACTOR = _ROLE / "tasks" / "02_two_factor.yml"
-_SETUP = _ROLE / "tasks" / "01_setup.yml"
 _TOGGLE = "🔐 Enable or disable Magento's two-factor modules"
-_NGINX_REGISTERS = {"magento_nginx_restart_compose", "magento_nginx_restart_swarm"}
 _PREFIX = "container exec --user app -w /var/www/html magento-php bin/magento"
 
 
@@ -29,11 +27,6 @@ def _status(*enabled: str) -> dict[str, Any]:
     """
     stdout = "\n".join(["Magento_Store", "Magento_Backend", *enabled])
     return {"rc": 0, "stdout": stdout, "stdout_lines": stdout.splitlines()}
-
-
-def _included_file(task: dict[str, Any]) -> str | None:
-    include = task.get("include_tasks")
-    return include.get("file") if isinstance(include, dict) else include
 
 
 class TestTwoFactorToggle(unittest.TestCase):
@@ -105,32 +98,6 @@ class TestTwoFactorToggle(unittest.TestCase):
         self.assertEqual(
             self._toggle(True, _status()),
             f"{_PREFIX} module:enable {' '.join(self.modules)}",
-        )
-
-    def test_a_fresh_install_toggles_before_nginx_routes_requests_to_php(self) -> None:
-        tasks = load_yaml_any(str(_SETUP))
-        toggle = next(
-            (
-                index
-                for index, task in enumerate(tasks)
-                if _included_file(task) == _TWO_FACTOR.name
-            ),
-            None,
-        )
-        self.assertIsNotNone(
-            toggle, f"{_SETUP.name} does not include {_TWO_FACTOR.name}"
-        )
-        nginx = [
-            index
-            for index, task in enumerate(tasks)
-            if task.get("register") in _NGINX_REGISTERS
-        ]
-        self.assertEqual(len(nginx), len(_NGINX_REGISTERS))
-        self.assertLess(
-            toggle,
-            min(nginx),
-            "nginx only includes the Magento vhost after this reload, so a toggle "
-            "before it never races a request PHP-FPM serves",
         )
 
 

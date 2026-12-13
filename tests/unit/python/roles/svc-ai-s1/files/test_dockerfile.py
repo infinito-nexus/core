@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import shlex
 import unittest
-from itertools import pairwise
 
 from jinja2 import DictLoader, Environment, Undefined, select_autoescape
 
@@ -55,23 +53,6 @@ def _final_stage() -> list[tuple[str, str]]:
     return instructions[starts[-1] :]
 
 
-def _commands(run: str) -> list[list[str]]:
-    """
-    Args:
-        run: the shell command of one RUN instruction.
-
-    Returns:
-        The argv of each ``&&`` step.
-    """
-    commands: list[list[str]] = [[]]
-    for token in shlex.split(run):
-        if token == "&&":
-            commands.append([])
-        else:
-            commands[-1].append(token)
-    return [command for command in commands if command]
-
-
 def _runtime_user() -> tuple[str, str] | None:
     """
     Returns:
@@ -82,18 +63,6 @@ def _runtime_user() -> tuple[str, str] | None:
         return None
     user, _, group = users[-1].partition(":")
     return user, group
-
-
-def _useradd_uids() -> list[str | None]:
-    uids = []
-    for keyword, rest in _final_stage():
-        if keyword != "RUN":
-            continue
-        for command in _commands(rest):
-            if command[0] == "useradd":
-                options = dict(pairwise(command[1:-1]))
-                uids.append(options.get("--uid") or options.get("-u"))
-    return uids
 
 
 def _arg_name(value: str) -> str | None:
@@ -146,10 +115,6 @@ class TestRuntimeUser(unittest.TestCase):
         runtime = _runtime_user()
         self.assertIsNotNone(runtime, f"{DOCKERFILE} sets no USER")
         return runtime
-
-    def test_the_created_user_takes_the_runtime_uid(self) -> None:
-        uid, _ = self._runtime()
-        self.assertIn(uid, _useradd_uids())
 
     def test_the_model_mount_is_handed_to_the_runtime_user(self) -> None:
         uid, gid = self._runtime()

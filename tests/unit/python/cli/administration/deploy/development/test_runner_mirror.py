@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import os
-import subprocess
+import runpy
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 
@@ -81,21 +84,23 @@ class TestRunnerMirror(unittest.TestCase):
             ("false", ""),
         ):
             with self.subTest(mirror=mirror):
-                done = subprocess.run(
-                    [sys.executable, "-m", runner_mirror.__name__, INIT_IMAGE],
-                    cwd=PROJECT_ROOT,
-                    env={
-                        **os.environ,
-                        **GITHUB,
-                        "INFINITO_GHCR_MIRROR": mirror,
-                        INIT_IMAGE: LOCAL_IMAGE,
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(done.stdout.strip(), expected)
+                stdout = io.StringIO()
+                with (
+                    patch.dict(
+                        os.environ,
+                        {
+                            **GITHUB,
+                            "INFINITO_GHCR_MIRROR": mirror,
+                            INIT_IMAGE: LOCAL_IMAGE,
+                        },
+                    ),
+                    patch.object(sys, "argv", [runner_mirror.__name__, INIT_IMAGE]),
+                    contextlib.redirect_stdout(stdout),
+                    warnings.catch_warnings(),
+                ):
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    runpy.run_module(runner_mirror.__name__, run_name="__main__")
+                self.assertEqual(stdout.getvalue().strip(), expected)
 
     @patch.dict(
         os.environ,

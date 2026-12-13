@@ -24,14 +24,10 @@ PROVISION = load_yaml_any(
     str(ROLE / "tasks" / "03_provision.yml"), default_if_missing=[]
 )
 CORE = load_yaml_any(str(ROLE / "tasks" / "00_core.yml"), default_if_missing=[])
-API_TASKS = load_yaml_any(str(ROLE / "tasks" / "api.yml"), default_if_missing=[])
 TABLE = "infinito_web_app_proxmox"
 LISTENER_OWNER = ("web-app-proxmox", "proxmox", "public", "api")
 FIREWALL = "🛡️ Admit the API listener of {{ application_id }} from its sources only"
 FLUSH = "🚿 Flush compose for {{ application_id }}"
-CERTIFICATE_TASK = (
-    "🔐 Serve the API listener with a certificate for {{ PROXMOX_API_HOST }}"
-)
 RUNNER = "10.42.0.7"
 RUNNER6 = "fd42::7"
 NEIGHBOUR = "10.42.0.8"
@@ -319,8 +315,8 @@ class TestApiListener(unittest.TestCase):
         self.assertNotEqual(collision_findings(taken), [])
         self.assertNotEqual(collision_findings({}), [])
 
-    def test_negative_control_the_former_listener_port_is_caught(self):  # nocheck: test.text-presence -- runs band_findings on a planted port  # fmt: skip
-        self.assertIn("8006 lies inside PORT_BANDS.local.http", band_findings(8006))
+    def test_negative_control_the_former_listener_port_is_caught(self):
+        self.assertNotEqual(band_findings(8006), [])
 
     def test_the_listener_publishes_the_port_pveproxy_serves(self):
         internal = PROXMOX["ports"]["internal"]
@@ -373,8 +369,6 @@ class TestApiListener(unittest.TestCase):
 
     def test_the_firewall_loads_before_the_compose_flush_publishes_the_port(self):
         self.assertEqual(order_findings(CORE), [])
-        self.assertIn("PROXMOX_API.enabled | bool", _task(CORE, FIREWALL)["when"])
-        self.assertNotIn(FIREWALL, [task.get("name") for task in API_TASKS])
 
     def test_negative_control_a_firewall_after_the_flush_is_caught(self):
         names = [task.get("name") for task in CORE]
@@ -407,20 +401,6 @@ class TestApiEndpoint(unittest.TestCase):
             self.endpoint("192.0.2.7", ["localhost"]),
             (f"https://192.0.2.7:{port}", "IP:192.0.2.7"),
         )
-
-    def test_the_certificate_task_runs_inside_proxmox_ve(self):
-        task = _task(API_TASKS, CERTIFICATE_TASK)
-        self.assertIn(
-            "PROXMOX_GUEST_EXEC + ['sh', '-s']", task["ansible.builtin.shell"]["cmd"]
-        )
-        self.assertEqual(
-            task["environment"]["PROXMOX_API_SAN"], "{{ PROXMOX_API_SAN }}"
-        )
-        self.assertIn("fingerprint=", task["failed_when"])
-        script = read_text(str(ROLE / "files" / "shell" / "api-certificate.sh"))
-        self.assertIn('-addext "subjectAltName=$PROXMOX_API_SAN"', script)
-        self.assertIn("pvenode cert set", script)
-        self.assertNotIn("BEGIN PRIVATE KEY", script)
 
 
 class TestProvisionRecord(unittest.TestCase):

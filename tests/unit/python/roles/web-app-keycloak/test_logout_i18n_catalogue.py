@@ -55,15 +55,16 @@ def _keys_read() -> set[str]:
 
 
 class TestLogoutCatalogue(unittest.TestCase):
-    def setUp(self) -> None:
-        self.catalogue = keyed_catalogue(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.catalogue = keyed_catalogue(
             PROJECT_ROOT,
             logout_context,
             load_yaml(CATALOGUE_FILE),
             PROJECT_ROOT,
             "core",
         )
-        self.template = read_text(str(TEMPLATE))
+        cls.template = read_text(str(TEMPLATE))
 
     def test_the_promised_number_of_languages_is_offered(self) -> None:
         self.assertGreaterEqual(len(self.catalogue), MINIMUM_LANGUAGES)
@@ -128,8 +129,9 @@ class TestLogoutCatalogue(unittest.TestCase):
 
 
 class TestLogoutChoicesAreTranslated(unittest.TestCase):
-    def setUp(self) -> None:
-        self.catalogue = LookupModule().run(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.catalogue = LookupModule().run(
             ["logout", CATALOGUE_TERM], variables={"playbook_dir": str(PROJECT_ROOT)}
         )[0]
 
@@ -156,8 +158,9 @@ class TestLogoutChoicesAreTranslated(unittest.TestCase):
 
 @unittest.skipUnless(gpu_tests_enabled(), f"{FLAG} is false")
 class TestLogoutCatalogueIsTranslated(unittest.TestCase):
-    def setUp(self) -> None:
-        self.catalogue = keyed_catalogue(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.catalogue = keyed_catalogue(
             PROJECT_ROOT,
             logout_context,
             load_yaml(CATALOGUE_FILE),

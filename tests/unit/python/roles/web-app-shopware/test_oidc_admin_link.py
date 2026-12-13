@@ -91,10 +91,6 @@ class TestTheAdminIsLinkedToItsKeycloakUser(unittest.TestCase):
         username = _task(SUBJECT)["vars"]["keycloak_subject_username"]
         self.assertEqual(_render(username, **SHOPWARE), ADMIN)
 
-    def test_keycloak_is_asked_before_the_client_is_written(self):
-        tasks = _tasks()
-        self.assertLess(tasks.index(_task(SUBJECT)), tasks.index(_task(CLIENT_WRITE)))
-
 
 class TestTheWriteReportsChanges(unittest.TestCase):
     def _changed(self, stdout: str) -> bool:

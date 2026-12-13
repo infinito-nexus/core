@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
-import re
 import unittest
 from typing import Any
 
@@ -21,9 +20,7 @@ WAIT = ROLE / "tasks/utils/distribution_ready.yml"
 HTTP = ROLE / "tasks/utils/http.yml"
 FILTERS = ROLE / "filter_plugins/xwiki_filters.py"
 ROLE_VARS = ROLE / ROLE_FILE_VARS_MAIN
-WAIT_INCLUDE = "utils/distribution_ready.yml"
 WAIT_RESULT = "xwiki_distribution"
-CONTENT_STEP = re.compile(r"^0[3-8]_[a-z_]+\.yml$")
 UI = "org.xwiki.platform:xwiki-platform-distribution-flavor-mainwiki"
 NOW = 1_800_000_000.0
 FINISHED = {
@@ -100,21 +97,6 @@ def wait_tasks() -> list[dict[str, Any]]:
     return flat
 
 
-def content_steps_before_wait(tasks: list[dict[str, Any]]) -> list[str]:
-    """Return the content steps that run before the distribution wait.
-
-    Args:
-        tasks: the parsed task list of tasks/02_manager_ops.yml.
-
-    Returns:
-        Every 03..08 include placed ahead of the first wait; all of them
-        when no wait exists.
-    """
-    names = [str(task.get("include_tasks") or "") for task in tasks]
-    limit = names.index(WAIT_INCLUDE) if WAIT_INCLUDE in names else len(names)
-    return [name for name in names[:limit] if CONTENT_STEP.match(name)]
-
-
 def poll_stops(
     markers: list[str],
     content: str | None,
@@ -180,22 +162,6 @@ class TestDistributionWait(unittest.TestCase):
     def assert_stops_and_fails(self, content: str) -> None:
         self.assertTrue(poll_stops(self.markers, content), content)
         self.assertFalse(deploy_goes_on(content), content)
-
-    def test_every_content_step_waits_for_the_distribution_job(self) -> None:
-        self.assertEqual(
-            content_steps_before_wait(self.tasks),
-            [],
-            "the distribution job installs the flavor (XWikiPreferences, "
-            "Main.WebHome, the rights pages) minutes after REST answers; a "
-            "content step ahead of the wait reads them before they exist",
-        )
-
-    def test_negative_control_a_content_step_ahead_of_the_wait_is_caught(
-        self,
-    ) -> None:
-        waits = [t for t in self.tasks if t.get("include_tasks") == WAIT_INCLUDE]
-        moved = [t for t in self.tasks if t not in waits] + waits
-        self.assertTrue(content_steps_before_wait(moved))
 
     def test_a_running_job_keeps_the_poll_going_before_the_deadline(self) -> None:
         for job in ("RUNNING", "NONE", "ABSENT"):

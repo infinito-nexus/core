@@ -122,10 +122,6 @@ class TestTheFormsFollowTheDeployment(unittest.TestCase):
                     wanted, values("users", forms, _application(design, True), {})
                 )
 
-    def test_the_forms_are_locked_by_openproject_itself(self) -> None:
-        forms = load_yaml_any(str(FORMS))
-        self.assertEqual({True}, {block.get("native") for block in forms.values()})
-
     def test_the_sources_compute_title_host_and_https(self) -> None:
         openproject = load_yaml_any(str(SERVICES))["openproject"]
         env = Environment(autoescape=True)

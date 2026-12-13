@@ -545,7 +545,10 @@ class MainTests(unittest.TestCase):
             if argv[1] == "ps":
                 return subprocess.CompletedProcess(argv, 0, stdout="c4\n", stderr="")
             seen.append(kwargs["env"])
-            return subprocess.run(argv, check=kwargs.pop("check"), **kwargs)
+            printed = json.loads(kwargs["env"]["RBAC_SYNC_LDAP"])["uri"] + "\n"
+            return subprocess.CompletedProcess(
+                argv, 0, stdout=printed.encode(), stderr=b""
+            )
 
         try:
             code, stdout, stderr = self.run_main(

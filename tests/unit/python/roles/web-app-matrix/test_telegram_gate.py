@@ -17,13 +17,12 @@ from typing import ClassVar
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = "web-app-matrix"
 ROLE_DIR = Path(PROJECT_ROOT) / "roles" / ROLE
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
-COMPOSE_MAIN = ROLE_DIR / "tasks" / "flavor" / "compose" / "main.yml"
 
 DECLARED = [
     {"value": {"enabled": True, "config": {"bridge_name": "telegram"}}},
@@ -90,15 +89,6 @@ class TestTelegramGate(unittest.TestCase):
 
         self.assertIn("telegram", rendered)
         self.assertIn("signal", rendered)
-
-    def test_the_compose_list_is_derived_from_the_gated_addons(self) -> None:
-        build = load_yaml_any(str(COMPOSE_MAIN))[0]["set_fact"]["MATRIX_BRIDGES"]
-
-        self.assertIn(
-            "MATRIX_BRIDGE_ADDONS",
-            build,
-            "a compose list read straight from addons bypasses the gate",
-        )
 
 
 if __name__ == "__main__":

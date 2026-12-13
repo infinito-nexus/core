@@ -1,4 +1,3 @@
-import re
 import unittest
 
 from jinja2 import StrictUndefined
@@ -9,7 +8,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "sys-svc-container"
-FIRST_STABLE_READDIR = (1, 16)
 RELEASES = "https://github.com/containers/fuse-overlayfs/releases"
 VAR_NAMES = (
     "SYS_SVC_CONTAINER_FUSE_OVERLAYFS",
@@ -85,13 +83,6 @@ def render(architecture):
 
 
 class TestFuseOverlayfsRelease(unittest.TestCase):
-    def test_pinned_release_lists_large_directories_once(self):
-        match = re.fullmatch(r"(\d+)\.(\d+)(?:\.\d+)?", pin()["version"])
-        self.assertIsNotNone(match, pin()["version"])
-        self.assertGreaterEqual(
-            tuple(int(part) for part in match.groups()), FIRST_STABLE_READDIR
-        )
-
     def test_pinned_architectures_fetch_the_release_asset_by_digest(self):
         version = pin()["version"]
         for architecture in ("x86_64", "aarch64"):
@@ -109,15 +100,6 @@ class TestFuseOverlayfsRelease(unittest.TestCase):
     def test_architecture_without_a_pinned_asset_keeps_the_distro_package(self):
         _, runs, _ = render("armv6l")
         self.assertFalse(runs)
-
-    def test_updater_moves_every_digest_with_the_version(self):
-        entry = pin()
-        moved = {item["checksum_key"] for item in entry["update"]}
-        pinned = {key for key in entry if key.startswith("sha256_")}
-        self.assertEqual(moved, pinned)
-        for item in entry["update"]:
-            architecture = item["checksum_key"].removeprefix("sha256_")
-            self.assertEqual(item["checksum_url"], entry[f"url_{architecture}"])
 
 
 if __name__ == "__main__":

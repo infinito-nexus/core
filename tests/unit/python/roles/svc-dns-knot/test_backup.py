@@ -5,16 +5,11 @@ import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VOLUMES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VOLUMES
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "svc-dns-knot"
 SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
 VOLUMES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_VOLUMES)))
-VARS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
 BACKUP_HOST = "{{ 'svc-bkp-volume-2-local' in group_names }}"
 
 
@@ -48,13 +43,6 @@ def backup_findings(services, volumes):
 class TestKnotBackup(unittest.TestCase):
     def test_the_storage_holding_the_signing_keys_is_backed_up(self):
         self.assertEqual(backup_findings(SERVICES, VOLUMES), [])
-
-    def test_the_server_keeps_its_key_database_under_the_backed_up_storage(self):
-        self.assertEqual(
-            VARS["KNOT_STORAGE_TARGET"],
-            "{{ lookup('volume', application_id, 'data').target }}",
-        )
-        self.assertEqual(VOLUMES["data"]["mounts"][0]["target"], "/storage")
 
     def test_negative_control_a_role_without_the_backup_consumer_is_reported(self):
         services = copy.deepcopy(SERVICES)

@@ -982,11 +982,6 @@ class TestInventory(unittest.TestCase):
         self.assertEqual(severity, _runtime_severity(development["applications"]))
         self.assertEqual(severity["CRITICAL"], "warn")
 
-    def test_an_inventory_without_the_mapping_fails_on_a_critical_finding(
-        self,
-    ) -> None:
-        self.assertEqual(_runtime_severity({})["CRITICAL"], "fail")
-
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

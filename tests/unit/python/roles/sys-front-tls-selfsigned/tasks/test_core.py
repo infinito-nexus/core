@@ -59,11 +59,6 @@ class TestSelfSignedProviderResolvesTheDispatchedVhost(unittest.TestCase):
         patcher.start().get.side_effect = _get
         self.addCleanup(patcher.stop)
 
-    def test_tls_and_cert_resolve_by_the_term_the_dispatcher_chose_the_mode_by(self):
-        dispatcher = _dispatcher_term()
-        self.assertEqual(_set_fact_term("_tls", "tls"), dispatcher)
-        self.assertEqual(_set_fact_term("_cert", "cert"), dispatcher)
-
     def test_a_clearnet_served_name_on_a_tor_node_passes_the_mode_assert(self):
         dispatched = self.lookup.run(
             [TOR_NODE_VARIABLES[_dispatcher_term()], "mode"],

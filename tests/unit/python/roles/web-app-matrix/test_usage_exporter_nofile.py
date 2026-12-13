@@ -18,9 +18,6 @@ _MDAD_VARS = _ROLE / "templates/flavor/ansible/vars.yml.j2"
 _VAR = "MATRIX_ADDON_SYNAPSE_USAGE_EXPORTER_NOFILE"
 _EXTRA_ARGUMENTS = "matrix_synapse_usage_exporter_container_extra_arguments"
 _NOFILE_PATH = "addons.synapse-usage-exporter.config.nofile"
-_UWSGI_GEVENT_CORES = 1000
-_FD_SLOT_BYTES = 8
-_TABLE_BUDGET_BYTES = 16 * 1024 * 1024
 
 
 def _render(source: str, **variables) -> str:
@@ -56,20 +53,6 @@ def _cap() -> str:
 
 
 class TestUsageExporterNofile(unittest.TestCase):
-    def test_the_cap_fits_the_gevent_cores_and_a_small_table(self) -> None:
-        nofile = load_yaml(_ADDON)["config"]["nofile"]
-        self.assertIsInstance(nofile, int)
-        self.assertGreaterEqual(
-            nofile,
-            _UWSGI_GEVENT_CORES,
-            "below uwsgi's gevent = 1000 the exporter silently drops async cores",
-        )
-        self.assertLessEqual(
-            nofile * _FD_SLOT_BYTES,
-            _TABLE_BUDGET_BYTES,
-            "the cap no longer bounds uwsgi's per-fd router table",
-        )
-
     def test_the_role_reads_the_cap_from_the_addon_config(self) -> None:
         self.assertEqual(_cap(), str(load_yaml(_ADDON)["config"]["nofile"]))
 

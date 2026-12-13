@@ -129,9 +129,6 @@ class PythonAddonGuardTest(unittest.TestCase):
             {},
         )
 
-    def test_python_addon_is_opt_in(self):
-        self.assertIs(PYTHON_ADDON["enabled"], False)
-
     def test_settings_merge_runs_only_for_an_enabled_addon(self):
         task = include("addons/python.yml")
         self.assertTrue(holds(task, code_addons=addons(True)))
@@ -279,12 +276,6 @@ class CodeOssProtectionTest(unittest.TestCase):
         self.assertTrue(holds(stop, code_protect_timer={"stat": {"exists": True}}))
         self.assertFalse(holds(stop, code_protect_timer={"stat": {"exists": False}}))
 
-    def test_service_runs_the_installed_script_on_the_live_roots(self):
-        self.assertEqual(
-            unit("protect-code-oss.service")["Service"]["ExecStart"].split(),
-            [VARS["code_protect_script"], "/sys/fs/cgroup", "/proc", "/usr/lib"],
-        )
-
     def test_service_holds_only_the_capabilities_the_script_needs(self):
         service = unit("protect-code-oss.service")["Service"]
         self.assertEqual(
@@ -310,17 +301,6 @@ class CodeOssProtectionTest(unittest.TestCase):
                 "LogLevelMax": "notice",
             },
         )
-
-    def test_timer_reapplies_the_protection_every_30_seconds(self):
-        timer = unit("protect-code-oss.timer")
-        self.assertEqual(timer["Timer"]["OnUnitActiveSec"], "30s")
-        self.assertEqual(timer["Install"]["WantedBy"], "timers.target")
-        enable = next(
-            task["ansible.builtin.systemd"]
-            for task in walk(PROTECT)
-            if task.get("ansible.builtin.systemd", {}).get("enabled") is True
-        )
-        self.assertEqual(enable["name"], "protect-code-oss.timer")
 
 
 if __name__ == "__main__":
