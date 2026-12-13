@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -135,7 +136,7 @@ def run_tasks(tasks, app, vhost, logo, root=PROJECT_ROOT):
         app: the application_id being injected.
         vhost: the vhost being rendered, clearnet or onion.
         logo: whether the branding replaces the logo and title.
-        root: the playbook directory the role paths resolve against.
+        root: the repository root the role paths resolve against.
 
     Returns:
         ``(facts, renders)``: the facts both tasks set and, per task, a
@@ -149,6 +150,7 @@ def run_tasks(tasks, app, vhost, logo, root=PROJECT_ROOT):
     }
     renders: list[Counter] = []
     real_get = lookup_loader.get
+    path_absolute = sys.modules[type(real_get("path_absolute")).__module__]
 
     def get(name, *args, **kwargs):
         if name == "tls":
@@ -191,7 +193,10 @@ def run_tasks(tasks, app, vhost, logo, root=PROJECT_ROOT):
         design_css_states={},
     )
     facts: dict = {}
-    with unittest.mock.patch.object(lookup_loader, "get", side_effect=get):
+    with (
+        unittest.mock.patch.object(lookup_loader, "get", side_effect=get),
+        unittest.mock.patch.object(path_absolute, "PROJECT_ROOT", root),
+    ):
         for task in tasks:
             renders.append(Counter())
             scope = {**variables, **facts, **_trusted(task["vars"])}
