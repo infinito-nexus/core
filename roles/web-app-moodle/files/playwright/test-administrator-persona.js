@@ -22,18 +22,18 @@ exports.register = function (shared) {
 
     if (!shared.env.ssoEnabled) return;
 
-    await gotoOnion(page, `${shared.env.moodleBaseUrl}/login/index.php`, {
+    await gotoOnion(page, `${shared.env.moodleBaseUrl}/auth/oidc/?source=loginpage`, {
       waitUntil: "domcontentloaded",
       timeout: resolveTimeout(60_000),
-    }).catch(() => {});
+    });
+    await expect(
+      page,
+      "after the Moodle logout, starting the Moodle OIDC login must stop at Keycloak's authorization endpoint; a redirect back into Moodle means auth_oidc single_logout did not end the Keycloak session and the administrator was silently logged in again",
+    ).toHaveURL(/openid-connect\/auth/i, { timeout: resolveTimeout(60_000) });
     await expect(
       page.locator("input[name='password'], input#password").first(),
-      "after the Moodle logout, opening the Moodle login must stop at the Keycloak login form; landing in Moodle instead means auth_oidc single_logout did not end the Keycloak session and the administrator was silently logged in again",
-    ).toBeVisible({ timeout: resolveTimeout(60_000) });
-    expect(
-      page.url(),
-      "the password form after the Moodle logout must be Keycloak's openid-connect authorization endpoint, not a Moodle page",
-    ).toMatch(/openid-connect\/auth/i);
+      "Keycloak must ask for the password again after the Moodle logout",
+    ).toBeVisible({ timeout: resolveTimeout(30_000) });
     await expect(
       page.locator(shared.USER_MENU).first(),
       "no authenticated Moodle surface may render after the Moodle logout",
