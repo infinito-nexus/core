@@ -3,14 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
+
+from utils import PROJECT_ROOT
 
 
 class LookupModule(LookupBase):
     """
     lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/x.yml')
-    -> absolute path under the repository root (``playbook_dir``).
+    -> absolute path under the repository root (``utils.PROJECT_ROOT``).
 
     Single point of truth for the repo-root anchor, replacing the repeated
     ``[playbook_dir, '<rel>'] | path_join`` boilerplate at cross-role
@@ -22,14 +23,9 @@ class LookupModule(LookupBase):
     def run(
         self, terms, variables: dict[str, Any] | None = None, **kwargs
     ) -> list[str]:
-        base = (variables or {}).get("playbook_dir")
-        if not base:
-            raise AnsibleError(
-                "lookup('path_absolute'): 'playbook_dir' is unavailable."
-            )
         parts: list[str] = []
         for term in terms:
             text = str(term).strip()
             if text:
                 parts.extend(seg for seg in text.strip("/").split("/") if seg)
-        return [str(Path(str(base), *parts))]
+        return [str(Path(PROJECT_ROOT, *parts))]
