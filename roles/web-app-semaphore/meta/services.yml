@@ -112,13 +112,27 @@ semaphore:
     private_targets: []
     invite_client_id: ""
     suites:
-      - workspace-runners
+      - workspace-runners-1
+      - workspace-runners-2
+      - workspace-runners-3
+      - workspace-runners-4
       - provision
+      - provision-1
+      - provision-2
+      - provision-3
+      - provision-4
+      - provision-5
       - workspace-export
+      - workspace-export-expiry
       - workspace-logins
       - workspace-usage
+      - workspace-survival
       - task-token
-      - partners
+      - foreign-deploy
+      - partners-keycloak
+      - partners-seaweedfs
+      - partners-gitea
+      - partners-openbao
     export:
       owner_min_age_days: 7
     dns:

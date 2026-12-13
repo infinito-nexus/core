@@ -1,16 +1,7 @@
 const crypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
-const {
-  gotoOnion,
-  keycloakAdminCreateUser,
-  keycloakAdminDeleteUser,
-  keycloakAdminToken,
-  normalizeBaseUrl,
-  performKeycloakLoginForm,
-  realmUsername,
-  requireDotenvValue,
-} = require("./personas");
+const { keycloakAdminCreateUser, keycloakAdminDeleteUser, realmUsername, requireDotenvValue } = require("./personas");
 const workspaces = require("./workspace-fixture");
 
 const LABEL = "administrator-export";
@@ -22,8 +13,6 @@ const OWNER_GROUP = "Owner";
 const VIEWER_GROUP = "Viewer";
 const FORMER_OWNER_GROUP = "Owner before the rename";
 const NESTED_GROUP = "Nested owners";
-const WORKSPACE_MARKER = "workspace.id";
-const RECIPIENT_ATTRIBUTE = "export_recipient";
 const ARCHIVE_MEMBERS = ["passphrase.age:0", "secrets.kdbx:0"];
 const EXPORT_SURVEY = [
   ["WORKSPACE", true, "env"],
@@ -82,6 +71,8 @@ PY
 const PERSISTENCE_TMPFS = ["/tmp", "/tmp/semaphore"];
 const PERSISTENCE_COVERS = { cwd: ["yes", "ro"], home: ["yes"], tempdir: ["yes"] };
 
+const EXPIRY_PART = "expiry";
+const EXPIRY_TEST = "export: the link and the object expire";
 const LINK_SECONDS = 900;
 const PRUNE_AGE_MS = 60 * 60_000;
 const CLOCK_GRACE_MS = 2 * 60_000;
@@ -91,25 +82,6 @@ const EXPORT_RUN_MS = 10 * 60_000;
 const ANNOUNCE_RUN_MS = 10 * 60_000;
 const PRUNE_RUN_MS = 10 * 60_000;
 const LOGIN_MS = 120_000;
-
-function keycloakBase() {
-  return normalizeBaseUrl(requireDotenvValue(process.env.KEYCLOAK_BASE_URL, "KEYCLOAK_BASE_URL"));
-}
-
-function realm() {
-  return requireDotenvValue(process.env.KEYCLOAK_REALM_NAME, "KEYCLOAK_REALM_NAME");
-}
-
-function superAdmin() {
-  return {
-    username: requireDotenvValue(process.env.SUPER_ADMIN_USERNAME, "SUPER_ADMIN_USERNAME"),
-    password: requireDotenvValue(process.env.SUPER_ADMIN_PASSWORD, "SUPER_ADMIN_PASSWORD"),
-    options: {
-      adminRealm: requireDotenvValue(process.env.KEYCLOAK_ADMIN_REALM, "KEYCLOAK_ADMIN_REALM"),
-      adminClientId: requireDotenvValue(process.env.KEYCLOAK_ADMIN_CLI_CLIENT_ID, "KEYCLOAK_ADMIN_CLI_CLIENT_ID"),
-    },
-  };
-}
 
 function exportProjectName() {
   return requireDotenvValue(process.env.SEMAPHORE_EXPORT_PROJECT_NAME, "SEMAPHORE_EXPORT_PROJECT_NAME");
@@ -147,42 +119,8 @@ exports.register = function (shared) {
      * Returns:
      *   The parsed answer, null for an empty one.
      */
-    async function keycloakAdmin(method, path, data, statuses) {
-      const admin = superAdmin();
-      const token = await keycloakAdminToken(
-        fixture.context.request,
-        keycloakBase(),
-        admin.username,
-        admin.password,
-        admin.options,
-      );
-      const response = await workspaces.http(
-        fixture.context,
-        method,
-        `${keycloakBase()}/admin/realms/${encodeURIComponent(realm())}/${path}`,
-        {
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          ...(data === undefined ? {} : { data }),
-        },
-      );
-      await workspaces.expectStatus(response, statuses, `${LABEL}: Keycloak ${method} ${path.split("?")[0]}`);
-      const text = await response.text();
-      return text ? JSON.parse(text) : null;
-    }
-
-    async function markedOrganization() {
-      const query = new URLSearchParams({
-        q: `${WORKSPACE_MARKER}:${fixture.workspace}`,
-        briefRepresentation: "false",
-        first: "0",
-        max: "2",
-      });
-      const found = await keycloakAdmin("GET", `organizations?${query}`, undefined, [200]);
-      const marked = found.filter((organization) =>
-        ((organization.attributes || {})[WORKSPACE_MARKER] || []).includes(fixture.workspace),
-      );
-      expect(marked, `${LABEL}: apply must leave exactly one Keycloak organization marked with ws-${fixture.workspace}`).toHaveLength(1);
-      return marked[0].id;
+    function keycloakAdmin(method, path, data, statuses) {
+      return workspaces.keycloakAdmin(fixture.context, method, path, data, statuses, LABEL);
     }
 
     /**
@@ -193,7 +131,7 @@ exports.register = function (shared) {
      *   A fresh realm user with an address on example.invalid; the cleanup deletes it.
      */
     async function scratchUser(tag) {
-      const admin = superAdmin();
+      const admin = workspaces.superAdmin();
       const username = realmUsername(tag);
       const user = {
         username,
@@ -202,8 +140,8 @@ exports.register = function (shared) {
       };
       user.id = await keycloakAdminCreateUser(
         fixture.context.request,
-        keycloakBase(),
-        realm(),
+        workspaces.keycloakBase(),
+        workspaces.keycloakRealm(),
         { ...user, firstName: "Export", lastName: tag },
         admin.username,
         admin.password,
@@ -229,66 +167,6 @@ exports.register = function (shared) {
 
     /**
      * Args:
-     *   body: the async work done while the realm stores no admin event, so a
-     *     join inside it leaves no membership event, as one older than the
-     *     event retention does.
-     *
-     * Returns:
-     *   What `body` returns; the previous events configuration is restored.
-     */
-    async function withoutAdminEvents(body) {
-      const config = await keycloakAdmin("GET", "events/config", undefined, [200]);
-      await keycloakAdmin("PUT", "events/config", { ...config, adminEventsEnabled: false }, [204]);
-      try {
-        return await body();
-      } finally {
-        await keycloakAdmin("PUT", "events/config", config, [204]);
-      }
-    }
-
-    function isAccountRead(candidate) {
-      return (
-        candidate.method() === "GET" &&
-        candidate.url().split("?")[0].replace(/\/$/, "") === `${keycloakBase()}/realms/${realm()}/account` &&
-        Boolean(candidate.headers().authorization)
-      );
-    }
-
-    /**
-     * Args:
-     *   user: a scratch user carrying `age`, a result of `ageIdentity`.
-     */
-    async function registerRecipient(user) {
-      const context = await world.browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        const page = await context.newPage();
-        const profileRead = page.waitForRequest(isAccountRead, { timeout: resolveTimeout(LOGIN_MS) });
-        await gotoOnion(page, `${keycloakBase()}/realms/${realm()}/account/`);
-        await performKeycloakLoginForm(page, user.username, user.password);
-        const read = await profileRead;
-        const response = await read.response();
-        expect(Boolean(response && response.ok()), `${LABEL}: the account console of ${user.username} must read its profile`).toBe(
-          true,
-        );
-        const profile = await response.json();
-        const update = await workspaces.http(context, "POST", `${keycloakBase()}/realms/${realm()}/account/`, {
-          headers: { Authorization: read.headers().authorization, "Content-Type": "application/json" },
-          data: {
-            username: profile.username,
-            email: profile.email,
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            attributes: { ...(profile.attributes || {}), [RECIPIENT_ATTRIBUTE]: [user.age.recipient] },
-          },
-        });
-        await workspaces.expectStatus(update, [204], `${LABEL}: ${user.username}'s own write of ${RECIPIENT_ATTRIBUTE}`);
-      } finally {
-        await context.close();
-      }
-    }
-
-    /**
-     * Args:
      *   tag: a word naming the Owner's part in the test.
      *   aged: whether the join leaves no membership event, as an Owner past the age window.
      *   recipient: whether the Owner registers an age recipient.
@@ -299,10 +177,10 @@ exports.register = function (shared) {
     async function owner(tag, { aged, recipient }) {
       const user = await scratchUser(tag);
       const join = () => joinGroup(world.ownerGroup, user);
-      await (aged ? withoutAdminEvents(join) : join());
+      await (aged ? workspaces.withoutAdminEvents(fixture.context, join, LABEL) : join());
       if (recipient) {
         user.age = workspaces.ageIdentity();
-        await registerRecipient(user);
+        await workspaces.registerRecipient(world.browser, user, LABEL);
       }
       return user;
     }
@@ -442,13 +320,13 @@ exports.register = function (shared) {
     }
 
     test.beforeAll(async ({ browser }) => {
-      workspaces.skipUnlessWorkspaces();
+      workspaces.skipUnlessWorkspaces("", EXPIRY_PART);
       shared.skipUnlessServiceEnabled("sso");
       test.setTimeout(resolveTimeout(SETUP_MS));
       fixture = workspaces.workspaceFixture();
       world = { browser, users: [], tenantPaths: [] };
       await workspaces.openWorkspace(shared, browser, fixture, "", LABEL);
-      world.organization = await markedOrganization();
+      world.organization = await workspaces.markedOrganization(fixture.context, fixture.workspace, LABEL);
       const groups = await keycloakAdmin("GET", `organizations/${world.organization}/groups?first=0&max=100`, undefined, [200]);
       const groupId = (name) => {
         const group = groups.find((candidate) => candidate.name === name);
@@ -478,13 +356,13 @@ exports.register = function (shared) {
       }
       test.setTimeout(resolveTimeout(CLEANUP_MS));
       const failures = [];
-      const admin = superAdmin();
+      const admin = workspaces.superAdmin();
       for (const user of world.users) {
         try {
           await keycloakAdminDeleteUser(
             fixture.context.request,
-            keycloakBase(),
-            realm(),
+            workspaces.keycloakBase(),
+            workspaces.keycloakRealm(),
             user.id,
             admin.username,
             admin.password,
@@ -512,6 +390,10 @@ exports.register = function (shared) {
       if (failures.length > 0) {
         throw new AggregateError(failures, `${LABEL}: the export cleanup failed: ${failures.map((failure) => failure.message).join("; ")}`);
       }
+    });
+
+    test.beforeEach(() => {
+      workspaces.requireSuite(test.info().title === EXPIRY_TEST ? EXPIRY_PART : "");
     });
 
     test("export: the owner opens the database", async () => {
@@ -666,7 +548,7 @@ exports.register = function (shared) {
       }
     });
 
-    test("export: the link and the object expire", async () => {
+    test(EXPIRY_TEST, async () => {
       test.setTimeout(resolveTimeout(EXPORT_RUN_MS + PRUNE_AGE_MS + 2 * CLOCK_GRACE_MS + 2 * PRUNE_RUN_MS));
       const exported = await standingOwnerExport();
       await sleepUntil(exported.signedAt + LINK_SECONDS * 1000 + CLOCK_GRACE_MS);

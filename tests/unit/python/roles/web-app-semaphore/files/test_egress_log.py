@@ -20,7 +20,6 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 PROBE = ROLE / "files" / "test" / "egress_log.py"
 SPEC = ROLE / "files" / "playwright" / "test-workspace-runners.js"
-RUNNERS_SUITE = SPEC.stem.removeprefix("test-")
 CHECK_SKIP = "SEMAPHORE_EGRESS_CHECK_SKIP"
 SSO_OFF = "SSO is off, and every workspace signs in through it"
 TEST_ENV = ROLE / "templates" / "test.env.j2"
@@ -188,7 +187,7 @@ class TestEgressLog(unittest.TestCase):
 FIXTURE = ROLE / "files" / "playwright" / "workspace-fixture.js"
 PLAYWRIGHT_ENV = ROLE / "templates" / "playwright.env.j2"
 SKIP_LINE = 'if [ -n "${SEMAPHORE_TEST_WORKSPACES_SKIP}" ]; then'
-REQUIRE = re.compile(r"function requireWorkspaces\(\) \{\n(.*?)\n\}", re.DOTALL)
+REQUIRE = re.compile(r"function requireWorkspaces\([^)]*\) \{\n(.*?)\n\}", re.DOTALL)
 OWN_SKIP = (
     "  function requireWorkspaces() {\n"
     '    shared.skipUnlessServiceEnabled("sso");\n'
@@ -365,34 +364,108 @@ def check_skip(expression, skip, suites):
     ).strip()
 
 
-def suite_findings(expression):
+TEST_START = re.compile(r"^\s*test\(", re.MULTILINE)
+PART_CALL = re.compile(r"requireWorkspaces\(([^)]*)\)")
+STEM = SPEC.stem.removeprefix("test-")
+
+
+def part_call(suite):
+    """Args:
+    suite: a part suite of the workspace runners spec.
+
+    Returns:
+        The ``requireWorkspaces`` call that gates a test on that part.
+    """
+    return f'requireWorkspaces("{suite.removeprefix(f"{STEM}-")}");'
+
+
+def target_name(spec):
+    """Args:
+    spec: the text of the workspace runners spec, possibly planted.
+
+    Returns:
+        The name of the spec constant holding the refused ``TARGET``.
+    """
+    return re.search(rf'const (\w+) = "{re.escape(TARGET)}";', spec).group(1)
+
+
+def spec_suites(spec):
+    """Args:
+    spec: the text of the workspace runners spec, possibly planted.
+
+    Returns:
+        ``(egress, others)``: the sorted suites of the tests that name the
+        refused ``TARGET``, and the sorted suites of every other part, each
+        named as ``suiteNames`` of ``workspace-fixture.js`` names them.
+    """
+    target = target_name(spec)
+    egress, others = set(), set()
+    for block in TEST_START.split(spec)[1:]:
+        names = {
+            f"{STEM}-{part}" if part else STEM
+            for call in PART_CALL.findall(block)
+            for part in re.findall(r'"([^"]*)"', call) or [""]
+        }
+        (egress if re.search(rf"\b{target}\b", block) else others).update(names)
+    return sorted(egress), sorted(others - egress)
+
+
+def suite_findings(expression, spec):
     """Args:
     expression: the ``vars/main.yml`` expression of ``SEMAPHORE_EGRESS_CHECK_SKIP``.
+    spec: the text of the workspace runners spec, possibly planted.
 
     Returns:
         Every deploy in which the CLI check and the egress spec disagree: the
-        spec runs only without a workspace skip and with its suite listed, as
-        ``requireWorkspaces`` decides, and a workspace skip reaches the check
-        unchanged.
+        spec runs only without a workspace skip and with its part's suite
+        listed, as ``requireWorkspaces`` decides, and a workspace skip reaches
+        the check unchanged.
     """
-    findings = []
+    egress, others = spec_suites(spec)
+    findings = [] if len(egress) == 1 else [f"egress suites {egress}"]
     for skip in ("", SSO_OFF):
-        for suites in ([RUNNERS_SUITE, "partners"], ["provision"], []):
+        for suites in ([*egress, "partners-keycloak"], others, ["provision"], []):
             reason = check_skip(expression, skip, suites)
-            spec_runs = not skip and RUNNERS_SUITE in suites
+            spec_runs = not skip and bool(set(egress) & set(suites))
             if spec_runs == bool(reason) or (skip and reason != skip):
                 findings.append(f"skip={skip!r} suites={suites}")
     return findings
 
 
 class TestEgressCheckFollowsTheSuite(unittest.TestCase):
+    def setUp(self):
+        self.spec = read_text(str(SPEC))
+
     def test_the_check_runs_exactly_where_the_egress_spec_runs(self):
-        self.assertEqual(suite_findings(VARS[CHECK_SKIP]), [])
+        self.assertEqual(suite_findings(VARS[CHECK_SKIP], self.spec), [])
 
     def test_negative_control_the_workspace_skip_alone_demands_a_left_out_spec(self):
+        others = spec_suites(self.spec)[1]
         self.assertEqual(
-            suite_findings("{{ SEMAPHORE_WORKSPACES_SKIP }}"),
-            ["skip='' suites=['provision']", "skip='' suites=[]"],
+            suite_findings("{{ SEMAPHORE_WORKSPACES_SKIP }}", self.spec),
+            [
+                f"skip='' suites={others}",
+                "skip='' suites=['provision']",
+                "skip='' suites=[]",
+            ],
+        )
+
+    def test_negative_control_an_egress_test_moved_to_another_part_is_caught(self):
+        start = self.spec.rindex(
+            "test(", 0, self.spec.index(f"${{{target_name(self.spec)}}}")
+        )
+        (egress_suite,), others = spec_suites(self.spec)
+        moved_from, moved_to = part_call(egress_suite), part_call(others[0])
+        self.assertIn(moved_from, self.spec[start:])
+        planted = self.spec[:start] + self.spec[start:].replace(moved_from, moved_to, 1)
+        egress, others = spec_suites(planted)
+        self.assertNotEqual(egress, spec_suites(self.spec)[0])
+        self.assertEqual(
+            suite_findings(VARS[CHECK_SKIP], planted),
+            [
+                f"skip='' suites={[*egress, 'partners-keycloak']}",
+                f"skip='' suites={others}",
+            ],
         )
 
 

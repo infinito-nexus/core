@@ -29,7 +29,6 @@ PARTNERS = (
     "web-svc-seaweedfs",
 )
 SMALLEST_TARGET_PREFIX = 30
-ROUNDS = ((SEMAPHORE, 0), (SEMAPHORE, 3), (SEMAPHORE, 4), (INCUS, 0))
 PROVIDER_ROUNDS = ((INCUS, 0), (PROXMOX, 0))
 
 
@@ -54,6 +53,17 @@ def _semaphore_rounds() -> dict[int, tuple[str, ...]]:
     return {
         index: active_suites(_overrides(SEMAPHORE, index)) for index in range(count)
     }
+
+
+def _workspace_rounds() -> list[tuple[str, int]]:
+    """Returns:
+    Every Semaphore round that runs a workspace suite, then the Incus round,
+    whose Semaphore applies workspaces against Incus.
+    """
+    semaphore = [
+        (SEMAPHORE, index) for index, suites in _semaphore_rounds().items() if suites
+    ]
+    return [*semaphore, (INCUS, 0)]
 
 
 def _declared_suites() -> list[str]:
@@ -128,7 +138,8 @@ def provider_findings(
     Returns:
         One message per provider round that deploys no Semaphore or whose
         Semaphore skips the provision suite, so its incus or proxmox lifecycle
-        specs run nowhere.
+        specs run nowhere, and per provider round whose Semaphore runs another
+        suite beside it, which then runs outside the Semaphore row that owns it.
     """
     findings = []
     for (primary, index), overrides in overrides_per_round.items():
@@ -141,6 +152,10 @@ def provider_findings(
         elif PROVISION not in suites:
             findings.append(
                 f"{primary}#{index}: Semaphore runs {list(suites)}, without {PROVISION}"
+            )
+        elif list(suites) != [PROVISION]:
+            findings.append(
+                f"{primary}#{index}: Semaphore runs {list(suites)}, more than {PROVISION}"
             )
     return findings
 
@@ -242,7 +257,7 @@ def _switched(
 
 class TestWorkspaceRounds(unittest.TestCase):
     def test_each_workspace_round_deploys_every_partner_switched_on(self) -> None:
-        for primary, index in ROUNDS:
+        for primary, index in _workspace_rounds():
             with self.subTest(primary=primary, round=index):
                 self.assertEqual(
                     round_findings(primary, _overrides(primary, index)), []
@@ -339,6 +354,31 @@ class TestWorkspaceRounds(unittest.TestCase):
                     len(provider_findings({(primary, index): overrides})), 1
                 )
 
+    def test_negative_control_a_provider_round_with_another_suite_is_reported(
+        self,
+    ) -> None:
+        other = next(
+            suite
+            for suites in _semaphore_rounds().values()
+            for suite in suites
+            if suite != PROVISION
+        )
+        suites = [PROVISION, other]
+        for primary, index in PROVIDER_ROUNDS:
+            with self.subTest(primary=primary):
+                overrides = _switched(
+                    _overrides(primary, index),
+                    SEMAPHORE,
+                    ("semaphore", "workspaces", "suites"),
+                    suites,
+                )
+                self.assertEqual(
+                    provider_findings({(primary, index): overrides}),
+                    [
+                        f"{primary}#{index}: Semaphore runs {suites}, more than {PROVISION}"
+                    ],
+                )
+
     def test_negative_control_semaphore_without_openbao_is_reported(self) -> None:
         overrides = _switched(
             _overrides(SEMAPHORE, 0),
@@ -354,7 +394,7 @@ class TestWorkspaceRounds(unittest.TestCase):
     def test_negative_control_semaphore_without_the_platform_fixture_is_reported(
         self,
     ) -> None:
-        for primary, index in ROUNDS:
+        for primary, index in _workspace_rounds():
             with self.subTest(primary=primary, round=index):
                 overrides = _switched(
                     _overrides(primary, index),

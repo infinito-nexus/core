@@ -1774,7 +1774,7 @@ exports.register = function (shared) {
   });
 
   test("provision runner: tofu reports the pinned version", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     const pinned = pinnedOpentofu();
     expect(atLeast(pinned, MINIMUM_OPENTOFU), `${LABEL}: the pinned OpenTofu ${pinned} must be ${MINIMUM_OPENTOFU.join(".")} or newer`).toBe(true);
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
@@ -1878,7 +1878,7 @@ exports.register = function (shared) {
   });
 
   test("provision: two workspaces provision at once, each in its own sandbox", async ({ browser }) => {
-    workspaces.requireWorkspaces(shared);
+    workspaces.requireWorkspaces();
     requireProvider("incus");
     test.setTimeout(resolveTimeout(2 * BASE_MS + 2 * PROVISION_MS + 2 * DESTROY_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", (first, firstCleanup) =>
@@ -1918,7 +1918,7 @@ exports.register = function (shared) {
   });
 
   test("dns: a BYO record is created once and removed", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 5 * DNS_MS + 4 * RECORD_MS));
     const host = privateTargetAddress();
@@ -1947,7 +1947,7 @@ exports.register = function (shared) {
   });
 
   test("dns: remove deletes only its own record", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 5 * DNS_MS + 4 * RECORD_MS));
     const host = privateTargetAddress();
@@ -2023,7 +2023,7 @@ exports.register = function (shared) {
   });
 
   test("dns: unlock clears a stale record lock", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + UNLOCK_MS));
     const host = privateTargetAddress();
@@ -2179,7 +2179,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a workspace task reads no provision secret", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const paths = PROVISION_PATHS(fixture.workspace);
@@ -2195,7 +2195,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a workspace task reads no customer token", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const path = `${TENANT_MOUNT}/data/${CUSTOMER_TOKEN_PATH(fixture.workspace, "hetzner")}`;
@@ -2205,7 +2205,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a provider template's task token logs in to its own provider role only", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     const kinds = [...ALL_PROVIDERS.map((provider) => ["provision", provider]), ["destroy", ALL_PROVIDERS[0]]];
     test.setTimeout(resolveTimeout(BASE_MS + kinds.length * PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
@@ -2228,7 +2228,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a provision task reads no foreign provider secret", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     test.setTimeout(resolveTimeout(BASE_MS + PROVIDERS.length * PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       for (const provider of PROVIDERS) {
@@ -2243,7 +2243,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: the store runs and reads its granted templates and changes none", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const token = await storeSemaphoreToken(fixture.context);
@@ -2283,7 +2283,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: destroy removes the grants", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const token = await storeSemaphoreToken(fixture.context);
@@ -2308,7 +2308,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: apply creates the dns template with its grant", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const identity = platformTemplate(fixture, "dns");
@@ -2326,7 +2326,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: apply creates the zone template with its grant", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const identity = platformTemplate(fixture, "zone");
@@ -2406,7 +2406,7 @@ exports.register = function (shared) {
   });
 
   test("dns: the record state is encrypted", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS));
     const host = privateTargetAddress();
@@ -2478,7 +2478,7 @@ exports.register = function (shared) {
   }
 
   test("provision: a knot key changes only its own names", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireKnot();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 4 * RECORD_MS + 10 * REQUEST_MS));
     const host = privateTargetAddress();
@@ -2514,7 +2514,7 @@ exports.register = function (shared) {
   });
 
   test("dns: without the taken-name check a create loses the other line's record", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireKnot();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 4 * RECORD_MS + 10 * REQUEST_MS));
     const host = privateTargetAddress();
