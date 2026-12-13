@@ -7,6 +7,7 @@ import re
 import shlex
 
 from ansible.plugins.filter.core import (
+    combine,
     dict_to_list_of_dict_key_value_elements,
     extract,
     list_of_dict_key_value_elements_to_dict,
@@ -45,6 +46,11 @@ _INSTANCE_SPEC = importlib.util.spec_from_file_location(
 )
 INSTANCE_FILTERS = importlib.util.module_from_spec(_INSTANCE_SPEC)
 _INSTANCE_SPEC.loader.exec_module(INSTANCE_FILTERS)
+_PROXY_SPEC = importlib.util.spec_from_file_location(
+    "incus_proxy_filters", ROLE / "filter_plugins" / "incus_proxy.py"
+)
+PROXY_FILTERS = importlib.util.module_from_spec(_PROXY_SPEC)
+_PROXY_SPEC.loader.exec_module(PROXY_FILTERS)
 LISTENER = api_listener
 SOURCES_SETTING = "services.incus.api.allowed_sources"
 LISTEN_SETTING = "services.incus.api.listen"
@@ -57,7 +63,9 @@ def environment() -> Environment:
     )
     env.filters.update(FILTERS.FilterModule().filters())
     env.filters.update(INSTANCE_FILTERS.FilterModule().filters())
+    env.filters.update(PROXY_FILTERS.FilterModule().filters())
     env.filters.update(LISTENER.FilterModule().filters())
+    env.filters["combine"] = combine
     env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements
     env.filters["items2dict"] = list_of_dict_key_value_elements_to_dict
     env.filters["bool"] = lambda value: str(value).lower() in ("true", "yes", "1")

@@ -1,3 +1,5 @@
 ---
+btrfs-tools:
+  shared: true
 incus:
   shared: true

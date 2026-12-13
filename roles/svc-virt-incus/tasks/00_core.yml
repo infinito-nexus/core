@@ -21,9 +21,9 @@
 - name: "🛑 Refuse an invalid persistent instance"
   ansible.builtin.assert:
     that:
-      - INCUS_INSTANCES | incus_instance_errors | length == 0
+      - ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors)) | length == 0
     fail_msg: >-
-      {{ INCUS_INSTANCES | incus_instance_errors | join('; ') }}
+      {{ ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors)) | join('; ') }}
     quiet: true
 
 - name: "🔍 Look for the shared directories of the persistent instances"
@@ -72,6 +72,12 @@
       whole disk per clone instead of sharing its blocks. Use btrfs, zfs or
       lvm (thin pool).
     quiet: true
+
+- name: "📦 Install the btrfs tools the btrfs storage pool needs"
+  become: true
+  package_install: # nocheck: package-install only when services.incus.storage_pool.driver is btrfs
+    id: btrfs-tools
+  when: INCUS_STORAGE_POOL.driver == 'btrfs'
 
 - name: "🛑 Refuse workspaces without a routed subnet"
   ansible.builtin.assert:

@@ -7,12 +7,14 @@ from collections import Counter
 from ansible.errors import AnsibleFilterError
 
 from tests.utils.ansible_assert import assert_task
+from utils.cache.yaml import load_yaml_any
 
 from ._incus import (
     INCUS,
     INSTANCE_FILTERS,
     LISTENER,
     NFTABLES,
+    PROXY_FILTERS,
     ROLE,
     ROUTING,
     SCRIPTLET,
@@ -586,6 +588,131 @@ class TestInstanceReconcile(unittest.TestCase):
             ["limits.cpu", "restricted.devices.unix-block", "restricted.idmap.uid"],
         )
         self.assertEqual(INSTANCE_FILTERS.incus_project_strays(wanted, wanted), [])
+
+
+RENDER = next(
+    task
+    for task in load_yaml_any(str(ROLE / "tasks" / "instances" / "apply.yml"))
+    if task["name"].startswith("🧾 Render")
+)["ansible.builtin.set_fact"]
+PROXY = "restricted.devices.proxy"
+WEB = {"listen": "tcp:0.0.0.0:8080", "connect": "tcp:127.0.0.1:80"}
+DNS = {"listen": "udp:0.0.0.0:5353", "connect": "udp:127.0.0.1:53"}
+
+
+def _applied(declared: dict) -> tuple[dict, dict]:
+    scope = {
+        "svc_virt_incus_home_name": "pi",
+        "svc_virt_incus_instance": {"key": "pi", "value": declared},
+        "INCUS_INSTANCE_NETWORK": NETWORK,
+        "INCUS_STORAGE_POOL": INCUS["storage_pool"],
+    }
+    return (
+        evaluate(RENDER["svc_virt_incus_home_devices"], scope),
+        evaluate(RENDER["svc_virt_incus_home_project_config"], scope),
+    )
+
+
+def _instance_filters_only(declared: dict) -> tuple[dict, dict]:
+    return (
+        INSTANCE_FILTERS.incus_instance_devices("pi", declared, NETWORK, POOL),
+        INSTANCE_FILTERS.incus_instance_project("pi", declared, NETWORK),
+    )
+
+
+def _check_proxy(case: unittest.TestCase, render) -> None:
+    devices, project = render(_container(devices={"proxy": [WEB, DNS]}))
+    case.assertEqual(
+        {key: value for key, value in devices.items() if value["type"] == "proxy"},
+        {"proxy0": {"type": "proxy", **WEB}, "proxy1": {"type": "proxy", **DNS}},
+    )
+    case.assertEqual(project.get(PROXY), "allow")
+    devices, project = render(_container())
+    case.assertNotIn("proxy", {value["type"] for value in devices.values()})
+    case.assertEqual(project.get(PROXY), "block")
+
+
+INVALID_PROXIES = {
+    "icmp": [{**WEB, "listen": "icmp:0.0.0.0:8080"}],
+    "port 0": [{**WEB, "listen": "tcp:0.0.0.0:0"}],
+    "port 65536": [{**WEB, "connect": "tcp:127.0.0.1:65536"}],
+    "hostname": [{**WEB, "connect": "tcp:localhost:80"}],
+    "missing connect": [{"listen": WEB["listen"]}],
+    "mixed protocols": [{**WEB, "connect": "udp:127.0.0.1:80"}],
+    "no mapping": [WEB["listen"]],
+    "one host port twice": [WEB, {**WEB, "connect": "tcp:127.0.0.1:81"}],
+}
+
+
+def _invalid_proxy_declarations() -> dict[str, dict]:
+    cases = {
+        case: {"pi": _container(devices={"proxy": proxies})}
+        for case, proxies in INVALID_PROXIES.items()
+    }
+    cases["mapping instead of a list"] = {"pi": _container(devices={"proxy": WEB})}
+    cases["proxy on a vm"] = {"pi": _vm(devices={"proxy": [WEB]})}
+    cases["host port of another instance"] = {
+        "pi": _container(devices={"proxy": [WEB]}),
+        "cam": _container(
+            ipv4=OTHER_IP,
+            devices={"proxy": [{**WEB, "connect": "tcp:127.0.0.1:8000"}]},
+        ),
+    }
+    return cases
+
+
+def _check_proxy_refusals(case: unittest.TestCase, invalid: dict) -> None:
+    for name, instances in _invalid_proxy_declarations().items():
+        case.assertFalse(holds(invalid, {"INCUS_INSTANCES": instances}), name)
+
+
+class TestInstanceProxy(unittest.TestCase):
+    def test_each_proxy_lands_as_an_incus_proxy_device(self):
+        _check_proxy(self, _applied)
+
+    def test_a_render_without_the_proxy_devices_fails_the_check(self):
+        with self.assertRaises(AssertionError):
+            _check_proxy(self, _instance_filters_only)
+
+    def test_each_invalid_proxy_is_refused(self):
+        _check_proxy_refusals(self, INVALID)
+
+    def test_a_validator_blind_to_proxies_fails_the_check(self):
+        blind = {
+            "ansible.builtin.assert": {
+                "that": ["INCUS_INSTANCES | incus_instance_errors | length == 0"]
+            }
+        }
+        with self.assertRaises(AssertionError):
+            _check_proxy_refusals(self, blind)
+
+    def test_the_renderer_raises_on_each_invalid_proxy(self):
+        for case, proxies in INVALID_PROXIES.items():
+            with self.subTest(case), self.assertRaises(AnsibleFilterError):
+                PROXY_FILTERS.incus_proxy_devices(
+                    "pi", _container(devices={"proxy": proxies})
+                )
+
+    def test_valid_proxies_pass(self):
+        instances = {
+            "pi": _container(devices={"proxy": [WEB, DNS]}),
+            "cam": _container(
+                ipv4=OTHER_IP,
+                devices={"proxy": [{**DNS, "listen": "udp:0.0.0.0:8080"}]},
+            ),
+            "vm": _vm(ipv4="192.168.244.12"),
+        }
+        self.assertTrue(holds(INVALID, {"INCUS_INSTANCES": instances}))
+
+    def test_a_redeploy_puts_nothing(self):
+        padded = _container(devices={"proxy": [{**WEB, "listen": "tcp:0.0.0.0:08080"}]})
+        devices, _ = _applied(padded)
+        self.assertEqual(devices["proxy0"], {"type": "proxy", **WEB})
+        config = INSTANCE_FILTERS.incus_instance_config("pi", padded)
+        current = {"name": "pi", "profiles": [], "config": config, "devices": devices}
+        self.assertEqual(
+            INSTANCE_FILTERS.incus_instance_wanted(current, config, devices), current
+        )
 
 
 class TestInstanceRecords(unittest.TestCase):
