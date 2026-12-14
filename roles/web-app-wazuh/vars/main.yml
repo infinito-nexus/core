@@ -3,6 +3,7 @@ application_id: "web-app-wazuh"
 
 WAZUH_MANAGER_CONTAINER: "{{ lookup('config', application_id, 'services.manager.name') }}"
 WAZUH_MANAGER_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'manager') }}"
+WAZUH_MANAGER_IPV6: "{{ lookup('role_subnets', application_id) | select('search', ':') | list | length > 0 }}"
 
 WAZUH_INDEXER_CONTAINER: "{{ lookup('config', application_id, 'services.indexer.name') }}"
 WAZUH_INDEXER_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'indexer') }}"
