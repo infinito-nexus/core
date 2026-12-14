@@ -16,6 +16,7 @@ import types
 import unittest
 import unittest.mock as mock
 
+from plugins.lookup.bind_any import BIND_ANY_IPV4
 from utils.domains.default_primary import default_domain_primary
 
 from . import PROJECT_ROOT
@@ -30,6 +31,7 @@ MODULE = (
 )
 
 REQUIRED_ENV = {
+    "TOR_SMTP_LISTEN_HOST": "",
     "TOR_SMTP_LISTEN_PORT": "1525",
     "TOR_SOCKS_HOST": "tor",
     "TOR_SOCKS_PORT": "9050",
@@ -149,6 +151,19 @@ class TestConfiguration(unittest.TestCase):
 
     def test_the_onion_hop_targets_the_well_known_smtp_port(self):
         self.assertEqual(_load().ONION_SMTP_PORT, 25)
+
+    def test_the_bind_address_comes_from_the_environment(self):
+        loaded = _load({"TOR_SMTP_LISTEN_HOST": BIND_ANY_IPV4})
+        self.assertEqual(loaded.LISTEN_HOST, BIND_ANY_IPV4)
+
+    def test_an_empty_bind_address_reaches_the_controller_unchanged(self):
+        """aiosmtpd hands an empty hostname to ``create_server``, which binds
+        every address of both families; ``None`` would bind loopback only."""
+        self.assertEqual(_load().LISTEN_HOST, "")
+
+    def test_a_missing_bind_address_fails_loudly(self):
+        with self.assertRaises(KeyError):
+            _load({"TOR_SMTP_LISTEN_HOST": None})
 
 
 if __name__ == "__main__":
