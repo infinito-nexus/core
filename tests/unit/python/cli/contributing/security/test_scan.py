@@ -412,6 +412,7 @@ class TestScanTree(TestCase):
                 "trivy_unmatched_os": [
                     {"name": "centos", "version": "10", "until": "9999-12-31"}
                 ],
+                "osv_db_max_age_hours": 6,
             }
         )
         cyclonedx = {
