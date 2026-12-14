@@ -2,7 +2,7 @@
 
 ## User Story
 
-As the operator of a Volley instance (Hermes on a small host such as walle-robot), I want Hermes to keep, open, change and create its own credentials in a KeePassXC database that lives in its own Nextcloud, so that I can read and edit the same database with KeePassXC, no secret ever passes through a chat, and Hermes can sign up for and log in to services (e-mail first) on its own.
+As the operator of a walle instance (Hermes on a small host such as walle-robot), I want Hermes to keep, open, change and create its own credentials in a KeePassXC database that lives in its own Nextcloud, so that I can read and edit the same database with KeePassXC, no secret ever passes through a chat, and Hermes can sign up for and log in to services (e-mail first) on its own.
 
 ## Decisions
 
@@ -19,7 +19,7 @@ As the operator of a Volley instance (Hermes on a small host such as walle-robot
 
 - OpenBao as the agent store (kept as the platform store; decision 4f638eae34044be2 chose KeePassXC).
 - The operator's own mailbox or sessions.
-- A second identity provider for Volley.
+- A second identity provider for walle.
 
 ## Approach
 

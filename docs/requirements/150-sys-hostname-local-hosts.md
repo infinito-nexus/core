@@ -15,7 +15,7 @@ As an operator who deploys a host whose `DOMAIN_PRIMARY` exists in no DNS (a LAN
 - Everything lives in one marked block managed by `blockinfile`. With `self_resolve: false` and no `entries` the block is removed again.
 - A name a manual entry lists keeps that address; self-resolution adds no second line for it.
 - The block is written in the constructor stage, after the placement (which `deploy_domains` needs) and before the pre-flight checks and the deferred probe, because both resolve deploy domains on the target.
-- The pre-flight domain check ([domains.yml](../../roles/sys-preflight/tasks/domains.yml), `MODE_ASSERT`) keeps resolving through `getent hosts`. `getent` reads `/etc/hosts` through the `files` source of `nsswitch.conf`, so names in the block count as resolvable once the block is written first.
+- The pre-flight domain check ([domains.yml](../../roles/sys-preflight/tasks/domains.yml), `VALIDATE`) keeps resolving through `getent hosts`. `getent` reads `/etc/hosts` through the `files` source of `nsswitch.conf`, so names in the block count as resolvable once the block is written first.
 - The early `DOMAIN_TEST` DNS check of [01_constructor.yml](../../tasks/stages/01_constructor.yml) is skipped with `self_resolve: true`, since such a host deliberately uses no DNS for its own domains and that check runs before the block exists.
 - Hosts inside a container skip the block like the hostname line, since the container runtime owns their `/etc/hosts`.
 
@@ -50,7 +50,7 @@ flowchart LR
 - [ ] Every entry adds one `<ip> <names...>` line; IPv4 and IPv6 addresses are accepted.
 - [ ] A name listed in an entry resolves to the entry's address even with `self_resolve: true`.
 - [ ] The block is written before the pre-flight checks and the deferred vhost probe of the constructor stage.
-- [ ] A LAN-only deploy with `self_resolve: true` passes the deferred OpenResty probe and, in `MODE_ASSERT`, the pre-flight domain check; the `DOMAIN_TEST` check is skipped.
+- [ ] A LAN-only deploy with `self_resolve: true` passes the deferred OpenResty probe and, with `VALIDATE` on, the pre-flight domain check; the `DOMAIN_TEST` check is skipped.
 - [ ] The managed block sits at the top of `/etc/hosts`, so its lines win over every other line, including the `127.0.1.1` hostname line when the host name is also a deploy domain.
 - [ ] The `127.0.1.1` hostname line stays untouched.
 
