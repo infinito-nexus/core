@@ -61,7 +61,7 @@
     environment: # nocheck: compose-environment-from-env-file non-primary service on the shared env.j2; APP_SECRET would reach nextcloud, hpb, whiteboard and talk_recording, and env.j2 already binds NEXTCLOUD_URL to the public URL
       APP_ID: {{ NEXTCLOUD_CONTEXT_AGENT_SERVICE }}
       APP_VERSION: "{{ NEXTCLOUD_CONTEXT_AGENT_VERSION }}"
-      APP_HOST: 0.0.0.0
+      APP_HOST: {{ lookup('bind_any', application_id, all_families="''") }}
       APP_PORT: "{{ container_port }}"
       APP_SECRET: "{{ NEXTCLOUD_CONTEXT_AGENT_SECRET }}"
       NEXTCLOUD_URL: "{{ NEXTCLOUD_CONTEXT_AGENT_NEXTCLOUD_URL }}"
@@ -127,7 +127,7 @@
     {{ lookup('container_image', application_id, service_name) }}
     {{ lookup('compose_only', 'container_name', NEXTCLOUD_HPB_NATS_CONTAINER) }}
     user: "{{ NEXTCLOUD_HPB_NATS_USER_ID }}:{{ NEXTCLOUD_HPB_NATS_GROUP_ID }}"
-    command: ["nats-server", "--addr", "0.0.0.0", "--port", "{{ NEXTCLOUD_HPB_NATS_PORT }}", "--http_port", "{{ NEXTCLOUD_HPB_NATS_MONITOR_PORT }}"]
+    command: ["nats-server", "--addr", "{{ lookup('bind_any', application_id) }}", "--port", "{{ NEXTCLOUD_HPB_NATS_PORT }}", "--http_port", "{{ NEXTCLOUD_HPB_NATS_MONITOR_PORT }}"]
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     expose:
       - "{{ NEXTCLOUD_HPB_NATS_PORT }}"
@@ -266,6 +266,7 @@
       ADAPTER_CONTRACT: {{ NEXTCLOUD_MCP_ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ NEXTCLOUD_MCP_ADAPTER_BEARER | to_json }}
       ADAPTER_PORT: "{{ container_port }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     expose:
       - "{{ container_port }}"
