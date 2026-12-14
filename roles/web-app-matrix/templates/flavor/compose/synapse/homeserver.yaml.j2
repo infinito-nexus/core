@@ -12,7 +12,7 @@ listeners:
 {% if lookup('config', application_id, 'services.prometheus.native_metrics.enabled', False) | bool %}
   - port: {{ lookup('config', application_id, 'services.prometheus.native_metrics.port') }}
     type: metrics
-    bind_addresses: ['0.0.0.0']
+    bind_addresses: ['{{ lookup('bind_any', application_id) }}']
 {% endif %}
 database:
   name: psycopg2
