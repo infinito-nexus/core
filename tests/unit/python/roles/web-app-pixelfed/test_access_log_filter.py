@@ -57,6 +57,22 @@ class TestAccessLogFilter(unittest.TestCase):
             with self.subTest(uri=uri):
                 self.assertEqual(_filtered(uri), expected)
 
+    def test_names_with_an_encoded_ascii_letter_are_redacted(self):
+        cases = {
+            "/x?%61uthorization=B": "/x?%61uthorization=REDACTED",
+            "/x?%61ccess_token=A&token=B": "/x?%61ccess_token=REDACTED&token=REDACTED",
+            "/x?token=A&%61uthorization=B&limit=5": "/x?token=REDACTED&%61uthorization=REDACTED&limit=5",
+            "/x?limit=5&T%4FKEN=A": "/x?limit=5&T%4FKEN=REDACTED",
+        }
+        for uri, expected in cases.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(_filtered(uri), expected)
+
+    def test_encoded_non_ascii_keeps_its_value(self):
+        for uri in ("/discover/tags?tag=%C3%A9", "/x?caf%C3%A9=1"):
+            with self.subTest(uri=uri):
+                self.assertEqual(_filtered(uri), uri)
+
     def test_token_path_segments_are_replaced(self):
         cases = {
             "/password/reset/SECRET": "/password/reset/REDACTED",
