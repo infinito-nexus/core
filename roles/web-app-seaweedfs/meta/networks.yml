@@ -8,4 +8,4 @@ overlay:
   consumer:
     key: seaweedfs
 ipv6:
-  state: pending
+  state: verified
