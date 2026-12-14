@@ -104,6 +104,10 @@ The lint `tests/lint/ansible/services/test_wazuh_rule_block.py` fails on a missi
 
 The lint `tests/lint/ansible/services/test_wazuh_tags.py` checks the tag of every collected role, which is its `application_id`. The tag must not be one of the tags the agent or the ruleset reserves (`RESERVED_TAGS` in `utils/roles/applications/services/wazuh/__init__.py`: the self-test, deploy-marker and FIM tags, `systemd-journald`, `sshd`, `sshd-session`, `sudo` and `dockerd`), must not contain `systemd`, which Wazuh's default decoder claims, and no two collected roles may share an entity, which names their base decoder; the Docker attribution rules still match the compose project, the entity. The agent reads its system tags and the container `_COMM` from the same helper through the `wazuh_ruleset` lookup. A tag that one of Wazuh's other default decoders claims cannot be linted, because the default ruleset is not in this repository; the per-tag logtest canary then fails the deploy, since it requires the tag's own parent decoder.
 
+### OWASP Top 10:2025
+
+[files/wazuh/owasp.yml](files/wazuh/owasp.yml) maps each OWASP Top 10:2025 category to the rules that detect it, and every mapped rule carries the group `owasp_2025_<category>` (for example `owasp_2025_a07` for authentication failures), so the dashboard filters alerts by category. A06 (Insecure Design) leaves no event of its own and names that reason instead of a rule. The lint [test_wazuh_owasp.py](../../tests/lint/ansible/services/test_wazuh_owasp.py) fails a category that is missing or maps no rule without a reason, a listed rule that does not exist, lacks its group or has no logtest sample, and a rule whose OWASP group its category does not list. A new app rule that detects an OWASP category adds its ID to the mapping and the group to the rule.
+
 ### Docker attribution
 
 The agent's Docker listener reports container events (start, stop, die, OOM, exec) as JSON. For every opted-in app the base rules add four rules at the top of its block, so its container events carry the app's name and alert at level 5 (`WAZUH_DOCKER_APP_LEVEL`) under the `infinito_docker` group and the app's own group:

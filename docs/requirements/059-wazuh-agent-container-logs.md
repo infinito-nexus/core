@@ -77,8 +77,7 @@ Current design: every container logs to journald with its `application_id` as ta
 
 ### H. OWASP coverage
 
-- [ ] Each OWASP Top 10:2025 category with a detectable signal maps to a rule or module, with a logtest sample and an owasp group tag.
-  - Open: not built.
+- [x] Each OWASP Top 10:2025 category with a detectable signal maps to a rule or module, with a logtest sample and an owasp group tag. Pointer: [owasp.yml](../../roles/web-app-wazuh/files/wazuh/owasp.yml), [owasp.py](../../utils/roles/applications/services/wazuh/owasp.py), [test_wazuh_owasp.py](../../tests/lint/ansible/services/test_wazuh_owasp.py).
 
 ### I. Secrets
 

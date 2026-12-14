@@ -77,6 +77,7 @@
     <if_sid>{{ WAZUH_FIM_RULE_ID }}</if_sid>
     <match>^whodata=unavailable </match>
     <description>{{ SOFTWARE_NAME }} FIM who-data is not running; changes are reported without user and process.</description>
+    <group>owasp_2025_a09,</group>
   </rule>
 
   <rule id="{{ WAZUH_WHODATA_UNKNOWN_RULE_ID }}" level="{{ WAZUH_LOG_ALERT_LEVEL }}">
@@ -121,6 +122,7 @@
     <if_sid>{{ WAZUH_WATCH_RULE_ID }}</if_sid>
     <match>^collector frozen </match>
     <description>{{ SOFTWARE_NAME }} Wazuh agent lost the manager; its log collector was frozen so the journal keeps the lines.</description>
+    <group>owasp_2025_a09,</group>
   </rule>
 
   <rule id="{{ WAZUH_COLLECTOR_RESUMED_RULE_ID }}" level="{{ WAZUH_LOG_ALERT_LEVEL }}">
@@ -135,6 +137,7 @@
     <if_sid>{{ WAZUH_GIT_SETTINGS_RULE_ID }}</if_sid>
     <field name="gs_kind">^drift$</field>
     <description>GitHub settings drift in $(gs_scope): $(gs_check) $(gs_field) is $(gs_actual), expected $(gs_expected).</description>
+    <group>owasp_2025_a02,</group>
   </rule>
 
   <rule id="{{ WAZUH_GIT_SETTINGS_PRT_RULE_ID }}" level="{{ WAZUH_GIT_SETTINGS_DRIFT_LEVEL }}">
@@ -142,12 +145,14 @@
     <field name="gs_check">^pull_request_target$</field>
     <field name="gs_actual">^present$</field>
     <description>GitHub: workflow $(gs_field) in $(gs_scope) runs on pull_request_target on the default branch and is not in the expected list.</description>
+    <group>owasp_2025_a02,</group>
   </rule>
 
   <rule id="{{ WAZUH_GIT_SETTINGS_FAILED_RULE_ID }}" level="{{ WAZUH_GIT_SETTINGS_FAILED_LEVEL }}">
     <if_sid>{{ WAZUH_GIT_SETTINGS_RULE_ID }}</if_sid>
     <field name="gs_kind">^error$</field>
     <description>GitHub settings check $(gs_check) for $(gs_scope) failed, so its drift is unknown: $(gs_reason).</description>
+    <group>owasp_2025_a09,</group>
   </rule>
 
   <rule id="{{ WAZUH_GIT_SETTINGS_UNSUPPORTED_RULE_ID }}" level="{{ WAZUH_GIT_SETTINGS_UNSUPPORTED_LEVEL }}">
@@ -162,24 +167,28 @@
     <if_sid>{{ WAZUH_DEPLOYED_CODE_RULE_ID }}</if_sid>
     <field name="dc_kind">^unverified$</field>
     <description>Deployed code: commit $(dc_commit) checked out in $(dc_checkout) has no verified signature on GitHub ($(dc_reason)).</description>
+    <group>owasp_2025_a03,</group>
   </rule>
 
   <rule id="{{ WAZUH_DEPLOYED_CODE_UNMERGED_RULE_ID }}" level="{{ WAZUH_DEPLOYED_CODE_UNMERGED_LEVEL }}">
     <if_sid>{{ WAZUH_DEPLOYED_CODE_RULE_ID }}</if_sid>
     <field name="dc_kind">^unmerged$</field>
     <description>Deployed code: commit $(dc_commit) checked out in $(dc_checkout) is not on origin/$(dc_branch).</description>
+    <group>owasp_2025_a08,</group>
   </rule>
 
   <rule id="{{ WAZUH_DEPLOYED_CODE_MODIFIED_RULE_ID }}" level="{{ WAZUH_DEPLOYED_CODE_MODIFIED_LEVEL }}">
     <if_sid>{{ WAZUH_DEPLOYED_CODE_RULE_ID }}</if_sid>
     <field name="dc_kind">^modified$</field>
     <description>Deployed code: tracked file $(dc_path) in $(dc_checkout) differs from commit $(dc_commit) (git status $(dc_status)).</description>
+    <group>owasp_2025_a08,</group>
   </rule>
 
   <rule id="{{ WAZUH_DEPLOYED_CODE_FAILED_RULE_ID }}" level="{{ WAZUH_DEPLOYED_CODE_FAILED_LEVEL }}">
     <if_sid>{{ WAZUH_DEPLOYED_CODE_RULE_ID }}</if_sid>
     <field name="dc_kind">^error$</field>
     <description>Deployed code check $(dc_check) for $(dc_checkout) failed, so its result is unknown: $(dc_reason).</description>
+    <group>owasp_2025_a09,</group>
   </rule>
 </group>
 
@@ -188,5 +197,6 @@
     <if_sid>{{ WAZUH_JOURNALD_RULE_ID }}</if_sid>
     <regex>^Suppressed \d+ messages from </regex>
     <description>journald dropped log lines of a unit that exceeded its rate limit; a flood can hide other lines of that unit.</description>
+    <group>owasp_2025_a09,</group>
   </rule>
 </group>
