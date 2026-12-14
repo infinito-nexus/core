@@ -23,6 +23,7 @@ def environment() -> Environment:
     )
     env.filters["quote"] = shlex.quote
     env.filters["from_json"] = json.loads
+    env.filters["path_join"] = "/".join
     env.tests["match"] = lambda value, pattern: re.match(pattern, value) is not None
     return env
 
