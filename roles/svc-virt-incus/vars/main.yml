@@ -9,6 +9,18 @@ INCUS_COW_DRIVERS:
   - btrfs
   - zfs
   - lvm
+INCUS_SOURCE: "{{ lookup('config', application_id, 'services.incus.source') }}"
+INCUS_SOURCES:
+  - distribution
+  - zabbly
+INCUS_ZABBLY:
+  distributions:
+    - Debian
+  key_url: https://pkgs.zabbly.com/key.asc
+  fingerprint: 4EFC590696CB15B87C73A3AD82CC8797C838DCFD
+  keyring: /etc/apt/keyrings/zabbly.asc
+  uri: https://pkgs.zabbly.com/incus/lts-6.0
+  sources_file: /etc/apt/sources.list.d/zabbly-incus-lts-6.0.sources
 INCUS_STORAGE_POOL: "{{ lookup('config', application_id, 'services.incus.storage_pool') }}"
 INCUS_NETWORK: "{{ lookup('config', application_id, 'services.incus.network') }}"
 INCUS_AGENTS: "{{ lookup('config', application_id, 'services.incus.agents') }}"

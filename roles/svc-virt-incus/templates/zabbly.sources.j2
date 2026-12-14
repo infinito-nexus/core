@@ -1,0 +1,7 @@
+Enabled: yes
+Types: deb
+URIs: {{ INCUS_ZABBLY.uri }}
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: main
+Architectures: {{ HOST_ARCHITECTURE_BY_KERNEL[ansible_facts['architecture']] }}
+Signed-By: {{ INCUS_ZABBLY.keyring }}
