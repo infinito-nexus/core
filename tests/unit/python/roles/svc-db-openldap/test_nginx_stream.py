@@ -5,6 +5,7 @@ from typing import ClassVar
 from ansible.plugins.filter.core import to_bool
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils.cache.files import PROJECT_ROOT, read_text
 
 _TEMPLATE = (
@@ -20,7 +21,10 @@ _PORTS = {
 }
 
 
-def _lookup(name: str, application_id: str, path: str):
+def _lookup(name: str, *terms, **options):
+    if name == "bind_any":
+        return BindAny().run(list(terms), variables={}, **options)[0]
+    application_id, path = terms
     assert (name, application_id) == ("config", "svc-db-openldap")
     return _PORTS[path]
 
