@@ -858,9 +858,83 @@ class TestCvssSeverity(TestCase):
                 self.assertEqual(SCRIPT.cvss_severity(score), severity)
 
 
+def _python_component(name, syft_id):
+    purl = f"pkg:pypi/{name}@1.0"
+    return {
+        "type": "library",
+        "name": name,
+        "purl": purl,
+        "bom-ref": f"{purl}?package-id={syft_id}",
+    }
+
+
+DISTRO_BUILD = "1.0-5+deb13u4"
+
+
+def _owned_by(parent_type, parent_version):
+    return {
+        "artifacts": [
+            {"id": "parent", "type": parent_type, "version": parent_version},
+            {"id": "pil", "type": "python", "version": "1.0"},
+            {"id": "wheel", "type": "python", "version": "1.0"},
+        ],
+        "artifactRelationships": [
+            {"parent": "parent", "child": "pil", "type": "ownership-by-file-overlap"},
+            {"parent": "parent", "child": "wheel", "type": "dependency-of"},
+        ],
+    }
+
+
+PYTHON_CYCLONEDX = {
+    "components": [
+        _python_component("pillow", "pil"),
+        _python_component("wheel", "wheel"),
+    ]
+}
+
+
+class TestOsvSbomOwnership(TestCase):
+    def _names(self, syft):
+        return [
+            c["name"] for c in SCRIPT.osv_sbom(PYTHON_CYCLONEDX, syft)["components"]
+        ]
+
+    def test_a_package_a_distro_package_owns_is_dropped(self):
+        for parent_type in ("deb", "rpm", "apk"):
+            with self.subTest(parent_type):
+                self.assertEqual(
+                    self._names(_owned_by(parent_type, DISTRO_BUILD)), ["wheel"]
+                )
+
+    def test_ownership_by_a_language_package_keeps_it(self):
+        self.assertEqual(
+            self._names(_owned_by("python", DISTRO_BUILD)), ["pillow", "wheel"]
+        )
+
+    def test_a_copy_vendored_at_its_own_version_is_kept(self):
+        self.assertEqual(
+            self._names(_owned_by("deb", "78.1.1-0.1")), ["pillow", "wheel"]
+        )
+
+    def test_a_bare_bom_ref_is_the_syft_id(self):
+        cdx = {
+            "components": [
+                {"name": "pillow", "purl": "pkg:pypi/pillow@1.0", "bom-ref": "pil"}
+            ]
+        }
+        self.assertEqual(
+            SCRIPT.osv_sbom(cdx, _owned_by("deb", DISTRO_BUILD))["components"], []
+        )
+
+    def test_an_owned_package_without_a_version_is_kept(self):
+        syft = _owned_by("deb", DISTRO_BUILD)
+        syft["artifacts"][1]["version"] = ""
+        self.assertEqual(self._names(syft), ["pillow", "wheel"])
+
+
 class TestOsvSbom(TestCase):
     def _purls(self):
-        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX)["components"]]
+        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX, {})["components"]]
 
     def test_a_deb_purl_names_the_source_package(self):
         self.assertTrue(
@@ -879,7 +953,7 @@ class TestOsvSbom(TestCase):
         self.assertEqual(self._purls()[0], "pkg:npm/lodash@4.17.15")
 
     def test_the_input_is_not_changed(self):
-        SCRIPT.osv_sbom(CYCLONEDX)
+        SCRIPT.osv_sbom(CYCLONEDX, {})
         self.assertIn("libssl3@", CYCLONEDX["components"][1]["purl"])
 
     def test_only_components_osv_can_match_are_kept(self):
@@ -890,7 +964,7 @@ class TestOsvSbom(TestCase):
         cpe_only = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
         document = {**CYCLONEDX, "components": [*CYCLONEDX["components"], *files]}
         document["components"].append(cpe_only)
-        kept = SCRIPT.osv_sbom(document)["components"]
+        kept = SCRIPT.osv_sbom(document, {})["components"]
         self.assertEqual(
             [c["name"] for c in kept],
             [c["name"] for c in document["components"] if "purl" in c or "cpe" in c],
@@ -904,7 +978,7 @@ class TestOsvSbom(TestCase):
             "purl": "pkg:npm/app@1.0.0",
             "components": [{"type": "file", "name": "/srv/app/index.js"}],
         }
-        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
         self.assertEqual([c["name"] for c in kept], ["app"])
         self.assertNotIn("components", kept[0])
 
@@ -923,11 +997,11 @@ class TestOsvSbom(TestCase):
                 {"type": "file", "name": "/srv/app/lib", "components": [grandchild]},
             ],
         }
-        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
         self.assertEqual(kept, [child, grandchild])
 
     def test_a_document_without_components_stays_without(self):
-        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}))
+        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}, {}))
 
 
 class TestThreshold(TestCase):

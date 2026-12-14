@@ -43,6 +43,7 @@ HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN:
   - /var/tmp
   - /var/lib/docker
   - /var/lib/containerd
+  - /var/lib/incus
   - /mnt
   - /media
   - "/var/cache/{{ SOFTWARE_DOMAIN }}"

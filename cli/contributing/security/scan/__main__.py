@@ -229,9 +229,12 @@ def scan_tree(
             lanes.append([grype_step(p, layout, target)])
     if "osv" in scanners and ready:
         for target in ready:
-            cdx = p.sbom_paths(layout, target)[1]
+            syft, cdx = (
+                json.loads(read_text(str(path)))
+                for path in p.sbom_paths(layout, target)
+            )
             (layout.work / f"{target.key}.osv.cdx.json").write_text(
-                json.dumps(p.osv_sbom(json.loads(read_text(str(cdx))))),
+                json.dumps(p.osv_sbom(cdx, syft)),
                 encoding="utf-8",
             )
         lanes.append([p.osv_sbom_step(layout, images["osv"], ready, config)])
