@@ -208,7 +208,7 @@ fi
 
 # Param: $1 provider (gitea or gitlab); $2 base URL of the receiver; $3 delivery; $4 commit; $5 how to sign: valid, bad or none.
 forge_post() {
-	SIGN_SECRET="${STUB_SECRET}" GITLAB_SIGNING_TOKEN="${GITLAB_SIGNING_TOKEN}" python3 "${HERE}/forge_post.py" "$@" "${DEFAULT_BRANCH}"
+	SIGN_SECRET="${STUB_SECRET}" GITLAB_SIGNING_TOKEN="${GITLAB_SIGNING_TOKEN}" python3 "${HERE}/forge/post.py" "$@" "${DEFAULT_BRANCH}"
 }
 
 RECEIVER_BASE="${STUB_URL%"${RECEIVER_PATH}"}"
@@ -218,7 +218,7 @@ for forge in gitea gitlab; do
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-unsigned" "${DIRECT_SHA}" none)" 401 "${forge} unsigned"
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-signature" "${DIRECT_SHA}" bad)" 401 "${forge} signature"
 done
-expect_journal "${ENTITY}" "$(python3 "${HERE}/forge_records.py" "${RUN}" "${DIRECT_SHA}" "${MERGED_SHA}")"
+expect_journal "${ENTITY}" "$(python3 "${HERE}/forge/records.py" "${RUN}" "${DIRECT_SHA}" "${MERGED_SHA}")"
 if [[ -n "${ALERTS}" ]]; then
 	for forge in gitea gitlab; do
 		wait_alert "test-${RUN}-${forge}-direct" 101113
@@ -226,7 +226,7 @@ if [[ -n "${ALERTS}" ]]; then
 	done
 fi
 
-python3 "${HERE}/settings_stub.py" "${SETTINGS_DIR}/port" "${DEFAULT_BRANCH}" &
+python3 "${HERE}/settings/stub.py" "${SETTINGS_DIR}/port" "${DEFAULT_BRANCH}" &
 echo $! >"${SETTINGS_DIR}/stub.pid"
 for ((attempt = 1; attempt <= RETRIES; attempt++)); do
 	[[ -s "${SETTINGS_DIR}/port" ]] && break
@@ -242,9 +242,9 @@ for mode in match drift fail; do
 		fail "the GitHub settings check exited non-zero for ${mode}"
 done
 
-python3 "${HERE}/settings_summary.py" "${SETTINGS_DIR}" "${RUN}" || fail "GitHub settings check output"
+python3 "${HERE}/settings/summary.py" "${SETTINGS_DIR}" "${RUN}" || fail "GitHub settings check output"
 
-python3 "${HERE}/forge_stub.py" "${SETTINGS_DIR}/forge-port" "${DEFAULT_BRANCH}" &
+python3 "${HERE}/forge/stub.py" "${SETTINGS_DIR}/forge-port" "${DEFAULT_BRANCH}" &
 echo $! >"${SETTINGS_DIR}/forge.pid"
 for ((attempt = 1; attempt <= RETRIES; attempt++)); do
 	[[ -s "${SETTINGS_DIR}/forge-port" ]] && break
@@ -259,13 +259,13 @@ for forge in gitea gitlab; do
 done
 kill "$(cat "${SETTINGS_DIR}/forge.pid")" 2>/dev/null || [[ $? -eq 1 ]]
 
-python3 "${HERE}/forge_summary.py" "${SETTINGS_DIR}" || fail "Gitea and GitLab settings check output"
+python3 "${HERE}/forge/summary.py" "${SETTINGS_DIR}" || fail "Gitea and GitLab settings check output"
 
 expect_journal "${SETTINGS_TAG}" "$(python3 "${HERE}/json_lines.py" \
 	"${SETTINGS_DIR}/match.out" "${SETTINGS_DIR}/drift.out" "${SETTINGS_DIR}/fail.out")"
 
 if [[ -n "${ALERTS}" ]]; then
-	python3 "${HERE}/settings_alerts.py" "${ALERTS}" "${SETTINGS_DIR}" "${RUN}" "${TIMEOUT}" || fail "GitHub settings alerts"
+	python3 "${HERE}/settings/alerts.py" "${ALERTS}" "${SETTINGS_DIR}" "${RUN}" "${TIMEOUT}" || fail "GitHub settings alerts"
 fi
 
 echo "PASS: web-svc-git-webhook"
