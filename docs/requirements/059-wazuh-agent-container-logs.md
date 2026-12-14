@@ -2,9 +2,11 @@
 
 ## User Story
 
-As a platform operator, I want every opted-in app's logs, Docker events, host file changes, vulnerability findings and GitHub security events to reach Wazuh with their app identity, without silent loss, so that I can detect and investigate attacks on my Infinito.Nexus hosts.
+As a platform operator, I want every app's container logs, Docker events, host file changes, vulnerability findings and GitHub security events to reach Wazuh with their app identity, without silent loss, so that I can detect and investigate attacks on my Infinito.Nexus hosts.
 
 Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/core/pull/1231).
+
+Current design: every container logs to journald with its `application_id` as tag and `DOCKER_LOG_LABEL` label ([container_logging.py](../../plugins/lookup/container_logging.py)); the manager host's agent collects every app that renders a compose file, an app opts out only with `services.wazuh.enabled: false` and a `reason`, and an app ships rules, an HTTP canary and secret probes by opting in with a `rule_block` ([web-app-wazuh README](../../roles/web-app-wazuh/README.md#log-collection)). An open criterion names what still proves or builds it; [the validation checklist](#validation-runs-still-needed) lists the runs.
 
 ## Acceptance Criteria
 
@@ -12,20 +14,26 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 
 - [x] Under normal load, 1,000 of 1,000 numbered events from an opted-in app arrive in the Wazuh archive, none missing and none duplicated.
 - [x] Every deploy sends an HTTP canary through each opted-in app's real log path, and the deploy fails if the matching alert does not reach the alert index in time.
-- [ ] Each further app is opted in and covered by the canary.
+- [x] Every app's container logs reach Wazuh by default; an app leaves only with a documented reason. Pointer: `collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py), [test_wazuh_ruleset.py](../../tests/unit/python/plugins/lookup/test_wazuh_ruleset.py), [test_wazuh_opt_out.py](../../tests/lint/ansible/services/test_wazuh_opt_out.py).
+- [ ] Each app with an HTTP access log on stdout declares `services.wazuh.canary` and is covered by the canary.
+  - Open: only Pixelfed and the webhook declare it; every further app needs its access log checked before it may declare the canary.
 
 ### B. App identity and context
 
 - [x] Every event carries its app tag as a decoded field, and identical message text from two tags stays two separate alerts.
-- [x] CI rejects an opted-in role whose tag is empty, used by another role, reserved, or contains `systemd`.
+- [x] CI rejects a collected role whose tag is reserved or contains `systemd`, or whose entity, and so its decoder, another collected role shares. Pointer: `tag_errors` in [wazuh.py](../../utils/roles/applications/services/wazuh.py), [test_wazuh_tags.py](../../tests/lint/ansible/services/test_wazuh_tags.py).
 - [x] Docker lifecycle events (start, stop, die, exec) are attributed to their app through the compose project or swarm stack label, and health-check execs raise no alert.
-- [ ] A live OOM kill is attributed to its app on a real host (proven by logtest only; the dev stack's nested Docker emits no `oom` event).
+- [ ] A live OOM kill is attributed to its app on a real host.
+  - Open: proven by logtest only (block + 96 samples); the dev stack's nested Docker emits no `oom` event, so a real host must run it.
 
 ### C. Application log sources
 
-- [x] Pixelfed logs through stdout and stderr to journald with a stable tag, and its access log keeps tokens and secrets out of the log.
-- [ ] Keycloak auth events and the front proxy's logs reach Wazuh, attributed to the right app.
+- [x] Pixelfed logs through stdout and stderr to journald with the tag `web-app-pixelfed`, and its access log keeps tokens and secrets out of the log.
+- [x] Keycloak's and the front proxy's container logs reach Wazuh, attributed to their own role's tag. Pointer: every role with a compose file is collected (`collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py)), and both log through [container_logging.py](../../plugins/lookup/container_logging.py).
+- [ ] Keycloak auth events and the front proxy's access lines raise their own rules, and a proxy line is attributed to the app of its vhost.
+  - Open: no rules or decoders for Keycloak's events or the proxy's access format yet, and no vhost-to-app mapping.
 - [ ] File-only apps log to a host path the agent reads, never through both paths for the same events.
+  - Open: not built; the agent reads journald only.
 
 ### D. Custom rules
 
@@ -40,6 +48,7 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 - [x] On a host that runs the manager, the agent is installed after the manager and its pre-registration.
 - [x] The agent role deploys and passes on Debian, Arch Linux (source build with per-library dependency pins) and CentOS Stream 10.
 - [ ] The agent works on multi-node swarm hosts.
+  - Open: the agent runs only on the manager's host (one agent ID and key). The CLI test now fails check I with that reason for an app on another node instead of skipping it ([test.sh](../../roles/web-app-wazuh/files/test/test.sh)).
 
 ### F. Host file integrity
 
@@ -67,20 +76,20 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
   - Open: the adapters and the unsupported alert are proven against a stub (run `20261105T085911Z`, rule 100164). An inventory cannot yet configure a Gitea or GitLab expected state for the timer, and the live proof is CI only.
 - [ ] The deployed code check verifies checkouts whose origin is Gitea or GitLab through that provider's commit-signature API.
   - Open: proven against a stub (run `20261105T080622Z`); the live proof is CI only.
-- [ ] The provider is chosen per checkout and per webhook path in config; adding a provider takes one adapter and its tests, with no change to the shared core, the rules or the logged fields.
-  - Open: true in the code (`git/` package, registry in `git/core.py`); confirm in review.
+- [x] The provider is chosen per checkout and per webhook path in config; adding a provider takes one adapter and its tests, with no change to the shared core, the rules or the logged fields. Pointer: `provider()` registry in [git/core.py](../../roles/sys-ctl-hlth-git-settings/files/python/git/core.py), one adapter each with its test, e.g. [test_gitea.py](../../tests/unit/python/roles/sys-ctl-hlth-git-settings/files/git/test_gitea.py).
 
 ### H. OWASP coverage
 
 - [ ] Each OWASP Top 10:2025 category with a detectable signal maps to a rule or module, with a logtest sample and an owasp group tag.
+  - Open: not built.
 
 ### I. Secrets
 
-- [x] Synthetic passwords, bearer tokens, API keys and reset tokens sent through Pixelfed never appear in alerts, archives or indexed documents.
+- [x] The synthetic credentials of an app's own secret probes never appear in alerts, archives or indexed documents; Pixelfed's probes cover passwords, bearer tokens, API keys, reset and confirm tokens and the Referer. Pointer: check I in [test.sh](../../roles/web-app-wazuh/files/test/test.sh), [secret_probes.yml](../../roles/web-app-pixelfed/files/wazuh/secret_probes.yml).
 
 ### J. Per-app switch
 
-- [x] Only opted-in tags are forwarded, also after container recreation, and Wazuh's own containers are not re-ingested.
+- [x] Only collected tags are forwarded, also after container recreation, and Wazuh's own containers are not re-ingested.
 
 ### K. Reliability
 
@@ -93,3 +102,14 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 
 - [x] After backup, teardown of all Wazuh volumes and restore, the same set of vulnerability findings comes back and the agent reconnects with its old key; the procedure and its recovery time are documented.
 - [ ] The dashboard never shows a clean host while recovery is still running.
+  - Open: documented as a warning only (README "Dashboard during recovery"); the dashboard itself still shows zero findings during the restore.
+
+## Validation runs still needed
+
+- [ ] XWiki variants 0 (OIDC) and 2 (LDAP) on this branch: `make compose-deploy apps=web-app-xwiki variant=0` then `variant=2`, each followed by `make compose-playwright role=web-app-xwiki`; the `biber` and `administrator` persona specs must be green.
+- [ ] Idempotency: `apps=web-app-wazuh,web-app-pixelfed variant=0`, then the same deploy with `mode=update`; `04_verify.yml`, the destructor canary, `web-app-wazuh/files/test/test.sh`, the Wazuh Playwright suite and every Pixelfed spec green both times, and no change reported by the second run's agent registration.
+- [ ] Default-off control: deploy `apps=web-app-matomo` on `main` and on this branch and compare `sha256sum /opt/compose/matomo/compose.yml`. Expected to differ now by design: every service gets the `application_id` tag and the `DOCKER_LOG_LABEL` label; the diff must show nothing else.
+- [ ] Manual CI cycle of the PR on `infinito-nexus/core`, including the Pixelfed swarm job (Pixelfed now loads Wazuh) and the webhook job.
+- [ ] A live OOM kill on a real host (criterion B).
+- [ ] A host with BPF LSM for who-data (criterion F).
+- [ ] The Wazuh CI variant with `web-app-gitea` and `web-app-gitlab` for the live Gitea and GitLab proofs (criterion G).

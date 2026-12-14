@@ -8,7 +8,7 @@
 #   I  the synthetic credentials of the app's own secret probes appear nowhere in Wazuh
 #   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.py)
 # Without an app that opts in with rules, B, I and J's app half skip, and I also skips for an
-# app without secret probes; the self-test canary, J's exclusions and G still run, in compose
+# app without secret probes; an app whose tasks run on another swarm node fails I; the self-test canary, J's exclusions and G still run, in compose
 # and in swarm.
 #
 # Env (all required; the role's test.env carries them):
@@ -188,10 +188,8 @@ check_secrets() {
 	local secret where barrier_text="${CANARY_MARKER}-i-barrier-${RUN}" remote
 	local -a secrets
 	remote="$(remote_nodes)"
-	if [[ -n "${remote}" ]]; then
-		echo "SKIP: I: ${APP_TAG} runs on ${remote}; ${REMOTE_APP_SKIP}, skipping I"
-		return 0
-	fi
+	[[ -z "${remote}" ]] ||
+		fail "I: ${APP_TAG} runs on ${remote}, but the agent reads only this node's journal; ${REMOTE_APP_SKIP}, so a multi-node swarm is not covered (059 E)"
 	if [[ "${APP_SECRET_PROBES}" == "[]" ]]; then
 		echo "SKIP: I: ${APP_TAG} declares no files/wazuh/secret_probes.yml"
 		return 0
