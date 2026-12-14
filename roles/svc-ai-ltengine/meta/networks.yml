@@ -25,4 +25,4 @@ cache:
     huggingface.co:
       repo: raw-huggingface
 ipv6:
-  state: pending
+  state: verified
