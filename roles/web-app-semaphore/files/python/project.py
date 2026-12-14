@@ -2300,9 +2300,7 @@ def stop_tasks(api, templates, changes, sleep):
     pending = wait_until_finished(api, active, sleep, STOP_TIMEOUT)
     forced = never_started(pending)
     for project_id, task_id in forced:
-        api.call(
-            "POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": True}
-        )
+        api.call("POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": True})
         changes.append(
             f"task {task_id} of project {project_id} never started, stop forced"
         )

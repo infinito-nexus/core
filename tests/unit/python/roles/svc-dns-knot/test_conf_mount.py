@@ -64,7 +64,8 @@ def conf_findings(volumes, variables):
     resolve = resolver(volumes, variables)
     entry = volumes["conf"]
     conf_file = resolve(
-        variables["KNOT_CONF_FILE"], KNOT_VOLUMES_DIR=resolve(variables["KNOT_VOLUMES_DIR"])
+        variables["KNOT_CONF_FILE"],
+        KNOT_VOLUMES_DIR=resolve(variables["KNOT_VOLUMES_DIR"]),
     )
     server_path = resolve(variables["KNOT_CONF_TARGET"], KNOT_CONF_FILE=conf_file)
     if entry["type"] in FROZEN_TYPES:
