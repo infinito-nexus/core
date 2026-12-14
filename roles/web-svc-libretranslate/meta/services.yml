@@ -15,7 +15,7 @@ libretranslate:
   enabled: true
   shared: true
   image: libretranslate/libretranslate
-  version: v1.10.0
+  version: v1.11.0
   version_variants:
     - "-cuda"
   custom: true
