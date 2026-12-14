@@ -327,6 +327,11 @@ if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
 		--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
 	echo ">>> another host with an injected route to the dual-stack networks"
 	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
+	echo ">>> an external IPv6 client relaying mail through the SMTP publish"
+	"${PYTHON}" -m cli.meta.ci.ipv6.relay --container "${INFINITO_CONTAINER}" --client "${_musl_client}" \
+		--recipient relay-probe@infinito.nexus
+	echo ">>> a port scan of both addresses of the infinito container from the outer network"
+	"${PYTHON}" -m cli.meta.ci.ipv6.portscan --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
 fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
