@@ -103,6 +103,7 @@
       ADAPTER_CONTRACT: {{ PROMETHEUS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ PROMETHEUS_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ PROMETHEUS_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_KEY: {{ PROMETHEUS_MCP_UPSTREAM_KEY | to_json }}
     expose:
       - "{{ PROMETHEUS_MCP_PORT }}"
