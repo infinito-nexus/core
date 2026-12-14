@@ -16,4 +16,4 @@ cache:
       paths:
         /v2/: raw-ollama-registry
 ipv6:
-  state: pending
+  state: verified
