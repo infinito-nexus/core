@@ -155,7 +155,7 @@ refused_by_wireguard() {
 	family="$(ip_family "${target}")"
 	route="$(host_route "${target}")"
 	on "${from}" ip "${family}" route add "${route}" dev "${via}"
-	output="$(on "${from}" ping "${family}" -c 1 -W 2 "${target}" 2>&1)"
+	output="$(on "${from}" bash -c "echo probe >/dev/udp/${target}/9" 2>&1)"
 	on "${from}" ip "${family}" route del "${route}" dev "${via}"
 	[[ "${output}" == *"Required key not available"* ]]
 }
