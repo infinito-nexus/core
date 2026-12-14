@@ -440,5 +440,112 @@ class TestTheRotationTemplate(unittest.TestCase):
             self.mod.store_rotation_identity(self.api, WORKSPACES)
 
 
+class ScriptedSemaphore(FakeSemaphore):
+    """Args:
+    error: as for ``FakeSemaphore``.
+    statuses: the status each read of a started task answers, the last one
+        repeated; a POST of a task stores it under the first.
+    """
+
+    def __init__(self, error, statuses):
+        super().__init__(error)
+        self.statuses = list(statuses)
+        self.started = []
+
+    def call(self, method, path, body=None):
+        if method == "POST" and path.endswith("/tasks"):
+            project_id = int(path.split("/")[2])
+            task = self.add_task(project_id, body["template_id"], self.statuses[0])
+            self.started.append((project_id, json.loads(json.dumps(body))))
+            return {"id": task["id"], **body}
+        answer = super().call(method, path, body)
+        if method == "GET" and "/tasks/" in path and isinstance(answer, dict):
+            answer["status"] = (
+                self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+            )
+        return answer
+
+
+class TestTheRotationRun(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_project()
+        self.sleeps = []
+
+    def converged(self, statuses):
+        api = ScriptedSemaphore(self.mod.ApiError, statuses)
+        self.mod.converge(api, platform_spec(), lambda seconds: None)
+        api.started.clear()
+        return api
+
+    def run_with(self, statuses, timeout=600):
+        self.api = self.converged(statuses)
+        self.project_id = self.api.project_id(WORKSPACES)
+        self.template_id = self.api.templates(self.project_id)[ROTATION]["id"]
+        return self.mod.run_store_rotation(
+            self.api,
+            {"project": WORKSPACES, "timeout": timeout},
+            self.sleeps.append,
+        )
+
+    def test_one_run_of_the_rotation_template_is_started_and_awaited(self):
+        result = self.run_with(["waiting", "running", "success"])
+        self.assertEqual(
+            self.api.started,
+            [(self.project_id, {"template_id": self.template_id, "environment": "{}"})],
+        )
+        self.assertEqual(
+            result,
+            {
+                "project_id": self.project_id,
+                "template_id": self.template_id,
+                "task_id": self.api.tasks[-1]["id"],
+                "status": "success",
+            },
+        )
+        self.assertEqual(len(self.sleeps), 2)
+
+    def test_a_failed_run_names_its_task_and_status(self):
+        with self.assertRaises(self.mod.ApiError) as caught:
+            self.run_with(["running", "error"])
+        task_id = self.api.tasks[-1]["id"]
+        self.assertRegex(
+            str(caught.exception), f"task {task_id} .* ended with status error"
+        )
+        self.assertEqual(len(self.api.started), 1)
+
+    def test_an_unfinished_run_fails_once_the_timeout_passed(self):
+        with self.assertRaises(self.mod.ApiError) as caught:
+            self.run_with(["running"], timeout=60)
+        task_id = self.api.tasks[-1]["id"]
+        self.assertRegex(
+            str(caught.exception),
+            f"task {task_id} .* still unfinished with status running",
+        )
+        self.assertEqual(self.sleeps, [self.mod.ROTATION_RUN_DELAY] * 6)
+
+    def test_the_command_line_prints_the_task_of_the_run(self):
+        api = self.converged(["success"])
+        stdout = io.StringIO()
+        spec = {
+            "url": "http://semaphore",
+            "token": "t",
+            "workspaces": {"project": WORKSPACES, "timeout": "600"},
+        }
+        with (
+            mock.patch.object(self.mod, "Api", lambda url, token, opener: api),
+            redirect_stdout(stdout),
+        ):
+            code = self.mod.main(
+                [self.mod.ROTATION_RUN_COMMAND],
+                io.StringIO(json.dumps(spec)),
+                None,
+                lambda s: None,
+            )
+        self.assertEqual(code, 0)
+        printed = json.loads(stdout.getvalue())
+        self.assertEqual(printed["status"], "success")
+        self.assertEqual(printed["task_id"], api.tasks[-1]["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

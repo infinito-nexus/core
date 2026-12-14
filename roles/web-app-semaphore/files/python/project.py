@@ -87,6 +87,9 @@ WORKSPACE_RESOURCE = "workspace"
 MEMBERS_TEMPLATE = "members"
 IDENTITY_COMMAND = "workspaces-identity"
 ROTATION_COMMAND = "store-rotation-identity"
+ROTATION_RUN_COMMAND = "store-rotation-run"
+ROTATION_RUN_DELAY = 10
+ROTATION_RUN_SUCCESS = "success"
 EXPORT_SCHEDULE_COMMAND = "export-schedule-identity"
 TASK_ENTITIES_COMMAND = "task-entities-identity"
 TASK_ENTITIES_TEMPLATE = "prune task entities"
@@ -1910,6 +1913,43 @@ def store_rotation_identity(api, name):
     }
 
 
+def run_store_rotation(api, spec, sleep):
+    """Args:
+    api: the client.
+    spec: ``project``, the name of the Workspaces project, and ``timeout``,
+        the seconds the run may take.
+    sleep: ``time.sleep`` or a stand-in.
+
+    Returns:
+        The :func:`store_rotation_identity` with ``task_id`` and ``status`` of
+        the one task it started. A task that ends in another status than
+        ``success``, or is still unfinished ``timeout`` seconds later, raises
+        :class:`ApiError` naming its id and its last status.
+    """
+    identity = store_rotation_identity(api, spec["project"])
+    project_id = identity["project_id"]
+    task_id = api.call(
+        "POST",
+        f"/project/{project_id}/tasks",
+        {"template_id": identity["template_id"], "environment": EMPTY_JSON},
+    )["id"]
+    status = None
+    for attempt in range(int(spec["timeout"]) // ROTATION_RUN_DELAY + 1):
+        if attempt:
+            sleep(ROTATION_RUN_DELAY)
+        status = api.call("GET", f"/project/{project_id}/tasks/{task_id}").get("status")
+        if status in FINISHED_STATUSES:
+            break
+    if status != ROTATION_RUN_SUCCESS:
+        state = "ended" if status in FINISHED_STATUSES else "is still unfinished"
+        raise ApiError(
+            f"task {task_id} of {WORKSPACES_SCHEDULED_TEMPLATES[0]['name']} in "
+            f"project {project_id} {state} with status {status} after at most "
+            f"{spec['timeout']} seconds"
+        )
+    return {**identity, "task_id": task_id, "status": status}
+
+
 def task_entities_identity(api, name):
     """Args:
     api: the client.
@@ -2431,7 +2471,10 @@ def main(argv, stdin=sys.stdin, opener=urllib.request.urlopen, sleep=time.sleep)
             print only :func:`task_entities_identity`, each of
             ``workspaces.project``, or ``[EXPORT_SCHEDULE_COMMAND]`` to print
             only :func:`export_schedule_identity` of
-            ``workspaces.export.project``, each as JSON.
+            ``workspaces.export.project``, each as JSON, or
+            ``[ROTATION_RUN_COMMAND]`` to start rotate store credentials once
+            and print what :func:`run_store_rotation` of ``workspaces``
+            returns.
         stdin: the stream carrying the input document.
         opener: ``urllib.request.urlopen`` or a stand-in.
         sleep: ``time.sleep`` or a stand-in.
@@ -2447,12 +2490,13 @@ def main(argv, stdin=sys.stdin, opener=urllib.request.urlopen, sleep=time.sleep)
         TASK_ENTITIES_COMMAND: lambda api, spec: task_entities_identity(
             api, spec["project"]
         ),
+        ROTATION_RUN_COMMAND: lambda api, spec: run_store_rotation(api, spec, sleep),
     }
     if argv != [] and (len(argv) != 1 or argv[0] not in readers):
         print(
             f"semaphore project: expects no argument or {IDENTITY_COMMAND} or "
             f"{ROTATION_COMMAND} or {EXPORT_SCHEDULE_COMMAND} or "
-            f"{TASK_ENTITIES_COMMAND}",
+            f"{TASK_ENTITIES_COMMAND} or {ROTATION_RUN_COMMAND}",
             file=sys.stderr,
         )
         return 2

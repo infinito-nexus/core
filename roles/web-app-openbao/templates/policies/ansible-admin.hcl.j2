@@ -90,6 +90,14 @@ path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/semaphore/workspaces" {
   capabilities = ["create", "read", "update"]
 }
 
+path "{{ OPENBAO_PLATFORM_MOUNT }}/metadata/{{ OPENBAO_STORE_SEMAPHORE_PATH }}" {
+  capabilities = ["read"]
+}
+
+path "{{ OPENBAO_PLATFORM_MOUNT }}/metadata/{{ OPENBAO_STORE_GITEA_PATH }}" {
+  capabilities = ["read"]
+}
+
 path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/erpnext/*" {
   capabilities = ["create", "read", "update"]
 }
