@@ -1,0 +1,21 @@
+---
+whisper-small:
+  kind: huggingface
+  purpose: stt
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {stt: 1}
+  repo: ggerganov/whisper.cpp
+  family: whisper-small
+  alias: whisper-1
+piper-libritts-high:
+  kind: huggingface
+  purpose: tts
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {tts: 1}
+  repo: rhasspy/piper-voices
+  family: piper-libritts-high
+  alias: tts-1

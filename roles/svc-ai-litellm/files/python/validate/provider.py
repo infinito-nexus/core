@@ -1,8 +1,8 @@
 """Validate one remote model using the provider key in the deployed container.
 
 Inputs:
-    stdin: JSON with provider, model, alias, key_env and optional api_base from
-        remote_models; --batch accepts models, workers and the deployment-owned
+    stdin: JSON with provider, model, alias, key_env and optional api_base of
+        a remote model; --batch accepts models, workers and the deployment-owned
         worker_source.
     LITELLM_TIMEOUT: request timeout in seconds.
     LITELLM_VALIDATION_OUTPUT_TOKENS: output-token budget including reasoning.

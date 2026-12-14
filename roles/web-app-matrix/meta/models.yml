@@ -1,0 +1,10 @@
+---
+chatgpt-bridge:
+  kind: remote
+  purpose: chat
+  version: 5.4.0
+  requires: {}
+  rank: {chat: 1}
+  provider: openai
+  family: gpt-mini
+  model: gpt-5.4-mini

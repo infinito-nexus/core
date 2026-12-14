@@ -16,7 +16,7 @@ from utils import PROJECT_ROOT
 from utils.cache.artefacts import records
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_MODELS, ROLE_FILE_META_SERVICES
 
 gates = importlib.import_module(
     "tests.unit.python.roles.svc-ai-models.test_engine_gates"
@@ -25,7 +25,10 @@ jeff = importlib.import_module("tests.unit.python.roles.svc-ai-s1.test_jeff_stor
 
 ROLE = "svc-ai-s1"
 FLAVOR = "laya"
+LAYA_MODEL = "laya"
+JEFF_MODEL = "gliformer-large-v1"
 SERVICES = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES
+MODELS = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_MODELS
 PLUGIN = PROJECT_ROOT / "roles" / ROLE / "filter_plugins" / "s1_models.py"
 SEED = PROJECT_ROOT / "roles" / "svc-ai-models" / "library" / "artefact_store.py"
 LAYA_EXIT = "\texit 0\n"
@@ -62,6 +65,10 @@ def _services() -> dict:
     return load_yaml_str(read_text(str(SERVICES)))["s1"]
 
 
+def _repo(key: str) -> str:
+    return load_yaml_str(read_text(str(MODELS)))[key]["repo"]
+
+
 def _declared(dropped: str = "") -> dict[str, dict]:
     return {
         name: record
@@ -71,7 +78,7 @@ def _declared(dropped: str = "") -> dict[str, dict]:
 
 
 def _laya_records(declared: dict[str, dict]) -> list[dict]:
-    return FILTERS["s1_model_artefacts"](declared.values(), _services()["laya"]["repo"])
+    return FILTERS["s1_model_artefacts"](declared.values(), _repo(LAYA_MODEL))
 
 
 def _unread(digests: dict[str, str]) -> list[str]:
@@ -166,9 +173,9 @@ def _laya_env(env_template: str, stored: bool = True) -> dict[str, str]:
         "application_id": ROLE,
         "AI_MODELS_STORE_PATH": gates.STORE,
         "S1_FLAVOR": FLAVOR,
-        "S1_LAYA_REPO": services["laya"]["repo"],
+        "S1_LAYA_REPO": _repo(LAYA_MODEL),
         "S1_LAYA_CHECKPOINTS": services["laya"]["checkpoints"],
-        "S1_JEFF_MODEL_REPO": services["jeff"]["model_repo"],
+        "S1_JEFF_MODEL_REPO": _repo(JEFF_MODEL),
         "manifest": _declared() if stored else {},
     }
     for name in RESOLVED:

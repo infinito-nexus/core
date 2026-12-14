@@ -1,0 +1,17 @@
+---
+laya: # nocheck: unwatched-model the laya package verifies this revision itself
+  kind: huggingface
+  purpose: route
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {route: 1}
+  repo: convaiinnovations/laya
+gliformer-large-v1:
+  kind: huggingface
+  purpose: route
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {route: 2}
+  repo: knowledgator/gliformer-large-v1

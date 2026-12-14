@@ -180,6 +180,7 @@ ROLE_FILE_META_CSP = "meta/csp.yml"
 ROLE_FILE_META_DOMAINS = "meta/domains.yml"
 ROLE_FILE_META_NETWORKS = "meta/networks.yml"
 ROLE_FILE_META_MCP = "meta/mcp.yml"
+ROLE_FILE_META_MODELS = "meta/models.yml"
 ROLE_FILE_META_RBAC = "meta/rbac.yml"
 ROLE_FILE_META_VOLUMES = "meta/volumes.yml"
 ROLE_FILE_META_SECRETS = "meta/secrets.yml"
@@ -373,6 +374,17 @@ ROLE_FILES: dict[str, dict[str, object]] = {
             "Model Context Protocol capability of the role: direction, transport, "
             "auth, credential, tool surface and admitted counterparts. Not a "
             "service entry, because no single role provides MCP."
+        ),
+        "types": [
+            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
+            *_all(allowed=False),
+        ],
+    },
+    ROLE_FILE_META_MODELS: {
+        "description": (
+            "Identity of every AI or ML model the role uses: kind, purpose, "
+            "version, hardware requirements, rank and the provider, repository "
+            "or registry id; the file pins stay in ``meta/networks.yml``."
         ),
         "types": [
             {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},

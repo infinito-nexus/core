@@ -43,8 +43,8 @@
       mem_reservation: 3g
       mem_limit: 6g
       preload_models: >-
-        {{ AI_LOCAL_MODELS | selectattr('alias', 'equalto', 'llama3.2:1b')
-           | product([{'alias': 'llama3.2:1b-4k', 'context': 4096},
-                      {'alias': 'llama3.2:1b-8k', 'context': 8192},
+        {{ AI_LOCAL_MODELS[:1]
+           | product([{'alias': (AI_LOCAL_MODELS | first).alias ~ '-4k', 'context': 4096},
+                      {'alias': (AI_LOCAL_MODELS | first).alias ~ '-8k', 'context': 8192},
                       {'context': 65536}])
            | map('combine') | list }}

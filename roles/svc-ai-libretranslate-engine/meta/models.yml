@@ -1,0 +1,16 @@
+---
+argos:
+  kind: argos
+  purpose: translate
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {translate: 1}
+minisbd:
+  kind: github_release
+  purpose: segment
+  version: 0.0.1
+  requires:
+    arch: [amd64, arm64]
+  rank: {segment: 1}
+  repo: LibreTranslate/MiniSBD

@@ -1,6 +1,6 @@
 """Every declared local AI model still resolves to a file upstream serves.
 
-``group_vars/all/16_ai.yml`` pins each model by repository, file name and
+``roles/svc-ai-models/meta/models.yml`` pins each model by repository, file name and
 sha256 so a deploy fetches it with a checksum instead of trusting whatever a
 search term resolves to. A pin that upstream no longer matches becomes a deploy
 that transfers half a gigabyte on every host and then fails on the digest, with
@@ -21,14 +21,12 @@ from urllib.parse import urlsplit
 
 import requests
 
-from plugins.filter.litellm.local_model import declared_local_models
+from plugins.filter.litellm.ai_models import STORE_ROLE, declared_local_models
 from utils.annotations.message import warning
-from utils.cache.yaml import load_yaml_any
 from utils.digests import SHA256
+from utils.roles.mapping import ROLE_FILE_META_MODELS
 
-from . import PROJECT_ROOT
-
-_AI_VARS_FILE = "group_vars/all/16_ai.yml"
+_AI_VARS_FILE = f"roles/{STORE_ROLE}/{ROLE_FILE_META_MODELS}"
 _HUGGINGFACE_PREFIX = "https://huggingface.co/"
 _USER_AGENT = "infinito-nexus-model-pin-check"
 _TIMEOUT_SECONDS = 20
@@ -36,9 +34,7 @@ _MAX_WORKERS = 4
 
 
 def _models() -> list[dict]:
-    data = load_yaml_any(str(PROJECT_ROOT / _AI_VARS_FILE)) or {}
-    entries = declared_local_models(data) if isinstance(data, dict) else []
-    return [entry for entry in entries if isinstance(entry, dict)]
+    return [entry for entry in declared_local_models() if isinstance(entry, dict)]
 
 
 def _repo_path(entry: dict) -> str:

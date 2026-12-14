@@ -28,20 +28,19 @@ from __future__ import annotations
 import unittest
 from typing import ClassVar
 
-from plugins.filter.litellm.local_model import declared_local_models
+from plugins.filter.litellm.ai_models import STORE_ROLE, declared_local_models
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
+from utils.roles.mapping import ROLE_FILE_META_MODELS
 
 from . import PROJECT_ROOT
 
 _RULE = "local-model-quant-pinned"
-_VARS_FILE = PROJECT_ROOT / "group_vars" / "all" / "16_ai.yml"
+_VARS_FILE = PROJECT_ROOT / "roles" / STORE_ROLE / ROLE_FILE_META_MODELS
 
 
 def _entries() -> list[dict]:
-    declared = declared_local_models(load_yaml(_VARS_FILE))
-    return [entry for entry in declared if isinstance(entry, dict)]
+    return [entry for entry in declared_local_models() if isinstance(entry, dict)]
 
 
 def _line_of(alias: str) -> int:

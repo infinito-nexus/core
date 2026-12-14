@@ -52,7 +52,7 @@ def litellm_model_routes(
         lmstudio_models: preload entries svc-ai-lmstudio serves, same rule. An
             alias Ollama already serves is dropped here rather than published
             twice.
-        declared_models: ``services.litellm.remote_models`` already narrowed to
+        declared_models: the remote models of ``meta/models.yml`` already narrowed to
             the providers this host holds a key for. An entry whose provider is
             ``mock`` answers from its own ``response`` and calls nothing. An
             optional ``max_output_tokens`` becomes the remote route's

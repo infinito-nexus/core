@@ -1,0 +1,16 @@
+---
+lfm3-1-7b:
+  kind: ollama
+  purpose: chat
+  version: 3.0.0
+  requires:
+    arch: [amd64, arm64]
+    ram_mb: 1001
+    accel: [cpu]
+  rank: {chat: 2}
+  family: lfm3-1.7b
+  tag: lfm3:1.7b-qad-q4_0
+  digest: sha256:765f7bd04f18c4774e31755fde29fc72c2f63686b9f6a935c411334f2b0e3ad4
+  alias: lfm3:1.7b
+  serve:
+    think: false

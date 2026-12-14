@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from plugins.filter.litellm.ai_models import ai_models
 from plugins.filter.litellm.key_pool import (
     litellm_key_counts,
     litellm_key_pools,
@@ -25,16 +26,14 @@ from plugins.filter.litellm.model_routes import litellm_model_routes
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VOLUMES
+from utils.roles.mapping import ROLE_FILE_META_MODELS, ROLE_FILE_META_VOLUMES
 
 from . import PROJECT_ROOT
 
 TEMPLATE = PROJECT_ROOT / "roles/svc-ai-litellm/templates/config.yaml.j2"
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"  # nocheck: url
-SERVICES = load_yaml(PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_SERVICES)[
-    "litellm"
-]
-REMOTE_MODELS = SERVICES["remote_models"]
+MANIFEST = load_yaml(PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_MODELS)
+REMOTE_MODELS = ai_models(MANIFEST, kind="remote")
 BONSAI = {
     "alias": "openrouter/ternary-bonsai-2-27b",
     "model": "openrouter/prism-ml/ternary-bonsai-2-27b",
@@ -95,7 +94,7 @@ def render(
         lmstudio: preload entries svc-ai-lmstudio declares; empty means not deployed.
         keys: provider -> key value, or list of key values for a pooled
             provider; a provider absent from it stays unkeyed.
-        remote_models: the services.litellm.remote_models list in effect.
+        remote_models: the remote models in effect, as ``ai_models`` lists them.
         router_alias: the router's alias; empty publishes no router route, which
             is what every case that predates the router expects.
         measured_speed: alias -> tokens per second from the last deploy's
@@ -338,24 +337,36 @@ class TestConfiguredRemoteModels(unittest.TestCase):
             published[BONSAI["alias"]]["api_key"], "os.environ/OPENROUTER_API_KEY"
         )
 
-    def test_an_inventory_list_replaces_the_defaults(self) -> None:
+    def test_an_inventory_drops_shipped_models_with_null_and_adds_its_own(self) -> None:
         merged = merge_with_defaults(
+            {"svc-ai-litellm": {"models": MANIFEST}},
             {
                 "svc-ai-litellm": {
-                    "services": {"litellm": {"remote_models": REMOTE_MODELS}}
+                    "models": {
+                        **dict.fromkeys(MANIFEST),
+                        "bonsai": {"kind": "remote", "purpose": "chat", **BONSAI},
+                    }
                 }
             },
-            {"svc-ai-litellm": {"services": {"litellm": {"remote_models": [BONSAI]}}}},
         )
         published = routes(
             render(
                 keys={"openrouter": "sk-or-test"},
-                remote_models=merged["svc-ai-litellm"]["services"]["litellm"][
-                    "remote_models"
-                ],
+                remote_models=ai_models(
+                    merged["svc-ai-litellm"]["models"], kind="remote"
+                ),
             )
         )
         self.assertEqual(set(published), {BONSAI["alias"]})
+
+    def test_an_inventory_key_overrides_one_field_and_keeps_the_rest(self) -> None:
+        shipped = next(iter(MANIFEST))
+        merged = merge_with_defaults(
+            {"svc-ai-litellm": {"models": MANIFEST}},
+            {"svc-ai-litellm": {"models": {shipped: {"context": 4242}}}},
+        )
+        [first, *_] = ai_models(merged["svc-ai-litellm"]["models"], kind="remote")
+        self.assertEqual(first, {**REMOTE_MODELS[0], "context": 4242})
 
 
 class TestMockModels(unittest.TestCase):
