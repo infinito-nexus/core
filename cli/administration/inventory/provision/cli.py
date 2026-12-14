@@ -14,6 +14,7 @@ from cli.administration.inventory.user_renames import (
 
 from .credentials_generator import generate_credentials_for_roles
 from .filters import filter_dynamic_inventory, parse_roles_list
+from .flavor import ensure_flavor
 from .host_vars import (
     apply_vars_overrides,
     apply_vars_overrides_from_file,
@@ -225,7 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     dyn_children = (dyn_inv.get("all", {}) or {}).get("children", {}) or {}
     application_ids = sorted(dyn_children.keys())
 
-    if inventory_file.exists():
+    new_inventory = not inventory_file.exists()
+    if not new_inventory:
         print(f"[INFO] Merging into existing inventory: {inventory_file}")
         base_inv = load_yaml(inventory_file)
     else:
@@ -257,6 +259,13 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"[INFO] Pinned the private IPv6 /48 {ensure_ula_prefix(host_vars_file)} "
         f"for host '{args.host}'"
+    )
+
+    families = ensure_flavor(host_vars_file, new_inventory=new_inventory)
+    print(
+        f"[INFO] Host '{args.host}' holds NETWORK_IP_FAMILIES {families}"
+        if families
+        else f"[INFO] Host '{args.host}' keeps the NETWORK_IP_FAMILIES of group_vars"
     )
 
     print(
