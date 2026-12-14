@@ -6,4 +6,4 @@ local:
 reachability:
   single_mode: true # nocheck: network-reachability  Synapse derives server_name and every MXID from one domain
 ipv6:
-  state: pending
+  state: verified
