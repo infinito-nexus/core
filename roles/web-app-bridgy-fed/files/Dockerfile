@@ -61,4 +61,4 @@ RUN groupadd --system --gid "${BRIDGY_GID}" "${BRIDGY_USER}" \
 USER ${BRIDGY_UID}:${BRIDGY_GID}
 
 EXPOSE ${PORT}
-CMD ["sh", "-lc", "exec gunicorn -w 2 -k gthread -b 0.0.0.0:${PORT} flask_app:app"]
+CMD ["sh", "-lc", "exec gunicorn -w 2 -k gthread -b ${BRIDGY_BIND} flask_app:app"]
