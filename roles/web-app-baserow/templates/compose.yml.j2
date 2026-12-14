@@ -39,6 +39,7 @@
       ADAPTER_CONTRACT: {{ BASEROW_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ BASEROW_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ BASEROW_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_PATH_KEY: {{ BASEROW_MCP_ENDPOINT_KEY | to_json }}
       ADAPTER_UPSTREAM_PATH_SUFFIX: "sse"
     expose:
