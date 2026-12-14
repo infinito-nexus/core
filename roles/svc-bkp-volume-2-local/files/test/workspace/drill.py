@@ -54,7 +54,7 @@ from drill_check import check
 from drill_order import DrillError, order_values, public_key
 
 POLL_SECONDS = 5
-TERMINAL = ("success", "error", "stopped")
+TERMINAL = ("success", "error", "stopped", "rejected")
 WORKSPACE_TEMPLATE = "workspace"
 PAGE = 50
 

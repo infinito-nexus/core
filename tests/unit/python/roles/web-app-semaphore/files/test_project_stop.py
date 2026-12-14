@@ -83,6 +83,23 @@ class StopTasksTests(unittest.TestCase):
         ):
             self.stop(api)
 
+    def test_a_rejected_task_is_finished_and_never_stopped(self):
+        api = StopRace({19: STARTED})
+        api.tasks[19]["status"] = "rejected"
+        stopped, sleeps, changes = self.stop(api)
+        self.assertEqual((stopped, api.stops, sleeps, changes), (0, [], [], []))
+
+    def test_negative_control_without_rejected_a_rejected_task_blocks(self):
+        api = StopRace({19: STARTED})
+        api.tasks[19]["status"] = "rejected"
+        with (
+            mock.patch.object(
+                self.mod, "FINISHED_STATUSES", ("success", "error", "stopped")
+            ),
+            self.assertRaisesRegex(self.mod.ApiError, r"the tasks 19 are still"),
+        ):
+            self.stop(api)
+
     def test_negative_control_without_the_force_the_never_started_task_blocks(self):
         api = StopRace({19: NO_START})
         with (
