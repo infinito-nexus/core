@@ -41,6 +41,7 @@ from utils.docker.platforms import upstream_platforms
 from utils.docker.registry import fetch_registry_tags
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
+from utils.update import wazuh_agent_pins
 from utils.update.base import (
     declares_source,
     is_maintained,
@@ -461,6 +462,11 @@ def apply_updates(updates: list[DockerImageVersionUpdate]) -> list[Path]:
 
     changed_paths: list[Path] = []
     for (config_path, role), service_versions in sorted(grouped.items()):
+        manager = service_versions.get(wazuh_agent_pins.MANAGER_SERVICE)
+        if role == wazuh_agent_pins.MANAGER_ROLE and manager is not None:
+            pinned = wazuh_agent_pins.pin_manager_bump(config_path, manager)
+            if pinned is not None:
+                changed_paths.append(pinned)
         rewrite = (
             update_compose_images if role == RUNNER_ROLE else update_config_versions
         )

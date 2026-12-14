@@ -89,7 +89,7 @@ bash /opt/src/infinito/roles/sys-svc-wazuh-agent/files/shell/deps_manifest.sh
 ```
 
 Run it twice from a fresh unpack: both runs must print the same lines before they become pins.
-The agent builds the manager's version, so a bump of `services.manager.version` in web-app-wazuh needs its pin in the same change; [test_source_pin_tracks_manager.py](../../tests/unit/python/roles/sys-svc-wazuh-agent/test_source_pin_tracks_manager.py) fails CI until it is there.
+The agent builds the manager's version, so a bump of `services.manager.version` in web-app-wazuh needs its pin in the same change. The Docker image updater (`python -m cli.contributing.update.docker`) computes it before it writes the new manager version: [utils/update/wazuh_agent_pins.py](../../utils/update/wazuh_agent_pins.py) downloads the release, hashes it, runs `make deps` and this role's `deps_manifest.sh` in two fresh unpacks and appends the pin only when both agree; otherwise the update fails and writes nothing. A hand-made bump without the pin still fails CI through [test_source_pin_tracks_manager.py](../../tests/unit/python/roles/sys-svc-wazuh-agent/test_source_pin_tracks_manager.py).
 When a deploy fails on a changed library, compare `Last-Modified` of that library's tarballs under `packages.wazuh.com/deps/<DEPS_VERSION>/` with the date of the pin, and re-pin only that entry once the change is understood.
 
 Run `make deps` twice in fresh directories and pin the `deps` hash only when both runs agree.
