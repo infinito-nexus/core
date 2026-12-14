@@ -23,4 +23,4 @@ RUN groupadd --system --gid "${TRANSLATE_GID}" "${TRANSLATE_USER}" \
 USER ${TRANSLATE_UID}:${TRANSLATE_GID}
 
 EXPOSE ${TRANSLATE_PORT}
-CMD ["sh", "-c", "exec uvicorn translate_gateway.asgi:app --host 0.0.0.0 --port \"${TRANSLATE_PORT}\""]
+CMD ["sh", "-c", "exec uvicorn translate_gateway.asgi:app --host \"${TRANSLATE_HOST}\" --port \"${TRANSLATE_PORT}\""]
