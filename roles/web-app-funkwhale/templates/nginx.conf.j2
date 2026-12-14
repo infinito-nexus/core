@@ -9,8 +9,9 @@ map $http_upgrade $connection_upgrade {
 
 
 server {
-    listen      80;
-    listen [::]:80;
+{% for target in query('bind_any', application_id, 80, families=True, always=True) %}
+    listen {{ target }};
+{% endfor %}
 
     server_name _;
 
