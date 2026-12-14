@@ -33,7 +33,7 @@ def opt_in_shape_errors(applications: dict[str, Any], roles_dir: Path) -> list[s
     Returns:
         One message per role whose ``services.wazuh`` is neither an opt-out
         (``enabled: false`` with a ``reason``) nor the opt-in
-        ``{bond: 1, enabled: <gate>, shared: <gate>, rule_block: <int>, canary: <bool>}``
+        ``{bond: 1, enabled: <gate>, shared: <gate>, rule_block: <int>, canary: <bool>}`` (or ``enabled: true, shared: false`` for a provider most apps depend on)
         with the gate ``{{ 'web-app-wazuh' in group_names }}``; that declares
         a canary without ``services.<entity>.ports.local.http``; or that ships
         ``files/wazuh/secret_probes.yml`` without a rule block or with a probe
@@ -59,10 +59,14 @@ def opt_in_shape_errors(applications: dict[str, Any], roles_dir: Path) -> list[s
         unknown = sorted(set(config) - OPT_IN_KEYS)
         if unknown:
             errors.append(f"{role}: services.wazuh carries unknown keys {unknown}")
-        if config.get("enabled") != OPT_IN_GATE or config.get("shared") != OPT_IN_GATE:
+        if (config.get("enabled"), config.get("shared")) not in (
+            (OPT_IN_GATE, OPT_IN_GATE),
+            (True, False),
+        ):
             errors.append(
-                f'{role}: services.wazuh.enabled and .shared must both be "{OPT_IN_GATE}", '
-                "so the opt-in follows the Wazuh role into the inventory like every shared service"
+                f'{role}: services.wazuh must set enabled and shared both to "{OPT_IN_GATE}", '
+                "or enabled true and shared false for a provider most apps depend on, so it "
+                "never pulls the Wazuh stack into their deploys"
             )
         if config.get("bond") != 1:
             errors.append(f"{role}: services.wazuh.bond must be 1")

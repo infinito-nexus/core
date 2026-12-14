@@ -478,7 +478,13 @@ class TestOptInShapeErrors(unittest.TestCase):
 
     def test_a_hard_coded_opt_in_fails(self):
         errors = self._errors({**GOOD, "enabled": True, "shared": True})
-        self.assertTrue(any("must both be" in error for error in errors), errors)
+        self.assertTrue(
+            any("must set enabled and shared" in error for error in errors), errors
+        )
+
+    def test_a_provider_may_opt_in_without_pulling_wazuh(self):
+        self.assertEqual(self._errors({**GOOD, "enabled": True, "shared": False}), [])
+        self.assertTrue(self._errors({**GOOD, "shared": False}))
 
     def test_a_missing_bond_or_rule_block_fails(self):
         for key in ("bond", "rule_block"):

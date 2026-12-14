@@ -65,3 +65,7 @@ Keycloak stores the permanent admin's password in its database, so a rotated inv
 So the role keeps the credential its predecessor used. Before `sys-stk-full` re-renders the environment file, `tasks/utils/capture_previous_admin.yml` reads `KEYCLOAK_PERMANENT_ADMIN_PASSWORD` out of the file still on disk. When the login after the restart is refused, `tasks/utils/converge_previous_admin.yml` signs in with that captured value and sets the permanent admin's password to the newly rendered one, which the restarted container already carries in its environment. The bootstrap fallback then stays what its name says: the path for an instance that has never been deployed.
 
 A host with no previous environment file captures nothing and goes straight to the bootstrap path, which is the first deploy.
+
+## Security Logging
+
+Keycloak opts into Wazuh with rules (`services.wazuh` in [meta/services.yml](./meta/services.yml), rule block `101200`) without pulling the Wazuh stack into the apps that depend on it (`shared: false`). Its `jboss-logging` event listener writes every failed login to stdout at WARN (`[org.keycloak.events] type="LOGIN_ERROR", ... ipAddress=..., error=...`). [files/wazuh/decoders.xml](./files/wazuh/decoders.xml) reads type, realm, client, address and error from that line; [files/wazuh/rules.xml](./files/wazuh/rules.xml) raises `101201` for a failed login, `101202` for eight within two minutes from one address (possible brute force) and `101203` for a failed client login, all in OWASP A07.

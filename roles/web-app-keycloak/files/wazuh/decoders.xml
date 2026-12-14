@@ -1,0 +1,30 @@
+<decoder name="keycloak-event">
+  <parent>infinito-keycloak</parent>
+  <prematch>[org.keycloak.events] </prematch>
+  <regex type="pcre2">type="(\w+)"</regex>
+  <order>kc_type</order>
+</decoder>
+
+<decoder name="keycloak-event">
+  <parent>infinito-keycloak</parent>
+  <regex type="pcre2">realmName="([^"]*)"</regex>
+  <order>kc_realm</order>
+</decoder>
+
+<decoder name="keycloak-event">
+  <parent>infinito-keycloak</parent>
+  <regex type="pcre2">clientId="([^"]*)"</regex>
+  <order>kc_client</order>
+</decoder>
+
+<decoder name="keycloak-event">
+  <parent>infinito-keycloak</parent>
+  <regex type="pcre2">ipAddress="([^"]*)"</regex>
+  <order>srcip</order>
+</decoder>
+
+<decoder name="keycloak-event">
+  <parent>infinito-keycloak</parent>
+  <regex type="pcre2">error="([^"]*)"</regex>
+  <order>kc_error</order>
+</decoder>

@@ -301,6 +301,41 @@ class TestCollectRoleResources(unittest.TestCase):
         )
 
 
+class TestHostAgentFlag(unittest.TestCase):
+    def _rows(self, wazuh: dict) -> list:
+        apps = {
+            "web-app-keycloak": {
+                "services": {
+                    "keycloak": {"cpus": 1, "mem_limit": "1g"},
+                    "wazuh": wazuh,
+                }
+            },
+            "web-app-wazuh": {"services": {"manager": {"cpus": 1, "mem_limit": "4g"}}},
+        }
+        rows: list = []
+        cli.collect_role_resources(
+            role_name="web-app-keycloak",
+            applications=apps,
+            service_registry={"wazuh": {"role": "web-app-wazuh"}},
+            visited=set(),
+            rows=rows,
+            warnings=[],
+        )
+        return [(r["role"], r["service"]) for r in rows]
+
+    def test_a_wazuh_flag_without_shared_adds_no_wazuh_footprint(self) -> None:
+        self.assertEqual(
+            self._rows({"enabled": True, "shared": False}),
+            [("web-app-keycloak", "keycloak")],
+        )
+
+    def test_a_shared_wazuh_opt_in_pulls_the_wazuh_stack(self) -> None:
+        self.assertIn(
+            ("web-app-wazuh", "manager"),
+            self._rows({"enabled": True, "shared": True}),
+        )
+
+
 class TestCollectDepth(unittest.TestCase):
     def test_max_depth_stops_recursion(self) -> None:
         apps = {

@@ -1,7 +1,7 @@
 ---
 A01:
   name: Broken Access Control
-  rules: [101030, 101041, 101042, 101130, 101131, 101133]
+  rules: [101030, 101041, 101042, 101130, 101131, 101133, 101303]
 A02:
   name: Security Misconfiguration
   rules: [100161, 100162, 101120, 101121]
@@ -20,7 +20,7 @@ A06:
   reason: a design flaw leaves no event of its own in a log; it surfaces through the other categories' rules
 A07:
   name: Authentication Failures
-  rules: [101010, 101011, 101020, 101021, 101160, 101161]
+  rules: [101010, 101011, 101020, 101021, 101160, 101161, 101201, 101202, 101203]
 A08:
   name: Software or Data Integrity Failures
   rules: [100172, 100173, 101110, 101111, 101113]
@@ -29,4 +29,4 @@ A09:
   rules: [100130, 100140, 100150, 100163, 100174]
 A10:
   name: Mishandling of Exceptional Conditions
-  rules: [101001, 101002, 101162, 101163]
+  rules: [101001, 101002, 101162, 101163, 101301]

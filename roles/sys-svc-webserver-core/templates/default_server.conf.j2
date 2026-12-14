@@ -3,6 +3,7 @@ server {
     listen [::]:80 default_server;
 
     server_name _;
+    set $infinito_app "-";
 
     location / {
         default_type text/plain;

@@ -15,6 +15,7 @@ from typing import Any
 
 from humanfriendly import parse_size
 
+from utils.roles.applications.services.host_agent import is_host_agent_service
 from utils.roles.applications.topics import apply_topic
 from utils.roles.entity.name import entity_name
 
@@ -198,6 +199,8 @@ def collect_role_resources(
             default_enabled=_looks_like_container(service_conf),
             dynamic_enabled=dynamic_enabled,
         ):
+            continue
+        if is_host_agent_service(service_key) and not _is_shared(service_conf):
             continue
 
         provider = _as_mapping(service_registry.get(service_key))

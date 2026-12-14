@@ -39,12 +39,13 @@ http
                   '"ReqLength: $request_length" "BytesSent: $bytes_sent" '
                   '"ConnRequests: $connection_requests" '
                   '"X-Forwarded-For: $http_x_forwarded_for" '
-                  '"Scheme: $scheme" "Protocol: $server_protocol" "ServerName: $server_name"';
+                  '"Scheme: $scheme" "Protocol: $server_protocol" "ServerName: $server_name" '
+                  '"$infinito_app"';
   access_log  /dev/stdout  debug;
 {% else %}
   log_format redacted '$remote_addr - - [$time_local] '
                      '"$request_method $infinito_access_log_path $server_protocol" $status $body_bytes_sent '
-                     '"-" "$http_user_agent"';
+                     '"-" "$http_user_agent" "$infinito_app"';
   access_log  /dev/stdout  redacted;
 {% endif %}
   error_log  /dev/stderr  info;
