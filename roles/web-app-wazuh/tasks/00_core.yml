@@ -103,6 +103,16 @@
 - name: "🔄 Flush compose-up before front-proxy can shadow application_id"
   ansible.builtin.meta: flush_handlers
 
+- name: "🛑 Keep the dashboard down while the recovery runs"
+  ansible.builtin.command:
+    argv: [container, rm, --force, "{{ WAZUH_DASHBOARD_CONTAINER }}"]
+  register: wazuh_dashboard_recovery_stop
+  changed_when: wazuh_dashboard_recovery_stop.stdout | trim == WAZUH_DASHBOARD_CONTAINER
+  failed_when: wazuh_dashboard_recovery_stop.rc != 0 and 'No such container' not in wazuh_dashboard_recovery_stop.stderr
+  when:
+    - WAZUH_DASHBOARD_RECOVERY | bool
+    - IS_COMPOSE_MODE | bool
+
 - name: "📂 Include front proxy for {{ application_id }}"
   include_role:
     name: sys-stk-front-proxy

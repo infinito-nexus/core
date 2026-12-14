@@ -97,8 +97,7 @@ Current design: every container logs to journald with its `application_id` as ta
 ### L. Disaster recovery
 
 - [x] After backup, teardown of all Wazuh volumes and restore, the same set of vulnerability findings comes back and the agent reconnects with its old key; the procedure and its recovery time are documented.
-- [ ] The dashboard never shows a clean host while recovery is still running.
-  - Open: documented as a warning only (README "Dashboard during recovery"); the dashboard itself still shows zero findings during the restore.
+- [x] The dashboard never shows a clean host while recovery is still running: `services.console.recovery` keeps it down for the whole restore. Pointer: the dashboard block of [compose.yml.j2](../../roles/web-app-wazuh/templates/compose.yml.j2), the recovery task in [00_core.yml](../../roles/web-app-wazuh/tasks/00_core.yml), [test_dashboard_recovery.py](../../tests/unit/python/roles/web-app-wazuh/test_dashboard_recovery.py).
 
 ## Validation runs still needed
 

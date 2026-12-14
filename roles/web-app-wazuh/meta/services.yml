@@ -132,6 +132,7 @@ indexer:
       http: 8102
 console:
   image: wazuh/wazuh-dashboard
+  recovery: false
   version: "4.14.11"
   name: wazuh.dashboard
   # nocheck: min-storage-headroom  Reason: budgets room for the dashboard's own runtime state (OpenSearch Dashboards bundle/build cache rebuilt on first boot, plus exported reports and saved-object data) to grow beyond the base image, not just the image itself.

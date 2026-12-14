@@ -221,7 +221,7 @@ Besides `kibana_server`, the dashboard service account maps to `wazuh_dashboard_
 `recover volume` writes into an existing volume, so the stack is deployed before the restore, not after.
 This is the order the recovery drill on 2026-10-25 tested:
 
-1. Deploy `web-app-wazuh` as in [Quick Setup](#quick-setup). This creates the volumes, the certificates and a fresh, empty stack.
+1. Set `applications.web-app-wazuh.services.console.recovery: true` in the inventory and deploy `web-app-wazuh` as in [Quick Setup](#quick-setup). This creates the volumes, the certificates and a fresh, empty stack, without the dashboard.
 2. Stop the three Wazuh containers:
 
    ```bash
@@ -250,7 +250,7 @@ This is the order the recovery drill on 2026-10-25 tested:
 
    Run each line with `--preview` first to print the restore without running it.
    Restore volume by volume rather than with `recover full`, which also restores every other application's volumes in the generation.
-4. Deploy `web-app-wazuh` again. It starts the stack on the restored volumes.
+4. Set `recovery` back to `false` and deploy `web-app-wazuh` again. It starts the stack, the dashboard included, on the restored volumes.
 
 On the local stack, run the commands through `make compose-exec cmd="..."` and deploy with `make compose-deploy mode=update apps=web-app-wazuh`.
 
@@ -262,11 +262,7 @@ What the restore keeps:
 
 ### Dashboard during recovery
 
-> [!WARNING]
-> Between the first deploy and the end of the restore deploy, the dashboard shows zero or only some vulnerability findings.
-> The first deploy starts an empty indexer, and its scanner rescans the agents on its own, so the count climbs from zero to a partial number.
-> Do not read that as a clean host.
-> Recovery is done when the restore deploy has finished; in the drill that was 13 to 14 minutes after the restore started, and every finding was back the moment the restored indexer answered.
+Between the first deploy and the end of the restore deploy, the indexer holds no findings or only the ones the scanner rediscovers on its own, so a dashboard would show a clean or partial host. `services.console.recovery: true` therefore keeps the dashboard down for the whole recovery: in compose it moves to the `recovery` profile, which `compose up` never starts, and the deploy removes a running dashboard container; in swarm it runs zero replicas. Manager, indexer and agents run as usual, so the restore and the scanner proceed. The restore deploy sets it back to `false`, and the dashboard starts on the restored indexer, which answers with every finding at once; in the drill that was 13 to 14 minutes after the restore started.
 
 ### Vulnerability scanner state
 
