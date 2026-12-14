@@ -266,7 +266,7 @@ class TestNoBackend(unittest.TestCase):
             render(keys={"openai": "sk-test", "anthropic": "sk-ant-test"})
         )
         self.assertEqual(
-            set(published), {"openai/gpt-4o-mini", "anthropic/claude-sonnet-4-5"}
+            set(published), {"openai/gpt-4o-mini", "anthropic/claude-sonnet-5-5"}
         )
 
     def test_an_unkeyed_provider_publishes_nothing(self) -> None:
@@ -474,7 +474,7 @@ class TestMeasuredSpeed(unittest.TestCase):
 
 
 class TestKeyPools(unittest.TestCase):
-    ALIAS = "anthropic/claude-sonnet-4-5"
+    ALIAS = "anthropic/claude-sonnet-5-5"
     KEYS = ("sk-ant-first-fixture", "sk-ant-second-fixture", "sk-ant-third-fixture")
 
     def _deployments(self, config):
