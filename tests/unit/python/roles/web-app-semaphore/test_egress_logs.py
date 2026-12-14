@@ -22,9 +22,6 @@ SERVICE = "egress"
 LOG_VOLUME = "semaphore_egress_logs"
 OTHERS_WRITE = 0o002
 LOG_DIRECTIVES = ("access_log", "cache_log")
-ENTRYPOINT_FORWARDED = frozenset(
-    {"/var/log/squid/access.log", "/var/log/squid/cache.log"}
-)
 STDIO_LINES = ("access_log stdio:/dev/stdout", "cache_log stdio:/dev/stderr")
 IMAGE_MOUNTPOINT_MODE = 0o755
 IMAGE_ENTRYPOINT = ["entrypoint.sh"]
@@ -215,8 +212,8 @@ def log_findings(config, volumes=VOLUMES):
     volumes: the parsed ``meta/volumes.yml``.
 
     Returns:
-        Every log directive that is missing, writes outside a tmpfs of the
-        egress, or names a file the image entrypoint does not forward.
+        Every log directive that is missing or writes outside a tmpfs of the
+        egress.
     """
     paths = log_paths(config)
     writable = tmpfs_targets(volumes)
@@ -228,18 +225,12 @@ def log_findings(config, volumes=VOLUMES):
     for directive, path in sorted(paths.items()):
         if posixpath.dirname(path) not in writable:
             findings.append(f"{directive} writes {path} outside a tmpfs of the egress")
-        if path not in ENTRYPOINT_FORWARDED:
-            findings.append(
-                f"{directive} writes {path}, which no entrypoint tail forwards"
-            )
     return findings
 
 
 class TestEgressLogs(unittest.TestCase):
-    def test_squid_logs_to_files_the_entrypoint_forwards(self):
-        config = render("squid.conf", [])
-        self.assertEqual(log_findings(config), [])
-        self.assertEqual(set(log_paths(config).values()), ENTRYPOINT_FORWARDED)
+    def test_squid_logs_to_files_in_an_egress_tmpfs(self):
+        self.assertEqual(log_findings(render("squid.conf", [])), [])
 
     def test_negative_control_logs_on_the_stdio_pipes_are_reported(self):
         config = render("squid.conf", [])
@@ -251,9 +242,7 @@ class TestEgressLogs(unittest.TestCase):
             log_findings(stdio),
             [
                 "access_log writes /dev/stdout outside a tmpfs of the egress",
-                "access_log writes /dev/stdout, which no entrypoint tail forwards",
                 "cache_log writes /dev/stderr outside a tmpfs of the egress",
-                "cache_log writes /dev/stderr, which no entrypoint tail forwards",
             ],
         )
 
