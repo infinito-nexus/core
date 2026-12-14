@@ -14,14 +14,14 @@
           deployment, so there is no manager to register with. No repository is set up and nothing is installed.
       when: not (WAZUH_AGENT_MANAGER_DEPLOYED | bool)
 
-    - name: "⏭️ Skip the Wazuh agent: manager runs on another host"
+    - name: "⏭️ Skip the Wazuh agent: a compose host without the manager"
       ansible.builtin.debug:
         msg: >-
-          {{ inventory_hostname }} is not a {{ WAZUH_AGENT_MANAGER_ROLE }} host; agents on other hosts are not supported yet,
-          so no Wazuh agent is installed here.
+          {{ inventory_hostname }} is neither a {{ WAZUH_AGENT_MANAGER_ROLE }} host nor a swarm node, so it cannot reach
+          the manager's agent port and no Wazuh agent is installed here.
       when:
         - WAZUH_AGENT_MANAGER_DEPLOYED | bool
-        - not (WAZUH_AGENT_MANAGER_LOCAL | bool)
+        - not (WAZUH_AGENT_ON_HOST | bool)
 
     - include_tasks: 00_core.yml
       when:

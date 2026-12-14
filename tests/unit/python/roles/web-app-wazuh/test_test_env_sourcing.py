@@ -33,7 +33,6 @@ APP = {
     "secret_probes": PROBES,
 }
 PRINTED = (
-    "REMOTE_APP_SKIP",
     "INDEXER_PASSWORD",
     "ALERTS_INDEX",
     "COLLECTED_TAGS",
@@ -86,7 +85,6 @@ def _render(swarm: bool) -> str:
         WAZUH_INDEXER_ADMIN_PASSWORD=PASSWORD,
         WAZUH_INDEXER_INTERNAL_API_URL="https://indexer:9200",
         WAZUH_INDEXER_ADMIN_USERNAME="admin",
-        WAZUH_REMOTE_APP_SKIP=VARS["WAZUH_REMOTE_APP_SKIP"],
         BIN_RESOLVE_CONTAINER_ID="/usr/local/bin/resolve-container-id",
         WAZUH_CANARY_WAIT_RETRIES=VARS["WAZUH_CANARY_WAIT_RETRIES"],
         WAZUH_POLL_DELAY=VARS["WAZUH_POLL_DELAY"],
@@ -116,7 +114,6 @@ class TestTestEnvSourcing(unittest.TestCase):
                 self.assertEqual(
                     result.stdout.splitlines(),
                     [
-                        VARS["WAZUH_REMOTE_APP_SKIP"],
                         PASSWORD,
                         VARS["WAZUH_ALERTS_INDEX"],
                         APP["program"],

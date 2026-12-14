@@ -168,24 +168,18 @@
   include_tasks: 05_verify.yml
   when: run_once_sys_svc_wazuh_agent is defined
 
-- name: "🔍 Find the canary apps whose tasks run on another node, for the Playwright spec"
-  include_tasks: utils/app_nodes.yml
-  vars:
-    wazuh_app_node_entities: "{{ WAZUH_CANARY_ENTITIES }}"
-
 - name: "🧺 Start the list of canary apps for the Playwright spec"
   ansible.builtin.set_fact:
     wazuh_canary_apps: []
 
-- name: "🧺 Add each canary app with its URL, decoder, tag and remote node"
+- name: "🧺 Add each canary app with its URL, decoder and tag"
   ansible.builtin.set_fact:
     wazuh_canary_apps: >-
       {{ wazuh_canary_apps + [{
            'entity': item.entity,
            'base_url': lookup('landing_url', item.role),
            'decoder': item.decoder,
-           'program': item.program,
-           'node': wazuh_app_remote_nodes[item.entity] if item.entity in wazuh_app_remote_nodes else ''
+           'program': item.program
          }] }}
   loop: "{{ WAZUH_CANARY_ENTITIES }}"
   loop_control:

@@ -8,7 +8,7 @@
 #   I  the synthetic credentials of the app's own secret probes appear nowhere in Wazuh
 #   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.py)
 # Without an app that opts in with rules, B, I and J's app half skip, and I also skips for an
-# app without secret probes; an app whose tasks run on another swarm node fails I; the self-test canary, J's exclusions and G still run, in compose
+# app without secret probes; in swarm every node runs an agent, so I covers the app wherever its tasks run; the self-test canary, J's exclusions and G still run, in compose
 # and in swarm.
 #
 # Env (all required; the role's test.env carries them):
@@ -16,14 +16,12 @@
 #   APP_TAG, APP_DECODER      an opted-in app's journald tag and parent decoder; set only with one
 #   APP_SECRET_PROBES         that app's secret probes as a JSON list; [] skips I (secret_probes.py)
 #   APP_URL, APP_HOST         that app's local HTTP port and its Host header
-#   APP_SERVICE               that app's swarm service; empty in compose mode
 #   CANARY_MARKER, CANARY_RULE  the canary text and the self-test canary rule
 #   DEPLOYED_CODE_PROOF, DEPLOYED_CODE_SCRIPT, DEPLOYED_CODE_TAG  see deployed_code.py
 #   COLLECTED_TAGS            every collected tag, comma separated
 #   FOREIGN_TAG               a role's tag the agent does not collect
 #   INDEXER_URL, INDEXER_USER, INDEXER_PASSWORD  the indexer API
 #   MANAGER_LOGS_VOLUME       the Docker volume holding the manager's logs
-#   REMOTE_APP_SKIP           why an app on another node is skipped
 #   RESOLVE_CONTAINER_ID      the resolve-container-id helper; empty in compose mode
 #   SELFTEST_TAG, SELFTEST_DECODER  the reserved self-test tag and its decoder
 #   RETRIES, SLEEP_SECONDS    polling for an alert
@@ -38,17 +36,14 @@ HERE="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 : "${ALERTS_INDEX:?}" "${CANARY_MARKER:?}" "${CANARY_RULE:?}" "${FOREIGN_TAG:?}" "${COLLECTED_TAGS?}"
 : "${INDEXER_URL:?}" "${INDEXER_USER:?}" "${INDEXER_PASSWORD:?}" "${MANAGER_LOGS_VOLUME:?}"
 : "${SELFTEST_TAG:?}" "${SELFTEST_DECODER:?}" "${RETRIES:?}" "${SLEEP_SECONDS:?}"
-: "${TEST_IMAGE:?}" "${WAZUH_CONTAINERS:?}" "${REMOTE_APP_SKIP:?}"
+: "${TEST_IMAGE:?}" "${WAZUH_CONTAINERS:?}"
 : "${RESOLVE_CONTAINER_ID?}" "${WAZUH_STACK?}"
 APP_TAG="${APP_TAG-}"
 if [[ -n "${WAZUH_STACK}" ]]; then
 	: "${RESOLVE_CONTAINER_ID:?}"
 fi
 if [[ -n "${APP_TAG}" ]]; then
-	: "${APP_DECODER:?}" "${APP_SECRET_PROBES:?}" "${APP_URL:?}" "${APP_HOST:?}" "${APP_SERVICE?}"
-	if [[ -n "${WAZUH_STACK}" ]]; then
-		: "${APP_SERVICE:?}"
-	fi
+	: "${APP_DECODER:?}" "${APP_SECRET_PROBES:?}" "${APP_URL:?}" "${APP_HOST:?}"
 fi
 
 RUN="$(date -u +%Y%m%dT%H%M%S)-$$"
@@ -87,16 +82,6 @@ container_id() {
 	fi
 	[[ -n "${id}" ]] || fail "could not resolve the running container of $1"
 	echo "${id}"
-}
-
-# Returns: the other nodes that run a task of APP_SERVICE, comma separated, empty when every task runs on this node.
-remote_nodes() {
-	local self nodes
-	[[ -n "${APP_SERVICE}" ]] || return 0
-	self="$(container info --format '{{.Name}}')"
-	nodes="$(container service ps --filter desired-state=running --format '{{.Node}}' "${APP_SERVICE}")"
-	[[ -n "${self}" && -n "${nodes}" ]] || fail "could not find the node of ${APP_SERVICE}'s running task"
-	awk -v self="${self}" '$0 != self && !seen[$0]++ { out = out (out ? ", " : "") $0 } END { print out }' <<<"${nodes}"
 }
 
 count_lines() {
@@ -185,11 +170,8 @@ check_per_app_switch() {
 }
 
 check_secrets() {
-	local secret where barrier_text="${CANARY_MARKER}-i-barrier-${RUN}" remote
+	local secret where barrier_text="${CANARY_MARKER}-i-barrier-${RUN}"
 	local -a secrets
-	remote="$(remote_nodes)"
-	[[ -z "${remote}" ]] ||
-		fail "I: ${APP_TAG} runs on ${remote}, but the agent reads only this node's journal; ${REMOTE_APP_SKIP}, so a multi-node swarm is not covered (059 E)"
 	if [[ "${APP_SECRET_PROBES}" == "[]" ]]; then
 		echo "SKIP: I: ${APP_TAG} declares no files/wazuh/secret_probes.yml"
 		return 0

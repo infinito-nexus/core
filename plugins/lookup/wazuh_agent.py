@@ -7,22 +7,30 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.roles.applications.services.wazuh import (
     AGENT_ACTIVE_RECONNECTS,
-    AGENT_ID,
     AGENT_TIME_RECONNECT,
     MANAGER_ROLE,
 )
+from utils.roles.applications.services.wazuh.agents import agent_ids, agent_key
+
+SWARM_NODES_GROUP = "svc-swarm-node"
 
 LOCAL_INVENTORY_HOSTS = ("localhost", "127.0.0.1")
 
 
 class LookupModule(LookupBase):
-    """Return the Wazuh agent entry of the current inventory host.
+    """Return the Wazuh agent entry of inventory hosts.
 
-    The manager pre-registers this entry and the host's agent writes it to its
-    ``client.keys``, so both sides read it from here.
+    The manager pre-registers these entries and each host's agent writes its
+    own to its ``client.keys``, so both sides read them from here.
+
+    Args:
+        terms: inventory hosts; none means the current one.
 
     Returns:
-        ``{id, name, key, time_reconnect, active_window}``. ``name`` is
+        One ``{id, name, key, time_reconnect, active_window}`` per host.
+        ``id`` and ``key`` come from :mod:`utils.roles.applications.services.wazuh.agents`:
+        the manager's host keeps ``001`` and the vault key, every swarm node
+        derives its own. ``name`` is
         ``DOMAIN_PRIMARY`` when the inventory host is local (dev and CI name
         their only host ``localhost``, which says nothing in the dashboard),
         otherwise ``inventory_hostname``. ``key`` is the vault-generated agent
@@ -41,21 +49,24 @@ class LookupModule(LookupBase):
     ) -> list[dict[str, Any]]:
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
         templar = getattr(self, "_templar", None)
-        hostname = str(vars_["inventory_hostname"])
-        name = (
-            str(self._templar.template(vars_["DOMAIN_PRIMARY"]))
-            if hostname in LOCAL_INVENTORY_HOSTS
-            else hostname
+        groups = vars_.get("groups") or {}
+        managers = list(groups.get(MANAGER_ROLE) or [])
+        hosts = [str(t) for t in terms] if terms else [str(vars_["inventory_hostname"])]
+        manager_host = managers[0] if managers else hosts[0]
+        ids = agent_ids(
+            [*hosts, *(groups.get(SWARM_NODES_GROUP) or []), manager_host], manager_host
         )
-        key = lookup_loader.get("config", loader=self._loader, templar=templar).run(
-            [MANAGER_ROLE, "secrets.credentials.agent_key"], variables=vars_
-        )[0]
+        vault_key = lookup_loader.get(
+            "config", loader=self._loader, templar=templar
+        ).run([MANAGER_ROLE, "secrets.credentials.agent_key"], variables=vars_)[0]
+        primary = str(self._templar.template(vars_["DOMAIN_PRIMARY"]))
         return [
             {
-                "id": AGENT_ID,
-                "name": name,
-                "key": key,
+                "id": ids[host],
+                "name": primary if host in LOCAL_INVENTORY_HOSTS else host,
+                "key": agent_key(vault_key, host, manager_host),
                 "time_reconnect": AGENT_TIME_RECONNECT,
                 "active_window": AGENT_TIME_RECONNECT * AGENT_ACTIVE_RECONNECTS,
             }
+            for host in hosts
         ]

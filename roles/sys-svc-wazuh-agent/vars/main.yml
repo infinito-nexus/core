@@ -13,7 +13,8 @@ WAZUH_AGENT_FIM_DIFF_DIRS: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services
 WAZUH_AGENT_MANAGER_ROLE: "web-app-wazuh"
 WAZUH_AGENT_MANAGER_DEPLOYED: "{{ WAZUH_AGENT_MANAGER_ROLE in groups and groups[WAZUH_AGENT_MANAGER_ROLE] | length > 0 }}"
 WAZUH_AGENT_MANAGER_LOCAL: "{{ WAZUH_AGENT_MANAGER_ROLE in group_names }}"
-WAZUH_AGENT_ON_HOST: "{{ (WAZUH_AGENT_ENABLED | bool) and (WAZUH_AGENT_MANAGER_DEPLOYED | bool) and (WAZUH_AGENT_MANAGER_LOCAL | bool) }}"
+WAZUH_AGENT_SWARM_NODE: "{{ (IS_SWARM_MODE | bool) and inventory_hostname in (groups['svc-swarm-node'] | default([])) }}"
+WAZUH_AGENT_ON_HOST: "{{ (WAZUH_AGENT_ENABLED | bool) and (WAZUH_AGENT_MANAGER_DEPLOYED | bool) and ((WAZUH_AGENT_MANAGER_LOCAL | bool) or (WAZUH_AGENT_SWARM_NODE | bool)) }}"
 
 WAZUH_AGENT_VERSION: "{{ lookup('config', WAZUH_AGENT_MANAGER_ROLE, 'services.manager.version') }}"
 WAZUH_AGENT_PACKAGE: "wazuh-agent"
@@ -163,7 +164,7 @@ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS:
   pip: "requirements-pip.txt"
   packages: "requirements.txt"
 
-WAZUH_AGENT_RULESET: "{{ lookup('wazuh_ruleset', scope='host') }}"
+WAZUH_AGENT_RULESET: "{{ lookup('wazuh_ruleset', scope=('deployment' if (WAZUH_AGENT_SWARM_NODE | bool) else 'host')) }}"
 WAZUH_AGENT_JOURNALD_SYSTEM_TAGS: "{{ WAZUH_AGENT_RULESET.system_tags }}"
 WAZUH_AGENT_JOURNALD_ROOT_TAGS: "{{ (WAZUH_AGENT_RULESET.own | map(attribute='program') | list) + WAZUH_AGENT_JOURNALD_SYSTEM_TAGS }}"
 WAZUH_AGENT_JOURNALD_CONTAINER_TAGS: "{{ WAZUH_AGENT_RULESET.collected | map(attribute='program') | list }}"

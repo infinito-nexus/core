@@ -12,7 +12,7 @@ from utils.roles.applications.services.wazuh import (
     rule_block_errors,
     tag_errors,
 )
-from utils.roles.applications.services.wazuh_opt_in import (
+from utils.roles.applications.services.wazuh.opt_in import (
     opt_in_shape_errors,
     opt_out_errors,
 )

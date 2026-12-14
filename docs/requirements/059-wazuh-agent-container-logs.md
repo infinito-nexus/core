@@ -21,7 +21,7 @@ Current design: every container logs to journald with its `application_id` as ta
 ### B. App identity and context
 
 - [x] Every event carries its app tag as a decoded field, and identical message text from two tags stays two separate alerts.
-- [x] CI rejects a collected role whose tag is reserved or contains `systemd`, or whose entity, and so its decoder, another collected role shares. Pointer: `tag_errors` in [wazuh.py](../../utils/roles/applications/services/wazuh.py), [test_wazuh_tags.py](../../tests/lint/ansible/services/test_wazuh_tags.py).
+- [x] CI rejects a collected role whose tag is reserved or contains `systemd`, or whose entity, and so its decoder, another collected role shares. Pointer: `tag_errors` in [wazuh.py](../../utils/roles/applications/services/wazuh/__init__.py), [test_wazuh_tags.py](../../tests/lint/ansible/services/test_wazuh_tags.py).
 - [x] Docker lifecycle events (start, stop, die, exec) are attributed to their app through the compose project or swarm stack label, and health-check execs raise no alert.
 - [ ] A live OOM kill is attributed to its app on a real host.
   - Open: proven by logtest only (block + 96 samples); the dev stack's nested Docker emits no `oom` event, so a real host must run it.
@@ -47,8 +47,7 @@ Current design: every container logs to journald with its `application_id` as ta
 - [x] The installed agent version equals the manager version, and a newer agent fails the deploy before any change.
 - [x] On a host that runs the manager, the agent is installed after the manager and its pre-registration.
 - [x] The agent role deploys and passes on Debian, Arch Linux (source build with per-library dependency pins) and CentOS Stream 10.
-- [ ] The agent works on multi-node swarm hosts.
-  - Open: the agent runs only on the manager's host (one agent ID and key). The CLI test now fails check I with that reason for an app on another node instead of skipping it ([test.sh](../../roles/web-app-wazuh/files/test/test.sh)).
+- [x] The agent works on multi-node swarm hosts: every node runs an agent with its own ID and key, so the canary and check I cover an app on any node. Pointer: [agents.py](../../utils/roles/applications/services/wazuh/agents.py), [test_wazuh_agents.py](../../tests/unit/python/utils/roles/applications/services/test_wazuh_agents.py), `WAZUH_AGENT_SWARM_NODE` in [vars/main.yml](../../roles/sys-svc-wazuh-agent/vars/main.yml), [test_manager_host_gate.py](../../tests/unit/python/roles/sys-svc-wazuh-agent/test_manager_host_gate.py).
 
 ### F. Host file integrity
 

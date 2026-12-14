@@ -11,7 +11,7 @@ from utils.roles.applications.services.wazuh import (
 )
 
 
-def _run(hostname: str) -> dict:
+def _run(hostname: str, terms=(), groups=None):
     calls: list = []
 
     def _config(terms, **_k):
@@ -24,14 +24,15 @@ def _run(hostname: str) -> dict:
     with mock.patch("plugins.lookup.wazuh_agent.lookup_loader") as loader_mock:
         loader_mock.get.return_value = mock.MagicMock(run=_config)
         result = lm.run(
-            [],
+            list(terms),
             variables={
                 "inventory_hostname": hostname,
                 "DOMAIN_PRIMARY": "infinito.test",
+                "groups": groups or {},
             },
-        )[0]
+        )
     assert calls == [["web-app-wazuh", "secrets.credentials.agent_key"]], calls
-    return result
+    return result if terms else result[0]
 
 
 class TestWazuhAgent(unittest.TestCase):
@@ -54,6 +55,24 @@ class TestWazuhAgent(unittest.TestCase):
                 "active_window": AGENT_TIME_RECONNECT * AGENT_ACTIVE_RECONNECTS,
             },
         )
+
+    def test_every_swarm_node_gets_its_own_entry(self):
+        groups = {
+            "web-app-wazuh": ["mgr-01"],
+            "svc-swarm-node": ["mgr-01", "node-02", "node-03"],
+        }
+        entries = _run("mgr-01", ("mgr-01", "node-02", "node-03"), groups)
+        self.assertEqual([e["name"] for e in entries], ["mgr-01", "node-02", "node-03"])
+        self.assertEqual(
+            (entries[0]["id"], entries[0]["key"]), (AGENT_ID, "vault-agent-key")
+        )
+        self.assertEqual(len({e["id"] for e in entries}), 3)
+        self.assertEqual(len({e["key"] for e in entries}), 3)
+
+    def test_a_node_reads_the_entry_the_manager_registers_for_it(self):
+        groups = {"web-app-wazuh": ["mgr-01"], "svc-swarm-node": ["mgr-01", "node-02"]}
+        registered = _run("mgr-01", ("node-02",), groups)[0]
+        self.assertEqual(_run("node-02", groups=groups), registered)
 
 
 if __name__ == "__main__":

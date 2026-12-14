@@ -12,14 +12,13 @@ const alertsIndex = decodeDotenvQuotedValue(process.env.ALERTS_INDEX);
 const canaryWaitMs = Number(process.env.CANARY_WAIT_MS);
 const canaryPollMs = Number(process.env.CANARY_POLL_MS);
 const canaryApps = parseCanaryApps(process.env.CANARY_APPS);
-const remoteAppSkip = decodeDotenvQuotedValue(process.env.REMOTE_APP_SKIP);
 const transientProxyError =
   /Proxy connection timed out|Socks5 proxy rejected connection|Socket closed|socket hang up|ECONNRESET|ETIMEDOUT|ECONNREFUSED/i;
 
 /**
  * @param {string | undefined} raw the dotenv value of CANARY_APPS.
- * @returns {Array<{entity: string, base_url: string, decoder: string, program: string, node: string}>}
- *   every opted-in app that declares services.wazuh.canary; node is the other node its task runs on, empty when local.
+ * @returns {Array<{entity: string, base_url: string, decoder: string, program: string}>}
+ *   every opted-in app that declares services.wazuh.canary.
  */
 function parseCanaryApps(raw) {
   if (raw === undefined) throw new Error("CANARY_APPS is not set");
@@ -81,7 +80,6 @@ test("administrator: an app declares a Wazuh canary", () => {
 for (const app of canaryApps) {
   test(`administrator: a ${app.entity} request shows up as its canary alert in the dashboard`, async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    test.skip(app.node !== "", `${app.entity} runs on ${app.node}; ${remoteAppSkip}, skipping the canary`);
     const marker = `${app.entity}-pw-${Date.now()}`;
 
     await runAdminFlow(page, {

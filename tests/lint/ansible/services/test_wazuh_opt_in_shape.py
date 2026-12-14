@@ -3,7 +3,7 @@
 No role may wire Wazuh differently from the others: an opt-in is the shared
 service entry gated on the Wazuh role, a canary needs a published HTTP port,
 and secret probes belong to a role with a rule block. See
-:func:`utils.roles.applications.services.wazuh_opt_in.opt_in_shape_errors`.
+:func:`utils.roles.applications.services.wazuh.opt_in.opt_in_shape_errors`.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import unittest
 
 from utils.cache import ROLES_DIR
 from utils.cache.applications import get_application_defaults
-from utils.roles.applications.services.wazuh_opt_in import opt_in_shape_errors
+from utils.roles.applications.services.wazuh.opt_in import opt_in_shape_errors
 
 
 class TestWazuhOptInShape(unittest.TestCase):
