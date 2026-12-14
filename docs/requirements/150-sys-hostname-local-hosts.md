@@ -2,7 +2,7 @@
 
 ## User Story
 
-As an operator who deploys a host whose `DOMAIN_PRIMARY` exists in no DNS (a LAN-only host such as `hotel.domodekosmopolitoj`), I want [sys-hostname](../../roles/sys-hostname/) to write optional local `/etc/hosts` entries, so that the host resolves its own vhosts and the deploy no longer fails in the deferred OpenResty probe (`uri_probe_batch` of [deferred_probe.yml](../../roles/sys-stk-front-proxy/tasks/deferred_probe.yml)) with `Name or service not known`, and so that I can add my own static entries.
+As an operator who deploys a host whose `DOMAIN_PRIMARY` exists in no DNS (a LAN-only host such as `hotel.domodekosmopolitoj`), I want [sys-hostname](../../roles/sys-hostname/) to write optional local `/etc/hosts` entries, so that the host resolves its own vhosts and the deploy no longer fails in the deferred OpenResty probe (`uri_probe_batch` of [deferred_probe.yml](../../roles/svc-stack/tasks/deferred_probe.yml)) with `Name or service not known`, and so that I can add my own static entries.
 
 ## Decisions
 
@@ -11,11 +11,11 @@ As an operator who deploys a host whose `DOMAIN_PRIMARY` exists in no DNS (a LAN
   - `applications.sys-hostname.services.hosts.self_resolve`: boolean, default `false`.
   - `applications.sys-hostname.services.hosts.entries`: list of `{ip, names: [...]}`, default `[]`.
 - The role reads both through `lookup('config', 'sys-hostname', 'services.hosts...')`.
-- `self_resolve: true` maps every domain of `lookup('deploy_domains', group_names)` to `127.0.0.1`. The lookup already lives in the shared [plugins/lookup/](../../plugins/lookup/deploy_domains.py) directory, so the role loads it without moving it.
+- `self_resolve: true` maps every domain of `lookup('deploy_domains', group_names)` to `127.0.0.1`. The role uses the same [deploy_domains](../../roles/sys-preflight/lookup_plugins/deploy_domains.py) lookup as the pre-flight checks, without moving it.
 - Everything lives in one marked block managed by `blockinfile`. With `self_resolve: false` and no `entries` the block is removed again.
 - A name a manual entry lists keeps that address; self-resolution adds no second line for it.
 - The block is written in the constructor stage, after the placement (which `deploy_domains` needs) and before the pre-flight checks and the deferred probe, because both resolve deploy domains on the target.
-- The pre-flight domain check ([domains.yml](../../tasks/utils/constructor/preflight/domains.yml), `MODE_ASSERT`) keeps resolving through `getent hosts`. `getent` reads `/etc/hosts` through the `files` source of `nsswitch.conf`, so names in the block count as resolvable once the block is written first.
+- The pre-flight domain check ([domains.yml](../../roles/sys-preflight/tasks/domains.yml), `MODE_ASSERT`) keeps resolving through `getent hosts`. `getent` reads `/etc/hosts` through the `files` source of `nsswitch.conf`, so names in the block count as resolvable once the block is written first.
 - The early `DOMAIN_TEST` DNS check of [01_constructor.yml](../../tasks/stages/01_constructor.yml) is skipped with `self_resolve: true`, since such a host deliberately uses no DNS for its own domains and that check runs before the block exists.
 - Hosts inside a container skip the block like the hostname line, since the container runtime owns their `/etc/hosts`.
 
