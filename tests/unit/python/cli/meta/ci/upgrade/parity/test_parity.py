@@ -265,6 +265,49 @@ class TestAllow(unittest.TestCase):
                 )
             )
 
+    def test_the_shipped_bind_moves_are_allowed_only_with_the_hardcoded_address(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        env = "/opt/compose/api/.env/env"
+        compose = "/opt/compose/fider/compose.yml"
+        for path, line in (
+            (env, "API_HOST=0.0.0.0"),
+            (env, "BRIDGY_BIND=0.0.0.0:8080"),
+            (compose, '      ADAPTER_HOST: "0.0.0.0"'),
+        ):
+            self.assertEqual(allow.allowance_for(path, "+", line, shipped).kind, "bind")
+            self.assertIsNone(allow.allowance_for(path, "-", line, shipped))
+        for path, line in (
+            (env, "API_HOST=::"),
+            (env, "API_HOST="),
+            (env, "BRIDGY_BIND=[::]:8080"),
+            (compose, '      ADAPTER_HOST: "::"'),
+        ):
+            self.assertIsNone(allow.allowance_for(path, "+", line, shipped))
+
+    def test_the_shipped_unspecified_range_guards_are_security(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        moodle = "/opt/compose/moodle/.env/env"
+        self.assertEqual(
+            allow.allowance_for(
+                moodle, "-", "MOODLE_EGRESS_BLOCKED_HOSTS=127.0.0.0/8,0.0.0.0", shipped
+            ).kind,
+            "security",
+        )
+        self.assertEqual(
+            allow.allowance_for(
+                moodle,
+                "+",
+                "MOODLE_EGRESS_BLOCKED_HOSTS=127.0.0.0/8,0.0.0.0/8",
+                shipped,
+            ).kind,
+            "security",
+        )
+        self.assertIsNone(
+            allow.allowance_for(
+                moodle, "+", "MOODLE_EGRESS_BLOCKED_HOSTS=127.0.0.0/8", shipped
+            )
+        )
+
     def test_a_mapping_root_is_refused(self):
         with self.assertRaises(TypeError):
             self._read("kind: redeploy\n")
