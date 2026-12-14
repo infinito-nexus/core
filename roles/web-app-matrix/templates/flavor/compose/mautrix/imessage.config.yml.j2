@@ -26,7 +26,7 @@ appservice:
     # The default method of deploying mautrix-imessage is using a websocket proxy, so it doesn't need a http server
     # To use a http server instead of a websocket, set websocket_proxy to null in the homeserver section,
     # and set the port below to a real port.
-    hostname: 0.0.0.0
+    hostname: {{ lookup('bind_any', application_id, all_families="''") }}
     port: null
     # Optional TLS certificates to listen for https instead of http connections.
     tls_key: null
