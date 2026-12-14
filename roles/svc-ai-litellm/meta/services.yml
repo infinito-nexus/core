@@ -63,11 +63,20 @@ litellm:
       interval: 900
       width: 3
   remote_models:
-    - alias: openai/gpt-4o-mini
-      model: openai/gpt-4o-mini
+    - alias: openai/gpt-5.4-mini
+      model: openai/gpt-5.4-mini
       provider: openai
+    - alias: anthropic/claude-haiku-5-5
+      model: anthropic/claude-haiku-5-5
+      provider: anthropic
     - alias: anthropic/claude-sonnet-5-5
       model: anthropic/claude-sonnet-5-5
+      provider: anthropic
+    - alias: anthropic/claude-opus-5-5
+      model: anthropic/claude-opus-5-5
+      provider: anthropic
+    - alias: anthropic/claude-fable-5-2
+      model: anthropic/claude-fable-5-2
       provider: anthropic
     - alias: openrouter/auto
       model: openai/openrouter/auto

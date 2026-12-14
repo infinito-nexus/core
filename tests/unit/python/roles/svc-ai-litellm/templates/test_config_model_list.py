@@ -266,7 +266,12 @@ class TestNoBackend(unittest.TestCase):
             render(keys={"openai": "sk-test", "anthropic": "sk-ant-test"})
         )
         self.assertEqual(
-            set(published), {"openai/gpt-4o-mini", "anthropic/claude-sonnet-5-5"}
+            set(published),
+            {
+                model["alias"]
+                for model in REMOTE_MODELS
+                if model["provider"] in ("openai", "anthropic")
+            },
         )
 
     def test_an_unkeyed_provider_publishes_nothing(self) -> None:
@@ -512,7 +517,10 @@ class TestKeyPools(unittest.TestCase):
         policies = render(keys={"anthropic": self.KEYS})["router_settings"][
             "model_group_retry_policy"
         ]
-        self.assertEqual(set(policies), {self.ALIAS})
+        self.assertEqual(
+            set(policies),
+            {m["alias"] for m in REMOTE_MODELS if m["provider"] == "anthropic"},
+        )
         self.assertEqual(
             policies[self.ALIAS]["BadRequestErrorRetries"],
             2,
@@ -528,7 +536,10 @@ class TestKeyPools(unittest.TestCase):
         policies = render(keys={"anthropic": self.KEYS, "openai": "sk-oa-fixture"})[
             "router_settings"
         ]["model_group_retry_policy"]
-        self.assertNotIn("openai/gpt-4o-mini", policies)
+        openai = [m["alias"] for m in REMOTE_MODELS if m["provider"] == "openai"]
+        self.assertTrue(openai)
+        for alias in openai:
+            self.assertNotIn(alias, policies)
 
     def test_the_config_names_variables_never_key_values(self) -> None:
         rendered = json.dumps(render(keys={"anthropic": self.KEYS}))
