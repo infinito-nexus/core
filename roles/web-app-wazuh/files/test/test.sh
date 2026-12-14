@@ -71,7 +71,8 @@ emit() {
 		--log-driver=journald --log-opt="tag=$1" "${TEST_IMAGE}" echo "$3" >/dev/null
 }
 
-# Exception: swarm names a task container <stack>_<key>.<slot>.<task>, so the ID comes from the running task, not the compose name.
+# Param: $1 container name of the service.
+# Returns: the 12-character ID of its running container; with WAZUH_STACK set, the one of the running swarm task.
 container_id() {
 	local id
 	if [[ -z "${WAZUH_STACK}" ]]; then
@@ -83,7 +84,7 @@ container_id() {
 	echo "${id}"
 }
 
-# Exception: the agent reads only this node's journal, so an app task on another node never reaches Wazuh.
+# Returns: the other nodes that run a task of APP_SERVICE, comma separated, empty when every task runs on this node.
 remote_nodes() {
 	local self nodes
 	[[ -n "${APP_SERVICE}" ]] || return 0

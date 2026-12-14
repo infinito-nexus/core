@@ -6,7 +6,6 @@
   register: wazuh_securityadmin_digest
   changed_when: false
 
-# Exception: the marker lives in the indexer's data volume, next to the security index it describes, so a fresh volume has none and the config is always applied there.
 - name: "🔍 Read the digest of the last applied security config"
   ansible.builtin.shell: >-
     container exec {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}

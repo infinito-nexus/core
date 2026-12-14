@@ -35,7 +35,7 @@ git-webhook:
       - "python3"
       - "-c"
       - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
-  lifecycle: alpha
+  lifecycle: beta
 wazuh:
   enabled: true
   rule_block: 101100

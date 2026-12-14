@@ -60,7 +60,6 @@
     <description>Pixelfed OAuth token request.</description>
   </rule>
 
-  <!-- Exception: level 1, not 0: Wazuh keeps no level-0 match for if_matched_sid, so 101042 would never fire; 1 stays below the alert threshold. -->
   <rule id="101041" level="1">
     <if_sid>101000</if_sid>
     <field name="status" type="pcre2">^40[13]$</field>

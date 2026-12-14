@@ -49,6 +49,21 @@ from utils.cache.applications import get_application_defaults, get_canonical_vol
 
 
 class LookupModule(LookupBase):
+    def _rendered(self, value: Any) -> Any:
+        """Render the Jinja in a registry value.
+
+        Args:
+            value: a raw ``meta/volumes.yml`` value.
+
+        Returns:
+            The value with its Jinja rendered, because Ansible never re-templates a
+            lookup's return value and a Jinja source would otherwise reach the caller
+            as the raw string; any other value unchanged.
+        """
+        if isinstance(value, str) and "{{" in value and self._templar is not None:
+            return self._templar.template(trust_as_template(value))
+        return value
+
     def run(
         self,
         terms: list[Any] | None,
@@ -91,11 +106,7 @@ class LookupModule(LookupBase):
 
         docker_name = entry.get("name", "")
         mounts = entry.get("mounts", [])
-        source = entry.get("source", "")
-        # Exception: Ansible never re-templates a lookup's return value, so a
-        # Jinja source would reach the caller as the raw string.
-        if isinstance(source, str) and "{{" in source and self._templar is not None:
-            source = self._templar.template(trust_as_template(source))
+        source = self._rendered(entry.get("source", ""))
         resolved = {
             "name": entry.get("name") or name,
             "semantic_name": name,

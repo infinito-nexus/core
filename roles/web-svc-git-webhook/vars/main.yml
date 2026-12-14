@@ -4,13 +4,11 @@ entity_name: "{{ application_id | entity_name }}"
 
 GIT_WEBHOOK_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 GIT_WEBHOOK_PATH: "/github"
-# Exception: one megabyte above the receiver's own limit (WEBHOOK_MAX_BYTES), so a body between the two reaches the receiver and is refused and alerted there instead of silently at the proxy.
 GIT_WEBHOOK_PROXY_MAX_BODY: "{{ ((GIT_WEBHOOK_MAX_BYTES | int) // 1048576 + 1) ~ 'M' }}"
 GIT_WEBHOOK_STATE_DB: "{{ [lookup('volume', application_id, 'state').target, 'deliveries.sqlite'] | path_join }}"
 GIT_WEBHOOK_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.webhook_secret') }}"
 GIT_WEBHOOK_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.github_webhook_token') }}"
 GIT_WEBHOOK_PROVIDER_URLS: "{{ lookup('config', 'sys-ctl-hlth-deployed-code', 'services.deployed-code.providers') }}"
-# Exception: one path per provider, so each delivery is verified with the scheme and secret of the provider that signed it; a provider without a secret is not served.
 GIT_WEBHOOK_PROVIDERS:
   /github:
     provider: github

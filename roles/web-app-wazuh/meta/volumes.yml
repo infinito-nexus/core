@@ -120,7 +120,6 @@ wazuh_manager_conf:
   mounts:
     - service: manager
       target: /wazuh-config-mount/etc/ossec.conf
-# Exception: the image copies /wazuh-config-mount into /var/ossec with a plain `cp -r` at start: a new file lands root:root with this mode, an existing one keeps its own. wazuh-authd runs as root, so root-only read is enough.
 wazuh_authd_pass:
   type: secret
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'authd.pass' ] | path_join }}"
@@ -214,7 +213,6 @@ manager_filebeat_key_pem:
   mounts:
     - service: manager
       target: /etc/ssl/filebeat.key
-# Exception: a directory bind outside every path the image seeds or overwrites at start (PERMANENT_DATA, PERMANENT_DATA_EXCP, /wazuh-config-mount), so Ansible alone decides which rule files exist.
 manager_ruleset:
   type: bind
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'ruleset' ] | path_join }}"

@@ -31,7 +31,6 @@ wazuh-agent:
     version: "{{ lookup('config', 'web-app-wazuh', 'services.manager.version') }}-1"
   batch: false
 
-# Exception: cmake and gcc come from their shared ids, and curl ships with every Arch host as a pacman dependency.
 wazuh-agent-build:
   Archlinux:
     - base-devel

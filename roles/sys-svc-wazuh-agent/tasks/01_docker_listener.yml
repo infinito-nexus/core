@@ -30,7 +30,7 @@
 
 - name: "📄 Copy the Docker listener's pinned requirements"
   ansible.builtin.copy:
-    src: "docker_listener/{{ item }}"
+    src: "{{ item }}"
     dest: "{{ [ WAZUH_AGENT_DOCKER_LISTENER_REQUIREMENTS_DIR, item ] | path_join }}"
     owner: root
     group: root

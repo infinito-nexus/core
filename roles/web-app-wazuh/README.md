@@ -271,6 +271,19 @@ The manager does not scan itself: `vulnerability-detection.disable_scan_manager=
 
 Variant matrix: [variants.yml](./meta/variants.yml). Service flags and image pins: [services.yml](./meta/services.yml). Credentials: [secrets.yml](./meta/secrets.yml). RBAC roles: [rbac.yml](./meta/rbac.yml).
 
+Why some values in [vars/main.yml](./vars/main.yml) and the tasks look the way they do:
+
+- **Credentials never in an argv.** `WAZUH_API_BEARER_CONFIG` and the API login in [02_agents.yml](./tasks/02_agents.yml) hand curl a config that bash's `printf` builtin writes into a process substitution, so the token and the password come from the container environment and never show up in the host's `ps` or in Docker's exec events. The agent registration keeps stdin free for its JSON body.
+- **Logtest prefix.** `wazuh-logtest` predecodes a syslog line, so every sample gets `WAZUH_LOGTEST_PREFIX` (a fixed timestamp and the manager's host name) in front of `<program>[1]: `.
+- **Cert owners.** `wazuh-indexer` and `wazuh-dashboard` run as `1000:1000`, the manager's `wazuh` user as `999:999`. Each service reads its `0400` certs only when it owns them.
+- **Securityadmin marker.** The digest of the last applied security config lives in the indexer's data volume, next to the index it describes, so a fresh volume has no marker and always gets the config.
+- **`authd.pass` mode `0400`.** The image copies `/wazuh-config-mount` into `/var/ossec` with a plain `cp -r` at start: a new file lands `root:root` with the mounted mode, an existing one keeps its own. `wazuh-authd` runs as root.
+- **Certs in swarm.** Swarm ignores `depends_on`, so [tasks/certs/swarm.yml](./tasks/certs/swarm.yml) generates the certs before the stack deploys. In compose the manager waits for `certs_generator` to complete.
+- **Ruleset file order.** Wazuh loads decoder and rule files in file-name order across all directories, and a file that sorts before the one defining its parent fails the whole ruleset ("Parent decoder name invalid"). The base files carry the `9000-` prefix, which sorts after Wazuh's own `0010-` to `0999-` files and before every app's `<entity>_*.xml`.
+- **Canary host.** The canary goes to the app's published port on the host itself (`WAZUH_APP_CANARY_HOST`), because a host may not reach its own public domain. `0.0.0.0` is a bind address, not a target, so it becomes `127.0.0.1`.
+- **Destructor scope.** The Playwright stage before the destructor hook loads each tested app's `vars/main.yml`, which outranks this role's vars for the rest of the play. The hook therefore pins `application_id: web-app-wazuh`, or every `WAZUH_*` variable would resolve against the last tested app.
+- **Alert levels.** An unsupported provider setting raises level 3 (`WAZUH_GIT_SETTINGS_UNSUPPORTED_LEVEL`): low, but above 0, so it shows in the dashboard instead of looking checked. A commit that never reached the default branch raises level 12, above the other deployed-code findings, because it skipped review. journald's "Suppressed N messages" raises level 7: above the level-5 app errors, because one flooding container can get other apps' lines dropped (log-flood evasion), and below 8, because most suppressions are chatty containers. `87903` is Wazuh's own "Docker: Container started" rule; the Docker samples use it to prove that a foreign project is not attributed.
+
 ## Further Resources
 
 - [Wazuh Official Website](https://wazuh.com/)

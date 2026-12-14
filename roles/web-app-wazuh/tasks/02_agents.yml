@@ -1,5 +1,4 @@
 ---
-# Exception: curl reads the API credentials and the token from a config that bash's printf builtin writes into a process substitution inside the manager container, so they come from the environment and never appear in an argv the host's ps or Docker's exec events would show; the register call keeps stdin for its JSON body.
 - name: "🔑 Authenticate to the Wazuh manager API"
   ansible.builtin.shell:
     cmd: >-

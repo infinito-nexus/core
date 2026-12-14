@@ -1,5 +1,4 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-{# Exception: swarm ignores depends_on, so in swarm tasks/certs/swarm.yml generates the certs before the stack deploys. #}
 {% set certs_generator_dependency = {'certs_generator': {'condition': 'service_completed_successfully'}} if IS_COMPOSE_MODE else {} %}
   {% if IS_COMPOSE_MODE %}
   {% set service_name = 'certs_generator' %}
