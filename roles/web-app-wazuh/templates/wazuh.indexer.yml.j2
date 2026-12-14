@@ -1,4 +1,4 @@
-network.host: "0.0.0.0"
+network.host: "{{ lookup('bind_any', application_id) }}"
 node.name: "{{ WAZUH_INDEXER_CONTAINER }}"
 cluster.name: "wazuh-cluster"
 path.data: {{ lookup('volume', application_id, 'indexer_data').target }}
