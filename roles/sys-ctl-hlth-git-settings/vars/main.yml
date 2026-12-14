@@ -1,6 +1,8 @@
 ---
 system_service_id: sys-ctl-hlth-git-settings
 
+HLTH_GIT_SETTINGS_API_URL: "{{ lookup('config', 'sys-ctl-hlth-git-settings', 'services.git-settings.api_url') }}"
+HLTH_GIT_SETTINGS_TIMEOUT: "{{ lookup('config', 'sys-ctl-hlth-git-settings', 'services.git-settings.timeout') }}"
 HLTH_GIT_SETTINGS_SCHEDULE: "{{ lookup('config', 'sys-ctl-hlth-git-settings', 'services.git-settings.schedule') }}"
 
 HLTH_GIT_SETTINGS_PROVIDER: "web-svc-git-webhook"

@@ -3,6 +3,7 @@
 deployed-code:
   lifecycle: beta
   schedule: "*-*-* *:40:00"
+  timeout: 120
   checkouts: []
   proof_checkout: ""
   providers:

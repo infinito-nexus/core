@@ -17,6 +17,12 @@ git-webhook:
   image: python
   version: 3.13-slim
   name: git-webhook
+  max_bytes: 5242880
+  replay_days: 7
+  api_url: "https://api.github.com"
+  api_timeout: 15
+  pr_attempts: 4
+  pr_delay: 10
   # nocheck: default-placement-manager  the replay store is a SQLite file on a local volume, so exactly one replica on one node may write it.
   placement: manager
   min_storage: 160MB

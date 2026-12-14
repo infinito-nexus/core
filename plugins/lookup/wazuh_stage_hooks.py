@@ -32,8 +32,12 @@ class LookupModule(LookupBase):
         self, terms, variables: dict[str, Any] | None = None, **kwargs
     ) -> list[str]:
         if len(terms) != 1:
-            raise AnsibleError("lookup('wazuh_stage_hooks') takes exactly one hook point.")
+            raise AnsibleError(
+                "lookup('wazuh_stage_hooks') takes exactly one hook point."
+            )
         base = (variables or {}).get("playbook_dir")
         if not base:
-            raise AnsibleError("lookup('wazuh_stage_hooks'): 'playbook_dir' is unavailable.")
+            raise AnsibleError(
+                "lookup('wazuh_stage_hooks'): 'playbook_dir' is unavailable."
+            )
         return hook_roles(Path(str(base)) / "roles", str(terms[0]).strip())

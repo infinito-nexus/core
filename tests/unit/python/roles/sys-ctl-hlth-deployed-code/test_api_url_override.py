@@ -47,8 +47,7 @@ class TestDeployedCodeApiUrl(unittest.TestCase):
                 settings["api_url"],
                 f"{{{{ HLTH_DEPLOYED_CODE_PROVIDERS.{name}.api_url }}}}",
             )
-        defaults = load_yaml(str(ROLE_DIR / ROLE_FILE_DEFAULTS_MAIN))
-        self.assertNotIn("HLTH_DEPLOYED_CODE_API_URL", defaults)
+        self.assertFalse((ROLE_DIR / ROLE_FILE_DEFAULTS_MAIN).exists())
 
 
 if __name__ == "__main__":

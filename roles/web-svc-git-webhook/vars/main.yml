@@ -2,6 +2,12 @@
 application_id: web-svc-git-webhook
 entity_name: "{{ application_id | entity_name }}"
 
+GIT_WEBHOOK_MAX_BYTES: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.max_bytes') }}"
+GIT_WEBHOOK_REPLAY_DAYS: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.replay_days') }}"
+GIT_WEBHOOK_API_URL: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.api_url') }}"
+GIT_WEBHOOK_API_TIMEOUT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.api_timeout') }}"
+GIT_WEBHOOK_PR_ATTEMPTS: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.pr_attempts') }}"
+GIT_WEBHOOK_PR_DELAY: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.pr_delay') }}"
 GIT_WEBHOOK_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 GIT_WEBHOOK_PATH: "/github"
 GIT_WEBHOOK_PROXY_MAX_BODY: "{{ ((GIT_WEBHOOK_MAX_BYTES | int) // 1048576 + 1) ~ 'M' }}"
