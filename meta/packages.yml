@@ -180,6 +180,7 @@ incus:
     repo:
       copr: neelc/incus
       chroot: rhel+epel-10-x86_64
+  batch: false
 
 iproute:
   Archlinux:

@@ -48,6 +48,10 @@
       so list every project domain there too.
     quiet: true
 
+- name: "📦 Install Incus"
+  package_install: # nocheck: package-install svc-virt-incus installs the same id after its optional Zabbly repository
+    id: incus
+
 - name: "🚀 Start the Incus daemon"
   ansible.builtin.systemd_service:
     name: incus.socket
