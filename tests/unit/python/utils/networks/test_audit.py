@@ -136,6 +136,14 @@ class TestTextFindings(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(text_findings(line), [(1, ":: bind")])
 
+    def test_a_literal_next_to_the_lookup_is_still_a_finding(self):
+        self.assertEqual(
+            text_findings(
+                "listen: \"[::]:22\" {{ lookup('bind_any', application_id, all_families='*') }}"
+            ),
+            [(1, ":: bind")],
+        )
+
     def test_a_lone_nginx_ipv6_listen_also_lacks_its_ipv4_twin(self):
         self.assertEqual(
             text_findings("listen [::]:8080;"),
@@ -145,6 +153,7 @@ class TestTextFindings(unittest.TestCase):
     def test_a_bind_from_the_lookup_or_to_a_host_is_no_finding(self):
         for line in (
             "address = \"{{ lookup('bind_any', application_id, 8200) }}\"",
+            "server.host: {{ lookup('bind_any', application_id, all_families=\"'::'\") }}",
             "    listen {{ target }};",
             "bind_address: ::1",
             "listen fd00::1:8080;",
