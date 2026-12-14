@@ -21,6 +21,7 @@
   when:
     - VALIDATE | bool
     - (DOMAIN_PRIMARY | network_of) != 'tor'
+    - not (lookup('config', 'sys-hostname', 'services.hosts.self_resolve') | bool)
 
 - name: 🔀 Merge variables
   ansible.builtin.include_tasks: ./tasks/utils/constructor/variables.yml
@@ -80,6 +81,11 @@
 - name: 🔄 update device
   ansible.builtin.include_role:
     name: update
+
+- name: "📇 Write the local /etc/hosts entries before anything resolves a deploy domain"
+  ansible.builtin.include_role:
+    name: sys-hostname
+    tasks_from: hosts.yml
 
 - name: "🛫 Pre-flight checks"
   ansible.builtin.include_role:

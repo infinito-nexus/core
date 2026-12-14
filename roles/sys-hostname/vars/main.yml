@@ -1,0 +1,7 @@
+---
+SYS_HOSTNAME_HOSTS_SELF_RESOLVE: "{{ lookup('config', 'sys-hostname', 'services.hosts.self_resolve') | bool }}"
+SYS_HOSTNAME_HOSTS_ENTRIES: "{{ lookup('config', 'sys-hostname', 'services.hosts.entries') }}"
+SYS_HOSTNAME_HOSTS_LINES: >-
+  {{ SYS_HOSTNAME_HOSTS_ENTRIES
+     | etc_hosts_lines(lookup('deploy_domains', group_names) if SYS_HOSTNAME_HOSTS_SELF_RESOLVE | bool else []) }}
+SYS_HOSTNAME_HOSTS_MARKER: "# {mark} {{ SOFTWARE_NAME }} sys-hostname managed hosts"
