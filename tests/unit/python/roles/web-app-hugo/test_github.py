@@ -11,7 +11,10 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-hugo"
-TASKS = load_yaml_any(str(ROLE / "tasks/03_github.yml"), default_if_missing=[])
+TASKS = [
+    *load_yaml_any(str(ROLE / "tasks/03_github.yml"), default_if_missing=[]),
+    *load_yaml_any(str(ROLE / "tasks/04_github_stage.yml"), default_if_missing=[]),
+]
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 FIELDS = VARS["HUGO_GITHUB_REPO_FIELDS"]
 STEP = VARS["HUGO_GITHUB_COUNT_STEP"]
