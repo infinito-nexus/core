@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import TestCase, main, mock
 
 import cli.contributing.security.scan.__main__ as scan_main
+from utils.cache.files import read_text
 from utils.docker.image.discovery import ImageRef
 from utils.security.pipeline import pipeline
 
@@ -339,7 +340,9 @@ class TestScanTree(TestCase):
                     P, [target], {"sha256:abc": "m"}, config, layout, runner
                 )
             osv_input = root / "run" / "abc.osv.cdx.json"
-            written = json.loads(osv_input.read_text()) if osv_input.is_file() else None
+            written = (
+                json.loads(read_text(str(osv_input))) if osv_input.is_file() else None
+            )
         return calls, written
 
     def test_osv_scans_without_the_packages_a_distro_package_owns(self):
