@@ -512,7 +512,10 @@ class TestTheStoreCredentialsSeed(unittest.TestCase):
         module = module_from_spec(rotation)
         assert rotation.loader is not None
         rotation.loader.exec_module(module)
-        environment = Environment(undefined=StrictUndefined)
+        environment = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
         paths = [
             environment.from_string(path).render(
                 OPENBAO_STORE_SEMAPHORE_PATH=role_value("OPENBAO_STORE_SEMAPHORE_PATH"),
@@ -551,7 +554,10 @@ def holds(conditions: str | list[str], **facts: Any) -> bool:
     Returns:
         Whether every condition holds.
     """
-    environment = Environment(undefined=StrictUndefined)
+    environment = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     environment.filters["bool"] = bool
     listed = conditions if isinstance(conditions, list) else [conditions]
     return all(environment.compile_expression(c)(**facts) for c in listed)
