@@ -26,7 +26,7 @@ def main() -> None:
     ).start()
     uvicorn.run(
         create_app(repository),
-        host="0.0.0.0",  # noqa: S104 - the container network is the only interface and the proxy fronts it
+        host=os.environ["API_HOST"],
         port=int(os.environ["API_PORT"]),
         proxy_headers=True,
         forwarded_allow_ips="*",
