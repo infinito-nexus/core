@@ -65,7 +65,7 @@ openpost:
     swarm:
       enabled: true
   image: ghcr.io/getopenpost/openpost
-  version: "v7.42.2"
+  version: "v7.45.0"
   update:
     type: registry_tags
     image: ghcr.io/getopenpost/openpost
