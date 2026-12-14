@@ -94,7 +94,7 @@
     - "'web-app-semaphore' in group_names"
     - semaphore_store_rotation_identity is defined
     - (groups.get('web-app-openbao') or []) | length > 0
-    - hostvars[groups['web-app-openbao'] | first].run_once_web_app_openbao is defined
+    - (hostvars[groups['web-app-openbao'] | first].run_once_web_app_openbao) is defined
   block:
     - name: "🔍 Find the store entries OpenBao holds no live version of"
       ansible.builtin.include_role:

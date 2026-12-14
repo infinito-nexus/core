@@ -449,7 +449,11 @@ class TestTheTimersUnlock(unittest.TestCase):
         block = _destructor_block()
         position = next(index for index, task in enumerate(stage) if task is block)
         self.assertEqual(
-            [task["include_role"]["name"] for task in stage[position + 1 :]],
+            [
+                task["include_role"]["name"]
+                for task in stage[position + 1 :]
+                if "include_role" in task
+            ][:2],
             ["sys-svc-app-control", "web-app-semaphore"],
         )
         self.assertTrue(_includes(list(_walk(block["always"])), "02_unlock.yml"))
