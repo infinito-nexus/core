@@ -5,4 +5,4 @@ local:
   index: 84
   outside_pool: true
 ipv6:
-  state: pending
+  state: verified
