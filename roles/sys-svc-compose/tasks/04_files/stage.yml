@@ -21,6 +21,7 @@
   with_first_found:
     - files: "{{ compose_env_sources }}"
       skip: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Stage the compose override of '{{ application_id }}'"
   stack_host_template:

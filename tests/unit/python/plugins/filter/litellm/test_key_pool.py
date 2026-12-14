@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest import mock
+import unittest.mock
 
 from ansible.parsing.vault import (
     EncryptedString,
@@ -173,7 +173,7 @@ class TestVaultedKeys(unittest.TestCase):
         vaulted = EncryptedString(
             ciphertext=VaultLib(secrets).encrypt("sk-ant-vaulted").decode()
         )
-        with mock.patch.object(
+        with unittest.mock.patch.object(
             VaultSecretsContext, "_current", VaultSecretsContext(secrets)
         ):
             pools = litellm_key_pools(

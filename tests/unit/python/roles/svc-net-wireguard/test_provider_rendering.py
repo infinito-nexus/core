@@ -183,7 +183,7 @@ def variant(key: str, replacement: str = "") -> str:
     """
     Args:
         key: the wg-quick hook whose rendering loop the variant replaces.
-        replacement: the name of a loop in fixtures/hooks to render instead;
+        replacement: the path of a loop below fixtures/hooks to render instead;
             empty drops the hook.
 
     Returns:
@@ -294,14 +294,14 @@ class TestProviderRendering(unittest.TestCase):
 
     def test_predown_deletes_what_postup_added(self) -> None:
         self.assertEqual([], teardown_findings(self.rendered))
-        unreversed = variant("PreDown", "pre_down_unreversed")
+        unreversed = variant("PreDown", "pre/down/unreversed")
         self.assertTrue(teardown_findings(render(source=unreversed)))
 
     def test_a_restart_after_an_unclean_stop_finds_no_stale_rule(self) -> None:
         self.assertEqual([], restart_findings(self.rendered))
         controls = {
             "without PreUp": variant("PreUp"),
-            "intolerant PreUp": variant("PreUp", "pre_up_intolerant"),
+            "intolerant PreUp": variant("PreUp", "pre/up/intolerant"),
         }
         for name, source in controls.items():
             with self.subTest(control=name):
@@ -311,9 +311,9 @@ class TestProviderRendering(unittest.TestCase):
         wider = render(profile=WIDER)
         self.assertEqual([], rescope_findings(wider, self.rendered))
         self.assertEqual([], rescope_findings(self.rendered, wider))
-        per_rule = variant("PreUp", "pre_up_per_rule")
+        per_rule = variant("PreUp", "pre/up/per_rule")
         self.assertTrue(rescope_findings(wider, render(source=per_rule)))
-        intolerant = variant("PreDown", "pre_down_intolerant")
+        intolerant = variant("PreDown", "pre/down/intolerant")
         self.assertTrue(
             rescope_findings(self.rendered, render(source=intolerant, profile=WIDER))
         )

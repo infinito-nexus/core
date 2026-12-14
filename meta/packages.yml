@@ -173,6 +173,7 @@ incus:
     - qemu-system-x86
   RedHat:
     - incus
+  batch: false
   centos:
     source: copr
     names:
@@ -180,7 +181,6 @@ incus:
     repo:
       copr: neelc/incus
       chroot: rhel+epel-10-x86_64
-  batch: false
 
 iproute:
   Archlinux:

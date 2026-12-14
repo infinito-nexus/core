@@ -111,7 +111,10 @@
     quiet: true
 
 - name: "📦 Add the Zabbly Incus LTS 6.0 repository"
-  ansible.builtin.include_tasks: zabbly.yml
+  ansible.builtin.include_tasks:
+    file: zabbly.yml
+    apply:
+      become: true
   when: INCUS_SOURCE == 'zabbly'
 
 - name: "📦 Install Incus"
