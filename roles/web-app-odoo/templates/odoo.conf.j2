@@ -22,7 +22,7 @@ log_level = info
 log_handler = :INFO
 
 ; Server settings
-http_interface = 0.0.0.0
+http_interface = {{ lookup('bind_any', application_id) }}
 http_port = {{ container_port }}
 gevent_port = {{ container_websocket_port }}
 proxy_mode = True
