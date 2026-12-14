@@ -23,7 +23,7 @@ Every container logs to journald under one contract, set by [sys-svc-container](
 
 - **Opt out** with `services.wazuh.enabled: false` and a `services.wazuh.reason` in the role's `meta/services.yml`. The lint [test_wazuh_opt_out.py](../../tests/lint/ansible/services/test_wazuh_opt_out.py) fails an opt-out without a reason.
 - **Cap** collection with `services.svc-wazuh-agent.collection.all_apps: false` in [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/meta/services.yml); the agent then collects only the roles that ship rules. The default is on.
-- **Rules stay opt-in.** A role ships decoders, rules and samples only with a `services.wazuh.rule_block` (see Custom ruleset). Every other collected role gets its base parent decoder `infinito-<entity>`, so its lines are decoded and attributed, and alert only through Wazuh's default rules.
+- **Rules stay opt-in.** A role ships decoders, rules and samples only with a `services.wazuh.rule_block` (see Custom ruleset). Every role opts in the same way; the lint [test_wazuh_opt_in_shape.py](../../tests/lint/ansible/services/test_wazuh_opt_in_shape.py) fails an entry that is not the gated shared service shown under Rule IDs, a canary without `services.<entity>.ports.local.http`, and secret probes outside a role with a rule block. Every other collected role gets its base parent decoder `infinito-<entity>`, so its lines are decoded and attributed, and alert only through Wazuh's default rules.
 
 Risks of collecting everything:
 

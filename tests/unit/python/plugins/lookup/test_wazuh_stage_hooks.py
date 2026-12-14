@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ansible.errors import AnsibleError
 
-from plugins.lookup.stage_hooks import LookupModule, hook_roles
+from plugins.lookup.wazuh_stage_hooks import LookupModule, hook_roles
 from utils import PROJECT_ROOT
 
 

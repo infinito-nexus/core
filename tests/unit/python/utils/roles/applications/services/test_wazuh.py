@@ -9,9 +9,12 @@ from utils.roles.applications.services.wazuh import (
     RESERVED_TAGS,
     docker_rule_ids,
     load_samples,
-    opt_out_errors,
     rule_block_errors,
     tag_errors,
+)
+from utils.roles.applications.services.wazuh_opt_in import (
+    opt_in_shape_errors,
+    opt_out_errors,
 )
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
@@ -433,6 +436,71 @@ class TestOptOutErrors(unittest.TestCase):
             "web-app-matomo": {},
         }
         self.assertEqual(opt_out_errors(applications), [])
+
+
+GATE = "{{ 'web-app-wazuh' in group_names }}"
+GOOD = {
+    "bond": 1,
+    "enabled": GATE,
+    "shared": GATE,
+    "rule_block": 101000,
+    "canary": True,
+}
+PORTS = {"pixelfed": {"ports": {"local": {"http": 8040}}}}
+
+
+class TestOptInShapeErrors(unittest.TestCase):
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.roles_dir = Path(self._tmpdir.name)
+
+    def tearDown(self):
+        self._tmpdir.cleanup()
+
+    def _errors(self, wazuh, services=None, probes=None):
+        if probes is not None:
+            target = self.roles_dir / "web-app-pixelfed" / "files" / "wazuh"
+            target.mkdir(parents=True)
+            (target / "secret_probes.yml").write_text(probes)
+        config = {} if wazuh is None else {"wazuh": wazuh}
+        applications = {
+            "web-app-pixelfed": {"services": {**(services or PORTS), **config}}
+        }
+        return opt_in_shape_errors(applications, self.roles_dir)
+
+    def test_the_shared_opt_in_passes(self):
+        self.assertEqual(
+            self._errors(GOOD, probes="- secret: pw\n  path: /login\n"), []
+        )
+
+    def test_an_opt_out_with_a_reason_passes(self):
+        self.assertEqual(self._errors({"enabled": False, "reason": "no logs"}), [])
+
+    def test_a_hard_coded_opt_in_fails(self):
+        errors = self._errors({**GOOD, "enabled": True, "shared": True})
+        self.assertTrue(any("must both be" in error for error in errors), errors)
+
+    def test_a_missing_bond_or_rule_block_fails(self):
+        for key in ("bond", "rule_block"):
+            with self.subTest(key=key):
+                self.assertTrue(
+                    self._errors({k: v for k, v in GOOD.items() if k != key})
+                )
+
+    def test_a_canary_without_an_http_port_fails(self):
+        errors = self._errors(GOOD, services={"pixelfed": {}})
+        self.assertTrue(any("ports.local.http" in error for error in errors), errors)
+
+    def test_secret_probes_without_an_opt_in_fail(self):
+        self.assertTrue(self._errors(None, probes="- secret: pw\n  path: /login\n"))
+
+    def test_a_probe_without_a_path_fails(self):
+        errors = self._errors(GOOD, probes="- secret: pw\n")
+        self.assertTrue(any("secret and path" in error for error in errors), errors)
+
+    def test_an_unknown_key_fails(self):
+        errors = self._errors({**GOOD, "tag": "pixelfed"})
+        self.assertTrue(any("unknown keys" in error for error in errors), errors)
 
 
 class TestLoadSamples(unittest.TestCase):

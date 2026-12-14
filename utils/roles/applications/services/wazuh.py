@@ -369,30 +369,6 @@ def tag_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
     return errors
 
 
-def opt_out_errors(applications: dict[str, Any]) -> list[str]:
-    """Check that every role that switches Wazuh off says why.
-
-    Args:
-        applications: role id to merged application defaults, unrendered.
-
-    Returns:
-        One message per role whose ``services.wazuh.enabled`` is a literal
-        ``false`` without a non-empty ``services.wazuh.reason``.
-    """
-    errors = []
-    for role in sorted(applications):
-        config = _wazuh_config(applications[role])
-        if config is None or config.get("enabled") is not False:
-            continue
-        reason = config.get(OPT_OUT_REASON_KEY)
-        if not isinstance(reason, str) or not reason.strip():
-            errors.append(
-                f"{role}: services.wazuh.enabled is false, so its container logs never reach "
-                f"Wazuh; add services.wazuh.{OPT_OUT_REASON_KEY} with the reason"
-            )
-    return errors
-
-
 def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
     """Check every role's Wazuh rule block, rule files and samples.
 
