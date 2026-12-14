@@ -1,5 +1,7 @@
 server {
-    listen 80 default_server;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }} default_server;
+{% endfor %}
 
     {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
 
