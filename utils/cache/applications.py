@@ -55,7 +55,7 @@ _META_TOPICS: tuple[str, ...] = (
 
 
 _META_NON_GENERIC_TOPICS: frozenset[str] = frozenset(
-    {"main", "variants", "volumes", "secrets", "users"}
+    {"main", "variants", "migration", "volumes", "secrets", "users"}
 )
 
 
@@ -117,7 +117,8 @@ def _build_role_base_config(
 
     Bespoke topics are reshaped instead of placed verbatim:
 
-    `meta/main.yml`, `meta/variants.yml` → skipped (ansible/build mechanism).
+    `meta/main.yml`, `meta/variants.yml`, `meta/migration.yml` → skipped
+                         (ansible/build/CI mechanism).
     `meta/volumes.yml`  → canonical dict-of-dicts parked in
                          `_CANONICAL_VOLUMES_BY_ROLE` (kept OUT of this payload
                          so its raw Jinja `source:` strings never hit the

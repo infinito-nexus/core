@@ -192,7 +192,7 @@ if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 		make setup && "${matrix_cmd[@]}"
 	}
 	migration_pass1 baseline_matrix
-	migration_pass2 "${matrix_cmd[@]}"
+	migration_pass2 "${matrix_cmd[@]}" --migration-upgrade
 else
 	"${matrix_cmd[@]}"
 fi

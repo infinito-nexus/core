@@ -43,6 +43,21 @@ users:
 """
 APPLICATIONS = {"web-app-kept": {}, "web-app-plain": {}}
 USERS = {"administrator": {"username": "administrator"}}
+MESH_NODE = f"""\
+ansible_host: 10.100.0.2
+ansible_connection: ssh
+ansible_python_interpreter: /usr/bin/python3
+applications:
+  svc-net-wireguard:
+    networks:
+      meshes:
+        - name: swarm
+      interfaces:
+        - name: swarm
+          address: 10.100.0.2
+    secrets:
+      credentials:
+        mesh_private_key: {_vault(10)}"""
 
 
 def _tree(root: Path) -> Path:
@@ -80,6 +95,20 @@ def _carried() -> tuple[dict, str, list[str]]:
             if (root / name).is_file()
         ]
     return document, text, files
+
+
+def _carried_mesh_node() -> dict:
+    """
+    Returns:
+        the host_vars of a node the baseline moved onto a mesh, as carried
+        for a tree that knows svc-net-wireguard.
+    """
+    with tempfile.TemporaryDirectory() as raw:
+        host_vars = Path(raw) / "host_vars" / "wrk.yml"
+        host_vars.parent.mkdir()
+        host_vars.write_text(MESH_NODE, encoding="utf-8")
+        carry(Path(raw), {"svc-net-wireguard": {}}, USERS)
+        return load_document(host_vars)
 
 
 def _inventories(*names: str) -> list[str]:
@@ -137,6 +166,21 @@ class TestCarry(unittest.TestCase):
         )
         self.assertIn("raw: Unknown application 'web-svc-css'", errors)
         self.assertIn("raw: Missing default for web-app-kept: services.css", errors)
+
+    def test_a_mesh_node_keeps_its_transport_and_mesh_identity(self) -> None:
+        document = _carried_mesh_node()
+        mesh = document["applications"]["svc-net-wireguard"]
+        self.assertEqual(document["ansible_host"], "10.100.0.2")
+        self.assertEqual(document["ansible_connection"], "ssh")
+        self.assertEqual(mesh["networks"]["interfaces"][0]["address"], "10.100.0.2")
+        self.assertIn("mesh_private_key", mesh["secrets"]["credentials"])
+
+    def test_negative_control_the_rest_of_a_mesh_node_goes(self) -> None:
+        document = _carried_mesh_node()
+        self.assertNotIn("ansible_python_interpreter", document)
+        self.assertNotIn(
+            "meshes", document["applications"]["svc-net-wireguard"]["networks"]
+        )
 
     def test_main_refuses_a_missing_tree(self) -> None:
         with (

@@ -175,6 +175,7 @@ def role_is_stack(role_dir) -> bool:
 ROLE_FILE_META_MAIN = "meta/main.yml"
 ROLE_FILE_META_SERVICES = "meta/services.yml"
 ROLE_FILE_META_VARIANTS = "meta/variants.yml"
+ROLE_FILE_META_MIGRATION = "meta/migration.yml"
 ROLE_FILE_META_SERVER = "meta/server.yml"
 ROLE_FILE_META_CSP = "meta/csp.yml"
 ROLE_FILE_META_DOMAINS = "meta/domains.yml"
@@ -279,6 +280,17 @@ ROLE_FILES: dict[str, dict[str, object]] = {
         "description": (
             "Matrix-deploy variant overrides. Only iterated for primary "
             "apps addressable via ``--apps``."
+        ),
+        "types": [
+            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
+            *_all(allowed=False),
+        ],
+    },
+    ROLE_FILE_META_MIGRATION: {
+        "description": (
+            "Release tags whose own deploy of the application fails in "
+            "migration pass 1, so the baseline resolution skips them. Merged "
+            "with the root ``meta/migration.yml``."
         ),
         "types": [
             {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},

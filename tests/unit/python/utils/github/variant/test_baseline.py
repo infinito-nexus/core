@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import subprocess
 import tempfile
 import unittest
@@ -18,6 +19,9 @@ def _image(version: str, name: str = "postgres") -> dict:
 
 def _reader(history: dict[str, dict | None]):
     return history.get
+
+
+_resolve = functools.partial(baseline.resolve, broken={})
 
 
 class TestMajor(unittest.TestCase):
@@ -69,7 +73,7 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": _image("17"),
             "v3.0.0": _image("19"),
         }
-        result = baseline.resolve("svc-db", _image("19"), _TAGS, _reader(history))
+        result = _resolve("svc-db", _image("19"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "v2.1.0")
         self.assertEqual(
             [(s.baseline, s.current) for s in result.selections], [("17", "19")]
@@ -89,7 +93,7 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": doc("17", "7"),
             "v3.0.0": doc("18", "7"),
         }
-        result = baseline.resolve("app", doc("18", "7"), _TAGS, _reader(history))
+        result = _resolve("app", doc("18", "7"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "v1.1.0")
         self.assertEqual(
             {s.dependency: s.tag for s in result.selections},
@@ -101,13 +105,13 @@ class TestResolve(unittest.TestCase):
     ) -> None:
         history = {tag: _image("latest") for tag in _TAGS}
         self.assertEqual(
-            baseline.resolve("app", _image("latest"), _TAGS, _reader(history)).tag, ""
+            _resolve("app", _image("latest"), _TAGS, _reader(history)).tag, ""
         )
         for old, new in (("17.4", "17.4"), ("17.4-alpine", "17.4.0-alpine")):
             with self.subTest(old=old, new=new):
                 history = {tag: _image(old) for tag in _TAGS}
                 self.assertEqual(
-                    baseline.resolve("app", _image(new), _TAGS, _reader(history)).tag,
+                    _resolve("app", _image(new), _TAGS, _reader(history)).tag,
                     "",
                 )
 
@@ -127,7 +131,7 @@ class TestResolve(unittest.TestCase):
                     "v2.1.0": _image(new),
                     "v3.0.0": _image(new),
                 }
-                result = baseline.resolve("app", _image(new), _TAGS, _reader(history))
+                result = _resolve("app", _image(new), _TAGS, _reader(history))
                 self.assertEqual(result.tag, "v1.0.0")
                 (selection,) = result.selections
                 self.assertEqual(
@@ -143,7 +147,7 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": _image("15.8"),
             "v3.0.0": _image("15.8"),
         }
-        result = baseline.resolve("app", _image("15.8"), _TAGS, _reader(history))
+        result = _resolve("app", _image("15.8"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "v1.0.0")
         self.assertEqual(
             [(s.rule, s.baseline) for s in result.selections],
@@ -166,7 +170,7 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": doc("17", "7.2"),
             "v3.0.0": doc("17", "7.4"),
         }
-        result = baseline.resolve("app", doc("17", "7.4"), _TAGS, _reader(history))
+        result = _resolve("app", doc("17", "7.4"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "v1.0.0")
         self.assertEqual(
             {s.dependency: (s.tag, s.origin) for s in result.selections},
@@ -178,7 +182,7 @@ class TestResolve(unittest.TestCase):
             with self.subTest(old=old, new=new):
                 history = {tag: _image(old) for tag in _TAGS}
                 self.assertEqual(
-                    baseline.resolve("app", _image(new), _TAGS, _reader(history)).tag,
+                    _resolve("app", _image(new), _TAGS, _reader(history)).tag,
                     "",
                 )
 
@@ -196,7 +200,7 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": doc("17", "7"),
             "v3.0.0": doc("18", "7"),
         }
-        result = baseline.resolve("app", doc("18", "7"), _TAGS, _reader(history))
+        result = _resolve("app", doc("18", "7"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "v1.1.0")
         self.assertEqual(
             baseline.parse_versions(baseline.versions(result)),
@@ -205,7 +209,7 @@ class TestResolve(unittest.TestCase):
 
     def test_a_renamed_image_is_not_compared_across_names(self) -> None:
         history = {tag: _image("10", name="mysql") for tag in _TAGS}
-        result = baseline.resolve("app", _image("11", "mariadb"), _TAGS, history.get)
+        result = _resolve("app", _image("11", "mariadb"), _TAGS, history.get)
         self.assertEqual(result.tag, "")
 
     def test_no_baseline_once_the_role_is_absent_from_a_tag(self) -> None:
@@ -216,15 +220,13 @@ class TestResolve(unittest.TestCase):
             "v2.1.0": _image("19"),
             "v3.0.0": _image("19"),
         }
-        result = baseline.resolve("app", _image("19"), _TAGS, _reader(history))
+        result = _resolve("app", _image("19"), _TAGS, _reader(history))
         self.assertEqual(result.tag, "")
         self.assertIn("no baseline", baseline.render(result))
 
     def test_tags_that_are_no_release_are_skipped(self) -> None:
         history = {"latest": _image("1"), "v1.0.0": _image("2")}
-        result = baseline.resolve(
-            "app", _image("3"), ("latest", "v1.0.0"), _reader(history)
-        )
+        result = _resolve("app", _image("3"), ("latest", "v1.0.0"), _reader(history))
         self.assertEqual(result.tag, "v1.0.0")
 
 
@@ -346,7 +348,7 @@ class TestModeTags(unittest.TestCase):
             per_mode, {"compose": ("v101.0.0", "v102.0.0"), "swarm": ("v102.0.0",)}
         )
         resolved = {
-            mode: baseline.resolve("app", _image("17"), tags, documents.get).tag
+            mode: _resolve("app", _image("17"), tags, documents.get).tag
             for mode, tags in per_mode.items()
         }
         self.assertEqual(resolved, {"compose": "v101.0.0", "swarm": ""})
@@ -375,7 +377,7 @@ class TestArchitectureTags(unittest.TestCase):
             {"amd64": ("v101.0.0", "v102.0.0"), "arm64": ("v102.0.0",)},
         )
         resolved = {
-            architecture: baseline.resolve("app", _image("17"), tags, documents.get).tag
+            architecture: _resolve("app", _image("17"), tags, documents.get).tag
             for architecture, tags in per_architecture.items()
         }
         self.assertEqual(resolved, {"amd64": "v101.0.0", "arm64": ""})
@@ -408,13 +410,13 @@ class TestVariantTags(unittest.TestCase):
     def test_a_release_lacking_the_row_variant_is_no_candidate(self) -> None:
         per_index, documents = self._per_index()
         self.assertEqual(per_index[2], ("v102.0.0", "v103.0.0"))
-        result = baseline.resolve("app", _image("16.4"), per_index[2], documents.get)
+        result = _resolve("app", _image("16.4"), per_index[2], documents.get)
         self.assertEqual(result.tag, "v102.0.0")
 
     def test_negative_control_variant_zero_keeps_the_oldest_release(self) -> None:
         per_index, documents = self._per_index()
         self.assertEqual(per_index[0], ("v101.0.0", "v102.0.0", "v103.0.0"))
-        result = baseline.resolve("app", _image("16.4"), per_index[0], documents.get)
+        result = _resolve("app", _image("16.4"), per_index[0], documents.get)
         self.assertEqual(result.tag, "v101.0.0")
 
 

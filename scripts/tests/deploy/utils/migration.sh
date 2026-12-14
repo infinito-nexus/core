@@ -5,6 +5,9 @@
 #   INFINITO_MIGRATION_BASELINE  baseline release tag (vX.Y.Z); empty: not a migration row
 #   RUNNER_TEMP                  directory the baseline checkout lands in
 #   GITHUB_STEP_SUMMARY          optional; both passes append their outcome
+#
+# Exports (pass 2):
+#   INFINITO_DOMAIN              the domain pass 1 deployed the baseline on; .env is regenerated with it
 
 _migration_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 
@@ -97,12 +100,34 @@ migration_pass1() {
 	_migration_summary "pass 1: baseline deploy" "passed (compat fixups: ${compat})"
 }
 
+# Output: the INFINITO_DOMAIN the .env of the baseline checkout resolved in pass 1
+migration_domain() {
+	local dir domain
+	dir="$(migration_checkout)" || return
+	domain="$(
+		unset INFINITO_DOMAIN
+		# shellcheck source=/dev/null
+		. "${dir}/.env" >/dev/null
+		printf '%s\n' "${INFINITO_DOMAIN:-}"
+	)"
+	if [[ -z "${domain}" ]]; then
+		echo "[ERROR] ${dir}/.env names no INFINITO_DOMAIN; pass 2 would upgrade the stack under another domain than pass 1 deployed it on" >&2
+		return 1
+	fi
+	printf '%s\n' "${domain}"
+}
+
 # Param: $1.. the deploy command of the tree under test
 migration_pass2() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
-	local rc=0
-	echo ">>> MIGRATION PASS 2: upgrade the ${tag} stack to the tree under test"
-	"$@" || rc=$?
+	local domain rc=0
+	domain="$(migration_domain)" || return
+	echo ">>> MIGRATION PASS 2: upgrade the ${tag} stack on ${domain} to the tree under test"
+	export INFINITO_DOMAIN="${domain}"
+	make -C "${_migration_root}" dotenv || rc=$?
+	if ((rc == 0)); then
+		"$@" || rc=$?
+	fi
 	if ((rc != 0)); then
 		echo "::error title=Upgrade deploy failed (from ${tag})::migration pass 2 failed: upgrading the stack the baseline ${tag} deployed to the tree under test exited rc=${rc}; the baseline deploy itself passed" >&2
 		_migration_summary "pass 2: upgrade to HEAD" "failed (rc=${rc})"

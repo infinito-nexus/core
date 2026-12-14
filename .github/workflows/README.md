@@ -254,6 +254,21 @@ older release may pin an image never published for that architecture. One
 role can therefore have a different baseline per mode, architecture and
 variant, or none in one of them, and a migrating row draws only from the
 architectures that have one.
+
+A release whose own deploy is known to fail in pass 1 is marked broken and is
+no candidate. The root `meta/migration.yml` marks tags broken across roles,
+each entry carrying `scope` (`all` or a list of role ids); a role's own
+`roles/<role>/meta/migration.yml` marks tags broken for that role alone and
+carries no `scope`. Both list entries under `broken:` with `tag` (a release
+tag), `task` (the failing task, as the deploy log names it) and `reason`, and
+the resolution merges them. The mark belongs to the role whose row deployed
+the baseline, even when the failing task is in a role that row pulls in. A
+skipped tag hands over to the next eligible one; a role with no eligible tag
+left has no baseline, so its rows install fresh instead of failing, and
+`cli.meta.ci.baseline` names the skipped tags with their reasons.
+`tests/lint/ansible/roles/meta/test_migration_markers.py` refuses an entry
+missing a key, naming no release tag or one older than `BASELINE_FLOOR`
+(stale), or scoping an unknown role.
 `python -m cli.meta.ci.baseline [--mode <mode>] [--architecture <arch>] [--variant <i>] <role>`
 prints, per mode and architecture, the baseline and, per dependency, its
 version there and at `HEAD` and which rule chose it. Versions without a

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from ruamel.yaml.comments import CommentedMap
 
+from cli.administration.inventory.mesh.owned import adopt_host_owned
 from cli.administration.inventory.ruamel_io import dump_document, load_document
 from utils.cache.applications import get_application_defaults
 from utils.cache.files import PROJECT_ROOT
@@ -57,7 +58,9 @@ def credentials_of(
         users: user ids the tree under test knows.
 
     Returns:
-        The credentials of *document* the tree under test can take over.
+        The credentials of *document* the tree under test can take over, and
+        the transport and mesh identity its host owns, so a node the baseline
+        moved onto a mesh stays reachable and keeps its keys.
     """
     kept = CommentedMap()
     if document.get(BECOME_KEY) is not None:
@@ -69,6 +72,7 @@ def credentials_of(
     for key, section in sections:
         if section:
             kept[key] = section
+    adopt_host_owned(kept, document)
     return kept
 
 
@@ -112,7 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         "inventories beside it, in place to the credentials pass 2 reuses: "
         "host_vars keep the become password and the secrets.credentials of "
         "every application and the password and credentials of every user the "
-        "tree under test knows; every other YAML file goes, so init rebuilds it "
+        "tree under test knows, plus the transport and mesh identity their host "
+        "owns; every other YAML file goes, so init rebuilds it "
         "against the current role contract."
     )
     parser.add_argument("inventory", type=Path)

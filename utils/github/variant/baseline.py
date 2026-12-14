@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.github.variant.markers import broken_baselines
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
     from typing import Any
 
@@ -84,11 +85,15 @@ class Baseline(NamedTuple):
     role: the role id.
     tag: the oldest candidate tag, empty when the role has none.
     selections: every dependency that found a candidate, oldest tag first.
+    skipped: ``(tag, reason)`` per tag that offered a candidate but is
+        marked broken in a ``meta/migration.yml``, newest first; with an
+        empty *tag* it names why no baseline is left.
     """
 
     role: str
     tag: str
     selections: tuple[Selection, ...]
+    skipped: tuple[tuple[str, str], ...] = ()
 
 
 def major(version: Any) -> int | None:
@@ -158,11 +163,30 @@ def _tag_key(tag: str) -> tuple[int, int, int]:
     return int(first), int(second), int(third)
 
 
+def _candidates(
+    tag: str,
+    before: dict[str, Dependency],
+    pending: dict[str, Dependency],
+    picked: Mapping[str, Selection],
+) -> list[Selection]:
+    found = []
+    for path, dep in pending.items():
+        old = before.get(path)
+        if path in picked or old is None or old.name != dep.name:
+            continue
+        rule = candidate_rule(old.version, dep.version)
+        if rule is not None:
+            found.append(Selection(path, dep.name, old.version, dep.version, tag, rule))
+    return found
+
+
 def resolve(
     role: str,
     current: Any,
     tags: Sequence[str],
     read: Callable[[str], Any | None],
+    *,
+    broken: Mapping[str, str],
 ) -> Baseline:
     """Args:
     role: the role id.
@@ -170,6 +194,9 @@ def resolve(
     tags: release tags, in any order; anything not ``vX.Y.Z`` is skipped.
     read: the role's ``meta/services.yml`` in a tag, ``None`` when the tag
         does not carry it.
+    broken: reason per release tag whose own deploy of *role* is known to
+        fail (:func:`utils.github.variant.markers.broken_baselines`); such a
+        tag is no candidate, so the next eligible tag takes its place.
     """
     pending = {
         path: dep
@@ -179,6 +206,7 @@ def resolve(
     picks: dict[str, Selection] = {}
     fallbacks: dict[str, Selection] = {}
     walked: dict[str, dict[str, Dependency]] = {}
+    skipped: list[tuple[str, str]] = []
     releases = sorted((tag for tag in tags if RELEASE_TAG.match(tag)), key=_tag_key)
     for tag in reversed(releases):
         if len(picks) == len(pending):
@@ -186,19 +214,18 @@ def resolve(
         document = read(tag)
         if document is None:
             break
-        before = walked[tag] = dependencies(document)
-        for path, dep in pending.items():
-            old = before.get(path)
-            if path in picks or old is None or old.name != dep.name:
-                continue
-            rule = candidate_rule(old.version, dep.version)
-            if rule is None:
-                continue
-            found = Selection(path, dep.name, old.version, dep.version, tag, rule)
-            (picks if rule == LOWER_MAJOR else fallbacks)[path] = found
+        before = dependencies(document)
+        found = _candidates(tag, before, pending, picks)
+        if found and tag in broken:
+            skipped.append((tag, broken[tag]))
+            continue
+        walked[tag] = before
+        for selection in found:
+            target = picks if selection.rule == LOWER_MAJOR else fallbacks
+            target[selection.dependency] = selection
     chosen = [picks.get(path) or fallbacks[path] for path in {**fallbacks, **picks}]
     if not chosen:
-        return Baseline(role, "", ())
+        return Baseline(role, "", (), tuple(skipped))
     origin_tag = min((selection.tag for selection in chosen), key=_tag_key)
     at_origin = walked[origin_tag]
     selections = sorted(
@@ -213,12 +240,12 @@ def resolve(
         ),
         key=lambda selection: (_tag_key(selection.tag), selection.dependency),
     )
-    return Baseline(role, origin_tag, tuple(selections))
+    return Baseline(role, origin_tag, tuple(selections), tuple(skipped))
 
 
-def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+def all_release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
     """Returns:
-    the release tags of *root* from :data:`BASELINE_FLOOR` on.
+    every ``vX.Y.Z`` tag of *root*.
     """
     listed = subprocess.run(
         ["git", "tag", "--list", "v*"],
@@ -227,10 +254,15 @@ def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
         text=True,
         check=True,
     ).stdout.split()
+    return tuple(tag for tag in listed if RELEASE_TAG.match(tag))
+
+
+def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
+    """Returns:
+    the release tags of *root* from :data:`BASELINE_FLOOR` on.
+    """
     floor = _tag_key(BASELINE_FLOOR)
-    return tuple(
-        tag for tag in listed if RELEASE_TAG.match(tag) and _tag_key(tag) >= floor
-    )
+    return tuple(tag for tag in all_release_tags(root) if _tag_key(tag) >= floor)
 
 
 def services_in_tags(
@@ -351,7 +383,7 @@ def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     ):
         return Baseline(role, "", ())
     documents = services_in_tags(role, tags)
-    return resolve(role, current, tags, documents.get)
+    return resolve(role, current, tags, documents.get, broken=broken_baselines(role))
 
 
 def baseline_of(
@@ -413,9 +445,13 @@ def parse_versions(text: str) -> list[tuple[str, str, str]]:
 
 
 def render(baseline: Baseline) -> str:
+    skipped = [f"  skipped {tag}: {reason}" for tag, reason in baseline.skipped]
     if not baseline.tag:
-        return f"{baseline.role}: no baseline"
-    lines = [f"{baseline.role}: baseline {baseline.tag}"]
+        if not skipped:
+            return f"{baseline.role}: no baseline"
+        header = f"{baseline.role}: no baseline left, every candidate is broken"
+        return "\n".join([header, *skipped])
+    lines = [f"{baseline.role}: baseline {baseline.tag}", *skipped]
     lines += [
         f"  {selection.dependency} ({selection.name}): "
         f"{selection.origin or 'absent'} in {baseline.tag} -> "
