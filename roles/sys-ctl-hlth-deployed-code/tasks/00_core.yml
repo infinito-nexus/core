@@ -28,6 +28,32 @@
     git_clients_dest: "{{ HLTH_DEPLOYED_CODE_DIR }}"
     git_clients_notify: []
 
+- name: "🔍 Read the commit, origin and changes of the deploy's own checkout"
+  ansible.builtin.command:
+    argv: "{{ ['git', '-C', playbook_dir] + item }}"
+  loop:
+    - [rev-parse, --verify, HEAD]
+    - [config, --get, remote.origin.url]
+    - [status, --porcelain=v1, --untracked-files=no]
+  loop_control:
+    label: "{{ item | join(' ') }}"
+  register: hlth_deployed_code_controller
+  delegate_to: localhost
+  become: false
+  run_once: true
+  changed_when: false
+  when: HLTH_DEPLOYED_CODE_RECORD | bool
+
+- name: "📝 Record the commit this deploy runs from"
+  ansible.builtin.set_fact:
+    hlth_deployed_code_records: >-
+      {{ [{
+           'repository': hlth_deployed_code_controller.results[1].stdout | trim | regex_replace('//[^/@]+@', '//'),
+           'commit': hlth_deployed_code_controller.results[0].stdout | trim,
+           'provider': HLTH_DEPLOYED_CODE_RECORD_PROVIDER,
+           'modified': hlth_deployed_code_controller.results[2].stdout_lines | length
+         }] if (HLTH_DEPLOYED_CODE_RECORD | bool) else [] }}
+
 - name: 📄 Store the checkouts and their providers
   copy:
     content: "{{ HLTH_DEPLOYED_CODE_CONFIG | to_nice_json }}"

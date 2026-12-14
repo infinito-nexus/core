@@ -215,16 +215,79 @@ def check_checkout(checkout, forge, timeout):
     return events
 
 
+def check_record(record, forge):
+    """Return the findings of one deployed commit recorded without a checkout on the host.
+
+    The deploy writes the commit the controller deployed from, its origin and
+    how many tracked files differed from that commit, so a production host
+    without a checkout is checked like one with it: a deploy from uncommitted
+    changes, a commit not on the default branch and an unverified commit each
+    raise their finding.
+
+    Args:
+        record: ``{repository, commit, provider, modified}`` from the deploy.
+        forge: the provider the repository lives on.
+    """
+    label = f"deployed:{clean(record['repository'])}"
+    commit = record["commit"]
+    events = []
+    if int(record["modified"]) > 0:
+        events.append(
+            finding(
+                "modified",
+                label,
+                commit=commit,
+                path=f"{record['modified']} uncommitted files on the deploy controller",
+                status="M",
+            )
+        )
+    if forge.api is None:
+        raise CheckError(f"no {forge.name} API URL is configured")
+    if not forge.api.token:
+        raise CheckError(f"the {forge.name} token file is empty")
+    repo = forge.adapter.repository(record["repository"], forge.api_url)
+    if not repo:
+        raise CheckError(
+            f"{clean(record['repository'])} is not a {forge.name} repository"
+        )
+    branch = forge.adapter.default_branch(forge.api, repo)
+    if not forge.adapter.merged_into(forge.api, repo, commit, branch):
+        events.append(finding("unmerged", label, commit=commit, branch=branch))
+    verified, reason = forge.adapter.commit_verification(forge.api, repo, commit)
+    if not verified:
+        events.append(finding("unverified", label, commit=commit, reason=reason))
+    return events
+
+
 def run(config, timeout):
     """Return every finding and failed check of every checkout, then the run summary.
 
     Args:
-        config: ``checkouts`` (each a ``path`` and its ``provider``) and ``providers`` (each an ``api_url`` and ``token_file``).
+        config: ``checkouts`` (each a ``path`` and its ``provider``), ``deployed`` (the
+            commits the deploy recorded, each ``{repository, commit, provider, modified}``)
+            and ``providers`` (each an ``api_url`` and ``token_file``).
         timeout: seconds per git command and API request.
     """
     checkouts = config["checkouts"]
+    deployed = config["deployed"]
     forges = {}
     events = []
+    for record in deployed:
+        name = record.get("provider") or ""
+        try:
+            if name not in forges:
+                forges[name] = Forge(name, config["providers"].get(name) or {}, timeout)
+            events += check_record(record, forges[name])
+        except (CheckError, ValueError) as failure:
+            events.append(
+                finding(
+                    "error",
+                    f"deployed:{clean(record.get('repository', ''))}",
+                    check="deployed",
+                    commit=record.get("commit", ""),
+                    reason=failure,
+                )
+            )
     for checkout in checkouts:
         name = checkout.get("provider") or ""
         try:
@@ -241,6 +304,7 @@ def run(config, timeout):
         {
             "dc_kind": "run",
             "dc_checkouts": str(len(checkouts)),
+            "dc_deployed": str(len(deployed)),
             "dc_findings": str(len(events) - errors),
             "dc_errors": str(errors),
         }

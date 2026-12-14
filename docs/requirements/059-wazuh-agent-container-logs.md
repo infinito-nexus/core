@@ -61,8 +61,7 @@ Current design: every container logs to journald with its `application_id` as ta
 - [x] A push to a default branch without a merged pull request raises an alert.
 - [x] An hourly check reports drift of the GitHub settings against a reviewed expected state, and a failed check is its own alert, never "no drift".
 - [x] On hosts with a git checkout, a local change, a commit not on main or a commit GitHub does not verify raises an alert.
-- [ ] Production hosts without a checkout record the deployed commit and are checked the same way.
-  - Open: not built yet; the deploy does not record its commit.
+- [x] Production hosts without a checkout record the deployed commit and are checked the same way. Pointer: the record tasks in [00_core.yml](../../roles/sys-ctl-hlth-deployed-code/tasks/00_core.yml), `check_record` in [script.py](../../roles/sys-ctl-hlth-deployed-code/files/python/script.py), `TestDeployedRecord` in [test_script.py](../../tests/unit/python/roles/sys-ctl-hlth-deployed-code/files/test_script.py).
 - [ ] The org webhook and both read-only bot tokens are set up on GitHub, and the expected state is generated with `--print-current` and reviewed.
   - Open: GitHub organization setup by its owner, not code.
 - [ ] Signed Gitea webhook deliveries (`X-Gitea-Signature`) for pushes and branch deletions to a default branch raise their alert; unsigned and wrongly signed deliveries are rejected and alerted.

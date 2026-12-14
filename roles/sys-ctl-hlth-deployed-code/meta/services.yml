@@ -5,6 +5,9 @@ deployed-code:
   schedule: "*-*-* *:40:00"
   timeout: 120
   checkouts: []
+  deployed:
+    record: true
+    provider: github
   proof_checkout: ""
   providers:
     github:

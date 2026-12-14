@@ -43,8 +43,9 @@ def git(*args):
 
 
 class FakeApi:
-    def __init__(self, unverified=(), failure=None, token="token"):  # noqa: S107 - a fake API client's placeholder token
+    def __init__(self, unverified=(), failure=None, token="token", unmerged=()):  # noqa: S107 - a fake API client's placeholder token
         self.unverified = unverified
+        self.unmerged = unmerged
         self.failure = failure
         self.token = token
         self.paths = []
@@ -53,6 +54,13 @@ class FakeApi:
         self.paths.append(path)
         if self.failure:
             raise script.CheckError(self.failure)
+        if path.endswith("/pulls"):
+            sha = path.rsplit("/", 2)[-2]
+            if sha in self.unmerged:
+                return []
+            return [{"merged_at": "2026-12-01T00:00:00Z", "base": {"ref": "main"}}]
+        if path.count("/") == 3 and path.startswith("/repos/"):
+            return {"default_branch": "main"}
         if path.endswith("/signature"):
             sha = path.rsplit("/", 2)[-2]
             if sha in self.unverified:
@@ -256,6 +264,7 @@ class TestCheckout(unittest.TestCase):
                 {"path": self.repos.checkout, "provider": "github"},
                 {"path": "/nonexistent/checkout", "provider": "github"},
             ],
+            "deployed": [],
             "providers": {"github": {}},
         }
         with unittest.mock.patch.object(
@@ -267,10 +276,48 @@ class TestCheckout(unittest.TestCase):
             {
                 "dc_kind": "run",
                 "dc_checkouts": "2",
+                "dc_deployed": "0",
                 "dc_findings": "1",
                 "dc_errors": "1",
             },
         )
+
+
+RECORD = {
+    "repository": URL,
+    "commit": "a" * 40,
+    "provider": "github",
+    "modified": 0,
+}
+
+
+class TestDeployedRecord(unittest.TestCase):
+    def test_a_clean_merged_verified_record_has_no_finding(self):
+        self.assertEqual(script.check_record(RECORD, FakeForge(FakeApi())), [])
+
+    def test_uncommitted_files_on_the_controller_are_a_modified_finding(self):
+        events = script.check_record({**RECORD, "modified": 3}, FakeForge(FakeApi()))
+        self.assertEqual(kinds(events), [("modified", None)])
+        self.assertIn("3 uncommitted files", events[0]["dc_path"])
+
+    def test_a_commit_not_merged_into_the_default_branch(self):
+        events = script.check_record(RECORD, FakeForge(FakeApi(unmerged=("a" * 40,))))
+        self.assertEqual(kinds(events), [("unmerged", None)])
+
+    def test_an_unverified_commit(self):
+        events = script.check_record(RECORD, FakeForge(FakeApi(unverified=("a" * 40,))))
+        self.assertEqual(kinds(events), [("unverified", None)])
+
+    def test_a_failing_provider_is_an_error_in_the_run(self):
+        config = {"checkouts": [], "deployed": [RECORD], "providers": {"github": {}}}
+        with unittest.mock.patch.object(
+            script,
+            "Forge",
+            lambda name, settings, timeout: FakeForge(FakeApi(failure="down")),
+        ):
+            events = script.run(config, 30)
+        self.assertEqual(kinds(events[:-1]), [("error", "deployed")])
+        self.assertEqual(events[-1]["dc_deployed"], "1")
 
 
 class TestHelpers(unittest.TestCase):

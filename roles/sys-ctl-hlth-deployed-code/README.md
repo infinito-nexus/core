@@ -56,3 +56,8 @@ The dev checkout (`INFINITO_SRC_DIR`, `/opt/src/infinito`) is not in the list: i
 ## Developer Notes
 
 The checks are unit-tested against real temporary Git repositories in `tests/unit/python/roles/sys-ctl-hlth-deployed-code/files/test_script.py`.
+
+## Hosts without a checkout
+
+A production host deploys from the controller, so it has no checkout to inspect. Every deploy therefore records the commit it runs from (`services.deployed-code.deployed.record`, on by default): the controller checkout's `HEAD`, its origin with any credentials stripped, and how many tracked files differed from that commit. The record lands in the check's `config.json` on every host, and the hourly check verifies it through the provider (`deployed.provider`, GitHub by default) like a checkout: uncommitted files on the controller raise `modified`, a commit no merged pull request brought to the default branch raises `unmerged`, and a commit without a verified signature raises `unverified`. The development inventory switches recording off, because dev deploys from a feature branch and would alert every hour.
+

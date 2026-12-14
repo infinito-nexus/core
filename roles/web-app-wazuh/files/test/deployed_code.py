@@ -205,6 +205,7 @@ class Proof:
             json.dumps(
                 {
                     "checkouts": [{"path": str(checkout), "provider": provider}],
+                    "deployed": [],
                     "providers": {
                         provider: {"api_url": api, "token_file": str(self.token)}
                     },
