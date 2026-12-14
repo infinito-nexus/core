@@ -35,7 +35,7 @@ import time
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 
 GATE = (
     PROJECT_ROOT
@@ -65,6 +65,7 @@ case "$1 $2" in
 	;;
 "service ps")
 	case "$*" in
+	*'{{.Name}}.{{.ID}}'*) printf '%s' "${TASK_CONTAINERS}" ;;
 	*'desired-state=running'*)
 		printf '%s' "${SERVICE_RUNNING}" | awk -F'|' -v s="$3" '$1 == s { print $2 }'
 		;;
@@ -75,6 +76,11 @@ case "$1 $2" in
 esac
 exit 0
 """
+DIAGNOSE = (
+    PROJECT_ROOT / "roles" / "sys-svc-compose" / "files" / "shell" / "diagnose.sh"
+)
+
+
 WEB_THREE_RUNNING = (
     "demo_web|Running 2 minutes ago\n"
     "demo_web|Running 2 minutes ago\n"
@@ -98,6 +104,8 @@ class TestStackReady(unittest.TestCase):
         service_inspect_plain: str = "",
         service_logs: str = "",
         service_logs_fails: bool = False,
+        task_containers: str = "",
+        journal: str = "",
     ) -> subprocess.CompletedProcess:
         """Poll the gate once, ``churning`` seconds into a non-converged deploy.
 
@@ -118,6 +126,8 @@ class TestStackReady(unittest.TestCase):
             service_inspect_plain: rows the fallback format returns.
             service_logs: output ``docker service logs`` returns.
             service_logs_fails: make ``docker service logs`` fail.
+            task_containers: ``<service>.<slot>.<task id>`` rows, one per task container.
+            journal: what ``journalctl`` prints for those containers.
         """
         if updated_at is None:
             updated_at = str(int(time.time()) - churning)
@@ -130,6 +140,13 @@ class TestStackReady(unittest.TestCase):
             timeout = stub_bin / "timeout"
             timeout.write_text('#!/usr/bin/env bash\nshift\nexec "$@"\n')
             timeout.chmod(0o755)
+            journalctl = stub_bin / "journalctl"
+            journalctl.write_text('#!/usr/bin/env bash\nprintf "%s" "${JOURNAL}"\n')
+            journalctl.chmod(0o755)
+            diagnose = stub_bin / "diagnose"
+            diagnose.write_text(read_text(str(DIAGNOSE)))
+            diagnose.chmod(0o755)
+            (stub_bin / "diagnose.env").write_text("LOG_LINES=50\n")
 
             env = dict(os.environ)
             env.update(
@@ -145,7 +162,9 @@ class TestStackReady(unittest.TestCase):
                 DEPLOYED_SERVICES=deployed_services,
                 INSPECT_STARTEDAT_FAILS="1" if inspect_startedat_fails else "",
                 SERVICE_INSPECT_PLAIN=service_inspect_plain,
-                STUCK_LOG_LINES="50",
+                DIAGNOSE=str(diagnose),
+                TASK_CONTAINERS=task_containers,
+                JOURNAL=journal,
                 SERVICE_LOGS=service_logs,
                 SERVICE_LOGS_FAILS="1" if service_logs_fails else "",
                 PATH=f"{stub_bin}:{env['PATH']}",
@@ -394,6 +413,29 @@ class TestStackReady(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("last 50 log lines of demo_flap:", proc.stderr)
         self.assertIn("ModuleNotFoundError: No module named 'git'", proc.stderr)
+
+    def test_a_stuck_service_prints_its_journald_lines_when_its_tasks_log_there(
+        self,
+    ) -> None:
+        proc = self._flapping(
+            churning=600,
+            task_containers="demo_flap.1.abc\n",
+            journal="2026-12-14T10:00:00+0000 host web-app-demo[1]: ModuleNotFoundError\n",
+            service_logs="should not appear\n",
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("last 50 journald lines of demo_flap:", proc.stderr)
+        self.assertIn("ModuleNotFoundError", proc.stderr)
+        self.assertNotIn("should not appear", proc.stderr)
+
+    def test_an_empty_journal_falls_back_to_docker_service_logs(self) -> None:
+        proc = self._flapping(
+            churning=600,
+            task_containers="demo_flap.1.abc\n",
+            service_logs="demo_flap.1.abc@node | from docker\n",
+        )
+        self.assertIn("last 50 log lines of demo_flap:", proc.stderr)
+        self.assertIn("from docker", proc.stderr)
 
     def test_a_service_still_in_its_grace_window_prints_no_logs(self) -> None:
         proc = self._flapping(churning=0, service_logs="should not appear\n")

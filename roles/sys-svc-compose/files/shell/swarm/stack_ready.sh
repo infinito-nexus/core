@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${STACK:?STACK env var is required}"
 : "${FATAL_GRACE:?FATAL_GRACE env var is required}"
-: "${STUCK_LOG_LINES:?STUCK_LOG_LINES env var is required}"
+: "${DIAGNOSE:?DIAGNOSE env var is required}"
 : "${DEPLOY_SINCE:=}"
 : "${DEPLOYED_SERVICES:=}"
 
@@ -53,15 +53,7 @@ report_task_states() {
 }
 
 report_logs() {
-	local logs
-	if ! logs=$(timeout 15 docker service logs --no-trunc --timestamps \
-		--tail "${STUCK_LOG_LINES}" "$1" 2>&1); then
-		printf '  %s: docker service logs failed: %s\n' "$1" "$logs" >&2
-		return 0
-	fi
-	[ -n "${logs}" ] || return 0
-	printf '  last %s log lines of %s:\n' "${STUCK_LOG_LINES}" "$1" >&2
-	printf '%s\n' "${logs}" | sed 's/^/    /' >&2
+	"${DIAGNOSE}" service-logs "$1" >&2 || printf '  %s: %s service-logs failed\n' "$1" "${DIAGNOSE}" >&2
 }
 
 churned_past_grace() {

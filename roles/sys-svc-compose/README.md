@@ -22,3 +22,11 @@ To offer a centralized, extensible system for managing containerized application
 - **Decommission:** On a compose deploy without `--id` and with `MODE_CLEANUP`, the destructor stops every compose instance directly below `DIR_COMPOSITIONS` that no active role owns with `compose down --remove-orphans` and then deletes it, before `sys-service-terminator` starts the deferred services and the CLI tests run. The instance's named volumes stay; bind-mounted data inside the directory, such as `volumes/`, goes with it. A role counts as active when any host of the inventory carries it, when it is in the `CURRENT_PLAY_APPLICATIONS` dependency closure, or when the play prepared its instance. Only a directory named after a known role and carrying the full instance layout (`compose.yml`, `.env/`, `config/`, `services/`, `volumes/`) counts as an instance. An instance that a container outside its compose project is named after, such as a launcher-managed container, stays too. Every directory left alone is listed in the deploy output. The deploy fails before deleting anything when a container still carries the stopped project's name or working directory. A failure of the decommission, the deferred services or the CLI tests still unlocks the timers and fails the deploy.
 - **Template-ready Service Files:** Predefined service base and health check templates.
 - **Integration Support:** Compatible with `sys-svc-proxy` and other Infinito.Nexus service roles.
+
+## Diagnostics
+
+`diagnose` ([files/shell/diagnose.sh](files/shell/diagnose.sh), installed as `BIN_DIAGNOSE` on every host that runs compose, with `diagnose.env` next to it from [templates/diagnose.env.j2](templates/diagnose.env.j2)) is the single entrypoint for diagnostics on a host; gates and operators call it instead of reading logs on their own.
+
+- `diagnose service-logs <service>` prints the last `swarm_stack_stuck_log_lines` lines of a swarm service's task containers. It reads them from journald (`CONTAINER_NAME` of each task container), where every container logs, and falls back to `docker service logs` when this node's journal holds none of them, for example for a task on another node.
+
+The swarm convergence gate [files/shell/swarm/stack_ready.sh](files/shell/swarm/stack_ready.sh) calls it for every stuck service, so the dump still prints inline in the deploy and CI log.
