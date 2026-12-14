@@ -922,6 +922,11 @@ class TestOsvSbomOwnership(TestCase):
             SCRIPT.osv_sbom(cdx, _owned_by("deb", DISTRO_BUILD))["components"], []
         )
 
+    def test_an_owned_package_without_a_version_is_kept(self):
+        syft = _owned_by("deb", DISTRO_BUILD)
+        syft["artifacts"][1]["version"] = ""
+        self.assertEqual(self._names(syft), ["pillow", "wheel"])
+
 
 class TestOsvSbom(TestCase):
     def _purls(self):
