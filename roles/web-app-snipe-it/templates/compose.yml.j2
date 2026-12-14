@@ -41,6 +41,7 @@
       ADAPTER_CONTRACT: {{ SNIPEIT_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ SNIPEIT_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ SNIPEIT_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     expose:
       - "{{ SNIPEIT_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}
