@@ -2,7 +2,7 @@ use_default_settings: true
 
 server:
   secret_key: {{ SEARXNG_SECRET_KEY | to_json }}
-  bind_address: "0.0.0.0"
+  bind_address: "{{ lookup('bind_any', application_id) }}"
   port: {{ SEARXNG_PORT }}
   limiter: false
   image_proxy: true
