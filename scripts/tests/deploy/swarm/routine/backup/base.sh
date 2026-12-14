@@ -230,7 +230,10 @@ echo "    marker present on encrypted USB"
 
 echo "==> [6/9] tear the stack down completely (full disaster) before recovery"
 if has_swarm_service; then
-	docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack_rm_wait.sh" "${STACK_NAME}"
+	docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/rm_wait.sh" "${STACK_NAME}"
+	for _node in "${WRK1}" "${WRK2}" "${MGR}"; do
+		docker exec "${_node}" bash "${BKP_IN_NODE}/04_stack/net_gone.sh" "${STACK_NAME}"
+	done
 else
 	for _node in "${MGR}" "${WRK1}" "${WRK2}"; do
 		docker exec "${_node}" sh -c \
