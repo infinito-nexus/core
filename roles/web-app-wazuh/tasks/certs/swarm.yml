@@ -96,8 +96,8 @@
         timeout -k 30 {{ lookup('timeout', 600) | int }} container run --rm \
           --name {{ WAZUH_CERTS_GENERATOR_CONTAINER | quote }} \
           --entrypoint {{ WAZUH_CERTS_ENTRYPOINT_TARGET | quote }} \
-          {% for name, value in WAZUH_CERTS_GENERATOR_ENV.items() %}--env {{ (name ~ '=' ~ value) | quote }} {% endfor %}\
-          {% for mount in WAZUH_CERTS_GENERATOR_MOUNTS %}--mount {{ mount | quote }} {% endfor %}\
+          {{ WAZUH_CERTS_GENERATOR_ENV | wazuh_flags('--env') }} \
+          {{ WAZUH_CERTS_GENERATOR_MOUNTS | wazuh_flags('--mount') }} \
           {{ WAZUH_CERTS_GENERATOR_IMAGE | quote }}
       args:
         executable: /bin/bash
