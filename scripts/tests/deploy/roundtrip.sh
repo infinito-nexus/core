@@ -20,6 +20,7 @@ set -euo pipefail
 #   disable - comma-separated provider keys removed from the test inventory;
 #             the Tor key pins the swarm step to clearnet
 #   preflight - false skips swarm-zombie's disk pre-flight; empty runs it
+#   log_dir - directory for the per-step logs; TMPDIR, else /tmp, when unset
 _repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 
 # shellcheck source=scripts/meta/env/load.sh
@@ -37,7 +38,7 @@ fi
 : "${keep?keep is required: true keeps the swarm cluster of the last entry, empty or false releases it}"
 : "${preflight?preflight is required: false skips the swarm disk pre-flight, empty runs it}"
 modes="${modes:-compose swarm}"
-_log_dir="${TMPDIR:-/tmp}" # nocheck: posix TMPDIR convention
+_log_dir="${log_dir:-${TMPDIR:-/tmp}}" # nocheck: posix TMPDIR convention
 
 read -ra _entries <<<"${apps//$'\n'/ }"
 read -ra _modes <<<"$modes"

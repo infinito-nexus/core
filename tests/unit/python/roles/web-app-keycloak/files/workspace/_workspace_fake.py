@@ -325,8 +325,16 @@ class FakeKeycloak:
             members[user_id] = "UNMANAGED"
             return None, user_id
         if not rest:
+            brief = self.params.get("briefRepresentation", "true") != "false"
             return [
-                {**copy.deepcopy(self.users[u]), "membershipType": kind}
+                {
+                    **{
+                        key: value
+                        for key, value in copy.deepcopy(self.users[u]).items()
+                        if not (brief and key == "attributes")
+                    },
+                    "membershipType": kind,
+                }
                 for u, kind in sorted(members.items())
             ], ""
         user_id = rest[0]

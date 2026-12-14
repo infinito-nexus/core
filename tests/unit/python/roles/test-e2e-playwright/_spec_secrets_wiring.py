@@ -92,6 +92,7 @@ ARGV_VARS = {
     "TEST_E2E_PLAYWRIGHT_IS_ONION": False,
     "_playwright_stage_dir": STAGE_DIR,
     "_playwright_pass_reports_dir": REPORTS_DIR,
+    "_playwright_last_failed_narrowed": False,
     "TEST_E2E_PLAYWRIGHT_MASKER": MASKER,
     "TEST_E2E_PLAYWRIGHT_TOOLS_DIR": "/tools",
     "_playwright_ca_required": False,

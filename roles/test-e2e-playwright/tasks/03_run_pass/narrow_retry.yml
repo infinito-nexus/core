@@ -1,0 +1,53 @@
+---
+- name: 📖 Read the tests the first attempt left unfinished
+  ansible.builtin.slurp:
+    src: "{{ _playwright_pass_reports_dir }}/{{ TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE }}"
+  register: _playwright_last_failed
+  failed_when: false
+
+- name: 🧩 Parse the first attempt's record, its failed tests none unless a list
+  ansible.builtin.set_fact:
+    _playwright_last_failed_tests: >-
+      {{ _playwright_record.failedTests
+         if _playwright_record is mapping
+            and 'failedTests' in _playwright_record
+            and _playwright_record.failedTests is sequence
+            and _playwright_record.failedTests is not string
+            and _playwright_record.failedTests is not mapping
+         else [] }}
+  vars:
+    _playwright_record: "{{ _playwright_last_failed.content | b64decode | from_json }}"
+  when: _playwright_last_failed.content is defined
+
+- name: 📋 Stage them for the retry's --last-failed
+  ansible.builtin.copy:
+    dest: "{{ _playwright_stage_dir }}/{{ TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE }}"
+    content: "{{ _playwright_last_failed.content | b64decode }}"
+    mode: "0644"
+  register: _playwright_last_failed_staged
+  when:
+    - not _playwright_secrets_template_stat.stat.exists
+    - _playwright_last_failed_tests | length > 0
+    - TEST_E2E_PLAYWRIGHT_COMMAND is not search('[;&|\n]')
+
+- name: 🎯 Narrow the retry's run to the staged tests
+  ansible.builtin.set_fact:
+    _playwright_last_failed_narrowed: true
+  when: _playwright_last_failed_staged is not skipped
+
+- name: 💬 Show whether the retry reruns the unfinished tests or the whole suite
+  ansible.builtin.debug:
+    msg: >-
+      {{ application_id }}: the retry reruns
+      {{ ('only ' ~ (_playwright_last_failed_tests | length)
+          ~ ' tests: those the first attempt left unfinished, with every test of their serial groups')
+         if _playwright_last_failed_narrowed | bool
+         else ('the whole suite, because '
+               ~ ('a run with spec secrets keeps no record of its failed tests'
+                  if _playwright_secrets_template_stat.stat.exists
+                  else ('the first attempt ended before Playwright recorded its failed tests'
+                        if _playwright_last_failed.content is not defined
+                        else ('the test command contains shell separator characters, so the retry does not append --last-failed to it'
+                              if _playwright_last_failed_tests | length > 0
+                              else 'the record of the first attempt lists no failed test')))) }}
+  changed_when: false

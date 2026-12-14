@@ -51,6 +51,7 @@ def members_env(action: str, **values: str) -> dict:
         "KC_RBAC_GROUP_ROOT": ROOT,
         "KC_SIGN_IN_GROUP": SIGN_IN,
         "MEMBERS_ROSTER_FILE": "/dev/null",
+        "KC_EMAIL_CLAIM_SOURCE": "email",
         **values,
     }
 

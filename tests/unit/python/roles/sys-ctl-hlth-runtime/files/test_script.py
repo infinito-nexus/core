@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1237,6 +1238,13 @@ def _engine_layers(layer):
     return json.dumps([layer]) if layer else ""
 
 
+def grype_database(path, built):
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("CREATE TABLE db_metadata (build_timestamp TEXT)")
+        db.execute("INSERT INTO db_metadata VALUES (?)", (str(built),))
+        db.commit()
+
+
 class TestEngineIdentity(TestCase):
     @staticmethod
     def _store(image_id):
@@ -1364,7 +1372,11 @@ class TestScan(TestCase):
         runner = FakeEngines(self.layout, reports, fail=fail, image_ids=image_ids)
         with mock.patch.object(SCRIPT, "pause") as self.pauses:
             findings, errors = SCRIPT.scan(
-                self.targets, config, self.images, self.layout, runner
+                self.targets,
+                config,
+                SCRIPT.Engines(self.images, runner),
+                self.layout,
+                "",
             )
         return findings, errors, runner
 
@@ -1395,7 +1407,11 @@ class TestScan(TestCase):
 
         with mock.patch.object(SCRIPT, "pause"):
             _findings, errors = SCRIPT.scan(
-                self.targets, _config(targets=["host"]), self.images, self.layout, flaky
+                self.targets,
+                _config(targets=["host"]),
+                SCRIPT.Engines(self.images, flaky),
+                self.layout,
+                "",
             )
         self.assertEqual((len(attempts), errors), (2, []))
 
@@ -1529,7 +1545,9 @@ class TestScan(TestCase):
         self._pinned_container_scan(trivy_id="")
         _findings, errors, runner = self._pinned_container_scan(trivy_id="")
         self.assertEqual((len(self._trivy_calls(runner)), errors), (1, []))
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        self.assertFalse(
+            SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy").exists()
+        )
 
     def test_a_failed_trivy_run_leaves_no_report_to_reuse(self):
         self.targets = [CENTOS_TARGET]
@@ -1538,7 +1556,9 @@ class TestScan(TestCase):
             trivy_id="sha256:trivy-1", fail=("--image-src",)
         )
         self.assertTrue(errors)
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        self.assertFalse(
+            SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy").exists()
+        )
         _findings, _errors, runner = self._pinned_container_scan(
             trivy_id="sha256:trivy-1"
         )
@@ -1561,7 +1581,7 @@ class TestScan(TestCase):
         self.targets = [CENTOS_TARGET]
         self._provide_trivy_database()
         self._pinned_container_scan(trivy_id="sha256:trivy-1")
-        report = SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET)
+        report = SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy")
         _age(report)
         self._pinned_container_scan(trivy_id="sha256:trivy-1")
         SCRIPT.prune_sboms(self.layout)
@@ -1575,7 +1595,8 @@ class TestScan(TestCase):
         osv = self.layout.databases / "osv" / SCRIPT.DB_MARKERS["osv"][0] / "npm.zip"
         for path in (grype, osv):
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("db", encoding="utf-8")
+        grype_database(grype, dt.datetime.now(tz=dt.UTC))
+        osv.write_text("db", encoding="utf-8")
         return osv
 
     def _syft_image_ids(self):
@@ -2131,7 +2152,7 @@ class TestScratch(TestCase):
         runner = ExportingEngines(self.layout, reports or {}, fail=fail)
         with mock.patch.object(SCRIPT, "pause"):
             _findings, errors = SCRIPT.scan(
-                targets, config, self.images, self.layout, runner
+                targets, config, SCRIPT.Engines(self.images, runner), self.layout, ""
             )
         return runner, errors
 
@@ -2174,9 +2195,9 @@ class TestScratch(TestCase):
         runner = ExportingEngines(None, {})
         real_scan = SCRIPT.scan
 
-        def scan(targets, config, images, layout, engines):
-            engines.layout = layout
-            return real_scan(targets, config, images, layout, engines)
+        def scan(targets, config, engines, layout, verdict):
+            engines.runner.layout = layout
+            return real_scan(targets, config, engines, layout, verdict)
 
         cache = Path(tempfile.mkdtemp(dir=self.tmp.name))
         with (
@@ -2344,9 +2365,11 @@ class TestImageReadsAcrossNodes(TestCase):
         _findings, errors = SCRIPT.scan(
             SCRIPT.container_targets([_container(node, image=f"sha256:{node}")]),
             _config(targets=["container"], engines=["syft", "grype"]),
-            {engine: f"{engine}:1" for engine in SCRIPT.ENGINES},
+            SCRIPT.Engines(
+                {engine: f"{engine}:1" for engine in SCRIPT.ENGINES}, runner
+            ),
             self._layout(node, databases),
-            runner,
+            "",
         )
         return errors
 
@@ -2479,9 +2502,9 @@ class TestSandboxNode(TestCase):
         runner = SandboxNodeEngines(None, {})
         real_scan = SCRIPT.scan
 
-        def scan(targets, config, images, layout, engines):
-            engines.layout = layout
-            return real_scan(targets, config, images, layout, engines)
+        def scan(targets, config, engines, layout, verdict):
+            engines.runner.layout = layout
+            return real_scan(targets, config, engines, layout, verdict)
 
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "cache"
@@ -2530,7 +2553,11 @@ class TestSandboxNode(TestCase):
         self.assertIn(SandboxNodeEngines.SOCKET, syft)
         self.assertEqual(syft[syft.index("--runtime") + 1], "runc")
         self.assertEqual(
-            output,
+            "".join(
+                line
+                for line in output.splitlines(keepends=True)
+                if not line.startswith("⏱️")
+            ),
             "ℹ️ syft exports container images instead of mounting them: Docker "
             "29.1.3 names an image mount's layer beyond 255 characters, fixed in "
             "29.1.4\n",
@@ -3794,7 +3821,7 @@ class TestMain(TestCase):
         )
         layouts = []
 
-        def scan(targets, config, images, layout, runner):
+        def scan(targets, config, engines, layout, verdict):
             layouts.append(layout)
             return [], []
 

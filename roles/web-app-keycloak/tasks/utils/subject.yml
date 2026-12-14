@@ -19,8 +19,6 @@
     --server {{ KEYCLOAK_SERVER_INTERNAL_URL }} --realm master --user "$KEYCLOAK_PERMANENT_ADMIN_USERNAME" >&2
     && exec /opt/keycloak/bin/kcadm.sh get users -r "$1" -q username="$2" -q exact=true --fields id,username' _
     {{ OIDC.CLIENT.REALM | quote }} {{ keycloak_subject_username | quote }}
-  vars:
-    KEYCLOAK_SERVER_INTERNAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
   register: keycloak_subject_users
   changed_when: false
   retries: 6

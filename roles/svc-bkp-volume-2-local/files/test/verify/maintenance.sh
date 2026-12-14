@@ -30,6 +30,18 @@ project_down() {
     (( $(running_in "$1") < ${BASELINE[$1]} ))
 }
 
+# Param $1: compose project found down
+diagnose() {
+    set +e
+    echo "diagnostics: unit ${BKP_TEST_SERVICE}"
+    systemctl show "${BKP_TEST_SERVICE}" -p Result -p ExecMainStatus -p ExecMainStartTimestamp -p ExecMainExitTimestamp
+    echo "diagnostics: signal $(grep -o '"until": *"[^"]*"' "${BKP_TEST_MAINTENANCE_FILE}"), now $(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+    echo "diagnostics: journal of the unit, restart and failure lines"
+    journalctl -u "${BKP_TEST_SERVICE}" --no-pager -n 40 | grep -E 'Hard restart compose|CalledProcessError|non-zero exit|ERROR'
+    echo "diagnostics: containers of project $1"
+    container ps -a --filter "label=com.docker.compose.project=$1" --format '{{.Names}} {{.State}} {{.Status}}'
+}
+
 # Param $1: newline-separated application ids
 # Param $2: application id
 holds() {
@@ -84,6 +96,7 @@ while :; do
         fi
         if ! holds "${current}" "${STOPPING[idx]}"; then
             echo "FAIL: project ${project} is down while the signal does not list ${STOPPING[idx]}"
+            diagnose "${project}"
             exit 1
         fi
         if [[ -z "${first_stop}" ]]; then
@@ -113,6 +126,7 @@ fi
 for project in "${PROJECTS[@]}"; do
     if [[ -n "${project}" ]] && project_down "${project}"; then
         echo "FAIL: project ${project} is still down after the run"
+        diagnose "${project}"
         exit 1
     fi
 done

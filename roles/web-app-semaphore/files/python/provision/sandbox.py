@@ -8,6 +8,8 @@ import stat
 import tempfile
 from pathlib import Path
 
+from provision import signals
+
 SCRIPTS = Path(__file__).resolve().parent.with_name("sandbox")
 FILESYSTEM = Path("/")
 PROC = Path("/proc")
@@ -359,10 +361,11 @@ class Sandbox:
             "env": dict(environment),
         }
         try:
-            self.channel.send(request, [stdin, stdout, 2])
+            with signals.handlers_deferred():
+                self.channel.send(request, [stdin, stdout, 2])
+                self.running = True
         finally:
             os.close(stdin)
-        self.running = True
 
     def ended(self, timeout=None):
         """Args:

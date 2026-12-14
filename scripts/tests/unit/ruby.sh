@@ -21,7 +21,12 @@ if ((${#tests[@]} == 0)); then
 	exit 1
 fi
 
-export INFINITO_JUNIT_REPORT="${REPO_ROOT}/build/test-reports/${INFINITO_TEST_TYPE:?INFINITO_TEST_TYPE must be set}.xml" # nocheck: makefile-supplied
+ledger_suite="${INFINITO_TEST_TYPE:?INFINITO_TEST_TYPE must be set}" # nocheck: makefile-supplied
+report="${REPO_ROOT}/build/test-reports/${ledger_suite}.xml"
+export INFINITO_JUNIT_REPORT="${report}" # nocheck: minitest-junit-plugin-input
 
-exec ruby -I"${suite}" -r"${REPO_ROOT}/tests/utils/minitest_junit.rb" \
-	-e 'ARGV.each { |f| require File.expand_path(f) }' "${tests[@]}"
+# shellcheck source=scripts/tests/ledger/lib.sh
+source scripts/tests/ledger/lib.sh
+infinito_test_ledger_exec "${ledger_suite}" "${report}" "${tests[@]}" -- \
+	ruby -I"${suite}" -r"${REPO_ROOT}/tests/utils/minitest_junit.rb" \
+	-e 'ARGV.each { |f| require File.expand_path(f) }'

@@ -164,6 +164,25 @@
       register: magento_remote_storage
       changed_when: "'updated' in magento_remote_storage.stdout"
 
+- name: "📧 Point Magento's mail transport at the platform mail provider"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i --user {{ MAGENTO_USER }}
+      {{ MAGENTO_PHP_CONTAINER_ADDRESS }} php
+    stdin: "{{ lookup('file', 'php/smtp.php') }}"
+  register: magento_smtp
+  changed_when: magento_smtp.stdout_lines | last == 'changed'
+
+- name: "🧩 Drop the admin forgot-password CAPTCHA while SSO gates the vhost"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i --user {{ MAGENTO_USER }}
+      -e MAGENTO_SSO_ENABLED={{ MAGENTO_SSO_ENABLED | string | lower | quote }}
+      {{ MAGENTO_PHP_CONTAINER_ADDRESS }} php
+    stdin: "{{ lookup('file', 'php/captcha.php') }}"
+  register: magento_captcha
+  changed_when: magento_captcha.stdout_lines | last == 'changed'
+
 - name: "🔐 Align Magento's two-factor modules before nginx routes to PHP"
   include_tasks: 02_two_factor.yml
 

@@ -14,6 +14,7 @@ const {
   decodeDotenvQuotedValue,
   gotoOnion,
   performKeycloakLoginForm,
+  roundcubeSettled,
   safeIsEnabled,
 } = require("./personas");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
@@ -28,7 +29,7 @@ const {
   stalwartAdminUsername,
   stalwartAdminPassword,
 } = require("./env");
-const { roundcubeSettled, roundcubeSsoLogin } = require("./webmail");
+const { roundcubeSsoLogin } = require("./webmail");
 
 const logoUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOGO_URL || "");
 const lockupUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOCKUP_URL || "");

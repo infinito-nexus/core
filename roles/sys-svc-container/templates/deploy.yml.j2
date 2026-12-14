@@ -22,7 +22,7 @@
   'kata_enabled': groups['svc-virt-kata'] is defined and (lookup('config', application_id, 'services.kata.enabled', false) | bool),
   'update_parallelism': service_update_parallelism | default(1),
   'update_delay': service_update_delay | default('10s'),
-  'update_order': service_update_order | default(none),
+  'update_order': (_applications | resource_filter(application_id, 'update_order', _service, '')) or none,
   'restart_condition': docker_restart_policy | default(DOCKER_RESTART_POLICY) | swarm_restart_condition,
   'runtime': RUNTIME,
   'seed_wait_label': SWARM_SERVICE_LABEL_SEED_WAIT,

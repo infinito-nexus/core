@@ -91,6 +91,7 @@
   vars:
     application_id: "{{ playwright_role_id }}"
     _playwright_dispatch: false
+    _playwright_retry: true
   loop: "{{ _playwright_retry_roles | default([]) }}"
   loop_control:
     loop_var: playwright_role_id
