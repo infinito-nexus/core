@@ -25,6 +25,10 @@ const {
 const {
   DEPLOY_ORDER,
   DEPLOY_RUN_MS,
+  ROTATION_RUN_MS,
+  ROTATION_TEMPLATE,
+  STORE_GITEA_PATH,
+  STORE_SEMAPHORE_PATH,
   bare,
   commitInventory,
   corePicks,
@@ -41,6 +45,7 @@ const {
   skipWithoutPlatformHost,
   stageCredentials,
   stageWorkspaceKey,
+  storeSemaphoreToken,
   storeVaultToken,
   throwawaySshKey,
   vaultRead,
@@ -72,10 +77,6 @@ const ZERO_COMMIT = "0".repeat(40);
 const TOKEN_PREFIX_LENGTH = 8;
 const MEMBER_BRANCH = "member";
 const PLATFORM_MOUNT = "platform";
-const STORE_SEMAPHORE_PATH = "store/semaphore";
-const STORE_GITEA_PATH = "store/gitea";
-const ROTATION_TEMPLATE = "rotate store credentials";
-const ROTATION_TASK_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const REVOKE_AFTER_MS = 14 * DAY_MS;
 const SEMAPHORE_LIFETIME_MS = 30 * DAY_MS;
@@ -1071,15 +1072,6 @@ exports.register = function (shared) {
     };
   }
 
-  async function storeSemaphoreToken(context) {
-    const { semaphore } = await storeEntries(context);
-    expect(
-      Boolean(semaphore && semaphore.token),
-      `${LABEL}: OpenBao must hold the store's Semaphore token at ${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`,
-    ).toBe(true);
-    return semaphore.token;
-  }
-
   async function giteaWithToken(request, token, method, route) {
     const baseUrl = normalizeBaseUrl(
       requireDotenvValue(process.env.SEMAPHORE_WORKSPACES_GITEA_URL, "SEMAPHORE_WORKSPACES_GITEA_URL"),
@@ -1171,7 +1163,7 @@ exports.register = function (shared) {
       if (open === null || sharedWorkspace.done.has(open.workspace)) {
         return;
       }
-      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS));
+      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS + shared.STOP_WORST_MS));
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
         const page = await context.newPage();
@@ -2038,7 +2030,7 @@ exports.register = function (shared) {
 
     test("workspace: the store starts only workspace, members and user", async ({ page, browser }) => {
       requireWorkspaces("4");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const grants = {};
@@ -2056,7 +2048,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const refused = {
           [ops.workspace]: ["workspace", { WORKSPACE: REFUSED_INPUT, WORKSPACE_ACTION: "apply" }, WORKSPACE_TASK_MS],
           [ops.members]: [
@@ -2089,7 +2081,7 @@ exports.register = function (shared) {
 
     test("workspace: the store account changes no project member", async ({ page, browser }) => {
       requireWorkspaces("4");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace], cleanup }) => {
@@ -2105,7 +2097,7 @@ exports.register = function (shared) {
         const before = await roster();
         const store = await browser.newContext({ ignoreHTTPSErrors: true });
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const attempts = [
           ["adding", "POST", path, { user_id: admin.id, role: "owner" }],
           ["changing", "PUT", `${path}/${account.id}`, { user_id: account.id, role: "owner" }],
@@ -2212,7 +2204,7 @@ exports.register = function (shared) {
 
     test("rotation: store tokens are replaced and old ones revoked", async ({ page, browser }) => {
       requireWorkspaces("4");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const schedules = (await shared.api(page, "GET", `/project/${ops.projectId}/schedules`)).filter(
@@ -2225,7 +2217,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(first, "success");
         const earlier = await storeEntries(store);
         expectStoreEntry(earlier.semaphore, first, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);
@@ -2259,7 +2251,7 @@ exports.register = function (shared) {
           await gitea(page.request, "POST", `/users/${login}/tokens`, { name: giteaPassed, scopes: ["read:user"] }, [201])
         ).sha1;
         cleanup(() => gitea(page.request, "DELETE", `/users/${login}/tokens/${encodeURIComponent(giteaPassed)}`, undefined, [204, 404]));
-        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, `the manual ${ROTATION_TEMPLATE}`);
+        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, `the manual ${ROTATION_TEMPLATE}`);
         expectStatus(second, "success");
         expectLine(second, `revoked semaphore token ${semaphorePassed}`);
         const later = await storeEntries(store);
@@ -2291,13 +2283,13 @@ exports.register = function (shared) {
 
     test("rotation: the semaphore token expires on its own", async ({ page, browser }) => {
       requireWorkspaces("4");
-      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(run, "success");
         const { semaphore } = await storeEntries(store);
         expectStoreEntry(semaphore, run, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);

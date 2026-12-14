@@ -134,7 +134,9 @@ class FakeSemaphore:
         """Args:
         project_id: the project of the task.
         template_id: the template it runs.
-        status: its Semaphore status, e.g. ``waiting`` or ``running``.
+        status: its Semaphore status, e.g. ``waiting`` or ``running``; only a
+            ``running`` task carries ``start``, which Semaphore sets on that
+            status and omits before it.
 
         Returns:
             The stored task.
@@ -145,6 +147,8 @@ class FakeSemaphore:
             "template_id": template_id,
             "status": status,
         }
+        if status == "running":
+            task["start"] = "2026-12-14T00:00:00Z"
         self.tasks.append(task)
         return task
 

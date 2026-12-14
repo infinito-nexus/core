@@ -4,6 +4,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
+const { withStops } = require("./_shared");
 const {
   apiFetchOnion,
   decodeDotenvJsonList,
@@ -25,6 +26,7 @@ const ROTATION_TEMPLATE = "rotate store credentials";
 const PLATFORM_TOKENS = "true";
 const PLATFORM_MOUNT = "platform";
 const STORE_GITEA_PATH = "store/gitea";
+const STORE_SEMAPHORE_PATH = "store/semaphore";
 const REPOSITORY_BRANCH = "main";
 const PRESIGNED_SIGNATURE = /X-Amz-Signature=[0-9a-f]+/g;
 const LOCKED_FLAGS = ["allow_override_args_in_task", "allow_override_branch_in_task", "allow_parallel_tasks"];
@@ -341,11 +343,10 @@ async function awaitTask(shared, page, projectId, taskId, runMs, label) {
  */
 async function runTemplate(shared, page, projectId, templateId, survey, runMs, label) {
   const taskId = await startTask(shared, page, projectId, templateId, survey);
-  try {
-    return await awaitTask(shared, page, projectId, taskId, runMs, label);
-  } finally {
-    await shared.stopUnfinishedTask(page, projectId, taskId);
-  }
+  return withStops(
+    () => awaitTask(shared, page, projectId, taskId, runMs, label),
+    [() => shared.stopUnfinishedTask(page, projectId, taskId)],
+  );
 }
 
 /**
@@ -673,14 +674,20 @@ async function withPlaywrightToken(context, use) {
   });
   await expectStatus(login, [200], "the OpenBao AppRole login of the Playwright AppRole");
   const token = (await login.json()).auth.client_token;
-  try {
-    return await use(token);
-  } finally {
-    const revoke = await http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
-      headers: { "X-Vault-Token": token },
-    });
-    await expectStatus(revoke, [204], "the revocation of the Playwright AppRole token");
-  }
+  return withStops(() => use(token), [() => revokeSelf(context, token, "the Playwright AppRole token")]);
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   token: the OpenBao token to revoke.
+ *   what: how the failure message names the token.
+ */
+async function revokeSelf(context, token, what) {
+  const revoke = await http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
+    headers: { "X-Vault-Token": token },
+  });
+  await expectStatus(revoke, [204], `the revocation of ${what}`);
 }
 
 /**
@@ -716,6 +723,19 @@ async function storeVaultToken(context) {
   });
   await expectStatus(response, [200], "the OpenBao AppRole login of the store");
   return (await response.json()).auth.client_token;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   use: called with a token of `storeVaultToken`.
+ *
+ * Returns:
+ *   What `use` returns, once the token is revoked.
+ */
+async function withStoreVaultToken(context, use) {
+  const token = await storeVaultToken(context);
+  return withStops(() => use(token), [() => revokeSelf(context, token, "the store AppRole token")]);
 }
 
 /**
@@ -916,27 +936,48 @@ function repositoryUrl(workspace) {
 /**
  * Args:
  *   shared: the role's shared helpers.
- *   fixture: the fixture of `openWorkspace`.
+ *   page: a page carrying the administrator session, which may start `rotate store credentials`.
+ *   context: a browser context for the OpenBao reads.
+ *   name: the service the token belongs to, as the assertion messages name it.
+ *   path: the store entry below the platform mount.
  *   label: the persona label the assertion messages name.
  *
  * Returns:
- *   The store's Gitea token from OpenBao; a store whose rotation never ran
- *   gets one from a run of `rotate store credentials` first.
+ *   The store's token at `path` from OpenBao, read with a store AppRole token
+ *   that is revoked afterwards. A store whose rotation never ran gets the entry
+ *   from `rotate store credentials` first: from its task already waiting or
+ *   running, else from one run this call starts.
  */
-async function storeGiteaToken(shared, fixture, label) {
-  let stored = await vaultRead(fixture.context, await storeVaultToken(fixture.context), PLATFORM_MOUNT, STORE_GITEA_PATH);
+async function storeToken(shared, page, context, name, path, label) {
+  const read = () => withStoreVaultToken(context, (token) => vaultRead(context, token, PLATFORM_MOUNT, path));
+  let stored = await read();
   if (stored === null) {
-    const project = await namedProject(shared, fixture.page, workspacesProjectName());
-    const template = await namedTemplate(shared, fixture.page, project.id, ROTATION_TEMPLATE);
+    const project = await namedProject(shared, page, workspacesProjectName());
+    const template = await namedTemplate(shared, page, project.id, ROTATION_TEMPLATE);
     const what = `${label}: ${ROTATION_TEMPLATE}`;
-    expectSucceeded(await runTemplate(shared, fixture.page, project.id, template.id, {}, ROTATION_RUN_MS, what), what);
-    stored = await vaultRead(fixture.context, await storeVaultToken(fixture.context), PLATFORM_MOUNT, STORE_GITEA_PATH);
+    const tasks = await shared.api(page, "GET", `/project/${project.id}/templates/${template.id}/tasks`);
+    const active = tasks.filter((task) => !TASK_FINISHED.has(task.status));
+    if (active.length === 0) {
+      expectSucceeded(await runTemplate(shared, page, project.id, template.id, {}, ROTATION_RUN_MS, what), what);
+    }
+    for (const task of active) {
+      await awaitTask(shared, page, project.id, task.id, ROTATION_RUN_MS, what);
+    }
+    stored = await read();
   }
   expect(
     Boolean(stored && stored.token),
-    `${label}: OpenBao must hold the store's Gitea token at ${PLATFORM_MOUNT}/${STORE_GITEA_PATH}`,
+    `${label}: OpenBao must hold the store's ${name} token at ${PLATFORM_MOUNT}/${path}`,
   ).toBe(true);
   return stored.token;
+}
+
+function storeGiteaToken(shared, fixture, label) {
+  return storeToken(shared, fixture.page, fixture.context, "Gitea", STORE_GITEA_PATH, label);
+}
+
+function storeSemaphoreToken(shared, page, context, label) {
+  return storeToken(shared, page, context, "Semaphore", STORE_SEMAPHORE_PATH, label);
 }
 
 /**
@@ -1738,6 +1779,10 @@ module.exports = {
   DEPLOY_ORDER,
   DEPLOY_RUN_MS,
   PROBE_RUN_MS,
+  ROTATION_RUN_MS,
+  ROTATION_TEMPLATE,
+  STORE_GITEA_PATH,
+  STORE_SEMAPHORE_PATH,
   ageDecrypt,
   ageIdentity,
   awaitTask,
@@ -1784,6 +1829,7 @@ module.exports = {
   stageWorkspaceKey,
   startTask,
   storeGiteaToken,
+  storeSemaphoreToken,
   storeVaultToken,
   superAdmin,
   surveyOf,

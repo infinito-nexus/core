@@ -1,12 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../..");
 const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/internals.js"));
+const { plantedCopy } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/plant.js"));
 
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-semaphore/files/playwright/test-provision.js");
 const URL_UNDER_TEST = new URL("https://pve.example.org:8606/api2/json/version");
@@ -65,21 +64,8 @@ function load(file, calls) {
   ).pinnedGet;
 }
 
-/**
- * Args:
- *   old: text the spec holds exactly once.
- *   replacement: its replacement.
- *
- * Returns:
- *   The path of a planted copy of the spec, for a negative control.
- */
 function planted(old, replacement) {
-  const source = fs.readFileSync(SPEC, "utf8");
-  assert.equal(source.split(old).length, 2, `the plant ${old} must occur exactly once`);
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "provision-plant-"));
-  const file = path.join(directory, "test-provision.js");
-  fs.writeFileSync(file, source.replace(old, replacement));
-  return file;
+  return plantedCopy(SPEC, old, replacement);
 }
 
 test("pinnedGet opens a fresh TLS session that no caller option can pool", async () => {

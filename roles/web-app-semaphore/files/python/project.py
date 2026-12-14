@@ -57,6 +57,7 @@ ANSIBLE_APP = "ansible"
 READY_ATTEMPTS = 60
 READY_DELAY = 5
 STOP_TIMEOUT = 120
+FORCE_STOP_TIMEOUT = 30
 STOP_DELAY = 5
 FINISHED_STATUSES = ("success", "error", "stopped")
 TIMEOUT = 30
@@ -2222,34 +2223,50 @@ def workspace_templates(api, platform_ids, suffix, project):
     return held
 
 
-def wait_until_finished(api, tasks, sleep):
+def wait_until_finished(api, tasks, sleep, timeout):
     """Args:
     api: the client.
     tasks: ``(project_id, task_id)`` of every task a stop was sent to.
     sleep: ``time.sleep`` or a stand-in.
+    timeout: the seconds the tasks get to report a status of ``FINISHED_STATUSES``.
 
     Returns:
-        Once every task reports a status of ``FINISHED_STATUSES``; a task
-        still unfinished ``STOP_TIMEOUT`` seconds later raises
-        :class:`ApiError` naming its id.
+        ``(project_id, task_id, task)`` of every task still unfinished after
+        ``timeout`` seconds, with the task as last read; empty once all finished.
     """
-    pending = list(tasks)
-    for attempt in range(STOP_TIMEOUT // STOP_DELAY + 1):
+    pending = [(project_id, task_id, None) for project_id, task_id in tasks]
+    for attempt in range(timeout // STOP_DELAY + 1):
         if attempt:
             sleep(STOP_DELAY)
+        read = [
+            (
+                project_id,
+                task_id,
+                api.call("GET", f"/project/{project_id}/tasks/{task_id}"),
+            )
+            for project_id, task_id, _ in pending
+        ]
         pending = [
-            (project_id, task_id)
-            for project_id, task_id in pending
-            if api.call("GET", f"/project/{project_id}/tasks/{task_id}").get("status")
-            not in FINISHED_STATUSES
+            entry for entry in read if entry[2].get("status") not in FINISHED_STATUSES
         ]
         if not pending:
-            return
-    ids = ", ".join(str(task_id) for _, task_id in pending)
-    raise ApiError(
-        f"the tasks {ids} are still unfinished {STOP_TIMEOUT} seconds after their "
-        "stop, so the templates they run are kept"
-    )
+            break
+    return pending
+
+
+def never_started(pending):
+    """Args:
+    pending: what :func:`wait_until_finished` left unfinished.
+
+    Returns:
+        ``(project_id, task_id)`` of every task still ``stopping`` whose
+        ``start`` Semaphore never set, so no runner ever reported it running.
+    """
+    return [
+        (project_id, task_id)
+        for project_id, task_id, task in pending
+        if task.get("status") == "stopping" and task.get("start") is None
+    ]
 
 
 def stop_tasks(api, templates, changes, sleep):
@@ -2261,7 +2278,10 @@ def stop_tasks(api, templates, changes, sleep):
 
     Returns:
         How many tasks of ``templates`` it found unfinished and stopped,
-        waiting with :func:`wait_until_finished`; 0 when none was unfinished.
+        waiting ``STOP_TIMEOUT`` seconds; 0 when none was unfinished. A task
+        :func:`never_started` lists then gets a forced stop and
+        ``FORCE_STOP_TIMEOUT`` more seconds; any task still unfinished raises
+        :class:`ApiError` naming its id.
     """
     active = [
         (project_id, task["id"])
@@ -2277,7 +2297,28 @@ def stop_tasks(api, templates, changes, sleep):
             "POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": False}
         )
         changes.append(f"task {task_id} of project {project_id} stopped")
-    wait_until_finished(api, active, sleep)
+    pending = wait_until_finished(api, active, sleep, STOP_TIMEOUT)
+    forced = never_started(pending)
+    for project_id, task_id in forced:
+        api.call(
+            "POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": True}
+        )
+        changes.append(
+            f"task {task_id} of project {project_id} never started, stop forced"
+        )
+    started = [entry for entry in pending if entry[:2] not in forced]
+    stuck = wait_until_finished(api, forced, sleep, FORCE_STOP_TIMEOUT)
+    unfinished = [
+        f"the tasks {', '.join(str(task_id) for _, task_id, _ in group)} are still "
+        f"unfinished {seconds} seconds after their stop"
+        for group, seconds in (
+            (started, STOP_TIMEOUT),
+            (stuck, STOP_TIMEOUT + FORCE_STOP_TIMEOUT),
+        )
+        if group
+    ]
+    if unfinished:
+        raise ApiError(f"{'; '.join(unfinished)}, so the templates they run are kept")
     return len(active)
 
 

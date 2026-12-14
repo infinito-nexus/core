@@ -423,14 +423,16 @@ exports.register = function (shared) {
         }),
       );
       const runs = await Promise.all(
-        started.map(async ({ own, other, taskId }) => {
-          try {
-            const run = await workspaces.awaitTask(shared, own.page, own.result.project_id, taskId, RUN_MS, `${LABEL}: ${own.result.alias}`);
-            return { own, other, run };
-          } finally {
-            await shared.stopUnfinishedTask(own.page, own.result.project_id, taskId);
-          }
-        }),
+        started.map(({ own, other, taskId }) =>
+          shared.withStops(
+            async () => ({
+              own,
+              other,
+              run: await workspaces.awaitTask(shared, own.page, own.result.project_id, taskId, RUN_MS, `${LABEL}: ${own.result.alias}`),
+            }),
+            [() => shared.stopUnfinishedTask(own.page, own.result.project_id, taskId)],
+          ),
+        ),
       );
       for (const { own, other, run } of runs) {
         const what = `the concurrent task of ${own.result.alias}`;
