@@ -16,6 +16,7 @@ from utils import PROJECT_ROOT
 from utils.agents.workspace import WorkspaceError
 from utils.cache.yaml import load_yaml_any
 
+CAPACITY_TASKS = PROJECT_ROOT / "roles/svc-ai-agent-broker/tasks/utils/vm/capacity.yml"
 AGENT_TASKS = PROJECT_ROOT / "roles/svc-ai-agent-broker/tasks/utils/vm/agents.yml"
 STRAY_CHECK = (
     "🛑 Refuse an agent VM workspace whose target runs no hypervisor of its kind"
