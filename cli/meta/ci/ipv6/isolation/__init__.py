@@ -26,6 +26,7 @@ from cli.meta.ci.ipv6.listeners import parse
 from cli.meta.ci.ipv6.reachability import checked
 
 if TYPE_CHECKING:
+    from cli.meta.ci.ipv6.listeners import Listener
     from cli.meta.ci.ipv6.reachability import Runner
 
 OK = "ok"
@@ -154,6 +155,27 @@ def targets(runner: Runner, container: str) -> list[Target]:
     return result
 
 
+def uplink_network(runner: Runner, container: str) -> tuple[str, dict]:
+    """The outer network of the infinito container and its settings on it.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container.
+
+    Returns:
+        The first network by name on which the container has an IPv6 address,
+        and the container's ``NetworkSettings.Networks`` entry for it.
+
+    Raises:
+        RuntimeError: the container has no IPv6 address on any network.
+    """
+    item = json.loads(checked(runner, ["docker", "inspect", container]))[0]
+    for name, network in sorted(item["NetworkSettings"]["Networks"].items()):
+        if network["GlobalIPv6Address"]:
+            return name, network
+    raise RuntimeError(f"{container} has no IPv6 address on any network")
+
+
 def uplink(runner: Runner, container: str) -> tuple[str, IPv6Address]:
     """The outer network of the infinito container and its IPv6 address on it.
 
@@ -164,11 +186,25 @@ def uplink(runner: Runner, container: str) -> tuple[str, IPv6Address]:
     Raises:
         RuntimeError: the container has no IPv6 address on any network.
     """
-    item = json.loads(checked(runner, ["docker", "inspect", container]))[0]
-    for name, network in sorted(item["NetworkSettings"]["Networks"].items()):
-        if network["GlobalIPv6Address"]:
-            return name, ip_address(network["GlobalIPv6Address"])
-    raise RuntimeError(f"{container} has no IPv6 address on any network")
+    name, network = uplink_network(runner, container)
+    return name, ip_address(network["GlobalIPv6Address"])
+
+
+def sockets(runner: Runner, container: str, table: str) -> list[Listener]:
+    """The listening sockets of one socket table of the infinito container.
+
+    Args:
+        runner: runs a command, :func:`reachability.run` outside tests.
+        container: the infinito container.
+        table: ``tcp``, ``tcp6``, ``udp`` or ``udp6``.
+    """
+    rows = [
+        f"{container} {table} {line}"
+        for line in checked(
+            runner, ["docker", "exec", container, "cat", f"/proc/net/{table}"]
+        ).splitlines()
+    ]
+    return parse(rows)[1]
 
 
 def host_port(runner: Runner, container: str) -> int:
@@ -181,14 +217,11 @@ def host_port(runner: Runner, container: str) -> int:
     Raises:
         RuntimeError: no socket of the container listens on ``::``.
     """
-    rows = [
-        f"{container} tcp6 {line}"
-        for line in checked(
-            runner, ["docker", "exec", container, "cat", "/proc/net/tcp6"]
-        ).splitlines()
-    ]
-    _, listeners = parse(rows)
-    ports = sorted(item.port for item in listeners if item.address == IPv6Address(0))
+    ports = sorted(
+        item.port
+        for item in sockets(runner, container, "tcp6")
+        if item.address == IPv6Address(0)
+    )
     if not ports:
         raise RuntimeError(f"{container} listens on no TCP port of ::")
     return ports[0]
