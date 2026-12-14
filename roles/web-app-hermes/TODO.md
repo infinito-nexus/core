@@ -1,6 +1,6 @@
 # TODO
 
-- Default model: the gateway serves `/v1` without a configured `model.default`; agent turns need `hermes config set model.default ollama/<alias>` against the LiteLLM-backed provider. Bake it via a config template once a turn-level e2e assertion exists.
+- Default model: `config.yaml` bakes `model.default`; a turn-level e2e assertion that an agent turn answers through the gateway is still missing.
 - Dashboard settings: the deploy copies `/opt/data/config.yaml` onto the data volume on every container start, so a key the dashboard writes survives until the next deploy overwrites it. Decide which keys the deploy owns and whether the remaining ones move to a location it does not rewrite.
 - Dashboard account: the basic-auth sign-in uses the username of `lookup('users', 'platform_administrator')` with the role secret `credentials.webui_password` (`templates/env.j2`), not the platform administrator's password, so an operator who signs in with the administrator password is refused. Options: keep the separate secret (the README names its inventory path) or feed the administrator password into `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` so a rotated administrator password reaches the dashboard.
 - Dashboard session secret: `HERMES_DASHBOARD_BASIC_AUTH_SECRET` is not rendered, so the dashboard signs its sessions with a key it generates per process and every restart of the supervised dashboard logs everyone out. Add a generated credential for it once `meta/secrets.yml` gains the entry.
