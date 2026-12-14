@@ -9,4 +9,4 @@ overlay:
   consumer:
     kind: web_facing
 ipv6:
-  state: pending
+  state: verified
