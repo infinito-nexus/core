@@ -36,6 +36,7 @@
       ADAPTER_CONTRACT: {{ FIDER_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ FIDER_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ FIDER_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_KEY: {{ FIDER_MCP_UPSTREAM_KEY | to_json }}
     expose:
       - "{{ FIDER_MCP_PORT }}"
