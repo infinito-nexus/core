@@ -44,6 +44,7 @@
       ADAPTER_CONTRACT: {{ LIBRETRANSLATE_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_BEARER: {{ LIBRETRANSLATE_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ LIBRETRANSLATE_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_KEY: {{ LIBRETRANSLATE_MCP_UPSTREAM_KEY | to_json }}
     expose:
       - "{{ LIBRETRANSLATE_MCP_PORT }}"
