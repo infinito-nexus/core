@@ -48,7 +48,10 @@ def litellm_model_routes(
 
     Args:
         ollama_models: preload entries svc-ai-ollama serves; empty when it is
-            not a backend of this deployment.
+            not a backend of this deployment. An entry's ``think`` becomes the
+            route's ``think``, which LiteLLM sends as the top-level ``think``
+            of Ollama's request and which outranks a client's
+            ``reasoning_effort``.
         lmstudio_models: preload entries svc-ai-lmstudio serves, same rule. An
             alias Ollama already serves is dropped here rather than published
             twice.
@@ -86,17 +89,18 @@ def litellm_model_routes(
     for model in ollama_models or []:
         alias = model["alias"]
         served.add(alias)
-        routes.append(
-            _local_route(
-                alias,
-                f"ollama/{alias}",
-                ollama_url,
-                max_tokens=max_tokens,
-                timeout=timeout,
-                context=model.get("context"),
-                traits=model.get("traits"),
-            )
+        route = _local_route(
+            alias,
+            f"ollama/{alias}",
+            ollama_url,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            context=model.get("context"),
+            traits=model.get("traits"),
         )
+        if "think" in model:
+            route["params"]["think"] = model["think"]
+        routes.append(route)
 
     for model in lmstudio_models or []:
         alias = model["alias"]

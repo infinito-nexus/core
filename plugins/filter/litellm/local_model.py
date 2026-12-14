@@ -10,8 +10,8 @@ from utils.cache.artefacts import pin_problems
 BLOB_PREFIX = "sha256-"
 PIN_KEYS = ("url", "revision", "sha256", "bytes")
 NAMED = {
-    "renderer": frozenset({"gemma4", "qwen3-coder"}),
-    "parser": frozenset({"gemma4", "qwen3-coder"}),
+    "renderer": frozenset({"gemma4", "lfm3", "qwen3-coder"}),
+    "parser": frozenset({"gemma4", "lfm3", "qwen3-coder"}),
 }
 PARAMETERS = frozenset(
     {

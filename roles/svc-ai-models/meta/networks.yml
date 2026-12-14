@@ -7,3 +7,9 @@ cache:
       revision: "199151125cf15a129ab3b548b26afeed976df066"
       sha256: "f7ede42862ceca07ad1c88a97b67520019c4ac7e5ced250d2e696fa62ab189af"
       bytes: "807690688"
+    lfm3-1.7b:
+      url:
+        https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
+      revision: "cd0c74c575b5c416f3011b5b4c298077f26ca8c2"
+      sha256: "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452"
+      bytes: "1049615680"

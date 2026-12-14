@@ -4,13 +4,14 @@ models:
   modes:
     host:
       enabled: true
-  min_storage: 8547706509
+  min_storage: 9597322189
   cpus: "0.5"
   mem_reservation: "64m"
   mem_limit: "256m"
   pids_limit: 256
   artefact_base: ""
   timeout: 600
+  pick: []
   lifecycle: pre-alpha
 
 docs:

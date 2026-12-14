@@ -70,6 +70,15 @@ class TestLocalBackends(unittest.TestCase):
         self.assertEqual(route["params"]["num_ctx"], SHARED["context"])
         self.assertEqual(route["context"], SHARED["context"])
 
+    def test_a_declared_think_reaches_the_ollama_request(self) -> None:
+        quiet = {**SHARED, "think": False}
+        params = by_alias(routes(ollama=[quiet]))[SHARED["alias"]]["params"]
+        self.assertIs(params["think"], False)
+
+    def test_a_model_without_think_leaves_the_request_to_ollama(self) -> None:
+        params = by_alias(routes(ollama=[SHARED]))[SHARED["alias"]]["params"]
+        self.assertNotIn("think", params)
+
     def test_a_model_without_a_window_sets_no_num_ctx(self) -> None:
         route = by_alias(routes(lmstudio=[LMSTUDIO_ONLY]))[LMSTUDIO_ONLY["alias"]]
         self.assertNotIn("num_ctx", route["params"])

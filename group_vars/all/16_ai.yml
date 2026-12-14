@@ -95,7 +95,17 @@ AI_MODELS_STORE_PATH: "{{ [DIR_CACHE, 'models'] | path_join }}"
 
 AI_TORCH_VERSION: "2.9.1"
 
-AI_LOCAL_MODELS: "{{ lookup('config', 'svc-ai-models', 'models') | ai_models(lookup('cache_artefacts', 'svc-ai-models'), purpose='chat') }}"
+AI_LOCAL_MODEL_PICK: >-
+  {{ lookup('config', 'svc-ai-models', 'models')
+     | ai_models_for_host(
+         HOST_ARCHITECTURE_BY_KERNEL[hostvars[STACK_HOST].ansible_facts['architecture']],
+         hostvars[STACK_HOST].ansible_facts['memtotal_mb'],
+         accel=(['cuda'] if lookup('gpu', 'svc-ai-ollama', 'ollama') | bool else []),
+         mem_limit=lookup('config', 'svc-ai-ollama', 'services.ollama.mem_limit'),
+         artefacts=lookup('cache_artefacts', 'svc-ai-models'),
+         pick=lookup('config', 'svc-ai-models', 'services.models.pick')) }}
+
+AI_LOCAL_MODELS: "{{ AI_LOCAL_MODEL_PICK | ai_models(lookup('cache_artefacts', 'svc-ai-models'), purpose='chat') }}"
 
 AI_REMOTE_MODELS: "{{ lookup('config', 'svc-ai-litellm', 'models') | ai_models(kind='remote') }}"
 

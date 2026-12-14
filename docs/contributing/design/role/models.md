@@ -36,6 +36,14 @@ The role `config` lookup reads `meta/models.yml` like every `meta/*.yml`, under 
 
 An inventory overrides per key under `applications.<role>.models.<key>`: a mapping merges into the shipped entry, a new key adds a model, and `<key>: null` drops a shipped one. A variant uses the same path. The retired list `applications.svc-ai-litellm.services.litellm.remote_models` stops the deploy.
 
+## Hardware-Aware Selection 🖥️
+
+`AI_LOCAL_MODELS` holds the local models the host picks, not every declared one. The `ai_models_for_host` filter of [ai_models.py](../../../../plugins/filter/litellm/ai_models.py) reads the stack host's architecture and memory facts, whether Ollama gets a GPU there (`lookup('gpu', 'svc-ai-ollama', 'ollama')`, which adds `cuda`) and Ollama's `mem_limit`. The smaller of host memory and that limit is the budget. Per purpose, best `rank` first, it takes every local model whose `requires.arch` and `requires.accel` fit while the memory of all models taken so far stays within the budget; `cpu` is always available. A model that sets no `requires.ram_mb` needs the size of its bound files. svc-ai-models seeds no file of a local chat model the host did not pick.
+
+A model meant only for small hosts narrows `requires.arch`: LFM3-1.7B declares `arm64`, so an amd64 host keeps the list it had before, while a Pi with 4 GiB for Ollama serves Llama 3.2 1B first and LFM3-1.7B next to it. The list `applications.svc-ai-models.services.models.pick` replaces the pick with the named model keys, in their order; the shipped empty list keeps the hardware pick.
+
+`serve.think` reaches the LiteLLM route of an Ollama model as `think`, which LiteLLM sends as the top-level `think` of Ollama's request and which outranks a client's `reasoning_effort`; `false` switches a thinking model's reasoning off.
+
 ## Lints 🧪
 
 | Lint | Rule |
