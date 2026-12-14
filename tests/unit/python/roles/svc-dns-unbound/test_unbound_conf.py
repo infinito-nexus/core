@@ -8,6 +8,7 @@ from jinja2 import Environment, StrictUndefined
 from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup.bind_any import BIND_ANY_DUAL_STACK, BIND_ANY_IPV4
+from tests.utils.templating import as_lookup
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -25,26 +26,28 @@ _DERIVED = (
 )
 
 
-def _lookup(subnet6: str):
-    def lookup(name, *terms, **kwargs):
+def _query(subnet6: str):
+    def query(name, *terms, **kwargs):
         if name == "bind_any":
             assert terms == (_APPLICATION,) and kwargs == {"families": True}
             return [BIND_ANY_IPV4, BIND_ANY_DUAL_STACK] if subnet6 else [BIND_ANY_IPV4]
         if name == "role_subnets":
             assert terms == (_APPLICATION,) and not kwargs
-            return [_SUBNET, subnet6] if subnet6 else [_SUBNET]
+            return [[_SUBNET, subnet6] if subnet6 else [_SUBNET]]
         if name == "volume":
-            return SimpleNamespace(target="/var/lib/unbound")
+            return [SimpleNamespace(target="/var/lib/unbound")]
         raise AssertionError(f"unexpected lookup {name}")
 
-    return lookup
+    return query
 
 
 def _environment(cls, subnet6: str):
     env = cls(undefined=StrictUndefined, trim_blocks=True)
     env.filters.update(FilterModule().filters())
     env.tests.update(TestModule().tests())
-    env.globals["lookup"] = _lookup(subnet6)
+    query = _query(subnet6)
+    env.globals["query"] = query
+    env.globals["lookup"] = lambda *terms, **kwargs: as_lookup(query(*terms, **kwargs))
     return env
 
 
