@@ -8,4 +8,4 @@ overlay:
   consumer:
     kind: database
 ipv6:
-  state: pending
+  state: verified
