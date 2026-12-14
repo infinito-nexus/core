@@ -4,4 +4,4 @@ local:
   index: 105
   prefixlen: 28
 ipv6:
-  state: pending
+  state: verified
