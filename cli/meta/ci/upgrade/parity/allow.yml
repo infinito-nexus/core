@@ -34,3 +34,39 @@
   path: /etc/nginx/conf.d/global/mcp-*.conf
   line: '^\+limit_(req|conn)_zone\s+\$mcp_\w+_key zone=mcp_\w+_(req|conn):10m( rate=\d+r/s)?;$'
   reason: The MCP rate and connection limits key on that truncated address, so one /64 shares one bucket.
+- kind: security
+  path: /opt/compose/moodle/.env/env
+  line: '^-MOODLE_EGRESS_BLOCKED_HOSTS=(\S+,)?0\.0\.0\.0(,\S+)?$'
+  reason: Moodle's egress guard no longer blocks the bare unspecified address alone.
+- kind: security
+  path: /opt/compose/moodle/.env/env
+  line: '^\+MOODLE_EGRESS_BLOCKED_HOSTS=(\S+,)?0\.0\.0\.0/8(,\S+)?$'
+  reason: Moodle's egress guard blocks all of 0.0.0.0/8, which Linux routes to the host itself.
+- kind: security
+  path: /opt/compose/flowise/.env/env
+  line: '^-HTTP_DENY_LIST=0\.0\.0\.0,'
+  reason: Flowise's request guard no longer denies the bare unspecified address alone.
+- kind: security
+  path: /opt/compose/flowise/.env/env
+  line: '^\+HTTP_DENY_LIST=0\.0\.0\.0/8,'
+  reason: Flowise's request guard denies all of 0.0.0.0/8, which Linux routes to the host itself.
+- kind: security
+  path: /opt/compose/gitlab/*/gitlab.yml
+  line: '^(-\s+address: 0\.0\.0\.0|\+\s+address: localhost)$'
+  reason: The Sidekiq health server listens on loopback only, where its one client, the container's healthcheck, connects.
+- kind: bind
+  path: /opt/compose/*/.env/env
+  line: '^\+(API_HOST|BROKER_HOST|TRANSLATE_HOST)=0\.0\.0\.0$'
+  reason: The listener reads its address from the render instead of its code, which held the same 0.0.0.0.
+- kind: bind
+  path: /opt/compose/*/.env/env
+  line: '^\+BRIDGY_BIND=0\.0\.0\.0:\d+$'
+  reason: gunicorn reads its bind from the render instead of the image, which held the same 0.0.0.0 and port.
+- kind: bind
+  path: /opt/compose/*/compose.yml
+  line: '^\+\s+ADAPTER_HOST: "0\.0\.0\.0"$'
+  reason: The MCP adapter reads its address from the render instead of its code, which held the same 0.0.0.0.
+- kind: bind
+  path: /opt/compose/funkwhale/*/nginx.conf
+  line: '^(-\s+listen\s{6}80;|\+\s+listen 80;)$'
+  reason: The IPv4 listen renders from bind_any without the alignment padding; nginx ignores the whitespace.
