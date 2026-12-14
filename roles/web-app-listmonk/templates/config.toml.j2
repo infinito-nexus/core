@@ -1,5 +1,5 @@
 [app]
-address = "0.0.0.0:{{ container_port }}"
+address = "{{ lookup('bind_any', application_id, container_port) }}"
 
 [db]
 host = "{{ lookup('database', application_id, 'host') }}"
