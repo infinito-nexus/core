@@ -11,6 +11,8 @@ logs:
   type: volume
   name: decidim_logs
   backup: false
+  log_files:
+    - production.log
   mounts:
     - service: decidim
       target: /app/log

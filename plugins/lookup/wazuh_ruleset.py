@@ -38,6 +38,7 @@ from utils.roles.applications.services.wazuh import (
     runs_containers,
     wazuh_dir,
 )
+from utils.roles.applications.services.wazuh.log_files import log_file_sources
 from utils.roles.entity.name import entity_name
 
 
@@ -74,9 +75,10 @@ class LookupModule(LookupBase):
         check; ``own`` lists the six in that order. ``journald``
         is ``{program, decoder}`` of journald's own messages, which report
         rate-limit suppression. ``collected`` is
-        ``[{entity, role, program, decoder}]`` sorted by ``entity``, one per
-        collected role: ``program`` is the journald tag, the role id, and
-        ``decoder`` its base parent decoder. ``entities`` is
+        ``[{entity, role, program, decoder, files}]`` sorted by ``entity``, one
+        per collected role: ``program`` is the journald tag, the role id,
+        ``decoder`` its base parent decoder, and ``files`` the ``{volume,
+        pattern}`` log files it declares on its volumes. ``entities`` is
         ``[{entity, role, program, decoder, rule_block, docker, canary}]``, the
         collected roles that opt in with a rule block: ``docker`` holds the
         ``{oom, healthcheck, swarm, compose}`` IDs of its central Docker
@@ -158,7 +160,7 @@ class LookupModule(LookupBase):
                 "program": role,
                 "decoder": decoder_name(entity),
             }
-            collected.append(source)
+            collected.append({**source, "files": log_file_sources(ROLES_DIR, role)})
             if not opted_in:
                 continue
             if rule_block is None:

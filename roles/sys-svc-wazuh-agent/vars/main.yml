@@ -168,6 +168,8 @@ WAZUH_AGENT_RULESET: "{{ lookup('wazuh_ruleset', scope=('deployment' if (WAZUH_A
 WAZUH_AGENT_JOURNALD_SYSTEM_TAGS: "{{ WAZUH_AGENT_RULESET.system_tags }}"
 WAZUH_AGENT_JOURNALD_ROOT_TAGS: "{{ (WAZUH_AGENT_RULESET.own | map(attribute='program') | list) + WAZUH_AGENT_JOURNALD_SYSTEM_TAGS }}"
 WAZUH_AGENT_JOURNALD_CONTAINER_TAGS: "{{ WAZUH_AGENT_RULESET.collected | map(attribute='program') | list }}"
+WAZUH_AGENT_LOG_FILES: >-
+  {{ WAZUH_AGENT_RULESET.collected | wazuh_agent_log_files(wazuh_agent_docker_root.stdout | trim) }}
 WAZUH_AGENT_JOURNALD_CONTAINER_COMM: "{{ WAZUH_AGENT_RULESET.container_comm }}"
 
 WAZUH_AGENT_FIM_DOCKER_UNITS_RESTRICT: "docker.service$|docker.socket$|containerd.service$"

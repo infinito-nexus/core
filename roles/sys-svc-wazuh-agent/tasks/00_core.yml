@@ -146,6 +146,13 @@
           {{ wazuh_agent_checkout_fstypes.results | network_filesystems | join(', ') }}
         quiet: true
 
+- name: "🔍 Read Docker's root directory, where the volumes of file-logging apps live"
+  ansible.builtin.command:
+    argv: [container, info, --format, "{{ '{{' }}.DockerRootDir{{ '}}' }}"]
+  register: wazuh_agent_docker_root
+  changed_when: false
+  failed_when: wazuh_agent_docker_root.rc != 0 or (wazuh_agent_docker_root.stdout | trim) == ''
+
 - name: "📄 Render the agent configuration"
   ansible.builtin.template: # nocheck: stack-host-template (per-host agent config, every host renders its own)
     src: ossec.conf.j2

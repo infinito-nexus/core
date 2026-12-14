@@ -37,6 +37,14 @@
 
 {{ journald(tag, {'_COMM': '^' ~ WAZUH_AGENT_JOURNALD_CONTAINER_COMM ~ '$'}) }}
 {% endfor %}
+{% for source in WAZUH_AGENT_LOG_FILES %}
+
+  <localfile>
+    <location>{{ source.location }}</location>
+    <log_format>syslog</log_format>
+    <label key="infinito.app">{{ source.program }}</label>
+  </localfile>
+{% endfor %}
 
 {{ journald(WAZUH_AGENT_RULESET.journald.program, {'_TRANSPORT': '^driver$', 'MESSAGE': '^Suppressed [0-9]+ messages from '}) }}
 

@@ -368,6 +368,7 @@ class TestWazuhRuleset(unittest.TestCase):
                     "role": "web-app-matomo",
                     "program": "web-app-matomo",
                     "decoder": "infinito-matomo",
+                    "files": [],
                 }
             ],
         )

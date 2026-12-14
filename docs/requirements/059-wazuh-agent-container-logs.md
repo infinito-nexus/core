@@ -32,8 +32,7 @@ Current design: every container logs to journald with its `application_id` as ta
 - [x] Keycloak's and the front proxy's container logs reach Wazuh, attributed to their own role's tag. Pointer: every role with a compose file is collected (`collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py)), and both log through [container_logging.py](../../plugins/lookup/container_logging.py).
 - [ ] Keycloak auth events and the front proxy's access lines raise their own rules, and a proxy line is attributed to the app of its vhost.
   - Open: no rules or decoders for Keycloak's events or the proxy's access format yet, and no vhost-to-app mapping.
-- [ ] File-only apps log to a host path the agent reads, never through both paths for the same events.
-  - Open: not built; the agent reads journald only.
+- [x] File-only apps log to a host path the agent reads, never through both paths for the same events. Pointer: `log_files` on Decidim's volume in [volumes.yml](../../roles/web-app-decidim/meta/volumes.yml), [log_files.py](../../utils/roles/applications/services/wazuh/log_files.py), [wazuh_agent_log_files.py](../../roles/sys-svc-wazuh-agent/filter_plugins/wazuh_agent_log_files.py), [test_wazuh_log_files.py](../../tests/lint/ansible/services/test_wazuh_log_files.py).
 
 ### D. Custom rules
 
