@@ -10,4 +10,4 @@ overlay:
   proxy_resolvable: true
   proxy_aliases: ["{{ lookup('domain', 'web-app-wordpress') }}"]
 ipv6:
-  state: pending
+  state: verified
