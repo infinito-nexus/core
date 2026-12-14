@@ -11,15 +11,13 @@ from jinja2 import (
     select_autoescape,
 )
 
-from plugins.lookup.container_logging import render_logging
+from plugins.lookup.container_logging import LOG_LABEL, render_logging
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
-
-_UNSET = object()
 
 
 class TestDockerComposeTemplates(unittest.TestCase):
@@ -111,7 +109,11 @@ class TestServiceJournaldTag(unittest.TestCase):
         ),
     }
 
-    def _render_logging(self, template, mode, wazuh_enabled):
+    HAND_WRITTEN_LOGGING: ClassVar[re.Pattern] = re.compile(
+        r"^[ \t]*logging:[ \t]*\n[ \t]+driver:", re.MULTILINE
+    )
+
+    def _render_service(self, template, mode):
         env = Environment(
             loader=ChoiceLoader(
                 [
@@ -134,10 +136,7 @@ class TestServiceJournaldTag(unittest.TestCase):
 
         def _lookup(name, *args, **_kwargs):
             if name == "container_logging":
-                return render_logging(
-                    entity_name(self.APPLICATION_ID),
-                    wazuh_enabled is not _UNSET and wazuh_enabled,
-                )
+                return render_logging(self.APPLICATION_ID)
             if name == "database":
                 return {"local": True, "host": "database"}.get(args[1], "x")
             return ""
@@ -151,25 +150,25 @@ class TestServiceJournaldTag(unittest.TestCase):
             DOCKER_RESTART_POLICY="unless-stopped",
         )
         prefix, key = self.TEMPLATES[template]
-        return load_yaml_str(f"{prefix}{rendered}")["services"][key]["logging"]
+        return load_yaml_str(f"{prefix}{rendered}")["services"][key]
 
-    def test_logging_is_plain_journald_without_wazuh_opt_in(self):
-        for template in self.TEMPLATES:
-            for mode in self.MODES:
-                for flag in (_UNSET, False):
-                    with self.subTest(template=template, mode=mode, wazuh_enabled=flag):
-                        self.assertEqual(
-                            self._render_logging(template, mode, flag),
-                            {"driver": "journald"},
-                        )
-
-    def test_wazuh_opt_in_tags_journald_with_entity_name(self):
+    def test_every_service_logs_its_application_id_as_tag_and_label(self):
         for template in self.TEMPLATES:
             for mode in self.MODES:
                 with self.subTest(template=template, mode=mode):
+                    service = self._render_service(template, mode)
                     self.assertEqual(
-                        self._render_logging(template, mode, True),
-                        {"driver": "journald", "options": {"tag": "pixelfed"}},
+                        service["logging"],
+                        {
+                            "driver": "journald",
+                            "options": {
+                                "tag": self.APPLICATION_ID,
+                                "labels": LOG_LABEL,
+                            },
+                        },
+                    )
+                    self.assertEqual(
+                        service["labels"], {LOG_LABEL: self.APPLICATION_ID}
                     )
 
     def test_templates_take_logging_from_the_shared_partial(self):
@@ -181,13 +180,26 @@ class TestServiceJournaldTag(unittest.TestCase):
 
     def test_all_templates_render_the_same_logging(self):
         for mode in self.MODES:
-            for flag in (_UNSET, False, True):
-                with self.subTest(mode=mode, wazuh_enabled=flag):
-                    rendered = [
-                        self._render_logging(template, mode, flag)
-                        for template in self.TEMPLATES
-                    ]
-                    self.assertTrue(all(r == rendered[0] for r in rendered), rendered)
+            with self.subTest(mode=mode):
+                rendered = [
+                    self._render_service(template, mode)["logging"]
+                    for template in self.TEMPLATES
+                ]
+                self.assertTrue(all(r == rendered[0] for r in rendered), rendered)
+
+    def test_no_role_writes_its_own_logging_block(self):
+        offenders = [
+            str(path.relative_to(PROJECT_ROOT))
+            for path in sorted(PROJECT_ROOT.glob("roles/*/templates/**/*.j2"))
+            if self.HAND_WRITTEN_LOGGING.search(read_text(str(path)))
+        ]
+        self.assertEqual(
+            offenders,
+            [],
+            "every compose service takes its logging from "
+            f"{self.LOGGING_LOOKUP}, so its journald tag and label follow the "
+            "one logging contract",
+        )
 
     def test_every_service_of_an_opted_in_role_includes_the_service_base(self):
         opted_in = []
@@ -198,7 +210,7 @@ class TestServiceJournaldTag(unittest.TestCase):
             wazuh = (load_yaml_str(read_text(str(services_path))) or {}).get("wazuh")
             if entity_name(role) == "wazuh" or not isinstance(wazuh, dict):
                 continue
-            if wazuh.get("enabled") is not True:
+            if "rule_block" not in wazuh:
                 continue
             opted_in.append(role)
             template = read_text(

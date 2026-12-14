@@ -20,8 +20,8 @@
   "dns-opts": ["ndots:0"],
   "default-address-pools": {{ NETWORK_DOCKER_ADDRESS_POOLS | tojson }},
   "userland-proxy": false,
-  "log-driver": "json-file",
-  "log-opts": {"max-size": "10m", "max-file": "2"}
+  "log-driver": "journald",
+  "log-opts": {{ lookup('container_logging', 'daemon') | to_json }}
 {% if DOCKER_IN_CONTAINER | bool %},
   "storage-driver": "fuse-overlayfs"
 {% endif %}

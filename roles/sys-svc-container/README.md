@@ -57,6 +57,15 @@ Two limits:
 - It caps, it does not reserve. Handing one container every CPU removes the backpressure that keeps it from crowding out a parallel deploy, and nothing stops several services from each claiming `100%`.
 - The resource budget the `ressources` CLI and the variant lint compute parses `cpus` as a plain float, so a service written as a percentage contributes nothing to that total.
 
+## Logging contract
+
+Every container logs to journald, the one log store every reader of the host shares (Wazuh, the journal health check, a future full-log collector):
+
+- **Compose services** take their logging from `{{ lookup('container_logging') | indent(4) }}` ([plugins/lookup/container_logging.py](../../plugins/lookup/container_logging.py)), which [templates/base.yml.j2](templates/base.yml.j2) and the shared service templates include. The journald tag is the role's `application_id`, and the container carries the label `DOCKER_LOG_LABEL=<application_id>`, which the driver's `labels` option copies into every journal entry. A service of a shared provider, such as a role's Redis or MariaDB sidecar, carries the consuming role's `application_id`. The integration test `test_no_role_writes_its_own_logging_block` in [test_compose_templates.py](../../tests/integration/infrastructure/docker/test_compose_templates.py) fails a template that writes its own `logging:` block.
+- **Every other container** follows the daemon's default in [templates/daemon.json.j2](templates/daemon.json.j2): `log-driver` `journald` with the container name as tag and the same `labels` option (`lookup('container_logging', 'daemon')`).
+
+Nested Docker daemons inside a container (Matrix's bridge daemon) keep their own `json-file` default, because a container has no journald.
+
 ## Docker's log rate limit
 
 Every container's log line belongs to `docker.service`, so all containers share one journald rate limit; at journald's default that is 10000 lines per 30 s, about 333 lines/s for the whole host. A drop-in `/etc/systemd/system/docker.service.d/log-rate-limit.conf` gives `docker.service` its own `LogRateLimitIntervalSec` and `LogRateLimitBurst`, `services.svc-container.log_rate_limit` in [meta/services.yml](meta/services.yml): 30 s and 50000 lines (about 1,667 lines/s), an engineering value to be re-measured during rollout. systemd needs version 240 or later for it, which the current releases of all five distributions have.

@@ -1,36 +1,53 @@
-"""Lookup `container_logging`: the `logging:` block of a compose service.
+"""Lookup `container_logging`: the journald logging contract of every container.
 
-Every container logs to journald. A role that opts into Wazuh
-(`services.wazuh.enabled`) also tags its lines with its entity name, so the
-host's agent can attribute them to the role.
+Every compose service logs to journald with its role's ``application_id`` as
+tag and as the container label ``DOCKER_LOG_LABEL``, which the journald driver
+copies into every entry. Wazuh and any other journal reader attribute a line
+through these two fields, independent of whether the role opts into Wazuh.
 
-Call site, at the service's key indentation:
+Call sites:
 
-    {{ lookup('container_logging') | indent(4) }}
+    {{ lookup('container_logging') | indent(4) }}        the service's logging and labels block
+    {{ lookup('container_logging', 'daemon') | to_json }}  the Docker daemon's default log-opts
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from ansible.module_utils.parsing.convert_bool import boolean
-from ansible.plugins.loader import lookup_loader
+from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.roles.entity.name import entity_name
+LOG_LABEL = "DOCKER_LOG_LABEL"
+DAEMON_TAG = "{{.Name}}"
 
 
-def render_logging(tag: str, wazuh_enabled: bool) -> str:
-    """Return the `logging:` block as YAML text.
+def render_logging(application_id: str) -> str:
+    """Return the service's ``logging:`` and ``labels:`` blocks as YAML text.
 
     Args:
-        tag: the role's entity name, which journald gets as tag when `wazuh_enabled` is true.
-        wazuh_enabled: whether the role opted into Wazuh.
+        application_id: the role whose container this is; tag and label value.
     """
-    block = "logging:\n  driver: journald"
-    if wazuh_enabled:
-        block += f'\n  options:\n    tag: "{tag}"'
-    return block
+    return (
+        "logging:\n"
+        "  driver: journald\n"
+        "  options:\n"
+        f'    tag: "{application_id}"\n'
+        f'    labels: "{LOG_LABEL}"\n'
+        "labels:\n"
+        f'  {LOG_LABEL}: "{application_id}"'
+    )
+
+
+def daemon_log_opts() -> dict[str, str]:
+    """Return the Docker daemon's default journald log-opts.
+
+    Returns:
+        The label every compose container carries, so the daemon logs it for
+        each container, and the container name as tag for containers outside
+        compose, which carry no ``application_id``.
+    """
+    return {"tag": DAEMON_TAG, "labels": LOG_LABEL}
 
 
 class LookupModule(LookupBase):
@@ -39,14 +56,12 @@ class LookupModule(LookupBase):
         terms: list[Any] | None,
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
-    ) -> list[str]:
+    ) -> list[Any]:
+        if terms:
+            if list(terms) != ["daemon"]:
+                raise AnsibleError(
+                    f"container_logging: the only term is 'daemon', got {terms!r}"
+                )
+            return [daemon_log_opts()]
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
-        application_id = str(self._templar.template(vars_["application_id"]))
-        wazuh_enabled = lookup_loader.get(
-            "config", loader=self._loader, templar=self._templar
-        ).run([application_id, "services.wazuh.enabled", False], variables=vars_)[0]
-        return [
-            render_logging(
-                entity_name(application_id), boolean(wazuh_enabled, strict=False)
-            )
-        ]
+        return [render_logging(str(self._templar.template(vars_["application_id"])))]

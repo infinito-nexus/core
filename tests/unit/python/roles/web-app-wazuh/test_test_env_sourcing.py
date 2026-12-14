@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import unittest
 
@@ -17,8 +18,28 @@ ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-wazuh"
 TEMPLATE = ROLE_DIR / "templates" / "test.env.j2"
 VARS = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 PASSWORD = "pa ss$(touch /nonexistent);'q\"`id`"
-APP = {"entity": "pixelfed", "decoder": "pixelfed", "role": "web-app-pixelfed"}
-PRINTED = ("REMOTE_APP_SKIP", "INDEXER_PASSWORD", "ALERTS_INDEX", "OPTED_ENTITIES")
+PROBES = [
+    {
+        "secret": "pw",
+        "path": "/login?next=$(id)",
+        "data": {"password": "{secret}'\"`id`"},
+    }
+]
+APP = {
+    "entity": "pixelfed",
+    "decoder": "pixelfed",
+    "role": "web-app-pixelfed",
+    "program": "web-app-pixelfed",
+    "secret_probes": PROBES,
+}
+PRINTED = (
+    "REMOTE_APP_SKIP",
+    "INDEXER_PASSWORD",
+    "ALERTS_INDEX",
+    "COLLECTED_TAGS",
+    "APP_SECRET_PROBES",
+    "FOREIGN_TAG",
+)
 
 
 def _lookup(name: str, *args: object, **_kwargs: object) -> object:
@@ -47,7 +68,9 @@ def _render(swarm: bool) -> str:
         lookup=_lookup,
         application_id="web-app-wazuh",
         IS_SWARM_MODE=swarm,
-        WAZUH_RULESET_ENTITIES=[APP],
+        WAZUH_TEST_APP=APP,
+        WAZUH_TEST_FOREIGN_TAG="web-app-matomo",
+        WAZUH_RULESET={"collected": [APP]},
         WAZUH_ALERTS_INDEX=VARS["WAZUH_ALERTS_INDEX"],
         WAZUH_APP_CANARY_HOST="127.0.0.1",
         WAZUH_CANARY_MARKER=VARS["WAZUH_CANARY_MARKER"],
@@ -96,7 +119,9 @@ class TestTestEnvSourcing(unittest.TestCase):
                         VARS["WAZUH_REMOTE_APP_SKIP"],
                         PASSWORD,
                         VARS["WAZUH_ALERTS_INDEX"],
-                        APP["entity"],
+                        APP["program"],
+                        json.dumps(PROBES, separators=(",", ":")),
+                        "web-app-matomo",
                     ],
                 )
 

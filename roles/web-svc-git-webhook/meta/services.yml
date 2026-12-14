@@ -37,8 +37,11 @@ git-webhook:
       - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
   lifecycle: beta
 wazuh:
-  enabled: true
+  bond: 1
+  enabled: "{{ 'web-app-wazuh' in group_names }}"
+  shared: "{{ 'web-app-wazuh' in group_names }}"
   rule_block: 101100
+  canary: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

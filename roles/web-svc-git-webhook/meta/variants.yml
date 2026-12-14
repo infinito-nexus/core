@@ -11,6 +11,9 @@
     prometheus:
       enabled: true
       shared: true
+    wazuh:
+      enabled: true
+      shared: true
     tor:
       enabled: true
 - services:
@@ -21,6 +24,9 @@
       enabled: true
       shared: true
     prometheus:
+      enabled: false
+      shared: false
+    wazuh:
       enabled: false
       shared: false
     tor:

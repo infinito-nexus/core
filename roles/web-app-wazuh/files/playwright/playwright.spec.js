@@ -4,7 +4,7 @@ const testBaseline = require("./test-baseline");
 const testRbacRoles = require("./test-rbac-roles");
 const testDesign = require("./test-design");
 require("./test-csp");
-require("./test-pixelfed-event");
+require("./test-app-canary");
 
 testDesign.register();
 

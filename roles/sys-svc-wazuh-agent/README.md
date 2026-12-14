@@ -2,11 +2,11 @@
 
 ## Description
 
-The host agent of [Wazuh](https://wazuh.com/): it forwards the journald logs of the roles that opt in to Wazuh, plus `sshd` and `sudo`, to the Wazuh manager deployed by [web-app-wazuh](../web-app-wazuh/README.md).
+The host agent of [Wazuh](https://wazuh.com/): it forwards the container logs of every app on its host from journald, plus `sshd` and `sudo`, to the Wazuh manager deployed by [web-app-wazuh](../web-app-wazuh/README.md).
 
 ## Overview
 
-**Single host only.** The agent runs only on the host that runs `web-app-wazuh`. Every host would share agent ID `001` and its vault key, only the manager's host is pre-registered, and the agent connects to `127.0.0.1`. So on any other host an opted-in app skips the agent with the one-line message "manager runs on another host" instead of failing. Agents on further hosts, and on multi-node swarm, are a follow-up.
+**Single host only.** The agent runs only on the host that runs `web-app-wazuh`. Every host would share agent ID `001` and its vault key, only the manager's host is pre-registered, and the agent connects to `127.0.0.1`. So on any other host an app skips the agent with the one-line message "manager runs on another host" instead of failing. Agents on further hosts, and on multi-node swarm, are a follow-up.
 
 The agent version is the manager's version from `web-app-wazuh`'s `services.manager.version`, installed exactly (`<version>-1`) from the Wazuh package repository through the package registry (`package_install` with `version` in `meta/packages.yml`) and held against upgrades: `dpkg` hold on the Debian family, a repository `exclude` on the RedHat family. An exact pin overrides the role's own hold or exclude for that one install: apt runs it with `allow_change_held_packages`, and on the RedHat family the role passes the Wazuh repository id as `disable_excludes`, which lifts only that repository's exclude and leaves excludes in the main dnf configuration alone. The role sets the hold again after the install. Arch Linux has no Wazuh package; there the role builds the agent from pinned official source (see below).
 The `-1` is the package revision: apt and dnf pin an exact version only as `<upstream version>-<revision>`, and Wazuh publishes every release in its repository as revision 1 (`wazuh-agent_4.14.9-1_amd64.deb`, `wazuh-agent-4.14.9-1.x86_64.rpm`). Should Wazuh ever republish a release as revision 2, the pinned `-1` is no longer found and the install fails loudly instead of taking the rebuild unreviewed.
@@ -16,7 +16,7 @@ Before any change, the role fails when the installed agent is newer than the man
 
 The agent does not enroll itself. It writes the entry the manager pre-registered through its API (`lookup('wazuh_agent')`) to `client.keys` (`root:wazuh`, `0640`: `wazuh-agentd` drops to the `wazuh` user before it reads the keys) and connects to the manager's agent port on the local host. Enrollment stays off.
 
-The role renders the whole `ossec.conf`, so none of the package's default log sources are collected. It reads one journald source per tag, filtered on `SYSLOG_IDENTIFIER`: the reserved tags (`infinito-selftest`, `infinito-deploy`, `infinito-fim`), the tag of every opted-in role on this host (`lookup('wazuh_ruleset', scope='host')`, the same source the manager's base decoders come from), `sshd`, `sshd-session` (OpenSSH 9.8 and later logs sessions and failed logins under this name) and `sudo`. The agent buffer is set explicitly.
+The role renders the whole `ossec.conf`, so none of the package's default log sources are collected. It reads one journald source per tag, filtered on `SYSLOG_IDENTIFIER`: the reserved tags (`infinito-selftest`, `infinito-deploy`, `infinito-fim`), the tag of every collected role on this host, its `application_id` (`lookup('wazuh_ruleset', scope='host').collected`, the same source the manager's base decoders come from; every role that renders a compose file unless it sets `services.wazuh.enabled: false`, or only the roles with rules when `services.svc-wazuh-agent.collection.all_apps` is `false`, see [web-app-wazuh](../web-app-wazuh/README.md#log-collection)), `sshd`, `sshd-session` (OpenSSH 9.8 and later logs sessions and failed logins under this name) and `sudo`. The agent buffer is set explicitly.
 
 **Forged journald lines are dropped.** Any local user can write a journald line under any tag (`logger -t <tag>`, or `logger --journald` with arbitrary fields such as `CONTAINER_ID`), and can run a copy of a binary under any name, so `_COMM` is not proof either. Each source therefore adds journald's trusted `_UID`, which a client cannot set: the reserved tags, `sshd`, `sshd-session` and `sudo` are accepted only with `_UID=0`, and app tags only with `_UID=0` and `_COMM=dockerd`, which is how Docker's journald log driver writes container output. The filters in one source combine with AND; a line without a filtered field is dropped.
 One more source forwards journald's own suppression notices (`Suppressed N messages from <unit>`, see [sys-svc-container](../sys-svc-container/README.md#dockers-log-rate-limit)): program `systemd-journald`, `_UID=0`, `_TRANSPORT=driver` (journald's own messages; a client cannot write with that transport) and a `MESSAGE` that starts with `Suppressed`, so journald's other messages stay out. The manager alerts on them with rule `100140` at level 7.
@@ -130,7 +130,7 @@ Every switch lives in [meta/services.yml](meta/services.yml) under `svc-wazuh-ag
 - **Pinned to the manager:** the agent version follows `web-app-wazuh`'s manager version, held against upgrades, and never newer than the manager.
 - **Arch Linux from source:** built from Wazuh's official release with the source and its downloaded dependencies pinned by SHA-256, as an unprivileged user, only when the version changes.
 - **Pre-registered key:** no enrollment; the key comes from the manager's pre-registration.
-- **Opt-in log sources:** journald entries of opted-in tags only, plus `sshd` and `sudo`.
+- **Every app's container logs:** journald entries of every collected app's tag, plus `sshd` and `sudo`; an app opts out only with a reason, and the operator can cap collection to the apps with rules.
 - **Explicit buffer:** the agent's event buffer is set, not inherited.
 - **Docker events:** container events through the Docker listener, from a self-healing venv with audited, pinned dependencies.
 - **Trusted journald sources:** lines are accepted only from root, and app lines only from Docker's log driver, so a local user cannot forge them.
@@ -141,7 +141,7 @@ Every switch lives in [meta/services.yml](meta/services.yml) under `svc-wazuh-ag
 
 This is a `sys-svc` role, so other roles include it; it runs at most once per host:
 
-1. Its backend hook ([tasks/hooks/backend.yml](tasks/hooks/backend.yml)), which `sys-stk-backend` runs for every app, includes it for every role that opts in with `services.wazuh: {enabled: true, rule_block: ...}`, so the opt-in alone puts the agent on that role's host.
+1. Its backend hook ([tasks/hooks/backend.yml](tasks/hooks/backend.yml)), which `sys-stk-backend` runs for every app, includes it for every app that does not opt out with `services.wazuh.enabled: false`, so deploying an app puts the agent on its host.
 2. `web-app-wazuh` includes it for its own host.
 
 Set `agent.enabled: false` for a host to switch its agent off; the role then skips with a message.
@@ -171,7 +171,7 @@ The role therefore freezes the collector instead: `wazuh-collector-freeze.path` 
 [scripts/tests/wazuh/measure_k.sh](../../scripts/tests/wazuh/measure_k.sh) measures delivery in the dev stack; no role deploys it and CI does not run it. It sends numbered events through an opted-in tag from throwaway journald containers (`--rm`, a per-run label, removed on exit), compares what was sent, what journald stored and what reached the manager's archive, and prints one markdown row per case: missing sequence ranges, duplicates, journald suppression (with alert `100140`) and the agent buffer alerts `202`, `203` and `204`. Before each case it requires the manager archive (`logall_json`) on, the manager running and the agent connected with an empty buffer; on exit, also on failure, it starts the manager and the agent again if a case stopped them. Run one case at a time inside the dev container:
 
 ```bash
-make compose-exec cmd="K_TAG=pixelfed K_IMAGE=alpine:3.20 K_MANAGER=wazuh.manager K_LOGS_VOLUME=wazuh_manager_logs K_MANAGER_CONF=/opt/compose/wazuh/wazuh_manager.conf K_AGENT_STATE=/var/ossec/var/run/wazuh-agentd.state K_HEALTH_UNIT=hlth-wazuh-agent.16.2.3.infinito.nexus.service K_JOURNAL_UNIT=hlth-journalctl.16.2.3.infinito.nexus.service K_SETTLE_S=60 K_MAX_WAIT_S=1800 K_WATCH_TAG=infinito-wazuh-watch K_SUPPRESSED_RULE=100140 bash /opt/src/infinito/scripts/tests/wazuh/measure_k.sh normal"
+make compose-exec cmd="K_TAG=web-app-pixelfed K_IMAGE=alpine:3.20 K_MANAGER=wazuh.manager K_LOGS_VOLUME=wazuh_manager_logs K_MANAGER_CONF=/opt/compose/wazuh/wazuh_manager.conf K_AGENT_STATE=/var/ossec/var/run/wazuh-agentd.state K_HEALTH_UNIT=hlth-wazuh-agent.16.2.3.infinito.nexus.service K_JOURNAL_UNIT=hlth-journalctl.16.2.3.infinito.nexus.service K_SETTLE_S=60 K_MAX_WAIT_S=1800 K_WATCH_TAG=infinito-wazuh-watch K_SUPPRESSED_RULE=100140 bash /opt/src/infinito/scripts/tests/wazuh/measure_k.sh normal"
 ```
 
 The cases are `normal`, `burst-buffer`, `burst-journald`, `outage-5`, `outage-15`, `agent-restart`, `restart-frozen`, `agent-down` and `journal-check`; the script's header describes each.

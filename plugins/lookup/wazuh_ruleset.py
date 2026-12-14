@@ -8,6 +8,9 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.cache import ROLES_DIR
 from utils.roles.applications.services.wazuh import (
+    AGENT_COLLECT_ALL_KEY,
+    AGENT_ROLE,
+    CANARY_KEY,
     CONTAINER_COMM,
     DEPLOY_TAG,
     DEPLOYED_CODE_RULE_IDS,
@@ -18,6 +21,7 @@ from utils.roles.applications.services.wazuh import (
     JOURNALD_DECODER,
     JOURNALD_PROGRAM,
     OWN_TAGS,
+    PROBES_FILE,
     PROVIDER_ENTITY,
     RULESET_KINDS,
     SAMPLES_FILE,
@@ -28,19 +32,26 @@ from utils.roles.applications.services.wazuh import (
     decoder_name,
     docker_rule_ids,
     load_samples,
+    load_secret_probes,
+    opted_out,
     ruleset_file,
+    runs_containers,
     wazuh_dir,
 )
 from utils.roles.entity.name import entity_name
 
 
 class LookupModule(LookupBase):
-    """Return the Wazuh ruleset of every inventory role that opts in.
+    """Return the Wazuh ruleset of the inventory's roles.
 
-    A role opts in through ``services.wazuh.enabled``, the same flag
-    ``sys-svc-container/templates/base.yml.j2`` reads for the journald tag.
-    The Wazuh role itself is skipped, because its ``wazuh`` entry is the
-    provider, not an opt-in.
+    Every role that renders a compose file is collected: its containers log
+    to journald with its ``application_id`` as tag
+    (``plugins/lookup/container_logging.py``). A role leaves collection only
+    with ``services.wazuh.enabled: false``; the operator caps collection to
+    the roles with rules through ``services.svc-wazuh-agent.collection.all_apps``.
+    A role ships rules by opting in with ``services.wazuh.enabled`` and a
+    ``services.wazuh.rule_block``. The Wazuh role itself is skipped, because
+    its ``wazuh`` entry is the provider, not an opt-in.
 
     Args:
         scope: ``deployment`` covers every role with hosts in ``groups``, which
@@ -62,12 +73,17 @@ class LookupModule(LookupBase):
         collector freeze, the GitHub settings check and the deployed code
         check; ``own`` lists the six in that order. ``journald``
         is ``{program, decoder}`` of journald's own messages, which report
-        rate-limit suppression. ``entities`` is
-        ``[{entity, role, program, decoder, rule_block, docker}]`` sorted by
-        ``entity``, one per opted-in role, tag-only roles included: ``program``
-        is the journald tag, ``decoder`` its base parent decoder, and
-        ``docker`` the ``{oom, healthcheck, swarm, compose}`` IDs of its central
-        Docker attribution rules.
+        rate-limit suppression. ``collected`` is
+        ``[{entity, role, program, decoder}]`` sorted by ``entity``, one per
+        collected role: ``program`` is the journald tag, the role id, and
+        ``decoder`` its base parent decoder. ``entities`` is
+        ``[{entity, role, program, decoder, rule_block, docker, canary}]``, the
+        collected roles that opt in with a rule block: ``docker`` holds the
+        ``{oom, healthcheck, swarm, compose}`` IDs of its central Docker
+        attribution rules, ``canary`` whether it declares
+        ``services.wazuh.canary``, an access log the HTTP canary can reach, and
+        ``secret_probes`` the requests of its ``files/wazuh/secret_probes.yml``
+        that check I of the Wazuh CLI test sends.
         ``files`` is ``[{src, kind, name}]`` sorted by ``kind`` and ``name``:
         ``src`` is ``roles/<role>/files/wazuh/<kind>.xml``, ``kind`` is
         ``decoders`` or ``rules``, and ``name`` is ``<entity>_<kind>.xml``.
@@ -108,7 +124,11 @@ class LookupModule(LookupBase):
             )
         inventory_roles = sorted(name for name in in_scope if name in applications)
 
+        collect_all = bool(
+            config.run([AGENT_ROLE, AGENT_COLLECT_ALL_KEY, True], variables=vars_)[0]
+        )
         owners: dict[str, str] = {}
+        collected: list[dict[str, Any]] = []
         entities: list[dict[str, Any]] = []
         files: list[dict[str, str]] = []
         for role in inventory_roles:
@@ -116,32 +136,48 @@ class LookupModule(LookupBase):
             if entity == PROVIDER_ENTITY:
                 continue
             enabled = config.run(
-                [role, f"services.{SERVICE_KEY}.enabled", False], variables=vars_
+                [role, f"services.{SERVICE_KEY}.enabled", None], variables=vars_
             )[0]
-            if not bool(enabled):
+            if opted_out(enabled):
+                continue
+            rule_block = config.run(
+                [role, f"services.{SERVICE_KEY}.rule_block", None], variables=vars_
+            )[0]
+            opted_in = enabled is not None and bool(enabled)
+            if not (opted_in or (collect_all and runs_containers(ROLES_DIR, role))):
                 continue
             if entity in owners:
                 raise AnsibleError(
                     f"wazuh_ruleset: roles '{owners[entity]}' and '{role}' share "
-                    f"the entity name '{entity}', so their Wazuh rule files collide."
+                    f"the entity name '{entity}', so their Wazuh decoders collide."
                 )
             owners[entity] = role
-            rule_block = config.run(
-                [role, f"services.{SERVICE_KEY}.rule_block", None], variables=vars_
-            )[0]
+            source = {
+                "entity": entity,
+                "role": role,
+                "program": role,
+                "decoder": decoder_name(entity),
+            }
+            collected.append(source)
+            if not opted_in:
+                continue
             if rule_block is None:
                 raise AnsibleError(
                     f"wazuh_ruleset: role '{role}' opts in to Wazuh but sets no "
                     "services.wazuh.rule_block."
                 )
+            canary = config.run(
+                [role, f"services.{SERVICE_KEY}.{CANARY_KEY}", False], variables=vars_
+            )[0]
             entities.append(
                 {
-                    "entity": entity,
-                    "role": role,
-                    "program": entity,
-                    "decoder": decoder_name(entity),
+                    **source,
                     "rule_block": int(rule_block),
                     "docker": docker_rule_ids(int(rule_block)),
+                    "canary": bool(canary),
+                    "secret_probes": load_secret_probes(
+                        wazuh_dir(ROLES_DIR, role) / PROBES_FILE
+                    ),
                 }
             )
             for kind in RULESET_KINDS:
@@ -151,6 +187,7 @@ class LookupModule(LookupBase):
                         {"src": str(src), "kind": kind, "name": f"{entity}_{kind}.xml"}
                     )
 
+        collected.sort(key=lambda e: e["entity"])
         entities.sort(key=lambda e: e["entity"])
         files.sort(key=lambda f: (f["kind"], f["name"]))
         own = {tag: {"program": tag, "decoder": tag} for tag in OWN_TAGS}
@@ -190,6 +227,7 @@ class LookupModule(LookupBase):
                 "journald": journald,
                 "system_tags": list(SYSTEM_TAGS),
                 "container_comm": CONTAINER_COMM,
+                "collected": collected,
                 "entities": entities,
                 "files": files,
                 "samples": samples,

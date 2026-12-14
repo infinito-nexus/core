@@ -123,7 +123,7 @@ WAZUH_RULESET_GIT_SETTINGS: "{{ WAZUH_RULESET.git_settings }}"
 WAZUH_RULESET_DEPLOYED_CODE: "{{ WAZUH_RULESET.deployed_code }}"
 WAZUH_RULESET_JOURNALD: "{{ WAZUH_RULESET.journald }}"
 WAZUH_RULESET_SAMPLES: "{{ WAZUH_RULESET.samples }}"
-WAZUH_DECODER_SOURCES: "{{ WAZUH_RULESET.own + WAZUH_RULESET_ENTITIES }}"
+WAZUH_DECODER_SOURCES: "{{ WAZUH_RULESET.own + WAZUH_RULESET.collected }}"
 WAZUH_CANARY_SOURCES: "{{ WAZUH_RULESET.own + [WAZUH_RULESET_JOURNALD] + WAZUH_RULESET_ENTITIES }}"
 WAZUH_RULESET_BASE_FILES:
   - { src: ruleset/base/decoders.xml.j2, dest: base/decoders/9000-infinito_base_decoders.xml }
@@ -178,10 +178,12 @@ WAZUH_CANARY_MARKER: "INFINITO_WAZUH_CANARY"
 WAZUH_AGENTS: "{{ [lookup('wazuh_agent')] }}"
 WAZUH_POLL_DELAY: 5
 WAZUH_CANARY_WAIT_RETRIES: 36
-WAZUH_CANARY_ENTITIES: "{{ WAZUH_RULESET_ENTITIES | selectattr('role', 'in', lookup('deployment').running) | list }}"
+WAZUH_CANARY_ENTITIES: "{{ WAZUH_RULESET_ENTITIES | selectattr('canary') | selectattr('role', 'in', lookup('deployment').running) | list }}"
+WAZUH_TEST_APPS: "{{ (WAZUH_RULESET_ENTITIES | selectattr('secret_probes') | list) + (WAZUH_RULESET_ENTITIES | rejectattr('secret_probes') | list) }}"
+WAZUH_TEST_APP: "{{ WAZUH_TEST_APPS | first if WAZUH_TEST_APPS else {} }}"
+WAZUH_TEST_FOREIGN_TAG: "{{ lookup('applications') | list | sort | reject('in', WAZUH_RULESET.collected | map(attribute='program') | list + [application_id]) | first }}"
 WAZUH_REMOTE_APP_SKIP: "Wazuh agents on other hosts are not supported yet"
 WAZUH_SERVICE_KEYS: ["manager", "indexer", "dashboard"]
-WAZUH_PIXELFED_ENTITIES: "{{ WAZUH_RULESET_ENTITIES | selectattr('role', 'equalto', 'web-app-pixelfed') | list }}"
 
 WAZUH_RBAC_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
 WAZUH_RBAC_ANALYST_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='security-analyst') }}"

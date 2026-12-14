@@ -9,9 +9,11 @@ from utils.roles.applications.services.wazuh import (
     RESERVED_TAGS,
     docker_rule_ids,
     load_samples,
+    opt_out_errors,
     rule_block_errors,
     tag_errors,
 )
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 _SCOPED_RULE = (
     '<group name="pixelfed,">'
@@ -347,23 +349,31 @@ class TestTagErrors(unittest.TestCase):
     def tearDown(self):
         self._tmpdir.cleanup()
 
-    def _errors(self, opted_in: list[str], others: tuple[str, ...] = ()) -> list[str]:
-        for role in (*opted_in, *others):
+    def _errors(
+        self,
+        collected: list[str],
+        others: tuple[str, ...] = (),
+        wazuh: dict | None = None,
+    ) -> list[str]:
+        for role in collected:
+            compose = self.roles_dir / role / ROLE_FILE_TEMPL_COMPOSE
+            compose.parent.mkdir(parents=True, exist_ok=True)
+            compose.write_text("")
+        for role in others:
             (self.roles_dir / role).mkdir(exist_ok=True)
         applications = {
-            role: {"services": {"wazuh": {"enabled": True, "rule_block": 101000}}}
-            for role in opted_in
+            role: {"services": {"wazuh": dict(wazuh)}} if wazuh is not None else {}
+            for role in (*collected, *others)
         }
-        applications.update({role: {} for role in others})
         return tag_errors(applications, self.roles_dir)
 
     def test_unique_tag_passes(self):
-        self.assertEqual(self._errors(["web-app-pixelfed"], ("web-app-mastodon",)), [])
+        self.assertEqual(self._errors(["web-app-pixelfed", "web-app-mastodon"]), [])
 
     def test_every_reserved_tag_fails(self):
         for tag in RESERVED_TAGS:
             with self.subTest(tag=tag):
-                errors = self._errors([f"web-app-{tag}"])
+                errors = self._errors([tag])
                 self.assertTrue(
                     any(f"Wazuh tag '{tag}' is reserved" in error for error in errors),
                     errors,
@@ -373,24 +383,56 @@ class TestTagErrors(unittest.TestCase):
         errors = self._errors(["web-app-systemd-exporter"])
         self.assertTrue(any("contains 'systemd'" in error for error in errors), errors)
 
-    def test_empty_entity_fails(self):
-        errors = self._errors(["update"])
+    def test_collected_roles_that_share_an_entity_fail(self):
+        errors = self._errors(["web-app-litellm", "svc-ai-litellm"])
         self.assertTrue(
-            any("non-empty entity name" in error for error in errors), errors
+            any("share the entity 'litellm'" in error for error in errors), errors
         )
 
-    def test_tag_shared_with_another_role_fails(self):
-        errors = self._errors(["web-app-litellm"], ("svc-ai-litellm",))
-        self.assertTrue(
-            any("is also the entity of svc-ai-litellm" in error for error in errors),
-            errors,
-        )
-
-    def test_shared_entity_of_roles_that_do_not_opt_in_passes(self):
+    def test_roles_without_containers_that_share_an_entity_pass(self):
         self.assertEqual(self._errors([], ("web-app-litellm", "svc-ai-litellm")), [])
+
+    def test_an_opted_out_role_is_not_checked(self):
+        self.assertEqual(
+            self._errors(
+                ["web-app-systemd-exporter"],
+                wazuh={"enabled": False, "reason": "no logs of interest"},
+            ),
+            [],
+        )
 
     def test_provider_role_is_skipped(self):
         self.assertEqual(self._errors(["web-app-wazuh"]), [])
+
+
+class TestOptOutErrors(unittest.TestCase):
+    def test_an_opt_out_with_a_reason_passes(self):
+        applications = {
+            "web-app-matomo": {
+                "services": {"wazuh": {"enabled": False, "reason": "tracks visitors"}}
+            }
+        }
+        self.assertEqual(opt_out_errors(applications), [])
+
+    def test_an_opt_out_without_a_reason_fails(self):
+        for wazuh in ({"enabled": False}, {"enabled": False, "reason": "  "}):
+            with self.subTest(wazuh=wazuh):
+                errors = opt_out_errors(
+                    {"web-app-matomo": {"services": {"wazuh": wazuh}}}
+                )
+                self.assertEqual(len(errors), 1)
+                self.assertIn("web-app-matomo", errors[0])
+
+    def test_a_templated_gate_is_no_opt_out(self):
+        applications = {
+            "web-app-pixelfed": {
+                "services": {
+                    "wazuh": {"enabled": "{{ 'web-app-wazuh' in group_names }}"}
+                }
+            },
+            "web-app-matomo": {},
+        }
+        self.assertEqual(opt_out_errors(applications), [])
 
 
 class TestLoadSamples(unittest.TestCase):

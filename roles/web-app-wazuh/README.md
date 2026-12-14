@@ -17,6 +17,20 @@ The manager's vulnerability detection data (`/var/ossec/queue/vd`, volume `wazuh
 The manager downloads it again after a restore, which can take a long time.
 This matters once agents are enrolled.
 
+## Log collection
+
+Every container logs to journald under one contract, set by [sys-svc-container](../sys-svc-container/README.md#logging-contract): its role's `application_id` is the journald tag and the value of the container label `DOCKER_LOG_LABEL`. On the manager's host the agent collects every deployed role that renders a compose file, so every app's container logs reach Wazuh by default; Wazuh's own containers are never collected.
+
+- **Opt out** with `services.wazuh.enabled: false` and a `services.wazuh.reason` in the role's `meta/services.yml`. The lint [test_wazuh_opt_out.py](../../tests/lint/ansible/services/test_wazuh_opt_out.py) fails an opt-out without a reason.
+- **Cap** collection with `services.svc-wazuh-agent.collection.all_apps: false` in [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/meta/services.yml); the agent then collects only the roles that ship rules. The default is on.
+- **Rules stay opt-in.** A role ships decoders, rules and samples only with a `services.wazuh.rule_block` (see Custom ruleset). Every other collected role gets its base parent decoder `infinito-<entity>`, so its lines are decoded and attributed, and alert only through Wazuh's default rules.
+
+Risks of collecting everything:
+
+- **Rate-limit budget.** Collection reads what journald already stores; it adds no journald load. All containers share `docker.service`'s journald budget (30 s, 50000 lines by default, see [sys-svc-container](../sys-svc-container/README.md#dockers-log-rate-limit)), and a suppression raises rule `100140`. The agent forwards at most `services.svc-wazuh-agent.buffer.events_per_second` (1000) with a queue of `queue_size` (100000); a host whose container log volume stays above that rate loses events at the agent, so measure a busy host's volume (`journalctl --since -1h _COMM=dockerd | wc -l`) before relying on complete delivery.
+- **Indexer volume.** Outside dev and CI the manager archives nothing (`logall_json` off), so only alerts reach `wazuh-alerts-*`. Wazuh's default rules match generic words such as "error" or "failed", so a chatty app can add many alerts; tune it with a rule in its own block or opt it out.
+- **Personal data.** An alert carries the whole log line in `full_log`. Apps that log IP addresses, e-mail addresses, user names or tokens put them into the alert index, and in dev and CI every collected line also lands in `archives.json`. An app whose logs carry such data either redacts them at the source, as Pixelfed's access log filter does, or opts out with that reason.
+
 ## Host agent verification
 
 This role includes [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/README.md) for its own host after it has pre-registered the agents. An opted-in role deployed earlier in the run may already have installed the agent, which then keeps reconnecting until the manager exists.
@@ -26,11 +40,11 @@ Each deploy therefore leaves one canary alert (level 3) in the index.
 
 ### Per-app canary
 
-After all roles have deployed, the final deploy stage checks the own log path of every opted-in app deployed in this run (`lookup('deployment').running`), in every runtime including production ([06_app_canary.yml](tasks/06_app_canary.yml), run by this role's destructor hook [tasks/hooks/destructor.yml](tasks/hooks/destructor.yml)). The destructor hooks and the CLI tests run in a block whose `always` unlocks the timers, so a failed check still fails the deploy but never leaves the timers stopped. It sends one HTTP request to the app's published local port on its host, with the app's domain as `Host` header, so a host that cannot reach its own public domain still passes: `GET /INFINITO_WAZUH_CANARY-<entity>-deploy-<timestamp>`. The path needs no URL encoding, so it reads the same in every access log format, a plain line or a JSON record such as Pixelfed's Caddy log. The app's access log writes it to the container's stdout, journald tags it with the app's tag, and the agent forwards it. The deploy fails unless rule `100111` (`/INFINITO_WAZUH_CANARY-` anywhere in the line, under any `infinito` parent) arrives in `wazuh-alerts-*` with the app's parent decoder and this run's marker. Self-test rule `100110` stays anchored at the start of the line. In swarm mode the agent runs only on the manager's node, so an app whose running task (`docker service ps`, desired state running) is on another node skips its canary, and the Pixelfed Playwright spec skips, with "<entity> runs on <node>; Wazuh agents on other hosts are not supported yet, skipping the canary"; a failing node lookup fails the deploy. The CLI test (`files/test/test.sh`) skips check I by the same rule, while checks B and J still run, because they log through containers the test starts on its own node; in swarm it resolves the Wazuh containers through `resolve-container-id`.
+After all roles have deployed, the final deploy stage checks the own log path of every app that opts in with `services.wazuh.canary: true` and was deployed in this run (`lookup('deployment').running`), in every runtime including production ([06_app_canary.yml](tasks/06_app_canary.yml), run by this role's destructor hook [tasks/hooks/destructor.yml](tasks/hooks/destructor.yml)). The destructor hooks and the CLI tests run in a block whose `always` unlocks the timers, so a failed check still fails the deploy but never leaves the timers stopped. It sends one HTTP request to the app's published local port on its host, with the app's domain as `Host` header, so a host that cannot reach its own public domain still passes: `GET /INFINITO_WAZUH_CANARY-<entity>-deploy-<timestamp>`. The path needs no URL encoding, so it reads the same in every access log format, a plain line or a JSON record such as a Caddy access log. The app's access log writes it to the container's stdout, journald tags it with the app's tag, and the agent forwards it. The deploy fails unless rule `100111` (`/INFINITO_WAZUH_CANARY-` anywhere in the line, under any `infinito` parent) arrives in `wazuh-alerts-*` with the app's parent decoder and this run's marker. Self-test rule `100110` stays anchored at the start of the line. In swarm mode the agent runs only on the manager's node, so an app whose running task (`docker service ps`, desired state running) is on another node skips its canary, and its test in the Playwright spec skips, with "<entity> runs on <node>; Wazuh agents on other hosts are not supported yet, skipping the canary"; a failing node lookup fails the deploy. The CLI test (`files/test/test.sh`) skips check I by the same rule, while checks B and J still run, because they log through containers the test starts on its own node; in swarm it resolves the Wazuh containers through `resolve-container-id`.
 
 Anyone who can reach the app can send such a request and raise a level 3 canary alert. That is harmless: the deploy accepts only its own run's unique marker, so a forged request cannot make a broken log path look healthy.
 
-The canary needs an app whose main service (`services.<entity>`) publishes `ports.local.http` and logs every request to stdout. An app behind the SSO proxy or without HTTP needs another method, which comes with its onboarding.
+The canary needs an app whose main service (`services.<entity>`) publishes `ports.local.http` and logs every request to stdout; such an app declares `canary: true` next to its `rule_block`. An app behind the SSO proxy or without HTTP needs another method, which comes with its onboarding. The Playwright spec [test-app-canary.js](files/playwright/test-app-canary.js) runs one dashboard test per canary app, from `CANARY_APPS` in [playwright.env.j2](templates/playwright.env.j2); without one, a single test reports that no app declares a canary.
 
 ### Dev and CI checks
 
@@ -38,17 +52,17 @@ In dev and CI only (`RUNTIME` `dev`, `act` or `github`), `test-e2e-cli` runs [fi
 
 | Criterion | Check |
 |---|---|
-| B | The self-test tag and the first opted-in app's tag print the same canary text; two alerts arrive, one per parent decoder |
-| J | The opted-in tag and the tag of a role that is not opted in (picked from the inventory's roles and asserted not opted in) each print a line, are recreated and print again; only the opted-in tag arrives, twice. No archived journald event carries a Wazuh container's ID as its tag |
-| I | Synthetic credentials go to the app as login password, bearer token, `access_token` query parameter, password-reset and e-mail-confirm path token and Referer; none of them may appear in `archives.json`, `alerts.json` or any `wazuh-*` index |
+| B | The self-test tag and the tag of an app that opts in with rules print the same canary text; two alerts arrive, one per parent decoder |
+| J | That app's tag and a role's tag the agent does not collect (an inventory role outside the deployment, asserted not collected) each print a line, are recreated and print again; only the collected tag arrives, twice. No archived journald event carries a Wazuh container's ID as its tag |
+| I | The app's own secret probes ([files/wazuh/secret_probes.yml](../web-app-pixelfed/files/wazuh/secret_probes.yml) for Pixelfed, sent by [secret_probes.py](files/test/secret_probes.py)) carry one synthetic credential each; none of them may appear in `archives.json`, `alerts.json` or any `wazuh-*` index |
 
-Without an opted-in app, B, I and the opted-in half of J skip, while the barrier canary, J's exclusions and the deployed code proof still run, in compose and in swarm. In swarm every Wazuh container is resolved through the stack's running task, and one that does not resolve fails the test.
+Without an app that opts in with rules, B, I and the app half of J skip, and I also skips for an app without secret probes, while the barrier canary, J's exclusions and the deployed code proof still run, in compose and in swarm. In swarm every Wazuh container is resolved through the stack's running task, and one that does not resolve fails the test.
 
-Known limits of I: it covers these credential types, not every possible secret. Rule `101003` keeps Laravel's SQL errors including their bound values, by decision, so a value in a failing query reaches Wazuh; the test causes no database error. The front proxy's own access log still holds query strings and token routes (issue #1192); Wazuh does not collect it.
+Known limits of I: it covers the credential types the app's probes declare, not every possible secret. Rule `101003` keeps Laravel's SQL errors including their bound values, by decision, so a value in a failing query reaches Wazuh; the test causes no database error. The front proxy's own access log still holds query strings and token routes (issue #1192); Wazuh does not collect it.
 
 ## Custom ruleset
 
-Every role in the inventory that enables the `wazuh` service may ship `files/wazuh/decoders.xml` and `files/wazuh/rules.xml`; both are optional.
+Every role in the inventory that opts in with a `services.wazuh.rule_block` may ship `files/wazuh/decoders.xml` and `files/wazuh/rules.xml`; both are optional.
 The deploy copies them as `<entity>_decoders.xml` and `<entity>_rules.xml` into `ruleset/decoders` and `ruleset/rules` under the instance directory, deletes files of roles that no longer opt in, and mounts that directory read-only at `/var/ossec/infinito`, which `ossec.conf` loads through its own `<decoder_dir>` and `<rule_dir>`.
 The mount sits outside every path the image seeds or overwrites at start, so the deploy alone decides which files are active; the default ruleset and `etc/rules/local_rules.xml` stay untouched.
 Before the manager restarts, the deploy checks that the `wazuh` user can read every file and runs `wazuh-analysisd -t`. If either fails, the previous files are restored, the manager keeps running on its loaded ruleset, and the deploy fails with the test output.
@@ -58,10 +72,10 @@ The previous files are a snapshot taken at the start of each ruleset run and rem
 ### Base decoders, base rules and canary
 
 The deploy renders the base files into `ruleset/base/decoders` and `ruleset/base/rules`, which `ossec.conf` lists before the app directories, so every parent exists before an app file refers to it.
-For each opted-in tag (the role's entity name, set as the journald `tag` by `sys-svc-container`) the base holds a parent decoder `infinito-<entity>` that matches `program_name` exactly, and a level 0 parent rule with the first ID of the role's rule block.
+For each collected tag (the role's `application_id`, set as the journald `tag` by `sys-svc-container`) the base holds a parent decoder `infinito-<entity>` that matches `program_name` exactly; for each role with a rule block also a level 0 parent rule with the block's first ID.
 A role's `decoders.xml` holds only children with `<parent>infinito-<entity></parent>`; its `rules.xml` holds only rules chained by `<if_sid>` or `<if_matched_sid>` to IDs inside its own block.
 
-After every deploy, `wazuh-logtest -U` sends one canary line per tag, `<tag>[1]: INFINITO_WAZUH_CANARY deploy`, through the running manager and requires canary rule `100110` at level 3 (the alert threshold) with the tag's parent decoder.
+After every deploy, `wazuh-logtest -U` sends one canary line per tag of the reserved tags and the roles with rules, `<tag>[1]: INFINITO_WAZUH_CANARY deploy`, through the running manager and requires canary rule `100110` at level 3 (the alert threshold) with the tag's parent decoder.
 The reserved tags `infinito-selftest`, `infinito-deploy` (deploy markers) and `infinito-fim` (FIM who-data state) always take part, so the check also runs while no role opts in. A canary that does not fire fails the deploy and rolls the ruleset back.
 
 ### Rule IDs
@@ -75,17 +89,19 @@ Custom rules use the Wazuh range 100000-120000:
 | 101000-118999 | App blocks of 100 IDs; the first ID is the central parent rule, the last four are the central Docker attribution rules (see below) |
 | 119000-119999 | Tests and drills, never shipped |
 
-A role that opts in declares its block start in `meta/services.yml`, next to the flag:
+A role that opts in declares its block start in `meta/services.yml`, next to the flag, which follows the Wazuh role into the inventory like every other shared service:
 
 ```yaml
 wazuh:
-  enabled: true
+  enabled: "{{ 'web-app-wazuh' in group_names }}"
+  shared: "{{ 'web-app-wazuh' in group_names }}"
   rule_block: 101000
+  canary: true
 ```
 
 The lint `tests/lint/ansible/services/test_wazuh_rule_block.py` fails on a missing block, a block outside 101000-118999, overlapping blocks, a rule ID outside its own block, on its parent ID or on one of the four reserved Docker IDs, a rule without a chain into its own block, and a decoder with a foreign parent.
 
-The lint `tests/lint/ansible/services/test_wazuh_tags.py` checks the tag of every opted-in role, which is its entity name and also its compose project. The tag must not be empty, must not be one of the tags the agent or the ruleset reserves (`RESERVED_TAGS` in `utils/roles/applications/services/wazuh.py`: the self-test, deploy-marker and FIM tags, `systemd-journald`, `sshd`, `sshd-session`, `sudo` and `dockerd`), must not contain `systemd`, which Wazuh's default decoder claims, and must not be the entity of any other role, opted in or not. The agent reads its system tags and the container `_COMM` from the same helper through the `wazuh_ruleset` lookup. A tag that one of Wazuh's other default decoders claims cannot be linted, because the default ruleset is not in this repository; the per-tag logtest canary then fails the deploy, since it requires the tag's own parent decoder.
+The lint `tests/lint/ansible/services/test_wazuh_tags.py` checks the tag of every collected role, which is its `application_id`. The tag must not be one of the tags the agent or the ruleset reserves (`RESERVED_TAGS` in `utils/roles/applications/services/wazuh.py`: the self-test, deploy-marker and FIM tags, `systemd-journald`, `sshd`, `sshd-session`, `sudo` and `dockerd`), must not contain `systemd`, which Wazuh's default decoder claims, and no two collected roles may share an entity, which names their base decoder; the Docker attribution rules still match the compose project, the entity. The agent reads its system tags and the container `_COMM` from the same helper through the `wazuh_ruleset` lookup. A tag that one of Wazuh's other default decoders claims cannot be linted, because the default ruleset is not in this repository; the per-tag logtest canary then fails the deploy, since it requires the tag's own parent decoder.
 
 ### Docker attribution
 

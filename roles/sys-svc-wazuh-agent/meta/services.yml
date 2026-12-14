@@ -4,6 +4,8 @@ svc-wazuh-agent:
   lifecycle: beta
   agent:
     enabled: true
+  collection:
+    all_apps: true
   docker_listener:
     enabled: true
     interval: 60

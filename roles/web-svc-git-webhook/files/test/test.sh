@@ -13,7 +13,7 @@
 #
 # Env (all required; the role's test.env carries them):
 #   API_TIMEOUT              seconds the throwaway receiver's GitHub API request may take
-#   ENTITY                   the receiver's journald tag
+#   TAG                      the receiver's journald tag, its application_id
 #   DEFAULT_BRANCH           the default branch the synthetic payloads give their repository
 #   PACKAGE_HOST             the git provider package on the host, mounted next to the receiver
 #   PACKAGE_TARGET           where the receiver's container mounts the git provider package
@@ -39,7 +39,7 @@ set -euo pipefail
 
 HERE="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 
-: "${API_TIMEOUT:?}" "${ENTITY:?}" "${PACKAGE_HOST:?}" "${PACKAGE_TARGET:?}" "${RECEIVER_TARGET:?}" "${DEFAULT_BRANCH:?}" "${MANAGER_LOGS_VOLUME?}" "${MAX_BYTES:?}" "${RECEIVER_HOST:?}"
+: "${API_TIMEOUT:?}" "${TAG:?}" "${PACKAGE_HOST:?}" "${PACKAGE_TARGET:?}" "${RECEIVER_TARGET:?}" "${DEFAULT_BRANCH:?}" "${MANAGER_LOGS_VOLUME?}" "${MAX_BYTES:?}" "${RECEIVER_HOST:?}"
 : "${RECEIVER_IMAGE:?}" "${RECEIVER_PATH:?}" "${RECEIVER_PORT:?}" "${RECEIVER_SCRIPT:?}" "${RECEIVER_URL:?}"
 : "${RETRIES:?}" "${SETTINGS_SCRIPT:?}" "${SETTINGS_TAG:?}" "${SLEEP_SECONDS:?}" "${WAZUH_MANAGER_LOCAL:?}"
 : "${SETTINGS_DRIFT_RULE:?}" "${SETTINGS_PRT_RULE:?}" "${SETTINGS_FAILED_RULE:?}" "${SETTINGS_UNSUPPORTED_RULE:?}"
@@ -165,7 +165,7 @@ expect_status "$(post "${DEPLOYED}" "${WEBHOOK_SECRET}" ping "test-${RUN}-signat
 expect_status "$(post "${DEPLOYED}" "${WEBHOOK_SECRET}" ping "test-${RUN}-oversized" "$(head -c "$((MAX_BYTES + 1))" /dev/zero | tr '\0' 'x')")" 413 "oversized"
 expect_status "$(post "${DEPLOYED}" "${WEBHOOK_SECRET}" ping "test-${RUN}-malformed" "not json")" 400 "malformed"
 
-expect_journal "${ENTITY}" "$(python3 "${HERE}/delivery_records.py" "${RUN}" "${#RULES[@]}" "${!RULES[@]}" "${!REJECTED[@]}" "${REJECTED[@]}")"
+expect_journal "${TAG}" "$(python3 "${HERE}/delivery_records.py" "${RUN}" "${#RULES[@]}" "${!RULES[@]}" "${!REJECTED[@]}" "${REJECTED[@]}")"
 
 if [[ -n "${ALERTS}" ]]; then
 	for case in "${!RULES[@]}"; do
@@ -183,7 +183,7 @@ container run --detach --name="github-api-stub-${RUN}" --label="${LABEL}" --netw
 GITLAB_SIGNING_TOKEN="whsec_$(printf '%s' "${STUB_SECRET}" | base64 -w0)"
 STUB_PROVIDERS="$(python3 "${HERE}/stub_providers.py" "${STUB_SECRET}" "${GITLAB_SIGNING_TOKEN}" "http://github-api-stub:${STUB_PORT}")"
 container run --detach --name="git-webhook-test-${RUN}" --label="${LABEL}" --network="${NETWORK}" \
-	--log-driver=journald --log-opt="tag=${ENTITY}" --publish="127.0.0.1::${RECEIVER_PORT}" \
+	--log-driver=journald --log-opt="tag=${TAG}" --publish="127.0.0.1::${RECEIVER_PORT}" \
 	--volume="${RECEIVER_SCRIPT}:${RECEIVER_TARGET}:ro" --volume="${PACKAGE_HOST}:${PACKAGE_TARGET}:ro" \
 	--env=WEBHOOK_PROVIDERS="${STUB_PROVIDERS}" --env=WEBHOOK_PORT="${RECEIVER_PORT}" \
 	--env=WEBHOOK_MAX_BYTES="${MAX_BYTES}" --env=WEBHOOK_STATE_DB=/tmp/deliveries.sqlite --env=WEBHOOK_REPLAY_DAYS=1 \
@@ -198,7 +198,7 @@ done
 
 expect_status "$(post "${STUB_URL}" "${STUB_SECRET}" push "test-${RUN}-direct" "$(payload push-forced "${DIRECT_SHA}")")" 202 "direct push accepted"
 expect_status "$(post "${STUB_URL}" "${STUB_SECRET}" push "test-${RUN}-merged" "$(payload push-forced "${MERGED_SHA}")")" 202 "merged push accepted"
-expect_journal "${ENTITY}" "[
+expect_journal "${TAG}" "[
 	{\"gh_kind\": \"direct_push\", \"gh_delivery\": \"test-${RUN}-direct\", \"gh_result\": \"no_pr\", \"gh_commits\": \"${DIRECT_SHA}\"},
 	{\"gh_kind\": \"direct_push\", \"gh_delivery\": \"test-${RUN}-merged\", \"gh_result\": \"ok\", \"gh_commits\": \"${MERGED_SHA}\"}
 ]"
@@ -218,7 +218,7 @@ for forge in gitea gitlab; do
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-unsigned" "${DIRECT_SHA}" none)" 401 "${forge} unsigned"
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-signature" "${DIRECT_SHA}" bad)" 401 "${forge} signature"
 done
-expect_journal "${ENTITY}" "$(python3 "${HERE}/forge/records.py" "${RUN}" "${DIRECT_SHA}" "${MERGED_SHA}")"
+expect_journal "${TAG}" "$(python3 "${HERE}/forge/records.py" "${RUN}" "${DIRECT_SHA}" "${MERGED_SHA}")"
 if [[ -n "${ALERTS}" ]]; then
 	for forge in gitea gitlab; do
 		wait_alert "test-${RUN}-${forge}-direct" 101113

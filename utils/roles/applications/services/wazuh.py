@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,8 +44,13 @@ PROVIDER_ENTITY = "wazuh"
 MANAGER_ROLE = "web-app-wazuh"
 HTTP_CANARY_RULE_VAR = "WAZUH_HTTP_CANARY_RULE_ID"
 SERVICE_KEY = "wazuh"
+OPT_OUT_REASON_KEY = "reason"
+CANARY_KEY = "canary"
+AGENT_ROLE = "sys-svc-wazuh-agent"
+AGENT_COLLECT_ALL_KEY = "services.svc-wazuh-agent.collection.all_apps"
 RULESET_KINDS = ("decoders", "rules")
 SAMPLES_FILE = "samples.yml"
+PROBES_FILE = "secret_probes.yml"
 AGENT_ID = "001"
 AGENT_TIME_RECONNECT = 60
 AGENT_ACTIVE_RECONNECTS = 3
@@ -92,12 +97,33 @@ def _wazuh_config(application: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def decoder_name(entity: str) -> str:
-    """Return the base parent decoder name of an app tag.
+    """Return the base parent decoder name of an app.
 
     Args:
-        entity: the role's entity name, which is its journald tag.
+        entity: the role's entity name.
     """
     return f"infinito-{entity}"
+
+
+def runs_containers(roles_dir: Path, role: str) -> bool:
+    """Return whether a role renders a compose file, so its containers log to journald.
+
+    Args:
+        roles_dir: the directory holding every role.
+        role: the role id, which is also its journald tag.
+    """
+    return (roles_dir / role / ROLE_FILE_TEMPL_COMPOSE).is_file()
+
+
+def opted_out(enabled: Any) -> bool:
+    """Return whether a ``services.wazuh.enabled`` value switches collection off.
+
+    Args:
+        enabled: the value as written or as rendered; absent means collected.
+    """
+    return enabled is False or (
+        isinstance(enabled, str) and enabled.strip().lower() == "false"
+    )
 
 
 def docker_rule_ids(rule_block: int) -> dict[str, int]:
@@ -110,6 +136,19 @@ def docker_rule_ids(rule_block: int) -> dict[str, int]:
         ``{oom, healthcheck, swarm, compose}`` rule IDs at the top of the block.
     """
     return {kind: rule_block + offset for kind, offset in DOCKER_RULE_OFFSETS.items()}
+
+
+def load_secret_probes(path: Path) -> list[dict[str, Any]]:
+    """Return a role's secret probes for check I of the Wazuh CLI test.
+
+    Args:
+        path: the role's ``files/wazuh/secret_probes.yml``; absent means none.
+
+    Returns:
+        The probes in file order, each ``{secret, path}`` and optionally
+        ``data``, ``headers`` and ``referer``.
+    """
+    return list(load_yaml_any(str(path), default_if_missing=[]) or [])
 
 
 def load_samples(path: Path) -> list[dict[str, Any]]:
@@ -278,49 +317,78 @@ def _sample_errors(
 
 def _opted_in(application: dict[str, Any]) -> bool:
     config = _wazuh_config(application)
-    return config is not None and "enabled" in config
+    return (
+        config is not None
+        and "enabled" in config
+        and not opted_out(config.get("enabled"))
+    )
 
 
 def tag_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
-    """Check that every opted-in role's journald tag is usable and its own.
+    """Check that every collected role's journald tag is usable and its own.
+
+    A role is collected when it renders a compose file and does not switch
+    Wazuh off with ``services.wazuh.enabled: false``. Its journald tag is its
+    ``application_id``, and its base decoder is named after its entity.
 
     Args:
         applications: role id to merged application defaults.
-        roles_dir: the directory holding every role, opted in or not.
+        roles_dir: the directory holding every role.
 
     Returns:
-        One message per opted-in role whose entity name, which is both its
-        journald tag and its compose project, is empty, is one of the
-        ``RESERVED_TAGS``, contains the name Wazuh's default ``systemd``
-        decoder claims, or is also the entity of another role.
+        One message per collected role whose tag is one of the
+        ``RESERVED_TAGS`` or contains the name Wazuh's default ``systemd``
+        decoder claims, or whose entity, and so its decoder, it shares with
+        another collected role.
     """
     owners: dict[str, list[str]] = {}
-    for path in sorted(roles_dir.iterdir()):
-        if path.is_dir():
-            owners.setdefault(entity_name(path.name), []).append(path.name)
     errors: list[str] = []
     for role in sorted(applications):
-        entity = entity_name(role)
-        if entity == PROVIDER_ENTITY or not _opted_in(applications[role]):
+        config = _wazuh_config(applications[role]) or {}
+        if (
+            entity_name(role) == PROVIDER_ENTITY
+            or not runs_containers(roles_dir, role)
+            or opted_out(config.get("enabled"))
+        ):
             continue
-        if not entity:
+        owners.setdefault(entity_name(role), []).append(role)
+        if role in RESERVED_TAGS:
             errors.append(
-                f"{role}: an opted-in role needs a non-empty entity name for its Wazuh tag"
+                f"{role}: Wazuh tag '{role}' is reserved for the agent or the ruleset"
             )
+        elif JOURNALD_DECODER in role:
+            errors.append(
+                f"{role}: Wazuh tag '{role}' contains '{JOURNALD_DECODER}', which Wazuh's default decoder claims"
+            )
+    errors.extend(
+        f"{', '.join(roles)}: share the entity '{entity}', so their Wazuh decoders "
+        f"'{decoder_name(entity)}' collide"
+        for entity, roles in sorted(owners.items())
+        if len(roles) > 1
+    )
+    return errors
+
+
+def opt_out_errors(applications: dict[str, Any]) -> list[str]:
+    """Check that every role that switches Wazuh off says why.
+
+    Args:
+        applications: role id to merged application defaults, unrendered.
+
+    Returns:
+        One message per role whose ``services.wazuh.enabled`` is a literal
+        ``false`` without a non-empty ``services.wazuh.reason``.
+    """
+    errors = []
+    for role in sorted(applications):
+        config = _wazuh_config(applications[role])
+        if config is None or config.get("enabled") is not False:
             continue
-        if entity in RESERVED_TAGS:
+        reason = config.get(OPT_OUT_REASON_KEY)
+        if not isinstance(reason, str) or not reason.strip():
             errors.append(
-                f"{role}: Wazuh tag '{entity}' is reserved for the agent or the ruleset"
-            )
-        elif JOURNALD_DECODER in entity:
-            errors.append(
-                f"{role}: Wazuh tag '{entity}' contains '{JOURNALD_DECODER}', which Wazuh's default decoder claims"
-            )
-        others = [other for other in owners.get(entity, []) if other != role]
-        if others:
-            errors.append(
-                f"{role}: Wazuh tag '{entity}' is also the entity of {', '.join(others)}; "
-                "their logs and Docker events would mix"
+                f"{role}: services.wazuh.enabled is false, so its container logs never reach "
+                f"Wazuh; add services.wazuh.{OPT_OUT_REASON_KEY} with the reason"
             )
     return errors
 

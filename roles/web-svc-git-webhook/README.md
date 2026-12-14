@@ -9,7 +9,7 @@ Each delivery is signed with a shared secret (`X-Hub-Signature-256`), so the end
 
 This role runs a small receiver that accepts GitHub's signed deliveries and turns the security-relevant ones into Wazuh alerts.
 It verifies the signature in constant time, refuses replayed, oversized, unsigned and malformed requests, and prints one JSON line per request and per event to stdout.
-Journald tags that output with the role's entity name, and the host's Wazuh agent forwards it like every other opted-in app, so the rules in [rules.xml](./files/wazuh/rules.xml) (block 101100) raise the alerts.
+Journald tags that output with the role's `application_id`, and the host's Wazuh agent forwards it like every other app's, so the rules in [rules.xml](./files/wazuh/rules.xml) (block 101100) raise the alerts.
 It is the webhook alternative to Wazuh's GitHub module, which needs a GitHub Enterprise Cloud audit log.
 
 ## Features
