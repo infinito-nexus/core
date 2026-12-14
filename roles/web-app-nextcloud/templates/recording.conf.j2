@@ -2,7 +2,7 @@
 level = 30
 
 [http]
-listen = 0.0.0.0:{{ NEXTCLOUD_RECORDING_PORT }}
+listen = {{ lookup('bind_any', application_id, NEXTCLOUD_RECORDING_PORT) }}
 
 [backend]
 allowall = false
