@@ -57,6 +57,14 @@ Two limits:
 - It caps, it does not reserve. Handing one container every CPU removes the backpressure that keeps it from crowding out a parallel deploy, and nothing stops several services from each claiming `100%`.
 - The resource budget the `ressources` CLI and the variant lint compute parses `cpus` as a plain float, so a service written as a percentage contributes nothing to that total.
 
+## Docker's log rate limit
+
+Every container's log line belongs to `docker.service`, so all containers share one journald rate limit; at journald's default that is 10000 lines per 30 s, about 333 lines/s for the whole host. A drop-in `/etc/systemd/system/docker.service.d/log-rate-limit.conf` gives `docker.service` its own `LogRateLimitIntervalSec` and `LogRateLimitBurst`, `services.svc-container.log_rate_limit` in [meta/services.yml](meta/services.yml): 30 s and 50000 lines (about 1,667 lines/s), an engineering value to be re-measured during rollout. systemd needs version 240 or later for it, which the current releases of all five distributions have.
+
+systemd hands this limit to journald only when `docker.service` starts, and restarting Docker restarts every container, so the role never restarts Docker. It writes the drop-in before the Docker package is installed, so on a fresh host the limit is active from Docker's first start. On an existing host it becomes active at the next Docker restart or reboot; until then every deploy prints a warning with the active and the configured value. The active value is what systemd exported for the running unit in `/run/systemd/units/log-rate-limit-{interval,burst}:docker.service` ([files/python/active_rate_limit.py](files/python/active_rate_limit.py)).
+
+**Risk: shared budget.** One noisy or compromised container can use up `docker.service`'s budget and get other apps' lines suppressed in the same interval, which can hide an attack (log-flood evasion). journald logs every suppression as `Suppressed N messages from <unit>`; the Wazuh agent forwards exactly those lines (root-only, from journald's own driver transport) and rule `100140` alerts on them at level 7.
+
 ## GPU
 
 [00_core.yml](tasks/00_core.yml) stats `/dev/nvidia0` and `SYS_SVC_CONTAINER_GPU_DRIVER` (`/usr/bin/nvidia-smi`). A host counts as a GPU host only when both exist: then [gpu.yml](tasks/00_core/gpu.yml) installs the container toolkit and publishes the devices, and [`lookup('gpu', …)`](../../plugins/lookup/gpu.py) hands them to every service that declares `gpu: true`.

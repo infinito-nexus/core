@@ -11,7 +11,7 @@ from . import PROJECT_ROOT
 SCRIPT = (
     PROJECT_ROOT
     / "roles"
-    / "sys-svc-journalctl"
+    / "sys-svc-container"
     / "files"
     / "python"
     / "active_rate_limit.py"

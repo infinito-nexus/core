@@ -2,6 +2,11 @@
 SYS_SVC_DOCKER_DIR: "/etc/docker/"
 SYS_SVC_DOCKER_DAEMON: "{{ [SYS_SVC_DOCKER_DIR, 'daemon.json' ] | path_join }}"
 
+SYS_SVC_CONTAINER_DOCKER_UNIT: "docker.service"
+SYS_SVC_CONTAINER_DOCKER_DROPIN: "{{ [ DIR_SYSTEM_SERVICE, SYS_SVC_CONTAINER_DOCKER_UNIT ~ '.d', 'log-rate-limit.conf' ] | path_join }}"
+SYS_SVC_CONTAINER_DOCKER_RATE_LIMIT_INTERVAL_SEC: "{{ lookup('config', 'sys-svc-container', 'services.svc-container.log_rate_limit.interval_sec') }}"
+SYS_SVC_CONTAINER_DOCKER_RATE_LIMIT_BURST: "{{ lookup('config', 'sys-svc-container', 'services.svc-container.log_rate_limit.burst') }}"
+
 SYS_SVC_DOCKER_AUTOMTU_TARGETS: >-
   {{ ['github.com'] + NETWORK_PUBLIC_DNS_RESOLVERS }}
 SYS_SVC_DOCKER_AUTOMTU_MTU_CEILING: 1500
