@@ -4,4 +4,4 @@ interfaces: []
 hub: ""
 roaming: false
 ipv6:
-  state: pending
+  state: verified
