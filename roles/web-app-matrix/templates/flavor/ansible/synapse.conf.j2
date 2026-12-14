@@ -1,6 +1,7 @@
 {% set webserver_extra_configuration %}
-  listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
-  listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% for target in query('bind_any', application_id, MATRIX_FEDERATION_PORT, families=True, always=True) %}
+  listen {{ target }} {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% endfor %}
 {% if MATRIX_CONFERENCING_ELEMENT_CALL %}
 
   location ^~ {{ MATRIX_LIVEKIT_PATH }}/ {
