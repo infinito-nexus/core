@@ -11,6 +11,7 @@ const LOGGER = Symbol('Logger')
 const AUTH_IDENTITIES = Symbol('AuthIdentityRepository')
 const HEADER = 'Remote-Email'
 const ALICE = 'alice@example.org'
+const VERIFIED = { sub: 'kc-alice', email_verified: true }
 
 class Layer {
     constructor(_route, _options, handle) {
@@ -31,13 +32,18 @@ function matches(record, where) {
 /**
  * @param {object[]} accounts the n8n users.
  * @param {object[]} identities the auth_identity rows.
- * Returns: the response, the next() calls and the users the SSO middleware of
- * hooks.js created, linked and issued a session cookie for one request.
+ * @param {object} claims the claims of the forwarded access token.
+ * Returns: the response, the next() calls, the account lookups and the users
+ * the SSO middleware of hooks.js created, linked and issued a session cookie
+ * for one request.
  */
-async function signIn(accounts, identities) {
-    const effects = { created: [], linked: [], cookies: [] }
+async function signIn(accounts, identities, claims) {
+    const effects = { lookups: 0, created: [], linked: [], cookies: [] }
     const users = {
-        findOne: async ({ where }) => accounts.find((account) => matches(account, where)) || null,
+        findOne: async ({ where }) => {
+            effects.lookups += 1
+            return accounts.find((account) => matches(account, where)) || null
+        },
         createUserWithProject: async (data) => {
             effects.created.push(data.email)
             return { user: { id: 'u-new', ...data } }
@@ -45,7 +51,10 @@ async function signIn(accounts, identities) {
         save: async () => {}
     }
     const authIdentities = {
-        findOne: async ({ where }) => identities.find((identity) => matches(identity, where)) || null,
+        findOne: async ({ where }) => {
+            effects.lookups += 1
+            return identities.find((identity) => matches(identity, where)) || null
+        },
         create: (row) => row,
         save: async (row) => {
             effects.linked.push(row)
@@ -96,7 +105,7 @@ async function signIn(accounts, identities) {
             headers: {
                 [HEADER.toLowerCase()]: ALICE,
                 'x-forwarded-preferred-username': 'alice',
-                'x-forwarded-access-token': accessToken({ sub: 'kc-alice', email_verified: true })
+                'x-forwarded-access-token': accessToken(claims)
             }
         },
         res,
@@ -106,13 +115,32 @@ async function signIn(accounts, identities) {
 }
 
 test('an email address another n8n account holds is refused with 409 and links nothing', async () => {
-    const result = await signIn([{ id: 'u-bob', email: ALICE, role: { slug: 'global:member' } }], [])
+    const result = await signIn([{ id: 'u-bob', email: ALICE, role: { slug: 'global:member' } }], [], VERIFIED)
     assert.equal(result.res.statusCode, 409)
     assert.deepEqual([result.nexts, result.created, result.linked, result.cookies], [[], [], [], []])
 })
 
+for (const [name, claims] of [
+    ['an unverified email', { sub: 'kc-alice', email_verified: false }],
+    ['a token without email_verified', { sub: 'kc-alice' }],
+    ['a token without a subject', { email_verified: true }]
+]) {
+    test(`${name} is refused with 403 before any account lookup`, async () => {
+        const result = await signIn(
+            [{ id: 'u-alice', email: ALICE, role: { slug: 'global:member' } }],
+            [{ userId: 'u-alice', providerId: 'kc-alice', providerType: 'oidc' }],
+            claims
+        )
+        assert.equal(result.res.statusCode, 403)
+        assert.deepEqual(
+            [result.lookups, result.nexts, result.created, result.linked, result.cookies],
+            [0, [], [], [], []]
+        )
+    })
+}
+
 test('a free email address provisions and links a new account', async () => {
-    const result = await signIn([], [])
+    const result = await signIn([], [], VERIFIED)
     assert.equal(result.res.statusCode, undefined)
     assert.deepEqual(result.nexts, [[]])
     assert.deepEqual(result.created, [ALICE])
@@ -126,7 +154,8 @@ test('the account bound to the subject signs in although another account holds t
             { id: 'u-bob', email: ALICE, role: { slug: 'global:member' } },
             { id: 'u-alice', email: 'alice@old.example.org', role: { slug: 'global:member' } }
         ],
-        [{ userId: 'u-alice', providerId: 'kc-alice', providerType: 'oidc' }]
+        [{ userId: 'u-alice', providerId: 'kc-alice', providerType: 'oidc' }],
+        VERIFIED
     )
     assert.equal(result.res.statusCode, undefined)
     assert.deepEqual([result.created, result.linked, result.cookies], [[], [], ['u-alice']])
