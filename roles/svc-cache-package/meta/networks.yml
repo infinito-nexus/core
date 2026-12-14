@@ -121,4 +121,4 @@ cache:
       paths:
         /ubuntu/: apt-ubuntu-security
 ipv6:
-  state: pending
+  state: verified
