@@ -17,4 +17,4 @@ overlay:
   consumer:
     kind: mcp_client
 ipv6:
-  state: pending
+  state: verified
