@@ -11,12 +11,22 @@
          | map(attribute='bind', default={}) | map('list') | flatten
          | select('search', ':' ~ STALWART_SUBMISSION_PORT ~ '$')
          | list | length == 0 }}
+    stalwart_submission_tls: >-
+      {{ stalwart_jmap.methodResponses[0][1].list
+         | stalwart_submission_tls(STALWART_SUBMISSION_PORT,
+                                   STALWART_SUBMISSION_LISTENER.useTls | bool) }}
 
 - name: "📁 Create the submission listener of the internal mail network"
   include_tasks: jmap_call.yml
   vars:
     stalwart_jmap_body: "{{ lookup('template', 'jmap/listener/create.json.j2') }}"
   when: stalwart_submission_listener_missing | bool
+
+- name: "🔐 Align the submission listener's TLS with Stalwart's own"
+  include_tasks: jmap_call.yml
+  vars:
+    stalwart_jmap_body: "{{ lookup('template', 'jmap/listener/update.json.j2') }}"
+  when: stalwart_submission_tls | length > 0
 
 - name: "📖 Read Stalwart's SMTP AUTH stage"
   include_tasks: jmap_call.yml
@@ -41,8 +51,10 @@
       include_tasks: jmap_call.yml
       vars:
         stalwart_jmap_body: "{{ STALWART_JMAP_RELOAD_SETTINGS }}"
-      when: not (stalwart_submission_listener_missing | bool)
+      when:
+        - not (stalwart_submission_listener_missing | bool)
+        - stalwart_submission_tls | length == 0
 
 - name: "🔄 Restart Stalwart so it binds the submission listener"
   ansible.builtin.include_tasks: submission_restart.yml
-  when: stalwart_submission_listener_missing | bool
+  when: (stalwart_submission_listener_missing | bool) or (stalwart_submission_tls | length > 0)
