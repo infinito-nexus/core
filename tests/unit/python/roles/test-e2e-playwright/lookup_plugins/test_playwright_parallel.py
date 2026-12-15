@@ -81,6 +81,17 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
             loader.get.return_value = role_tests
             return lookup.run([], variables=variables)[0]
 
+    def test_primary_apps_term_reads_the_cli_string_and_the_list_form(self):
+        for value in ('["web-app-a","web-app-b"]', ["web-app-a", "web-app-b"]):
+            with self.subTest(value=value):
+                variables = {"PRIMARY_APPS": value}
+                templar = Templar(loader=DataLoader(), variables=variables)
+                lookup = _plugin.LookupModule(loader=DataLoader(), templar=templar)
+                self.assertEqual(
+                    lookup.run(["primary_apps"], variables=variables),
+                    [["web-app-a", "web-app-b"]],
+                )
+
     def test_a_round_without_primary_apps_runs_one_container(self):
         self.assertEqual(self._cap([], 0), 1)
 

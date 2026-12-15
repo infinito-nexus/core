@@ -5,3 +5,4 @@ playwright:
   run_after:
     - web-app-gitea
     - web-app-openbao
+    - web-svc-logout

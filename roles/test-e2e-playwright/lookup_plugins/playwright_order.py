@@ -2,6 +2,7 @@
 its ``meta/tests.yml`` names under ``playwright.run_after``.
 
     lookup('playwright_order', roles)
+    lookup('playwright_order', roles, lead=apps)
 
 Term: the round's Playwright roles in their discovery order. Each role's
 ``playwright.run_after`` is read through the ``role_tests`` lookup, so a Jinja
@@ -48,9 +49,53 @@ def _role_names(role: str, value: Any, known: set[str]) -> list[str]:
     return value
 
 
+def _with_dependencies(after: dict[str, list[str]], lead: list[str]) -> set[str]:
+    """Args:
+        after: per role of the round, the role names it runs after.
+        lead: the roles to start from; one outside the round is dropped.
+
+    Returns:
+        The *lead* roles of the round and every role they run after,
+        transitively, limited to the round.
+    """
+    pulled: set[str] = set()
+    pending = [role for role in lead if role in after]
+    while pending:
+        role = pending.pop()
+        if role not in pulled:
+            pulled.add(role)
+            pending.extend(name for name in after[role] if name in after)
+    return pulled
+
+
+def lead_first(
+    order: list[str], after: dict[str, list[str]], lead: list[str]
+) -> list[str]:
+    """Args:
+        order: the round in run_after order, its first role first.
+        after: per role of the round, the role names it runs after.
+        lead: the roles to start first; one outside the round moves nothing.
+
+    Returns:
+        The first role, then the *lead* roles of the round and every role
+        they run after, transitively, then the rest, each part in *order*.
+    """
+    pulled = _with_dependencies(after, lead)
+    head, rest = order[:1], order[1:]
+    return (
+        head
+        + [role for role in rest if role in pulled]
+        + [role for role in rest if role not in pulled]
+    )
+
+
 class LookupModule(LookupBase):
     def run(
-        self, terms, variables: dict[str, Any] | None = None, **kwargs
+        self,
+        terms,
+        variables: dict[str, Any] | None = None,
+        lead: tuple[str, ...] | list[str] = (),
+        **kwargs,
     ) -> list[list[str]]:
         if len(terms) != 1 or not isinstance(terms[0], list):
             raise AnsibleError(
@@ -78,6 +123,7 @@ class LookupModule(LookupBase):
             for role in roles
         }
         try:
-            return [stable_order_after(roles, after)]
+            order = stable_order_after(roles, after)
         except RuntimeError as exc:
             raise AnsibleError(f"lookup('playwright_order'): {exc}") from exc
+        return [lead_first(order, after, list(lead))]

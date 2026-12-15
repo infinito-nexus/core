@@ -61,16 +61,53 @@ class TestPlaywrightOrder(unittest.TestCase):
             {"playwright": {"timeout": 9000, "run_after": run_after}},
         )
 
-    def _order(self, roles: list[str]) -> list[str]:
+    def _order(self, roles: list[str], **kwargs) -> list[str]:
         templar = Templar(loader=DataLoader(), variables=self.variables)
         lookup = _plugin.LookupModule(loader=DataLoader(), templar=templar)
         role_tests = RoleTestsLookup(loader=DataLoader(), templar=templar)
         with patch.object(_plugin, "lookup_loader") as loader:
             loader.get.return_value = role_tests
-            return lookup.run([roles], variables=self.variables)[0]
+            return lookup.run([roles], variables=self.variables, **kwargs)[0]
 
     def test_without_run_after_the_order_is_kept(self):
         self.assertEqual(self._order(list(ROUND)), ROUND)
+
+    def test_lead_starts_the_role_under_test_right_after_its_own_dependencies(self):
+        self._declare_run_after("web-app-prometheus", ["web-app-stalwart"])
+        self._declare_run_after("web-app-stalwart", ["web-app-docs"])
+        self.assertEqual(
+            self._order(list(ROUND), lead=["web-app-prometheus"]),
+            [
+                "web-app-keycloak",
+                "web-app-docs",
+                "web-app-stalwart",
+                "web-app-prometheus",
+                "web-app-matomo",
+            ],
+        )
+
+    def test_lead_keeps_the_first_role_first_and_runs_nothing_more_or_less(self):
+        self._declare_run_after("web-app-matomo", ["web-app-keycloak"])
+        for lead in (["web-app-matomo"], ["web-app-keycloak"], ["web-app-docs"]):
+            with self.subTest(lead=lead):
+                order = self._order(list(ROUND), lead=lead)
+                self.assertEqual(order[0], "web-app-keycloak")
+                self.assertCountEqual(order, ROUND)
+
+    def test_lead_outside_the_round_or_empty_keeps_the_order(self):
+        for lead in (["web-app-outside"], []):
+            with self.subTest(lead=lead):
+                self.assertEqual(self._order(list(ROUND), lead=lead), ROUND)
+
+    def test_lead_keeps_a_role_that_runs_after_every_other_one_last(self):
+        self._declare_run_after(
+            "web-app-docs", "{{ invokables | difference([application_id]) }}"
+        )
+        others = [role for role in ROUND if role != "web-app-docs"]
+        self.assertEqual(
+            self._order(list(ROUND), lead=["web-app-docs"]),
+            [*others, "web-app-docs"],
+        )
 
     def test_every_invokable_but_itself_puts_docs_behind_all_others(self):
         self._declare_run_after(
