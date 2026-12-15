@@ -20,7 +20,7 @@
     _playwright_serial_roles: []
     _playwright_spec_secrets_runs: []
 
-- name: 🔢 Stage the primary apps and the roles they run after right behind the first role
+- name: 🔢 Stage the primary apps and their run_after roles behind the first role
   ansible.builtin.set_fact:
     _playwright_parallel_apps: "{{ lookup('playwright_order', TEST_E2E_PLAYWRIGHT_APPS, lead=lookup('playwright_parallel', 'primary_apps')) }}"
 
