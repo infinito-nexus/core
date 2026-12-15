@@ -4,4 +4,4 @@
 # shellcheck source=/dev/null
 . "$1"
 migration_checkout() { printf '%s\n' "${BASELINE_DIR}"; }
-migration_pass1 true
+migration_pass1 web-app-under-test true

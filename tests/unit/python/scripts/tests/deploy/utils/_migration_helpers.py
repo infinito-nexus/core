@@ -99,6 +99,7 @@ def pass1(
             "INFINITO_MIGRATION_BASELINE": TAG,
             "BASELINE_DIR": str(baseline),
             "GITHUB_STEP_SUMMARY": str(summary),
+            "variant": "",
         }
         result = subprocess.run(
             ["bash", str(FIXTURES / "pass1.sh"), str(helper)],

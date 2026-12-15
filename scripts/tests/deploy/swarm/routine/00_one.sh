@@ -164,37 +164,44 @@ if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then                        
 	fi
 fi
 
-matrix_cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
-if [ "$(id -u)" -ne 0 ]; then
-	matrix_cmd=(
-		sudo --preserve-env="$(compgen -e | paste -sd, -)" env
-		"PATH=$PATH"
-		"HOME=$HOME"
-		"SWARM_NAME=${SWARM_NAME:-}"
-		"INFINITO_DISTRO=${INFINITO_DISTRO}"
-		"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
-		"MGR=${MGR}"
-		"MGR_IP=${MGR_IP}"
-		"NFS_IP=${NFS_IP}"
-		"variant=${variant:-}"
-		"disable=${disable:-}"
-		"network=${network:-}"
-		"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
-		"${matrix_cmd[@]}"
-	)
-fi
+# Param: $@ extra arguments of the matrix deploy
+# shellcheck disable=SC2120  # migration_pass2 passes --migration-upgrade
+run_matrix() {
+	local -a cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
+	if [ "$(id -u)" -ne 0 ]; then
+		cmd=(
+			sudo --preserve-env="$(compgen -e | paste -sd, -)" env
+			"PATH=$PATH"
+			"HOME=$HOME"
+			"SWARM_NAME=${SWARM_NAME:-}"
+			"INFINITO_DISTRO=${INFINITO_DISTRO}"
+			"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
+			"MGR=${MGR}"
+			"MGR_IP=${MGR_IP}"
+			"NFS_IP=${NFS_IP}"
+			"variant=${variant:-}"
+			"disable=${disable:-}"
+			"network=${network:-}"
+			"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
+			"${cmd[@]}"
+		)
+	fi
+	"${cmd[@]}" "$@"
+}
 if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 	# shellcheck source=scripts/tests/deploy/utils/migration.sh
 	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
 	cluster_domain="${INFINITO_DOMAIN:?INFINITO_DOMAIN is required}"
 	baseline_matrix() {
 		export INFINITO_DOMAIN="${cluster_domain}"
-		make setup && "${matrix_cmd[@]}"
+		make setup && run_matrix
 	}
-	migration_pass1 baseline_matrix
-	migration_pass2 "${matrix_cmd[@]}" --migration-upgrade
+	migration_pass1 "${APP_ID}" baseline_matrix
+fi
+if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
+	migration_pass2 run_matrix --migration-upgrade
 else
-	"${matrix_cmd[@]}"
+	run_matrix
 fi
 
 bash "${SCRIPT_DIR}/05_seed_content.sh"

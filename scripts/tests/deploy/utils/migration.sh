@@ -5,6 +5,15 @@
 #   INFINITO_MIGRATION_BASELINE  baseline release tag (vX.Y.Z); empty: not a migration row
 #   RUNNER_TEMP                  directory the baseline checkout lands in
 #   GITHUB_STEP_SUMMARY          optional; both passes append their outcome
+#   variant                      the row's variant index, empty for a role declaring none
+#   network                      optional node network mode of the row
+#   disable                      optional disable tokens of the tree under test
+#
+# Exports (pass 1):
+#   disable                      to the baseline deploy only: the tokens of the tree under test
+#                                joined with those the baseline's own planner disables for the row
+#   INFINITO_MIGRATION_BASELINE  unset when the baseline cannot serve the row's network: the caller
+#                                then deploys the tree under test without migration
 #
 # Exports (pass 2):
 #   INFINITO_DOMAIN              the domain pass 1 deployed the baseline on; .env is regenerated with it
@@ -74,10 +83,38 @@ _migration_strip_defaults() {
 	rm -f "${defaults}"
 }
 
-# Param: $1.. the baseline's deploy command, run from the root of its checkout
+# Param: $1 baseline checkout root
+# Param: $2.. command run from there in the baseline's own environment
+_migration_in_baseline() {
+	local dir="$1"
+	shift
+	(
+		unset INFINITO_MIGRATION_BASELINE
+		unset INFINITO_ENV_LOADED INFINITO_ENV_LOADED_FILE INFINITO_ENV_LOADED_MTIME INFINITO_ENV_LOADED_DISTRO
+		# shellcheck source=/dev/null
+		_migration_strip_defaults && cd "${dir}" && source scripts/meta/env/load.sh >&2 && "$@"
+	)
+}
+
+# Param: $1 baseline checkout root
+# Param: $2 app id of the row
+# Output: the disable tokens the baseline's own planner deploys the row with
+# Returns: 3 when the baseline cannot serve the row's network
+_migration_planner() {
+	"${PYTHON:?PYTHON is required; scripts/meta/env/load.sh of the baseline sets it}" -P \
+		"${_migration_root}/cli/meta/ci/baseline_plan.py" \
+		--root "$1" --app "$2" \
+		--variant "${variant?variant is required, empty for a role declaring none}" \
+		--network "${network:-}" --inherited "${disable:-}"
+}
+
+# Param: $1 app id of the row
+# Param: $2.. the baseline's deploy command, run from the root of its checkout
 migration_pass1() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
-	local dir compat rc=0
+	local app="${1:?migration_pass1 needs the app id of the row}"
+	local dir compat planned rc=0
+	shift
 	compat="$(_migration_compat)" || return
 	echo ">>> MIGRATION PASS 1: deploy the baseline ${tag} with its own tooling on the node image of the tree under test (compat fixups: ${compat})"
 	dir="$(migration_checkout)" || rc=$?
@@ -85,11 +122,19 @@ migration_pass1() {
 		bash "${_migration_root}/scripts/tests/deploy/utils/compat.sh" checkout "${dir}" || rc=$?
 	fi
 	if ((rc == 0)); then
-		(
+		planned="$(_migration_in_baseline "${dir}" _migration_planner "${dir}" "${app}")" || rc=$?
+		if ((rc == 3)); then
+			echo "::warning title=Migration skipped (${tag})::the baseline ${tag} cannot serve ${app} on a '${network}' node; deploying the tree under test without migration"
+			_migration_summary "pass 1: baseline deploy" "skipped (${app} not servable on '${network}' in ${tag})"
 			unset INFINITO_MIGRATION_BASELINE
-			unset INFINITO_ENV_LOADED INFINITO_ENV_LOADED_FILE INFINITO_ENV_LOADED_MTIME INFINITO_ENV_LOADED_DISTRO
-			# shellcheck source=/dev/null
-			_migration_strip_defaults && cd "${dir}" && source scripts/meta/env/load.sh && "$@"
+			return 0
+		fi
+	fi
+	if ((rc == 0)); then
+		echo ">>> MIGRATION PASS 1: disable for the baseline deploy: '${planned}' (tree under test: '${disable:-}')"
+		(
+			export disable="${planned}"
+			_migration_in_baseline "${dir}" "$@"
 		) || rc=$?
 	fi
 	if ((rc != 0)); then

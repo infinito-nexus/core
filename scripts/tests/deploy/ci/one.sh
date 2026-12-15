@@ -32,12 +32,15 @@ if [[ -f "${SCRIPT_DIR}/custom/${apps}.sh" ]]; then
 	exec bash "${SCRIPT_DIR}/custom/${apps}.sh"
 fi
 
+migration_project=infinito-nexus
 if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	# shellcheck source=scripts/tests/deploy/utils/migration.sh
 	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
-	export COMPOSE_PROJECT_NAME=infinito-nexus
-	migration_pass1 env INFINITO_PRESERVE_DOCKER_CACHE=true \
+	migration_pass1 "${apps}" env COMPOSE_PROJECT_NAME="${migration_project}" INFINITO_PRESERVE_DOCKER_CACHE=true \
 		bash scripts/tests/deploy/ci/dedicated.sh --apps "${apps}"
+fi
+if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
+	export COMPOSE_PROJECT_NAME="${migration_project}"
 	migration_pass2 "${SCRIPT_DIR}/dedicated.sh" --apps "${apps}"
 	exit 0
 fi

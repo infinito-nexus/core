@@ -88,6 +88,7 @@ def _observed(
                 "PYTHON": sys.executable,
                 "INFINITO_MIGRATION_BASELINE": TAG,
                 "BASELINE_DIR": str(baseline),
+                "variant": "",
             },
             capture_output=True,
             text=True,
