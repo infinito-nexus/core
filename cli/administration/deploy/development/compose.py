@@ -96,7 +96,7 @@ class Compose:
 
         return r
 
-    def _compose_up_with_retries(
+    def up_with_retries(
         self,
         args: list[str],
         *,
@@ -231,7 +231,7 @@ class Compose:
             self._ensure_infra(env)
         args += ["coredns", "infinito"]
 
-        self._compose_up_with_retries(args, attempts=6, delay_s=30)
+        self.up_with_retries(args, attempts=6, delay_s=30)
 
         self.wait_for_healthy()
 

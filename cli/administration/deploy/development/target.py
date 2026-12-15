@@ -345,7 +345,7 @@ def reset_target(compose: Compose, holders: Sequence[Holder], lab: Lab | None) -
         ["docker", "volume", "rm", "--force", f"{prefix}-target-docker"],
         check=True,
     )
-    compose.run(["up", "-d", "--build", SERVICE, RESOLVER])
+    compose.up_with_retries(["up", "-d", "--build", SERVICE, RESOLVER])
     if lab is not None:
         _join_lab(compose, lab)
 
