@@ -177,7 +177,7 @@ def stages_here(root: Path) -> None:
             read_text(str(stage)), encoding="utf-8"
         )
     teardown(root, f"compose.run({TEARDOWN_DROP})\n")
-    node_teardown(root, read_text(str(FIXTURES / "node_teardown.sh")))
+    node_teardown(root, read_text(str(FIXTURES / "node" / "teardown.sh")))
 
 
 def checkout_fixups(root: Path, compat: Path) -> subprocess.CompletedProcess[str]:

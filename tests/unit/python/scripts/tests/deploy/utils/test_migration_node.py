@@ -40,7 +40,7 @@ def _cleanup_trap(
     log = root / "node.log"
     log.touch()
     result = subprocess.run(
-        ["bash", str(FIXTURES / "node_kept.sh"), str(root / NODE_TEARDOWN)],
+        ["bash", str(FIXTURES / "node" / "kept.sh"), str(root / NODE_TEARDOWN)],
         env={
             **{key: value for key, value in os.environ.items() if key != "BASH_ENV"},
             "NODE_LOG": str(log),
