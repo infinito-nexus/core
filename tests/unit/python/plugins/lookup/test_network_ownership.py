@@ -7,12 +7,16 @@ from ansible.errors import AnsibleError
 from plugins.lookup.network_ownership import LookupModule
 
 MODULE = "plugins.lookup.network_ownership"
-SUBNETS = {"web-app-matomo": "192.168.31.0/24"}
+CONFIG = {
+    ("web-app-matomo", "networks.local.subnet"): "192.168.31.0/24",
+    ("web-app-matomo", "networks.local.legacy_project"): "old-matomo",
+    ("sys-ctl-hlth-csp", "networks.local.legacy_project"): "old-csp",
+}
 
 
 def _config_run(terms, variables=None):
-    role, _path, default = terms
-    return [SUBNETS.get(role, default)]
+    role, path, default = terms
+    return [CONFIG.get((role, path), default)]
 
 
 class TestNetworkOwnershipLookup(unittest.TestCase):
@@ -76,6 +80,38 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
         self.assertEqual(result, [[]])
+
+    def test_the_legacy_project_of_the_owning_role_passes(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Labels": {"com.docker.compose.project": "old-matomo"},
+                "IPAM": {"Config": [{"Subnet": "192.168.31.0/24"}]},
+            }
+        )
+        result, _closure = self._run([probe, ["web-app-matomo"]])
+        self.assertEqual(result, [[]])
+
+    def test_the_legacy_project_of_a_role_without_subnet_stays_foreign(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Labels": {"com.docker.compose.project": "old-csp"},
+                "IPAM": {"Config": [{"Subnet": "192.168.31.0/24"}]},
+            }
+        )
+        result, _closure = self._run([probe, ["web-app-matomo"]])
+        self.assertEqual(
+            result,
+            [
+                [
+                    (
+                        "network 'matomo' belongs to compose project 'old-csp', "
+                        "but it is the network of web-app-matomo"
+                    )
+                ]
+            ],
+        )
 
     def test_the_host_groups_seed_the_closure(self):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])

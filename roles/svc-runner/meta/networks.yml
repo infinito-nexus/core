@@ -2,3 +2,4 @@
 meshes: []
 local:
   subnet: 192.168.219.0/24
+  legacy_project: github-runner

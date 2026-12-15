@@ -118,6 +118,32 @@ class TestOwnershipErrors(unittest.TestCase):
         networks = [_network("postgres", "192.168.200.0/24", project="svc-db-postgres")]
         self.assertEqual(ownership_errors(networks, DECLARED), [])
 
+    def test_a_network_labelled_with_its_roles_legacy_project_passes(self):
+        networks = [_network("matomo", "192.168.31.0/24", project="old-matomo")]
+        self.assertEqual(
+            ownership_errors(networks, DECLARED, {"web-app-matomo": "old-matomo"}),
+            [],
+        )
+
+    def test_a_legacy_project_of_another_role_is_still_foreign(self):
+        networks = [_network("postgres", "192.168.200.0/24", project="old-matomo")]
+        self.assertEqual(
+            ownership_errors(networks, DECLARED, {"web-app-matomo": "old-matomo"}),
+            [
+                (
+                    "network 'postgres' belongs to compose project 'old-matomo', "
+                    "but it is the network of svc-db-postgres"
+                )
+            ],
+        )
+
+    def test_a_legacy_project_leaves_other_foreign_labels_foreign(self):
+        networks = [_network("matomo", "192.168.31.0/24", project="nextcloud")]
+        self.assertEqual(
+            len(ownership_errors(networks, DECLARED, {"web-app-matomo": "old-matomo"})),
+            1,
+        )
+
     def test_an_unlabeled_network_off_its_subnet_is_still_drift(self):
         networks = [_network("matomo", "192.168.40.0/24")]
         self.assertEqual(

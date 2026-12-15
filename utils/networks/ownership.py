@@ -33,6 +33,7 @@ def _within(subnets: list[Network], block: Network) -> bool:
 def ownership_errors(
     networks: Iterable[Mapping[str, Any]],
     declared: Mapping[str, Iterable[tuple[str, str]]],
+    legacy_projects: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Every way the host's networks contradict the roles that own them.
 
@@ -43,14 +44,19 @@ def ownership_errors(
             beside its service) each pass with their own subnet; a network
             created before its role's block was widened passes while it stays
             inside the block.
+        legacy_projects: role id -> the compose project an older release of
+            that role ran its stack under (``networks.local.legacy_project``).
+            It counts only for the networks of entities that role declares.
 
     Returns:
         One message per contradiction; empty when every network belongs to
         its entity and no network occupies a subnet another role declares.
         A network named after its entity without any compose project label,
-        or labelled with a declaring role id as older deploys did, passes on
-        its subnet alone; a label naming another project fails.
+        or labelled with a declaring role id as older deploys did, or with
+        the legacy project of a declaring role, passes on its subnet alone;
+        a label naming another project fails.
     """
+    legacy = legacy_projects or {}
     owners = {
         entity: [
             (role, ipaddress.ip_network(subnet)) for role, subnet in sorted(claims)
@@ -76,7 +82,10 @@ def ownership_errors(
                     f"{role} declares {subnet}" for role, subnet in claims
                 )
                 errors.append(f"network '{name}' holds {listing}, but {expected}")
-            if project and project not in {name} | {role for role, _ in claims}:
+            accepted = {name}
+            for role, _ in claims:
+                accepted |= {role, legacy.get(role, "")}
+            if project and project not in accepted:
                 errors.append(
                     f"network '{name}' belongs to compose project '{project}', "
                     f"but it is the network of {' or '.join(role for role, _ in claims)}"

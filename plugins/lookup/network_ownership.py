@@ -11,7 +11,8 @@ Returns:
     The messages of :func:`utils.networks.ownership.ownership_errors` for
     every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
-    ``networks.local.subnet``.
+    ``networks.local.subnet``; a role's ``networks.local.legacy_project``
+    also passes as the compose project label of its network.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
 
 _SUBNET_PATH = "networks.local.subnet"
+_LEGACY_PROJECT_PATH = "networks.local.legacy_project"
 
 
 class LookupModule(LookupBase):
@@ -70,10 +72,17 @@ class LookupModule(LookupBase):
             raise AnsibleError(f"network_ownership: {exc}") from exc
 
         declared: dict[str, list[tuple[str, str]]] = {}
+        legacy_projects: dict[str, str] = {}
         for role in sorted(roles):
             subnet = str(
                 config.run([role, _SUBNET_PATH, ""], variables=vars_)[0] or ""
             ).strip()
-            if subnet:
-                declared.setdefault(entity_name(role), []).append((role, subnet))
-        return [ownership_errors(networks, declared)]
+            if not subnet:
+                continue
+            declared.setdefault(entity_name(role), []).append((role, subnet))
+            legacy = str(
+                config.run([role, _LEGACY_PROJECT_PATH, ""], variables=vars_)[0] or ""
+            ).strip()
+            if legacy:
+                legacy_projects[role] = legacy
+        return [ownership_errors(networks, declared, legacy_projects)]
