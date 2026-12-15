@@ -26,6 +26,8 @@ HUGO_GITHUB_FILE: "{{ [HUGO_GITHUB_DIR, 'hugo.json'] | path_join }}"
 HUGO_GITHUB_REPO_URL: "https://api.github.com/repos/gohugoio/hugo"
 HUGO_GITHUB_REPO_FIELDS: [html_url, stargazers_url, watchers_count, stargazers_count, forks_count, contributors_url, releases_url]
 HUGO_GITHUB_COUNT_STEP: 100
+HUGO_GITHUB_TOKEN: "{{ lookup('env', 'GH_TOKEN') | default(lookup('env', 'GITHUB_TOKEN'), true) }}"
+HUGO_GITHUB_NEUTRAL: "{{ dict(HUGO_GITHUB_REPO_FIELDS | zip(HUGO_GITHUB_REPO_FIELDS | map('regex_search', '_count$') | map('ternary', 0, ''))) }}"
 
 HUGO_DOCS_SOURCE: "{{ 'gohugoio/hugoDocs' in HUGO_SOURCE_REPO }}"
 HUGO_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool and HUGO_DOCS_SOURCE | bool }}"
