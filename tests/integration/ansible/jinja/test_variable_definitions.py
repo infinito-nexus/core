@@ -35,7 +35,7 @@ class TestVariableDefinitions(unittest.TestCase):
     """
     Ensures that every Jinja2 variable used in templates/playbooks is defined
     somewhere in the repository (direct var files, the shipped inventories,
-    set_fact/vars blocks, loop_var/register names, Jinja set/for definitions,
+    set_fact/vars blocks, loop_var/index_var/register names, Jinja set/for definitions,
     and Jinja macro parameters).
 
     The inventories count because the deploy CLI bakes them into host_vars, so
@@ -98,7 +98,9 @@ class TestVariableDefinitions(unittest.TestCase):
             r"^(?:\s*-\s*)?(?:ansible\.builtin\.)?set_fact\s*:\s*(\{[^}]*\})?\s*$"
         )
         self.ansible_vars_block = VARS_BLOCK
-        self.ansible_loop_var = re.compile(r"^\s*loop_var\s*:\s*([a-zA-Z_]\w*)")
+        self.ansible_loop_var = re.compile(
+            r"^\s*(?:loop_var|index_var)\s*:\s*([a-zA-Z_]\w*)"
+        )
         self.mapping_key = re.compile(r"^\s*([a-zA-Z_]\w*)\s*:\s*")
         self.register_pat = RESULT_NAME
 
