@@ -50,25 +50,29 @@ class TestStoreConsumers(unittest.TestCase):
 
 
 class TestModelStoreBytes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.n8n_0 = model_store_bytes([_N8N], round_variants(_N8N, 0))
+        cls.n8n_1 = model_store_bytes([_N8N], round_variants(_N8N, 1))
+        cls.ollama = model_store_bytes(["svc-ai-ollama"], None)
+        cls.store_role = model_store_bytes([STORE_ROLE], None)
+
     def test_n8n_0_seeds_the_store_its_engines_read(self) -> None:
-        self.assertEqual(
-            model_store_bytes([_N8N], round_variants(_N8N, 0)),
-            model_store_bytes(["svc-ai-ollama"], None),
-        )
-        self.assertGreater(model_store_bytes(["svc-ai-ollama"], None), 0)
+        self.assertEqual(self.n8n_0, self.ollama)
+        self.assertGreater(self.ollama, 0)
 
     def test_n8n_1_reads_no_store(self) -> None:
-        self.assertEqual(model_store_bytes([_N8N], round_variants(_N8N, 1)), 0)
+        self.assertEqual(self.n8n_1, 0)
 
     def test_a_walked_store_role_is_not_counted_twice(self) -> None:
-        self.assertEqual(model_store_bytes([STORE_ROLE], None), 0)
+        self.assertEqual(self.store_role, 0)
 
     def test_the_host_need_counts_the_store_once(self) -> None:
         with mock.patch.object(constrained, "_store_bytes", return_value=0):
             unstored = required_storage_bytes(["svc-ai-ollama"])
         self.assertEqual(
             required_storage_bytes(["svc-ai-ollama"]),
-            unstored + model_store_bytes(["svc-ai-ollama"], None),
+            unstored + self.ollama,
         )
 
 

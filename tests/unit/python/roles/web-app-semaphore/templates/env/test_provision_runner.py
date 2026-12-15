@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import importlib
 import re
 import unittest
@@ -39,7 +40,11 @@ DOMAIN = "infinito.example"
 EXPRESSION = re.compile(r"\{\{(.*)\}\}", re.DOTALL)
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 VOLUMES = load_volumes()
-DECLARED = frozenset(get_application_defaults(roles_dir=PROJECT_ROOT / "roles"))
+
+
+@functools.cache
+def _declared() -> frozenset[str]:
+    return frozenset(get_application_defaults(roles_dir=PROJECT_ROOT / "roles"))
 
 
 def deploy_config(provisioning):
@@ -166,7 +171,7 @@ def rendered(source, variables, provisioning):
         {TEMPLATE: source, RUNNER_TEMPLATE: ""},
         sources,
         deploy_config(provisioning),
-        DECLARED,
+        _declared(),
     )
     text = environment.get_template(TEMPLATE).render()
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)

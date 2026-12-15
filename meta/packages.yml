@@ -159,6 +159,7 @@ incus:
     - qemu-system-x86
   RedHat:
     - incus
+  batch: false
   centos:
     source: copr
     names:

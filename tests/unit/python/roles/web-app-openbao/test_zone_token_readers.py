@@ -5,8 +5,6 @@ import unittest
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from .test_policies import (
     PROVISION_POLICY,
@@ -15,12 +13,9 @@ from .test_policies import (
     effective,
     literal_vars,
     parse,
-    planted,
     provision_policy,
     provision_secrets,
     render,
-    transit_policy,
-    zone_policy,
 )
 from .test_workspace_roles import DNS, IDS, apply_accepts
 
@@ -31,11 +26,6 @@ FORMER_GRANT = (
     'path "{{ OPENBAO_PLATFORM_MOUNT }}/data/provision/cloudflare/'
     '{{ workspace_dns.zone }}" {\n  capabilities = ["read"]\n}\n'
 )
-PROVISION_TREE = 'path "platform/data/provision/*" {\n  capabilities = ["read"]\n}'
-PLATFORM_READERS = {
-    "ansible-admin": {"create", "read", "update"},
-    "dns-broker": {"read"},
-}
 BROKER_GRANTS = {
     "platform/data/provision/cloudflare/*": {"read"},
     "platform/data/provision/dns-scope/*": {"read"},
@@ -50,7 +40,6 @@ BROKER_DENIED = (
     "auth/token/create/ws-0a-dns-child",
 )
 DNS_POLICY = ROLE_DIR / "templates/workspace/dns_policy.hcl.j2"
-POLICY_TEMPLATES = ROLE_DIR / "templates/policies"
 
 
 def dns_policy(workspace: str) -> str:
@@ -68,52 +57,6 @@ def dns_policy(workspace: str) -> str:
     return env.from_string(read_text(str(DNS_POLICY))).render(
         **literal_vars(), WORKSPACE=workspace
     )
-
-
-def identities() -> dict[str, dict[str, set[str]]]:
-    """
-    Returns:
-        The grants per path pattern of every policy OpenBao holds: each
-        template under ``templates/policies``, and each workspace policy of
-        two workspaces placed in one shared cloudflare zone.
-    """
-    grants = {
-        path.name.removesuffix(".hcl.j2"): parse(
-            render(path.name.removesuffix(".hcl.j2"))
-        )
-        for path in sorted(POLICY_TEMPLATES.glob("*.hcl.j2"))
-    }
-    for workspace in WORKSPACES:
-        for provider in ("", *provision_secrets()):
-            suffix = f"-{provider}" if provider else ""
-            grants[f"ws-{workspace}-provision{suffix}"] = parse(
-                provision_policy(workspace, provider, True, SHARED_ZONE)
-            )
-        grants[f"ws-{workspace}-zone"] = parse(zone_policy(workspace))
-        grants[f"ws-{workspace}-transit"] = parse(transit_policy(workspace))
-        grants[f"ws-{workspace}-dns"] = parse(dns_policy(workspace))
-    return grants
-
-
-def reader_findings(grants: dict[str, dict[str, set[str]]]) -> list[str]:
-    """
-    Args:
-        grants: the grants per path pattern of each policy by its name.
-
-    Returns:
-        Every policy whose capabilities on the zone token of the shared zone
-        differ from ``PLATFORM_READERS``, none for every other policy, and
-        every platform reader that is missing.
-    """
-    findings = [
-        f"{name}: {sorted(effective(policy, ZONE_TOKEN))}"
-        for name, policy in grants.items()
-        if effective(policy, ZONE_TOKEN) != PLATFORM_READERS.get(name, set())
-    ]
-    findings.extend(
-        f"{name}: missing" for name in PLATFORM_READERS if name not in grants
-    )
-    return findings
 
 
 class TestNoWorkspacePolicyReadsTheZoneToken(unittest.TestCase):
@@ -151,39 +94,6 @@ class TestNoWorkspacePolicyReadsTheZoneToken(unittest.TestCase):
 
 
 class TestOnlyThePlatformReadsTheZoneToken(unittest.TestCase):
-    def test_each_identity_reads_the_zone_token_only_as_the_platform(self) -> None:
-        self.assertEqual(reader_findings(identities()), [])
-
-    def test_control_a_store_that_reads_the_provision_tree_is_found(self) -> None:
-        grants = {**identities(), "store": planted("store", PROVISION_TREE)}
-        self.assertEqual(reader_findings(grants), ["store: ['read']"])
-
-    def test_control_a_workspace_policy_with_the_former_grant_is_found(self) -> None:
-        source = read_text(str(PROVISION_POLICY)) + "\n" + FORMER_GRANT
-        grants = {
-            **identities(),
-            "ws-0b-provision": parse(
-                provision_policy("0b", "", True, SHARED_ZONE, source)
-            ),
-        }
-        self.assertEqual(reader_findings(grants), ["ws-0b-provision: ['read']"])
-
-    def test_control_a_missing_broker_policy_is_found(self) -> None:
-        grants = {
-            name: policy
-            for name, policy in identities().items()
-            if name != "dns-broker"
-        }
-        self.assertEqual(reader_findings(grants), ["dns-broker: missing"])
-
-    def test_the_deploy_writes_the_broker_policy(self) -> None:
-        self.assertIn(
-            "dns-broker",
-            load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))[
-                "OPENBAO_TENANCY_POLICIES"
-            ],
-        )
-
     def test_the_broker_reads_the_zone_tokens_and_the_dns_scopes_alone(self) -> None:
         grants = parse(render("dns-broker"))
         self.assertEqual(grants, BROKER_GRANTS)

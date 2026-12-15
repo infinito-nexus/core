@@ -22,7 +22,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from utils.security.engine import RUNTIME_ENGINE, pinned_engine
-from utils.security.pipeline import engine_image, pipeline, user_runtime
+from utils.security.pipeline import (
+    engine_image,
+    pipeline,
+    role_services,
+    user_runtime,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -91,6 +96,7 @@ def node_config():
             "mem_limit": MEMORY_LIMIT,
             "db_update": False,
             "trivy_unmatched_os": [],
+            "osv_db_max_age_hours": role_services()["osv"]["db_max_age_hours"],
         }
     )
 
@@ -174,7 +180,9 @@ def seed_reports(
             target = entry_target(entry)
             syft_path, cyclonedx_path = seed_sbom_paths(seed, entry)
             if OSV in names and not report_path(seed, entry, OSV).is_file():
-                rewritten = p.osv_sbom(p._read_json(cyclonedx_path))
+                rewritten = p.osv_sbom(
+                    p._read_json(cyclonedx_path), p._read_json(syft_path)
+                )
                 (work / f"{target.key}.osv.cdx.json").write_text(
                     json.dumps(rewritten), encoding="utf-8"
                 )
@@ -182,7 +190,7 @@ def seed_reports(
                     layout,
                     OSV,
                     ids[OSV],
-                    p.osv_args(config, ""),
+                    p.osv_args(config.db_update, ""),
                     p.osv_identity(rewritten),
                 )
                 if fingerprint is not None:
@@ -222,7 +230,7 @@ def seed_reports(
                         layout,
                         images[OSV],
                         [target for _entry, target, _fp in osv_batch],
-                        config,
+                        config.db_update,
                     )
                 ]
             )

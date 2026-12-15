@@ -6,4 +6,4 @@ libretranslate:
   gid: 1032
   scope: container
   accounts: []
-  description: "libretranslate/libretranslate image: LibreTranslate v1.10.0 docker/Dockerfile addgroup --gid 1032, adduser --uid 1032 libretranslate"
+  description: "libretranslate/libretranslate image: LibreTranslate v1.11.0 docker/Dockerfile addgroup --gid 1032, adduser --uid 1032 libretranslate"

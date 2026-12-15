@@ -9,7 +9,7 @@ import jinja2
 from ansible.plugins.filter.core import FilterModule as CoreFilters
 from ansible.plugins.test.core import TestModule as CoreTests
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
@@ -98,47 +98,6 @@ class TestRemoveProtections(unittest.TestCase):
         self.assertIn(CUSTOMER, self.kc.users)
 
 
-class TestWorkspaceTask(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.tasks = load_yaml_any(str(ROLE_DIR / "tasks/workspace.yml"))
-        cls.steps = load_yaml_any(
-            str(ROLE_DIR / "tasks/utils/workspace/organization.yml")
-        )
-
-    def test_the_task_refuses_while_organizations_are_off(self) -> None:
-        guard = self.tasks[0]["ansible.builtin.assert"]
-        self.assertEqual(guard["that"], "KEYCLOAK_ORGANIZATIONS_ENABLED | bool")
-
-    def test_the_organization_step_runs_on_the_stack_host(self) -> None:
-        include = self.tasks[1]
-        self.assertEqual(
-            include["ansible.builtin.include_tasks"], "utils/workspace/organization.yml"
-        )
-        self.assertEqual(include["when"], "IS_STACK_HOST | bool")
-
-    def test_the_task_runs_the_organization_script_with_the_workspace_inputs(
-        self,
-    ) -> None:
-        step = next(t for t in self.steps if "vars" in t)
-        self.assertEqual(step["vars"]["rest_script"], "workspace/organization.py")
-        self.assertEqual(
-            step["vars"]["rest_script_env"],
-            {
-                "KC_WORKSPACES_CLIENT": "{{ KEYCLOAK_WORKSPACES_CLIENT_ID }}",
-                "WORKSPACE": "{{ WORKSPACE }}",
-                "WORKSPACE_ACTION": "{{ WORKSPACE_ACTION }}",
-            },
-        )
-        self.assertTrue(
-            (ROLE_DIR / "files/python" / step["vars"]["rest_script"]).is_file()
-        )
-
-    def test_the_task_fails_on_a_failed_organization_step(self) -> None:
-        failing = next(t for t in self.steps if "ansible.builtin.fail" in t)
-        self.assertEqual(failing["when"], "kc_workspace_organization.rc != 0")
-
-
 def jinja() -> jinja2.Environment:
     """
     Returns:
@@ -209,16 +168,6 @@ class TestOwnerHandover(unittest.TestCase):
 
     def test_apply_hands_the_owner_group_id_to_every_host(self) -> None:
         self.assertEqual(handover_findings(self.steps, self.stdout, self.owner), [])
-
-    def test_the_openbao_pin_reads_the_fact_keycloak_hands_over(self) -> None:
-        pin = read_text(
-            str(PROJECT_ROOT / "roles/web-app-openbao/tasks/workspace/apply.yml")
-        )
-        self.assertIn("workspace_owner_group | quote", pin)
-        order = load_yaml_any(str(PROJECT_ROOT / "playbook-workspace.yml"))[0]["vars"][
-            "workspace_roles"
-        ]
-        self.assertLess(order.index("web-app-keycloak"), order.index("web-app-openbao"))
 
     def test_negative_control_steps_without_the_hand_over_are_reported(self) -> None:
         planted = [

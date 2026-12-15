@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import cache
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.i18n.catalog import catalog_path, read_catalog, translations
@@ -14,7 +16,27 @@ from utils.i18n.languages import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
+
+
+@cache
+def _parsed_translations(
+    path: str, mtime_ns: int, size: int
+) -> dict[tuple[str | None, str], str]:
+    """
+    Args:
+        path: ``.po`` file to parse.
+        mtime_ns: its modification time, part of the cache key only.
+        size: its size in bytes, part of the cache key only.
+
+    Returns:
+        The file's usable translations; callers MUST NOT mutate the result.
+    """
+    return translations(read_catalog(Path(path)))
+
+
+def _file_translations(path: Path) -> dict[tuple[str | None, str], str]:
+    stat = path.stat()
+    return _parsed_translations(str(path), stat.st_mtime_ns, stat.st_size)
 
 
 def keyed_catalogue(
@@ -45,7 +67,7 @@ def keyed_catalogue(
         path = catalog_path(catalogs, code, domain)
         if not path.is_file():
             continue
-        found = translations(read_catalog(path))
+        found = _file_translations(path)
         texts = {key: found.get((context(key), text)) for key, text in source.items()}
         if any(texts.values()):
             catalogue[code] = {
@@ -74,9 +96,7 @@ def source_keyed_catalogues(
         if not path.is_file():
             continue
         entries: dict[str, str] = {}
-        for (context, msgid), msgstr in sorted(
-            translations(read_catalog(path)).items()
-        ):
+        for (context, msgid), msgstr in sorted(_file_translations(path).items()):
             if context and context.startswith(prefixes):
                 entries.setdefault(msgid, msgstr)
         if entries:

@@ -20,7 +20,7 @@ const SECRET_FIELD = "value";
 const OWNER_GROUP = "Owner";
 const OWNER_TAG = "survivor";
 const MEMBERS_TEMPLATE = "members";
-const ROTATION_TEMPLATE = "rotate store credentials";
+const { ROTATION_TEMPLATE } = workspaces;
 const EXPORT_TEMPLATE_PREFIX = "export";
 const WEEKLY_CRON = /^\d{1,2} \d{1,2} \* \* [0-6]$/;
 const PRESIGNED_LINK = /^https:\/\/\S+$/;
@@ -83,6 +83,9 @@ exports.register = function (shared) {
    *   owner: `id` and `username` of the planted Owner.
    */
   async function deleteOwner(page, owner) {
+    if (owner.id === undefined) {
+      return;
+    }
     for (const account of (await shared.api(page, "GET", "/users")).filter((user) => user.username === owner.username)) {
       const response = await shared.apiResponse(page, "DELETE", `/users/${account.id}`);
       expect([204, 404], `${LABEL}: deleting the Semaphore user ${owner.username} answered ${response.status()}`).toContain(
@@ -105,8 +108,9 @@ exports.register = function (shared) {
    * Args:
    *   fixture: the result of `workspaces.openWorkspace`.
    *   planted: receives the `owner` as soon as Keycloak holds it.
+   *   recordOwner: async function receiving that `owner` before anything else runs.
    */
-  async function plantOwner(fixture, planted) {
+  async function plantOwner(fixture, planted, recordOwner) {
     const admin = workspaces.superAdmin();
     const username = realmUsername(OWNER_TAG);
     planted.owner = {
@@ -121,6 +125,7 @@ exports.register = function (shared) {
         admin.options,
       ),
     };
+    await recordOwner(planted.owner);
     const joined = await keycloakAdminAddUserToGroup(
       fixture.context.request,
       workspaces.keycloakBase(),
@@ -174,7 +179,8 @@ exports.register = function (shared) {
    *     receiving the fixture and the Owner; none for a teardown alone.
    *
    * Returns:
-   *   `failures`, every error of the check and of the teardown in order, and
+   *   `failures`, every error of the check and of the teardown in order,
+   *   `checked`, how many of them the check caused, and
    *   `released`, true once the teardown removed the Owner, the workspace
    *   with its runner, its repository and the tenant secret.
    */
@@ -185,8 +191,8 @@ exports.register = function (shared) {
       context,
       page: await context.newPage(),
       workspace: recorded.SURVIVAL_WORKSPACE,
-      applying: true,
-      repository: true,
+      applying: recorded.SURVIVAL_PROJECT_ID !== undefined,
+      repository: recorded.SURVIVAL_PROJECT_ID !== undefined,
       staged: [`ws-${recorded.SURVIVAL_WORKSPACE}/${SECRET_PATH}`],
     };
     const owner = { id: recorded.SURVIVAL_OWNER_ID, username: recorded.SURVIVAL_OWNER_USERNAME };
@@ -211,7 +217,7 @@ exports.register = function (shared) {
     } catch (error) {
       failures.push(error);
     }
-    return { failures, released: failures.length === checked };
+    return { failures, checked, released: failures.length === checked };
   }
 
   /**
@@ -223,7 +229,7 @@ exports.register = function (shared) {
   async function sweep(browser, page, projectId) {
     for (const marker of await markers(page, projectId)) {
       const recorded = JSON.parse(marker.env);
-      if (recorded.SURVIVAL_OWNER_ID !== undefined) {
+      if (recorded.SURVIVAL_OWNER_ID !== undefined || recorded.SURVIVAL_PLANTING !== undefined) {
         const { failures } = await release(browser, recorded);
         if (failures.length > 0) {
           throw new AggregateError(
@@ -261,43 +267,61 @@ exports.register = function (shared) {
    *   browser: the Playwright browser.
    */
   async function plant(browser) {
-    const project = await withAppControl(browser, async (page, appControl) => {
-      await sweep(browser, page, appControl.id);
-      return appControl;
-    });
     const fixture = workspaces.workspaceFixture();
+    const secret = crypto.randomBytes(16).toString("hex");
+    const planting = { SURVIVAL_WORKSPACE: fixture.workspace, SURVIVAL_PLANTING: "true", SURVIVAL_SECRET_DIGEST: digest(secret) };
+    const { project, marker } = await withAppControl(browser, async (page, appControl) => {
+      await sweep(browser, page, appControl.id);
+      await shared.api(page, "POST", `/project/${appControl.id}/environment`, {
+        project_id: appControl.id,
+        name: MARKER_ENVIRONMENT,
+        json: "{}",
+        env: JSON.stringify(planting),
+        password: null,
+        secrets: [],
+      });
+      return { project: appControl, marker: (await markers(page, appControl.id)).find((candidate) => JSON.parse(candidate.env).SURVIVAL_WORKSPACE === fixture.workspace) };
+    });
     const planted = {};
     try {
       await workspaces.openWorkspace(shared, browser, fixture, "", LABEL);
-      const secret = crypto.randomBytes(16).toString("hex");
+      await rewriteMarker(fixture.page, project.id, marker, { ...planting, SURVIVAL_PROJECT_ID: String(fixture.result.project_id) });
       const path = `${fixture.result.alias}/${SECRET_PATH}`;
       fixture.staged.push(path);
       const token = await workspaces.storeVaultToken(fixture.context);
       await workspaces.vaultWrite(fixture.context, token, TENANT_MOUNT, path, { [SECRET_FIELD]: secret });
-      await plantOwner(fixture, planted);
-      await shared.api(fixture.page, "POST", `/project/${project.id}/environment`, {
-        project_id: project.id,
-        name: MARKER_ENVIRONMENT,
-        json: "{}",
-        env: JSON.stringify({
-          SURVIVAL_WORKSPACE: fixture.workspace,
+      await plantOwner(fixture, planted, (owner) =>
+        rewriteMarker(fixture.page, project.id, marker, {
+          ...planting,
           SURVIVAL_PROJECT_ID: String(fixture.result.project_id),
-          SURVIVAL_OWNER_ID: planted.owner.id,
-          SURVIVAL_OWNER_USERNAME: planted.owner.username,
-          SURVIVAL_SECRET_DIGEST: digest(secret),
+          SURVIVAL_OWNER_ID: owner.id,
+          SURVIVAL_OWNER_USERNAME: owner.username,
         }),
-        password: null,
-        secrets: [],
+      );
+      await rewriteMarker(fixture.page, project.id, marker, {
+        SURVIVAL_WORKSPACE: fixture.workspace,
+        SURVIVAL_PROJECT_ID: String(fixture.result.project_id),
+        SURVIVAL_OWNER_ID: planted.owner.id,
+        SURVIVAL_OWNER_USERNAME: planted.owner.username,
+        SURVIVAL_SECRET_DIGEST: digest(secret),
       });
     } catch (error) {
+      let cleaned = true;
       if (planted.owner) {
-        await deleteOwner(fixture.page, planted.owner).catch((cleanup) =>
-          console.warn(`${LABEL}: deleting ${planted.owner.username} after the failed plant failed: ${cleanup.message}`),
+        await deleteOwner(fixture.page, planted.owner).catch((cleanup) => {
+          cleaned = false;
+          console.warn(`${LABEL}: deleting ${planted.owner.username} after the failed plant failed: ${cleanup.message}`);
+        });
+      }
+      await workspaces.closeWorkspace(shared, fixture, LABEL).catch((cleanup) => {
+        cleaned = false;
+        console.warn(`${LABEL}: the cleanup after the failed plant failed: ${cleanup.message}`);
+      });
+      if (cleaned) {
+        await withAppControl(browser, (page) => shared.api(page, "DELETE", `/project/${project.id}/environment/${marker.id}`)).catch((cleanup) =>
+          console.warn(`${LABEL}: removing the marker after the failed plant failed: ${cleanup.message}`),
         );
       }
-      await workspaces
-        .closeWorkspace(shared, fixture, LABEL)
-        .catch((cleanup) => console.warn(`${LABEL}: the cleanup after the failed plant failed: ${cleanup.message}`));
       throw error;
     }
     await fixture.context.close();
@@ -417,6 +441,16 @@ exports.register = function (shared) {
       expect(found, `${LABEL}: the first deploy must have left exactly one marker environment "${MARKER_ENVIRONMENT}"`).toHaveLength(1);
       const recorded = JSON.parse(found[0].env);
       const alias = `ws-${recorded.SURVIVAL_WORKSPACE}`;
+      if (recorded.SURVIVAL_PLANTING !== undefined) {
+        const { failures } = await release(browser, recorded);
+        if (failures.length === 0) {
+          await shared.api(page, "DELETE", `/project/${project.id}/environment/${found[0].id}`);
+        }
+        throw new AggregateError(
+          failures,
+          `${LABEL}: the first deploy did not finish planting ws-${recorded.SURVIVAL_WORKSPACE}, so there is nothing to check; its teardown ${failures.length === 0 ? "succeeded" : `failed: ${failures.map(firstLine).join("; ")}`}`,
+        );
+      }
       const earlier = recorded[VERDICT];
       const earlierFailure = () => new Error(`${LABEL}: an earlier run of this update deploy checked ${alias} and failed: ${earlier}`);
       if (earlier !== undefined && recorded.SURVIVAL_OWNER_ID === undefined) {
@@ -443,8 +477,8 @@ exports.register = function (shared) {
         }
         await record("");
       };
-      const { failures, released } = await release(browser, recorded, earlier === undefined ? check : undefined);
-      const verdict = earlier !== undefined ? earlier : failures.length > 0 ? firstLine(failures[0]) : "";
+      const { failures, checked, released } = await release(browser, recorded, earlier === undefined ? check : undefined);
+      const verdict = earlier !== undefined ? earlier : checked > 0 ? firstLine(failures[0]) : "";
       try {
         await rewriteMarker(
           page,

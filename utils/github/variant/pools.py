@@ -26,6 +26,9 @@ ENGINES = SCANNERS
 
 ARCHITECTURES = ("amd64", "arm64")
 
+DEVICE_ARCHITECTURES = {"/dev/kvm": ("amd64",)}
+"""GitHub's arm64 runners expose no ``/dev/kvm``."""
+
 RUNNERS = {"amd64": "ubuntu-26.04", "arm64": "ubuntu-24.04-arm"}
 """The runner label each architecture deploys on."""
 

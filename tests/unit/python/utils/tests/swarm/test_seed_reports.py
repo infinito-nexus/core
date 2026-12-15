@@ -135,8 +135,8 @@ class TestSeedReports(unittest.TestCase):
                 node,
                 "osv",
                 p.layer_key(ENGINE_LAYERS["osv:1"]),
-                p.osv_args(seed_reports.node_config(), ""),
-                p.osv_identity(p.osv_sbom(CYCLONEDX)),
+                p.osv_args(seed_reports.node_config().db_update, ""),
+                p.osv_identity(p.osv_sbom(CYCLONEDX, SYFT)),
             ),
             "runtime.grype": p.sbom_report_fingerprint(
                 node,

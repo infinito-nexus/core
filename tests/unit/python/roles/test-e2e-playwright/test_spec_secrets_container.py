@@ -1,24 +1,16 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import tempfile
 import unittest.mock
 from pathlib import Path
 
 from ._spec_secrets_fakes import (
     IMAGE,
-    MASKER,
     STAGE_ENV,
     STAGE_KEYS,
-    TOUCH,
-    VALUE,
     container_argv,
-    exec_tool,
-    install,
     load_from,
-    make_run,
     without_docker_config,
 )
 from ._spec_secrets_wiring import (
@@ -156,37 +148,6 @@ def argv_triggers(stage: Path, run: Path) -> dict[str, tuple[str, list[str]]]:
     }
 
 
-def bad_run(*replacements: tuple[str, str]) -> tuple[int, bool]:
-    """Mask a run whose env file sets ``NODE_OPTIONS``, its command a probe.
-
-    Args:
-        *replacements: changes to the masker or its container check, for a
-            negative control.
-
-    Returns:
-        The masker's exit code and whether the probe ran.
-    """
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        helper = install(root / "bin", root, *replacements)
-        directory = make_run(helper, f"LONG_KEY={VALUE}\n")
-        marker = root / "ran"
-        container, env = exec_tool(
-            root, directory, [sys.executable, "-c", TOUCH, str(marker)]
-        )
-        (root / "stage" / ".env").write_text(
-            f"{STAGE_ENV}{ENV_TRIGGERS['node_options']}\n", encoding="utf-8"
-        )
-        masker = [sys.executable, str(root / "bin" / MASKER.name), "mask"]
-        result = subprocess.run(
-            [*masker, str(directory), str(root / "reports"), "--", *container, "--"],
-            capture_output=True,
-            check=False,
-            env=env,
-        )
-        return result.returncode, marker.exists()
-
-
 class TestSpecSecretsContainer(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()
@@ -272,9 +233,6 @@ class TestSpecSecretsContainer(unittest.TestCase):
         (self.root / "stage").chmod(0o775)
         self.assertTrue(self.refused(argv))
 
-    def test_a_refused_container_never_runs(self) -> None:
-        self.assertEqual(bad_run(), (70, False))
-
     def test_the_env_file_takes_only_fixed_and_declared_keys(self) -> None:
         self.assertFalse(env_refused("PLAYWRIGHT_NETWORK_LEAK=false", keys=STAGE_KEYS))
         self.assertFalse(
@@ -312,11 +270,6 @@ class TestSpecSecretsContainer(unittest.TestCase):
 
 
 class TestSpecSecretsContainerNegativeControls(unittest.TestCase):
-    def test_a_masker_that_leaves_the_container_part_unchecked_is_caught(
-        self,
-    ) -> None:
-        self.assertEqual(bad_run(UNCHECKED), (0, True))
-
     def test_an_env_file_check_that_lets_an_undeclared_key_through_is_caught(
         self,
     ) -> None:

@@ -384,6 +384,7 @@ def render_container_networks(
     roles_only: list[str] | None = None,
     roles_exclude: list[str] | None = None,
     include_default: bool = True,
+    reach: tuple[str, ...] = (),
 ) -> str:
     """
     Args:
@@ -413,18 +414,38 @@ def render_container_networks(
         roles_exclude: drop attachments to these provider roles.
         include_default: attach the stack ``default`` network when it is
             rendered.
+        reach: with ``egress``, the hosts the egress forwards to; it also
+            joins each role network named like one of them, so it reaches a
+            provider by its service name. Hosts naming no role network are
+            reached through ``default``.
 
     Returns:
         The per-service ``networks:`` attachment, or ``""`` for none.
     """
+    if node_local:
+        deployment_mode = "compose"
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
         if egress:
             lines.append("  default: {}")
+            if reach:
+                attachments, _ = _compute_attachments(
+                    registry,
+                    application_id,
+                    deployment_mode,
+                    lookup_config,
+                    lookup_database,
+                )
+                joined = {
+                    att.get("network") or entity_name(att["role"])
+                    for att in attachments
+                    if not (att["is_provider"] and att["topology"] == "default_net")
+                }
+                lines.extend(
+                    f"  {host}: {{}}" for host in dict.fromkeys(reach) if host in joined
+                )
         return "\n" + "\n".join(lines)
-    if node_local:
-        deployment_mode = "compose"
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )

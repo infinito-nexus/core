@@ -102,12 +102,18 @@ class Bucket:
 
 
 class PruneCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self.stub = OpenBaoStub(
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.stub = OpenBaoStub(
             tokens={BAO_TOKEN: ["platform/export/"]},
             logins={(prune.ROLE, JWT): BAO_TOKEN},
         )
-        self.addCleanup(self.stub.close)
+        cls.addClassCleanup(cls.stub.close)
+
+    def setUp(self) -> None:
+        self.stub.kv.clear()
+        self.stub.requests.clear()
+        self.stub.login_count = 0
         self.stub.put(
             "platform/export/s3", {"access_key": ACCESS_KEY, "secret_key": SECRET_KEY}
         )

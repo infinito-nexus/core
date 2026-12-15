@@ -11,7 +11,10 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-hugo"
-TASKS = load_yaml_any(str(ROLE / "tasks/03_github.yml"), default_if_missing=[])
+TASKS = [
+    *load_yaml_any(str(ROLE / "tasks/03_github.yml"), default_if_missing=[]),
+    *load_yaml_any(str(ROLE / "tasks/04_github_stage.yml"), default_if_missing=[]),
+]
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 FIELDS = VARS["HUGO_GITHUB_REPO_FIELDS"]
 STEP = VARS["HUGO_GITHUB_COUNT_STEP"]
@@ -72,14 +75,24 @@ def _failed_fetch_templar(staged: bool) -> Templar:
     )
 
 
+def _copies() -> list[dict]:
+    tasks = [*TASKS, *(child for task in TASKS for child in task.get("block", []))]
+    return [task for task in tasks if "ansible.builtin.copy" in task]
+
+
+def _neutral() -> dict:
+    return next(
+        task for task in _copies() if task["ansible.builtin.copy"].get("force") is False
+    )
+
+
 def _failed_fetch(staged: bool) -> tuple[bool, bool, bool]:
     templar = _failed_fetch_templar(staged)
-    stage = _task("ansible.builtin.copy")
     report = _task("ansible.builtin.debug")
     return (
-        _holds(stage, "when", templar),
+        _holds(_task("ansible.builtin.copy"), "when", templar),
         _holds(report, "when", templar),
-        _holds(report, "failed_when", templar),
+        _holds(_neutral(), "when", templar),
     )
 
 
@@ -115,11 +128,20 @@ class TestTheStagedRepositoryInfo(unittest.TestCase):
 
 
 class TestAFailedFetch(unittest.TestCase):
-    def test_it_keeps_the_staged_file_and_reports_the_error(self):
-        self.assertEqual(_failed_fetch(staged=True), (False, True, False))
+    def test_it_never_overwrites_the_staged_file_with_the_error(self):
+        for staged in (True, False):
+            with self.subTest(staged=staged):
+                self.assertEqual(_failed_fetch(staged), (False, True, True))
 
-    def test_it_fails_the_deploy_without_a_staged_file(self):
-        self.assertEqual(_failed_fetch(staged=False), (False, True, True))
+    def test_the_fetch_authenticates_only_with_a_token(self):
+        headers = _task("uri_retry")["uri_retry"]["headers"]
+        templar = _templar(HUGO_GITHUB_TOKEN="abc")
+        self.assertEqual(
+            templar.template(trust_as_template(headers)),
+            {"Authorization": "Bearer abc"},
+        )
+        anonymous = _templar(HUGO_GITHUB_TOKEN="")
+        self.assertEqual(anonymous.template(trust_as_template(headers)), {})
 
     def test_the_report_names_the_fetch_error(self):
         message = _task("ansible.builtin.debug")["ansible.builtin.debug"]["msg"]

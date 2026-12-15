@@ -64,7 +64,6 @@ const ROUTE53_CONTENT_TYPE = "text/xml";
 const ROUTE53_SIGNED_HEADERS = "content-type;host;x-amz-date";
 const PROVIDER_ROLES = { incus: "svc-virt-incus", proxmox: "web-app-proxmox" };
 const PROVIDERS = ["incus", "proxmox"];
-const STORE_SEMAPHORE_PATH = "store/semaphore";
 const GUEST = "guest";
 const RUN_AND_READ = 1 | 128;
 const ORDER_ACTIONS = ["provision", "destroy"];
@@ -577,54 +576,15 @@ function catalogOffers(provider, keys) {
  *   token is revoked afterwards; a missing secret fails the test.
  */
 async function vaultRecord(context, mount, path) {
-  const login = await workspaces.http(context, "POST", `${openbaoOrigin()}/v1/auth/approle/login`, {
-    data: {
-      role_id: requireDotenvValue(process.env.OPENBAO_PLAYWRIGHT_ROLE_ID, "OPENBAO_PLAYWRIGHT_ROLE_ID"),
-      secret_id: requireDotenvValue(process.env.OPENBAO_PLAYWRIGHT_SECRET_ID, "OPENBAO_PLAYWRIGHT_SECRET_ID"),
-    },
+  return workspaces.withPlaywrightToken(context, async (token) => {
+    const data = await workspaces.vaultRead(context, token, mount, path);
+    expect(data, `${LABEL}: OpenBao must hold ${mount}/${path}`).not.toBeNull();
+    return data;
   });
-  await workspaces.expectStatus(login, [200], `${LABEL}: the OpenBao login of the Playwright AppRole`);
-  return readWithToken(context, (await login.json()).auth.client_token, mount, path);
 }
 
 function openbaoOrigin() {
   return new URL(requireDotenvValue(process.env.OPENBAO_BASE_URL, "OPENBAO_BASE_URL")).origin;
-}
-
-/**
- * Args:
- *   context: a browser context.
- *   token: an OpenBao token the spec owns, revoked after the read.
- *   mount: the KV v2 mount.
- *   path: the secret path below the mount.
- *
- * Returns:
- *   The data of the newest version; a missing secret fails the test.
- */
-async function readWithToken(context, token, mount, path) {
-  try {
-    const data = await workspaces.vaultRead(context, token, mount, path);
-    expect(data, `${LABEL}: OpenBao must hold ${mount}/${path}`).not.toBeNull();
-    return data;
-  } finally {
-    const revoke = await workspaces.http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
-      headers: { "X-Vault-Token": token },
-    });
-    await workspaces.expectStatus(revoke, [204], `${LABEL}: the revocation of the spec's OpenBao token`);
-  }
-}
-
-/**
- * Args:
- *   context: a browser context.
- *
- * Returns:
- *   The store's Semaphore API token, read with the store's own AppRole.
- */
-async function storeSemaphoreToken(context) {
-  const record = await readWithToken(context, await workspaces.storeVaultToken(context), PLATFORM_MOUNT, STORE_SEMAPHORE_PATH);
-  expect(Boolean(record.token), `${LABEL}: ${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH} must hold the store's Semaphore token`).toBe(true);
-  return record.token;
 }
 
 /**
@@ -1510,7 +1470,8 @@ async function openbaoReach(shared, fixture) {
  */
 function openbaoProbe(mode) {
   const program = fs.readFileSync(`${__dirname}/${OPENBAO_PROBE}`, "utf8");
-  return `exec python3 -I - ${mode} "$@" <<'PY'\n${program}PY\n`;
+  const body = program.endsWith("\n") ? program : `${program}\n`;
+  return `exec python3 -I - ${mode} "$@" <<'PY'\n${body}PY\n`;
 }
 
 /**
@@ -1757,12 +1718,10 @@ exports.register = function (shared) {
         DNS_LABEL: order.label,
         INVENTORY_COMMIT: commit,
       });
-      let line;
-      try {
-        line = await awaitLine(shared, fixture.page, deploy.project_id, taskId, DEPLOYING, DEPLOY_LINE_MS, `${LABEL}: deploy of ${order.name}`);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, deploy.project_id, taskId);
-      }
+      const line = await shared.withStops(
+        () => awaitLine(shared, fixture.page, deploy.project_id, taskId, DEPLOYING, DEPLOY_LINE_MS, `${LABEL}: deploy of ${order.name}`),
+        [() => shared.stopUnfinishedTask(fixture.page, deploy.project_id, taskId)],
+      );
       const [, roles, salesOrder, lineNumber, , domain] = DEPLOYING.exec(line);
       expect([roles, salesOrder, lineNumber], `${LABEL}: the deploy must serve ${role} of ${order.salesOrder}/${order.line}`).toEqual([
         role,
@@ -1813,16 +1772,15 @@ exports.register = function (shared) {
         await workspaces.startTask(shared, fixture.page, identity.project_id, identity.template_id, providerSurvey(order)),
       ];
       const runs = [];
-      try {
-        for (const [index, id] of ids.entries()) {
-          const what = `${LABEL}: provision writer ${index + 1} of ${order.name}`;
-          runs.push({ ...(await workspaces.awaitTask(shared, fixture.page, identity.project_id, id, 2 * PROVISION_MS, what)), what });
-        }
-      } finally {
-        for (const id of ids) {
-          await shared.stopUnfinishedTask(fixture.page, identity.project_id, id);
-        }
-      }
+      await shared.withStops(
+        async () => {
+          for (const [index, id] of ids.entries()) {
+            const what = `${LABEL}: provision writer ${index + 1} of ${order.name}`;
+            runs.push({ ...(await workspaces.awaitTask(shared, fixture.page, identity.project_id, id, 2 * PROVISION_MS, what)), what });
+          }
+        },
+        ids.map((id) => () => shared.stopUnfinishedTask(fixture.page, identity.project_id, id)),
+      );
       const [first, second] = runs;
       workspaces.expectSucceeded(first, first.what);
       const outputs = outputsOf(first);
@@ -1858,15 +1816,16 @@ exports.register = function (shared) {
       cleanup(() => destroy(shared, fixture, running));
       const identity = orderTemplate(fixture, "provision", running);
       const taskId = await workspaces.startTask(shared, fixture.page, identity.project_id, identity.template_id, providerSurvey(running));
-      try {
-        await awaitLine(shared, fixture.page, identity.project_id, taskId, new RegExp(INITIALIZED), PROVISION_MS, `${LABEL}: provision of ${running.name}`);
-        const refused = await runPlatform(shared, fixture, "unlock", orderSurvey(stale), UNLOCK_MS, `${LABEL}: unlock while ${running.name} provisions`);
-        workspaces.expectRefused(refused, `a provision or destroy task of ws-${fixture.workspace} is running`, refused.what);
-        const what = `${LABEL}: provision of ${running.name}`;
-        workspaces.expectSucceeded(await workspaces.awaitTask(shared, fixture.page, identity.project_id, taskId, PROVISION_MS, what), what);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, identity.project_id, taskId);
-      }
+      await shared.withStops(
+        async () => {
+          await awaitLine(shared, fixture.page, identity.project_id, taskId, new RegExp(INITIALIZED), PROVISION_MS, `${LABEL}: provision of ${running.name}`);
+          const refused = await runPlatform(shared, fixture, "unlock", orderSurvey(stale), UNLOCK_MS, `${LABEL}: unlock while ${running.name} provisions`);
+          workspaces.expectRefused(refused, `a provision or destroy task of ws-${fixture.workspace} is running`, refused.what);
+          const what = `${LABEL}: provision of ${running.name}`;
+          workspaces.expectSucceeded(await workspaces.awaitTask(shared, fixture.page, identity.project_id, taskId, PROVISION_MS, what), what);
+        },
+        [() => shared.stopUnfinishedTask(fixture.page, identity.project_id, taskId)],
+      );
     });
   });
 
@@ -2244,9 +2203,9 @@ exports.register = function (shared) {
 
   test("provision rights: the store runs and reads its granted templates and changes none", async ({ browser }) => {
     workspaces.requireWorkspaces("2");
-    test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS));
+    test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS + workspaces.ROTATION_RUN_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-      const token = await storeSemaphoreToken(fixture.context);
+      const token = await workspaces.storeSemaphoreToken(shared, fixture.page, fixture.context, LABEL);
       const store = (method, path, data) => asStore(shared, fixture.context, token, method, path, data);
       const kind = `provision-${ALL_PROVIDERS[0]}`;
       const identity = platformTemplate(fixture, kind);
@@ -2258,11 +2217,10 @@ exports.register = function (shared) {
       });
       await workspaces.expectStatus(started, [200, 201], `${LABEL}: the store's task of ${kind} ws-${fixture.workspace}`);
       const taskId = (await started.json()).id;
-      try {
-        await workspaces.awaitTask(shared, fixture.page, project, taskId, PROVISION_MS, `${LABEL}: the store's task ${taskId}`);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, project, taskId);
-      }
+      await shared.withStops(
+        () => workspaces.awaitTask(shared, fixture.page, project, taskId, PROVISION_MS, `${LABEL}: the store's task ${taskId}`),
+        [() => shared.stopUnfinishedTask(fixture.page, project, taskId)],
+      );
       for (const path of [
         `/project/${project}/templates/${identity.template_id}`,
         `/project/${project}/tasks/${taskId}`,
@@ -2284,9 +2242,9 @@ exports.register = function (shared) {
 
   test("provision rights: destroy removes the grants", async ({ browser }) => {
     workspaces.requireWorkspaces("3");
-    test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
+    test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS + workspaces.ROTATION_RUN_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-      const token = await storeSemaphoreToken(fixture.context);
+      const token = await workspaces.storeSemaphoreToken(shared, fixture.page, fixture.context, LABEL);
       const kinds = [...ORDER_ACTIONS.flatMap((action) => ALL_PROVIDERS.map((provider) => `${action}-${provider}`)), ...SHARED_KINDS];
       const identities = kinds.map((kind) => platformTemplate(fixture, kind));
       for (const identity of identities) {

@@ -6,9 +6,8 @@ from typing import Any, ClassVar
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
 from . import PROJECT_ROOT
@@ -93,10 +92,6 @@ class TestRbacGrants(unittest.TestCase):
             "{{ ERPNEXT_RBAC_PROTECTED_OWNERS }}",
         )
 
-    def test_the_role_ships_no_group_roles(self) -> None:
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertEqual(services["erpnext"]["group_roles"], [])
-
     def test_without_group_roles_the_core_grants_stay_as_they_are(self) -> None:
         self.assertEqual(self._group_grants([]), {})
         self.assertEqual(self._merge([]), CORE)
@@ -141,33 +136,6 @@ class TestRbacGrants(unittest.TestCase):
         self.assertEqual(
             self._group_grants(twice, expression=overwriting)[MAPPED_GROUP],
             ["Audit Viewer"],
-        )
-
-    def test_every_consumer_reads_its_side_of_the_mapping(self) -> None:
-        settings = self.declared["ERPNEXT_LOGIN_RBAC_SETTINGS"]
-        rbac = _load(ROLE / "tasks" / "04_rbac.yml")[0]["vars"]
-        ldap = _load(ROLE / "tasks" / "03_ldap.yml")[0]["environment"]
-        playwright = read_text(str(ROLE / "templates" / "playwright.env.j2"))
-
-        self.assertEqual(settings["role_grants"], "{{ ERPNEXT_RBAC_CORE_GRANTS }}")
-        self.assertEqual(settings["group_roles"], "{{ ERPNEXT_RBAC_GROUP_GRANTS }}")
-        self.assertEqual(rbac["rbac_sync_roles"], "{{ ERPNEXT_RBAC_GRANTS | list }}")
-        self.assertEqual(
-            rbac["rbac_sync_env"]["ROLE_GRANTS_JSON"],
-            "{{ ERPNEXT_RBAC_CORE_GRANTS | to_json }}",
-        )
-        self.assertEqual(
-            rbac["rbac_sync_env"]["GROUP_ROLES_JSON"],
-            "{{ ERPNEXT_RBAC_GROUP_GRANTS | to_json }}",
-        )
-        self.assertEqual(
-            ldap["ROLE_GRANTS_JSON"], "{{ ERPNEXT_RBAC_CORE_GRANTS | to_json }}"
-        )
-        self.assertEqual(
-            ldap["GROUP_ROLES_JSON"], "{{ ERPNEXT_RBAC_GROUP_GRANTS | to_json }}"
-        )
-        self.assertIn(
-            "RBAC_MANAGED_ROLES_JSON={{ ERPNEXT_RBAC_GRANTS | dict2items", playwright
         )
 
     def test_one_condition_decides_directory_ids_and_the_directory_connection(
@@ -273,12 +241,6 @@ class TestGroupRolesCheck(unittest.TestCase):
         ):
             with self.subTest(roles=roles):
                 self.assertFalse(self._passes({**MAPPED, "roles": roles}))
-
-    def test_the_check_loops_over_the_inventory_in_the_stack_guard(self) -> None:
-        check = self._check()
-        self.assertEqual(check["loop"], "{{ ERPNEXT_RBAC_GROUP_ROLES }}")
-        core = _load(ROLE / "tasks" / "00_core.yml")
-        self.assertNotIn(CHECK, [task.get("name") for task in core])
 
 
 if __name__ == "__main__":

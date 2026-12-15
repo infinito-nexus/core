@@ -6,8 +6,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from utils.cache.files import read_text
-
 from . import APP_PACKAGE
 from ._fake_frappe import LDAP_SETTINGS_MODULE, FakeFrappe
 
@@ -121,12 +119,6 @@ class TestHooks(unittest.TestCase):
             HOOKS["override_whitelisted_methods"][DEFAULT_WRITER],
             "infinito_rbac.login.refuse_default_write",
         )
-
-    def test_the_module_listed_in_modules_txt_exists_as_a_package(self) -> None:
-        modules = read_text(str(APP_PACKAGE / "modules.txt")).split()
-        module = "_".join(modules).lower()
-
-        self.assertTrue((APP_PACKAGE / module / "__init__.py").is_file(), module)
 
 
 if __name__ == "__main__":

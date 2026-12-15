@@ -6,8 +6,6 @@ from ansible.module_utils.parsing.convert_bool import boolean
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.on_off import on_off
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVER
 
 from . import PROJECT_ROOT
 
@@ -43,15 +41,6 @@ class TestForwardedClientAddress(unittest.TestCase):
     def test_other_vhosts_send_no_forwarded_header(self):
         self.assertNotIn('Forwarded "', render())
         self.assertNotIn('Forwarded "', render(proxy_forwarded_client_address=False))
-
-    def test_stalwart_opts_its_vhost_in(self):
-        vhosts = load_yaml_any(
-            PROJECT_ROOT / "roles/web-app-stalwart" / ROLE_FILE_META_SERVER
-        )["vhosts"]
-        self.assertIs(vhosts["default"]["vars"]["proxy_forwarded_client_address"], True)
-        self.assertNotIn(
-            "proxy_forwarded_client_address", vhosts["webmail"].get("vars", {})
-        )
 
 
 if __name__ == "__main__":

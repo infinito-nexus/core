@@ -15,6 +15,7 @@ REVOKE = "sql/project/revoke.sql.j2"
 CALLERS = {
     "workspace.yml": "utils/workspace/operation.yml",
     "workspace_stop.yml": "utils/workspace/stop.yml",
+    "store_credentials.yml": "utils/workspaces/rotation.yml",
     "utils/project/converge.yml": "utils/project/sync.yml",
 }
 

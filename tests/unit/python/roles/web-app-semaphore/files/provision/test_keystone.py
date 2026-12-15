@@ -69,11 +69,18 @@ def passing(revoked):
 
 
 class TestKeystoneContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.keystone = FakeKeystone(keystone_token(), keystone_record())
+        cls.addClassCleanup(cls.keystone.stop)
+
     def setUp(self):
         self.now = dt.datetime.now(dt.UTC)
         self.deadline = self.now + dt.timedelta(hours=2)
-        self.keystone = FakeKeystone(keystone_token(), keystone_record())
-        self.addCleanup(self.keystone.stop)
+        self.keystone.token = keystone_token()
+        self.keystone.record = keystone_record()
+        self.keystone.requests.clear()
+        self.keystone.revoked = 0
 
     def check(self, secret):
         """Args:

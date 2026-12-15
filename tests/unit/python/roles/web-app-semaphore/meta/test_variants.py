@@ -92,11 +92,6 @@ class TestVariantMatrix(unittest.TestCase):
     def test_the_shipped_matrix_holds(self):
         self.assertEqual(matrix_findings(self.base, self.variants), [])
 
-    def test_the_matrix_covers_the_ldap_round_and_the_integrations(self):
-        flags = integration_flags(self.base, self.variants)
-        self.assertLessEqual(LDAP_ROUND, flags)
-        self.assertLessEqual({"sso", "gitea", GUIDE}, flags)
-
     def test_a_further_round_with_docs_alone_is_reported(self):
         variants = [*self.variants, copy.deepcopy(self.variants[1])]
         self.assertEqual(

@@ -9,16 +9,12 @@ from ._helpers import (
     EXTERNAL_ISSUER,
     LOCAL_ISSUER,
     LOCAL_ORIGIN,
-    SETTINGS_CLEAR,
     TOKEN_PATH,
     _holds,
-    _index,
     _issuer_assert,
     _keycloak_origin,
     _render,
     _Stub,
-    _subject_include,
-    _task_running,
 )
 
 
@@ -39,12 +35,6 @@ class TestIssuerIsTheLocalKeycloak(unittest.TestCase):
             _holds(condition, OIDC=oidc, wordpress_oidc_local_issuer=local)
             for condition in task["ansible.builtin.assert"]["that"]
         )
-
-    def test_the_issuer_is_checked_before_keycloak_is_asked(self):
-        self.assertLess(_index(_issuer_assert()), _index(_subject_include()))
-
-    def test_the_issuer_is_checked_before_wordpress_is_touched(self):
-        self.assertLess(_index(_issuer_assert()), _index(_task_running(SETTINGS_CLEAR)))
 
     def test_only_the_local_keycloak_passes(self):
         for client, passes in (

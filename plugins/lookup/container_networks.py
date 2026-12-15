@@ -17,7 +17,9 @@ proxy's network. Pass ``internal='<name>'`` for a service whose only network is
 the role-private network ``<name>`` without a route out (``compose_networks``
 defines it), and add ``egress=True`` for the one member that also joins
 ``default``. Pass ``serves=['<name>', ...]`` for a service its internal
-networks' members must reach: it joins them next to its role networks.
+networks' members must reach: it joins them next to its role networks. Pass
+``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
+to: it also joins each role network named like one of them.
 
 ``engine_overlay=True`` adds the engine-internal overlay, and
 ``engine_overlay_aliases=[...]`` names the service there alone; ``roles_only`` /
@@ -54,16 +56,17 @@ def _names(value: Any, what: str) -> list[str]:
     return value
 
 
-def _serves(value: Any) -> tuple[str, ...]:
+def _name_list(value: Any, option: str) -> tuple[str, ...]:
     """Args:
-        value: the ``serves`` option, a list of network names or None.
+        value: the ``serves`` or ``reach`` option, a list of names or None.
+        option: the option name the error message names.
 
     Returns:
         The names as a tuple; AnsibleError for a single string.
     """
     if isinstance(value, str):
         raise AnsibleError(
-            "container_networks lookup: serves must list network names, "
+            f"container_networks lookup: {option} must list names, "
             f"not the string {value!r}"
         )
     return tuple(value or ())
@@ -116,12 +119,13 @@ class LookupModule(LookupBase):
                 reverse_proxy=bool(kwargs.get("reverse_proxy", False)),
                 internal=kwargs.get("internal"),
                 egress=bool(kwargs.get("egress", False)),
-                serves=_serves(kwargs.get("serves")),
+                serves=_name_list(kwargs.get("serves"), "serves"),
                 engine_overlay=bool(kwargs.get("engine_overlay", False)),
                 engine_overlay_aliases=engine_overlay_aliases,
                 roles_only=kwargs.get("roles_only"),
                 roles_exclude=kwargs.get("roles_exclude"),
                 include_default=bool(kwargs.get("include_default", True)),
                 aliases=aliases,
+                reach=_name_list(kwargs.get("reach"), "reach"),
             )
         ]

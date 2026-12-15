@@ -74,6 +74,7 @@ def _argv(caps: dict[str, Any], host_cpus: int) -> tuple[str, ...]:
             "workers": runtime["workers"],
             "db_update": runtime["db_update"],
             "trivy_unmatched_os": [],
+            "osv_db_max_age_hours": role_services()["osv"]["db_max_age_hours"],
             **caps,
         }
     )

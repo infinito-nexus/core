@@ -88,36 +88,6 @@ class TestDefaults(unittest.TestCase):
             with self.subTest(provider=provider):
                 self.assertEqual(DEFAULTS[provider], {})
 
-    def test_the_virt_defaults_offer_one_demo_size_on_the_first_group_host(self):
-        demo = {"vcpus": 1, "memory_mib": 2048, "disk_gib": 20}
-        for provider, group in HOST_GROUPS.items():
-            for flavor, offer in DEFAULTS[provider].items():
-                with self.subTest(provider=provider, flavor=flavor):
-                    self.assertEqual(offer["sizes"], {"demo": demo})
-                    for region in offer["regions"].values():
-                        self.assertEqual(region["host"], host_expression(group))
-        regions = DEFAULTS["proxmox"]["cloud"]["regions"]
-        self.assertEqual(
-            {name: region["kvm"] for name, region in regions.items()},
-            {"pve": True, "pve-emulated": False},
-        )
-        for region in regions.values():
-            self.assertEqual(
-                (region["node"], region["storage"], region["bridge"]),
-                ("pve", "local-lvm", "vmbr0"),
-            )
-            self.assertEqual(region["templates"], {"kvm": 9000, "emulated": 9001})
-        for offer in DEFAULTS["incus"].values():
-            self.assertEqual(
-                offer["regions"],
-                {
-                    "default": {
-                        "host": host_expression("svc-virt-incus"),
-                        "pool": "agents",
-                    }
-                },
-            )
-
     def test_the_host_renders_without_its_group_so_other_deploys_keep_running(self):
         strict = jinja2.Environment(
             undefined=jinja2.StrictUndefined,

@@ -45,11 +45,6 @@ def _mapping_calls(spy: mock.MagicMock) -> int:
 
 
 class TestProjectRootInvariants(unittest.TestCase):
-    """`PROJECT_ROOT` must point at the actual repo root, not at
-    `<repo>/utils/`. CI run 24934007615 was caused by exactly this
-    drift after `utils/cache/data.py` was moved one level deeper.
-    """
-
     def test_project_root_resolves_to_repo_root(self):
         self.assertTrue((PROJECT_ROOT / "roles").is_dir())
         self.assertTrue((PROJECT_ROOT / "cli").is_dir())

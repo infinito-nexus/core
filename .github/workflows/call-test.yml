@@ -64,8 +64,8 @@ jobs:
             test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-
             test-reports-${{ matrix.suite }}-main-
 
-      - name: 🧰 Provision the interpreters the unit suites run on
-        if: ${{ matrix.suite == 'unit' }}
+      - name: 🧰 Provision the interpreters the unit and integration suites run on
+        if: ${{ matrix.suite == 'unit' || matrix.suite == 'integration' }}
         shell: bash
         run: bash scripts/install/interpreters.sh
 

@@ -98,7 +98,7 @@ class LookupModule(LookupBase):
 
         field = kwargs.get("field")
         if field == "source":
-            source = self._render_source(application_id, name, entry)
+            source = self._render(application_id, name, entry, "source")
             if not source:
                 raise AnsibleError(
                     f"volume lookup: entry {name!r} of role {application_id!r} "

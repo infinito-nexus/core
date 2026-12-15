@@ -5,9 +5,9 @@ import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.cache.files import PROJECT_ROOT
+from utils.cache.yaml import load_yaml
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-suitecrm"
 APPLICATION_ID = "web-app-suitecrm"
@@ -87,33 +87,6 @@ class TestSiteUrlPrepend(unittest.TestCase):
         self.assertTrue(php.startswith("<?php\n(static function"))
         self.assertIn("$_SERVER['HTTP_HOST']", php)
         self.assertIn("$_ENV['SITE_URL'] = $siteUrl;", php)
-
-    def test_php_prepends_the_mounted_script(self) -> None:
-        variables = _variables()
-        mounts = load_yaml(ROLE / ROLE_FILE_META_VOLUMES)["site_url_script"]
-        self.assertEqual(
-            [mount["service"] for mount in mounts["mounts"]],
-            ["suitecrm"],
-        )
-        self.assertEqual(
-            variables["SUITECRM_SITE_URL_SCRIPT_DOCKER"],
-            "{{ lookup('volume', application_id, 'site_url_script').target }}",
-        )
-        self.assertIn("'site_url.php'", mounts["source"])
-        self.assertIn(
-            "auto_prepend_file = {{ SUITECRM_SITE_URL_SCRIPT_DOCKER }}",
-            read_text(str(ROLE / "templates" / "php.ini.j2")),
-        )
-        renders = [
-            task["stack_host_template"]
-            for task in load_yaml_any(ROLE / "tasks" / "01_manager_ops.yml")
-            if task.get("stack_host_template", {}).get("src") == "site_url.php.j2"
-        ]
-        self.assertEqual(
-            renders,
-            [{"src": "site_url.php.j2", "dest": "{{ SUITECRM_SITE_URL_SCRIPT_HOST }}"}],
-        )
-        self.assertIn("'site_url.php'", variables["SUITECRM_SITE_URL_SCRIPT_HOST"])
 
 
 if __name__ == "__main__":

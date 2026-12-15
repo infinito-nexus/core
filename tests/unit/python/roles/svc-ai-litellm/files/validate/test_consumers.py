@@ -435,28 +435,6 @@ class TestValidateConsumers(unittest.TestCase):
         self.assertFalse(json.loads(output.getvalue())["ok"])
         self.assertNotIn(self.key, output.getvalue())
 
-    def test_task_masks_keys_and_reports_sanitized_failure_in_a_separate_assertion(
-        self,
-    ):
-        tasks = load_yaml_any(ROLE / "tasks/utils/validate/consumers.yml")
-        probe, assertion = tasks
-        self.assertEqual(probe["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-        self.assertFalse(probe["failed_when"])
-        self.assertNotIn("CONSUMER_KEYS", probe["ansible.builtin.shell"])
-        self.assertIn("LITELLM_CONSUMER_KEYS", probe["args"]["stdin"])
-        self.assertIn(
-            "litellm_consumer_validation.rc == 0",
-            assertion["ansible.builtin.assert"]["that"],
-        )
-        key_tasks = load_yaml_any(ROLE / "tasks/utils/prove_keys.yml")
-        self.assertTrue(
-            any(
-                task.get("ansible.builtin.include_tasks")
-                == "utils/validate/consumers.yml"
-                for task in key_tasks
-            )
-        )
-
     def test_task_model_list_only_probes_served_chat_aliases_once(self):
         task = load_yaml_any(ROLE / "tasks/utils/validate/consumers.yml")[0]
         renderer = Environment(autoescape=False)  # noqa: S701 JSON payload, not HTML

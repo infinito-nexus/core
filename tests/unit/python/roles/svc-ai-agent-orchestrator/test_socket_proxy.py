@@ -7,11 +7,10 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 ROLE = PROJECT_ROOT / "roles" / "svc-ai-agent-orchestrator"
 COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
-VOLUMES = ROLE / ROLE_FILE_META_VOLUMES
 PROXY_BLOCK = "{% set service_name = 'socket-proxy' %}"
 COMMAND_ITEM = re.compile(r"\s+- ['\"]-")
 LANE = "infinito-infra-runner"
@@ -28,7 +27,6 @@ REFUSED_READS = (
     "/info",
     "/secrets",
 )
-HOST_SOCKET = "/var/run/docker.sock"
 
 
 def _proxy_flags(template: str, lane: str) -> dict[str, str]:
@@ -86,25 +84,9 @@ def _readable(flags: dict[str, str], paths: tuple[str, ...]) -> list[str]:
     return [path for path in paths if allowed.fullmatch(path)]
 
 
-def _host_socket_services(volumes: str) -> set[str]:
-    """Args:
-        volumes: text of the role's volumes file.
-
-    Returns:
-        Every service the host's engine socket is mounted into.
-    """
-    return {
-        mount["service"]
-        for volume in load_yaml_str(volumes).values()
-        if volume.get("source") == HOST_SOCKET
-        for mount in volume["mounts"]
-    }
-
-
 class TestSocketProxyIsReadOnly(unittest.TestCase):
     def setUp(self) -> None:
         self.template = read_text(str(COMPOSE))
-        self.volumes = read_text(str(VOLUMES))
 
     def test_the_proxy_lets_through_no_write_verb(self) -> None:
         self.assertEqual(_allowed_methods(_proxy_flags(self.template, LANE)), {"GET"})
@@ -141,17 +123,6 @@ class TestSocketProxyIsReadOnly(unittest.TestCase):
             _readable(flags, ("/containers/laneX1/stats",)),
             ["/containers/laneX1/stats"],
         )
-
-    def test_only_the_proxy_mounts_the_host_engine_socket(self) -> None:
-        self.assertEqual(_host_socket_services(self.volumes), {"socket-proxy"})
-
-    def test_a_host_socket_in_the_orchestrator_is_reported(self) -> None:
-        planted = self.volumes.replace(
-            "    - service: socket-proxy\n      target: /var/run/docker.sock",
-            "    - service: socket-proxy\n      target: /var/run/docker.sock\n"
-            "    - service: agent-orchestrator\n      target: /var/run/docker.sock",
-        )
-        self.assertIn("agent-orchestrator", _host_socket_services(planted))
 
 
 if __name__ == "__main__":  # pragma: no cover

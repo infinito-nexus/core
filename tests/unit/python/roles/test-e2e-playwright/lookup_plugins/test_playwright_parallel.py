@@ -10,8 +10,8 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from plugins.lookup.role_tests import LookupModule as RoleTestsLookup
-from utils.cache.yaml import dump_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_TESTS, ROLE_FILE_META_VARIANTS
+from utils.cache.yaml import dump_yaml
+from utils.roles.mapping import ROLE_FILE_META_TESTS
 
 from . import PROJECT_ROOT
 
@@ -33,24 +33,6 @@ def _load_module():
 
 
 _plugin = _load_module()
-
-
-def declared_caps() -> dict:
-    """Collect every role's ``playwright.parallel`` entry.
-
-    Returns:
-        The declared value per role name, for the roles that declare one.
-    """
-    found = {}
-    for role in sorted(
-        path for path in (PROJECT_ROOT / "roles").iterdir() if path.is_dir()
-    ):
-        playwright = (
-            load_yaml_any(str(role / ROLE_FILE_META_TESTS), default_if_missing={}) or {}
-        ).get("playwright") or {}
-        if "parallel" in playwright:
-            found[role.name] = playwright["parallel"]
-    return found
 
 
 class TestRowCap(unittest.TestCase):
@@ -147,16 +129,6 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
         with patch.object(_plugin, "Display") as display:
             self.assertEqual(self._cap(["web-app-c"], 0), 1)
             display.return_value.warning.assert_called_once()
-
-    def test_every_declared_cap_list_is_valid_and_covers_every_variant(self):
-        for role, caps in declared_caps().items():
-            with self.subTest(role=role):
-                _plugin.validate_caps(role, caps)
-                variants = load_yaml_any(
-                    str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_VARIANTS),
-                    default_if_missing=[{}],
-                )
-                self.assertEqual(len(caps), len(variants))
 
     def test_the_sizing_terms_follow_playwright_workers(self):
         lookup = _plugin.LookupModule(

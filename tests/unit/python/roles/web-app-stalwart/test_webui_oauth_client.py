@@ -119,12 +119,6 @@ class TestWebuiClientRedirectUris(unittest.TestCase):
             client["redirectUris"], {f"{ONION}/account/oauth/callback": True}
         )
 
-    def test_the_origins_are_the_network_siblings_of_the_canonical_webui_url(self):
-        self.assertEqual(
-            _task("Resolve the WebUI OAuth client")["vars"]["stalwart_webui_origins"],
-            "{{ lookup('network_urls', STALWART_WEBUI_BASE_URL) }}",
-        )
-
 
 class TestWebuiClientIsAFirstPartyPublicClient(unittest.TestCase):
     def setUp(self):

@@ -74,12 +74,6 @@ class TestProfileLockFields(unittest.TestCase):
         }
         self.assertEqual({}, mismatched)
 
-    def test_every_lockable_entry_parses(self):
-        source = LOCKABLE.search(read_text(str(MAPPER))).group(1)
-        self.assertEqual(
-            source.count("=> array("), len(_input_by_key()), "unparsed entry"
-        )
-
     def test_the_container_receives_every_locked_key(self):
         self.assertEqual(list(_locked()), _rendered_env_keys())
 

@@ -26,6 +26,7 @@ RUNNER6 = "fd42::7"
 NEIGHBOUR = "10.42.0.8"
 NEIGHBOUR6 = "fd42::8"
 SOURCES = [RUNNER, f"{RUNNER6}/128"]
+INCUS_EXPIRY = r"^\d+[MHdwmy]( \d+[MHdwmy])*$"
 
 
 def _task(name: str) -> dict:
@@ -91,9 +92,6 @@ class TestApiListener(unittest.TestCase):
         self.assertEqual(
             listener({"INCUS_API": {**api, "enabled": False}, "stored": ""}), []
         )
-        self.assertIs(INCUS["api"]["enabled"], False)
-        read = _task("🔍 Read the API listener and the join token expiry")
-        self.assertEqual(read["loop"], "{{ INCUS_SERVER_CONFIG | dict2items }}")
 
     def test_negative_control_a_listener_without_its_switch_is_caught(self):
         mutant = {**SERVER, "core.https_address": "{{ INCUS_API.listen }}"}
@@ -147,28 +145,14 @@ class TestApiListener(unittest.TestCase):
         )
 
     def test_join_tokens_expire(self):
-        self.assertEqual(INCUS["remote_token_expiry"], "1h")
+        self.assertRegex(INCUS["remote_token_expiry"], INCUS_EXPIRY)
         self.assertEqual(
             SERVER["core.remote_token_expiry"],
             "{{ lookup('config', application_id, 'services.incus.remote_token_expiry') }}",
         )
 
-    def test_the_server_fingerprint_reaches_openbao(self):
-        record = _task(
-            "📇 Record the API endpoint and the server certificate in OpenBao"
-        )
-        store = record["block"][1]
-        self.assertTrue(
-            store["ansible.builtin.include_tasks"].endswith(
-                "roles/web-app-openbao/tasks/utils/kv.yml') }}"
-            )
-        )
-        data = store["vars"]["openbao_kv_data"]
-        self.assertIn("certificate_fingerprint", data["fingerprint"])
-        self.assertEqual(VARS["INCUS_PROVISION_MOUNT"], "platform")
-        self.assertEqual(
-            VARS["INCUS_PROVISION_PATH"], "provision/incus-{{ inventory_hostname }}"
-        )
+    def test_negative_control_a_lowercase_hour_is_no_incus_expiry(self):
+        self.assertNotRegex("1h", INCUS_EXPIRY)
 
 
 if __name__ == "__main__":

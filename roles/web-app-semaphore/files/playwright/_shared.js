@@ -69,6 +69,10 @@ const TASK_FAILURE_LINE = /fatal:|FAILED!|ERROR!/;
 const TASK_FAILURE_CONTEXT_LINES = 6;
 const RBAC_SYNC_CONVERGENCE_MS = 5 * 60_000;
 const TASK_RUN_MS = 10 * 60_000;
+const STOP_GRACE_MS = 120_000;
+const FORCE_STOP_GRACE_MS = 30_000;
+const STOP_WORST_MS = STOP_GRACE_MS + FORCE_STOP_GRACE_MS;
+const STOP_POLL_MS = 5_000;
 
 async function gotoLogin(page) {
   await gotoOnion(page, `${semaphoreBaseUrl}${LOGIN_PATH}`, { waitUntil: "domcontentloaded" });
@@ -528,19 +532,97 @@ async function awaitTaskSuccess(page, projectId, taskId, runMs, label) {
   ).toBe("success");
 }
 
+function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
- * Stop a task that has not finished, leaving a finished one untouched.
+ * Args:
+ *   page: a Playwright page whose session may read the task.
+ *   path: the API path of the task.
+ *   graceMs: the longest the task may take to finish, before timeout scaling.
+ *
+ * Returns:
+ *   The task as last read, once it finished or the grace ran out.
+ */
+async function settledTask(page, path, graceMs) {
+  const deadline = Date.now() + resolveTimeout(graceMs);
+  let task = await api(page, "GET", path);
+  while (!FINISHED_TASK_STATES.has(task.status) && Date.now() < deadline) {
+    await pause(STOP_POLL_MS);
+    task = await api(page, "GET", path);
+  }
+  return task;
+}
+
+/**
+ * Stop a task that has not finished, leaving a finished one untouched. Trip-wire:
+ * Semaphore v2.20.24 leaves a task its runner never picked up `stopping` for good,
+ * so one still `stopping` after `STOP_GRACE_MS` without a `start` gets a forced stop.
+ * Semaphore omits `start` until the task turns `running`.
  *
  * Args:
  *   page: a Playwright page whose session may stop the task.
  *   projectId: the id of the project holding the task.
  *   taskId: the id of the task.
+ *
+ * Returns:
+ *   Once the task finished, after at most `STOP_WORST_MS` before timeout
+ *   scaling; a task still unfinished then throws naming its id and status.
  */
 async function stopUnfinishedTask(page, projectId, taskId) {
-  const task = await api(page, "GET", `/project/${projectId}/tasks/${taskId}`);
-  if (!FINISHED_TASK_STATES.has(task.status)) {
-    await api(page, "POST", `/project/${projectId}/tasks/${taskId}/stop`, { force: false });
+  const path = `/project/${projectId}/tasks/${taskId}`;
+  let task = await api(page, "GET", path);
+  if (FINISHED_TASK_STATES.has(task.status)) {
+    return;
   }
+  await api(page, "POST", `${path}/stop`, { force: false });
+  task = await settledTask(page, path, STOP_GRACE_MS);
+  if (task.status === "stopping" && !task.start) {
+    await api(page, "POST", `${path}/stop`, { force: true });
+    task = await settledTask(page, path, FORCE_STOP_GRACE_MS);
+  }
+  if (!FINISHED_TASK_STATES.has(task.status)) {
+    throw new Error(`task ${taskId} of project ${projectId} is still ${task.status} after its stop`);
+  }
+}
+
+/**
+ * Args:
+ *   body: an async function.
+ *   stops: async functions that all run once `body` settled, also when
+ *     `body` or another stop threw.
+ *
+ * Returns:
+ *   What `body` returned, once every stop passed. A failed `body` throws its
+ *   own error when every stop passed, else an AggregateError whose `cause`
+ *   and first error are that error, followed by the stop failures. Stops that
+ *   fail after a passing `body` throw one AggregateError of them all.
+ */
+async function withStops(body, stops) {
+  let failed = false;
+  let failure;
+  let value;
+  try {
+    value = await body();
+  } catch (error) {
+    failed = true;
+    failure = error;
+  }
+  const settled = await Promise.allSettled(stops.map(async (stop) => stop()));
+  const problems = settled.filter((outcome) => outcome.status === "rejected").map((outcome) => outcome.reason);
+  const summary = problems.map((problem) => String(problem && problem.message).split("\n")[0]).join("; ");
+  if (failed && problems.length > 0) {
+    const message = `${String(failure && failure.message)}\nthe stops after it also failed: ${summary}`;
+    throw new AggregateError([failure, ...problems], message, { cause: failure });
+  }
+  if (failed) {
+    throw failure;
+  }
+  if (problems.length > 0) {
+    throw new AggregateError(problems, `the stops failed: ${summary}`);
+  }
+  return value;
 }
 
 function skipUnlessLdapLogin() {
@@ -587,6 +669,7 @@ module.exports = {
   },
   LOGIN_PATH,
   RBAC_SYNC_CONVERGENCE_MS,
+  STOP_WORST_MS,
   TASK_RUN_MS,
   gotoLogin,
   assertAuthenticated,
@@ -608,6 +691,7 @@ module.exports = {
   runTemplateFromUi,
   awaitTaskSuccess,
   stopUnfinishedTask,
+  withStops,
   openAccountMenu,
   signOutFromMenu,
   logout,

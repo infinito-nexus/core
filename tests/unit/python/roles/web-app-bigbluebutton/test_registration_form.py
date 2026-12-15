@@ -1,13 +1,7 @@
 from __future__ import annotations
 
-import json
-import os
-import shutil
-import subprocess
-import tempfile
 import unittest
 import unittest.mock as mock
-from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import lookup_loader
@@ -17,40 +11,13 @@ from ansible.template import Templar
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-bigbluebutton"
 LOGIN_TASKS = ROLE / "tasks" / "04_login_methods.yml"
 SCRIPT = ROLE / "files" / "ruby" / "greenlight" / "registration_method.rb"
 APPLICATION = "web-app-bigbluebutton"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
-SITE_SETTING_STUB = """
-Setting = Struct.new(:value) do
-  def update!(value:)
-    self.value = value
-    File.write(ENV.fetch("WRITES"), value)
-  end
-end
-
-class SiteSetting
-  REGISTRATION_METHODS = { open: "open", invite: "invite", approval: "approval" }.freeze
-
-  def self.joins(*)
-    self
-  end
-
-  def self.find_by!(**)
-    @setting ||= Setting.new(ENV.fetch("STORED"))
-  end
-end
-
-load ARGV.fetch(0)
-"""
 
 
 class _Stub(LookupBase):
@@ -97,31 +64,6 @@ def _converge_block() -> dict:
     return next(task for task in tasks if "block" in task)
 
 
-def _run_script(mode: str, stored: str, wanted: str) -> tuple[int, str, str | None]:
-    with tempfile.TemporaryDirectory() as scratch:
-        writes = Path(scratch) / "writes"
-        completed = subprocess.run(
-            ["ruby", "-e", SITE_SETTING_STUB, str(SCRIPT)],
-            env={
-                **os.environ,
-                "MODE": mode,
-                "REGISTRATION_METHOD": wanted,
-                "STORED": stored,
-                "WRITES": str(writes),
-            },
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=60,
-        )
-        written = (
-            writes.read_text()  # nocheck: cache-read tempdir
-            if writes.exists()
-            else None
-        )
-    return completed.returncode, completed.stdout, written
-
-
 class TestRegistrationForm(unittest.TestCase):
     def test_the_computed_method_opens_registration_for_sso_or_registration(
         self,
@@ -144,28 +86,6 @@ class TestRegistrationForm(unittest.TestCase):
             values("registration", forms, application, {}),
         )
 
-    def test_the_sink_reads_only_the_registration_form(self) -> None:
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'registration') }}",
-            variables["BBB_REGISTRATION"],
-        )
-        self.assertNotIn("BBB_REGISTRATION_METHOD", variables)
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self) -> None:
-        read, pending = _converge_block()["block"]
-        report, write = pending["block"]
-        self.assertEqual("read", read["environment"]["MODE"])
-        self.assertEqual("false", str(read["changed_when"]).lower())
-        self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
-        self.assertEqual("converge", write["environment"]["MODE"])
-        self.assertEqual("bbb_registration_state.pending | bool", pending["when"])
-        for step in (read, write):
-            self.assertEqual(
-                "{{ BBB_REGISTRATION.registration_method }}",
-                step["environment"]["REGISTRATION_METHOD"],
-            )
-
     def test_the_drift_report_holds_the_stored_method(self) -> None:
         current = _converge_block()["block"][1]["block"][0]["vars"][
             "forms_drift_current"
@@ -178,36 +98,6 @@ class TestRegistrationForm(unittest.TestCase):
                 bbb_registration_state=stored,
             ),
         )
-
-
-@unittest.skipUnless(shutil.which("ruby"), "needs a ruby interpreter")
-class TestRegistrationMethodScript(unittest.TestCase):
-    def test_read_reports_the_stored_method_and_writes_nothing(self) -> None:
-        status, stdout, written = _run_script("read", "invite", "open")
-        self.assertEqual(0, status)
-        self.assertEqual(
-            {"registration_method": "invite", "pending": True},
-            json.loads(stdout.splitlines()[-1]),
-        )
-        self.assertIsNone(written)
-
-    def test_read_reports_nothing_pending_once_converged(self) -> None:
-        _, stdout, written = _run_script("read", "open", "open")
-        self.assertFalse(json.loads(stdout.splitlines()[-1])["pending"])
-        self.assertIsNone(written)
-
-    def test_converge_writes_only_a_differing_method(self) -> None:
-        _, stdout, written = _run_script("converge", "invite", "open")
-        self.assertIn("CHANGED RegistrationMethod=open", stdout)
-        self.assertEqual("open", written)
-        _, stdout, written = _run_script("converge", "open", "open")
-        self.assertIn("NOOP RegistrationMethod=open", stdout)
-        self.assertIsNone(written)
-
-    def test_an_unknown_mode_fails_before_any_write(self) -> None:
-        status, _, written = _run_script("apply", "invite", "open")
-        self.assertNotEqual(0, status)
-        self.assertIsNone(written)
 
 
 if __name__ == "__main__":

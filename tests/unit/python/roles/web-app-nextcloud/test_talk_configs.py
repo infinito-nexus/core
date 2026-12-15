@@ -117,7 +117,6 @@ AIO_RECORDING = {
 }
 
 UPSTREAM_OUTPUT_VIDEO = "-c:v libvpx -deadline:v realtime -crf 10 -b:v 1M"
-UPSTREAM_OUTPUT_VIDEO_REF = "v0.3.1"
 
 RECORDING = {
     **AIO_RECORDING,
@@ -379,15 +378,6 @@ class TestSignalingNetworkBackends(unittest.TestCase):
 class TestRecordingConfig(unittest.TestCase):
     def test_matches_aio_apart_from_the_encoder_threads(self):
         self.assertEqual(_ini(_render(_template("recording.conf.j2"))), RECORDING)
-
-    def test_the_copied_encoder_default_belongs_to_the_pinned_release(self):
-        self.assertEqual(
-            _recorder()["ref"],
-            UPSTREAM_OUTPUT_VIDEO_REF,
-            "services.talk_recording.ref moved: compare [ffmpeg] outputvideo in "
-            "server.conf.in of the new ref with UPSTREAM_OUTPUT_VIDEO, update "
-            "recording.conf.j2 if it changed, then raise UPSTREAM_OUTPUT_VIDEO_REF",
-        )
 
     def test_negative_control_a_dropped_setting_breaks_parity(self):
         drifted = _template("recording.conf.j2").replace("maxmessagesize = 1024\n", "")

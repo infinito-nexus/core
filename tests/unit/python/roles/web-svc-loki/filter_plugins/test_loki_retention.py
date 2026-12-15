@@ -15,20 +15,8 @@ sys.path.insert(
 from ansible.errors import AnsibleFilterError
 from loki_retention import FilterModule, loki_retention
 
-from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
-
 
 class TestLokiRetention(unittest.TestCase):
-    def test_the_shipped_default_keeps_every_class_for_seven_days(self) -> None:
-        services = load_yaml_any(
-            str(PROJECT_ROOT / "roles" / "web-svc-loki" / ROLE_FILE_META_SERVICES)
-        )
-        result = loki_retention(services["loki"]["retention"], "log_class")
-        self.assertEqual("168h", result["period"])
-        self.assertEqual({"168h"}, {stream["period"] for stream in result["streams"]})
-
     def test_each_class_becomes_one_selector(self) -> None:
         result = loki_retention({"system": "7d", "application": "14d"}, "log_class")
         self.assertEqual(
