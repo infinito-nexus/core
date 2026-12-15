@@ -379,6 +379,7 @@ export-runner:
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
+  ca_client: true
   name: semaphore-runner-export
   min_storage: 1GB
   cpus: 0.5
