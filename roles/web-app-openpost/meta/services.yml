@@ -144,7 +144,7 @@ simulator:
     swarm:
       enabled: true
   image: wiremock/wiremock
-  version: "3.13.2"
+  version: "3.13.3"
   name: openpost-simulator
   cpus: "0.5"
   mem_reservation: 256m
