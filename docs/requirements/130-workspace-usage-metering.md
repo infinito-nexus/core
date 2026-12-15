@@ -20,6 +20,28 @@ Binding; not reopened by this document.
 4. **An own read-only client.** `services.keycloak.usage_client.enabled` makes the deploy create a confidential client `usage` whose service account holds `view-users` of `realm-management` and nothing else; turning it off deletes the client. Its secret is `credentials.usage_client_secret`, an OpenBao reference in the workspace's tenant path ([106](106-infinito-deploy-reads-credentials-from-openbao.md) decision 2). It lives in the workspace's own tenant path, where the `deploy` that configures the client and the `usage` task read it with their own task tokens under the workspace's role ([105](105-openbao-task-jwt-auth-transit-tenant-kv-and-store-approle.md) decision 3); every task of the workspace already reads the instance's credentials, so a binding to the `usage` template alone would narrow nothing. The store writes it and never reads it back (105 decision 6), no other workspace reads it, and it never reaches an argument, the environment, a log or the task output. The instance's HTTPS port has to be a pair of `WORKSPACE_TARGETS` (102 decision 6).
 5. **Core measures, the store bills.** The last output line of a `usage` task is one JSON object: `workspace`, `counted_at` (UTC, ISO 8601) and `hosts`, a list of `{host, realm, active_users}`. The store reads it like every task output, keeps each daily value in its own database and computes the monthly maximum. Core keeps no billing state.
 
+## Self-signed workspaces (2026-12-15)
+
+The `usage` task counts from the workspace runner (`playbook-usage.yml`, `connection: local`; `roles/web-app-keycloak/tasks/usage.yml`, `roles/web-app-keycloak/files/python/usage.py`). With `TLS_MODE` `self_signed`, as in every CI run of semaphore variant 15, it cannot count:
+
+1. `usage.yml` hands `usage.py` `cafile: CA_TRUST_CERT_CONTAINER_SELFSIGNED` (`group_vars/all/02_tls.yml`), a path that exists only inside app containers, never on the runner; `usage.py` exits with `FileNotFoundError` before any network call.
+2. The runner holds no copy of the target's own CA (on the target under `/etc/<domain>/ca/root-ca.crt`), and the workspace deploy has nowhere to record it for a later run: the tenant policy (`roles/web-app-openbao/templates/policies/tenant.hcl.j2`) grants only KV read and transit update, the workspace repository is a read-only checkout and the runner is a one-off tmpfs container.
+3. The workspace egress (the `dst` rule of `roles/web-app-semaphore/templates/workspace/squid.conf.j2`, and `roles/web-app-semaphore/templates/workspace/hosts.j2` rendered at `workspace apply` from `WORKSPACE_TARGETS`) cannot map the per-deploy instance name `<label>.ws-<id>.<zone>` (the survey's `DNS_LABEL` in `roles/web-app-semaphore/files/shell/repository/deploy.sh`); in CI the lab's wildcard DNS resolves the Keycloak name to the manager and squid refuses it.
+4. The `usage` run never receives the deploy's `DOMAIN_PRIMARY` (passed only as `-e` to the deploy), so `KEYCLOAK_URL` follows the inventory's `DOMAIN_PRIMARY` and would count the platform's Keycloak, not the workspace's.
+
+With `letsencrypt` the `cafile` is empty and the count likely works. The defect dates from f15be15d (2026-11-15) and surfaced once 6c7825ff fixed the Playwright SNI error.
+
+**CI status:** the `usage: counts the active people of the instance` spec of semaphore variant 15 is known-red until the criteria below are met (operator decision c21b057cb89ec371).
+
+### Open decisions (operator)
+
+Not decided by this document.
+
+- **A. Where each deploy records the target CA and `DOMAIN_PRIMARY` for the `usage` run.**
+  1. The store stages both into the workspace before the deploy; touches the store/GUI contract.
+  2. A new tenant-writable OpenBao KV path; widens the tenant policy by one write path.
+- **B. How `usage.py` reaches the instance.** It opens CONNECT to the pinned target address with the instance name as SNI and `Host`, like `sharedTargetRequest` from 6c7825ff in `roles/web-app-semaphore/files/playwright/workspace-fixture.js`, so the egress allowlist stays unchanged. Accept or name an alternative.
+
 ## Acceptance Criteria
 
 ### Removal
@@ -44,6 +66,14 @@ Binding; not reopened by this document.
 - [ ] `workspace apply` creates exactly one locked `usage` template per workspace project with no survey and no argument, and one daily schedule for it; a second `apply` changes nothing and `destroy` removes both (`test_the_usage_template_is_fixed` and its control in `tests/unit/python/roles/web-app-semaphore/files/test_project.py`; `usage: apply schedules the daily count` in `test-workspace-usage.js`).
 - [ ] A `usage` task reads `credentials.usage_client_secret` from its own workspace's tenant path, and a `usage` task of another workspace and the store's AppRole are refused on it (`usage login: a usage task reads only its own workspace's secret` in `roles/web-app-semaphore/files/playwright/test-workspace-logins.js`).
 - [x] A `usage` task for a host whose inventory turns the usage client off reports that host with `active_users` null and makes no call to it (`test_a_host_without_the_usage_client_is_reported_unmeasured` in `test_usage_sh.py`).
+
+### Self-signed workspaces
+
+- [ ] On a self-signed workspace, `usage: counts the active people of the instance` in `test-workspace-usage.js` passes in compose and swarm, each on clearnet and Tor.
+- [ ] The count targets the workspace's own Keycloak, not the platform's.
+- [ ] The `usage` run opens no SSH connection, as the [web-app-semaphore README](../../roles/web-app-semaphore/README.md) designs it.
+- [ ] With `letsencrypt` the `usage` run behaves as before.
+- [ ] A failing count names its reason in the spec's error.
 
 ### Documentation
 
