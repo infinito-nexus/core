@@ -402,6 +402,7 @@ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS:
     svc-dns-knot:
       - transfer_tsig_secret
     web-app-semaphore:
+      - database_password
       - export_s3_access_key
       - export_s3_secret_key
       - route53_access_key_id
