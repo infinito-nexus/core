@@ -3,7 +3,10 @@ from __future__ import annotations
 TERMINAL_MODES = ("sandbox", "user", "root")
 INCUS_GUEST_TYPES = ("lxc", "kvm")
 SSH_BACKEND = "ssh"
-VAULT_CREDENTIALS = ("vault_nextcloud_app_password", "vault_master_password")
+VAULT_CREDENTIALS = {
+    "vault_nextcloud_app_password": "vault_nextcloud_app_password or secrets.credentials.account_password",
+    "vault_master_password": "vault_master_password",
+}
 
 
 def _terminal_refusals(terminal: dict, facts: dict) -> list[str]:
@@ -57,7 +60,7 @@ def _vault_refusals(vault: dict) -> list[str]:
         refusals = []
     credentials = vault.get("credentials") or {}
     return refusals + [
-        f"services.hermes.vault.enabled needs secrets.credentials.{key} on this role in the inventory"
+        f"services.hermes.vault.enabled needs secrets.credentials.{VAULT_CREDENTIALS[key]} on this role in the inventory"
         for key in VAULT_CREDENTIALS
         if not credentials.get(key)
     ]
@@ -71,9 +74,10 @@ def _matrix_refusals(matrix: dict, vault: dict) -> list[str]:
         for key in ("homeserver", "user", "entry")
         if not matrix.get(key)
     ]
-    if not matrix.get("token") and not vault.get("enabled"):
+    if not (matrix.get("token") or matrix.get("password") or vault.get("enabled")):
         refusals.append(
-            "services.hermes.matrix.enabled needs secrets.credentials.matrix_access_token on this role in the inventory "
+            "services.hermes.matrix.enabled needs secrets.credentials.matrix_access_token or "
+            "secrets.credentials.account_password on this role in the inventory, "
             "or services.hermes.vault.enabled, which supplies the Matrix access token from its entry"
         )
     return refusals
@@ -108,8 +112,9 @@ def hermes_refusals(
             ``credentials``, the vault bootstrap secrets by their keys; only
             their presence is checked, no refusal names a value.
         matrix: ``enabled``, ``homeserver``, ``user`` and ``entry`` of
-            services.hermes.matrix, and ``token``, the inventory access
-            token; without it the token comes from the vault.
+            services.hermes.matrix, ``token``, the inventory access token,
+            and ``password``, the account password; without both the token
+            comes from the vault.
         telegram: ``enabled`` and ``allowed_users`` of
             services.hermes.telegram, and ``token``, the bot token.
 
@@ -128,8 +133,10 @@ def hermes_refusals(
 def hermes_chat_env(matrix: dict, telegram: dict) -> dict:
     """Args:
         matrix: ``enabled``, ``homeserver``, ``user`` and ``allowed_users``
-            of services.hermes.matrix, and ``token``, the inventory access
-            token; empty leaves the token to the vault export.
+            of services.hermes.matrix, ``token``, the inventory access token,
+            and ``password``, the account password the gateway signs in with
+            while the token is empty; both empty leave the token to the vault
+            export.
         telegram: ``enabled`` and ``allowed_users`` of
             services.hermes.telegram, and ``token``, the bot token.
 
@@ -146,6 +153,8 @@ def hermes_chat_env(matrix: dict, telegram: dict) -> dict:
         )
         if matrix.get("token"):
             env["MATRIX_ACCESS_TOKEN"] = matrix["token"]
+        elif matrix.get("password"):
+            env["MATRIX_PASSWORD"] = matrix["password"]
     if telegram.get("enabled"):
         env["TELEGRAM_BOT_TOKEN"] = telegram["token"]
         env["TELEGRAM_ALLOWED_USERS"] = ",".join(

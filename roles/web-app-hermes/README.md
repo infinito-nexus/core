@@ -106,7 +106,7 @@ With `services.hermes.vault.enabled`, Hermes keeps its own credentials in a KeeP
 
 ### Set-up
 
-1. Create a Nextcloud app password for the agent's account.
+1. Create a Nextcloud app password for the agent's account, or let the agent's account password `account_password` stand in for it (see [Agent Account](#agent-account)).
 2. Put it and a master password into the inventory and redeploy:
 
 ```yaml
@@ -133,9 +133,13 @@ Services read their credentials at start-up: `services.hermes.vault.exports` map
 
 Share the database file from the agent's Nextcloud with the operator's account and open it there with KeePassXC and the master password. Revoking the app password in Nextcloud, or changing the master password, stops every access of the agent at once.
 
+## Agent Account
+
+The credential `account_password` is the password of the agent's own account on the SSO domain, the account `services.hermes.vault.user` and `services.hermes.matrix.user` name. With it alone the operator hands the agent its whole identity: the Matrix gateway signs in with it while `matrix_access_token` is empty, and the vault reaches Nextcloud with it while `vault_nextcloud_app_password` is empty. Both services must accept a password login for the account (Matrix `m.login.password`, Nextcloud basic auth), which an LDAP-backed account does and an SSO-only or two-factor account does not; a dedicated token or app password then stays the way in. An app password is revocable on its own, the account password only by changing it.
+
 ## Matrix
 
-With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `services.hermes.matrix.user` on `services.hermes.matrix.homeserver`, answers the users in `services.hermes.matrix.allowed_users`, and is off by default. Its access token comes from the credential `matrix_access_token` when the inventory sets it on this role, so the gateway runs without the vault; while that credential is empty, the agent reads the token from the vault entry `services.hermes.matrix.entry` (`Matrix`), which requires the vault.
+With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `services.hermes.matrix.user` on `services.hermes.matrix.homeserver`, answers the users in `services.hermes.matrix.allowed_users`, and is off by default. Its access token comes from the credential `matrix_access_token` when the inventory sets it on this role, so the gateway runs without the vault. While that credential is empty, the gateway signs in with `account_password` (`MATRIX_PASSWORD`) and Hermes fetches the token itself; without both, the agent reads the token from the vault entry `services.hermes.matrix.entry` (`Matrix`), which requires the vault.
 
 ## Telegram
 

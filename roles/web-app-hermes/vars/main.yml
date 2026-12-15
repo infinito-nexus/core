@@ -57,8 +57,9 @@ HERMES_VAULT_PATH: "{{ HERMES_VAULT.path or ('/Credentials/' ~ HERMES_VAULT_USER
 HERMES_VAULT_PLUGIN_NAME: "infinito-vault"
 HERMES_VAULT_TOOL: "{{ lookup('volume', application_id, 'hermes_vault_plugin').target }}"
 HERMES_VAULT_BOOTSTRAP_PATH_HOST: "{{ lookup('volume', application_id, 'hermes_vault_bootstrap').source }}"
+HERMES_ACCOUNT_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.account_password') }}"
 HERMES_VAULT_BOOTSTRAP:
-  vault_nextcloud_app_password: "{{ lookup('config', application_id, 'secrets.credentials.vault_nextcloud_app_password') }}"
+  vault_nextcloud_app_password: "{{ lookup('config', application_id, 'secrets.credentials.vault_nextcloud_app_password') or HERMES_ACCOUNT_PASSWORD }}"
   vault_master_password: "{{ lookup('config', application_id, 'secrets.credentials.vault_master_password') }}"
 HERMES_VAULT_LOG: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'logs', 'vault.log' ] | path_join }}"
 HERMES_VAULT_SECRET_TIMEOUT: 120
@@ -67,10 +68,12 @@ HERMES_VAULT_TERMINAL_ENTRY: "Hermes/terminal"
 HERMES_MATRIX: "{{ lookup('config', application_id, 'services.hermes.matrix') }}"
 HERMES_MATRIX_ENABLED: "{{ HERMES_MATRIX.enabled | bool }}"
 HERMES_MATRIX_ACCESS_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.matrix_access_token') }}"
-HERMES_MATRIX_SETTINGS: "{{ HERMES_MATRIX | combine({'enabled': HERMES_MATRIX_ENABLED | bool, 'token': HERMES_MATRIX_ACCESS_TOKEN}) }}"
+HERMES_MATRIX_SETTINGS: >-
+  {{ HERMES_MATRIX | combine({'enabled': HERMES_MATRIX_ENABLED | bool, 'token': HERMES_MATRIX_ACCESS_TOKEN,
+                              'password': HERMES_ACCOUNT_PASSWORD}) }}
 HERMES_VAULT_EXPORTS: >-
   {{ HERMES_VAULT.exports | combine({'MATRIX_ACCESS_TOKEN': HERMES_MATRIX.entry}
-     if HERMES_MATRIX_ENABLED | bool and HERMES_MATRIX_ACCESS_TOKEN | length == 0 else {}) }}
+     if HERMES_MATRIX_ENABLED | bool and (HERMES_MATRIX_ACCESS_TOKEN ~ HERMES_ACCOUNT_PASSWORD) | length == 0 else {}) }}
 
 HERMES_TELEGRAM: "{{ lookup('config', application_id, 'services.hermes.telegram') }}"
 HERMES_TELEGRAM_SETTINGS: >-

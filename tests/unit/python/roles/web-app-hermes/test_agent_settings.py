@@ -173,6 +173,7 @@ MATRIX_ON = {
     "entry": "Matrix",
 }
 MATRIX_TOKEN = "matrix-token-placeholder"
+ACCOUNT_PASSWORD = "account-password-placeholder"
 
 
 class TestVaultAndMatrixSettings(unittest.TestCase):
@@ -224,6 +225,14 @@ class TestVaultAndMatrixSettings(unittest.TestCase):
     def test_matrix_with_an_inventory_token_needs_no_vault(self) -> None:
         self.assertEqual(
             [], _refusals("sandbox", {}, matrix={**MATRIX_ON, "token": MATRIX_TOKEN})
+        )
+
+    def test_matrix_with_the_account_password_needs_no_vault(self) -> None:
+        self.assertEqual(
+            [],
+            _refusals(
+                "sandbox", {}, matrix={**MATRIX_ON, "password": ACCOUNT_PASSWORD}
+            ),
         )
 
     def test_matrix_with_an_inventory_token_still_needs_homeserver_and_user(
@@ -289,10 +298,35 @@ class TestChatEnvironment(unittest.TestCase):
             matrix={**MATRIX_ON, "allowed_users": MATRIX_USERS, "token": ""}
         )
         self.assertNotIn("MATRIX_ACCESS_TOKEN", env)
+        self.assertNotIn("MATRIX_PASSWORD", env)
         self.assertEqual(MATRIX_ON["homeserver"], env["MATRIX_HOMESERVER"])
 
+    def test_matrix_signs_in_with_the_account_password_without_a_token(self) -> None:
+        env = _chat_env(
+            matrix={
+                **MATRIX_ON,
+                "allowed_users": MATRIX_USERS,
+                "token": "",
+                "password": ACCOUNT_PASSWORD,
+            }
+        )
+        self.assertEqual(ACCOUNT_PASSWORD, env["MATRIX_PASSWORD"])
+        self.assertNotIn("MATRIX_ACCESS_TOKEN", env)
 
-def _vault_exports(enabled: bool, token: str) -> dict:
+    def test_an_inventory_token_wins_over_the_account_password(self) -> None:
+        env = _chat_env(
+            matrix={
+                **MATRIX_ON,
+                "allowed_users": MATRIX_USERS,
+                "token": MATRIX_TOKEN,
+                "password": ACCOUNT_PASSWORD,
+            }
+        )
+        self.assertEqual(MATRIX_TOKEN, env["MATRIX_ACCESS_TOKEN"])
+        self.assertNotIn("MATRIX_PASSWORD", env)
+
+
+def _vault_exports(enabled: bool, token: str, password: str = "") -> dict:
     expression = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["HERMES_VAULT_EXPORTS"]
     environment = _environment()
     environment.filters.update({"bool": bool, "combine": lambda a, b: {**a, **b}})
@@ -303,6 +337,7 @@ def _vault_exports(enabled: bool, token: str) -> dict:
         HERMES_MATRIX={**MATRIX_ON, "enabled": enabled},
         HERMES_MATRIX_ENABLED=enabled,
         HERMES_MATRIX_ACCESS_TOKEN=token,
+        HERMES_ACCOUNT_PASSWORD=password,
     )
 
 
@@ -313,6 +348,13 @@ class TestMatrixVaultExport(unittest.TestCase):
         self.assertIn("MATRIX_ACCESS_TOKEN", _vault_exports(True, ""))
         self.assertNotIn("MATRIX_ACCESS_TOKEN", _vault_exports(True, MATRIX_TOKEN))
         self.assertNotIn("MATRIX_ACCESS_TOKEN", _vault_exports(False, ""))
+
+    def test_the_vault_exports_no_matrix_token_while_the_account_password_signs_in(
+        self,
+    ) -> None:
+        self.assertNotIn(
+            "MATRIX_ACCESS_TOKEN", _vault_exports(True, "", ACCOUNT_PASSWORD)
+        )
 
 
 class TestTerminalRendering(unittest.TestCase):
