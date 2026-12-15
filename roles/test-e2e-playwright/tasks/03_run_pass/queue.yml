@@ -7,7 +7,7 @@
 
 - name: 📮 Hand the Playwright run to the parallel scheduler
   ansible.builtin.copy:
-    dest: "{{ TEST_E2E_PLAYWRIGHT_PARALLEL_JOBS_DIR }}/{{ _playwright_parallel_apps.index(application_id) }}-{{ application_id }}.job.json"
+    dest: "{{ TEST_E2E_PLAYWRIGHT_PARALLEL_JOBS_DIR }}/{{ playwright_job_index }}-{{ application_id }}.job.json"
     mode: "0644"
     content: >-
       {{
