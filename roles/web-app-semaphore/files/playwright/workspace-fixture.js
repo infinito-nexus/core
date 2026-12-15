@@ -22,6 +22,8 @@ const TASK_POLL_INTERVAL_MS = 5_000;
 const REQUEST_MS = 30_000;
 const ROTATION_RUN_MS = 10 * 60_000;
 const OUTPUT_TAIL_LINES = 30;
+const FAILURE_KEPT_LINES = 40;
+const FAILURE_LINE = /\bfatal: \[|FAILED!/;
 const ERROR_BODY_CHARS = 300;
 const ROTATION_TEMPLATE = "rotate store credentials";
 const PLATFORM_TOKENS = "true";
@@ -148,10 +150,35 @@ function skipWithoutPlatformHost() {
  *   lines: the output lines of a task.
  *
  * Returns:
- *   The last lines, with every presigned signature blanked.
+ *   The last FAILURE_KEPT_LINES lines before the tail of `outputTail` that
+ *   belong to an Ansible failure: a `fatal: [` or `FAILED!` line and the
+ *   indented lines of its result below it, without colour.
+ */
+function failureLines(lines) {
+  const kept = [];
+  let inside = false;
+  for (const line of lines.slice(0, -OUTPUT_TAIL_LINES).map((raw) => String(raw).replace(ANSI, ""))) {
+    inside = FAILURE_LINE.test(line) || (inside && /^\s/.test(line));
+    if (inside) {
+      kept.push(line);
+    }
+  }
+  return kept.slice(-FAILURE_KEPT_LINES);
+}
+
+/**
+ * Args:
+ *   lines: the output lines of a task.
+ *
+ * Returns:
+ *   The failure lines of `failureLines` that lie above the tail, then the
+ *   last lines, with every presigned signature blanked.
  */
 function outputTail(lines) {
-  return lines.slice(-OUTPUT_TAIL_LINES).join("\n").replace(PRESIGNED_SIGNATURE, "X-Amz-Signature=<blanked>");
+  const failures = failureLines(lines);
+  return [...failures, ...(failures.length > 0 ? ["[...]"] : []), ...lines.slice(-OUTPUT_TAIL_LINES)]
+    .join("\n")
+    .replace(PRESIGNED_SIGNATURE, "X-Amz-Signature=<blanked>");
 }
 
 /**
