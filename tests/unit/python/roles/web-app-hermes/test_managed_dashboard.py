@@ -61,8 +61,22 @@ def _mcp_sink(mcp: bool) -> dict:
     return values("mcp", _forms(), _application(False, False, mcp), {})
 
 
+AGENT_DEFAULTS = {
+    "HERMES_TERMINAL_CONFIG": {},
+    "HERMES_VAULT_ENABLED": False,
+    "HERMES_VAULT_PLUGIN_NAME": "sample-plugin",
+    "HERMES_VAULT_TOOL": "/opt/sample/vault.py",
+    "HERMES_VAULT_SECRET_TIMEOUT": 60,
+}
+
+
 def _rendered(
-    webui: bool, sink: dict, servers: list, litellm: bool = False, model: str = ""
+    webui: bool,
+    sink: dict,
+    servers: list,
+    litellm: bool = False,
+    model: str = "",
+    agent: dict | None = None,
 ) -> dict:
     environment = Environment(
         undefined=StrictUndefined,
@@ -79,6 +93,7 @@ def _rendered(
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
+        **{**AGENT_DEFAULTS, **(agent or {})},
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 

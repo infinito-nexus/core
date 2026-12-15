@@ -29,3 +29,61 @@ hermes_design_theme:
     - service: hermes
       target: /opt/data/dashboard-themes/corporate.yaml
       when: "{{ lookup('config', 'web-app-hermes', 'services.webui.enabled') | bool and lookup('config', 'web-app-hermes', 'services.design.enabled') | bool }}"
+
+hermes_terminal_key:
+  type: secret
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'terminal.key' ] | path_join }}"
+  mode: "0600"
+  uid: "{{ lookup('users', 'hermes-container').uid }}"
+  gid: "{{ lookup('users', 'hermes-container').gid }}"
+  mounts:
+    - service: hermes
+      target: /run/secrets/hermes-terminal-key
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.terminal.mode') != 'sandbox' }}"
+
+hermes_vault_bootstrap:
+  type: secret
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-bootstrap.json' ] | path_join }}"
+  mode: "0600"
+  uid: "{{ lookup('users', 'hermes-container').uid }}"
+  gid: "{{ lookup('users', 'hermes-container').gid }}"
+  mounts:
+    - service: hermes
+      target: /run/secrets/hermes-vault-bootstrap
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_plugin:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/__init__.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_store:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'credential_store.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/credential_store.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_webdav:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'webdav.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/webdav.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_manifest:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'plugin.yaml' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/plugin.yaml
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"

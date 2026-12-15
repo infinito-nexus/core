@@ -20,6 +20,20 @@ model:
   provider: ollama-cloud
   default: {{ HERMES_MODEL | to_json }}
 {% endif %}
+{% if HERMES_TERMINAL_CONFIG | length > 0 %}
+terminal: {{ HERMES_TERMINAL_CONFIG | to_json }}
+{% endif %}
+{% if HERMES_VAULT_ENABLED | bool %}
+plugins:
+  enabled: {{ [HERMES_VAULT_PLUGIN_NAME] | to_json }}
+secrets:
+  command:
+    enabled: true
+    command: {{ ('python3 ' ~ HERMES_VAULT_TOOL ~ ' env') | to_json }}
+    helper_timeout_seconds: {{ HERMES_VAULT_SECRET_TIMEOUT }}
+approvals:
+  mode: manual
+{% endif %}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if 'theme' in HERMES_DASHBOARD_CONFIG %}

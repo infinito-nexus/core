@@ -17,6 +17,7 @@ hermes:
     stop_required: false
   image: nousresearch/hermes-agent
   version: "v2026.9.24"
+  custom: true
   name: hermes
   agent_runtime:
     name: hermes
@@ -53,6 +54,33 @@ hermes:
     trusted_proxies: "{{ NETWORK_TRUSTED_PROXY_CIDRS }}"
   mcp_servers:
     selected: "{{ lookup('mcp_servers', credentials=false).selected }}"
+  terminal:
+    mode: sandbox
+    user: hermes
+    host: host.docker.internal
+    port: 22
+    local_dir: /srv/hermes-local
+    sudo_log_dir: /var/log/sudo-io
+    sudo_log_retention_days: 30
+    snapshot:
+      required: true
+      api: ""
+      instance: "{{ inventory_hostname }}"
+      project: "home-{{ inventory_hostname }}"
+      server_certificate: ""
+      schedule: "*-*-* 03:30:00"
+  vault:
+    enabled: false
+    url: ""
+    user: ""
+    path: ""
+    exports: {}
+  matrix:
+    enabled: false
+    homeserver: ""
+    user: ""
+    allowed_users: []
+    entry: Matrix
 
 # nocheck: dynamic-flag - the web UI is a role-local off-switch; no provider role exists whose group membership could decide it
 webui:

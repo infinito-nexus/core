@@ -79,6 +79,64 @@ Read the password from the inventory at `applications.web-app-hermes.secrets.cre
 
 The corporate theme follows the light or dark mode of the browser. Another theme chosen in the theme switcher renders its own palette.
 
+## Terminal Modes
+
+`services.hermes.terminal.mode` decides where the agent's terminal runs:
+
+| Mode | Terminal | Instance account |
+| --- | --- | --- |
+| `sandbox` (default) | Inside the agent container, under the isolating runtime | None |
+| `user` | Over SSH into the instance the role deploys to, as `services.hermes.terminal.user` (`hermes`) | Locked password, the comment `Hermes terminal of web-app-hermes`, the generated `secrets.credentials.terminal_ssh_key` as its only authorized key, no sudo |
+| `root` | As `user` | As `user`, plus `NOPASSWD: ALL` in `/etc/sudoers.d/hermes`, validated with `visudo -cf` |
+
+With `user` or `root`, `config.yaml` sets `terminal.backend: ssh` towards `host.docker.internal`, the container gets that host alias and the private key as the secret `/run/secrets/hermes-terminal-key`, and the terminal starts in `services.hermes.terminal.local_dir` (`/srv/hermes-local`), where Hermes keeps its own changes. With the vault on, the deploy also attaches the key to the vault entry `Hermes/terminal`. In `sandbox`, `config.yaml` carries no `terminal` section, so the agent keeps its local backend.
+
+- **Boundary guard:** The deploy refuses `root` before any change unless the target reports `ansible_virtualization_role: guest` with `ansible_virtualization_type` `lxc` or `kvm`. That type check alone admits any container or VM; what binds `root` to an instance of `svc-virt-incus` is N1: the deploy asserts the snapshot certificate that only `svc-virt-incus` pushes into its instances, and takes a snapshot through it before it creates the account or grants sudo, so a certificate the Incus host does not trust fails the deploy. The refusal names the detected role and type.
+- **Switching down:** Leaving `root` removes `/etc/sudoers.d/hermes` whatever it holds and the retention rule of the sudo I/O log; the logs already written stay in place. `sandbox` also removes the account with its home, even while one of its processes runs, together with `services.hermes.terminal.local_dir` and the key file of the container. The account is recognised by its comment, which it cannot change itself because its password is locked; an account named `hermes` with another comment stays untouched. Switching down removes the rights the role granted, nothing more: whatever the agent set up itself while it was root, such as another sudoers file, a cron job or a changed comment, is undone by restoring an N1 snapshot taken before.
+- **N1 snapshots:** With `user` or `root` the deploy requires `services.hermes.terminal.snapshot.api` and `snapshot.server_certificate` unless `snapshot.required` is `false`. That switch exists for an Incus host that cannot issue the snapshot certificate yet, such as Debian's Incus 6.0.4: the terminal then runs with no restore point, so whatever the agent breaks with sudo stays broken. Once `snapshot.api` is set, the certificate is required whatever `snapshot.required` says. `snapshot.server_certificate` is the path of the Incus server's PEM certificate on the instance. The instance then snapshots itself through the Incus API before every deploy and daily (`snapshot.schedule`), with the snapshot certificate `svc-virt-incus` pushes to `/etc/infinito/incus-snapshot/` when the instance has `snapshot_certificate: true` on the Incus host. The client trusts only the pinned server certificate and prints an `ALERT:` line when the snapshot fails, a connection or TLS failure included. The certificate can create snapshots only, so the host helper rotates them: set `snapshot_keep: 7` on the instance there.
+- **N2 sudo I/O log:** In `root` mode sudo records input and output of every session under `services.hermes.terminal.sudo_log_dir` (`/var/log/sudo-io`), readable by root only. A `systemd-tmpfiles` rule removes entries older than `services.hermes.terminal.sudo_log_retention_days` (30) on its daily clean run.
+- **N3:** The deploy stays authoritative; every run reconciles the account, the key and the rights.
+- **N4:** CPU, memory and disk limits are those the Incus host declares for the instance.
+
+Roll back to a snapshot on the Incus host with `incus snapshot restore --diskonly --project home-<instance> <instance> <snapshot>`, or from inside the instance by creating the snapshot `restore-to-<snapshot>`, which the host helper serves.
+
+## Credential Vault
+
+With `services.hermes.vault.enabled`, Hermes keeps its own credentials in a KeePassXC database in its own Nextcloud, by default `/Credentials/<account>.kdbx` of the account `services.hermes.vault.user` (the `hermes` platform user when empty) at `services.hermes.vault.url`.
+
+### Set-up
+
+1. Create a Nextcloud app password for the agent's account.
+2. Put it and a master password into the inventory and redeploy:
+
+```yaml
+applications:
+  web-app-hermes:
+    secrets:
+      credentials:
+        vault_nextcloud_app_password: "<app password>"
+        vault_master_password: "<master password>"
+    services:
+      hermes:
+        vault:
+          enabled: true
+          url: https://cloud.example.org
+```
+
+The deploy writes both values into the 0600 secret `/run/secrets/hermes-vault-bootstrap` of the agent container and creates the database when none exists; an existing one stays untouched. The image adds `keepassxc-cli`, and the plugin `infinito-vault` gives the agent the tool `credential_vault`: list, show without the password, add with a generated password, edit, and delete. A delete passes Hermes' approval gate first (a `pre_tool_call` hook): the agent waits until the operator approves it in the dashboard or on Matrix, and a timeout counts as a refusal. The vault pins `approvals.mode: manual`, so no guardian model can approve in the operator's place. Every write downloads the database with its ETag and uploads it with `If-Match`; on HTTP 412 it merges the newer database with `keepassxc-cli merge` and retries, so a concurrent edit by the operator survives. A server that sends no ETag gets no write. Every write and confirmation is logged without values to `/opt/data/logs/vault.log`.
+
+Trust boundary: the bootstrap secret belongs to the agent's own uid, so the agent can read it outside the tool, through its local terminal in `sandbox` or through Docker with `root`. The vault is the agent's own store; the approval gate and the tool's password masking guard against accidents, not against an agent a prompt injection has taken over. Whoever enables the vault accepts that the agent can open, copy and delete the whole database.
+
+Services read their credentials at start-up: `services.hermes.vault.exports` maps an environment variable to an entry, for example `GITHUB_TOKEN: GitHub/token`, and the agent's `secrets.command` source exports the entry's password before the gateway starts.
+
+### Sharing and revocation
+
+Share the database file from the agent's Nextcloud with the operator's account and open it there with KeePassXC and the master password. Revoking the app password in Nextcloud, or changing the master password, stops every access of the agent at once.
+
+## Matrix
+
+With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `services.hermes.matrix.user` on `services.hermes.matrix.homeserver`, answers the users in `services.hermes.matrix.allowed_users`, and reads its access token from the vault entry `services.hermes.matrix.entry` (`Matrix`). It requires the vault and is off by default.
+
 ## MCP Client
 
 Hermes consumes MCP; it does not serve one in this deployment. Every MCP server

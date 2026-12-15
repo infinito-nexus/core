@@ -28,3 +28,49 @@ HERMES_DOCKER_USER_ID: "{{ lookup('users', 'hermes-container').uid }}"
 HERMES_DOCKER_GROUP_ID: "{{ lookup('users', 'hermes-container').gid }}"
 HERMES_MCP_CONFIG: "{{ lookup('form_values', application_id, 'mcp') }}"
 HERMES_MCP_SERVERS: "{{ (HERMES_MCP_CONFIG.servers | mcp_with_credentials(MCP_DISCOVERED_SERVERS)) if 'servers' in HERMES_MCP_CONFIG else [] }}"
+
+HERMES_TERMINAL: "{{ lookup('config', application_id, 'services.hermes.terminal') }}"
+HERMES_TERMINAL_MODE: "{{ HERMES_TERMINAL.mode }}"
+HERMES_TERMINAL_ENABLED: "{{ HERMES_TERMINAL_MODE != 'sandbox' }}"
+HERMES_TERMINAL_USER: "{{ HERMES_TERMINAL.user }}"
+HERMES_TERMINAL_HOME: "{{ [ '/home', HERMES_TERMINAL_USER ] | path_join }}"
+HERMES_TERMINAL_SUDOERS: "{{ [ '/etc/sudoers.d', HERMES_TERMINAL_USER ] | path_join }}"
+HERMES_TERMINAL_SUDO_LOG_TMPFILES: "{{ [ '/etc/tmpfiles.d', application_id ~ '-sudo-io.conf' ] | path_join }}"
+HERMES_TERMINAL_COMMENT: "Hermes terminal of {{ application_id }}"
+HERMES_TERMINAL_KEY_PATH_HOST: "{{ lookup('volume', application_id, 'hermes_terminal_key').source }}"
+HERMES_TERMINAL_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.terminal_ssh_key') }}"
+HERMES_TERMINAL_AUTHORIZED_KEY: "{{ HERMES_TERMINAL_PRIVATE_KEY | ssh_public_key }} {{ HERMES_TERMINAL_USER }}@{{ application_id }}"
+HERMES_TERMINAL_CONFIG: >-
+  {{ HERMES_TERMINAL_MODE | hermes_terminal_config({'host': HERMES_TERMINAL.host, 'port': HERMES_TERMINAL.port, 'user': HERMES_TERMINAL_USER,
+     'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir}) }}
+HERMES_SNAPSHOT: "{{ HERMES_TERMINAL.snapshot }}"
+HERMES_SNAPSHOT_ENABLED: "{{ HERMES_TERMINAL_ENABLED | bool and HERMES_SNAPSHOT.api | length > 0 }}"
+HERMES_SNAPSHOT_CERT_DIR: "/etc/infinito/incus-snapshot"
+HERMES_SNAPSHOT_ARGS: >-
+  {{ ['--api', HERMES_SNAPSHOT.api, '--instance', HERMES_SNAPSHOT.instance, '--project', HERMES_SNAPSHOT.project,
+      '--cert-dir', HERMES_SNAPSHOT_CERT_DIR, '--server-certificate', HERMES_SNAPSHOT.server_certificate, '--prefix', application_id] }}
+
+HERMES_VAULT: "{{ lookup('config', application_id, 'services.hermes.vault') }}"
+HERMES_VAULT_ENABLED: "{{ HERMES_VAULT.enabled | bool }}"
+HERMES_VAULT_USER: "{{ HERMES_VAULT.user or lookup('users', 'hermes').username }}"
+HERMES_VAULT_PATH: "{{ HERMES_VAULT.path or ('/Credentials/' ~ HERMES_VAULT_USER ~ '.kdbx') }}"
+HERMES_VAULT_PLUGIN_NAME: "infinito-vault"
+HERMES_VAULT_TOOL: "{{ lookup('volume', application_id, 'hermes_vault_plugin').target }}"
+HERMES_VAULT_BOOTSTRAP_PATH_HOST: "{{ lookup('volume', application_id, 'hermes_vault_bootstrap').source }}"
+HERMES_VAULT_BOOTSTRAP:
+  vault_nextcloud_app_password: "{{ lookup('config', application_id, 'secrets.credentials.vault_nextcloud_app_password') }}"
+  vault_master_password: "{{ lookup('config', application_id, 'secrets.credentials.vault_master_password') }}"
+HERMES_VAULT_LOG: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'logs', 'vault.log' ] | path_join }}"
+HERMES_VAULT_SECRET_TIMEOUT: 120
+HERMES_VAULT_TERMINAL_ENTRY: "Hermes/terminal"
+
+HERMES_MATRIX: "{{ lookup('config', application_id, 'services.hermes.matrix') }}"
+HERMES_MATRIX_ENABLED: "{{ HERMES_MATRIX.enabled | bool }}"
+HERMES_VAULT_EXPORTS: "{{ HERMES_VAULT.exports | combine({'MATRIX_ACCESS_TOKEN': HERMES_MATRIX.entry} if HERMES_MATRIX_ENABLED | bool else {}) }}"
+
+HERMES_REFUSALS: >-
+  {{ {'mode': HERMES_TERMINAL_MODE, 'snapshot_required': HERMES_SNAPSHOT.required | bool, 'snapshot_api': HERMES_SNAPSHOT.api, 'snapshot_server_certificate': HERMES_SNAPSHOT.server_certificate}
+     | hermes_refusals(ansible_facts,
+                       {'enabled': HERMES_VAULT_ENABLED | bool, 'url': HERMES_VAULT.url, 'credentials': HERMES_VAULT_BOOTSTRAP},
+                       {'enabled': HERMES_MATRIX_ENABLED | bool, 'homeserver': HERMES_MATRIX.homeserver, 'user': HERMES_MATRIX.user,
+                        'entry': HERMES_MATRIX.entry}) }}

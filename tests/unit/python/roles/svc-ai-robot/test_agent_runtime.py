@@ -20,6 +20,8 @@ def _lookup(name: str, *args, **_kwargs):
         return f"{args[0]}: {args[1]}"
     if name == "config":
         return False
+    if name == "template":
+        return "build:\n  context: ."
     return ""
 
 

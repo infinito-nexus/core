@@ -13,6 +13,7 @@ As the operator of a walle instance (Hermes on a small host such as walle-robot)
 - Hermes reads and writes the database through one vault tool: list, show, add, edit with a generated password, and delete with confirmation. Each write downloads the file with its ETag, changes it with `keepassxc-cli`, and uploads it with `If-Match`; on HTTP 412 it downloads again, merges with `keepassxc-cli merge` and retries, so a concurrent edit by the operator is never lost.
 - Other credentials, the GitHub token of WALL-E's account included, live in the database, not in the inventory. A service that needs a credential at start (an MCP server) gets it from the vault tool at start-up.
 - Guardrails: deleting, paying, sending mail to a new recipient, public shares and account deletion need an operator confirmation; every vault write and every confirmation is logged without values. Revoking the Nextcloud app password and changing the master password stops all access at once.
+- Trust boundary (operator decision 2026-12-14 c1975c10323d9e28): the bootstrap secret is readable by the agent itself, so the confirmation and the masking hold against mistakes, not against a hijacked agent. The vault stays opt-in, and the role README states this limit.
 - Infinito accounts are created through `svc-ai-agent-provisioner` on the operator's approval; accounts outside Infinito Hermes registers itself with `walle@veen.world` and stores in the database.
 
 ## Out of Scope

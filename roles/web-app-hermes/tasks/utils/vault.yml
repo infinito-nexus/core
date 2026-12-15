@@ -1,0 +1,16 @@
+---
+- name: "🔐 Create the credential database of {{ application_id }} unless one exists"
+  ansible.builtin.shell:
+    cmd: "container exec --user {{ HERMES_DOCKER_USER_ID }} {{ HERMES_CONTAINER_ADDRESS }} python3 {{ HERMES_VAULT_TOOL | quote }} init"
+  register: hermes_vault_init
+  changed_when: hermes_vault_init.stdout | trim == 'created'
+
+- name: "🔑 Keep the terminal key of {{ application_id }} in its credential database"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec --user {{ HERMES_DOCKER_USER_ID }} {{ HERMES_CONTAINER_ADDRESS }}
+      python3 {{ HERMES_VAULT_TOOL | quote }} import-file {{ HERMES_VAULT_TERMINAL_ENTRY | quote }} id_ed25519
+      {{ lookup('volume', application_id, 'hermes_terminal_key').target | quote }}
+  register: hermes_vault_terminal_key
+  changed_when: hermes_vault_terminal_key.stdout | trim == 'stored'
+  when: HERMES_TERMINAL_ENABLED | bool

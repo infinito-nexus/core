@@ -1,0 +1,38 @@
+---
+- name: "📂 Include dependency 'sys-svc-sshd'"
+  ansible.builtin.include_role:
+    name: sys-svc-sshd
+  when: run_once_sys_svc_sshd is not defined
+
+- name: "👤 Create the terminal account '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.user:
+    name: "{{ HERMES_TERMINAL_USER }}"
+    comment: "{{ HERMES_TERMINAL_COMMENT }}"
+    shell: /bin/bash
+    home: "{{ HERMES_TERMINAL_HOME }}"
+    create_home: true
+    password_lock: true
+
+- name: "📁 Create '{{ HERMES_TERMINAL.local_dir }}' for the agent's own changes"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL.local_dir }}"
+    state: directory
+    owner: "{{ HERMES_TERMINAL_USER }}"
+    group: "{{ HERMES_TERMINAL_USER }}"
+    mode: "0750"
+
+- name: "📁 Create the root-owned ssh directory of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.file:
+    path: "{{ [HERMES_TERMINAL_HOME, '.ssh'] | path_join }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "🔑 Authorize the terminal key of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.copy:
+    content: "{{ HERMES_TERMINAL_AUTHORIZED_KEY }}\n"
+    dest: "{{ [HERMES_TERMINAL_HOME, '.ssh', 'authorized_keys'] | path_join }}"
+    owner: root
+    group: root
+    mode: "0644"
