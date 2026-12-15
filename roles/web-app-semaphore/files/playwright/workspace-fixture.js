@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const dns = require("node:dns");
+const https = require("node:https");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
@@ -1724,6 +1725,69 @@ async function sharedTarget(shared, page) {
 
 /**
  * Args:
+ *   origin: the `https://<name>` origin of an instance a workspace deployed to the shared target.
+ *   address: the IPv4 address of the shared target.
+ *
+ * Returns:
+ *   `get`, `post`, `put` and `delete` taking the `headers`, `data`, `form` and
+ *   `timeout` options of a Playwright APIRequestContext, each sent from Node
+ *   to `address` with `<name>` as SNI and Host, and refusing a URL outside
+ *   `origin`, without verifying the certificate. A response offers
+ *   `status()`, `ok()`, `headers()`, `text()` and `json()`.
+ */
+function sharedTargetRequest(origin, address) {
+  const { hostname } = new URL(origin);
+  const lookup = (name, options, callback) => (options.all ? callback(null, [{ address, family: 4 }]) : callback(null, address, 4));
+  const send = (method) => (url, options = {}) => {
+    const target = new URL(url);
+    const what = `${method} ${target.host}${target.pathname} on the shared target ${address}`;
+    if (target.origin !== origin) {
+      return Promise.reject(new Error(`${what}: the URL lies outside ${origin}`));
+    }
+    const headers = { ...(options.headers || {}) };
+    let body = null;
+    if (options.form) {
+      body = new URLSearchParams(options.form).toString();
+      headers["Content-Type"] = headers["Content-Type"] || "application/x-www-form-urlencoded";
+    } else if (options.data !== undefined) {
+      body = typeof options.data === "string" ? options.data : JSON.stringify(options.data);
+      headers["Content-Type"] = headers["Content-Type"] || "application/json";
+    }
+    if (body !== null) {
+      headers["Content-Length"] = Buffer.byteLength(body);
+    }
+    return new Promise((resolve, reject) => {
+      const request = https.request(
+        target,
+        { method, headers, lookup, servername: hostname, agent: false, rejectUnauthorized: false, timeout: options.timeout || resolveTimeout(REQUEST_MS) },
+        (response) => {
+          let text = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => {
+            text += chunk;
+          });
+          response.on("error", (error) => reject(new Error(`${what}: ${error.message}`)));
+          response.on("end", () =>
+            resolve({
+              status: () => response.statusCode,
+              ok: () => response.statusCode >= 200 && response.statusCode < 300,
+              headers: () => response.headers,
+              text: async () => text,
+              json: async () => JSON.parse(text),
+            }),
+          );
+        },
+      );
+      request.on("timeout", () => request.destroy(new Error("timed out")));
+      request.on("error", (error) => reject(new Error(`${what}: ${error.code || ""} ${error.message}`)));
+      request.end(body === null ? undefined : body);
+    });
+  };
+  return { get: send("GET"), post: send("POST"), put: send("PUT"), delete: send("DELETE") };
+}
+
+/**
+ * Args:
  *   shared: the role's shared helpers.
  *   fixture: the result of `openWorkspace`, its targets listing the shared target's SSH port.
  *   options: `roles`, the roles to deploy, and `hostVars`, see `commitInventory`.
@@ -1732,7 +1796,7 @@ async function sharedTarget(shared, page) {
  * Returns:
  *   `run`, the finished `deploy` task, which has to succeed, `lines`, its
  *   output without colour, `target` of `sharedTarget`, `commit` of the
- *   inventory, `request`, the API context of the fixture, and the deployed
+ *   inventory, `request`, the `sharedTargetRequest` client of `baseUrl`, and the deployed
  *   Keycloak's `baseUrl`, app `realm`, master `adminUsername` and
  *   `adminPassword`, the platform administrator's password this call
  *   generated, never logged. The workspace fixture key signs in; one store
@@ -1762,13 +1826,14 @@ async function deployToSharedTarget(shared, fixture, options, label) {
     what,
   );
   expectSucceeded(run, what);
+  const baseUrl = `https://${keycloak.host_label}.${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`;
   return {
     run,
     lines: run.lines.map(bare),
     target,
     commit,
-    request: fixture.context.request,
-    baseUrl: `https://${keycloak.host_label}.${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`,
+    request: sharedTargetRequest(baseUrl, target.address),
+    baseUrl,
     realm: keycloak.realm,
     adminUsername: keycloak.admin_username,
     adminPassword: staged.adminPassword,
