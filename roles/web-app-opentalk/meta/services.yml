@@ -161,7 +161,7 @@ rabbit:
     retries: 5
   name: opentalk-rabbit
   image: rabbitmq
-  version: 4.4.1
+  version: 4.4.2
   min_storage: 314MB
   cpus: "0.5"
   mem_reservation: 256m
