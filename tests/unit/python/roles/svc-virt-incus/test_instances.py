@@ -121,6 +121,21 @@ def _check_devices(case: unittest.TestCase, render_devices) -> None:
         Counter(device["type"] for device in bare.values()),
         Counter({"disk": 1, "nic": 1}),
     )
+    case.assertNotIn("gid", str(devices))
+    owned = render_devices(
+        "pi",
+        _container(devices={**declared["devices"], "gid": 44}),
+        NETWORK,
+        POOL,
+    )
+    case.assertEqual(
+        {
+            d["type"]: d.get("gid")
+            for d in owned.values()
+            if d["type"] in ("gpu", "unix-char", "usb")
+        },
+        {"gpu": "44", "unix-char": "44", "usb": "44"},
+    )
 
 
 def _snapshot_instances(instances: dict) -> list:
@@ -265,6 +280,9 @@ class TestInstanceRefusals(unittest.TestCase):
             ),
             "gpu on a vm": _vm(devices={"gpu": True}),
             "unix_char on a vm": _vm(devices={"unix_char": ["/dev/ttyUSB0"]}),
+            "gid on a vm": _vm(devices={"gid": 44}),
+            "gid as text": _container(devices={"gid": "video"}),
+            "gid out of range": _container(devices={"gid": 70000}),
             "nesting on a vm": _vm(nesting=True),
             "secure_boot on a container": _container(secure_boot=False),
             "lan_egress with host bits": _container(

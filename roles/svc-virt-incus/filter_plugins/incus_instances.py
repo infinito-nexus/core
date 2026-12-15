@@ -91,9 +91,20 @@ def _device_errors(prefix: str, kind: str, devices: object) -> list[str]:
     unix_char = devices.get("unix_char") or []
     usb = devices.get("usb") or []
     errors += _device_list_errors(prefix, unix_char, usb)
+    gid = devices.get("gid")
+    if gid is not None and not _group_id(gid):
+        errors.append(f"{prefix}.devices.gid {gid!r} is no group id from 0 to 65535")
     if kind == VIRTUAL_MACHINE:
         errors += _vm_device_errors(prefix, gpu, unix_char)
+        if gid is not None:
+            errors.append(f"{prefix}.devices.gid needs a container")
     return errors
+
+
+def _group_id(value: object) -> bool:
+    return (
+        isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 65535
+    )
 
 
 def _device_list_errors(prefix: str, unix_char: object, usb: object) -> list[str]:
@@ -299,7 +310,8 @@ def incus_instance_devices(
     Returns:
         Exactly the devices the instance declares: its root disk, a filtered
         NIC with the static address, the GPU, each character device, each USB
-        device and the one shared directory.
+        device, the last three owned by ``devices.gid`` when set, and the one
+        shared directory.
     """
     instance = _checked(name, instance)
     devices = _devices(instance)
@@ -320,16 +332,22 @@ def incus_instance_devices(
             "security.port_isolation": "true",
         },
     }
+    owner = {} if devices.get("gid") is None else {"gid": str(devices["gid"])}
     if _switch(devices, "gpu"):
-        rendered["gpu"] = {"type": "gpu", "gputype": "physical"}
+        rendered["gpu"] = {"type": "gpu", "gputype": "physical", **owner}
     for index, path in enumerate(devices.get("unix_char") or []):
-        rendered[f"unix-char{index}"] = {"type": "unix-char", "path": str(path)}
+        rendered[f"unix-char{index}"] = {
+            "type": "unix-char",
+            "path": str(path),
+            **owner,
+        }
     for index, pair in enumerate(devices.get("usb") or []):
         vendor, product = str(pair).split(":")
         rendered[f"usb{index}"] = {
             "type": "usb",
             "vendorid": vendor,
             "productid": product,
+            **owner,
         }
     shared = instance.get("shared_directory")
     if shared:
