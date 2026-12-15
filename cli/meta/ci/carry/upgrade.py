@@ -46,21 +46,34 @@ def with_upgrade(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def json_object(text: str) -> dict[str, Any]:
+    """Args:
+        text: the ``--vars`` argument as given.
+
+    Returns:
+        the parsed JSON object.
+
+    Raises:
+        argparse.ArgumentTypeError: *text* is no valid JSON or no object.
+    """
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise argparse.ArgumentTypeError(f"vars must be valid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise argparse.ArgumentTypeError("vars must be a JSON object")
+    return payload
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m cli.meta.ci.carry.upgrade",
         description="Print an inventory --vars JSON object with the overrides "
         "of a migration row's upgrade pass merged in.",
     )
-    parser.add_argument("vars", help="the --vars JSON object to extend")
+    parser.add_argument("vars", type=json_object, help="the --vars JSON object to extend")
     args = parser.parse_args(argv)
-    try:
-        payload = json.loads(args.vars)
-    except json.JSONDecodeError as exc:
-        parser.error(f"vars must be valid JSON: {exc}")
-    if not isinstance(payload, dict):
-        parser.error("vars must be a JSON object")
-    print(json.dumps(with_upgrade(payload), sort_keys=True))
+    print(json.dumps(with_upgrade(args.vars), sort_keys=True))
     return 0
 
 

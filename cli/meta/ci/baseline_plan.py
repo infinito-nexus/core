@@ -1,5 +1,5 @@
 """Usage:
-python -P cli/meta/ci/baseline_plan.py --root <baseline checkout> --app <role>
+python -P <this script> --root <baseline checkout> --app <role>
     --variant <index or empty> --network <node network mode or empty>
     --inherited "<disable tokens of the tree under test>"
 

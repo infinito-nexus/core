@@ -13,10 +13,20 @@ COMPAT_FIXUPS=(
 COMPAT_CHECKOUT_FIXUPS=(
 	baseline-test-stages-off
 	baseline-stack-volumes-kept
+	baseline-node-kept
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
 COMPAT_DOWN_VOLUMES='"down", "--remove-orphans", "-v"'
+
+COMPAT_NODE_TEARDOWN="scripts/tests/deploy/ci/dedicated.sh"
+# shellcheck disable=SC2016  # the baseline's teardown line, matched literally
+COMPAT_NODE_DOWN='"${PYTHON}" -m cli.administration.deploy.development down'
+# shellcheck disable=SC2016  # lines the baseline's cleanup trap expands, not this script
+COMPAT_NODE_COMMIT=(
+	'	echo ">>> [compat] baseline-node-kept: committing the rootfs of ${INFINITO_CONTAINER} onto ${INFINITO_IMAGE} for migration pass 2"'
+	'	((rc != 0)) || docker commit "${INFINITO_CONTAINER}" "${INFINITO_IMAGE}" >/dev/null || rc=$?'
+)
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -94,6 +104,23 @@ compat_baseline_stack_volumes_kept() {
 		return 1
 	fi
 	sed -i 's/"down", "--remove-orphans", "-v"/"down", "--remove-orphans"/' "${files[@]}"
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_node_kept() {
+	local file="${1%/}/${COMPAT_NODE_TEARDOWN}" patched
+	patched="$(mktemp)"
+	if ! awk -v anchor="${COMPAT_NODE_DOWN}" -v commit="$(printf '%s\n' "${COMPAT_NODE_COMMIT[@]}")" '
+		index($0, anchor) { print commit; done++ }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	' "${file}" >"${patched}"; then
+		rm -f "${patched}"
+		echo "[compat] no single ${COMPAT_NODE_DOWN} teardown in ${file}" >&2
+		return 1
+	fi
+	cat "${patched}" >"${file}"
+	rm -f "${patched}"
 }
 
 # Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS

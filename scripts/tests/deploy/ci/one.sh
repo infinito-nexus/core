@@ -41,6 +41,7 @@ if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 fi
 if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	export COMPOSE_PROJECT_NAME="${migration_project}"
+	export INFINITO_PULL_POLICY=missing
 	migration_pass2 "${SCRIPT_DIR}/dedicated.sh" --apps "${apps}"
 	exit 0
 fi

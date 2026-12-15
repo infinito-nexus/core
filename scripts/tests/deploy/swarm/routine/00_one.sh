@@ -165,7 +165,6 @@ if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then                        
 fi
 
 # Param: $@ extra arguments of the matrix deploy
-# shellcheck disable=SC2120  # migration_pass2 passes --migration-upgrade
 run_matrix() {
 	local -a cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
 	if [ "$(id -u)" -ne 0 ]; then
@@ -194,12 +193,15 @@ if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 	cluster_domain="${INFINITO_DOMAIN:?INFINITO_DOMAIN is required}"
 	baseline_matrix() {
 		export INFINITO_DOMAIN="${cluster_domain}"
-		make setup && run_matrix
+		make setup && bash "${SCRIPT_DIR}/../utils/node_src.sh" "${PWD}" && run_matrix
 	}
 	migration_pass1 "${APP_ID}" baseline_matrix
 fi
 if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
-	migration_pass2 run_matrix --migration-upgrade
+	upgrade_matrix() {
+		bash "${SCRIPT_DIR}/../utils/node_src.sh" "${REPO_ROOT}" && run_matrix --migration-upgrade
+	}
+	migration_pass2 upgrade_matrix
 else
 	run_matrix
 fi

@@ -67,6 +67,11 @@ class TestMain(unittest.TestCase):
             main(["[]"])
         self.assertNotEqual(raised.exception.code, 0)
 
+    def test_a_vars_value_that_is_no_json_is_refused(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            main(["{"])
+        self.assertNotEqual(raised.exception.code, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
