@@ -13,7 +13,10 @@
 # before.
 #
 # nocheck: variant-limit — the README replay beside PeerTube outran the job budget,
-# so the replay takes a fourth round of its own.
+# so the replay takes a fourth round of its own. Variant 0 with the LiteLLM model
+# stack beside Discourse, Matrix and the onion LibreTranslate outran the arm64 swarm
+# job budget, so LiteLLM and its models take a fifth round of their own; Discourse
+# stays on variant 0 because it pulls web-svc-translate, which only #0 may carry.
 
 - services:
     docs:
@@ -48,7 +51,7 @@
       enabled: true
       shared: true
     litellm:
-      enabled: true
+      enabled: false
     sso:
       enabled: true
       shared: true
@@ -198,3 +201,49 @@
     # nocheck: variant-tor-collateral docs rides the smallest round of each role because the README replay is the costliest partner in the matrix; the guide serves over the onion in both web-app-docs variants, which is where that is proven
     tor: # nocheck: variant-tor-off the README replay installs the role onto the clearnet DOMAIN_PRIMARY through the clearnet resolver (web-app-docs templates/test.env.j2), so this round has no onion surface to prove
       enabled: false
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    discourse:
+      enabled: false
+      shared: false
+    email:
+      enabled: true
+      shared: true
+    translate:
+      enabled: false
+      shared: false
+    peertube:
+      enabled: false
+      shared: false
+    logout:
+      enabled: true
+      shared: true
+    mariadb:
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    litellm:
+      enabled: true
+    sso:
+      enabled: true
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    seaweedfs:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
