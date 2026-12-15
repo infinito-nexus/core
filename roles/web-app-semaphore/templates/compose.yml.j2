@@ -78,7 +78,7 @@
     security_opt:
       - "no-new-privileges:true"
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks', internal=SEMAPHORE_EXPORT_NETWORK, egress=True) | indent(4) }}
+    {{ lookup('container_networks', internal=SEMAPHORE_EXPORT_NETWORK, egress=True, reach=SEMAPHORE_EXPORT_PROXY | map(attribute='host') | list) | indent(4) }}
   {% endif %}
 
 {{ lookup('compose_volumes') }}
