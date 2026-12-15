@@ -30,8 +30,7 @@ RUN git init -q . && \
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
-COPY link_oauth_dropins_static.py /tmp/link_oauth_dropins_static.py
-RUN python - < /tmp/link_oauth_dropins_static.py
+RUN ln -sfn "$(python -c 'import os, oauth_dropins; print(os.path.join(os.path.dirname(oauth_dropins.__file__), "static"))')" /app/oauth_dropins_static
 
 FROM ${PY_BASE}
 
