@@ -135,7 +135,11 @@ Share the database file from the agent's Nextcloud with the operator's account a
 
 ## Matrix
 
-With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `services.hermes.matrix.user` on `services.hermes.matrix.homeserver`, answers the users in `services.hermes.matrix.allowed_users`, and reads its access token from the vault entry `services.hermes.matrix.entry` (`Matrix`). It requires the vault and is off by default.
+With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `services.hermes.matrix.user` on `services.hermes.matrix.homeserver`, answers the users in `services.hermes.matrix.allowed_users`, and is off by default. Its access token comes from the credential `matrix_access_token` when the inventory sets it on this role, so the gateway runs without the vault; while that credential is empty, the agent reads the token from the vault entry `services.hermes.matrix.entry` (`Matrix`), which requires the vault.
+
+## Telegram
+
+With `services.hermes.telegram.enabled`, the agent's Telegram gateway signs in with the bot token in the credential `telegram_bot_token` and answers only the numeric Telegram user IDs in `services.hermes.telegram.allowed_users`. The deploy refuses an enabled gateway without the token or without allowed users. It is off by default.
 
 ## MCP Client
 

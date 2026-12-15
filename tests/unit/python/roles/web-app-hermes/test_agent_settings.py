@@ -8,6 +8,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-hermes"
 
@@ -31,6 +32,7 @@ BARE_HOST = {"virtualization_role": "host", "virtualization_type": "kvm"}
 DOCKER_GUEST = {"virtualization_role": "guest", "virtualization_type": "docker"}
 VAULT_OFF = {"enabled": False, "url": ""}
 MATRIX_OFF = {"enabled": False, "homeserver": "", "user": "", "entry": "Matrix"}
+TELEGRAM_OFF = {"enabled": False, "token": "", "allowed_users": []}
 SSH = {
     "host": "host.docker.internal",
     "port": "22",
@@ -51,6 +53,7 @@ def _refusals(
     matrix: dict = MATRIX_OFF,
     server_certificate: str = SERVER_CERTIFICATE,
     required: bool = True,
+    telegram: dict = TELEGRAM_OFF,
 ) -> list:
     return SETTINGS.hermes_refusals(
         {
@@ -62,6 +65,7 @@ def _refusals(
         facts,
         vault,
         matrix,
+        telegram,
     )
 
 
@@ -168,6 +172,7 @@ MATRIX_ON = {
     "user": "@agent:example",
     "entry": "Matrix",
 }
+MATRIX_TOKEN = "matrix-token-placeholder"
 
 
 class TestVaultAndMatrixSettings(unittest.TestCase):
@@ -215,6 +220,99 @@ class TestVaultAndMatrixSettings(unittest.TestCase):
                         )
                     ),
                 )
+
+    def test_matrix_with_an_inventory_token_needs_no_vault(self) -> None:
+        self.assertEqual(
+            [], _refusals("sandbox", {}, matrix={**MATRIX_ON, "token": MATRIX_TOKEN})
+        )
+
+    def test_matrix_with_an_inventory_token_still_needs_homeserver_and_user(
+        self,
+    ) -> None:
+        for key in ("homeserver", "user"):
+            with self.subTest(key=key):
+                matrix = {**MATRIX_ON, "token": MATRIX_TOKEN, key: ""}
+                self.assertEqual(1, len(_refusals("sandbox", {}, matrix=matrix)))
+
+
+BOT_TOKEN = "bot-token-placeholder"
+TELEGRAM_USERS = [100000001, 100000002]
+TELEGRAM_ON = {"enabled": True, "token": BOT_TOKEN, "allowed_users": TELEGRAM_USERS}
+
+
+class TestTelegramSettings(unittest.TestCase):
+    def test_a_complete_telegram_gateway_passes(self) -> None:
+        self.assertEqual([], _refusals("sandbox", {}, telegram=TELEGRAM_ON))
+
+    def test_telegram_without_the_bot_token_or_allowed_users_is_refused(
+        self,
+    ) -> None:
+        for key, empty in (("token", ""), ("allowed_users", [])):
+            with self.subTest(key=key):
+                [refusal] = _refusals(
+                    "sandbox", {}, telegram={**TELEGRAM_ON, key: empty}
+                )
+                self.assertNotIn(BOT_TOKEN, refusal)
+
+    def test_a_disabled_telegram_gateway_needs_neither(self) -> None:
+        self.assertEqual([], _refusals("sandbox", {}, telegram=TELEGRAM_OFF))
+
+
+MATRIX_USERS = ["@operator:example", "@roommate:example"]
+
+
+def _chat_env(matrix: dict = MATRIX_OFF, telegram: dict = TELEGRAM_OFF) -> dict:
+    return SETTINGS.hermes_chat_env(matrix, telegram)
+
+
+class TestChatEnvironment(unittest.TestCase):
+    def test_both_gateways_off_render_nothing(self) -> None:
+        self.assertEqual({}, _chat_env())
+
+    def test_telegram_receives_its_bot_token_and_every_allowed_user(self) -> None:
+        env = _chat_env(telegram=TELEGRAM_ON)
+        self.assertEqual(BOT_TOKEN, env["TELEGRAM_BOT_TOKEN"])
+        self.assertEqual(
+            TELEGRAM_USERS,
+            [int(user) for user in env["TELEGRAM_ALLOWED_USERS"].split(",")],
+        )
+
+    def test_matrix_receives_the_inventory_token_directly(self) -> None:
+        env = _chat_env(
+            matrix={**MATRIX_ON, "allowed_users": MATRIX_USERS, "token": MATRIX_TOKEN}
+        )
+        self.assertEqual(MATRIX_TOKEN, env["MATRIX_ACCESS_TOKEN"])
+        self.assertEqual(MATRIX_USERS, env["MATRIX_ALLOWED_USERS"].split(","))
+
+    def test_matrix_without_an_inventory_token_leaves_it_to_the_vault(self) -> None:
+        env = _chat_env(
+            matrix={**MATRIX_ON, "allowed_users": MATRIX_USERS, "token": ""}
+        )
+        self.assertNotIn("MATRIX_ACCESS_TOKEN", env)
+        self.assertEqual(MATRIX_ON["homeserver"], env["MATRIX_HOMESERVER"])
+
+
+def _vault_exports(enabled: bool, token: str) -> dict:
+    expression = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["HERMES_VAULT_EXPORTS"]
+    environment = _environment()
+    environment.filters.update({"bool": bool, "combine": lambda a, b: {**a, **b}})
+    return environment.compile_expression(
+        expression.strip().removeprefix("{{").removesuffix("}}")
+    )(
+        HERMES_VAULT={"exports": {}},
+        HERMES_MATRIX={**MATRIX_ON, "enabled": enabled},
+        HERMES_MATRIX_ENABLED=enabled,
+        HERMES_MATRIX_ACCESS_TOKEN=token,
+    )
+
+
+class TestMatrixVaultExport(unittest.TestCase):
+    def test_the_vault_exports_the_matrix_token_only_without_an_inventory_token(
+        self,
+    ) -> None:
+        self.assertIn("MATRIX_ACCESS_TOKEN", _vault_exports(True, ""))
+        self.assertNotIn("MATRIX_ACCESS_TOKEN", _vault_exports(True, MATRIX_TOKEN))
+        self.assertNotIn("MATRIX_ACCESS_TOKEN", _vault_exports(False, ""))
 
 
 class TestTerminalRendering(unittest.TestCase):

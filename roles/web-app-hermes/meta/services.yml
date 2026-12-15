@@ -81,6 +81,9 @@ hermes:
     user: ""
     allowed_users: []
     entry: Matrix
+  telegram:
+    enabled: false
+    allowed_users: []
 
 # nocheck: dynamic-flag - the web UI is a role-local off-switch; no provider role exists whose group membership could decide it
 webui:

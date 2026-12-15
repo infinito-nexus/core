@@ -71,15 +71,32 @@ def _matrix_refusals(matrix: dict, vault: dict) -> list[str]:
         for key in ("homeserver", "user", "entry")
         if not matrix.get(key)
     ]
-    if not vault.get("enabled"):
+    if not matrix.get("token") and not vault.get("enabled"):
         refusals.append(
-            "services.hermes.matrix.enabled needs services.hermes.vault.enabled, because the Matrix access token comes from the vault"
+            "services.hermes.matrix.enabled needs secrets.credentials.matrix_access_token on this role in the inventory "
+            "or services.hermes.vault.enabled, which supplies the Matrix access token from its entry"
+        )
+    return refusals
+
+
+def _telegram_refusals(telegram: dict) -> list[str]:
+    if not telegram.get("enabled"):
+        return []
+    refusals = []
+    if not telegram.get("token"):
+        refusals.append(
+            "services.hermes.telegram.enabled needs secrets.credentials.telegram_bot_token on this role in the inventory"
+        )
+    if not telegram.get("allowed_users"):
+        refusals.append(
+            "services.hermes.telegram.enabled needs services.hermes.telegram.allowed_users, the numeric Telegram user IDs "
+            "the bot answers, so no stranger reaches the agent"
         )
     return refusals
 
 
 def hermes_refusals(
-    terminal: dict, facts: dict, vault: dict, matrix: dict
+    terminal: dict, facts: dict, vault: dict, matrix: dict, telegram: dict
 ) -> list[str]:
     """Args:
         terminal: ``mode``, ``snapshot_required``, ``snapshot_api`` and
@@ -91,7 +108,10 @@ def hermes_refusals(
             ``credentials``, the vault bootstrap secrets by their keys; only
             their presence is checked, no refusal names a value.
         matrix: ``enabled``, ``homeserver``, ``user`` and ``entry`` of
-            services.hermes.matrix.
+            services.hermes.matrix, and ``token``, the inventory access
+            token; without it the token comes from the vault.
+        telegram: ``enabled`` and ``allowed_users`` of
+            services.hermes.telegram, and ``token``, the bot token.
 
     Returns:
         Every reason the deploy refuses these settings; empty when it may
@@ -101,7 +121,37 @@ def hermes_refusals(
         _terminal_refusals(terminal, facts or {})
         + _vault_refusals(vault)
         + _matrix_refusals(matrix, vault)
+        + _telegram_refusals(telegram)
     )
+
+
+def hermes_chat_env(matrix: dict, telegram: dict) -> dict:
+    """Args:
+        matrix: ``enabled``, ``homeserver``, ``user`` and ``allowed_users``
+            of services.hermes.matrix, and ``token``, the inventory access
+            token; empty leaves the token to the vault export.
+        telegram: ``enabled`` and ``allowed_users`` of
+            services.hermes.telegram, and ``token``, the bot token.
+
+    Returns:
+        The environment variables the agent's Matrix and Telegram gateways
+        read, by name; empty for a gateway that is off.
+    """
+    env = {}
+    if matrix.get("enabled"):
+        env["MATRIX_HOMESERVER"] = matrix["homeserver"]
+        env["MATRIX_USER_ID"] = matrix["user"]
+        env["MATRIX_ALLOWED_USERS"] = ",".join(
+            str(user) for user in matrix["allowed_users"]
+        )
+        if matrix.get("token"):
+            env["MATRIX_ACCESS_TOKEN"] = matrix["token"]
+    if telegram.get("enabled"):
+        env["TELEGRAM_BOT_TOKEN"] = telegram["token"]
+        env["TELEGRAM_ALLOWED_USERS"] = ",".join(
+            str(user) for user in telegram["allowed_users"]
+        )
+    return env
 
 
 def hermes_terminal_config(mode: str, ssh: dict) -> dict:
@@ -129,6 +179,7 @@ def hermes_terminal_config(mode: str, ssh: dict) -> dict:
 class FilterModule:
     def filters(self) -> dict:
         return {
+            "hermes_chat_env": hermes_chat_env,
             "hermes_refusals": hermes_refusals,
             "hermes_terminal_config": hermes_terminal_config,
         }
