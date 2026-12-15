@@ -82,9 +82,7 @@ def _copies() -> list[dict]:
 
 def _neutral() -> dict:
     return next(
-        task
-        for task in _copies()
-        if task["ansible.builtin.copy"].get("force") is False
+        task for task in _copies() if task["ansible.builtin.copy"].get("force") is False
     )
 
 
