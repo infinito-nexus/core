@@ -10,4 +10,4 @@ update:
   upstream_id: discourse-akismet
 config:
   repository: https://github.com/discourse/discourse-akismet.git
-  ref: 0703661fd497a923a8c600f8da0b925694aa0a2b
+  ref: 871531662bcf6820ad1f261b301f3ac8b2b0f391
