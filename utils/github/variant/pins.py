@@ -11,10 +11,11 @@ from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
 from utils.github.variant.network import combinations, network_states
-from utils.github.variant.pools import ARCHITECTURES, rotate
+from utils.github.variant.pools import ARCHITECTURES, DEVICE_ARCHITECTURES, rotate
 from utils.github.variant.vpn import VPN_DEPLOY_MODES, pinned_vpn_states
 from utils.packages.registry import published_architectures
 from utils.packages.schema import PackagesShapeError
+from utils.roles.devices import get_role_requires_devices
 from utils.roles.display import VARIANT_SEPARATOR
 from utils.roles.meta_lookup import get_role_architectures
 
@@ -184,9 +185,14 @@ def row_architectures(
         if declared:
             declarations.append(f"{role} ({', '.join(declared)})")
             allowed = tuple(value for value in allowed if value in declared)
+        for device in get_role_requires_devices(role):
+            capable = DEVICE_ARCHITECTURES.get(device)
+            if capable:
+                declarations.append(f"{role} requires {device} ({', '.join(capable)})")
+                allowed = tuple(value for value in allowed if value in capable)
     if not allowed:
         raise SystemExit(
-            f"{app}: meta/services.yml declares architectures for "
+            f"{app}: meta/services.yml declares architectures or devices for "
             f"{'; '.join(declarations)}, and this run permits "
             f"{', '.join(run_pool) or 'none'}. Widen the run's architecture "
             f"pool or the declarations."
