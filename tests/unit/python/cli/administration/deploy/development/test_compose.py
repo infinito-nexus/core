@@ -57,6 +57,37 @@ class TestComposeUpRetries(unittest.TestCase):
         sleep_mock.assert_any_call(30)
         self.assertTrue(all(call.args == (30,) for call in sleep_mock.call_args_list))
 
+        recreate = ["up", "--force-recreate", "-d", "--no-build", "coredns", "infinito"]
+        self.assertEqual(
+            [call.args[0] for call in compose.run.call_args_list],
+            [args, recreate, recreate],
+        )
+
+    @patch("time.sleep", autospec=True)
+    def test_compose_up_with_retries_recreates_on_every_retry_until_exhausted(
+        self, sleep_mock: MagicMock
+    ) -> None:
+        compose = self._compose()
+        compose.run = MagicMock(
+            side_effect=subprocess.CalledProcessError(
+                1, ["docker", "compose"], "out", "err"
+            )
+        )
+        args = ["up", "-d", "registry-cache", "coredns", "infinito"]
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            compose._compose_up_with_retries(args, attempts=3, delay_s=1)
+
+        argvs = [call.args[0] for call in compose.run.call_args_list]
+        self.assertEqual(argvs[0], args)
+        self.assertNotIn("--force-recreate", argvs[0])
+        self.assertEqual(
+            argvs[1:],
+            [["up", "--force-recreate", "-d", "registry-cache", "coredns", "infinito"]]
+            * 2,
+        )
+        self.assertEqual(args, ["up", "-d", "registry-cache", "coredns", "infinito"])
+
     @patch("time.sleep", autospec=True)
     def test_compose_up_with_retries_raises_after_exhausting_attempts(
         self, sleep_mock: MagicMock
@@ -94,7 +125,9 @@ class TestComposeUpRetries(unittest.TestCase):
         args = ["up", "-d", "coredns", "infinito"]
         compose._compose_up_with_retries(args, attempts=6, delay_s=30)
 
-        self.assertEqual(compose.run.call_count, 1)
+        compose.run.assert_called_once_with(
+            ["up", "-d", "coredns", "infinito"], check=True
+        )
         sleep_mock.assert_not_called()
 
     @patch.dict(
