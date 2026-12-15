@@ -8,7 +8,10 @@ from . import PROJECT_ROOT
 
 FIXTURE = PROJECT_ROOT / "roles/web-app-semaphore/files/playwright/workspace-fixture.js"
 INTERNALS = PROJECT_ROOT / "tests/unit/javascript/utils/internals.js"
-DRIVER = PROJECT_ROOT / "tests/integration/roles/web-app-semaphore/fixtures/shared_target_request.js"
+DRIVER = (
+    PROJECT_ROOT
+    / "tests/integration/roles/web-app-semaphore/fixtures/shared_target_request.js"
+)
 NAME = "auth.pw.ws-00000000-0000-4000-8000-000000000000.ws.main.example.invalid"
 
 
