@@ -5,6 +5,8 @@ set -euo pipefail
 # (e.g. one PR per role under roles/), instead of a single combined PR.
 # The actual dedup/push/PR logic is reused from pr.sh; this wrapper only
 # isolates one entry's changes per call.
+# Param: UPDATE_ENTRY_HOOK, optional: a script run once each entry is isolated;
+# every path it prints joins that entry's PR.
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -47,12 +49,20 @@ for entry in "${entries[@]}"; do
 	git checkout --quiet --force --detach "${base}"
 	git checkout --quiet "${scratch}" -- "${ROOT}/${entry}/"
 
+	extra=()
+	if [[ -n "${UPDATE_ENTRY_HOOK:-}" ]]; then
+		hooked="$(bash "${UPDATE_ENTRY_HOOK}")"
+		if [[ -n "${hooked}" ]]; then
+			mapfile -t extra <<<"${hooked}"
+		fi
+	fi
+
 	UPDATE_BRANCH_SUFFIX="${entry}-${date_suffix}" \
 		UPDATE_DEDUPE_PREFIX="${UPDATE_BRANCH_PREFIX}-${entry}-" \
 		UPDATE_COMMIT_MESSAGE="${UPDATE_COMMIT_MESSAGE} (${entry})" \
 		UPDATE_PR_TITLE="${UPDATE_PR_TITLE} (${entry})" \
 		UPDATE_PR_BODY="${UPDATE_PR_BODY}"$'\n\n'"Scope: \`${ROOT}/${entry}\`." \
-		bash "${SCRIPT_DIR}/pr.sh" "${ROOT}/${entry}"
+		bash "${SCRIPT_DIR}/pr.sh" "${ROOT}/${entry}" "${extra[@]}"
 done
 
 git checkout --quiet --force --detach "${base}" || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error

@@ -58,4 +58,16 @@ A model meant only for small hosts narrows `requires.arch`: LFM3-1.7B declares `
 
 ## Updater 🔄
 
-The scheduled updater `cli/contributing/update/models` is not built yet. It will read the manifests and the artefacts through [schema.py](../../../../utils/models/schema.py) (`models`, `binding`, `registry_key`) and open one pull request per role when a pinned model is deprecated or a newer version of the same family exists.
+The scheduled updater `python -m cli.contributing.update.models` reads the manifests and the artefacts bound to them through [schema.py](../../../../utils/models/schema.py) and asks one keyless upstream per kind. It never leaves the family or the provider of a model, and it skips a model whose key line carries `# nocheck: unwatched-model <reason>`, a `mock` model and a role whose lifecycle lacks `version-update`.
+
+| Kind | Upstream | Bump |
+|---|---|---|
+| `remote` | the LiteLLM registry `model_prices_and_context_window.json` | a newer id of the same provider and `mode` whose numbers masked equal the pinned id's (so a dated snapshot or another family never qualifies) rewrites `model`, `version` and `alias` when it equalled `model`; without one, a `deprecation_date` at most 60 days ahead is recorded as `deprecates` |
+| `huggingface` | `huggingface.co/api/models/<repo>/revision/main` | a commit at `main` that changes a pinned file moves `revision`, the url ref, `sha256` and `bytes` of every bound file together; a file missing at `main` is reported, not bumped |
+| `ollama` | the registry manifest of the tag | a tag that moved to a new manifest digest rewrites `digest` |
+| `github_release` | the releases API of the repository | the newest stable release moves url, revision, `sha256` and `bytes` of every bound asset |
+| `argos` | the argospm index | a newer package of the same language pair rewrites url, revision, `sha256`, `bytes` and `unpacked_bytes` |
+
+`version` follows the step: patch for a new revision or digest of the same release, minor for a point release, major for a new generation. Patch and minor bumps open one pull request per role through `scripts/github/update/open/role_prs.sh`; a major bump opens a separate pull request marked breaking (`--breaking`). A bump that changes the store floor of [svc-ai-models](../../../../roles/svc-ai-models/meta/services.yml) rewrites its `min_storage` in the same pull request (`--floor`, the `UPDATE_ENTRY_HOOK` of `role_prs.sh`).
+
+The updater caches every answer: the pin, the newer pin upstream and since when upstream has had it, the earliest of the day upstream names, the first run that saw it and the cached day. `--gate` exits non-zero, naming the pin, when a pin has not moved while upstream has had a newer same-family version for longer than `MAX_AGE_DAYS`. The `update-model-pins` job of [cron-update.yml](../../../../.github/workflows/cron-update.yml) runs all three steps and keeps the cache between runs.
