@@ -29,6 +29,29 @@ wait_swarm_active() {
 	exit 1
 }
 
+print_holders() {
+	local nets net
+	if ! nets="$(docker network ls -q --no-trunc --filter "${LABEL}")"; then
+		return 0
+	fi
+	for net in ${nets}; do
+		echo "    ${node}: holders of network ${net} (names and IDs only):"
+		if ! docker network inspect --verbose "${net}" \
+			--format '      containers: {{range .Containers}}{{.Name}} {{end}}'; then
+			echo "      network inspect failed"
+		fi
+		if ! docker network inspect --verbose "${net}" \
+			--format '      services: {{range $id, $svc := .Services}}{{$id}} {{end}}'; then
+			echo "      network inspect failed"
+		fi
+		if [ "${control}" = "true" ] && ! docker service ls -q | xargs -r docker service inspect \
+			--format '      service: {{.ID}} {{.Spec.Name}} ns={{index .Spec.Labels "com.docker.stack.namespace"}} nets={{range .Spec.TaskTemplate.Networks}}{{.Target}} {{end}}' |
+			awk -v n="${net}" 'index($0, n)'; then
+			echo "      service inspect failed"
+		fi
+	done
+}
+
 wait_gone 60 && exit 0
 
 echo "    ${node}: ${STACK_NAME} networks still present after 120s:"
@@ -39,6 +62,7 @@ if ! control="$(docker info --format '{{.Swarm.ControlAvailable}}')"; then
 	exit 1
 fi
 if [ "${control}" = "true" ]; then
+	print_holders
 	echo "    ${node}: manager, removing them through the swarm API"
 	if ! docker network ls -q --filter "${LABEL}" | xargs -r docker network rm; then
 		echo "    ${node}: network rm reported an error, re-checking"
@@ -52,6 +76,7 @@ fi
 if ! wait_gone 60; then
 	echo "FAILURE: ${node} still holds ${STACK_NAME} networks after cleanup"
 	docker network ls --filter "${LABEL}"
+	print_holders
 	exit 1
 fi
 echo "    ${node}: ${STACK_NAME} networks gone"
