@@ -13,6 +13,6 @@ permissions:
 
 jobs:
   verify:
-    uses: [[ core_slug ]]/.github/workflows/call-role-verify.yml@[[ core_commit ]] # [[ core_version ]]
+    uses: [[ core_slug ]]/.github/workflows/[[ verify_workflow ]]@[[ core_commit ]] # [[ core_version ]]
     with:
       role: [[ role ]]

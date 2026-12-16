@@ -6,7 +6,7 @@ As a role author, I want to create an Infinito.Nexus role in its own repository 
 
 ## Context (2026-12-16, base fcf042cb6b)
 
-- [046](046-custom-roles.md) pulls inventory-declared custom roles `web-app-cst-<name>` into `roles/`; [129](129-custom-roles-manifest.md) pins public ones in `meta/custom_roles.yml` (one entry, `web-app-cst-cosmos`) with an updater in `cron-update.yml`; [099](099-role-skeleton.md) renders a role skeleton from Jinja templates ([cli/contributing/role/skeleton/](../../cli/contributing/role/skeleton/)).
+- [046](046-custom-roles.md) pulls inventory-declared custom roles `web-app-cst-<name>` into `roles/`; [129](129-custom-roles-manifest.md) pins public ones in `meta/custom_roles.yml` (one entry, `web-app-cst-cosmos`) with an updater in `cron-update.yml`; [099](099-role-skeleton.md) renders a role skeleton from Jinja templates ([cli/contributing/role/skeleton/render.py](../../cli/contributing/role/skeleton/render.py)).
 - Wrapper roles live inside product repositories today (`cosmos/ansible/roles/web-app-cst-cosmos`, `quality/ansible/roles/web-app-cst-quality-check`), mixed with code under another licence.
 - Nothing states which core version a role works with, no workflow lets a role repository run core's checks, the README and Sphinx overviews skip custom roles, and nothing audits a repository for misplaced or non-standard roles.
 

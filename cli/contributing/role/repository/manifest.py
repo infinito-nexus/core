@@ -5,6 +5,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from cli.administration.roles.manifest import read_manifest
+from cli.contributing.role.repository.pin import (
+    CORE_KEY,
+    CORE_REPOSITORY,
+    Core,
+    parse_core,
+)
 from cli.contributing.role.skeleton.manifest import Manifest as ApplicationManifest
 from cli.contributing.role.skeleton.manifest import fields as application_fields
 from cli.contributing.role.skeleton.manifest import validate as validate_application
@@ -34,16 +40,11 @@ TYPES = ROLE_TYPES
 YEARS = (1970, 9999)
 LICENSE_DIR = PROJECT_ROOT / "templates" / "roles" / "licenses"
 LICENSE_SUFFIX = ".tmpl"
-CORE_SLUG = "infinito-nexus/core"
-CORE_REPOSITORY = f"https://github.com/{CORE_SLUG}"
 APPLICATION_KEY = "application"
-CORE_KEY = "core"
 REQUIRED_BY_KEY = "required_by"
 REQUIRED_BY_KINDS = ("categories", "roles")
 DERIVED = ("name", "description")
 
-_VERSION = re.compile(r"^v\d+\.\d+\.\d+$", re.ASCII)
-_COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _OWNER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$")
 _JINJA = re.compile(r"{{|{%|{#|\[\[|\[%|\[#")
 
@@ -75,20 +76,6 @@ class Field:
         if self.choices is not None:
             out["choices"] = list(self.choices)
         return out
-
-
-@dataclass(frozen=True)
-class Core:
-    """
-    Args:
-        repository: the core repository URL.
-        version: the release tag ``vX.Y.Z``.
-        commit: the 40-hex commit the tag points at.
-    """
-
-    repository: str
-    version: str
-    commit: str
 
 
 @dataclass(frozen=True)
@@ -400,35 +387,6 @@ def _maintainer(data: dict[str, Any], errors: list[str]) -> str:
     return value
 
 
-def _core(data: dict[str, Any], errors: list[str]) -> Core:
-    value = data.get(CORE_KEY)
-    if not isinstance(value, dict):
-        errors.append(f"{CORE_KEY}: required mapping of repository, version and commit")
-        return Core("", "", "")
-    errors.extend(
-        f"{CORE_KEY}.{key}: unknown field"
-        for key in value
-        if key not in ("repository", "version", "commit")
-    )
-    repository = value.get("repository")
-    if repository != CORE_REPOSITORY:
-        errors.append(
-            f"{CORE_KEY}.repository: must be {CORE_REPOSITORY}, the repository the "
-            f"verify caller runs, got {repository!r}"
-        )
-    version = value.get("version")
-    if not isinstance(version, str) or not _VERSION.fullmatch(version):
-        errors.append(
-            f"{CORE_KEY}.version: must be a release tag vX.Y.Z, got {version!r}"
-        )
-    commit = value.get("commit")
-    if not isinstance(commit, str) or not _COMMIT.fullmatch(commit):
-        errors.append(
-            f"{CORE_KEY}.commit: must be a full 40-hex lower-case commit, got {commit!r}"
-        )
-    return Core(str(repository), str(version), str(commit))
-
-
 def _scoped(problem: str, entity: str) -> str:
     key, _, rest = problem.partition(":")
     if key == "name":
@@ -494,7 +452,7 @@ def validate(data: Any) -> tuple[Manifest | None, list[str]]:
         maintainer=_maintainer(data, errors),
         year=_year(data, errors),
         required_by=_required_by(data, role, errors),
-        core=_core(data, errors),
+        core=parse_core(data, errors),
         application=_application(data, role_type, role, description, errors),
     )
     return (None, errors) if errors else (manifest, [])

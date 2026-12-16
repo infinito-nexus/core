@@ -5,11 +5,8 @@ import os
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from cli.contributing.role.repository.manifest import (
-    CORE_SLUG,
-    LICENSE_DIR,
-    LICENSE_SUFFIX,
-)
+from cli.contributing.role.repository.manifest import LICENSE_DIR, LICENSE_SUFFIX
+from cli.contributing.role.repository.pin import CORE_SLUG
 from cli.contributing.role.skeleton import render as skeleton
 from cli.contributing.role.skeleton.render import (
     SUFFIX,
@@ -39,6 +36,8 @@ TEMPLATE_DIR = PROJECT_ROOT / "templates" / "roles" / "repository"
 TYPES_DIR = PROJECT_ROOT / "templates" / "roles" / "types"
 COMMON_TYPE_DIR = TYPES_DIR / "common"
 CALLER = PurePosixPath(".github", "workflows", "verify.yml")
+VERIFY_WORKFLOW = "call-role-verify.yml"
+PIN_FILE = "infinito.yml"
 LICENSE_FILE = "LICENSE"
 ROLES_DIR = "roles"
 
@@ -54,6 +53,7 @@ def repository_name(role: str) -> str:
 def _caller_variables(core_version: str, core_commit: str, role: str) -> dict[str, str]:
     return {
         "core_slug": CORE_SLUG,
+        "verify_workflow": VERIFY_WORKFLOW,
         "core_version": core_version,
         "core_commit": core_commit,
         "role": role,
