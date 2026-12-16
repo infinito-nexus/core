@@ -7,6 +7,7 @@ from pathlib import Path
 from cli.contributing.role.repository import render as repository
 from cli.contributing.role.repository.manifest import TYPES
 from cli.contributing.role.skeleton.render import RenderError
+from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.required_by_coverage import role_has_required_by, role_is_invokable
@@ -38,6 +39,7 @@ ROOT_FILES = {
     CALLER.as_posix(),
     UPDATE.as_posix(),
     RELEASE.as_posix(),
+    *(f".github/scripts/{name}.sh" for name in ("pin", "release", "update")),
 }
 
 
@@ -162,6 +164,19 @@ class TestWorkflows(RepositoryCase, unittest.TestCase):
         )
         self.assertTrue(workflow_path.startswith(repository.CORE_SLUG + "/"))
 
+    def test_the_caller_grants_every_permission_core_s_verify_requests(self):
+        granted = _yaml(self.root / CALLER)["permissions"]
+        called = PROJECT_ROOT / WORKFLOWS / repository.VERIFY_WORKFLOW
+        requested = _yaml(called)["permissions"]
+        self.assertEqual(
+            {},
+            {
+                scope: level
+                for scope, level in requested.items()
+                if granted.get(scope) not in (level, "write")
+            },
+        )
+
     def test_the_caller_runs_on_core_release_dispatch(self):
         triggers = _triggers(_yaml(self.root / CALLER))
         self.assertEqual(
@@ -234,6 +249,23 @@ class TestTarget(RepositoryCase, unittest.TestCase):
             self.render(parsed)
         self.assertIn(parsed.role, raised.exception.errors[0])
         self.assertFalse(self.target.exists())
+
+    def test_a_registry_role_of_the_same_entity_is_refused_for_every_type(self):
+        self.listed = frozenset({"web-app-cst-cosmos"})
+        for base in BASES.values():
+            role = base["role"].replace("notesexample", "cosmos")
+            role = role.replace("notesreader", "cosmos")
+            with self.subTest(role=role):
+                self.setUp()
+                with self.assertRaises(RenderError):
+                    self.render(manifest(base, role=role))
+                self.assertFalse(self.target.exists())
+
+    def test_a_registry_role_of_the_same_name_is_refused(self):
+        parsed = manifest(SYSTEM_SERVICE)
+        self.listed = frozenset({parsed.role})
+        with self.assertRaises(RenderError):
+            self.render(parsed)
 
     def test_a_system_service_sharing_an_in_tree_entity_is_refused(self):
         self.in_tree = (Path("/core/roles/web-app-notesexample"),)

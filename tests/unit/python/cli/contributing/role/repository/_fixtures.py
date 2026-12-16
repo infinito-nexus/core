@@ -83,6 +83,7 @@ def fields_of(errors: list[str]) -> list[str]:
 
 class RepositoryCase:
     in_tree: tuple[Path, ...] = ()
+    listed: frozenset[str] = frozenset()
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -96,6 +97,7 @@ class RepositoryCase:
     def core(self):
         with (
             mock.patch.object(repository, "iter_role_dirs", side_effect=self._roles),
+            mock.patch.object(repository, "registry_roles", return_value=self.listed),
             mock.patch.object(skeleton, "iter_role_dirs", side_effect=self._roles),
             mock.patch.object(skeleton, "iter_subnets", side_effect=lambda: iter([])),
             mock.patch.object(

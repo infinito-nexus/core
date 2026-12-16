@@ -277,14 +277,22 @@ def required_by_categories() -> set[str]:
     return {path for path in paths if path in categories_of(path)}
 
 
+def registry_roles() -> frozenset[str]:
+    """
+    Returns:
+        Every role the official registry of this checkout lists, pulled or not.
+    """
+    registry, _ = read_manifest(PROJECT_ROOT / MANIFEST_FILE, PROJECT_ROOT / "roles")
+    return registry.listed
+
+
 def required_by_roles() -> set[str]:
     """
     Returns:
         Every role directory of core plus every role the official registry
         lists, pulled or not.
     """
-    registry, _ = read_manifest(PROJECT_ROOT / MANIFEST_FILE, PROJECT_ROOT / "roles")
-    return {role_dir.name for role_dir in iter_role_dirs()} | registry.listed
+    return {role_dir.name for role_dir in iter_role_dirs()} | registry_roles()
 
 
 def _required_by_errors(kind: str, items: list[str]) -> list[str]:

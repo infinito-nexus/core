@@ -5,7 +5,11 @@ import os
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from cli.contributing.role.repository.manifest import LICENSE_DIR, LICENSE_SUFFIX
+from cli.contributing.role.repository.manifest import (
+    LICENSE_DIR,
+    LICENSE_SUFFIX,
+    registry_roles,
+)
 from cli.contributing.role.repository.pin import CORE_SLUG
 from cli.contributing.role.skeleton import render as skeleton
 from cli.contributing.role.skeleton.render import (
@@ -21,7 +25,7 @@ from utils.cache.yaml import load_yaml_any
 from utils.distros import galaxy_platforms
 from utils.meta.scan import iter_role_dirs
 from utils.roles.custom import COMMUNITY_TOPIC as TOPIC
-from utils.roles.custom import REPOSITORY_PREFIX
+from utils.roles.custom import MANIFEST_FILE, REPOSITORY_PREFIX
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
     ROLE_FILE_META_USERS,
@@ -154,12 +158,18 @@ def collisions(manifest: Manifest) -> list[str]:
     Returns:
         One ``role: <problem>`` line for an in-tree role of the same name,
         for a non-application role one per in-tree role of the same entity
-        name, and for a ``user`` role one per in-tree role that declares the
-        entity as a user already; the skeleton checks the entity of an
+        name, for a ``user`` role one per in-tree role that declares the
+        entity as a user already, and one per registry role of the same name
+        or entity name; the skeleton checks the in-tree entity of an
         application.
     """
     entity = entity_name(manifest.role)
-    errors = []
+    errors = [
+        f"role: {manifest.role} collides with {listed}, which {MANIFEST_FILE} "
+        "lists; pick another name"
+        for listed in sorted(registry_roles())
+        if listed == manifest.role or entity_name(listed) == entity
+    ]
     for role_dir in iter_role_dirs():
         if role_dir.name == manifest.role:
             errors.append(

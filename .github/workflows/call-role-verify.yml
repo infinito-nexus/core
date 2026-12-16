@@ -26,6 +26,9 @@ jobs:
     outputs:
       commit: ${{ steps.pin.outputs.commit }}
       jobs: ${{ steps.jobs.outputs.jobs }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: "⬇️ Checkout the role repository"
         uses: actions/checkout@v7.0.0
@@ -34,15 +37,7 @@ jobs:
 
       - name: "📌 Read the core pin"
         id: pin
-        shell: bash
-        run: |
-          set -euo pipefail
-          commit="$(sed -n 's/^  commit: "\([0-9a-f]\{40\}\)"$/\1/p' role-repository/infinito.yml)"
-          if [ -z "${commit}" ]; then
-            echo "::error title=core pin::role-repository/infinito.yml core.commit is no 40-hex commit" >&2
-            exit 1
-          fi
-          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+        run: grep -oP '^\s+commit:\s+"\K[0-9a-f]{40}(?="$)' role-repository/infinito.yml | sed 's/^/commit=/' >> "$GITHUB_OUTPUT"
 
       - name: "⬇️ Checkout core at the pin"
         uses: actions/checkout@v7.0.0
@@ -52,8 +47,7 @@ jobs:
           path: core
 
       - name: "🧩 Place the role"
-        shell: bash
-        run: cp -a "role-repository/roles/${ROLE}" "core/roles/${ROLE}"
+        run: core/scripts/github/custom_roles/verify/place.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}"
 
       - name: 🔧 Set up Python
         uses: actions/setup-python@v6
@@ -63,24 +57,11 @@ jobs:
           cache-dependency-path: core/pyproject.toml
 
       - name: 📦 Install core (host venv)
-        shell: bash
-        working-directory: core
-        run: |
-          make install-force
-          # shellcheck source=/dev/null
-          source scripts/meta/env/load.sh
-          echo "${VENV}/bin" >> "${GITHUB_PATH}"
+        run: core/scripts/github/custom_roles/verify/install.sh
 
       - name: "🧮 Compute the job list and check the three hashes"
         id: jobs
-        shell: bash
-        working-directory: core
-        run: |
-          set -euo pipefail
-          list="${GITHUB_WORKSPACE}/job-list.json"
-          python3 -m cli.contributing.role.verify jobs --role "${ROLE}" --output "${list}"
-          python3 -m cli.contributing.role.verify check --repository "${GITHUB_WORKSPACE}/role-repository" --role "${ROLE}" --job-list "${list}"
-          echo "jobs=$(cat "${list}")" >> "$GITHUB_OUTPUT"
+        run: core/scripts/github/custom_roles/verify/plan.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}" "${GITHUB_WORKSPACE}/job-list.json"
 
       - name: "⬆️ Upload the job list"
         uses: actions/upload-artifact@v7
@@ -124,7 +105,7 @@ jobs:
           path: core
 
       - name: "🧩 Place the role"
-        run: cp -a "${GITHUB_WORKSPACE}/role-repository/roles/${ROLE}" "roles/${ROLE}"
+        run: ./scripts/github/custom_roles/verify/place.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}"
 
       - name: "🔍 Resolve the core image owner"
         run: echo "GITHUB_REPOSITORY_OWNER=${CORE_REPOSITORY%%/*}" >> "$GITHUB_ENV"
@@ -133,24 +114,23 @@ jobs:
         run: ./scripts/github/runner/assert_architecture.sh
 
       - name: 💽 Prepare the runner disk, swap and kernel limits
-        run: |
-          set -euo pipefail
-          ./scripts/github/runner/mount_spare_disk.sh /mnt 75
-          ./scripts/github/runner/relocate_docker_dataroot.sh 75
-          ./scripts/github/runner/enlarge_swap.sh
-          ./scripts/github/runner/raise_sysctl_floors.sh roles/svc-runner/vars/main.yml
+        run: ./scripts/github/custom_roles/verify/runner.sh
+
+      - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
+        run: make security-apparmor-teardown
 
       - name: 📦 Install jq and iproute2
         run: ./scripts/install/apt.sh jq iproute2
 
+      - name: "🔍 Name the swarm after the role"
+        if: ${{ matrix.mode == 'swarm' }}
+        run: echo "SWARM_NAME=${APP_ID}" >> "$GITHUB_ENV"
+
       - name: "📥 Load swarm topology SPOT into job env"
         if: ${{ matrix.mode == 'swarm' }}
-        run: |
-          echo "SWARM_NAME=${APP_ID}" >> "$GITHUB_ENV"
-          scripts/tests/deploy/swarm/utils/topology/export.sh
+        run: scripts/tests/deploy/swarm/utils/topology/export.sh
 
       - name: 🔧 Set up Python
-        if: ${{ matrix.mode == 'swarm' }}
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -158,12 +138,17 @@ jobs:
           cache-dependency-path: core/pyproject.toml
 
       - name: 📦 Install core (host venv)
+        run: ./scripts/github/custom_roles/verify/install.sh
+
+      - name: 📥 Pull the pinned custom roles
         if: ${{ matrix.mode == 'swarm' }}
-        run: |
-          make install-force
-          # shellcheck source=/dev/null
-          source scripts/meta/env/load.sh
-          echo "${VENV}/bin" >> "${GITHUB_PATH}"
+        run: make roles-pull
+
+      - name: "🔬 Provide and pin the row's vulnerability databases"
+        if: ${{ matrix.engine != '' }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: ./scripts/github/custom_roles/verify/databases.sh "${ENGINE}"
 
       - name: "🚀 Drill the role on its swarm"
         if: ${{ matrix.mode == 'swarm' }}
