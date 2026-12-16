@@ -99,6 +99,23 @@ def _telegram_refusals(telegram: dict) -> list[str]:
     return refusals
 
 
+def hermes_charter_refusals(charter: dict) -> list[str]:
+    """Args:
+        charter: ``enabled``, ``repository``, ``branch`` and ``path`` of
+            services.hermes.charter.
+
+    Returns:
+        One refusal per key an enabled charter lacks; empty otherwise.
+    """
+    if not charter.get("enabled"):
+        return []
+    return [
+        f"services.hermes.charter.enabled needs services.hermes.charter.{key}"
+        for key in ("repository", "branch", "path")
+        if not charter.get(key)
+    ]
+
+
 def hermes_refusals(
     terminal: dict, facts: dict, vault: dict, matrix: dict, telegram: dict
 ) -> list[str]:
@@ -189,6 +206,7 @@ class FilterModule:
     def filters(self) -> dict:
         return {
             "hermes_chat_env": hermes_chat_env,
+            "hermes_charter_refusals": hermes_charter_refusals,
             "hermes_refusals": hermes_refusals,
             "hermes_terminal_config": hermes_terminal_config,
         }

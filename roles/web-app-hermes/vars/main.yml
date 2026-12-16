@@ -81,8 +81,18 @@ HERMES_TELEGRAM_SETTINGS: >-
                                 'token': lookup('config', application_id, 'secrets.credentials.telegram_bot_token')}) }}
 HERMES_CHAT_ENV: "{{ HERMES_MATRIX_SETTINGS | hermes_chat_env(HERMES_TELEGRAM_SETTINGS) }}"
 
+HERMES_HOME: "{{ lookup('volume', application_id, 'hermes_data').target }}"
+HERMES_CHARTER: "{{ lookup('config', application_id, 'services.hermes.charter') }}"
+HERMES_CHARTER_ENABLED: "{{ HERMES_CHARTER.enabled | bool }}"
+HERMES_CHARTER_CLONE: "{{ [ HERMES_HOME, 'charter' ] | path_join }}"
+HERMES_CHARTER_SOURCE: "{{ [ HERMES_CHARTER_CLONE, HERMES_CHARTER.path ] | path_join }}"
+HERMES_CHARTER_SOUL: "{{ [ HERMES_HOME, 'SOUL.md' ] | path_join }}"
+HERMES_CHARTER_SKILLS_SOURCE: "{{ [ HERMES_CHARTER_CLONE, HERMES_CHARTER.skills ] | path_join if HERMES_CHARTER.skills else '' }}"
+HERMES_CHARTER_SKILLS_TARGET: "{{ [ HERMES_HOME, 'skills', 'charter' ] | path_join }}"
+
 HERMES_REFUSALS: >-
   {{ {'mode': HERMES_TERMINAL_MODE, 'snapshot_required': HERMES_SNAPSHOT.required | bool, 'snapshot_api': HERMES_SNAPSHOT.api, 'snapshot_server_certificate': HERMES_SNAPSHOT.server_certificate}
      | hermes_refusals(ansible_facts,
                        {'enabled': HERMES_VAULT_ENABLED | bool, 'url': HERMES_VAULT.url, 'credentials': HERMES_VAULT_BOOTSTRAP},
-                       HERMES_MATRIX_SETTINGS, HERMES_TELEGRAM_SETTINGS) }}
+                       HERMES_MATRIX_SETTINGS, HERMES_TELEGRAM_SETTINGS)
+     + (HERMES_CHARTER | combine({'enabled': HERMES_CHARTER_ENABLED | bool}) | hermes_charter_refusals) }}

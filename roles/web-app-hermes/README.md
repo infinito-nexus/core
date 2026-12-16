@@ -145,6 +145,30 @@ With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `s
 
 With `services.hermes.telegram.enabled`, the agent's Telegram gateway signs in with the bot token in the credential `telegram_bot_token` and answers only the numeric Telegram user IDs in `services.hermes.telegram.allowed_users`. The deploy refuses an enabled gateway without the token or without allowed users. It is off by default.
 
+## Charter
+
+With `services.hermes.charter.enabled`, the agent takes its persona and rules from a Git repository instead of Hermes' default identity. It is off by default; the deploy refuses it without `repository`, `branch` (`main`) and `path` (`inner`).
+
+```yaml
+applications:
+  web-app-hermes:
+    services:
+      hermes:
+        charter:
+          enabled: true
+          repository: https://github.com/kevinveenbirkenbach/walle.git
+```
+
+On every container start `/etc/cont-init.d/00-sync-charter` runs before the image's `01-hermes-setup`. The first start clones the branch shallow into `/opt/data/charter`; later starts fetch it and hard-reset that clone onto the branch, discarding anything changed in it, because it is a read-only mirror. Every `*.md` file of `path` is then copied into `/opt/data`, the agent's `HERMES_HOME`: Hermes reads `SOUL.md` from there only, and the setup hook seeds its starter persona only while none exists. Hermes discovers `AGENTS.md` in the terminal's working directory, not in `/opt/data`, so a charter keeps its rules in `SOUL.md` and its procedures as skills: a non-empty `skills` names a directory of the repository whose skill folders replace `/opt/data/skills/charter` on every start, where Hermes loads each one only when a task needs it.
+
+| Start | Outcome |
+| --- | --- |
+| Branch reachable | Clone at the branch head, copies refreshed |
+| Branch unreachable, earlier clone present | The earlier charter stays, an `[infinito] CHARTER:` line goes to stderr |
+| No clone and branch unreachable, or no `SOUL.md` in `path` | The hook fails and `S6_BEHAVIOUR_IF_STAGE2_FAILS=2` stops the container, so the agent never runs with the default persona |
+
+The deploy fails unless `/opt/data/SOUL.md` in the running container equals the one in the clone.
+
 ## MCP Client
 
 Hermes consumes MCP; it does not serve one in this deployment. Every MCP server

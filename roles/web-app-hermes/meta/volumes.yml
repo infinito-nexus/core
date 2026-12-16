@@ -21,6 +21,15 @@ hermes_config_seed_hook:
     - service: hermes
       target: /etc/cont-init.d/00-seed-config
 
+hermes_charter_sync_hook:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'charter-sync.sh' ] | path_join }}"
+  mode: "0755"
+  mounts:
+    - service: hermes
+      target: /etc/cont-init.d/00-sync-charter
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.charter.enabled') | bool }}"
+
 hermes_design_theme:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"

@@ -84,6 +84,12 @@ hermes:
   telegram:
     enabled: false
     allowed_users: []
+  charter:
+    enabled: false
+    repository: ""
+    branch: main
+    path: inner
+    skills: ""
 
 # nocheck: dynamic-flag - the web UI is a role-local off-switch; no provider role exists whose group membership could decide it
 webui:
