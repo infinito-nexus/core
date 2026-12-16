@@ -1615,7 +1615,7 @@ exports.register = function (shared) {
     });
 
     test("members: sync mirrors the organization", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 4 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1760,7 +1760,7 @@ exports.register = function (shared) {
     });
 
     test("members: a suspended workspace runs no member task", async ({ page, browser }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(
         resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS + 2 * SIGN_IN_MS),
       );
@@ -1854,7 +1854,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy retried after the organization is gone succeeds", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1881,7 +1881,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
