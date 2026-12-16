@@ -39,6 +39,7 @@
     entrypoint: ["{{ WAZUH_INDEXER_ENTRYPOINT_TARGET }}"]
     command:
       - "opensearch"
+      - "-Ebootstrap.memory_lock=false"
       - "-Ecluster.initial_cluster_manager_nodes={{ WAZUH_INDEXER_CONTAINER }}"
       - "-Ecluster.name=wazuh-cluster"
       - "-Ecluster.routing.allocation.disk.threshold_enabled=false"
