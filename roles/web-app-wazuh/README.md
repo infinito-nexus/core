@@ -76,12 +76,25 @@ Wazuh 5 cannot be upgraded in place: the manager moved from `/var/ossec` to `/va
 The role therefore deploys 5.0 on new volumes (`wazuh5_*`) and leaves the 4.x volumes (`wazuh_*`) untouched.
 On a host that runs the 4.x stack:
 
-1. To keep the 4.x alerts, take a snapshot of `wazuh-alerts-4.x-*` from the 4.x indexer before the upgrade, as the upstream [migration guide](https://github.com/wazuh/wazuh-docker/blob/v5.0.0/docs/ref/migration.md#historical-data) describes, and restore it into the 5.0 indexer afterwards.
-2. In swarm mode, remove the 4.x stack first (`docker stack rm <stack>`): the deploy refuses to issue the 5.0 certificates under a running stack.
-3. Deploy. The 5.0 stack starts empty, and every account is created again from the inventory's credentials.
-4. Once the 5.0 stack works, delete the 4.x volumes (`wazuh_manager_*`, `wazuh_indexer_data`, `wazuh_dashboard_*`).
+1. To keep the 4.x alerts, take a snapshot of `wazuh-alerts-4.x-*` from the 4.x indexer before the upgrade, as the upstream [migration guide](https://github.com/wazuh/wazuh-docker/blob/v5.0.0/docs/ref/migration.md#historical-data) describes.
+2. Agents enrolled by hand against a 4.x manager keep their identity only through `wazuh-migrate-identity.py export`, which reads the stopped 4.x manager's volumes. Run it now, as the upstream guide describes; agents not carried over have to be enrolled again with a 5.0 enrollment token. This role enrolls no agents.
+3. In swarm mode, remove the 4.x stack first (`docker stack rm <stack>`): the deploy refuses to issue the 5.0 certificates under a running stack.
+4. Deploy. The 5.0 stack starts empty, and every account is created again from the inventory's credentials.
+5. Import the exported identities with `wazuh-migrate-identity.py import` and restore the alert snapshot (see below).
+6. Delete the 4.x volumes (`wazuh_manager_*`, `wazuh_indexer_data`, `wazuh_dashboard_*`) only after `wazuh-migrate-identity.py check` reports "The target matches the bundle." and the restored indices answer.
 
-Agents are not enrolled by this role. Agents enrolled by hand against a 4.x manager have to be carried over with `wazuh-migrate-identity.py`, as the upstream guide describes, or enrolled again with a 5.0 enrollment token.
+### Restoring the alert snapshot
+
+In compose mode, follow the upstream guide. In swarm mode, the compose override does not reach the indexer service; add the snapshot folder and `path.repo` to the running service instead:
+
+```bash
+docker service update \
+  --mount-add type=bind,source=<snapshot dir>,target=/mnt/snapshots,readonly \
+  --env-add path.repo=/mnt/snapshots \
+  <stack>_indexer
+```
+
+The snapshot folder must exist on the node that runs the indexer. Then register the repository and restore `alerts-4x` with the upstream guide's `_snapshot` calls against the 5.0 indexer, and check that `GET _cat/indices/wazuh-alerts-4.x-*` lists the restored indices. The next deploy removes the mount and the setting again.
 
 ## Developer Notes
 

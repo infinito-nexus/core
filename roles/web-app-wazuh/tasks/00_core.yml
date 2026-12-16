@@ -97,7 +97,7 @@
   retries: 60
   delay: 5
 
-- name: "🔍 Probe which Wazuh indexer internal accounts still hold a password the inventory no longer has"
+- name: "🔍 Probe each Wazuh indexer account for a stale stored password"
   uri_retry:
     url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_plugins/_security/authinfo"
     method: GET
@@ -124,7 +124,7 @@
   ansible.builtin.shell:
     cmd: >-
       container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
-      {{ WAZUH_INDEXER_PASSWORD_TOOL | quote }} --user {{ item.item.username | quote }} --stdin
+      {{ WAZUH_INDEXER_PASSWORD_TOOL_PATH | quote }} --user {{ item.item.username | quote }} --stdin
       >/dev/null
     stdin: "{{ item.item.password }}"
   loop: "{{ wazuh_indexer_account_probe.results | selectattr('status', 'equalto', 401) | list }}"

@@ -54,7 +54,7 @@ WAZUH_CERTS_REQUIRED_FILES:
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_INDEXER_CONTAINER ~ '-key.pem' ] | path_join }}"
 
 WAZUH_INDEXER_SECURITYADMIN: "/securityadmin.sh"
-WAZUH_INDEXER_PASSWORD_TOOL: "/password-tool.sh"
+WAZUH_INDEXER_PASSWORD_TOOL_PATH: "/password-tool.sh"
 WAZUH_INDEXER_SECURITY_CONFIG: "{{ lookup('volume', application_id, 'indexer_security_config_yml').target }}"
 WAZUH_MANAGER_API_CA: "{{ lookup('volume', application_id, 'manager_root_ca_pem').target }}"
 WAZUH_MANAGER_PYTHON: "/var/wazuh-manager/framework/python/bin/python3" # nocheck: container-var-name-lookup  in-container path, not a container name
