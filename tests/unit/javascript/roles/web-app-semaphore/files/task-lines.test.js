@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../..");
-const { safeLines } = require(path.join(PROJECT_ROOT, "roles/web-app-semaphore/files/playwright/task-lines.js"));
+const { safeLines } = require(path.join(PROJECT_ROOT, "roles/web-app-semaphore/files/playwright/lib/task-lines.js"));
 
 function picked(...lines) {
   return safeLines({ lines });

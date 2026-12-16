@@ -93,8 +93,9 @@ function query(server, name, type) {
   });
 }
 
-test("dns: the subzone is signed and transferred", async () => {
+test("dns: every server answers the subzone signed", async () => {
   expect(servers.length, "KNOT_SERVERS must name the primary").toBeGreaterThan(0);
+  test.skip(servers.length < 2, "KNOT_SERVERS names only the primary: without a secondary no transfer of the subzone is proven");
   const canaries = [];
   for (const server of servers) {
     const answer = await query(server, `_canary.${zone}`, TXT);
