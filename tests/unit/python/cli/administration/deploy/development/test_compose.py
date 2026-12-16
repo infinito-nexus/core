@@ -20,7 +20,7 @@ class TestComposeUpRetries(unittest.TestCase):
         return Compose(repo_root=Path("/tmp/infinito-nexus"), distro="arch")
 
     @patch("time.sleep", autospec=True)
-    def testup_with_retries_succeeds_after_transient_failures(
+    def test_up_with_retries_succeeds_after_transient_failures(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -57,7 +57,7 @@ class TestComposeUpRetries(unittest.TestCase):
         )
 
     @patch("time.sleep", autospec=True)
-    def testup_with_retries_recreates_on_every_retry_until_exhausted(
+    def test_up_with_retries_recreates_on_every_retry_until_exhausted(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -82,7 +82,7 @@ class TestComposeUpRetries(unittest.TestCase):
         self.assertEqual(args, ["up", "-d", "registry-cache", "coredns", "infinito"])
 
     @patch("time.sleep", autospec=True)
-    def testup_with_retries_raises_after_exhausting_attempts(
+    def test_up_with_retries_raises_after_exhausting_attempts(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -104,7 +104,7 @@ class TestComposeUpRetries(unittest.TestCase):
         self.assertTrue(all(call.args == (30,) for call in sleep_mock.call_args_list))
 
     @patch("time.sleep", autospec=True)
-    def testup_with_retries_no_sleep_if_first_try_succeeds(
+    def test_up_with_retries_no_sleep_if_first_try_succeeds(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
