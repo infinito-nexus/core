@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import sys
 import time
 from functools import partial
@@ -22,6 +23,7 @@ from utils.cache.eviction.owners import remove_as_owners, remove_in_runner
 from utils.cache.eviction.status import status
 from utils.env.handlers.infinito.infra import RUNNER_CONTAINER_KEY
 
+CACHE_WRITER = "nobody"
 POLL_SECONDS = 2.0
 TASK_TIMEOUT_SECONDS = 3600.0
 
@@ -54,7 +56,11 @@ def main() -> int:
         tools=partial(tools_running, run_command),
         nexus=partial(nexus_from_env, os.environ, POLL_SECONDS, TASK_TIMEOUT_SECONDS),
         declared=declared_digests,
-        owners=partial(remove_as_owners, remove_as=partial(remove_in_runner, runner)),
+        owners=partial(
+            remove_as_owners,
+            remove_as=partial(remove_in_runner, runner),
+            writers=frozenset({pwd.getpwnam(CACHE_WRITER).pw_uid}),
+        ),
     )
     code = evict(settings, measured, free_bytes(paths), context)
     if code == 0:

@@ -224,9 +224,22 @@ class TestSharedFolders(unittest.TestCase):
             calls.append((uid, gid, list(given)))
 
         unit = Unit(paths=paths, size=1, used_at=0)
-        left = remove_as_owners([unit], remove_as)
         info = os.lstat(paths[0].parent)
+        left = remove_as_owners([unit], remove_as, frozenset({info.st_uid}))
         self.assertEqual(calls, [(info.st_uid, info.st_gid, list(paths))])
+        self.assertEqual(left, [unit])
+
+    def test_a_unit_whose_directory_no_writer_owns_is_never_handed_on(self) -> None:
+        path = _file(self.shared / "pip" / "http-v2" / "c", 40)
+        calls: list[int] = []
+
+        def remove_as(uid: int, gid: int, given: Sequence[Path]) -> None:
+            calls.append(uid)
+
+        unit = Unit(paths=(path,), size=1, used_at=0)
+        foreign = os.lstat(path.parent).st_uid + 1
+        left = remove_as_owners([unit], remove_as, frozenset({foreign}))
+        self.assertEqual(calls, [])
         self.assertEqual(left, [unit])
 
     def test_only_a_writable_bind_at_its_host_path_takes_host_paths(self) -> None:
@@ -278,7 +291,9 @@ class TestDeniedPermission(unittest.TestCase):
                 path.unlink()
 
         out = io.StringIO()
-        owners = partial(remove_as_owners, remove_as=remove_as)
+        owners = partial(
+            remove_as_owners, remove_as=remove_as, writers=frozenset({owner.st_uid})
+        )
         settings = _settings(self.root, AMPLE, AMPLE, 0)
         context = _context(False, None, frozenset(), owners, out)
         code = evict.evict(settings, _measured(settings), FREE, context)

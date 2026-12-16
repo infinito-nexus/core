@@ -17,14 +17,19 @@ if TYPE_CHECKING:
 TIMEOUT_SECONDS = 600
 
 
-def by_owner(units: Sequence[Unit]) -> dict[tuple[int, int], list[Path]]:
+def by_owner(
+    units: Sequence[Unit], writers: frozenset[int]
+) -> dict[tuple[int, int], list[Path]]:
     """Args:
         units: units the calling user may not remove.
+        writers: the uids that write into the caches.
 
     Returns:
         Their paths, keyed by the uid and gid that own the directory holding the
         first path of each unit, whose write right a removal needs; a unit whose
-        directory is gone is left out.
+        directory is gone or owned by a uid outside writers is left out, so a
+        writer that swaps a path component for a symlink gains no rights it
+        lacks.
     """
     grouped: dict[tuple[int, int], list[Path]] = {}
     for unit in units:
@@ -32,22 +37,26 @@ def by_owner(units: Sequence[Unit]) -> dict[tuple[int, int], list[Path]]:
             info = os.lstat(unit.paths[0].parent)
         except FileNotFoundError:
             continue
-        grouped.setdefault((info.st_uid, info.st_gid), []).extend(unit.paths)
+        if info.st_uid in writers:
+            grouped.setdefault((info.st_uid, info.st_gid), []).extend(unit.paths)
     return grouped
 
 
 def remove_as_owners(
-    units: Sequence[Unit], remove_as: Callable[[int, int, Sequence[Path]], None]
+    units: Sequence[Unit],
+    remove_as: Callable[[int, int, Sequence[Path]], None],
+    writers: frozenset[int],
 ) -> list[Unit]:
     """Args:
         units: units the calling user may not remove, every path already checked
             to lie inside its cache.
         remove_as: removes paths with the rights of a uid and gid.
+        writers: the uids that write into the caches; see :func:`by_owner`.
 
     Returns:
         The units of which a path remains.
     """
-    for (uid, gid), paths in sorted(by_owner(units).items()):
+    for (uid, gid), paths in sorted(by_owner(units, writers).items()):
         remove_as(uid, gid, paths)
     return [unit for unit in units if any(os.path.lexists(path) for path in unit.paths)]
 
