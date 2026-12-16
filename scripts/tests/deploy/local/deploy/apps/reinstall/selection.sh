@@ -28,6 +28,8 @@ cd "${REPO_ROOT}"
 # shellcheck source=scripts/meta/env/load.sh
 source "scripts/meta/env/load.sh"
 
+# shellcheck source=scripts/tests/deploy/local/utils/lib.sh
+source "${SCRIPT_DIR}/../../../utils/lib.sh"
 # shellcheck source=scripts/tests/deploy/local/utils/cache-retry.sh
 source "${SCRIPT_DIR}/../../../utils/cache-retry.sh"
 
@@ -61,16 +63,11 @@ deploy_args=(
 )
 
 echo ">>> init inventory (ASYNC_ENABLED=false, RUNTIME=dev baked)"
-INIT_VARS_BASE='"ASYNC_ENABLED": false, "RUNTIME": "dev"'
-if [[ -n "${INIT_VARS_EXTRA:-}" ]]; then
-	INIT_VARS="{${INIT_VARS_BASE}, ${INIT_VARS_EXTRA}}"
-else
-	INIT_VARS="{${INIT_VARS_BASE}}"
-fi
+INVENTORY_VARS="$(inventory_vars)"
 "${PYTHON}" -m cli.administration.deploy.development init \
 	--apps "${apps}" \
 	--inventory-dir "${INFINITO_INVENTORY_DIR}" \
-	--vars "${INIT_VARS}"
+	--vars "${INVENTORY_VARS}"
 
 if [[ "${full_cycle:-false}" == "true" ]]; then
 	echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, full_cycle=true)"
