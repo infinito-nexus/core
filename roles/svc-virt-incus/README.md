@@ -33,7 +33,7 @@ With `services.incus.workspaces.enabled` on, `workspace apply` creates the proje
 - **Virtual machines only:** `ws-<id>` carries the restrictions of the agents project and adds `limits.containers` 0, because a container shares the host kernel with the other services of the host.
 - **Plan limits:** `services.incus.workspaces.limits` sets `limits.instances`, `limits.cpu`, `limits.memory` and `limits.disk`. The default profile gives each instance `services.incus.workspaces.instance` as its size, a root disk in the agent storage pool and a NIC with `security.mac_filtering`, `security.ipv4_filtering` and `security.ipv6_filtering`, so an instance sends from its own addresses only.
 - **Restricted certificate:** The platform runner generates the workspace's client key pair inside its task and writes the certificate and the private key to `tenant/data/ws-<id>-provision/incus`. The Incus host receives the certificate only, through `incus config trust add-certificate --restricted --projects ws-<id>` on the local socket, so the trust entry reaches `ws-<id>` alone and no join token for a workspace exists.
-- **Destroy:** `workspace destroy` refuses while `ws-<id>` holds an instance, and otherwise removes the trust entry, the project, its bridge and the OpenBao key.
+- **Destroy:** `workspace destroy` refuses while `ws-<id>` holds an instance, and otherwise removes the trust entry, the images, profiles and volumes the project still holds, the project, its bridge and the OpenBao key.
 
 ## Routed Subnet
 
