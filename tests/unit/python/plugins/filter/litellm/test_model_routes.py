@@ -34,7 +34,10 @@ def routes(ollama=(), lmstudio=(), declared=(), key_counts=None):
         max_tokens=512,
         timeout=60,
         mock_provider=MOCK["provider"],
-        key_counts=key_counts or {REMOTE["provider"]: 1},
+        key_plan={
+            provider: [{"index": index} for index in range(count)]
+            for provider, count in (key_counts or {REMOTE["provider"]: 1}).items()
+        },
     )
 
 

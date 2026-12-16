@@ -51,6 +51,11 @@ LITELLM_PROVIDER_EXTRA_KEYS:
 LITELLM_PROVIDER_KEY_POOLS: "{{ LITELLM_PROVIDER_KEYS | litellm_key_pools(LITELLM_PROVIDER_EXTRA_KEYS) }}"
 LITELLM_PROVIDER_KEY_COUNTS: "{{ LITELLM_PROVIDER_KEY_POOLS | litellm_key_counts }}"
 LITELLM_KEYED_PROVIDERS: "{{ LITELLM_PROVIDER_KEY_POOLS | dict2items | selectattr('value') | map(attribute='key') | list }}"
+LITELLM_QUOTAS: "{{ lookup('config', application_id, 'services.litellm.quotas') }}"
+LITELLM_ROUTING: "{{ lookup('config', application_id, 'services.litellm.routing') }}"
+LITELLM_KEY_PLAN: >-
+  {{ LITELLM_QUOTAS | litellm_key_plan(LITELLM_PROVIDER_KEY_COUNTS, now(utc=true, fmt='%Y-%m-%d'),
+     lookup('config', application_id, 'services.litellm.rates'), LITELLM_ROUTING.chain) }}
 
 LITELLM_SERVED_PROVIDERS: "{{ LITELLM_KEYED_PROVIDERS + [AI_MOCK_PROVIDER] }}"
 LITELLM_UNRANKED_ALIASES: "{{ ([LITELLM_ROUTER_ALIAS] + (AI_FREELLMAPI_MODELS | map(attribute='alias') | list) + (LITELLM_REMOTE_MODELS | selectattr('provider', 'equalto',

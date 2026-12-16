@@ -20,6 +20,19 @@ litellm:
   name: litellm
   max_output_tokens: 512
   upstream_timeout: 240
+  quotas: {}
+  routing:
+    chain: [credit, paid, openrouter, free, local]
+    cooldown_time: 300
+    allowed_fails: 1
+  rates:
+    currency_usd:
+      USD: 1.0
+      EUR: 1.08
+    token_price_usd_per_mtok:
+      anthropic: 25
+      openai: 15
+      openrouter: 25
   gateway_host: ""
   gateway_url: ""
   gateway_model: ""

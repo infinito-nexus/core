@@ -12,7 +12,7 @@
   args:
     stdin: >-
       {{ {
-        'models': LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_KEYED_PROVIDERS) | list | litellm_key_probes(LITELLM_PROVIDER_KEY_COUNTS),
+        'models': LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_KEYED_PROVIDERS) | list | litellm_key_probes(LITELLM_KEY_PLAN),
         'workers': lookup('config', application_id, 'services.litellm.validation.workers') | int,
         'worker_source': lookup('file', lookup('path_absolute', 'roles/svc-ai-litellm/files/python/validate/provider.py'))
       } | to_json }}

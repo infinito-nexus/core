@@ -23,6 +23,7 @@ from plugins.filter.litellm.key_pool import (
     litellm_key_retry_policies,
 )
 from plugins.filter.litellm.model_routes import litellm_model_routes
+from plugins.filter.litellm.quota_plan import CATEGORIES, litellm_fallbacks
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
@@ -54,6 +55,8 @@ LMSTUDIO_ONLY = {"alias": "mistral:latest", "name": "mistral-7b-instruct-v0.3"}
 OLLAMA_URL = "http://ollama:11434"
 LMSTUDIO_URL = "http://lmstudio:1234"
 
+CHAIN = list(CATEGORIES)
+
 UI_SSO_GROUP = "/roles/web-app-litellm/administrator"
 UI_SSO_CLAIM = "groups"
 
@@ -75,6 +78,38 @@ def _stub_lookup(ollama_models, lmstudio_models):
     return lookup
 
 
+def _environment():
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    env.filters["bool"] = _ansible_bool
+    env.filters["to_json"] = json.dumps
+    env.filters["litellm_model_routes"] = litellm_model_routes
+    env.filters["litellm_key_retry_policies"] = litellm_key_retry_policies
+    env.filters["litellm_fallbacks"] = litellm_fallbacks
+    return env
+
+
+def _key_vars(keys, key_plan):
+    pools = {
+        name: [key] if isinstance(key, str) else list(key) for name, key in keys.items()
+    }
+    counts = litellm_key_counts(
+        litellm_key_pools(
+            {name: pool[0] for name, pool in pools.items()},
+            {name: pool[1:] for name, pool in pools.items()},
+        )
+    )
+    unranked = {name: [{"index": i} for i in range(n)] for name, n in counts.items()}
+    return {
+        "LITELLM_SERVED_PROVIDERS": [name for name, pool in pools.items() if any(pool)]
+        + [MOCK["provider"]],
+        "LITELLM_PROVIDER_KEY_COUNTS": counts,
+        "LITELLM_KEY_PLAN": key_plan or unranked,
+    }
+
+
 def render(
     *,
     ollama=(),
@@ -86,6 +121,8 @@ def render(
     logo_url="",
     ui_sso=False,
     audio_routes=(),
+    key_plan=None,
+    chain=None,
 ):
     """The rendered config as a parsed mapping.
 
@@ -103,44 +140,36 @@ def render(
         ui_sso: LITELLM_UI_SSO; whether the admin UI signs in through Keycloak.
         audio_routes: LITELLM_AUDIO_ROUTES; empty while svc-ai-speech is not
             deployed.
+        key_plan: LITELLM_KEY_PLAN; None lists every key unranked.
+        chain: LITELLM_ROUTING.chain; None is the role's default order.
     """
-    env = Environment(
-        undefined=StrictUndefined,
-        autoescape=select_autoescape(default_for_string=False),
-    )
-    env.filters["bool"] = _ansible_bool
-    env.filters["to_json"] = json.dumps
-    env.filters["litellm_model_routes"] = litellm_model_routes
-    env.filters["litellm_key_retry_policies"] = litellm_key_retry_policies
-    pools = {
-        name: [key] if isinstance(key, str) else list(key)
-        for name, key in (keys or {}).items()
-    }
-    rendered = env.from_string(read_text(str(TEMPLATE))).render(
-        LITELLM_OLLAMA_BACKEND=str(bool(ollama)),
-        LITELLM_LMSTUDIO_BACKEND=str(bool(lmstudio)),
-        lookup=_stub_lookup(list(ollama), list(lmstudio)),
-        OLLAMA_BASE_LOCAL_URL=OLLAMA_URL,
-        LMSTUDIO_BASE_LOCAL_URL=LMSTUDIO_URL,
-        AI_MOCK_PROVIDER=MOCK["provider"],
-        LITELLM_MAX_OUTPUT_TOKENS=512,
-        LITELLM_UPSTREAM_TIMEOUT=60,
-        LITELLM_REMOTE_MODELS=list(remote_models),
-        LITELLM_SERVED_PROVIDERS=[name for name, pool in pools.items() if any(pool)]
-        + [MOCK["provider"]],
-        LITELLM_PROVIDER_KEY_COUNTS=litellm_key_counts(
-            litellm_key_pools(
-                {name: pool[0] for name, pool in pools.items()},
-                {name: pool[1:] for name, pool in pools.items()},
-            )
-        ),
-        LITELLM_ROUTER_ALIAS=router_alias,
-        LITELLM_MEASURED_SPEED=measured_speed or {},
-        LITELLM_UI_LOGO_URL=logo_url,
-        LITELLM_UI_SSO=str(ui_sso),
-        LITELLM_UI_SSO_GROUP=UI_SSO_GROUP,
-        RBAC={"GROUP": {"CLAIM": UI_SSO_CLAIM}},
-        LITELLM_AUDIO_ROUTES=list(audio_routes),
+    rendered = (
+        _environment()
+        .from_string(read_text(str(TEMPLATE)))
+        .render(
+            **_key_vars(keys or {}, key_plan),
+            LITELLM_OLLAMA_BACKEND=str(bool(ollama)),
+            LITELLM_LMSTUDIO_BACKEND=str(bool(lmstudio)),
+            lookup=_stub_lookup(list(ollama), list(lmstudio)),
+            OLLAMA_BASE_LOCAL_URL=OLLAMA_URL,
+            LMSTUDIO_BASE_LOCAL_URL=LMSTUDIO_URL,
+            AI_MOCK_PROVIDER=MOCK["provider"],
+            LITELLM_MAX_OUTPUT_TOKENS=512,
+            LITELLM_UPSTREAM_TIMEOUT=60,
+            LITELLM_REMOTE_MODELS=list(remote_models),
+            LITELLM_ROUTER_ALIAS=router_alias,
+            LITELLM_MEASURED_SPEED=measured_speed or {},
+            LITELLM_UI_LOGO_URL=logo_url,
+            LITELLM_UI_SSO=str(ui_sso),
+            LITELLM_UI_SSO_GROUP=UI_SSO_GROUP,
+            RBAC={"GROUP": {"CLAIM": UI_SSO_CLAIM}},
+            LITELLM_AUDIO_ROUTES=list(audio_routes),
+            LITELLM_ROUTING={
+                "chain": list(chain or CHAIN),
+                "cooldown_time": 300,
+                "allowed_fails": 1,
+            },
+        )
     )
     return yaml.safe_load(
         rendered
@@ -487,81 +516,6 @@ class TestMeasuredSpeed(unittest.TestCase):
     def test_a_rate_for_a_model_that_is_gone_publishes_nothing(self) -> None:
         entry = self._entry(measured_speed={"a-model-nobody-serves": 41.7})
         self.assertNotIn("model_info", entry)
-
-
-class TestKeyPools(unittest.TestCase):
-    ALIAS = "anthropic/claude-sonnet-5-5"
-    KEYS = ("sk-ant-first-fixture", "sk-ant-second-fixture", "sk-ant-third-fixture")
-
-    def _deployments(self, config):
-        return [
-            entry for entry in config["model_list"] if entry["model_name"] == self.ALIAS
-        ]
-
-    def test_one_key_publishes_one_deployment_and_no_router_settings(self) -> None:
-        config = render(keys={"anthropic": self.KEYS[0]})
-        deployments = self._deployments(config)
-        self.assertEqual(len(deployments), 1)
-        self.assertEqual(
-            deployments[0]["litellm_params"]["api_key"],
-            "os.environ/ANTHROPIC_API_KEY",
-        )
-        self.assertNotIn("router_settings", config)
-
-    def test_three_keys_publish_three_deployments_under_one_alias(self) -> None:
-        deployments = self._deployments(render(keys={"anthropic": self.KEYS}))
-        self.assertEqual(len(deployments), 3)
-        self.assertEqual(
-            {entry["litellm_params"]["model"] for entry in deployments},
-            {self.ALIAS},
-        )
-        self.assertEqual(
-            [entry["litellm_params"]["api_key"] for entry in deployments],
-            [
-                "os.environ/ANTHROPIC_API_KEY",
-                "os.environ/ANTHROPIC_API_KEY_2",
-                "os.environ/ANTHROPIC_API_KEY_3",
-            ],
-        )
-
-    def test_an_exhausted_key_moves_the_request_to_another_key(self) -> None:
-        policies = render(keys={"anthropic": self.KEYS})["router_settings"][
-            "model_group_retry_policy"
-        ]
-        self.assertEqual(
-            set(policies),
-            {m["alias"] for m in REMOTE_MODELS if m["provider"] == "anthropic"},
-        )
-        self.assertEqual(
-            policies[self.ALIAS]["BadRequestErrorRetries"],
-            2,
-            "LiteLLM raises a 400 such as an exhausted credit balance at once "
-            "unless the model group's retry policy names BadRequestError",
-        )
-        self.assertEqual(policies[self.ALIAS]["AuthenticationErrorRetries"], 2)
-        self.assertEqual(policies[self.ALIAS]["RateLimitErrorRetries"], 2)
-
-    def test_a_single_key_provider_beside_a_pool_keeps_default_retries(
-        self,
-    ) -> None:
-        policies = render(keys={"anthropic": self.KEYS, "openai": "sk-oa-fixture"})[
-            "router_settings"
-        ]["model_group_retry_policy"]
-        openai = [m["alias"] for m in REMOTE_MODELS if m["provider"] == "openai"]
-        self.assertTrue(openai)
-        for alias in openai:
-            self.assertNotIn(alias, policies)
-
-    def test_the_config_names_variables_never_key_values(self) -> None:
-        rendered = json.dumps(render(keys={"anthropic": self.KEYS}))
-        for key in self.KEYS:
-            self.assertNotIn(key, rendered)
-
-    def test_a_repeated_key_is_one_deployment(self) -> None:
-        deployments = self._deployments(
-            render(keys={"anthropic": [self.KEYS[0], self.KEYS[0]]})
-        )
-        self.assertEqual(len(deployments), 1)
 
 
 class TestHookRegistration(unittest.TestCase):

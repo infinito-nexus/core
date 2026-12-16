@@ -7,9 +7,18 @@
       max_tokens=LITELLM_MAX_OUTPUT_TOKENS,
       timeout=LITELLM_UPSTREAM_TIMEOUT,
       mock_provider=AI_MOCK_PROVIDER,
-      key_counts=LITELLM_PROVIDER_KEY_COUNTS,
+      key_plan=LITELLM_KEY_PLAN,
       router_alias=LITELLM_ROUTER_ALIAS) %}
 {% set _key_retries = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list | litellm_key_retry_policies(LITELLM_PROVIDER_KEY_COUNTS) %}
+{% set _served = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list %}
+{% set _routed = _routes | map(attribute='alias') | unique | list %}
+{% set _remote = _served | map(attribute='alias') | list %}
+{% set _fallbacks = _served | rejectattr('provider', 'in', ['openrouter', 'freellmapi', AI_MOCK_PROVIDER]) | map(attribute='alias') | select('in', _routed) | unique | list
+  | litellm_fallbacks({
+      'openrouter': _served | selectattr('provider', 'equalto', 'openrouter') | map(attribute='alias') | select('in', _routed) | list,
+      'free': _served | selectattr('provider', 'equalto', 'freellmapi') | map(attribute='alias') | select('in', _routed) | list,
+      'local': _routed | reject('in', _remote + [LITELLM_ROUTER_ALIAS]) | list},
+    LITELLM_ROUTING.chain) %}
 model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 {% for _route in _routes %}
 {% set _traits = _route.traits or {} %}
@@ -54,10 +63,17 @@ litellm_settings:
   ui_theme_config:
     logo_url: {{ LITELLM_UI_LOGO_URL | to_json }}
 {% endif %}
-{% if _key_retries %}
+{% if _key_retries or _fallbacks %}
 
 router_settings:
+{% if _key_retries %}
   model_group_retry_policy: {{ _key_retries | to_json }}
+{% endif %}
+{% if _fallbacks %}
+  fallbacks: {{ _fallbacks | to_json }}
+  cooldown_time: {{ LITELLM_ROUTING.cooldown_time | int }}
+  allowed_fails: {{ LITELLM_ROUTING.allowed_fails | int }}
+{% endif %}
 {% endif %}
 
 general_settings:

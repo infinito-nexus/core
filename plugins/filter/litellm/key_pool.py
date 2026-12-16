@@ -67,21 +67,22 @@ def litellm_key_counts(pools):
     return {provider: len(keys) for provider, keys in pools.items()}
 
 
-def litellm_key_probes(models, key_counts):
+def litellm_key_probes(models, key_plan):
     """One validation probe per declared model and key of its provider.
 
     Args:
         models: remote model declarations already narrowed to keyed providers.
-        key_counts: provider -> number of keys in its pool.
+        key_plan: provider -> keys as ``litellm_key_plan`` returns them; only
+            the keys it lists are probed, so an expired key fails no deploy.
 
     Returns:
         Each declaration repeated per key, carrying ``key_env``: the variable
         the probe reads, so every key is billed exactly what a single key is.
     """
     return [
-        {**model, "key_env": litellm_key_env(model["provider"], index)}
+        {**model, "key_env": litellm_key_env(model["provider"], key["index"])}
         for model in models
-        for index in range(key_counts.get(model["provider"], 0))
+        for key in key_plan[model["provider"]]
     ]
 
 

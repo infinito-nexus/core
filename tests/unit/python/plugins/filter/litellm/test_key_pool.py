@@ -44,7 +44,10 @@ def declared_routes(key_counts, declared=(CLAUDE,), ollama=()):
         max_tokens=512,
         timeout=60,
         mock_provider="mock",
-        key_counts=key_counts,
+        key_plan={
+            provider: [{"index": index} for index in range(count)]
+            for provider, count in key_counts.items()
+        },
     )
 
 
@@ -113,7 +116,9 @@ class TestPooledRoutes(unittest.TestCase):
 
 class TestProbes(unittest.TestCase):
     def test_each_model_is_probed_once_per_key(self) -> None:
-        probes = litellm_key_probes([CLAUDE], {"anthropic": 2})
+        probes = litellm_key_probes(
+            [CLAUDE], {"anthropic": [{"index": 0}, {"index": 1}]}
+        )
         self.assertEqual(
             [probe["key_env"] for probe in probes],
             ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_2"],

@@ -151,7 +151,10 @@ class TestValidateProvider(unittest.TestCase):
             renderer.from_string(task["args"]["stdin"]).render(
                 LITELLM_REMOTE_MODELS=models,
                 LITELLM_KEYED_PROVIDERS=keyed,
-                LITELLM_PROVIDER_KEY_COUNTS=key_counts,
+                LITELLM_KEY_PLAN={
+                    provider: [{"index": index} for index in range(count)]
+                    for provider, count in key_counts.items()
+                },
                 application_id="svc-ai-litellm",
                 lookup=lambda *args: (
                     3 if args[-1].endswith("workers") else "fixture worker"
