@@ -248,7 +248,7 @@ mdad_livekit_server:
   enabled: false
   shared: false
   image: livekit/livekit-server
-  version: "v1.14.0"
+  version: "v1.14.1"
 
 # nocheck: playwright-service-flag
 tor:

@@ -24,10 +24,10 @@ rm -rf "${APT_LISTS}"
 requirements=/opt/s1/requirements.txt
 
 if [ "${S1_GPU}" = "true" ]; then
-	pip install --no-cache-dir torch
+	pip install --no-cache-dir -c "${requirements}" torch
 	laya_extras="serve,fast"
 else
-	pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
+	pip install --no-cache-dir -c "${requirements}" --index-url https://download.pytorch.org/whl/cpu torch
 	laya_extras="serve"
 fi
 
