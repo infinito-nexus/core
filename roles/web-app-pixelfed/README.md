@@ -22,7 +22,7 @@ This Docker Compose deployment automates the installation and operation of a Pix
 The image serves through FrankenPHP (Caddy), which writes one JSON access record per request to stdout. Caddy redacts `Cookie`, `Set-Cookie` and `Authorization` on its own, but it keeps the query string, the token path segments and the `Referer`, so a reset link or an API token would reach every log consumer. [files/caddy/access-log.caddyfile](./files/caddy/access-log.caddyfile) filters the record before it is written:
 
 - It replaces the value of every `access_token`, `authorization`, `code`, `token` and `signature` query parameter with `REDACTED`, repeated ones included, and keeps the parameter names, so the record still shows which secret a request carried.
-- It also replaces the value of every query parameter whose name contains a percent-encoded ASCII letter, such as `%61uthorization`, because the application decodes the name to a secret one while the raw URI hides it from the patterns above.
+- It also replaces the value of every query parameter whose name contains any percent-encoded unreserved character (RFC 3986: a letter, a digit, `-`, `.`, `_` or `~`), such as `%61uthorization` or `access%5Ftoken`, because the application decodes the name to a secret one while the raw URI hides it from the patterns above.
 - It replaces the token segment of `/password/reset/{token}`, `/i/confirm-email/{userToken}/{randomToken}`, `/auth/pci/{id}/{code}` and `/auth/invite/a/{code}` with `REDACTED`.
 - It deletes the `Referer` request header, which carries those URLs from the previous page.
 

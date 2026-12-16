@@ -68,8 +68,22 @@ class TestAccessLogFilter(unittest.TestCase):
             with self.subTest(uri=uri):
                 self.assertEqual(_filtered(uri), expected)
 
-    def test_encoded_non_ascii_keeps_its_value(self):
-        for uri in ("/discover/tags?tag=%C3%A9", "/x?caf%C3%A9=1"):
+    def test_names_with_any_encoded_unreserved_character_are_redacted(self):
+        cases = {
+            "/x?access%5Ftoken=A&limit=5": "/x?access%5Ftoken=REDACTED&limit=5",
+            "/x?limit=5&access%5ftoken=A": "/x?limit=5&access%5ftoken=REDACTED",
+            "/x?%61ccess%5Ftoken=A&max_id=9": "/x?%61ccess%5Ftoken=REDACTED&max_id=9",
+            "/x?to%6Ben=A&limit=5": "/x?to%6Ben=REDACTED&limit=5",
+            "/x?a%2Db=A&limit=5": "/x?a%2Db=REDACTED&limit=5",
+            "/x?a%2eb=A&limit=5": "/x?a%2eb=REDACTED&limit=5",
+            "/x?a%7Eb=A&b%39=B&limit=5": "/x?a%7Eb=REDACTED&b%39=REDACTED&limit=5",
+        }
+        for uri, expected in cases.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(_filtered(uri), expected)
+
+    def test_encoded_non_ascii_and_reserved_characters_keep_their_value(self):
+        for uri in ("/discover/tags?tag=%C3%A9", "/x?caf%C3%A9=1", "/x?q=a%20b", "/x?a%20b=1", "/x?a%2Fb=1"):
             with self.subTest(uri=uri):
                 self.assertEqual(_filtered(uri), uri)
 
