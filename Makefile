@@ -732,6 +732,17 @@ install-venv: install-system-python
 iterate-plan:
 	@"$${PYTHON}" -m cli.meta.ci.iterate $(if $(base),--base "$(base)") $(if $(head),--head "$(head)") $(if $(loop),--loop "$(loop)") $(if $(disable),--disable "$(disable)") $(if $(timings),--timings "$(timings)") $(if $(format),--format "$(format)")
 
+.PHONY: kernel-devices-load
+# Load the kernel modules behind the device nodes the roles of a deploy require, before its stack starts.
+# Param APPS: space-separated role ids whose meta/services.yml requires_devices name the devices
+kernel-devices-load:
+	@devices="$$("$${PYTHON}" -m cli.administration.deploy.development.deploy.required roles $(APPS))" || exit 1; \
+	if [ -z "$${devices}" ]; then \
+		echo "kernel-devices-load: $(APPS) require no device node, nothing to load"; \
+	else \
+		sudo bash scripts/system/kernel/devices/load.sh / $${devices}; \
+	fi
+
 .PHONY: kernel-loop-load
 # Load the kernel loop driver the swarm backup DR drill needs.
 # Note: run this on the host; container environments have no modprobe.
