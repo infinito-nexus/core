@@ -20,7 +20,8 @@
           'after': ([TEST_E2E_PLAYWRIGHT_APPS | first] + lookup('role_tests', application_id, 'playwright.run_after', default=[]))
                    | intersect(TEST_E2E_PLAYWRIGHT_APPS) | difference([application_id]),
           'tor': TEST_E2E_PLAYWRIGHT_IS_ONION | bool,
-          'workers': _playwright_workers | int,
+          'workers': lookup('playwright_parallel', 'workers', workers=_playwright_workers,
+                            env=lookup('file', _playwright_env_template)) | int,
           'memory_mb': lookup('playwright_parallel', 'memory_mb', workers=_playwright_workers) | int,
           'stop': ['container', 'rm', '--force', TEST_E2E_PLAYWRIGHT_PARALLEL_CONTAINER_PREFIX ~ application_id],
           'meta': {'reports_dir': _playwright_pass_reports_dir}
