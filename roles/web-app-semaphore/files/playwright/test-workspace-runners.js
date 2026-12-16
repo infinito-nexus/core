@@ -51,7 +51,7 @@ const {
   vaultRead,
   withWorkspace,
 } = require("./workspace-fixture");
-const { BANNER, safeLines } = require("./task-lines");
+const { BANNER, safeLines } = require("./lib/task-lines");
 
 const LABEL = "workspace-runners";
 const SIGN_IN_MS = 2 * 60_000;
