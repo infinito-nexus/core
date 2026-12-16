@@ -1,0 +1,64 @@
+---
+name: "🔄 Update Infinito.Nexus core"
+
+on:
+  repository_dispatch:
+    types: [infinito-core-release]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-infinito-core
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: "🔄 Pin the newest core release"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v7.0.0
+        with:
+          token: ${{ secrets.INFINITO_ROLE_TOKEN }}
+
+      - name: "🔄 Open the update pull request"
+        env:
+          GH_TOKEN: ${{ secrets.INFINITO_ROLE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "secret INFINITO_ROLE_TOKEN is not set; see README.md" >&2
+            exit 1
+          fi
+          repository="$(sed -n 's/^  repository: "\(.*\)"$/\1/p' infinito.yml)"
+          tag="$(git ls-remote --tags --refs "$repository" | sed -nE 's#^.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n 1)"
+          if [ -z "$tag" ]; then
+            echo "$repository has no release tag vX.Y.Z" >&2
+            exit 1
+          fi
+          commit="$(git ls-remote "$repository" "refs/tags/$tag^{}" | cut -f1)"
+          if [ -z "$commit" ]; then
+            commit="$(git ls-remote "$repository" "refs/tags/$tag" | cut -f1)"
+          fi
+          sed -i -e "s/^  version: \".*\"$/  version: \"$tag\"/" -e "s/^  commit: \".*\"$/  commit: \"$commit\"/" infinito.yml
+          sed -i -E "s#(call-role-verify\.yml@)[0-9a-f]{40} \# .*#\1$commit \# $tag#" .github/workflows/verify.yml
+          if git diff --quiet; then
+            echo "infinito.yml already pins $tag"
+            exit 0
+          fi
+          branch="update/infinito-$tag"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch exists already"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Pin Infinito.Nexus core $tag"
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "Pin Infinito.Nexus core $tag" --body "Pins infinito.yml and the verify caller to core $tag ($commit)."
+          gh pr merge "$branch" --auto --squash

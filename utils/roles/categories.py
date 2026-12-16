@@ -47,16 +47,16 @@ ROLE_NAME_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9-]+(?:_[a-z0-9-]+)?$")
 
 
 def role_name_error(name: str, root: Path | None = None) -> str | None:
-    """Args:
+    """
+    Args:
         name: a role name, e.g. a registry key or an inventory group.
         root: tree whose category file is read; the repository root when
             omitted.
 
     Returns:
         ``None`` for a valid role name, else a message naming *name* and
-        the fix when it breaks
-        :data:`ROLE_NAME_PATTERN`, is a category itself, or starts with no
-        category of the category file followed by ``-<entity>``.
+        the fix when it breaks :data:`ROLE_NAME_PATTERN` or
+        :func:`role_category` finds no category for it.
     """
     fix = (
         f"rename it to <category>-<entity> with a category of {FILE_META_CATEGORIES} "
@@ -65,12 +65,7 @@ def role_name_error(name: str, root: Path | None = None) -> str | None:
     )
     if not ROLE_NAME_PATTERN.fullmatch(name):
         return f"{name}: '{name}' breaks the role naming convention; {fix}"
-    categories = flatten_categories(load_categories_tree(str(categories_file(root))))
-    if (
-        name in categories
-        or name.endswith("-")
-        or not any(name.startswith(f"{category}-") for category in categories)
-    ):
+    if not role_category(name, root):
         return f"{name}: '{name}' starts with no role category; {fix}"
     return None
 
@@ -104,3 +99,26 @@ def flatten_categories(tree, prefix=""):
                 if isinstance(sv, dict):
                     result.extend(flatten_categories({sk: sv}, current))
     return result
+
+
+def role_category(role_name: str, root: Path | None = None) -> str:
+    """
+    Args:
+        role_name: a role directory name.
+        root: tree to resolve against; the repository root when omitted.
+
+    Returns:
+        The dash-joined category path that *role_name* extends by ``-`` and a
+        non-empty rest; empty when none does, *role_name* is itself a
+        category path, or it holds an empty dash-separated segment (a
+        leading, trailing or double dash).
+    """
+    paths = flatten_categories(load_categories_tree(categories_file(root)))
+    if role_name in paths or "" in role_name.split("-"):
+        return ""
+    matches = [
+        path
+        for path in paths
+        if role_name.startswith(f"{path}-") and len(role_name) > len(path) + 1
+    ]
+    return max(matches, key=len, default="")
