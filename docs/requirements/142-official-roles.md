@@ -22,7 +22,7 @@ Binding; not reopened by this document. Cards c74b9387 .. e4fd2ef0 (round 1), 1a
 | D4 | On every core release, core sends `repository_dispatch` through the GitHub App "Infinito.Nexus Roles" to every role repository that installed it; a daily cron in the role repository is the fallback. The role repository runs the full verify on the new version; green bumps `infinito.yml`, merges and tags a patch release. Core's updater then sees the new tag with a green verify and opens the PR against core itself, whose CI runs the role again. |
 | D5 | The verify runs everything core's axis logic gives the role (every variant, mode, network, distro, filesystem, architecture as core computes them), through a thin caller `uses: infinito-nexus/core/.github/workflows/call-role-verify.yml@<core commit>`. |
 | D6 | Identity with core is proven by three hashes: the caller file equals the template of that core version (sha256), the `uses` commit equals `infinito.yml` `core.commit`, and the sha256 of the job list the run stores as artefact equals the one core recomputes for the role at that core commit. |
-| D7 | One registry, renamed `meta/custom_roles.yml` -> `meta/official_roles.yml`, with the fields of the Approach. `bundled: true` keeps today's behaviour (every checkout pulls it); `bundled: false` only lists it. |
+| D7 | One registry, renamed `meta/custom_roles.yml` -> `meta/official_roles.yml`, with the fields of the Approach. `bundled: true` keeps today's behaviour (every checkout pulls it); `bundled: false` only lists it; an inventory where a host joins the group of its plain name opts in (an `applications.<role>` block alone does not, since the provision disabler writes those for every placed role) and pulls exactly the registry repository and commit, verified like a bundled role. |
 | D8 | Submission is a PR on core that a skill prepares; a core CI job checks it deterministically; a maintainer merges (CODEOWNERS). A cron re-verifies listed roles after every core release; red sets `status: incompatible` and opens an issue in the role repository, never a silent removal. |
 | D9 | Catalog pages: Sphinx and the README roles overview, generated from the registry, on this branch. The Store/API catalog is GUI requirement 078 (Store), implemented after IAM is merged. |
 | D10 | Three skills, `i8-role-create`, `i8-role-audit`, `i8-role-submit`, each routing to a routine that calls a deterministic `cli/` command with Jinja templates. |
@@ -109,7 +109,7 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 - [ ] `meta/official_roles.yml` replaces `meta/custom_roles.yml`; every reader and the updater use the new name. `[unit]`
 - [ ] Missing or malformed new fields stop validation naming the role and field; `status` and `license` take only allowed values. `[unit]`
-- [ ] `bundled: false` entries are listed but never pulled. `[unit]`
+- [ ] `bundled: false` entries are listed and not pulled unless a host joins the group of the plain name; then the pull fetches the registry pin, and `custom` or `source` on that name still collides. `[unit]`
 
 ### create
 
