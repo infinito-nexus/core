@@ -397,11 +397,11 @@ incus:
 - The value is a non-empty list of distinct, normalised paths below `/dev`.
   Omit the key when the role needs no device.
   A malformed value, or the key on any entity but the primary one, fails [test_requires_devices.py](../../../../../tests/lint/ansible/roles/meta/test_requires_devices.py).
-- `get_role_requires_devices(role)` in `utils/roles/meta_lookup.py` reads the key and raises on a malformed value.
+- `get_role_requires_devices(role)` in [devices.py](../../../../../utils/roles/devices.py) reads the key and raises on a malformed value.
 - The development deploy, which `make compose-deploy` and the compose and host CI deploy rows run, checks each device the roles of a round declare on the deploy target before that round starts.
   When one is missing, that round and every later one are declined, not failed: the runner prints `requires-devices: status=declined` with the device and the roles that need it, adds a **not run** line to the job summary and exits 0.
   See [devices.py](../../../../../cli/administration/deploy/development/deploy/devices.py).
-- Before the stack of a CI deploy starts, `make kernel-devices-load APPS=<roles>` prints the devices of those roles through [required.py](../../../../../cli/administration/deploy/development/deploy/required.py) and loads the kernel module behind each one [load.sh](../../../../../scripts/system/kernel/devices/load.sh) knows, such as `vhost_vsock` for `/dev/vhost-vsock`.
+- Before the stack of a CI deploy starts, `make kernel-devices-load APPS=<roles>` prints the devices of those roles through `python -m utils.roles.devices` and loads the kernel module behind each one [load.sh](../../../../../scripts/system/kernel/devices/load.sh) knows, such as `vhost_vsock` for `/dev/vhost-vsock`.
   A failed `modprobe`, or a device node still absent afterwards, fails the job.
 - The declaration does not replace the role's own refusal.
   A role that cannot run without the device still asserts it at deploy time, so a deploy outside the development runner stops with the role's message.

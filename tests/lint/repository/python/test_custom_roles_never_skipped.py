@@ -15,8 +15,9 @@ it tests sees a known declaration, while the lint it tests still reads every
 placed role.
 
 The scan covers ``tests/``, ``utils/`` and ``plugins/`` and is done on the
-parsed tree: a custom-role predicate is a call to ``is_custom`` or
-``is_custom_path``, or a string literal naming the ``web-app-cst`` prefix.
+parsed tree: a custom-role predicate is a call to ``is_custom``,
+``is_custom_path``, ``is_external`` or ``is_pulled``, or a string literal
+naming the ``web-app-cst`` prefix.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from utils.cache.files import iter_non_ignored_files, read_text
 from . import PROJECT_ROOT
 
 _SCOPES = ("tests/", "utils/", "plugins/")
-_PREDICATES = frozenset({"is_custom", "is_custom_path"})
+_PREDICATES = frozenset({"is_custom", "is_custom_path", "is_external", "is_pulled"})
 _PREFIX_LITERAL = "web-app-cst"
 _SKIP_CALLS = frozenset({"skipTest", "skip", "skipIf", "skipUnless"})
 _SANCTIONED = frozenset(
@@ -177,7 +178,9 @@ class TestCustomRolesNeverSkipped(unittest.TestCase):
                 content = read_text(str(path))
             except (OSError, UnicodeDecodeError):
                 continue
-            if _PREFIX_LITERAL not in content and "is_custom" not in content:
+            if _PREFIX_LITERAL not in content and not any(
+                predicate in content for predicate in _PREDICATES
+            ):
                 continue
             offenders.extend(_offenders(rel, content))
 
@@ -195,6 +198,14 @@ class TestCustomRolesNeverSkipped(unittest.TestCase):
 class TestSkipDetection(unittest.TestCase):
     def test_a_loop_that_continues_past_a_custom_role_is_reported(self) -> None:
         source = "def scan(roles):\n    for r in roles:\n        if is_custom(r):\n            continue\n"
+
+        self.assertEqual(["m.py:3: scan"], _offenders("m.py", source))
+
+    def test_a_loop_that_continues_past_a_pulled_role_is_reported(self) -> None:
+        source = (
+            "def scan(roles):\n    for r in roles:\n"
+            "        if is_pulled(d, r):\n            continue\n"
+        )
 
         self.assertEqual(["m.py:3: scan"], _offenders("m.py", source))
 

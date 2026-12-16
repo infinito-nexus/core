@@ -8,8 +8,6 @@ Internal layout (one module per responsibility):
 * :mod:`.rotate` — :func:`_rotate_credentials`, inter-pass credential rotation
 * :mod:`.devices`: :func:`decline`, a round whose ``requires_devices`` the
   deploy target lacks is declined, not failed
-* :mod:`.required`: ``python -m`` entry printing the devices a deploy's roles
-  require, which ``make kernel-devices-load`` loads on the host
 * :mod:`.cli`   — :func:`add_parser` + :func:`handler`, arg parsing and the
   round/pass orchestration loop
 

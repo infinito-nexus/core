@@ -13,49 +13,7 @@ from cli.administration.deploy.development.deploy.devices import (
     SUMMARY_KEY,
     decline,
     missing_devices,
-    required_devices,
 )
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
-
-
-def _role(roles_dir: Path, role: str, body: str) -> None:
-    """Args:
-    roles_dir: the fixture ``roles`` directory.
-    role: the role to create.
-    body: its ``meta/services.yml``.
-    """
-    (roles_dir / role / "meta").mkdir(parents=True)
-    (roles_dir / role / ROLE_FILE_META_SERVICES).write_text(body, encoding="utf-8")
-
-
-class TestRequiredDevices(unittest.TestCase):
-    def test_every_device_names_every_role_of_the_round_that_needs_it(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            roles_dir = Path(tmp)
-            _role(
-                roles_dir, "svc-virt-alpha", "alpha:\n  requires_devices: [/dev/kvm]\n"
-            )
-            _role(
-                roles_dir,
-                "svc-virt-beta",
-                "beta:\n  requires_devices: [/dev/net/tun, /dev/kvm]\n",
-            )
-            _role(roles_dir, "svc-virt-gamma", "gamma:\n  lifecycle: alpha\n")
-            needs = required_devices(
-                roles_dir, ["svc-virt-alpha", "svc-virt-gamma", "svc-virt-beta"]
-            )
-
-        self.assertEqual(
-            needs,
-            {
-                "/dev/kvm": ["svc-virt-alpha", "svc-virt-beta"],
-                "/dev/net/tun": ["svc-virt-beta"],
-            },
-        )
-
-    def test_a_round_of_roles_without_a_declaration_needs_nothing(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(required_devices(Path(tmp), ["web-app-absent"]), {})
 
 
 class TestMissingDevices(unittest.TestCase):

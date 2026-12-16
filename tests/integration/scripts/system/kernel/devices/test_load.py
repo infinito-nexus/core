@@ -9,8 +9,8 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 
-from cli.administration.deploy.development.deploy.required import main
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.roles.devices import main
 
 SCRIPT = PROJECT_ROOT / "scripts" / "system" / "kernel" / "devices" / "load.sh"
 KVM = "/dev/kvm"

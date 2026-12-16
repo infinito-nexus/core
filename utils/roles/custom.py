@@ -1,9 +1,11 @@
-"""Custom-role naming SPOT.
+"""External-role naming SPOT.
 
-A custom role is the inventory group ``web-app-cst-<name>``. Its
+An external role is one the pull places as ``roles/<name>`` with a
+marker: an entry of :data:`MANIFEST_FILE` or an inventory group whose
 ``applications.<group>`` block marks it with ``custom: true`` and names
-the repository it comes from under ``source``. The pull places it as
-``roles/<group>``, which ``.gitignore`` keeps out of every core commit.
+the repository it comes from under ``source``. The pull lists every
+placed path in ``.git/info/exclude``; the deprecated ``web-app-cst-``
+prefix is also kept out of commits by ``.gitignore``.
 
 Keep this module free of imports beyond the standard library: the
 project-tree scan helpers in :mod:`utils.cache` read it.
@@ -20,13 +22,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
+TIERS: tuple[str, ...] = ("core", "official", "community", "private")
+CORE, OFFICIAL, COMMUNITY, PRIVATE = TIERS
+COMMUNITY_TOPIC: str = "infinito-nexus-role"
+REPOSITORY_PREFIX: str = "i8-role-"
 PREFIX: str = "web-app-cst-"
 ROLES_GLOB: str = f"roles/{PREFIX}*"
 CUSTOM_KEY: str = "custom"
 SOURCE_KEY: str = "source"
-MANIFEST_FILE: str = "meta/custom_roles.yml"
+MANIFEST_FILE: str = "meta/official_roles.yml"
 MANIFEST_COMMIT_KEY: str = "commit"
 RELEASE_TAG: re.Pattern[str] = re.compile(r"v?\d+\.\d+\.\d+", re.ASCII)
 MARKER_FILE: str = ".infinito-custom-role"
@@ -51,6 +57,67 @@ def is_custom(name: str) -> bool:
         name: a role directory, inventory group or application_id.
     """
     return name.startswith(PREFIX)
+
+
+def deprecation_warning(name: str) -> str:
+    """Args:
+        name: a role carrying :data:`PREFIX`.
+
+    Returns:
+        The warning a pull prints once for *name*.
+    """
+    return (
+        f"[WARN] {name}: the {PREFIX} prefix is deprecated; rename the role to a "
+        f"normal category name (e.g. web-app-{name[len(PREFIX) :]}) in its own "
+        "i8-role-<entity> repository and list it in "
+        f"{MANIFEST_FILE}"
+    )
+
+
+def is_external(role: Path) -> bool:
+    """Args:
+        role: a role directory under ``roles/``.
+
+    Returns:
+        Whether a pull placed *role*: it carries a readable marker and is
+        no link.
+    """
+    return not role.is_symlink() and bool(marker_fields(role))
+
+
+def is_pulled(roles_dir: Path, name: str) -> bool:
+    """Args:
+        roles_dir: the ``roles/`` directory of a core checkout.
+        name: a role directory name.
+
+    Returns:
+        Whether ``roles_dir/<name>`` is a role a pull places, never an
+        in-tree one.
+    """
+    return is_custom(name) or is_external(roles_dir / name)
+
+
+def tier_of(role_dir: Path, registry_names: Collection[str]) -> str:
+    """Args:
+        role_dir: a role directory under ``roles/``.
+        registry_names: the roles :data:`MANIFEST_FILE` lists.
+
+    Returns:
+        The tier core derives for *role_dir*: ``official`` for a registry
+        role, ``core`` for an in-tree role without a pull marker.
+
+    Raises:
+        ValueError: *role_dir* carries a marker but no registry entry, so
+            it is a community or private role core files never name.
+    """
+    if role_dir.name in registry_names:
+        return OFFICIAL
+    if is_external(role_dir):
+        raise ValueError(
+            f"{role_dir.name}: a pulled role outside the registry is {COMMUNITY} "
+            f"or {PRIVATE}; core derives only {CORE} and {OFFICIAL}"
+        )
+    return CORE
 
 
 def is_custom_path(rel_path: str) -> bool:
@@ -92,22 +159,29 @@ def placed_marker(playbook_dir: str | None, application_id: str) -> dict[str, st
     """
     Args:
         playbook_dir: the core checkout whose ``roles/`` holds the role.
-        application_id: a custom role the pull placed under ``roles/``.
+        application_id: a role the pull placed under ``roles/``.
 
     Returns:
         The pull marker fields of the placed role.
 
     Raises:
-        CustomRoleError: *application_id* is no custom role, *playbook_dir*
-            is unset, or the pull did not place ``roles/<application_id>``.
+        CustomRoleError: *application_id* is no role directory name,
+            *playbook_dir* is unset, or the pull did not place
+            ``roles/<application_id>``.
     """
-    if not is_custom(application_id):
+    if (
+        not application_id
+        or "/" in application_id
+        or "\0" in application_id
+        or application_id in (".", "..")
+    ):
         raise CustomRoleError(
-            f"{application_id!r} is no custom role; only a role the pull places records its source"
+            f"{application_id!r} is no role directory name; only a role the pull places records its source"
         )
     if not playbook_dir:
         raise CustomRoleError("'playbook_dir' is unavailable.")
-    fields = marker_fields(Path(playbook_dir) / "roles" / application_id)
+    role = Path(playbook_dir) / "roles" / application_id
+    fields = {} if role.is_symlink() else marker_fields(role)
     if fields.get("directory") != application_id:
         raise CustomRoleError(f"roles/{application_id} was not placed by a pull")
     return fields

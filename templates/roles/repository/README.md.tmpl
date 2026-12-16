@@ -1,0 +1,55 @@
+# [[ repository ]]
+
+[[ description ]].
+
+This repository holds the Infinito.Nexus [[ type ]] role `[[ role ]]` under `roles/[[ role ]]/`. It targets Infinito.Nexus core [[ core_version ]], pinned in `infinito.yml`, and is published under [[ license ]] (see `LICENSE`).
+
+## Tiers
+
+Infinito.Nexus distinguishes four role tiers, defined in [requirement 142](https://github.com/[[ core_slug ]]/blob/main/docs/requirements/142-official-roles.md):
+
+- **core:** a role in the core repository itself.
+- **official:** a role listed in core's `meta/official_roles.yml`, pinned by tag and commit and shown on the catalog pages.
+- **community:** any public repository with the GitHub topic `[[ topic ]]`.
+- **private:** a role declared only in an inventory.
+
+This repository becomes a community role once it carries the topic:
+
+```bash
+gh repo edit --add-topic [[ topic ]]
+```
+
+## Install
+
+Declare the role for the hosts that run it; core pulls `roles/[[ role ]]/` at the given release before the deploy:
+
+```yaml
+applications:
+  [[ role ]]:
+    custom: true
+    source:
+      url: https://github.com/[[ maintainer ]]/[[ repository ]].git
+      version: <release tag>
+      path: roles/[[ role ]]
+```
+
+## Verify
+
+`.github/workflows/verify.yml` calls the verify workflow of core at the commit `infinito.yml` pins, on every push, pull request and core release. It runs every variant, mode, network, distribution, filesystem and architecture core computes for the role. Keep the file exactly as rendered: core compares its sha256, its `uses` commit and the job list of the run with what it computes itself.
+
+## Update
+
+`.github/workflows/update.yml` looks for a newer core release on every core release dispatch and once a day. It pins the newest tag in `infinito.yml` and the verify caller on the branch `update/infinito-<tag>`, opens a pull request and turns on auto-merge, so a green verify merges it. It needs:
+
+- the repository secret `INFINITO_ROLE_TOKEN`, a token with write access to contents, pull requests and workflows;
+- auto-merge allowed in the repository settings, and the verify check required on the default branch.
+
+`.github/workflows/release.yml` tags the next patch release after such a pull request merged. Minor and major releases stay manual.
+
+## Submit
+
+Once a release tag has a green verify run, open the submission from a core checkout with the `i8-role-submit` skill. It writes the role's entry of `meta/official_roles.yml` into a pull request on core, which a maintainer merges.
+
+## Licence
+
+Copyright [[ year ]] [[ maintainer ]]. This repository is published under [[ license ]]; see `LICENSE`.

@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 from yaml import YAMLError
 
-from cli.administration.roles.declaration import read_declarations
-from cli.administration.roles.paths import WORK_DIR
+from cli.administration.roles.checkout.paths import WORK_DIR
+from cli.administration.roles.manifest import read_registered_declarations
 from cli.administration.roles.placement import pull
 from utils.cache import ROLES_DIR
 from utils.roles.custom import CustomRoleError
@@ -112,7 +112,7 @@ def run_pull(inventory: Path, roles_dir: Path, work_dir: Path) -> int:
         0, or 1 with the refused role named; every printed line carries role
         names only.
     """
-    declared, _errors = read_declarations(inventory, roles_dir)
+    declared, _errors = read_registered_declarations(inventory, roles_dir)
     masks = {
         value
         for source in declared.values()

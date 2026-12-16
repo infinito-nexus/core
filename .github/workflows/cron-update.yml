@@ -330,7 +330,7 @@ jobs:
 
       - name: 🔎 Check for changes
         id: diff
-        run: bash scripts/github/resolve/check_git_changes.sh meta/custom_roles.yml
+        run: bash scripts/github/resolve/check_git_changes.sh meta/official_roles.yml
 
       - name: ⚙️ Generate app token
         if: steps.diff.outputs.changed == 'true'
@@ -348,9 +348,9 @@ jobs:
           UPDATE_BRANCH_PREFIX: update/custom-roles
           UPDATE_COMMIT_MESSAGE: "update(roles): bump pinned custom roles"
           UPDATE_PR_TITLE: "update(roles): bump pinned custom roles"
-          UPDATE_PR_BODY: "Automated update of `meta/custom_roles.yml`: every pinned custom role moves to the newest release tag of its repository (`git ls-remote --tags`, prereleases excluded) and its `commit` to the commit that tag resolves to."
+          UPDATE_PR_BODY: "Automated update of `meta/official_roles.yml`: every deprecated `web-app-cst-*` role moves to the newest release tag of its repository (`git ls-remote --tags`, prereleases excluded) and its `commit` to the commit that tag resolves to."
           UPDATE_BASE_BRANCH: main
-        run: bash scripts/github/update/open/pr.sh meta/custom_roles.yml
+        run: bash scripts/github/update/open/pr.sh meta/official_roles.yml
 
   update-repository-refs:
     name: 🌿 Update repository refs
