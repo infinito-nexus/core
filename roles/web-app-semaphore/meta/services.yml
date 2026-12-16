@@ -69,11 +69,11 @@ semaphore:
   pids_limit: 1024
   min_storage: 530MB
   image: semaphoreui/semaphore
-  version: "v2.20.25"
+  version: "v2.20.26"
   builder_image: golang
   builder_version: 1.27.3-alpine
   source_url: &semaphore_source_url "https://github.com/semaphoreui/semaphore/archive/refs/tags/{version}.tar.gz"
-  source_sha256: 335990ed8952f532993132acb468979cd52692c6f6d415cc74c2c056a6fcb83d
+  source_sha256: c0670ca007486a2105f242edc270090cb7fae87d6dcac936fc98b48eb263b334
   update:
     - type: registry_tags
       image: semaphoreui/semaphore
