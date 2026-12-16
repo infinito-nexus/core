@@ -117,6 +117,7 @@ semaphore:
       - workspace-runners-3
       - workspace-runners-4
       - workspace-runners-5
+      - workspace-runners-6
       - provision
       - provision-1
       - provision-2

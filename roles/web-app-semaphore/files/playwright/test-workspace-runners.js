@@ -1326,7 +1326,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1395,7 +1395,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: each workspace runs its selected core version", async ({ browser }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * RUNNER_ONLINE_MS + 6 * WORKSPACE_TASK_MS));
       const picks = corePicks();
       expect(
