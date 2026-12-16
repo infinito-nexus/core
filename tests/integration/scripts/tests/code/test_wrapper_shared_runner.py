@@ -280,6 +280,41 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertLess(calls.index(start), calls.index(booted))
         self.assertLess(calls.index(booted), calls.index(mkdir))
 
+    def _boot_probes_before_mkdir(self, calls: list[str]) -> list[str]:
+        mkdir = next(
+            index
+            for index, call in enumerate(calls)
+            if call.endswith(f" mkdir -p {self._tmpdir(self.linked)}")
+        )
+        return [
+            call
+            for call in calls[:mkdir]
+            if " systemctl is-system-running --wait" in call
+        ]
+
+    def test_a_new_runner_polls_systemd_until_it_answers_before_its_tmpdir_is_made(
+        self,
+    ) -> None:
+        done, calls = self._test_run(self.linked, STUB_SYSTEM_STATES="offline,,running")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self._boot_probes_before_mkdir(calls)), 3, calls)
+
+    def test_a_runner_systemd_answered_for_is_probed_once(self) -> None:
+        done, calls = self._test_run(self.linked, STUB_SYSTEM_STATES="degraded")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self._boot_probes_before_mkdir(calls)), 1, calls)
+
+    def test_a_runner_systemd_never_answers_for_stops_polling_at_the_timeout(
+        self,
+    ) -> None:
+        done, calls = self._test_run(
+            self.linked,
+            STUB_SYSTEM_STATES="offline",
+            INFINITO_WAIT_HEALTH_TIMEOUT_S="1",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(len(self._boot_probes_before_mkdir(calls)), (1, 2, 3), calls)
+
     def test_a_checkout_outside_the_roots_is_refused(self) -> None:
         done, calls = self._test_run(self.outside)
         self.assertEqual(done.returncode, 2)

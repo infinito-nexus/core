@@ -227,7 +227,7 @@ talk:
   shared: "{{ 'web-svc-coturn' in group_names }}"
   name: nextcloud-talk-janus
   image: alpine
-  version: 3.25.0
+  version: 3.25.1
   custom: nextcloud-talk-janus
   repository: https://github.com/meetecho/janus-gateway.git
   ref: v1.4.5
@@ -283,7 +283,7 @@ talk_nats:
   shared: false
   name: nextcloud-talk-nats
   image: nats
-  version: 2.15.3-alpine
+  version: 2.15.4-alpine
   # nocheck: single-replica  an unclustered NATS server; the signaling server connects to exactly one
   replicas: 1
   cpus: "0.5"

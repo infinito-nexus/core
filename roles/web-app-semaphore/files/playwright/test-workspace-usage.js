@@ -134,7 +134,7 @@ exports.register = function (shared) {
       address = await targetAddress();
       own = workspaces.workspaceFixture();
       await workspaces.openWorkspace(shared, browser, own, `${address}:${SSH_PORT},${address}:${HTTPS_PORT}`, LABEL);
-      instance = await workspaces.deployToSharedTarget(shared, own, { roles: ["web-app-keycloak"], hostVars: USAGE_HOST_VARS }, LABEL);
+      instance = await workspaces.deployToSharedTarget(shared, own, { roles: ["web-app-keycloak"], hostVars: USAGE_HOST_VARS, stageTargetCa: true }, LABEL);
     });
 
     test.afterAll(async () => {

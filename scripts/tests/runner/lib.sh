@@ -102,10 +102,15 @@ infinito_test_runner_network() {
 }
 
 _infinito_test_runner_wait_booted() {
-	local name="$1"
-	if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
-		systemctl is-system-running --wait >/dev/null 2>&1; then
-		echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
+	local name="$1" state="" deadline
+	deadline=$((SECONDS + ${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}))
+	until state="$(docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S}" \
+		systemctl is-system-running --wait 2>/dev/null)" ||
+		[[ -n "${state}" && "${state}" != offline ]] || ((SECONDS >= deadline)); do
+		sleep 1
+	done
+	if [[ "${state}" != running ]]; then
+		echo ">>> ${name}: systemd is ${state:-unreachable} instead of running within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
 	fi
 }
 

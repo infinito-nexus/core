@@ -53,7 +53,7 @@ keycloak:
   shared: true
   provides: sso
   image: quay.io/keycloak/keycloak
-  version: "26.8.2"
+  version: "26.8.3"
   name: keycloak
   min_storage: 468MB
   cpus: "2.0"

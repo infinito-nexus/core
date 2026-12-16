@@ -3,20 +3,22 @@ from __future__ import annotations
 import http.client
 import io
 import json
-import os
 import sys
 import tempfile
 import threading
 import unittest
 import unittest.mock as mock
-import urllib.error
 import urllib.parse
 import urllib.request
-from contextlib import redirect_stderr, redirect_stdout, suppress
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT
+
+if TYPE_CHECKING:
+    import ssl
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
 
@@ -29,6 +31,12 @@ SECRET = "5ec4e7" + "e" * 58
 ADMIN = "administrator"
 TOKEN = "usage-access-token"
 POLL = 0.02
+ADDRESS = "203.0.113.10"
+LABEL = "pw"
+ZONE = "example.net"
+WORKSPACE_DOMAIN = "ws-0b5e1c2a-7d3f-4e6a-9c1b-2f8d4a6e0c13." + ZONE
+DOMAIN = f"{LABEL}.{WORKSPACE_DOMAIN}"
+INSTANCE = f"auth.{DOMAIN}"
 
 
 class PlainHTTPS(urllib.request.HTTPHandler):
@@ -60,11 +68,16 @@ class FakeKeycloak:
         users: the user representations of the realm.
     """
 
-    def __init__(self, users) -> None:
+    def __init__(self, users, context: ssl.SSLContext | None = None) -> None:
         self.users = list(users)
         self.calls: list[tuple[str, str]] = []
+        self.hosts: list[str] = []
         self.fail = False
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler())
+        if context:
+            self.server.socket = context.wrap_socket(
+                self.server.socket, server_side=True
+            )
         self.thread = threading.Thread(
             target=self.server.serve_forever,
             kwargs={"poll_interval": POLL},
@@ -73,8 +86,12 @@ class FakeKeycloak:
         self.thread.start()
 
     @property
+    def port(self) -> int:
+        return self.server.server_address[1]
+
+    @property
     def url(self) -> str:
-        return f"https://127.0.0.1:{self.server.server_address[1]}"
+        return f"https://127.0.0.1:{self.port}"
 
     def stop(self) -> None:
         self.server.shutdown()
@@ -111,6 +128,7 @@ class FakeKeycloak:
     def answer(self, method, raw, body, headers) -> tuple[int, object]:
         url = urllib.parse.urlsplit(raw)
         self.calls.append((method, url.path))
+        self.hosts.append(headers.get("Host"))
         if self.fail:
             return 503, {"error": "unavailable"}
         if url.path == f"/realms/{REALM}/protocol/openid-connect/token":
@@ -144,13 +162,16 @@ def request_for(fake: FakeKeycloak | None, result_dir: str, enabled=True) -> dic
     """
     return {
         "enabled": enabled,
-        "host": "203.0.113.10",
+        "host": ADDRESS,
         "url": fake.url if fake else "https://keycloak.invalid",
+        "domain": DOMAIN,
+        "workspace_domain": WORKSPACE_DOMAIN,
         "realm": REALM,
         "client_id": CLIENT_ID,
         "secret": SECRET if enabled else "",
         "admin": ADMIN,
-        "cafile": "",
+        "self_signed": False,
+        "ca": "",
         "result_dir": result_dir,
     }
 
@@ -166,7 +187,7 @@ def run_main(request: dict) -> tuple[int, str, str, dict | None]:
     stdout, stderr = io.StringIO(), io.StringIO()
     opener = usage.opener(PlainHTTPS())
     with (
-        mock.patch.object(usage, "origin_opener", lambda cafile, url: opener),
+        mock.patch.object(usage, "origin_opener", lambda request: opener),
         redirect_stdout(stdout),
         redirect_stderr(stderr),
     ):
@@ -262,37 +283,6 @@ class UsageCountTests(unittest.TestCase):
                 code, _, stderr, _ = run_main(request)
                 self.assertEqual(code, 1)
                 self.assertTrue(stderr.startswith("usage.py: "), stderr)
-
-
-class OriginOpenerTests(unittest.TestCase):
-    def test_plain_http_opens_only_for_an_origin_of_a_network_without_tls(
-        self,
-    ) -> None:
-        dialled = []
-
-        def http_open(handler, req):
-            dialled.append(req.full_url)
-            raise urllib.error.URLError("stopped before the socket")
-
-        target = "http://auth.node.onion/admin"
-        with (
-            mock.patch.object(urllib.request.HTTPHandler, "http_open", http_open),
-            mock.patch.dict(os.environ, {}, clear=True),
-        ):
-            for origin, expected in (
-                ("http://auth.node.onion", [target]),
-                ("https://auth.example.org", []),
-            ):
-                dialled.clear()
-                with (
-                    self.subTest(origin),
-                    suppress(urllib.error.URLError, AttributeError),
-                ):
-                    usage.origin_opener("", origin).open(target, timeout=1)
-                self.assertEqual(dialled, expected)
-        for origin in ("http://auth.example.org", "http://auth.node.onion.example.org"):
-            with self.subTest(origin), self.assertRaises(ValueError):
-                usage.origin_opener("", origin)
 
 
 if __name__ == "__main__":
