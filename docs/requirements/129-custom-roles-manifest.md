@@ -46,7 +46,7 @@ The pin moved from the initial `v0.2.0` (D5) to `v0.2.1` (2026-11-14, Cosmos rel
 | with an inventory (`deploy dedicated`, `deploy swarm`, `make roles-pull inventory=...`) | every pinned role, an inventory `source` replacing the pin of its role, and every role the inventory declares | every placed role neither declares |
 | without an inventory or with an inline host list (`make roles-pull`, `make test`, `make lint`, `development up`) | every pinned role that is missing or was placed from another pin | nothing; a role an inventory placed stays, an inventory override of a pinned role included |
 
-A role placed from the manifest records `pinned by meta/custom_roles.yml` in the `source` line of its marker, so a pull without an inventory tells a current pin (kept without any network access), an older pin (replaced) and an inventory placement (kept) apart. A pinned group needs neither `custom: true` nor a `source` in the inventory; a host joins it like any other group, and a `source` alone overrides the pin.
+A role placed from the manifest records `pinned by meta/official_roles.yml` (`pinned by meta/custom_roles.yml` before the rename of requirement 142, still read as a pin) in the `source` line of its marker, so a pull without an inventory tells a current pin (kept without any network access), an older pin (replaced) and an inventory placement (kept) apart. A pinned group needs neither `custom: true` nor a `source` in the inventory; a host joins it like any other group, and a `source` alone overrides the pin.
 
 ### Hooks
 
@@ -59,7 +59,7 @@ A role placed from the manifest records `pinned by meta/custom_roles.yml` in the
 
 ### Updater
 
-[custom_roles.py](../../utils/update/custom_roles.py) reads the manifest, lists the tags of each repository with `git ls-remote --tags` ([repository.py](../../utils/update/repository.py), `git_ls_remote_tag_commits`, which maps an annotated tag to its `^{}` commit), picks the highest `vX.Y.Z` or `X.Y.Z` tag above the pin and rewrites `version` and `commit` of that entry only. The `update-custom-roles` job of `cron-update.yml` runs it through [custom_roles.sh](../../scripts/github/update/custom_roles.sh) and opens one PR for `meta/custom_roles.yml`.
+[custom_roles.py](../../utils/update/custom_roles.py) reads the manifest, lists the tags of each repository with `git ls-remote --tags` ([repository.py](../../utils/update/repository.py), `git_ls_remote_tag_commits`, which maps an annotated tag to its `^{}` commit), picks the highest `vX.Y.Z` or `X.Y.Z` tag above the pin and rewrites `version` and `commit` of that entry only. The `update-custom-roles` job of `cron-update.yml` runs it through [custom_roles.sh](../../scripts/github/update/custom_roles.sh) and opens one PR for `meta/official_roles.yml`.
 
 ## Acceptance Criteria
 
@@ -67,7 +67,7 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 ### Manifest
 
-- [x] `meta/custom_roles.yml` exists, maps `web-app-cst-cosmos` to `url` `https://github.com/kevinveenbirkenbach/cosmos.git`, `version` `v0.3.0`, `commit` `fdaeb7eb81a192af4cfe3bbcba2b31b1f7ebfc58` and `path` `ansible/roles/web-app-cst-cosmos`, and passes its own validation. `[unit]` (`tests/unit/python/cli/administration/roles/test_manifest.py`: `test_checked_in_manifest_is_valid`.)
+- [x] `meta/official_roles.yml` (formerly `meta/custom_roles.yml`) exists, maps `web-app-cst-cosmos` to `url` `https://github.com/kevinveenbirkenbach/cosmos.git`, `version` `v0.3.0`, `commit` `fdaeb7eb81a192af4cfe3bbcba2b31b1f7ebfc58` and `path` `ansible/roles/web-app-cst-cosmos`, and passes its own validation. `[unit]` (`tests/unit/python/cli/administration/roles/test_manifest.py`: `test_checked_in_manifest_is_valid`.)
 - [x] An entry that misses `url`, `version`, `commit` or `path` stops the run before anything is fetched, and the message names the role and the field. `[unit]` (`tests/unit/python/cli/administration/roles/test_manifest.py`: `test_missing_field_names_role_and_field`, one subtest per field, with `test_valid_entry_is_read_with_its_commit` as the negative control.)
 - [x] An entry whose `url` embeds credentials stops the run without echoing the URL; an SSH, plain HTTP or local `url` stops the run naming the role. `[unit]` (`tests/unit/python/cli/administration/roles/test_manifest.py`: `test_url_with_credentials_is_refused_without_echoing_it`, `test_url_other_than_public_https_is_refused`.)
 - [x] A `version` that is no release tag `vX.Y.Z` or `X.Y.Z`, such as `latest`, a prerelease, a branch name or a commit, stops the run naming the role and the value. `[unit]` (`tests/unit/python/cli/administration/roles/test_manifest.py`: `test_version_other_than_a_release_tag_is_refused`, with `test_release_tag_without_v_is_read` as the negative control; `test_placement_manifest.py`: `test_branch_as_version_is_refused`.)
@@ -94,7 +94,7 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 - [x] `python -m cli.contributing.update.custom_roles` moves `version` to the newest release tag `vX.Y.Z` or `X.Y.Z` above the pin and `commit` to the commit that tag peels to, skipping `latest` and prereleases, and leaves every other entry unchanged. `[unit]` (`tests/unit/python/utils/update/test_custom_roles.py`: `test_the_module_writes_the_newest_release_and_its_peeled_commit`, `test_newest_release_tag_wins_over_latest_and_prereleases`, `test_annotated_tag_writes_its_peeled_commit`, `test_apply_rewrites_version_and_commit_of_that_role_only`.)
 - [x] A current pin, a pin whose `version` is no release tag and a failed lookup leave the manifest unchanged. `[unit]` (`tests/unit/python/utils/update/test_custom_roles.py`: `test_current_pin_is_left_alone`, `test_moving_tag_as_pin_is_never_bumped`, `test_failed_lookup_leaves_the_pin`.)
-- [ ] The `update-custom-roles` job of `cron-update.yml` runs the updater and opens a PR for `meta/custom_roles.yml` only. `[ci]`
+- [ ] The `update-custom-roles` job of `cron-update.yml` runs the updater and opens a PR for `meta/official_roles.yml` only. `[ci]`
 
 ### Documentation
 

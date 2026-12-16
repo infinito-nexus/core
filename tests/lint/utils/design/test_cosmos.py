@@ -17,7 +17,7 @@ from utils.roles.applications.services.registry import (
     ordered_primary_service_entries,
 )
 from utils.roles.applications.services.resolver import ServicesResolver
-from utils.roles.custom import is_custom
+from utils.roles.custom import is_pulled
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 _unit = importlib.import_module("tests.unit.python.utils.design.test_cosmos")
@@ -35,7 +35,7 @@ def designed_roles() -> list[str]:
         role = path.parent.parent.name
         entry = (load_yaml_any(str(path), default_if_missing={}) or {}).get("design")
         if (
-            not is_custom(role)
+            not is_pulled(PROJECT_ROOT / "roles", role)
             and role != DESIGN_PROVIDER
             and isinstance(entry, dict)
             and is_explicit_truth(entry.get("enabled"))
@@ -52,7 +52,7 @@ def checkout(roles: Path, pulled: bool) -> None:
         pulled: whether the cosmos provider role is placed beside them.
     """
     for path in sorted((PROJECT_ROOT / "roles").iterdir()):
-        if path.is_dir() and not is_custom(path.name):
+        if path.is_dir() and not is_pulled(path.parent, path.name):
             (roles / path.name).symlink_to(path, target_is_directory=True)
     if pulled:
         (roles / PROVIDER / "meta").mkdir(parents=True)

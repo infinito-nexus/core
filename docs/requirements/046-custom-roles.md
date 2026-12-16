@@ -57,4 +57,4 @@ As an operator, I want to declare application roles that live in their own repos
 
 ## Cross-linking
 
-- Extended by: [129 - Custom Roles Manifest](129-custom-roles-manifest.md), which pins public custom roles in `meta/custom_roles.yml` for every checkout.
+- Extended by: [129 - Custom Roles Manifest](129-custom-roles-manifest.md), which pins public custom roles in `meta/custom_roles.yml` for every checkout; requirement 142 renames it to `meta/official_roles.yml`.

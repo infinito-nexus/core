@@ -5,12 +5,17 @@ import unittest
 from pathlib import Path
 
 from utils.roles.custom import (
+    CORE,
     MARKER_FILE,
     MARKER_HEADER,
+    OFFICIAL,
     is_custom,
     is_custom_path,
+    is_external,
+    is_pulled,
     manifest_version,
     resolve_role_version,
+    tier_of,
 )
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
@@ -156,6 +161,64 @@ class TestResolveRoleVersion(unittest.TestCase):
 
     def test_a_plain_version_passes_unchanged(self):
         self.assertEqual(resolve_role_version("1.2.3", self._roles(None)), "1.2.3")
+
+
+class _Roles(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.roles = Path(tmp.name) / "roles"
+        self.in_tree = self.role("web-app-nextcloud", marked=False)
+        self.pulled = self.role("web-app-quality-check", marked=True)
+
+    def role(self, name: str, marked: bool) -> Path:
+        role = self.roles / name
+        role.mkdir(parents=True)
+        if marked:
+            (role / MARKER_FILE).write_text(
+                f"{MARKER_HEADER}\ndirectory: {name}\n", encoding="utf-8"
+            )
+        return role
+
+
+class TestIsExternal(_Roles):
+    def test_a_marked_directory_is_external(self):
+        self.assertTrue(is_external(self.pulled))
+
+    def test_an_unmarked_directory_is_not_external(self):
+        self.assertFalse(is_external(self.in_tree))
+
+    def test_a_link_to_a_marked_directory_is_not_external(self):
+        link = self.roles / "web-app-link"
+        link.symlink_to(self.pulled)
+        self.assertFalse(is_external(link))
+
+    def test_a_foreign_file_under_the_marker_name_is_not_external(self):
+        (self.in_tree / MARKER_FILE).write_text("unrelated\n", encoding="utf-8")
+        self.assertFalse(is_external(self.in_tree))
+
+
+class TestIsPulled(_Roles):
+    def test_a_marked_directory_is_pulled(self):
+        self.assertTrue(is_pulled(self.roles, self.pulled.name))
+
+    def test_a_deprecated_prefix_is_pulled_even_before_it_is_placed(self):
+        self.assertTrue(is_pulled(self.roles, "web-app-cst-absent"))
+
+    def test_an_unmarked_in_tree_role_is_not_pulled(self):
+        self.assertFalse(is_pulled(self.roles, self.in_tree.name))
+
+
+class TestTierOf(_Roles):
+    def test_a_registry_role_is_official(self):
+        self.assertEqual(OFFICIAL, tier_of(self.pulled, {self.pulled.name}))
+
+    def test_an_unmarked_role_outside_the_registry_is_core(self):
+        self.assertEqual(CORE, tier_of(self.in_tree, {self.pulled.name}))
+
+    def test_a_pulled_role_outside_the_registry_is_not_derivable(self):
+        with self.assertRaisesRegex(ValueError, "web-app-quality-check"):
+            tier_of(self.pulled, set())
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from cli.administration.inventory.validate.applications import (
     compare_application_keys,
+    read_contract,
 )
 from cli.administration.inventory.validate.open_subtrees import (
     markers,
@@ -17,7 +18,6 @@ from cli.administration.inventory.validate.open_subtrees import (
     open_subtree_paths,
 )
 from utils.annotations.suppress import marker_reason
-from utils.cache.applications import get_application_defaults, get_variants
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
@@ -117,10 +117,8 @@ class TestRepository(unittest.TestCase):
     def _errors(self, services: dict) -> list[str]:
         return compare_application_keys(
             {"web-app-wordpress": {"services": services}},
-            get_application_defaults(roles_dir=self.ROLES),
             "host_vars/example.yml",
-            get_variants(roles_dir=self.ROLES),
-            open_paths=open_subtree_paths(self.ROLES),
+            read_contract(str(self.ROLES)),
         )
 
     def test_wordpress_options_is_the_open_subtree(self):

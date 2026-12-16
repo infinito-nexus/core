@@ -8,7 +8,7 @@ from pathlib import Path
 
 from yaml import YAMLError
 
-from cli.administration.roles.paths import WORK_DIR
+from cli.administration.roles.checkout.paths import WORK_DIR
 from cli.administration.roles.placement import pull
 from utils.cache import ROLES_DIR
 from utils.roles.custom import MANIFEST_FILE, CustomRoleError

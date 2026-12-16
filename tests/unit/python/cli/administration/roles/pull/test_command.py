@@ -9,7 +9,7 @@ from pathlib import Path
 
 from yaml.constructor import ConstructorError
 
-from cli.administration.roles.paths import WORK_DIR
+from cli.administration.roles.checkout.paths import WORK_DIR
 from cli.administration.roles.pull import command
 from utils.cache import ROLES_DIR
 from utils.roles.custom import CustomRoleError
