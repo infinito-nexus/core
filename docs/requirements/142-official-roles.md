@@ -85,7 +85,7 @@ Every file is rendered from Jinja templates under `templates/roles/repository/`;
 | Reusable verify workflow + job-list artefact | `.github/workflows/call-role-verify.yml`, job list from the existing matrix code |
 | Hash check (caller, uses commit, job list) | `cli/contributing/role/verify` |
 | create / audit / submit CLIs | `cli/contributing/role/{repository,audit,submit}` |
-| Submission check job + re-verify cron + dispatch | `.github/workflows/*`, `utils/update/official_roles.py` |
+| Submission check job + re-verify cron + dispatch | `.github/workflows/*`, `cli/contributing/role/{official,dispatch}` |
 | Catalog pages | `cli/build/docs/readme/overview.py`, Sphinx `roles/index.rst` |
 | Skills + routines | `agents/skills/i8-role-{create,audit,submit}`, `agents/routines/` |
 

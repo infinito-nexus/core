@@ -348,7 +348,7 @@ jobs:
           UPDATE_BRANCH_PREFIX: update/custom-roles
           UPDATE_COMMIT_MESSAGE: "update(roles): bump pinned custom roles"
           UPDATE_PR_TITLE: "update(roles): bump pinned custom roles"
-          UPDATE_PR_BODY: "Automated update of `meta/official_roles.yml`: every listed role moves to the newest release tag of its repository (`git ls-remote --tags`, prereleases excluded) and its `commit` to the commit that tag resolves to."
+          UPDATE_PR_BODY: "Automated update of `meta/official_roles.yml`: every deprecated `web-app-cst-*` role moves to the newest release tag of its repository (`git ls-remote --tags`, prereleases excluded) and its `commit` to the commit that tag resolves to."
           UPDATE_BASE_BRANCH: main
         run: bash scripts/github/update/open/pr.sh meta/official_roles.yml
 

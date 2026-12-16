@@ -64,7 +64,7 @@ class AuditCase(RepositoryCase):
         self.target = self.target.parent / repository_name(self.parsed.role)
         core = self.target.parent / "core"
         (core / ROLES_DIR).mkdir(parents=True)
-        self.tree = CoreTree(core / ROLES_DIR, core / MANIFEST_FILE)
+        self.tree = CoreTree(core / ROLES_DIR, core / MANIFEST_FILE, core)
 
     def kinds(self, root: Path) -> list[str]:
         return [finding.kind for finding in audit(root, self.tree)]
@@ -158,6 +158,11 @@ class TestCaller(AuditCase, unittest.TestCase):
         text = path.read_text(encoding="utf-8")  # nocheck: cache-read
         path.write_text(text + "\n", encoding="utf-8")
         self.assertEqual([CALLER], self.kinds(root))
+
+    def test_a_pin_to_a_commit_core_lacks_is_a_pin_finding(self):
+        root = self.rendered()
+        self.templates.clear()
+        self.assertEqual([PIN], self.kinds(root))
 
 
 class TestLicence(AuditCase, unittest.TestCase):

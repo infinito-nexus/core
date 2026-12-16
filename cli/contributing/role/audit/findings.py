@@ -13,7 +13,12 @@ from cli.contributing.role.repository.render import (
     ROLES_DIR,
     repository_name,
 )
-from cli.contributing.role.verify.hashes import RENDER, caller_drift, read_pin
+from cli.contributing.role.verify.hashes import (
+    RENDER,
+    caller_drift,
+    pinned_template,
+    read_pin,
+)
 from utils.roles.categories import role_name_error
 from utils.roles.custom import MANIFEST_FILE, PREFIX, REPOSITORY_PREFIX, is_custom
 from utils.roles.entity.name import entity_name
@@ -30,8 +35,9 @@ KINDS: tuple[str, ...] = (
     "license",
     "mapping",
     "name",
+    "topic",
 )
-PLACEMENT, PREFIXED, PIN, CALLER, LICENCE, MAPPING, NAME = KINDS
+PLACEMENT, PREFIXED, PIN, CALLER, LICENCE, MAPPING, NAME, TOPIC = KINDS
 ROLE_FILES: tuple[str, ...] = ("meta/main.yml", "tasks/main.yml")
 CREATE = "i8-role-create --from"
 MAPPING_SPOT = "utils/roles/mapping.py"
@@ -58,10 +64,13 @@ class CoreTree:
     Args:
         roles_dir: core's ``roles/``, whose in-tree roles hold their names.
         registry: core's ``meta/official_roles.yml``.
+        root: the core git checkout the caller template is read from at the
+            commit a repository pins.
     """
 
     roles_dir: Path
     registry: Path
+    root: Path
 
 
 def role_dirs(root: Path) -> list[Path]:
@@ -197,12 +206,16 @@ def _licence(root: Path) -> list[Finding]:
     ]
 
 
-def _pinned(root: Path, role: Path | None) -> list[Finding]:
-    core, errors = read_pin(root)
-    findings = [Finding(PIN, error) for error in errors]
-    if core is not None and role is not None:
+def _pinned(root: Path, role: Path | None, tree: CoreTree) -> list[Finding]:
+    pin, errors = read_pin(root)
+    if pin is None or role is None:
+        return [Finding(PIN, error) for error in errors]
+    template, missing = pinned_template(tree.root, pin)
+    findings = [Finding(PIN, error) for error in missing]
+    if template is not None:
         findings.extend(
-            Finding(CALLER, error) for error in caller_drift(root, role.name, core)
+            Finding(CALLER, error)
+            for error in caller_drift(root, role.name, pin, template)
         )
     return findings
 
@@ -232,5 +245,5 @@ def audit(root: Path, core: CoreTree) -> list[Finding]:
     role, layout = _layout(root, roles)
     findings.extend(layout)
     findings.extend(_licence(root))
-    findings.extend(_pinned(root, role))
+    findings.extend(_pinned(root, role, core))
     return findings

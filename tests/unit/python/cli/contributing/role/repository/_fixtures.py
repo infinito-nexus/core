@@ -9,6 +9,9 @@ from pathlib import Path
 from cli.contributing.role.repository import render as repository
 from cli.contributing.role.repository.manifest import validate
 from cli.contributing.role.skeleton import render as skeleton
+from cli.contributing.role.verify import hashes
+from utils.cache import PROJECT_ROOT
+from utils.cache.files import read_text
 
 COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
 OTHER_COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -88,6 +91,16 @@ class RepositoryCase:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.target = Path(tmp.name) / "repository"
+        self.templates = {
+            COMMIT: read_text(str(PROJECT_ROOT / repository.CALLER_TEMPLATE))
+        }
+        patcher = mock.patch.object(
+            hashes,
+            "caller_template",
+            side_effect=lambda _root, commit: self.templates.get(commit),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _roles(self):
         return iter(self.in_tree)

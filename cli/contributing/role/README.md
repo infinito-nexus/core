@@ -1,3 +1,3 @@
 # Role 🧩
 
-Contributor-side role tooling: render a role or a complete role repository from a short manifest, so it passes every core check from its first commit; prove a role repository identical to a core release by the three hashes of its caller, its pin and its job list (`verify`); and audit any repository for misplaced or non-standard roles (`audit`).
+Contributor-side role tooling: render a role or a complete role repository from a short manifest, so it passes every core check from its first commit; prove a role repository identical to a core release by the three hashes of its caller, its pin and its job list (`verify`); audit any repository for misplaced or non-standard roles (`audit`, with `--online` also its GitHub topic); write the registry entry of a tagged role repository and run the submission checks on it (`submit`); and send the core release event to every role repository that installed the GitHub App "Infinito.Nexus Roles" (`dispatch`).

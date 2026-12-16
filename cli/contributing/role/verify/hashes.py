@@ -10,7 +10,8 @@ from cli.contributing.role.repository.render import (
     CALLER,
     PIN_FILE,
     VERIFY_WORKFLOW,
-    caller_sha256,
+    caller_template,
+    rendered_sha256,
 )
 from utils.cache.yaml import load_yaml_str
 
@@ -91,18 +92,53 @@ def uses_refs(text: str) -> list[str]:
     return refs
 
 
-def caller_drift(root: Path, role: str, core: Core) -> list[str]:
+def missing_template(core: Core, core_root: Path) -> str:
+    """
+    Args:
+        core: the pin of an ``infinito.yml``.
+        core_root: the core checkout that lacks ``core.commit``.
+
+    Returns:
+        The ``pin: …`` line naming the fetch that makes the caller checkable.
+    """
+    return (
+        f"pin: core.commit {core.commit} of {PIN_FILE} is no commit of the core "
+        f"checkout {core_root} holding the caller template; fetch it with `git "
+        f"fetch origin tag {core.version}` or pin a core release commit"
+    )
+
+
+def pinned_template(core_root: Path, core: Core) -> tuple[str | None, list[str]]:
+    """
+    Args:
+        core_root: the core checkout the caller template is read from.
+        core: the pin of an ``infinito.yml``.
+
+    Returns:
+        The caller template at ``core.commit`` and no errors, or ``None`` and
+        the :func:`missing_template` line.
+    """
+    template = caller_template(core_root, core.commit)
+    if template is None:
+        return None, [missing_template(core, core_root)]
+    return template, []
+
+
+def caller_drift(root: Path, role: str, core: Core, template: str) -> list[str]:
     """
     Args:
         root: the role repository.
         role: the role its caller verifies.
         core: the pin of its ``infinito.yml``.
+        template: the caller template core holds at ``core.commit``, so a
+            repository pinned to an older release meets the template of
+            that release.
 
     Returns:
         One ``uses: …`` line when the caller does not pin core's verify
         workflow at exactly ``core.commit``, and one ``caller: …`` line when
-        its sha256 differs from the caller core renders for *role* at that
-        pin; each names the fix.
+        its sha256 differs from the caller *template* renders for *role* at
+        that pin; each names the fix.
     """
     path = root / CALLER
     fix = f"re-render it with `{RENDER}`; the caller carries no logic of its own"
@@ -120,7 +156,7 @@ def caller_drift(root: Path, role: str, core: Core) -> list[str]:
             f"{PIN_FILE} pins core.commit {core.commit}; call it exactly once at "
             f"that commit, e.g. with `{RENDER}`"
         )
-    expected = caller_sha256(core.version, core.commit, role)
+    expected = rendered_sha256(template, core.version, core.commit, role)
     actual = sha256(content)
     if actual != expected:
         errors.append(

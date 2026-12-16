@@ -137,6 +137,21 @@ def read_registered_declarations(
     return declared, [*errors, *inventory_errors]
 
 
+def entry_errors(group: str, raw: object) -> list[str]:
+    """
+    Args:
+        group: the role an entry is keyed by.
+        raw: the entry as :data:`MANIFEST_FILE` would hold it.
+
+    Returns:
+        Every validation error of the entry alone, each naming the role and
+        field; the collisions with other roles are not checked.
+    """
+    errors: list[str] = []
+    _entry(group, raw, errors)
+    return errors
+
+
 def _entry(group: str, raw: object, errors: list[str]) -> tuple[Source, bool] | None:
     prefix = f"{group}: {MANIFEST_FILE} {group}"
     if not isinstance(raw, dict):

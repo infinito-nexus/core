@@ -5,7 +5,12 @@ import sys
 from pathlib import Path
 
 from cli.contributing.role.repository.render import CALLER, ROLES_DIR
-from cli.contributing.role.verify.hashes import caller_drift, read_pin, sha256
+from cli.contributing.role.verify.hashes import (
+    caller_drift,
+    pinned_template,
+    read_pin,
+    sha256,
+)
 from cli.contributing.role.verify.jobs import canonical, job_list, job_list_drift
 from utils.cache import PROJECT_ROOT
 
@@ -40,7 +45,10 @@ def _check(repository: Path, role: str, jobs: Path) -> int:
     if not (repository / ROLES_DIR / role).is_dir():
         errors.append(f"role: {ROLES_DIR}/{role} is missing in {repository}")
     if core is not None:
-        errors.extend(caller_drift(repository, role, core))
+        template, missing = pinned_template(PROJECT_ROOT, core)
+        errors.extend(missing)
+        if template is not None:
+            errors.extend(caller_drift(repository, role, core, template))
     errors.extend(job_list_drift(jobs, role))
     if errors:
         return _fail(errors)

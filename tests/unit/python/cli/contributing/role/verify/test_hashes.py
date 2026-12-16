@@ -2,17 +2,21 @@ from __future__ import annotations
 
 import unittest
 
+from cli.contributing.role.repository import render as render_module
 from cli.contributing.role.repository.pin import Core
 from cli.contributing.role.repository.render import CALLER, PIN_FILE
-from cli.contributing.role.verify.hashes import caller_drift, read_pin
+from cli.contributing.role.verify.hashes import caller_drift, pinned_template, read_pin
 from tests.unit.python.cli.contributing.role.repository._fixtures import (
     APPLICATION,
+    COMMIT,
     CORE,
     OTHER_COMMIT,
     RepositoryCase,
     fields_of,
     manifest,
 )
+from utils.cache import PROJECT_ROOT
+from utils.cache.files import read_text
 
 
 class RenderedCase(RepositoryCase):
@@ -22,7 +26,12 @@ class RenderedCase(RepositoryCase):
         self.root = self.render(self.parsed)
 
     def drift(self, core: Core | None = None) -> list[str]:
-        return caller_drift(self.root, self.parsed.role, core or self.parsed.core)
+        return caller_drift(
+            self.root,
+            self.parsed.role,
+            core or self.parsed.core,
+            self.templates[COMMIT],
+        )
 
     def rewrite(self, relative, old: str, new: str) -> None:
         path = self.root / relative
@@ -77,12 +86,44 @@ class TestCallerDrift(RenderedCase, unittest.TestCase):
         self.assertEqual(["caller"], fields_of(self.drift(moved)))
 
     def test_a_caller_for_another_role_drifts_the_sha256(self):
-        drift = caller_drift(self.root, "web-app-notesother", self.parsed.core)
+        drift = caller_drift(
+            self.root, "web-app-notesother", self.parsed.core, self.templates[COMMIT]
+        )
         self.assertEqual(["caller"], fields_of(drift))
 
     def test_a_missing_caller_is_one_error(self):
         (self.root / CALLER).unlink()
         self.assertEqual(["caller"], fields_of(self.drift()))
+
+
+class TestOlderRelease(RenderedCase, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        older = self.templates[COMMIT].replace(
+            "permissions:", "concurrency: x\npermissions:"
+        )
+        self.assertNotEqual(older, self.templates[COMMIT])
+        self.templates[COMMIT] = older
+        variables = render_module.context(self.parsed)
+        text = render_module.environment(render_module.TEMPLATE_DIR).from_string(older)
+        (self.root / CALLER).write_text(text.render(**variables), encoding="utf-8")
+
+    def test_a_caller_rendered_by_its_pinned_release_has_no_drift(self):
+        template, missing = pinned_template(self.root, self.parsed.core)
+        self.assertEqual([], missing)
+        self.assertEqual(
+            [], caller_drift(self.root, self.parsed.role, self.parsed.core, template)
+        )
+
+    def test_the_template_of_this_checkout_flags_it(self):
+        current = read_text(str(PROJECT_ROOT / render_module.CALLER_TEMPLATE))
+        drift = caller_drift(self.root, self.parsed.role, self.parsed.core, current)
+        self.assertEqual(["caller"], fields_of(drift))
+
+    def test_a_pinned_commit_the_checkout_lacks_is_a_pin_error(self):
+        moved = Core(CORE["repository"], CORE["version"], OTHER_COMMIT)
+        template, missing = pinned_template(self.root, moved)
+        self.assertEqual((None, ["pin"]), (template, fields_of(missing)))
 
 
 if __name__ == "__main__":

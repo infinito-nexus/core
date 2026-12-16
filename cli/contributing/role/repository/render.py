@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import subprocess
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from cli.contributing.role.skeleton.render import (
     write_tree,
 )
 from utils.cache import PROJECT_ROOT
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.distros import galaxy_platforms
 from utils.meta.scan import iter_role_dirs
@@ -32,10 +34,12 @@ from utils.roles.mapping import (
 if TYPE_CHECKING:
     from cli.contributing.role.repository.manifest import Manifest
 
-TEMPLATE_DIR = PROJECT_ROOT / "templates" / "roles" / "repository"
+TEMPLATE_PATH = PurePosixPath("templates", "roles", "repository")
+TEMPLATE_DIR = PROJECT_ROOT / TEMPLATE_PATH
 TYPES_DIR = PROJECT_ROOT / "templates" / "roles" / "types"
 COMMON_TYPE_DIR = TYPES_DIR / "common"
 CALLER = PurePosixPath(".github", "workflows", "verify.yml")
+CALLER_TEMPLATE = TEMPLATE_PATH / f"{CALLER}{SUFFIX}"
 VERIFY_WORKFLOW = "call-role-verify.yml"
 PIN_FILE = "infinito.yml"
 LICENSE_FILE = "LICENSE"
@@ -60,15 +64,45 @@ def _caller_variables(core_version: str, core_commit: str, role: str) -> dict[st
     }
 
 
-def caller(core_version: str, core_commit: str, role: str) -> str:
+def caller_template(core_root: Path, commit: str) -> str | None:
     """
     Args:
+        core_root: a core git checkout.
+        commit: the 40-hex core commit whose caller template is read.
+
+    Returns:
+        The caller template as *commit* holds it, or ``None`` when the
+        checkout lacks the commit or the commit lacks the template.
+    """
+    result = subprocess.run(
+        ["git", "show", f"{commit}:{CALLER_TEMPLATE}"],
+        cwd=core_root,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def rendered_sha256(
+    template: str, core_version: str, core_commit: str, role: str
+) -> str:
+    """
+    Args:
+        template: the caller template of the core commit the caller pins.
         core_version: the core release tag the caller pins.
         core_commit: the 40-hex commit of that tag.
         role: the full role name.
+
+    Returns:
+        The hex digest of the UTF-8 bytes *template* renders.
     """
-    template = environment(TEMPLATE_DIR).get_template(f"{CALLER}{SUFFIX}")
-    return template.render(**_caller_variables(core_version, core_commit, role))
+    text = (
+        environment(TEMPLATE_DIR)
+        .from_string(template)
+        .render(**_caller_variables(core_version, core_commit, role))
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def caller_sha256(core_version: str, core_commit: str, role: str) -> str:
@@ -79,10 +113,10 @@ def caller_sha256(core_version: str, core_commit: str, role: str) -> str:
         role: the full role name.
 
     Returns:
-        The hex digest of the caller's UTF-8 bytes.
+        The hex digest of the caller this checkout's template renders.
     """
-    text = caller(core_version, core_commit, role)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    template = read_text(str(PROJECT_ROOT / CALLER_TEMPLATE))
+    return rendered_sha256(template, core_version, core_commit, role)
 
 
 def _title(entity: str) -> str:
