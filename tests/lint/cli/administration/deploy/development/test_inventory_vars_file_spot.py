@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from cli.administration.deploy.development.common import DEV_INVENTORY_VARS_FILE
+from utils.annotations.covers import text_without_covers
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 
 STATIC_ENV = PROJECT_ROOT / "default.env"
@@ -68,7 +69,7 @@ class TestInventoryVarsFileSpotDriftGuard(unittest.TestCase):
                 text = read_text(path_str)
             except (OSError, UnicodeDecodeError):
                 continue
-            if literal in text:
+            if literal in text_without_covers(text):
                 offenders.append(rel)
         self.assertFalse(
             offenders,

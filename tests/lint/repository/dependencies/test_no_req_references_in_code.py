@@ -28,6 +28,7 @@ import re
 import unittest
 from pathlib import Path
 
+from utils.annotations.covers import lines_without_covers
 from utils.cache.files import iter_project_files, read_text
 
 from . import PROJECT_ROOT
@@ -85,7 +86,7 @@ class TestNoReqReferencesInCode(unittest.TestCase):
             except (OSError, UnicodeDecodeError):
                 continue
 
-            for line_no, line in enumerate(text.splitlines(), start=1):
+            for line_no, line in lines_without_covers(text):
                 for pat in _FORBIDDEN_PATTERNS:
                     m = pat.search(line)
                     if m:
