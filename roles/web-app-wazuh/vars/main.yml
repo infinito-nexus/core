@@ -3,6 +3,7 @@ application_id: "web-app-wazuh"
 
 WAZUH_MANAGER_CONTAINER: "{{ lookup('config', application_id, 'services.manager.name') }}"
 WAZUH_MANAGER_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'manager') }}"
+WAZUH_MANAGER_API_PORT: "{{ lookup('config', application_id, 'services.manager.ports.internal.api') }}"
 
 WAZUH_INDEXER_CONTAINER: "{{ lookup('config', application_id, 'services.indexer.name') }}"
 WAZUH_INDEXER_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'indexer') }}"
@@ -14,6 +15,8 @@ WAZUH_INDEXER_HEAP: "{{ lookup('service_memory_mb', application_id, 'indexer', 0
 WAZUH_DASHBOARD_CONTAINER: "{{ lookup('config', application_id, 'services.console.name') }}"
 WAZUH_DASHBOARD_HTTP_PORT: "{{ lookup('config', application_id, 'services.console.ports.local.http') }}"
 WAZUH_DASHBOARD_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.console.ports.internal.http') }}"
+WAZUH_DASHBOARD_CONFIG_SOURCE: "{{ lookup('volume', application_id, 'opensearch_dashboards_yml').target }}"
+WAZUH_DASHBOARD_ROOT_CA: "{{ lookup('volume', application_id, 'root_ca_pem').targets.dashboard }}"
 
 WAZUH_CERTS_GENERATOR_CONTAINER: "{{ lookup('config', application_id, 'services.certs_generator.name') }}"
 WAZUH_CERTS_GENERATOR_IMAGE: "{{ lookup('image', application_id, 'certs_generator', tag_only=True) }}"
@@ -21,57 +24,72 @@ WAZUH_CERTS_GENERATOR_MOUNTS:
   - "type=bind,source={{ WAZUH_CERTS_CONFIG_HOST }},target={{ lookup('volume', application_id, 'certs_generator_config').target }},readonly"
   - "type=bind,source={{ WAZUH_CERTS_ENTRYPOINT_HOST }},target={{ WAZUH_CERTS_ENTRYPOINT_TARGET }},readonly"
   - "type=bind,source={{ WAZUH_CERTS_DIR_HOST }},target={{ lookup('volume', application_id, 'wazuh_certs_dir').target }}"
-WAZUH_CERTS_TOOL_VERSION: "{{ lookup('config', application_id, 'services.manager.version') | regex_replace('^(\\d+\\.\\d+).*$', '\\1') }}"
+WAZUH_CERTS_TOOL_VERSION: "{{ lookup('config', application_id, 'services.manager.version') }}"
+WAZUH_CERTS_TOOL_URL: >-
+  https://packages.wazuh.com/production/{{ WAZUH_CERTS_TOOL_VERSION | regex_replace('^(\d+)\..*$', '\1') }}.x/installation-assistant/wazuh-certs-tool-{{ WAZUH_CERTS_TOOL_VERSION }}.sh
 
 WAZUH_INSTANCE_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 WAZUH_MANAGER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'manager.env'] | path_join }}"
 WAZUH_DASHBOARD_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'dashboard.env'] | path_join }}"
 WAZUH_INDEXER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'indexer.env'] | path_join }}"
 WAZUH_CERTS_GENERATOR_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'certs_generator.env'] | path_join }}"
-WAZUH_INDEXER_UID: "{{ lookup('users', 'wazuh-indexer').uid }}"
-WAZUH_INDEXER_GID: "{{ lookup('users', 'wazuh-indexer').gid }}"
-WAZUH_MANAGER_UID: "{{ lookup('users', 'wazuh').uid }}"
-WAZUH_MANAGER_GID: "{{ lookup('users', 'wazuh').gid }}"
+WAZUH_SERVICE_GID: "{{ lookup('users', 'wazuh-indexer').gid }}"
 WAZUH_CERTS_DIR_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs' ] | path_join }}"
 WAZUH_CERTS_CONFIG_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.yml' ] | path_join }}"
 WAZUH_CERTS_ENTRYPOINT_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs-entrypoint.sh' ] | path_join }}"
 WAZUH_CERTS_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'certs_generator_entrypoint').target }}"
 WAZUH_INDEXER_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'indexer_entrypoint').target }}"
+WAZUH_DASHBOARD_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'dashboard_entrypoint').target }}"
 WAZUH_CERTS_MARKER_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.complete' ] | path_join }}"
 WAZUH_CERTS_REQUIRED_FILES:
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca.pem' ] | path_join }}"
-  - "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca-manager.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'admin.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'admin-key.pem' ] | path_join }}"
-  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '.pem' ] | path_join }}"
-  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-key.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-remoted.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-remoted-key.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-apid.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-apid-key.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_INDEXER_CONTAINER ~ '.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_INDEXER_CONTAINER ~ '-key.pem' ] | path_join }}"
 
-WAZUH_INDEXER_CERTS_DIR_CONTAINER: "/usr/share/wazuh-indexer/config/certs" # nocheck: container-var-name-lookup  in-container path, not a container name
-WAZUH_INDEXER_SECURITY_DIR_CONTAINER: "/usr/share/wazuh-indexer/config/opensearch-security" # nocheck: container-var-name-lookup  in-container path, not a container name
+WAZUH_INDEXER_SECURITYADMIN: "/securityadmin.sh"
+WAZUH_INDEXER_SECURITY_CONFIG: "{{ lookup('volume', application_id, 'indexer_security_config_yml').target }}"
+WAZUH_MANAGER_API_CA: "{{ lookup('volume', application_id, 'manager_root_ca_pem').target }}"
+WAZUH_MANAGER_PYTHON: "/var/wazuh-manager/framework/python/bin/python3" # nocheck: container-var-name-lookup  in-container path, not a container name
 
 WAZUH_SYSCTL_CONF: "/etc/sysctl.d/99-wazuh-indexer.conf"
 
 WAZUH_INDEXER_INTERNAL_API_URL: "https://{{ DOCKER_REACH_HOST }}:{{ WAZUH_INDEXER_HTTP_PORT }}"
+WAZUH_INDEXER_SECURITY_API_URL: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_plugins/_security/api"
 
 WAZUH_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
 WAZUH_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 WAZUH_LDAP_ENABLED: "{{ lookup('config', application_id, 'services.ldap.enabled') | bool }}"
 
+WAZUH_PASSWORD_POLICY_SUFFIX: ".Aa0"
+
 WAZUH_INDEXER_ADMIN_USERNAME: "{{ lookup('users', 'admin').username }}"
-WAZUH_INDEXER_ADMIN_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.indexer_admin_password') }}"
-WAZUH_INDEXER_ADMIN_HASH: "{{ WAZUH_INDEXER_ADMIN_PASSWORD | bcrypt_hash(application_id ~ ':indexer-admin') }}"
+WAZUH_INDEXER_ADMIN_PASSWORD: >-
+  {{ lookup('config', application_id, 'secrets.credentials.indexer_admin_password')[:48] ~ WAZUH_PASSWORD_POLICY_SUFFIX }}
 
 WAZUH_PLATFORM_ADMIN_USERNAME: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).username }}"
 WAZUH_PLATFORM_ADMIN_HASH: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).password | bcrypt_hash(application_id ~ ':platform-admin') }}"
 
 WAZUH_DASHBOARD_SERVICE_USERNAME: "{{ lookup('users', 'kibanaserver').username }}"
-WAZUH_DASHBOARD_SERVICE_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.dashboard_service_password') }}"
-WAZUH_DASHBOARD_SERVICE_HASH: "{{ WAZUH_DASHBOARD_SERVICE_PASSWORD | bcrypt_hash(application_id ~ ':dashboard-service') }}"
+WAZUH_DASHBOARD_SERVICE_PASSWORD: >-
+  {{ lookup('config', application_id, 'secrets.credentials.dashboard_service_password')[:48] ~ WAZUH_PASSWORD_POLICY_SUFFIX }}
 
-WAZUH_WUI_USERNAME: "{{ lookup('users', 'wazuh-wui').username }}"
-WAZUH_WUI_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.wazuh_wui_password') }}"
+WAZUH_INDEXER_MANAGER_USERNAME: "{{ lookup('users', 'wazuh-manager').username }}"
+WAZUH_INDEXER_MANAGER_PASSWORD: >-
+  {{ lookup('config', application_id, 'secrets.credentials.indexer_manager_password')[:48] ~ WAZUH_PASSWORD_POLICY_SUFFIX }}
+
+WAZUH_API_USERNAME: "{{ lookup('users', 'wazuh').username }}"
+WAZUH_API_PASSWORD: >-
+  {{ lookup('config', application_id, 'secrets.credentials.manager_api_password')[:48] ~ WAZUH_PASSWORD_POLICY_SUFFIX }}
+
+WAZUH_WUI_USERNAME: "wazuh-internal-client"
+WAZUH_WUI_PASSWORD: >-
+  {{ lookup('config', application_id, 'secrets.credentials.wazuh_wui_password')[:48] ~ WAZUH_PASSWORD_POLICY_SUFFIX }}
 
 WAZUH_CLUSTER_KEY: "{{ lookup('config', application_id, 'secrets.credentials.manager_cluster_key') }}"
 

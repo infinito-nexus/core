@@ -27,7 +27,7 @@
         hard: {{ lookup('config', application_id, 'services.manager.nofile') }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
-    {{ lookup('container_depends_on', application_id, extra=certs_generator_dependency) | indent(4) }}
+    {{ lookup('container_depends_on', application_id, extra=dict(certs_generator_dependency, indexer={'condition': 'service_healthy'})) | indent(4) }}
 
   {% set service_name = 'indexer' %}
   {% set docker_compose_env = WAZUH_INDEXER_ENV_FILE %}
@@ -37,7 +37,18 @@
     {{ lookup('compose_only', 'container_name', WAZUH_INDEXER_CONTAINER) }}
     hostname: "{{ WAZUH_INDEXER_CONTAINER }}"
     entrypoint: ["{{ WAZUH_INDEXER_ENTRYPOINT_TARGET }}"]
-    command: ["opensearchwrapper"]
+    command:
+      - "opensearch"
+      - "-Ecluster.initial_cluster_manager_nodes={{ WAZUH_INDEXER_CONTAINER }}"
+      - "-Ecluster.name=wazuh-cluster"
+      - "-Ecluster.routing.allocation.disk.threshold_enabled=false"
+      - "-Ediscovery.seed_hosts={{ WAZUH_INDEXER_CONTAINER }}"
+      - "-Enetwork.host=0.0.0.0"
+      - "-Enode.max_local_storage_nodes=1"
+      - "-Enode.name={{ WAZUH_INDEXER_CONTAINER }}"
+      - "-Eplugins.security.allow_default_init_securityindex=true"
+      - "-Eplugins.security.cache.ttl_minutes=0"
+      - "-Eplugins.security.restapi.roles_enabled=all_access,security_rest_api_access"
     {{ lookup('container_ports', ['indexer', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     ulimits:
       nofile:
@@ -55,6 +66,8 @@
     {{ lookup('container_image', application_id, 'console') }}
     {{ lookup('compose_only', 'container_name', WAZUH_DASHBOARD_CONTAINER) }}
     hostname: "{{ WAZUH_DASHBOARD_CONTAINER }}"
+    entrypoint: ["{{ WAZUH_DASHBOARD_ENTRYPOINT_TARGET }}"]
+    command: ["opensearch-dashboards"]
     {{ lookup('container_ports', ['console', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}

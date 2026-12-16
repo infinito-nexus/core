@@ -20,19 +20,14 @@
     mode: "0644"
   notify: compose-up
 
-- name: "📄 Render Wazuh config files bind-mounted into manager/indexer/dashboard"
+- name: "📄 Render the Wazuh indexer security config and dashboard config"
   stack_host_template:
     src: "{{ item }}.j2"
     dest: "{{ [ WAZUH_INSTANCE_DIR, item ] | path_join }}"
-    mode: "0644"
+    mode: "0600"
   loop:
-    - wazuh_manager.conf
-    - wazuh.indexer.yml
-    - internal_users.yml
     - config.yml
-    - roles_mapping.yml
     - opensearch_dashboards.yml
-    - wazuh.yml
   notify: compose-up
 
 - name: "📄 Render the per-service env files of Wazuh"
@@ -53,13 +48,6 @@
 - name: "📋 Copy the static Wazuh assets onto the stack host"
   when: IS_STACK_HOST | bool
   block:
-    - name: "📋 Copy static Wazuh indexer roles.yml"
-      ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
-        src: roles.yml
-        dest: "{{ [ WAZUH_INSTANCE_DIR, 'roles.yml' ] | path_join }}"
-        mode: "0644"
-      notify: compose-up
-
     - name: "📋 Copy static Wazuh entrypoint scripts"
       ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
         src: "shell/{{ item }}"
@@ -68,6 +56,7 @@
       loop:
         - certs-entrypoint.sh
         - indexer-entrypoint.sh
+        - dashboard-entrypoint.sh
       notify: compose-up
 
 - name: "🔐 Pre-generate the Wazuh certs before the swarm stack deploys"
@@ -107,10 +96,7 @@
   retries: 60
   delay: 5
 
-- name: "🔄 Apply Wazuh indexer security config via securityadmin.sh"
-  include_tasks: 01_securityadmin.yml
-
-- name: "✅ Confirm indexer admin credentials are live post-securityadmin.sh"
+- name: "✅ Confirm the indexer admin credentials resolved on the first start are live"
   uri_retry:
     url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_cluster/health"
     method: GET
@@ -128,5 +114,14 @@
   delay: 5
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🔄 Apply the Wazuh indexer authentication config via securityadmin.sh"
+  include_tasks: 01_securityadmin.yml
+
+- name: "🔐 Apply the Wazuh indexer RBAC roles, role mappings and platform administrator"
+  include_tasks:
+    file: 02_security_api.yml
+    apply:
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "🔐 Map the platform administrators onto the Wazuh API administrator role"
-  include_tasks: 02_api_administrators.yml
+  include_tasks: 03_api_administrators.yml
