@@ -13,7 +13,7 @@
   until: svc_virt_incus_zabbly_key is succeeded
 
 - name: "🔧 Point apt at the Zabbly Incus LTS 6.0 repository"
-  stack_host_template:
+  ansible.builtin.template: # nocheck: stack-host-template - apt source of the host itself, every Incus host needs it, not only the stack host
     src: zabbly.sources.j2
     dest: "{{ INCUS_ZABBLY.sources_file }}"
     owner: root
