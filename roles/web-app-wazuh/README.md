@@ -10,6 +10,8 @@ This role deploys the single-node Wazuh stack (`wazuh.manager`, `wazuh.indexer`,
 A one-shot `wazuh-certs-generator` job runs the release's `wazuh-certs-tool.sh` and creates the internal TLS material before the manager and the indexer start.
 The indexer is the stack's own datastore and holds the OpenSearch security configuration, so the role needs no shared database.
 Each image resolves its own accounts on its first start from the passwords in its env file; the role then loads the authentication config with `securityadmin.sh` and writes its RBAC roles and role mappings through the indexer's security API.
+The images keep those first passwords afterwards. After a credentials reset the role applies the new indexer passwords of `admin`, `kibanaserver` and `wazuh-manager` with the image's `password-tool.sh`, and the dashboard and manager entrypoints write them into their keystores on every start.
+The Wazuh API passwords (`manager_api_password`, `wazuh_wui_password`) are not reconciled: the manager keeps them in its Wazuh API user database.
 Agent enrollment is not part of this role: the agent ports are declared in [services.yml](./meta/services.yml) but not published.
 The manager's detection content (`/var/wazuh-manager/data`, volume `wazuh5_manager_data`) is deliberately not backed up.
 The manager downloads it again from the indexer after a restore, which takes a few minutes.

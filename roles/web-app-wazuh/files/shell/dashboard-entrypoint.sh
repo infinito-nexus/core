@@ -7,4 +7,10 @@ set -euo pipefail
 install -o root -g wazuh-dashboard -m 0640 \
   "${WAZUH_DASHBOARD_CONFIG_SOURCE}" /usr/share/wazuh-dashboard/config/opensearch_dashboards.yml
 
+if [ -f /usr/share/wazuh-dashboard/config/opensearch_dashboards.keystore ] && [ -n "${WAZUH_INDEXER_KIBANASERVER_PASSWORD:-}" ]; then
+  printf '%s' "${WAZUH_INDEXER_KIBANASERVER_PASSWORD}" |
+    OSD_PATH_CONF=/usr/share/wazuh-dashboard/config /usr/share/wazuh-dashboard/bin/opensearch-dashboards-keystore \
+      add --allow-root -f --stdin opensearch.password >/dev/null
+fi
+
 exec /entrypoint.sh "$@"

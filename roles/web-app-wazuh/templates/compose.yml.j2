@@ -21,6 +21,7 @@
     {{ lookup('container_image', application_id, 'manager') }}
     {{ lookup('compose_only', 'container_name', WAZUH_MANAGER_CONTAINER) }}
     hostname: "{{ WAZUH_MANAGER_CONTAINER }}"
+    entrypoint: ["/usr/local/bin/tini", "--", "{{ WAZUH_MANAGER_ENTRYPOINT_TARGET }}"]
     ulimits:
       nofile:
         soft: {{ lookup('config', application_id, 'services.manager.nofile') }}

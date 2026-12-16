@@ -84,6 +84,13 @@ dashboard_entrypoint:
   mounts:
     - service: dashboard
       target: *entrypoint_target
+manager_entrypoint:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'manager-entrypoint.sh' ] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: manager
+      target: *entrypoint_target
 indexer_security_config_yml:
   type: config
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'config.yml' ] | path_join }}"
