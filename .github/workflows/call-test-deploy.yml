@@ -446,6 +446,13 @@ jobs:
         shell: bash
         run: ./scripts/github/runner/raise_sysctl_floors.sh roles/svc-runner/vars/main.yml
 
+      - name: 🔌 Load the kernel modules behind the devices ${{ matrix.apps }} requires
+        if: ${{ !env.ACT }}
+        shell: bash
+        env:
+          APPS: ${{ matrix.apps }}
+        run: make kernel-devices-load APPS="${APPS}"
+
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}
         shell: bash

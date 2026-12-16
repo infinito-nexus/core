@@ -16,7 +16,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VOLUMES
 
 APPLICATION = "svc-bkp-volume-2-local"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION
@@ -45,6 +45,7 @@ SOURCED = Path(__file__).parent / "fixtures" / "source_env.sh"
 STUB = "stub"
 CATALOGS = "/opt/compose/semaphore/catalogs"
 CATALOG_VOLUME = ("web-app-semaphore", "semaphore_provision_catalogs")
+STATE_VOLUME = "data"
 CONFIG = {
     "web-app-gitea": {
         "services": {"gitea": {"workspaces": {"enabled": True, "organization": STUB}}}
@@ -128,8 +129,14 @@ def _volume(application: str, name: str) -> dict[str, str]:
 
     Returns:
         The provision catalog volume of Semaphore with ``CATALOGS`` as its
-        source; any other volume fails the render.
+        source, or the effective name of a role's state volume as its
+        ``meta/volumes.yml`` declares it; any other volume fails the render.
     """
+    if name == STATE_VOLUME:
+        entry = load_yaml_any(
+            str(PROJECT_ROOT / "roles" / application / ROLE_FILE_META_VOLUMES)
+        )[name]
+        return {"name": entry.get("name") or name}
     if (application, name) != CATALOG_VOLUME:
         raise AssertionError(
             f"test.env.j2 reads the volume {name} of {application}, "
@@ -140,6 +147,7 @@ def _volume(application: str, name: str) -> dict[str, str]:
 
 LOOKUPS = {
     "config": _config,
+    "database": lambda consumer, _want: entity_name(consumer),
     "database_consumerless_volumes": list,
     "timeout": int,
     "tls": lambda application, _key: f"https://{application}.example",
