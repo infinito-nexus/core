@@ -32,7 +32,7 @@ runner:
   operator_gid: ""
   healthcheck:
     test: ["NONE"]
-  runner_version: "2.339.0"
+  runner_version: "2.339.1"
   update:
     - key: runner_version
       type: git_tags
