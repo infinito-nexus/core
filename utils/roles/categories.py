@@ -33,6 +33,7 @@ contexts where Ansible is not installed (see
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 FILE_META_CATEGORIES: str = "meta/categories.yml"
+ROLE_NAME_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9-]+(?:_[a-z0-9-]+)?$")
 
 
 def categories_file(root: Path | None = None) -> Path:
@@ -73,3 +75,26 @@ def flatten_categories(tree, prefix=""):
                 if isinstance(sv, dict):
                     result.extend(flatten_categories({sk: sv}, current))
     return result
+
+
+def role_category(role_name: str, root: Path | None = None) -> str:
+    """
+    Args:
+        role_name: a role directory name.
+        root: tree to resolve against; the repository root when omitted.
+
+    Returns:
+        The dash-joined category path that *role_name* extends by ``-`` and a
+        non-empty rest; empty when none does, *role_name* is itself a
+        category path, or it holds an empty dash-separated segment (a
+        leading, trailing or double dash).
+    """
+    paths = flatten_categories(load_categories_tree(categories_file(root)))
+    if role_name in paths or "" in role_name.split("-"):
+        return ""
+    matches = [
+        path
+        for path in paths
+        if role_name.startswith(f"{path}-") and len(role_name) > len(path) + 1
+    ]
+    return max(matches, key=len, default="")

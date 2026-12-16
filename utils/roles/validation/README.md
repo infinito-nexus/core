@@ -15,6 +15,7 @@ Validators MUST stay independent of Ansible plugin loader behavior at import tim
 | Module | Validates |
 |---|---|
 | [deploy_id.py](deploy_id.py) | Application id strings against the canonical `<bucket>-<entity>` shape and the active deploy-id grammar. |
+| [mapping.py](mapping.py) | A role directory's files and dotted entries against the per-type policy of `utils/roles/mapping.py`. |
 | [invokable.py](invokable.py) | Whether an application can legitimately be invoked under a given deployment type (e.g. `server`, `workstation`, `universal`). |
 | [resources.py](resources.py) | Container resource declarations (`cpus`, `mem_reservation`, `mem_limit`, `pids_limit`) for shape and unit consistency. |
 

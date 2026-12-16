@@ -7,8 +7,12 @@
 
 ## Overview
 
-This custom role serves [[ title ]] as a static site of the Infinito.Nexus family under `[[ domain ]]`, without a container: OpenResty serves `files/site/` and the pages rendered from `templates/index.html.j2`, one per language under `/<code>/`.
+This [% if not owner %]custom [% endif %]role serves [[ title ]] as a static site of the Infinito.Nexus family under `[[ domain ]]`, without a container: OpenResty serves `files/site/` and the pages rendered from `templates/index.html.j2`, one per language under `/<code>/`.
+[% if owner %]
+It was rendered by `python -m cli.contributing.role.repository` into its own role repository, whose README tells how an inventory installs it.
+[% else %]
 It was rendered by `python -m cli.contributing.role.skeleton` and is deployed through the custom role path: an inventory declares `[[ application_id ]]` with its source repository, and core pulls it into `roles/` before the deploy.
+[% endif %]
 
 ## Features
 
@@ -29,14 +33,22 @@ The skeleton is a starting point. Before the role goes live, review these parts:
 
 ## Licence
 
+[% if owner %]
+Copyright [[ owner.year ]] [[ owner.maintainer ]]. This role is published under [[ owner.license ]]; [[ title ]] itself is published under [[ "[%s](%s)" % (license, license_url) ]].
+[% else %]
 [[ title ]] is published under [[ "[%s](%s)" % (license, license_url) ]].
+[% endif %]
 [% else %]
 [[ "[%s](%s)" % (title, homepage) ]]: [[ description ]].
 
 ## Overview
 
-This custom role deploys [[ title ]] from the container image `[[ repository ]]:[[ version ]]` on Infinito.Nexus and serves it under `[[ domain ]]`.
+This [% if not owner %]custom [% endif %]role deploys [[ title ]] from the container image `[[ repository ]]:[[ version ]]` on Infinito.Nexus and serves it under `[[ domain ]]`.
+[% if owner %]
+It was rendered by `python -m cli.contributing.role.repository` into its own role repository, whose README tells how an inventory installs it.
+[% else %]
 It was rendered by `python -m cli.contributing.role.skeleton` and is deployed through the custom role path: an inventory declares `[[ application_id ]]` with its source repository, and core pulls it into `roles/` before the deploy.
+[% endif %]
 
 ## Features
 
@@ -79,5 +91,9 @@ The skeleton is a starting point. Before the role goes live, review these parts:
 
 ## Licence
 
+[% if owner %]
+Copyright [[ owner.year ]] [[ owner.maintainer ]]. This role is published under [[ owner.license ]]; [[ title ]] itself is published under [[ "[%s](%s)" % (license, license_url) ]].
+[% else %]
 [[ title ]] is published under [[ "[%s](%s)" % (license, license_url) ]]. This role names that licence in `meta/main.yml` until its maintainers state their own.
+[% endif %]
 [% endif %]
