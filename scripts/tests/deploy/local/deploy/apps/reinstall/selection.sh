@@ -33,6 +33,8 @@ source "${SCRIPT_DIR}/../../../utils/lib.sh"
 # shellcheck source=scripts/tests/deploy/local/utils/cache-retry.sh
 source "${SCRIPT_DIR}/../../../utils/cache-retry.sh"
 
+INVENTORY_VARS="$(inventory_vars)"
+
 echo "=== LOCAL: distro=${INFINITO_DISTRO} app=${apps} full_cycle=${full_cycle:-false} ==="
 echo "limit_host=${INFINITO_LIMIT_HOST}"
 echo "inventory_dir=${INFINITO_INVENTORY_DIR}"
@@ -63,7 +65,6 @@ deploy_args=(
 )
 
 echo ">>> init inventory (ASYNC_ENABLED=false, RUNTIME=dev baked)"
-INVENTORY_VARS="$(inventory_vars)"
 "${PYTHON}" -m cli.administration.deploy.development init \
 	--apps "${apps}" \
 	--inventory-dir "${INFINITO_INVENTORY_DIR}" \

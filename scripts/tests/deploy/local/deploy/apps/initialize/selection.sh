@@ -86,6 +86,7 @@ arch | debian | ubuntu | fedora | centos) ;;
 esac
 
 INFINITO_DEBUG="$(normalize_bool_or_default "${INFINITO_DEBUG:-}" true INFINITO_DEBUG)"
+INVENTORY_VARS="$(inventory_vars)"
 
 echo "=== local app test (no cleanup) ==="
 echo "app ids       = ${apps}"
@@ -108,7 +109,6 @@ else
 fi
 
 echo ">>> Creating inventory for app '${apps}'"
-INVENTORY_VARS="$(inventory_vars)"
 
 "${PYTHON}" -m cli.administration.deploy.development init \
 	--apps "${apps}" \
