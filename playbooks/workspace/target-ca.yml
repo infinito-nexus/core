@@ -1,0 +1,24 @@
+---
+- name: "📣 Publish the root CA of a self-signed workspace target"
+  hosts: all
+  become: false
+  gather_facts: false
+  tasks:
+    - name: "📖 Read the root CA of {{ inventory_hostname }}"
+      ansible.builtin.slurp:
+        src: "{{ CA_ROOT.cert_host }}"
+      register: target_ca
+      failed_when: false
+      when: (TLS_MODE | lower) == 'self_signed'
+
+    - name: "📣 Publish the root CA of {{ inventory_hostname }}"
+      ansible.builtin.debug:
+        msg: "WORKSPACE_TARGET_CA,{{ inventory_hostname }},{{ target_ca.content }}"
+      when: target_ca.content is defined
+
+    - name: "⚠️ Name the root CA that could not be read on {{ inventory_hostname }}"
+      ansible.builtin.debug:
+        msg: "WORKSPACE_TARGET_CA_UNREADABLE,{{ inventory_hostname }},{{ target_ca.msg }}"
+      when:
+        - target_ca is not skipped
+        - target_ca.content is not defined

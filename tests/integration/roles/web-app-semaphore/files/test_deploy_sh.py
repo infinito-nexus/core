@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from utils.cache.files import read_text
+
 from . import PROJECT_ROOT
 from ._script_shims import (
     HOST,
@@ -28,6 +30,7 @@ from ._script_shims import (
 from ._semaphore_fake import SCRIPTS_DIR, WORKSPACE_ID
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-semaphore/files/shell/repository/deploy.sh"
+CA_PLAY = "playbooks/workspace/target-ca.yml"
 PASSWORD = "vault-password-4711"
 OTHER_WORKSPACE = "11111111-2222-4333-8444-555555555555"
 
@@ -104,10 +107,17 @@ class DeployScriptTests(unittest.TestCase):
             "deploy.sh", {**login, **env}, ("devices.yml",), directory=directory
         )
 
+    def deploys(self):
+        """
+        Returns:
+            The ``infinito`` calls of the last run.
+        """
+        return [call for call in self.runner.calls() if call["name"] == "infinito"]
+
     def test_the_workspace_key_reaches_an_agent_in_the_workdir(self):
         run = self.deploy(deploy_env())
         self.assertEqual(run.returncode, 0, run.stderr)
-        (call,) = self.runner.calls()
+        (call,) = self.deploys()
         self.assertEqual(call["agent_socket"], f"{call['workdir']}/agent.sock")
         self.assertEqual(
             [line.split()[:2] for line in call["agent_keys"]],
@@ -120,7 +130,7 @@ class DeployScriptTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         body = self.private_key.splitlines()[1]
         self.assertNotIn(body, run.stdout + run.stderr)
-        self.assertNotIn(body, "\n".join(self.runner.calls()[0]["argv"]))
+        self.assertNotIn(body, "\n".join(self.deploys()[0]["argv"]))
 
     def test_a_key_outside_the_workspace_is_refused(self):
         cases = {
@@ -164,7 +174,7 @@ class DeployScriptTests(unittest.TestCase):
                 directory=planted,
             )
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertEqual(len(self.runner.calls()), 1)
+            self.assertEqual(len(self.deploys()), 1)
 
     def test_an_inventory_replacing_the_pinned_transport_is_refused(self):
         variables = json.dumps(
@@ -182,12 +192,12 @@ class DeployScriptTests(unittest.TestCase):
             planted = planted_without_transport_guard(self.runner.tmp)
             run = self.deploy(deploy_env(SHIM_HOST_VARS=variables), directory=planted)
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertEqual(len(self.runner.calls()), 1)
+            self.assertEqual(len(self.deploys()), 1)
 
     def test_the_agent_and_its_socket_are_gone_after_the_task(self):
         run = self.deploy(deploy_env())
         self.assertEqual(run.returncode, 0, run.stderr)
-        (call,) = self.runner.calls()
+        (call,) = self.deploys()
         self.assertFalse(Path(call["agent_socket"]).exists())
         self.assertTrue(agent_gone(call["agent_pid"]))
 
@@ -195,7 +205,7 @@ class DeployScriptTests(unittest.TestCase):
         planted = planted_without_kill(self.runner.tmp)
         run = self.deploy(deploy_env(), directory=planted)
         self.assertEqual(run.returncode, 0, run.stderr)
-        (call,) = self.runner.calls()
+        (call,) = self.deploys()
         self.addCleanup(os.kill, int(call["agent_pid"]), 15)
         self.assertFalse(agent_gone(call["agent_pid"]))
 
@@ -245,7 +255,7 @@ class DeployScriptTests(unittest.TestCase):
     def test_deploy_sh_builds_the_domain_and_pins_the_host_key(self):
         run = self.deploy(deploy_env())
         self.assertEqual(run.returncode, 0, run.stderr)
-        (call,) = self.runner.calls()
+        (call,) = self.deploys()
         self.assertEqual(call["name"], "infinito")
         self.assertIn(
             f"DOMAIN_PRIMARY=wiki.ws-{WORKSPACE_ID}.ws.example.org", call["argv"]
@@ -259,10 +269,51 @@ class DeployScriptTests(unittest.TestCase):
     def test_deploy_sh_moves_the_control_path_into_its_workdir(self):
         run = self.deploy(deploy_env())
         self.assertEqual(run.returncode, 0, run.stderr)
-        (call,) = self.runner.calls()
+        (call,) = self.deploys()
         self.assertTrue(call["workdir_exists"])
         self.assertFalse(Path(call["workdir"]).exists())
         self.assertNotIn("~/.ssh", call["ssh"])
+
+    def test_a_workspace_deploy_ends_with_the_root_ca_play_of_its_host(self):
+        run = self.deploy(deploy_env())
+        self.assertEqual(run.returncode, 0, run.stderr)
+        deploy, play = self.runner.calls()
+        self.assertEqual(
+            (deploy["name"], play["name"]), ("infinito", "ansible-playbook")
+        )
+        self.assertEqual(
+            play["argv"],
+            [
+                "-i",
+                str(self.runner.checkout / "devices.yml"),
+                CA_PLAY,
+                "--limit",
+                HOST,
+            ],
+        )
+        self.assertEqual(play["cwd"], str(self.runner.src))
+        self.assertEqual(play["known_hosts"], f"{HOST} {HOST_KEY}\n")
+        self.assertEqual(play["agent_socket"], deploy["agent_socket"])
+
+    def test_negative_control_a_deploy_without_the_play_publishes_no_ca(self):
+        planted = Path(tempfile.mkdtemp(dir=self.runner.tmp))
+        (planted / "lib.sh").write_text(
+            read_text(str(SCRIPTS_DIR / "lib.sh")), encoding="utf-8"
+        )
+        source = read_text(str(SCRIPT))
+        stripped = source.replace(CA_PLAY, "playbook-elsewhere.yml")
+        self.assertNotEqual(stripped, source)
+        (planted / "deploy.sh").write_text(stripped, encoding="utf-8")
+        run = self.deploy(deploy_env(), directory=planted)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotIn(CA_PLAY, [a for c in self.runner.calls() for a in c["argv"]])
+
+    def test_a_failed_root_ca_play_names_itself_and_keeps_the_deploy(self):
+        failing = self.runner.bin / "ansible-playbook"
+        failing.write_text("#!/bin/sh\nexit 4\n", encoding="utf-8")
+        run = self.deploy(deploy_env())
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn(f"deploy.sh: the root CA of {HOST} was not published", run.stderr)
 
 
 class AdministratorDeployLockoutTests(unittest.TestCase):

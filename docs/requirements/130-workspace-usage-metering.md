@@ -33,14 +33,10 @@ With `letsencrypt` the `cafile` is empty and the count likely works. The defect 
 
 **CI status:** the `usage: counts the active people of the instance` spec of semaphore variant 15 is known-red until the criteria below are met (operator decision c21b057cb89ec371).
 
-### Open decisions (operator)
+### Decisions (operator, 2026-12-16)
 
-Not decided by this document.
-
-- **A. Where each deploy records the target CA and `DOMAIN_PRIMARY` for the `usage` run.**
-  1. The store stages both into the workspace before the deploy; touches the store/GUI contract.
-  2. A new tenant-writable OpenBao KV path; widens the tenant policy by one write path.
-- **B. How `usage.py` reaches the instance.** It opens CONNECT to the pinned target address with the instance name as SNI and `Host`, like `sharedTargetRequest` from 6c7825ff in `roles/web-app-semaphore/files/playwright/workspace-fixture.js`, so the egress allowlist stays unchanged. Accept or name an alternative.
+- **A. The store stages the target CA and `DOMAIN_PRIMARY` into the workspace.** They land as host variables of the target host in the workspace inventory (`devices.yml`), the file the store already commits: `DOMAIN_PRIMARY` (`<DNS_LABEL>.ws-<id>.<zone>`) in the commit the deploy's `INVENTORY_COMMIT` names, and `WORKSPACE_TARGET_CA` (PEM of the target's root CA) while `TLS_MODE` is `self_signed`. The [web-app-semaphore README](../../roles/web-app-semaphore/README.md) holds the contract. Refinement, reasoned: the first self-signed deploy of a fresh target mints that CA, so it cannot exist before that deploy. The workspace `deploy` therefore publishes it: `playbooks/workspace/target-ca.yml` ends the run with one line `WORKSPACE_TARGET_CA,<HOST>,<base64 PEM>` under `self_signed`, over the deploy's own pinned SSH session, so no new reach opens. The store reads that line from the deploy task's output through the Semaphore API and commits the CA after the first self-signed deploy, before the next `usage` run; the CI fixture does the same with `deployToSharedTarget(..., { stageTargetCa: true })`, which only the usage spec sets.
+- **B. `usage.py` opens `CONNECT` through `EGRESS_PROXY` to the pinned target address, with the instance name as SNI and `Host`**, like `sharedTargetRequest` from 6c7825ff, through `pinned_connection` of `utils/tls/client.py`. The egress allowlist stays unchanged.
 
 ## Acceptance Criteria
 
@@ -70,10 +66,10 @@ Not decided by this document.
 ### Self-signed workspaces
 
 - [ ] On a self-signed workspace, `usage: counts the active people of the instance` in `test-workspace-usage.js` passes in compose and swarm, each on clearnet and Tor.
-- [ ] The count targets the workspace's own Keycloak, not the platform's.
+- [ ] The count targets the workspace's own Keycloak, not the platform's. Unit: a `DOMAIN_PRIMARY` outside `ws-<id>.<zone>` is refused before any call (`test_a_domain_primary_outside_the_workspace_is_refused_with_its_reason` and its control in `tests/unit/python/roles/web-app-keycloak/files/test_usage.py`); every call tunnels to the pinned address with the instance name as SNI and `Host` (`test_the_count_tunnels_to_the_pinned_address_with_the_instance_name` and its control); the live proof is the spec above.
 - [ ] The `usage` run opens no SSH connection, as the [web-app-semaphore README](../../roles/web-app-semaphore/README.md) designs it.
 - [ ] With `letsencrypt` the `usage` run behaves as before.
-- [ ] A failing count names its reason in the spec's error.
+- [ ] A failing count names its reason in the spec's error. Unit: a missing staged CA, a refused tunnel and a refused certificate each end with their reason on standard error (`test_a_self_signed_host_without_a_staged_ca_is_refused_with_its_reason`, `test_negative_control_a_tunnel_to_the_instance_name_is_refused_with_its_reason`, `test_negative_control_without_the_staged_ca_the_certificate_is_refused`).
 
 ### Documentation
 
@@ -82,9 +78,11 @@ Not decided by this document.
 ## Tests
 
 - `tests/unit/python/roles/web-app-keycloak/test_usage_client_tasks.py`: switch on and off, the single role grant, idempotency, the `manage-users` control.
-- `tests/unit/python/roles/web-app-keycloak/files/test_usage.py`: the count rule and its control.
+- `tests/unit/python/roles/web-app-keycloak/files/test_usage.py`: the count rule and its control; the staged `DOMAIN_PRIMARY` and `WORKSPACE_TARGET_CA` guards and the pinned `CONNECT` tunnel with SNI, each with its control, against a fake egress proxy and a TLS fake Keycloak.
 - `tests/unit/python/roles/web-app-semaphore/files/test_usage_sh.py`: the output line, no secret in any channel, the unmeasured host.
 - `tests/unit/python/roles/web-app-semaphore/files/test_project.py`: the locked template and its schedule.
+- `tests/integration/ansible/playbooks/test_target_ca.py`: the published root CA line under `self_signed`, none under `letsencrypt`, the unreadable case, and the ungated control.
+- `tests/integration/roles/web-app-semaphore/files/test_deploy_sh.py`: a workspace deploy ends with the root CA play of its host, its control, and a failed play that keeps the deploy.
 - Live: `test-usage-client.js`, `test-workspace-usage.js`, `test-workspace-logins.js`.
 
 ## Cross-linking
