@@ -2,6 +2,8 @@ import contextlib
 import imaplib
 import importlib.util
 import io
+import json
+import os
 import smtplib
 import ssl
 import unittest
@@ -97,15 +99,36 @@ class TestSend(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _send(self, smtp):
+    def _send(self, smtp, smtps=None, password=""):
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(_M.smtplib, "SMTP", smtp),
+            mock.patch.object(_M.smtplib, "SMTP_SSL", smtps or mock.Mock()),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            _M.send("a@example.org", "b@example.org", "subject")
+            _M.send("a@example.org", "b@example.org", "subject", password)
         return out.getvalue(), err.getvalue()
+
+    def test_send_without_password_stays_unauthenticated_on_25(self):
+        smtp, smtps = mock.MagicMock(), mock.MagicMock()
+        self._send(smtp, smtps)
+        smtp.assert_called_once_with(_M.HOST, _M.SMTP_PORT, timeout=_M.TIMEOUT)
+        smtps.assert_not_called()
+        smtp.return_value.__enter__.return_value.login.assert_not_called()
+
+    def test_send_with_password_submits_authenticated_on_465(self):
+        smtp, smtps = mock.MagicMock(), mock.MagicMock()
+        self._send(smtp, smtps, password="secret")
+        smtp.assert_not_called()
+        self.assertEqual(smtps.call_args.args, (_M.HOST, _M.SMTPS_PORT))
+        client = smtps.return_value.__enter__.return_value
+        client.login.assert_called_once_with("a@example.org", "secret")
+        client.send_message.assert_called_once()
+        self.assertEqual(
+            client.send_message.call_args.kwargs,
+            {"from_addr": "a@example.org", "to_addrs": ["b@example.org"]},
+        )
 
     def test_send_retries_after_a_transport_error(self):
         session = mock.MagicMock()
@@ -121,6 +144,74 @@ class TestSend(unittest.TestCase):
         with self.assertRaises(smtplib.SMTPServerDisconnected):
             self._send(smtp)
         self.assertEqual(smtp.call_count, _M.POLL_ATTEMPTS)
+
+
+_ROUTING_ENV = {
+    "MAIL_DOMAIN": "example.org",
+    "ADMIN_EMAIL": "platformadmin@example.org",
+    "NO_REPLY_EMAIL": "no-reply@example.org",
+    "NO_REPLY_SMTP_PASSWORD": "bot-secret",
+    "STALWART_ALIASES_JSON": json.dumps(
+        [
+            {
+                "address": "postmaster@example.org",
+                "local": True,
+                "destinations": ["administrator@example.org"],
+            }
+        ]
+    ),
+    "STALWART_FORWARDS_JSON": json.dumps(
+        [
+            {
+                "address": "platformadmin@example.org",
+                "destinations": ["administrator@example.org"],
+            }
+        ]
+    ),
+}
+
+
+class TestRouting(unittest.TestCase):
+    def _routing(self):
+        send = mock.Mock()
+        with (
+            mock.patch.dict(os.environ, _ROUTING_ENV, clear=True),
+            mock.patch.object(_M, "send", send),
+            mock.patch.object(_M, "wait_for", return_value=True),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            result = _M.routing()
+        return result, send
+
+    def test_alias_cases_send_unauthenticated_as_the_admin(self):
+        result, send = self._routing()
+        self.assertEqual(result, 0)
+        alias = [c for c in send.call_args_list if "infinito-alias-" in c.args[2]]
+        self.assertEqual(len(alias), 1)
+        self.assertEqual(
+            alias[0].args[:2],
+            ("platformadmin@example.org", "postmaster@example.org"),
+        )
+        self.assertEqual(alias[0].args[3], "")
+
+    def test_forward_cases_submit_authenticated_as_no_reply(self):
+        _, send = self._routing()
+        forward = [c for c in send.call_args_list if "infinito-forward-" in c.args[2]]
+        self.assertEqual(len(forward), 1)
+        self.assertEqual(
+            forward[0].args[:2],
+            ("no-reply@example.org", "platformadmin@example.org"),
+        )
+        self.assertEqual(forward[0].args[3], "bot-secret")
+
+    def test_forward_without_submission_credentials_fails_loudly(self):
+        env = {k: v for k, v in _ROUTING_ENV.items() if k != "NO_REPLY_SMTP_PASSWORD"}
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(_M, "send", mock.Mock()),
+            self.assertRaisesRegex(SystemExit, "missing NO_REPLY_SMTP_PASSWORD"),
+        ):
+            _M.routing()
 
 
 if __name__ == "__main__":

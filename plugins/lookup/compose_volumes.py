@@ -274,7 +274,12 @@ def compose_volumes(
                 _swarm_nfs_driver_opts(dir_var_lib, volume_dir(vol_name, vol_spec))
             )
             if isinstance(nfs_meta, dict):
-                vol_spec["x-infinito-nfs"] = dict(nfs_meta)
+                vol_spec["x-infinito-nfs"] = {
+                    key: _maybe_render(value, render_jinja)
+                    if isinstance(value, str)
+                    else value
+                    for key, value in nfs_meta.items()
+                }
 
     payload: dict[str, Any] = {"volumes": to_plain(volumes)}
     if configs:

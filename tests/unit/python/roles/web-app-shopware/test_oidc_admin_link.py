@@ -31,6 +31,7 @@ SHOPWARE = {
     "SHOPWARE_OIDC_INTERNAL_BASE": "http://keycloak:8080",
     "SHOPWARE_WEB_LOCAL_CID": "shopware-web",
     "SHOPWARE_KEYCLOAK_LOCAL_CID": "keycloak",
+    "KEYCLOAK_SERVER_INTERNAL_URL": "http://127.0.0.1:8080",
     "OIDC": {
         "URL": "https://auth.example.test",
         "CLIENT": {"REALM": "infinito", "ID": "shopware", "SECRET": "s"},

@@ -32,7 +32,7 @@ The role configures OpenPost's instance-wide OIDC provider against the shared Ke
 
 ## Break-glass instance admin
 
-The deploy bootstraps the local account `web-app-openpost-breakglass` (username `openpost-breakglass`, password generated into the inventory) as the first OpenPost account, which makes it the instance admin.
+The deploy bootstraps the local account `openpost-breakglass` (password generated into the inventory) as the first OpenPost account, which makes it the instance admin.
 Use it when Keycloak is unavailable: open `https://publish.<DOMAIN_PRIMARY>/` and sign in with the e-mail address and password from the inventory.
 When the inventory password changes, for example through credential rotation, the deploy writes its bcrypt hash into the existing account, so a password changed in the UI is reset on the next deploy as well.
 If the deploy reports that the break-glass account can neither sign in nor be registered, another account became the first instance admin; sign in with that account and repair the break-glass account, or restore the database from backup.

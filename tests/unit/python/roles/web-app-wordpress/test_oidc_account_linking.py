@@ -290,6 +290,7 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         argv = _argv(
             _task_running("kcadm.sh get users"),
             WORDPRESS_KEYCLOAK_LOCAL_CID="keycloak",
+            KEYCLOAK_SERVER_INTERNAL_URL="http://127.0.0.1:8080",
             OIDC={"CLIENT": {"REALM": "infinito"}},
             WORDPRESS_ADMIN_USER=ADMIN,
         )

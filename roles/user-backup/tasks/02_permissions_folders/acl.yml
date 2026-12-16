@@ -7,7 +7,7 @@
 - name: 🔐 Grant ACL rwx on backups root to backup user
   ansible.posix.acl:
     path: "{{ DIR_BACKUPS }}"
-    entity: backup
+    entity: "{{ USER_BACKUP_USER }}"
     etype: user
     permissions: rwx
     state: present
@@ -15,7 +15,7 @@
 - name: 🔧 Set default ACL (inherit) for backup user under backups root
   ansible.posix.acl:
     path: "{{ DIR_BACKUPS }}"
-    entity: backup
+    entity: "{{ USER_BACKUP_USER }}"
     etype: user
     permissions: rwx
     default: true
@@ -25,7 +25,7 @@
   ansible.posix.acl:
     path: "{{ DIR_BACKUPS }}"
     etype: user
-    entity: backup
+    entity: "{{ USER_BACKUP_USER }}"
     permissions: rwx
     default: true
     state: present

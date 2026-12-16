@@ -29,6 +29,8 @@
       - --build-arg
       - "RUNNER_BASE_IMAGE={{ RUNNER_BASE_IMAGE }}"
       - --build-arg
+      - "RUNNER_USER={{ RUNNER_USER }}"
+      - --build-arg
       - "RUNNER_UID={{ RUNNER_UID }}"
       - --build-arg
       - "RUNNER_GID={{ RUNNER_GID }}"

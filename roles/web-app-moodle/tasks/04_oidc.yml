@@ -61,7 +61,7 @@
       authendpoint: "{{ OIDC.CLIENT.AUTHORIZE_URL }}"
       tokenendpoint: "{{ OIDC.CLIENT.TOKEN_URL }}"
       bindingusernameclaim: "{{ OIDC.ATTRIBUTES.USERNAME }}"
-      single_sign_off: 1
+      single_logout: 1
       logouturi: "{{ OIDC.CLIENT.LOGOUT_URL }}"
       icon: "moodle:t/lock"
       field_map_firstname: "given_name"

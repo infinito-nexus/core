@@ -1,6 +1,18 @@
 ---
 SYS_SVC_DOCKER_DIR: "/etc/docker/"
 SYS_SVC_DOCKER_DAEMON: "{{ [SYS_SVC_DOCKER_DIR, 'daemon.json' ] | path_join }}"
+SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS:
+  - default-address-pools
+  - default-runtime
+  - dns
+  - dns-opts
+  - dns-search
+  - insecure-registries
+  - log-driver
+  - log-opts
+  - registry-mirrors
+  - runtimes
+  - userland-proxy
 
 SYS_SVC_DOCKER_AUTOMTU_TARGETS: >-
   {{ ['github.com'] + NETWORK_PUBLIC_DNS_RESOLVERS }}

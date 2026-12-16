@@ -79640,8 +79640,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[Олія](https://ollama.com) є локальним сервером моделі, який працює відкритим LLM на вашому пристрої і виводить простий HTTP API. Промпти і дані, що залишаються на ваших машинах, що робить його резервним копіюванням для конфіденційності."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[Завантажити WebUI MCP](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[Завантажити WebUI MCP](https://docs.openwebui.com/features/tools/mcp/)"
 
 # translated-by: libretranslate
 msgid "[Open a Pull Request with the right template](docs/contributing/artefact/git/pull-request.md)."

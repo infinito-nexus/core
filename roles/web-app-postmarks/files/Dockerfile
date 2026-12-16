@@ -26,14 +26,19 @@ RUN node /app/sso-patch-server.js /app/server.js && rm -f /app/sso-patch-server.
 FROM ${NODE_BASE}
 
 ARG CONTAINER_PORT
+ARG POSTMARKS_USER
+ARG POSTMARKS_UID
+ARG POSTMARKS_GID
 ENV PORT=${CONTAINER_PORT}
 ENV NODE_ENV=production
 
 WORKDIR /app
 COPY --from=build /app /app
 
-RUN useradd -r -m -d /nonroot appuser && chown -R appuser:appuser /app
-USER appuser
+RUN groupadd --system --gid "${POSTMARKS_GID}" "${POSTMARKS_USER}" \
+ && useradd --system --uid "${POSTMARKS_UID}" --gid "${POSTMARKS_GID}" -m -d /nonroot "${POSTMARKS_USER}" \
+ && chown -R "${POSTMARKS_UID}:${POSTMARKS_GID}" /app
+USER ${POSTMARKS_UID}:${POSTMARKS_GID}
 
 EXPOSE ${PORT}
 CMD ["node", "server.js"]

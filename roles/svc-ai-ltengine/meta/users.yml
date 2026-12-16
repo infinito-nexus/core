@@ -1,0 +1,8 @@
+---
+ltengine:
+  username: ltengine
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: Runtime user of the engine image; 999 is what useradd --system yielded on nvidia/cuda ubuntu24.04, whose passwd holds no system user in 100-999

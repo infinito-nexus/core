@@ -121,7 +121,7 @@ proxy:
     # nocheck: healthcheck-timing-override  a sidecar of a stack whose main service alone takes minutes; the value predates this default and has not been measured against it
     start_period: 20m
   image: nginx
-  version: 1.31.10-alpine
+  version: 1.31.11-alpine
   backup:
     stop_required: false
   cpus: "0.5"
@@ -262,7 +262,7 @@ talk_nats:
   shared: false
   name: nextcloud-talk-nats
   image: nats
-  version: 2.15.3-alpine
+  version: 2.15.4-alpine
   # nocheck: single-replica  an unclustered NATS server; the signaling server connects to exactly one
   replicas: 1
   cpus: "0.5"

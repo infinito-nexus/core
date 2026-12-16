@@ -20,7 +20,7 @@ The role deploys the single Semaphore container (with its embedded task runner) 
   When `svc-db-openldap` is present, Semaphore's login form binds against the central OpenLDAP directory (`SEMAPHORE_LDAP_*`). With LDAP enabled the form is LDAP-only; there is no local-password fallback.
 
 - **Break-glass local admin:**
-  `SEMAPHORE_ADMIN*` seeds a local admin from the `web-app-semaphore-breakglass` user in every variant, reachable through the login form only when LDAP is disabled.
+  `SEMAPHORE_ADMIN*` seeds a local admin from the `breakglass-admin` user in every variant, reachable through the login form only when LDAP is disabled.
 
 - **Embedded runner:**
   Automation executes inside the main container.

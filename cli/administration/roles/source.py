@@ -25,10 +25,13 @@ class Staged(NamedTuple):
         provenance: the source and, for a pinned version, the resolved commit.
         version: the semver the source repository's manifests declare at
             that commit (or in the local checkout); empty for none.
+        commit: the full SHA a pinned version resolved to; empty for a
+            local source.
     """
 
     provenance: str
     version: str
+    commit: str
 
 
 _COPY_IGNORE = shutil.ignore_patterns(".git", ".claude", "__pycache__")
@@ -108,6 +111,7 @@ def stage(group: str, source: Source, target: Path) -> Staged:
         return Staged(
             source.describe(),
             manifest_version(lambda name: _local_text(Path(source.url) / name)),
+            "",
         )
     with tempfile.TemporaryDirectory(prefix="infinito-custom-role-") as scratch:
         _git(scratch, ["init", "--quiet", "--bare"], f"{group}: git init failed")
@@ -158,7 +162,7 @@ def stage(group: str, source: Source, target: Path) -> Staged:
         raise CustomRoleError(
             f"{group}: source.path holds an entry the pull refuses to unpack: {exc}"
         ) from exc
-    return Staged(f"{source.describe()} (commit {commit})", version)
+    return Staged(f"{source.describe()} (commit {commit})", version, commit)
 
 
 def _local_text(path: Path) -> str | None:

@@ -73,9 +73,9 @@ def check_refusals(
             in progress and do not count.
 
     Returns:
-        one line per check run that has not completed as success, skipped or
-        neutral, one per status that is not success, and one when no check
-        run is left to judge.
+        one line per check run without a conclusion or with one other than
+        success, skipped or neutral, one per status that is not success, and
+        one when no check run is left to judge.
     """
     own = f"/actions/runs/{own_run_id}/"
     refusals: list[str] = []
@@ -84,7 +84,7 @@ def check_refusals(
         if own in (run["details_url"] or ""):
             continue
         judged += 1
-        if run["status"] != "completed":
+        if run["conclusion"] is None:
             refusals.append(f"check {run['name']} is {run['status']}")
         elif run["conclusion"] not in GREEN_CONCLUSIONS:
             refusals.append(f"check {run['name']} concluded {run['conclusion']}")

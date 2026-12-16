@@ -32,6 +32,7 @@ const LOGIN_PASSWORD = "#password";
 const LOGIN_SUBMIT = `${MAIN} form button[type=submit]`;
 const SSO_PROVIDER = `${MAIN} button.o-button:not(form *)`;
 const USER_MENU = "#user-menu-button";
+const ACCESS_TOKEN = "auth-access-token";
 const TABLE_ROW = `${MAIN} table tbody tr`;
 const SHOWCASE_GROUP = "design_showcase";
 const SHOWCASE_EVENTS = ["Design showcase meetup", "Design showcase workshop"];
@@ -78,6 +79,9 @@ async function signIn(page) {
   if (ssoEnabled) {
     await page.locator(SSO_PROVIDER).first().click({ timeout: resolveTimeout(30_000) });
     await performKeycloakLogin(page, adminUsername, adminPassword, canonicalDomain);
+    await page.waitForFunction((key) => window.localStorage.getItem(key) !== null, ACCESS_TOKEN, {
+      timeout: resolveTimeout(30_000),
+    });
     await gotoOnion(page, `${base}/`);
   } else {
     const email = page.locator(LOGIN_EMAIL);
@@ -100,18 +104,18 @@ async function signIn(page) {
  */
 async function graphql(page, query, variables = {}) {
   const body = await page.evaluate(
-    async ([document, values]) => {
+    async ([document, values, tokenKey]) => {
       const response = await fetch("/api", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${localStorage.getItem("auth-access-token")}`,
+          authorization: `Bearer ${localStorage.getItem(tokenKey)}`,
         },
         body: JSON.stringify({ query: document, variables: values }),
       });
       return response.json();
     },
-    [query, variables],
+    [query, variables, ACCESS_TOKEN],
   );
   expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
   return body.data;
