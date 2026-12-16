@@ -736,7 +736,7 @@ iterate-plan:
 # Load the kernel modules behind the device nodes the roles of a deploy require, before its stack starts.
 # Param APPS: space-separated role ids whose meta/services.yml requires_devices name the devices
 kernel-devices-load:
-	@devices="$$("$${PYTHON}" -m cli.administration.deploy.development.deploy.required roles $(APPS))" || exit 1; \
+	@devices="$$("$${PYTHON}" -m utils.roles.devices roles $(APPS))" || exit 1; \
 	if [ -z "$${devices}" ]; then \
 		echo "kernel-devices-load: $(APPS) require no device node, nothing to load"; \
 	else \
