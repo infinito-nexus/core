@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-import io
 import os
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.roles.devices import main
 
 SCRIPT = PROJECT_ROOT / "scripts" / "system" / "kernel" / "devices" / "load.sh"
 KVM = "/dev/kvm"
@@ -33,17 +30,6 @@ fi
 class _Run:
     done: subprocess.CompletedProcess
     loaded: list[str]
-
-
-def _incus_devices() -> list[str]:
-    """
-    Returns:
-        What the device printer prints for svc-virt-incus.
-    """
-    out = io.StringIO()
-    with redirect_stdout(out):
-        main([str(PROJECT_ROOT / "roles"), "svc-virt-incus"])
-    return out.getvalue().splitlines()
 
 
 def _run(
@@ -93,8 +79,8 @@ def _run(
 
 
 class TestLoadDevices(unittest.TestCase):
-    def test_incus_gets_vhost_vsock_before_its_stack_starts(self) -> None:
-        run = _run(_incus_devices(), node=VSOCK, script=SCRIPT)
+    def test_a_device_list_loads_each_module_and_names_the_rest(self) -> None:
+        run = _run([KVM, VSOCK], node=VSOCK, script=SCRIPT)
         self.assertEqual(run.done.returncode, 0, run.done.stderr)
         self.assertEqual(run.loaded, ["vhost_vsock"])
         self.assertIn(f"{VSOCK}: vhost_vsock loaded", run.done.stdout)

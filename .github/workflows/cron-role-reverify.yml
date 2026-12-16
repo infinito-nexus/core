@@ -1,5 +1,5 @@
-name: "🔁 Role: Re-verify"
-run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🔁 Role: Re-verify official roles"
+name: "🔁 Re-verify roles"
+run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🔁 Re-verify official roles"
 
 on:
   schedule:

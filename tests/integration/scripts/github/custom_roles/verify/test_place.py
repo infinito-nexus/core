@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from tests.integration.scripts.github.custom_roles.verify._checkout import Checkout
+from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 ROLE = "web-app-notesexample"
 
@@ -11,16 +12,16 @@ class TestPlace(unittest.TestCase):
     def setUp(self) -> None:
         self.checkout = Checkout(self)
         self.repository = self.checkout.base / "role-repository"
-        role = self.repository / "roles" / ROLE / "tasks"
-        role.mkdir(parents=True)
-        (role / "main.yml").write_text("---\n", encoding="utf-8")
+        tasks = self.repository / "roles" / ROLE / ROLE_FILE_TASKS_MAIN
+        tasks.parent.mkdir(parents=True)
+        tasks.write_text("---\n", encoding="utf-8")
 
     def place(self, role: str):
         return self.checkout.run("place.sh", str(self.repository), role)
 
     def test_the_role_lands_under_core_roles(self):
         self.assertEqual(0, self.place(ROLE).returncode)
-        placed = self.checkout.root / "roles" / ROLE / "tasks" / "main.yml"
+        placed = self.checkout.root / "roles" / ROLE / ROLE_FILE_TASKS_MAIN
         self.assertTrue(placed.is_file())
 
     def test_a_role_core_holds_already_stops_without_copying(self):

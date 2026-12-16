@@ -7,11 +7,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from utils import PROJECT_ROOT
 from utils.roles.devices import main, required_devices
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-ROLES = str(PROJECT_ROOT / "roles")
+VIRT_ROLE = "svc-virt-alpha"
+VIRT_DEVICES = ["/dev/kvm", "/dev/vhost-vsock"]
+PLAIN_ROLE = "svc-virt-gamma"
+SHARING_ROLE = "svc-virt-beta"
 
 
 def _role(roles_dir: Path, role: str, body: str) -> None:
@@ -22,19 +24,6 @@ def _role(roles_dir: Path, role: str, body: str) -> None:
     """
     (roles_dir / role / "meta").mkdir(parents=True)
     (roles_dir / role / ROLE_FILE_META_SERVICES).write_text(body, encoding="utf-8")
-
-
-def _run(*role_ids: str) -> tuple[int, list[str], str]:
-    """Args:
-        role_ids: the role ids handed to the printer.
-
-    Returns:
-        Its exit code, the device paths it printed and its stderr.
-    """
-    out, err = io.StringIO(), io.StringIO()
-    with redirect_stdout(out), redirect_stderr(err):
-        rc = main([ROLES, *role_ids])
-    return rc, out.getvalue().splitlines(), err.getvalue()
 
 
 class TestRequiredDevices(unittest.TestCase):
@@ -68,34 +57,55 @@ class TestRequiredDevices(unittest.TestCase):
 
 
 class TestPrinter(unittest.TestCase):
-    def test_incus_prints_the_devices_its_virtual_machines_need(self) -> None:
-        rc, devices, _ = _run("svc-virt-incus")
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.roles_dir = Path(tmp.name)
+        devices = ", ".join(VIRT_DEVICES)
+        _role(self.roles_dir, VIRT_ROLE, f"alpha:\n  requires_devices: [{devices}]\n")
+        _role(self.roles_dir, PLAIN_ROLE, "gamma:\n  lifecycle: alpha\n")
+        _role(self.roles_dir, SHARING_ROLE, "beta:\n  requires_devices: [/dev/kvm]\n")
+
+    def _run(self, *role_ids: str) -> tuple[int, list[str], str]:
+        """Args:
+            role_ids: the role ids handed to the printer.
+
+        Returns:
+            Its exit code, the device paths it printed and its stderr.
+        """
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = main([str(self.roles_dir), *role_ids])
+        return rc, out.getvalue().splitlines(), err.getvalue()
+
+    def test_a_role_prints_the_devices_it_declares(self) -> None:
+        rc, devices, _ = self._run(VIRT_ROLE)
         self.assertEqual(rc, 0)
-        self.assertEqual(sorted(devices), ["/dev/kvm", "/dev/vhost-vsock"])
+        self.assertEqual(sorted(devices), VIRT_DEVICES)
 
     def test_a_relative_roles_directory_reads_the_same_roles(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
-            rc = main([os.path.relpath(ROLES), "svc-virt-incus"])
+            rc = main([os.path.relpath(self.roles_dir), VIRT_ROLE])
         self.assertEqual(rc, 0)
-        self.assertEqual(out.getvalue().splitlines(), _run("svc-virt-incus")[1])
+        self.assertEqual(out.getvalue().splitlines(), self._run(VIRT_ROLE)[1])
 
     def test_a_role_without_devices_prints_nothing(self) -> None:
-        self.assertEqual(_run("web-app-gitea")[:2], (0, []))
+        self.assertEqual(self._run(PLAIN_ROLE)[:2], (0, []))
 
     def test_a_device_two_roles_need_is_printed_once(self) -> None:
-        rc, devices, _ = _run("svc-virt-incus", "web-app-gitea", "svc-virt-incus")
+        rc, devices, _ = self._run(VIRT_ROLE, PLAIN_ROLE, SHARING_ROLE)
         self.assertEqual(rc, 0)
-        self.assertEqual(len(devices), len(set(devices)))
+        self.assertEqual(sorted(devices), VIRT_DEVICES)
 
     def test_an_unknown_role_fails_naming_it(self) -> None:
-        rc, devices, err = _run("svc-virt-incus", "svc-virt-nowhere")
+        rc, devices, err = self._run(VIRT_ROLE, "svc-virt-nowhere")
         self.assertEqual(rc, 2)
         self.assertEqual(devices, [])
         self.assertIn("svc-virt-nowhere", err)
 
     def test_no_role_fails(self) -> None:
-        self.assertEqual(_run()[0], 2)
+        self.assertEqual(self._run()[0], 2)
 
 
 if __name__ == "__main__":

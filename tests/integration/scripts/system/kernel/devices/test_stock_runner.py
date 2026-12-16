@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from utils import PROJECT_ROOT
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-ROLES = str(PROJECT_ROOT / "roles")
+FIXTURE_ROLE = "svc-virt-alpha"
+FIXTURE_DEVICES = ["/dev/kvm", "/dev/vhost-vsock"]
 PRINTER = "utils.roles.devices"
 DEPLOY_PACKAGE = "cli.administration.deploy.development.deploy.devices"
 STOCK_RUNNER = """
@@ -48,11 +52,16 @@ def _on_stock_runner(module: str, *args: str) -> subprocess.CompletedProcess:
 
 class TestStockRunner(unittest.TestCase):
     def test_the_printer_runs_without_the_venv(self) -> None:
-        done = _on_stock_runner(PRINTER, ROLES, "svc-virt-incus")
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = Path(tmp) / FIXTURE_ROLE / ROLE_FILE_META_SERVICES
+            meta.parent.mkdir(parents=True)
+            meta.write_text(
+                f"alpha:\n  requires_devices: [{', '.join(FIXTURE_DEVICES)}]\n",
+                encoding="utf-8",
+            )
+            done = _on_stock_runner(PRINTER, tmp, FIXTURE_ROLE)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(
-            sorted(done.stdout.splitlines()), ["/dev/kvm", "/dev/vhost-vsock"]
-        )
+        self.assertEqual(sorted(done.stdout.splitlines()), FIXTURE_DEVICES)
 
     def test_negative_control_the_deploy_package_needs_the_venv(self) -> None:
         done = _on_stock_runner(DEPLOY_PACKAGE)

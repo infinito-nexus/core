@@ -88,7 +88,7 @@ class TestPrepare(unittest.TestCase):
             "maintainer": "acme",
             "status": "verified",
             "verified": {
-                "run": "https://github.com/acme/i8-role-landing/actions/runs/1",
+                "run": "https://github.example/acme/i8-role-landing/actions/runs/1",
                 "at": "2026-12-16",
                 "jobs_sha256": "3" * 64,
             },

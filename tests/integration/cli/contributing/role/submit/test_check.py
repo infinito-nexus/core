@@ -101,7 +101,7 @@ class TestChanged(TaggedCase, unittest.TestCase):
                 **entry,
                 "verified": {
                     **entry["verified"],
-                    "run": "https://github.com/a/b/actions/runs/7",
+                    "run": "https://github.com/a/b/actions/runs/7",  # nocheck: url
                 },
             },
             "url of another repository": {

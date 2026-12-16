@@ -32,6 +32,7 @@ from tests.unit.python.cli.contributing.role.repository._fixtures import (
 )
 from utils.cache.yaml import dump_yaml
 from utils.roles.custom import MANIFEST_FILE, PREFIX
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +50,7 @@ def _registry_entry(role: str, url: str) -> dict:
         "maintainer": "infinito-nexus",
         "status": "verified",
         "verified": {
-            "run": "https://github.com/infinito-nexus/x/actions/runs/1",
+            "run": "https://github.example/infinito-nexus/x/actions/runs/1",
             "at": "2026-12-16",
             "jobs_sha256": "ab" * 32,
         },
@@ -180,7 +181,7 @@ class TestLicence(AuditCase, unittest.TestCase):
 class TestMapping(AuditCase, unittest.TestCase):
     def test_a_role_missing_a_mandatory_file_is_reported(self):
         root = self.rendered()
-        (self.role_dir(root) / "meta" / "services.yml").unlink()
+        (self.role_dir(root) / ROLE_FILE_META_SERVICES).unlink()
         self.assertEqual({MAPPING}, set(self.kinds(root)))
 
 

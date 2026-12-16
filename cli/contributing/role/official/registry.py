@@ -119,6 +119,21 @@ def _runs(rest: Rest, slug: str, query: str) -> list[dict[str, Any]]:
     return [run for run in runs if isinstance(run, dict)] if runs else []
 
 
+class UnreadableError(Exception):
+    pass
+
+
+def http_status(error: HTTPError) -> int | None:
+    """
+    Args:
+        error: a request GitHub refused.
+
+    Returns:
+        The status GitHub answered; ``None`` when no answer arrived.
+    """
+    return None if error.response is None else error.response.status_code
+
+
 def job_list_sha256(rest: Rest, slug: str, run_id: int) -> str | None:
     """
     Args:
@@ -128,7 +143,12 @@ def job_list_sha256(rest: Rest, slug: str, run_id: int) -> str | None:
 
     Returns:
         The sha256 of the ``job-list.json`` the run uploaded, or ``None``
-        when the artefact is gone.
+        when the run lists no such artefact.
+
+    Raises:
+        UnreadableError: the listed artefact cannot be downloaded, because it
+            expired or GitHub refused it, or its zip holds no
+            ``job-list.json``.
     """
     answer = rest.get(
         f"repos/{slug}/actions/runs/{run_id}/artifacts?name={JOB_LIST_ARTIFACT}"
@@ -136,9 +156,17 @@ def job_list_sha256(rest: Rest, slug: str, run_id: int) -> str | None:
     artifacts = answer.get("artifacts") if isinstance(answer, dict) else None
     if not artifacts:
         return None
-    archive = rest.download(artifacts[0]["archive_download_url"])
-    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-        return sha256(bundle.read(JOB_LIST_FILE))
+    source = f"the {JOB_LIST_ARTIFACT} artefact of run {run_id} in {slug}"
+    try:
+        archive = rest.download(artifacts[0]["archive_download_url"])
+    except HTTPError as error:
+        status = http_status(error)
+        raise UnreadableError(f"{source} answered HTTP {status}") from error
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            return sha256(bundle.read(JOB_LIST_FILE))
+    except (KeyError, zipfile.BadZipFile) as error:
+        raise UnreadableError(f"{source} holds no {JOB_LIST_FILE}") from error
 
 
 def _remote_release(rest: Rest, item: Listed, tagged: Tagged) -> Release | None:
@@ -172,6 +200,9 @@ def bump(
         tag whose green verify run passes every check of the submission
         job, its core pin is a core release and its job list is still
         downloadable; else ``None``, which leaves the entry as it is.
+
+    Raises:
+        UnreadableError: the job list of the green run cannot be read.
     """
     entry = item.entry
     pin = CustomRolePin(item.role, entry["url"], entry["version"], entry["commit"])

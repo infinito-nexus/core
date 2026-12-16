@@ -102,7 +102,7 @@ web-app-example:
   maintainer: example
   status: verified
   verified:
-    run: https://github.com/example/i8-role-example/actions/runs/1
+    run: https://github.com/example/i8-role-example/actions/runs/1 # nocheck: url -- example run, submit requires the github.com host of url
     at: 2026-12-16
     jobs_sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   bundled: true

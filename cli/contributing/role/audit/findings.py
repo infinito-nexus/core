@@ -22,6 +22,7 @@ from cli.contributing.role.verify.hashes import (
 from utils.roles.categories import role_name_error
 from utils.roles.custom import MANIFEST_FILE, PREFIX, REPOSITORY_PREFIX, is_custom
 from utils.roles.entity.name import entity_name
+from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_TASKS_MAIN
 from utils.roles.validation.mapping import role_violations
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ KINDS: tuple[str, ...] = (
     "topic",
 )
 PLACEMENT, PREFIXED, PIN, CALLER, LICENCE, MAPPING, NAME, TOPIC = KINDS
-ROLE_FILES: tuple[str, ...] = ("meta/main.yml", "tasks/main.yml")
+ROLE_FILES: tuple[str, ...] = (ROLE_FILE_META_MAIN, ROLE_FILE_TASKS_MAIN)
 CREATE = "i8-role-create --from"
 MAPPING_SPOT = "utils/roles/mapping.py"
 

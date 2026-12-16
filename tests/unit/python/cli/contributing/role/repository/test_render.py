@@ -10,6 +10,12 @@ from cli.contributing.role.skeleton.render import RenderError
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
+from utils.roles.mapping import (
+    ROLE_FILE_META_LICENSE,
+    ROLE_FILE_META_MAIN,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_USERS,
+)
 from utils.roles.required_by_coverage import role_has_required_by, role_is_invokable
 from utils.roles.type import get_role_types
 from utils.roles.validation.mapping import role_violations
@@ -123,8 +129,8 @@ class TestCoreLints(RepositoryCase, unittest.TestCase):
 
     def test_a_reserved_yaml_word_stays_a_string_key(self):
         cases = (
-            (USER, "user-null", ("meta/services.yml", "meta/users.yml")),
-            (APPLICATION, "web-app-yes", ("meta/services.yml",)),
+            (USER, "user-null", (ROLE_FILE_META_SERVICES, ROLE_FILE_META_USERS)),
+            (APPLICATION, "web-app-yes", (ROLE_FILE_META_SERVICES,)),
         )
         for base, role, files in cases:
             for relative in files:
@@ -136,13 +142,13 @@ class TestCoreLints(RepositoryCase, unittest.TestCase):
     def test_galaxy_names_the_role_code_licence_not_the_software_one(self):
         parsed = manifest(APPLICATION)
         role_dir = self.render(parsed) / "roles" / parsed.role
-        galaxy = _yaml(role_dir / "meta/main.yml")["galaxy_info"]
+        galaxy = _yaml(role_dir / ROLE_FILE_META_MAIN)["galaxy_info"]
         self.assertEqual(
             (parsed.license, parsed.maintainer, parsed.application.license, None),
             (
                 galaxy["license"],
                 galaxy["author"],
-                _yaml(role_dir / "meta/license.yml")["spdx"],
+                _yaml(role_dir / ROLE_FILE_META_LICENSE)["spdx"],
                 galaxy.get("company"),
             ),
         )
@@ -275,8 +281,9 @@ class TestTarget(RepositoryCase, unittest.TestCase):
 
     def test_a_user_declared_by_an_in_tree_role_is_refused(self):
         owner = self.target.parent / "roles" / "user-elsewhere"
-        (owner / "meta").mkdir(parents=True)
-        (owner / "meta" / "users.yml").write_text("notesreader: {}\n", encoding="utf-8")
+        users = owner / ROLE_FILE_META_USERS
+        users.parent.mkdir(parents=True)
+        users.write_text("notesreader: {}\n", encoding="utf-8")
         self.in_tree = (owner,)
         with self.assertRaises(RenderError) as raised:
             self.render(manifest(USER))

@@ -1,19 +1,26 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
+import re
 import unittest
+import unittest.mock as mock
 import zipfile
 
+import requests
+
+from cli.contributing.role.official import __main__ as cli
 from cli.contributing.role.official.registry import (
     INCOMPATIBLE,
     Listed,
+    UnreadableError,
     bump,
     failed_reverify,
     incompatible,
     open_issue,
 )
-from cli.contributing.role.repository.render import CALLER, PIN_FILE
+from cli.contributing.role.repository.render import CALLER, PIN_FILE, ROLES_DIR
 from cli.contributing.role.submit.run import JOB_LIST_FILE
 from cli.contributing.role.verify.hashes import sha256
 from tests.integration.cli.contributing.role.submit._fixtures import (
@@ -27,17 +34,28 @@ from tests.unit.python.cli.contributing.role.repository._fixtures import (
     COMMIT,
     OTHER_COMMIT,
 )
+from utils.cache.yaml import load_yaml_any
+from utils.github.rest import HTTPError
+from utils.roles.custom import MANIFEST_FILE
+from utils.roles.mapping import ROLE_FILE_META_MAIN
 
 NEW_TAG = "v1.1.0"
 NEW_COMMIT = "d" * 40
 CORE_TAGS = {"v17.0.0": COMMIT}
+NEWEST_CORE = {"v18.0.0": OTHER_COMMIT}
 
 
-def _zip(content: bytes) -> bytes:
+def _zip(name: str, content: bytes) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as bundle:
-        bundle.writestr(JOB_LIST_FILE, content)
+        bundle.writestr(name, content)
     return buffer.getvalue()
+
+
+def _refused(status: int) -> HTTPError:
+    response = requests.Response()
+    response.status_code = status
+    return HTTPError(f"{status} refused", response=response)
 
 
 class FakeRest:
@@ -48,6 +66,8 @@ class FakeRest:
 
     def _answer(self, path: str) -> object:
         for prefix, answer in self.answers.items():
+            if isinstance(answer, Exception) and path.startswith(prefix):
+                raise answer
             if path.startswith(prefix):
                 return answer
         raise AssertionError(f"unexpected request {path}")
@@ -67,10 +87,8 @@ class OfficialCase(TaggedCase):
     def setUp(self) -> None:
         super().setUp()
         self.item = Listed(self.role, self.entry(), self.slug)
-        meta_path = self.root / "roles" / self.role / "meta" / "main.yml"
-        pin = (
-            self.root / PIN_FILE
-        ).read_text(  # nocheck: cache-read
+        meta_path = self.root / ROLES_DIR / self.role / ROLE_FILE_META_MAIN
+        pin = (self.root / PIN_FILE).read_text(  # nocheck: cache-read
             encoding="utf-8"
         )
         meta = meta_path.read_text(  # nocheck: cache-read
@@ -79,7 +97,8 @@ class OfficialCase(TaggedCase):
         self.new_url = f"https://github.com/{self.slug}/actions/runs/8"
         self.runs = [green_run(self.slug, NEW_COMMIT, COMMIT, self.new_url) | {"id": 8}]
         self.artifacts = [{"archive_download_url": "https://api.example/zip"}]
-        self.files = {"infinito.yml": pin, "meta/main.yml": meta}
+        self.files = {PIN_FILE: pin, ROLE_FILE_META_MAIN: meta}
+        self.download: object = _zip(JOB_LIST_FILE, JOB_LIST)
 
     def rest(self) -> FakeRest:
         def content(text: str) -> dict:
@@ -91,15 +110,15 @@ class OfficialCase(TaggedCase):
         repo = f"repos/{self.slug}"
         return FakeRest(
             {
-                f"{repo}/contents/{PIN_FILE}": content(self.files["infinito.yml"]),
-                f"{repo}/contents/roles/{self.role}/meta/main.yml": content(
-                    self.files["meta/main.yml"]
+                f"{repo}/contents/{PIN_FILE}": content(self.files[PIN_FILE]),
+                f"{repo}/contents/{ROLES_DIR}/{self.role}/{ROLE_FILE_META_MAIN}": (
+                    content(self.files[ROLE_FILE_META_MAIN])
                 ),
                 f"{repo}/actions/workflows/{CALLER.name}/runs": {
                     "workflow_runs": self.runs
                 },
                 f"{repo}/actions/runs/8/artifacts": {"artifacts": self.artifacts},
-                "https://api.example/zip": _zip(JOB_LIST),
+                "https://api.example/zip": self.download,
                 f"{repo}/issues": [],
             }
         )
@@ -142,6 +161,95 @@ class TestBump(OfficialCase, unittest.TestCase):
     def test_an_expired_job_list_leaves_the_entry(self):
         self.artifacts = []
         self.assertIsNone(self.bumped(CORE_TAGS))
+
+    def test_a_gone_job_list_download_is_unreadable(self):
+        self.download = _refused(410)
+        with self.assertRaisesRegex(UnreadableError, "HTTP 410"):
+            self.bumped(CORE_TAGS)
+
+    def test_an_artefact_without_job_list_is_unreadable(self):
+        self.download = _zip("other.json", JOB_LIST)
+        with self.assertRaisesRegex(UnreadableError, re.escape(JOB_LIST_FILE)):
+            self.bumped(CORE_TAGS)
+
+
+class TestDailyRun(OfficialCase, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.core = self.target.parent / "core"
+        self.registry = self.core / MANIFEST_FILE
+        self.registry.parent.mkdir(parents=True, exist_ok=True)
+        self.broken = Listed("web-app-broken", self.item.entry, "a/i8-role-broken")
+        self.red_url = f"https://github.com/{self.slug}/actions/runs/9"
+
+    def run_main(
+        self, bumped: object, red: object, installation: object
+    ) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", {cli.READ_ENV: "token"}),
+            mock.patch.object(cli, "core_release_tags", return_value=NEWEST_CORE),
+            mock.patch.object(cli, "listed", return_value=[self.broken, self.item]),
+            mock.patch.object(cli, "git_ls_remote_tag_commits", return_value={}),
+            mock.patch.object(cli, "bump", side_effect=bumped),
+            mock.patch.object(cli, "failed_reverify", side_effect=red),
+            mock.patch.object(cli, "roles_app", return_value=object()),
+            mock.patch.object(cli, "repository_rest", side_effect=installation),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(["--repo-root", str(self.core)])
+        return code, stderr.getvalue()
+
+    def written(self) -> dict:
+        return load_yaml_any(str(self.registry), default_if_missing={})
+
+    def broken_run(self, error: Exception) -> tuple[int, str]:
+        def bumped(_rest, item, *_):
+            if item is self.broken:
+                raise error
+            return {**item.entry, "version": NEW_TAG}
+
+        return self.run_main(bumped, lambda *_: None, lambda *_: None)
+
+    def test_one_unreadable_role_is_reported_and_the_others_still_move(self):
+        code, stderr = self.broken_run(UnreadableError("job list gone"))
+        self.assertEqual(
+            (0, "web-app-broken: skipped, job list gone\n", NEW_TAG),
+            (code, stderr, self.written()[self.role]["version"]),
+        )
+
+    def test_one_refused_role_is_reported_and_the_others_still_move(self):
+        code, stderr = self.broken_run(_refused(404))
+        self.assertEqual(
+            (0, "web-app-broken: skipped, GitHub answered HTTP 404\n", NEW_TAG),
+            (code, stderr, self.written()[self.role]["version"]),
+        )
+
+    def incompatible_run(self, installation: object) -> tuple[int, str]:
+        def red(_rest, item, *_):
+            return {"html_url": self.red_url} if item is self.item else None
+
+        return self.run_main(lambda *_: None, red, installation)
+
+    def test_a_repository_without_the_roles_app_keeps_the_incompatible_mark(self):
+        code, stderr = self.incompatible_run(_refused(404))
+        missing = (
+            f"{self.role}: no issue opened, the Roles App is not installed on "
+            f"{self.slug}\n"
+        )
+        self.assertEqual(
+            (0, missing, INCOMPATIBLE),
+            (code, stderr, self.written()[self.role]["status"]),
+        )
+
+    def test_a_repository_with_the_roles_app_gets_the_issue(self):
+        client = self.rest()
+        code, stderr = self.incompatible_run(lambda *_: client)
+        self.assertEqual(
+            (0, "", INCOMPATIBLE, f"repos/{self.slug}/issues"),
+            (code, stderr, self.written()[self.role]["status"], client.posted[0][0]),
+        )
 
 
 class TestReverify(OfficialCase, unittest.TestCase):

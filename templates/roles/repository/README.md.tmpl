@@ -6,7 +6,7 @@ This repository holds the Infinito.Nexus [[ type ]] role `[[ role ]]` under `rol
 
 ## Tiers
 
-Infinito.Nexus distinguishes four role tiers, defined in [requirement 142](https://github.com/[[ core_slug ]]/blob/main/docs/requirements/142-official-roles.md):
+Infinito.Nexus distinguishes four role tiers, defined in [requirement 142](https://github.com/[[ core_slug ]]/blob/main/docs/requirements/142-official-roles.md):[# nocheck: url -- the renderer fills in the core slug #]
 
 - **core:** a role in the core repository itself.
 - **official:** a role listed in core's `meta/official_roles.yml`, pinned by tag and commit and shown on the catalog pages.
@@ -28,7 +28,7 @@ applications:
   [[ role ]]:
     custom: true
     source:
-      url: https://github.com/[[ maintainer ]]/[[ repository ]].git
+      url: https://github.com/[[ maintainer ]]/[[ repository ]].git[# nocheck: url -- the renderer fills in the repository #]
       version: <release tag>
       path: roles/[[ role ]]
 ```

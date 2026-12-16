@@ -52,7 +52,7 @@ web-app-quality-check:
   maintainer: infinito-nexus
   status: verified
   verified:
-    run: https://github.com/infinito-nexus/i8-role-quality-check/actions/runs/1
+    run: https://github.com/infinito-nexus/i8-role-quality-check/actions/runs/1 # nocheck: url -- example run, submit requires the github.com host of url
     at: 2026-12-16
     jobs_sha256: <64-hex>
   bundled: false

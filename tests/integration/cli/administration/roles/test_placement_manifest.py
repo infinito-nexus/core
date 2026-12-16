@@ -242,7 +242,7 @@ class TestOfficialRolePull(_ManifestFixture, unittest.TestCase):
             "maintainer": "acme",
             "status": "verified",
             "verified": {
-                "run": "https://github.com/acme/i8-role-demo/actions/runs/1",
+                "run": "https://github.example/acme/i8-role-demo/actions/runs/1",
                 "at": "2026-12-16",
                 "jobs_sha256": "b" * 64,
             },
