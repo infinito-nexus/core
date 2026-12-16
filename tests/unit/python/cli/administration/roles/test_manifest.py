@@ -231,6 +231,20 @@ class TestOfficialEntry(_ManifestCase):
         self.assertEqual({}, registry.pinned)
         self.assertEqual(frozenset({OFFICIAL}), registry.listed)
 
+    def test_registry_fields_of_a_valid_entry_are_kept_without_source_fields(self):
+        registry, errors = self.read_registry({OFFICIAL: official(bundled=False)})
+        self.assertEqual([], errors)
+        expected = {
+            name: value
+            for name, value in official(bundled=False).items()
+            if name not in ("url", "version", "commit", "path")
+        }
+        self.assertEqual({OFFICIAL: expected}, registry.fields)
+
+    def test_refused_entry_keeps_no_registry_fields(self):
+        registry, _errors = self.read_registry({OFFICIAL: official(status="green")})
+        self.assertEqual({}, registry.fields)
+
     def test_unquoted_yaml_date_is_accepted(self):
         text = json.dumps({OFFICIAL: official()}).replace('"2026-12-16"', "2026-12-16")
         manifest = write(self.root / "yaml-date" / MANIFEST_FILE, text)

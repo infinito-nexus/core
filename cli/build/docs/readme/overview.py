@@ -11,8 +11,8 @@ sorted ascending by the Entity column.
 
 Rows are the invokable roles inside the tested lifecycle envelope, sorted
 ascending by name. Pulled roles (``web-app-cst-*`` and every role carrying a
-pull marker) are left out: Git ignores them, so the tracked README never names
-one.
+pull marker) are left out of that table: Git ignores their directories, so
+the README names them only through the registry.
 
 Columns::
 
@@ -24,6 +24,11 @@ Columns::
                    README's Quick Setup section.
   Integrated with  README titles of the role's direct service integrations
                    (complexity graph, level 1), linked to the roles.
+
+Below it, ``### Official Roles 🏅`` lists every entry of
+``meta/official_roles.yml`` with its tier, status, release tag, targeted core
+version, licence and description, the name linked to its repository. An
+empty registry leaves that table out.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ import re
 import sys
 from pathlib import Path
 
+from cli.build.docs.readme.official import OfficialRole, official_roles
 from cli.meta.roles.applications.complexity.model import compute_complexity_rows
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
@@ -63,6 +69,21 @@ _INTRO = (
     "Every invokable role in the tested lifecycle envelope, with its upstream "
     "homepage, an introduction video, the roles it integrates with, and a "
     "one-command local install."
+)
+OFFICIAL_HEADING = "### Official Roles 🏅"
+OFFICIAL_COLUMNS = (
+    "Name",
+    "Tier",
+    "Status",
+    "Version",
+    "Core",
+    "Licence",
+    "Description",
+)
+_OFFICIAL_INTRO = (
+    "Every role `meta/official_roles.yml` lists: it lives in its own "
+    "repository, is pinned by release tag and commit, and names the core "
+    "release it targets."
 )
 
 
@@ -146,12 +167,61 @@ def build_table(roles_dir: Path) -> str:
             )
         )
 
+    return _markdown_table(COLUMNS, rows)
+
+
+def _markdown_table(columns: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
     lines = [
-        "| " + " | ".join(COLUMNS) + " |",
-        "|" + "---|" * len(COLUMNS),
+        "| " + " | ".join(columns) + " |",
+        "|" + "---|" * len(columns),
     ]
     lines.extend("| " + " | ".join(row) + " |" for row in rows)
     return "\n".join(lines)
+
+
+def build_official_table(roles: list[OfficialRole]) -> str:
+    """
+    Args:
+        roles: the official roles, in display order.
+
+    Returns:
+        The Markdown table of *roles*, each name linked to its repository.
+    """
+    rows = [
+        (
+            f"[{_cell(role.name)}]({role.repository})",
+            *(
+                _cell(value)
+                for value in (
+                    role.tier,
+                    role.status,
+                    role.version,
+                    role.core,
+                    role.license,
+                    role.description,
+                )
+            ),
+        )
+        for role in roles
+    ]
+    return _markdown_table(OFFICIAL_COLUMNS, rows)
+
+
+def build_section(roles_dir: Path) -> str:
+    """
+    Args:
+        roles_dir: the ``roles/`` of the documented checkout.
+
+    Returns:
+        The in-tree table, followed by the official-roles table when the
+        registry lists any role.
+    """
+    table = build_table(roles_dir)
+    roles = official_roles(roles_dir)
+    if not roles:
+        return table
+    official = build_official_table(roles)
+    return f"{table}\n\n{OFFICIAL_HEADING}\n\n{_OFFICIAL_INTRO}\n\n{official}"
 
 
 def replace_section(readme_text: str, table: str) -> str:
@@ -209,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"Roles directory not found: {roles_dir}")
 
     original = read_text(str(readme_path))
-    updated = replace_section(original, build_table(roles_dir))
+    updated = replace_section(original, build_section(roles_dir))
 
     if updated == original:
         print(f"{readme_path.name}: overview up to date")

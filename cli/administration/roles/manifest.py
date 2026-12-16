@@ -64,11 +64,13 @@ class Registry:
         unbundled: the source of every ``bundled: false`` entry, which a
             pull places only when a host joins the group of the role.
         listed: every valid entry, pulled or not.
+        fields: the registry fields every valid entry states, by role.
     """
 
     pinned: dict[str, Source]
     unbundled: dict[str, Source]
     listed: frozenset[str]
+    fields: dict[str, dict]
 
 
 def read_manifest(manifest: Path, roles_dir: Path) -> tuple[Registry, list[str]]:
@@ -83,7 +85,7 @@ def read_manifest(manifest: Path, roles_dir: Path) -> tuple[Registry, list[str]]
     """
     data, errors = _load(manifest)
     if not data:
-        return Registry({}, {}, frozenset()), errors
+        return Registry({}, {}, frozenset(), {}), errors
     return _registry(data, roles_dir)
 
 
@@ -101,12 +103,16 @@ def _load(manifest: Path) -> tuple[dict, list[str]]:
 
 def _registry(data: dict, roles_dir: Path) -> tuple[Registry, list[str]]:
     listed: dict[str, Source] = {}
+    fields: dict[str, dict] = {}
     bundled: set[str] = set()
     errors: list[str] = []
     for group, raw in sorted(data.items(), key=lambda item: str(item[0])):
         entry = _entry(str(group), raw, errors)
         if entry is not None:
             listed[str(group)] = entry[0]
+            fields[str(group)] = {
+                name: raw[name] for name in REGISTRY_FIELDS if name in raw
+            }
             if entry[1]:
                 bundled.add(str(group))
     errors.extend(entity_collisions(listed, roles_dir))
@@ -115,7 +121,7 @@ def _registry(data: dict, roles_dir: Path) -> tuple[Registry, list[str]]:
     unbundled = {
         group: source for group, source in listed.items() if group not in bundled
     }
-    return Registry(pinned, unbundled, frozenset(listed)), errors
+    return Registry(pinned, unbundled, frozenset(listed), fields), errors
 
 
 def read_registered_declarations(
