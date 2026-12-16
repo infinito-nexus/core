@@ -94,6 +94,28 @@ class Usage:
     complete: bool
 
 
+@dataclass(frozen=True)
+class Context:
+    """
+    Args:
+        now: the current time in seconds since the epoch.
+        out: where the report goes.
+        tools: tells whether a tools service runs on the models folder, None when unknown.
+        nexus: opens the Nexus blob store, None when it does not answer.
+        declared: the sha256 of every artefact a role still declares, whose store
+            entry ``<models>/<sha256>`` the sweep keeps; None when unknown.
+        owners: removes the units the calling user may not remove with the rights
+            of their owners and returns those that remain.
+    """
+
+    now: float
+    out: TextIO
+    tools: Callable[[Path], bool | None]
+    nexus: Callable[[], NexusStore | None]
+    declared: Callable[[], frozenset[str] | None]
+    owners: Callable[[list[Unit]], list[Unit]]
+
+
 def parse_size(value: str) -> int:
     """Args:
         value: digits with an optional binary unit k, m, g or t, as in ``40g``.
@@ -267,27 +289,39 @@ def remove(unit: Unit, root: Path) -> None:
 
 
 def sweep(
-    root: Path, units: list[Unit], cap: int, now: float, idle_seconds: int, out: TextIO
+    root: Path, units: list[Unit], cap: int, idle_seconds: int, context: Context
 ) -> int:
     """Args:
         root: the cache directory.
         units: its removable units.
         cap: the bytes it may hold.
-        now: the current time in seconds since the epoch.
         idle_seconds: the idle window.
-        out: where the report goes.
+        context: the time, the report and the removal as the owners; units the
+            owners leave are reported in one line and skipped.
 
     Returns:
-        The number of units that could not be removed.
+        The number of units that could not be removed for another reason.
     """
     total = measure(root).used or 0
     failed = 0
-    for unit in plan(units, total, cap, now, idle_seconds):
+    denied: list[Unit] = []
+    for unit in plan(units, total, cap, context.now, idle_seconds):
         try:
             remove(unit, root)
+        except PermissionError:
+            denied.append(unit)
         except OSError as exc:
             failed += 1
-            print(f"[cache-evict] could not remove {unit.paths[0]}: {exc}", file=out)
+            print(
+                f"[cache-evict] could not remove {unit.paths[0]}: {exc}",
+                file=context.out,
+            )
+    skipped = len(context.owners(denied)) if denied else 0
+    if skipped:
+        print(
+            f"[cache-evict] {root}: skipped {skipped} units, permission denied",
+            file=context.out,
+        )
     return failed
 
 
@@ -366,123 +400,76 @@ def floor_violation(
     ]
 
 
-def status(
-    settings: Settings, measured: Mapping[str, Usage]
-) -> list[dict[str, object]]:
-    """Args:
-        settings: the caches with their paths and caps.
-        measured: the usage of every cache.
-
-    Returns:
-        One JSON-ready object per cache.
-    """
-    rows: list[dict[str, object]] = []
-    for cache in settings.caches:
-        usage = measured[cache.name]
-        swept = cache.name in SWEPT and cache.path is not None
-        rows.append(
-            {
-                "name": cache.name,
-                "path": str(cache.path) if cache.path else None,
-                "used_bytes": usage.used,
-                "cap_bytes": cache.cap,
-                "headroom_bytes": cache.cap - usage.used
-                if usage.used is not None
-                else None,
-                "cap_variable": cache.cap_key,
-                "atime_fallback": atime_fallback(cache.path) if swept else False,
-                "complete": usage.complete,
-            }
-        )
-    return rows
-
-
 def _stored(unit: Unit, root: Path, digests: frozenset[str]) -> bool:
     (path, *rest) = unit.paths
     return not rest and path.parent == root and path.name in digests
 
 
+def _sweep_shared(settings: Settings, context: Context) -> int:
+    shared = settings.cache(SHARED)
+    if shared.path is None or not shared.path.is_dir():
+        return 0
+    units = shared_units(shared.path, atime_fallback(shared.path))
+    return sweep(shared.path, units, shared.cap, settings.idle_seconds, context)
+
+
+def _sweep_models(settings: Settings, context: Context) -> int:
+    models = settings.cache(MODELS)
+    if models.path is None or not models.path.is_dir():
+        return 0
+    running = context.tools(models.path)
+    digests = context.declared() if running is False else None
+    if digests is None:
+        reason = (
+            "the declared artefacts are unknown"
+            if running is False
+            else "a tools service may hold the models"
+        )
+        print(f"[cache-evict] {models.path}: skipped, {reason}", file=context.out)
+        return 0
+    units = [
+        unit
+        for unit in model_units(models.path, atime_fallback(models.path))
+        if not _stored(unit, models.path, digests)
+    ]
+    return sweep(models.path, units, models.cap, settings.idle_seconds, context)
+
+
+def _evict_nexus(cap: int, context: Context) -> int:
+    store = context.nexus()
+    if store is None:
+        print("[cache-evict] package: skipped, Nexus does not answer", file=context.out)
+        return 0
+    try:
+        before, after = evict_package(store, cap)
+    except (LookupError, TimeoutError, OSError) as exc:
+        print(f"[cache-evict] package: {exc}", file=context.out)
+        return 1
+    print(
+        f"[cache-evict] package: blob store {before} -> {after} bytes, cap {cap}",
+        file=context.out,
+    )
+    return 1 if after > cap else 0
+
+
 def evict(
-    settings: Settings,
-    measured: Mapping[str, Usage],
-    free: int,
-    now: float,
-    tools: Callable[[Path], bool | None],
-    nexus: Callable[[], NexusStore | None],
-    out: TextIO,
-    declared: Callable[[], frozenset[str] | None],
+    settings: Settings, measured: Mapping[str, Usage], free: int, context: Context
 ) -> int:
     """Args:
         settings: the caches with their paths, caps, the idle window and the floor.
         measured: the usage of every cache before the eviction.
         free: the free bytes on the cache filesystems.
-        now: the current time in seconds since the epoch.
-        tools: tells whether a tools service runs on the models folder, None when unknown.
-        nexus: opens the Nexus blob store, None when it does not answer.
-        out: where the report goes.
-        declared: the sha256 of every artefact a role still declares, whose
-            store entry ``<models>/<sha256>`` the sweep keeps; None when unknown.
+        context: the time, the report and the probes and removals of a run.
 
     Returns:
-        The exit code: 1 on a floor violation, an unremovable unit, or a blob store
-        left above its cap or without its tasks, else 0.
+        The exit code: 1 on a floor violation, a unit left for a reason other than
+        a denied permission, or a blob store left above its cap or without its
+        tasks, else 0.
     """
     refusal = floor_violation(settings, measured, free)
     if refusal:
-        print("\n".join(refusal), file=out)
+        print("\n".join(refusal), file=context.out)
         return 1
-    failed = 0
-    shared = settings.cache(SHARED)
-    if shared.path is not None and shared.path.is_dir():
-        fallback = atime_fallback(shared.path)
-        failed += sweep(
-            shared.path,
-            shared_units(shared.path, fallback),
-            shared.cap,
-            now,
-            settings.idle_seconds,
-            out,
-        )
-    models = settings.cache(MODELS)
-    if models.path is not None and models.path.is_dir():
-        running = tools(models.path)
-        digests = declared() if running is False else None
-        if digests is not None:
-            fallback = atime_fallback(models.path)
-            failed += sweep(
-                models.path,
-                [
-                    unit
-                    for unit in model_units(models.path, fallback)
-                    if not _stored(unit, models.path, digests)
-                ],
-                models.cap,
-                now,
-                settings.idle_seconds,
-                out,
-            )
-        else:
-            reason = (
-                "the declared artefacts are unknown"
-                if running is False
-                else "a tools service may hold the models"
-            )
-            print(f"[cache-evict] {models.path}: skipped, {reason}", file=out)
-    package = settings.cache(PACKAGE)
-    store = nexus()
-    if store is None:
-        print("[cache-evict] package: skipped, Nexus does not answer", file=out)
-    else:
-        try:
-            before, after = evict_package(store, package.cap)
-        except (LookupError, TimeoutError, OSError) as exc:
-            failed += 1
-            print(f"[cache-evict] package: {exc}", file=out)
-        else:
-            if after > package.cap:
-                failed += 1
-            print(
-                f"[cache-evict] package: blob store {before} -> {after} bytes, cap {package.cap}",
-                file=out,
-            )
+    failed = _sweep_shared(settings, context) + _sweep_models(settings, context)
+    failed += _evict_nexus(settings.cache(PACKAGE).cap, context)
     return 1 if failed else 0
