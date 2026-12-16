@@ -28,7 +28,7 @@ def _official_entry() -> dict:
         "maintainer": "acme",
         "status": "verified",
         "verified": {
-            "run": "https://github.com/acme/i8-role-demo/actions/runs/1",
+            "run": "https://github.com/acme/i8-role-demo/actions/runs/1",  # nocheck: url
             "at": "2026-12-16",
             "jobs_sha256": "ab" * 32,
         },
