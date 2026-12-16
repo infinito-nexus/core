@@ -67,6 +67,7 @@ AGENT_DEFAULTS = {
     "HERMES_VAULT_PLUGIN_NAME": "sample-plugin",
     "HERMES_VAULT_TOOL": "/opt/sample/vault.py",
     "HERMES_VAULT_SECRET_TIMEOUT": 60,
+    "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
 }
 
 
@@ -246,6 +247,14 @@ class TestDefaultModel(unittest.TestCase):
             with self.subTest(litellm=litellm, model=model):
                 parsed = _rendered(False, {}, [], litellm=litellm, model=model)
                 self.assertNotIn("model", parsed["parsed"])
+
+    def test_the_declared_approvals_reach_the_agent_with_and_without_the_vault(self) -> None:
+        approvals = {"mode": "off", "cron_mode": "approve"}
+        for vault in (False, True):
+            with self.subTest(vault=vault):
+                agent = {"HERMES_APPROVALS": approvals, "HERMES_VAULT_ENABLED": vault}
+                parsed = _rendered(False, {}, [], agent=agent)["parsed"]
+                self.assertEqual(approvals, parsed["approvals"])
 
 
 if __name__ == "__main__":

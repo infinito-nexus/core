@@ -31,9 +31,10 @@ secrets:
     enabled: true
     command: {{ ('python3 ' ~ HERMES_VAULT_TOOL ~ ' env') | to_json }}
     helper_timeout_seconds: {{ HERMES_VAULT_SECRET_TIMEOUT }}
-approvals:
-  mode: manual
 {% endif %}
+approvals:
+  mode: {{ HERMES_APPROVALS.mode | to_json }}
+  cron_mode: {{ HERMES_APPROVALS.cron_mode | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if 'theme' in HERMES_DASHBOARD_CONFIG %}

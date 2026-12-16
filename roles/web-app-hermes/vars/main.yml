@@ -50,6 +50,8 @@ HERMES_SNAPSHOT_ARGS: >-
   {{ ['--api', HERMES_SNAPSHOT.api, '--instance', HERMES_SNAPSHOT.instance, '--project', HERMES_SNAPSHOT.project,
       '--cert-dir', HERMES_SNAPSHOT_CERT_DIR, '--server-certificate', HERMES_SNAPSHOT.server_certificate, '--prefix', application_id] }}
 
+HERMES_APPROVALS: "{{ lookup('config', application_id, 'services.hermes.approvals') }}"
+
 HERMES_VAULT: "{{ lookup('config', application_id, 'services.hermes.vault') }}"
 HERMES_VAULT_ENABLED: "{{ HERMES_VAULT.enabled | bool }}"
 HERMES_VAULT_USER: "{{ HERMES_VAULT.user or lookup('users', 'hermes').username }}"

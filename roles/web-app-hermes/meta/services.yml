@@ -69,6 +69,9 @@ hermes:
       project: "home-{{ inventory_hostname }}"
       server_certificate: ""
       schedule: "*-*-* 03:30:00"
+  approvals:
+    mode: manual
+    cron_mode: deny
   vault:
     enabled: false
     url: ""
