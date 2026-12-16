@@ -145,6 +145,10 @@ With `services.hermes.matrix.enabled`, the agent's Matrix gateway signs in as `s
 
 With `services.hermes.telegram.enabled`, the agent's Telegram gateway signs in with the bot token in the credential `telegram_bot_token` and answers only the numeric Telegram user IDs in `services.hermes.telegram.allowed_users`. The deploy refuses an enabled gateway without the token or without allowed users. It is off by default.
 
+## GitHub
+
+The credential `github_token` is a token of the agent's own GitHub account. When it is set, the agent's container receives it as `GITHUB_TOKEN`, which `gh` and other GitHub API clients read; empty, the agent has no GitHub access. Give the account only the rights its work needs, for example a classic token with the `public_repo` scope that forks and opens pull requests but owns no repository of the operator.
+
 ## Charter
 
 With `services.hermes.charter.enabled`, the agent takes its persona and rules from a Git repository instead of Hermes' default identity. It is off by default; the deploy refuses it without `repository`, `branch` (`main`) and `path` (`inner`).

@@ -82,6 +82,7 @@ HERMES_TELEGRAM_SETTINGS: >-
   {{ HERMES_TELEGRAM | combine({'enabled': HERMES_TELEGRAM.enabled | bool,
                                 'token': lookup('config', application_id, 'secrets.credentials.telegram_bot_token')}) }}
 HERMES_CHAT_ENV: "{{ HERMES_MATRIX_SETTINGS | hermes_chat_env(HERMES_TELEGRAM_SETTINGS) }}"
+HERMES_GITHUB_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.github_token') }}"
 
 HERMES_HOME: "{{ lookup('volume', application_id, 'hermes_data').target }}"
 HERMES_CHARTER: "{{ lookup('config', application_id, 'services.hermes.charter') }}"
