@@ -33,6 +33,7 @@ contexts where Ansible is not installed (see
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
@@ -42,6 +43,36 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 FILE_META_CATEGORIES: str = "meta/categories.yml"
+ROLE_NAME_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9-]+(?:_[a-z0-9-]+)?$")
+
+
+def role_name_error(name: str, root: Path | None = None) -> str | None:
+    """Args:
+        name: a role name, e.g. a registry key or an inventory group.
+        root: tree whose category file is read; the repository root when
+            omitted.
+
+    Returns:
+        ``None`` for a valid role name, else a message naming *name* and
+        the fix when it breaks
+        :data:`ROLE_NAME_PATTERN`, is a category itself, or starts with no
+        category of the category file followed by ``-<entity>``.
+    """
+    fix = (
+        f"rename it to <category>-<entity> with a category of {FILE_META_CATEGORIES} "
+        "(e.g. web-app-<entity>), using only a-z, 0-9, '-' and at most one '_', "
+        "and rename its application_id alike"
+    )
+    if not ROLE_NAME_PATTERN.fullmatch(name):
+        return f"{name}: '{name}' breaks the role naming convention; {fix}"
+    categories = flatten_categories(load_categories_tree(str(categories_file(root))))
+    if (
+        name in categories
+        or name.endswith("-")
+        or not any(name.startswith(f"{category}-") for category in categories)
+    ):
+        return f"{name}: '{name}' starts with no role category; {fix}"
+    return None
 
 
 def categories_file(root: Path | None = None) -> Path:

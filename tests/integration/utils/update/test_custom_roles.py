@@ -81,6 +81,20 @@ class TestCustomRolesUpdater(unittest.TestCase):
         self.assertNotIn(self.commits["v0.1.0"], cosmos)
         self.assertIn(f"commit: {self.commits['v0.2.0']}\n", other)
 
+    def test_apply_leaves_the_nested_core_pin_alone(self):
+        old = self.commits["v0.1.0"]
+        manifest = write(
+            self.core / MANIFEST_FILE,
+            f"{ROLE}:\n  url: {self.repo}\n  version: v0.1.0\n  commit: {old}\n"
+            f"  path: ansible/roles/{ROLE}\n  infinito:\n    version: v0.1.0\n"
+            f"    commit: {old}\n",
+        )
+        apply_updates(self.core, find_outdated_updates(self.core))
+        with manifest.open(encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("\n  version: v0.2.0\n", text)
+        self.assertIn(f"\n    version: v0.1.0\n    commit: {old}\n", text)
+
     def test_current_pin_is_left_alone(self):
         self.manifest({ROLE: ("v0.2.0", self.commits["v0.2.0"])})
         self.assertEqual([], find_outdated_updates(self.core))

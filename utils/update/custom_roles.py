@@ -106,12 +106,15 @@ def _rewrite(text: str, update: CustomRolePinUpdate) -> str:
     if match is None:
         return text
     body = match.group(0)
+    indent = re.search(r"(?m)^[ \t]+(?=\S)", body)
+    if indent is None:
+        return text
     for key, old, new in (
         ("version", update.pin.version, update.version),
         (MANIFEST_COMMIT_KEY, update.pin.commit, update.commit),
     ):
         body = re.sub(
-            rf"(?m)^([ \t]+{key}:[ \t]*)([\"']?){re.escape(old)}\2([ \t]*(?:#.*)?)$",
+            rf"(?m)^({re.escape(indent[0])}{key}:[ \t]*)([\"']?){re.escape(old)}\2([ \t]*(?:#.*)?)$",
             lambda found, value=new: f"{found[1]}{found[2]}{value}{found[2]}{found[3]}",
             body,
         )

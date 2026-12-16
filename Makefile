@@ -983,12 +983,12 @@ role-skeleton-samples: install
 	@"$${PYTHON}" -m cli.contributing.role.skeleton.samples
 
 .PHONY: roles-clean
-# Remove every custom role (roles/web-app-cst-*) a pull placed in this checkout and nothing else.
+# Remove every external role a pull placed in this checkout, and its .git/info/exclude line, and nothing else.
 roles-clean:
 	@"$${PYTHON}" -m cli.administration.roles.clean
 
 .PHONY: roles-pull
-# Pull the custom roles (web-app-cst-*) meta/custom_roles.yml pins and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
+# Pull the external roles meta/official_roles.yml bundles and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
 # Usage: make roles-pull [inventory=<path>]
 # Example: make roles-pull inventory=inventories/production/devices.yml
 # Note: without inventory only the pinned roles that are missing or pinned differently are placed and nothing is removed; test, lint and compose-up run it that way.

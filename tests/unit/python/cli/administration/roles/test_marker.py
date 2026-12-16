@@ -83,7 +83,8 @@ class TestMarker(unittest.TestCase):
     def test_a_marker_without_a_commit_has_no_commit_field(self):
         self.assertNotIn("commit", marker_fields(self.roles / "web-app-nextcloud"))
 
-    def test_custom_entries_are_every_prefixed_entry(self):
+    def test_custom_entries_are_every_prefixed_or_marked_entry(self):
+        write(self.roles / "web-app-matomo" / "mine.yml", "mine: true\n")
         self.assertEqual(
             [
                 PLACED,
@@ -92,12 +93,19 @@ class TestMarker(unittest.TestCase):
                 "web-app-cst-hand",
                 "web-app-cst-link",
                 "web-app-cst-linked",
+                "web-app-nextcloud",
             ],
             [entry.name for entry in custom_entries(self.roles)],
         )
 
-    def test_placed_roles_are_the_custom_entries_whose_marker_names_them(self):
-        self.assertEqual([PLACED], [entry.name for entry in placed_roles(self.roles)])
+    def test_custom_entries_of_a_missing_directory_are_none(self):
+        self.assertEqual([], custom_entries(self.roles / "absent"))
+
+    def test_placed_roles_are_the_entries_whose_marker_names_them(self):
+        self.assertEqual(
+            [PLACED, "web-app-nextcloud"],
+            [entry.name for entry in placed_roles(self.roles)],
+        )
 
 
 class TestWriteMarker(unittest.TestCase):
