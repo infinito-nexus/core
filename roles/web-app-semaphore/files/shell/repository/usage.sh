@@ -14,6 +14,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 refuse_arguments 0 "$@"
 require WORKSPACE "${WORKSPACE_PATTERN}"
+require WORKSPACE_DNS_ZONE "${ZONE_PATTERN}"
 require WORKSPACE_TARGETS '^[^[:space:]]+$'
 mapfile -t hosts < <(target_hosts | sort -u)
 limit="$(
@@ -27,8 +28,8 @@ workdir="$(mktemp -d)"
 trap 'rm -rf "${workdir}"' EXIT
 install -d -m 0700 "${workdir}/hosts"
 python3 -c 'import json, sys
-json.dump({"ansible_connection": "local", "usage_result_dir": sys.argv[1]}, sys.stdout)' \
-	"${workdir}/hosts" >"${workdir}/operation.json"
+json.dump({"ansible_connection": "local", "usage_result_dir": sys.argv[1], "usage_workspace_domain": sys.argv[2]}, sys.stdout)' \
+	"${workdir}/hosts" "ws-${WORKSPACE}.${WORKSPACE_DNS_ZONE}" >"${workdir}/operation.json"
 counted_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo "${SCRIPT}: counting the active people on ${limit}"

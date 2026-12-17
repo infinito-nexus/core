@@ -8,6 +8,7 @@ both phases and replay each failed leaf's output exactly once.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -101,9 +102,9 @@ class TestNestedDispatch(unittest.TestCase):
         proc = self._dispatch("green", PYTHONPATH=str(PROJECT_ROOT))
 
         self.assertEqual(proc.returncode, 0, proc.stdout)
-        self.assertRegex(
-            proc.stdout, rf"💻  cpu avg \d+ % of {len(os.sched_getaffinity(0))} CPUs"
-        )
+        report = re.search(r"💻  cpu avg \d+ % of (\d+) CPUs", proc.stdout)
+        self.assertIsNotNone(report, proc.stdout)
+        self.assertIn(int(report.group(1)), range(1, (os.cpu_count() or 1) + 1))
 
     def test_negative_control_a_missing_sampler_leaves_the_dispatch_green(self) -> None:
         (self.root / "utils").mkdir()

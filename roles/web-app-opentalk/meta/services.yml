@@ -121,7 +121,7 @@ controller:
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
-  version: v1.14.0
+  version: v1.14.1
   min_storage: 238MB
   cpus: "2.0"
   mem_reservation: 512m
@@ -161,7 +161,7 @@ rabbit:
     retries: 5
   name: opentalk-rabbit
   image: rabbitmq
-  version: 4.4.1
+  version: 4.4.2
   min_storage: 314MB
   cpus: "0.5"
   mem_reservation: 256m

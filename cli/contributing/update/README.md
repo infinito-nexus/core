@@ -40,9 +40,9 @@ The lock files then follow the pins. For every root whose pins changed, the upda
 
 `scripts/github/update/opentofu_pins.sh` runs it, and the `update-opentofu-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role. The runner image build of that PR inits and validates every root offline, so a bump that breaks a root fails there. `tests/external/update/opentofu/` warns about pending bumps.
 
-## Pinned custom roles
+## Official roles
 
-`python -m cli.contributing.update.custom_roles` bumps every role [custom_roles.yml](../../../meta/custom_roles.yml) pins: `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the manifest itself is described in [deploy.md](../../../docs/administration/deploy.md).
+`python -m cli.contributing.update.custom_roles` bumps every role [official_roles.yml](../../../meta/official_roles.yml) lists: its top-level `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the registry itself is described in [deploy.md](../../../docs/administration/deploy.md).
 
 ## Declared version sources
 

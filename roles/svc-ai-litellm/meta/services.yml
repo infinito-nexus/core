@@ -66,8 +66,8 @@ litellm:
     - alias: openai/gpt-4o-mini
       model: openai/gpt-4o-mini
       provider: openai
-    - alias: anthropic/claude-sonnet-4-5
-      model: anthropic/claude-sonnet-4-5
+    - alias: anthropic/claude-sonnet-5-5
+      model: anthropic/claude-sonnet-5-5
       provider: anthropic
     - alias: openrouter/auto
       model: openai/openrouter/auto

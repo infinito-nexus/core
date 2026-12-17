@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import sys
 import threading
 import types
@@ -132,7 +133,6 @@ def load(
         LITELLM_ROUTER_MIN_CHARS_PER_TOKEN=SHIPPED_MIN_CHARS_PER_TOKEN,
         LITELLM_ROUTER_STATE_CHARS=SHIPPED_STATE_CHARS,
         LITELLM_S1_URL=S1_URL,
-        LITELLM_S1_KEY="s1-test-key",
         LITELLM_S1_MODEL="s1-latest",
         LITELLM_S1_TIMEOUT=20,
         LITELLM_ROUTER_SAMPLE_ENABLED=sample_enabled,
@@ -151,7 +151,10 @@ def load(
     )
     module = types.ModuleType("router_hook_under_test")
     module.__file__ = str(Path(TEMPLATE).with_suffix(""))
-    with _decider_importable():
+    with (
+        _decider_importable(),
+        unittest.mock.patch.dict(os.environ, {"LITELLM_S1_KEY": "s1-test-key"}),
+    ):
         exec(compile(source, str(TEMPLATE), "exec"), module.__dict__)
     return module
 

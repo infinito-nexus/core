@@ -303,20 +303,27 @@ def network_context(mode: str) -> dict:
 
 
 def render_compose(
-    compose: str, variables: dict, mode: str, runners: list[dict], **extra
+    compose: str,
+    variables: dict,
+    mode: str,
+    runners: list[dict],
+    network: dict | None = None,
+    **extra,
 ):
     """Args:
     compose: the role's ``templates/compose.yml.j2``, possibly planted.
     variables: the role's ``vars/main.yml``.
     mode: compose or swarm.
     runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE``.
+    network: arguments of the network renderers; ``network_context(mode)``
+        when None.
     extra: further template variables, resolved by the caller.
 
     Returns:
         The compose file, rendered as ``stack_host_template`` renders it, with
         the networks of the real renderers and stubs for every other lookup.
     """
-    context = network_context(mode)
+    context = network or network_context(mode)
 
     def lookup(name, *terms, **kwargs):
         if name == "container_networks":
@@ -830,6 +837,65 @@ class TestRunnerIsolation(unittest.TestCase):
                 self.assertEqual(sorted(runner["networks"]), ["default"])
                 self.assertTrue(runner["extra_hosts"])
                 self.assertEqual(runner["env_file"], [RUNNER_ENV_FILE])
+
+    def render_with_mail_relay(self, mode, relay):
+        """Args:
+        mode: compose or swarm.
+        relay: the mail host of ``SEMAPHORE_EXPORT_PROXY``.
+
+        Returns:
+            The project of a role consuming the shared network of
+            ``web-app-stalwart``, whose export allow list names ``relay``.
+        """
+        context = network_context(mode)
+        consumed = {"services.email.enabled", "services.email.shared"}
+        role_config = context["lookup_config"]
+        context["lookup_config"] = lambda app, path, default: (
+            True if path in consumed else role_config(app, path, default)
+        )
+        context["registry"] = {
+            "email": {
+                "role": "web-app-stalwart",
+                "entity_name": "stalwart",
+                "overlay": {
+                    "modes": ["compose", "swarm"],
+                    "topology": "shared_net",
+                    "consumer": {"key": "email"},
+                },
+            },
+        }
+        proxy = [
+            {"host": "openbao.example.onion", "port": 80, "connect": False},
+            {"host": relay, "port": 587, "connect": True},
+        ]
+        return render_compose(
+            self.compose,
+            self.variables,
+            mode,
+            ACTIVE_RUNNERS,
+            network=context,
+            SEMAPHORE_EXPORT_PROXY=proxy,
+        )
+
+    def test_the_egress_reaches_a_mail_relay_named_by_its_service(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                project = self.render_with_mail_relay(mode, "stalwart")
+                services = project["services"]
+                self.assertEqual(
+                    sorted(services[EGRESS]["networks"]),
+                    ["default", EXPORT_NETWORK, "stalwart"],
+                )
+                self.assertEqual(
+                    sorted(services[EXPORT_RUNNER]["networks"]), [EXPORT_NETWORK]
+                )
+                self.assertTrue(project["networks"]["stalwart"]["external"])
+
+    def test_negative_control_a_mail_relay_named_by_its_domain_adds_no_network(self):
+        project = self.render_with_mail_relay("compose", "mail.example.com")
+        self.assertEqual(
+            sorted(project["services"][EGRESS]["networks"]), ["default", EXPORT_NETWORK]
+        )
 
     def test_without_the_export_runner_no_egress_proxy_or_export_network_renders(self):
         project = self.render(runners=ACTIVE_RUNNERS[:2])

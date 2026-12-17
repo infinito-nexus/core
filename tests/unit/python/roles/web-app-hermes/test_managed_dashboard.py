@@ -61,7 +61,9 @@ def _mcp_sink(mcp: bool) -> dict:
     return values("mcp", _forms(), _application(False, False, mcp), {})
 
 
-def _rendered(webui: bool, sink: dict, servers: list) -> dict:
+def _rendered(
+    webui: bool, sink: dict, servers: list, litellm: bool = False, model: str = ""
+) -> dict:
     environment = Environment(
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
@@ -75,6 +77,8 @@ def _rendered(webui: bool, sink: dict, servers: list) -> dict:
         HERMES_DESIGN_THEME_ENABLED=webui,
         HERMES_DESIGN_THEME="corporate",
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
+        HERMES_LITELLM_ENABLED=litellm,
+        HERMES_MODEL=model,
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 
@@ -200,6 +204,20 @@ class TestManagedMcpServers(unittest.TestCase):
             ],
             _drift_read(held, {}, mcp)["mcp"]["servers"],
         )
+
+
+class TestDefaultModel(unittest.TestCase):
+    MODEL = "vendor/sample-model:1b"
+
+    def test_the_gateway_model_becomes_the_agent_default(self) -> None:
+        parsed = _rendered(False, {}, [], litellm=True, model=self.MODEL)["parsed"]
+        self.assertEqual(self.MODEL, parsed["model"]["default"])
+
+    def test_no_default_without_the_gateway_or_without_a_model(self) -> None:
+        for litellm, model in ((False, self.MODEL), (True, "")):
+            with self.subTest(litellm=litellm, model=model):
+                parsed = _rendered(False, {}, [], litellm=litellm, model=model)
+                self.assertNotIn("model", parsed["parsed"])
 
 
 if __name__ == "__main__":

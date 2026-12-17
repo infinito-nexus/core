@@ -5,10 +5,12 @@ import json
 import os
 import shutil
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import jinja2
+import yaml
 
 from cli.contributing.network.address.suggest.__main__ import (
     gap_first_subnets,
@@ -18,7 +20,7 @@ from cli.contributing.network.ports.suggest.__main__ import suggest_single_ports
 from utils.agents.naming import IAM_USERNAME_MAX_LENGTH
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
+from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.distros import galaxy_platforms
 from utils.i18n.languages import SOURCE_LANGUAGE, catalog_languages, load_languages
 from utils.licensing.rights import table
@@ -81,13 +83,38 @@ class RenderError(Exception):
         self.errors = errors
 
 
-def application_id(manifest: Manifest) -> str:
-    """Return the role name a manifest renders to.
+@dataclass(frozen=True)
+class Placement:
+    """
+    Args:
+        role: the full role name, category prefix included.
+        license: SPDX id of the role code; ``galaxy_info.license`` names it.
+        maintainer: copyright holder and ``galaxy_info.author``.
+        year: copyright year.
+        required_by: the ``required_by`` block of the role's entity in
+            ``meta/services.yml``; empty renders none.
+    """
 
+    role: str
+    license: str
+    maintainer: str
+    year: int
+    required_by: dict[str, list[str]]
+
+
+def application_id(manifest: Manifest, placement: Placement | None) -> str:
+    """
     Args:
         manifest: the validated manifest.
+        placement: the role's own repository, whose ``role`` is the name;
+            ``None`` derives ``web-app-cst-<name>`` from the manifest.
+
+    Returns:
+        The role name the manifest renders to.
     """
-    return f"{PREFIX}{manifest.name}"
+    if placement is None:
+        return f"{PREFIX}{manifest.name}"
+    return placement.role
 
 
 def canonical_domain(manifest: Manifest) -> str:
@@ -113,18 +140,18 @@ def _domains(role_dir: Path) -> set[str]:
     return found
 
 
-def collisions(manifest: Manifest) -> list[str]:
-    """Return why the manifest's names clash with the roles of the core checkout.
-
+def collisions(manifest: Manifest, placement: Placement | None) -> list[str]:
+    """
     Args:
         manifest: the validated manifest.
+        placement: as for :func:`application_id`.
 
     Returns:
         One ``name: <problem>`` line per role whose entity name or domain the
         rendered role would take over, and one when the entity name is a
         service key of the skeleton's ``meta/services.yml``.
     """
-    role = application_id(manifest)
+    role = application_id(manifest, placement)
     entity = entity_name(role)
     domain = canonical_domain(manifest)
     errors = []
@@ -194,6 +221,15 @@ def _yaml_scalar(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _yaml_key(value: Any) -> str:
+    text = str(value)
+    try:
+        plain = load_yaml_str(f"{text}: 0") == {text: 0}
+    except (yaml.YAMLError, ValueError):
+        plain = False
+    return text if plain else _yaml_scalar(text)
+
+
 def _title(name: str) -> str:
     return " ".join(part.capitalize() for part in name.split("-"))
 
@@ -202,18 +238,46 @@ def _po_string(value: Any) -> str:
     return f'"{str(value).translate(PO_ESCAPES)}"'
 
 
-def context(manifest: Manifest, local_port: int, subnet: str) -> dict[str, Any]:
-    """Return the variables every skeleton template is rendered with.
+def _service_variables(manifest: Manifest) -> dict[str, Any]:
+    return {
+        "homepage": manifest.homepage,
+        "license": manifest.license,
+        "license_url": table()[manifest.license]["url"],
+        "repository": manifest.repository,
+        "version": manifest.version,
+        "port": manifest.port,
+        "database": manifest.database,
+        "login": manifest.login,
+        "username_max_length": IAM_USERNAME_MAX_LENGTH,
+        "features": manifest.features,
+        "environment": [
+            (key, json.dumps(value, ensure_ascii=False))
+            for key, value in manifest.environment
+        ],
+        "volumes": manifest.volumes,
+    }
 
+
+def context(
+    manifest: Manifest,
+    local_port: int,
+    subnet: str,
+    placement: Placement | None = None,
+) -> dict[str, Any]:
+    """
     Args:
         manifest: the validated manifest.
         local_port: the allocated local HTTP port.
         subnet: the allocated role subnet.
+        placement: the role's own repository; ``None`` renders the custom
+            role ``web-app-cst-<name>``, which names the software's licence
+            in ``meta/main.yml``.
     """
-    role = application_id(manifest)
+    role = application_id(manifest, placement)
     entity = entity_name(role)
     prefix = entity.upper().replace("-", "_")
     return {
+        **_service_variables(manifest),
         "kind": manifest.kind,
         "name": manifest.name,
         "brand": BRAND_ROLE,
@@ -227,30 +291,21 @@ def context(manifest: Manifest, local_port: int, subnet: str) -> dict[str, Any]:
         "title": _title(manifest.name),
         "domain": canonical_domain(manifest),
         "description": manifest.description,
-        "homepage": manifest.homepage,
-        "license": manifest.license,
-        "license_url": table()[manifest.license]["url"],
-        "repository": manifest.repository,
-        "version": manifest.version,
-        "port": manifest.port,
         "local_port": local_port,
         "subnet": subnet,
-        "database": manifest.database,
-        "login": manifest.login,
-        "username_max_length": IAM_USERNAME_MAX_LENGTH,
-        "features": manifest.features,
-        "environment": [
-            (key, json.dumps(value, ensure_ascii=False))
-            for key, value in manifest.environment
-        ],
-        "volumes": manifest.volumes,
         "platforms": galaxy_platforms(),
+        "owner": placement,
+        "required_by": placement.required_by if placement else {},
     }
 
 
-def _environment() -> jinja2.Environment:
+def environment(template_dir: Path) -> jinja2.Environment:
+    """
+    Args:
+        template_dir: the directory the templates are loaded from.
+    """
     env = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(str(TEMPLATE_DIR)),
+        loader=jinja2.FileSystemLoader(str(template_dir)),
         block_start_string="[%",
         block_end_string="%]",
         variable_start_string="[[",
@@ -264,6 +319,7 @@ def _environment() -> jinja2.Environment:
         autoescape=jinja2.select_autoescape(),
     )
     env.filters["yaml"] = _yaml_scalar
+    env.filters["yaml_key"] = _yaml_key
     env.filters["po"] = _po_string
     return env
 
@@ -278,6 +334,32 @@ def _targets(relative: str, variables: dict[str, Any]) -> dict[str, dict[str, st
     }
 
 
+def render_tree(template_dir: Path, variables: dict[str, Any]) -> dict[str, str]:
+    """
+    Args:
+        template_dir: the template tree, mirroring the tree it renders.
+        variables: the template variables; ``entity`` is mandatory, and
+            ``languages`` too when a path holds a ``__code__`` segment.
+
+    Returns:
+        Relative path to file content; a template that renders blank is
+        left out, which is how a file exists only for some manifests. A
+        ``__entity__`` path segment becomes ``entity``, and a template under
+        ``__code__`` renders once per code of ``languages``, with ``code``
+        set.
+    """
+    env = environment(template_dir)
+    out: dict[str, str] = {}
+    for source in sorted(template_dir.rglob(f"*{SUFFIX}")):
+        relative = source.relative_to(template_dir).as_posix()
+        template = env.get_template(relative)
+        for path, extra in _targets(relative, variables).items():
+            text = template.render(**variables, **extra)
+            if text.strip():
+                out[path] = text
+    return out
+
+
 def render_files(variables: dict[str, Any]) -> dict[str, str]:
     """Render every skeleton template.
 
@@ -285,22 +367,11 @@ def render_files(variables: dict[str, Any]) -> dict[str, str]:
         variables: the result of :func:`context`.
 
     Returns:
-        Role-relative path to file content; a template that renders blank is
-        left out, which is how a file exists only for some manifests. A
-        ``__entity__`` path segment becomes the role's entity name, and a
-        template under ``__code__`` renders once per code of ``languages``,
-        with ``code`` set. Every ``VERBATIM`` file is copied unchanged from
-        core.
+        Role-relative path to file content as :func:`render_tree` returns
+        it for the skeleton tree, plus every ``VERBATIM`` file copied
+        unchanged from core.
     """
-    env = _environment()
-    out: dict[str, str] = {}
-    for source in sorted(TEMPLATE_DIR.rglob(f"*{SUFFIX}")):
-        relative = source.relative_to(TEMPLATE_DIR).as_posix()
-        template = env.get_template(relative)
-        for path, extra in _targets(relative, variables).items():
-            text = template.render(**variables, **extra)
-            if text.strip():
-                out[path] = text
+    out = render_tree(TEMPLATE_DIR, variables)
     for relative, source in VERBATIM.items():
         out[relative] = read_text(str(source))
     return out
@@ -313,7 +384,12 @@ def _remove(path: Path) -> None:
         path.unlink()
 
 
-def _write(role_dir: Path, files: dict[str, str]) -> None:
+def write_tree(role_dir: Path, files: dict[str, str]) -> None:
+    """
+    Args:
+        role_dir: the directory to write; an existing one is replaced.
+        files: relative path to file content.
+    """
     role_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{role_dir.name}.", dir=role_dir.parent))
     try:
@@ -330,13 +406,19 @@ def _write(role_dir: Path, files: dict[str, str]) -> None:
         raise
 
 
-def render(manifest: Manifest, target: Path, *, force: bool) -> Path:
-    """Write ``<target>/web-app-cst-<name>/`` from a validated manifest.
-
+def render(
+    manifest: Manifest,
+    target: Path,
+    *,
+    force: bool,
+    placement: Placement | None = None,
+) -> Path:
+    """
     Args:
         manifest: the validated manifest.
         target: the directory the role directory is created in.
         force: replace an existing role directory.
+        placement: as for :func:`context`; its ``role`` names the directory.
 
     Returns:
         The absolute path of the written role directory.
@@ -346,8 +428,8 @@ def render(manifest: Manifest, target: Path, *, force: bool) -> Path:
             exists without ``force``, or no port or subnet is free; nothing is
             written then.
     """
-    role_dir = Path(target).absolute() / application_id(manifest)
-    errors = collisions(manifest)
+    role_dir = Path(target).absolute() / application_id(manifest, placement)
+    errors = collisions(manifest, placement)
     if os.path.lexists(role_dir) and not force:
         errors.append(f"target: {role_dir} exists; pass --force to replace it")
     if errors:
@@ -358,7 +440,8 @@ def render(manifest: Manifest, target: Path, *, force: bool) -> Path:
             manifest,
             allocate_port() if container else 0,
             allocate_subnet() if container else "",
+            placement,
         )
     )
-    _write(role_dir, files)
+    write_tree(role_dir, files)
     return role_dir

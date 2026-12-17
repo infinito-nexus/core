@@ -398,7 +398,7 @@ Each test names what fails without the change.
 Phase 1:
 
 - `tests/unit/python/utils/env/handlers/infinito/test_cache_caps.py`: the fixed caps, the build cache cap, the idle window and the floor land in `.env`, and an override wins. Fails today: both cache handlers write half the free disk and no build cache cap exists.
-- `tests/unit/python/utils/cache/test_evict.py`: age then size eviction on a temporary tree with forged access times, one cap over all shared folders, the D2 migration case, the floor refusal, the `noatime` fallback, the model unit rule and a path outside the four caches. Fails today: no evictor exists.
+- `tests/unit/python/utils/cache/eviction/`: age then size eviction on a temporary tree with forged access times, one cap over all shared folders, the D2 migration case, the floor refusal, the `noatime` fallback, the model unit rule and a path outside the four caches. Fails today: no evictor exists.
 - `tests/unit/python/roles/svc-cache-package/test_cleanup.py`: the bootstrap's request bodies attach a cleanup policy to every proxy repository and create the cleanup and compaction tasks; the 30-day default and `blobstore_max: 40g` stay the role defaults. Fails today: [bootstrap.sh:110-114](../../roles/svc-cache-package/files/shell/bootstrap.sh) sets only a soft quota.
 - `tests/unit/python/scripts/image/test_build_cache_prune.py`: a build ends with the keep-storage prune at the cap and fails loudly without a supported flag. Fails today: [build.sh](../../scripts/image/build.sh) prunes nothing.
 

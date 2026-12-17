@@ -116,7 +116,7 @@ relay:
     swarm:
       enabled: true
   image: nginx
-  version: 1.31.10-alpine
+  version: 1.31.11-alpine
   name: openpost-relay
   cpus: "0.2"
   mem_reservation: 16m
@@ -144,7 +144,7 @@ simulator:
     swarm:
       enabled: true
   image: wiremock/wiremock
-  version: "3.13.2"
+  version: "3.13.3"
   name: openpost-simulator
   cpus: "0.5"
   mem_reservation: 256m

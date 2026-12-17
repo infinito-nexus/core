@@ -177,31 +177,26 @@
       because the prune would otherwise delete the snapshot just written.
     quiet: true
 
+- name: "🧹 Drop the snapshot tree of the former flat backup layout"
+  ansible.builtin.file:
+    path: "{{ [OPENBAO_RAFT_SNAPSHOT_ROOT, application_id] | path_join }}"
+    state: absent
+
 - name: "💾 Back the new transit key up before any state is written with it"
   when: (openbao_workspace_key is changed) or (openbao_workspace_record.rc != 0)
   block:
-    - name: "📁 Ensure the raft snapshot directory in the backup tree"
+    - name: "📁 Ensure the backups root exists"
       ansible.builtin.file:
-        path: "{{ OPENBAO_RAFT_SNAPSHOT_DIR }}"
+        path: "{{ OPENBAO_RAFT_SNAPSHOT_ROOT }}"
         state: directory
-        owner: root
-        group: root
-        mode: "0700"
 
     - name: "💾 Write a raft snapshot after the new key"
-      ansible.builtin.shell: |
-        set -eu
-        umask 077
-        final={{ OPENBAO_RAFT_SNAPSHOT_DIR | quote }}/ws-{{ WORKSPACE }}-$(date -u +%Y%m%dT%H%M%SZ).snap
-        part="$final.part"
-        # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-        container exec {{ OPENBAO_LOCAL_CID | quote }} \
-          sh -c 'f=$(mktemp) && bao operator raft snapshot save "$f" >/dev/null && cat "$f"; rc=$?; rm -f "$f"; exit $rc' \
-          > "$part" || { rm -f "$part"; exit 1; }
-        [ -s "$part" ] || { rm -f "$part"; exit 1; }
-        mv "$part" "$final"
-        ls -1td {{ OPENBAO_RAFT_SNAPSHOT_DIR | quote }}/ws-*.snap | tail -n +{{ (OPENBAO_RAFT_SNAPSHOT_KEEP | int) + 1 }} | xargs -r rm -f --
-        date +%s
+      ansible.builtin.shell: >
+        sh -s -- {{ OPENBAO_RAFT_SNAPSHOT_ROOT | quote }} {{ OPENBAO_MACHINE_ID_FILE | quote }}
+        {{ application_id | quote }} {{ OPENBAO_LOCAL_CID | quote }} {{ WORKSPACE | quote }}
+        {{ OPENBAO_RAFT_SNAPSHOT_KEEP | int }}
+      args:
+        stdin: "{{ lookup('file', 'shell/write-raft-snapshot.sh') }}"
       register: openbao_workspace_snapshot
       changed_when: true
       failed_when: >-

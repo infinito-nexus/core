@@ -63,6 +63,62 @@ class TestPrepare(unittest.TestCase):
         self.assertEqual(0o600, stat.S_IMODE(written.stat().st_mode))
         self.assertEqual(0o700, stat.S_IMODE((self.base / "inv").stat().st_mode))
 
+    def test_a_private_role_with_a_normal_name_is_prepared(self):
+        text = declaration(
+            **{
+                "web-app-landing": {
+                    "url": URL,
+                    "version": TAG,
+                    "path": "web-app-landing",
+                }
+            }
+        )
+        prepared = prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertEqual(("web-app-landing",), prepared.roles)
+
+    def test_a_private_role_named_like_an_official_role_is_refused(self):
+        official = {
+            "url": "https://github.com/acme/i8-role-landing.git",
+            "version": "v1.0.0",
+            "commit": "1" * 40,
+            "path": "roles/web-app-landing",
+            "description": "Landing page.",
+            "infinito": {"version": "v17.0.0", "commit": "2" * 40},
+            "license": "MIT",
+            "maintainer": "acme",
+            "status": "verified",
+            "verified": {
+                "run": "https://github.example/acme/i8-role-landing/actions/runs/1",
+                "at": "2026-12-16",
+                "jobs_sha256": "3" * 64,
+            },
+            "bundled": False,
+        }
+        (self.base / "meta").mkdir()
+        (self.base / "meta" / "official_roles.yml").write_text(
+            dump_yaml_str({"web-app-landing": official}), encoding="utf-8"
+        )
+        text = declaration(
+            **{
+                "web-app-landing": {
+                    "url": URL,
+                    "version": TAG,
+                    "path": "web-app-landing",
+                }
+            }
+        )
+        with self.assertRaises(DeclarationError) as caught:
+            prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertIn("declare the plain name web-app-landing", str(caught.exception))
+
+    def test_a_group_without_a_role_category_is_refused_without_its_name(self):
+        text = declaration(landing={"url": URL, "version": TAG, "path": "x"})
+        with self.assertRaises(DeclarationError) as caught:
+            prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+        self.assertIn("group 1 of applications", str(caught.exception))
+        self.assertIn("rename it to <category>-<entity>", str(caught.exception))
+        self.assertNotIn("landing", str(caught.exception))
+
     def test_source_outside_github_https_is_refused_without_its_url(self):
         for url in ("git@gitlab.example:acme/role.git", "/srv/roles/landing"):
             text = declaration(

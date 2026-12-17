@@ -59,6 +59,9 @@ The run, its stamps and the idle grace are described in the [web-svc-translate R
 | Writing the WhatsApp channel post and personal message of a release | `i8-release-whatsapp` |
 | Writing the investor, customer and developer newsletters of a release | `i8-release-newsletter` |
 | Writing the Instagram image and caption of a release | `i8-release-instagram` |
+| Creating a role in its own `i8-role-<name>` repository, or moving an existing role there | `i8-role-create` |
+| Auditing a repository for misplaced, misnamed or drifted Infinito.Nexus roles | `i8-role-audit` |
+| Submitting a verified role repository to `meta/official_roles.yml` | `i8-role-submit` |
 | Writing a new requirement | `i8-requirement-create` |
 | Implementing an existing requirement file end to end | `i8-requirement-implement` |
 | A GitHub Actions / CI run failed and needs a grouped, root-caused fix plan | `i8-debug-ci` |

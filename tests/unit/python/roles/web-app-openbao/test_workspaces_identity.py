@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
@@ -377,6 +378,301 @@ class TestTheWorkspacesIdentity(unittest.TestCase):
         self.assertIn(UNWRAP, condition)
         planted = condition.replace(UNWRAP, ")")
         self.assertTrue(writes(IDENTITY, planted))
+
+
+SEED_PATHS = ["store/semaphore", "store/gitea"]
+SEED_FILE = ROLE_DIR / "tasks" / "utils" / "store_credentials.yml"
+SEED_BLOCK = "Seed the store's Semaphore and Gitea tokens"
+DESTRUCTOR = PROJECT_ROOT / "tasks" / "stages" / "03_destructor.yml"
+LIVE = {"deletion_time": "", "destroyed": False}
+GITEA = "gitea.example"
+OPENBAO = "openbao.example"
+
+
+def role_value(name: str) -> str:
+    return load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))[name]
+
+
+def metadata_read(versions: dict[str, dict[str, Any]] | None, path: str) -> dict:
+    """Args:
+        versions: the ``versions`` OpenBao keeps of the entry, None for no entry.
+        path: the entry below the platform mount.
+
+    Returns:
+        One loop result of ``bao kv metadata get -format=json``, the current
+        version being the highest one.
+    """
+    if versions is None:
+        return {
+            "item": path,
+            "rc": 2,
+            "stdout": "",
+            "stderr": f"No value found at platform/metadata/{path}",
+        }
+    current = max(int(version) for version in versions)
+    body = {"data": {"current_version": current, "versions": versions}}
+    return {"item": path, "rc": 0, "stdout": json.dumps(body), "stderr": ""}
+
+
+def missing(reads: list[dict], source: str | None = None) -> list[str]:
+    """Args:
+        reads: the loop results of the metadata read.
+        source: an expression in place of ``OPENBAO_STORE_CREDENTIALS_MISSING``.
+
+    Returns:
+        The entries the deploy counts as lacking a live version, as Ansible
+        turns the rendered text into a list.
+    """
+    environment = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    environment.filters["from_json"] = json.loads
+    text = environment.from_string(
+        source or role_value("OPENBAO_STORE_CREDENTIALS_MISSING")
+    ).render(openbao_store_credentials_read={"results": reads})
+    return ast.literal_eval(text.strip())
+
+
+def gitea_ready(
+    gitea_hosts: list[str],
+    play_hosts: list[str],
+    gitea_facts: dict[str, Any],
+    whitelist: list[str],
+) -> bool:
+    """Args:
+        gitea_hosts: ``groups['web-app-gitea']``.
+        play_hosts: ``ansible_play_hosts_all``.
+        gitea_facts: the facts the Gitea host holds at the seed.
+        whitelist: ``lookup('deployment').whitelist``.
+
+    Returns:
+        ``OPENBAO_STORE_GITEA_READY`` as the seed sees it.
+    """
+    environment = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    context = {
+        "groups": {"web-app-gitea": gitea_hosts} if gitea_hosts else {},
+        "ansible_play_hosts_all": play_hosts,
+        "hostvars": {GITEA: gitea_facts, OPENBAO: {}},
+        "lookup": lambda name: {"whitelist": whitelist},
+    }
+    host = environment.from_string(role_value("OPENBAO_STORE_GITEA_HOST")).render(
+        **context
+    )
+    rendered = environment.from_string(role_value("OPENBAO_STORE_GITEA_READY")).render(
+        **context, OPENBAO_STORE_GITEA_HOST=host
+    )
+    return rendered.strip() == "True"
+
+
+class TestTheStoreCredentialsSeed(unittest.TestCase):
+    def test_two_live_entries_need_no_seed(self) -> None:
+        reads = [metadata_read({"1": LIVE}, path) for path in SEED_PATHS]
+        self.assertEqual(missing(reads), [])
+
+    def test_a_missing_entry_is_seeded(self) -> None:
+        reads = [
+            metadata_read(None, SEED_PATHS[0]),
+            metadata_read({"1": LIVE}, SEED_PATHS[1]),
+        ]
+        self.assertEqual(missing(reads), ["store/semaphore"])
+
+    def test_a_deleted_or_destroyed_current_version_is_seeded(self) -> None:
+        deleted = {"deletion_time": "2026-12-01T00:00:00Z", "destroyed": False}
+        destroyed = {"deletion_time": "", "destroyed": True}
+        reads = [
+            metadata_read({"1": LIVE, "2": deleted}, SEED_PATHS[0]),
+            metadata_read({"1": LIVE, "2": destroyed}, SEED_PATHS[1]),
+        ]
+        self.assertEqual(missing(reads), SEED_PATHS)
+
+    def test_an_older_deleted_version_leaves_a_live_entry_alone(self) -> None:
+        deleted = {"deletion_time": "2026-12-01T00:00:00Z", "destroyed": True}
+        reads = [metadata_read({"1": deleted, "2": LIVE}, path) for path in SEED_PATHS]
+        self.assertEqual(missing(reads), [])
+
+    def test_control_a_check_on_the_exit_code_alone_keeps_a_deleted_entry(self) -> None:
+        planted = "{{ openbao_store_credentials_read.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
+        deleted = {"deletion_time": "2026-12-01T00:00:00Z", "destroyed": False}
+        reads = [metadata_read({"1": deleted}, path) for path in SEED_PATHS]
+        self.assertEqual(missing(reads, planted), [])
+        self.assertEqual(missing(reads), SEED_PATHS)
+
+    def test_the_seed_checks_the_entries_the_rotation_writes(self) -> None:
+        rotation = spec_from_file_location(
+            "rotate_store_credentials_seed",
+            str(
+                PROJECT_ROOT
+                / "roles/web-app-semaphore/files/python/rotate_store_credentials.py"
+            ),
+        )
+        module = module_from_spec(rotation)
+        assert rotation.loader is not None
+        rotation.loader.exec_module(module)
+        environment = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
+        paths = [
+            environment.from_string(path).render(
+                OPENBAO_STORE_SEMAPHORE_PATH=role_value("OPENBAO_STORE_SEMAPHORE_PATH"),
+                OPENBAO_STORE_GITEA_PATH=role_value("OPENBAO_STORE_GITEA_PATH"),
+            )
+            for path in role_value("OPENBAO_STORE_CREDENTIAL_PATHS")
+        ]
+        self.assertEqual(sorted(paths), sorted(module.PATHS.values()))
+        self.assertEqual(role_value("OPENBAO_PLATFORM_MOUNT"), module.MOUNT)
+
+
+def seed_block() -> dict[str, Any]:
+    """Returns:
+    The block of the destructor stage that checks, rotates and verifies.
+    """
+    return next(
+        task
+        for task in load_yaml_any(str(DESTRUCTOR))
+        if SEED_BLOCK in task.get("name", "")
+    )
+
+
+def check_task(fragment: str) -> dict[str, Any]:
+    return next(
+        task
+        for task in load_yaml_any(str(SEED_FILE))
+        if fragment in task.get("name", "")
+    )
+
+
+def holds(conditions: str | list[str], **facts: Any) -> bool:
+    """Args:
+        conditions: a ``when`` or an assert's ``that``.
+        facts: the variables Ansible evaluates them with.
+
+    Returns:
+        Whether every condition holds.
+    """
+    environment = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    environment.filters["bool"] = bool
+    listed = conditions if isinstance(conditions, list) else [conditions]
+    return all(environment.compile_expression(c)(**facts) for c in listed)
+
+
+def stage_facts(**overrides: Any) -> dict[str, Any]:
+    """Args:
+        overrides: facts that replace those of a stack host that runs
+            Semaphore and saw OpenBao run in this play.
+
+    Returns:
+        The facts the seed block of the destructor stage is evaluated with.
+    """
+    facts = {
+        "IS_STACK_HOST": True,
+        "group_names": ["web-app-semaphore", "web-app-openbao"],
+        "semaphore_store_rotation_identity": {"project_id": 2, "template_id": 24},
+        "groups": {"web-app-openbao": [OPENBAO]},
+        "hostvars": {OPENBAO: {"run_once_web_app_openbao": True}},
+    }
+    facts.update(overrides)
+    return {key: value for key, value in facts.items() if value is not None}
+
+
+class TestTheSeedFlow(unittest.TestCase):
+    def test_the_rotation_and_its_verify_follow_only_a_found_gap(self) -> None:
+        check, rotation, verify = seed_block()["block"]
+        self.assertNotIn("when", check)
+        self.assertFalse(check["vars"]["openbao_store_credentials_after"])
+        self.assertTrue(verify["vars"]["openbao_store_credentials_after"])
+        for step in (rotation, verify):
+            with self.subTest(step=step["name"]):
+                self.assertFalse(holds(step["when"], openbao_store_credentials_seed=[]))
+                self.assertTrue(
+                    holds(step["when"], openbao_store_credentials_seed=["store/gitea"])
+                )
+
+    def test_the_verify_fails_on_an_entry_still_missing(self) -> None:
+        verify = check_task("Fail unless the rotation left")
+        self.assertTrue(holds(verify["when"], openbao_store_credentials_after=True))
+        self.assertFalse(holds(verify["when"], openbao_store_credentials_after=False))
+        that = verify["ansible.builtin.assert"]["that"]
+        self.assertTrue(holds(that, openbao_store_credentials_seed=[]))
+        self.assertFalse(holds(that, openbao_store_credentials_seed=["store/gitea"]))
+
+    def test_the_gitea_check_guards_the_first_pass_with_a_gap_only(self) -> None:
+        gitea = check_task("Require Gitea deployed")
+        for after, seed, expected in (
+            (False, ["store/semaphore"], True),
+            (False, [], False),
+            (True, ["store/semaphore"], False),
+        ):
+            with self.subTest(after=after, seed=seed):
+                self.assertEqual(
+                    holds(
+                        gitea["when"],
+                        openbao_store_credentials_after=after,
+                        openbao_store_credentials_seed=seed,
+                    ),
+                    expected,
+                )
+
+    def test_the_seed_runs_only_beside_semaphore_after_openbao_ran(self) -> None:
+        when = seed_block()["when"]
+        self.assertTrue(holds(when, **stage_facts()))
+        for name, overrides in (
+            ("no stack host", {"IS_STACK_HOST": False}),
+            ("no semaphore here", {"group_names": ["web-app-openbao"]}),
+            ("no rotation template", {"semaphore_store_rotation_identity": None}),
+            ("no openbao host", {"groups": {}}),
+            ("openbao not run", {"hostvars": {OPENBAO: {}}}),
+        ):
+            with self.subTest(name):
+                self.assertFalse(holds(when, **stage_facts(**overrides)))
+
+    def test_control_without_the_openbao_condition_seeds_before_the_role_is_bound(
+        self,
+    ) -> None:
+        planted = [
+            c for c in seed_block()["when"] if "run_once_web_app_openbao" not in c
+        ]
+        self.assertNotEqual(planted, seed_block()["when"])
+        self.assertTrue(holds(planted, **stage_facts(hostvars={OPENBAO: {}})))
+
+
+class TestTheGiteaOrdering(unittest.TestCase):
+    def test_gitea_deployed_earlier_in_this_play_is_ready(self) -> None:
+        self.assertTrue(
+            gitea_ready([GITEA], [GITEA, OPENBAO], {"run_once_web_app_gitea": True}, [])
+        )
+
+    def test_gitea_left_out_of_this_play_was_deployed_before(self) -> None:
+        self.assertTrue(gitea_ready([GITEA], [OPENBAO], {}, []))
+        self.assertTrue(
+            gitea_ready(
+                [GITEA],
+                [GITEA, OPENBAO],
+                {"_preload_closure": ["web-app-openbao"]},
+                ["web-app-openbao"],
+            )
+        )
+
+    def test_gitea_still_ahead_in_this_play_fails(self) -> None:
+        self.assertFalse(gitea_ready([GITEA], [GITEA, OPENBAO], {}, []))
+        self.assertFalse(
+            gitea_ready(
+                [GITEA],
+                [GITEA, OPENBAO],
+                {"_preload_closure": ["web-app-gitea", "web-app-openbao"]},
+                ["web-app-openbao"],
+            )
+        )
+
+    def test_an_inventory_without_gitea_fails(self) -> None:
+        self.assertFalse(gitea_ready([], [OPENBAO], {}, []))
 
 
 if __name__ == "__main__":

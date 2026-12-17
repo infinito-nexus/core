@@ -6,7 +6,7 @@ from tests.utils.ansible_assert import assert_task, holds, message
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.packages.registry import build_registry
-from utils.packages.schema import DISTRO_FAMILY
+from utils.packages.schema import BATCH_KEY, DISTRO_FAMILY
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
     ROLE_FILE_META_SERVICES,
@@ -51,7 +51,7 @@ class TestIncusHost(unittest.TestCase):
         self.assertEqual(families, set(VARS["INCUS_OS_FAMILIES"]))
         incus = build_registry(PROJECT_ROOT)["incus"]
         self.assertEqual(
-            {DISTRO_FAMILY.get(key, key) for key in incus.mapping},
+            {DISTRO_FAMILY.get(key, key) for key in incus.mapping if key != BATCH_KEY},
             set(VARS["INCUS_OS_FAMILIES"]),
         )
 

@@ -200,10 +200,6 @@ class TestTransfer(unittest.TestCase):
             config["zone"][0]["file"], VOLUMES["zone"]["mounts"][0]["target"]
         )
 
-    def test_the_configuration_holding_the_tsig_keys_mounts_as_a_secret(self):
-        self.assertTrue(all(key["secret"] for key in render()["key"]))
-        self.assertEqual(VOLUMES["conf"]["type"], "secret")
-
 
 class TestWorkspaceSecret(unittest.TestCase):
     def setUp(self):

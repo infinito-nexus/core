@@ -862,5 +862,75 @@ class TestTheAnsiblePolicy(unittest.TestCase):
         self.assertEqual(effective(grants, "tenant/data/ws-0a-provision/s3"), set())
 
 
+SEED_METADATA = {
+    "platform/metadata/store/semaphore": {"read"},
+    "platform/metadata/store/gitea": {"read"},
+}
+SEED_PROBES = {
+    "platform/data/store/semaphore": set(),
+    "platform/data/store/gitea": set(),
+    "platform/metadata/store/semaphore/workspaces": set(),
+    "platform/metadata/store/hostkeys/ws-0a/host.example/22": set(),
+    "platform/metadata/store/invites/ws-0a/3f2a": set(),
+    "platform/metadata/store/other": set(),
+    "platform/metadata/store/": set(),
+}
+
+
+def seed_findings(grants: dict[str, set[str]]) -> list[str]:
+    """Args:
+        grants: the capabilities of the ansible-admin policy per path pattern.
+
+    Returns:
+        Every grant on a metadata path below ``platform/metadata/store/`` other
+        than ``read`` on the two entries the deploy seed checks, and every probe
+        path, a token value or a neighbour's metadata, the policy reaches.
+    """
+    store_metadata = {
+        pattern: caps
+        for pattern, caps in grants.items()
+        if pattern.startswith("platform/metadata/store")
+    }
+    findings = [] if store_metadata == SEED_METADATA else [f"grants {store_metadata}"]
+    findings.extend(
+        f"{path}: {sorted(effective(grants, path))}"
+        for path, expected in {**SEED_METADATA, **SEED_PROBES}.items()
+        if effective(grants, path) != expected
+    )
+    return findings
+
+
+class TestTheStoreCredentialsSeedPolicy(unittest.TestCase):
+    def test_the_deploy_reads_the_metadata_of_both_entries_and_nothing_more(
+        self,
+    ) -> None:
+        self.assertEqual(seed_findings(parse(render("ansible-admin"))), [])
+
+    def test_control_a_wildcard_over_the_store_metadata_fails(self) -> None:
+        grants = planted(
+            "ansible-admin",
+            'path "platform/metadata/store/*" {\n  capabilities = ["read", "list"]\n}',
+        )
+        self.assertNotEqual(seed_findings(grants), [])
+
+    def test_control_a_deploy_that_reads_the_token_value_fails(self) -> None:
+        grants = planted(
+            "ansible-admin",
+            'path "platform/data/store/semaphore" {\n  capabilities = ["read"]\n}',
+        )
+        self.assertEqual(
+            seed_findings(grants), ["platform/data/store/semaphore: ['read']"]
+        )
+
+    def test_control_a_deploy_without_the_grant_fails(self) -> None:
+        stanza = (
+            'path "{{ OPENBAO_PLATFORM_MOUNT }}/metadata/{{ OPENBAO_STORE_GITEA_PATH }}" {\n'
+            '  capabilities = ["read"]\n}\n'
+        )
+        source = template_source("ansible-admin").replace(stanza, "")
+        self.assertNotEqual(source, template_source("ansible-admin"))
+        self.assertNotEqual(seed_findings(parse(render("ansible-admin", source))), [])
+
+
 if __name__ == "__main__":
     unittest.main()

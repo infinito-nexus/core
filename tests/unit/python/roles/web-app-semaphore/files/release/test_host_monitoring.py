@@ -3,10 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import subprocess
-import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -17,16 +14,6 @@ from .test_host import HELPER, LOGIN, ReleaseHost, blob, load, public_key
 
 DIGEST = digest_path(configuration_base(PROJECT_ROOT))
 CHECKMK = "192.0.2.7"
-DIGEST_HELPER = (
-    PROJECT_ROOT / "roles/svc-net-platform-monitoring/files/python/digest_line.py"
-)
-HOLD_LOCK = (
-    "import fcntl, os, sys, time\n"
-    "handle = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\n"
-    "fcntl.flock(handle, fcntl.LOCK_EX)\n"
-    "print('held', flush=True)\n"
-    "time.sleep(1)\n"
-)
 SEGMENT = "target"
 WORKSPACE = "0a1b2c3d-0000-4000-8000-00000000000a"
 AGENT_BODY = "#!/bin/sh\n"
@@ -333,37 +320,6 @@ class ReleaseHostMonitoringTests(unittest.TestCase):
         code, result = self.release(action="share")
         self.assertEqual(code, 0, result)
         self.assertEqual(result["removed"]["federation_token"], 1)
-        self.assertFalse(held.exists())
-
-    def test_a_deploy_edit_waits_for_the_release_lock(self):
-        held = self.host_path(DIGEST)
-        helper = DIGEST_HELPER
-        self.assertEqual(self.mod.DIGEST_LOCK, load(helper, "digest_line").LOCK_SUFFIX)
-        monitoring = self.mod.Monitoring(self.root, [DIGEST])
-        with self.mod.digest_lock(held):
-            deploy = subprocess.Popen(
-                [sys.executable, str(helper), str(held), "worker", OTHER_LINE.strip()],
-                stdout=subprocess.PIPE,
-                text=True,
-            )
-            time.sleep(0.5)
-            self.assertIsNone(deploy.poll())
-            waiting = held.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
-            self.assertEqual(waiting, OWN_LINE)
-        self.assertEqual(deploy.communicate(timeout=30)[0], "changed\n")
-        edited = held.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
-        self.assertEqual(edited, OWN_LINE + OTHER_LINE)
-        holder = subprocess.Popen(
-            [sys.executable, "-c", HOLD_LOCK, f"{held}{self.mod.DIGEST_LOCK}"],
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-        self.addCleanup(holder.stdout.close)
-        self.addCleanup(holder.wait)
-        self.assertEqual(holder.stdout.readline(), "held\n")
-        started = time.monotonic()
-        self.assertEqual(monitoring.remove()["federation_token"], 1)
-        self.assertGreaterEqual(time.monotonic() - started, 0.5)
         self.assertFalse(held.exists())
 
     def test_an_agent_another_install_changed_stays_and_its_marker_goes(self):

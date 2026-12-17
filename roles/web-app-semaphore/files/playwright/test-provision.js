@@ -11,6 +11,7 @@ const { decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = re
 const { sign } = require("./personas/utils/s3");
 const { TASK_FINISHED, settledOutput, sshEd25519PublicLine, strictFlag, targetAddressIn } = require("./personas/utils/workspace");
 const workspaces = require("./workspace-fixture");
+const { DNS_CLASS_IN, DNS_QUERY_MS, DNS_TYPES, POLL_MS, RECORD_MS, expectTxtOnSecondaries, knotSecondaries, rcodeName, u16, u32, wireName } = require("./lib/knot");
 
 const LABEL = "provision";
 const WORKSPACE_MS = 30 * 60_000;
@@ -21,11 +22,8 @@ const UNLOCK_MS = 10 * 60_000;
 const PROBE_MS = 10 * 60_000;
 const DEPLOY_LINE_MS = 15 * 60_000;
 const BOOT_MS = 10 * 60_000;
-const RECORD_MS = 2 * 60_000;
 const REQUEST_MS = 30_000;
-const DNS_QUERY_MS = 5_000;
 const SSH_PROBE_MS = 15_000;
-const POLL_MS = 5_000;
 const BASE_MS = 2 * WORKSPACE_MS + 60 * REQUEST_MS;
 const SERVER_MS = PROVISION_MS + DESTROY_MS + BOOT_MS + 4 * RECORD_MS;
 const STATE_REGION = "us-east-1";
@@ -64,7 +62,6 @@ const ROUTE53_CONTENT_TYPE = "text/xml";
 const ROUTE53_SIGNED_HEADERS = "content-type;host;x-amz-date";
 const PROVIDER_ROLES = { incus: "svc-virt-incus", proxmox: "web-app-proxmox" };
 const PROVIDERS = ["incus", "proxmox"];
-const STORE_SEMAPHORE_PATH = "store/semaphore";
 const GUEST = "guest";
 const RUN_AND_READ = 1 | 128;
 const ORDER_ACTIONS = ["provision", "destroy"];
@@ -104,10 +101,7 @@ const SCS_REGION_KEYS = ["auth_url", "region", "network"];
 const SCS_COMPUTE = "compute";
 const SCS_INTERFACE = "public";
 const DNS_UPDATE_OPCODE = 5;
-const DNS_TYPES = { SOA: 6, A: 1, MX: 15, TXT: 16, TSIG: 250 };
-const DNS_CLASS_IN = 1;
 const DNS_CLASS_ANY = 255;
-const DNS_RCODES = { 0: "NOERROR", 5: "REFUSED", 9: "NOTAUTH" };
 const DNS_REFUSALS = ["REFUSED", "NOTAUTH"];
 const TSIG_FUDGE = 300;
 const UPDATE_TTL = 60;
@@ -577,54 +571,15 @@ function catalogOffers(provider, keys) {
  *   token is revoked afterwards; a missing secret fails the test.
  */
 async function vaultRecord(context, mount, path) {
-  const login = await workspaces.http(context, "POST", `${openbaoOrigin()}/v1/auth/approle/login`, {
-    data: {
-      role_id: requireDotenvValue(process.env.OPENBAO_PLAYWRIGHT_ROLE_ID, "OPENBAO_PLAYWRIGHT_ROLE_ID"),
-      secret_id: requireDotenvValue(process.env.OPENBAO_PLAYWRIGHT_SECRET_ID, "OPENBAO_PLAYWRIGHT_SECRET_ID"),
-    },
+  return workspaces.withPlaywrightToken(context, async (token) => {
+    const data = await workspaces.vaultRead(context, token, mount, path);
+    expect(data, `${LABEL}: OpenBao must hold ${mount}/${path}`).not.toBeNull();
+    return data;
   });
-  await workspaces.expectStatus(login, [200], `${LABEL}: the OpenBao login of the Playwright AppRole`);
-  return readWithToken(context, (await login.json()).auth.client_token, mount, path);
 }
 
 function openbaoOrigin() {
   return new URL(requireDotenvValue(process.env.OPENBAO_BASE_URL, "OPENBAO_BASE_URL")).origin;
-}
-
-/**
- * Args:
- *   context: a browser context.
- *   token: an OpenBao token the spec owns, revoked after the read.
- *   mount: the KV v2 mount.
- *   path: the secret path below the mount.
- *
- * Returns:
- *   The data of the newest version; a missing secret fails the test.
- */
-async function readWithToken(context, token, mount, path) {
-  try {
-    const data = await workspaces.vaultRead(context, token, mount, path);
-    expect(data, `${LABEL}: OpenBao must hold ${mount}/${path}`).not.toBeNull();
-    return data;
-  } finally {
-    const revoke = await workspaces.http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
-      headers: { "X-Vault-Token": token },
-    });
-    await workspaces.expectStatus(revoke, [204], `${LABEL}: the revocation of the spec's OpenBao token`);
-  }
-}
-
-/**
- * Args:
- *   context: a browser context.
- *
- * Returns:
- *   The store's Semaphore API token, read with the store's own AppRole.
- */
-async function storeSemaphoreToken(context) {
-  const record = await readWithToken(context, await workspaces.storeVaultToken(context), PLATFORM_MOUNT, STORE_SEMAPHORE_PATH);
-  expect(Boolean(record.token), `${LABEL}: ${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH} must hold the store's Semaphore token`).toBe(true);
-  return record.token;
 }
 
 /**
@@ -1588,34 +1543,10 @@ async function loginProbe(shared, fixture, kind, roles) {
   return { logins, what };
 }
 
-function u16(value) {
-  const buffer = Buffer.alloc(2);
-  buffer.writeUInt16BE(value);
-  return buffer;
-}
-
-function u32(value) {
-  const buffer = Buffer.alloc(4);
-  buffer.writeUInt32BE(value);
-  return buffer;
-}
-
 function u48(value) {
   const buffer = Buffer.alloc(6);
   buffer.writeUIntBE(value, 0, 6);
   return buffer;
-}
-
-/**
- * Args:
- *   name: a domain name, with or without its final dot.
- *
- * Returns:
- *   The name in DNS wire format, lowercased as TSIG hashes it.
- */
-function wireName(name) {
-  const labels = name.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
-  return Buffer.concat([...labels.map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label, "ascii")])), Buffer.from([0])]);
 }
 
 function resourceRecord(name, type, klass, ttl, rdata) {
@@ -1730,8 +1661,7 @@ async function knotUpdate(key, zone, changes) {
     socket.connect(Number(key.port), address, () => attempt(DNS_UPDATE_SENDS - 1));
   });
   expect(reply.readUInt16BE(0), `${LABEL}: the answer of ${key.server} must carry the id of the update`).toBe(message.readUInt16BE(0));
-  const rcode = reply[3] & 0x0f;
-  return DNS_RCODES[rcode] || `RCODE ${rcode}`;
+  return rcodeName(reply[3] & 0x0f);
 }
 
 exports.register = function (shared) {
@@ -1758,12 +1688,10 @@ exports.register = function (shared) {
         DNS_LABEL: order.label,
         INVENTORY_COMMIT: commit,
       });
-      let line;
-      try {
-        line = await awaitLine(shared, fixture.page, deploy.project_id, taskId, DEPLOYING, DEPLOY_LINE_MS, `${LABEL}: deploy of ${order.name}`);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, deploy.project_id, taskId);
-      }
+      const line = await shared.withStops(
+        () => awaitLine(shared, fixture.page, deploy.project_id, taskId, DEPLOYING, DEPLOY_LINE_MS, `${LABEL}: deploy of ${order.name}`),
+        [() => shared.stopUnfinishedTask(fixture.page, deploy.project_id, taskId)],
+      );
       const [, roles, salesOrder, lineNumber, , domain] = DEPLOYING.exec(line);
       expect([roles, salesOrder, lineNumber], `${LABEL}: the deploy must serve ${role} of ${order.salesOrder}/${order.line}`).toEqual([
         role,
@@ -1814,16 +1742,15 @@ exports.register = function (shared) {
         await workspaces.startTask(shared, fixture.page, identity.project_id, identity.template_id, providerSurvey(order)),
       ];
       const runs = [];
-      try {
-        for (const [index, id] of ids.entries()) {
-          const what = `${LABEL}: provision writer ${index + 1} of ${order.name}`;
-          runs.push({ ...(await workspaces.awaitTask(shared, fixture.page, identity.project_id, id, 2 * PROVISION_MS, what)), what });
-        }
-      } finally {
-        for (const id of ids) {
-          await shared.stopUnfinishedTask(fixture.page, identity.project_id, id);
-        }
-      }
+      await shared.withStops(
+        async () => {
+          for (const [index, id] of ids.entries()) {
+            const what = `${LABEL}: provision writer ${index + 1} of ${order.name}`;
+            runs.push({ ...(await workspaces.awaitTask(shared, fixture.page, identity.project_id, id, 2 * PROVISION_MS, what)), what });
+          }
+        },
+        ids.map((id) => () => shared.stopUnfinishedTask(fixture.page, identity.project_id, id)),
+      );
       const [first, second] = runs;
       workspaces.expectSucceeded(first, first.what);
       const outputs = outputsOf(first);
@@ -1859,15 +1786,16 @@ exports.register = function (shared) {
       cleanup(() => destroy(shared, fixture, running));
       const identity = orderTemplate(fixture, "provision", running);
       const taskId = await workspaces.startTask(shared, fixture.page, identity.project_id, identity.template_id, providerSurvey(running));
-      try {
-        await awaitLine(shared, fixture.page, identity.project_id, taskId, new RegExp(INITIALIZED), PROVISION_MS, `${LABEL}: provision of ${running.name}`);
-        const refused = await runPlatform(shared, fixture, "unlock", orderSurvey(stale), UNLOCK_MS, `${LABEL}: unlock while ${running.name} provisions`);
-        workspaces.expectRefused(refused, `a provision or destroy task of ws-${fixture.workspace} is running`, refused.what);
-        const what = `${LABEL}: provision of ${running.name}`;
-        workspaces.expectSucceeded(await workspaces.awaitTask(shared, fixture.page, identity.project_id, taskId, PROVISION_MS, what), what);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, identity.project_id, taskId);
-      }
+      await shared.withStops(
+        async () => {
+          await awaitLine(shared, fixture.page, identity.project_id, taskId, new RegExp(INITIALIZED), PROVISION_MS, `${LABEL}: provision of ${running.name}`);
+          const refused = await runPlatform(shared, fixture, "unlock", orderSurvey(stale), UNLOCK_MS, `${LABEL}: unlock while ${running.name} provisions`);
+          workspaces.expectRefused(refused, `a provision or destroy task of ws-${fixture.workspace} is running`, refused.what);
+          const what = `${LABEL}: provision of ${running.name}`;
+          workspaces.expectSucceeded(await workspaces.awaitTask(shared, fixture.page, identity.project_id, taskId, PROVISION_MS, what), what);
+        },
+        [() => shared.stopUnfinishedTask(fixture.page, identity.project_id, taskId)],
+      );
     });
   });
 
@@ -2245,9 +2173,9 @@ exports.register = function (shared) {
 
   test("provision rights: the store runs and reads its granted templates and changes none", async ({ browser }) => {
     workspaces.requireWorkspaces("2");
-    test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS));
+    test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS + workspaces.ROTATION_RUN_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-      const token = await storeSemaphoreToken(fixture.context);
+      const token = await workspaces.storeSemaphoreToken(shared, fixture.page, fixture.context, LABEL);
       const store = (method, path, data) => asStore(shared, fixture.context, token, method, path, data);
       const kind = `provision-${ALL_PROVIDERS[0]}`;
       const identity = platformTemplate(fixture, kind);
@@ -2259,11 +2187,10 @@ exports.register = function (shared) {
       });
       await workspaces.expectStatus(started, [200, 201], `${LABEL}: the store's task of ${kind} ws-${fixture.workspace}`);
       const taskId = (await started.json()).id;
-      try {
-        await workspaces.awaitTask(shared, fixture.page, project, taskId, PROVISION_MS, `${LABEL}: the store's task ${taskId}`);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, project, taskId);
-      }
+      await shared.withStops(
+        () => workspaces.awaitTask(shared, fixture.page, project, taskId, PROVISION_MS, `${LABEL}: the store's task ${taskId}`),
+        [() => shared.stopUnfinishedTask(fixture.page, project, taskId)],
+      );
       for (const path of [
         `/project/${project}/templates/${identity.template_id}`,
         `/project/${project}/tasks/${taskId}`,
@@ -2285,9 +2212,9 @@ exports.register = function (shared) {
 
   test("provision rights: destroy removes the grants", async ({ browser }) => {
     workspaces.requireWorkspaces("3");
-    test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
+    test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS + workspaces.ROTATION_RUN_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-      const token = await storeSemaphoreToken(fixture.context);
+      const token = await workspaces.storeSemaphoreToken(shared, fixture.page, fixture.context, LABEL);
       const kinds = [...ORDER_ACTIONS.flatMap((action) => ALL_PROVIDERS.map((provider) => `${action}-${provider}`)), ...SHARED_KINDS];
       const identities = kinds.map((kind) => platformTemplate(fixture, kind));
       for (const identity of identities) {
@@ -2511,6 +2438,27 @@ exports.register = function (shared) {
       ]) {
         expect(DNS_REFUSALS, `${what(target)} must be refused`).toContain(await knotUpdate(key, zone, [change]));
       }
+    });
+  });
+
+  test("provision: a record written after the deploy reaches every knot secondary signed", async ({ browser }) => {
+    workspaces.requireWorkspaces("5");
+    requireKnot();
+    const secondaries = knotSecondaries();
+    test.skip(secondaries.length === 0, "PROVISION_DNS_KNOT_SECONDARIES names no secondary: the svc-dns-knot group holds one server, so no transfer is proven");
+    test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 2 * secondaries.length * RECORD_MS + 10 * REQUEST_MS));
+    const host = privateTargetAddress();
+    await workspaces.withWorkspace(shared, browser, LABEL, `${host}:${SSH_PORT}`, async (fixture, cleanup) => {
+      const { zone } = await workspaceDns(shared, fixture);
+      const key = await vaultRecord(fixture.context, TENANT_MOUNT, `ws-${fixture.workspace}-provision/dns`);
+      const name = `transfer-${crypto.randomUUID()}.ws-${fixture.workspace}.${zone}`;
+      const text = `transfer-${crypto.randomUUID()}`;
+      const what = `${LABEL}: the TXT record ${name}, written with the knot key of ws-${fixture.workspace}`;
+      cleanup(() => knotUpdate(key, zone, [{ name, type: "TXT", remove: true }]));
+      expect(await knotUpdate(key, zone, [{ name, type: "TXT", rdata: txtRecord(text) }]), what).toBe("NOERROR");
+      await expectTxtOnSecondaries(secondaries, name, text, what);
+      expect(await knotUpdate(key, zone, [{ name, type: "TXT", remove: true }]), `${what}, deleted`).toBe("NOERROR");
+      await expectTxtOnSecondaries(secondaries, name, null, `${what}, deleted`);
     });
   });
 

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Param:
+#   $1  core release tag vX.Y.Z to pin
+#   $2  full commit the tag points at
+set -euo pipefail
+
+tag="$1"
+commit="$2"
+
+cd "$(dirname "$0")/../.."
+sed -i -e "s/^  version: \".*\"$/  version: \"${tag}\"/" -e "s/^  commit: \".*\"$/  commit: \"${commit}\"/" infinito.yml
+sed -i -E "s#([[ verify_workflow ]]@)[0-9a-f]{40} \# .*#\1${commit} \# ${tag}#" .github/workflows/verify.yml

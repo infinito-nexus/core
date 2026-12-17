@@ -204,12 +204,10 @@ exports.register = function (shared) {
         git_branch: TASK_BRANCH,
       });
       const what = `${LABEL}: task ${task.id} of the locked probe ws-${fixture.workspace} started with its own arguments, inventory and branch`;
-      let run;
-      try {
-        run = await workspaces.awaitTask(shared, fixture.page, project, task.id, PROBE_MS, what);
-      } finally {
-        await shared.stopUnfinishedTask(fixture.page, project, task.id);
-      }
+      const run = await shared.withStops(
+        () => workspaces.awaitTask(shared, fixture.page, project, task.id, PROBE_MS, what),
+        [() => shared.stopUnfinishedTask(fixture.page, project, task.id)],
+      );
       workspaces.expectSucceeded(run, `${what}, where probe.sh refuses any argument that reaches it`);
       expect(workspaces.probeLines(run, "branch"), `${what}: the script must run on the template's branch`).toEqual([repository.git_branch]);
       expect(

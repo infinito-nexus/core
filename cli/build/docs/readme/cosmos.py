@@ -11,9 +11,9 @@ The role box lists EVERY service the role declares. Around it:
                 above: another role names this one, or declares a service keyed
                 by this role's ``provides`` name (e.g. web-app-keycloak
                 ``provides: sso`` and every role with an ``sso`` service).
-                An in-tree role never lists a custom role (``web-app-cst-*``)
-                here: Git ignores custom roles, so a tracked README never
-                names one.
+                An in-tree role never lists a pulled role (``web-app-cst-*``
+                or one carrying a pull marker) here: Git ignores pulled
+                roles, so a tracked README never names one.
 
 ``provides`` matching runs in both directions, so a provider (e.g. openldap
 ``provides: ldap``) is picked up even when the consuming flag uses a
@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import functools
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from utils.cache.yaml import load_yaml_any
@@ -47,7 +48,7 @@ from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
     is_explicit_truth,
 )
-from utils.roles.custom import is_custom
+from utils.roles.custom import is_pulled
 from utils.roles.deploy import role_deploy_modes
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_META_SERVICES
 from utils.symbol_glossary import to_emoji
@@ -246,126 +247,205 @@ def _service_stopped(entry: dict) -> bool:
 def derive_cosmos_mermaid(role_dir: Path, role_name: str) -> str:
     """Return a mermaid ``flowchart`` source (no code fences) for the role."""
     role_dir = Path(role_dir)
-    meta = _roles_meta(str(role_dir.parent))
-    services = meta.get(role_name)
-    if services is None:
-        services_path = role_dir / ROLE_FILE_META_SERVICES
-        loaded = (
-            load_yaml_any(str(services_path), default_if_missing={})
-            if services_path.is_file()
-            else {}
-        )
-        services = loaded if isinstance(loaded, dict) else {}
-
-    provides_map = {name: _provides_of(svc) for name, svc in meta.items()}
-    my_provides = _provides_of(services)
-    providers = _primary_key_providers(str(role_dir.parent))
-    my_primary_key = next((k for k, r in providers.items() if r == role_name), None)
-    ansible_deps = _roles_ansible_deps(str(role_dir.parent))
-
-    dep_edges: list[tuple[str, str, str]] = []
-    dep_roles: set[str] = set()
-    for key, entry in services.items():
-        if not isinstance(entry, dict):
-            continue
-        for ref in _group_refs(entry):
-            if ref != role_name and ref in meta:
-                dep_roles.add(ref)
-                dep_edges.append((ref, key, "variable"))
-        for provider, provs in provides_map.items():
-            if provider != role_name and key in provs:
-                dep_roles.add(provider)
-                dep_edges.append((provider, key, _entry_kind(entry)))
-        pinned = providers.get(key)
-        if (
-            pinned
-            and pinned != role_name
-            and pinned in meta
-            and _pins_provider_on(entry)
-        ):
-            dep_roles.add(pinned)
-            dep_edges.append((pinned, key, _entry_kind(entry)))
-
-    gear_deps = {
-        dep
-        for dep in ansible_deps.get(role_name, set())
-        if dep != role_name and dep in meta
-    }
-    dep_roles |= gear_deps
-
-    providing_services = [
-        key
-        for key, entry in services.items()
-        if isinstance(entry, dict) and isinstance(entry.get("provides"), str)
+    roles_root = str(role_dir.parent)
+    meta = _roles_meta(roles_root)
+    graph = _Graph(
+        roles_dir=role_dir.parent,
+        role_name=role_name,
+        meta=meta,
+        provides={name: _provides_of(svc) for name, svc in meta.items()},
+        providers=_primary_key_providers(roles_root),
+        ansible_deps=_roles_ansible_deps(roles_root),
+        markers=_mode_markers(roles_root),
+    )
+    services = _services_of(graph, role_dir)
+    dep_edges = _dependencies(graph, services)
+    gear_deps = _gear_deps(graph)
+    dpt_kind, gear_dependents = _dependents(graph, services)
+    lines = [
+        "flowchart LR",
+        *_group_lines(
+            graph,
+            ("deps", "Dependencies", "dep"),
+            {edge[0] for edge in dep_edges} | gear_deps,
+            gear_deps,
+        ),
+        *_role_lines(graph, services),
+        *_group_lines(
+            graph, ("dependents", "Dependents", "dpt"), set(dpt_kind), gear_dependents
+        ),
     ]
-    anchor = providing_services or (list(services)[:1] if services else [role_name])
-    dpt_kind: dict[str, str] = {}
-    gear_dependents: set[str] = set()
-    for other, other_services in meta.items():
-        if other == role_name or (is_custom(other) and not is_custom(role_name)):
-            continue
-        kind = _consumption_kind(other_services, role_name, my_provides, my_primary_key)
-        if role_name in ansible_deps.get(other, set()):
-            gear_dependents.add(other)
-            kind = kind or "fixed"
-        if kind is not None:
-            dpt_kind[other] = kind
+    anchor = _anchor(services, role_name)
+    lines.extend(_edge_lines(_pairs(dep_edges, gear_deps, dpt_kind, anchor)))
+    return "\n".join(lines)
 
-    markers = _mode_markers(str(role_dir.parent))
-    dependents = sorted(dpt_kind)
 
-    gear = to_emoji("role_dependency")
+@dataclass(frozen=True)
+class _Graph:
+    roles_dir: Path
+    role_name: str
+    meta: dict[str, dict]
+    provides: dict[str, set[str]]
+    providers: dict[str, str]
+    ansible_deps: dict[str, set[str]]
+    markers: dict[str, str]
 
-    lines = ["flowchart LR"]
-    if dep_roles:
-        lines.append("    subgraph deps [Dependencies]")
-        lines.extend(
-            f'        dep_{_node_id(r)}["{_role_label(r, markers)}'
-            f'{f" {gear}" if r in gear_deps else ""}"]'
-            for r in sorted(dep_roles)
-        )
-        lines.append("    end")
 
-    lines.append(f"    subgraph role [{_role_label(role_name, markers)}]")
-    if services:
-        for key, entry in services.items():
-            stopped = isinstance(entry, dict) and _service_stopped(entry)
-            label = f"{key} {to_emoji('disabled')}" if stopped else key
-            lines.append(f'        svc_{_node_id(key)}["{label}"]')
-    else:
-        lines.append(f'        svc_{_node_id(role_name)}["{role_name}"]')
-    lines.append("    end")
+def _dependencies(graph: _Graph, services: dict) -> list[tuple[str, str, str]]:
+    return [
+        edge
+        for key, entry in services.items()
+        if isinstance(entry, dict)
+        for edge in _entry_deps(graph, key, entry)
+    ]
 
-    if dependents:
-        lines.append("    subgraph dependents [Dependents]")
-        lines.extend(
-            f'        dpt_{_node_id(r)}["{_role_label(r, markers)}'
-            f'{f" {gear}" if r in gear_dependents else ""}"]'
-            for r in dependents
-        )
-        lines.append("    end")
 
-    gear_edge_list = [
+def _gear_deps(graph: _Graph) -> set[str]:
+    return {
+        dep
+        for dep in graph.ansible_deps.get(graph.role_name, set())
+        if dep != graph.role_name and dep in graph.meta
+    }
+
+
+def _pairs(
+    dep_edges: list[tuple[str, str, str]],
+    gear_deps: set[str],
+    dpt_kind: dict[str, str],
+    anchor: list[str],
+) -> tuple[dict[tuple[str, str], str], ...]:
+    gear_edges = [
         (f"dep_{_node_id(r)}", f"svc_{_node_id(s)}", "fixed")
         for r in gear_deps
         for s in anchor[:1]
     ]
     dep_pairs = _merge_edges(
         [(f"dep_{_node_id(r)}", f"svc_{_node_id(k)}", kind) for r, k, kind in dep_edges]
-        + gear_edge_list
+        + gear_edges
     )
-    dpt_edge_list = [
-        (f"svc_{_node_id(s)}", f"dpt_{_node_id(o)}", dpt_kind[o])
-        for o in dependents
-        for s in anchor
+    dpt_pairs = _merge_edges(
+        [
+            (f"svc_{_node_id(s)}", f"dpt_{_node_id(o)}", dpt_kind[o])
+            for o in sorted(dpt_kind)
+            for s in anchor
+        ]
+    )
+    return dep_pairs, dpt_pairs
+
+
+def _services_of(graph: _Graph, role_dir: Path) -> dict:
+    services = graph.meta.get(graph.role_name)
+    if services is not None:
+        return services
+    services_path = role_dir / ROLE_FILE_META_SERVICES
+    loaded = (
+        load_yaml_any(str(services_path), default_if_missing={})
+        if services_path.is_file()
+        else {}
+    )
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _entry_deps(graph: _Graph, key: str, entry: dict) -> list[tuple[str, str, str]]:
+    edges = [
+        (ref, key, "variable")
+        for ref in _group_refs(entry)
+        if ref != graph.role_name and ref in graph.meta
     ]
-    dpt_pairs = _merge_edges(dpt_edge_list)
+    edges.extend(
+        (provider, key, _entry_kind(entry))
+        for provider, provs in graph.provides.items()
+        if provider != graph.role_name and key in provs
+    )
+    pinned = _pinned_provider(graph, key, entry)
+    if pinned is not None:
+        edges.append((pinned, key, _entry_kind(entry)))
+    return edges
+
+
+def _pinned_provider(graph: _Graph, key: str, entry: dict) -> str | None:
+    pinned = graph.providers.get(key)
+    if pinned and pinned != graph.role_name and pinned in graph.meta:
+        return pinned if _pins_provider_on(entry) else None
+    return None
+
+
+def _dependents(graph: _Graph, services: dict) -> tuple[dict[str, str], set[str]]:
+    my_provides = _provides_of(services)
+    my_primary_key = next(
+        (k for k, r in graph.providers.items() if r == graph.role_name), None
+    )
+    dpt_kind: dict[str, str] = {}
+    gear_dependents: set[str] = set()
+    for other, other_services in graph.meta.items():
+        if _hidden(graph, other):
+            continue
+        kind = _consumption_kind(
+            other_services, graph.role_name, my_provides, my_primary_key
+        )
+        if graph.role_name in graph.ansible_deps.get(other, set()):
+            gear_dependents.add(other)
+            kind = kind or "fixed"
+        if kind is not None:
+            dpt_kind[other] = kind
+    return dpt_kind, gear_dependents
+
+
+def _hidden(graph: _Graph, other: str) -> bool:
+    return other == graph.role_name or (
+        is_pulled(graph.roles_dir, other)
+        and not is_pulled(graph.roles_dir, graph.role_name)
+    )
+
+
+def _anchor(services: dict, role_name: str) -> list[str]:
+    providing_services = [
+        key
+        for key, entry in services.items()
+        if isinstance(entry, dict) and isinstance(entry.get("provides"), str)
+    ]
+    return providing_services or (list(services)[:1] if services else [role_name])
+
+
+def _group_lines(
+    graph: _Graph, header: tuple[str, str, str], roles: set[str], gear: set[str]
+) -> list[str]:
+    if not roles:
+        return []
+    group_id, title, prefix = header
+    icon = to_emoji("role_dependency")
+    return [
+        f"    subgraph {group_id} [{title}]",
+        *(
+            f'        {prefix}_{_node_id(r)}["{_role_label(r, graph.markers)}'
+            f'{f" {icon}" if r in gear else ""}"]'
+            for r in sorted(roles)
+        ),
+        "    end",
+    ]
+
+
+def _role_lines(graph: _Graph, services: dict) -> list[str]:
+    lines = [f"    subgraph role [{_role_label(graph.role_name, graph.markers)}]"]
+    if services:
+        for key, entry in services.items():
+            stopped = isinstance(entry, dict) and _service_stopped(entry)
+            label = f"{key} {to_emoji('disabled')}" if stopped else key
+            lines.append(f'        svc_{_node_id(key)}["{label}"]')
+    else:
+        lines.append(f'        svc_{_node_id(graph.role_name)}["{graph.role_name}"]')
+    lines.append("    end")
+    return lines
+
+
+def _edge_lines(groups: tuple[dict[tuple[str, str], str], ...]) -> list[str]:
+    lines: list[str] = []
     emitted: list[str] = []
-    for pairs in (dep_pairs, dpt_pairs):
+    for pairs in groups:
         for (src, dst), kind in sorted(pairs.items()):
             lines.append(_edge(src, dst, kind))
             emitted.append(kind)
     off_edges = [str(i) for i, kind in enumerate(emitted) if kind == "off"]
     if off_edges:
         lines.append(f"    linkStyle {','.join(off_edges)} stroke:{_OFF_STROKE};")
-    return "\n".join(lines)
+    return lines

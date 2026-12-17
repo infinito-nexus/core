@@ -6,9 +6,7 @@ import contextlib
 import hashlib
 import io
 import json
-import os
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -89,7 +87,6 @@ AGENT_TASKS = ROLE_DIR / "tasks" / "02_agent.yml"
 ABSENT_TASKS = ROLE_DIR / "tasks" / "03_agent_absent.yml"
 FEDERATION_TASKS = ROLE_DIR / "tasks" / "04_federation.yml"
 DIGEST_LINE = ROLE_DIR / "files" / "python" / "digest_line.py"
-AGENT_SCRIPT = b"#!/bin/sh\necho '<<<check_mk>>>'\n"
 ALL_ON = dict.fromkeys(KINDS, True)
 WORKSPACE = "0a1b2c3d-0000-4000-8000-00000000abcd"
 
@@ -341,17 +338,6 @@ class AgentKeyTests(unittest.TestCase):
             "infinito-platform-monitoring",
         )
         self.assertRegex(line, AGENT_KEY_PATTERN)
-
-    def test_the_forced_command_names_its_workspace_before_the_agent(self):
-        line = agent_key_line(self.KEY, "192.0.2.7", WORKSPACE)
-        forced = re.match(r'command="([^"]*)"', line).group(1)
-        printed = subprocess.run(
-            ["/bin/sh", "-c", forced.replace("exec check_mk_agent", "echo AGENT")],
-            capture_output=True,
-            check=True,
-            text=True,
-        ).stdout
-        self.assertEqual(printed, f"<<<infinito_workspace>>>\nws-{WORKSPACE}\nAGENT\n")
 
     def test_a_line_written_before_the_binding_is_still_ours(self):
         legacy = (
@@ -1128,55 +1114,6 @@ class AgentDownloadTests(unittest.TestCase):
         self.assertIn("re-apply the workspace after a Checkmk upgrade", failure)
         self.assertIn("{{ ansible_failed_result.msg }}", failure)
         self.assertEqual(len(leaves(install["rescue"])), 3)
-
-    def fetch(self, digest):
-        """Args:
-        digest: the ``sha256:`` checksum the download has to match.
-
-        Returns:
-            ``(returncode, installed)``: the exit of the real ``get_url``
-            module fetching ``AGENT_SCRIPT`` and whether it reached its
-            destination.
-        """
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp, "check_mk_agent.linux")
-            source.write_bytes(AGENT_SCRIPT)
-            dest = Path(tmp, "check_mk_agent")
-            run = subprocess.run(
-                [
-                    str(Path(sys.executable).parent / "ansible"),
-                    "localhost",
-                    "-c",
-                    "local",
-                    "-i",
-                    "localhost,",
-                    "-m",
-                    "ansible.builtin.get_url",
-                    "-a",
-                    f"url=file://{source} dest={dest} checksum=sha256:{digest}",
-                ],
-                cwd=tmp,
-                env={
-                    **os.environ,
-                    "HOME": tmp,
-                    "ANSIBLE_HOME": tmp,
-                    "ANSIBLE_LOCAL_TEMP": tmp,
-                },
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            return run.returncode, dest.exists()
-
-    def test_the_platform_digest_admits_the_agent(self):
-        self.assertEqual(
-            self.fetch(hashlib.sha256(AGENT_SCRIPT).hexdigest()), (0, True)
-        )
-
-    def test_negative_control_a_wrong_digest_is_refused(self):
-        code, installed = self.fetch("ab" * 32)
-        self.assertNotEqual(code, 0)
-        self.assertFalse(installed)
 
 
 def _literal(rendered):

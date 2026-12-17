@@ -196,6 +196,10 @@ services:
     tmpfs:
       - /tmp
     user: "65534"
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
     working_dir: /src
     volumes:
       - .:/src:ro

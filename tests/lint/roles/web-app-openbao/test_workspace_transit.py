@@ -24,6 +24,17 @@ class TestTheSnapshotFollowsTheKey(unittest.TestCase):
         backup = next(task for task in tasks if "block" in task)
         self.assertLess(tasks.index(guard), tasks.index(backup))
 
+    def test_the_former_flat_snapshot_tree_is_dropped_on_every_apply(self) -> None:
+        task = next(
+            task
+            for task in apply_tasks()
+            if "block" not in task
+            and "OPENBAO_RAFT_SNAPSHOT_ROOT"
+            in str(task.get("ansible.builtin.file", {}).get("path"))
+        )
+        self.assertNotIn("when", task)
+        self.assertEqual(task["ansible.builtin.file"]["state"], "absent")
+
 
 if __name__ == "__main__":
     unittest.main()

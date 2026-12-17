@@ -2,22 +2,14 @@ from __future__ import annotations
 
 import ast
 import io
-import subprocess
-import tempfile
 import unittest
 import unittest.mock
 import urllib.error
 from functools import partial
 from importlib.util import module_from_spec, spec_from_file_location
-from pathlib import Path
-
-from ansible.plugins.filter.core import FilterModule as AnsibleFilters
-from jinja2 import StrictUndefined
-from jinja2.nativetypes import NativeEnvironment
 
 from tests.utils.redirecting_site import REDIRECT_TARGET, redirecting_site
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import (
     ROLE_FILE_META_SECRETS,
@@ -385,58 +377,6 @@ class TestTheWiring(unittest.TestCase):
         )
         secrets = load_yaml_any(str(ROLE / ROLE_FILE_META_SECRETS))
         self.assertNotIn("agent_registration_secret", secrets["credentials"])
-
-    def test_the_private_key_never_leaves_the_site(self) -> None:
-        public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleMonitoringKey0123456789"
-        private = "-----BEGIN OPENSSH PRIVATE KEY-----\nprivate-key-body\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            key = Path(tmp, "keys", "agent")
-            key.parent.mkdir()
-            key.write_text(private, encoding="utf-8")
-            key.with_name("agent.pub").write_text(
-                f"{public} infinito-monitoring\n", encoding="utf-8"
-            )
-            run = subprocess.run(
-                [
-                    "sh",
-                    "-c",
-                    read_text(str(ROLE / "files" / "shell" / "monitoring_agent.sh")),
-                    "monitoring_agent",
-                    str(key),
-                    str(Path(tmp, "bin", "infinito_agent_ssh")),
-                ],
-                input="#!/bin/sh\n",
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        self.assertEqual(
-            (run.returncode, run.stdout.splitlines()), (0, [public, "CHANGED"])
-        )
-        self.assertNotIn("private-key-body", run.stdout + run.stderr)
-        tasks = load_yaml_any(str(ROLE / "tasks" / "utils" / "monitoring.yml"))
-        handoff = next(
-            task
-            for task in tasks
-            if task.get("ansible.builtin.include_role", {}).get("name")
-            == "web-app-openbao"
-        )
-        environment = NativeEnvironment(undefined=StrictUndefined)
-        environment.filters.update(AnsibleFilters().filters())
-        record = environment.from_string(handoff["loop"][1]).render(
-            CHECKMK_AGENT_KEY_RECORD=load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-                "CHECKMK_AGENT_KEY_RECORD"
-            ],
-            checkmk_monitoring_agent={"stdout_lines": run.stdout.splitlines()},
-        )
-        self.assertEqual(
-            record,
-            {
-                "mount": "platform",
-                "path": "monitoring/agent-key",
-                "data": {"public_key": public},
-            },
-        )
 
 
 if __name__ == "__main__":

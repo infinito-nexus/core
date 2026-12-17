@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import importlib
 import json
 import re
@@ -21,7 +22,10 @@ kc = importlib.import_module(
 )
 
 OTHER_HOST = "203.0.113.11"
-TASK_TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJ0YXNrX2lkIjozMX0.c2lnbmF0dXJl"
+TASK_TOKEN = ".".join(
+    base64.urlsafe_b64encode(part).decode().rstrip("=")
+    for part in (b'{"alg":"RS256"}', b'{"task_id":31}', b"signature")
+)
 COUNTED_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 PREFLIGHT = PROJECT_ROOT / "roles/web-app-semaphore/files/python/bao/preflight.py"
 WORKSPACE_ROLE = f"ws-{WORKSPACE_ID}"
@@ -48,7 +52,7 @@ class PlainHTTPS(urllib.request.HTTPHandler):
     https_request = urllib.request.AbstractHTTPHandler.do_request_
     def https_open(self, req):
         return self.do_open(http.client.HTTPConnection, req)
-usage.origin_opener = lambda cafile, url: usage.opener(PlainHTTPS())
+usage.origin_opener = lambda request: usage.opener(PlainHTTPS())
 secret = Path(os.environ["SHIM_KC_SECRET_FILE"]).read_text()
 limit = args[args.index("--limit") + 1].split(",")
 code = 0
@@ -56,7 +60,8 @@ for host, role in json.loads(os.environ["SHIM_KC_HOSTS"]).items():
     if host not in limit:
         continue
     request = {**role, "host": host, "secret": secret if role["enabled"] else "",
-               "result_dir": operation["usage_result_dir"]}
+               "result_dir": operation["usage_result_dir"],
+               "workspace_domain": operation["usage_workspace_domain"]}
     script = os.path.join(os.environ["SHIM_KC_PYTHON"], "usage.py")
     code = usage.main([script], io.StringIO(json.dumps(request))) or code
 sys.exit(2 if code else 0)
@@ -73,6 +78,7 @@ def usage_env(**overrides):
     env = {
         "SEMAPHORE_JWT": TASK_TOKEN,
         "WORKSPACE": WORKSPACE_ID,
+        "WORKSPACE_DNS_ZONE": kc.ZONE,
         "WORKSPACE_TARGETS": f"{HOST}:443,{HOST}:22,{OTHER_HOST}:443",
         "WORKSPACE_INVENTORY_FILE": "devices.yml",
     }
@@ -144,7 +150,9 @@ class UsageScriptTests(unittest.TestCase):
                 "realm": kc.REALM,
                 "client_id": kc.CLIENT_ID,
                 "admin": kc.ADMIN,
-                "cafile": "",
+                "domain": f"{kc.LABEL}.ws-{WORKSPACE_ID}.{kc.ZONE}",
+                "self_signed": False,
+                "ca": "",
             }
             for host, (fake, enabled) in hosts.items()
         }
@@ -186,6 +194,9 @@ class UsageScriptTests(unittest.TestCase):
             ],
         )
         self.assertEqual(call["operation"]["ansible_connection"], "local")
+        self.assertEqual(
+            call["operation"]["usage_workspace_domain"], f"ws-{WORKSPACE_ID}.{kc.ZONE}"
+        )
         self.assertFalse(Path(call["operation"]["usage_result_dir"]).exists())
 
     def test_a_host_without_the_usage_client_is_reported_unmeasured(self):
@@ -206,6 +217,12 @@ class UsageScriptTests(unittest.TestCase):
         for name, env, args, message in (
             ("argument", usage_env(), ("all",), "unexpected argument 'all'"),
             ("workspace", usage_env(WORKSPACE="ws-1"), (), "WORKSPACE is malformed"),
+            (
+                "zone",
+                usage_env(WORKSPACE_DNS_ZONE=None),
+                (),
+                "WORKSPACE_DNS_ZONE is missing",
+            ),
             (
                 "targets",
                 usage_env(WORKSPACE_TARGETS=None),

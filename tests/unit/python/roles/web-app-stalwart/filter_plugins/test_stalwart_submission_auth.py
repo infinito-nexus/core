@@ -154,9 +154,25 @@ class TestSubmissionListener(unittest.TestCase):
         method, arguments, _ = body["methodCalls"][0]
         created = arguments["create"]["submission"]
         self.assertEqual(method, "x:NetworkListener/set")
-        self.assertEqual(set(created), {"name", "protocol", "bind"})
+        self.assertEqual(set(created), {"name", "protocol", "bind", "useTls"})
         self.assertEqual(created["bind"], {f"[::]:{SUBMISSION_PORT}": True})
         self.assertEqual(created["protocol"], "smtp")
+
+    def test_the_listener_offers_tls_exactly_when_stalwart_serves_tls(self):
+        expression = self.vars["STALWART_SUBMISSION_LISTENER"]["useTls"]
+        for enabled in (True, False):
+            with self.subTest(tls=enabled):
+                env = _env()
+                env.filters["bool"] = bool
+                env.globals["lookup"] = lambda name, app, key, on=enabled: (
+                    on
+                    if (name, app, key) == ("tls", "web-app-stalwart", "enabled")
+                    else None
+                )
+                rendered = env.from_string(expression).render(
+                    application_id="web-app-stalwart"
+                )
+                self.assertEqual(rendered, str(enabled))
 
 
 if __name__ == "__main__":

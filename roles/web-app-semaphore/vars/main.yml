@@ -195,6 +195,7 @@ SEMAPHORE_PROVISION_RUNNER_ENV_FILE: "{{ lookup('container', application_id, 'di
 SEMAPHORE_EXPORT_RUNNER_SERVICE: "export-runner"
 SEMAPHORE_EXPORT_RUNNER_ENABLED: "{{ lookup('config', application_id, 'services.export-runner.enabled') | bool }}"
 SEMAPHORE_EXPORT_RUNNER_ENV_FILE: "{{ lookup('container', application_id, 'directories.env') }}{{ SEMAPHORE_EXPORT_RUNNER_SERVICE }}.env"
+SEMAPHORE_EXPORT_RUNNER_HOME: "{{ lookup('volume', application_id, 'semaphore_export_runner_home').target }}"
 SEMAPHORE_EXPORT_NETWORK: "export"
 SEMAPHORE_EXPORT_NETWORKS: "{{ [SEMAPHORE_EXPORT_NETWORK] if SEMAPHORE_EXPORT_RUNNER_ENABLED | bool else [] }}"
 SEMAPHORE_EXPORT_EGRESS_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'export-egress' ] | path_join }}"
@@ -385,6 +386,7 @@ SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID: "{{ lookup('config', application_id, 'ser
 SEMAPHORE_WORKSPACES_MEMBERS_CLIENT_ID: "workspace-members"
 SEMAPHORE_WORKSPACES_BAO_ROLE: "members"
 SEMAPHORE_STORE_CREDENTIALS_BAO_ROLE: "store-credentials"
+SEMAPHORE_STORE_ROTATION_TIMEOUT: 600
 SEMAPHORE_TASK_ENTITIES_BAO_ROLE: "task-entities"
 SEMAPHORE_MONITORING_BAO_ROLE: "monitoring"
 SEMAPHORE_WORKSPACE_REPOSITORY_PATTERN: >-

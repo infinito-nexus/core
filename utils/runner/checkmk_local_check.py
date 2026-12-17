@@ -10,10 +10,10 @@ from utils.cache.evict import (
     CacheConfigError,
     free_bytes,
     load_settings,
-    status,
     usages,
 )
 from utils.cache.eviction.docker import build_cache_usage, run_command
+from utils.cache.eviction.status import status
 from utils.runner.jobs import (
     FAILED,
     JobError,

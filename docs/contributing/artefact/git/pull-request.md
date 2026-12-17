@@ -74,6 +74,8 @@ Before marking a PR as **ready for review**, CI in your fork MUST be green. The 
 
 If you are unsure whether other roles are affected, you MUST run the full pipeline.
 
+A push to a fork branch runs the pipeline only when the fork sets the repository variable `CI_RUN_ON_BRANCH_PUSH` to `true`, see [configuration.md](../../tools/github/actions/configuration.md). Without it, start the pipeline through [manual CI](../../../../.github/workflows/entry-manual-steer.yml).
+
 ## Drafts 📝
 
 You SHOULD open a Pull Request as a **draft** while your change is still in progress. CI will not run and no reviewer time is spent until you mark it ready.
