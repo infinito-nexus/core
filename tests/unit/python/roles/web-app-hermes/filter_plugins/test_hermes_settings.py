@@ -35,5 +35,19 @@ class TestCharterRefusals(unittest.TestCase):
         self.assertEqual([], SETTINGS.hermes_charter_refusals(charter))
 
 
+class TestBotDesktopRefusals(unittest.TestCase):
+    def test_every_hermes_placement_passes(self) -> None:
+        for placement in ("auto", "terminal", "gateway"):
+            with self.subTest(placement=placement):
+                self.assertEqual([], SETTINGS.hermes_bot_desktop_refusals(placement))
+
+    def test_any_other_placement_is_refused_naming_the_accepted_ones(self) -> None:
+        for placement in ("", "host", "Gateway"):
+            with self.subTest(placement=placement):
+                [refusal] = SETTINGS.hermes_bot_desktop_refusals(placement)
+                self.assertIn("services.hermes.bot_desktop.placement", refusal)
+                self.assertIn("gateway", refusal)
+
+
 if __name__ == "__main__":
     unittest.main()

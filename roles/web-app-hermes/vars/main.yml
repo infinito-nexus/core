@@ -19,6 +19,7 @@ HERMES_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 HERMES_MODEL: "{{ lookup('config', application_id, 'services.hermes.model') or LITELLM_CHAT_MODEL }}"
 HERMES_CODEX_ENABLED: "{{ lookup('config', application_id, 'services.hermes.codex.enabled') | bool }}"
 HERMES_CODEX_MODEL: "{{ lookup('config', application_id, 'services.hermes.codex.model') }}"
+HERMES_BOT_DESKTOP_PLACEMENT: "{{ lookup('config', application_id, 'services.hermes.bot_desktop.placement') }}"
 HERMES_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'config.yaml' ] | path_join }}"
 HERMES_CONFIG_CONTAINER_PATH: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'config.yaml' ] | path_join }}"
 HERMES_DASHBOARD_CONFIG: "{{ lookup('form_values', application_id, 'dashboard') }}"
@@ -102,4 +103,5 @@ HERMES_REFUSALS: >-
      | hermes_refusals(ansible_facts,
                        {'enabled': HERMES_VAULT_ENABLED | bool, 'url': HERMES_VAULT.url, 'credentials': HERMES_VAULT_BOOTSTRAP},
                        HERMES_MATRIX_SETTINGS, HERMES_TELEGRAM_SETTINGS)
-     + (HERMES_CHARTER | combine({'enabled': HERMES_CHARTER_ENABLED | bool}) | hermes_charter_refusals) }}
+     + (HERMES_CHARTER | combine({'enabled': HERMES_CHARTER_ENABLED | bool}) | hermes_charter_refusals)
+     + (HERMES_BOT_DESKTOP_PLACEMENT | hermes_bot_desktop_refusals) }}

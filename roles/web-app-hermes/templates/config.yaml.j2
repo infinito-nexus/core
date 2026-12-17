@@ -33,6 +33,8 @@ model:
 {% if HERMES_TERMINAL_CONFIG | length > 0 %}
 terminal: {{ HERMES_TERMINAL_CONFIG | to_json }}
 {% endif %}
+bot_desktop:
+  placement: {{ HERMES_BOT_DESKTOP_PLACEMENT | to_json }}
 {% if HERMES_VAULT_ENABLED | bool %}
 plugins:
   enabled: {{ ([HERMES_VAULT_PLUGIN_NAME] + ([HERMES_VAULT_MIRROR_NAME] if HERMES_VAULT_REGISTER | bool else [])) | to_json }}
