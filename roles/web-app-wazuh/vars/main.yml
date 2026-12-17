@@ -17,6 +17,8 @@ WAZUH_DASHBOARD_HTTP_PORT: "{{ lookup('config', application_id, 'services.consol
 WAZUH_DASHBOARD_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.console.ports.internal.http') }}"
 WAZUH_DASHBOARD_CONFIG_SOURCE: "{{ lookup('volume', application_id, 'opensearch_dashboards_yml').target }}"
 WAZUH_DASHBOARD_ROOT_CA: "{{ lookup('volume', application_id, 'root_ca_pem').targets.dashboard }}"
+WAZUH_DASHBOARD_CERT_SOURCE: "{{ lookup('volume', application_id, 'dashboard_cert_pem').target }}"
+WAZUH_DASHBOARD_KEY_SOURCE: "{{ lookup('volume', application_id, 'dashboard_key_pem').target }}"
 
 WAZUH_CERTS_GENERATOR_CONTAINER: "{{ lookup('config', application_id, 'services.certs_generator.name') }}"
 WAZUH_CERTS_GENERATOR_IMAGE: "{{ lookup('image', application_id, 'certs_generator', tag_only=True) }}"
@@ -52,6 +54,8 @@ WAZUH_CERTS_REQUIRED_FILES:
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_MANAGER_CONTAINER ~ '-apid-key.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_INDEXER_CONTAINER ~ '.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_INDEXER_CONTAINER ~ '-key.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_DASHBOARD_CONTAINER ~ '.pem' ] | path_join }}"
+  - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_DASHBOARD_CONTAINER ~ '-key.pem' ] | path_join }}"
 
 WAZUH_INDEXER_SECURITYADMIN: "/securityadmin.sh"
 WAZUH_INDEXER_PASSWORD_TOOL_PATH: "/password-tool.sh"

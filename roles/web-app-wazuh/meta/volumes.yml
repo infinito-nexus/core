@@ -215,3 +215,23 @@ admin_key_pem:
   mounts:
     - service: indexer
       target: /usr/share/wazuh-indexer/config/certs/admin-key.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+dashboard_cert_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.console.name') ~ '.pem' ] | path_join
+    }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: dashboard
+      target: /usr/share/wazuh-dashboard/certs/dashboard.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+dashboard_key_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.console.name') ~ '-key.pem' ] |
+    path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: dashboard
+      target: /usr/share/wazuh-dashboard/certs/dashboard-key.pem
