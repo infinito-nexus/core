@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
 import glob
 import os
 import re
@@ -19,6 +20,11 @@ SOURCE_TREES = ("shell", "python", "opentofu")
 CALLED = re.compile(r"\$\{here\}/\.\./\.\./(python/[A-Za-z0-9_]+\.py)")
 
 
+@functools.cache
+def _parts(path: str) -> tuple[str, ...]:
+    return Path(path).parts
+
+
 def glob_matches(path: str, pattern: str) -> bool:
     """Args:
     path: an absolute project file path.
@@ -29,8 +35,8 @@ def glob_matches(path: str, pattern: str) -> bool:
         case-sensitive, a wildcard never crossing ``/`` and never matching a
         name with a leading dot unless the pattern component has one too.
     """
-    names = Path(path).parts
-    parts = Path(pattern).parts
+    names = _parts(path)
+    parts = _parts(pattern)
     return len(names) == len(parts) and all(
         fnmatch.fnmatchcase(name, part)
         and (not name.startswith(".") or part.startswith("."))
@@ -46,10 +52,11 @@ def covered(globs: list[str]) -> set[str]:
         The files those globs match, relative to ``files``, with the semantics
         of Ansible's ``fileglob``: ``glob.glob``, files only.
     """
+    files = tuple(iter_project_files())
     return {
         Path(path).relative_to(FILES).as_posix()
         for pattern in globs
-        for path in iter_project_files()
+        for path in files
         if glob_matches(path, str(FILES / pattern))
     }
 
@@ -89,9 +96,10 @@ def uncovered_calls(globs: list[str]) -> list[str]:
 
 
 class TestRunnerSourcesDigest(unittest.TestCase):
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         variables = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
-        self.globs = variables["SEMAPHORE_RUNNER_SOURCE_GLOBS"]
+        cls.globs = variables["SEMAPHORE_RUNNER_SOURCE_GLOBS"]
 
     def test_every_called_python_file_feeds_the_runner_digest(self) -> None:
         self.assertEqual(uncovered_calls(self.globs), [])

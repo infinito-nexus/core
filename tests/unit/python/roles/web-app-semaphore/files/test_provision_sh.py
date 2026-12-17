@@ -747,8 +747,15 @@ class TestArguments(ProvisionCase):
 
 
 class TestProviderToken(ProvisionCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shared = Sandbox(cls.flavor)
+        cls.addClassCleanup(cls.shared.close)
+
     def setUp(self):
-        super().setUp()
+        self.sandbox = self.shared
+        self.sandbox.reset()
+        self.sandbox.tfvars()
         sizes = {"cx22": {"server_type": "cx22"}}
         self.sandbox.write_catalogs(
             {

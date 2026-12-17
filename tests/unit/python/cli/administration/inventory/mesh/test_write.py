@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from dataclasses import replace
@@ -76,30 +77,43 @@ VAULT_PASSWORD = "mesh-test-password\n"
 class MeshOnDisk(unittest.TestCase):
     LAYOUT = LAYOUT
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        template = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(template.cleanup)
+        cls._template = Path(template.name)
+        host_vars = cls._template / "host_vars"
+        host_vars.mkdir()
+        cls._layout = layout_applications(cls.LAYOUT)
+        for host in HOSTS:
+            dump_yaml(str(host_vars / f"{host}.yml"), {"applications": cls._layout})
+        (cls._template / "devices.yml").write_text(
+            cls.cluster_inventory(), encoding="utf-8"
+        )
+        (cls._template / "backup.yml").write_text(BACKUP_INVENTORY, encoding="utf-8")
+        (cls._template / ".password").write_text(VAULT_PASSWORD, encoding="utf-8")
+        cls._groups = groups_of(
+            [cls._template / "devices.yml", cls._template / "backup.yml"]
+        )
+        cls._specs = specs_of(cls._layout, [])
+        cls._topology = topology_of(cls._groups, host_vars, cls._specs)
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
+        shutil.copytree(self._template, root, dirs_exist_ok=True)
         self.host_vars = root / "host_vars"
-        self.host_vars.mkdir()
-        self.layout = layout_applications(self.LAYOUT)
-        for host in HOSTS:
-            dump_yaml(
-                str(self.host_vars / f"{host}.yml"), {"applications": self.layout}
-            )
-
+        self.layout = self._layout
         self.cluster = root / "devices.yml"
-        self.cluster.write_text(self.cluster_inventory(), encoding="utf-8")
         self.backup = root / "backup.yml"
-        self.backup.write_text(BACKUP_INVENTORY, encoding="utf-8")
-
         self.vault_file = root / ".password"
-        self.vault_file.write_text(VAULT_PASSWORD, encoding="utf-8")
+        self.groups = self._groups
+        self.specs = list(self._specs)
+        self.topology = self._topology
 
-        self.groups = groups_of([self.cluster, self.backup])
-        self.specs = specs_of(self.layout, [])
-        self.topology = topology_of(self.groups, self.host_vars, self.specs)
-
-    def cluster_inventory(self) -> str:
+    @classmethod
+    def cluster_inventory(cls) -> str:
         return CLUSTER_INVENTORY
 
     def tearDown(self):
@@ -362,7 +376,8 @@ def _hub_routes(entries: list[dict]) -> dict[str, list[str]]:
 class TestTheLabUnderTheThreeMeshExample(MeshOnDisk, unittest.TestCase):
     LAYOUT = EXAMPLE_LAYOUT
 
-    def cluster_inventory(self) -> str:
+    @classmethod
+    def cluster_inventory(cls) -> str:
         return (
             CLUSTER_INVENTORY
             + "    svc-bkp-nfs-2-local:\n      hosts:\n        nfs-server: {}\n"

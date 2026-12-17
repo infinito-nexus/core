@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import unittest
 from pathlib import Path
 
@@ -15,7 +16,16 @@ from utils.roles.applications.variants import (
 ROLES_DIR = Path(PROJECT_ROOT) / "roles"
 SEMAPHORE = "web-app-semaphore"
 KNOT = "svc-dns-knot"
-VARIANTS = get_variants(roles_dir=str(ROLES_DIR), readonly=True)
+
+
+@functools.cache
+def all_variants():
+    return get_variants(roles_dir=str(ROLES_DIR), readonly=True)
+
+
+@functools.cache
+def _round(primary: str, index: int) -> tuple[dict, tuple[str, ...]]:
+    return round_of(primary, index)
 
 
 def semaphore_primaries() -> list[str]:
@@ -25,7 +35,7 @@ def semaphore_primaries() -> list[str]:
     """
     return sorted(
         role
-        for role, variants in VARIANTS.items()
+        for role, variants in all_variants().items()
         if role == SEMAPHORE
         or any(
             SEMAPHORE_SERVICE_KEY in ((variant or {}).get("services") or {})
@@ -74,9 +84,9 @@ class TestWorkspaceDnsTopology(unittest.TestCase):
         self.assertGreater(len(primaries), 1)
         knot_rounds = 0
         for primary in primaries:
-            for index in range(len(VARIANTS[primary])):
+            for index in range(len(all_variants()[primary])):
                 with self.subTest(primary=primary, variant=index):
-                    overrides, include = round_of(primary, index)
+                    overrides, include = _round(primary, index)
                     if SEMAPHORE not in include:
                         continue
                     self.assertEqual(knot_findings(overrides[SEMAPHORE], include), [])
@@ -84,7 +94,7 @@ class TestWorkspaceDnsTopology(unittest.TestCase):
         self.assertGreater(knot_rounds, 0)
 
     def test_negative_control_a_knot_round_without_the_server_is_found(self):
-        overrides, _ = round_of(SEMAPHORE, 0)
+        overrides, _ = _round(SEMAPHORE, 0)
         dropped = copy.deepcopy(overrides)
         dropped[SEMAPHORE]["knot"] = {"enabled": False, "shared": False}
         include = _resolve_round_include(

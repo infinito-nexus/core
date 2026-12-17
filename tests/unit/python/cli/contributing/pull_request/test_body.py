@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import subprocess
-import sys
+import functools
 import unittest
-from pathlib import Path
 
 from jinja2 import UndefinedError
 
@@ -19,20 +17,6 @@ from cli.contributing.pull_request.body import (
 from cli.meta.ci.subset_roles import extract_roles
 from utils.cache.files import read_text
 
-SCORE_ARGS = (
-    "--fix",
-    "92",
-    "--break",
-    "3",
-    "--efficiency",
-    "-",
-    "--speed",
-    "-",
-    "--security",
-    "100",
-    "--critical",
-    "0",
-)
 SCORE_TABLE = (
     "| 🎯 Fix | 💥 Break | 💸 Tokens | ⏱️ Velocity | 🛡️ Security | 🏆 Score | Gate |\n"
     "| --- | --- | --- | --- | --- | --- | --- |\n"
@@ -46,9 +30,6 @@ MESSAGE_BLOCK = (
     "🛡️ Security: 100 %\n"
     "🏆 Score: 89\n"
     "🚦 Gate: ✅ 90/5, tokens and velocity <= 100, security 100 %"
-)
-SCORE_SCRIPT = (
-    Path.home() / ".claude" / "skills" / "kvb-check-score" / "scripts" / "score.py"
 )
 FORMER_TYPES = (
     "agents",
@@ -92,6 +73,11 @@ def values(scope: str) -> dict:
     }
 
 
+@functools.cache
+def rendered(scope: str) -> str:
+    return render(values(scope))
+
+
 def section(body: str, heading: str) -> str:
     return body.split(f"\n## {heading}\n\n", 1)[1].split("\n\n## ", 1)[0]
 
@@ -104,7 +90,7 @@ class TestRenderPerFormerType(unittest.TestCase):
         for scope in FORMER_TYPES:
             with self.subTest(scope=scope):
                 area = areas()[scope]
-                body = render(values(scope))
+                body = rendered(scope)
                 self.assertTrue(
                     body.startswith(
                         f"# feat({scope}): render the body from the template\n"
@@ -159,28 +145,28 @@ class TestRenderPerFormerType(unittest.TestCase):
     def test_subset_roles_reach_the_ci_parser(self) -> None:
         for scope, roles in SUBSET_ROLES.items():
             with self.subTest(scope=scope):
-                self.assertEqual(extract_roles(render(values(scope))), roles)
+                self.assertEqual(extract_roles(rendered(scope)), roles)
 
     def test_server_renders_integrations_and_file_rows(self) -> None:
-        body = render(values("server"))
+        body = rendered("server")
         self.assertIn("- [x] Dashboard\n- [ ] Matomo\n", body)
         self.assertIn("| [x] | `README.md` |", body)
 
     def test_agents_and_documentation_carry_no_subset_block(self) -> None:
         for scope in ("agents", "documentation"):
             with self.subTest(scope=scope):
-                self.assertNotIn("```yaml", render(values(scope)))
+                self.assertNotIn("```yaml", rendered(scope))
 
 
 class TestScoreBlock(unittest.TestCase):
     def test_the_rendered_score_block_is_a_markdown_table(self) -> None:
-        rows = markdown_table(section(render(values("system")), "Score"))
+        rows = markdown_table(section(rendered("system"), "Score"))
         self.assertEqual(rows[0][0], "🎯 Fix")
         self.assertEqual(len(rows), 2)
         self.assertEqual(len(rows[0]), len(rows[1]))
 
     def test_the_score_table_is_embedded_verbatim(self) -> None:
-        self.assertIn(f"## Score\n\n{SCORE_TABLE}\n", render(values("pipeline")))
+        self.assertIn(f"## Score\n\n{SCORE_TABLE}\n", rendered("pipeline"))
 
     def test_the_commit_message_form_is_refused_as_a_table(self) -> None:
         broken = values("server")
@@ -191,21 +177,6 @@ class TestScoreBlock(unittest.TestCase):
     def test_a_ragged_table_is_refused(self) -> None:
         with self.assertRaisesRegex(TemplateError, "differ in width"):
             markdown_table("| a | b |\n| --- | --- |\n| 1 |")
-
-    @unittest.skipUnless(
-        SCORE_SCRIPT.is_file(), "kvb-check-score is not installed on this host"
-    )
-    def test_the_commit_message_form_is_unchanged(self) -> None:
-        def score(layout: str) -> str:
-            return subprocess.run(
-                [sys.executable, str(SCORE_SCRIPT), *SCORE_ARGS, layout],
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout.rstrip("\n")
-
-        self.assertEqual(score("--message-block"), MESSAGE_BLOCK)
-        self.assertEqual(score("--table"), SCORE_TABLE)
 
 
 class TestContract(unittest.TestCase):

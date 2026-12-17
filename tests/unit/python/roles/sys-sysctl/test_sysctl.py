@@ -4,18 +4,21 @@ per owner and its directory, the migrated consumers and the idempotence of the
 real module. Each
 contract carries a negative control that proves its checker can fail."""
 
+import contextlib
+import importlib.util
+import io
 import itertools
 import json
 import posixpath
 import re
-import subprocess
-import sys
 import tempfile
+import traceback
 import unittest
 from pathlib import Path
 
 import ansible_collections.ansible.posix as ansible_posix
 from ansible.module_utils.parsing.convert_bool import boolean
+from ansible.module_utils.testing import patch_module_args
 from jinja2 import Environment, StrictUndefined
 
 from utils import PROJECT_ROOT
@@ -115,6 +118,9 @@ HANDED = {
 SYSCTL_MODULE = (
     Path(next(iter(ansible_posix.__path__))) / "plugins" / "modules" / "sysctl.py"
 )
+_SPEC = importlib.util.spec_from_file_location("sys_sysctl_posix_module", SYSCTL_MODULE)
+SYSCTL = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(SYSCTL)
 
 
 def _env():
@@ -279,18 +285,17 @@ def _run_sysctl_module(sysctl_file, value, state="present", name=CORE_KEY):
     }
     if state == "present":
         args["value"] = value
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-        json.dump({"ANSIBLE_MODULE_ARGS": args}, handle)
-    result = subprocess.run(
-        [sys.executable, str(SYSCTL_MODULE), handle.name],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    Path(handle.name).unlink()
-    if not result.stdout.strip():
-        return {"failed": True, "msg": result.stderr}
-    return json.loads(result.stdout)
+    out = io.StringIO()
+    try:
+        with (
+            patch_module_args(args),
+            contextlib.redirect_stdout(out),
+            contextlib.suppress(SystemExit),
+        ):
+            SYSCTL.main()
+    except OSError:
+        return {"failed": True, "msg": traceback.format_exc()}
+    return json.loads(out.getvalue())
 
 
 def _replay(tasks, context, root):

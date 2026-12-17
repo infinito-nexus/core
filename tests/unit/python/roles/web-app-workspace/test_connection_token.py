@@ -13,7 +13,7 @@ from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.applications import (
-    get_merged_applications,
+    get_lazy_applications,
     get_variant_overrides_only,
 )
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -194,7 +194,7 @@ def rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any]
             variant overlay in the matrix, {} for none.
 
     Returns:
-        The role's configuration as ``get_merged_applications`` renders it
+        The role's configuration as ``get_lazy_applications`` renders it
         with a real Ansible templar.
     """
     applications = {APPLICATION_ID: copy.deepcopy(override)} if override else {}
@@ -202,7 +202,7 @@ def rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any]
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        return get_merged_applications(variables=variables, templar=templar)[
+        return get_lazy_applications(variables=variables, templar=templar)[
             APPLICATION_ID
         ]
 

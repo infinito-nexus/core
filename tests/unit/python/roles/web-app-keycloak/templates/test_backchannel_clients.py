@@ -553,13 +553,14 @@ def silent_client_fallbacks(sources: dict[str, str]) -> list[str]:
 
 
 class TestBackchannelClients(unittest.TestCase):
-    def setUp(self) -> None:
-        self.clients = {
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.clients = {
             template: render_fragment(template) for template in CLIENT_TEMPLATES
         }
-        self.backchannel = [
+        cls.backchannel = [
             client
-            for clients in self.clients.values()
+            for clients in cls.clients.values()
             for client in clients
             if BACKCHANNEL_LOGOUT_URL in client["attributes"]
         ]

@@ -7,6 +7,8 @@ inventory or a variant sets it.
 
 from __future__ import annotations
 
+import copy
+import functools
 import hashlib
 import importlib
 import json
@@ -60,6 +62,7 @@ def tearDownModule() -> None:
     reset_caches(files_changed=False)
 
 
+@functools.cache
 def renderer(plugin: str):
     """A renderer of the role's variable scope with SSO deployed.
 
@@ -132,11 +135,8 @@ def provisioned_group_id(claim_value: str, options: list[str]) -> str | None:
     return claim_value
 
 
-def own_client() -> dict:
-    """
-    Returns:
-        The own Keycloak client of user_oidc, rendered the way the realm includes it.
-    """
+@functools.cache
+def _own_client() -> dict:
     fragments = importlib.import_module(
         "tests.unit.python.roles.web-app-keycloak.templates.test_backchannel_clients"
     )
@@ -144,6 +144,14 @@ def own_client() -> dict:
         ROLE_DIR / "templates/keycloak/clients.json.j2"
     )
     return client
+
+
+def own_client() -> dict:
+    """
+    Returns:
+        The own Keycloak client of user_oidc, rendered the way the realm includes it.
+    """
+    return copy.deepcopy(_own_client())
 
 
 def id_token(held: list[str], client: dict) -> dict:

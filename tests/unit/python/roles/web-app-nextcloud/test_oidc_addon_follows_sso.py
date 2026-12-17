@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import unittest
 
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications
 from utils.tests.caches import fresh_caches
 
 
@@ -33,10 +33,9 @@ def _templar(variables: dict):
 def _addon_flags(*deployed: str) -> dict:
     variables = {"group_names": list(deployed), "applications": {}}
     with fresh_caches(files_changed=False):
-        applications = get_merged_applications(
+        nextcloud = get_lazy_applications(
             variables=variables, templar=_templar(variables)
-        )
-    nextcloud = applications["web-app-nextcloud"]
+        )["web-app-nextcloud"]
     addons = nextcloud.get("addons") or {}
     services = nextcloud.get("services") or {}
     return {

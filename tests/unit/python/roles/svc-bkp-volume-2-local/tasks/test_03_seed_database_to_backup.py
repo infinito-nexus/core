@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baudolo.databases import read_rows
-from baudolo.seed import __main__ as seed_cli
 from jinja2 import Environment, StrictUndefined, select_autoescape
 from jinja2.nativetypes import NativeEnvironment
 
@@ -81,6 +80,8 @@ def _seed(argv: list[str], stdin: str) -> str:
     Returns:
         The call's stderr.
     """
+    from baudolo.seed import __main__ as seed_cli
+
     with (
         patch.object(sys, "argv", argv),
         patch.object(sys, "stdin", io.StringIO(stdin)),

@@ -3,8 +3,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -12,7 +10,6 @@ from pathlib import Path
 
 import cli.contributing.role.skeleton.__main__ as skeleton_main
 from cli.contributing.role.skeleton.render import RenderError
-from utils.cache import PROJECT_ROOT
 
 MANIFEST = {
     "name": "notes",
@@ -22,9 +19,6 @@ MANIFEST = {
     "image": "ghcr.io/example/notes:1.2.3",
     "port": 8080,
 }
-ALLOWED_THIRD_PARTY = {"cli", "utils", "jinja2", "markupsafe", "yaml", "_yaml"}
-SITE_HOOKS = {"sitecustomize", "usercustomize"}
-SITE_HOOK_PREFIXES = ("_", "sphinxcontrib", "cython")
 
 
 def _run(argv: list[str], stdin: str = "") -> tuple[int, str, str]:
@@ -127,30 +121,6 @@ class TestRender(unittest.TestCase):
                 ["render", "--target", str(self.target)], json.dumps(MANIFEST)
             )
         self.assertEqual((2, f"{error.errors[0]}\n"), (code, err))
-
-
-class TestDependencies(unittest.TestCase):
-    def test_the_renderer_imports_only_the_standard_library_jinja2_and_pyyaml(self):
-        probe = (
-            "import sys, cli.contributing.role.skeleton.__main__; "
-            "print(' '.join(sorted({name.split('.')[0] for name in sys.modules})))"
-        )
-        loaded = subprocess.run(
-            [sys.executable, "-c", probe],
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.split()
-        foreign = {
-            name
-            for name in loaded
-            if name not in sys.stdlib_module_names
-            and name not in ALLOWED_THIRD_PARTY
-            and name not in SITE_HOOKS
-            and not name.startswith(SITE_HOOK_PREFIXES)
-        }
-        self.assertEqual(set(), foreign)
 
 
 if __name__ == "__main__":

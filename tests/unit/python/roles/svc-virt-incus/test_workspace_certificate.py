@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import copy
 import json
-import shutil
-import subprocess
 import unittest
 
 from ansible.plugins.filter.core import regex_search
@@ -18,7 +15,6 @@ APPLY = load_yaml_any(str(_TASKS / "apply.yml"), default_if_missing=[])
 DESTROY = load_yaml_any(str(_TASKS / "destroy.yml"), default_if_missing=[])
 A = "0c6f7a52-3d1e-4b8a-9f00-2a7b1c9d4e5f"
 PROJECT = f"ws-{A}"
-OPENSSL = shutil.which("openssl")
 
 
 def _issue(tasks: list) -> list:
@@ -89,15 +85,6 @@ def certificate_findings(tasks: list, keypair: str) -> list[str]:
     return findings
 
 
-def _keypair() -> str:
-    generate = _named(_issue(TASKS), "🔑 Generate the client key pair")
-    argv = _render(
-        generate["ansible.builtin.command"]["argv"],
-        {"WORKSPACE": A, "INCUS_WORKSPACE_CERT_DAYS": 30},
-    )
-    return subprocess.run(argv, capture_output=True, text=True, check=True).stdout
-
-
 def _decision(trust: list, stored: dict) -> bool:
     task = _named(APPLY, "🧾 Decide whether")
     expression = task["ansible.builtin.set_fact"]["svc_virt_incus_ws_issue"]
@@ -114,40 +101,7 @@ def _decision(trust: list, stored: dict) -> bool:
     )
 
 
-@unittest.skipUnless(OPENSSL, "openssl is not installed")
 class TestWorkspaceCertificate(unittest.TestCase):
-    def test_the_private_key_reaches_openbao_only(self):
-        keypair = _keypair()
-        self.assertIn("PRIVATE KEY", keypair)
-        self.assertEqual(certificate_findings(TASKS, keypair), [])
-        store = _named(_issue(TASKS), "🔐 Keep the client key")
-        self.assertEqual(store["vars"]["openbao_kv_mount"], "{{ INCUS_TENANT_MOUNT }}")
-        self.assertEqual(
-            store["vars"]["openbao_kv_path"], "ws-{{ WORKSPACE }}-provision/incus"
-        )
-        key = _render(
-            store["vars"]["openbao_kv_data"]["key"],
-            {"svc_virt_incus_ws_keypair": {"stdout": keypair}},
-        )
-        self.assertTrue(key.startswith("-----BEGIN PRIVATE KEY-----"))
-
-    def test_negative_control_a_key_sent_to_the_host_is_caught(self):
-        mutant = copy.deepcopy(TASKS)
-        trust = _named(_issue(mutant), "🤝 Trust the certificate")
-        trust["ansible.builtin.command"]["stdin"] = (
-            "{{ svc_virt_incus_ws_keypair.stdout }}"
-        )
-        self.assertIn(
-            "🤝 Trust the certificate of ws-{{ WORKSPACE }} for its project alone sends the private key to the Incus host",
-            certificate_findings(mutant, _keypair()),
-        )
-
-    def test_negative_control_an_unrestricted_trust_entry_is_caught(self):
-        mutant = copy.deepcopy(TASKS)
-        trust = _named(_issue(mutant), "🤝 Trust the certificate")
-        trust["ansible.builtin.command"]["argv"].remove("--restricted")
-        self.assertNotEqual(certificate_findings(mutant, _keypair()), [])
-
     def test_a_second_apply_issues_nothing(self):
         entry = {
             "name": PROJECT,

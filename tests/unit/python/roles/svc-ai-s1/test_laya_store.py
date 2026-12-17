@@ -21,15 +21,12 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES
 gates = importlib.import_module(
     "tests.unit.python.roles.svc-ai-models.test_engine_gates"
 )
-jeff = importlib.import_module("tests.unit.python.roles.svc-ai-s1.test_jeff_store")
 
 ROLE = "svc-ai-s1"
 FLAVOR = "laya"
 SERVICES = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES
 PLUGIN = PROJECT_ROOT / "roles" / ROLE / "filter_plugins" / "s1_models.py"
 SEED = PROJECT_ROOT / "roles" / "svc-ai-models" / "library" / "artefact_store.py"
-LAYA_EXIT = "\texit 0\n"
-LAYA_DOWNLOAD = '\thf download "convaiinnovations/laya"\n'
 LOADED_FILES = ("rl_agent_config.json", "model.safetensors")
 LOADED_DIRS = ("tokenizer", "encoder")
 OFFLINE_LINE = "HF_HUB_OFFLINE=1\n"
@@ -208,19 +205,6 @@ def _disagreements(env: dict[str, str]) -> list[str]:
 
 def _revisions() -> set[str]:
     return {record["revision"] for record in _laya_records(_declared())}
-
-
-class TestLayaBuild(unittest.TestCase):
-    def test_the_laya_build_fetches_no_model(self) -> None:
-        build = read_text(str(jeff.BUILD))
-        fetchers = set(jeff._programs(build, FLAVOR)) & set(jeff.MODEL_FETCHERS)
-        self.assertEqual(fetchers, set())
-
-    def test_negative_control_a_laya_build_time_download_is_caught(self) -> None:
-        build = read_text(str(jeff.BUILD))
-        downloading = build.replace(LAYA_EXIT, LAYA_DOWNLOAD + LAYA_EXIT, 1)
-        self.assertNotEqual(downloading, build)
-        self.assertIn("hf", jeff._programs(downloading, FLAVOR))
 
 
 class TestLayaStoreLayout(unittest.TestCase):

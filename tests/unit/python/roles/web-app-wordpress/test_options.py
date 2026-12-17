@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import os
 import re
@@ -133,6 +134,13 @@ ALL_ON = {
 CHECKED = "{{ WORDPRESS_OPTIONS_CHECKED }}"
 
 
+@functools.cache
+def _declared_vars() -> dict:
+    return DataLoader().load_from_file(
+        str(ROLE / ROLE_FILE_VARS_MAIN), trusted_as_template=True
+    )
+
+
 def _resolve(name: str, scenario: dict, expression: str | None = None):
     """Resolve one variable of ``vars/main.yml`` through Ansible's templar.
 
@@ -199,9 +207,7 @@ def _resolve(name: str, scenario: dict, expression: str | None = None):
             return _Stub(stubs[lookup_name])
         return real_get(lookup_name, *args, **kwargs)
 
-    declared = DataLoader().load_from_file(
-        str(ROLE / ROLE_FILE_VARS_MAIN), trusted_as_template=True
-    )
+    declared = _declared_vars()
     templar = Templar(
         loader=DataLoader(), variables={**declared, "entity_name": "wordpress"}
     )
@@ -229,16 +235,18 @@ class TestPinnedStructure(unittest.TestCase):
 
 
 class TestStrictLookup(unittest.TestCase):
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         _reset_cache_for_tests()
         cache_base._reset()
-        self._cwd = str(Path.cwd())
-        self._tmpdir = tempfile.TemporaryDirectory()
-        os.chdir(self._tmpdir.name)
+        cls._cwd = str(Path.cwd())
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        os.chdir(cls._tmpdir.name)
 
-    def tearDown(self) -> None:
-        os.chdir(self._cwd)
-        self._tmpdir.cleanup()
+    @classmethod
+    def tearDownClass(cls) -> None:
+        os.chdir(cls._cwd)
+        cls._tmpdir.cleanup()
         _reset_cache_for_tests()
 
     def _terms(self) -> list[str]:

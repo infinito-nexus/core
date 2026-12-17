@@ -1,6 +1,6 @@
 <?php
 // nocheck: mirrored-unit-test - reads one row of a live Moodle database; the shell that consumes
-// its output is covered by tests/unit/python/roles/web-app-moodle/files/build/moodle/test_transit.py
+// its output is covered by tests/integration/roles/web-app-moodle/files/build/moodle/test_transit.py
 /**
  * Prints the $release the site's database records, or nothing while it holds no Moodle site.
  *

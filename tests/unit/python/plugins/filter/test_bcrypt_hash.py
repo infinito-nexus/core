@@ -1,13 +1,24 @@
 import unittest
+from unittest.mock import patch
 
 import bcrypt
 
 from plugins.filter.bcrypt_hash import FilterModule
 
+_REAL_GENSALT = bcrypt.gensalt
+
+
+def _cheap_gensalt(rounds=12, prefix=b"2b"):
+    return _REAL_GENSALT(rounds=4, prefix=prefix)
+
 
 class TestBcryptHash(unittest.TestCase):
-    def setUp(self):
-        self.f = FilterModule().filters()["bcrypt_hash"]
+    @classmethod
+    def setUpClass(cls):
+        patcher = patch.object(bcrypt, "gensalt", side_effect=_cheap_gensalt)
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        cls.f = staticmethod(FilterModule().filters()["bcrypt_hash"])
 
     def test_hash_verifies_against_the_original_password(self):
         password = "correct horse battery staple"

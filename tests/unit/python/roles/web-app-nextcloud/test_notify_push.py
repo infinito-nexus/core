@@ -17,7 +17,7 @@ from jinja2 import (
 
 from plugins.filter.url.join import url_join
 from plugins.lookup.container_volumes import container_volumes
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.networks.reachability import network_of
@@ -232,8 +232,9 @@ def _flags(deployed: list[str], applications: dict | None = None) -> dict:
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        merged = get_merged_applications(variables=variables, templar=templar)
-    nextcloud = merged[APPLICATION_ID]
+        nextcloud = get_lazy_applications(variables=variables, templar=templar)[
+            APPLICATION_ID
+        ]
     return {
         "redis": nextcloud["services"]["redis"]["enabled"],
         "talk": nextcloud["services"]["talk"]["enabled"],

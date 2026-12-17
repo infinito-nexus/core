@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import json
 import re
 import unittest
@@ -35,12 +36,19 @@ def _walk(tasks: list):
             yield from _walk(task.get(key) or [])
 
 
-def _role_tasks():
-    for path in sorted(ROLES.glob("*/tasks/**/*.yml")):
-        for task in _walk(_load(path)):
-            yield path, task
+@functools.cache
+def _role_tasks() -> tuple[tuple[object, dict], ...]:
+    """Returns:
+    Every task of every role's task files, with its path, scanned once.
+    """
+    return tuple(
+        (path, task)
+        for path in sorted(ROLES.glob("*/tasks/**/*.yml"))
+        for task in _walk(_load(path))
+    )
 
 
+@functools.cache
 def _results() -> dict[str, bool]:
     results: dict[str, bool] = {}
     for _, task in _role_tasks():
@@ -53,6 +61,7 @@ def _results() -> dict[str, bool]:
     return results
 
 
+@functools.cache
 def _consumers() -> list[tuple[str, dict, list[str]]]:
     results = _results()
     found = []
@@ -70,13 +79,30 @@ def _consumers() -> list[tuple[str, dict, list[str]]]:
     return found
 
 
+@functools.cache
+def _templar() -> Templar:
+    """Returns:
+    The one ``Templar`` every render shares; ``_render`` swaps its variables.
+    """
+    return Templar(loader=DataLoader(), variables={})
+
+
+@functools.cache
+def _helper_tasks() -> list:
+    """Returns:
+    The tasks of the netns request helper, loaded once.
+    """
+    return _load(HELPER)
+
+
 def _render(expression, **variables):
-    templar = Templar(loader=DataLoader(), variables=variables)
+    templar = _templar()
+    templar.available_variables = variables
     return templar.template(_trust_as_template(expression))
 
 
 def _kept(answer: dict) -> dict:
-    keep = next(task for task in _load(HELPER) if "ansible.builtin.set_fact" in task)
+    keep = next(task for task in _helper_tasks() if "ansible.builtin.set_fact" in task)
     value = next(iter(keep["ansible.builtin.set_fact"].values()))
     return _render(value, netns_request_answer=answer)
 

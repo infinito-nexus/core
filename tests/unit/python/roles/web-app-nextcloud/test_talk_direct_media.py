@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import itertools
 import json
 import unittest
@@ -322,11 +323,18 @@ DIRECT_MEDIA_CHAIN = (
 )
 
 
+@functools.cache
+def _templar():
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    return Templar(loader=DataLoader())
+
+
 def _direct_media(
     group_names, *, mode="compose", ip4=PUBLIC_IP, applications=None, facts=True
 ):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar, trust_as_template
+    from ansible.template import trust_as_template
 
     variables = {
         "group_names": group_names,
@@ -340,7 +348,7 @@ def _direct_media(
     }
     if facts:
         variables["ansible_facts"] = {"all_ipv4_addresses": [PUBLIC_IP, "10.208.0.1"]}
-    templar = Templar(loader=DataLoader(), variables=dict(variables))
+    templar = _templar()
     templar.available_variables = dict(variables)
     return templar.template(trust_as_template(ROLE_VARS["NEXTCLOUD_HPB_MEDIA_DIRECT"]))
 

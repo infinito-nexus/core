@@ -12,6 +12,7 @@ to the template is a change to what this test renders.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import unittest
@@ -31,12 +32,17 @@ _BLOCK = re.compile(
 _SERVERS = ("web-app-gitea", "svc-db-qdrant", "web-svc-libretranslate")
 
 
+@functools.cache
+def _defaults() -> dict:
+    return get_application_defaults(roles_dir=PROJECT_ROOT / "roles")
+
+
 def _render(server_ids: tuple[str, ...]) -> str:
     """Render the template's own read-probe block for the given servers."""
     block = _BLOCK.search(read_text(str(_TEMPLATE)))
     assert block, f"{_TEMPLATE} no longer carries the read-probe block"
     variables = {
-        "applications": get_application_defaults(roles_dir=PROJECT_ROOT / "roles"),
+        "applications": _defaults(),
         "OPENWEBUI_MCP_SERVERS": [
             {
                 "id": server_id,
@@ -73,7 +79,7 @@ class TestPlaywrightReadProbes(unittest.TestCase):
         rendered = _rendered_map(_SERVERS)
         expected = {
             server: (
-                get_application_defaults(roles_dir=PROJECT_ROOT / "roles")[server]
+                _defaults()[server]
                 .get("mcp", {})
                 .get("tools", {})
                 .get("read_probe", {})

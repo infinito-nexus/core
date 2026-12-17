@@ -11,6 +11,7 @@ site lookups stubbed.
 from __future__ import annotations
 
 import base64
+import functools
 import importlib.util
 import itertools
 import json
@@ -141,6 +142,11 @@ class _Stub(LookupBase):
         return [self._answer(*terms, **kwargs)]
 
 
+@functools.cache
+def _declared_vars() -> dict:
+    return DataLoader().load_from_file(str(VARS), trusted_as_template=True)
+
+
 def resolve(
     *,
     primary,
@@ -240,7 +246,7 @@ def resolve(
         "STACK_HOST": STACK_HOST,
         "hostvars": {STACK_HOST: {"ansible_facts": {"architecture": machine}}},
     }
-    declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
+    declared = _declared_vars()
     templar = Templar(loader=DataLoader(), variables={**declared, **facts})
     with mock.patch.object(lookup_loader, "get", side_effect=get):
         return {name: templar.template(declared[name]) for name in names}
@@ -337,10 +343,11 @@ class TestDigest(unittest.TestCase):
 
 
 class TestRounds(unittest.TestCase):
-    def setUp(self) -> None:
-        self.first = resolve(primary=[ROLE], tag=OLD)
-        self.compose = rendered(self.first)
-        self.label = str(self.first["SEMAPHORE_RUNNER_INPUTS_DIGEST"])
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.first = resolve(primary=[ROLE], tag=OLD)
+        cls.compose = rendered(cls.first)
+        cls.label = str(cls.first["SEMAPHORE_RUNNER_INPUTS_DIGEST"])
 
     def provider(self, **overrides) -> dict:
         settings = {

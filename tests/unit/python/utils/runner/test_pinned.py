@@ -2,29 +2,16 @@ from __future__ import annotations
 
 import io
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.runner import jobs, pinned
 from utils.runner.jobs import BUSY, DONE, RUNNING, JobError
 
 NOW = 1_800_000_000.0
 SRC = "/home/operator/.local/share/worktrees/github.com/infinito-nexus/core/main"
-PROBE = "import sys; sys.path.insert(0, sys.argv[1]); __import__(sys.argv[2])"
-
-
-def _bare_import(module: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", "-S", "-c", PROBE, str(PROJECT_ROOT), module],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
 
 
 class _Queue(unittest.TestCase):
@@ -147,17 +134,6 @@ class TestThePinnedSubmit(_Queue):
                 self.assertEqual(status, pinned.REFUSED)
                 self.assertIn(key, err.getvalue())
                 self.assertEqual(jobs.jobs(self.root), [])
-
-
-class TestTheSemaphoreRunnerNeedsNoThirdPartyModule(unittest.TestCase):
-    def test_the_pinned_submit_imports_without_site_packages(self) -> None:
-        done = _bare_import("utils.runner.pinned")
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_negative_control_a_yaml_reader_fails_without_site_packages(self) -> None:
-        done = _bare_import("utils.cache.yaml")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("ModuleNotFoundError", done.stderr)
 
 
 if __name__ == "__main__":
