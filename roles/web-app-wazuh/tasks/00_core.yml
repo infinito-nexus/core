@@ -162,3 +162,14 @@
 
 - name: "🔐 Map the platform administrators onto the Wazuh API administrator role"
   include_tasks: 03_api_administrators.yml
+
+- name: "⏳ Wait for the Wazuh dashboard to finish its startup health checks"
+  uri_retry:
+    url: "http://{{ DOCKER_REACH_HOST }}:{{ WAZUH_DASHBOARD_HTTP_PORT }}/"
+    method: GET
+    follow_redirects: none
+    status_code: "{{ range(100, 500) | list }}"
+  register: wazuh_dashboard_ready
+  until: wazuh_dashboard_ready is succeeded
+  retries: 72
+  delay: 5
