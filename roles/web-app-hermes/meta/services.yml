@@ -16,7 +16,7 @@ hermes:
   backup:
     stop_required: false
   image: nousresearch/hermes-agent
-  version: "v2026.9.24"
+  version: "v1.0.6"
   custom: true
   name: hermes
   agent_runtime:
@@ -50,7 +50,7 @@ hermes:
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v2026.9.24"
+      - image_tag: "v1.0.6"
         until: 2026-12-31
   dashboard:
     theme: "{{ 'corporate' if (lookup('config', 'web-app-hermes', 'services.design.enabled') | bool) else false }}"
