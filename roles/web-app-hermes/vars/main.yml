@@ -56,6 +56,8 @@ HERMES_APPROVALS: "{{ lookup('config', application_id, 'services.hermes.approval
 
 HERMES_VAULT: "{{ lookup('config', application_id, 'services.hermes.vault') }}"
 HERMES_VAULT_ENABLED: "{{ HERMES_VAULT.enabled | bool }}"
+HERMES_VAULT_REGISTER: "{{ HERMES_VAULT_ENABLED | bool and HERMES_VAULT.register | bool }}"
+HERMES_VAULT_MIRROR_NAME: "vault-mirror"
 HERMES_VAULT_USER: "{{ HERMES_VAULT.user or lookup('users', 'hermes').username }}"
 HERMES_VAULT_PATH: "{{ HERMES_VAULT.path or ('/Credentials/' ~ HERMES_VAULT_USER ~ '.kdbx') }}"
 HERMES_VAULT_PLUGIN_NAME: "infinito-vault"

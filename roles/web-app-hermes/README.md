@@ -127,6 +127,8 @@ The deploy writes both values into the 0600 secret `/run/secrets/hermes-vault-bo
 
 Trust boundary: the bootstrap secret belongs to the agent's own uid, so the agent can read it outside the tool, through its local terminal in `sandbox` or through Docker with `root`. The vault is the agent's own store; the approval gate and the tool's password masking guard against accidents, not against an agent a prompt injection has taken over. Whoever enables the vault accepts that the agent can open, copy and delete the whole database.
 
+`services.hermes.vault.register` is off. An inventory that turns it on next to the vault adds the plugin `vault-mirror` with the tool `browser_vault_sync`: `sync` copies a KeePass entry with a user name and URL into Hermes' browser vault, bound to that URL, so `browser_vault_fill` signs in without the human prompt `browser_vault_save_login` needs; `register` generates a password for a new account, stores it in KeePass and mirrors it. The agent then signs in and creates accounts on its own, so turn it on only for an agent the operator trusts with that.
+
 Services read their credentials at start-up: `services.hermes.vault.exports` maps an environment variable to an entry, for example `GITHUB_TOKEN: GitHub/token`, and the agent's `secrets.command` source exports the entry's password before the gateway starts.
 
 ### Sharing and revocation

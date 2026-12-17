@@ -35,7 +35,7 @@ terminal: {{ HERMES_TERMINAL_CONFIG | to_json }}
 {% endif %}
 {% if HERMES_VAULT_ENABLED | bool %}
 plugins:
-  enabled: {{ [HERMES_VAULT_PLUGIN_NAME] | to_json }}
+  enabled: {{ ([HERMES_VAULT_PLUGIN_NAME] + ([HERMES_VAULT_MIRROR_NAME] if HERMES_VAULT_REGISTER | bool else [])) | to_json }}
 secrets:
   command:
     enabled: true

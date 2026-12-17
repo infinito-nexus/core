@@ -64,7 +64,9 @@ def _mcp_sink(mcp: bool) -> dict:
 AGENT_DEFAULTS = {
     "HERMES_TERMINAL_CONFIG": {},
     "HERMES_VAULT_ENABLED": False,
+    "HERMES_VAULT_REGISTER": False,
     "HERMES_VAULT_PLUGIN_NAME": "sample-plugin",
+    "HERMES_VAULT_MIRROR_NAME": "sample-mirror",
     "HERMES_VAULT_TOOL": "/opt/sample/vault.py",
     "HERMES_VAULT_SECRET_TIMEOUT": 60,
     "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
@@ -292,6 +294,16 @@ class TestDefaultModel(unittest.TestCase):
                 agent = {"HERMES_APPROVALS": approvals, "HERMES_VAULT_ENABLED": vault}
                 parsed = _rendered(False, {}, [], agent=agent)["parsed"]
                 self.assertEqual(approvals, parsed["approvals"])
+
+    def test_the_mirror_plugin_loads_only_while_register_is_on(self) -> None:
+        for register, enabled in (
+            (False, ["sample-plugin"]),
+            (True, ["sample-plugin", "sample-mirror"]),
+        ):
+            with self.subTest(register=register):
+                agent = {"HERMES_VAULT_ENABLED": True, "HERMES_VAULT_REGISTER": register}
+                parsed = _rendered(False, {}, [], agent=agent)["parsed"]
+                self.assertEqual(enabled, parsed["plugins"]["enabled"])
 
 
 if __name__ == "__main__":
