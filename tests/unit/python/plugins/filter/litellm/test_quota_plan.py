@@ -85,6 +85,7 @@ class TestKeyPlan(unittest.TestCase):
             plan([{"expires": "monthly"}], 1, CHAIN)
         self.assertIn("*-*-DD", str(caught.exception))
         self.assertIn("*-*~01", str(caught.exception))
+        self.assertIn("*-*-*", str(caught.exception))
 
 
 def at(today, quotas, chain=CHAIN):  # nocheck: clean.default-value -- fixture
@@ -110,6 +111,9 @@ class TestCycleEnd(unittest.TestCase):
     def test_last_day_of_the_month(self):
         self.assertEqual(cycle_end("*-*~01", date(2027, 2, 10)), date(2027, 2, 28))
         self.assertEqual(cycle_end("*-*~01", date(2026, 12, 31)), date(2026, 12, 31))
+
+    def test_a_daily_cycle_ends_today(self):
+        self.assertEqual(cycle_end("*-*-*", date(2026, 12, 31)), date(2026, 12, 31))
 
     def test_an_iso_date_is_no_cycle(self):
         self.assertIsNone(cycle_end("2027-01-31", date(2026, 12, 16)))
@@ -160,6 +164,14 @@ class TestRecurringKeys(unittest.TestCase):
     def test_a_recurring_budget_without_period_renews_monthly(self):
         (key,) = at("2026-12-16", [{"expires": "*-*~01", "budget": WIZARD_BUDGET}])
         self.assertEqual(key["budget_duration"], "1mo")
+
+    def test_a_daily_budget_renews_every_day(self):
+        (key,) = at("2026-12-16", [{"renews": "*-*-*", "budget": WIZARD_BUDGET}])
+        self.assertEqual(key["budget_duration"], "1d")
+
+    def test_a_daily_key_goes_before_monthly_and_undated_ones(self):
+        keys = at("2026-12-16", [{}, {"renews": "*-*-17"}, {"renews": "*-*-*"}])
+        self.assertEqual([key["index"] for key in keys], [2, 1, 0])
 
     def test_renews_and_expires_rank_by_whichever_comes_first(self):
         keys = at(

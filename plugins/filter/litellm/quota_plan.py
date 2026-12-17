@@ -5,8 +5,14 @@ from datetime import date
 CATEGORIES = ("credit", "paid", "openrouter", "free", "local")
 UNBOUND_DURATION = "3650d"
 CYCLE_DURATION = "1mo"
+DAILY_DURATION = "1d"
 MONTH_DAY = re.compile(r"^\*-\*-(0[1-9]|[12][0-9]|3[01])$")
 LAST_DAY = "*-*~01"
+DAILY = "*-*-*"
+FORMS = (
+    f"'*-*-DD' (DD 01-31), '{LAST_DAY}' (last day of the month)"
+    f" or '{DAILY}' (every day)"
+)
 
 
 def _clamped(year, month, day):
@@ -17,14 +23,16 @@ def cycle_end(spec, today):
     """
     Args:
         spec: a systemd OnCalendar subset: ``*-*-DD`` (DD 01-31; a month
-            without that day ends on its last day) or ``*-*~01`` (the last day
-            of every month).
+            without that day ends on its last day), ``*-*~01`` (the last day
+            of every month) or ``*-*-*`` (every day).
         today: the date the cycle is measured from.
 
     Returns:
         The cycle end on or after *today*, or None when *spec* is not one of
-        the two recurring forms.
+        the three recurring forms.
     """
+    if spec == DAILY:
+        return today
     if spec == LAST_DAY:
         return _clamped(today.year, today.month, 31)
     match = MONTH_DAY.match(spec)
@@ -53,19 +61,16 @@ def _ends(entry, where, day):
         renews, expires = expires, None
     cycle = None if renews is None else cycle_end(renews, day)
     if renews is not None and cycle is None:
-        raise ValueError(
-            f"{where}.renews {renews!r} must be '*-*-DD' (DD 01-31)"
-            f" or '{LAST_DAY}' (last day of the month)"
-        )
+        raise ValueError(f"{where}.renews {renews!r} must be {FORMS}")
+    period = DAILY_DURATION if renews == DAILY else CYCLE_DURATION
     if expires is None:
-        return cycle, None
+        return cycle, None, period
     try:
-        return cycle, date.fromisoformat(expires)
+        return cycle, date.fromisoformat(expires), period
     except ValueError:
         raise ValueError(
             f"{where}.expires {expires!r} must be a date like 2027-01-31;"
-            f" a monthly renewal goes into renews as '*-*-DD' (DD 01-31)"
-            f" or '{LAST_DAY}' (last day of the month)"
+            f" a renewal goes into renews as {FORMS}"
         ) from None
 
 
@@ -86,11 +91,11 @@ def _budget_usd(entry, provider, where, rates):
     return None
 
 
-def _duration(entry, cycle, end, day):
+def _duration(entry, cycle, period, end, day):
     if entry.get("per"):
         return str(entry["per"])
     if cycle is not None:
-        return CYCLE_DURATION
+        return period
     if end is not None:
         return f"{max((end - day).days, 1)}d"
     return UNBOUND_DURATION
@@ -105,11 +110,12 @@ def _valid_keys(provider, count, entries, day, rates):
     for index in range(count):
         entry = entries[index] if index < len(entries) else {}
         where = f"quotas.{provider}[{index}]"
-        cycle, end = _ends(entry, where, day)
+        cycle, end, period = _ends(entry, where, day)
         if end is None or end >= day:
             budget = _budget_usd(entry, provider, where, rates)
             lapses = min((moment for moment in (cycle, end) if moment), default=None)
-            keys.append((lapses, index, budget, _duration(entry, cycle, end, day)))
+            duration = _duration(entry, cycle, period, end, day)
+            keys.append((lapses, index, budget, duration))
     return keys
 
 
@@ -135,8 +141,9 @@ def litellm_key_plan(quotas, key_counts, today, rates, chain):
             (index 0 is ``<provider>_api_key``, then ``<provider>_api_keys``);
             an entry may set ``label``, ``renews``, ``expires``, ``budget``
             (``amount``, ``currency``) or ``tokens``, and ``per``.
-            ``renews`` is a recurring cycle end (``*-*-DD``, ``*-*~01``, see
-            ``cycle_end``) and without ``per`` budgets one month at a time;
+            ``renews`` is a recurring cycle end (``*-*-DD``, ``*-*~01``,
+            ``*-*-*``, see ``cycle_end``) and without ``per`` budgets one
+            cycle at a time, a day for ``*-*-*``, else a month;
             ``expires`` is the ISO date the key stops working. A recurring
             form in ``expires`` reads as ``renews``. A key ranks by whichever
             comes first, its next cycle end or its expiry.
