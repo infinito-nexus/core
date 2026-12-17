@@ -22,6 +22,7 @@ class FakeManager:
         self.ids = ids
         self.accepts = accepts
         self.applies = True
+        self.revocations_fail = 0
         self.updates: list[tuple[int, str]] = []
         self.revoked: list[set[int]] = []
 
@@ -66,6 +67,9 @@ class FakeManager:
 
         class TokenManager(Session):
             def add_user_roles_rules(self, users):
+                if manager.revocations_fail:
+                    manager.revocations_fail -= 1
+                    raise RuntimeError("blacklist write failed")
                 manager.revoked.append(users)
 
         module = types.ModuleType("wazuh.rbac.orm")
@@ -147,7 +151,24 @@ class TestApiPasswords(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             _run(manager)
+        self.assertEqual(manager.stored["wazuh"], "old")
+
+    def test_a_failed_revocation_is_repeated_by_the_retry(self):
+        manager = FakeManager(
+            {
+                "wazuh": "old",
+                "wazuh-internal-client": INVENTORY["wazuh-internal-client"],
+            },
+            {"wazuh": 1, "wazuh-internal-client": 2},
+            True,
+        )
+        manager.revocations_fail = 1
+        with self.assertRaises(RuntimeError):
+            _run(manager)
         self.assertEqual(manager.revoked, [])
+        self.assertEqual(_run(manager), "CHANGED")
+        self.assertEqual(manager.revoked, [{1}])
+        self.assertEqual(manager.stored, INVENTORY)
 
     def test_a_password_the_api_still_refuses_exits_non_zero(self):
         manager = FakeManager(
