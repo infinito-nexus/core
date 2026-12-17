@@ -68,7 +68,10 @@ AGENT_DEFAULTS = {
     "HERMES_VAULT_TOOL": "/opt/sample/vault.py",
     "HERMES_VAULT_SECRET_TIMEOUT": 60,
     "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
+    "HERMES_CODEX_ENABLED": False,
+    "HERMES_CODEX_MODEL": "",
 }
+CODEX_ON = {"HERMES_CODEX_ENABLED": True, "HERMES_CODEX_MODEL": "sample-codex"}
 
 
 def _rendered(
@@ -247,6 +250,40 @@ class TestDefaultModel(unittest.TestCase):
             with self.subTest(litellm=litellm, model=model):
                 parsed = _rendered(False, {}, [], litellm=litellm, model=model)
                 self.assertNotIn("model", parsed["parsed"])
+
+    def test_codex_leads_and_the_gateway_model_becomes_its_fallback(self) -> None:
+        parsed = _rendered(
+            False,
+            {},
+            [],
+            litellm=True,
+            model=self.MODEL,
+            agent=CODEX_ON,
+        )["parsed"]
+        self.assertEqual(
+            {"provider": "openai-codex", "default": "sample-codex"}, parsed["model"]
+        )
+        self.assertEqual(
+            [{"provider": "ollama-cloud", "model": self.MODEL}],
+            parsed["fallback_providers"],
+        )
+
+    def test_codex_without_the_gateway_has_no_fallback(self) -> None:
+        parsed = _rendered(False, {}, [], agent=CODEX_ON)["parsed"]
+        self.assertEqual("openai-codex", parsed["model"]["provider"])
+        self.assertNotIn("fallback_providers", parsed)
+
+    def test_a_codex_model_stays_unused_while_codex_is_off(self) -> None:
+        parsed = _rendered(
+            False,
+            {},
+            [],
+            litellm=True,
+            model=self.MODEL,
+            agent={"HERMES_CODEX_MODEL": "sample-codex"},
+        )["parsed"]
+        self.assertEqual("ollama-cloud", parsed["model"]["provider"])
+        self.assertNotIn("fallback_providers", parsed)
 
     def test_the_declared_approvals_reach_the_agent_with_and_without_the_vault(self) -> None:
         approvals = {"mode": "off", "cron_mode": "approve"}

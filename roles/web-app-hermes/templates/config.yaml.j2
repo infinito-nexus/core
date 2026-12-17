@@ -15,7 +15,17 @@ mcp_servers:{{ ' {}' if renderable | length == 0 else '' }}
 {% set callable_tools = server.tools | reject('in', server.mutating | default([])) | list %}
       include: {{ callable_tools | to_json }}
 {% endfor %}
-{% if HERMES_LITELLM_ENABLED | bool and HERMES_MODEL | length > 0 %}
+{% set gateway_model = HERMES_LITELLM_ENABLED | bool and HERMES_MODEL | length > 0 %}
+{% if HERMES_CODEX_ENABLED | bool %}
+model:
+  provider: openai-codex
+  default: {{ HERMES_CODEX_MODEL | to_json }}
+{% if gateway_model %}
+fallback_providers:
+  - provider: ollama-cloud
+    model: {{ HERMES_MODEL | to_json }}
+{% endif %}
+{% elif gateway_model %}
 model:
   provider: ollama-cloud
   default: {{ HERMES_MODEL | to_json }}

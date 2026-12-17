@@ -17,6 +17,8 @@ HERMES_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled')
 HERMES_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') }}"
 HERMES_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 HERMES_MODEL: "{{ lookup('config', application_id, 'services.hermes.model') or LITELLM_CHAT_MODEL }}"
+HERMES_CODEX_ENABLED: "{{ lookup('config', application_id, 'services.hermes.codex.enabled') | bool }}"
+HERMES_CODEX_MODEL: "{{ lookup('config', application_id, 'services.hermes.codex.model') }}"
 HERMES_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'config.yaml' ] | path_join }}"
 HERMES_CONFIG_CONTAINER_PATH: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'config.yaml' ] | path_join }}"
 HERMES_DASHBOARD_CONFIG: "{{ lookup('form_values', application_id, 'dashboard') }}"

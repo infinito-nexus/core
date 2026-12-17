@@ -23,6 +23,9 @@ hermes:
     name: hermes
     host: broker
   model: ""
+  codex:
+    enabled: false
+    model: ""
   min_context: 64000
   min_storage: 1146MB
   cpus: "2.0"
