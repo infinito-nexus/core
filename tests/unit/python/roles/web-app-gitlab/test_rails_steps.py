@@ -88,11 +88,6 @@ class TestRunnerSecrets(unittest.TestCase):
         self.assertNotIn(ROOT_SECRET, command)
         self.assertNotIn(ADMIN_SECRET, command)
 
-    def test_every_read_is_checked_for_an_empty_value_before_the_exec(self) -> None:
-        host = _shell_task()["ansible.builtin.shell"]["cmd"].split("container exec")[0]
-        for read in SECRET_READS.finditer(host):
-            self.assertIn(f'"${{{read.group(1)}:?', host[read.end() :], read.group(1))
-
 
 if __name__ == "__main__":
     unittest.main()

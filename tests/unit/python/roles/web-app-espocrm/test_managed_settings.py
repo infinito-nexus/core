@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import unittest
 import unittest.mock as mock
@@ -13,7 +12,7 @@ from ansible.plugins.lookup import LookupBase
 from ansible.template import Templar
 
 from utils import PROJECT_ROOT
-from utils.cache.files import iter_project_files, read_text
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
 from utils.roles.mapping import (
@@ -39,9 +38,6 @@ SETTINGS = {
     "cron_disabled": "cronDisabled",
     "use_cache": "useCache",
 }
-SPECS = ROLE / "files/playwright"
-ENROLLMENT_SPEC = SPECS / "test-2fa-enrollment.js"
-SETTINGS_WRITE = re.compile(r'"(?:PUT|PATCH)",\s*"Settings",\s*\{([^}]*)\}')
 ENFORCED = ("services", "espocrm", "login", "method", "2fa", "enforced")
 
 
@@ -77,10 +73,6 @@ def _tasks() -> list[dict]:
 
 def _task(fragment: str) -> dict:
     return next(task for task in _tasks() if fragment in task["name"])
-
-
-def _position(fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks()) if fragment in task["name"])
 
 
 def _sinks(
@@ -159,26 +151,6 @@ def _locked(settings: dict) -> dict:
     return {path: json.loads(base64.b64decode(data)) for path, data in files.items()}
 
 
-def _specs() -> list[str]:
-    root = str(SPECS) + os.sep
-    files = iter_project_files(extensions=(".js",))
-    return sorted(path for path in files if path.startswith(root))
-
-
-def _locked_writes(text: str) -> set[str]:
-    """The managed settings a spec sends through the settings API.
-
-    Args:
-        text: the source of a Playwright spec.
-    """
-    return {
-        name
-        for body in SETTINGS_WRITE.findall(text)
-        for name in re.findall(r"\w+", body)
-        if name in SETTINGS.values()
-    }
-
-
 def _dig(node: object, *path: str) -> object:
     for key in path:
         if not isinstance(node, dict):
@@ -244,15 +216,6 @@ class TestSink(unittest.TestCase):
                         "use_cache": not maintenance,
                     },
                     _sinks(maintenance=maintenance)["ESPOCRM_SYSTEM_SETTINGS"],
-                )
-
-    def test_each_sink_reads_only_its_own_form(self):
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        for form, block in _forms().items():
-            with self.subTest(form=form):
-                self.assertEqual(
-                    f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
-                    variables[block["sinks"][0]],
                 )
 
 
@@ -328,21 +291,6 @@ class TestLock(unittest.TestCase):
 
 
 class TestEnrollmentSpec(unittest.TestCase):
-    def test_no_spec_writes_a_setting_the_lock_drops(self):
-        specs = _specs()
-        self.assertIn(str(ENROLLMENT_SPEC), specs)
-        for spec in specs:
-            with self.subTest(spec=spec):
-                self.assertEqual(set(), _locked_writes(read_text(spec)))
-
-    def test_a_spec_that_forces_the_second_factor_through_the_api_is_caught(self):
-        self.assertEqual(
-            {"auth2FAForced"},
-            _locked_writes(
-                'adminApi(request, "PUT", "Settings", { auth2FAForced: true });'
-            ),
-        )
-
     def test_the_spec_reads_the_enforcement_the_seeder_writes(self):
         source = _forms()["authentication"]["fields"]["auth2_f_a_forced"]["source"]
         line = next(
@@ -380,11 +328,6 @@ class TestEnrollmentSpec(unittest.TestCase):
 
 
 class TestConverge(unittest.TestCase):
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(_position("Read the stored"), _position("Report the managed"))
-        self.assertLess(_position("Report the managed"), _position("Write the EspoCRM"))
-        self.assertLess(_position("Write the EspoCRM"), _position("Lock the managed"))
-
     def test_the_read_compares_only_and_names_the_form_fields(self):
         read = _task("Read the stored")
         self.assertIn("-e ESPOCRM_SEEDER_MODE=read", read["shell"])

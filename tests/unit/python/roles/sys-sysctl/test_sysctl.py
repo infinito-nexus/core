@@ -40,11 +40,6 @@ INCLUDE_MODULES = ("include_role", "ansible.builtin.include_role")
 VENDOR_DROPINS = ("10-coredump-debian.conf", "50-coredump.conf")
 CORENAME_MAX_SIZE = 128
 IDENTIFIER = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
-PROBED_HANDLER = {
-    "Archlinux": "/usr/lib/systemd/systemd-coredump",
-    "Debian": "/usr/lib/systemd/systemd-coredump",
-    "RedHat": "/usr/lib/systemd/systemd-coredump",
-}
 NAMESPACED_KEYS = (
     "net.ipv4.ip_forward",
     "net.ipv4.conf.all.rp_filter",
@@ -344,20 +339,6 @@ def _hub_context(root):
 
 
 class TestCorePatternDefault(unittest.TestCase):
-    def test_families_match_the_probed_handler(self):
-        families = {
-            distro["family"]
-            for distro in load_yaml_any(str(PROJECT_ROOT / "meta/distros.yml"))[
-                "distros"
-            ].values()
-        }
-        self.assertEqual(families, set(PROBED_HANDLER))
-        for family in sorted(families):
-            with self.subTest(family=family):
-                self.assertEqual(
-                    _role_vars()["SYS_SYSCTL_CORE_HANDLER"], PROBED_HANDLER[family]
-                )
-
     def test_pipe_where_the_handler_exists(self):
         self.assertEqual(
             _resolve(handler_exists=True)["SYS_SYSCTL_PARAMETERS"][CORE_KEY],
@@ -445,21 +426,6 @@ class TestDropIn(unittest.TestCase):
         self.assertIsNotNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "wazuh-indexer"))
         self.assertIn("sysctl", raw["SYS_SYSCTL_OWNER_RESERVED"])
         self.assertIsNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "../etc"))
-
-    def test_retired_files_are_cleaned_only_after_the_apply(self):
-        names = [t["name"] for t in _tasks()]
-        apply = next(
-            i
-            for i, t in enumerate(_tasks())
-            if t.get("ansible.posix.sysctl", {}).get("state") == "present"
-        )
-        retire = next(
-            i
-            for i, t in enumerate(_tasks())
-            if t.get("ansible.posix.sysctl", {}).get("state") == "absent"
-        )
-        self.assertLess(apply, retire, names)
-        self.assertFalse(_tasks()[retire]["ansible.posix.sysctl"]["reload"])
 
 
 class TestDropInDirectory(unittest.TestCase):

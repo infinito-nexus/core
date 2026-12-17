@@ -23,10 +23,6 @@ ROLE = PROJECT_ROOT / "roles" / APPLICATION
 FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-SECURITY_TASKS = ROLE / "tasks" / "security.yml"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
-RESOLVE = "stalwart_ban_periods_current"
-APPLY = "security/apply.yml"
 SECONDS = 60
 BAN_FIELDS = ("authBanPeriod", "abuseBanPeriod", "loiterBanPeriod", "scanBanPeriod")
 
@@ -56,14 +52,6 @@ def _application(period_ms: int) -> dict:
             }
         }
     }
-
-
-def _tasks() -> list[dict]:
-    return load_yaml_any(str(SECURITY_TASKS), default_if_missing=[])
-
-
-def _index(fragment: str) -> int:
-    return next(index for index, task in enumerate(_tasks()) if fragment in str(task))
 
 
 class TestSecurityForms(unittest.TestCase):
@@ -109,20 +97,6 @@ class TestSecurityForms(unittest.TestCase):
                     f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
                     variables[sink],
                 )
-
-    def test_the_drift_report_runs_after_the_read_and_before_the_apply(self) -> None:
-        resolve = _index(RESOLVE)
-        report = _index(DRIFT_TASKS)
-        apply = _index(APPLY)
-        self.assertLess(resolve, report)
-        self.assertLess(report, apply)
-        self.assertEqual(
-            {
-                "security": "{{ stalwart_ban_periods_current }}",
-                "http": "{{ stalwart_http_settings_current }}",
-            },
-            _tasks()[report]["vars"]["forms_drift_current"],
-        )
 
 
 if __name__ == "__main__":

@@ -278,18 +278,6 @@ class TestExportEnvironment(unittest.TestCase):
             ["EXPORT_MAIL_FROM is not set"],
         )
 
-    def test_the_export_environment_reads_no_secret(self):
-        declared = load_yaml_str(read_text(str(VARS)))
-        self.assertEqual(secret_findings(declared["SEMAPHORE_EXPORT_VARIABLES"]), [])
-
-    def test_negative_control_a_planted_secret_is_reported(self):
-        declared = load_yaml_str(read_text(str(VARS)))
-        planted = {
-            **declared["SEMAPHORE_EXPORT_VARIABLES"],
-            "KC_CLIENT_SECRET": "{{ SEMAPHORE_WORKSPACES_SECRETS.KC_CLIENT_SECRET }}",
-        }
-        self.assertEqual(secret_findings(planted), ["KC_CLIENT_SECRET reads a secret"])
-
     def test_the_mail_flags_follow_the_platform_mail_settings(self):
         for tls in (True, False):
             for auth in (True, False):

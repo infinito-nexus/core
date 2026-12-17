@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
-import re
-import subprocess
 import unittest
 from urllib.parse import urlparse
 
@@ -59,18 +56,6 @@ COHOST = assert_task(
 )
 
 
-def _list_after(key: str) -> list[str]:
-    block = re.search(rf"^\s*{key}:\n((?:\s+- .+\n)+)", COMPOSE, re.MULTILINE)
-    return [line.strip()[2:] for line in block.group(1).splitlines()] if block else []
-
-
-def _readme_section(title: str) -> str:
-    match = re.search(
-        rf"^## {title}\n(.*?)(?=^## |\Z)", README, re.MULTILINE | re.DOTALL
-    )
-    return match.group(1) if match else ""
-
-
 def _include(target: str) -> dict:
     for task in TASK_LIST:
         if target in str(task.get("ansible.builtin.include_tasks", "")):
@@ -121,24 +106,6 @@ class TestImage(unittest.TestCase):
             proxmox_package_pins({"a": "1:2.0~rc1+deb13-1"}), "a=1:2.0~rc1+deb13-1"
         )
 
-    def test_dockerfile_check_refuses_smuggled_and_unpinned_words(self):
-        line = next(
-            line for line in DOCKERFILE.splitlines() if "for pin in" in line
-        ).strip()
-        script = line.removeprefix("&& ").removesuffix(" \\")
-        for pins, code in (
-            ("a=1.0 b=2.0", 0),
-            ("a=1.0 evil-pkg", 1),
-            ("a=1.0 b=", 1),
-        ):
-            result = subprocess.run(
-                ["sh", "-c", script],
-                env={"PROXMOX_PACKAGES": pins, "PATH": os.environ["PATH"]},
-                capture_output=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, code, pins)
-
     def test_keyring_is_checked_against_its_sha512(self):
         self.assertIn('test -n "${PROXMOX_KEYRING_SHA512}"', DOCKERFILE)
         self.assertIn("sha512sum -c -", DOCKERFILE)
@@ -153,38 +120,11 @@ class TestImage(unittest.TestCase):
         ):
             self.assertNotIn(needle, DOCKERFILE)
 
-    def test_every_build_argument_is_passed(self):
-        for arg in re.findall(r"^ARG (\w+)$", DOCKERFILE, re.MULTILINE):
-            self.assertIn(f"{arg}:", COMPOSE, arg)
-
 
 class TestModes(unittest.TestCase):
     def test_compose_only(self):
         self.assertTrue(PROXMOX["modes"]["compose"]["enabled"])
         self.assertFalse(PROXMOX["modes"]["swarm"]["enabled"])
-
-
-class TestGrants(unittest.TestCase):
-    def test_every_device_and_capability_has_a_reason(self):
-        reasons = _readme_section("Devices, capabilities and namespaces")
-        grants = _list_after("devices") + _list_after("cap_add")
-        self.assertTrue(grants)
-        for grant in grants:
-            self.assertRegex(reasons, rf"\*\*`{re.escape(grant)}`:\*\* \S", grant)
-        self.assertIn("**`cgroup: private`:**", reasons)
-        self.assertIn("**Host namespaces:** none", reasons)
-        self.assertIn("userns-remap", reasons)
-        self.assertIn("8006 as `127.0.0.1:7992`", reasons)
-
-    def test_no_host_namespace_and_not_privileged(self):
-        for forbidden in (
-            "privileged:",
-            "network_mode:",
-            "pid:",
-            "ipc:",
-            "userns_mode:",
-        ):
-            self.assertNotIn(forbidden, COMPOSE)
 
 
 HOSTVARS = {
@@ -295,11 +235,6 @@ class TestGates(unittest.TestCase):
         self.assertIs(SERVICES["tor"]["shared"], False)
         for variant in VARIANTS:
             self.assertNotIn("tor", variant["services"])
-
-    def test_gates_are_the_stack_guard_and_not_the_role_flow(self):
-        names = {task.get("name", "") for task in TASK_LIST}
-        for gate in (SSO_GATE, NO_ONION, COHOST):
-            self.assertNotIn(gate["name"], names)
 
 
 class TestHostChecks(unittest.TestCase):
@@ -465,11 +400,6 @@ class TestHostChecks(unittest.TestCase):
 
 
 CSP = load_yaml_any(str(ROLE / ROLE_FILE_META_CSP), default_if_missing={})
-PLAYWRIGHT_ENV = read_text(str(ROLE / "templates" / "playwright.env.j2"))
-
-
-def _persona_blocked(env_text: str, persona: str) -> bool:
-    return bool(re.search(rf"(?m)^PERSONA_{persona}_BLOCKED=true$", env_text))
 
 
 class TestLogin(unittest.TestCase):
@@ -523,17 +453,6 @@ class TestLogin(unittest.TestCase):
                 "script-src": {"unsafe-eval": True},
                 "script-src-elem": {"unsafe-inline": True},
             },
-        )
-
-    def test_administrator_persona_runs_and_biber_stays_blocked(self):  # nocheck: test.text-presence -- parses the PERSONA_*_BLOCKED keys of the env template  # fmt: skip
-        self.assertFalse(_persona_blocked(PLAYWRIGHT_ENV, "ADMINISTRATOR"))
-        self.assertTrue(_persona_blocked(PLAYWRIGHT_ENV, "BIBER"))
-
-    def test_negative_control_a_restored_administrator_block_is_seen(self):
-        self.assertTrue(
-            _persona_blocked(
-                PLAYWRIGHT_ENV + "PERSONA_ADMINISTRATOR_BLOCKED=true\n", "ADMINISTRATOR"
-            )
         )
 
 

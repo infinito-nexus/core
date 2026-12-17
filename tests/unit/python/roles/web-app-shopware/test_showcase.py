@@ -16,7 +16,6 @@ from utils.roles.mapping import ROLE_FILE_META_VARIANTS, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-shopware"
 PLAYWRIGHT_ENV = ROLE / "templates/playwright.env.j2"
-RUNTIME_GATE = re.compile(r"RUNTIME in \[[^\]]*\]")
 SEED = "Seed the showcase"
 SHOWCASE = {
     "customerEmail": "design-showcase@shop.example",
@@ -96,14 +95,6 @@ class TestShowcaseSeed(unittest.TestCase):
         ):
             with self.subTest(design=design, runtime=runtime):
                 self.assertFalse(_gate(design, runtime))
-
-    def test_the_runtime_list_is_the_one_the_playwright_stage_gates_on(self) -> None:
-        stage = read_text(str(PROJECT_ROOT / "tasks/stages/02_server.yml"))
-        playwright = stage[stage.index("test-e2e-playwright") :]
-        self.assertEqual(
-            RUNTIME_GATE.findall(_vars()["SHOPWARE_SHOWCASE_ENABLED"]),
-            RUNTIME_GATE.findall(playwright)[:1],
-        )
 
     def test_only_variant_zero_enables_the_design_that_seeds(self) -> None:
         variants = load_yaml_any(str(ROLE / ROLE_FILE_META_VARIANTS))

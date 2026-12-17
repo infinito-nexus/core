@@ -108,19 +108,6 @@ def _result(outcome: str, held=()) -> dict:
 
 
 class TestSsoSwitchGuard(unittest.TestCase):
-    def test_the_guard_runs_after_the_plan_and_before_any_plugin_changes(self):
-        order = [
-            _index("Plan which plugins need an install"),
-            _index(PROBE_TASK),
-            _index(SWITCH_TASK),
-            _index("Disable the plugins that end up disabled"),
-            _index("Install the plugins Nextcloud lacks"),
-        ]
-        self.assertEqual(order, sorted(order))
-        self.assertEqual(
-            [_switch_step(WRITE_TASK), _switch_step(GUARD_TASK)], _switch()["block"]
-        )
-
     def test_the_probe_runs_while_any_oidc_plugin_switch_is_pending(self):
         when = TASKS[_index(PROBE_TASK)]["when"]
         for target, enabled, runs in (

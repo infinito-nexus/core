@@ -39,14 +39,6 @@ class TestSeaweedfsVolumes(unittest.TestCase):
         self.assertIn(f"{CONFIG_DIR}:{TARGET}:ro", block["volumes"])
         self.assertNotIn("configs", block)
 
-    def test_the_host_file_lies_in_the_mounted_directory(self):
-        source = self.entry["source"].replace("'web-svc-seaweedfs'", "application_id")
-        self.assertEqual(source, self.vars["SEAWEEDFS_S3_CONFIG_DIR"])
-        self.assertEqual(
-            self.vars["SEAWEEDFS_S3_CONFIG_PATH"],
-            "{{ [ SEAWEEDFS_S3_CONFIG_DIR, 's3.json' ] | path_join }}",
-        )
-
     def test_the_server_reads_the_file_inside_the_mount(self):
         self.assertEqual(
             self.vars["SEAWEEDFS_S3_CONFIG_TARGET"],

@@ -14,9 +14,7 @@ from pathlib import Path
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import iter_project_files
 
-_unit = importlib.import_module(
-    "tests.unit.python.cli.contributing.role.skeleton.test_sparse"
-)
+_unit = importlib.import_module("tests.lint.cli.contributing.role.skeleton.test_sparse")
 _patterns = _unit._patterns
 MANIFESTS = {
     "web-app-cst-skeleton-sparse-probe": json.dumps(

@@ -804,23 +804,6 @@ class TestRunnerIsolation(unittest.TestCase):
             [f for f in server_runner_findings(self.server_env) if "MODE" in f], []
         )
 
-    def test_the_server_holds_no_registration_token(self):
-        self.assertEqual(server_runner_findings(self.server_env), [])
-
-    def test_negative_control_a_registration_token_is_reported(self):
-        drifted = f"{self.server_env}SEMAPHORE_RUNNER_REGISTRATION_TOKEN=x\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            ["the server env sets SEMAPHORE_RUNNER_REGISTRATION_TOKEN"],
-        )
-
-    def test_negative_control_disabled_global_runners_are_reported(self):
-        drifted = f"{self.server_env}{GLOBAL_RUNNERS_DISABLED}\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            [f"the server env sets {GLOBAL_RUNNERS_DISABLED}"],
-        )
-
     def test_negative_control_a_key_in_the_runner_env_is_reported(self):
         drifted = f"{self.runner_env}SEMAPHORE_APP_CONTROL_PRIVATE_KEY=x\n"
         self.assertEqual(

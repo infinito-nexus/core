@@ -11,9 +11,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from ._fake_bao import install, read_state, run
 
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-openbao.test_tenant_versions"
-)
+_unit = importlib.import_module("tests.lint.roles.web-app-openbao.test_tenant_versions")
 
 
 def command() -> list[str]:

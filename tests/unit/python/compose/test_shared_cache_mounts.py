@@ -62,15 +62,6 @@ def _mount(entry: str | dict) -> tuple[str, str]:
     return ("", parts[0]) if len(parts) == 1 else (parts[0], parts[1])
 
 
-def _compose_files() -> list[dict]:
-    paths = [
-        PROJECT_ROOT / "compose.yml",
-        *sorted(PROJECT_ROOT.glob("compose/**/*.yml")),
-    ]
-    docs = [load_yaml_any(str(path)) for path in paths]
-    return [doc for doc in docs if isinstance(doc, dict) and "services" in doc]
-
-
 class TestComposeSlot(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = _load("compose", "shared-cache.override.yml")["services"][
@@ -164,25 +155,6 @@ class TestSharedCacheLeavesOtherCachesAlone(unittest.TestCase):
                     self.assertEqual(
                         sorted(service.get("environment", {})), environment
                     )
-
-
-class TestNoSharedDockerDataRoot(unittest.TestCase):
-    def test_no_two_services_and_no_shared_cache_back_one_docker_data_root(
-        self,
-    ) -> None:
-        owners: dict[str, set[str]] = {}
-        for doc in _compose_files():
-            for name, service in doc["services"].items():
-                for entry in (service or {}).get("volumes", []):
-                    source, target = _mount(entry)
-                    if source and (
-                        target == "/var/lib/docker"
-                        or _var(target) == "INFINITO_DOCKER_MOUNT"
-                    ):
-                        owners.setdefault(source, set()).add(name)
-        self.assertTrue(owners)
-        self.assertEqual({s: n for s, n in owners.items() if len(n) > 1}, {})
-        self.assertEqual([s for s in owners if SHARED in s or HOST_PACMAN in s], [])
 
 
 if __name__ == "__main__":

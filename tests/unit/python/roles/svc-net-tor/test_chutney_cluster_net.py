@@ -8,7 +8,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.meta.port_bands import load_port_bands
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
 
@@ -19,7 +18,6 @@ from .test_egress_route import _egress, chain, render
 ROLE = PROJECT_ROOT / "roles/svc-net-tor"
 DOCKERFILE = ROLE / "files/Dockerfile"
 ENTRYPOINT = ROLE / "files/shell/entrypoint.sh"
-COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 TORRC = ROLE / "templates/torrc.j2"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 TOR = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["tor"]
@@ -28,8 +26,6 @@ LOOPBACK = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))[
     "NETWORK_LOOPBACK_IPV4"
 ]
 EPHEMERAL_START = 32768
-_BUILD_ARG = re.compile(r'^\s+(TOR_\w+):\s+"\{\{ (\w+) \}\}"$', re.MULTILINE)
-_DOCKER_ARG = re.compile(r"^ARG (\w+)$", re.MULTILINE)
 _INCLUDE = re.compile(r"^%include (\S+)$", re.MULTILINE)
 _SPOOF_RULE = re.compile(
     r"^fib saddr \. iif oif missing (?P<protocol>tcp|udp) dport \{ (?P<ports>.+) \} drop$"
@@ -92,20 +88,6 @@ class TestChutneyClusterNet(unittest.TestCase):
             f'"${{TOR_CHUTNEY_ADDRESS}}" {include}\n',
             read_text(str(ENTRYPOINT)),
         )
-
-    def test_the_compose_build_passes_exactly_the_args_the_image_declares(
-        self,
-    ) -> None:
-        passed = dict(_BUILD_ARG.findall(read_text(str(COMPOSE))))
-        self.assertEqual(
-            set(passed), set(_DOCKER_ARG.findall(read_text(str(DOCKERFILE))))
-        )
-        chutney = {arg: var for arg, var in passed.items() if "CHUTNEY" in arg}
-        self.assertEqual(len(chutney), 5)
-        for arg, var in chutney.items():
-            with self.subTest(arg=arg):
-                self.assertEqual(var, arg)
-                self.assertIn(var, VARS)
 
     def test_the_net_listens_on_the_stack_host_in_swarm_and_loopback_in_compose(
         self,

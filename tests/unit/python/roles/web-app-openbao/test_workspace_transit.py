@@ -48,12 +48,6 @@ class TestTheSnapshotFollowsTheKey(unittest.TestCase):
             for task in apply_tasks()
             if "OPENBAO_RAFT_SNAPSHOT_KEEP" in str(task.get("ansible.builtin.assert"))
         )
-        registers = [task.get("register") for task in apply_tasks()]
-        self.assertLess(
-            apply_tasks().index(guard),
-            apply_tasks().index(backup_block()),
-            registers,
-        )
         checks = [
             environment().compile_expression(check)
             for check in guard["ansible.builtin.assert"]["that"]

@@ -1,18 +1,23 @@
-import importlib
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import read_text
+from utils.cache.files import PROJECT_ROOT, read_text
 
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-mobilizon.files.test_dockerfile"
-)
-DOCKERFILE = _unit.DOCKERFILE
-ERTS_LISTING = _unit.ERTS_LISTING
-REMOVAL_HINT = _unit.REMOVAL_HINT
-_instructions = _unit._instructions
+DOCKERFILE = PROJECT_ROOT / "roles/web-app-mobilizon/files/Dockerfile"
+ERTS_LISTING = "ls -d /erts-*"
+REMOVAL_HINT = "Drop this Dockerfile and the custom build of web-app-mobilizon"
+
+
+def _instructions(dockerfile: str) -> list[str]:
+    """Return every instruction with its continuation lines joined.
+
+    Args:
+      dockerfile: text of the Dockerfile.
+    """
+    joined = dockerfile.replace("\\\n", "").splitlines()
+    return [line.strip() for line in joined if line.strip()]
 
 
 def _guard(dockerfile: str) -> str:

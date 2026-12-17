@@ -237,20 +237,10 @@ ROLE_REMOVERS = {
     "sys-ctl-rpr-container-soft",
     "sys-svc-compose",
 }
-HOST_SOCKET = re.compile(r"docker\.sock|/var/run/docker\b")
-LOCAL_STACK = ("compose.yml", "compose/")
 
 
 def _relative(path: str) -> str:
     return PurePath(path).relative_to(PROJECT_ROOT).as_posix()
-
-
-def _local_stack_files() -> dict[str, str]:
-    return {
-        rel: read_text(path)
-        for path in iter_project_files()
-        if (rel := _relative(path)).startswith(LOCAL_STACK)
-    }
 
 
 def _role_removers() -> set[str]:
@@ -442,19 +432,6 @@ class TestDeployStackLifecycle(unittest.TestCase):
         unit = {"stray.service": "[Service]\nExecStart=make compose-down\n"}
         makefile = _unit_makefile(unit) + self.makefile
         self.assertIn("unit-0", reaching(makefile, self.graph, self.sinks))
-
-    def test_no_local_stack_mounts_the_host_docker_socket(self) -> None:
-        self.assertEqual(
-            [
-                rel
-                for rel, text in _local_stack_files().items()
-                if HOST_SOCKET.search(text)
-            ],
-            [],
-        )
-        self.assertTrue(
-            HOST_SOCKET.search("- /var/run/docker.sock:/var/run/docker.sock\n")
-        )
 
     def test_the_role_scripts_that_remove_projects_or_containers_are_pinned(
         self,

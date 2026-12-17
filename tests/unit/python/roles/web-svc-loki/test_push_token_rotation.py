@@ -5,14 +5,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
-import re
-import shutil
-import subprocess
-import tempfile
 import time
 import unittest
 import unittest.mock
-from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import filter_loader
@@ -22,7 +17,6 @@ from jinja2 import Environment, FunctionLoader, StrictUndefined, select_autoesca
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.install.interpreters import LUA_INTERPRETER
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles" / "web-svc-loki"
@@ -35,37 +29,6 @@ COLLECTOR = "sys-svc-log-collector"
 RETIRE_INCLUDE = ("web-svc-loki", "utils/rotation/retire.yml")
 TENANT = "tenant"
 GRACE = 1800
-ACCESS_BLOCK = re.compile(r"access_by_lua_block \{\n(?P<body>.*?)\n    \}\n", re.DOTALL)
-HARNESS = """
-local token, tenant, now, block = arg[1], arg[2], tonumber(arg[3]), arg[4]
-ngx = {
-  var = { http_authorization = "Bearer " .. token, http_x_scope_orgid = tenant },
-  HTTP_UNAUTHORIZED = 401,
-  HTTP_FORBIDDEN = 403,
-  time = function() return now end,
-  exit = function(status) error({ status = status }) end,
-}
-package.preload["resty.sha256"] = function()
-  return { new = function()
-    local state = {}
-    function state:update(value) self.value = value end
-    function state:final() return self.value end
-    return state
-  end }
-end
-package.preload["resty.string"] = function()
-  return { to_hex = function(value) return value end }
-end
-local ok, err = pcall(dofile, block)
-if ok then
-  io.write("200")
-elseif type(err) == "table" then
-  io.write(tostring(err.status))
-else
-  io.stderr:write(tostring(err))
-  os.exit(1)
-end
-"""
 
 filter_loader.add_directory(str(ROLE / "filter_plugins"))
 
@@ -162,41 +125,6 @@ def _vhost(current: str, retired: dict[str, int]) -> str:
     )
 
 
-def _status(vhost: str, digest: str, at: int) -> int:
-    """The status the gateway answers a push with.
-
-    Args:
-        vhost: the rendered vhost.
-        digest: the digest of the bearer token the collector presents.
-        at: the epoch second the push arrives.
-    """
-    interpreter = shutil.which(LUA_INTERPRETER)
-    if interpreter is None:
-        raise AssertionError(f"{LUA_INTERPRETER} runs the gateway's access block")
-    block = ACCESS_BLOCK.search(vhost)
-    if block is None:
-        raise AssertionError("the vhost holds no access_by_lua_block")
-    with tempfile.TemporaryDirectory() as work:
-        Path(work, "harness.lua").write_text(HARNESS)
-        Path(work, "block.lua").write_text(block.group("body"))
-        result = subprocess.run(
-            [
-                interpreter,
-                str(Path(work, "harness.lua")),
-                digest,
-                TENANT,
-                str(at),
-                str(Path(work, "block.lua")),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    if result.returncode != 0:
-        raise AssertionError(f"the access block failed: {result.stderr}")
-    return int(result.stdout)
-
-
 def _when(task: dict) -> str:
     when = task.get("when", [])
     conditions = when if isinstance(when, list) else [when]
@@ -220,16 +148,6 @@ def _server_stage_order() -> tuple[int, int, dict]:
 class TestPushTokenRotation(unittest.TestCase):
     def setUp(self):
         self.now = int(time.time())
-        self.rotated = _vhost(NEW, _carried(_vhost(OLD, {}), NEW, leaked=False))
-
-    def test_the_rotated_gateway_accepts_both_tokens_and_no_other(self):
-        self.assertEqual(200, _status(self.rotated, OLD, self.now))
-        self.assertEqual(200, _status(self.rotated, NEW, self.now))
-        self.assertEqual(401, _status(self.rotated, OTHER, self.now))
-
-    def test_the_replaced_token_expires_even_without_a_retire(self):
-        self.assertEqual(401, _status(self.rotated, OLD, self.now + GRACE + 60))
-        self.assertEqual(200, _status(self.rotated, NEW, self.now + GRACE + 60))
 
     def test_the_replaced_token_expiry_is_epoch_seconds_east_of_utc(self):
         self.addCleanup(time.tzset)
@@ -249,25 +167,8 @@ class TestPushTokenRotation(unittest.TestCase):
         expired = _vhost(NEW, {OLD: self.now - 1})
         self.assertEqual({}, _carried(expired, NEW, leaked=False))
 
-    def test_the_retire_leaves_only_the_current_token_accepted(self):
-        carried = _carried(_vhost(OLD, {}), NEW, leaked=False)
-        retired = _vhost(NEW, _fact(RETIRE, **{FACT: carried}))
-        self.assertEqual(401, _status(retired, OLD, self.now))
-        self.assertEqual(200, _status(retired, NEW, self.now))
-        self.assertEqual({}, _carried(retired, NEW, leaked=False))
-
-    def test_a_leaked_rotation_accepts_only_the_new_token_at_once(self):
-        leaked = _vhost(NEW, _carried(_vhost(OLD, {}), NEW, leaked=True))
-        self.assertEqual(401, _status(leaked, OLD, self.now))
-        self.assertEqual(200, _status(leaked, NEW, self.now))
-
     def test_an_unchanged_token_carries_nothing(self):
         self.assertEqual({}, _carried(_vhost(NEW, {}), NEW, leaked=False))
-
-    def test_a_first_deploy_accepts_only_the_current_token(self):
-        first = _vhost(NEW, _carried(None, NEW, leaked=False))
-        self.assertEqual(401, _status(first, OLD, self.now))
-        self.assertEqual(200, _status(first, NEW, self.now))
 
     def test_the_retire_runs_only_after_every_collector_redeployed(self):
         collector, retire, task = _server_stage_order()

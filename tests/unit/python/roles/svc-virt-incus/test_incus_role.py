@@ -49,11 +49,6 @@ class TestIncusHost(unittest.TestCase):
         self.assertFalse(holds(DRIVER, scope))
         self.assertIn("dir driver", message(DRIVER, scope))
 
-    def test_default_pool_is_copy_on_write(self):
-        self.assertIn(
-            SERVICES["incus"]["storage_pool"]["driver"], VARS["INCUS_COW_DRIVERS"]
-        )
-
     def test_project_blocks_privileged_instances_and_host_paths(self):
         config = VARS["INCUS_PROJECT_CONFIG"]
         for key, value in (

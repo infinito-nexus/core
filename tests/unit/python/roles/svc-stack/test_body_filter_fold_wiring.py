@@ -24,8 +24,6 @@ VHOST = STACK / "tasks" / "proxy" / "vhost.yml"
 SETTLE = STACK / "tasks" / "proxy" / "settle.yml"
 INJ_TASKS = ROLES / "sys-front-inj-all" / ROLE_FILE_TASKS_MAIN
 INJ_STANDALONE = ROLES / "sys-front-inj-all" / "tasks" / "standalone.yml"
-LUA_PATH = "lookup('nginx', 'files.lua', front_proxy_domain)"
-LUA_SOURCE = "'roles/sys-front-inj-all/templates/body_filter.lua.j2'"
 LUA_SCOPE = (
     "template_vars={'application_id': front_proxy_application_id, "
     "'domain': front_proxy_domain}"
@@ -106,16 +104,6 @@ class TestTheVhostWriteCarriesTheLua(unittest.TestCase):
         cls.deploy = _named(cls.tasks, "🚀 Deploy NGINX config")
         cls.files = _flat(cls.deploy["stack_host_contents"]["files"])
 
-    def test_the_lua_is_the_first_file_and_skipped_off_the_stack_host(self):
-        lua = self.files.index(LUA_PATH)
-        self.assertLess(lua, self.files.index("protocol='http'"))
-        self.assertLess(lua, self.files.index("front_proxy_domain_conf_dst_resolved"))
-        self.assertIn(
-            f"lookup('template_shallow', lookup('path_absolute', {LUA_SOURCE}), "
-            f"{LUA_SCOPE})}}] if IS_STACK_HOST | bool else [])",
-            self.files,
-        )
-
     def test_the_lua_scope_matches_the_include_params(self):
         include = _named(self.tasks, "📌 CSP/INJ")["vars"]
         self.assertEqual(
@@ -126,24 +114,6 @@ class TestTheVhostWriteCarriesTheLua(unittest.TestCase):
             },
         )
         self.assertIn(LUA_SCOPE, self.files)
-
-    def test_the_lua_renders_from_the_template_the_action_rendered(self):
-        inj = _named(_tasks(INJ_STANDALONE), "📄 Render body_filter Lua")
-        self.assertIn(
-            f"'{'roles/sys-front-inj-all/templates/'}{inj['stack_host_template']['src']}'",
-            self.files,
-        )
-        self.assertEqual(
-            _flat(inj["stack_host_template"]["dest"]),
-            "{{ " + LUA_PATH.replace("front_proxy_domain", "domain") + " }}",
-        )
-
-    def test_mode_handler_and_diff_match_the_action(self):
-        inj = _named(_tasks(INJ_STANDALONE), "📄 Render body_filter Lua")
-        args = self.deploy["stack_host_contents"]
-        self.assertEqual(args["mode"], inj["stack_host_template"]["mode"])
-        self.assertEqual(self.deploy["notify"], inj["notify"])
-        self.assertEqual(args["diff_paths"], ["{{ " + LUA_PATH + " }}"])
 
     def test_injection_runs_before_the_write_and_the_settle_after_it(self):
         names = [str(t.get("name", "")) for t in self.tasks]

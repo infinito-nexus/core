@@ -18,7 +18,6 @@ from ._volumes import load_volumes, resolve_user_id
 ROLE_ID = "web-app-semaphore"
 ROLE = PROJECT_ROOT / "roles" / ROLE_ID
 PROVISION = ROLE / "files" / "python" / "provision.py"
-README = ROLE / "README.md"
 CATALOGS = "semaphore_provision_catalogs"
 RUNNER = "provision-runner"
 OTHER_RUNNERS = ("task-runner", "deploy-runner", "workspaces-runner", "export-runner")
@@ -254,36 +253,6 @@ class TestCatalogMount(unittest.TestCase):
                 f"{RUNNER} mounts [], expected ['{HOST_DIR}:{self.target}:ro']",
                 f"export-runner mounts ['{HOST_DIR}:{self.target}:ro'], expected []",
             ],
-        )
-
-
-def readme_findings(text, variables):
-    """Args:
-        text: the README.
-        variables: ``SEMAPHORE_PROVISION_VARIABLES``.
-
-    Returns:
-        One finding per platform variable the README does not name.
-    """
-    return [f"{name} is not named" for name in variables if f"`{name}`" not in text]
-
-
-class TestProvisionEnvironmentReadme(unittest.TestCase):
-    def setUp(self):
-        self.text = read_text(str(README))
-        self.variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "SEMAPHORE_PROVISION_VARIABLES"
-        ]
-
-    def test_the_readme_names_the_provision_environment(self):
-        self.assertEqual(readme_findings(self.text, self.variables), [])
-        self.assertIn("`SEMAPHORE_PROVISION_VARIABLES`", self.text)
-
-    def test_negative_control_a_dropped_name_is_reported(self):
-        planted = self.text.replace("`PROVISION_CATALOG_DIR`", "")
-        self.assertEqual(
-            readme_findings(planted, self.variables),
-            ["PROVISION_CATALOG_DIR is not named"],
         )
 
 

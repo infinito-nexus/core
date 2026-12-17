@@ -29,8 +29,6 @@ SQL = ROLE / "files" / "sql" / "login-source-settings.sql"
 FINGERPRINT_SQL = ROLE / "files" / "sql" / "oauth-source-fingerprint.sql"
 RESTART = "tasks/utils/restart.yml"
 FILTER = ROLE / "filter_plugins" / "gitea_auth_source_held.py"
-LOADER = ROLE / "templates" / "javascript.js.j2"
-RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 ARGS = {
     "ldap_source": ("GITEA_LDAP_AUTH_ARGS", "GITEA_LDAP_SOURCE"),
     "oauth_source": ("GITEA_OIDC_AUTH_ARGS", "GITEA_OAUTH_SOURCE"),
@@ -201,10 +199,6 @@ class TestTheRendererLocksOnlyTheDeploymentsSources(unittest.TestCase):
             len(entries),
         )
 
-    def test_the_loader_includes_the_shared_renderer(self) -> None:
-        self.assertIn(RENDERER, read_text(str(LOADER)))
-        self.assertIs(True, load_yaml_any(str(SERVICES))["javascript"]["enabled"])
-
 
 class TestTheDriftReadsWhatGiteaStores(unittest.TestCase):
     def test_the_ldap_source_reads_back_in_the_form_the_deploy_writes(self) -> None:
@@ -256,21 +250,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
         oidc = _index(tasks, lambda task: "setup/oidc.yml" in str(task))
         self.assertLess(drift, oidc)
         self.assertEqual("oauth_source", tasks[drift]["vars"]["gitea_auth_drift_form"])
-
-    def test_the_ldap_drift_reads_the_kept_source_before_the_write(self) -> None:
-        tasks = _tasks(LDAP_SETUP)
-        plan = _index(tasks, lambda task: "gitea_ldap_source_plan" in str(task))
-        drift = _index(tasks, lambda task: "setup/drift.yml" in str(task))
-        writes = [
-            index
-            for index, task in enumerate(tasks)
-            if "add-ldap" in str(task) or "update-ldap" in str(task)
-        ]
-        self.assertLess(plan, drift)
-        self.assertLess(drift, min(writes))
-        self.assertEqual(
-            "{{ ldap_source_plan.keep }}", tasks[drift]["vars"]["gitea_auth_drift_id"]
-        )
 
 
 def _fingerprint(tasks: list[dict], register: str) -> int:

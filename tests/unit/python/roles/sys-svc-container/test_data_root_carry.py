@@ -16,9 +16,7 @@ _ROLE = PROJECT_ROOT / "roles" / "sys-svc-container"
 _TASKS = _ROLE / "tasks"
 _WRITER = _TASKS / "daemon_config.yml"
 _VARIABLE = "SYS_SVC_CONTAINER_DATA_ROOT"
-_READ = "🔎 Read the docker daemon config already on this host"
 _CARRY = "📦 Carry a data-root someone else already set"
-_RENDER = "🧩 Render the container daemon config"
 
 _spec = importlib.util.spec_from_file_location(
     "daemon_config", _ROLE / "filter_plugins" / "daemon_config.py"
@@ -36,17 +34,6 @@ def _tasks(path: Path) -> list[dict[str, Any]]:
         Its tasks, trusted as templates.
     """
     return DataLoader().load_from_file(str(path), trusted_as_template=True) or []
-
-
-def _names(path: Path) -> list[str]:
-    """
-    Args:
-        path: a task file of the role.
-
-    Returns:
-        The unrendered names of its tasks.
-    """
-    return [task.get("name", "") for task in _tasks(path)]
 
 
 def _setters(path: Path) -> list[str]:
@@ -101,16 +88,6 @@ def _slurp(config: dict[str, Any]) -> dict[str, Any]:
 
 
 class TestDataRootCarry(unittest.TestCase):
-    def test_the_writer_reads_the_data_root_before_it_renders(self) -> None:
-        names = _names(_WRITER)
-        self.assertLess(names.index(_READ), names.index(_CARRY))
-        self.assertLess(
-            names.index(_CARRY),
-            names.index(_RENDER),
-            "daemon.json.j2 reads the data-root, so every path that includes "
-            "daemon_config.yml, bare kata and agent-broker hosts too, must set it first",
-        )
-
     def test_only_the_writer_sets_the_data_root(self) -> None:
         paths = sorted(
             path

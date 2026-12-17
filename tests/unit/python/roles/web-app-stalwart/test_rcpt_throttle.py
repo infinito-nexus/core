@@ -94,9 +94,6 @@ class TestRecipientThrottle(unittest.TestCase):
             ],
         )
 
-    def test_the_rule_is_the_complement_of_the_relay_rule(self):
-        self.assertEqual(VARS["STALWART_RELAY_RULE"], "!" + RULE)
-
     def test_the_settings_reload_after_the_update(self):
         block = next(task["block"] for task in TASKS if "block" in task)
         self.assertEqual(

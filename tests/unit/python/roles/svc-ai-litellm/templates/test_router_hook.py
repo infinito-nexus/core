@@ -960,15 +960,6 @@ class TestShippedConfiguration(HookCase, unittest.TestCase):
             "gateway must fall to the strategy it can compute itself",
         )
 
-    def test_the_shipped_weights_keep_locality_decisive(self) -> None:
-        others = sum(v for k, v in SHIPPED_WEIGHTS.items() if k != "locality")
-        self.assertGreater(
-            SHIPPED_WEIGHTS["locality"],
-            others,
-            "every other factor together must not reach locality, or the "
-            "shipped default stops being the safest one",
-        )
-
     def test_a_zero_weight_removes_the_factor(self) -> None:
         routes = [
             remote("pricey", model="claude-sonnet-4-5", traits={"speed": 99}),

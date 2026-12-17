@@ -14,7 +14,6 @@ from pathlib import Path
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
 from utils.roles.applications.forms import locks
@@ -35,14 +34,6 @@ DESIGN_CALL = ROLE / "tasks" / "utils" / "design_settings.yml"
 ROUNDING_TASKS = ROLE / "tasks" / "06_rounding.yml"
 ROUNDING_CALL = ROLE / "tasks" / "utils" / "rounding.yml"
 DRIFT = "tasks/utils/forms/drift.yml"
-SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
-DOCTYPES = {
-    "system_settings": "System Settings",
-    "system_rounding": "System Settings",
-    "accounts_rounding": "Accounts Settings",
-    "website_settings": "Website Settings",
-    "branding": "Website Settings",
-}
 SINKS = {
     "system_settings": "ERPNEXT_SYSTEM_SETTINGS",
     "system_rounding": "ERPNEXT_SYSTEM_ROUNDING",
@@ -62,7 +53,6 @@ ROUNDING_FIELDS = {
     "system_rounding": "rounding_method",
     "accounts_rounding": "round_row_wise_tax",
 }
-INPUT_TAGS = {"select": "select"}
 
 
 def _forms() -> dict:
@@ -226,21 +216,6 @@ class TestTheSinksCarryTheStoredValues(unittest.TestCase):
                     ),
                 )
 
-    def test_every_selector_names_its_doctype_and_field(self) -> None:
-        for form, block in _forms().items():
-            self.assertEqual([SINKS[form]], block["sinks"])
-            self.assertEqual(
-                f"/app/{DOCTYPES[form].lower().replace(' ', '-')}", block["path"]
-            )
-            for field, spec in block["fields"].items():
-                with self.subTest(form=form, field=field):
-                    tag = INPUT_TAGS.get(spec.get("type"), "input")
-                    self.assertEqual(
-                        f'{tag}[data-doctype="{DOCTYPES[form]}"]'
-                        f'[data-fieldname="{field}"]',
-                        spec["selector"],
-                    )
-
     def test_the_sinks_read_only_their_forms(self) -> None:
         definitions = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
         for form, sink in SINKS.items():
@@ -249,14 +224,6 @@ class TestTheSinksCarryTheStoredValues(unittest.TestCase):
                     f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
                     definitions[sink],
                 )
-
-    def test_the_renderer_locks_the_fields(self) -> None:
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
-        self.assertIn(
-            SHARED_RENDERER,
-            read_text(str(ROLE / "templates" / "javascript.js.j2")),
-        )
 
 
 class TestTheRoundingIsPinnedAndLocked(unittest.TestCase):
@@ -306,11 +273,6 @@ class TestTheRoundingIsPinnedAndLocked(unittest.TestCase):
                     f"applications.{ROLE.name}.{spec['source']}", entry["path"]
                 )
                 self.assertFalse(entry["secret"])
-
-    def test_the_pinned_method_is_one_frappe_offers(self) -> None:
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        spec = _forms()["system_rounding"]["fields"]["rounding_method"]
-        self.assertIn(services["erpnext"]["rounding"]["method"], spec["enum"])
 
 
 class TestTheLoginScript(unittest.TestCase):
@@ -456,18 +418,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
             templar.template(report["vars"]["forms_drift_current"]),
         )
 
-    def test_the_branding_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks(DESIGN_TASKS)
-        modes = [task.get("vars", {}).get("erpnext_design_mode") for task in tasks]
-        report = _index(tasks, _reports)
-        self.assertLess(modes.index("read"), report)
-        self.assertLess(report, modes.index("converge"))
-        for mode in ("read", "converge"):
-            self.assertEqual(
-                "utils/design_settings.yml",
-                tasks[modes.index(mode)]["ansible.builtin.include_tasks"],
-            )
-
     def test_both_design_modes_hand_the_branding_sink_to_the_script(self) -> None:
         (task,) = _tasks(DESIGN_CALL)
         for name in ("DESIGN_MODE", "BRANDING"):
@@ -493,18 +443,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
             task for task in tasks if task.get("include_tasks") == ROUNDING_TASKS.name
         ]
         self.assertNotIn("when", task)
-
-    def test_the_rounding_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks(ROUNDING_TASKS)
-        modes = [task.get("vars", {}).get("erpnext_rounding_mode") for task in tasks]
-        report = _index(tasks, _reports)
-        self.assertLess(modes.index("read"), report)
-        self.assertLess(report, modes.index("converge"))
-        for mode in ("read", "converge"):
-            self.assertEqual(
-                "utils/rounding.yml",
-                tasks[modes.index(mode)]["ansible.builtin.include_tasks"],
-            )
 
     def test_both_rounding_modes_hand_the_sinks_to_the_script(self) -> None:
         (task,) = _tasks(ROUNDING_CALL)

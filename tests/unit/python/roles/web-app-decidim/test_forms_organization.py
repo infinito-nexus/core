@@ -17,11 +17,9 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-decidim"
 TASKS = ROLE / "tasks" / "01_setup.yml"
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 FORMS = ROLE / ROLE_FILE_META_FORMS
-LOADER = ROLE / "templates" / "javascript.js.j2"
 SQL = ROLE / "files" / "sql" / "select" / "organization.sql"
 SINK = "DECIDIM_ORGANIZATION"
 DRIFT = "tasks/utils/forms/drift.yml"
-RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 WRITES = {
     "ruby/ensure/organization.rb": ("host", "users_registration_mode"),
     "ruby/ensure/registration_mode.rb": ("users_registration_mode",),
@@ -72,17 +70,6 @@ def _mode(native: bool, registration: bool) -> str:
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_store_is_read_and_reported_before_every_enforced_write(self) -> None:
-        tasks = _tasks()
-        read = next(
-            index for index, task in enumerate(tasks) if "database_query" in task
-        )
-        report = _report(tasks)
-        self.assertLess(read, report)
-        for script in list(WRITES)[1:]:
-            with self.subTest(script=script):
-                self.assertLess(report, _write(tasks, script))
-
     def test_every_write_takes_its_values_from_the_sink(self) -> None:
         tasks = _tasks()
         templar = Templar(
@@ -172,11 +159,6 @@ class TestTheOrganizationForm(unittest.TestCase):
                 self.assertEqual(
                     fields, set(values("organization", forms, application, {}))
                 )
-
-    def test_the_loader_renders_the_shared_lock(self) -> None:
-        self.assertIn(RENDERER, read_text(str(LOADER)))
-        services = load_yaml_any(str(SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
 
 
 if __name__ == "__main__":

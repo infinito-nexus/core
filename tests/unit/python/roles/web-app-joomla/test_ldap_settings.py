@@ -22,7 +22,6 @@ from utils.templating.ansible import _trust_as_template
 ROLE = PROJECT_ROOT / "roles/web-app-joomla"
 TASKS = "10_ldap.yml"
 DRIFT = "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
-SCOPE = 'form:has([name="jform[params][search_string]"]) '
 LDAP = {
     "BIND_CREDENTIAL": "ldap-bind-secret",
     "SERVER": {
@@ -60,10 +59,6 @@ def _tasks() -> list[dict]:
 
 def _task(fragment: str) -> dict:
     return next(task for task in _tasks() if fragment in task["name"])
-
-
-def _position(fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks()) if fragment in task["name"])
 
 
 def _templated(node, variables: dict, stubs: dict):
@@ -149,36 +144,7 @@ class TestSink(unittest.TestCase):
         self.assertNotIn(LDAP["BIND_CREDENTIAL"], json.dumps(_sink()))
 
 
-class TestLock(unittest.TestCase):
-    def test_every_field_is_locked_only_on_the_ldap_plugin_page(self):
-        for field, spec in _form()["fields"].items():
-            with self.subTest(field=field):
-                target = f'[name="jform[params][{field}]"]'
-                self.assertEqual(
-                    target if field == "search_string" else SCOPE + target,
-                    spec["selector"],
-                )
-
-
 class TestConverge(unittest.TestCase):
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(_position("Read the stored"), _position("Report the"))
-        self.assertLess(_position("Report the"), _position("Converge the core LDAP"))
-
-    def test_the_read_and_the_write_hand_the_script_the_same_input(self):
-        read = _task("Read the stored")
-        write = _task("Converge the core LDAP")
-        self.assertIn("-e J_LDAP_MODE=read", read["ansible.builtin.shell"])
-        self.assertEqual(
-            read["ansible.builtin.shell"].replace(
-                "J_LDAP_MODE=read", "J_LDAP_MODE=write"
-            ),
-            write["ansible.builtin.shell"],
-        )
-        self.assertEqual(read["args"], write["args"])
-        self.assertIs(False, read["changed_when"])
-        self.assertEqual(read["no_log"], write["no_log"])
-
     def test_the_drift_report_names_the_ldap_form(self):
         task = _task("Report the")
         self.assertEqual(DRIFT, task["include_tasks"])

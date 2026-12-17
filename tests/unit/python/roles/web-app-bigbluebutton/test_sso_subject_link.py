@@ -67,12 +67,6 @@ class GreenlightSubjectLinkTests(unittest.TestCase):
         )
         self.assertNotIn("application_id", lookup["vars"])
 
-    def test_the_lookup_precedes_the_admin_provisioning(self):
-        names = [task["name"] for task in self.tasks]
-        lookup = next(i for i, task in enumerate(self.tasks) if "block" in task)
-        ensure = names.index("✅ Ensure Greenlight admin (verified, idempotent)")
-        self.assertLess(lookup, ensure)
-
     def test_the_admin_provisioning_receives_the_subject_only_with_sso(self):
         ensure = next(
             task

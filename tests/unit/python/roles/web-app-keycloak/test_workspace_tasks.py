@@ -9,7 +9,7 @@ import jinja2
 from ansible.plugins.filter.core import FilterModule as CoreFilters
 from ansible.plugins.test.core import TestModule as CoreTests
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
@@ -209,16 +209,6 @@ class TestOwnerHandover(unittest.TestCase):
 
     def test_apply_hands_the_owner_group_id_to_every_host(self) -> None:
         self.assertEqual(handover_findings(self.steps, self.stdout, self.owner), [])
-
-    def test_the_openbao_pin_reads_the_fact_keycloak_hands_over(self) -> None:
-        pin = read_text(
-            str(PROJECT_ROOT / "roles/web-app-openbao/tasks/workspace/apply.yml")
-        )
-        self.assertIn("workspace_owner_group | quote", pin)
-        order = load_yaml_any(str(PROJECT_ROOT / "playbook-workspace.yml"))[0]["vars"][
-            "workspace_roles"
-        ]
-        self.assertLess(order.index("web-app-keycloak"), order.index("web-app-openbao"))
 
     def test_negative_control_steps_without_the_hand_over_are_reported(self) -> None:
         planted = [

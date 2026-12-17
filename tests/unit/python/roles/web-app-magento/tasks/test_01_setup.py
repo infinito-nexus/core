@@ -15,10 +15,8 @@ from utils.update.source import collect_entries
 
 _ROLE = PROJECT_ROOT / "roles" / "web-app-magento"
 _SETUP = _ROLE / "tasks" / "01_setup.yml"
-_READ = "🔎 Read the Composer version of Magento's PHP container"
 _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
 _PIN = "📌 Pin Magento's root composer requirements"
-_INSTALL = "📦 Install Magento dependencies"
 _INLINE_ALIAS = re.compile(r"^(?P<code>\S+) as (?P<alias>\S+)$")
 _FLOOR = re.compile(r"^(\^|>=)\s*(?P<floor>\d+(\.\d+)*)$")
 _ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
@@ -225,19 +223,6 @@ class TestComposerPins(unittest.TestCase):
             "Packagist security advisories block every predis/predis 2.x release",
         )
 
-    def test_the_pins_land_before_the_install_resolves(self) -> None:
-        names = [task["name"] for task in _tasks()]
-        self.assertLess(names.index(_PIN), names.index(_INSTALL))
-
-    def test_every_install_run_carries_the_pins(self) -> None:
-        self.assertEqual(
-            _task(_PIN)["args"]["creates"],
-            _task(_INSTALL)["args"]["creates"],
-            "a volume whose bootstrap ran but whose install failed skips the "
-            "bootstrap on the next deploy, so pins tied to the bootstrap never "
-            "reach that install",
-        )
-
 
 class TestLaminasFilterPin(unittest.TestCase):
     constraints: ClassVar[dict[str, str]]
@@ -304,20 +289,6 @@ class TestComposerUpgrade(unittest.TestCase):
 
     def test_a_container_on_another_version_gets_the_upgrade(self) -> None:
         self.assertTrue(_upgrades("2.10.3", self.pinned))
-
-    def test_the_version_is_read_before_the_upgrade(self) -> None:
-        names = [task["name"] for task in _tasks()]
-        self.assertLess(names.index(_READ), names.index(_UPGRADE))
-
-    def test_the_upgrade_lands_before_the_pin(self) -> None:
-        names = [task["name"] for task in _tasks()]
-        self.assertLess(names.index(_UPGRADE), names.index(_PIN))
-
-    def test_every_install_run_gets_the_pinned_composer(self) -> None:
-        install = _task(_INSTALL)["args"]["creates"]
-        for name in (_READ, _UPGRADE):
-            with self.subTest(task=name):
-                self.assertEqual(_task(name)["args"]["creates"], install)
 
 
 if __name__ == "__main__":

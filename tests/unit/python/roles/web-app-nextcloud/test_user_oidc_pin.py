@@ -16,9 +16,7 @@ VARS = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_VARS_MAIN
 PIN_KEY = "NEXTCLOUD_USER_OIDC_PIN"
 PIN = load_yaml_any(str(VARS))[PIN_KEY]
 COMMIT = re.compile(r"[0-9a-f]{40}")
-SHA256 = re.compile(r"[0-9a-f]{64}")
 RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-MIGRATION = re.compile(r"Version(\d{2})(\d{2})(\d{2})Date\d{14}\.php")
 
 
 def _release(version: str) -> tuple[int, int, int]:
@@ -52,12 +50,6 @@ class TestUserOidcPin(unittest.TestCase):
         self.assertRegex(PIN["commit"], COMMIT)
         self.assertEqual(len(PIN["commit"]), 40)
 
-    def test_every_file_carries_a_sha256(self) -> None:
-        self.assertTrue(PIN["files"])
-        for path, digest in PIN["files"].items():
-            with self.subTest(path=path):
-                self.assertIsNotNone(SHA256.fullmatch(str(digest)), digest)
-
     def test_every_file_stays_inside_the_app(self) -> None:
         for path in PIN["files"]:
             with self.subTest(path=path):
@@ -67,19 +59,6 @@ class TestUserOidcPin(unittest.TestCase):
 
     def test_the_base_version_is_a_release(self) -> None:
         _release(PIN["base_version"])
-
-    def test_every_migration_runs_after_the_base_version(self) -> None:
-        base = _release(PIN["base_version"])
-        migrations = [
-            MIGRATION.fullmatch(PurePosixPath(path).name)
-            for path in PIN["files"]
-            if PurePosixPath(path).parent == PurePosixPath("lib/Migration")
-        ]
-        self.assertTrue(migrations)
-        for match in migrations:
-            with self.subTest(migration=match.group(0) if match else None):
-                self.assertIsNotNone(match)
-                self.assertGreater(tuple(int(part) for part in match.groups()), base)
 
     def test_the_files_come_from_a_fork_of_the_pull_request_repository(self) -> None:
         reference = classify(PIN["pull_request"])

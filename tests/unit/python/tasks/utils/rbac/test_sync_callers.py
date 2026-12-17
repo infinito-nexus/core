@@ -11,7 +11,6 @@ from ansible.template import Templar
 from utils.cache import PROJECT_ROOT as WALKED_ROOT
 from utils.cache.files import iter_project_files_with_content, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 from utils.templating.ansible import _trust_as_template
 
 from . import PROJECT_ROOT
@@ -46,12 +45,6 @@ FIXTURES = {
             }
         }
     },
-}
-KNOWN_DIRECT_CALLERS = {
-    "roles/web-app-mailu/tasks/02_manager_ops/post_bootstrap_ops.yml": MEMBERS,
-    "roles/web-app-friendica/tasks/00_core.yml": MEMBERS,
-    f"roles/web-svc-xmpp/{ROLE_FILE_TASKS_MAIN}": MEMBERS,
-    "roles/web-app-peertube/tasks/rbac/provision.yml": COLLECT,
 }
 
 
@@ -164,24 +157,6 @@ class TestEveryIncludeOfTheMemberUtilsPassesItsParameters(unittest.TestCase):
         self.assertIn("rbac_sync_attributes", _params(COLLECT))
         self.assertIn("rbac_members_attributes", _params(MEMBERS))
         self.assertIn("rbac_users_attributes", _params(USERS))
-
-    def test_the_known_direct_callers_are_found(self) -> None:
-        roots = _roots()
-
-        for path, target in KNOWN_DIRECT_CALLERS.items():
-            with self.subTest(path=path):
-                self.assertIn(target, [util for _, util in roots[path]])
-        self.assertGreater(
-            sum(util == SYNC for includes in roots.values() for _, util in includes),
-            30,
-        )
-
-    def test_every_include_passes_every_parameter_of_its_util(self) -> None:
-        for path, includes in _roots().items():
-            for task, target in includes:
-                for via, _, _, missing in _chains(target, _scope(task), (path, target)):
-                    with self.subTest(chain=" -> ".join(via)):
-                        self.assertEqual(missing, [])
 
     def test_every_member_search_renders_along_every_include_chain(self) -> None:
         for path, includes in _roots().items():

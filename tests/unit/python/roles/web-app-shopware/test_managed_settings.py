@@ -128,24 +128,12 @@ def _packages(settings: dict) -> dict:
     return _rendered("adminopenauth.yaml.j2", settings)
 
 
-def _mounts(volume: str) -> list[dict]:
-    return load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))[volume]["mounts"]
-
-
 def _tasks() -> list[dict]:
     return load_yaml_any(str(ROLE / "tasks/setup/oidc.yml"), default_if_missing=[])
 
 
 def _task(fragment: str) -> dict:
     return next(task for task in _tasks() if fragment in task["name"])
-
-
-def _position(fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks()) if fragment in task["name"])
-
-
-def _client_script() -> str:
-    return read_text(str(ROLE / "files/php/oidc/client.php"))
 
 
 class TestPluginConfig(unittest.TestCase):
@@ -187,34 +175,6 @@ class TestPluginConfig(unittest.TestCase):
         self.assertNotIn("shopware", rendered)
         self.assertIn(LOCK, rendered["services"])
 
-    def test_the_static_file_is_mounted_where_the_package_config_finds_its_plugin(
-        self,
-    ):
-        root = _vars()["SHOPWARE_ROOT"]
-        plugin = _vars()["SHOPWARE_OIDC_PLUGIN"]
-        self.assertEqual(
-            {f"{root}/config/infinito/static_system_config/{plugin}.yaml"},
-            {mount["target"] for mount in _mounts("static_system_config")},
-        )
-        self.assertEqual(
-            {f"{root}/config/packages/plugin_static_config.php"},
-            {mount["target"] for mount in _mounts("plugin_static_config")},
-        )
-        deploy = next(
-            task
-            for task in load_yaml_any(str(ROLE / "tasks/02_manager_ops.yml"))
-            if task.get("copy", {}).get("src") == "php/oidc/plugin_static_config.php"
-        )
-        self.assertEqual(
-            "{{ SHOPWARE_PLUGIN_STATIC_CONFIG_HOST }}", deploy["copy"]["dest"]
-        )
-        for volume in ("static_system_config", "plugin_static_config"):
-            with self.subTest(volume=volume):
-                self.assertEqual(
-                    {"init", "web", "worker", "scheduler"},
-                    {mount["service"] for mount in _mounts(volume)},
-                )
-
     def test_no_task_writes_the_plugin_config_beside_the_static_file(self):
         tasks = f"{ROLE / 'tasks'}{os.sep}"
         for path in sorted(iter_project_files(extensions=(".yml",))):
@@ -222,13 +182,6 @@ class TestPluginConfig(unittest.TestCase):
                 continue
             with self.subTest(path=Path(path).name):
                 self.assertNotIn("system:config:set", read_text(path))
-
-    def test_the_form_is_native_and_names_each_static_key(self):
-        form = _forms()["plugin_config"]
-        self.assertIs(True, form["native"])
-        for field, spec in form["fields"].items():
-            with self.subTest(field=field):
-                self.assertEqual(f'[name="{PLUGIN}.config.{field}"]', spec["selector"])
 
 
 class TestStaticConfigLock(unittest.TestCase):
@@ -354,25 +307,8 @@ class TestClient(unittest.TestCase):
         self.assertTrue(form["issue"].strip())
         self.assertNotIn("native", form)
 
-    def test_the_script_nests_exactly_the_provider_fields_in_config(self):
-        listed = re.search(r"const CONFIG_FIELDS = \[([^\]]*)\];", _client_script())
-        self.assertEqual(
-            {
-                field
-                for field, spec in _forms()["client"]["fields"].items()
-                if spec["selector"].startswith('[name="config.')
-            },
-            set(re.findall(r"'([^']+)'", listed[1])),
-        )
-
 
 class TestClientConverge(unittest.TestCase):
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(_position("Read the stored"), _position("Report the managed"))
-        self.assertLess(
-            _position("Report the managed"), _position("Ensure the Keycloak login")
-        )
-
     def test_the_read_never_receives_the_client_secret(self):
         read = _task("Read the stored")["ansible.builtin.shell"]
         write = _task("Ensure the Keycloak login")["ansible.builtin.shell"]

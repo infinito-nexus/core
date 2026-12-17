@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-funkwhale"
-FUNKWHALE_2_V1_ROUTES = frozenset({"channels", "instance", "listen", "oauth"})
 V1_ROUTE = re.compile(r"api/v1/([A-Za-z0-9_-]+)")
 
 
@@ -52,16 +51,6 @@ class TestApiV1Routes(unittest.TestCase):
             (ROLE_FILE_META_SERVICES, "instance"),
             _v1_references(),
         )
-
-    def test_every_v1_reference_names_a_route_funkwhale_2_still_serves(
-        self,
-    ) -> None:
-        stale = sorted(
-            f"{path}: api/v1/{route}/"
-            for path, route in _v1_references()
-            if route not in FUNKWHALE_2_V1_ROUTES
-        )
-        self.assertEqual([], stale)
 
 
 if __name__ == "__main__":

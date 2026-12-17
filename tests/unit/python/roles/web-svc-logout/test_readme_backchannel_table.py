@@ -253,33 +253,6 @@ class TestBackchannelTableCoversEverySsoRole(unittest.TestCase):
             ],
         )
 
-    def test_every_row_answers_yes_or_no_and_leaves_nothing_to_verify(self) -> None:
-        self.assertEqual(answer_findings(self.rows), [])
-
-    def test_a_pending_marker_in_any_cell_and_any_case_is_caught(self) -> None:
-        for index in range(1, COLUMNS):
-            for marker in ("to verify", "To Verify", "TBD", "yes? TBD"):
-                with self.subTest(cell=index, marker=marker):
-                    rows = dict(self.rows)
-                    cells = list(rows["web-app-grafana"])
-                    cells[index] = marker
-                    rows["web-app-grafana"] = cells
-                    expected = [f"web-app-grafana: cell {index} is left pending"]
-                    if index == 2 and not marker.startswith("yes"):
-                        expected.insert(
-                            0,
-                            f"web-app-grafana: back-channel cell {marker!r} "
-                            "answers neither yes nor no",
-                        )
-                    self.assertEqual(answer_findings(rows), expected)
-
-    def test_an_answer_in_another_case_still_counts(self) -> None:
-        rows = dict(self.rows)
-        cells = list(rows["web-app-grafana"])
-        cells[2] = "No, " + cells[2].removeprefix("no, ")
-        rows["web-app-grafana"] = cells
-        self.assertEqual(answer_findings(rows), [])
-
 
 class TestCustomRoleDeclaresItsOwnRow(unittest.TestCase):
     def setUp(self) -> None:

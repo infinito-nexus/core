@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 
 from ansible.plugins.filter.core import to_bool
@@ -18,7 +17,6 @@ from utils.roles.mapping import (
 )
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-mobilizon"
-ACCOUNT_SCRIPT = ROLE / "files" / "elixir" / "account.exs"
 ACCOUNT_TASKS = ROLE / "tasks" / "01_design.yml"
 ACCOUNT_POLICY = ROLE / ROLE_FILE_META_ACCOUNT
 BRIDGE_ACCOUNT = "atmo-bridge"
@@ -91,12 +89,6 @@ class TestBridgeAccountProvisioning(unittest.TestCase):
         for field in ("item.user.email", "item.user.password", "item.role"):
             with self.subTest(field=field):
                 self.assertIn(field, stdin)
-
-    def test_the_script_applies_the_role_it_is_given(self):  # nocheck: test.text-presence -- asserts Elixir that runs only inside the app container; no Elixir runner yet  # fmt: skip
-        script = read_text(str(ACCOUNT_SCRIPT))
-        self.assertIn('"role" => role', script)
-        self.assertNotIn(":administrator", script)
-        self.assertEqual(len(re.findall(r"\brole: role\b", script)), 2)
 
 
 class TestBridgeAccountDeclaration(unittest.TestCase):

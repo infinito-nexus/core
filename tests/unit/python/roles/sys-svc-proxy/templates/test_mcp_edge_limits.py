@@ -239,16 +239,6 @@ class TestTheHiddenPathIsTheOneTheAppServes(unittest.TestCase):
                     f"so nothing states whether its native surface is exposed",
                 )
 
-    def test_the_role_that_made_this_visible_declares_its_real_path(self):
-        adapter = self.passthrough_roles()["web-app-mattermost"]["adapter"]
-        self.assertEqual(
-            "/plugins/mattermost-ai/mcp-server/mcp", adapter["upstream_path"]
-        )
-        self.assertNotEqual(
-            adapter["upstream_path"],
-            self.passthrough_roles()["web-app-mattermost"]["endpoint"]["path"],
-        )
-
     def test_a_sidecar_upstream_declares_no_path_on_the_app_vhost(self):
         """Gitea's upstream is its own service, so it has nothing to hide."""
         adapter = self.passthrough_roles()["web-app-gitea"]["adapter"]

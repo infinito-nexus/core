@@ -13,8 +13,6 @@ ROLE_DIR = PROJECT_ROOT / "roles/web-app-keycloak"
 ROUTINES = ROLE_DIR / "tasks/03_manager_ops/update_routines.yml"
 BIND = ROLE_DIR / "tasks/update/03_ldap/bind.yml"
 BIND_INCLUDE = "tasks/update/03_ldap/bind.yml"
-SHARED_INCLUDE = "tasks/update/03_ldap/shared.yml"
-REQUIRED_ACTIONS = "tasks/update/12_required_actions.yml"
 FEDERATION_READS = (
     "tasks/update/14_email_policy.yml",
     "tasks/update/06_users/email/federated.yml",
@@ -80,18 +78,6 @@ class TestLdapBindOrder(unittest.TestCase):
         bind = self.tasks[position(self.tasks, BIND_INCLUDE)]
         moved = [task for task in self.tasks if task is not bind] + [bind]
         self.assertFalse(bind_precedes_reads(moved))
-
-    def test_the_required_actions_still_converge_first(self):
-        self.assertLess(
-            position(self.tasks, REQUIRED_ACTIONS),
-            position(self.tasks, BIND_INCLUDE),
-        )
-
-    def test_the_bind_runs_under_the_gate_of_the_shared_federation(self):
-        self.assertEqual(
-            self.tasks[position(self.tasks, BIND_INCLUDE)]["when"],
-            self.tasks[position(self.tasks, SHARED_INCLUDE)]["when"],
-        )
 
 
 class TestLdapBindTask(unittest.TestCase):

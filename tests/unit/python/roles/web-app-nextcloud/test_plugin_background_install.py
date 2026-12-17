@@ -176,25 +176,6 @@ class TestBackgroundJob(unittest.TestCase):
         )
         self.assertEqual(self.job["poll"], 0)
 
-    def test_the_gate_reads_the_job_file_first_then_the_schema_state(self):
-        script = self.job["ansible.builtin.shell"]
-        self.assertIn("app:install {{ plugin_key | quote }}", script)
-        gate = _task(BACKGROUND, "Hold the other installs")["ansible.builtin.shell"]
-        lines = gate["cmd"].strip().splitlines()
-        self.assertEqual(
-            lines[0], "cat {{ nextcloud_plugin_background_job.results_file | quote }}"
-        )
-        self.assertEqual(lines[1], "echo")
-        self.assertEqual(
-            lines[2],
-            "{{ NEXTCLOUD_DOCKER_EXEC_INTERACTIVE }} php -- "
-            "{{ NEXTCLOUD_DOCKER_WORK_DIRECTORY | quote }} {{ plugin_key | quote }}",
-        )
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(
-            gate["stdin"], "{{ lookup('file', 'php/utils/migration_state.php') }}"
-        )
-
     def test_the_gate_does_not_rely_on_debug_only_occ_commands(self):
         gate = _task(BACKGROUND, "Hold the other installs")["ansible.builtin.shell"]
         self.assertNotIn("migrations:", gate["cmd"])

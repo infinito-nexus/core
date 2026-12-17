@@ -20,7 +20,6 @@ STATE = ROLE / "tasks" / "04_admin" / "state.yml"
 PROVISION = ROLE / "tasks" / "04_admin" / "provision.yml"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
-QUERY = ROLE / "files" / "sql" / "select" / "admin-state.sql"
 
 FIRST_READ = "📖 Read the settings, administrator and LDAP link OpenProject holds"
 READ = "🔍 Read the settings, administrator and LDAP link OpenProject holds"
@@ -271,18 +270,6 @@ class TestSources(unittest.TestCase):
 
 
 class TestQuery(unittest.TestCase):
-    def test_the_query_returns_hashes_not_secrets(self):  # nocheck: test.text-presence -- lint: every secret column of the query is md5-wrapped  # fmt: skip
-        sql = read_text(str(QUERY))
-        secrets = [
-            match
-            for match in re.finditer(r"(\w+)\.(hashed_password|value)\b", sql)
-            if match.group(1) != "candidate"
-        ]
-        self.assertEqual(len(secrets), 2)
-        for match in secrets:
-            with self.subTest(column=match.group(0)):
-                self.assertEqual(sql[match.start() - 4 : match.start()], "md5(")
-
     def test_the_query_reads_exactly_the_settings_the_run_applies(self):
         args = _task(STATE, READ)["database_query"]["named_args"]
         names = _render(args["settings"], OPENPROJECT_RAILS_SETTINGS=SETTINGS)

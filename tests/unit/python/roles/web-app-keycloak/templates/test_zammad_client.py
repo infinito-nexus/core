@@ -7,7 +7,6 @@ import unittest
 from jinja2 import ChainableUndefined, Environment, select_autoescape
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
 
 from . import PROJECT_ROOT
 from .test_backchannel_clients import render_fragment
@@ -16,11 +15,8 @@ ROLE = PROJECT_ROOT / "roles/web-app-zammad"
 FRAGMENT = ROLE / "templates/keycloak/clients.json.j2"
 AUTO_WIZARD = ROLE / "templates/auto_wizard.json.j2"
 SETTINGS = ROLE / "files/ruby/apply/oidc_settings.rb"
-TASKS = ROLE / "tasks/01_manager_ops/oidc.yml"
-OIDC_TASK = "📌 apply OIDC settings in Zammad (post-bootstrap; idempotent)"
 CREDENTIALS = "auth_openid_connect_credentials"
 SHARED_SECRET = "shared-oidc-client-secret"
-SECRET_READS = re.compile(r"OIDC_CLIENT_SECRET|OIDC\.CLIENT\.SECRET")
 RUBY_CREDENTIALS = re.compile(
     rf'Setting\.set\("{CREDENTIALS}",\s*\{{(?P<body>.*?)\}}\)', re.DOTALL
 )
@@ -98,14 +94,6 @@ def ruby_credentials(source: str) -> dict:
     return {m["key"]: m["value"].strip() for m in RUBY_PAIR.finditer(body)}
 
 
-def oidc_task() -> dict:
-    return next(
-        task
-        for task in load_yaml_str(read_text(str(TASKS)))
-        if task["name"] == OIDC_TASK
-    )
-
-
 class TestZammadClient(unittest.TestCase):
     def setUp(self) -> None:
         (self.client,) = render_fragment(FRAGMENT)
@@ -144,10 +132,6 @@ class TestZammadCredentialSetting(unittest.TestCase):
             [],
             REASON,
         )
-
-    def test_the_settings_task_hands_zammad_no_client_secret(self) -> None:
-        shell = oidc_task()["ansible.builtin.shell"]
-        self.assertEqual(SECRET_READS.findall(shell["cmd"] + shell["stdin"]), [])
 
     def test_a_secret_or_a_missing_pkce_fails_the_check(self) -> None:
         source = (

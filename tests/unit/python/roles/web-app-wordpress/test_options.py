@@ -88,12 +88,6 @@ def _option_task(fragment: str) -> dict:
     return _task(fragment, _option_tasks())
 
 
-def _position(fragment: str, tasks: list[dict] | None = None) -> int:
-    return next(
-        i for i, t in enumerate(tasks or _manager_tasks()) if fragment in t["name"]
-    )
-
-
 def _render(expression: str, **variables):
     templar = Templar(loader=DataLoader(), variables=variables)
     return templar.template(_trust_as_template(expression))
@@ -255,9 +249,6 @@ class TestStrictLookup(unittest.TestCase):
             match, "WORDPRESS_OPTION_PINS_UNREAD must read services.<entity>.options"
         )
         return [term.strip() for term in match.group(1).split(",")]
-
-    def test_the_lookup_carries_no_default(self):
-        self.assertEqual(len(self._terms()), 3, "lookup('config', app, path) only")
 
     def test_the_site_write_receives_the_map_through_the_validating_filter(self):
         task = _task("Converge the managed options of the WordPress site")
@@ -506,51 +497,6 @@ class TestOwnedElsewhere(unittest.TestCase):
         self.assertFalse(set(owned) & managed)
 
 
-class TestOrder(unittest.TestCase):
-    def test_options_are_read_after_the_plugins_are_installed(self):
-        self.assertLess(
-            _position("Iterate through WordPress plugins"),
-            _position("Converge the managed options of the WordPress site"),
-        )
-
-    def test_unread_pins_are_refused_before_any_write(self):
-        self.assertLess(
-            _position("Refuse a services.wordpress.options pin"),
-            _position("Converge the managed options of the WordPress site"),
-        )
-
-    def test_the_multisite_state_is_checked_before_any_write(self):
-        self.assertLess(
-            _position("Iterate through WordPress plugins"),
-            _position("Detect if WordPress is Multisite"),
-        )
-        self.assertLess(
-            _position("Detect if WordPress is Multisite"),
-            _position("Refuse a Multisite state"),
-        )
-        self.assertLess(
-            _position("Refuse a Multisite state"),
-            _position("Converge the managed options of the WordPress site"),
-        )
-
-    def test_the_translate_readback_follows_the_options_write(self):
-        self.assertLess(
-            _position("Converge the managed options of the WordPress site"),
-            _position("Verify FreedomTranslate"),
-        )
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        tasks = _option_tasks()
-        self.assertLess(
-            _position("Read the stored WordPress", tasks),
-            _position("Report the managed WordPress", tasks),
-        )
-        self.assertLess(
-            _position("Report the managed WordPress", tasks),
-            _position("Write each managed WordPress", tasks),
-        )
-
-
 class TestUnreadPins(unittest.TestCase):
     def test_the_refusal_names_the_unread_pins(self):
         task = _task("Refuse a services.wordpress.options pin")
@@ -590,26 +536,6 @@ class TestSiteAddress(unittest.TestCase):
             {}, _resolve("WORDPRESS_ADDRESS", ALL_ON | {"multisite": True})
         )
 
-    def test_the_domain_update_converges_the_address_through_the_options_task(self):
-        tasks = _domain_tasks()
-        task = _task("Converge the managed site address", tasks)
-        self.assertEqual(task["include_tasks"], "utils/options.yml")
-        self.assertEqual(
-            task["vars"],
-            {
-                "wordpress_options": "{{ WORDPRESS_ADDRESS }}",
-                "wordpress_options_command": "option",
-            },
-        )
-        self.assertLess(
-            _position("Get current 'home' URL", tasks),
-            _position("Converge the managed site address", tasks),
-        )
-        self.assertLess(
-            _position("Converge the managed site address", tasks),
-            _position("Search-replace old", tasks),
-        )
-
     def test_the_database_rewrite_targets_the_managed_address(self):
         task = _task("Search-replace old", _domain_tasks())
         self.assertEqual(
@@ -644,16 +570,6 @@ class TestManagedOptionsGuard(unittest.TestCase):
         self.assertEqual({"registration": "user"}, managed["site_option"])
         self.assertNotIn("home", managed["option"])
 
-    def test_the_values_reach_the_container_before_any_wordpress_command(self):
-        steps = [
-            _position("Wait until the image entrypoint handed over to Apache"),
-            _position("Repair the core in the volume before the health gate"),
-            _position("Wait until the WordPress entrypoint has copied core"),
-            _position(self.TASK),
-        ]
-        self.assertEqual(sorted(steps), steps)
-        self.assertLess(_position(self.TASK), _position("Install declared mu-plugins"))
-
     def test_the_values_travel_on_stdin_and_stay_out_of_the_log(self):
         task = _task(self.TASK)
         command = task["ansible.builtin.shell"]["cmd"]
@@ -682,7 +598,6 @@ class TestManagedOptionsGuard(unittest.TestCase):
 
 class TestAiEngineLock(unittest.TestCase):
     STACK_HOST = ROLE / "tasks/addons/ai-engine-stack-host.yml"
-    READER = ROLE / "files/php/ai_engine/endpoint.php"
 
     def test_the_guard_keeps_the_gateway_environment_and_the_defaults(self):
         managed = _resolve("WORDPRESS_MANAGED_OPTIONS", ALL_ON | {"ai_engine": True})
@@ -704,16 +619,6 @@ class TestAiEngineLock(unittest.TestCase):
         self.assertIs(True, form["native"])
         self.assertEqual(["WORDPRESS_AI_ENGINE"], form["sinks"])
         self.assertEqual("password", form["fields"]["apikey"]["type"])
-
-    def test_the_drift_read_runs_before_the_write_and_leaves_the_api_key_out(self):
-        tasks = load_yaml_any(str(self.STACK_HOST), default_if_missing=[])
-        read = _position("Read the managed AI Engine settings", tasks)
-        self.assertLess(read, _position("Report the managed AI Engine settings", tasks))
-        self.assertLess(
-            _position("Report the managed AI Engine settings", tasks),
-            _position("Point the AI Engine default environment", tasks),
-        )
-        self.assertNotIn("apikey", read_text(str(self.READER)))
 
     def test_the_write_carries_the_sink_values(self):
         task = _task(

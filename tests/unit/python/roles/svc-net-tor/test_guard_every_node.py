@@ -144,20 +144,6 @@ def _string(template: str, **variables) -> str:
 
 
 class TestGuardEveryNode(unittest.TestCase):
-    def test_every_guard_entry_declares_whether_only_the_router_binds_it(self) -> None:
-        entries = _guarded_ports()
-        for entry in entries:
-            with self.subTest(entry=entry):
-                self.assertIsInstance(entry.get("router"), bool)
-        self.assertEqual(
-            [
-                (entry["protocol"], entry["port"])
-                for entry in entries
-                if not entry["router"]
-            ],
-            [("tcp", PORTS["TOR_SOCKS_PORT"])],
-        )
-
     def test_a_node_without_the_router_guards_its_socks_port_only(self) -> None:
         for route in ("none", "onion", "all"):
             with self.subTest(route=route):

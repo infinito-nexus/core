@@ -49,6 +49,7 @@ class TestCaptchaEnabled(unittest.TestCase):
             str(_GENERAL_VARS), trusted_as_template=True
         )
         cls.consumers = _consumers()
+        assert cls.consumers
 
     def _render(self, value: str, captcha: dict[str, Any]) -> tuple[Any, list[str]]:
         variables = {**self.group_vars, "CAPTCHA": captcha}
@@ -68,11 +69,6 @@ class TestCaptchaEnabled(unittest.TestCase):
                 self.assertIsInstance(rendered, bool, f"rendered to {rendered!r}")
                 self.assertEqual(rendered, expected_for(provider))
                 self.assertEqual(coercions, [])
-
-    def test_every_provider_has_a_consumer(self):
-        self.assertEqual(
-            {service_key for _, service_key, _ in self.consumers}, set(_PROVIDERS)
-        )
 
     def test_the_group_vars_defaults_disable_every_provider(self):
         self._assert_every_consumer(
