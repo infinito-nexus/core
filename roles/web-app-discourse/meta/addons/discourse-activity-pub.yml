@@ -12,4 +12,4 @@ update:
   upstream_id: discourse-activity-pub
 config:
   repository: https://github.com/discourse/discourse-activity-pub.git
-  ref: 86b49c064e8e123760cc41731d0f21b75abb7749
+  ref: b1d767b0131e4f7abf45c2734590a2a1a33fe87c
