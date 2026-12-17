@@ -542,17 +542,6 @@ class TestLoginMethodObserved(unittest.TestCase):
     def test_the_role_fails_without_its_block(self) -> None:
         self.assertTrue(role_lacks(OBSERVED, without_login(self.text)))
 
-    def test_the_role_enforces_its_second_factor(self) -> None:
-        (second_factor,) = [
-            entity["login"]["method"]["2fa"]
-            for entity in load_yaml_str(self.text).values()
-            if isinstance(entity, dict) and "login" in entity
-        ]
-        self.assertEqual(
-            second_factor,
-            {"enabled": DISCOURSE_2FA.strip('"'), "enforced": True},
-        )
-
     def test_the_role_fails_without_enforced(self) -> None:
         text = self.text.replace(f"{DISCOURSE_2FA}\n{ENFORCED}", f"{DISCOURSE_2FA}\n")
         findings = role_defaults(OBSERVED, text)

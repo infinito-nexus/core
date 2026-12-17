@@ -176,9 +176,6 @@ class SharedTargetRotationTests(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
         self.roles = planted_roles(self.scratch.name)
 
-    def test_the_specs_deploy_the_fixture_application_and_keycloak(self):
-        self.assertEqual(deployed_roles(), ["web-svc-html", KEYCLOAK])
-
     def test_only_keycloak_keeps_credential_guarded_state(self):
         self.assertEqual(kept_state(ROLES_DIR, "web-svc-html"), [])
         self.assertEqual(

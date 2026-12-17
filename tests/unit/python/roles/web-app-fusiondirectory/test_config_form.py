@@ -131,13 +131,6 @@ class TestConfigForm(unittest.TestCase):
         self.assertIs(True, services["javascript"]["enabled"])
         self.assertIn(SHARED_RENDERER, read_text(str(LOADER)))
 
-    def test_the_sink_reads_only_the_config_form(self) -> None:
-        variables = load_yaml_any(str(VARS))
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'config') }}",
-            variables["FUSIONDIRECTORY_CONFIG"],
-        )
-
     def test_the_bootstrap_takes_every_managed_setting_from_the_sink(self) -> None:
         bootstrap = _ldap_tasks()[_task("bootstrap.sh")]
         variables = load_yaml_any(str(VARS))

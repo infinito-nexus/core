@@ -145,15 +145,6 @@ class TestSeedNodes(unittest.TestCase):
         )
         self.assertEqual(nodes, ["host"])
 
-    def test_the_seed_and_the_refusal_run_on_every_seed_node(self) -> None:
-        for name in ("seed.yml", "require.yml"):
-            with self.subTest(file=name):
-                [task] = load_yaml_any(str(ROLE / "tasks" / "utils" / name))
-                self.assertEqual(
-                    (task["loop"], task["delegate_to"]),
-                    ("{{ MODELS_SEED_NODES }}", "{{ models_node }}"),
-                )
-
 
 class TestOneWriterPerNodeStore(unittest.TestCase):
     def test_a_swarm_node_store_is_seeded_by_one_play_host(self) -> None:

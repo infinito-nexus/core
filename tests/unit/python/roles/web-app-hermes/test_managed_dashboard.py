@@ -201,11 +201,6 @@ class TestManagedMcpServers(unittest.TestCase):
             _drift_read(held, {}, mcp)["mcp"]["servers"],
         )
 
-    def test_the_render_takes_the_servers_from_the_form(self) -> None:
-        declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertIn("HERMES_MCP_CONFIG", declared["HERMES_MCP_SERVERS"])
-        self.assertNotIn("lookup('config'", declared["HERMES_MCP_SERVERS"])
-
 
 if __name__ == "__main__":
     unittest.main()

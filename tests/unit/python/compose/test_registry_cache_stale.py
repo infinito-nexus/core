@@ -11,7 +11,6 @@ from utils.cache.files import PROJECT_ROOT, read_text
 role = importlib.import_module("tests.unit.python.roles.svc-registry-cache._render")
 
 TARGET = "/etc/nginx/nginx.manifest.stale.conf"
-COMMON = "/etc/nginx/nginx.manifest.common.conf"
 OVERRIDE = (
     PROJECT_ROOT
     / "roles"
@@ -124,18 +123,12 @@ class TestStaleConfig(unittest.TestCase):
     def test_upstream_file_does_not_bridge_a_503(self) -> None:
         self.assertFalse(_bridges_503(UPSTREAM))
 
-    def test_override_bridges_a_503(self) -> None:  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        self.assertTrue(_bridges_503(read_text(str(OVERRIDE))))
-
     def test_override_keeps_every_upstream_condition(self) -> None:
         upstream = _stale_conditions(UPSTREAM)
         override = _stale_conditions(read_text(str(OVERRIDE)))
         self.assertTrue(upstream)
         self.assertEqual(upstream - override, set())
         self.assertEqual(override - upstream, {"http_503"})
-
-    def test_override_still_includes_the_common_block(self) -> None:  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        self.assertIn(["include", COMMON], _parse_directives(read_text(str(OVERRIDE))))
 
 
 class TestRegistryCacheMount(unittest.TestCase):

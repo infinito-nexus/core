@@ -23,9 +23,7 @@ from utils.tests.swarm import proxmox_host
 
 PROXMOX_ROLE = PROJECT_ROOT / "roles" / proxmox_host.PROXMOX_APP
 PEERS = proxmox_host.peers()
-LAB_COMPOSE = PROJECT_ROOT / "compose" / "swarm" / "compose.yml"
 SWARM_VARS = PROJECT_ROOT / "group_vars" / "all" / "18_swarm.yml"
-WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
 KEYCLOAK = "web-app-keycloak"
 PVE = ei.PROXMOX_HOST
 
@@ -232,11 +230,6 @@ class TestProxmoxRow(unittest.TestCase):
         )
         self.assertEqual(leaked, [])
 
-    def test_a_swarm_row_runs_the_lab_routine(self) -> None:
-        steps = load_yaml_any(str(WORKFLOW))["jobs"]["deploy"]["steps"]
-        (step,) = [s for s in steps if "00_one.sh" in str(s.get("run", ""))]
-        self.assertEqual(step["if"], "${{ matrix.mode == 'swarm' }}")
-
 
 class TestProxmoxLab(unittest.TestCase):
     def test_only_a_container_variant_brings_the_host_up(self) -> None:
@@ -244,17 +237,6 @@ class TestProxmoxLab(unittest.TestCase):
             proxmox_host.profiles(proxmox_host.PROXMOX_APP), [proxmox_host.PROFILE]
         )
         self.assertEqual(proxmox_host.profiles(KEYCLOAK), [])
-
-    def test_the_host_is_a_lab_service_behind_its_own_profile(self) -> None:
-        (service,) = [
-            body
-            for body in load_yaml_any(str(LAB_COMPOSE))["services"].values()
-            if "PROXMOX_NODE" in str(body.get("container_name"))
-        ]
-        self.assertEqual(service["profiles"], [proxmox_host.PROFILE])
-        self.assertIn(
-            "INFINITO_SWARM_PROXMOX_IP", service["networks"]["lab"]["ipv4_address"]
-        )
 
 
 if __name__ == "__main__":

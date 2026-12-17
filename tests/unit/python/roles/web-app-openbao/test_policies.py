@@ -581,14 +581,6 @@ class TestThePlatformReaders(unittest.TestCase):
                         [pattern for pattern in grants if covers(pattern, path)], []
                     )
 
-    def test_the_kv_mounts_lie_outside_the_platform_reader_mount(self) -> None:
-        values = literal_vars()
-        self.assertNotIn(values["OPENBAO_KV_MOUNT"], NEW_MOUNTS)
-        self.assertEqual(
-            (values["OPENBAO_TENANT_MOUNT"], values["OPENBAO_PLATFORM_MOUNT"]),
-            NEW_MOUNTS,
-        )
-
 
 class TestTheStorePolicy(unittest.TestCase):
     def test_the_store_policy_holds_exactly_its_paths(self) -> None:

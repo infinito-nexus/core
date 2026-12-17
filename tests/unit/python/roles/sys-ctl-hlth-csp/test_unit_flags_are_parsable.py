@@ -79,15 +79,10 @@ def _invoke(flag: str) -> str:
 
 
 class TestUnitFlagsAreParsable(unittest.TestCase):
-    def test_the_unit_passes_at_least_the_known_flags(self):  # nocheck: test.text-presence -- non-vacuity guard of the extractor whose flags the next test runs against script.py  # fmt: skip
-        found = _flags_the_unit_passes()
-
-        self.assertIn("--accept-status", found)
-        self.assertIn("--onion-timeout", found)
-        self.assertIn("--concurrency", found)
-
     def test_every_flag_the_unit_passes_is_accepted_by_the_script(self):
-        for flag in sorted(_flags_the_unit_passes()):
+        flags = _flags_the_unit_passes()
+        self.assertTrue(flags)
+        for flag in sorted(flags):
             with self.subTest(flag=flag):
                 self.assertNotIn(
                     "unrecognized arguments",

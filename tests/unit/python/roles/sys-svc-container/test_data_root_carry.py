@@ -4,13 +4,15 @@ import base64
 import importlib.util
 import json
 import unittest
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
-from utils.cache.files import PROJECT_ROOT, iter_project_files
+from utils.cache.files import PROJECT_ROOT
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ROLE = PROJECT_ROOT / "roles" / "sys-svc-container"
 _TASKS = _ROLE / "tasks"
@@ -34,21 +36,6 @@ def _tasks(path: Path) -> list[dict[str, Any]]:
         Its tasks, trusted as templates.
     """
     return DataLoader().load_from_file(str(path), trusted_as_template=True) or []
-
-
-def _setters(path: Path) -> list[str]:
-    """
-    Args:
-        path: a task file of the role.
-
-    Returns:
-        The names of its tasks that set the data-root fact.
-    """
-    return [
-        task.get("name", "")
-        for task in _tasks(path)
-        if _VARIABLE in (task.get("ansible.builtin.set_fact") or {})
-    ]
 
 
 def _carried(slurped: dict[str, Any]) -> str:
@@ -88,19 +75,6 @@ def _slurp(config: dict[str, Any]) -> dict[str, Any]:
 
 
 class TestDataRootCarry(unittest.TestCase):
-    def test_only_the_writer_sets_the_data_root(self) -> None:
-        paths = sorted(
-            path
-            for path in map(Path, iter_project_files(extensions=(".yml",)))
-            if path.is_relative_to(_TASKS)
-        )
-        setters = {
-            path.relative_to(_TASKS).as_posix(): _setters(path)
-            for path in paths
-            if _setters(path)
-        }
-        self.assertEqual(setters, {"daemon_config.yml": [_CARRY]})
-
     def test_an_operator_data_root_is_kept(self) -> None:
         self.assertEqual(
             _carried(_slurp({"data-root": "/srv/docker", "log-driver": "json-file"})),

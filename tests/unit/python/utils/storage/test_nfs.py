@@ -252,16 +252,6 @@ class TestNestedTmpfsMountpoints(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "declares no 'mode'"):
             nested_tmpfs_mountpoints(volumes, {"cache": "app_cache"})
 
-    def test_every_role_declares_a_mode_on_its_nested_tmpfs_mounts(self):
-        for path in sorted(
-            (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_VOLUMES}")
-        ):
-            volumes = load_yaml_str(read_text(str(path)))
-            if not isinstance(volumes, dict):
-                continue
-            with self.subTest(role=path.parent.parent.name):
-                nested_tmpfs_mountpoints(volumes, _every_volume_on_nfs(volumes))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,16 +65,18 @@ def _routine_edges(module: ModuleType) -> set[tuple[str, str]]:
 
 
 class TestGraphDiagrams(unittest.TestCase):
-    def test_edges_match_the_diagram(self) -> None:  # nocheck: test.text-presence -- parses the spec's mermaid edges and compares them with the routine's STEPS graph  # fmt: skip
+    def test_edges_match_the_diagram(self) -> None:
         for name, module, heading in _CASES:
             with self.subTest(routine=name):
-                self.assertEqual(_routine_edges(module), _spec_edges(heading))
+                drift = _routine_edges(module) ^ _spec_edges(heading)
+                self.assertEqual(sorted(drift), [])
 
-    def test_nodes_match_the_diagram(self) -> None:  # nocheck: test.text-presence -- parses the spec's mermaid nodes and compares them with the routine's STEPS ids  # fmt: skip
+    def test_nodes_match_the_diagram(self) -> None:
         for name, module, heading in _CASES:
             with self.subTest(routine=name):
                 spec_ids = {node for edge in _spec_edges(heading) for node in edge}
-                self.assertEqual({step.id for step in module.STEPS}, spec_ids)
+                drift = {step.id for step in module.STEPS} ^ spec_ids
+                self.assertEqual(sorted(drift), [])
 
     def test_tool_nodes_are_not_discovered_as_routines(self) -> None:
         names = discover()

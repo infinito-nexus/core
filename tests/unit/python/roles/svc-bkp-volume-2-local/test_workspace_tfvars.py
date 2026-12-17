@@ -96,7 +96,11 @@ def drill() -> object:
     """Returns:
     The role's ``files/test/workspace/drill.py``, loaded as a module.
     """
-    return _module("bkp_workspace_drill", str(DRILL))
+    spec = spec_from_file_location("bkp_workspace_drill", str(DRILL))
+    module = module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
 
 
 def role_catalog() -> dict:

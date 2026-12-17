@@ -17,11 +17,7 @@ from ansible.template import Templar
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
 from utils.roles.applications.forms import locks
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
@@ -34,13 +30,6 @@ DESIGN_CALL = ROLE / "tasks" / "utils" / "design_settings.yml"
 ROUNDING_TASKS = ROLE / "tasks" / "06_rounding.yml"
 ROUNDING_CALL = ROLE / "tasks" / "utils" / "rounding.yml"
 DRIFT = "tasks/utils/forms/drift.yml"
-SINKS = {
-    "system_settings": "ERPNEXT_SYSTEM_SETTINGS",
-    "system_rounding": "ERPNEXT_SYSTEM_ROUNDING",
-    "accounts_rounding": "ERPNEXT_ACCOUNTS_ROUNDING",
-    "website_settings": "ERPNEXT_WEBSITE_SETTINGS",
-    "branding": "ERPNEXT_BRANDING",
-}
 ENVIRONMENT = {
     "SYSTEM_SETTINGS": "ERPNEXT_SYSTEM_SETTINGS",
     "WEBSITE_SETTINGS": "ERPNEXT_WEBSITE_SETTINGS",
@@ -214,15 +203,6 @@ class TestTheSinksCarryTheStoredValues(unittest.TestCase):
                         _design_application(design, title),
                         {},
                     ),
-                )
-
-    def test_the_sinks_read_only_their_forms(self) -> None:
-        definitions = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        for form, sink in SINKS.items():
-            with self.subTest(sink=sink):
-                self.assertEqual(
-                    f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
-                    definitions[sink],
                 )
 
 
@@ -436,13 +416,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
                 self.assertEqual(
                     {"x": 1}, json.loads(templar.template(environment["BRANDING"]))
                 )
-
-    def test_every_deploy_pins_the_rounding(self) -> None:
-        tasks = _tasks(LOGIN_TASKS)
-        (task,) = [
-            task for task in tasks if task.get("include_tasks") == ROUNDING_TASKS.name
-        ]
-        self.assertNotIn("when", task)
 
     def test_both_rounding_modes_hand_the_sinks_to_the_script(self) -> None:
         (task,) = _tasks(ROUNDING_CALL)

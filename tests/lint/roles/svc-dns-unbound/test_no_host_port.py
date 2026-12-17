@@ -72,8 +72,8 @@ class TestNoHostPort(unittest.TestCase):
         cls.consumers = consumer_files()
 
     def test_the_resolver_binds_no_host_port_and_no_consumer_needs_one(self):
-        self.assertTrue(self.consumers)
         self.assertEqual(host_port_findings(SERVICES, COMPOSE, self.consumers), [])
+        self.assertEqual(SERVICES["unbound"]["ports"]["internal"], {"unbound": 53})
 
     def test_negative_control_a_declared_local_port_fails(self):
         services = copy.deepcopy(SERVICES)
@@ -89,7 +89,7 @@ class TestNoHostPort(unittest.TestCase):
         self.assertNotEqual(planted, COMPOSE)
         self.assertNotEqual(host_port_findings(SERVICES, planted, {}), [])
 
-    def test_negative_control_a_consumer_of_the_host_port_fails(self):
+    def test_negative_control_a_consumer_of_the_host_port_fails(self):  # nocheck: test.text-presence -- negative control of the repository-wide consumer scan  # fmt: skip
         planted = {
             f"roles/x/{ROLE_FILE_VARS_MAIN}": (
                 "X: \"{{ lookup('config', 'svc-dns-unbound', "

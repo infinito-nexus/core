@@ -28,12 +28,7 @@ ROLE = PROJECT_ROOT / "roles" / APP
 PROVIDER_HOST = "api.seaweedfs.s3.example.com"
 CLEARNET = "funkwhale.example.com"
 ONION = "funkwhale." + "a" * 56 + ".onion"
-MODULES = {
-    "same_origin_settings": "settings",
-    "same_origin_storage": "storage",
-    "same_origin_urls": "urls",
-}
-PYTHON_SERVICES = {"api", "celeryworker", "celerybeat", "migrate"}
+MODULES = ("same_origin_settings", "same_origin_storage", "same_origin_urls")
 
 
 def _objstore(served_on: list[str]) -> dict:
@@ -259,21 +254,6 @@ class TestFunkwhaleSameOriginMounts(unittest.TestCase):
     def setUp(self):
         self.volumes = load_yaml(str(ROLE / ROLE_FILE_META_VOLUMES))
 
-    def test_every_python_service_mounts_every_module(self):
-        for module in MODULES:
-            with self.subTest(module=module):
-                entry = self.volumes[module]
-                self.assertEqual(entry["type"], "config")
-                self.assertTrue(
-                    entry["source"].endswith(
-                        f"'same_origin', '{MODULES[module]}.py'] | path_join }}}}"
-                    )
-                )
-                self.assertEqual(
-                    {(mount["service"], mount["target"]) for mount in entry["mounts"]},
-                    {(service, f"/app/{module}.py") for service in PYTHON_SERVICES},
-                )
-
     def test_mounts_follow_the_object_store_binding(self):
         for module in MODULES:
             for mount in self.volumes[module]["mounts"]:
@@ -291,19 +271,6 @@ class TestFunkwhaleSameOriginMounts(unittest.TestCase):
                                 }[terms]
                             ),
                         )
-
-    def test_every_mounted_module_ships_with_the_role(self):
-        for module in MODULES:
-            with self.subTest(module=module):
-                self.assertTrue(
-                    (
-                        ROLE
-                        / "files"
-                        / "python"
-                        / "same_origin"
-                        / f"{MODULES[module]}.py"
-                    ).is_file()
-                )
 
     def test_migrate_renders_its_mounts(self):
         self.assertEqual(_render_compose()["migrate"]["volumes"], ["migrate"])

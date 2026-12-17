@@ -10,8 +10,6 @@ from cli.administration.deploy.development.env import (
     INFRA_CONSUMER,
     compose_file_args,
 )
-from utils.cache import PROJECT_ROOT
-from utils.cache.yaml import load_yaml
 
 _LOCAL_PRIMARY = {
     "GITHUB_ACTIONS": "",
@@ -37,12 +35,6 @@ _WORKTREE = {
     "INFINITO_INSTANCE": "2",
     "INFINITO_GIT_COMMON_DIR": "/repo/.git",
 }
-
-_REMOVED = (
-    "compose/cache.override.yml",
-    "compose/cache.shared.override.yml",
-    "compose/tools.override.yml",
-)
 
 
 class TestComposeFileArgs(unittest.TestCase):
@@ -190,19 +182,6 @@ class TestComposeFileArgs(unittest.TestCase):
         ):
             compose_file_args()
         self.assertIn("/nonexistent/gui", str(ctx.exception.code))
-
-
-class TestNoCheckoutCacheOrToolsService(unittest.TestCase):
-    def test_the_checkout_overrides_are_gone(self) -> None:
-        for relative in _REMOVED:
-            self.assertFalse((PROJECT_ROOT / relative).exists(), relative)
-
-    def test_the_consumer_override_joins_the_external_infra_network(self) -> None:
-        override = load_yaml(PROJECT_ROOT / INFRA_CONSUMER)
-        self.assertEqual(
-            override["networks"]["infra"], {"external": True, "name": "infinito-infra"}
-        )
-        self.assertIn("infra", override["services"]["infinito"]["networks"])
 
 
 if __name__ == "__main__":  # pragma: no cover

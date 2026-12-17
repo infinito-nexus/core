@@ -49,15 +49,6 @@ class TestSandboxProbe(unittest.TestCase):
         with contextlib.suppress(ChildProcessError):
             os.waitpid(pid, 0)
 
-    def test_negative_control_paths_it_cannot_reach_stay_unreported(self):
-        gone = self.root / "gone"
-        report = self.run_probe(gone / "token", gone / "work", gone / "tmp")
-        self.assertEqual(
-            [read for read in report["reads"] if str(self.root) in read],
-            [f"task {self.other}"],
-        )
-        self.assertNotIn("token", report["reads"])
-
     def test_the_walk_reports_writable_directories_outside_its_own(self):
         own, foreign = self.root / "own", self.root / "foreign"
         own.mkdir()

@@ -129,11 +129,6 @@ def _into(target: str) -> set[str]:
 
 
 class TestIterateComposeDecisions(unittest.TestCase):
-    def test_routed_role_files_are_pinned(self) -> None:
-        self.assertEqual(set(compose._INVENTORY_FILES), _INVENTORY_FILES)
-        self.assertEqual(set(compose._OUTSIDE_SYNC_FILES), _OUTSIDE_SYNC_FILES)
-        self.assertEqual(compose._OUTSIDE_SYNC_DIRS, _OUTSIDE_SYNC_DIRS)
-
     def test_role_local_fix_takes_the_role_sync(self) -> None:
         self.assertEqual(
             compose.redeploy_target(_ROLE, list(_ROLE_LOCAL)), compose.ROLE_SYNC

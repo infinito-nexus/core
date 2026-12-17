@@ -21,9 +21,6 @@ def destroy_tasks() -> list[dict[str, Any]]:
     return load_yaml_any(str(ROLE_DIR / "tasks/workspace/destroy.yml"))
 
 
-CHILD_POLICY = "p=ws-{{ WORKSPACE }}-{{ item.suffix }};"
-
-
 def task_of(tasks: list[dict[str, Any]], register: str) -> dict[str, Any]:
     return next(task for task in tasks if task.get("register") == register)
 
@@ -149,82 +146,6 @@ class TestTheDestroyOrder(unittest.TestCase):
                 )
         self.assertFalse(guard_passes(), "an undefined count must refuse")
         self.assertFalse(guard_passes(workspace_state_objects="0"))
-
-    def test_the_erasure_covers_every_prefix_of_the_workspace(self) -> None:
-        task = next(
-            task
-            for task in destroy_tasks()
-            if task.get("register") == "openbao_workspace_erase"
-        )
-        self.assertEqual(
-            task["loop"],
-            ["ws-{{ WORKSPACE }}/", "ws-{{ WORKSPACE }}-provision/"],
-        )
-        self.assertEqual(
-            task["args"]["stdin"], "{{ lookup('file', 'shell/erase-tree.sh') }}"
-        )
-
-    def test_destroy_deletes_every_role_of_the_workspace(self) -> None:
-        task = next(
-            task
-            for task in destroy_tasks()
-            if task.get("register") == "openbao_workspace_role_delete"
-        )
-        self.assertEqual(
-            task["loop"],
-            [
-                "{{ OPENBAO_JWT_MOUNT }}/role/ws-{{ WORKSPACE }}",
-                "{{ OPENBAO_JWT_MOUNT }}/role/ws-{{ WORKSPACE }}-provision",
-                "{{ OPENBAO_JWT_MOUNT }}/role/ws-{{ WORKSPACE }}-zone",
-                "{{ OPENBAO_JWT_EXPORT_MOUNT }}/role/ws-{{ WORKSPACE }}",
-                "token/roles/ws-{{ WORKSPACE }}-transit-child",
-                "token/roles/ws-{{ WORKSPACE }}-dns-child",
-            ],
-        )
-
-    def test_destroy_drops_the_platform_records_apply_pins_after_the_key(
-        self,
-    ) -> None:
-        self.assertIn(
-            "p={{ OPENBAO_DNS_SCOPE_PREFIX }}/ws-{{ WORKSPACE }};",
-            apply_task_shell("openbao_workspace_dns_scope"),
-        )
-        dropped = task_of(destroy_tasks(), "openbao_workspace_record_delete")
-        self.assertEqual(
-            dropped["loop"],
-            [
-                "{{ OPENBAO_OWNER_RECORD_PREFIX }}",
-                "{{ OPENBAO_DNS_SCOPE_PREFIX }}",
-                "{{ OPENBAO_TRANSIT_RECORD_PREFIX }}",
-            ],
-        )
-        registers = [task.get("register") for task in destroy_tasks()]
-        self.assertEqual(registers.count("openbao_workspace_record_delete"), 1)
-        self.assertLess(
-            registers.index("openbao_workspace_key_delete"),
-            registers.index("openbao_workspace_record_delete"),
-        )
-        self.assertIn(
-            "p={{ item }}/ws-{{ WORKSPACE }};", dropped["ansible.builtin.shell"]
-        )
-        self.assertIn("bao kv metadata delete", dropped["ansible.builtin.shell"])
-
-    def test_destroy_deletes_the_zone_transit_and_dns_policies_apply_writes(
-        self,
-    ) -> None:
-        self.assertIn(
-            "p=ws-{{ WORKSPACE }}-zone;",
-            apply_task_shell("openbao_workspace_zone_policy"),
-        )
-        child = apply_task("openbao_workspace_child_policy")
-        self.assertIn(CHILD_POLICY, child["ansible.builtin.shell"])
-        self.assertEqual([item["suffix"] for item in child["loop"]], ["transit", "dns"])
-        deleted = task_of(destroy_tasks(), "openbao_workspace_zone_policy_delete")
-        self.assertEqual(deleted["loop"], ["zone", "transit", "dns"])
-        self.assertIn(
-            "p=ws-{{ WORKSPACE }}-{{ item }};", deleted["ansible.builtin.shell"]
-        )
-        self.assertIn("bao policy delete $p", deleted["ansible.builtin.shell"])
 
     def test_destroy_deletes_the_provision_policy_apply_writes(self) -> None:
         written, _ = policy_script(

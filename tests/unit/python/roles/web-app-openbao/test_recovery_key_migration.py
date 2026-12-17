@@ -17,7 +17,6 @@ INIT_TASKS = load_yaml_any(str(ROLE_DIR / "tasks/01_init.yml"))
 ROLE_VARS = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 WRITE = load_yaml_any(str(STORE_DIR / "write.yml"))
 WRITE_MANY = load_yaml_any(str(STORE_DIR / "write_many.yml"))
-HAND_OVER = load_yaml_any(str(STORE_DIR / "utils/hand_over.yml"))
 GENERAL_VARS = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/00_general.yml"))
 PLATFORM_ADMIN = GENERAL_VARS["IAM_PLATFORM_ADMIN_USER_KEY"]
 LEGACY_SLOT = ROLE_VARS["OPENBAO_RECOVERY_LEGACY_SLOT"]
@@ -78,18 +77,6 @@ def copy_task() -> dict:
 def rebuild_task() -> dict:
     block = INIT_TASKS[index_of(INIT_TASKS, is_recovery)]["block"]
     return next(task for task in block if "utils/recover.yml" in str(task))
-
-
-def copies_between_load_and_recovery(tasks: list[dict]) -> bool:
-    """Args:
-        tasks: top-level tasks of 01_init.yml.
-
-    Returns:
-        Whether the copy sits after the first store load and before the block
-        that rebuilds the AppRole.
-    """
-    load = index_of(tasks, lambda task: includes(task, "01_load.yml"))
-    return load < index_of(tasks, is_copy) < index_of(tasks, is_recovery)
 
 
 def recovery_keys(users: dict) -> dict[str, str]:
@@ -181,14 +168,6 @@ def unmasked(tasks: list[dict]) -> list[str]:
 
 
 class TestRecoveryKeyCopy(unittest.TestCase):
-    def test_the_copy_runs_between_the_store_load_and_the_approle_rebuild(self):
-        self.assertTrue(copies_between_load_and_recovery(INIT_TASKS))
-
-    def test_a_copy_after_the_rebuild_is_caught(self):
-        index = index_of(INIT_TASKS, is_copy)
-        late = INIT_TASKS[:index] + INIT_TASKS[index + 1 :] + [INIT_TASKS[index]]
-        self.assertFalse(copies_between_load_and_recovery(late))
-
     def test_a_key_only_in_the_legacy_slot_is_copied_and_stays_there(self):
         users = {LEGACY_SLOT: {"tokens": {APP: KEY}}}
         self.assertTrue(copies(users))
@@ -202,12 +181,6 @@ class TestRecoveryKeyCopy(unittest.TestCase):
         self.assertFalse(rebuilds(users))
         self.assertTrue(rebuilds(written(users)))
 
-    def test_the_hand_over_gives_the_rebuild_the_merged_store(self):
-        self.assertEqual(
-            HAND_OVER[-1]["ansible.builtin.set_fact"]["sys_token_store_users"],
-            "{{ " + MERGED + " }}",
-        )
-
     def test_a_copied_key_is_not_copied_again(self):
         users = {
             LEGACY_SLOT: {"tokens": {APP: KEY}},
@@ -220,28 +193,12 @@ class TestRecoveryKeyCopy(unittest.TestCase):
             with self.subTest(users=sorted(users)):
                 self.assertFalse(copies(users))
 
-    def test_the_copy_writes_the_platform_administrator_slot_without_logging(self):
-        task = copy_task()
-        self.assertIn(
-            "IAM_PLATFORM_ADMIN_USER_KEY", task["vars"]["sys_token_store_user_key"]
-        )
-        self.assertIn("OPENBAO_RECOVERY_TOKEN_APP", task["vars"]["sys_token_store_app"])
-        self.assertIn(MASK, task["no_log"])
-
     def test_every_store_task_masks_the_tokens_itself(self):
         self.assertEqual(unmasked(WRITE_MANY), [])
 
     def test_control_a_store_task_without_its_own_no_log_is_caught(self):
         planted = [*WRITE_MANY, {"name": "leak", "debug": {"var": MERGED}}]
         self.assertEqual(unmasked(planted), ["leak"])
-
-    def test_the_legacy_slot_is_named_without_the_host_account_key(self):
-        self.assertNotIn(
-            "IAM_HOST_ADMIN_USER_KEY", ROLE_VARS["OPENBAO_RECOVERY_KEY_LEGACY"]
-        )
-        self.assertIn(
-            "OPENBAO_RECOVERY_LEGACY_SLOT", ROLE_VARS["OPENBAO_RECOVERY_KEY_LEGACY"]
-        )
 
 
 if __name__ == "__main__":

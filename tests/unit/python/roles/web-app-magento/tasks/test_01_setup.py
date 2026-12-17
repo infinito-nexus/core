@@ -19,7 +19,6 @@ _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
 _PIN = "📌 Pin Magento's root composer requirements"
 _INLINE_ALIAS = re.compile(r"^(?P<code>\S+) as (?P<alias>\S+)$")
 _FLOOR = re.compile(r"^(\^|>=)\s*(?P<floor>\d+(\.\d+)*)$")
-_ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
 _LAMINAS_FILTER = "laminas/laminas-filter"
 _LAMINAS_FILTER_PATCHED = (2, 43, 1)
 _LAMINAS_FILTER_VERSION_KEY = "laminas_filter_version"
@@ -257,14 +256,6 @@ class TestComposerUpgrade(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.pinned = str(_magento()["composer_version"])
-
-    def test_the_pinned_composer_checks_a_root_alias_against_its_code(self) -> None:
-        self.assertGreaterEqual(
-            tuple(int(part) for part in self.pinned.split(".")),
-            _ROOT_ALIAS_ADVISORY_TARGET,
-            "Composer before 2.11.0 matches advisories against a root alias's "
-            "version, so the predis alias would be blocked like the 2.x it poses as",
-        )
 
     def test_the_upgrade_runs_as_root(self) -> None:
         argv = _argv(_UPGRADE, MAGENTO_COMPOSER_CLI_VERSION=self.pinned)

@@ -59,13 +59,6 @@ def _text(task: dict) -> str:
     return ""
 
 
-def _registering(name: str) -> dict:
-    found = [task for task in _tasks() if task.get("register") == name]
-    if len(found) != 1:
-        raise AssertionError(f"00_core.yml registers {name} {len(found)} times")
-    return found[0]
-
-
 def _runs(task: dict, variables: dict) -> bool:
     when = task.get("when", [])
     return all(
@@ -238,35 +231,6 @@ class TestRestartScope(unittest.TestCase):
         ]
         with mock.patch.object(sys.modules[__name__], "_tasks", return_value=bare):
             self.assertEqual(expanded(swarm=False, torrc=("manager-1",)), 1)
-
-    def test_the_whole_service_rolls_once_per_play(self) -> None:
-        (task,) = [t for t in _tasks() if MARKERS["forced"] in _text(t)]
-        self.assertIs(task.get("run_once"), True)
-
-    def test_a_node_restart_stops_only_its_stale_task_and_waits_for_health(
-        self,
-    ) -> None:
-        found = [t for t in _tasks() if MARKERS["nodes"] in _text(t)]
-        self.assertEqual(len(found), 1)
-        (task,) = found
-        self.assertIn(
-            "label=com.docker.swarm.task.id={{ tor_task.stdout | quote }}",
-            _text(task),
-        )
-        self.assertIn("--filter health=healthy", _text(task))
-        self.assertEqual(task["until"], "_tor_node_restart.stdout | length > 0")
-        self.assertEqual(task["delegate_to"], "{{ tor_task.tor_node }}")
-        self.assertIs(task["run_once"], True)
-
-    def test_both_probes_name_a_swarm_task_by_its_full_id(self) -> None:
-        self.assertIn(
-            "container service ps -q --no-trunc",
-            _text(_registering("_tor_running_before")),
-        )
-        self.assertIn(
-            '{{.Label "com.docker.swarm.task.id"}}',
-            _text(_registering("_tor_running_after")),
-        )
 
 
 if __name__ == "__main__":

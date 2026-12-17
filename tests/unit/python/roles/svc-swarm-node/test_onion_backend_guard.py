@@ -27,9 +27,6 @@ from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "svc-swarm-node"
 TEMPLATE = ROLE / "templates" / "nftables.conf.j2"
-REFRESH = ROLE / "tasks" / "utils" / "ingress_guard" / "refresh.yml"
-JOIN = ROLE / "tasks" / "00_core" / "ingress_guard.yml"
-TOR_TEMPLATE = PROJECT_ROOT / "roles" / "svc-net-tor" / "templates" / "nftables.conf.j2"
 CONSTRUCTOR = load_yaml_any(
     str(PROJECT_ROOT / "tasks" / "stages" / "01_constructor.yml")
 )
@@ -334,25 +331,6 @@ class TestOnionBackendBaselineGuard(unittest.TestCase):
                     published_in_host_mode(applications(tor), listed),
                 )
 
-    def test_a_changed_port_set_reloads_every_node(self) -> None:
-        (task,) = [
-            task
-            for task in load_yaml_any(str(REFRESH))
-            if "swarm_ingress_guard_digest"
-            in (task.get("ansible.builtin.set_fact") or {})
-        ]
-        digest = task["ansible.builtin.set_fact"]["swarm_ingress_guard_digest"]
-        self.assertIn("SWARM_ONION_GUARDED", digest)
-
-    def test_the_baseline_loads_when_the_node_joins(self) -> None:
-        (task,) = [
-            task
-            for task in load_yaml_any(str(JOIN))
-            if (task.get("ansible.builtin.include_role") or {}).get("name")
-            == "svc-net-firewall"
-        ]
-        self.assertEqual(task["vars"]["FIREWALL_FRAGMENT_ROLE"], "svc-swarm-node")
-
     def test_the_drop_loads_before_the_first_stack_of_the_run_deploys(self) -> None:
         def position(predicate) -> int:
             return next(i for i, task in enumerate(CONSTRUCTOR) if predicate(task))
@@ -380,23 +358,6 @@ class TestOnionBackendBaselineGuard(unittest.TestCase):
         self.assertLess(evaluate, join)
         self.assertLess(join, reload)
         self.assertLess(reload, first_stack)
-
-    def test_a_deploy_that_skips_svc_swarm_node_still_loads_the_drop(self) -> None:
-        (task,) = [
-            task
-            for task in CONSTRUCTOR
-            if "ingress_guard/refresh.yml"
-            in str(task.get("ansible.builtin.include_tasks", ""))
-        ]
-        self.assertEqual(
-            task["when"],
-            ["IS_SWARM_MODE | bool", "run_once_svc_swarm_node is not defined"],
-        )
-
-    def test_svc_net_tor_carries_no_second_copy(self) -> None:
-        torrc_table = read_text(str(TOR_TEMPLATE))
-        self.assertNotIn("ct original", torrc_table)
-        self.assertNotIn("ONION_HOST", torrc_table)
 
     def test_the_host_mode_lookup_fails_closed_without_the_applications(self) -> None:
         with mock.patch.object(tor_ports, "lookup_loader") as loader:

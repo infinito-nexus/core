@@ -166,16 +166,6 @@ class TestMatomoReachesAnOnionIssuerThroughTor(unittest.TestCase):
                 self.assertNotIn(key, values)
         self.assertEqual(values["MATOMO_DATABASE_HOST"], "mariadb:3306")
 
-    def test_the_bootstrap_container_keeps_no_proxy(self):
-        bootstrap = read_text(str(ROLE / "templates" / "bootstrap.env.j2"))
-        for key in (*PROXY_KEYS, "MATOMO_OIDC_SOCKS_PROXY"):
-            with self.subTest(key=key):
-                self.assertNotIn(
-                    key,
-                    bootstrap,
-                    "the bootstrap reaches Matomo by its service name, which Tor cannot resolve",
-                )
-
 
 class TestMatomoMakesNoUpdateCallThroughTor(unittest.TestCase):
     def test_the_build_passes_the_release_dir(self):

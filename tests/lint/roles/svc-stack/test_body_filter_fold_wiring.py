@@ -7,6 +7,7 @@ from utils.cache.yaml import load_yaml_any
 
 STACK = PROJECT_ROOT / "roles" / "svc-stack"
 VHOST = STACK / "tasks" / "proxy" / "vhost.yml"
+SETTLE = STACK / "tasks" / "proxy" / "settle.yml"
 INJ_STANDALONE = (
     PROJECT_ROOT / "roles" / "sys-front-inj-all" / "tasks" / "standalone.yml"
 )
@@ -50,6 +51,27 @@ class TestTheVhostWriteCarriesTheLua(unittest.TestCase):
         self.assertEqual(args["mode"], inj["stack_host_template"]["mode"])
         self.assertEqual(self.deploy["notify"], inj["notify"])
         self.assertEqual(args["diff_paths"], ["{{ " + LUA_PATH + " }}"])
+
+    def test_injection_runs_before_the_write_and_the_settle_after_it(self):
+        names = [str(t.get("name", "")) for t in self.tasks]
+        order = [
+            next(i for i, n in enumerate(names) if n.startswith(prefix))
+            for prefix in (
+                "📌 CSP/INJ",
+                "🚀 Deploy NGINX config",
+                "🔄 Reload and re-check",
+            )
+        ]
+        self.assertEqual(order, sorted(order))
+
+    def test_the_settle_reloads_then_rechecks_a_changed_vhost(self):
+        settle = _tasks(SETTLE)
+        names = [str(t.get("name", "")) for t in settle]
+        order = [
+            next(i for i, n in enumerate(names) if n.startswith(prefix))
+            for prefix in ("🔄 Restart Webserver", "🔁 Re-check")
+        ]
+        self.assertEqual(order, sorted(order))
 
 
 if __name__ == "__main__":

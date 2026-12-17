@@ -11,18 +11,13 @@ from ansible.template import Templar
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-bigbluebutton"
 LOGIN_TASKS = ROLE / "tasks" / "04_login_methods.yml"
 SCRIPT = ROLE / "files" / "ruby" / "greenlight" / "registration_method.rb"
 APPLICATION = "web-app-bigbluebutton"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
 
 
 class _Stub(LookupBase):
@@ -90,28 +85,6 @@ class TestRegistrationForm(unittest.TestCase):
             {"registration_method": "open"},
             values("registration", forms, application, {}),
         )
-
-    def test_the_sink_reads_only_the_registration_form(self) -> None:
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'registration') }}",
-            variables["BBB_REGISTRATION"],
-        )
-        self.assertNotIn("BBB_REGISTRATION_METHOD", variables)
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self) -> None:
-        read, pending = _converge_block()["block"]
-        report, write = pending["block"]
-        self.assertEqual("read", read["environment"]["MODE"])
-        self.assertEqual("false", str(read["changed_when"]).lower())
-        self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
-        self.assertEqual("converge", write["environment"]["MODE"])
-        self.assertEqual("bbb_registration_state.pending | bool", pending["when"])
-        for step in (read, write):
-            self.assertEqual(
-                "{{ BBB_REGISTRATION.registration_method }}",
-                step["environment"]["REGISTRATION_METHOD"],
-            )
 
     def test_the_drift_report_holds_the_stored_method(self) -> None:
         current = _converge_block()["block"][1]["block"][0]["vars"][

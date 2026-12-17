@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import (
     compute_external_network_roles,
     render_compose_networks,
@@ -220,7 +221,7 @@ class TestRenderContainerNetworks(unittest.TestCase):
 
 
 class TestRenderEncryption(unittest.TestCase):
-    def test_swarm_encrypted_false_emits_lowercase_quoted_literal(self):  # nocheck: test.text-presence -- asserts on the quoting render_compose_networks emits, which it runs  # fmt: skip
+    def test_swarm_encrypted_false_emits_lowercase_quoted_literal(self):
         rendered = render_compose_networks(
             application_id="web-app-x",
             deployment_mode="swarm",
@@ -230,9 +231,8 @@ class TestRenderEncryption(unittest.TestCase):
             lookup_database=_const_lookup_database(),
             swarm_encrypted=False,
         )
-        self.assertIn('encrypted: "false"', rendered)
-        self.assertNotIn("encrypted: false\n", rendered)
-        self.assertNotIn('encrypted: "False"', rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver_opts"]["encrypted"], "false")
 
 
 if __name__ == "__main__":

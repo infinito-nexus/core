@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import unittest
 from typing import Any
@@ -23,13 +24,6 @@ from ._spec_secrets_wiring import (
 )
 
 RECORD_FILE = role_vars()["TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE"]
-RETRY_ARGUMENTS = [
-    environment()
-    .from_string(word)
-    .render(TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=RECORD_FILE)
-    for word in role_vars()["TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS"]
-]
-NARROWED_TAIL = [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *RETRY_ARGUMENTS])]
 STAGED = {"changed": True, "dest": f"{STAGE_DIR}/{RECORD_FILE}"}
 SKIPPED = {"changed": False, "skipped": True}
 RECORD = {"status": "failed", "failedTests": ["a1b2-c3d4"]}
@@ -45,6 +39,28 @@ NARROWED_CONDITION = "if (_playwright_last_failed_narrowed | bool) else ''"
 SET_FACT = "ansible.builtin.set_fact"
 INCLUDE = "ansible.builtin.include_tasks"
 SLURP = "ansible.builtin.slurp"
+
+
+@functools.cache
+def retry_arguments() -> list[str]:
+    """
+    Returns:
+        The role's retry arguments, rendered for ``RECORD_FILE`` once.
+    """
+    return [
+        environment()
+        .from_string(word)
+        .render(TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=RECORD_FILE)
+        for word in role_vars()["TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS"]
+    ]
+
+
+def narrowed_tail() -> list[str]:
+    """
+    Returns:
+        The command tail of a retry narrowed to the recorded tests.
+    """
+    return [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *retry_arguments()])]
 
 
 def slurped(record: Any) -> dict:
@@ -161,7 +177,7 @@ def command_tail(scope: dict, argv: str | None = None) -> list:
         argv or run_argv(),
         **{
             **ARGV_VARS,
-            "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": RETRY_ARGUMENTS,
+            "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": retry_arguments(),
             "TEST_E2E_PLAYWRIGHT_MASK_ARGV": [],
             PATH_FACT: SECRETS_DIR,
             **scope,
@@ -205,7 +221,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         self,
     ) -> None:
         for case, record, secrets, tail in (
-            ("failed tests recorded", RECORD, False, NARROWED_TAIL),
+            ("failed tests recorded", RECORD, False, narrowed_tail()),
             ("no record: crashed before results", None, False, PLAIN_TAIL),
             ("record lists no test", {"failedTests": []}, False, PLAIN_TAIL),
             ("record without the key", {"status": "interrupted"}, False, PLAIN_TAIL),
@@ -251,7 +267,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         self,
     ) -> None:
         earlier = pass_scope(RECORD)
-        self.assertEqual(command_tail(earlier), NARROWED_TAIL)
+        self.assertEqual(command_tail(earlier), narrowed_tail())
         for case, record, retry in (
             ("first attempt", RECORD, False),
             ("retry without a record", None, True),
@@ -273,7 +289,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         host, container = mount("/e2e")
         read = next(
             word.split("=", 1)[1]
-            for word in RETRY_ARGUMENTS
+            for word in retry_arguments()
             if word.startswith("--last-failed-file=")
         )
         self.assertEqual(read, dest.replace(host, container, 1))
@@ -362,7 +378,7 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
             command_tail(
                 pass_scope(RECORD, retry=False, earlier=earlier, main=unreset)
             ),
-            NARROWED_TAIL,
+            narrowed_tail(),
         )
 
     def test_a_reset_gated_on_the_retry_is_caught(self) -> None:
@@ -374,7 +390,7 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
         ]
         self.assertEqual(
             command_tail(pass_scope(RECORD, retry=False, earlier=earlier, main=gated)),
-            NARROWED_TAIL,
+            narrowed_tail(),
         )
 
 

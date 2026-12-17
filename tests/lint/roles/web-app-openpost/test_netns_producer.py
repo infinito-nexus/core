@@ -126,12 +126,18 @@ def _unproduced_readers(core: list) -> list[str]:
 
 class TestOpenPostNetnsProducer(unittest.TestCase):
     def test_one_file_produces_the_openpost_netns_facts(self) -> None:
-        self.assertEqual(
-            [PRODUCER],
-            sorted(
-                name for name, text in _task_files().items() if PRODUCES.search(text)
-            ),
-        )
+        others = [
+            name
+            for name, text in _task_files().items()
+            if name != PRODUCER and PRODUCES.search(text)
+        ]
+        self.assertEqual(others, [])
+        produced = {
+            key
+            for task in load_yaml_any(str(TASKS / PRODUCER), default_if_missing=[])
+            for key in task.get("vars") or {}
+        }
+        self.assertIn("netns_output_prefix", produced)
 
     def test_every_reader_runs_after_the_producer_under_its_gate(self) -> None:
         core = load_yaml_any(str(TASKS / "00_core.yml"), default_if_missing=[])

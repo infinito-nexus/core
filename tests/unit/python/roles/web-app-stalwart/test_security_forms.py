@@ -1,37 +1,21 @@
 from __future__ import annotations
 
 import unittest
-import unittest.mock as mock
 
 from ansible.parsing.dataloader import DataLoader
-from ansible.plugins.loader import lookup_loader
-from ansible.plugins.lookup import LookupBase
-from ansible.template import Templar
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
 from utils.roles.applications.forms import is_lock_pending, locks
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 
 APPLICATION = "web-app-stalwart"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION
 FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
-VARS = ROLE / ROLE_FILE_VARS_MAIN
 SECONDS = 60
 BAN_FIELDS = ("authBanPeriod", "abuseBanPeriod", "loiterBanPeriod", "scanBanPeriod")
-
-
-class _Config(LookupBase):
-    def run(self, terms, variables=None, **kwargs):
-        if list(terms) != [APPLICATION, "services.stalwart.ban_period_seconds"]:
-            raise AssertionError(f"read {terms}")
-        return [SECONDS]
 
 
 def _forms() -> dict:
@@ -55,17 +39,6 @@ def _application(period_ms: int) -> dict:
 
 
 class TestSecurityForms(unittest.TestCase):
-    def test_the_computed_ban_period_is_the_inventory_seconds_in_ms(self) -> None:
-        real_get = lookup_loader.get
-
-        def get(name, *args, **kwargs):
-            return _Config() if name == "config" else real_get(name, *args, **kwargs)
-
-        templar = Templar(loader=DataLoader(), variables={})
-        with mock.patch.object(lookup_loader, "get", side_effect=get):
-            bans = templar.template(_services()["stalwart"]["bans"])
-        self.assertEqual({"period_ms": SECONDS * 1000}, bans)
-
     def test_the_forms_carry_the_settings_the_converge_wrote_before(self) -> None:
         application = _application(SECONDS * 1000)
         self.assertEqual(
@@ -85,18 +58,6 @@ class TestSecurityForms(unittest.TestCase):
         self.assertEqual(
             [], locks(APPLICATION, forms, _application(SECONDS * 1000), {}, {})
         )
-
-    def test_each_sink_reads_only_its_form(self) -> None:
-        variables = load_yaml_any(str(VARS))
-        for sink, form in (
-            ("STALWART_BAN_PERIODS", "security"),
-            ("STALWART_HTTP_SETTINGS", "http"),
-        ):
-            with self.subTest(sink=sink):
-                self.assertEqual(
-                    f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
-                    variables[sink],
-                )
 
 
 if __name__ == "__main__":

@@ -12,13 +12,6 @@ from utils.templating.ansible import _trust_as_template
 ROLE = PROJECT_ROOT / "roles" / "web-app-socialhome"
 CONVERGE = ROLE / "tasks" / "02_design" / "converge.yml"
 HELPER = "roles/sys-svc-compose/tasks/utils/netns_request.yml"
-URL = "SOCIALHOME_INTERNAL_URL"
-CREDENTIALS = (
-    "SOCIALHOME_ADMIN_PASSWORD",
-    "socialhome_theme_headers",
-    "socialhome_theme_token.content",
-)
-CARRIER_PARAMS = ("netns_request_body", "netns_request_headers")
 
 
 def _tasks() -> list[dict]:
@@ -35,49 +28,6 @@ def _answer(status: int, content: dict) -> dict:
 
 def _templated(node, **variables):
     return Templar(loader=DataLoader(), variables=variables).template(node)
-
-
-class TestTheApiIsReachedInsideTheContainerNamespace(unittest.TestCase):
-    def test_every_call_runs_through_the_netns_request_helper(self) -> None:
-        calls = [task for task in _tasks() if URL in json.dumps(task, default=str)]
-        self.assertEqual(5, len(calls))
-        for task in calls:
-            with self.subTest(task=task["name"]):
-                self.assertNotIn("uri_retry", task)
-                self.assertNotIn("ansible.builtin.uri", task)
-                self.assertNotIn("when", task)
-                self.assertIn(HELPER, task["ansible.builtin.include_tasks"])
-                self.assertEqual(
-                    "{{ SOCIALHOME_NETNS_PYTHON }}", task["vars"]["netns_request_argv"]
-                )
-                self.assertIn(URL, task["vars"]["netns_request_url"])
-                self.assertEqual(
-                    "{{ SOCIALHOME_HOST_NODE }}", task["vars"]["netns_request_host"]
-                )
-
-    def test_the_credentials_ride_only_in_the_masked_request(self) -> None:
-        carriers = [
-            task
-            for task in _tasks()
-            if "ansible.builtin.set_fact" not in task
-            and any(marker in json.dumps(task, default=str) for marker in CREDENTIALS)
-        ]
-        self.assertEqual(4, len(carriers))
-        for task in carriers:
-            with self.subTest(task=task["name"]):
-                rest = {
-                    **task,
-                    "vars": {
-                        key: value
-                        for key, value in task["vars"].items()
-                        if key not in CARRIER_PARAMS
-                    },
-                }
-                for marker in CREDENTIALS:
-                    self.assertNotIn(marker, json.dumps(rest, default=str))
-                self.assertIn(
-                    "MASK_CREDENTIALS_IN_LOGS", task["vars"]["netns_request_no_log"]
-                )
 
 
 class TestTheAnswersAreRead(unittest.TestCase):

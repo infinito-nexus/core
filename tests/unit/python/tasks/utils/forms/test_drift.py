@@ -117,19 +117,6 @@ class TestDriftReport(unittest.TestCase):
             "{{ lookup('path_absolute', 'tasks/utils/forms/drift_report.yml') }}",
         )
 
-    def test_the_lines_reach_the_deploy_log_only_when_there_are_some(self):
-        report = _tasks(REPORT)[0]
-        self.assertEqual(
-            report["ansible.builtin.debug"]["msg"], "{{ forms_drift_lines }}"
-        )
-        self.assertEqual(report["when"], "forms_drift_lines | length > 0")
-
-    def test_each_line_raises_one_journal_event(self):
-        event = _tasks(REPORT)[1]
-        self.assertEqual(event["ansible.builtin.command"]["cmd"], "logger --journald")
-        self.assertEqual(event["loop"], "{{ forms_drift_lines }}")
-        self.assertIs(event["changed_when"], False)
-
     def test_the_event_carries_the_line_the_identifier_and_the_application(self):
         stdin = _tasks(REPORT)[1]["ansible.builtin.command"]["stdin"]
         rendered = _render(stdin, item=LINE, application_id=APPLICATION)

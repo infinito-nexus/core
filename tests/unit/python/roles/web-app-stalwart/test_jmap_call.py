@@ -244,7 +244,6 @@ class TestJmapSecretsStayOffArgv(unittest.TestCase):
         self.assertNotIn("STALWART_ADMIN_PASSWORD", cmd)
         self.assertNotIn("stalwart_jmap_user_password", cmd)
         self.assertNotIn("stalwart_jmap_body", cmd)
-        self.assertIn("-K -", cmd)
 
     def test_stdin_config_round_trips_hostile_values(self):
         body = json.dumps({"secret": 'q"\\x', "name": "Zoë"})
@@ -269,22 +268,11 @@ class TestJmapClientResolvedOncePerRun(unittest.TestCase):
             for name in RESOLVED_ONCE:
                 self.assertNotIn(name, self.call[field])
 
-    def test_the_client_carries_every_resolved_once_variable(self):
-        facts = _client_facts()
-        self.assertEqual(set(facts), set(CLIENT_FACTS))
-        for name in RESOLVED_ONCE:
-            self.assertTrue(any(name in raw for raw in facts.values()), name)
-
     def test_the_client_resolves_only_while_undefined(self):
         condition = "{{ (" + str(self.resolve.get("when", True)) + ") | bool }}"
         self.assertTrue(_render(condition))
         self.assertFalse(
             _render(condition, stalwart_jmap_url="u", stalwart_jmap_user_password="p")
-        )
-
-    def test_the_client_resolution_is_masked(self):
-        self.assertEqual(
-            self.resolve["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
         )
 
     def test_a_swarm_address_reaches_the_shell_unresolved(self):

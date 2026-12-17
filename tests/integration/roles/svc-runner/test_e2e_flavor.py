@@ -78,6 +78,11 @@ class _Suite(unittest.TestCase):
 class TestLocalFlavorSuite(_Suite):
     flavor = "local"
 
+    def test_the_rendered_env_selects_the_local_branch(self) -> None:
+        self.assertEqual(self.env["RUNNER_FLAVOR"], "local")
+        self.assertEqual(self.env["RUNNER_WORKTREE_ROOTS"], ":".join(render.ROOTS))
+        self.assertNotIn("RUNNER_GIT_REF", self.env)
+
     def test_the_suite_probes_the_checkout_the_role_default_names(self) -> None:
         self.assertEqual(self.env["RUNNER_SRC_DIR"], render.SRC_DIR)
         run = self.run_suite()

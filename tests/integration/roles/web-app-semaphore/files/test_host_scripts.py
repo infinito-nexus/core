@@ -117,35 +117,6 @@ PROOF_ARGS = (
     "-o StrictHostKeyChecking=yes",
     "-o GlobalKnownHostsFile=/dev/null",
 )
-KEY_SCRIPTS = ("deploy.sh", "host.sh")
-OWN_AGENT = re.compile(r"\bssh-(?:agent|add)\b|workspace_ssh_key\.py")
-LOADER_CALL = re.compile(r'^\s*load_workspace_key "\$\{inventory\}"$', re.MULTILINE)
-
-
-def loader_findings(directory):
-    """Args:
-    directory: the folder holding the repository scripts.
-
-    Returns:
-        One message per script of ``KEY_SCRIPTS`` that starts an agent,
-        adds a key or calls the key helper itself, or never calls the shared
-        ``load_workspace_key`` of ``lib.sh``, and one when ``lib.sh`` lacks it.
-    """
-    findings = []
-    for name in KEY_SCRIPTS:
-        text = (directory / name).read_text(
-            encoding="utf-8"
-        )  # nocheck: cache-read tempdir
-        if OWN_AGENT.search(text):
-            findings.append(f"{name} starts an SSH agent itself")
-        if not LOADER_CALL.search(text):
-            findings.append(f"{name} does not call load_workspace_key")
-    lib = (directory / "lib.sh").read_text(
-        encoding="utf-8"
-    )  # nocheck: cache-read tempdir
-    if "load_workspace_key() {" not in lib or not OWN_AGENT.search(lib):
-        findings.append("lib.sh holds no load_workspace_key")
-    return findings
 
 
 def env_for(action, **overrides):
@@ -370,29 +341,6 @@ class HostScriptTests(unittest.TestCase):
         (call,) = self.runner.calls()
         self.addCleanup(os.kill, int(call["agent_pid"]), 15)
         self.assertFalse(agent_gone(call["agent_pid"]))
-
-    def test_deploy_and_host_scripts_share_one_key_loader(self):  # nocheck: test.text-presence -- lint over every script of the directory  # fmt: skip
-        self.assertEqual(loader_findings(SCRIPTS_DIR), [])
-
-    def test_negative_control_a_script_starting_its_own_agent_is_caught(self):
-        planted = Path(self.runner.tmp) / "own-agent"
-        shutil.copytree(SCRIPTS_DIR, planted)
-        script = planted / "host.sh"
-        text = script.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
-        script.write_text(
-            text.replace(
-                'load_workspace_key "${inventory}"',
-                'eval "$(ssh-agent -s)"',
-            ),
-            encoding="utf-8",
-        )
-        self.assertEqual(
-            loader_findings(planted),
-            [
-                "host.sh starts an SSH agent itself",
-                "host.sh does not call load_workspace_key",
-            ],
-        )
 
     def test_each_host_script_pins_the_host_key(self):
         for action in ACTIONS:

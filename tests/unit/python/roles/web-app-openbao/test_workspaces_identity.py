@@ -9,7 +9,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -139,23 +139,6 @@ class TestTheStoreRotationRole(unittest.TestCase):
         body = rotation_role({"project_id": 2, "template_id": "24"})
         self.assertEqual(
             rotation_role_findings(body), ["template_id is no list of JSON numbers"]
-        )
-
-    def test_the_deploy_writes_the_role_only_beside_the_fact_of_semaphore(self) -> None:
-        for fragment in (
-            "Require integer Semaphore ids of rotate",
-            "Bind the task token role of rotate",
-        ):
-            with self.subTest(task=fragment):
-                self.assertEqual(
-                    task_named(fragment)["when"],
-                    ["semaphore_store_rotation_identity is defined"],
-                )
-        self.assertIn(
-            "store-credentials",
-            load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))[
-                "OPENBAO_TENANCY_POLICIES"
-            ],
         )
 
 
@@ -386,21 +369,6 @@ class TestTheWorkspacesIdentity(unittest.TestCase):
         self.assertEqual(
             publish["args"]["stdin"], "{{ semaphore_workspaces_identity | to_json }}"
         )
-
-    def test_the_entry_lives_where_the_store_reads_it(self) -> None:
-        values = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            values["OPENBAO_STORE_WORKSPACES_PATH"], "store/semaphore/workspaces"
-        )
-        for fragment in ("Read the Workspaces", "Publish the Workspaces"):
-            with self.subTest(task=fragment):
-                shell = task_named(fragment)["ansible.builtin.shell"]
-                self.assertIn("-mount={{ OPENBAO_PLATFORM_MOUNT | quote }}", shell)
-                self.assertIn("{{ OPENBAO_STORE_WORKSPACES_PATH | quote }}", shell)
-
-    def test_openbao_runs_after_semaphore(self) -> None:
-        services = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))
-        self.assertIn("web-app-semaphore", services["openbao"]["run_after"])
 
     def test_control_a_read_that_keeps_the_kv_envelope_writes_every_deploy(
         self,

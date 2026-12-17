@@ -98,9 +98,6 @@ class TestGalleryScript(unittest.TestCase):
             [call for call in self._calls() if not call.startswith("python ")], []
         )
 
-    def test_the_gallery_root_has_one_source(self) -> None:
-        self.assertNotIn("/tmp/design-gallery", read_text(str(self.script)))
-
 
 if __name__ == "__main__":
     unittest.main()

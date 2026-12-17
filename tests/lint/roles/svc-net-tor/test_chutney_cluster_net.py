@@ -10,7 +10,10 @@ from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles/svc-net-tor"
 DOCKERFILE = ROLE / "files/Dockerfile"
 COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
+ENTRYPOINT = ROLE / "files/shell/entrypoint.sh"
+TORRC = ROLE / "templates/torrc.j2"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
+_INCLUDE = re.compile(r"^%include (\S+)$", re.MULTILINE)
 _BUILD_ARG = re.compile(r'^\s+(TOR_\w+):\s+"\{\{ (\w+) \}\}"$', re.MULTILINE)
 _DOCKER_ARG = re.compile(r"^ARG (\w+)$", re.MULTILINE)
 
@@ -29,6 +32,14 @@ class TestChutneyClusterNet(unittest.TestCase):
             with self.subTest(arg=arg):
                 self.assertEqual(var, arg)
                 self.assertIn(var, VARS)
+
+    def test_the_image_bakes_the_net_and_every_node_runs_it(self) -> None:
+        (include,) = _INCLUDE.findall(read_text(str(TORRC)))
+        self.assertIn(
+            f'"${{TOR_CHUTNEY_SCRIPT_PATH}}" run /opt/chutney '
+            f'"${{TOR_CHUTNEY_ADDRESS}}" {include}\n',
+            read_text(str(ENTRYPOINT)),
+        )
 
 
 if __name__ == "__main__":

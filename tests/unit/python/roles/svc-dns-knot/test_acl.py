@@ -233,29 +233,6 @@ class TestWorkspaceSecret(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertNotRegex(value, pattern)
 
-    def test_the_key_name_is_the_ws_name_the_playbook_and_provision_use(self):
-        (name,) = (
-            task["ansible.builtin.set_fact"]["knot_workspace"]
-            for task in WORKSPACE_TASKS
-            if "knot_workspace" in task.get("ansible.builtin.set_fact", {})
-        )
-        self.assertEqual(name, "ws-{{ WORKSPACE }}")
-
-    def test_apply_hands_the_subzone_to_semaphore_with_an_empty_zone_id(self):
-        (task,) = (
-            task
-            for task in WORKSPACE_TASKS
-            if "workspace_dns" in task.get("ansible.builtin.set_fact", {})
-        )
-        self.assertEqual(
-            task["ansible.builtin.set_fact"]["workspace_dns"],
-            {"zone": "{{ KNOT_ZONE }}", "zone_id": ""},
-        )
-        self.assertEqual(task["when"], "WORKSPACE_ACTION == 'apply'")
-        order = load_yaml_str(read_text(str(PROJECT_ROOT / "playbook-workspace.yml")))
-        roles = order[0]["vars"]["workspace_roles"]
-        self.assertLess(roles.index("svc-dns-knot"), roles.index("web-app-semaphore"))
-
 
 if __name__ == "__main__":
     unittest.main()

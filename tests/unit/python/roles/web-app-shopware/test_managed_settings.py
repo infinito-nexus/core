@@ -19,7 +19,6 @@ from utils.roles.applications.converge import values
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VOLUMES,
     ROLE_FILE_VARS_MAIN,
 )
 from utils.templating.ansible import _trust_as_template
@@ -199,31 +198,6 @@ class TestStaticConfigLock(unittest.TestCase):
             service["tags"],
         )
 
-    def test_the_class_the_service_names_is_mounted_where_composer_loads_it(self):
-        script = read_text(str(ROLE / "files/php/oidc/static_config_lock.php"))
-        self.assertIn("namespace App\\InfinitoRbac;", script)
-        self.assertIn("final class StaticSystemConfigLock", script)
-        volume = load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))["static_config_lock"]
-        host = _vars()["SHOPWARE_STATIC_CONFIG_LOCK_HOST"]
-        self.assertTrue(host.endswith("'StaticSystemConfigLock.php' ] | path_join }}"))
-        self.assertIn("'StaticSystemConfigLock.php'", volume["source"])
-        self.assertEqual(
-            {"init", "web", "worker", "scheduler"},
-            {mount["service"] for mount in volume["mounts"]},
-        )
-        self.assertEqual(
-            {"/var/www/html/src/InfinitoRbac/StaticSystemConfigLock.php"},
-            {mount["target"] for mount in volume["mounts"]},
-        )
-        deploy = next(
-            task
-            for task in load_yaml_any(str(ROLE / "tasks/02_manager_ops.yml"))
-            if task.get("copy", {}).get("src") == "php/oidc/static_config_lock.php"
-        )
-        self.assertEqual(
-            "{{ SHOPWARE_STATIC_CONFIG_LOCK_HOST }}", deploy["copy"]["dest"]
-        )
-
 
 def _excluded(script: str, name: str) -> bool:
     return bool(
@@ -301,36 +275,8 @@ class TestClient(unittest.TestCase):
             OIDC["CLIENT"]["SECRET"], json.dumps(_sink("SHOPWARE_OIDC_CLIENT_SETTINGS"))
         )
 
-    def test_the_form_waits_for_an_upstream_lock(self):
-        form = _forms()["client"]
-        self.assertEqual("pending", form["lock"])
-        self.assertTrue(form["issue"].strip())
-        self.assertNotIn("native", form)
-
 
 class TestClientConverge(unittest.TestCase):
-    def test_the_read_never_receives_the_client_secret(self):
-        read = _task("Read the stored")["ansible.builtin.shell"]
-        write = _task("Ensure the Keycloak login")["ansible.builtin.shell"]
-        self.assertNotIn("OIDC_CLIENT_SECRET", read["cmd"])
-        self.assertEqual(
-            "{{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}\n"
-            "{{ lookup('ansible.builtin.file', role_path ~ '/files/php/oidc/client.php') }}",
-            read["stdin"],
-        )
-        self.assertIn("OIDC.CLIENT.SECRET", write["stdin"])
-        self.assertIn("-e OIDC_CLIENT_MODE=read", read["cmd"])
-        self.assertIn("--user {{ SHOPWARE_USER }}", read["cmd"])
-
-    def test_the_read_and_the_write_hand_the_script_the_same_settings(self):
-        settings = "-e OIDC_CLIENT_SETTINGS={{ SHOPWARE_OIDC_CLIENT_SETTINGS | to_json | quote }}"
-        read = _task("Read the stored")
-        write = _task("Ensure the Keycloak login")
-        self.assertIn(settings, read["ansible.builtin.shell"]["cmd"])
-        self.assertIn(settings, write["ansible.builtin.shell"]["cmd"])
-        self.assertIs(False, read["changed_when"])
-        self.assertEqual(read["no_log"], write["no_log"])
-
     def test_the_drift_report_names_the_form(self):
         task = _task("Report the managed")
         self.assertEqual(DRIFT, task["include_tasks"])

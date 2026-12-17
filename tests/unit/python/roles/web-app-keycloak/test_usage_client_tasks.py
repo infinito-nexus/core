@@ -9,10 +9,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from .templates.test_realm_import_json import render
 
@@ -176,10 +173,6 @@ class TestUsageClientRealmImport(unittest.TestCase):
             [],
         )
 
-    def test_services_ship_the_switch_off(self) -> None:
-        services = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))
-        self.assertIs(services["keycloak"]["usage_client"]["enabled"], False)
-
 
 class TestUsageClientRoutines(unittest.TestCase):
     def setUp(self) -> None:
@@ -228,13 +221,6 @@ class TestUsageClientEnabled(unittest.TestCase):
         for name in ("kc_usage_grant", "kc_usage_revoke"):
             context[name] = evaluate(block_vars[name], **context)
         return context
-
-    def test_the_client_reaches_kcadm_only_through_the_stdin_module(self) -> None:
-        params = self.upsert["keycloak_kcadm_update"]
-        self.assertEqual(params["object_kind"], "client")
-        self.assertEqual(params["lookup_value"], "{{ KEYCLOAK_USAGE_CLIENT_ID }}")
-        self.assertEqual(params["desired"], "{{ KEYCLOAK_USAGE_CLIENT }}")
-        self.assertEqual(self.upsert["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
 
     def test_the_upserted_client_is_the_one_of_the_realm_import(self) -> None:
         usage = {"clientId": CLIENT_ID, "secret": "s"}

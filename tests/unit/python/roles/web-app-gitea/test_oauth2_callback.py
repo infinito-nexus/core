@@ -24,7 +24,6 @@ OIDC_VARS = PROJECT_ROOT / "group_vars" / "all" / "11_oidc.yml"
 DOMAIN = "code.example.org"
 STALE_ROOT_URL = "https://git.example.net/"
 LEGACY_SOURCE_NAME = "SSO Login (INFINITO.NEXUS)"
-PROVIDER_COLUMN_WIDTH = 25
 GO_PATH_SEGMENT_SAFE = "$&+:=@"
 JAVA_URI = re.compile(r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+")
 PLACEHOLDER = "x"
@@ -221,10 +220,6 @@ class TestGiteaOAuth2Callback(unittest.TestCase):
         self.assertIn("%20", callback)
         self.assertTrue(keycloak_accepts(callback, registered_redirects()))
 
-    def test_the_source_name_fits_the_provider_column(self) -> None:
-        self.assertLessEqual(len(source_name()), PROVIDER_COLUMN_WIDTH)
-        self.assertGreater(len(LEGACY_SOURCE_NAME), PROVIDER_COLUMN_WIDTH)
-
     def test_the_openid2_button_stays_off_under_oidc(self) -> None:
         env = render_env()
         self.assertEqual(env["GITEA__openid__ENABLE_OPENID_SIGNIN"], "false")
@@ -271,14 +266,6 @@ class TestGiteaOAuth2AccountLinking(unittest.TestCase):
                 "GITEA__oauth2_client__ACCOUNT_LINKING": "login",
             },
         )
-
-    def test_the_source_requests_the_claims_auto_linking_matches(self) -> None:
-        self.assertIn(
-            '--scopes "{{ GITEA_OAUTH_SOURCE.oauth2_scopes }}"',
-            role_vars()["GITEA_OIDC_AUTH_ARGS"],
-        )
-        scopes = shipped_gitea()["auth"]["oauth"]["scopes"]
-        self.assertLessEqual({"profile", "email"}, set(scopes.split()))
 
 
 if __name__ == "__main__":

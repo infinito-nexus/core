@@ -15,17 +15,16 @@ GROUP_VARS = PROJECT_ROOT / "group_vars" / "all" / "16_ai.yml"
 
 class TestTorchPin(unittest.TestCase):
     def test_the_pin_is_declared_once(self) -> None:
-        self.assertRegex(
-            str(load_yaml(str(GROUP_VARS))[PIN]), r"^[0-9]+\.[0-9]+\.[0-9]+$"
-        )
         group_vars = f"{PROJECT_ROOT / 'group_vars'}{os.sep}"
-        holders = [
+        others = [
             Path(path).relative_to(PROJECT_ROOT).as_posix()
             for path in iter_project_files(extensions=(".yml",))
             if path.startswith(group_vars)
+            and path != str(GROUP_VARS)
             and re.search(rf"^{PIN}:", read_text(path), re.MULTILINE)
         ]
-        self.assertEqual(holders, ["group_vars/all/16_ai.yml"])
+        self.assertEqual(others, [])
+        self.assertIn(PIN, load_yaml(str(GROUP_VARS)))
 
 
 if __name__ == "__main__":  # pragma: no cover

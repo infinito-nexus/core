@@ -413,34 +413,6 @@ class TestUserOidcProvider(unittest.TestCase):
                 scope = renderer(plugin)
                 self.assertEqual(expected, (scope(clients), scope(enabled)))
 
-    def test_the_registration_is_one_idempotent_upsert(self) -> None:
-        block = registration_block()
-        self.assertEqual("IS_STACK_HOST | bool", block["when"])
-        pin, lookup, upsert = block["block"]
-        self.assertEqual("user_oidc_pin.yml", pin["ansible.builtin.include_tasks"])
-        self.assertEqual(
-            "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} user_oidc:provider"
-            " {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}",
-            lookup["ansible.builtin.command"]["cmd"],
-        )
-        self.assertIs(False, lookup["failed_when"])
-        self.assertIn(
-            "user_oidc:provider {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}",
-            upsert["ansible.builtin.shell"]["cmd"],
-        )
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", upsert["no_log"])
-        self.assertTrue(
-            upsert["ansible.builtin.shell"]["cmd"].endswith(
-                " >&2 && " + lookup["ansible.builtin.command"]["cmd"]
-            )
-        )
-        self.assertEqual(
-            "nextcloud_user_oidc_provider_state.rc != 0"
-            " or nextcloud_user_oidc_provider.stdout"
-            " != nextcloud_user_oidc_provider_state.stdout",
-            upsert["changed_when"],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

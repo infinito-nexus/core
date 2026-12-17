@@ -11,18 +11,13 @@ from ansible.template import Templar
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 from utils.templating.ansible import _trust_as_template
 
 APPLICATION = "web-app-jellyfin"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION
 CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 DESIGN_TASKS = ROLE / "tasks" / "utils" / "design.yml"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
 TITLE = "Media on example.test"
 
 
@@ -91,13 +86,6 @@ class TestSettingsForm(unittest.TestCase):
             with self.subTest(enabled=enabled):
                 self.assertEqual(expected, values("settings", forms, application, {}))
 
-    def test_the_sink_reads_only_the_settings_form(self) -> None:
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'settings') }}",
-            variables["JELLYFIN_SETTINGS"],
-        )
-
     def test_the_write_takes_the_server_name_only_from_the_settings_form(
         self,
     ) -> None:
@@ -110,19 +98,6 @@ class TestSettingsForm(unittest.TestCase):
         ):
             with self.subTest(settings=settings):
                 self.assertEqual(expected, _render(title, JELLYFIN_SETTINGS=settings))
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self) -> None:
-        read, drifted = _server_name_steps()
-        report, write = drifted["block"]
-        self.assertEqual(
-            "jellyfin_design_system_answer", read["vars"]["netns_request_result"]
-        )
-        self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
-        self.assertEqual(
-            "jellyfin_design_system.get('ServerName') != jellyfin_design_title",
-            drifted["when"],
-        )
-        self.assertIn("ServerName", write["vars"]["netns_request_body"])
 
     def test_the_drift_report_holds_the_stored_server_name(self) -> None:
         current = _server_name_steps()[1]["block"][0]["vars"]["forms_drift_current"]

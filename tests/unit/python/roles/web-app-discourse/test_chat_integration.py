@@ -11,7 +11,6 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-discourse"
 TASKS = ROLE / "tasks" / "addons" / "discourse-chat-integration.yml"
-STACK_HOST = ROLE / "tasks" / "04_stack_host.yml"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
 APPLICATION_ID = "web-app-discourse"
 
@@ -77,18 +76,6 @@ class TestChatIntegrationTask(unittest.TestCase):
 
 
 class TestChatIntegrationWiring(unittest.TestCase):
-    def test_the_stack_host_play_includes_the_addon_behind_its_gate(self) -> None:
-        includes = [
-            task
-            for task in load_yaml_any(str(STACK_HOST))
-            if task.get("include_tasks") == "addons/discourse-chat-integration.yml"
-        ]
-
-        self.assertEqual(len(includes), 1, includes)
-        self.assertEqual(
-            includes[0]["when"], "DISCOURSE_CHAT_INTEGRATION_ENABLED | bool"
-        )
-
     def test_the_gate_follows_the_addon_enable_state(self) -> None:
         gate = load_yaml_any(str(VARS))["DISCOURSE_CHAT_INTEGRATION_ENABLED"]
         environment = NativeEnvironment(undefined=StrictUndefined)

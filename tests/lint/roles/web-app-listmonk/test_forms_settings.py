@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -7,6 +8,13 @@ from ansible.parsing.dataloader import DataLoader
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_VARS_MAIN
+
+_unit = importlib.import_module(
+    "tests.unit.python.roles.web-app-listmonk.test_forms_settings"
+)
+PREFIXES = _unit.PREFIXES
+_forms = _unit._forms
+_vars = _unit._vars
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-listmonk"
 FORMS = ROLE / ROLE_FILE_META_FORMS
@@ -47,6 +55,25 @@ class TestTheFormsFile(unittest.TestCase):
                     self.assertIn(
                         f'[name="{entry["prefix"]}{field}"]', spec["selector"]
                     )
+
+
+class TestTheWriteReadsTheSinks(unittest.TestCase):
+    def test_no_managed_field_is_written_outside_its_sink(self) -> None:
+        variables = _vars()
+        forms = _forms()
+        managed = {
+            PREFIXES[form] + field
+            for form in PREFIXES
+            for field in forms[form]["fields"]
+        }
+        written = {
+            setting["key"]
+            for entries in variables.values()
+            if isinstance(entries, list)
+            for setting in entries
+            if isinstance(setting, dict) and "key" in setting
+        }
+        self.assertEqual(set(), managed & written)
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):

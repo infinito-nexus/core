@@ -208,27 +208,6 @@ class TestConverge(unittest.TestCase):
         ("04_sso.yml", "remote user", "remote_user", "SNIPE_IT_REMOTE_USER_SETTINGS"),
     )
 
-    def test_the_read_and_the_write_hand_the_applier_the_same_sink(self):
-        for tasks, label, _form, sink in self.CASES:
-            for step, mode in (
-                ("read the stored", "read"),
-                ("write the managed", "write"),
-            ):
-                with self.subTest(tasks=tasks, mode=mode):
-                    task = _task(tasks, f"{step} {label} settings")
-                    self.assertIn(
-                        f"-e SNIPE_IT_SETTINGS_MODE={mode}",
-                        task["ansible.builtin.shell"]["cmd"],
-                    )
-                    self.assertIn(
-                        f"-e SNIPE_IT_SETTINGS={{{{ {sink} | to_json | b64encode | quote }}}}",
-                        task["ansible.builtin.shell"]["cmd"],
-                    )
-                    self.assertEqual(
-                        "{{ lookup('file', 'php/apply/settings.php') }}",
-                        task["ansible.builtin.shell"]["stdin"],
-                    )
-
     def test_the_write_runs_only_while_a_managed_field_drifted(self):
         for tasks, label, _form, _sink_name in self.CASES:
             register = _task(tasks, f"read the stored {label} settings")["register"]

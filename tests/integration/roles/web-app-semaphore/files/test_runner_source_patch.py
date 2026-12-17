@@ -74,9 +74,6 @@ class TestRunnerSourcePatch(unittest.TestCase):
             _transport(self.pinned),
         )
 
-    def test_the_pinned_source_has_no_proxy_without_the_patch(self) -> None:
-        self.assertNotIn("Proxy", _transport(self.pinned))
-
     def test_a_source_the_patch_no_longer_fits_fails_the_build_step(self) -> None:
         released = self.pinned.replace(
             "\t\tTransport: &http.Transport{\n",

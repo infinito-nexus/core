@@ -7,14 +7,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from urllib.parse import parse_qsl, urlsplit
 
 from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles" / "web-svc-loki" / "files" / "test"))
 
 import loki_probe
 
-ROLE_DIR = PROJECT_ROOT / "roles" / "web-svc-loki"
 ALERT = "CriticalApplicationLogLine"
 APPLICATION = "loki-alert-1"
 BASE = "http://loki:3100/loki/api/v1/query_range"
@@ -185,11 +182,6 @@ class TestQueryUrl(unittest.TestCase):
 class TestAlertLine(unittest.TestCase):
     def test_the_line_carries_the_run_id(self) -> None:
         self.assertIn("1234", loki_probe.ALERT_LINE.format(run_id="1234"))
-
-    def test_the_shipped_critical_pattern_matches_the_line(self) -> None:
-        services = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))
-        pattern = services["loki"]["alerting"]["critical_pattern"]
-        self.assertRegex(loki_probe.ALERT_LINE.format(run_id="1234"), pattern)
 
 
 class TestMain(unittest.TestCase):

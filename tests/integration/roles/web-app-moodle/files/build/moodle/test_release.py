@@ -97,9 +97,7 @@ class TestMoodleRelease(unittest.TestCase):
 
     def test_requires_reads_the_transit_branch(self):
         xml = self.file("environment.xml", ENVIRONMENT_XML)
-        self.assertEqual(
-            self.output("moodle_release_requires", xml, "4.5.15"), "4.1.2"
-        )
+        self.assertEqual(self.output("moodle_release_requires", xml, "4.5.15"), "4.1.2")
 
     def test_requires_fails_for_an_unknown_branch(self):
         xml = self.file("environment.xml", ENVIRONMENT_XML)

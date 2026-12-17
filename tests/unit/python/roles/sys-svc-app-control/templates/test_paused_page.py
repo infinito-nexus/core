@@ -159,8 +159,10 @@ class TestPausedPage(unittest.TestCase):
             ],
         )
 
-    def test_every_word_comes_from_the_catalogue_entry_or_the_contact_data(self) -> None:  # nocheck: test.text-presence -- renders the page and diffs its texts against the catalogue  # fmt: skip
-        self.assertEqual(_foreign_texts(self.page), [])
+    def test_every_word_comes_from_the_catalogue_entry_or_the_contact_data(
+        self,
+    ) -> None:
+        self.assertEqual(_foreign_texts(_render(_template())), [])
 
     def test_negative_control_a_literal_text_in_the_template_is_reported(
         self,

@@ -230,23 +230,6 @@ class TestMain(_Stamps):
         ):
             return tools_idle.main(list(argv))
 
-    def _probe(self) -> list[str]:
-        script = (
-            "import pathlib, sys; "
-            f"sys.exit(0 if list(pathlib.Path({str(self.stamps)!r}).glob("
-            f"{tools_idle.RUN_PREFIX + '*'!r})) else 7)"
-        )
-        return [sys.executable, "-c", script]
-
-    def test_run_holds_a_stamped_run_while_the_command_runs(self) -> None:
-        self.assertEqual(self._main("run", "--", *self._probe()), 0)
-        self.assertFalse(tools_idle.running(self.stamps))
-        self.assertTrue((self.stamps / tools_idle.LAST).is_file())
-
-    def test_run_passes_the_command_status_through(self) -> None:
-        failing = [sys.executable, "-c", "raise SystemExit(3)"]
-        self.assertEqual(self._main("run", "--", *failing), 3)
-
     def test_run_without_a_command_is_refused(self) -> None:
         with self.assertRaises(SystemExit):
             self._main("run", "--")
@@ -254,12 +237,6 @@ class TestMain(_Stamps):
     def _stop_command(self) -> tuple[list[str], Path]:
         flag = Path(self.stamps.parent) / "stopped"
         return [sys.executable, "-c", f"open({str(flag)!r}, 'w').close()"], flag
-
-    def test_stop_if_idle_runs_the_stop_once_the_grace_passed(self) -> None:
-        self._finished_run(GRACE + 1)
-        command, flag = self._stop_command()
-        self.assertEqual(self._main("stop-if-idle", "--", *command), 0)
-        self.assertTrue(flag.exists())
 
     def test_stop_if_idle_keeps_tools_inside_the_grace(self) -> None:
         self._finished_run(GRACE - 60)

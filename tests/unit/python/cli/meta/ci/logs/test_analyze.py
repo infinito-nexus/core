@@ -10,8 +10,6 @@ from cli.meta.ci.logs.analyze.__main__ import (
     _extract,
     main,
 )
-from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 
 _FATAL_LOG = """\
 2026-06-26T08:00:00Z | TASK [web-app-keycloak : Update Client settings] ***
@@ -53,10 +51,6 @@ class TestExtract(unittest.TestCase):
         task, message = _extract(self._write(_RESCUED_LOG))
         self.assertEqual(task, "web-app-keycloak : Update Client settings")
         self.assertIn("Failed to create Keycloak object", message)
-
-    def test_rescue_fail_task_matches_the_playbook(self):
-        playbook = read_text(str(Path(PROJECT_ROOT) / "playbook.yml"))
-        self.assertIn(f'name: "{RESCUE_FAIL_TASK}"', playbook)
 
     def test_no_fatal(self):
         task, message = _extract(self._write(_NO_FATAL_LOG))

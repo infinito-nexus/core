@@ -298,28 +298,6 @@ class TestCollectorClassesMeetLoki(unittest.TestCase):
         retention.pop("access")
         self.assertEqual({"access"}, _assigned_classes(_render()) - set(retention))
 
-    def test_the_critical_alerts_read_only_the_application_class(self) -> None:
-        selector = '{log_class="application"}'
-        sources = {
-            "loki ruler": read_text(
-                str(
-                    PROJECT_ROOT
-                    / "roles"
-                    / "web-svc-loki"
-                    / "templates"
-                    / "rules.yaml.j2"
-                )
-            ),
-            "grafana alert": load_yaml_any(
-                str(
-                    PROJECT_ROOT / "roles" / "web-app-grafana" / ROLE_FILE_META_SERVICES
-                )
-            )["grafana"]["provisioning"]["log_alert_expr"],
-        }
-        for name, text in sources.items():
-            with self.subTest(source=name):
-                self.assertEqual([selector], re.findall(r"\{log_class[^}]*\}", text))
-
 
 if __name__ == "__main__":
     unittest.main()

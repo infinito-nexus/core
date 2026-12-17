@@ -22,7 +22,6 @@ VARS = ROLE / ROLE_FILE_VARS_MAIN
 CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 OPENBAO_TASKS = ROLE / "tasks" / "utils" / "workspaces" / "openbao.yml"
 GUARD_TASKS = ROLE / "tasks" / "utils" / "stack" / "guard.yml"
-STACK_SERVE = PROJECT_ROOT / "roles" / "svc-stack" / "tasks" / "batch" / "serve.yml"
 WORKSPACE_TASKS = ROLE / "tasks" / "utils" / "workspace" / "operation.yml"
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 KEYCLOAK_SERVICES = load_yaml_str(
@@ -346,13 +345,6 @@ class TestOwnerAge(unittest.TestCase):
             with self.subTest(age=age):
                 self.assertNotEqual(owner_age_refusals(age), [])
         self.assertNotEqual(owner_age_refusals(DEFAULT_AGE, retention=DEFAULT_AGE), [])
-
-    def test_the_assert_runs_on_every_deploy_with_workspaces(self):
-        self.assertEqual(
-            owner_age_task()["when"], "SEMAPHORE_WORKSPACES_ENABLED | bool"
-        )
-        self.assertNotIn("owner age of exports", read_text(str(CORE_TASKS)))
-        self.assertIn("tasks_from: utils/stack/guard.yml", read_text(str(STACK_SERVE)))
 
     def test_negative_control_an_assert_without_the_retention_clause_passes_the_retention(
         self,

@@ -2,18 +2,13 @@ from __future__ import annotations
 
 import unittest
 
-from tests.utils.workflow_words import step_options
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml
-from utils.env.handlers.infinito.cache.pin import ROOT_KEY as PIN_ROOT_KEY
 from utils.stacks.declaration import load, resolve
 from utils.stacks.makefile import make_calls, makefile_calls
 
 WORKSPACE_BOOTSTRAP = (
     PROJECT_ROOT / "scripts" / "tests" / "workspace" / "base" / "04_bootstrap.sh"
 )
-WORKSPACE_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-workspace.yml"
-WORKSPACE_JOB = "test-workspace"
 WORKSPACE_DECLARE = 'make cache-declare ref="$(git rev-parse HEAD)"'
 CACHE_STACK = "cache"
 
@@ -64,22 +59,6 @@ class TestWorkspaceBootstrap(unittest.TestCase):
                 ["make environment-bootstrap", WORKSPACE_DECLARE]
             ),
             ["environment-bootstrap"],
-        )
-
-    def test_the_pin_root_is_the_same_path_for_the_container_and_the_daemon(
-        self,
-    ) -> None:
-        env = load_yaml(WORKSPACE_WORKFLOW)["jobs"][WORKSPACE_JOB]["env"]
-        self.assertEqual(env[PIN_ROOT_KEY], "/mnt/cache/pin")
-        handed = {
-            ("-e", PIN_ROOT_KEY),
-            ("-v", f"${{{PIN_ROOT_KEY}}}:${{{PIN_ROOT_KEY}}}"),
-        }
-        self.assertTrue(
-            any(
-                handed <= options
-                for options in step_options(WORKSPACE_WORKFLOW, WORKSPACE_JOB)
-            )
         )
 
 

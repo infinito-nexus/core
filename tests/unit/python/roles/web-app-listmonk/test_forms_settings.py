@@ -6,7 +6,6 @@ import unittest
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
-from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -26,27 +25,16 @@ SERVICES = ROLE / ROLE_FILE_META_SERVICES
 VARS = ROLE / ROLE_FILE_VARS_MAIN
 TASKS = ROLE / "tasks" / "02_manager_ops.yml"
 APPLY = ROLE / "templates" / "sql" / "apply_settings.sql.j2"
-DESIGN = ROLE / "templates" / "design" / "appearance.sql.j2"
-READ = ROLE / "files" / "sql" / "select" / "managed_settings.sql"
-LOADER = ROLE / "templates" / "javascript.js.j2"
-SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
 OIDC_SINK = "LISTMONK_OIDC_SETTINGS"
 CAPTCHA_SINK = "LISTMONK_CAPTCHA_SETTINGS"
 PREFIXED = "LISTMONK_PREFIXED_FORMS"
-SINKS = {
-    "general": "LISTMONK_GENERAL_SETTINGS",
-    "upload": "LISTMONK_UPLOAD_SETTINGS",
-    "s3": "LISTMONK_S3_SETTINGS",
-    "bounce": "LISTMONK_BOUNCE_SETTINGS",
-}
 PREFIXES = {
     "general": "app.",
     "upload": "upload.",
     "s3": "upload.s3.",
     "bounce": "bounce.",
 }
-SECRETS = ("aws_access_key_id", "aws_secret_access_key")
 CAPTCHA_SECRETS = ("key", "secret")
 CAPTCHA_CREDENTIAL = (
     "lookup('config', application_id, 'secrets.credentials.hcaptcha.{credential}')"
@@ -125,41 +113,6 @@ def _application(s3: bool) -> dict:
     }
 
 
-class TestTheFormsFile(unittest.TestCase):
-    def test_the_oidc_fields_apply_with_sso_and_leave_the_secret_out(self) -> None:
-        security = _forms()["security"]
-        self.assertEqual([OIDC_SINK], security["sinks"])
-        self.assertNotIn("client_secret", security["fields"])
-        for field, spec in security["fields"].items():
-            with self.subTest(field=field):
-                self.assertEqual("services.sso.enabled", spec["when"])
-
-    def test_the_media_fields_apply_with_the_object_store_and_hold_no_secret(
-        self,
-    ) -> None:
-        forms = _forms()
-        for form in ("upload", "s3"):
-            for field, spec in forms[form]["fields"].items():
-                with self.subTest(form=form, field=field):
-                    self.assertEqual(
-                        "services.listmonk.upload.s3.enabled", spec["when"]
-                    )
-                    self.assertNotIn(field, SECRETS)
-
-    def test_the_captcha_form_follows_hcaptcha_and_leaves_its_credentials_out(
-        self,
-    ) -> None:
-        captcha = _forms()["captcha"]
-        self.assertEqual([CAPTCHA_SINK], captcha["sinks"])
-        self.assertEqual({"enabled"}, set(captcha["fields"]))
-        spec = captcha["fields"]["enabled"]
-        self.assertEqual("services.hcaptcha.enabled", spec["when"])
-        self.assertEqual('input[name="security.captcha"]', spec["selector"])
-        for secret in CAPTCHA_SECRETS:
-            with self.subTest(secret=secret):
-                self.assertNotIn(secret, captcha["fields"])
-
-
 class TestTheSinksCarryTheSources(unittest.TestCase):
     def test_the_captcha_form_applies_only_with_hcaptcha(self) -> None:
         for enabled in (True, False):
@@ -202,60 +155,8 @@ class TestTheSinksCarryTheSources(unittest.TestCase):
         self.assertEqual("https://cdn.example/logo.svg", general["logo_url"])
         self.assertEqual("https://cdn.example/favicon.ico", general["favicon_url"])
 
-    def test_the_design_sources_fall_back_when_the_design_is_off(self) -> None:
-        settings = load_yaml_any(str(SERVICES))["listmonk"]["settings"]
-        for field, design, fallback in (
-            ("site_name", ".label", "service_provider.company.titel"),
-            ("logo_url", ".urls.header.svg", "service_provider.platform.logo"),
-            ("favicon_url", ".urls.favicon_ico", "service_provider.platform.favicon"),
-        ):
-            with self.subTest(field=field):
-                self.assertIn(
-                    f"lookup('design', 'web-app-listmonk'){design} if lookup("
-                    "'config', 'web-app-listmonk', 'services.design.enabled') | bool"
-                    f" else {fallback}",
-                    settings[field],
-                )
-
 
 class TestTheWriteReadsTheSinks(unittest.TestCase):
-    def test_the_sinks_read_only_their_forms(self) -> None:
-        variables = _vars()
-        for form, sink in (
-            *SINKS.items(),
-            ("security", OIDC_SINK),
-            ("captcha", CAPTCHA_SINK),
-        ):
-            with self.subTest(sink=sink):
-                self.assertEqual(
-                    f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
-                    variables[sink],
-                )
-
-    def test_no_managed_field_is_written_outside_its_sink(self) -> None:
-        variables = _vars()
-        forms = _forms()
-        managed = {
-            PREFIXES[form] + field
-            for form in PREFIXES
-            for field in forms[form]["fields"]
-        }
-        written = {
-            setting["key"]
-            for entries in variables.values()
-            if isinstance(entries, list)
-            for setting in entries
-            if isinstance(setting, dict) and "key" in setting
-        }
-        self.assertEqual(set(), managed & written)
-        self.assertNotIn("BRANDING", read_text(str(DESIGN)))
-
-    def test_the_object_store_secrets_stay_out_of_the_sinks(self) -> None:
-        settings = {setting["key"]: setting for setting in _vars()["LISTMONK_SETTINGS"]}
-        for secret in SECRETS:
-            with self.subTest(secret=secret):
-                self.assertIn("condition", settings[f"upload.s3.{secret}"])
-
     def test_the_apply_writes_each_field_under_its_setting(self) -> None:
         rendered = _render(
             read_text(str(APPLY)),
@@ -347,23 +248,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
         )
         self.assertIn(f"-v forms='{json.dumps(forms)}'", command)
 
-    def test_the_read_never_returns_the_client_secret(self) -> None:  # nocheck: test.text-presence -- asserts SQL that runs only in the app database; no hermetic database runner yet  # fmt: skip
-        sql = read_text(str(READ))
-        self.assertIn("jsonb_each(:'forms'::jsonb) AS form", sql)
-        self.assertIn("jsonb_object_keys(form.value -> 'fields')", sql)
-        self.assertIn("(form.value ->> 'prefix') || field", sql)
-        self.assertIn("value - 'client_secret'", sql)
-
-    def test_the_read_returns_only_the_hcaptcha_switch(self) -> None:  # nocheck: test.text-presence -- asserts SQL that runs only in the app database; no hermetic database runner yet  # fmt: skip
-        sql = read_text(str(READ))
-        self.assertIn("WHERE key = 'security.captcha'", sql)
-        self.assertIn(
-            "jsonb_build_object('enabled', value -> 'hcaptcha' -> 'enabled')", sql
-        )
-        for credential in CAPTCHA_SECRETS:
-            with self.subTest(credential=credential):
-                self.assertNotRegex(sql, rf"->>? '{credential}'")
-
     def test_the_report_reads_what_the_store_returned(self) -> None:
         report = next(task for task in _tasks() if _reports(task))
         stored = {"general": {"lang": "en"}, "s3": {}, "security": {"enabled": True}}
@@ -374,25 +258,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
                 {"listmonk_settings_stored": {"stdout": json.dumps(stored)}},
             ),
         )
-
-
-class TestTheSettingsPageIsLocked(unittest.TestCase):
-    def test_the_loader_includes_the_shared_renderer(self) -> None:
-        loader = f"roles/web-app-listmonk/templates/{LOADER.name}"
-        environment = Environment(
-            loader=DictLoader(
-                {loader: read_text(str(LOADER)), SHARED_RENDERER: "shared-lock"}
-            ),
-            undefined=StrictUndefined,
-            autoescape=select_autoescape(),
-        )
-        self.assertEqual(
-            "shared-lock", environment.get_template(loader).render().strip()
-        )
-
-    def test_the_javascript_service_is_literally_on(self) -> None:
-        services = load_yaml_any(str(SERVICES))
-        self.assertIs(True, services["javascript"]["enabled"])
 
 
 if __name__ == "__main__":

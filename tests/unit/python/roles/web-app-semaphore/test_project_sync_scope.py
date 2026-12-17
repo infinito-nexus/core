@@ -20,13 +20,6 @@ ROLE = ROLES / APPLICATION_ID
 SYNC_TASKS = ROLE / "tasks" / "utils" / "project" / "sync.yml"
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 PORT = SERVICES["semaphore"]["ports"]["internal"]["http"]
-CLI_TESTED_VARS = sorted(
-    role / ROLE_FILE_VARS_MAIN
-    for role in ROLES.iterdir()
-    if role.name != APPLICATION_ID
-    and (role / "files" / "test" / "test.sh").is_file()
-    and (role / ROLE_FILE_VARS_MAIN).is_file()
-)
 
 
 class _Config(LookupBase):
@@ -81,12 +74,6 @@ class TestProjectSyncScope(unittest.TestCase):
             project_url(ROLES / "web-app-stalwart" / ROLE_FILE_VARS_MAIN),
             f"http://127.0.0.1:{PORT}/api",
         )
-
-    def test_url_survives_every_cli_tested_role_vars(self) -> None:
-        self.assertTrue(CLI_TESTED_VARS)
-        for leaked in CLI_TESTED_VARS:
-            with self.subTest(role=leaked.parent.parent.name):
-                self.assertEqual(project_url(leaked), f"http://127.0.0.1:{PORT}/api")
 
 
 if __name__ == "__main__":

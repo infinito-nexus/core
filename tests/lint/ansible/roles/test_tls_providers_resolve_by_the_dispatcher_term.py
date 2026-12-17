@@ -72,9 +72,11 @@ def foreign_terms(texts: dict[str, str]) -> list[tuple[str, str]]:
 
 class TestTlsProvidersResolveByTheDispatcherTerm(unittest.TestCase):
     def test_every_provider_lookup_uses_the_term_the_dispatcher_chose_by(self):
-        texts = provider_texts()
-        self.assertTrue(provider_terms(texts))
-        self.assertEqual(foreign_terms(texts), [])
+        dispatcher = read_text(str(PROJECT_ROOT / DISPATCHER))
+        self.assertEqual(
+            {term for _, term in provider_terms(provider_texts())},
+            {dispatcher_term({DISPATCHER: dispatcher})},
+        )
 
     def test_negative_control_a_provider_resolving_by_the_application_is_caught(self):
         dispatcher = "tls_mode_effective: \"{{ lookup('tls', domain, 'mode') }}\"\n"

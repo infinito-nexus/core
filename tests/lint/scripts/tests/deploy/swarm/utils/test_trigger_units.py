@@ -22,7 +22,7 @@ FULL_CALL = re.compile(
 
 
 class TestTriggerUnitsContract(unittest.TestCase):
-    def test_every_call_site_supplies_both(self) -> None:
+    def test_every_call_site_supplies_both(self) -> None:  # nocheck: test.text-presence -- call-site lint: every TRIGGER_UNITS call of the drill passes the dumps directory  # fmt: skip
         drill = read_text(str(DRILL))
         self.assertTrue(CALL.findall(drill))
         self.assertEqual(len(CALL.findall(drill)), len(FULL_CALL.findall(drill)))

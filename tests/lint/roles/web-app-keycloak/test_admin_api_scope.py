@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import importlib
 import json
 import os
 import unittest
@@ -7,8 +9,34 @@ import unittest
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 
+_realm_unit = importlib.import_module(
+    "tests.unit.python.roles.web-app-keycloak.templates.test_realm_import_json"
+)
+_realm_lint = importlib.import_module(
+    "tests.lint.roles.web-app-keycloak.templates.test_realm_import_json"
+)
+_scope_unit = importlib.import_module(
+    "tests.unit.python.roles.web-app-keycloak.test_admin_api_scope"
+)
+CLIENT_APPS = _realm_lint.CLIENT_APPS
+CONTEXT = _realm_unit.CONTEXT
+organizations_context = _realm_unit.organizations_context
+render = _realm_unit.render
+SCOPE = _scope_unit.SCOPE
+UTIL = _scope_unit.UTIL
+role_var = _scope_unit.role_var
+
 REALM_MANAGEMENT = "realm-management"
+ALL_ON = {**organizations_context(True), "KEYCLOAK_USAGE_CLIENT_ENABLED": True}
+ADMIN_API_CLIENTS = {
+    CONTEXT["KEYCLOAK_USAGE_CLIENT_ID"],
+    ALL_ON["KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID"],
+    ALL_ON["KEYCLOAK_EXPORT_CLIENT_ID"],
+}
 UTIL_REF = "utils/admin_api_scope.yml"
+ROUTINES = (
+    PROJECT_ROOT / "roles/web-app-keycloak/tasks/03_manager_ops/update_routines.yml"
+)
 OPENTALK = PROJECT_ROOT / "roles/web-app-opentalk/tasks/02_keycloak_client.yml"
 ROLES_DIR = f"{PROJECT_ROOT / 'roles'}{os.sep}"
 COMMAND_MODULES = (
@@ -116,7 +144,144 @@ def role_task_files() -> dict[str, list]:
     }
 
 
+class TestAdminApiScopeRoutine(unittest.TestCase):
+    def test_the_routine_only_reads_and_assigns(self) -> None:
+        verbs = {
+            command_text(task).split("}}", 1)[1].split()[0]
+            for task in every_task(load_yaml_any(str(UTIL)))
+            if command_text(task)
+        }
+        self.assertEqual(verbs, {"get", "update"})
+
+
+def realm(overrides: dict | None = None) -> dict:
+    """
+    Args:
+        overrides: context values replacing those of CONTEXT.
+
+    Returns:
+        The parsed realm import with every client-declaring app.
+    """
+    return json.loads(render([], client_apps=CLIENT_APPS, overrides=overrides))
+
+
+def admin_api_clients(realm: dict) -> set[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+
+    Returns:
+        The clientIds whose service account holds a realm-management role.
+    """
+    return {
+        user["serviceAccountClientId"]
+        for user in realm["users"]
+        if "serviceAccountClientId" in user
+        and user.get("clientRoles", {}).get(REALM_MANAGEMENT)
+    }
+
+
+def scope_findings(realm: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+
+    Returns:
+        One line per client whose service account holds a realm-management
+        role while the client lacks the Admin API scope as a default scope.
+    """
+    clients = {client["clientId"]: client for client in realm["clients"]}
+    return sorted(
+        f"{client_id} lacks {SCOPE}"
+        for client_id in admin_api_clients(realm)
+        if SCOPE not in clients.get(client_id, {}).get("defaultClientScopes", [])
+    )
+
+
+def client_of(realm: dict, client_id: str) -> dict:
+    """
+    Args:
+        realm: the parsed realm import.
+        client_id: a clientId of the realm.
+
+    Returns:
+        The client representation carrying ``client_id``.
+    """
+    return next(c for c in realm["clients"] if c["clientId"] == client_id)
+
+
+class TestAdminApiClientTemplates(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.realm = realm(ALL_ON)
+
+    def test_every_client_with_realm_management_roles_lists_the_scope(self) -> None:
+        self.assertEqual(admin_api_clients(self.realm), ADMIN_API_CLIENTS)
+        self.assertEqual(scope_findings(self.realm), [])
+
+    def test_dropping_the_scope_from_a_client_fails_the_check(self) -> None:
+        for client_id in sorted(ADMIN_API_CLIENTS):
+            with self.subTest(client=client_id):
+                changed = copy.deepcopy(self.realm)
+                client_of(changed, client_id)["defaultClientScopes"].remove(SCOPE)
+                self.assertEqual(
+                    scope_findings(changed), [f"{client_id} lacks {SCOPE}"]
+                )
+
+    def test_a_new_realm_managing_service_account_without_the_scope_fails(self) -> None:
+        planted = copy.deepcopy(self.realm)
+        planted["clients"].append(
+            {"clientId": "planted", "defaultClientScopes": ["basic", "roles"]}
+        )
+        planted["users"].append(
+            {
+                "username": "service-account-planted",
+                "serviceAccountClientId": "planted",
+                "clientRoles": {REALM_MANAGEMENT: ["view-users"]},
+            }
+        )
+        self.assertEqual(scope_findings(planted), [f"planted lacks {SCOPE}"])
+
+    def test_only_the_admin_api_clients_carry_the_scope(self) -> None:
+        carriers = {
+            client["clientId"]
+            for client in self.realm["clients"]
+            if SCOPE in client.get("defaultClientScopes", [])
+            or SCOPE in client.get("optionalClientScopes", [])
+        }
+        self.assertEqual(carriers, ADMIN_API_CLIENTS)
+
+    def test_the_realm_import_defines_no_look_alike_scope(self) -> None:
+        self.assertNotIn(SCOPE, {scope["name"] for scope in self.realm["clientScopes"]})
+        self.assertNotIn(SCOPE, self.realm["defaultDefaultClientScopes"])
+        self.assertNotIn(SCOPE, self.realm["defaultOptionalClientScopes"])
+
+    def test_the_role_derives_its_admin_api_clients_from_the_realm(self) -> None:
+        for overrides, expected in ((ALL_ON, ADMIN_API_CLIENTS), (None, set())):
+            with self.subTest(switches_on=overrides is not None):
+                found = role_var(
+                    "KEYCLOAK_ADMIN_API_CLIENT_IDS",
+                    KEYCLOAK_DICTIONARY_REALM=realm(overrides),
+                    KEYCLOAK_ADMIN_API_SCOPE=SCOPE,
+                )
+                self.assertEqual(set(found), expected)
+                self.assertEqual(len(found), len(expected))
+
+
 class TestAdminApiScopeCallers(unittest.TestCase):
+    def test_the_realm_check_runs_before_the_settings_converge(self) -> None:
+        routines = load_yaml_any(str(ROUTINES))
+        includes = [str(task.get("include_tasks", "")) for task in routines]
+        check = next(i for i, path in enumerate(includes) if path.endswith(UTIL_REF))
+        settings = next(i for i, path in enumerate(includes) if "01_settings" in path)
+        self.assertLess(check, settings)
+        task = routines[check]
+        self.assertEqual(task["vars"]["keycloak_admin_api_clients"], [])
+        self.assertEqual(
+            task["vars"]["keycloak_admin_api_kcadm"], "{{ KEYCLOAK_EXEC_KCADM }}"
+        )
+        self.assertEqual(task["when"], "KEYCLOAK_ADMIN_API_CLIENT_IDS | length > 0")
+
     def test_opentalk_assigns_the_scope_after_granting_its_roles(self) -> None:
         tasks = load_yaml_any(str(OPENTALK))
         grant = next(i for i, t in enumerate(tasks) if grants_realm_management(t))

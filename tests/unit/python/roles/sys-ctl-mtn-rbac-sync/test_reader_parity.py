@@ -10,7 +10,6 @@ from ansible_collections.community.general.plugins.modules.ldap_search import (
 )
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
@@ -18,10 +17,6 @@ READER = PROJECT_ROOT / "roles/sys-ctl-mtn-rbac-sync/files/python/member_reader.
 FILTER = PROJECT_ROOT / "plugins/filter/rbac/members.py"
 DEPLOYED_MODULES = {
     "ldap_client": PROJECT_ROOT / "roles/svc-db-openldap/files/python/ldap/client.py",
-}
-READERS = {
-    "tasks/utils/rbac/members.yml": "rbac_members_attributes",
-    "tasks/utils/rbac/users.yml": "rbac_users_attributes",
 }
 LDAP = {
     "users_dn": "ou=users,dc=example,dc=org",
@@ -120,21 +115,6 @@ class TestTheDeployAndTheTimerHandOverOneMemberShape(unittest.TestCase):
         )
         self.assertEqual(timer[0]["attributes"]["l"], "")
         self.assertEqual(timer[0]["name"], "Carol Weiß")
-
-    def test_both_deploy_searches_request_and_encode_the_declared_attributes(self):
-        for rel, parameter in READERS.items():
-            searches = [
-                task["community.general.ldap_search"]
-                for task in load_yaml_any(str(PROJECT_ROOT / rel))
-                if "community.general.ldap_search" in task
-            ]
-            with self.subTest(file=rel):
-                self.assertEqual(len(searches), 2)
-                for search in searches:
-                    self.assertTrue(search["attrs"].endswith(f"+ {parameter} }}}}"))
-                    self.assertEqual(
-                        search["base64_attributes"], f"{{{{ {parameter} }}}}"
-                    )
 
 
 if __name__ == "__main__":

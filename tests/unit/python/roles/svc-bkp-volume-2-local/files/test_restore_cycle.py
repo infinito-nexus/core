@@ -6,7 +6,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -39,13 +39,6 @@ class TestWiring(unittest.TestCase):
             load_yaml_any(str(VARS))["BKP_VOLUME_2_LOCAL_VOLUMES_CODE_DERIVED"],
             "{{ lookup('backup_volume', 'derived') }}",
         )
-
-    def test_the_docs_site_volume_is_declared_code_derived(self) -> None:
-        volumes = load_yaml_any(
-            str(PROJECT_ROOT / "roles" / "web-app-docs" / ROLE_FILE_META_VOLUMES)
-        )
-        self.assertEqual(volumes["docs_sites"].get("derived"), "code")
-        self.assertIs(volumes["docs_sites"].get("backup"), False)
 
 
 if __name__ == "__main__":

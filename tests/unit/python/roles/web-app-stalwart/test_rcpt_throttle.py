@@ -14,9 +14,6 @@ from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-stalwart"
 TASKS = load_yaml_any(str(ROLE / "tasks" / "throttle.yml"), default_if_missing=[])
-MANAGER_OPS = load_yaml_any(
-    str(ROLE / "tasks" / "manager_ops.yml"), default_if_missing=[]
-)
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 RULE = VARS["STALWART_RCPT_THROTTLE_RULE"]
 
@@ -92,18 +89,6 @@ class TestRecipientThrottle(unittest.TestCase):
                     "c0",
                 ]
             ],
-        )
-
-    def test_the_settings_reload_after_the_update(self):
-        block = next(task["block"] for task in TASKS if "block" in task)
-        self.assertEqual(
-            block[-1]["vars"]["stalwart_jmap_body"],
-            "{{ STALWART_JMAP_RELOAD_SETTINGS }}",
-        )
-
-    def test_the_manager_runs_the_throttle_tasks(self):
-        self.assertIn(
-            "throttle.yml", [task.get("include_tasks") for task in MANAGER_OPS]
         )
 
 

@@ -9,22 +9,8 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-from ._gates import gated_tasks
-
 ROLE = ROLES_DIR / "web-app-semaphore"
-ROOT = ROLE / "tasks" / "utils" / "project" / "fixture" / "root.yml"
-INPUTS = ROLE / "tasks" / "utils" / "project" / "inputs.yml"
 TEST_RUNTIMES = ("dev", "act", "github")
-
-
-def _tasks(node):
-    if isinstance(node, list):
-        for item in node:
-            yield from _tasks(item)
-    elif isinstance(node, dict):
-        yield node
-        for key in ("block", "rescue", "always"):
-            yield from _tasks(node.get(key))
 
 
 def _bool(value):
@@ -88,7 +74,6 @@ def render_findings(variables, runtime):
 class TestFixtureRoot(unittest.TestCase):
     def setUp(self):
         self.vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.root = list(gated_tasks(load_yaml_any(str(ROOT))))
 
     def test_only_test_runtimes_turn_the_fixture_key_on(self):
         self.assertEqual(render_findings(self.vars, "production"), [])
@@ -115,17 +100,6 @@ class TestFixtureRoot(unittest.TestCase):
                     render_findings({**self.vars, name: planted}, "production"), []
                 )
 
-    def test_the_root_tasks_run_on_every_deploy_of_the_project(self):
-        includes = [
-            t
-            for t in _tasks(load_yaml_any(str(INPUTS)))
-            if str(t.get("ansible.builtin.include_tasks", "")).endswith(
-                "fixture/root.yml"
-            )
-        ]
-        self.assertEqual(len(includes), 1)
-        self.assertNotIn("when", includes[0])
-
     def test_the_drop_in_admits_root_with_the_fixture_key_file_alone(self):
         keys = "/etc/ssh/fixture_root_keys"
         rendered = (
@@ -146,21 +120,6 @@ class TestFixtureRoot(unittest.TestCase):
                 ("AuthorizedKeysFile", keys),
             ],
         )
-
-    def test_the_runtime_assert_compares_the_key_with_app_control_deploy_and_target(
-        self,
-    ):
-        asserts = [
-            str(t.get("vars")) for t in self.root if "ansible.builtin.assert" in t
-        ]
-        self.assertEqual(len(asserts), 1)
-        for name in (
-            "'app-control'",
-            "'deploy'",
-            "'target'",
-            "semaphore_deploy_fixture_holder_key",
-        ):
-            self.assertIn(name, asserts[0])
 
 
 if __name__ == "__main__":

@@ -109,14 +109,6 @@ class TestPrefetchThroughNexus(unittest.TestCase):
                 for record in _seeded(expression, base, list(records("").values())):
                     self.assertEqual(record["url"], record["upstream"])
 
-    def test_the_deploy_container_receives_the_base(self) -> None:
-        compose = load_yaml(str(PROJECT_ROOT / "compose.yml"))
-        environment = compose["services"]["infinito"]["environment"]
-        self.assertEqual(environment[KEY], f"${{{KEY}}}")
-
-    def test_the_role_itself_fetches_from_the_upstream(self) -> None:
-        self.assertEqual(_role_base(), "")
-
     def test_the_guard_reports_an_empty_base_and_a_seed_of_the_callers_urls(
         self,
     ) -> None:

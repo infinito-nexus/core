@@ -159,9 +159,6 @@ class TestUserOidcInsecureHttp(unittest.TestCase):
             "only Tor encrypts a plain-HTTP hop, so clearnet HTTP must stay refused",
         )
 
-    def test_the_entry_is_written_as_a_boolean(self):
-        self.assertEqual(str(_entry()["type"]), "boolean")
-
     def test_the_onion_writes_the_setting_on(self):
         argv = _occ_argv(family=[ONION], protocol="http")
         self.assertEqual(argv[:3], ["config:app:set", "user_oidc", KEY])

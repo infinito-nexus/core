@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import importlib
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -8,14 +8,18 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-proxmox.test_templates"
-)
-IMAGE = _unit.IMAGE
-PIN = _unit.PIN
-PROXMOX = _unit.PROXMOX
-SCRIPT = _unit.SCRIPT
-TEMPLATES = _unit.TEMPLATES
+from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
+
+ROLE = PROJECT_ROOT / "roles" / "web-app-proxmox"
+PROXMOX = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES), default_if_missing={})[
+    "proxmox"
+]
+SCRIPT = read_text(str(ROLE / "files" / "shell" / "templates.sh"))
+IMAGE = b"debian cloud image\n"
+PIN = hashlib.sha256(IMAGE).hexdigest()
+TEMPLATES = PROXMOX["workspaces"]["templates"]
 FIXTURES = Path(__file__).parent / "fixtures" / "templates"
 _FAKES = ("curl", "qm")
 

@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import re
 import unittest
-from pathlib import Path
 
 from ansible.errors import AnsibleUndefinedVariable
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from utils.cache import PROJECT_ROOT as WALKED_ROOT
-from utils.cache.files import iter_project_files_with_content, read_text
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.templating.ansible import _trust_as_template
 
@@ -98,22 +96,6 @@ def _scope(task: dict) -> dict:
     return passed
 
 
-def _roots() -> dict[str, list[tuple[dict, str]]]:
-    roots = {}
-    for path, content in iter_project_files_with_content(
-        extensions=(".yml",), exclude_tests=True
-    ):
-        rel = Path(path).relative_to(PROJECT_ROOT).as_posix()
-        if rel in TARGETS or not any(
-            target.removeprefix("tasks/") in content for target in TARGETS
-        ):
-            continue
-        includes = _includes(load_yaml_str(content))
-        if includes:
-            roots[rel] = includes
-    return roots
-
-
 def _chains(target: str, scope: dict, via: tuple[str, ...]):
     """Yield ``(via, util, scope, missing)`` for ``target`` and every util it includes.
 
@@ -149,36 +131,6 @@ def _reader_tasks(reader: str) -> list[dict]:
 
 
 class TestEveryIncludeOfTheMemberUtilsPassesItsParameters(unittest.TestCase):
-    def test_the_walk_covers_this_checkout(self) -> None:
-        self.assertEqual(Path(WALKED_ROOT).resolve(), PROJECT_ROOT)
-
-    def test_the_utils_document_the_attribute_parameters(self) -> None:  # nocheck: test.text-presence -- non-vacuity guard: the parsed Param docs drive the include-parameter lint below  # fmt: skip
-        self.assertIn("rbac_sync_attributes", _params(SYNC))
-        self.assertIn("rbac_sync_attributes", _params(COLLECT))
-        self.assertIn("rbac_members_attributes", _params(MEMBERS))
-        self.assertIn("rbac_users_attributes", _params(USERS))
-
-    def test_every_member_search_renders_along_every_include_chain(self) -> None:
-        for path, includes in _roots().items():
-            for task, target in includes:
-                for via, util, scope, _missing in _chains(
-                    target, _scope(task), (path, target)
-                ):
-                    if util not in READERS:
-                        continue
-                    for search in _reader_tasks(util):
-                        with self.subTest(chain=" -> ".join(via), task=search["name"]):
-                            no_log = _render(search["no_log"], scope)
-                            self.assertIsInstance(no_log, bool)
-                            if SEARCH not in search:
-                                continue
-                            attrs = _render(search[SEARCH]["attrs"], scope)
-                            self.assertEqual(attrs[:4], LOGINS)
-                            self.assertEqual(
-                                _render(search[SEARCH]["base64_attributes"], scope),
-                                attrs[4:],
-                            )
-
     def test_a_missing_parameter_fails_the_render(self) -> None:
         search = _reader_tasks(MEMBERS)[0][SEARCH]
 

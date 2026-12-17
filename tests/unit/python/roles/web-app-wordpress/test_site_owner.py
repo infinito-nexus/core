@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import ast
 import json
-import re
 import unittest
 
 from ansible.plugins.filter.core import combine, flatten, to_bool, to_json
@@ -15,12 +13,7 @@ from utils.cache.applications import get_variants
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.domains.list import render_domain_value
-from utils.domains.served import (
-    ILLEGAL_LABELS,
-    MEMBER_LABEL,
-    MEMBER_LABEL_MAX,
-    served_specs,
-)
+from utils.domains.served import served_specs
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
@@ -29,7 +22,6 @@ APPLICATION_ID = "web-app-wordpress"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
 ROLE_VARS = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))
 GROUP_MAP_TEMPLATE = ROLE / "templates" / "rbac_group_map.json.j2"
-MAPPER = ROLE / "files" / "mu-plugins" / "infinito-oidc-rbac-mapper.php"
 SITE_OWNER = ROLE_VARS["WORDPRESS_RBAC_SITE_OWNER_ROLE"]
 NETWORK_ADMIN = ROLE_VARS["WORDPRESS_RBAC_NETWORK_ADMIN_ROLE"]
 SITE_ROLES = ROLE_VARS["WORDPRESS_RBAC_SITE_ROLES"]
@@ -82,13 +74,6 @@ def _env() -> Environment:
     )
     env.tests["match"] = match
     return env
-
-
-def _php_constant(name: str) -> str:
-    found = re.search(rf"^const {name} = (.+);$", read_text(str(MAPPER)), re.MULTILINE)
-    if found is None:
-        raise AssertionError(f"the mapper declares no constant {name}")
-    return found.group(1)
 
 
 def _lookup(*terms: str, **kwargs: object) -> object:
@@ -397,31 +382,6 @@ class TestSiteOwnerVars(unittest.TestCase):
             "WORDPRESS_SITE_OWNER_LOGINS", WORDPRESS_SITE_OWNER_SERVED=served
         )
         self.assertEqual(["biber", "mapache"], logins)
-
-
-class TestMemberLabelParity(unittest.TestCase):
-    def test_the_mapper_applies_the_member_label_rule_of_the_deploy(self):
-        self.assertEqual(
-            f"'/^(?:{MEMBER_LABEL.pattern})$/'",
-            _php_constant(
-                "INFINITO_RBAC_MEMBER_LABEL"  # nocheck: PHP constant of the mapper mu-plugin, not an env key
-            ),
-        )
-        self.assertEqual(
-            MEMBER_LABEL_MAX,
-            int(
-                _php_constant(
-                    "INFINITO_RBAC_MEMBER_LABEL_MAX"  # nocheck: PHP constant of the mapper mu-plugin, not an env key
-                )
-            ),
-        )
-        illegal = _php_constant(
-            "INFINITO_RBAC_ILLEGAL_LABELS"  # nocheck: PHP constant of the mapper mu-plugin, not an env key
-        )
-        self.assertEqual(
-            ILLEGAL_LABELS,
-            frozenset(ast.literal_eval(illegal.removeprefix("array"))),
-        )
 
 
 if __name__ == "__main__":

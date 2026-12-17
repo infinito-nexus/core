@@ -17,15 +17,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
 
 import usage
 
 PYTHON_DIR = PROJECT_ROOT / "roles/web-app-keycloak/files/python"
-TASKS = PROJECT_ROOT / "roles/web-app-keycloak/tasks/usage.yml"
-PLAYBOOK = PROJECT_ROOT / "playbook-usage.yml"
 REALM = "example.org"
 CLIENT_ID = "usage"
 SECRET = "5ec4e7" + "e" * 58
@@ -296,42 +293,6 @@ class OriginOpenerTests(unittest.TestCase):
         for origin in ("http://auth.example.org", "http://auth.node.onion.example.org"):
             with self.subTest(origin), self.assertRaises(ValueError):
                 usage.origin_opener("", origin)
-
-
-class UsageTaskTests(unittest.TestCase):
-    def setUp(self) -> None:
-        (self.task,) = [
-            t for t in load_yaml_any(str(TASKS)) if "ansible.builtin.command" in t
-        ]
-
-    def test_the_tasks_hand_usage_py_its_request_on_stdin_only(self) -> None:
-        command = self.task["ansible.builtin.command"]
-        self.assertEqual(
-            command["argv"],
-            [
-                "{{ ansible_playbook_python }}",
-                "{{ role_path }}/files/python/usage.py",
-            ],
-        )
-        self.assertEqual(command["stdin"], "{{ kc_usage_request | to_json }}")
-        self.assertEqual(set(self.task["vars"]["kc_usage_request"]), usage.REQUEST_KEYS)
-        self.assertNotIn("environment", self.task)
-        self.assertEqual(self.task["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-
-    def test_the_secret_is_read_only_while_the_switch_is_on(self) -> None:
-        self.assertEqual(
-            self.task["vars"]["kc_usage_request"]["secret"],
-            "{{ KEYCLOAK_USAGE_CLIENT_SECRET if KEYCLOAK_USAGE_CLIENT_ENABLED | bool else '' }}",
-        )
-
-    def test_the_playbook_runs_only_the_usage_tasks_locally(self) -> None:
-        (play,) = load_yaml_any(str(PLAYBOOK))
-        self.assertEqual(
-            (play["hosts"], play["connection"], play["gather_facts"]),
-            ("web-app-keycloak", "local", False),
-        )
-        include = play["tasks"][-1]["ansible.builtin.include_role"]
-        self.assertEqual(include, {"name": "web-app-keycloak", "tasks_from": "usage"})
 
 
 if __name__ == "__main__":

@@ -315,6 +315,20 @@ def _render(application_id: str, template: str, mode: str, extra: dict) -> str:
     )
 
 
+@functools.cache
+def _applications() -> dict:
+    """
+    Returns:
+        The role defaults with the inventory credentials of every application.
+    """
+    applications = get_application_defaults(roles_dir=ROLES_DIR)
+    for config in applications.values():
+        config.setdefault("secrets", {}).setdefault("credentials", {}).update(
+            _INVENTORY_CREDENTIALS
+        )
+    return applications
+
+
 def _template(application_id: str, mode: str, extra: dict, expression: str) -> str:
     """Evaluate a Jinja expression with the variables a role deploy carries.
 
@@ -327,10 +341,6 @@ def _template(application_id: str, mode: str, extra: dict, expression: str) -> s
     Returns:
         The evaluated text.
     """
-    applications = get_application_defaults(roles_dir=ROLES_DIR)
-    applications[application_id].setdefault("secrets", {}).setdefault(
-        "credentials", {}
-    ).update(_INVENTORY_CREDENTIALS)
     variables = {
         **_vars_layer(sorted((PROJECT_ROOT / "group_vars" / "all").glob("*.yml"))),
         **_vars_layer(
@@ -339,7 +349,7 @@ def _template(application_id: str, mode: str, extra: dict, expression: str) -> s
                 ROLES_DIR / application_id / ROLE_FILE_VARS_MAIN,
             ]
         ),
-        "applications": applications,
+        "applications": _applications(),
         "application_id": application_id,
         "group_names": list(_GROUP_NAMES),
         "inventory_hostname": "localhost",

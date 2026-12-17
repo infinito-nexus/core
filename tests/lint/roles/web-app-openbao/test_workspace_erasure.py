@@ -60,6 +60,16 @@ class TestTheDestroyOrder(unittest.TestCase):
         self.assertLess(registers.index("openbao_workspace_role_delete"), key)
         self.assertLess(registers.index("openbao_workspace_erase"), key)
 
+    def test_destroy_drops_the_platform_records_apply_pins_after_the_key(
+        self,
+    ) -> None:
+        registers = [task.get("register") for task in destroy_tasks()]
+        self.assertEqual(registers.count("openbao_workspace_record_delete"), 1)
+        self.assertLess(
+            registers.index("openbao_workspace_key_delete"),
+            registers.index("openbao_workspace_record_delete"),
+        )
+
     def test_the_key_goes_after_the_provider_roles(self) -> None:
         registers = [task.get("register") for task in destroy_tasks()]
         self.assertLess(
@@ -68,7 +78,15 @@ class TestTheDestroyOrder(unittest.TestCase):
         )
 
     def test_apply_writes_the_token_roles_that_alone_mint_each_child(self) -> None:
-        self.assertEqual(token_role_findings(child_task_shell()), [])
+        task = apply_task("openbao_workspace_child_policy")
+        self.assertEqual(
+            [(item["suffix"], item["policy"]) for item in task["loop"]],
+            [
+                ("transit", "workspace/transit_policy.hcl.j2"),
+                ("dns", "workspace/dns_policy.hcl.j2"),
+            ],
+        )
+        self.assertEqual(token_role_findings(task["ansible.builtin.shell"]), [])
 
     def test_control_a_child_role_that_keeps_default_is_found(self) -> None:
         shell = child_task_shell()

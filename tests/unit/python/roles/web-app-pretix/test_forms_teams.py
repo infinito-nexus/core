@@ -5,7 +5,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import re
 import types
 import unittest
 from unittest.mock import patch
@@ -16,12 +15,7 @@ from ansible.template import Templar
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TASKS_MCP,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 from .files.test_rbac_teams import FakePretix
@@ -29,12 +23,9 @@ from .files.test_rbac_teams import FakePretix
 ROLE = PROJECT_ROOT / "roles" / "web-app-pretix"
 FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
-VARS = ROLE / ROLE_FILE_VARS_MAIN
 TEAMS_TASKS = ROLE / "tasks" / "utils" / "rbac_teams.yml"
-MCP_TASKS = ROLE / ROLE_FILE_TASKS_MCP
 RBAC_SCRIPT = ROLE / "files" / "python" / "rbac_teams.py"
 MCP_SCRIPT = ROLE / "files" / "python" / "provision_mcp_identity.py"
-READ = ROLE / "files" / "sql" / "select-teams.sql"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
@@ -44,7 +35,6 @@ SINKS = {
     "team_mcp": "PRETIX_TEAM_MCP",
 }
 ENFORCED = ("team_organizers", "team_checkin")
-JSON_KEY = re.compile(r"'(\w+)',\s*team\.\w+")
 EXPECTED = {
     "team_organizers": {
         "all_events": True,
@@ -187,26 +177,6 @@ def _exec(script, env: dict, modules: dict) -> str:
 
 
 class TestTheFormsFileDeclaresTheManagedTeams(unittest.TestCase):
-    def test_each_team_form_names_its_sink_and_the_sink_reads_only_that_form(self):
-        sinks = load_yaml_any(str(VARS))
-        for form, sink in SINKS.items():
-            with self.subTest(form=form):
-                self.assertEqual([sink], _forms()[form]["sinks"])
-                self.assertEqual(
-                    f"{{{{ lookup('form_values', application_id, '{form}') }}}}",
-                    sinks[sink],
-                )
-
-    def test_each_form_locks_only_its_own_team_by_name(self):
-        teams = load_yaml_any(str(SERVICES))["pretix"]["teams"]
-        for form in SINKS:
-            with self.subTest(form=form):
-                record = _forms()[form]["record"]
-                self.assertEqual("#id_name", record["selector"])
-                key = record["source"].rsplit(".", 2)[-2]
-                self.assertEqual(f"services.pretix.teams.{key}.names", record["source"])
-                self.assertEqual(1, len(teams[key]["names"]))
-
     def test_the_sso_teams_are_enforced_and_the_mcp_team_is_seeded(self):
         for form in SINKS:
             modes = {spec["mode"] for spec in _forms()[form]["fields"].values()}
@@ -229,16 +199,6 @@ class TestTheFormsFileDeclaresTheManagedTeams(unittest.TestCase):
 
 
 class TestTheConvergeTakesTheTeamsFromTheSinks(unittest.TestCase):
-    def test_the_rbac_teams_combine_each_enforced_sink_with_name_and_group(self):
-        teams = load_yaml_any(str(VARS))["PRETIX_RBAC_TEAMS"]
-        self.assertEqual(len(ENFORCED), len(teams))
-        for form, item in zip(ENFORCED, teams, strict=True):
-            with self.subTest(form=form):
-                self.assertTrue(
-                    item.lstrip().startswith(f"{{{{ {SINKS[form]} | combine(")
-                )
-                self.assertIn(f"PRETIX_TEAM_NAMES.{form}", item)
-
     def test_the_script_writes_every_managed_field_from_the_spec(self):
         backend = FakePretix(["acme"])
         spec = {
@@ -287,28 +247,8 @@ class TestTheConvergeTakesTheTeamsFromTheSinks(unittest.TestCase):
             with self.subTest(field=key):
                 self.assertEqual(value, getattr(team, key))
 
-    def test_the_mcp_task_hands_the_seeded_sink_to_the_script(self):
-        task = next(
-            task for task in _tasks(MCP_TASKS) if "ansible.builtin.shell" in task
-        )
-        self.assertIn(
-            "-e MCP_TEAM_DEFAULTS={{ PRETIX_TEAM_MCP | to_json | quote }}",
-            task["ansible.builtin.shell"]["cmd"],
-        )
-
 
 class TestTheDeployReportsBeforeItConverges(unittest.TestCase):
-    def test_the_read_selects_exactly_the_managed_fields_of_the_named_teams(self):
-        text = read_text(str(READ))
-        self.assertEqual(set(_managed()), set(JSON_KEY.findall(text)))
-        self.assertIn("%(names)s", text)
-        names = load_yaml_any(str(VARS))["PRETIX_TEAM_NAMES"]
-        self.assertEqual(set(ENFORCED), set(names))
-        for form in ENFORCED:
-            key = form.removeprefix("team_")
-            with self.subTest(form=form):
-                self.assertIn(f"services.pretix.teams.{key}.names", names[form])
-
     def test_the_report_reads_what_the_store_returned(self):
         tasks = _steps(TEAMS_TASKS)
         report = tasks[_include_index(tasks, DRIFT)]

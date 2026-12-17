@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import fcntl
-import importlib
 import os
 import shlex
 import shutil
@@ -10,11 +9,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-stalwart.test_store_migration_job"
+from utils.cache.files import PROJECT_ROOT
+
+SCRIPT = (
+    PROJECT_ROOT / "roles" / "web-app-stalwart" / "files" / "shell" / "migrate_v016.sh"
 )
-IMAGE = _unit.IMAGE
-SCRIPT = _unit.SCRIPT
+IMAGE = "stalwartlabs/stalwart-migrate:1.0.0"
 
 STUB_CONTAINER = """#!/bin/sh
 printf '%s\\n' "$*" >> "$CALLS"

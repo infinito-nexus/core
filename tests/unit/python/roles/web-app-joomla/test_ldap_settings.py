@@ -173,11 +173,6 @@ class TestConverge(unittest.TestCase):
                     ),
                 )
 
-    def test_the_cache_clears_only_after_a_write(self):
-        self.assertEqual(
-            "joomla_ldap_plugin is changed", _task("Clear the Joomla cache")["when"]
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

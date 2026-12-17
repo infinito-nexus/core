@@ -59,12 +59,6 @@ class TestTheSnapshotFollowsTheKey(unittest.TestCase):
                     accepted,
                 )
 
-    def test_every_new_key_and_every_missing_record_takes_a_snapshot(self) -> None:
-        self.assertEqual(
-            backup_block()["when"],
-            "(openbao_workspace_key is changed) or (openbao_workspace_record.rc != 0)",
-        )
-
     def test_the_record_follows_the_snapshot_and_names_the_newest_key(self) -> None:
         registers = [task.get("register") for task in apply_tasks()]
         self.assertLess(

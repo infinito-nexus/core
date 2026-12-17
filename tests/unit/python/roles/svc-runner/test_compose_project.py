@@ -93,9 +93,6 @@ class TestRunnerComposeProject(unittest.TestCase):
             [],
         )
 
-    def test_role_keeps_its_stack_a_compose_project_in_swarm(self):
-        self.assertEqual(self.vars.get("compose_mode_force"), "compose")
-
     def test_sysctl_conf_is_named_after_the_entity(self):
         environment = Environment(
             undefined=StrictUndefined,

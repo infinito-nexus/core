@@ -49,6 +49,11 @@ class TestWorkspaceSecret(unittest.TestCase):
         fields = set(re.findall(r"'(\w+)':", secret))
         self.assertEqual(fields, set(knot["env"].values()))
 
+    def test_apply_hands_the_subzone_to_semaphore_with_an_empty_zone_id(self):
+        order = load_yaml_str(read_text(str(PROJECT_ROOT / "playbook-workspace.yml")))
+        roles = order[0]["vars"]["workspace_roles"]
+        self.assertLess(roles.index("svc-dns-knot"), roles.index("web-app-semaphore"))
+
 
 if __name__ == "__main__":
     unittest.main()

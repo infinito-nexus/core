@@ -4,7 +4,7 @@ import unittest
 from pathlib import PurePosixPath
 from typing import Any
 
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.security.pipeline import pipeline
 
@@ -14,12 +14,10 @@ from .test_host_excludes import (
     _context,
     _nfs_mount_paths,
     _render,
-    _tasks,
 )
 
 _ROLE = PROJECT_ROOT / "roles" / "sys-ctl-hlth-runtime"
 _ROLE_VARS = _ROLE / ROLE_FILE_VARS_MAIN
-_CORE_TASKS = _ROLE / "tasks" / "00_core.yml"
 _NODES = ("wrk-01", "wrk-02")
 SCRIPT = pipeline()
 
@@ -97,23 +95,6 @@ class TestPerNodeOutputs(unittest.TestCase):
                 with self.subTest(node=node, path=str(path)):
                     self.assertNotIn(path, live)
                     self.assertTrue(_on(path, outputs["nfs"]))
-
-    def test_the_cleanup_never_removes_a_directory(self) -> None:
-        tasks = list(_tasks(load_yaml_any(str(_CORE_TASKS))))
-        removals = [
-            task
-            for task in tasks
-            if (task.get("ansible.builtin.file") or {}).get("state") == "absent"
-        ]
-        self.assertEqual(len(removals), 1)
-        self.assertIn("not item.stat.isdir", str(removals[0].get("when")))
-        stats = [
-            task["ansible.builtin.stat"]
-            for task in tasks
-            if "ansible.builtin.stat" in task
-            and "HEALTH_RUNTIME_SHARED_OUTPUTS" in str(task.get("loop"))
-        ]
-        self.assertEqual([stat.get("follow") for stat in stats], [False])
 
 
 if __name__ == "__main__":

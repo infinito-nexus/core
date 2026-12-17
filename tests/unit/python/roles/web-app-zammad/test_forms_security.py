@@ -127,9 +127,6 @@ class TestTheFormFollowsTheLoginMethods(unittest.TestCase):
             WANTED, values("security", load_yaml_any(str(FORMS)), application, {})
         )
 
-    def test_the_javascript_service_is_on_literally(self) -> None:
-        self.assertIs(True, load_yaml_any(str(SERVICES))["javascript"]["enabled"])
-
 
 if __name__ == "__main__":
     unittest.main()

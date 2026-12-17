@@ -72,10 +72,10 @@ def unisolated(texts: dict[str, str]) -> list[str]:
 
 
 class TestSpecSecretsShared(unittest.TestCase):
-    def test_every_helper_starts_isolated_without_bytecode(self) -> None:
+    def test_every_helper_starts_isolated_without_bytecode(self) -> None:  # nocheck: test.text-presence -- policy lint over every task, vars and rerun file that starts python3; negative control below  # fmt: skip
         self.assertEqual(unisolated(helper_texts()), [])
 
-    def test_the_rerun_hands_each_cancel_signal_to_the_masker(self) -> None:
+    def test_the_rerun_hands_each_cancel_signal_to_the_masker(self) -> None:  # nocheck: test.text-presence -- parses every trap statement of rerun-spec.sh per signal; negative control below  # fmt: skip
         self.assertEqual(unforwarded(read_text(str(RERUN))), [])
 
 
@@ -86,9 +86,7 @@ class TestSpecSecretsSharedNegativeControls(unittest.TestCase):
         texts[vars_main] = texts[vars_main].replace("'-I', ", "", 1)
         self.assertEqual(unisolated(texts), [vars_main])
 
-    def test_a_rerun_that_keeps_a_signal_or_the_pid_from_the_masker_is_caught(
-        self,
-    ) -> None:
+    def test_a_rerun_that_keeps_a_signal_or_the_pid_from_the_masker_is_caught(self) -> None:  # nocheck: test.text-presence -- negative control of the trap parser on mutated scripts  # fmt: skip
         script = read_text(str(RERUN))
         for change, expected in (
             (UNFORWARDED_TERM, ["TERM"]),

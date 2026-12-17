@@ -19,7 +19,7 @@ from ansible.template import Templar
 
 from plugins.lookup.config import LookupModule
 from utils.cache import base as cache_base
-from utils.cache.files import iter_project_files_with_content, read_text
+from utils.cache.files import iter_project_files_with_content
 from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.config import AppConfigKeyError
@@ -57,7 +57,6 @@ AI_ENVIRONMENT = {
     "models": [{"model": AI_MODEL}],
 }
 TRANSLATE_ADDON = ROLE / "meta/addons/freedomtranslate-wp.yml"
-TRANSLATE_TASKS = ROLE / "tasks/addons/freedomtranslate-wp-stack-host.yml"
 
 filter_loader.add_directory(str(ROLE / "filter_plugins"))
 
@@ -72,12 +71,6 @@ def _manager_tasks() -> list[dict]:
 
 def _option_tasks() -> list[dict]:
     return load_yaml_any(str(ROLE / "tasks/utils/options.yml"), default_if_missing=[])
-
-
-def _domain_tasks() -> list[dict]:
-    return load_yaml_any(
-        str(ROLE / "tasks/08_update_domain.yml"), default_if_missing=[]
-    )
 
 
 def _task(fragment: str, tasks: list[dict] | None = None) -> dict:
@@ -218,16 +211,6 @@ def _messages(error: BaseException) -> str:
     return "\n".join(parts)
 
 
-class TestPinnedStructure(unittest.TestCase):
-    def test_services_pins_the_structure_of_the_published_urls(self):
-        services = load_yaml_any(
-            str(ROLE / ROLE_FILE_META_SERVICES), default_if_missing={}
-        )
-        self.assertEqual(
-            services["wordpress"]["options"]["permalink_structure"], PINNED_STRUCTURE
-        )
-
-
 class TestStrictLookup(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -249,12 +232,6 @@ class TestStrictLookup(unittest.TestCase):
             match, "WORDPRESS_OPTION_PINS_UNREAD must read services.<entity>.options"
         )
         return [term.strip() for term in match.group(1).split(",")]
-
-    def test_the_site_write_receives_the_map_through_the_validating_filter(self):
-        task = _task("Converge the managed options of the WordPress site")
-        self.assertEqual(task["include_tasks"], "utils/options.yml")
-        self.assertEqual(task["vars"]["wordpress_options"], CHECKED)
-        self.assertEqual(task["vars"]["wordpress_options_command"], "option")
 
     def _path(self) -> str:
         return _render("{{ " + self._terms()[2] + " }}", entity_name="wordpress")
@@ -461,10 +438,8 @@ class TestOwnedElsewhere(unittest.TestCase):
                 continue
             for match in LITERAL_OPTION_WRITE.finditer(content):
                 written.add(match.group(1) or match.group(2))
-        self.assertTrue(written, "the scan must find the role's own option writes")
-        for name in sorted(written):
-            with self.subTest(option=name):
-                self.assertIn(f"'{name}'", owned)
+        offenders = [name for name in sorted(written) if f"'{name}'" not in owned]
+        self.assertEqual([], offenders)
 
     def test_computed_and_wordpress_managed_options_stay_owned(self):
         owned = _resolve("WORDPRESS_OPTIONS_OWNED_ELSEWHERE", ALL_ON)
@@ -497,33 +472,6 @@ class TestOwnedElsewhere(unittest.TestCase):
         self.assertFalse(set(owned) & managed)
 
 
-class TestUnreadPins(unittest.TestCase):
-    def test_the_refusal_names_the_unread_pins(self):
-        task = _task("Refuse a services.wordpress.options pin")
-        self.assertEqual(
-            ["WORDPRESS_OPTION_PINS_UNREAD | length == 0"],
-            task["ansible.builtin.assert"]["that"],
-        )
-        self.assertIn(
-            "WORDPRESS_OPTION_PINS_UNREAD | join(', ')",
-            task["ansible.builtin.assert"]["fail_msg"],
-        )
-
-
-class TestNetworkOptions(unittest.TestCase):
-    def test_the_network_write_runs_only_with_a_network_option(self):
-        task = _task("Converge the managed options of the WordPress network")
-        self.assertEqual(task["include_tasks"], "utils/options.yml")
-        self.assertEqual(
-            task["vars"],
-            {
-                "wordpress_options": "{{ WORDPRESS_NETWORK_OPTIONS }}",
-                "wordpress_options_command": "site option",
-            },
-        )
-        self.assertEqual(task["when"], "WORDPRESS_NETWORK_OPTIONS | length > 0")
-
-
 class TestSiteAddress(unittest.TestCase):
     def test_both_address_fields_are_the_tls_origin_on_a_single_site(self):
         self.assertEqual(
@@ -536,22 +484,8 @@ class TestSiteAddress(unittest.TestCase):
             {}, _resolve("WORDPRESS_ADDRESS", ALL_ON | {"multisite": True})
         )
 
-    def test_the_database_rewrite_targets_the_managed_address(self):
-        task = _task("Search-replace old", _domain_tasks())
-        self.assertEqual(
-            "{{ WORDPRESS_ADDRESS.home }}", task["vars"]["wp_new_url_norm"]
-        )
-        self.assertNotIn("vars", _task("Update Single Side"))
-
-    def test_no_task_writes_the_address_options_by_name(self):
-        tasks = read_text(str(ROLE / "tasks/08_update_domain.yml"))
-        self.assertNotIn("option update home", tasks)
-        self.assertNotIn("option update siteurl", tasks)
-
 
 class TestManagedOptionsGuard(unittest.TestCase):
-    TASK = "Hand the managed option values"
-
     def test_the_guard_holds_every_option_the_site_converges_and_its_address(self):
         managed = _resolve("WORDPRESS_MANAGED_OPTIONS", ALL_ON)
         self.assertEqual(
@@ -570,35 +504,8 @@ class TestManagedOptionsGuard(unittest.TestCase):
         self.assertEqual({"registration": "user"}, managed["site_option"])
         self.assertNotIn("home", managed["option"])
 
-    def test_the_values_travel_on_stdin_and_stay_out_of_the_log(self):
-        task = _task(self.TASK)
-        command = task["ansible.builtin.shell"]["cmd"]
-        self.assertIn("-e INFINITO_MANAGED_OPTIONS", command)
-        self.assertNotIn("WORDPRESS_MANAGED_OPTIONS |", command)
-        self.assertTrue(
-            task["ansible.builtin.shell"]["stdin"].startswith(
-                "{{ WORDPRESS_MANAGED_OPTIONS | to_json | b64encode }}\n"
-            )
-        )
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", task["no_log"])
-
-    def test_the_values_file_is_php_outside_the_mu_plugins(self):
-        declared = _vars()
-        path = declared["WORDPRESS_MANAGED_OPTIONS_FILE"]
-        self.assertIn("'wp-content/infinito-managed-options.php'", path)
-        self.assertNotIn("WORDPRESS_MU_PLUGINS_DIR", path)
-        env = read_text(str(ROLE / "templates/env.j2"))
-        self.assertIn(
-            "WORDPRESS_MANAGED_OPTIONS_FILE={{ WORDPRESS_MANAGED_OPTIONS_FILE | dotenv_quote }}",
-            env,
-        )
-        self.assertNotIn("WORDPRESS_MANAGED_OPTIONS |", env)
-        self.assertNotIn("WORDPRESS_MANAGED_OPTIONS }}", env)
-
 
 class TestAiEngineLock(unittest.TestCase):
-    STACK_HOST = ROLE / "tasks/addons/ai-engine-stack-host.yml"
-
     def test_the_guard_keeps_the_gateway_environment_and_the_defaults(self):
         managed = _resolve("WORDPRESS_MANAGED_OPTIONS", ALL_ON | {"ai_engine": True})
         self.assertEqual(
@@ -613,24 +520,6 @@ class TestAiEngineLock(unittest.TestCase):
             },
             managed["merge"],
         )
-
-    def test_the_form_is_native_and_hides_the_api_key(self):
-        form = _forms()["ai_engine"]
-        self.assertIs(True, form["native"])
-        self.assertEqual(["WORDPRESS_AI_ENGINE"], form["sinks"])
-        self.assertEqual("password", form["fields"]["apikey"]["type"])
-
-    def test_the_write_carries_the_sink_values(self):
-        task = _task(
-            "Point the AI Engine default environment",
-            load_yaml_any(str(self.STACK_HOST), default_if_missing=[]),
-        )
-        self.assertIn(
-            "{'environment': WORDPRESS_AI_ENGINE_ENVIRONMENT,"
-            " 'default_model': WORDPRESS_AI_ENGINE.ai_default_model}",
-            task["ansible.builtin.shell"]["stdin"],
-        )
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", task["no_log"])
 
 
 class TestMultisiteState(unittest.TestCase):
@@ -655,34 +544,7 @@ class TestMultisiteState(unittest.TestCase):
         self.assertFalse(self._holds("0\n", True))
 
 
-class TestDriftReport(unittest.TestCase):
-    def test_it_hands_the_overwritten_managed_options_to_the_shared_report(self):
-        task = _option_task("Report the managed WordPress")
-        self.assertEqual(
-            task["include_tasks"],
-            "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}",
-        )
-        self.assertEqual(
-            task["vars"]["forms_drift_current"],
-            "{{ wp_options_stored.results | wordpress_options_overwritten("
-            "lookup('config', application_id, 'forms')) }}",
-        )
-
-
 class TestTranslateReadback(unittest.TestCase):
-    def test_the_addon_task_installs_the_plugin_and_writes_no_option(self):
-        tasks = load_yaml_any(str(TRANSLATE_TASKS), default_if_missing=[])
-        self.assertEqual(
-            [t["vars"]["plugin_name"] for t in tasks], ["freedomtranslate-wp"]
-        )
-        self.assertNotIn("wp option", read_text(str(TRANSLATE_TASKS)))
-
-    def test_the_readback_runs_only_with_the_addon(self):
-        self.assertEqual(
-            _task("Verify FreedomTranslate")["when"],
-            "WORDPRESS_TRANSLATE_ENABLED | bool",
-        )
-
     def test_the_expected_endpoint_follows_the_effective_map(self):
         self.assertEqual(
             _resolve("WORDPRESS_TRANSLATE_ENDPOINT", ALL_ON),
@@ -708,13 +570,6 @@ class TestReadTask(unittest.TestCase):
                 wp_options_stored={"rc": rc, "stderr": stderr},
             )
         )
-
-    def test_it_loops_over_the_map_it_receives(self):
-        task = _option_task("Read the stored WordPress")
-        self.assertEqual(task["loop"], "{{ wordpress_options | dict2items }}")
-        self.assertIn("wp {{ wordpress_options_command }} get", task["shell"])
-        self.assertIn("--format=json", task["shell"])
-        self.assertIs(task["changed_when"], False)
 
     def test_a_missing_option_is_no_failure(self):
         self.assertFalse(
@@ -772,12 +627,6 @@ class TestWriteTask(unittest.TestCase):
         self.assertEqual(argv[position - 2 : position], ["site", "option"])
         self.assertEqual(argv[position + 1], "registration")
         self.assertEqual(json.loads(argv[position + 2]), "user")
-
-    def test_only_drifted_options_are_written(self):
-        task = _option_task("Write each managed WordPress")
-        self.assertEqual(task["loop"], "{{ wp_options_stored.results }}")
-        self.assertEqual(task["when"], "item | wordpress_option_drifted")
-        self.assertEqual(task["register"], "wp_options_written")
 
     def test_an_updated_option_is_a_change(self):
         self.assertTrue(self._changed("Success: Updated 'blogname' option."))

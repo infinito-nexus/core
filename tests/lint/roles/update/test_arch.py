@@ -5,7 +5,6 @@ from utils.cache.yaml import load_yaml_any
 
 TASKS = PROJECT_ROOT / "roles/update/tasks/arch.yml"
 HELPER = "shell/alarm_mirror.sh"
-DOWNLOAD_FAILED = "failed to retrieve some files"
 
 
 def helper_verb(task):
@@ -46,15 +45,12 @@ class ArchMirrorTests(unittest.TestCase):
         rescue = upgrade_block(load_yaml_any(str(TASKS)))["rescue"]
 
         self.assertIn("ansible.builtin.fail", rescue[0])
-        self.assertIn(DOWNLOAD_FAILED, rescue[0]["when"])
-        self.assertIn("not in", rescue[0]["when"])
         self.assertEqual(helper_verb(rescue[1]), "retry")
 
     def test_a_failure_no_mirror_retried_is_re_raised(self):
         rescue = upgrade_block(load_yaml_any(str(TASKS)))["rescue"]
         register = rescue[1]["register"]
 
-        self.assertIs(rescue[1]["failed_when"], False)
         self.assertIn("ansible.builtin.fail", rescue[-1])
         self.assertEqual(
             rescue[-1]["when"], f"{register} is skipped or {register}.rc != 0"

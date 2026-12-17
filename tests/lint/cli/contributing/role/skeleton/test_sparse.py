@@ -16,7 +16,7 @@ def _patterns() -> tuple[str, ...]:
 
 
 class TestSparse(unittest.TestCase):
-    def test_every_pattern_is_rooted(self):
+    def test_every_pattern_is_rooted(self):  # nocheck: test.text-presence -- sparse.txt is pattern data; checks the form of every parsed pattern the sparse copy relies on  # fmt: skip
         self.assertTrue(_patterns())
         self.assertEqual(
             [], [pattern for pattern in _patterns() if not pattern.startswith("/")]
