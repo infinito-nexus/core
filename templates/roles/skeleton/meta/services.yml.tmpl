@@ -3,7 +3,7 @@
 # nocheck: garbage-collector-required  the site keeps no runtime state; its webroot holds only the files the deploy copies there
 # nocheck: playwright-service-flag  self-provider; the static site is served whenever the role runs
 # nocheck: dynamic-flag  self-provider
-[[ entity | yaml ]]:
+[[ entity | yaml_key ]]:
   modes:
     host:
       enabled: true
@@ -49,7 +49,7 @@ email:
 [% if database != "none" %]
 # nocheck: seaweedfs-required  the manifest declares no object storage; add seaweedfs once the application stores uploads
 [% endif %]
-[[ entity | yaml ]]:
+[[ entity | yaml_key ]]:
   healthcheck:
     flavor: http
   modes:
