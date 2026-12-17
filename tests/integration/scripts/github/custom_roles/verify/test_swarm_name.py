@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from tests.integration.scripts.github.custom_roles.verify._checkout import Checkout
+from utils.cache.files import read_text
 
 
 class TestSwarmName(unittest.TestCase):
@@ -17,7 +18,7 @@ class TestSwarmName(unittest.TestCase):
         )
 
     def written(self) -> str:
-        return self.env_file.read_text(encoding="utf-8")
+        return read_text(str(self.env_file))
 
     def test_an_application_id_names_the_swarm(self):
         self.assertEqual(0, self.name("web-app-notesexample").returncode)
