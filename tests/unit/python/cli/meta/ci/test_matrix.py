@@ -161,6 +161,15 @@ class TestRedundant(unittest.TestCase):
         entries = [{**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"}]
         self.assertEqual(len(self._chunked(entries)), 1)
 
+    def test_a_priority_row_sharing_the_coverer_id_proves_nothing(self) -> None:
+        entries = [
+            {**_entry("web-app-p", "0", "compose", priority=True), "id": "7"},
+            {**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"},
+        ]
+        self.assertEqual(
+            [e["apps"] for e in self._chunked(entries)], ["web-app-p", "web-app-a"]
+        )
+
     def test_a_pinned_row_covered_inside_the_selection_is_kept(self) -> None:
         entries = [
             {**_entry("web-app-c", "0", "compose"), "id": "7"},

@@ -255,6 +255,17 @@ class TestApply(unittest.TestCase):
             [(0, "swarm"), (1, None)],
         )
 
+    def test_an_explicit_variant_survives_an_equal_role_token_before_it(
+        self,
+    ) -> None:
+        kept = selection.apply(
+            _ROWS, selection.parse_list("web-app-a@compose web-app-a#0@compose")
+        )
+        self.assertEqual(
+            [(row["variant"], row["pin_explicit"]) for row in kept],
+            [(0, True), (1, False)],
+        )
+
     def test_two_pins_on_one_role_keep_their_own_axes(self) -> None:
         kept = selection.apply(
             _ROWS, selection.parse_list("web-app-a#0@swarm web-app-a#1@compose")

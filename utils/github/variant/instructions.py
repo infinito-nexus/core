@@ -29,7 +29,8 @@ def redundant(entry: Mapping[str, str], present: Collection[str] | None = None) 
     Args:
         entry: a matrix entry; a priority row or one an explicit variant token
             pinned (``pinned``) is never redundant.
-        present: the discovery ids of the sweep's entries. A coverer outside it
+        present: the discovery ids of the sweep's regular entries; the priority
+            line numbers its rows in a query of its own. A coverer outside it
             proves nothing in this run, so its ``covered`` mark no longer counts;
             ``None`` trusts the mark.
     """

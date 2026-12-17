@@ -225,7 +225,7 @@ def chunks_of(
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
     rather than by rank."""
-    present = {entry["id"] for entry in entries}
+    present = {entry["id"] for entry in entries if entry["priority"] != "true"}
     regular = [
         entry
         for entry in entries
