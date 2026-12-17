@@ -52,6 +52,12 @@ mattermost:
   repository: https://github.com/mattermost/mattermost.git
   ref: v12.2.1
   min_storage: 659MB
+  log_level: info
+  database_pool:
+    max_open: 20
+    max_idle: 10
+  timeouts:
+    database_connect_seconds: 10
   backup:
     stop_required: false
   name: mattermost
