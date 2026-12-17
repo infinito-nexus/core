@@ -1,5 +1,5 @@
 ---
-# nocheck: comments-valid  baseline contract: this list may only shrink; a PR that moves a file's Jinja statements into a filter or lookup removes its entry here in the same PR, and no file is ever added
+# nocheck: comments-valid  baseline contract: this list may only shrink; a PR that moves a file's Jinja statements into a filter or lookup removes its entry here in the same PR, and no file is ever added; tracked in #4132
 files:
   - roles/svc-ai-litellm/tasks/00_core.yml
   - roles/svc-ai-lmstudio/tasks/utils/cid.yml

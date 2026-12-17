@@ -8,6 +8,9 @@ auditd:
     - audit
   batch: false
 
+logrotate:
+  shared: true
+
 python3-venv:
   Archlinux: [] # nocheck: empty - Arch's python package ships the venv module and ensurepip
   Debian:

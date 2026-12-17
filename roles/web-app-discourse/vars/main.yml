@@ -7,6 +7,7 @@ database_password: "{{ lookup('config', application_id, 'secrets.credentials.dat
 DISCOURSE_CONTAINER: "{{ entity_name }}"
 DISCOURSE_NETWORK: "{{ application_id | entity_name }}"
 DISCOURSE_VOLUME: "{{ lookup('volume', application_id, 'data').name }}"
+DISCOURSE_LOG_HOST_DIR: "{{ lookup('config', application_id, 'services.discourse.log_dir') }}"
 DISCOURSE_PLUGINS: "{{ lookup('config', application_id, 'addons') }}"
 DISCOURSE_PG_NETWORK: "{{ ('svc-db-' ~ DISCOURSE_DATABASE_TYPE) | entity_name }}"
 DISCOURSE_REDIS_NETWORK: "{{ 'svc-db-redis' | entity_name }}"

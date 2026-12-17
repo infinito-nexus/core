@@ -6,6 +6,10 @@ svc-wazuh-agent:
     enabled: true
   collection:
     all_apps: true
+    log_rotate:
+      frequency: daily
+      keep: 7
+      max_size: 100M
   docker_listener:
     enabled: true
     interval: 60

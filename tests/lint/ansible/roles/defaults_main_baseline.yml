@@ -1,5 +1,5 @@
 ---
-# nocheck: comments-valid  baseline contract: this list may only shrink; a PR that removes a role's defaults/main.yml removes its entry here in the same PR, and no role is ever added
+# nocheck: comments-valid  baseline contract: this list may only shrink; a PR that removes a role's defaults/main.yml removes its entry here in the same PR, and no role is ever added; tracked in #4132
 roles:
   - dev-nix
   - dev-npm

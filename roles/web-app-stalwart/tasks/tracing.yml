@@ -19,13 +19,14 @@
          | selectattr('events', 'superset', STALWART_BAN_TRACER.events | list)
          | list }}
 
-- name: "🔧 Point the file tracer at a directory that exists"
+- name: "🔧 Point the file tracer at one file in a directory that exists"
   include_tasks: jmap_call.yml
   vars:
     stalwart_jmap_body: >-
       {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
           'methodCalls': [['x:Tracer/set',
-            {'update': {stalwart_log_tracers[0].id: {'path': STALWART_LOG_DIR}}},
+            {'update': {stalwart_log_tracers[0].id: {
+              'path': STALWART_LOG_DIR, 'prefix': STALWART_LOG_PREFIX, 'rotate': STALWART_LOG_ROTATE}}},
             'c0']]} | to_json }}
   when: stalwart_log_tracers | length > 0
 

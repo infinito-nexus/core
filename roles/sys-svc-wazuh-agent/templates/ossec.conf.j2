@@ -42,6 +42,7 @@
   <localfile>
     <location>{{ source.location }}</location>
     <log_format>syslog</log_format>
+    <out_format>$(timestamp) $(hostname) {{ source.program }}: $(log)</out_format>
     <label key="infinito.app">{{ source.program }}</label>
   </localfile>
 {% endfor %}

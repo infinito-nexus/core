@@ -153,6 +153,21 @@
   changed_when: false
   failed_when: wazuh_agent_docker_root.rc != 0 or (wazuh_agent_docker_root.stdout | trim) == ''
 
+- name: "🔁 Rotate the app log files no app rotates itself"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host logrotate drop-in, every host rotates the files of its own volumes)
+    src: logrotate.j2
+    dest: "{{ WAZUH_AGENT_LOGROTATE_FILE }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: WAZUH_AGENT_LOG_ROTATE_FILES | length > 0
+
+- name: "🧹 Remove the rotation drop-in while no file needs it"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_LOGROTATE_FILE }}"
+    state: absent
+  when: WAZUH_AGENT_LOG_ROTATE_FILES | length == 0
+
 - name: "📄 Render the agent configuration"
   ansible.builtin.template: # nocheck: stack-host-template (per-host agent config, every host renders its own)
     src: ossec.conf.j2

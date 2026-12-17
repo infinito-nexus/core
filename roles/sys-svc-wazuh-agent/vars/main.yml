@@ -170,6 +170,9 @@ WAZUH_AGENT_JOURNALD_ROOT_TAGS: "{{ (WAZUH_AGENT_RULESET.own | map(attribute='pr
 WAZUH_AGENT_JOURNALD_CONTAINER_TAGS: "{{ WAZUH_AGENT_RULESET.collected | map(attribute='program') | list }}"
 WAZUH_AGENT_LOG_FILES: >-
   {{ WAZUH_AGENT_RULESET.collected | wazuh_agent_log_files(wazuh_agent_docker_root.stdout | trim) }}
+WAZUH_AGENT_LOG_ROTATE_FILES: "{{ WAZUH_AGENT_LOG_FILES | selectattr('rotate') | map(attribute='location') | list }}"
+WAZUH_AGENT_LOG_ROTATE: "{{ lookup('config', 'sys-svc-wazuh-agent', 'services.svc-wazuh-agent.collection.log_rotate') }}"
+WAZUH_AGENT_LOGROTATE_FILE: "/etc/logrotate.d/infinito-wazuh-app-logs"
 WAZUH_AGENT_JOURNALD_CONTAINER_COMM: "{{ WAZUH_AGENT_RULESET.container_comm }}"
 
 WAZUH_AGENT_FIM_DOCKER_UNITS_RESTRICT: "docker.service$|docker.socket$|containerd.service$"

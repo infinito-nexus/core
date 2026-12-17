@@ -13,13 +13,16 @@ from utils.roles.applications.services.wazuh import (
     load_secret_probes,
     wazuh_dir,
 )
+from utils.roles.applications.services.wazuh.log_files import HOST_LOG_FILES_KEY
 from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 OPT_IN_GATE = "{{ 'web-app-wazuh' in group_names }}"
-OPT_IN_KEYS = frozenset({"bond", "enabled", "shared", "rule_block", CANARY_KEY})
+OPT_IN_KEYS = frozenset(
+    {"bond", "enabled", "shared", "rule_block", CANARY_KEY, HOST_LOG_FILES_KEY}
+)
 PROBE_KEYS = frozenset({"secret", "path", "data", "headers", "referer"})
 
 
@@ -75,6 +78,14 @@ def opt_in_shape_errors(applications: dict[str, Any], roles_dir: Path) -> list[s
         ):
             errors.append(
                 f"{role}: an opt-in needs an integer services.wazuh.rule_block"
+            )
+        host_files = config.get(HOST_LOG_FILES_KEY, [])
+        if not isinstance(host_files, list) or not all(
+            isinstance(path, str) and (path.startswith("/") or path.startswith("{{"))
+            for path in host_files
+        ):
+            errors.append(
+                f"{role}: services.wazuh.{HOST_LOG_FILES_KEY} must list absolute host paths"
             )
         canary = config.get(CANARY_KEY, False)
         if not isinstance(canary, bool):

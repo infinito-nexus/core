@@ -140,4 +140,4 @@ wazuh:
   enabled: true
   shared: false
   rule_block: 101200
-  canary: false
+  canary: true

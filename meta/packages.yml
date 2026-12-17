@@ -189,6 +189,14 @@ java-jdk:
   fedora:
     - java-latest-openjdk-devel
 
+logrotate:
+  Archlinux:
+    - logrotate
+  Debian:
+    - logrotate
+  RedHat:
+    - logrotate
+
 lutris:
   Archlinux:
     - lutris

@@ -77,3 +77,9 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+wazuh:
+  bond: 1
+  enabled: true
+  shared: false
+  rule_block: 108100
+  canary: true

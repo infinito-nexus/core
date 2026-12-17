@@ -11,20 +11,24 @@ def wazuh_agent_log_files(
 
     Args:
         collected: ``wazuh_ruleset``'s ``collected`` entries, each with its
-            ``program`` and its ``files`` (``{volume, pattern}``).
+            ``program`` and its ``files``: ``{volume, pattern, rotate}`` for a
+            file on a volume, ``{path, rotate}`` for a file at a host path.
         docker_root: Docker's root directory on this host (``DockerRootDir``).
 
     Returns:
-        ``[{location, program}]``: ``location`` is the pattern inside the
-        volume's data directory, ``program`` the app's tag the agent labels
-        the lines with.
+        ``[{location, program, rotate}]``: ``location`` is the host path the
+        agent reads (a volume pattern inside the volume's data directory),
+        ``program`` the app's tag the agent labels the lines with, ``rotate``
+        whether the host rotates the file.
     """
     return [
         {
-            "location": posixpath.join(
+            "location": source.get("path")
+            or posixpath.join(
                 docker_root, "volumes", source["volume"], "_data", source["pattern"]
             ),
             "program": app["program"],
+            "rotate": bool(source.get("rotate")),
         }
         for app in collected
         for source in app.get("files") or []

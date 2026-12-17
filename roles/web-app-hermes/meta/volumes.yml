@@ -1,6 +1,8 @@
 ---
 hermes_data:
   type: volume
+  log_files:
+    - logs/agent.log
   mounts:
     - service: hermes
       target: /opt/data

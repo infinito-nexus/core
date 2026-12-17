@@ -2,6 +2,8 @@
 checkmk_data:
   type: volume
   nfs: false
+  log_files:
+    - cmk/var/log/apache/access_log
   mounts:
     - service: checkmk
       target: /omd/sites

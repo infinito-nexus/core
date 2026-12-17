@@ -22,7 +22,7 @@ This matters once agents are enrolled.
 Every container logs to journald under one contract, set by [sys-svc-container](../sys-svc-container/README.md#logging-contract): its role's `application_id` is the journald tag and the value of the container label `DOCKER_LOG_LABEL`. On the manager's host the agent collects every deployed role that renders a compose file, so every app's container logs reach Wazuh by default; Wazuh's own containers are never collected.
 
 - **Opt out** with `services.wazuh.enabled: false` and a `services.wazuh.reason` in the role's `meta/services.yml`. The lint [test_wazuh_opt_out.py](../../tests/lint/ansible/services/test_wazuh_opt_out.py) fails an opt-out without a reason.
-- **File-only apps** declare their log files on the volume that holds them: `log_files` in `meta/volumes.yml`, glob patterns relative to the volume (Decidim: `production.log`). The agent reads each from the volume's directory under Docker's root dir, labelled `infinito.app=<application_id>`, while the app's stdout keeps reaching Wazuh through journald, so a declared file only holds events the app does not also print. The lint [test_wazuh_log_files.py](../../tests/lint/ansible/services/test_wazuh_log_files.py) keeps every pattern inside its volume.
+- **File-only apps** declare their log files on the volume that holds them: `log_files` in `meta/volumes.yml`, glob patterns relative to the volume. The agent reads each from the volume's directory under Docker's root dir, labelled `infinito.app=<application_id>`, and sends every line as `<timestamp> <host> <application_id>: <line>` (`out_format`), so it decodes under the app's own parent decoder and the per-app canary can cover a file as well, while the app's stdout keeps reaching Wazuh through journald, so a declared file only holds events the app does not also print. The lint [test_wazuh_log_files.py](../../tests/lint/ansible/services/test_wazuh_log_files.py) keeps every pattern inside its volume.
 - **Cap** collection with `services.svc-wazuh-agent.collection.all_apps: false` in [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/meta/services.yml); the agent then collects only the roles that ship rules. The default is on.
 - **Rules stay opt-in.** A role ships decoders, rules and samples only with a `services.wazuh.rule_block` (see Custom ruleset). Every role opts in the same way; the lint [test_wazuh_opt_in_shape.py](../../tests/lint/ansible/services/test_wazuh_opt_in_shape.py) fails an entry that is not the gated shared service shown under Rule IDs, a canary without `services.<entity>.ports.local.http`, and secret probes outside a role with a rule block. Every other collected role gets its base parent decoder `infinito-<entity>`, so its lines are decoded and attributed, and alert only through Wazuh's default rules.
 
@@ -45,7 +45,7 @@ After all roles have deployed, the final deploy stage checks the own log path of
 
 Anyone who can reach the app can send such a request and raise a level 3 canary alert. That is harmless: the deploy accepts only its own run's unique marker, so a forged request cannot make a broken log path look healthy.
 
-The canary needs an app whose main service (`services.<entity>`) publishes `ports.local.http` and logs every request to stdout; such an app declares `canary: true` next to its `rule_block`. An app behind the SSO proxy or without HTTP needs another method, which comes with its onboarding. The Playwright spec [test-app-canary.js](files/playwright/test-app-canary.js) runs one dashboard test per canary app, from `CANARY_APPS` in [playwright.env.j2](templates/playwright.env.j2); without one, a single test reports that no app declares a canary.
+The canary needs an app whose main service (`services.<entity>`) publishes `ports.local.http` and logs every request to stdout; such an app declares `canary: true` next to its `rule_block`. Each app with a published local HTTP port is listed under Canary coverage. An app behind the SSO proxy or without HTTP needs another method, which comes with its onboarding. The Playwright spec [test-app-canary.js](files/playwright/test-app-canary.js) runs one dashboard test per canary app, from `CANARY_APPS` in [playwright.env.j2](templates/playwright.env.j2); without one, a single test reports that no app declares a canary.
 
 ### Dev and CI checks
 
@@ -60,6 +60,106 @@ In dev and CI only (`RUNTIME` `dev`, `act` or `github`), `test-e2e-cli` runs [fi
 Without an app that opts in with rules, B, I and the app half of J skip, and I also skips for an app without secret probes, while the barrier canary, J's exclusions and the deployed code proof still run, in compose and in swarm. In swarm every Wazuh container is resolved through the stack's running task, and one that does not resolve fails the test.
 
 Known limits of I: it covers the credential types the app's probes declare, not every possible secret. Rule `101003` keeps Laravel's SQL errors including their bound values, by decision, so a value in a failing query reaches Wazuh; the test causes no database error. The front proxy's own access log still holds query strings and token routes (issue #1192); Wazuh does not collect it.
+
+### Canary coverage
+
+Every role whose main service publishes `ports.local.http`, with where its logs reach Wazuh and whether the per-app canary covers it. Every container's output reaches Wazuh through journald (stdout); a role whose access log is a file adds that file. The evidence is the role's own templates first, then the image or the upstream source at the pinned version; [canary-evidence.md](docs/canary-evidence.md) holds the commands and their output. The deploy's per-app canary proves each role marked yes.
+
+| Role | Collected | Canary | Evidence or reason |
+|---|---|---|---|
+| svc-ai-libretranslate-engine | stdout | yes | Image: gunicorn serves after the `LT_POWERCYCLE` run exits; `GUNICORN_CMD_ARGS` path-only |
+| svc-ai-litellm | stdout | yes | The stock proxy runs uvicorn, whose access log is on by default |
+| svc-ai-s1 | stdout | yes | Source: `laya-serve` of `laya` `0.6.0` (pinned) runs `uvicorn.run` without `access_log=False` at `info` (`serve.py:1901-1906`) |
+| svc-cache-package | stdout, file `/nexus-data/log/request.log` (`package_cache_data`) | yes | Image: `jetty-requestlog.xml` format `"%r"`; logback rolls daily, keeps 90 |
+| web-app-akaunting | stdout | yes | Image: `/var/log/apache2/access.log -> /dev/stdout`, `000-default.conf:21` `CustomLog ${APACHE_LOG_DIR}/access.log combined` |
+| web-app-baserow | stdout | no | Image: the Caddyfile has no `log`, and the Nuxt server has no request logger |
+| web-app-bookwyrm | stdout | yes | gunicorn has no access log (`gunicorn.conf.py` of `bookwyrm-social/bookwyrm` `v0.10.2` sets no `accesslog`), but `bookwyrm/settings.py` lines 179-228 send the `django` logger at `INFO` to a console `StreamHandler`, so `django.request` writes `Not Found: <path>` for the canary's 404 to stderr |
+| web-app-bridgy-fed | stdout | yes | Source: gunicorn 26.2.0 reads `GUNICORN_CMD_ARGS`; path-only format keeps OAuth `code=` out |
+| web-app-checkmk | stdout, file `cmk/var/log/apache/access_log` (`checkmk_checkmk_data`) | yes | Image: site Apache `CustomLog … combined` with `"%r"`; site logrotate keeps 52 |
+| web-app-chess | stdout | no | Only `DEBUG=koa-router`, about 14 debug lines per request (`@koa/router` `index.js:991,1472`) |
+| web-app-confluence | stdout, file `confluence_access.*.log` (`confluence_logs`) | yes | Image: AccessLogValve `"%r"`, daily files; the role sets `maxDays` 14 |
+| web-app-dashboard | stdout | yes | Image: `app.py:211` Flask `app.run`, werkzeug logs each request to stderr |
+| web-app-decidim | stdout | yes | Image: `production.rb:57-58` logs to STDOUT when `RAILS_LOG_TO_STDOUT` is present; the role sets `true` |
+| web-app-discourse | stdout, host path `<log_dir>/nginx/access.log` | yes | Source: `nginx.sample.conf:44` `access_log /var/log/nginx/access.log log_discourse` (`"$request"`); `web.template.yml:330-343` rotates daily, keeps 7 |
+| web-app-docs | stdout | yes | `SimpleHTTPRequestHandler` without a `log_message` override logs each request to stderr |
+| web-app-erpnext | stdout | yes | The `frontend` nginx owns the port; the image links its access log to stdout |
+| web-app-espocrm | stdout | yes | Apache image on php:apache; the logger path only moves the app log |
+| web-app-fediwall | stdout | yes | Official nginx image, static files only |
+| web-app-fider | stdout | yes | Image and `v0.42.0` source: `setup.go:112` logs `<method> <url> finished with <status>` at the default `INFO` (`env.go:92`) |
+| web-app-flowise | stdout | no | Not collected yet: its volume sits under `/root`, which the `node` user cannot enter; the request log only covers `/api/v1` |
+| web-app-friendica | stdout | yes | `apache2-foreground` on php:apache; the syslog logger only moves the app log |
+| web-app-funkwhale | stdout | yes | The `front` nginx owns the port; its config sets no `access_log` |
+| web-app-fusiondirectory | stdout, file `*access.log` (`fusiondirectory_logs`) | yes | Image: `standard` format `"$request_uri"`; image logrotate keeps 7 days |
+| web-app-gitea | stdout | yes | `GITEA__log__MODE=console` at Info; the router logs each request |
+| web-app-gitlab | stdout | yes | Image: `/scripts/start-workhorse` `GITLAB_WORKHORSE_LOG_FILE=${GITLAB_WORKHORSE_LOG_FILE:-stdout}` with the labkit access logger |
+| web-app-hermes | stdout, file `logs/agent.log` (`hermes_hermes_data`) | yes | Image: aiohttp `"%r"` into `agent.log` at INFO; RotatingFileHandler 5 MB x 3 |
+| web-app-homeassistant | stdout | no | aiohttp's fixed format logs `%r` with the query; filters can only drop lines (`logger/__init__.py:112`) |
+| web-app-hugo | stdout | yes | Final stage is the official nginx image |
+| web-app-jellyfin | stdout | no | Path-only needs a Serilog ExpressionTemplate in `logging.json`, not verified live; the default template logs `{QueryString}` |
+| web-app-jenkins | stdout | yes | Image `jenkins.sh:50-55` passes `JENKINS_OPTS`; winstone `SimpleAccessLogger` logs the path without the query to `/dev/stdout` |
+| web-app-jira | stdout, file `access_log.*` (`jira_logs`) | yes | Image: AccessLogValve `"%m %U%q %H"`, daily files; the role sets `maxDays` 14 |
+| web-app-jitsi | stdout | yes | Image: `/defaults/nginx.conf:59` `access_log /dev/stdout jitsi_log;`, rendered on every start |
+| web-app-joomla | stdout | yes | Apache image on php:apache |
+| web-app-keycloak | stdout | yes | Image: `KC_HTTP_ACCESS_LOG_ENABLED`, pattern `%h %t "%m %R %H" %s %b`; `%R` is the path without the query |
+| web-app-kix | stdout | yes | Image: `nginx.conf:22` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-lam | stdout | yes | Image: `other-vhosts-access-log.conf:2` `CustomLog ... other_vhosts_access.log vhost_combined`, linked to `/dev/stdout` |
+| web-app-listmonk | stdout | no | No HTTP request log |
+| web-app-littlejs | stdout | yes | Official nginx image, static files only |
+| web-app-magento | stdout | yes | Image: `nginx.conf:24` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-mailu | stdout | yes | Image: `/conf/nginx.conf:50` `access_log /dev/stdout combined if=$loggable;` |
+| web-app-mastodon | stdout | yes | `rails s` with `RAILS_LOG_LEVEL=debug` logs each request path |
+| web-app-matomo | stdout | yes | Apache image on php:apache |
+| web-app-mattermost | stdout | no | No per-request log |
+| web-app-mediawiki | stdout | yes | Apache image on php:apache |
+| web-app-meta | stdout | yes | Image: `nginx.conf:22` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-mini-qr | stdout | yes | `serve` without `--no-request-logging` |
+| web-app-mobilizon | stdout | yes | Image: Endpoint calls `Plug.Logger` at `:info` (`GET <request_path>`, `Sent <status>`); the role logs at `info` |
+| web-app-moodle | stdout | yes | The nginx sidecar owns the port; its `conf.d` sets no `access_log` |
+| web-app-n8n | stdout | no | No per-request log |
+| web-app-navigator | stdout | yes | `CMD ["python", "app.py"]` (Dockerfile line 25 of `kevinveenbirkenbach/infinito-presentation` `master`) starts Flask's `app.run` (`app.py` line 111), whose werkzeug server logs each request to stderr |
+| web-app-nextcloud | stdout | yes | The nginx proxy owns the port; `access_log /proc/self/fd/1` |
+| web-app-odoo | stdout | yes | `log_level = info` without `logfile`; werkzeug logs each request to stderr |
+| web-app-openbao | stdout | no | The audit device records only `/v1` API requests |
+| web-app-openclaw | stdout | no | Image: `handleRequest` answers an unmatched path with 404 and logs nothing |
+| web-app-opencloud | stdout | yes | `OC_LOG_LEVEL=info`; the proxy writes an access line per request |
+| web-app-openpost | stdout | yes | `v7.42.2` source: `main.go:260-282` logs `http_request` with `path` per request on the stdout JSON logger (`main.go:136`) |
+| web-app-openproject | stdout | no | Image: `Caddyfile.erb` has no `log` directive |
+| web-app-opentalk | stdout | yes | Image: `default.conf.template:14` `access_log /dev/stdout main;` |
+| web-app-openwebui | stdout | yes | uvicorn with its default access log |
+| web-app-peertube | stdout | yes | `log_http_requests: true` in the image's production config |
+| web-app-penpot | stdout | yes | Image: `nginx.conf.template:44` `access_log /dev/stdout penpot_upstream;` |
+| web-app-pgadmin | stdout | yes | gunicorn with `--access-logfile -` from the image entrypoint |
+| web-app-phpldapadmin | stdout | no | `CADDY_SERVER_EXTRA_DIRECTIVES=log` logs the URI with its query, OIDC `code=` included |
+| web-app-phpmyadmin | stdout | yes | Apache image on php:apache |
+| web-app-pihole | stdout | no | `debug.webserver` also traces Host header and IP into an unrotated `webserver.log` (`civetweb.c:248`) |
+| web-app-pixelfed | stdout | yes | Caddy JSON access log on stdout |
+| web-app-postmarks | stdout | yes | `server.js` line 117 of `ckolderup/postmarks` `main` mounts `simpleLogger`, which `console.log`s `<method>:<url> <status>` for every request (`src/util.js` line 138) |
+| web-app-pretix | stdout, file `access.log` (`pretix_logs`), host-rotated | yes | Source v2026.10.0: `nginx.conf:20,29` `"$request"`; nothing rotates in the image |
+| web-app-prometheus | stdout | no | No HTTP request log |
+| web-app-roulette-wheel | stdout | no | Source: `start` is `webpack-dev-server`, which logs no requests |
+| web-app-semaphore | stdout | no | Image: no request logger compiled in, no access-log option |
+| web-app-shopware | stdout | yes | Image: `Caddyfile:3` `log` in site `:8000`; supervisord sends Caddy to stderr |
+| web-app-snipe-it | stdout, file `access.log` (`snipe-it_logs`), host-rotated | yes | Image: `default.conf:16` `CustomLog … combined`; no cron runs the image's logrotate |
+| web-app-socialhome | stdout | no | Image: `app.py:3704` raises `aiohttp.access` to `WARNING` |
+| web-app-stalwart | stdout, file `stalwart.log` (`stalwart_data`), host-rotated | no | `http.request-url` is a debug event (`trc` `enums_impl.rs:4248`); the tracer logs at info |
+| web-app-suitecrm | stdout | yes | php:apache with `apache2-foreground` |
+| web-app-taiga | stdout | yes | The nginx gateway owns the port; its config sets no `access_log` |
+| web-app-weblate | stdout | yes | Image: `nginx.conf:46` `access_log /var/log/nginx/access.log;`, `access.log -> /dev/stdout` |
+| web-app-wordpress | stdout | yes | Apache image on php:apache |
+| web-app-xwiki | stdout, file `localhost_access_log.*.txt` (`xwiki_logs`) | yes | Image: `server.xml:155-157` AccessLogValve `"%r"`; the role's Dockerfile adds `maxDays` 14 |
+| web-app-yourls | stdout | yes | Apache image on php:apache |
+| web-app-zammad | stdout | yes | Image: the `zammad-nginx` entrypoint rewrites `zammad.access.log` to `/dev/stdout` |
+| web-svc-api | stdout | yes | `uvicorn.run` without `access_log=False` |
+| web-svc-collabora | stdout | yes | Image: level `warning` (`coolwsd.xml:170`); an unknown path logs `WRN Unknown resource:` with the request |
+| web-svc-coturn | stdout | yes | The nginx sidecar owns the port; no `access_log off` |
+| web-svc-git-webhook | stdout | yes | Logs each delivery to stdout |
+| web-svc-libretranslate | stdout | yes | Image: gunicorn reads `GUNICORN_CMD_ARGS`; path-only format `%(U)s` (`PATH_INFO`) |
+| web-svc-logout | stdout | yes | Image: gunicorn 27.0.1 reads `GUNICORN_CMD_ARGS`; path-only format keeps `id_token_hint` out |
+| web-svc-onlyoffice | stdout, file `documentserver/nginx.access.log` (`onlyoffice_logs`) | yes | Image: `ds-common.conf:26` JSON `"uri":"$uri"`, on by default (`NGINX_ACCESS_LOG=true`); image logrotate keeps 30 |
+| web-svc-seaweedfs | stdout | no | No `-s3.auditLogConfig` and no `-v` |
+| web-svc-simpleicons | stdout | no | `DEBUG=router` logs `req.url` with the query (`router` `index.js:155`), and express is unpinned |
+| web-svc-translate | stdout | yes | uvicorn without `--no-access-log` |
+| web-svc-xmpp | stdout | no | `ejabberd_http` logs requests only at debug |
 
 ## Custom ruleset
 

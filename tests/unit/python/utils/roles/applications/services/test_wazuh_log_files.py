@@ -31,16 +31,27 @@ class TestLogFiles(unittest.TestCase):
         self.assertEqual(
             log_file_sources(self.roles, "web-app-decidim"),
             [
-                {"volume": "decidim_logs", "pattern": "production.log"},
-                {"volume": "decidim_logs", "pattern": "*.json"},
+                {"volume": "decidim_logs", "pattern": "production.log", "rotate": False},
+                {"volume": "decidim_logs", "pattern": "*.json", "rotate": False},
             ],
         )
         self.assertEqual(log_file_errors(self.roles), [])
 
-    def test_a_volume_without_a_name_uses_its_key(self):
+    def test_log_rotate_marks_the_files_the_host_rotates(self):
+        self._volumes("logs:\n  type: volume\n  log_rotate: true\n  log_files: [access.log]\n")
+        self.assertTrue(log_file_sources(self.roles, "web-app-decidim")[0]["rotate"])
+        self.assertEqual(log_file_errors(self.roles), [])
+
+    def test_log_rotate_without_log_files_or_not_a_boolean_fails(self):
+        self._volumes(
+            "a:\n  type: volume\n  log_rotate: true\nb:\n  type: volume\n  log_rotate: 'yes'\n  log_files: [x.log]\n"
+        )
+        self.assertEqual(len(log_file_errors(self.roles)), 2)
+
+    def test_a_volume_without_a_name_gets_the_compose_name(self):
         self._volumes("logs:\n  type: volume\n  log_files: [app.log]\n")
         self.assertEqual(
-            log_file_sources(self.roles, "web-app-decidim")[0]["volume"], "logs"
+            log_file_sources(self.roles, "web-app-decidim")[0]["volume"], "decidim_logs"
         )
 
     def test_a_role_without_log_files_declares_none(self):

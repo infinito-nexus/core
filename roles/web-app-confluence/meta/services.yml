@@ -33,6 +33,7 @@ confluence:
     stop_required: false
   enabled: false
   shared: true
+  access_log_days: 14
   healthcheck:
     flavor: curl
     hostname: localhost
@@ -87,3 +88,9 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+wazuh:
+  bond: 1
+  enabled: true
+  shared: false
+  rule_block: 106800
+  canary: true

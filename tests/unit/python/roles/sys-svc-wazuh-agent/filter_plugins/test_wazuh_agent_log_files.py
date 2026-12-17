@@ -26,8 +26,22 @@ class TestWazuhAgentLogFiles(unittest.TestCase):
                 {
                     "location": "/var/lib/docker/volumes/decidim_logs/_data/production.log",
                     "program": "web-app-decidim",
+                    "rotate": False,
                 }
             ],
+        )
+
+    def test_a_host_path_is_read_as_is_and_keeps_its_rotate_flag(self):
+        collected = [
+            {
+                "program": "web-app-discourse",
+                "files": [{"path": "/var/discourse/log/nginx/access.log", "rotate": False}],
+            },
+            {"program": "web-app-pretix", "files": [{"volume": "p", "pattern": "access.log", "rotate": True}]},
+        ]
+        self.assertEqual(
+            [(s["location"], s["rotate"]) for s in module.wazuh_agent_log_files(collected, "/d")],
+            [("/var/discourse/log/nginx/access.log", False), ("/d/volumes/p/_data/access.log", True)],
         )
 
     def test_a_moved_data_root_is_followed(self):

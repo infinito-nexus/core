@@ -38,7 +38,10 @@ from utils.roles.applications.services.wazuh import (
     runs_containers,
     wazuh_dir,
 )
-from utils.roles.applications.services.wazuh.log_files import log_file_sources
+from utils.roles.applications.services.wazuh.log_files import (
+    HOST_LOG_FILES_KEY,
+    log_file_sources,
+)
 from utils.roles.entity.name import entity_name
 
 
@@ -160,7 +163,21 @@ class LookupModule(LookupBase):
                 "program": role,
                 "decoder": decoder_name(entity),
             }
-            collected.append({**source, "files": log_file_sources(ROLES_DIR, role)})
+            host_files = config.run(
+                [role, f"services.{SERVICE_KEY}.{HOST_LOG_FILES_KEY}", []], variables=vars_
+            )[0] or []
+            if any(not str(path).startswith("/") for path in host_files):
+                raise AnsibleError(
+                    f"wazuh_ruleset: role '{role}' lists a services.{SERVICE_KEY}."
+                    f"{HOST_LOG_FILES_KEY} entry that is not an absolute host path."
+                )
+            collected.append(
+                {
+                    **source,
+                    "files": log_file_sources(ROLES_DIR, role)
+                    + [{"path": str(path), "rotate": False} for path in host_files],
+                }
+            )
             if not opted_in:
                 continue
             if rule_block is None:
