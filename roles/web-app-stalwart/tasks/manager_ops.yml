@@ -21,7 +21,7 @@
         - stalwart_webmail_conf is changed or stalwart_webmail_design_conf is changed
       block:
         - name: "⏳ Wait for webmail's first-start install before its restart"
-          ansible.builtin.shell: >-
+          ansible.builtin.shell: >- # nocheck: container-exec-resolver  IS_COMPOSE_MODE block, the bare name is the compose container_name
             container inspect --type container
             --format '{% raw %}{{.State.Health.Status}}{% endraw %}'
             {{ STALWART_CONTAINER }}_webmail

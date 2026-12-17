@@ -60,7 +60,7 @@ def _render(**overrides):
     env.globals["lookup"] = _lookup
     variables = {
         "DEPLOYMENT_MODE": "compose",
-        "IS_STACK_HOST": True,
+        "IS_SWARM_MANAGER": True,
         "DOCKER_IN_CONTAINER": False,
         "DOMAIN_PRIMARY": "infinito.test",
         "DOCKER_LOG_LABEL": _DOCKER_LOG_LABEL,
@@ -80,6 +80,7 @@ def _render(**overrides):
         "sys_svc_container_kata_shim": _shim(True),
         "sys_svc_container_runsc_shim": _shim(True),
         "sys_svc_container_nvidia_shim": _shim(True),
+        "sys_svc_container_cgroup_driver": SimpleNamespace(stdout="cgroupfs\n"),
         **overrides,
     }
     mode = variables["DEPLOYMENT_MODE"]
@@ -89,7 +90,7 @@ def _render(**overrides):
 
 
 _BARE_COMPOSE = _render()
-_BARE_SWARM_WORKER = _render(DEPLOYMENT_MODE="swarm", IS_STACK_HOST=False)
+_BARE_SWARM_WORKER = _render(DEPLOYMENT_MODE="swarm", IS_SWARM_MANAGER=False)
 _DOCKER_IN_DOCKER = _render(DOCKER_IN_CONTAINER=True, SYS_DOCKER_DAEMONM_MTU=1400)
 
 
@@ -174,7 +175,7 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(merged["log-driver"], _BARE_COMPOSE["log-driver"])
 
     def test_a_managed_key_the_render_drops_goes(self):
-        swarm_manager = _render(DEPLOYMENT_MODE="swarm", IS_STACK_HOST=True)
+        swarm_manager = _render(DEPLOYMENT_MODE="swarm", IS_SWARM_MANAGER=True)
         merged = self._merge(_BARE_SWARM_WORKER, swarm_manager)
         self.assertNotIn("default-runtime", merged)
 
