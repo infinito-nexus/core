@@ -97,6 +97,7 @@ hermes_vault_manifest:
       target: /opt/data/plugins/infinito-vault/plugin.yaml
       when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
 
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/vault-mirror/__init__.py here; the package names stay for the plugin's own imports
 hermes_vault_mirror_plugin:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror.py' ] | path_join }}"
@@ -106,6 +107,7 @@ hermes_vault_mirror_plugin:
       target: /opt/data/plugins/vault-mirror/__init__.py
       when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool and lookup('config', 'web-app-hermes', 'services.hermes.vault.register') | bool }}"
 
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/vault-mirror/browser_sync.py here; the package names stay for the plugin's own imports
 hermes_vault_mirror_sync:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror-sync.py' ] | path_join }}"
@@ -115,6 +117,7 @@ hermes_vault_mirror_sync:
       target: /opt/data/plugins/vault-mirror/browser_sync.py
       when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool and lookup('config', 'web-app-hermes', 'services.hermes.vault.register') | bool }}"
 
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/vault-mirror/plugin.yaml here; the package names stay for the plugin's own imports
 hermes_vault_mirror_manifest:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror.yaml' ] | path_join }}"
