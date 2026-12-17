@@ -2,6 +2,6 @@
 status_codes:
   default: [200, 302, 404]
 matrix:
-  e2ee_mode: optional
+  e2ee_mode: auto
   recovery_key_output_file: /opt/data/platforms/matrix/recovery-key.txt
   free_response_rooms: []
