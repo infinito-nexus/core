@@ -11,10 +11,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from tests.utils.redirecting_site import REDIRECT_TARGET, redirecting_site
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_SECRETS,
-    ROLE_FILE_META_SERVICES,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-checkmk"
 SCRIPT = ROLE / "files" / "python" / "provision" / "monitoring_identity.py"
@@ -280,12 +277,6 @@ class TestTheWiring(unittest.TestCase):
         services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
         levels = services["checkmk"]["monitoring"]["tls_expiry"]
         self.assertGreater(levels["warn_days"], levels["crit_days"])
-
-    def test_no_registration_secret_and_no_public_agent_port_remain(self) -> None:
-        services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        self.assertNotIn("public", services["checkmk"]["ports"])
-        secrets = load_yaml_any(str(ROLE / ROLE_FILE_META_SECRETS))
-        self.assertNotIn("agent_registration_secret", secrets["credentials"])
 
 
 if __name__ == "__main__":

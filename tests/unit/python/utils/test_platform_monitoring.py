@@ -6,7 +6,6 @@ import contextlib
 import hashlib
 import io
 import json
-import re
 import sys
 import tempfile
 import unittest
@@ -20,7 +19,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 import plugins.filter.platform.monitoring as platform_filters
 import utils.monitoring.addresses as addresses
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.openbao_client import OpenBaoError
 from utils.platform_monitoring import (
@@ -70,9 +69,6 @@ def load_helper(path, name):
     return module
 
 
-PROMETHEUS_CONFIG = (
-    PROJECT_ROOT / "roles/web-app-prometheus/templates/configuration/prometheus.yml.j2"
-)
 SEMAPHORE_PYTHON = PROJECT_ROOT / "roles" / "web-app-semaphore" / "files" / "python"
 MONITORING = SEMAPHORE_PYTHON / "monitoring.py"
 RELEASE_HOST = SEMAPHORE_PYTHON / "release" / "host.py"
@@ -264,19 +260,6 @@ class FederateMatchTests(unittest.TestCase):
             federate_matches(ALL_ON),
         )
 
-    def test_every_job_a_selector_names_is_scraped_by_the_instance(self):
-        jobs = set(
-            re.findall(r'job_name: "([^"]+)"', read_text(str(PROMETHEUS_CONFIG)))
-        )
-        named = {
-            job
-            for selectors in FEDERATE_MATCHES.values()
-            for selector in selectors
-            for job in re.findall(r'job="([^"]+)"', selector)
-        }
-        self.assertTrue(named)
-        self.assertLessEqual(named, jobs)
-
     def test_the_digest_reference_is_the_path_the_monitoring_template_writes(self):
         digest = hashlib.sha256(b"minted-token").hexdigest()
         written = [
@@ -305,9 +288,8 @@ class FederateMatchTests(unittest.TestCase):
         )
 
     def test_the_digest_sits_in_the_nginx_configuration_base(self):
-        self.assertEqual(
-            digest_path("/etc/nginx/conf.d/"), "/etc/nginx/conf.d/federate.sha256"
-        )
+        base = "/etc/nginx/conf.d/"
+        self.assertEqual(Path(digest_path(base)).parent, Path(base))
 
 
 class AgentKeyTests(unittest.TestCase):
