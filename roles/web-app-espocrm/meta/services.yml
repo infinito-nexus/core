@@ -49,6 +49,9 @@ espocrm:
   email:
     from_name: Customer Relationship Management ({{ DOMAIN_PRIMARY }})
   maintenance_mode: false
+  upload:
+    max_size: 100M
+  log_level: info
   ports:
     internal:
       http: 80

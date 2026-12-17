@@ -137,6 +137,8 @@ def _render_env(domain: str, objstore: dict) -> dict[str, str]:
         FUNKWHALE_STATIC_DIR="/var/lib/funkwhale/static",
         FUNKWHALE_DOCKER_API_PORT=5000,
         FUNKWHALE_CELERYD_CONCURRENCY=1,
+        FUNKWHALE_WEB_WORKERS=4,
+        FUNKWHALE_LOG_LEVEL="error",
         FUNKWHALE_DJANGO_SETTINGS_MODULE=_settings_module(objstore["enabled"]),
         POSTGRES_ALLOWED_AVG_CONNECTIONS=10,
     )
