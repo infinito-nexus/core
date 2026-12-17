@@ -1,3 +1,4 @@
+# covers: roles/web-app-agent-fixture/** tests/unit/*/roles/web-app-agent-fixture/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

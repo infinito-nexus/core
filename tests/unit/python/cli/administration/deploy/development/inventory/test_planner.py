@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for `cli.administration.deploy.development.inventory.planner`.
 
 Covers ``plan_dev_inventory_matrix`` (mocking the round include) and

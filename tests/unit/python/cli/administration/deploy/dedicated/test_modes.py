@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/01_modes.yml meta/distros.yml
 from __future__ import annotations
 
 import tempfile

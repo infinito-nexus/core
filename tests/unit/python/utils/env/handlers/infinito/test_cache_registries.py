@@ -1,3 +1,4 @@
+# covers: utils/env/handlers/infinito/cache/registries.py
 from __future__ import annotations
 
 import tempfile

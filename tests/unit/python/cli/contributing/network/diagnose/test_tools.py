@@ -1,3 +1,4 @@
+# covers: group_vars/all/05_paths.yml
 """Unit tests for cli.contributing.network.diagnose.tools."""
 
 from __future__ import annotations

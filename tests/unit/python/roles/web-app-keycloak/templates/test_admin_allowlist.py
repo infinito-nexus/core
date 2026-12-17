@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/tasks/proxy/vhost.yml roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/location/html.conf.j2
 from __future__ import annotations
 
 import importlib.util

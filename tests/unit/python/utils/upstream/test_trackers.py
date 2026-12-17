@@ -1,3 +1,4 @@
+# covers: utils/upstream/directive.py utils/upstream/trackers.py
 """Unit tests for the tracker adapters, with every HTTP request mocked."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: default.env group_vars/all/05_paths.yml
 """Unit tests for the cache base and the folders :mod:`utils.env.handlers.infinito.cache.paths` writes."""
 
 from __future__ import annotations

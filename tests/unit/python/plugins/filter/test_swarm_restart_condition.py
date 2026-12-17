@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/restart_condition.py
 """Unit tests for the ``swarm_restart_condition`` filter.
 
 The filter is consumed by

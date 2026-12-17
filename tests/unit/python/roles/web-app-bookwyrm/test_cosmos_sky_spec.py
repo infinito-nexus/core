@@ -1,3 +1,4 @@
+# covers: roles/web-app-bookwyrm/** tests/unit/*/roles/web-app-bookwyrm/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
 from __future__ import annotations
 
 import json

@@ -1,3 +1,4 @@
+# covers: ** reason: a stub-run case skips without its tool, so observe cannot record the file
 """Unit test: the maintainer routine's decision nodes route on parsed evidence,
 the push follows the matrix prediction and the labels, a review reply follows
 the push and the read of the next automated review, and a stub run (model nodes

@@ -1,3 +1,4 @@
+# covers: meta/languages.yml roles/**
 """Unit tests for the criteria that condemn an answer carrying its source or
 coming back in the wrong script.
 

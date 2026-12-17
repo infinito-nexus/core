@@ -1,3 +1,4 @@
+# covers: utils/openbao_client.py utils/tls/client.py
 from __future__ import annotations
 
 import json

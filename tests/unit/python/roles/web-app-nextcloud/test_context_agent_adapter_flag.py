@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The MCP adapter's build context is staged exactly when compose renders it.
 
 svc-stack stages ``<instance>/mcp`` while ``services.<mcp.endpoint.service_key>.enabled``

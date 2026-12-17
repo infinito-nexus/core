@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/variant/pins.py
 """Unit tests for ``# variant-pin:`` parsing and resolution."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: roles/web-app-decidim/** tests/unit/*/roles/web-app-decidim/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import importlib.util

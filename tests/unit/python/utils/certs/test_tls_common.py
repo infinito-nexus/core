@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 import importlib
 import sys
 import unittest

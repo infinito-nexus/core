@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env group_vars/all/18_swarm.yml meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 from __future__ import annotations
 
 import importlib.util

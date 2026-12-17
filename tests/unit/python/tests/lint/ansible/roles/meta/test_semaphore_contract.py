@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/web-app-chess/meta/services.yml
 """Negative controls for the Semaphore contract lint."""
 
 from __future__ import annotations

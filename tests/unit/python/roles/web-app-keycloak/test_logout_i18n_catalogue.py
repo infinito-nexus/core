@@ -1,3 +1,4 @@
+# covers: ** reason: a case fails outside the test runner, so observe could not record it
 """The panel's catalogue is data inlined under a CSP hash, so it has no runtime.
 
 A key the template reads but the catalogue lacks renders ``undefined`` into the

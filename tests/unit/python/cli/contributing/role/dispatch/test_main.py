@@ -1,3 +1,4 @@
+# covers: cli/contributing/role/dispatch/__main__.py
 from __future__ import annotations
 
 import contextlib

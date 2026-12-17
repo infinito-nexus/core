@@ -1,3 +1,4 @@
+# covers: agents/roles/** ansible.cfg roles/**
 """Unit test: the scheduler tick turns the deployed cron entries into one
 action per routine on a fixture clock, and the runner starts each routine of
 the deployed revision under its agent's stack lock once the gate is free."""

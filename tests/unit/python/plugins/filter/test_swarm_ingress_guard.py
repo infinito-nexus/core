@@ -1,3 +1,4 @@
+# covers: roles/svc-swarm-node/tasks/utils/ingress_guard/read.yml
 import ipaddress
 import shlex
 import unittest

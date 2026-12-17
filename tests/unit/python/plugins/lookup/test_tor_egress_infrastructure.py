@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/svc-net-tor/meta/services.yml
 from __future__ import annotations
 
 import unittest

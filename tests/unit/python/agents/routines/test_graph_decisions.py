@@ -1,3 +1,4 @@
+# covers: ** reason: a stub-run case skips without its tool, so observe cannot record the file
 """Unit test: the designer, implementer and compose loop routine decision nodes
 route on parsed evidence and default to their forward branch when the evidence
 is absent; the compose loop reaches done only through the reinstall final gate,

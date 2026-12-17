@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env
 """Contract of ``lookup('network_siblings')``: every logical domain renders
 once per network its app is served on, and exactly once overall."""
 

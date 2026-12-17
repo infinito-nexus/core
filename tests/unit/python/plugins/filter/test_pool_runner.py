@@ -1,3 +1,4 @@
+# covers: plugins/filter/pool_runner.py utils/runner/semaphore.py
 from __future__ import annotations
 
 import unittest

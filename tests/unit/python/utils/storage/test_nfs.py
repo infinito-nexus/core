@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/web-app-bigbluebutton/meta/services.yml roles/web-app-bigbluebutton/vars/main.yml roles/web-app-matrix/meta/services.yml roles/web-app-matrix/meta/volumes.yml roles/web-app-matrix/vars/main.yml roles/web-app-nextcloud/meta/services.yml roles/web-app-nextcloud/vars/main.yml roles/web-app-weblate/meta/volumes.yml roles/web-svc-seaweedfs/meta/services.yml roles/web-svc-seaweedfs/vars/main.yml
 import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text

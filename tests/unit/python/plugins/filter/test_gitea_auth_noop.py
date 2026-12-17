@@ -1,3 +1,4 @@
+# covers: plugins/filter/gitea_auth_noop.py
 import unittest
 
 from plugins.filter.gitea_auth_noop import gitea_auth_noop

@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/mesh/inventory.py cli/administration/inventory/mesh/keys.py cli/administration/inventory/mesh/model.py cli/administration/inventory/mesh/plan.py
 from __future__ import annotations
 
 import unittest

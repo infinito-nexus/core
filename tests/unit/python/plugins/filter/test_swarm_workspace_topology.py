@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/workspace_topology.py
 from __future__ import annotations
 
 import unittest

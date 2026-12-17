@@ -40,7 +40,7 @@ dev = [
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
-  "passledger==0.1.2",
+  "passledger==0.3.0",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
@@ -295,15 +295,27 @@ global = [
   "tests/utils/**",
   "utils/tests/**",
   "scripts/tests/**",
+  "ansible.cfg",
+  "default.env",
+  "meta/**",
 ]
 python-roots = ["."]
 base = "origin/main"
 base-proof = "python3 -m utils.tests.base_green infinito-nexus/core {sha}"
 exempt = 'nocheck:\s*mirrored-unit-test\b[ \t\-:]*\S.{19,}'
+self-exempt = 'nocheck:\s*self-covers\b[ \t\-:]*\S.{19,}'
+baseline = "tests/unit/mirror-baseline.txt"
 
 [[tool.passledger.suite]]
 name = "unit"
 tests = ["tests/unit/**/test*.py"]
+runner-args = [
+    "--import-mode=importlib",
+    "-o", "consider_namespace_packages=true",
+    "-o", "python_functions=",
+    "-o", "python_files=test*.py",
+]
+require-covers = true
 
 [[tool.passledger.suite]]
 name = "integration"
@@ -334,6 +346,7 @@ test = '^tests/unit/[^/]+/roles/(?P<role>[^/]+)/'
 inputs = [
     "roles/{role}/**",
     "tests/unit/*/roles/{role}/**",
+    "utils/**",
     "group_vars/**",
     "plugins/**",
     "library/**",
@@ -341,7 +354,7 @@ inputs = [
 ]
 
 [[tool.passledger.default]]
-test = '^tests/(?!unit/[^/]+/roles/)'
+test = '^tests/(?!unit/[^/]+/roles/[^/]+/)'
 inputs = ["**"]
 
 [[tool.passledger.mirror]]

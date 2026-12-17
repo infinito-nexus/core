@@ -1,3 +1,4 @@
+# covers: plugins/filter/service/loader_candidates.py
 import unittest
 
 from plugins.filter.service.loader_candidates import FilterModule

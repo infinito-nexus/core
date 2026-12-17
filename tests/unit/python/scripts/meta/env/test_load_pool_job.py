@@ -1,3 +1,4 @@
+# covers: roles/svc-runner/meta/services.yml scripts/meta/env/load.sh
 from __future__ import annotations
 
 import unittest

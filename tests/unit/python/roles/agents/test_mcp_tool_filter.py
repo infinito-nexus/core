@@ -1,3 +1,4 @@
+# covers: tests/unit/*/roles/agents/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-hermes/templates/config.yaml.j2 roles/web-app-openclaw/templates/openclaw.json.j2
 """The agent clients register only the tools their providers declare.
 
 Both upstreams default to registering every tool an MCP server happens to

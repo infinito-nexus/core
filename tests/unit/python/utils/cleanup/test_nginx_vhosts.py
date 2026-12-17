@@ -1,3 +1,4 @@
+# covers: default.env roles/**
 """Unit tests for `utils.cleanup.nginx_vhosts`."""
 
 from __future__ import annotations

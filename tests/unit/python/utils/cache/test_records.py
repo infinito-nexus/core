@@ -1,3 +1,4 @@
+# covers: default.env roles/**
 """Unit tests for `utils.cache.records`.
 
 The ansible ``cache_records`` lookup runs inside the deploy container, which

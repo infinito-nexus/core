@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import os
 import re
 import shutil

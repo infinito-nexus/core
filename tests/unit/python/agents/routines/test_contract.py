@@ -1,3 +1,4 @@
+# covers: agents/routines/contract.py utils/orchestrator/locks.py
 """Unit test: the contract's decision ledger appends one JSON record per decision
 with its step, inputs, outcome and timestamp, creates its directory, writes a
 set as a sorted list, refuses a relative path, writes nothing without a path, and

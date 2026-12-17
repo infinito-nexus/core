@@ -1,3 +1,4 @@
+# covers: roles/svc-stack/** tests/unit/*/roles/svc-stack/** utils/** group_vars/** plugins/** library/** templates/** roles/web-opt-rdr-domains/tasks/main.yml
 from __future__ import annotations
 
 import contextlib

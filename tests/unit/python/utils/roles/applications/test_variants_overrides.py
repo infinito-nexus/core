@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for `utils.roles.applications.variant.services`' provider overrides.
 
 The service registry is stubbed: what matters is which role a claim is

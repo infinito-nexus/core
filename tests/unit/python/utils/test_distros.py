@@ -1,3 +1,4 @@
+# covers: meta/distros.yml roles/sys-os/meta/services.yml
 """The distro SPOT loader resolves names, families, images and platforms."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/** tests/integration/agents/routines/tools/test_fetch.py tests/unit/python/agents/routines/tools/**
 from __future__ import annotations
 
 import unittest

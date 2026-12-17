@@ -1,3 +1,4 @@
+# covers: agents/routines/coordinate.py
 """Unit test: the coordinator routine reports diverging version pins of two
 feature branches to both branch owners' accounts, and stays quiet while the
 pins agree."""

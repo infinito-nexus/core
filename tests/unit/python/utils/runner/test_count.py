@@ -1,3 +1,4 @@
+# covers: cli/__init__.py cli/meta/__init__.py cli/meta/runner/__init__.py cli/meta/runner/count/__init__.py cli/meta/runner/count/__main__.py
 from __future__ import annotations
 
 import contextlib

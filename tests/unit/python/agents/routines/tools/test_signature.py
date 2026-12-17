@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/signature.py
 """Unit test: the failure signature is stable across the volatile parts of two
 runs of one failure and across the earlier tasks of real-format Ansible output,
 differs between failures even behind one Ansible retry line and between tasks

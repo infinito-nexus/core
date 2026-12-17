@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/services/cpus.py
 from __future__ import annotations
 
 import unittest

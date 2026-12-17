@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import sys
 import unittest
 import unittest.mock as mock

@@ -51,6 +51,7 @@ applications:
   sys-ctl-hlth-runtime:
     services:
       runtime:
+        targets: [container]
         severity:
           CRITICAL: warn
 [% if pool %]

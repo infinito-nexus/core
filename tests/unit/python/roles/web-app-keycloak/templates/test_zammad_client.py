@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-zammad/files/ruby/apply/oidc_settings.rb roles/web-app-zammad/meta/domains.yml roles/web-app-zammad/meta/services.yml roles/web-app-zammad/templates/auto_wizard.json.j2 roles/web-app-zammad/templates/keycloak/clients.json.j2 roles/web-svc-logout/meta/domains.yml
 from __future__ import annotations
 
 import json

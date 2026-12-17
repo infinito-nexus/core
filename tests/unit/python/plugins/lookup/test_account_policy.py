@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 from unittest.mock import patch
 

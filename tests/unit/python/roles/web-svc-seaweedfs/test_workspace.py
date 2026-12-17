@@ -1,3 +1,4 @@
+# covers: roles/web-svc-seaweedfs/** tests/unit/*/roles/web-svc-seaweedfs/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/workspace/destroy.yml
 import base64
 import json
 import os

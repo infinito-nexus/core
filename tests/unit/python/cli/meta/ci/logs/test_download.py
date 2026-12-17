@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/logs/download/__main__.py cli/meta/ci/logs/download/fetch.py cli/meta/ci/logs/download/github.py
 import argparse
 import io
 import json

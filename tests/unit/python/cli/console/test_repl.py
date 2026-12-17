@@ -1,3 +1,4 @@
+# covers: cli/**
 """Main-loop integration tests for the console REPL.
 
 Per-module concerns live in their own test files:

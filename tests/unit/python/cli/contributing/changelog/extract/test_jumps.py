@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/extract/jumps.py
 import unittest
 
 from cli.contributing.changelog.extract.jumps import Jump, lines, section

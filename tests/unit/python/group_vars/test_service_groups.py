@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/06_daemons.yml roles/**
 import re
 import unittest
 from pathlib import Path

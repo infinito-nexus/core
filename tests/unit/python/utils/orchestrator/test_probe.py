@@ -1,3 +1,4 @@
+# covers: utils/orchestrator/probe.py
 """Unit test: the load probe measures nothing on the first tick, without a lane
 container or engine socket, reads the lane's CPU from the engine's stats
 through the socket and nothing else, reports an absent lane once and a refused,

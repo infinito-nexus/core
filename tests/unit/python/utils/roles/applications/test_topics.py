@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for ``utils/roles/applications/topics.py``.
 
 The three override shapes have to stay distinguishable: ``null`` empties,

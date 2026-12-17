@@ -1,3 +1,4 @@
+# covers: plugins/filter/get/entity_name.py utils/cache/yaml.py utils/roles/categories.py utils/roles/mapping.py
 import shutil
 import sys
 import tempfile

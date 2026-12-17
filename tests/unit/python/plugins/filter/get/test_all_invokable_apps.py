@@ -1,3 +1,4 @@
+# covers: plugins/filter/get/all/invokable_apps.py utils/cache/yaml.py utils/roles/categories.py utils/roles/mapping.py
 import shutil
 import tempfile
 import unittest

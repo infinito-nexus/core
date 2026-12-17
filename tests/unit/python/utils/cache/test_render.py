@@ -1,3 +1,4 @@
+# covers: compose/swarm/cache.override.yml compose/templates/cache-consumer.yml.jinja group_vars/all/04_webserver.yml meta/distros.yml roles/**
 """Unit tests for writing the generated package-cache files.
 
 The shape measured in a gate run: a container had rendered

@@ -1,3 +1,4 @@
+# covers: group_vars/all/08_networks.yml roles/** templates/roles/licenses/** templates/roles/repository/** templates/roles/skeleton/**
 from __future__ import annotations
 
 import unittest

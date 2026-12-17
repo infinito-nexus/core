@@ -1,3 +1,4 @@
+# covers: roles/web-app-proxmox/** tests/unit/*/roles/web-app-proxmox/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import ipaddress

@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/**
 from __future__ import annotations
 
 import io

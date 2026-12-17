@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/retry.py
 """Unit test: a flaky failure is retried once; a deterministic one is not."""
 
 from __future__ import annotations

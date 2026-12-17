@@ -1,3 +1,4 @@
+# covers: roles/web-app-proxmox/** tests/unit/*/roles/web-app-proxmox/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-virt-kata/tasks/utils/assert/kvm.yml
 from __future__ import annotations
 
 import importlib.util

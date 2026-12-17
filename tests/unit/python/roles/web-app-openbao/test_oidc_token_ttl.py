@@ -1,3 +1,4 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/meta/services.yml roles/web-app-keycloak/templates/import/realm.json.j2 roles/web-app-keycloak/vars/main.yml
 from __future__ import annotations
 
 import copy

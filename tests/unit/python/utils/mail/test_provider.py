@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 """The mail provider a deploy actually resolves to.
 
 ``MAIL_PROVIDER`` is the operator's flag and wins whenever the role it names is

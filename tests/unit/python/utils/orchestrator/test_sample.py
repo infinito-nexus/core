@@ -1,3 +1,4 @@
+# covers: agents/roles/translator/cron.yml
 """Unit test: the host and lane load parsed from fixture ``/proc/stat`` and
 ``docker stats`` outputs; the day rule judges the rest of the system, so a busy
 translation lane on an otherwise idle host is not paused, and the GPU is never

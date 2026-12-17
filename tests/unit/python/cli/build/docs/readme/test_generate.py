@@ -1,3 +1,4 @@
+# covers: .mailmap default.env group_vars/all/00_general.yml meta/categories.yml meta/distros.yml meta/licenses.yml roles/** templates/roles/README.md.j2.tmpl
 from __future__ import annotations
 
 import re

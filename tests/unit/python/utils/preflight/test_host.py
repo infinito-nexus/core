@@ -1,3 +1,4 @@
+# covers: utils/preflight/host.py
 import unittest
 
 from utils.preflight.host import disk_usage_errors

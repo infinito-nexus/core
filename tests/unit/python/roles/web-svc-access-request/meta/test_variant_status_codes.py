@@ -1,3 +1,4 @@
+# covers: roles/web-svc-access-request/** tests/unit/*/roles/web-svc-access-request/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import copy

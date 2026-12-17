@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for ``utils/roles/applications/dashboard.py``."""
 
 from __future__ import annotations

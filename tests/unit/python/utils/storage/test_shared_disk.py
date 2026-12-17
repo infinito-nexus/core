@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 import unittest
 import unittest.mock as mock
 

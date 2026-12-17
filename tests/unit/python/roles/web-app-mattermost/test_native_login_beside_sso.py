@@ -1,3 +1,4 @@
+# covers: roles/web-app-mattermost/** tests/unit/*/roles/web-app-mattermost/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

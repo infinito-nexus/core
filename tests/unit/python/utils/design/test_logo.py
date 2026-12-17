@@ -1,3 +1,4 @@
+# covers: assets/img/logo.png
 import io
 import re
 import tempfile

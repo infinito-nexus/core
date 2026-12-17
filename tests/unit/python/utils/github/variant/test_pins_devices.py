@@ -1,3 +1,4 @@
+# covers: utils/github/variant/pins.py utils/github/variant/pools.py
 from __future__ import annotations
 
 import unittest

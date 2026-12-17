@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/compose.py cli/meta/ci/iterate/commands.py utils/roles/mapping.py utils/roles/redeploy.py
 from __future__ import annotations
 
 import unittest

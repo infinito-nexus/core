@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/svc-prx-openresty/vars/main.yml
 from __future__ import annotations
 
 import tempfile

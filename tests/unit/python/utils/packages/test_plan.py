@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 import re
 import unittest
 from typing import ClassVar

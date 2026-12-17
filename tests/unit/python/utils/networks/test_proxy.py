@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/**
 """Tests for utils.networks.proxy: resolve_upstream, render_proxy_pass, proxy_hops."""
 
 from __future__ import annotations

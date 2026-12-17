@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for the pure-Python networks renderer that backs the
 ``compose_networks`` and ``container_networks`` lookup plugins.
 

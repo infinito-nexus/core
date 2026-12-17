@@ -1,3 +1,4 @@
+# covers: utils/env/builder.py utils/env/context.py utils/env/handlers/infinito/cache/artefact_base.py utils/env/handlers/infinito/cache/stack.py utils/env/handlers/infinito/package_cache/url.py utils/env/parser.py
 """Unit tests for :mod:`utils.env.handlers.infinito.cache.stack`."""
 
 from __future__ import annotations
