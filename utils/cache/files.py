@@ -34,7 +34,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.roles.custom import is_custom_path
+from utils.roles.custom import is_custom_path, is_external
 
 from . import PROJECT_ROOT
 from .gitignore import is_path_gitignored, load_gitignore_patterns
@@ -311,9 +311,9 @@ def _non_ignored_files(
 def repository_files(*, untracked: bool = True) -> tuple[str, ...]:
     """Repository-relative POSIX paths of every file ``git ls-files`` lists.
 
-    A tracked file deleted in the worktree is left out. Git ignores the custom
-    roles an inventory pulls into ``roles/``, yet every scan checks them like
-    in-tree roles, so their files are listed as well.
+    A tracked file deleted in the worktree is left out. Git ignores the
+    external roles a pull places into ``roles/``, yet every scan checks them
+    like in-tree roles, so their files are listed as well.
 
     Args:
         untracked: also list the untracked files ``.gitignore`` does not
@@ -327,11 +327,19 @@ def repository_files(*, untracked: bool = True) -> tuple[str, ...]:
     rels = _git_files() - _git_files("--deleted")
     if untracked:
         rels.update(untracked_files())
-    rels.update(
-        rel
-        for path in iter_project_files()
-        if is_custom_path(rel := os.path.relpath(path, root).replace(os.sep, "/"))
+    roles = PROJECT_ROOT / "roles"
+    external = (
+        {entry.name for entry in roles.iterdir() if is_external(entry)}
+        if roles.is_dir()
+        else set()
     )
+    for path in iter_project_files():
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        parts = rel.split("/")
+        if is_custom_path(rel) or (
+            len(parts) > 1 and parts[0] == "roles" and parts[1] in external
+        ):
+            rels.add(rel)
     return tuple(sorted(rels))
 
 

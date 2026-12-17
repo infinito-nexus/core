@@ -766,6 +766,17 @@ install-venv: install-system-python
 iterate-plan:
 	@"$${PYTHON}" -m cli.meta.ci.iterate $(if $(base),--base "$(base)") $(if $(head),--head "$(head)") $(if $(loop),--loop "$(loop)") $(if $(disable),--disable "$(disable)") $(if $(timings),--timings "$(timings)") $(if $(format),--format "$(format)")
 
+.PHONY: kernel-devices-load
+# Load the kernel modules behind the device nodes the roles of a deploy require, before its stack starts.
+# Param APPS: space-separated role ids whose meta/services.yml requires_devices name the devices
+kernel-devices-load:
+	@devices="$$("$${PYTHON}" -m utils.roles.devices roles $(APPS))" || exit 1; \
+	if [ -z "$${devices}" ]; then \
+		echo "kernel-devices-load: $(APPS) require no device node, nothing to load"; \
+	else \
+		sudo bash scripts/system/kernel/devices/load.sh / $${devices}; \
+	fi
+
 .PHONY: kernel-loop-load
 # Load the kernel loop driver the swarm backup DR drill needs.
 # Note: run this on the host; container environments have no modprobe.
@@ -1017,12 +1028,12 @@ role-skeleton-samples: install
 	@"$${PYTHON}" -m cli.contributing.role.skeleton.samples
 
 .PHONY: roles-clean
-# Remove every custom role (roles/web-app-cst-*) a pull placed in this checkout and nothing else.
+# Remove every external role a pull placed in this checkout, and its .git/info/exclude line, and nothing else.
 roles-clean:
 	@"$${PYTHON}" -m cli.administration.roles.clean
 
 .PHONY: roles-pull
-# Pull the custom roles (web-app-cst-*) meta/custom_roles.yml pins and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
+# Pull the external roles meta/official_roles.yml bundles and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
 # Usage: make roles-pull [inventory=<path>]
 # Example: make roles-pull inventory=inventories/production/devices.yml
 # Note: without inventory only the pinned roles that are missing or pinned differently are placed and nothing is removed; test, lint and compose-up run it that way.

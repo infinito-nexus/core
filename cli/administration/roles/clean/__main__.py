@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from cli.administration.roles.paths import WORK_DIR
+from cli.administration.roles.checkout.paths import WORK_DIR
 from cli.administration.roles.placement import clean
 from utils.cache import ROLES_DIR
 

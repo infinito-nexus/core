@@ -11,6 +11,7 @@ const { decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = re
 const { sign } = require("./personas/utils/s3");
 const { TASK_FINISHED, settledOutput, sshEd25519PublicLine, strictFlag, targetAddressIn } = require("./personas/utils/workspace");
 const workspaces = require("./workspace-fixture");
+const { DNS_CLASS_IN, DNS_QUERY_MS, DNS_TYPES, POLL_MS, RECORD_MS, expectTxtOnSecondaries, knotSecondaries, rcodeName, u16, u32, wireName } = require("./lib/knot");
 
 const LABEL = "provision";
 const WORKSPACE_MS = 30 * 60_000;
@@ -21,11 +22,8 @@ const UNLOCK_MS = 10 * 60_000;
 const PROBE_MS = 10 * 60_000;
 const DEPLOY_LINE_MS = 15 * 60_000;
 const BOOT_MS = 10 * 60_000;
-const RECORD_MS = 2 * 60_000;
 const REQUEST_MS = 30_000;
-const DNS_QUERY_MS = 5_000;
 const SSH_PROBE_MS = 15_000;
-const POLL_MS = 5_000;
 const BASE_MS = 2 * WORKSPACE_MS + 60 * REQUEST_MS;
 const SERVER_MS = PROVISION_MS + DESTROY_MS + BOOT_MS + 4 * RECORD_MS;
 const STATE_REGION = "us-east-1";
@@ -103,10 +101,7 @@ const SCS_REGION_KEYS = ["auth_url", "region", "network"];
 const SCS_COMPUTE = "compute";
 const SCS_INTERFACE = "public";
 const DNS_UPDATE_OPCODE = 5;
-const DNS_TYPES = { SOA: 6, A: 1, MX: 15, TXT: 16, TSIG: 250 };
-const DNS_CLASS_IN = 1;
 const DNS_CLASS_ANY = 255;
-const DNS_RCODES = { 0: "NOERROR", 5: "REFUSED", 9: "NOTAUTH" };
 const DNS_REFUSALS = ["REFUSED", "NOTAUTH"];
 const TSIG_FUDGE = 300;
 const UPDATE_TTL = 60;
@@ -1548,34 +1543,10 @@ async function loginProbe(shared, fixture, kind, roles) {
   return { logins, what };
 }
 
-function u16(value) {
-  const buffer = Buffer.alloc(2);
-  buffer.writeUInt16BE(value);
-  return buffer;
-}
-
-function u32(value) {
-  const buffer = Buffer.alloc(4);
-  buffer.writeUInt32BE(value);
-  return buffer;
-}
-
 function u48(value) {
   const buffer = Buffer.alloc(6);
   buffer.writeUIntBE(value, 0, 6);
   return buffer;
-}
-
-/**
- * Args:
- *   name: a domain name, with or without its final dot.
- *
- * Returns:
- *   The name in DNS wire format, lowercased as TSIG hashes it.
- */
-function wireName(name) {
-  const labels = name.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
-  return Buffer.concat([...labels.map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label, "ascii")])), Buffer.from([0])]);
 }
 
 function resourceRecord(name, type, klass, ttl, rdata) {
@@ -1690,8 +1661,7 @@ async function knotUpdate(key, zone, changes) {
     socket.connect(Number(key.port), address, () => attempt(DNS_UPDATE_SENDS - 1));
   });
   expect(reply.readUInt16BE(0), `${LABEL}: the answer of ${key.server} must carry the id of the update`).toBe(message.readUInt16BE(0));
-  const rcode = reply[3] & 0x0f;
-  return DNS_RCODES[rcode] || `RCODE ${rcode}`;
+  return rcodeName(reply[3] & 0x0f);
 }
 
 exports.register = function (shared) {
@@ -2468,6 +2438,27 @@ exports.register = function (shared) {
       ]) {
         expect(DNS_REFUSALS, `${what(target)} must be refused`).toContain(await knotUpdate(key, zone, [change]));
       }
+    });
+  });
+
+  test("provision: a record written after the deploy reaches every knot secondary signed", async ({ browser }) => {
+    workspaces.requireWorkspaces("5");
+    requireKnot();
+    const secondaries = knotSecondaries();
+    test.skip(secondaries.length === 0, "PROVISION_DNS_KNOT_SECONDARIES names no secondary: the svc-dns-knot group holds one server, so no transfer is proven");
+    test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 2 * secondaries.length * RECORD_MS + 10 * REQUEST_MS));
+    const host = privateTargetAddress();
+    await workspaces.withWorkspace(shared, browser, LABEL, `${host}:${SSH_PORT}`, async (fixture, cleanup) => {
+      const { zone } = await workspaceDns(shared, fixture);
+      const key = await vaultRecord(fixture.context, TENANT_MOUNT, `ws-${fixture.workspace}-provision/dns`);
+      const name = `transfer-${crypto.randomUUID()}.ws-${fixture.workspace}.${zone}`;
+      const text = `transfer-${crypto.randomUUID()}`;
+      const what = `${LABEL}: the TXT record ${name}, written with the knot key of ws-${fixture.workspace}`;
+      cleanup(() => knotUpdate(key, zone, [{ name, type: "TXT", remove: true }]));
+      expect(await knotUpdate(key, zone, [{ name, type: "TXT", rdata: txtRecord(text) }]), what).toBe("NOERROR");
+      await expectTxtOnSecondaries(secondaries, name, text, what);
+      expect(await knotUpdate(key, zone, [{ name, type: "TXT", remove: true }]), `${what}, deleted`).toBe("NOERROR");
+      await expectTxtOnSecondaries(secondaries, name, null, `${what}, deleted`);
     });
   });
 

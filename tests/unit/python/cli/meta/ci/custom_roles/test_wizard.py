@@ -333,6 +333,14 @@ class TestSetup(unittest.TestCase):
             entries,
         )
 
+    def test_a_name_without_a_category_is_asked_again_and_a_normal_name_kept(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            entries = wizard.collect_entries(
+                answers("landing", "web-app-landing", "acme/first", "v1", "", "")
+            )
+        self.assertIn("landing: 'landing' starts with no role category", out.getvalue())
+        self.assertEqual(["web-app-landing"], [entry["role"] for entry in entries])
+
     def test_a_file_without_a_private_key_is_refused_without_echoing_it(self):
         self.pem.write_text("SECRETKEYBODY\n", encoding="utf-8")
         gh = FakeGh(**FRESH)

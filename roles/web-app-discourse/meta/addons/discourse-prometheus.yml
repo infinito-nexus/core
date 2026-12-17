@@ -11,4 +11,4 @@ update:
   upstream_id: discourse-prometheus
 config:
   repository: https://github.com/discourse/discourse-prometheus.git
-  ref: main
+  ref: 12424c2e48551c5503fe2424b27aed0f34da0730 # nocheck: repository-version newer plugin commits call FinalDestination::HTTP with allow_private_addresses, which Discourse core v2026.11.0 lacks (/metrics answers 500); lift once the core ref is past v2026.11.0

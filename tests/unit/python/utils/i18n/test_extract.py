@@ -21,6 +21,7 @@ from utils.i18n.extract import (
     role_context,
     role_messages,
 )
+from utils.roles.custom import MARKER_FILE, MARKER_HEADER
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_META_RBAC
 
 
@@ -214,6 +215,27 @@ class TestCoreMessages(unittest.TestCase):
             messages = role_messages(root)
 
         self.assertEqual(messages, [("role:web-app-wiki:description", "A wiki")])
+
+    def test_a_pulled_role_with_a_normal_name_stays_out_of_the_core_catalogs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                f"roles/web-app-wiki/{ROLE_FILE_META_MAIN}",
+                "galaxy_info:\n  description: A wiki\n",
+            )
+            for path, text in (
+                (ROLE_FILE_META_MAIN, "galaxy_info:\n  description: Pulled\n"),
+                (ROLE_FILE_META_RBAC, "roles:\n  editor:\n    description: Pulled\n"),
+                (MARKER_FILE, f"{MARKER_HEADER}\ndirectory: web-app-demo\n"),
+            ):
+                _write(root, f"roles/web-app-demo/{path}", text)
+
+            roles = role_messages(root)
+            rbac = rbac_messages(root)
+
+        self.assertEqual(roles, [("role:web-app-wiki:description", "A wiki")])
+        self.assertEqual(rbac, [])
 
 
 class TestKeyedMessages(unittest.TestCase):

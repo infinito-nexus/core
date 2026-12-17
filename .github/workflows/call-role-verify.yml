@@ -1,0 +1,181 @@
+name: "✅ Role: Verify"
+
+on:
+  workflow_call:
+    inputs:
+      role:
+        description: "🧩 Role the calling i8-role-<name> repository holds under roles/<role>."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  ROLE: ${{ inputs.role }}
+  CORE_REPOSITORY: infinito-nexus/core
+  INFINITO_GHCR_MIRROR_PREFIX: mirror
+  INFINITO_APP_DISCOVERY_RUNNER: host
+
+jobs:
+  plan:
+    name: "🔍 Plan the role's jobs"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      commit: ${{ steps.pin.outputs.commit }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: "⬇️ Checkout the role repository"
+        uses: actions/checkout@v7.0.0
+        with:
+          path: role-repository
+
+      - name: "📌 Read the core pin"
+        id: pin
+        run: grep -oP '^\s+commit:\s+"\K[0-9a-f]{40}(?="$)' role-repository/infinito.yml | sed 's/^/commit=/' >> "$GITHUB_OUTPUT"
+
+      - name: "⬇️ Checkout core at the pin"
+        uses: actions/checkout@v7.0.0
+        with:
+          repository: ${{ env.CORE_REPOSITORY }}
+          ref: ${{ steps.pin.outputs.commit }}
+          path: core
+
+      - name: "🧩 Place the role"
+        run: core/scripts/github/custom_roles/verify/place.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}"
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: core/pyproject.toml
+
+      - name: 📦 Install core (host venv)
+        run: core/scripts/github/custom_roles/verify/install.sh
+
+      - name: "🧮 Compute the job list and check the three hashes"
+        id: jobs
+        run: core/scripts/github/custom_roles/verify/plan.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}" "${GITHUB_WORKSPACE}/job-list.json"
+
+      - name: "⬆️ Upload the job list"
+        uses: actions/upload-artifact@v7
+        with:
+          name: job-list
+          path: job-list.json
+
+  deploy:
+    name: "${{ matrix.label }}"
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.jobs) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: core
+    env:
+      APP_ID: ${{ matrix.apps }}
+      INFINITO_DEPLOY_MODE: ${{ matrix.mode }}
+      INFINITO_DISTROS: ${{ matrix.distro }}
+      INFINITO_DOCKER_FILESYSTEM_PICK: ${{ matrix.filesystem }}
+      INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
+      INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
+      INFINITO_IMAGE_TAG: ci-${{ needs.plan.outputs.commit }}
+      SCRIPTS: scripts/tests/deploy/swarm/routine
+    steps:
+      - name: "⬇️ Checkout the role repository"
+        uses: actions/checkout@v7.0.0
+        with:
+          path: role-repository
+
+      - name: "⬇️ Checkout core at the pin"
+        uses: actions/checkout@v7.0.0
+        with:
+          repository: ${{ env.CORE_REPOSITORY }}
+          ref: ${{ needs.plan.outputs.commit }}
+          path: core
+
+      - name: "🧩 Place the role"
+        run: ./scripts/github/custom_roles/verify/place.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}"
+
+      - name: "🔍 Resolve the core image owner"
+        run: echo "GITHUB_REPOSITORY_OWNER=${CORE_REPOSITORY%%/*}" >> "$GITHUB_ENV"
+
+      - name: "🏗️ Confirm the runner is the assigned architecture"
+        run: ./scripts/github/runner/assert_architecture.sh
+
+      - name: 💽 Prepare the runner disk, swap and kernel limits
+        run: ./scripts/github/custom_roles/verify/runner.sh
+
+      - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
+        run: make security-apparmor-teardown
+
+      - name: 📦 Install jq and iproute2
+        run: ./scripts/install/apt.sh jq iproute2
+
+      - name: "🔍 Name the swarm after the role"
+        if: ${{ matrix.mode == 'swarm' }}
+        run: echo "SWARM_NAME=${APP_ID}" >> "$GITHUB_ENV"
+
+      - name: "📥 Load swarm topology SPOT into job env"
+        if: ${{ matrix.mode == 'swarm' }}
+        run: scripts/tests/deploy/swarm/utils/topology/export.sh
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: core/pyproject.toml
+
+      - name: 📦 Install core (host venv)
+        run: ./scripts/github/custom_roles/verify/install.sh
+
+      - name: 📥 Pull the pinned custom roles
+        if: ${{ matrix.mode == 'swarm' }}
+        run: make roles-pull
+
+      - name: "🔬 Provide and pin the row's vulnerability databases"
+        if: ${{ matrix.engine != '' }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: ./scripts/github/custom_roles/verify/databases.sh "${ENGINE}"
+
+      - name: "🚀 Drill the role on its swarm"
+        if: ${{ matrix.mode == 'swarm' }}
+        timeout-minutes: 350
+        env:
+          variant: ${{ matrix.variant }}
+          disable: ${{ matrix.disable }}
+          network: ${{ matrix.network }}
+          INFINITO_SWARM_VPN: ${{ matrix.vpn }}
+        run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/distros.sh "${SCRIPTS}/00_one.sh" 2>&1 | tee "/tmp/ansible-${APP_ID}.log"
+
+      - name: 🚀 Deploy the role
+        if: ${{ matrix.mode != 'swarm' }}
+        timeout-minutes: 350
+        env:
+          apps: ${{ matrix.apps }}
+          variant: ${{ matrix.variant }}
+          disable: ${{ matrix.disable }}
+          network: ${{ matrix.network }}
+          ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
+        run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/ci/all.sh 2>&1 | tee "/tmp/ansible-${APP_ID}.log"
+
+      - name: 🚫 Fail on deprecation warnings
+        if: ${{ matrix.mode != 'swarm' }}
+        run: ./scripts/tests/deploy/ci/assert_no_deprecation_warnings.sh "/tmp/ansible-${APP_ID}.log"
+
+      - name: "🧹 Cleanup"
+        if: ${{ always() && matrix.mode == 'swarm' }}
+        timeout-minutes: 15
+        run: scripts/tests/deploy/swarm/utils/clean/teardown.sh

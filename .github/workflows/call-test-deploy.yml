@@ -514,6 +514,13 @@ jobs:
           client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
           private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
+      - name: 🔌 Load the kernel modules behind the devices ${{ matrix.apps }} requires
+        if: ${{ !env.ACT }}
+        shell: bash
+        env:
+          APPS: ${{ matrix.apps }}
+        run: make kernel-devices-load APPS="${APPS}"
+
       - name: "📈 Record runner load during the drill"
         if: ${{ matrix.mode == 'swarm' }}
         shell: bash

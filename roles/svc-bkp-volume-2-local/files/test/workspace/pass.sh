@@ -102,10 +102,27 @@ prepare() {
 
 # Param $1: epoch second the restore cycle started its teardown
 prove() {
-    local started="$1" ws
+    local started="$1" ws generation name missing=()
     : "${REPO_DIR:?}"
     : "${NEWEST_GENERATION:?}"
-    echo "workspace drill: step 3 generation ${NEWEST_GENERATION} holds $(find "${REPO_DIR}/${NEWEST_GENERATION}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"
+    : "${BKP_TEST_WORKSPACE_DUMPS:?}"
+    : "${BKP_TEST_WORKSPACE_VOLUMES:?}"
+    generation="${REPO_DIR}/${NEWEST_GENERATION}"
+    for name in ${BKP_TEST_WORKSPACE_DUMPS//,/ }; do
+        if [[ -z "$(find "${generation}" -mindepth 3 -maxdepth 3 -type f \( -path "*/sql/${name}.backup.sql" -o -path "*/sql/${name}.backup.sql.gz" \) -print -quit)" ]]; then
+            missing+=("the ${name} database dump")
+        fi
+    done
+    for name in ${BKP_TEST_WORKSPACE_VOLUMES//,/ }; do
+        if [[ ! -d "${generation}/${name}/files" ]]; then
+            missing+=("the volume ${name}")
+        fi
+    done
+    if (( ${#missing[@]} > 0 )); then
+        echo "FAIL: workspace drill: step 3 generation ${NEWEST_GENERATION} lacks $(printf '%s; ' "${missing[@]}")see ${generation}"
+        exit 1
+    fi
+    echo "workspace drill: step 3 generation ${NEWEST_GENERATION} holds the dumps ${BKP_TEST_WORKSPACE_DUMPS} and the volumes ${BKP_TEST_WORKSPACE_VOLUMES} among $(find "${generation}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"
     echo "workspace drill: step 4 every project went down and came back from generation ${NEWEST_GENERATION}"
     for ws in "${IDS[@]}"; do
         drill workspace apply "${ws}" "${STATE}/result-${ws}.json"

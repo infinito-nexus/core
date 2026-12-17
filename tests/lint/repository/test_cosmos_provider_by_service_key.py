@@ -11,7 +11,7 @@ from utils.cache.files import (
     read_text,
 )
 from utils.design.cosmos import SERVICE_KEY
-from utils.roles.custom import MARKER_FILE, PREFIX
+from utils.roles.custom import MANIFEST_FILE, MARKER_FILE, PREFIX
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 RULE = "cosmos-provider-by-service-key"
 PROVIDER = f"{PREFIX}{SERVICE_KEY}"
-EXEMPT_FILES = frozenset({"eslint.config.js", "meta/custom_roles.yml"})
+EXEMPT_FILES = frozenset({"eslint.config.js", MANIFEST_FILE})
 EXEMPT_TREES = ("docs/requirements/", "tests/", f"roles/{PROVIDER}/")
 
 
@@ -76,7 +76,7 @@ class TestCosmosProviderByServiceKey(unittest.TestCase):
         entries = [
             ("roles/web-svc-html/templates/head.j2", planted),
             ("eslint.config.js", planted),
-            ("meta/custom_roles.yml", planted),
+            (MANIFEST_FILE, planted),
             (f"{EXEMPT_TREES[0]}cosmos.md", planted),
             ("tests/unit/python/utils/design/test_cosmos.py", planted),
             (f"roles/{PROVIDER}/{MARKER_FILE}", planted),

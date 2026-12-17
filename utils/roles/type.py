@@ -125,7 +125,11 @@ def _check_marker_value(
     return trimmed
 
 
-def _is_user_role(role_name: str) -> bool:
+def is_user_role(role_name: str) -> bool:
+    """
+    Args:
+        role_name: a role directory name.
+    """
     return role_name == "user" or role_name.startswith("user-")
 
 
@@ -163,7 +167,7 @@ def _get_role_types_cached(role_dir_str: str) -> frozenset[str]:
     if found:
         return frozenset(found)
 
-    if _is_user_role(role_dir.name):
+    if is_user_role(role_dir.name):
         return frozenset({ROLE_TYPE_USER})
     return frozenset({ROLE_TYPE_TOOLING})
 

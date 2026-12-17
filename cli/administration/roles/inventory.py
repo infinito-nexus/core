@@ -13,7 +13,7 @@ from yaml import MarkedYAMLError, YAMLError
 
 from cli.administration.inventory.validate.loaders import inventory_files
 from utils.cache.yaml import load_yaml_tagged
-from utils.inventory.groups import inventory_groups
+from utils.inventory.groups import group_members, inventory_groups, populated_groups
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,7 +46,9 @@ def is_host_list(inventory: Path) -> bool:
     return "," in str(inventory) and not inventory.exists()
 
 
-def read_inventory(inventory: Path) -> tuple[dict[str, object], set[str], list[str]]:
+def read_inventory(
+    inventory: Path,
+) -> tuple[dict[str, object], set[str], set[str], list[str]]:
     """Read every file of *inventory* the pull takes declarations and groups from.
 
     Args:
@@ -55,7 +57,9 @@ def read_inventory(inventory: Path) -> tuple[dict[str, object], set[str], list[s
             ``group_vars``/``host_vars`` beside them.
 
     Returns:
-        ``({file: document}, groups, errors)``; each error names a file
+        ``({file: document}, groups, populated, errors)``: *groups* holds
+        every group the host files name, *populated* those of them with at
+        least one host across all host files, and each error names a file
         that cannot be read. Tagged values load as opaque
         :class:`~utils.cache.yaml.TaggedValue` objects.
     """
@@ -71,13 +75,16 @@ def read_inventory(inventory: Path) -> tuple[dict[str, object], set[str], list[s
         except _UNREADABLE as exc:
             errors.append(_unreadable(path, exc))
     groups: set[str] = set()
+    members: dict[str, set[str]] = {}
+    children: dict[str, set[str]] = {}
     for path in hosts:
         try:
             groups |= inventory_groups(str(path))
+            group_members(str(path), members, children)
         except _UNREADABLE as exc:
             if (message := _unreadable(path, exc)) not in errors:
                 errors.append(message)
-    return documents, groups, errors
+    return documents, groups, populated_groups(members, children), errors
 
 
 def _host_files(directory: Path) -> list[Path]:

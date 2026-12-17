@@ -34,7 +34,8 @@ account() {
 
 roles() {
   "${INFINITO_VENV_DIR:?INFINITO_VENV_DIR must be set by the base image}/bin/infinito" administration roles pull
-  find "${SRC}/roles" -mindepth 1 -maxdepth 1 -name 'web-app-cst-*' -exec chmod -R a+rX {} +
+  "${INFINITO_VENV_DIR}/bin/infinito" administration roles list --paths |
+    sed "s|^|${SRC}/|" | xargs -r -d '\n' chmod -R a+rX
   rm -rf "${SRC}/build/custom-roles"
 }
 
