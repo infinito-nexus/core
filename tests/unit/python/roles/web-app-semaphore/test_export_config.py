@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/meta/services.yml roles/web-svc-seaweedfs/meta/services.yml
 from __future__ import annotations
 
 import json

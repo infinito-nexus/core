@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/role_templates_expanded.py utils/__init__.py
 import importlib.util
 import tempfile
 import unittest

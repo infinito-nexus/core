@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 # tests/unit/python/utils/test_jinja_strict.py
 #
 # Unit tests for utils/templating/jinja.py

@@ -1,3 +1,4 @@
+# covers: plugins/filter/generate/__init__.py plugins/filter/generate/all_domains.py
 import sys
 import unittest
 from pathlib import Path

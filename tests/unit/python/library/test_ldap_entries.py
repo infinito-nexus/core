@@ -1,3 +1,4 @@
+# covers: library/ldap_entries.py
 from __future__ import annotations
 
 import importlib.util

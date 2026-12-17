@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/jinja/test_compose_template_structure.py
 """Negative controls for the logging-contract rule of the compose structure lint."""
 
 from __future__ import annotations

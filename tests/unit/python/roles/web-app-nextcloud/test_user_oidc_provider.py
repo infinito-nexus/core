@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The user_oidc provider registration of web-app-nextcloud.
 
 The registration renders through the role's real ``vars/main.yml`` and the

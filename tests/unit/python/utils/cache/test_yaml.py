@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py
 """Unit tests for `utils.cache.yaml` (in-process cached YAML loader)."""
 
 from __future__ import annotations

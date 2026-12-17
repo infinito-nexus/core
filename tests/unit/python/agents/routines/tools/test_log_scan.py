@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/log_scan.py
 """Unit test: the log scanner finds the failing line, tells a run from a skip on
 a recorded CI job log, lists the failures a run did not get past, cuts the
 failing Ansible task's block out of real-format output, and tells whether a red

@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """``init --bundles`` seeds the inventory with the bundles' own vars."""
 
 from __future__ import annotations

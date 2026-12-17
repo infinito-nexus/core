@@ -1,3 +1,4 @@
+# covers: plugins/** roles/** utils/**
 """Each application that can enforce its own second factor renders the
 enforcement from ``login.method.2fa.enforced``.
 

@@ -1,3 +1,4 @@
+# covers: requirements/requirements.galaxy.yml requirements/requirements.git.yml
 import json
 import unittest
 from pathlib import Path

@@ -1,3 +1,4 @@
+# covers: roles/sys-front-tls-letsencrypt/** tests/unit/*/roles/sys-front-tls-letsencrypt/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import re

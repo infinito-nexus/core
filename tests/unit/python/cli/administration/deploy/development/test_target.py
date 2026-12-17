@@ -1,3 +1,4 @@
+# covers: compose/coredns/Corefile.tmpl compose/target/Corefile.tmpl default.env meta/distros.yml
 from __future__ import annotations
 
 import argparse

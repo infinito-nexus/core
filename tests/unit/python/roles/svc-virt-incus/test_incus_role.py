@@ -1,3 +1,4 @@
+# covers: roles/svc-virt-incus/** tests/unit/*/roles/svc-virt-incus/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

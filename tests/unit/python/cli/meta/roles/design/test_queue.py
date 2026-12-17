@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 """Unit tests for the `cli.meta.roles.design` work queue."""
 
 from __future__ import annotations

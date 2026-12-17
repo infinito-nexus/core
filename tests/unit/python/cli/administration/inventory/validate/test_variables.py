@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import shutil
 import tempfile
 import unittest

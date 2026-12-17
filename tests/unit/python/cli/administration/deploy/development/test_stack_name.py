@@ -1,3 +1,4 @@
+# covers: group_vars/all/05_paths.yml meta/distros.yml scripts/system/worktree/lib.sh
 """The compose project name, the container names and the slot of a stack.
 
 Without ``INFINITO_STACK_NAME`` every name equals the one compose and the

@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml
 import contextlib
 import io
 import unittest

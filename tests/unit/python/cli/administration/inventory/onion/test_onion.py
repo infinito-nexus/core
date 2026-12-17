@@ -1,3 +1,4 @@
+# covers: tests/utils/unprivileged.py
 import tempfile
 import unittest
 import unittest.mock as mock

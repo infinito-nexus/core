@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml
 """Unit tests for `utils.cache.users_placeholders`.
 
 Covers both substitution helpers consumed by `get_merged_users`:

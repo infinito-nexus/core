@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/ci/trigger/ledger.py
 from __future__ import annotations
 
 import pathlib

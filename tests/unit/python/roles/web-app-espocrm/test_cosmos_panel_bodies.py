@@ -1,3 +1,4 @@
+# covers: roles/web-app-espocrm/** tests/unit/*/roles/web-app-espocrm/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
 from __future__ import annotations
 
 import unittest

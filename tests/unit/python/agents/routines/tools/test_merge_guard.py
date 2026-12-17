@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/merge_guard.py
 """Unit test: the merge guard reports the nocheck marker, the task and the when
 clause a fixture merge dropped, and names the pins that drift between parents."""
 

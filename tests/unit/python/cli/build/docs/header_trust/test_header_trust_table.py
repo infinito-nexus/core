@@ -1,3 +1,4 @@
+# covers: cli/build/docs/header_trust/__main__.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile

@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-s1/** tests/unit/*/roles/svc-ai-s1/** utils/** group_vars/** plugins/** library/** templates/** roles/** tests/unit/python/roles/svc-ai-models/__init__.py tests/unit/python/roles/svc-ai-models/test_engine_gates.py
 from __future__ import annotations
 
 import hashlib

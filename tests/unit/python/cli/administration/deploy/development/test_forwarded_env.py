@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """What a deploy pass carries from the host into the infinito container.
 
 Ansible runs inside that container, so a variable the host exports reaches a

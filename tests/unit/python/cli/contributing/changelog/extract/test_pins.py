@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/extract/pins.py
 import unittest
 
 from cli.contributing.changelog.extract.pins import (

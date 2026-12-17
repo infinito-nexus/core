@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """``MCP_EXPECTED_TOOLS`` names the read probe each registered server declares.
 
 The bridge spec asserts that a server serves the tool its ``meta/mcp.yml``

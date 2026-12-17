@@ -1,3 +1,4 @@
+# covers: utils/annotations/suppress.py
 """Unit tests for the unified suppression-marker grammar."""
 
 from __future__ import annotations

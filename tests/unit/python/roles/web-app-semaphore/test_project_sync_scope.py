@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-stalwart/vars/main.yml
 from __future__ import annotations
 
 import functools

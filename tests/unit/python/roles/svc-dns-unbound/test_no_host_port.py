@@ -1,3 +1,4 @@
+# covers: roles/svc-dns-unbound/** tests/unit/*/roles/svc-dns-unbound/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: utils/annotations/task_gate.py
 """Unit tests for the line-based Ansible task-gate detector.
 
 Covers ``_task_block_bounds`` and ``is_task_compose_only_gated`` in

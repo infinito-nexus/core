@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2
 from __future__ import annotations
 
 import re

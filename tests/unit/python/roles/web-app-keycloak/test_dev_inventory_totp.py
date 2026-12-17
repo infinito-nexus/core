@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml
 import json
 import tempfile
 import unittest

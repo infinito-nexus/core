@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/18_swarm.yml
 import unittest
 from pathlib import Path
 from typing import ClassVar

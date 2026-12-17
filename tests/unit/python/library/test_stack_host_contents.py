@@ -1,3 +1,4 @@
+# covers: library/stack_host_contents.py
 from __future__ import annotations
 
 import contextlib

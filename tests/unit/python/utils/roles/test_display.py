@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/**
 import unittest
 
 from utils.roles.display import display_names, split_axes

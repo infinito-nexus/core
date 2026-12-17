@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/00_general.yml
 import tempfile
 import unittest
 import unittest.mock as mock

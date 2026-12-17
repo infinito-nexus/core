@@ -31,6 +31,9 @@ from . import PROJECT_ROOT
 WRAPPER_TEMPLATE = (
     PROJECT_ROOT / "roles" / "user-backup" / "templates" / "ssh-wrapper.sh.j2"
 )
+SENDER_SCRIPT = (
+    PROJECT_ROOT / "roles" / "user-backup" / "files" / "shell" / "rsync_sender.sh"
+)
 BACKUP_TYPE = "backup-docker-to-local"
 VERSION = "20260101000000"
 
@@ -61,6 +64,10 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
         (self.version_dir / "data" / "file1.txt").write_text("hello-backup")
         (self.version_dir / "data" / "file2.txt").write_text("second")
 
+        self.sender = self.work / "backup-rsync-sender"
+        shutil.copyfile(SENDER_SCRIPT, self.sender)
+        _executable(self.sender)
+
         self.wrapper = self.work / "wrapper.sh"
         rendered = Template(
             read_text(str(WRAPPER_TEMPLATE)),
@@ -68,6 +75,7 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
         ).render(
             DIR_BACKUPS=str(self.backups),
             BACKUP_REPOSITORIES=[BACKUP_TYPE],
+            USER_BACKUP_RSYNC_SENDER=str(self.sender),
         )
         rendered = rendered.replace(
             "sha256sum /etc/machine-id", f"sha256sum {self.mid}"
@@ -99,6 +107,7 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
         env["SSH_ORIGINAL_COMMAND"] = original_command
         return subprocess.run(
             ["sh", str(self.wrapper)],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             env=env,
@@ -161,6 +170,20 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
                     pwned.exists(),
                     f"guard let a metacharacter execute: {cmd}",
                 )
+
+    def test_wrapper_shaped_escalations_stop_at_the_sender(self) -> None:
+        log_target = self.work / "written-as-root.log"
+        cases = [
+            f"sudo rsync --server --sender -logDtpre.iLsfxCIvu . {self.work}/ . {self.version_dir}/",
+            f"sudo rsync --server --sender -logDtpre.iLsfxCIvu --log-file={log_target} . {self.version_dir}/",
+            f"sudo rsync --server --sender -sre.iLsfxCIvu . {self.version_dir}/",
+        ]
+        for cmd in cases:
+            with self.subTest(command=cmd):
+                result = self._run_wrapper(cmd)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("rsync_sender: refused", result.stderr)
+        self.assertFalse(log_target.exists())
 
 
 if __name__ == "__main__":

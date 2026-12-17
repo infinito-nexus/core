@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/extract/entry.py
 import unittest
 import unittest.mock as mock
 

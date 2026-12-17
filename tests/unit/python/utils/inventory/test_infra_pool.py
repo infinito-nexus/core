@@ -1,3 +1,4 @@
+# covers: cli/administration/infra/image_load.sh group_vars/all/00_general.yml inventories/development/infra.yml.j2 meta/languages.yml
 from __future__ import annotations
 
 import dataclasses

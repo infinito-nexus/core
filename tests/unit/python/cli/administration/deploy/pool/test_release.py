@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/pool/release/__init__.py cli/administration/deploy/pool/release/__main__.py roles/svc-runner/meta/services.yml roles/svc-runner/meta/users.yml utils/cache/evict.py utils/cache/eviction/__init__.py utils/cache/eviction/units.py utils/env/handlers/infinito/cache/conf.py utils/infra.py utils/infra_inventory.py utils/runner/role.py
 from __future__ import annotations
 
 import dataclasses

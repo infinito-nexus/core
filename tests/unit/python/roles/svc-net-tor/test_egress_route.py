@@ -1,3 +1,4 @@
+# covers: roles/svc-net-tor/** tests/unit/*/roles/svc-net-tor/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-net-firewall/vars/main.yml roles/web-app-bigbluebutton/meta/networks.yml
 """What each egress route renders into torrc, the dnsmasq drop-in, the nft table,
 the host resolver, systemd-resolved and the compose file.
 

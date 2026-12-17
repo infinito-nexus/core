@@ -1,3 +1,4 @@
+# covers: roles/web-app-matrix/** tests/unit/*/roles/web-app-matrix/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Carrying a compose flavor homeserver over to the ansible flavor."""
 
 from __future__ import annotations

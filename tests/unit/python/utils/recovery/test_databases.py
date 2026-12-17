@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# covers: ansible.cfg meta/categories.yml roles/**
 import gzip
 import io
 import json

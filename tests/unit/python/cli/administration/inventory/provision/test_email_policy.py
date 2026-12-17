@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml roles/web-app-email/meta/services.yml roles/web-app-keycloak/meta/variants.yml
 import tempfile
 import unittest
 from pathlib import Path

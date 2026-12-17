@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-proxy/** tests/unit/*/roles/sys-svc-proxy/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-moodle/meta/mcp.yml roles/web-app-nextcloud/meta/mcp.yml roles/web-app-wordpress/meta/mcp.yml
 """The edge limits a public MCP surface is served behind.
 
 Every role declares seven `mcp.limits`, and the adapter enforces five of them

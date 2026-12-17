@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/svc-prx-openresty/vars/main.yml roles/web-app-docs/vars/main.yml
 import unittest
 from unittest.mock import patch
 

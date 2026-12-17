@@ -1,3 +1,4 @@
+# covers: utils/tests/pytest/longest_first.py
 """``utils.tests.pytest.longest_first`` hands the slowest loadscope scopes out first."""
 
 from __future__ import annotations

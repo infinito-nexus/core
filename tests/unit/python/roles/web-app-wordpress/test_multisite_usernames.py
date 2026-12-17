@@ -1,3 +1,4 @@
+# covers: roles/web-app-wordpress/** tests/unit/*/roles/web-app-wordpress/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Every account the WordPress role declares passes the multisite signup rule."""
 
 from __future__ import annotations

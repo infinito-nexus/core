@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml plugins/lookup/network_served.py roles/**
 from __future__ import annotations
 
 import tempfile

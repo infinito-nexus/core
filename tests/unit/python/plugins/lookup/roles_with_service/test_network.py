@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml plugins/lookup/roles_with_service.py roles/web-app-keycloak/vars/main.yml roles/web-app-moodle/vars/main.yml roles/web-app-nextcloud/vars/main.yml utils/cache/__init__.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/primary_domain.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/dashboard.py utils/roles/applications/mcp.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 import unittest
 
 from ansible.errors import AnsibleError

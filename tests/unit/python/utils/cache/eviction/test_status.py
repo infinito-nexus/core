@@ -1,3 +1,4 @@
+# covers: cli/meta/cache/status/__main__.py tests/unit/python/utils/cache/eviction/_helpers.py utils/cache/evict.py utils/cache/eviction/docker.py
 from __future__ import annotations
 
 import io

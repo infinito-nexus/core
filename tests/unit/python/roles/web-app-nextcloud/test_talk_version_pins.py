@@ -1,3 +1,4 @@
+# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import functools

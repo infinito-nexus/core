@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/svc-ai-agent-broker/files/vm-template/packages.yml roles/svc-ai-agent-broker/tasks/utils/vm/agents.yml roles/svc-ai-agent-broker/tasks/utils/vm/capacity.yml
 import unittest
 
 from ansible.plugins.filter.core import dict_to_list_of_dict_key_value_elements

@@ -47,6 +47,12 @@ APP_CONTROL_USER_LINE = re.compile(r'^APP_CONTROL_USER="([^"]+)"$', re.MULTILINE
 BACKUP_USER_LINE = re.compile(r'^BACKUP_USER="([^"]+)"$', re.MULTILINE)
 RELEASE_HELPER = "roles/web-app-semaphore/files/python/release/host.py"
 FEDERATION_DIGEST = digest_path(configuration_base(PROJECT_ROOT))
+WRITING_MODULES = (
+    "copy",
+    "ansible.builtin.copy",
+    "template",
+    "ansible.builtin.template",
+)
 COUNTS = {
     "agent_keys": 2,
     "app_control_keys": 1,
@@ -1183,9 +1189,11 @@ class HostScriptTests(unittest.TestCase):
         self.assertIn(
             f"{sudoers_dir}/{backup}",
             [
-                t["copy"]["dest"]
+                t[module]["dest"]
                 for t in tasks
-                if isinstance(t, dict) and isinstance(t.get("copy"), dict)
+                if isinstance(t, dict)
+                for module in WRITING_MODULES
+                if isinstance(t.get(module), dict)
             ],
         )
 

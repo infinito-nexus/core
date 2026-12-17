@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-container/** tests/unit/*/roles/sys-svc-container/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-net-tor/vars/main.yml
 import unittest
 from pathlib import Path
 

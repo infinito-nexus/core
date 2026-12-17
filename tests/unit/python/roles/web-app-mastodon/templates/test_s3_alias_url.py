@@ -1,3 +1,4 @@
+# covers: roles/web-app-mastodon/** tests/unit/*/roles/web-app-mastodon/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import importlib.util

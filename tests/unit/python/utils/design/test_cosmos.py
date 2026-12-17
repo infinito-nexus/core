@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/web-svc-design/vars/main.yml roles/web-svc-html/vars/main.yml
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: meta/licenses.yml
 from __future__ import annotations
 
 import contextlib

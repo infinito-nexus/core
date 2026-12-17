@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import unittest
 import unittest.mock as mock
 from typing import ClassVar
