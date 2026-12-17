@@ -124,7 +124,7 @@ jobs:
 
       - name: "🔍 Name the swarm after the role"
         if: ${{ matrix.mode == 'swarm' }}
-        run: echo "SWARM_NAME=${APP_ID}" >> "$GITHUB_ENV"
+        run: ./scripts/github/custom_roles/verify/swarm_name.sh
 
       - name: "📥 Load swarm topology SPOT into job env"
         if: ${{ matrix.mode == 'swarm' }}
