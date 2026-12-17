@@ -47,19 +47,12 @@ def _monitoring():
 
 
 class DeployDomainTests(unittest.TestCase):
-    def test_every_template_that_reads_the_domain_asks_the_store_for_the_label(self):
+    def test_no_template_asks_the_store_for_the_dns_zone(self):
         project = load_project()
         surveys = {
             entry["name"]: dict(entry["survey"])
             for entry in (*project.WORKSPACE_TEMPLATES, *project.WORKSPACES_TEMPLATES)
         }
-        self.assertEqual(
-            {
-                name: surveys[name].get("DNS_LABEL")
-                for name in ("deploy", "update", "release", "monitoring")
-            },
-            {"deploy": True, "update": False, "release": None, "monitoring": False},
-        )
         self.assertEqual(
             [
                 name

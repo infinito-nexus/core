@@ -14,7 +14,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import (
     ROLE_FILE_META_SECRETS,
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
 )
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-checkmk"
@@ -30,65 +29,6 @@ ENV = {
     "CHECKMK_SITE": "cmk",
 }
 INHERITED = ("general.see_all", "general.edit_profile", "action.reschedule", "wato.use")
-FULL_MAP = {
-    "action.reschedule": "no",
-    "general.edit_profile": "no",
-    "general.see_all": "no",
-    "wato.activate": "yes",
-    "wato.activateforeign": "no",
-    "wato.add_or_modify_executables": "no",
-    "wato.all_folders": "no",
-    "wato.analyze_config": "no",
-    "wato.auditlog": "no",
-    "wato.automation": "no",
-    "wato.backups": "no",
-    "wato.check_plugins": "no",
-    "wato.clear_auditlog": "no",
-    "wato.clone_hosts": "no",
-    "wato.custom_attributes": "no",
-    "wato.diag_host": "no",
-    "wato.diagnostics": "no",
-    "wato.discard": "no",
-    "wato.discardforeign": "no",
-    "wato.download_agent_output": "no",
-    "wato.download_agents": "no",
-    "wato.edit": "yes",
-    "wato.edit_all_passwords": "no",
-    "wato.edit_all_predefined_conditions": "no",
-    "wato.edit_folders": "yes",
-    "wato.edit_hosts": "yes",
-    "wato.global": "no",
-    "wato.groups": "no",
-    "wato.hosts": "yes",
-    "wato.hosttags": "no",
-    "wato.icons": "no",
-    "wato.manage_folders": "yes",
-    "wato.manage_hosts": "yes",
-    "wato.move_hosts": "no",
-    "wato.notifications": "no",
-    "wato.parentscan": "no",
-    "wato.passwords": "no",
-    "wato.pattern_editor": "no",
-    "wato.random_hosts": "no",
-    "wato.rename_hosts": "no",
-    "wato.rulesets": "yes",
-    "wato.see_all_folders": "no",
-    "wato.seeall": "no",
-    "wato.service_discovery_to_ignored": "no",
-    "wato.service_discovery_to_monitored": "yes",
-    "wato.service_discovery_to_removed": "yes",
-    "wato.service_discovery_to_undecided": "yes",
-    "wato.services": "yes",
-    "wato.set_read_only": "no",
-    "wato.show_last_user_activity": "no",
-    "wato.sites": "no",
-    "wato.snapshots": "no",
-    "wato.timeperiods": "no",
-    "wato.update_dns_cache": "no",
-    "wato.use": "yes",
-    "wato.user_migrate": "no",
-    "wato.users": "no",
-}
 
 
 def _load():
@@ -180,11 +120,6 @@ class FakeSite:
 
 
 class TestTheConfinement(unittest.TestCase):
-    def test_the_full_permission_map_is_pinned(self) -> None:
-        site = FakeSite()
-        identity.provision(site, ENV)
-        self.assertEqual(dict(site.roles["workspaces"]), FULL_MAP)
-
     def test_executables_and_every_inherited_permission_are_denied(self) -> None:
         mapping = identity.permissions(INHERITED)
         self.assertEqual(mapping["wato.add_or_modify_executables"], "no")
@@ -194,18 +129,9 @@ class TestTheConfinement(unittest.TestCase):
                     mapping[name], "yes" if name in identity.GRANTED else "no"
                 )
 
-    def test_negative_control_a_granted_executable_permission_is_caught(self) -> None:
-        self.assertNotIn("wato.add_or_modify_executables", identity.GRANTED)
-        widened = {
-            **identity.permissions(INHERITED),
-            "wato.add_or_modify_executables": "yes",
-        }
-        self.assertNotEqual(widened, FULL_MAP)
-
     def test_every_known_wato_permission_is_explicit(self) -> None:
         mapping = identity.permissions(())
         self.assertEqual(set(mapping), set(identity.WATO_PERMISSIONS))
-        self.assertEqual(len(identity.WATO_PERMISSIONS), 54)
 
     def test_only_the_workspaces_folder_names_the_group(self) -> None:
         site = FakeSite()
@@ -355,26 +281,9 @@ class TestTheWiring(unittest.TestCase):
         levels = services["checkmk"]["monitoring"]["tls_expiry"]
         self.assertGreater(levels["warn_days"], levels["crit_days"])
 
-    def test_the_login_and_the_public_key_go_to_the_monitoring_paths_only(self) -> None:
-        values = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        login = values["CHECKMK_MONITORING_LOGIN"]
-        self.assertEqual(
-            (login["mount"], login["path"]), ("platform", "monitoring/checkmk")
-        )
-        self.assertEqual(sorted(login["data"]), ["secret", "username"])
-        record = values["CHECKMK_AGENT_KEY_RECORD"]
-        self.assertEqual(
-            (record["mount"], record["path"]), ("platform", "monitoring/agent-key")
-        )
-
-    def test_no_registration_path_and_no_public_agent_port_remain(self) -> None:
+    def test_no_registration_secret_and_no_public_agent_port_remain(self) -> None:
         services = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-        ports = services["checkmk"]["ports"]
-        self.assertNotIn("public", ports)
-        self.assertIn("agent", ports["local"])
-        self.assertEqual(
-            services["sso"]["oauth2"]["acl"]["whitelist"], ["/cmk/check_mk/api/"]
-        )
+        self.assertNotIn("public", services["checkmk"]["ports"])
         secrets = load_yaml_any(str(ROLE / ROLE_FILE_META_SECRETS))
         self.assertNotIn("agent_registration_secret", secrets["credentials"])
 

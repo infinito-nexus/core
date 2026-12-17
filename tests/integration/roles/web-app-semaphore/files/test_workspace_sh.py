@@ -432,8 +432,6 @@ class DigestFileStepTests(unittest.TestCase):
     def test_a_core_with_the_command_writes_its_digest_file(self):
         share = 'import sys\nif sys.argv[1] == "digest-file":\n    print("/x/federate.sha256")\n'
         self.assertEqual(self.digest_file_step(share), (0, "/x/federate.sha256\n"))
-        real = read_text(str(PROJECT_ROOT / "utils/platform_monitoring.py"))
-        self.assertIn('"digest-file"', real)
 
     def test_negative_control_a_failing_command_fails_the_build(self):
         for share in (

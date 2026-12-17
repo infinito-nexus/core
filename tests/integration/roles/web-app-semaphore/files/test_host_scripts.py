@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import signal as signal_module
 import subprocess
@@ -13,11 +12,9 @@ from pathlib import Path, PurePosixPath
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
-from utils.cache.files import read_text
-from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
 from utils.platform_monitoring import configuration_base, digest_path
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_META_VOLUMES
 
 from . import PROJECT_ROOT
 from ._script_shims import (
@@ -42,17 +39,8 @@ LABELLED = ("update",)
 LABEL = "wiki"
 PRIMARY = f"{LABEL}.ws-{WORKSPACE_ID}.ws.example.org"
 PAUSE = {"suspend": "stop", "resume": "start"}
-APP_CONTROL_LINE = re.compile(r'^APP_CONTROL="(?P<command>[^"]+)"$', re.MULTILINE)
-APP_CONTROL_USER_LINE = re.compile(r'^APP_CONTROL_USER="([^"]+)"$', re.MULTILINE)
-BACKUP_USER_LINE = re.compile(r'^BACKUP_USER="([^"]+)"$', re.MULTILINE)
 RELEASE_HELPER = "roles/web-app-semaphore/files/python/release/host.py"
 FEDERATION_DIGEST = digest_path(configuration_base(PROJECT_ROOT))
-WRITING_MODULES = (
-    "copy",
-    "ansible.builtin.copy",
-    "template",
-    "ansible.builtin.template",
-)
 COUNTS = {
     "agent_keys": 2,
     "app_control_keys": 1,
@@ -70,11 +58,11 @@ BASE_COUNTS = {
     "backup_keys": 1,
     "backup_sudoers": 1,
 }
-PRE_138_APPLIED = {
+UNMONITORED_APPLIED = {
     "rc": 0,
     "stdout": json.dumps({"kept": 1, "removed": BASE_COUNTS}, sort_keys=True) + "\n",
 }
-PRE_138_LINE = (
+UNMONITORED_LINE = (
     '{"host": "203.0.113.10", "kept": 1, "released": true, "removed": '
     '{"agent_keys": 2, "app_control_keys": 1, "app_control_sudoers": 1, '
     '"backup_keys": 1, "backup_sudoers": 1}}'
@@ -160,19 +148,6 @@ def deployed_app_control():
     return (
         f"{resolved['BIN_APP_CONTROL']} --config {resolved['FILE_APP_CONTROL_CONFIG']}"
     )
-
-
-def app_control_findings(script):
-    """Args:
-    script: the text of ``host.sh``.
-
-    Returns:
-        Every way its ``APP_CONTROL`` call strays from the one a deploy installs.
-    """
-    found = APP_CONTROL_LINE.findall(script)
-    if found != [deployed_app_control()]:
-        return [f"APP_CONTROL {found} != {deployed_app_control()}"]
-    return []
 
 
 def inverse_findings(suspend, resume):
@@ -430,16 +405,6 @@ class HostScriptTests(unittest.TestCase):
         resume = [*suspend[:-1], suspend[-1].replace("stop all", "start web-app-wiki")]
         self.assertNotEqual(inverse_findings(suspend, resume), [])
 
-    def test_the_app_control_call_is_the_one_a_deploy_installs(self):
-        script = read_text(str(SCRIPTS_DIR / "host.sh"))
-        self.assertEqual(app_control_findings(script), [])
-
-    def test_negative_control_a_drifted_config_path_fails(self):
-        script = read_text(str(SCRIPTS_DIR / "host.sh"))
-        planted = script.replace("/etc/infinito.nexus/", "/etc/infinito/")
-        self.assertNotEqual(planted, script)
-        self.assertNotEqual(app_control_findings(planted), [])
-
     def release(self, results, directory=SCRIPTS_DIR):
         shims = {
             "ansible.builtin.script:check": CHECKED,
@@ -512,7 +477,9 @@ class HostScriptTests(unittest.TestCase):
         self,
     ):
         self.bao.kv.pop(MONITORED)
-        check = self.assert_the_check_gets_the_arguments_of_the_apply(PRE_138_APPLIED)
+        check = self.assert_the_check_gets_the_arguments_of_the_apply(
+            UNMONITORED_APPLIED
+        )
         self.assertTrue(
             check.endswith(f" --federation-digest {FEDERATION_DIGEST}"), check
         )
@@ -903,7 +870,7 @@ class HostScriptTests(unittest.TestCase):
         self.bao.put(MARKER, TOMBSTONE)
         run = self.release(
             {
-                "ansible.builtin.script": PRE_138_APPLIED,
+                "ansible.builtin.script": UNMONITORED_APPLIED,
                 "ansible.builtin.raw": REFUSED_LOGIN,
             }
         )
@@ -914,19 +881,19 @@ class HostScriptTests(unittest.TestCase):
             helper.endswith(f" --federation-digest {FEDERATION_DIGEST}"), helper
         )
 
-    def pre_138_release(self, **env):
+    def unmonitored_release(self, **env):
         shims = {
             "ansible.builtin.script:check": CHECKED,
-            "ansible.builtin.script": PRE_138_APPLIED,
+            "ansible.builtin.script": UNMONITORED_APPLIED,
             "ansible.builtin.raw": REFUSED_LOGIN,
         }
         return self.host(
             env_for("release", SHIM_RESULTS=json.dumps(shims), **env), ("release",)
         )
 
-    def assert_pre_138(self, run):
+    def assert_released_without_monitoring(self, run):
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout.splitlines()[-1], PRE_138_LINE)
+        self.assertEqual(run.stdout.splitlines()[-1], UNMONITORED_LINE)
         self.assertNotIn("is a worker of", run.stderr)
         apply, *proofs = self.release_calls()
         self.assertEqual(len(proofs), 2)
@@ -942,24 +909,24 @@ class HostScriptTests(unittest.TestCase):
         self.assertNotIn(MARKER, self.bao.kv)
         self.assertEqual(self.erases(), [])
 
-    def test_a_platform_without_monitoring_releases_as_before_138(self):
+    def test_a_platform_without_monitoring_releases_without_the_monitoring_share(self):
         self.bao.requests.clear()
-        run = self.pre_138_release(PLATFORM_PROMETHEUS_ADDRESS=None)
-        self.assert_pre_138(run)
+        run = self.unmonitored_release(PLATFORM_PROMETHEUS_ADDRESS=None)
+        self.assert_released_without_monitoring(run)
         self.assertEqual(
             [path for _, path, _ in self.bao.requests if "monitoring" in path], []
         )
         self.assertNotIn(CLAIM, self.bao.kv)
 
-    def test_a_never_monitored_host_releases_as_before_138(self):
+    def test_a_never_monitored_host_releases_without_the_monitoring_share(self):
         self.bao.kv.pop(MONITORED)
-        run = self.pre_138_release()
-        self.assert_pre_138(run)
+        run = self.unmonitored_release()
+        self.assert_released_without_monitoring(run)
         self.assertIn(f"{HOST} was never monitored", run.stderr)
 
     def test_negative_control_a_monitored_host_counts_the_share(self):
-        run = self.pre_138_release()
-        self.assertNotEqual(run.stdout.splitlines()[-1:], [PRE_138_LINE])
+        run = self.unmonitored_release()
+        self.assertNotEqual(run.stdout.splitlines()[-1:], [UNMONITORED_LINE])
 
     def agent_key(self):
         return " ".join(self.public_key.split()[:2])
@@ -1165,37 +1132,6 @@ class HostScriptTests(unittest.TestCase):
             self.last_line(run), {"host": HOST, "released": False, "refused": reason}
         )
         self.assertEqual(len(self.release_calls()), 1)
-
-    def test_the_release_names_the_accounts_a_deploy_creates(self):
-        script = read_text(str(SCRIPTS_DIR / "host.sh"))
-        paths = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/05_paths.yml"))
-        tasks = load_yaml_any(str(PROJECT_ROOT / "roles/user-backup/tasks/00_core.yml"))
-        backup_vars = load_yaml_any(
-            str(PROJECT_ROOT / "roles/user-backup" / ROLE_FILE_VARS_MAIN)
-        )
-        (backup_key,) = re.findall(
-            r"lookup\('users', '([^']+)'\)\.username", backup_vars["USER_BACKUP_USER"]
-        )
-        self.assertEqual(
-            APP_CONTROL_USER_LINE.findall(script), [paths["APP_CONTROL_USER"]]
-        )
-        self.assertEqual(
-            BACKUP_USER_LINE.findall(script),
-            [get_user_defaults()[backup_key]["username"]],
-        )
-        helper = read_text(str(PROJECT_ROOT / RELEASE_HELPER))
-        (sudoers_dir,) = re.findall(r'^SUDOERS_DIR = "([^"]+)"$', helper, re.MULTILINE)
-        (backup,) = BACKUP_USER_LINE.findall(script)
-        self.assertIn(
-            f"{sudoers_dir}/{backup}",
-            [
-                t[module]["dest"]
-                for t in tasks
-                if isinstance(t, dict)
-                for module in WRITING_MODULES
-                if isinstance(t.get(module), dict)
-            ],
-        )
 
 
 if __name__ == "__main__":

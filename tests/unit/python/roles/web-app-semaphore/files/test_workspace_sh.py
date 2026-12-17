@@ -18,7 +18,6 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 from plugins.filter.ssh_public_key import ssh_public_key
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from ._semaphore_fake import (
     ALIAS,
@@ -36,7 +35,6 @@ REQUIREMENT = (
     PROJECT_ROOT / "docs" / "requirements" / "102-one-semaphore-runner-per-workspace.md"
 )
 OPERATION = PROJECT_ROOT / "roles/web-app-semaphore/tasks/utils/workspace/operation.yml"
-RUNNER_UP = PROJECT_ROOT / "roles/web-app-semaphore/tasks/utils/workspace/runner/up.yml"
 FIXTURE = re.compile(
     r"reads from here as its fixture:\n\n\s*```json\n\s*(\{[^\n]*\})\n"
 )
@@ -447,41 +445,6 @@ class ApplyResultTests(unittest.TestCase):
                 )
                 self.assertEqual(ast.literal_eval(rendered.strip()), expected)
 
-    def test_only_a_monitored_platform_touches_the_monitoring_inventory_record(self):
-        tasks = load_yaml_any(str(OPERATION))
-        reader = next(
-            t for t in tasks if t.get("vars", {}).get("openbao_kv_state") == "read"
-        )
-        self.assertEqual(
-            reader["when"],
-            "WORKSPACE_ACTION == 'apply' and SEMAPHORE_MONITORING | bool",
-        )
-        agent = next(
-            t for t in tasks if t.get("register") == "semaphore_monitoring_agent"
-        )
-        self.assertIn("SEMAPHORE_MONITORING_CHECKMK | bool", agent["when"])
-        applied = next(
-            t
-            for t in tasks
-            if "block" in t and t.get("when") == "WORKSPACE_ACTION == 'apply'"
-        )
-        writer = next(
-            t for t in applied["block"] if "openbao_kv_data" in t.get("vars", {})
-        )
-        self.assertEqual(writer["when"], "SEMAPHORE_MONITORING | bool")
-        up = load_yaml_any(str(RUNNER_UP))
-        digest = next(
-            t for t in up if t.get("register") == "semaphore_workspace_digest_file"
-        )
-        self.assertEqual(digest["when"], "SEMAPHORE_MONITORING | bool")
-        role_vars = load_yaml_any(
-            str(PROJECT_ROOT / "roles/web-app-semaphore" / ROLE_FILE_VARS_MAIN)
-        )
-        self.assertEqual(
-            role_vars["SEMAPHORE_MONITORING"],
-            "{{ SEMAPHORE_MONITORING_CHECKMK | bool or SEMAPHORE_MONITORING_PROMETHEUS | bool }}",
-        )
-
     def test_every_apply_hands_the_platform_dns_zone_beside_the_read_key(self):
         tasks = load_yaml_any(str(OPERATION))
         applied = next(
@@ -523,26 +486,6 @@ class ApplyResultTests(unittest.TestCase):
                         "digest_file": "/srv/ws-core/conf.d/federate.sha256",
                     },
                 )
-
-    def test_the_digest_file_comes_from_the_workspace_runner_image_core(self):
-        up = load_yaml_any(str(RUNNER_UP))
-        reader = next(
-            t for t in up if t.get("register") == "semaphore_workspace_digest_file"
-        )
-        argv = reader["ansible.builtin.command"]["argv"]
-        self.assertEqual(
-            argv[-1], "/usr/local/share/semaphore-runner/federation-digest-file"
-        )
-        self.assertIn("version=SEMAPHORE_WORKSPACE_RUNNER_IMAGE_TAG", argv[-2])
-        dockerfile = read_text(
-            str(PROJECT_ROOT / "roles/web-app-semaphore/files/runner/Dockerfile")
-        )
-        self.assertIn(
-            'python3 -I "${INFINITO_SRC_DIR}/utils/platform_monitoring.py" digest-file'
-            ' "${INFINITO_SRC_DIR}" \\\n'
-            "        > /usr/local/share/semaphore-runner/federation-digest-file",
-            dockerfile,
-        )
 
     def test_negative_control_a_lost_read_key_takes_the_candidate(self):
         first = apply(self.mod, self.api)

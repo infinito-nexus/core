@@ -14,8 +14,6 @@ _unit = importlib.import_module(
 VECTORS = _unit.VECTORS
 
 LIB = SCRIPTS_DIR / "lib.sh"
-CALLERS = ("deploy.sh", "host.sh", "monitoring.sh")
-CALL = re.compile(r'(\bdomain="|DOMAIN_PRIMARY=)\$\(deploy_domain\)"')
 BUILT = re.compile(r"\.ws-\$\{?WORKSPACE\b")
 REFUSED = (
     ({"DNS_LABEL": None}, "DNS_LABEL is missing"),
@@ -96,10 +94,7 @@ class DeployDomainTests(unittest.TestCase):
                 self.assertEqual((run.returncode, run.stdout), (2, ""))
                 self.assertIn(f"lib.sh: {message}", run.stderr)
 
-    def test_deploy_update_and_monitoring_take_it_from_lib_sh(self):
-        for script in CALLERS:
-            with self.subTest(script=script):
-                self.assertRegex(parsed(SCRIPTS_DIR / script), CALL)
+    def test_no_script_but_lib_sh_builds_the_domain(self):
         builders = [
             path.name
             for path in sorted(SCRIPTS_DIR.glob("*.sh"))

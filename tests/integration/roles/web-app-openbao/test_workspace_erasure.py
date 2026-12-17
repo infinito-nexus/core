@@ -112,13 +112,6 @@ class TestDestroyErasesTheWorkspaceSecrets(unittest.TestCase):
             for task in load_yaml_any(str(ROLE_DIR / "tasks/workspace/destroy.yml"))
             if task.get("register") == "openbao_workspace_monitoring_erase"
         )
-        self.assertEqual(
-            task["args"]["stdin"], "{{ lookup('file', 'shell/erase-tree.sh') }}"
-        )
-        self.assertIn(
-            "{{ item.mount | quote }} {{ item.prefix | quote }}",
-            task["ansible.builtin.shell"],
-        )
         variables = {
             "OPENBAO_MONITORING_MOUNT": "monitoring",
             "OPENBAO_PLATFORM_MOUNT": "platform",

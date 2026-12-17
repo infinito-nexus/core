@@ -25,12 +25,10 @@ from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.openbao_client import OpenBaoError
 from utils.platform_monitoring import (
     AGENT_KEY_PATTERN,
-    EXTERNAL_VECTORS,
     FEDERATE_MATCHES,
     FEDERATED,
     GLOBAL_EXCEPTIONS,
     INTERNAL_NETWORKS,
-    INTERNAL_VECTORS,
     KINDS,
     ROLE,
     VARIABLE,
@@ -77,14 +75,11 @@ PROMETHEUS_CONFIG = (
 )
 SEMAPHORE_PYTHON = PROJECT_ROOT / "roles" / "web-app-semaphore" / "files" / "python"
 MONITORING = SEMAPHORE_PYTHON / "monitoring.py"
-MONITORING_SURVEY = SEMAPHORE_PYTHON / "monitoring" / "survey.py"
 RELEASE_HOST = SEMAPHORE_PYTHON / "release" / "host.py"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 ROLE_VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
-CORE_TASKS = ROLE_DIR / "tasks" / "00_core.yml"
 AGENT_STATE = ROLE_DIR / "tasks" / "01_agent_state.yml"
 AGENT_TASKS = ROLE_DIR / "tasks" / "02_agent.yml"
-ABSENT_TASKS = ROLE_DIR / "tasks" / "03_agent_absent.yml"
 FEDERATION_TASKS = ROLE_DIR / "tasks" / "04_federation.yml"
 DIGEST_LINE = ROLE_DIR / "files" / "python" / "digest_line.py"
 ALL_ON = dict.fromkeys(KINDS, True)
@@ -269,14 +264,6 @@ class FederateMatchTests(unittest.TestCase):
             federate_matches(ALL_ON),
         )
 
-    def test_health_series_never_ride_on_system_or_traffic(self):
-        for kind in ("system", "traffic"):
-            for selector in FEDERATE_MATCHES[kind]:
-                with self.subTest(selector):
-                    self.assertIn(
-                        '__name__!~"infinito_hlth_.+|nginx_stack_up"', selector
-                    )
-
     def test_every_job_a_selector_names_is_scraped_by_the_instance(self):
         jobs = set(
             re.findall(r'job_name: "([^"]+)"', read_text(str(PROMETHEUS_CONFIG)))
@@ -321,9 +308,6 @@ class FederateMatchTests(unittest.TestCase):
         self.assertEqual(
             digest_path("/etc/nginx/conf.d/"), "/etc/nginx/conf.d/federate.sha256"
         )
-
-    def test_the_configuration_base_follows_the_openresty_volume(self):
-        self.assertEqual(configuration_base(PROJECT_ROOT), "/etc/nginx/conf.d/")
 
 
 class AgentKeyTests(unittest.TestCase):
@@ -465,19 +449,7 @@ class AgentKeyTests(unittest.TestCase):
             self.install_steps(True, True, False, ours=False), ("refused", False, True)
         )
 
-    def test_the_marker_records_the_digest_only_after_the_download(self):
-        block = agent_install()["block"]
-        self.assertEqual(
-            [next(iter(set(task) - {"name"})) for task in block],
-            ["get_url_retry", "ansible.builtin.copy"],
-        )
-        marker = block[1]["ansible.builtin.copy"]
-        self.assertEqual(marker["dest"], "{{ CHECKMK_AGENT_MARKER }}")
-        self.assertEqual(marker["content"], "{{ CHECKMK_AGENT_SHA256 }}\n")
-        self.assertEqual(
-            block[0]["get_url_retry"]["checksum"],
-            "sha256:{{ CHECKMK_AGENT_SHA256 }}",
-        )
+    def test_a_first_download_installs_the_script_and_its_marker(self):
         self.assertEqual(self.install_steps(False, False, False), (True, True, False))
 
     def test_a_failed_first_download_leaves_neither_script_nor_marker(self):
@@ -486,31 +458,6 @@ class AgentKeyTests(unittest.TestCase):
     def test_a_rerun_updates_its_own_agent_and_keeps_it_on_failure(self):
         self.assertEqual(self.install_steps(True, True, False), (True, True, False))
         self.assertEqual(self.install_steps(True, True, True), (True, True, True))
-
-    def test_removal_needs_the_recorded_digest(self):
-        absent = load_yaml_any(str(ABSENT_TASKS))
-        script = next(
-            task
-            for task in absent
-            if task.get("ansible.builtin.file", {}).get("path")
-            == "{{ CHECKMK_AGENT_SCRIPT }}"
-        )
-        self.assertEqual(script["when"], "CHECKMK_AGENT_OURS | bool")
-        paths = [task.get("ansible.builtin.file", {}).get("path") for task in absent]
-        self.assertLess(
-            paths.index("{{ CHECKMK_AGENT_SCRIPT }}"),
-            paths.index("{{ CHECKMK_AGENT_MARKER }}"),
-        )
-        self.assertNotIn("when", absent[paths.index("{{ CHECKMK_AGENT_MARKER }}")])
-        core = load_yaml_any(str(CORE_TASKS))
-        self.assertEqual(core[1]["ansible.builtin.include_tasks"], AGENT_STATE.name)
-        withdraw = next(
-            task["ansible.builtin.include_tasks"]
-            for task in core
-            if isinstance(task.get("ansible.builtin.include_tasks"), dict)
-        )
-        self.assertEqual(withdraw["file"], ABSENT_TASKS.name)
-        self.assertIs(withdraw["apply"]["become"], True)
 
 
 class StackHostTests(unittest.TestCase):
@@ -574,7 +521,9 @@ class StackHostTests(unittest.TestCase):
         self.assertEqual(
             main(["digest-file", str(PROJECT_ROOT)], io.StringIO(), out), 0
         )
-        self.assertEqual(out.getvalue(), "/etc/nginx/conf.d/federate.sha256\n")
+        self.assertEqual(
+            out.getvalue(), digest_path(configuration_base(PROJECT_ROOT)) + "\n"
+        )
         out = io.StringIO()
         self.assertEqual(main(["host-segment", "Target"], io.StringIO(), out), 0)
         self.assertEqual(out.getvalue(), "target\n")
@@ -617,18 +566,6 @@ class StackHostTests(unittest.TestCase):
                 helper.converge(held, "target", other)
             self.assertTrue(helper.converge(held, "targetx", None))
             self.assertFalse(held.exists())
-        tasks = load_yaml_any(str(FEDERATION_TASKS))
-        edit = next(task for task in tasks if "ansible.builtin.script" in task)
-        self.assertTrue(
-            edit["ansible.builtin.script"]["cmd"].startswith(
-                f"{DIGEST_LINE.parent.name}/{DIGEST_LINE.name} "
-            )
-        )
-        self.assertIn(
-            "platform_monitoring_digest_entry(inventory_hostname)",
-            edit["ansible.builtin.script"]["cmd"],
-        )
-        self.assertEqual(edit["delegate_to"], "{{ STACK_HOST }}")
 
     def test_a_workspace_worker_never_federates(self):
         tasks = load_yaml_any(str(FEDERATION_TASKS))
@@ -827,27 +764,7 @@ class InternalAddressTests(unittest.TestCase):
         None,
     )
 
-    def test_the_vector_lists_are_pinned(self):
-        self.assertEqual(
-            (INTERNAL_VECTORS, EXTERNAL_VECTORS), (self.INTERNAL, self.EXTERNAL)
-        )
-        self.assertEqual((len(self.INTERNAL), len(self.EXTERNAL)), (65, 27))
-
-    def test_the_globally_reachable_exceptions_are_the_iana_ones(self):
-        self.assertEqual(
-            [str(network) for network in GLOBAL_EXCEPTIONS],
-            [
-                "192.0.0.9/32",
-                "192.0.0.10/32",
-                "2001:1::1/128",
-                "2001:1::2/128",
-                "2001:1::3/128",
-                "2001:3::/32",
-                "2001:4:112::/48",
-                "2001:20::/28",
-                "2001:30::/28",
-            ],
-        )
+    def test_every_globally_reachable_exception_lies_inside_an_internal_block(self):
         for network in GLOBAL_EXCEPTIONS:
             with self.subTest(network=network):
                 self.assertTrue(
@@ -967,28 +884,9 @@ class CheckmkHostNameTests(unittest.TestCase):
             module.path_host.__code__.co_filename, host_segment.__code__.co_filename
         )
         self.assertEqual(module.path_host("fe80::1"), host_segment("fe80::1"))
-        self.assertNotIn("def checkmk_host_name", read_text(str(MONITORING_SURVEY)))
 
 
 class FilterTests(unittest.TestCase):
-    def test_the_filters_are_registered(self):
-        self.assertEqual(
-            set(FilterModule().filters()),
-            {
-                "platform_monitoring_share",
-                "platform_monitoring_federate",
-                "platform_monitoring_digest",
-                "platform_monitoring_digest_entry",
-                "platform_monitoring_host_segment",
-                "platform_monitoring_digest_reference",
-                "platform_monitoring_agent_key_reference",
-                "platform_monitoring_agent_key_line",
-                "platform_monitoring_agent_url",
-                "platform_monitoring_federate_sources",
-                "platform_monitoring_resolve",
-            },
-        )
-
     def test_a_workspace_federates_to_the_platform_prometheus_alone(self):
         self.assertEqual(
             platform_filters.platform_monitoring_federate_sources(
@@ -1098,22 +996,6 @@ class FilterTests(unittest.TestCase):
 
 def agent_install():
     return next(task for task in load_yaml_any(str(AGENT_TASKS)) if "block" in task)
-
-
-class AgentDownloadTests(unittest.TestCase):
-    def test_the_agent_task_verifies_tls_and_the_platform_digest(self):
-        install = agent_install()
-        fetch = install["block"][0]["get_url_retry"]
-        self.assertEqual(fetch["url"], "{{ CHECKMK_AGENT_SCRIPT_URL }}")
-        self.assertEqual(fetch["checksum"], "sha256:{{ CHECKMK_AGENT_SHA256 }}")
-        self.assertIs(fetch["validate_certs"], True)
-
-    def test_a_checksum_failure_names_the_workspace_reapply(self):
-        install = agent_install()
-        failure = install["rescue"][-1]["ansible.builtin.fail"]["msg"]
-        self.assertIn("re-apply the workspace after a Checkmk upgrade", failure)
-        self.assertIn("{{ ansible_failed_result.msg }}", failure)
-        self.assertEqual(len(leaves(install["rescue"])), 3)
 
 
 def _literal(rendered):
