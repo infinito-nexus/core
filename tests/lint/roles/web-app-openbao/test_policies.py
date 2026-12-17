@@ -12,7 +12,7 @@ ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
 STAGED_POLICY = re.compile(r"^policies/(?P<name>[a-z0-9-]+)\.hcl\.j2$")
 MACHINE_POLICIES = {"ansible-admin"}
 
-_unit = importlib.import_module("tests.unit.python.roles.web-app-openbao.test_policies")
+_unit = importlib.import_module("tests.unit.python.roles.web-app-openbao._policy_support")
 NEW_MOUNTS = _unit.NEW_MOUNTS
 literal_vars = _unit.literal_vars
 
