@@ -82,14 +82,24 @@ def load_bootstrap(path: str) -> dict:
     return {key: str(data[key]) for key in BOOTSTRAP_KEYS}
 
 
+def _importable(raw: str | None) -> list:
+    try:
+        names = json.loads(raw or "[]")
+    except ValueError:
+        names = None
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise VaultError("HERMES_VAULT_IMPORTABLE_ENV is no JSON list of names")
+    return names
+
+
 class Settings:
     def __init__(self, env: dict) -> None:
         """Args:
             env: the process environment the deploy rendered.
 
         Raises:
-            VaultError: a required setting is unset or the exports are no
-                JSON mapping.
+            VaultError: a required setting is unset, the exports are no
+                JSON mapping or the importable names are no JSON list.
         """
         missing = [name for name in SETTINGS.values() if not env.get(name)]
         if missing:
@@ -98,6 +108,7 @@ class Settings:
             env[name] for name in SETTINGS.values()
         )
         self.log = env.get("HERMES_VAULT_LOG", "")
+        self.importable = _importable(env.get("HERMES_VAULT_IMPORTABLE_ENV"))
         try:
             self.exports = json.loads(env.get("HERMES_VAULT_EXPORTS") or "{}")
         except ValueError:
@@ -134,11 +145,19 @@ class KeePass:
         self._master = master
         self._runner = runner
 
-    def run(self, *args: str, check: bool = True, repeat: bool = False) -> str:
+    def run(
+        self,
+        *args: str,
+        check: bool = True,  # nocheck: clean.default-value -- only -p prompts
+        repeat: bool = False,
+        secrets: tuple = (),
+    ) -> str:
         """Args:
             args: the keepassxc-cli command and its arguments.
             check: raise on a failed command.
             repeat: send the master password twice, as db-create asks.
+            secrets: one line each on stdin after the master password, for the
+                prompts of ``-p``; never part of the command line.
 
         Returns:
             The command's standard output.
@@ -148,6 +167,7 @@ class KeePass:
                 names the command only, never an input.
         """
         stdin = f"{self._master}\n" * (2 if repeat else 1)
+        stdin += "".join(f"{secret}\n" for secret in secrets)
         code, out, _ = self._runner(["keepassxc-cli", *args], stdin)
         if code != 0 and check:
             raise VaultError(f"keepassxc-cli {args[0]} failed with exit code {code}")
@@ -435,6 +455,37 @@ class Vault:
 
         self._write("import-file", entry, operation)
         return "stored"
+
+    def import_env(self, entry: str, variable: str, env: dict) -> None:
+        """Args:
+            entry: the entry whose password is set; created when missing.
+            variable: the environment variable holding the password; it must be
+                on the importable list.
+            env: the environment to read the variable from.
+
+        Raises:
+            VaultError: the variable is not importable, unset, empty or spans
+                lines; the error names the variable only, never its value.
+        """
+        if variable not in self.settings.importable:
+            raise VaultError(f"{variable} is not an importable variable")
+        value = env.get(variable) or ""
+        if not value:
+            raise VaultError(f"{variable} is unset or empty")
+        if "\n" in value:
+            raise VaultError(f"{variable} spans lines")
+
+        def operation(database: str) -> None:
+            if self.keepass.run("show", "-q", "--", database, entry, check=False) == "":
+                self._groups(database, entry)
+                command = "add"
+            else:
+                command = "edit"
+            self.keepass.run(
+                command, "-q", "-p", "--", database, entry, secrets=(value,)
+            )
+
+        self._write("import-env", entry, operation)
 
     def exports(self) -> list:
         """Returns:

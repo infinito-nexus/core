@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 STORE_FILE = "credential_store.py"
 TOOL_NAME = "credential_vault"
 TOOLSET = "infinito_vault"
-ACTIONS = ("list", "show", "add", "edit", "delete")
+ACTIONS = ("list", "show", "add", "edit", "delete", "import_env")
 
 
 def _load_store() -> object:
@@ -30,39 +30,52 @@ def _load_store() -> object:
 store = _load_store()
 
 
-def handle(args: dict, vault_factory: Callable[[], object] | None = None) -> str:
+def handle(
+    args: dict,
+    vault_factory: Callable[[], object] | None = None,
+    env: dict | None = None,
+) -> str:
     """Args:
         args: the tool call arguments of the agent.
         vault_factory: builds the vault; the environment's by default.
+        env: the environment ``import_env`` reads; the process's by default.
 
     Returns:
         The JSON answer of the tool, an ``error`` key on failure.
     """
+    environment = dict(os.environ) if env is None else env
     try:
-        factory = vault_factory or (
-            lambda: store.Vault(store.Settings(dict(os.environ)))
-        )
-        return json.dumps(_dispatch(factory(), args))
+        factory = vault_factory or (lambda: store.Vault(store.Settings(environment)))
+        return json.dumps(_dispatch(factory(), args, environment))
     except (store.VaultError, ValueError) as error:
         return json.dumps({"error": str(error)})
 
 
-def _dispatch(vault: object, args: dict) -> dict:
+def _dispatch(vault: object, args: dict, env: dict) -> dict:
     action = args.get("action")
     entry = str(args.get("entry") or "")
     if action not in ACTIONS:
         raise store.VaultError(f"action must be one of {', '.join(ACTIONS)}")
-    if action != "list" and not entry:
-        raise store.VaultError(f"{action} needs an entry")
     if action == "list":
         return {"entries": vault.list(str(args.get("group") or ""))}
+    if not entry:
+        raise store.VaultError(f"{action} needs an entry")
     if action == "show":
         return {"entry": entry, "fields": vault.show(entry)}
     if action == "delete":
-        return {
-            "entry": entry,
-            "result": vault.delete(entry, True),
-        }
+        return {"entry": entry, "result": vault.delete(entry, True)}
+    if action == "import_env":
+        return _import_env(vault, entry, args, env)
+    return _store(vault, action, entry, args)
+
+
+def _import_env(vault: object, entry: str, args: dict, env: dict) -> dict:
+    variable = str(args.get("variable") or "")
+    vault.import_env(entry, variable, env)
+    return {"entry": entry, "variable": variable, "result": "stored"}
+
+
+def _store(vault: object, action: str, entry: str, args: dict) -> dict:
     options = {key: str(args.get(key) or "") for key in ("username", "url", "notes")}
     length = _length(args.get("length"))
     if action == "add":
@@ -89,9 +102,10 @@ def _length(value: object) -> int:
 SCHEMA = {
     "description": (
         "Your own credential vault, a KeePassXC database in your Nextcloud. list and show entries, "
-        "add an entry with a generated password, edit one, or delete one. Passwords never appear "
-        "in an answer; services get them at start-up. A delete waits until the operator "
-        "approves it."
+        "add an entry with a generated password, edit one, or delete one. import_env stores the "
+        "value of an allowlisted environment variable (variable) as an entry's password. "
+        "Passwords never appear in an answer; services get them at start-up. A delete waits "
+        "until the operator approves it."
     ),
     "parameters": {
         "type": "object",
@@ -99,6 +113,10 @@ SCHEMA = {
             "action": {"type": "string", "enum": list(ACTIONS)},
             "entry": {"type": "string", "description": "Entry path, e.g. Mail/walle"},
             "group": {"type": "string"},
+            "variable": {
+                "type": "string",
+                "description": "Environment variable name for import_env, e.g. GITHUB_TOKEN",
+            },
             "username": {"type": "string"},
             "url": {"type": "string"},
             "notes": {"type": "string"},

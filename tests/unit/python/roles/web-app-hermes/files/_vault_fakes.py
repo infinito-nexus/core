@@ -78,7 +78,7 @@ def _option(argv: list, flag: str, default: str = "") -> str:
 
 
 def _entry_command(
-    command: str, rest: list, words: list, entries: dict
+    command: str, rest: list, words: list, entries: dict, stdin: str
 ) -> tuple[int, str, str] | None:
     entry = words[1]
     exists = entry in entries
@@ -108,21 +108,27 @@ def _entry_command(
     if command == "attachment-import":
         entries[entry].setdefault("attachments", {})[words[2]] = read(Path(words[3]))
     else:
-        record = entries.setdefault(
-            entry,
-            {
-                "Title": entry.rsplit("/", 1)[-1],
-                "UserName": "",
-                "Password": "",
-                "URL": "",
-            },
-        )
-        record["UserName"] = _option(rest, "-u", record["UserName"])
-        record["URL"] = _option(rest, "--url", record["URL"])
-        if "-g" in rest:
-            record["Password"] = "g" * int(_option(rest, "-L", "20")) + str(next(CLOCK))
+        _write_record(entry, rest, entries, stdin)
     entries[entry]["modified"] = next(CLOCK)
     return None
+
+
+def _write_record(entry: str, rest: list, entries: dict, stdin: str) -> None:
+    record = entries.setdefault(
+        entry,
+        {
+            "Title": entry.rsplit("/", 1)[-1],
+            "UserName": "",
+            "Password": "",
+            "URL": "",
+        },
+    )
+    record["UserName"] = _option(rest, "-u", record["UserName"])
+    record["URL"] = _option(rest, "--url", record["URL"])
+    if "-g" in rest:
+        record["Password"] = "g" * int(_option(rest, "-L", "20")) + str(next(CLOCK))
+    if "-p" in rest:
+        record["Password"] = stdin.split("\n")[1]
 
 
 def fake_keepass(argv: list, stdin: str) -> tuple[int, str, str]:
@@ -158,7 +164,7 @@ def fake_keepass(argv: list, stdin: str) -> tuple[int, str, str]:
             if name not in entries or value["modified"] > entries[name]["modified"]:
                 entries[name] = value
     else:
-        answer = _entry_command(command, rest, words, entries)
+        answer = _entry_command(command, rest, words, entries, stdin)
         if answer is not None:
             return answer
     database.write_text(json.dumps(data))
@@ -272,8 +278,9 @@ class VaultCase:
             )
         )
 
-    def env(self, exports: dict | None = None) -> dict:
+    def env(self, exports: dict | None = None, importable: list | None = None) -> dict:
         return {
+            "HERMES_VAULT_IMPORTABLE_ENV": json.dumps(importable or []),
             "HERMES_VAULT_URL": f"http://127.0.0.1:{self.server.server_address[1]}/",
             "HERMES_VAULT_USER": USER,
             "HERMES_VAULT_PATH": self.store.path,
@@ -282,8 +289,13 @@ class VaultCase:
             "HERMES_VAULT_EXPORTS": json.dumps(exports or {}),
         }
 
-    def vault(self, exports: dict | None = None) -> object:
-        return STORE.Vault(STORE.Settings(self.env(exports)), fake_keepass)
+    def vault(
+        self,
+        exports: dict | None = None,
+        importable: list | None = None,
+        runner: object = fake_keepass,  # nocheck: clean.default-value -- fixture
+    ) -> object:
+        return STORE.Vault(STORE.Settings(self.env(exports, importable)), runner)
 
     def stored(self) -> dict:
         return json.loads(self.store.body)["entries"]
