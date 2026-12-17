@@ -3,7 +3,7 @@ from __future__ import annotations
 TERMINAL_MODES = ("sandbox", "user", "root")
 INCUS_GUEST_TYPES = ("lxc", "kvm")
 SSH_BACKEND = "ssh"
-BOT_DESKTOP_PLACEMENTS = ("auto", "terminal", "gateway")
+BOT_DESKTOP_LOCATIONS = ("auto", "terminal", "gateway")
 VAULT_CREDENTIALS = {
     "vault_nextcloud_app_password": "vault_nextcloud_app_password or secrets.credentials.account_password",
     "vault_master_password": "vault_master_password",
@@ -117,19 +117,19 @@ def hermes_charter_refusals(charter: dict) -> list[str]:
     ]
 
 
-def hermes_bot_desktop_refusals(placement: str) -> list[str]:
+def hermes_bot_desktop_refusals(location: str) -> list[str]:
     """Args:
-        placement: services.hermes.bot_desktop.placement.
+        location: services.hermes.bot_desktop.location.
 
     Returns:
-        One refusal naming the accepted values when the placement is none of
+        One refusal naming the accepted values when the location is none of
         them; empty otherwise.
     """
-    if placement in BOT_DESKTOP_PLACEMENTS:
+    if location in BOT_DESKTOP_LOCATIONS:
         return []
     return [
-        f"services.hermes.bot_desktop.placement {placement!r} must be one of"
-        f" {', '.join(BOT_DESKTOP_PLACEMENTS)}"
+        f"services.hermes.bot_desktop.location {location!r} must be one of"
+        f" {', '.join(BOT_DESKTOP_LOCATIONS)}"
     ]
 
 

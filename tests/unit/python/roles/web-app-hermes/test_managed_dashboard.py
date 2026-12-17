@@ -72,7 +72,7 @@ AGENT_DEFAULTS = {
     "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
     "HERMES_CODEX_ENABLED": False,
     "HERMES_CODEX_MODEL": "",
-    "HERMES_BOT_DESKTOP_PLACEMENT": "auto",
+    "HERMES_BOT_DESKTOP_LOCATION": "auto",
 }
 CODEX_ON = {"HERMES_CODEX_ENABLED": True, "HERMES_CODEX_MODEL": "sample-codex"}
 
@@ -306,12 +306,12 @@ class TestDefaultModel(unittest.TestCase):
                 parsed = _rendered(False, {}, [], agent=agent)["parsed"]
                 self.assertEqual(enabled, parsed["plugins"]["enabled"])
 
-    def test_the_declared_desktop_placement_reaches_the_agent(self) -> None:
-        for placement in ("auto", "terminal", "gateway"):
-            with self.subTest(placement=placement):
-                agent = {"HERMES_BOT_DESKTOP_PLACEMENT": placement}
+    def test_the_declared_desktop_location_reaches_the_agent(self) -> None:
+        for location in ("auto", "terminal", "gateway"):
+            with self.subTest(location=location):
+                agent = {"HERMES_BOT_DESKTOP_LOCATION": location}
                 parsed = _rendered(False, {}, [], agent=agent)["parsed"]
-                self.assertEqual({"placement": placement}, parsed["bot_desktop"])
+                self.assertEqual({"placement": location}, parsed["bot_desktop"])
 
 
 if __name__ == "__main__":

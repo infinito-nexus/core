@@ -27,7 +27,7 @@ hermes:
     enabled: false
     model: ""
   bot_desktop:
-    placement: auto
+    location: auto
   min_context: 64000
   min_storage: 1146MB
   cpus: "2.0"

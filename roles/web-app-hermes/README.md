@@ -98,7 +98,7 @@ With `user` or `root`, `config.yaml` sets `terminal.backend: ssh` towards `host.
 - **N3:** The deploy stays authoritative; every run reconciles the account, the key and the rights.
 - **N4:** CPU, memory and disk limits are those the Incus host declares for the instance.
 
-`services.hermes.bot_desktop.placement` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`, which the container seeds again on every start. `auto`, the default, lets Hermes follow the terminal backend: with `user` or `root` that is the SSH host, which carries no desktop stack (Xvnc, Xfce), so the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal mode. Any other value fails the deploy naming the three.
+`services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`, which the container seeds again on every start; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow the terminal backend: with `user` or `root` that is the SSH host, which carries no desktop stack (Xvnc, Xfce), so the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal mode. Any other value fails the deploy naming the three.
 
 Roll back to a snapshot on the Incus host with `incus snapshot restore --diskonly --project home-<instance> <instance> <snapshot>`, or from inside the instance by creating the snapshot `restore-to-<snapshot>`, which the host helper serves.
 

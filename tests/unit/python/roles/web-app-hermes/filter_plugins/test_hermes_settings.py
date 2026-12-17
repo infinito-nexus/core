@@ -36,16 +36,16 @@ class TestCharterRefusals(unittest.TestCase):
 
 
 class TestBotDesktopRefusals(unittest.TestCase):
-    def test_every_hermes_placement_passes(self) -> None:
-        for placement in ("auto", "terminal", "gateway"):
-            with self.subTest(placement=placement):
-                self.assertEqual([], SETTINGS.hermes_bot_desktop_refusals(placement))
+    def test_every_hermes_location_passes(self) -> None:
+        for location in ("auto", "terminal", "gateway"):
+            with self.subTest(location=location):
+                self.assertEqual([], SETTINGS.hermes_bot_desktop_refusals(location))
 
-    def test_any_other_placement_is_refused_naming_the_accepted_ones(self) -> None:
-        for placement in ("", "host", "Gateway"):
-            with self.subTest(placement=placement):
-                [refusal] = SETTINGS.hermes_bot_desktop_refusals(placement)
-                self.assertIn("services.hermes.bot_desktop.placement", refusal)
+    def test_any_other_location_is_refused_naming_the_accepted_ones(self) -> None:
+        for location in ("", "host", "Gateway"):
+            with self.subTest(location=location):
+                [refusal] = SETTINGS.hermes_bot_desktop_refusals(location)
+                self.assertIn("services.hermes.bot_desktop.location", refusal)
                 self.assertIn("gateway", refusal)
 
 
