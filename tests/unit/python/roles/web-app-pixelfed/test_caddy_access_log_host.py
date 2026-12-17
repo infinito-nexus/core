@@ -33,7 +33,7 @@ LOOKUPS = {"container": _container.LookupModule, "volume": _volume.LookupModule}
 
 def _rendered(play_vars: dict[str, str]) -> str:
     context = {**play_vars, "application_id": ROLE_VARS["application_id"]}
-    env = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders a host path, never HTML
+    env = jinja2.Environment(autoescape=True, undefined=jinja2.StrictUndefined)
     env.filters["path_join"] = path_join
 
     def lookup(name: str, *terms: str):
