@@ -20,7 +20,7 @@ from cli.contributing.network.ports.suggest.__main__ import suggest_single_ports
 from utils.agents.naming import IAM_USERNAME_MAX_LENGTH
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
+from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.distros import galaxy_platforms
 from utils.i18n.languages import SOURCE_LANGUAGE, catalog_languages, load_languages
 from utils.licensing.rights import table
@@ -224,7 +224,7 @@ def _yaml_scalar(value: Any) -> str:
 def _yaml_key(value: Any) -> str:
     text = str(value)
     try:
-        plain = yaml.safe_load(f"{text}: 0") == {text: 0}
+        plain = load_yaml_str(f"{text}: 0") == {text: 0}
     except yaml.YAMLError:
         plain = False
     return text if plain else _yaml_scalar(text)
