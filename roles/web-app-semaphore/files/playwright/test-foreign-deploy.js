@@ -4,6 +4,7 @@ const { test, expect, chromium } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion, requireDotenvValue } = require("./personas");
 const { ANSI } = require("./personas/utils/workspace");
+const { requireSuite } = require("./workspace-fixture");
 
 const SETUP_MS = 5 * 60_000;
 const DEPLOY_RUN_MS = 60 * 60_000;
@@ -160,6 +161,7 @@ exports.register = function (shared) {
       updatePass,
       "DEPLOY_IS_UPDATE=true: the shared target is reset once per round, before the first pass, whose run of this scenario claimed it",
     );
+    requireSuite();
     shared.skipUnlessServiceEnabled("sso");
     test.setTimeout(resolveTimeout(SETUP_MS + DEPLOY_RUN_MS + TARGET_ANSWER_MS));
     const platformHost = requireDotenvValue(process.env.SEMAPHORE_WORKSPACES_PLATFORM_HOST, "SEMAPHORE_WORKSPACES_PLATFORM_HOST");

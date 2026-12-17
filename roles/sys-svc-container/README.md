@@ -68,6 +68,15 @@ Two limits:
 - It caps, it does not reserve. Handing one container every CPU removes the backpressure that keeps it from crowding out a parallel deploy, and nothing stops several services from each claiming `100%`.
 - The resource budget the `ressources` CLI and the variant lint compute parses `cpus` as a plain float, so a service written as a percentage contributes nothing to that total.
 
+## Swarm update order
+
+[deploy.yml.j2](templates/deploy.yml.j2) reads `services.<service>.update_order` of the role's `meta/services.yml` the same way and renders it as `deploy.update_config.order`. Without the key no `order` is rendered and Swarm applies its own `stop-first` default. Set `update_order: stop-first` on a service whose old and new task must never run side by side, for example one that owns a node-local store or keeps state that a second process would split:
+
+```yaml
+openbao:
+  update_order: stop-first
+```
+
 ## GPU
 
 [00_core.yml](tasks/00_core.yml) stats `/dev/nvidia0` and `SYS_SVC_CONTAINER_GPU_DRIVER` (`/usr/bin/nvidia-smi`). A host counts as a GPU host only when both exist: then [gpu.yml](tasks/00_core/gpu.yml) installs the container toolkit and publishes the devices, and [`lookup('gpu', …)`](../../plugins/lookup/gpu.py) hands them to every service that declares `gpu: true`.

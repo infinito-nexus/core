@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const dgram = require("node:dgram");
 const dns = require("node:dns");
+const fs = require("node:fs");
 const https = require("node:https");
 const net = require("node:net");
 const tls = require("node:tls");
@@ -63,7 +64,6 @@ const ROUTE53_CONTENT_TYPE = "text/xml";
 const ROUTE53_SIGNED_HEADERS = "content-type;host;x-amz-date";
 const PROVIDER_ROLES = { incus: "svc-virt-incus", proxmox: "web-app-proxmox" };
 const PROVIDERS = ["incus", "proxmox"];
-const JWT_MOUNT = "jwt";
 const STORE_SEMAPHORE_PATH = "store/semaphore";
 const GUEST = "guest";
 const RUN_AND_READ = 1 | 128;
@@ -113,37 +113,8 @@ const TSIG_FUDGE = 300;
 const UPDATE_TTL = 60;
 const DNS_UPDATE_SENDS = 2;
 const CONTROL_ADDRESS = "192.0.2.53";
-const CURL_CA = '${cacert[@]+"${cacert[@]}"}';
 const OWN_TENANT_PATH = (workspace) => `${TENANT_MOUNT}/data/ws-${workspace}/playwright-isolation-probe`;
-const ISOLATION_PROBE_SCRIPT = [
-  "set -euo pipefail",
-  "for name in $(compgen -e); do printf 'PROBE env %s\\n' \"${name}\"; done",
-  'origin="$1"; cafile="$2"; role="$3"; shift 3',
-  'cacert=(); if [ -f "${cafile}" ]; then cacert=(--cacert "${cafile}"); fi',
-  "body=$(python3 -c 'import json, os, sys; print(json.dumps({\"role\": sys.argv[1], \"jwt\": os.environ[\"SEMAPHORE_JWT\"]}))' \"${role}\")",
-  `token=$(printf '%s' "\${body}" | curl -sS ${CURL_CA} -X POST -H 'Content-Type: application/json' --data @- "\${origin}/v1/auth/${JWT_MOUNT}/login" | python3 -c 'import json, sys; print(json.load(sys.stdin)["auth"]["client_token"])')`,
-  "[ -n \"${token}\" ] || { printf 'PROBE login failed\\n'; exit 1; }",
-  `for path in "$@"; do printf 'PROBE status %s %s\\n' "\${path}" "$(curl -sS -o /dev/null -w '%{http_code}' ${CURL_CA} -H "X-Vault-Token: \${token}" "\${origin}/v1/\${path}")"; done`,
-  `curl -sS -o /dev/null ${CURL_CA} -X POST -H "X-Vault-Token: \${token}" "\${origin}/v1/auth/token/revoke-self"`,
-  "",
-].join("\n");
-const LOGIN_STATUS_SCRIPT = [
-  "set -euo pipefail",
-  'origin="$1"; cafile="$2"; shift 2',
-  'cacert=(); if [ -f "${cafile}" ]; then cacert=(--cacert "${cafile}"); fi',
-  'answer="$(mktemp)"',
-  'for role in "$@"; do',
-  "  body=$(python3 -c 'import json, os, sys; print(json.dumps({\"role\": sys.argv[1], \"jwt\": os.environ[\"SEMAPHORE_JWT\"]}))' \"${role}\")",
-  `  status=$(printf '%s' "\${body}" | curl -sS ${CURL_CA} -o "\${answer}" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data @- "\${origin}/v1/auth/${JWT_MOUNT}/login")`,
-  "  printf 'PROBE login %s %s\\n' \"${role}\" \"${status}\"",
-  '  if [ "${status}" = 200 ]; then',
-  `    token=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["auth"]["client_token"])' < "\${answer}")`,
-  `    curl -sS -o /dev/null ${CURL_CA} -X POST -H "X-Vault-Token: \${token}" "\${origin}/v1/auth/token/revoke-self"`,
-  "  fi",
-  "done",
-  'rm -f "${answer}"',
-  "",
-].join("\n");
+const OPENBAO_PROBE = "openbao_probe.py";
 const LOGIN_REFUSED = ["400", "403"];
 
 /**
@@ -1502,7 +1473,7 @@ async function workspaceProbe(shared, fixture, paths) {
     shared,
     fixture,
     fixture.result.project_id,
-    ISOLATION_PROBE_SCRIPT,
+    openbaoProbe("isolation"),
     [...(await openbaoReach(shared, fixture)), `ws-${fixture.workspace}`, control, ...paths],
     what,
   );
@@ -1527,6 +1498,20 @@ async function openbaoReach(shared, fixture) {
   const environment = await shared.api(fixture.page, "GET", `/project/${identity.project_id}/environment/${identity.environment_id}`);
   const variables = JSON.parse(environment.env || "{}");
   return [variables.BAO_ADDR || openbaoOrigin(), variables.PROVISION_CA_FILE || NO_CA_FILE];
+}
+
+/**
+ * Args:
+ *   mode: the first argument of `openbao_probe.py`, `isolation` or `logins`.
+ *
+ * Returns:
+ *   The probe text that runs `openbao_probe.py` in that mode on the
+ *   arguments of the task, `openbaoReach` first.
+ */
+function openbaoProbe(mode) {
+  const program = fs.readFileSync(`${__dirname}/${OPENBAO_PROBE}`, "utf8");
+  const body = program.endsWith("\n") ? program : `${program}\n`;
+  return `exec python3 -I - ${mode} "$@" <<'PY'\n${body}PY\n`;
 }
 
 /**
@@ -1576,7 +1561,7 @@ async function provisionProbe(shared, fixture, provider, paths) {
   const role = `ws-${fixture.workspace}-provision-${provider}`;
   const what = `${LABEL}: provision-${provider} task of ws-${fixture.workspace} logged in as ${role}`;
   const args = [...(await openbaoReach(shared, fixture)), role, control, ...paths];
-  const run = await asTemplate(shared, fixture, `provision-${provider}`, ISOLATION_PROBE_SCRIPT, args, what);
+  const run = await asTemplate(shared, fixture, `provision-${provider}`, openbaoProbe("isolation"), args, what);
   workspaces.expectSucceeded(run, what);
   const { [control]: own, ...statuses } = Object.fromEntries(probeLines(run, "status").map((line) => line.split(" ")));
   expect(own, `${what}: the token of ${role} must read the state keys ${control}`).toBe("200");
@@ -1596,7 +1581,7 @@ async function provisionProbe(shared, fixture, provider, paths) {
  */
 async function loginProbe(shared, fixture, kind, roles) {
   const what = `${LABEL}: ${kind} task of ws-${fixture.workspace} logging in to each provision role`;
-  const run = await asTemplate(shared, fixture, kind, LOGIN_STATUS_SCRIPT, [...(await openbaoReach(shared, fixture)), ...roles], what);
+  const run = await asTemplate(shared, fixture, kind, openbaoProbe("logins"), [...(await openbaoReach(shared, fixture)), ...roles], what);
   workspaces.expectSucceeded(run, what);
   const logins = Object.fromEntries(probeLines(run, "login").map((line) => line.split(" ")));
   expect(Object.keys(logins).sort(), `${what}: the probe must report one login status per role`).toEqual([...roles].sort());
@@ -1790,7 +1775,7 @@ exports.register = function (shared) {
   });
 
   test("provision runner: tofu reports the pinned version", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     const pinned = pinnedOpentofu();
     expect(atLeast(pinned, MINIMUM_OPENTOFU), `${LABEL}: the pinned OpenTofu ${pinned} must be ${MINIMUM_OPENTOFU.join(".")} or newer`).toBe(true);
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
@@ -1894,7 +1879,7 @@ exports.register = function (shared) {
   });
 
   test("provision: two workspaces provision at once, each in its own sandbox", async ({ browser }) => {
-    workspaces.requireWorkspaces(shared);
+    workspaces.requireWorkspaces();
     requireProvider("incus");
     test.setTimeout(resolveTimeout(2 * BASE_MS + 2 * PROVISION_MS + 2 * DESTROY_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", (first, firstCleanup) =>
@@ -1934,7 +1919,7 @@ exports.register = function (shared) {
   });
 
   test("dns: a BYO record is created once and removed", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 5 * DNS_MS + 4 * RECORD_MS));
     const host = privateTargetAddress();
@@ -1963,7 +1948,7 @@ exports.register = function (shared) {
   });
 
   test("dns: remove deletes only its own record", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 5 * DNS_MS + 4 * RECORD_MS));
     const host = privateTargetAddress();
@@ -2039,7 +2024,7 @@ exports.register = function (shared) {
   });
 
   test("dns: unlock clears a stale record lock", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("4");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + UNLOCK_MS));
     const host = privateTargetAddress();
@@ -2195,7 +2180,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a workspace task reads no provision secret", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const paths = PROVISION_PATHS(fixture.workspace);
@@ -2211,7 +2196,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a workspace task reads no customer token", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("1");
     test.setTimeout(resolveTimeout(BASE_MS + PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const path = `${TENANT_MOUNT}/data/${CUSTOMER_TOKEN_PATH(fixture.workspace, "hetzner")}`;
@@ -2221,7 +2206,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a provider template's task token logs in to its own provider role only", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     const kinds = [...ALL_PROVIDERS.map((provider) => ["provision", provider]), ["destroy", ALL_PROVIDERS[0]]];
     test.setTimeout(resolveTimeout(BASE_MS + kinds.length * PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
@@ -2244,7 +2229,7 @@ exports.register = function (shared) {
   });
 
   test("provision isolation: a provision task reads no foreign provider secret", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     test.setTimeout(resolveTimeout(BASE_MS + PROVIDERS.length * PROBE_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       for (const provider of PROVIDERS) {
@@ -2259,7 +2244,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: the store runs and reads its granted templates and changes none", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("2");
     test.setTimeout(resolveTimeout(BASE_MS + 2 * PROVISION_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const token = await storeSemaphoreToken(fixture.context);
@@ -2299,7 +2284,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: destroy removes the grants", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const token = await storeSemaphoreToken(fixture.context);
@@ -2324,7 +2309,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: apply creates the dns template with its grant", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const identity = platformTemplate(fixture, "dns");
@@ -2342,7 +2327,7 @@ exports.register = function (shared) {
   });
 
   test("provision rights: apply creates the zone template with its grant", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("3");
     test.setTimeout(resolveTimeout(BASE_MS + 10 * REQUEST_MS));
     await workspaces.withWorkspace(shared, browser, LABEL, "", async (fixture) => {
       const identity = platformTemplate(fixture, "zone");
@@ -2422,7 +2407,7 @@ exports.register = function (shared) {
   });
 
   test("dns: the record state is encrypted", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireDnsLive();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS));
     const host = privateTargetAddress();
@@ -2494,7 +2479,7 @@ exports.register = function (shared) {
   }
 
   test("provision: a knot key changes only its own names", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireKnot();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 4 * RECORD_MS + 10 * REQUEST_MS));
     const host = privateTargetAddress();
@@ -2530,7 +2515,7 @@ exports.register = function (shared) {
   });
 
   test("dns: without the taken-name check a create loses the other line's record", async ({ browser }) => {
-    workspaces.requireWorkspaces();
+    workspaces.requireWorkspaces("5");
     requireKnot();
     test.setTimeout(resolveTimeout(BASE_MS + 2 * DNS_MS + 4 * RECORD_MS + 10 * REQUEST_MS));
     const host = privateTargetAddress();

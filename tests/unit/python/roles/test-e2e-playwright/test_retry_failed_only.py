@@ -146,6 +146,7 @@ def pass_scope(
     retry: bool = True,
     earlier: dict | None = None,
     main: list[dict] | None = None,
+    command: str = ARGV_VARS["TEST_E2E_PLAYWRIGHT_COMMAND"],
 ) -> dict:
     """Args:
         record: the first attempt's record as ``slurped`` takes it.
@@ -153,11 +154,13 @@ def pass_scope(
         retry: whether the pass belongs to the retry.
         earlier: the facts an earlier pass or role left, none when None.
         main: the tasks of ``03_run_pass.yml``, the role's own when None.
+        command: the rendered ``TEST_E2E_PLAYWRIGHT_COMMAND``.
 
     Returns:
         The variables and facts the tasks after the narrowing see.
     """
     variables = {
+        "TEST_E2E_PLAYWRIGHT_COMMAND": command,
         "_playwright_retry": retry,
         "_playwright_secrets_template_stat": {"stat": {"exists": secrets}},
         "_playwright_stage_dir": STAGE_DIR,
@@ -243,6 +246,23 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
                     command_tail(pass_scope(record, secrets=secrets)), tail
                 )
 
+    def test_a_command_with_shell_separator_characters_reruns_the_whole_suite(
+        self,
+    ) -> None:
+        for chained in (
+            'npx playwright test; rc=$?; exit "$rc"',
+            "npx playwright test && true",
+            "npx playwright test || true",
+            "npx playwright test | tee /reports/out.txt",
+            "npx playwright test\nexit 0",
+            "npx playwright test --grep 'a|b'",
+        ):
+            with self.subTest(command=chained):
+                self.assertEqual(
+                    command_tail(pass_scope(RECORD, command=chained)),
+                    [*PLAIN_TAIL[:2], chained],
+                )
+
     def test_a_first_attempt_runs_the_whole_suite_whatever_the_record(self) -> None:
         self.assertEqual(command_tail(pass_scope(RECORD, retry=False)), PLAIN_TAIL)
 
@@ -290,15 +310,20 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         record = {"status": "failed", "failedTests": ["a", "b", "c"]}
         env = environment()
         by_reason: dict[str, set[str]] = {}
-        for reason, found, secrets in (
-            ("narrowed", record, False),
-            ("crashed", None, False),
-            ("empty", {"failedTests": []}, False),
-            ("empty", {"failedTests": "a"}, False),
-            ("secrets", record, True),
+        plain = ARGV_VARS["TEST_E2E_PLAYWRIGHT_COMMAND"]
+        for reason, found, secrets, command in (
+            ("narrowed", record, False, plain),
+            ("crashed", None, False, plain),
+            ("empty", {"failedTests": []}, False, plain),
+            ("empty", {"failedTests": "a"}, False, plain),
+            ("empty", {"failedTests": []}, False, f"{plain}; exit 0"),
+            ("secrets", record, True, plain),
+            ("chained", record, False, f"{plain}; exit 0"),
         ):
             by_reason.setdefault(reason, set()).add(
-                env.from_string(msg).render(**pass_scope(found, secrets=secrets))
+                env.from_string(msg).render(
+                    **pass_scope(found, secrets=secrets, command=command)
+                )
             )
         self.assertEqual([len(m) for m in by_reason.values()], [1] * len(by_reason))
         self.assertEqual(len(set().union(*by_reason.values())), len(by_reason))
@@ -356,6 +381,14 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
             if "_playwright_last_failed_tests" not in item
         ]
         self.assertTrue(holds(when, **pass_scope({"failedTests": []})))
+
+    def test_a_staging_condition_without_the_separator_check_is_caught(self) -> None:
+        when = [
+            item
+            for item in role_task(NARROW_FILE, STAGE)["when"]
+            if "TEST_E2E_PLAYWRIGHT_COMMAND" not in item
+        ]
+        self.assertTrue(holds(when, **pass_scope(RECORD, command="npx x; exit 0")))
 
     def test_a_run_pass_without_the_reset_is_caught(self) -> None:
         earlier = pass_scope(RECORD)

@@ -204,6 +204,14 @@ ci-retrigger:
 	@test -n '$(ledger)' || { echo 'ledger must be set: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]' >&2; exit 2; }
 	@"$${PYTHON}" -m cli.administration.deploy.ci.trigger --failed --strict --ledger '$(ledger)' $(foreach run,$(runs),--run '$(run)') $(if $(filter true,$(dispatch)),,--print)
 
+.PHONY: ci-sync-main-token-setup
+# Walk through the fine-grained token the Sync main job of a fork pushes with and store it as the fork's CI_SYNC_MAIN_TOKEN secret.
+# Usage: make ci-sync-main-token-setup repo=<owner>/<fork>
+# Param repo: owner/repo of the fork whose main is synced.
+ci-sync-main-token-setup:
+	@test -n '$(repo)' || { echo 'repo must be set: make ci-sync-main-token-setup repo=<owner>/<fork>' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.meta.ci.sync_main_token --repo '$(repo)'
+
 .PHONY: ci-wait
 # Wait for an external CI state (a job log, a run end or a check) with a fixed poll interval and timeout, so no routine needs its own shell loop.
 # Usage: make ci-wait kind=job-log|run|check id=<id> interval=<seconds> timeout=<seconds>

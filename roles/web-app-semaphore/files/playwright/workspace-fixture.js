@@ -4,7 +4,16 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
-const { apiFetchOnion, decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = require("./personas");
+const {
+  apiFetchOnion,
+  decodeDotenvJsonList,
+  decodeDotenvQuotedValue,
+  gotoOnion,
+  keycloakAdminToken,
+  normalizeBaseUrl,
+  performKeycloakLoginForm,
+  requireDotenvValue,
+} = require("./personas");
 const { ANSI, TASK_FINISHED, WORKSPACE_RUN_MS, WORKSPACE_TEMPLATE, settledOutput, strictFlag } = require("./personas/utils/workspace");
 
 const TASK_POLL_INTERVAL_MS = 5_000;
@@ -24,6 +33,9 @@ const PROBE_TEMPLATE = "probe";
 const PROBE_RUN_MS = 10 * 60_000;
 const PROBE_LINE = /^PROBE (\S+) (.*)$/;
 const TENANT_MOUNT = "tenant";
+const WORKSPACE_MARKER = "workspace.id";
+const RECIPIENT_ATTRIBUTE = "export_recipient";
+const ACCOUNT_LOGIN_MS = 120_000;
 const WORKSPACE_KEY_PATH = "ssh";
 const WORKSPACE_KEY_FIELD = "private_key";
 const WORKSPACE_KEY_VAR = "WORKSPACE_SSH_KEY";
@@ -90,21 +102,35 @@ const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a14
 
 const TAR_BLOCK = 512;
 
-function requireSuite() {
-  const suite = path.basename(test.info().file, ".js").replace(/^test-/, "");
+/**
+ * Args:
+ *   parts: the parts of the calling spec file that may run the test, "" for
+ *     the file's own suite; none means the file's own suite alone.
+ *
+ * Returns:
+ *   The suite names the parts stand for: the spec file name without `test-`
+ *   and `.js`, followed by `-<part>` for a part.
+ */
+function suiteNames(parts) {
+  const file = path.basename(test.info().file, ".js").replace(/^test-/, "");
+  return (parts.length > 0 ? parts : [""]).map((part) => (part ? `${file}-${part}` : file));
+}
+
+function requireSuite(...parts) {
+  const names = suiteNames(parts);
   const suites = decodeDotenvJsonList(process.env.SEMAPHORE_WORKSPACES_SUITES_JSON, "SEMAPHORE_WORKSPACES_SUITES_JSON");
   test.skip(
-    !suites.includes(suite),
-    `SEMAPHORE_WORKSPACES_SUITES_JSON leaves out ${suite}: services.semaphore.workspaces.suites hands it to another variant of this role`,
+    !names.some((suite) => suites.includes(suite)),
+    `SEMAPHORE_WORKSPACES_SUITES_JSON leaves out ${names.join(" and ")}: services.semaphore.workspaces.suites hands it to another variant of this role`,
   );
 }
 
-function skipUnlessWorkspaces() {
+function skipUnlessWorkspaces(...parts) {
   test.skip(
     !strictFlag(process.env.SEMAPHORE_WORKSPACES_ENABLED, "SEMAPHORE_WORKSPACES_ENABLED"),
     "SEMAPHORE_WORKSPACES_ENABLED=false: the inventory declares no services.semaphore.workspaces beside services.semaphore.deploy",
   );
-  requireSuite();
+  requireSuite(...parts);
 }
 
 function skipWithoutPlatformHost() {
@@ -566,14 +592,14 @@ async function closeWorkspace(shared, fixture, label) {
   }
 }
 
-function requireWorkspaces() {
+function requireWorkspaces(...parts) {
   const raw = process.env.SEMAPHORE_WORKSPACES_SKIP;
   if (raw === undefined) {
     throw new Error("SEMAPHORE_WORKSPACES_SKIP is unset: playwright.env must carry the skip reason, empty when the workspace specs run");
   }
   const reason = decodeDotenvQuotedValue(raw);
   test.skip(reason !== "", `SEMAPHORE_WORKSPACES_SKIP: ${reason}`);
-  requireSuite();
+  requireSuite(...parts);
 }
 
 /**
@@ -740,6 +766,128 @@ async function vaultDestroy(context, token, mount, path) {
     headers: { "X-Vault-Token": token },
   });
   await expectStatus(response, [204, 404], `the OpenBao delete of ${mount}/${path}`);
+}
+
+function keycloakBase() {
+  return normalizeBaseUrl(requireDotenvValue(process.env.KEYCLOAK_BASE_URL, "KEYCLOAK_BASE_URL"));
+}
+
+function keycloakRealm() {
+  return requireDotenvValue(process.env.KEYCLOAK_REALM_NAME, "KEYCLOAK_REALM_NAME");
+}
+
+function superAdmin() {
+  return {
+    username: requireDotenvValue(process.env.SUPER_ADMIN_USERNAME, "SUPER_ADMIN_USERNAME"),
+    password: requireDotenvValue(process.env.SUPER_ADMIN_PASSWORD, "SUPER_ADMIN_PASSWORD"),
+    options: {
+      adminRealm: requireDotenvValue(process.env.KEYCLOAK_ADMIN_REALM, "KEYCLOAK_ADMIN_REALM"),
+      adminClientId: requireDotenvValue(process.env.KEYCLOAK_ADMIN_CLI_CLIENT_ID, "KEYCLOAK_ADMIN_CLI_CLIENT_ID"),
+    },
+  };
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   method: the HTTP method.
+ *   path: the path below the realm's admin API.
+ *   data: the JSON body, undefined for none.
+ *   statuses: the statuses the call accepts.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The parsed answer, null for an empty one.
+ */
+async function keycloakAdmin(context, method, path, data, statuses, label) {
+  const admin = superAdmin();
+  const token = await keycloakAdminToken(context.request, keycloakBase(), admin.username, admin.password, admin.options);
+  const response = await http(context, method, `${keycloakBase()}/admin/realms/${encodeURIComponent(keycloakRealm())}/${path}`, {
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    ...(data === undefined ? {} : { data }),
+  });
+  await expectStatus(response, statuses, `${label}: Keycloak ${method} ${path.split("?")[0]}`);
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   workspace: the workspace id.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The id of the one Keycloak organization apply marked with the workspace.
+ */
+async function markedOrganization(context, workspace, label) {
+  const query = new URLSearchParams({ q: `${WORKSPACE_MARKER}:${workspace}`, briefRepresentation: "false", first: "0", max: "2" });
+  const found = await keycloakAdmin(context, "GET", `organizations?${query}`, undefined, [200], label);
+  const marked = found.filter((organization) => ((organization.attributes || {})[WORKSPACE_MARKER] || []).includes(workspace));
+  expect(marked, `${label}: apply must leave exactly one Keycloak organization marked with ws-${workspace}`).toHaveLength(1);
+  return marked[0].id;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   body: the async work done while the realm stores no admin event, so a
+ *     join inside it leaves no membership event, as one older than the
+ *     event retention does.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   What `body` returns; the previous events configuration is restored.
+ */
+async function withoutAdminEvents(context, body, label) {
+  const config = await keycloakAdmin(context, "GET", "events/config", undefined, [200], label);
+  await keycloakAdmin(context, "PUT", "events/config", { ...config, adminEventsEnabled: false }, [204], label);
+  try {
+    return await body();
+  } finally {
+    await keycloakAdmin(context, "PUT", "events/config", config, [204], label);
+  }
+}
+
+function isAccountRead(candidate) {
+  return (
+    candidate.method() === "GET" &&
+    candidate.url().split("?")[0].replace(/\/$/, "") === `${keycloakBase()}/realms/${keycloakRealm()}/account` &&
+    Boolean(candidate.headers().authorization)
+  );
+}
+
+/**
+ * Args:
+ *   browser: the Playwright browser.
+ *   user: a realm user carrying `username`, `password` and `age`, a result of `ageIdentity`.
+ *   label: the persona label the assertion messages name.
+ */
+async function registerRecipient(browser, user, label) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const page = await context.newPage();
+    const profileRead = page.waitForRequest(isAccountRead, { timeout: resolveTimeout(ACCOUNT_LOGIN_MS) });
+    await gotoOnion(page, `${keycloakBase()}/realms/${keycloakRealm()}/account/`);
+    await performKeycloakLoginForm(page, user.username, user.password);
+    const read = await profileRead;
+    const response = await read.response();
+    expect(Boolean(response && response.ok()), `${label}: the account console of ${user.username} must read its profile`).toBe(true);
+    const profile = await response.json();
+    const update = await http(context, "POST", `${keycloakBase()}/realms/${keycloakRealm()}/account/`, {
+      headers: { Authorization: read.headers().authorization, "Content-Type": "application/json" },
+      data: {
+        username: profile.username,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        attributes: { ...(profile.attributes || {}), [RECIPIENT_ATTRIBUTE]: [user.age.recipient] },
+      },
+    });
+    await expectStatus(update, [204], `${label}: ${user.username}'s own write of ${RECIPIENT_ATTRIBUTE}`);
+  } finally {
+    await context.close();
+  }
 }
 
 function giteaHeaders(token) {
@@ -1607,7 +1755,11 @@ module.exports = {
   fixtureWorkspaceKey,
   giteaHeaders,
   http,
+  keycloakAdmin,
+  keycloakBase,
+  keycloakRealm,
   lastLine,
+  markedOrganization,
   namedProject,
   namedTemplate,
   namedTemplates,
@@ -1617,7 +1769,9 @@ module.exports = {
   probeLines,
   readKdbx,
   readTar,
+  registerRecipient,
   repositoryUrl,
+  requireSuite,
   requireWorkspaces,
   runProbe,
   runTemplate,
@@ -1629,7 +1783,9 @@ module.exports = {
   stageCredentials,
   stageWorkspaceKey,
   startTask,
+  storeGiteaToken,
   storeVaultToken,
+  superAdmin,
   surveyOf,
   throwawaySshKey,
   vaultDestroy,
@@ -1637,6 +1793,7 @@ module.exports = {
   vaultWrite,
   withPlaywrightToken,
   withWorkspace,
+  withoutAdminEvents,
   workspaceFixture,
   workspacesOwner,
 };

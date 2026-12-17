@@ -404,6 +404,134 @@ class TestTofuBudget(TofuCase):
         self.assertFalse(self.lock.exists())
         self.assert_tofu_ended()
 
+    def on_run_request(self, action):
+        """Args:
+            action: called with a ``deliver`` callable that sends the request
+                to run ``tofu``, in place of :meth:`sandbox.Channel.send` for
+                that request; every other message goes out as it is.
+
+        Returns:
+            The ops of every message sent from here on, in order.
+        """
+        send = sandbox.Channel.send
+        ops = []
+
+        def sent(channel, message, descriptors=()):
+            ops.append(message.get("op"))
+            if message.get("op") != "run":
+                return send(channel, message, descriptors)
+            return action(lambda: send(channel, message, descriptors))
+
+        self.patched(sandbox.Channel, "send", sent)
+        return ops
+
+    def on_start(self, action):
+        """Args:
+        action: called with a ``deliver`` callable that runs
+            :meth:`sandbox.Sandbox.start`, in place of it.
+        """
+        start = sandbox.Sandbox.start
+
+        def started(box, *arguments):
+            return action(lambda: start(box, *arguments))
+
+        self.patched(sandbox.Sandbox, "start", started)
+
+    def patched(self, owner, name, replacement):
+        patcher = mock.patch.object(owner, name, replacement)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def stopped_at(self, hook, *signums):
+        """Args:
+            hook: :meth:`on_run_request` or :meth:`on_start`.
+            signums: the signals this process sends itself, in turn, once the
+                hooked call delivered and the fake tofu got ready, before that
+                call returns.
+
+        Returns:
+            :meth:`run_apply` of a fake tofu that traps SIGINT.
+        """
+
+        def action(deliver):
+            deliver()
+            self.assertTrue(self.appeared(self.ready), "the fake tofu never got ready")
+            for signum in signums:
+                os.kill(os.getpid(), signum)
+
+        hook(action)
+        return self.run_apply("trap", dt.timedelta(seconds=READY_BOUND))
+
+    def assert_released(self):
+        self.assertTrue(self.sigint.is_file())
+        self.assertFalse(self.lock.exists())
+        self.assert_tofu_ended()
+
+    def test_a_sigterm_inside_the_run_request_interrupts_tofu(self):
+        code, _ = self.stopped_at(self.on_run_request, signal.SIGTERM)
+        self.assertEqual(code, 128 + signal.SIGTERM)
+        self.assert_released()
+
+    def test_a_sigterm_right_after_the_start_interrupts_tofu(self):
+        code, _ = self.stopped_at(self.on_start, signal.SIGTERM)
+        self.assertEqual(code, 128 + signal.SIGTERM)
+        self.assert_released()
+
+    def test_a_budget_end_inside_the_run_request_interrupts_tofu(self):
+        code, stderr = self.stopped_at(self.on_run_request, signal.SIGALRM)
+        self.assertEqual(code, 1)
+        self.assertIn("tofu apply stopped on SIGINT with exit code 130", stderr)
+        self.assert_released()
+
+    def test_a_budget_end_right_after_the_start_interrupts_tofu(self):
+        code, stderr = self.stopped_at(self.on_start, signal.SIGALRM)
+        self.assertEqual(code, 1)
+        self.assertIn("tofu apply stopped on SIGINT with exit code 130", stderr)
+        self.assert_released()
+
+    def test_two_signals_inside_the_run_request_reach_both_handlers(self):
+        ran = []
+        for name in ("_terminate", "_over_budget"):
+            handler = getattr(provision, name)
+            self.patched(provision, name, self.recording(handler, ran))
+        code, stderr = self.stopped_at(
+            self.on_run_request, signal.SIGTERM, signal.SIGALRM
+        )
+        self.assertEqual(ran, [signal.SIGTERM, signal.SIGALRM])
+        self.assertEqual(code, 1)
+        self.assertIn("tofu apply stopped on SIGINT with exit code 130", stderr)
+        self.assert_released()
+
+    @staticmethod
+    def recording(handler, ran):
+        """Args:
+            handler: a signal handler.
+            ran: the list each call appends its signal to before ``handler``
+                runs.
+
+        Returns:
+            The recording handler.
+        """
+
+        def recorded(signum, frame):
+            ran.append(signum)
+            handler(signum, frame)
+
+        return recorded
+
+    def test_a_sigterm_in_a_failed_run_request_signals_no_run(self):
+        def refused(_deliver):
+            os.kill(os.getpid(), signal.SIGTERM)
+            raise BrokenPipeError
+
+        ops = self.on_run_request(refused)
+        started = time.monotonic()
+        code, _ = self.run_apply("trap", dt.timedelta(seconds=READY_BOUND))
+        self.assertLess(time.monotonic() - started, READY_BOUND)
+        self.assertEqual(code, 128 + signal.SIGTERM)
+        self.assertNotIn("signal", ops)
+        self.assertFalse(self.ready.exists())
+
     def test_negative_control_a_sigterm_kills_tofu_ignoring_sigint_after_the_grace(
         self,
     ):

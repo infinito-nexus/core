@@ -38,7 +38,7 @@ The rules this test enforces, distilled from that skeleton:
 4. **vars-before-key** - all per-service knobs (``container_port``,
    ``container_healthcheck``,
    ``container_healthcheck_start_period``, ``docker_restart_policy``,
-   ``service_update_order``, ``docker_compose_env``) are set ABOVE the
+   ``docker_compose_env``) are set ABOVE the
    ``{{ service_name }}:`` key, never inside the service body.
 5. **set-placement** - those ``{% set %}`` lines are indented two spaces (the
    level of the ``{{ service_name }}:`` key) with no ``-`` trim marker.
@@ -202,7 +202,6 @@ _SERVICE_SCOPED_VARS = frozenset(
         "container_healthcheck",
         "container_healthcheck_start_period",
         "docker_restart_policy",
-        "service_update_order",
         "docker_compose_env",
     }
 )

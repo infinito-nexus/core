@@ -56,7 +56,9 @@ mattermost:
   backup:
     stop_required: false
   name: mattermost
-  replicas: 1 # nocheck: single-replica  Team Edition has no cluster support, so each replica keeps its own channel-member and post caches; a DM created on one replica answers 403 create_post on the others
+  # nocheck: single-replica  Team Edition cannot cluster: gossip on 8074 and the Redis cache need an Enterprise licence, so a second replica keeps its own caches and answers 403 on posts into direct channels created on the other one
+  replicas: 1
+  update_order: stop-first
   cpus: "1.0"
   mem_reservation: 512m
   mem_limit: 1g

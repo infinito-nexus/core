@@ -56,26 +56,19 @@ def _mode_switch_keys(app_id: str) -> set[str]:
 def compare_application_keys(
     applications, application_defaults, source, variants=None, *, open_paths
 ):
-    """Variants.yml is part of the role contract: a variant overlay may
-    legitimately introduce service-keys absent from meta/services.yml
-    (e.g. roles/web-opt-rdr-www declares services.dashboard only in
-    meta/variants.yml). Widen the allow-set to defaults ∪ union(variant
-    overlays) so host_vars baked by matrix-deploy from variants.yml
-    aren't flagged as "Missing default".
-
-    ``custom`` and ``source`` of a custom role are the inventory's
-    declaration of where the role comes from, not role settings, so no
-    role default carries them.
-
-    ``services.<entity>.<switch>.enabled`` of the role's primary entity, for
-    each of ``MODE_SWITCHES``, is the documented host override of
-    ``lookup('debug')`` and ``lookup('validate')``, which needs no role
-    default.
-
-    Args:
+    """Args:
+        applications: application id mapped to its block in one inventory file.
+        application_defaults: application id mapped to its role's defaults.
+        source: the inventory file every error line names.
+        variants: application id mapped to its meta/variants.yml overlays,
+            whose keys are legal too.
         open_paths: application id mapped to the paths its meta/services.yml
             opens with ``# nocheck: inventory-open-subtree``; any key below
             one of them is legal.
+
+    Returns:
+        One line per unknown application and per key that no default,
+        overlay, mode switch, custom-role declaration or open path allows.
     """
     variants = variants or {}
     errs: list[str] = []

@@ -154,6 +154,9 @@ class TestApiListener(unittest.TestCase):
             "{{ lookup('config', application_id, 'services.incus.remote_token_expiry') }}",
         )
 
+    def test_negative_control_a_lowercase_hour_is_no_incus_expiry(self):
+        self.assertNotRegex("1h", INCUS_EXPIRY)
+
     def test_the_server_fingerprint_reaches_openbao(self):
         record = _task(
             "📇 Record the API endpoint and the server certificate in OpenBao"
