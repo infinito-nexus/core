@@ -369,6 +369,7 @@ def apply(
                     "pin_filesystem": pin.filesystem,
                     "pin_architecture": pin.architecture,
                     "pin_vpn": pin.vpn,
+                    "pin_explicit": bool(pin.variants),
                 }
             )
     for index, pin in enumerate(pins):

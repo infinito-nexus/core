@@ -19,15 +19,26 @@ from typing import TYPE_CHECKING
 from utils.roles.guide import declares_guide, guide_deployable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any
 
 
-def redundant(entry: Mapping[str, str]) -> bool:
-    """Whether the sweep drops this row as coverage an earlier row already has."""
-    if entry["priority"] == "true":
+def redundant(entry: Mapping[str, str], present: Collection[str] | None = None) -> bool:
+    """Whether the sweep drops this row as coverage an earlier row already has.
+
+    Args:
+        entry: a matrix entry; a priority row or one an explicit variant token
+            pinned (``pinned``) is never redundant.
+        present: the discovery ids of the sweep's entries. A coverer outside it
+            proves nothing in this run, so its ``covered`` mark no longer counts;
+            ``None`` trusts the mark.
+    """
+    if entry["priority"] == "true" or entry.get("pinned") == "true":
         return False
-    return entry["clone"] == "true" or entry["covered"] != "0"
+    covered = entry["covered"] != "0" and (
+        present is None or entry["covered"] in present
+    )
+    return entry["clone"] == "true" or covered
 
 
 def _carries_guide(

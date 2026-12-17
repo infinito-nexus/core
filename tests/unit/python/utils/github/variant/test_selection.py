@@ -195,6 +195,13 @@ class TestApply(unittest.TestCase):
         self.assertEqual(kept[0]["pin_distro"], "debian")
         self.assertEqual(kept[0]["pin_filesystem"], "zfs")
 
+    def test_only_an_explicit_variant_marks_the_row_pinned(self) -> None:
+        explicit = selection.apply(_ROWS, selection.parse_list("web-app-a#0"))
+        name_only = selection.apply(_ROWS, selection.parse_list("web-app-b"))
+        self.assertEqual(
+            [explicit[0]["pin_explicit"], name_only[0]["pin_explicit"]], [True, False]
+        )
+
     def test_the_pinned_architecture_rides_along_too(self) -> None:
         kept = selection.apply(_ROWS, selection.parse_list("web-app-a#0:arm64"))
         self.assertEqual(kept[0]["pin_architecture"], "arm64")
