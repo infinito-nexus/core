@@ -31,7 +31,10 @@ class TestInventoryVars(unittest.TestCase):
         self.assertEqual(base_run.returncode, 0, base_run.stderr)
         base = json.loads(base_run.stdout)
         overridden = next(iter(base))
-        extra = {overridden: "override", "applications": {"app": {"services": {"svc": {"targets": ["host"]}}}}}
+        extra = {
+            overridden: "override",
+            "applications": {"app": {"services": {"svc": {"targets": ["host"]}}}},
+        }
         result = _inventory_vars(json.dumps(extra))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {**base, **extra})
