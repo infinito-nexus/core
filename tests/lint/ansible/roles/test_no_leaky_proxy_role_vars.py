@@ -11,9 +11,9 @@ looked-up key (the seaweedfs↔matrix deploy crash).
 
 Set such proxy overrides where they stay scoped instead:
 - task-scoped: ``vars:`` on the role's ``sys-stk-front-proxy`` include, or
-- as data: ``server.client_max_body_size`` in the role's ``meta/server.yml``
-  (the shared proxy templates read it via
-  ``lookup('config', application_id, 'server.client_max_body_size', '100m')``).
+- as data: ``upload.max_size`` of the proxied entity in the role's
+  ``meta/services.yml`` (sys-stk-front-proxy reads it via
+  ``lookup('config', application_id, 'services.<key>.upload.max_size', '100m')``).
 
 Add ``# nocheck: leaky-proxy-var`` on (or directly above) the offending line only
 if the role genuinely must set the value play-wide.
@@ -86,8 +86,8 @@ def _fix_hint(finding: LeakyVarFinding) -> str:
         f"role var '{finding.var}' in roles/{finding.role}/vars/main.yml leaks into "
         "the central front-proxy pass (it stays in play scope and is re-evaluated "
         "while other roles' vhosts render). Set it task-scoped (vars: on the role's "
-        "sys-stk-front-proxy include) or declare server.client_max_body_size in "
-        f"roles/{finding.role}/meta/server.yml instead, or add "
+        "sys-stk-front-proxy include) or declare upload.max_size of the proxied "
+        f"entity in roles/{finding.role}/meta/services.yml instead, or add "
         "'# nocheck: leaky-proxy-var' if it must be play-wide."
     )
 
