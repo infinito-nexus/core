@@ -1,4 +1,4 @@
-# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/web-app-nextcloud/vars/main.yml
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-# covers: ansible.cfg meta/categories.yml meta/custom_roles.yml meta/distros.yml roles/**
+# covers: roles/**
 from __future__ import annotations
 
 import json

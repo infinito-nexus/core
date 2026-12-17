@@ -1,3 +1,4 @@
+# covers: cli/meta/cache/evict/__main__.py tests/unit/python/utils/cache/eviction/_helpers.py utils/cache/artefacts.py utils/cache/evict.py utils/cache/eviction/units.py
 from __future__ import annotations
 
 import json

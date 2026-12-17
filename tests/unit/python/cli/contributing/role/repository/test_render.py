@@ -1,3 +1,4 @@
+# covers: .github/workflows/call-role-verify.yml group_vars/all/08_networks.yml roles/** templates/roles/licenses/** templates/roles/repository/** templates/roles/skeleton/** templates/roles/types/common/** templates/roles/types/system-service/** templates/roles/types/tooling/** templates/roles/types/user/**
 from __future__ import annotations
 
 import hashlib
