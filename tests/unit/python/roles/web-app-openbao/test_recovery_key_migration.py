@@ -1,3 +1,4 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-token-store/tasks/write.yml roles/sys-token-store/tasks/write_many.yml
 from __future__ import annotations
 
 import unittest

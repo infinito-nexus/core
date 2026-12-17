@@ -1,3 +1,4 @@
+# covers: utils/orchestrator/channels.py
 """Unit test: one test drives the Matrix, email and Zammad implementations of
 the channel contract through the same ``envelope`` call; each addresses the
 account, carries the text, and refuses a session id or a malformed name."""

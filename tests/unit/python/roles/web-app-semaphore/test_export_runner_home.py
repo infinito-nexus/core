@@ -1,3 +1,4 @@
+# covers: group_vars/** library/** plugins/** roles/** templates/** tests/unit/*/roles/web-app-semaphore/** utils/**
 from __future__ import annotations
 
 import copy

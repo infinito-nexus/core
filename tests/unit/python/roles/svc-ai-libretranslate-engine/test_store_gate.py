@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-libretranslate-engine/** tests/unit/*/roles/svc-ai-libretranslate-engine/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json

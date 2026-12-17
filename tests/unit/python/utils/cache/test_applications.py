@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.applications``.
 
 Pins the public API (`get_application_defaults`, `get_variants`,

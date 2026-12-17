@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml inventories/development/tools.yml.j2 meta/languages.yml
 """The alias the readiness probe expects is the one the lane deploys."""
 
 from __future__ import annotations

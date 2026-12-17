@@ -1,3 +1,4 @@
+# covers: cli/meta/cache/evict/__main__.py cli/meta/cache/status/__main__.py utils/cache/artefacts.py utils/cache/evict.py utils/cache/eviction/docker.py utils/cache/eviction/nexus.py utils/cache/eviction/units.py
 from __future__ import annotations
 
 import base64

@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/merge/rules.py
 from __future__ import annotations
 
 import json

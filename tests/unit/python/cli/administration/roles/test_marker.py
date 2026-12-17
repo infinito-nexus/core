@@ -1,3 +1,4 @@
+# covers: cli/administration/roles/marker.py tests/unit/python/cli/administration/roles/_fixtures.py utils/roles/custom.py
 from __future__ import annotations
 
 import os

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml meta/lifecycle.yml
 from __future__ import annotations
 
 import unittest

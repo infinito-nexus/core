@@ -1,3 +1,4 @@
+# covers: utils/recovery/layout.py utils/recovery/manifest.py
 """What the generation manifest tells a reader, and what it refuses to guess."""
 
 from __future__ import annotations

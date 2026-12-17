@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/delta.py utils/roles/mapping.py
 """Unit test: the relevant-delta check counts every path for a rerun that runs
 the tests, leaves out what no deploy reads for a deploy-only rerun, counts a
 path outside roles/ and the files of every role under test, treats no role

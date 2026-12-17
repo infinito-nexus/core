@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-nllb-engine/** tests/unit/*/roles/svc-ai-nllb-engine/** utils/** group_vars/** plugins/** library/** templates/** roles/** tests/unit/python/roles/svc-ai-models/__init__.py tests/unit/python/roles/svc-ai-models/test_engine_gates.py
 from __future__ import annotations
 
 import importlib

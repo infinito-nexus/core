@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for ``cli.administration.inventory.validate.applications``."""
 
 from __future__ import annotations

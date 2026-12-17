@@ -1,3 +1,4 @@
+# covers: roles/svc-net-tor-smtp/** tests/unit/*/roles/svc-net-tor-smtp/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import re

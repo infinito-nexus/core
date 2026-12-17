@@ -1,3 +1,4 @@
+# covers: utils/roles/custom.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile

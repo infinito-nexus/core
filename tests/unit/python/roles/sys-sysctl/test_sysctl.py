@@ -1,3 +1,4 @@
+# covers: roles/sys-sysctl/** tests/unit/*/roles/sys-sysctl/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-elasticsearch/tasks/00_core.yml roles/svc-db-elasticsearch/vars/main.yml roles/svc-net-wireguard/tasks/00_core.yml roles/svc-net-wireguard/vars/main.yml roles/svc-runner/tasks/00_core.yml roles/svc-runner/vars/main.yml roles/web-app-magento/tasks/utils/stack/stage.yml roles/web-app-magento/vars/main.yml roles/web-app-shopware/tasks/utils/stack/stage.yml roles/web-app-shopware/vars/main.yml roles/web-app-wazuh/tasks/00_core.yml roles/web-app-wazuh/vars/main.yml roles/web-app-zammad/tasks/00_core.yml roles/web-app-zammad/vars/main.yml
 """Contract of sys-sysctl: the kernel.core_pattern default per distro family,
 the container rule that keeps host-global keys out of a container, the drop-in
 per owner and its directory, the migrated consumers and the idempotence of the

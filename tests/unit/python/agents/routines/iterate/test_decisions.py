@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/compose.py agents/routines/iterate/playwright.py agents/routines/iterate/roundtrip.py agents/routines/iterate/runner.py agents/routines/iterate/swarm.py agents/routines/iterate/workflow.py agents/routines/tools/watchdog.py utils/roles/mapping.py
 """Unit test: the shared decision steps of the iterate routines decide on their
 evidence and record every decision in the ledger, and every iterate routine
 puts the relevant-delta check before its rerun and the red chain (watchdog,

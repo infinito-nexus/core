@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/**
 import os
 import unittest
 import unittest.mock as mock

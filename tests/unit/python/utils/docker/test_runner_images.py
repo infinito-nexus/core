@@ -1,3 +1,4 @@
+# covers: compose.yml compose/infra.yml default.env meta/distros.yml
 from __future__ import annotations
 
 import tempfile

@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-s1/** tests/unit/*/roles/svc-ai-s1/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

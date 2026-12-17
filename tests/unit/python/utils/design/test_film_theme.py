@@ -1,3 +1,4 @@
+# covers: agents/skills/i8-release-article/templates/banner.svg agents/skills/i8-release-instagram/templates/instagram.svg assets/img/logo.png roles/web-svc-design/meta/services.yml
 import re
 import unittest
 from pathlib import Path

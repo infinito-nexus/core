@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env utils/annotations/__init__.py utils/annotations/message.py utils/cache/base.py utils/cache/errors.py utils/domains/application_domain_index.py utils/domains/list.py utils/manager/__init__.py utils/manager/value_generator.py utils/paths.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
 import importlib
 import tempfile
 import unittest

@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/resolution/combined/errors.py cli/meta/roles/applications/resolution/combined/yaml_utils.py
 from __future__ import annotations
 
 import tempfile

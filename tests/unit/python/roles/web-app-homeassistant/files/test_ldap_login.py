@@ -1,3 +1,4 @@
+# covers: roles/web-app-homeassistant/** tests/unit/*/roles/web-app-homeassistant/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py
 import contextlib
 import io
 import sys

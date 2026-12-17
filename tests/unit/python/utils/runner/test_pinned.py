@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/runner/jobs.py utils/runner/pinned.py
 from __future__ import annotations
 
 import io

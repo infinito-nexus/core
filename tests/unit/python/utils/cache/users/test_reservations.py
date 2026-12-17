@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import unittest
 
 from utils.cache.users.reservations import materialize_domain_label_reservations

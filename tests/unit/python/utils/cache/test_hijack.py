@@ -1,3 +1,4 @@
+# covers: compose/templates/cache-consumer.yml.jinja group_vars/all/04_webserver.yml roles/**
 from __future__ import annotations
 
 import unittest

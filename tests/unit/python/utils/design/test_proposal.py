@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/design/proposal.py
 from __future__ import annotations
 
 import json

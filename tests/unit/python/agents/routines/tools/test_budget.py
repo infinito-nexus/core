@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/budget.py
 """Unit test: a timeout exit with green tests is a budget kill, and the
 expensive classes are the ones whose profile_tasks duration grew against an
 earlier run."""

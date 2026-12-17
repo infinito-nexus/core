@@ -1,3 +1,4 @@
+# covers: plugins/filter/bcrypt_hash.py
 import unittest
 from unittest.mock import patch
 

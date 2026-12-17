@@ -1,3 +1,4 @@
+# covers: agents/roles/** ansible.cfg roles/**
 """Unit test: a trigger starts the roles whose agent.yml lists it, an
 outsider's event and a gated role's start go through the planner, a board
 work package starts its role only once Approved, and a failed run or a new

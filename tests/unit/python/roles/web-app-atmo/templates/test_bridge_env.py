@@ -1,3 +1,4 @@
+# covers: roles/web-app-atmo/** tests/unit/*/roles/web-app-atmo/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The bridge signs in to Mobilizon as its own account, never as the platform administrator."""
 
 import unittest

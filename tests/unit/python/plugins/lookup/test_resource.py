@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/**
 """The `resource` lookup measures and computes every host-resource constant.
 
 Ansible's Linux hardware collector reads `/sys/block/<dev>/size` without a None

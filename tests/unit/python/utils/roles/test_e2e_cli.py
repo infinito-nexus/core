@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/test-e2e-cli/**
 from __future__ import annotations
 
 import unittest

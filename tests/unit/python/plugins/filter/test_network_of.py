@@ -1,3 +1,4 @@
+# covers: default.env
 import unittest
 
 from plugins.filter.network_of import FilterModule

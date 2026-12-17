@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """``# nocheck: inventory-open-subtree`` opens one services.yml key for the
 inventory; a marker without a reason, on no key, or inside a list opens
 nothing, and the real repository opens exactly ``services.wordpress.options``."""

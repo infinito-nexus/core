@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/playwright.py
 """Unit test: the Playwright spec routine edits the role's own spec, loops a red
 inspect back to the edit, and proves a green spec on the fresh reinstall."""
 

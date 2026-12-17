@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-freellmapi/** tests/unit/*/roles/svc-ai-freellmapi/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import json
 import unittest
 from types import SimpleNamespace

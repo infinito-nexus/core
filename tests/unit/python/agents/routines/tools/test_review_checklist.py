@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/review_checklist.py utils/roles/mapping.py
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: compose/infra.yml compose/templates/cache-consumer.yml.jinja group_vars/all/00_general.yml meta/distros.yml meta/languages.yml roles/**
 from __future__ import annotations
 
 import io

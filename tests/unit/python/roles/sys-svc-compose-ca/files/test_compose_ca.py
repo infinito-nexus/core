@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-compose-ca/** tests/unit/*/roles/sys-svc-compose-ca/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/handlers/compose.yml
 # tests/unit/python/roles/sys-svc-compose-ca/files/test_compose_ca_inject.py
 import importlib.util
 import json

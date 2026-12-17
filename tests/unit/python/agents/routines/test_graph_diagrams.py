@@ -1,3 +1,4 @@
+# covers: agents/routines/** docs/requirements/089-agents-restructuring.md utils/cache/yaml.py utils/roles/categories.py utils/roles/display.py
 """Unit test (criterion 26): every agent routine graph carries the same nodes
 and edges as its diagram in the agents restructuring specification."""
 

@@ -1,3 +1,4 @@
+# covers: .github/workflows/call-test-deploy.yml meta/categories.yml meta/distros.yml roles/web-app-matomo/README.md
 from __future__ import annotations
 
 import unittest

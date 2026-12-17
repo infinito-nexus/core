@@ -1,3 +1,4 @@
+# covers: cli/administration/roles/list/__main__.py cli/administration/roles/marker.py
 from __future__ import annotations
 
 import contextlib

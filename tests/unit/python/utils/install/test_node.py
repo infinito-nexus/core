@@ -1,3 +1,4 @@
+# covers: utils/install/node.py
 """Unit tests for :mod:`utils.install.node`."""
 
 from __future__ import annotations

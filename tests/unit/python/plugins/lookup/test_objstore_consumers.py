@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/objstore.py plugins/lookup/objstore_consumers.py utils/__init__.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/manager/__init__.py utils/manager/credential_key.py utils/networks/__init__.py utils/networks/reachability.py utils/openbao_client.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/tls/__init__.py utils/tls/client.py utils/tls/common.py
 """Unit tests for ``plugins/lookup/objstore_consumers.py``.
 
 Pins the consumer predicate: a role is a consumer when its binding names the

@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/login.py
 import unittest
 
 from utils.roles.applications import login

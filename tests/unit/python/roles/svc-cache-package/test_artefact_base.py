@@ -1,3 +1,4 @@
+# covers: roles/svc-cache-package/** tests/unit/*/roles/svc-cache-package/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import os

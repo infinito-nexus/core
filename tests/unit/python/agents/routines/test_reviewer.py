@@ -1,3 +1,4 @@
+# covers: agents/routines/reviewer.py utils/roles/mapping.py
 """Unit test: the reviewer routine routes an agent pull request to its verdict
 on fixture state, walking the steps the way the compiled graph does."""
 

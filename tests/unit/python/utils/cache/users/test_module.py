@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.users``.
 
 Pins the public API (`get_user_defaults`, `get_merged_users`) plus the

@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """The stage loop skips roles no host carries, and gives every host one list.
 
 Dropping what nobody deploys is free: 132 of 139 entries were skipped one task

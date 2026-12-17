@@ -1,3 +1,4 @@
+# covers: default.env group_vars/all/05_paths.yml utils/diagnostics/best_effort.py utils/diagnostics/container.py utils/diagnostics/host.py
 """Unit tests for utils/diagnostics/container.py: the best-effort
 collectors, the DiD recursion (probe, self-copy, env wiring, tar pull,
 cycle cut) and the always-exit-1 contract."""

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/** utils/__init__.py utils/cache/__init__.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/distros.py utils/github/__init__.py utils/github/variant/__init__.py utils/github/variant/pools.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/mounts.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/roles/meta_lookup.py utils/security/__init__.py utils/security/engine.py utils/storage/__init__.py utils/storage/nfs.py utils/yaml_bootstrap.py
 import importlib.util
 import unittest
 import unittest.mock as mock

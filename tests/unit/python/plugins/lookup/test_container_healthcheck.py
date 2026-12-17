@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/container_healthcheck.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/docker/__init__.py utils/docker/healthcheck/__init__.py utils/docker/healthcheck/compose.py utils/docker/healthcheck/prefixes.py utils/docker/healthcheck/probes.py
 from __future__ import annotations
 
 import importlib.util

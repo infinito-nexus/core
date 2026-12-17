@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml roles/**
 import tempfile
 import textwrap
 import unittest

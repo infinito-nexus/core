@@ -1,3 +1,4 @@
+# covers: ** reason: it lists the repository through git, a process observe cannot record
 from __future__ import annotations
 
 import io

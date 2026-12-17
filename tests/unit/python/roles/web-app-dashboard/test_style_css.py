@@ -1,3 +1,4 @@
+# covers: roles/web-app-dashboard/** tests/unit/*/roles/web-app-dashboard/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/templates/css/default.css.j2
 """The dashboard stylesheet paints port-ui's frame and accents in the corporate design."""
 
 from __future__ import annotations

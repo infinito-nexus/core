@@ -1,3 +1,4 @@
+# covers: ** reason: utils.cache.pin starts a Python process, whose reads observe cannot record
 # tests/cli/administration/deploy/development/test_compose.py
 from __future__ import annotations
 

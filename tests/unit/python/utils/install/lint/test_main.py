@@ -1,3 +1,4 @@
+# covers: Dockerfile Makefile
 """Unit tests for :mod:`utils.install.lint.__main__`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the deploy-side matrix iteration: each round deploys its own
 variant-closure (``include``); between rounds the wrapper wipes the union
 (``purge_set``).

@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml meta/lifecycle.yml
 # nocheck: workflow-references  fixture workflow names, not real files
 from __future__ import annotations
 

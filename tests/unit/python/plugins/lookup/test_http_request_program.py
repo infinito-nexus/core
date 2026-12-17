@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/sys-svc-compose/files/python/http_request.py
 """Unit tests for the http_request_program lookup plugin."""
 
 from __future__ import annotations

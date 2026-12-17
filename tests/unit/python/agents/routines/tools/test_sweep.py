@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/sweep.py
 """Unit test: the sweep resumer returns the apps from the last red app onward,
 inclusive, in complexity order."""
 

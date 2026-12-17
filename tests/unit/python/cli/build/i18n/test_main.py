@@ -1,3 +1,4 @@
+# covers: ** reason: cli.build.i18n extracts in a process pool whose reads observe cannot record
 from __future__ import annotations
 
 import argparse

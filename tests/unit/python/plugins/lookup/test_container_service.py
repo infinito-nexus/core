@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/web-app-matomo/vars/main.yml roles/web-app-mattermost/vars/main.yml
 """Unit tests for the container_service lookup plugin.
 
 Pins the SPOT contract: bare service name in compose mode, swarm

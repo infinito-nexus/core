@@ -1,3 +1,4 @@
+# covers: roles/web-app-stalwart/** tests/unit/*/roles/web-app-stalwart/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/network/create.yml roles/sys-svc-compose/tasks/utils/network/create/overlay.yml roles/web-app-fediwall/meta/services.yml
 from __future__ import annotations
 
 import re

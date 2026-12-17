@@ -1,3 +1,4 @@
+# covers: compose/templates/cache-consumer.yml.jinja compose/templates/npmrc.jinja compose/templates/pip.conf.jinja default.env group_vars/all/04_webserver.yml group_vars/all/05_paths.yml roles/**
 from __future__ import annotations
 
 import os

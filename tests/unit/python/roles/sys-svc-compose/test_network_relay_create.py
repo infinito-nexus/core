@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The swarm pre-create of a stream relay network, run against mocked probes.
 
 Evaluates the conditions and the argv of ``tasks/utils/network/create/relay.yml``
