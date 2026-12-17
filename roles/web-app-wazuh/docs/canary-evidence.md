@@ -534,7 +534,7 @@ The agent reads each file below through `log_files` on the volume (or `services.
 - Source: `FlowiseAI/Flowise` `flowise@3.1.4`; image `node:24-slim` (`ghcr.io/infinito-nexus/core/mirror/docker.io/node:24-slim`)
 - Commands: `git clone --depth 1 --branch flowise@3.1.4 https://github.com/FlowiseAI/Flowise.git`; `docker run --rm --entrypoint sh <node image> -c 'ls -ld /root; id node'`
 - Output: `packages/server/src/utils/config.ts:10` `dir: process.env.LOG_PATH ?? path.join(__dirname, '..', '..', 'logs')`; `logger.ts:92-95` logs only `/api/v1/`; `LocalStorageProvider.ts:353-391` writes `server-requests.log.jsonl` without any limit and hourly `server.log.*` without `maxFiles`; `/root` is `drwx------ root root`, the container runs as `node` (uid 1000)
-- Collected: stdout only. `LOG_PATH` on `flowise_data` (`/root/.flowise`) would make the logger's directory creation fail, because `node` cannot enter `/root`. Canary: no, only `/api/v1` is logged.
+- Collected: stdout only, no file collection. Its logs reach Wazuh through stdout, so a `LOG_PATH` file would duplicate them, and its volume path `flowise_data` (`/root/.flowise`) is not writable by `node`, because `node` cannot enter `/root` ([#4131](https://github.com/infinito-nexus/core/issues/4131)). Canary: no, only `/api/v1` is logged.
 
 ## Access-log options
 

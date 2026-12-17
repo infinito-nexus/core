@@ -86,7 +86,7 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-espocrm | stdout | yes | Apache image on php:apache; the logger path only moves the app log |
 | web-app-fediwall | stdout | yes | Official nginx image, static files only |
 | web-app-fider | stdout | yes | Image and `v0.42.0` source: `setup.go:112` logs `<method> <url> finished with <status>` at the default `INFO` (`env.go:92`) |
-| web-app-flowise | stdout | no | Not collected yet: its volume sits under `/root`, which the `node` user cannot enter; the request log only covers `/api/v1` |
+| web-app-flowise | stdout | no | Stdout only, no file collection: its logs reach Wazuh through stdout, so a `LOG_PATH` file would duplicate them, and its volume path under `/root` is not writable by `node` ([#4131](https://github.com/infinito-nexus/core/issues/4131)); the request log only covers `/api/v1` |
 | web-app-friendica | stdout | yes | `apache2-foreground` on php:apache; the syslog logger only moves the app log |
 | web-app-funkwhale | stdout | yes | The `front` nginx owns the port; its config sets no `access_log` |
 | web-app-fusiondirectory | stdout, file `*access.log` (`fusiondirectory_logs`) | yes | Image: `standard` format `"$request_uri"`; image logrotate keeps 7 days |
