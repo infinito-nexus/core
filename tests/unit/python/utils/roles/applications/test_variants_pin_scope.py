@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the scope of ``# variant-pin:`` in a round's assignment.
 
 The include resolver is stubbed so each case states the round's include

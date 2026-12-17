@@ -1,3 +1,4 @@
+# covers: ** reason: build_preview renders in a process pool whose reads observe cannot record
 import tempfile
 import unittest
 from pathlib import Path

@@ -1,3 +1,4 @@
+# covers: utils/design/branding.py
 import tempfile
 import unittest
 from pathlib import Path

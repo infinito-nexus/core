@@ -1,3 +1,4 @@
+# covers: roles/web-app-moodle/** tests/unit/*/roles/web-app-moodle/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/templates/import/scopes/moodle.json.j2
 from __future__ import annotations
 
 import base64

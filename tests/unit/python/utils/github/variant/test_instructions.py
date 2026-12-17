@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """The README replay rides on the variant that declares the guide host.
 
 Which row carries it is read out of ``meta/variants.yml``, not computed, so a

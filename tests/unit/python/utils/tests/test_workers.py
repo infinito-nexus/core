@@ -1,3 +1,4 @@
+# covers: utils/tests/workers.py
 """``utils.tests.workers`` splits one CPU budget over the suites running side by side."""
 
 from __future__ import annotations

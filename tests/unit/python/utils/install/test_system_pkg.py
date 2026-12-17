@@ -1,3 +1,4 @@
+# covers: utils/install/system_pkg.py
 """Unit tests for :mod:`utils.install.system_pkg`."""
 
 from __future__ import annotations

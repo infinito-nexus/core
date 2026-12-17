@@ -1,3 +1,4 @@
+# covers: utils/tests/swarm/watchdog.py
 from __future__ import annotations
 
 import shutil

@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/logs/analyze/__main__.py
 import io
 import tempfile
 import unittest

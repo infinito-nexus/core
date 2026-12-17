@@ -1,3 +1,4 @@
+# covers: agents/routines/** meta/distros.yml utils/roles/display.py
 from __future__ import annotations
 
 import tempfile

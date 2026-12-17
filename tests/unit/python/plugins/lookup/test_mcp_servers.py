@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/mcp_servers.py roles/svc-ai-mcp-adapter/files/python/auth.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/mcp.py utils/roles/applications/mcp_bearer.py utils/roles/categories.py utils/roles/custom.py utils/roles/e2e_cli.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 """Unit tests for ``plugins/lookup/mcp_servers.py``.
 
 The pure builder, the credential resolver and the deploy closure are exercised;

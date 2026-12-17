@@ -1,3 +1,4 @@
+# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 from __future__ import annotations
 
 import itertools

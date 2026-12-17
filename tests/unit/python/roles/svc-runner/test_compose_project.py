@@ -1,3 +1,4 @@
+# covers: roles/svc-runner/** tests/unit/*/roles/svc-runner/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/files/python/compose.py roles/sys-svc-compose/handlers/compose.yml roles/sys-sysctl/vars/main.yml
 import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location

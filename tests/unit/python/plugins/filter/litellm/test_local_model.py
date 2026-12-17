@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/16_ai.yml roles/**
 from __future__ import annotations
 
 import unittest

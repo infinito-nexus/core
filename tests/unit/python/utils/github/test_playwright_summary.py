@@ -1,3 +1,4 @@
+# covers: utils/github/playwright_summary.py
 """Unit tests for :mod:`utils.github.playwright_summary`.
 
 Synthetic JUnit XML fixtures are produced under a tempdir so the real

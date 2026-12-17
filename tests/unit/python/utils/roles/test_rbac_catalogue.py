@@ -1,3 +1,4 @@
+# covers: utils/roles/rbac/catalogue.py
 from __future__ import annotations
 
 import unittest

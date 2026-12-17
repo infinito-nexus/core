@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml
 import unittest
 
 from plugins.filter.ca_trust_paths import ca_cert_host

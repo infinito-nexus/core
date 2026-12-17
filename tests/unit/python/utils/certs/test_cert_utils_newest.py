@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# covers: utils/cert_utils.py
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch

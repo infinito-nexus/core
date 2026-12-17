@@ -75,6 +75,7 @@ stacks:
       - test-external
       - test-integration
       - test-lint
+      - test-observe-unit
       - test-oracle
       - test-performance
       - test-session

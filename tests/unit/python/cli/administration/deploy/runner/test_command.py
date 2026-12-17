@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/runner/command.py
 from __future__ import annotations
 
 import unittest

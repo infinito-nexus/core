@@ -1,3 +1,4 @@
+# covers: default.env
 """Unit tests for :mod:`utils.env.handlers.infinito.domain`."""
 
 from __future__ import annotations

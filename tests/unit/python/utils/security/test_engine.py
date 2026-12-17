@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/files/python/script.py
 from __future__ import annotations
 
 import random

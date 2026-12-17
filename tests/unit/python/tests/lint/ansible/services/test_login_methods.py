@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """Negative controls for the login-method lint."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: roles/web-app-prometheus/** tests/unit/*/roles/web-app-prometheus/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 """Grafana and the Loki ruler reach the Alertmanager on the Prometheus network."""
 
 from __future__ import annotations

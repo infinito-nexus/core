@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/workflow.py
 """Unit test: the workflow routine ends every green Act run at the CI terminal,
 because a green local run never clears CI."""
 

@@ -1,3 +1,4 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/project.py roles/web-app-semaphore/files/python/rotate_store_credentials.py tasks/stages/03_destructor.yml
 from __future__ import annotations
 
 import ast

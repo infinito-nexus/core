@@ -1,3 +1,4 @@
+# covers: cli/console/ls.py
 import unittest
 
 from cli.console import ls

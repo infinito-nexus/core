@@ -1,3 +1,4 @@
+# covers: meta/distros.yml roles/web-app-email/meta/services.yml roles/web-app-keycloak/meta/services.yml
 import unittest
 import unittest.mock as mock
 

@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/development/extra_mounts.py utils/cache/yaml.py
 from __future__ import annotations
 
 import tempfile

@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/env_literal.py
 from __future__ import annotations
 
 import unittest

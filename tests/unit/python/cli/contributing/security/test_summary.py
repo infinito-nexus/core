@@ -1,3 +1,4 @@
+# covers: cli/contributing/security/summary/__main__.py utils/cache/files.py
 from __future__ import annotations
 
 import json

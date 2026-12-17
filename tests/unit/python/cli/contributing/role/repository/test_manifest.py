@@ -1,3 +1,4 @@
+# covers: roles/** templates/roles/licenses/**
 from __future__ import annotations
 
 import unittest

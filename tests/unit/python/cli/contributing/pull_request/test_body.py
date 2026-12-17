@@ -1,3 +1,4 @@
+# covers: .github/pull_request_template.md.j2
 from __future__ import annotations
 
 import functools

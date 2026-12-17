@@ -13,6 +13,7 @@ inspect)
 	case "$*" in
 	*State.Running*) printf '%s\n' "${STUB_RUNNER_STATE}" ;;
 	*Labels*) printf '%s\n' "${STUB_RUNNER_ROOTS}" ;;
+	*Mounts*) printf '%s\n' "${STUB_RUNNER_MOUNTS:-}" ;;
 	esac
 	;;
 compose)

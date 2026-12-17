@@ -1,3 +1,4 @@
+# covers: utils/packages/outcome.py
 import unittest
 import unittest.mock as mock
 

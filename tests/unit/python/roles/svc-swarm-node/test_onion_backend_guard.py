@@ -1,3 +1,4 @@
+# covers: roles/svc-swarm-node/** tests/unit/*/roles/svc-swarm-node/** utils/** group_vars/** plugins/** library/** templates/** tasks/stages/01_constructor.yml tasks/utils/constructor/onion_backends.yml
 """The swarm node baseline drop of the ports the node onion reaches through a host-mode publish.
 
 In swarm ``container_ports`` publishes an onion-forwarded ``ports.local`` port in

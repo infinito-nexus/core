@@ -56,6 +56,7 @@ docker)
 		-e INFINITO_TEST_PATTERN="${INFINITO_TEST_PATTERN}"
 		-e INFINITO_TEST_TYPE="${INFINITO_TEST_TYPE}" # nocheck: makefile-supplied
 		-e lint_scope="${lint_scope:-}"
+		-e passledger_observe="${passledger_observe:-}"
 		-e pytest_workers="${pytest_workers:-}"
 		-e test_paths="${test_paths:-}"
 	)

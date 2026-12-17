@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml
 from __future__ import annotations
 
 import tempfile

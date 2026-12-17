@@ -1,3 +1,4 @@
+# covers: tests/lint/filesystem/playwright/test_json_env_key_suffix.py tests/lint/filesystem/playwright/test_unguarded_env_default.py tests/lint/repository/documentation/test_markdown_links.py tests/lint/repository/structure/test_folder_item_limit.py utils/cache/files.py utils/roles/mapping.py
 """Repository scans read the files of a placed custom role, which Git ignores."""
 
 from __future__ import annotations

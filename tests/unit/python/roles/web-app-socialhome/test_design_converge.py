@@ -1,3 +1,4 @@
+# covers: roles/web-app-socialhome/** tests/unit/*/roles/web-app-socialhome/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/netns_request.yml
 from __future__ import annotations
 
 import json

@@ -1,3 +1,4 @@
+# covers: utils/install/php.py
 """Unit tests for :mod:`utils.install.php`."""
 
 from __future__ import annotations

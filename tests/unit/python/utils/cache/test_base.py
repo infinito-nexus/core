@@ -1,3 +1,4 @@
+# covers: ansible.cfg cli/** default.env meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.base``.
 
 Covers the cross-cutting helpers in isolation: constants, deep_merge,

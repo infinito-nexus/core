@@ -1,3 +1,4 @@
+# covers: group_vars/** locale/** plugins/** roles/** tasks/** templates/** utils/**
 """An inventory override of one login method reaches the application's switch.
 
 Every render goes through the role's real ``vars/main.yml`` and the real

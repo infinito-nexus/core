@@ -1,3 +1,4 @@
+# covers: roles/** templates/roles/licenses/** templates/roles/repository/** templates/roles/types/common/** templates/roles/types/system-service/**
 from __future__ import annotations
 
 import contextlib

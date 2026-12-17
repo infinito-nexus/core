@@ -1,3 +1,4 @@
+# covers: cli/__init__.py cli/administration/__init__.py cli/administration/deploy/__init__.py cli/administration/deploy/development/__init__.py cli/administration/deploy/development/cli.py cli/administration/deploy/development/stack.py cli/administration/deploy/pool/__init__.py cli/administration/deploy/pool/serve/__init__.py cli/administration/deploy/pool/serve/__main__.py
 from __future__ import annotations
 
 import importlib

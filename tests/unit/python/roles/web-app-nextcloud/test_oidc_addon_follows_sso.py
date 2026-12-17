@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The OIDC addon must not be on when Nextcloud has no SSO provider.
 
 ``meta/addons/oidc_login.yml`` gates on ``lookup('sso_oidc_plugin')``, which the

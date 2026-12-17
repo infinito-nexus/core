@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml plugins/lookup/database.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
 import importlib.util
 import unittest
 import unittest.mock as mock

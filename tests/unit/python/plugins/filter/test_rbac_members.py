@@ -1,3 +1,4 @@
+# covers: plugins/__init__.py plugins/filter/__init__.py plugins/filter/ldap/__init__.py plugins/filter/ldap/full_name.py plugins/filter/rbac/members.py utils/__init__.py utils/roles/__init__.py utils/roles/rbac/__init__.py utils/roles/rbac/scoped.py
 """Unit tests for ``plugins/filter/rbac/members.py``."""
 
 import importlib

@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.lookup.node_hosts import SWARM_GROUP, LookupModule, node_hosts

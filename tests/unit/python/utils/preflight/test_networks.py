@@ -1,3 +1,4 @@
+# covers: utils/preflight/networks.py
 import unittest
 
 from utils.preflight.networks import ownership_errors

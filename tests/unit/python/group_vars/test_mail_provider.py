@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar

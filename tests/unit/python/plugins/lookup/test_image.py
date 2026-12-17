@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the `image` lookup plugin.
 
 Pins the SPOT contract for resolving image references. The default return

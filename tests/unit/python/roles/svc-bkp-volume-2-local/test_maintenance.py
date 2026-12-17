@@ -1,3 +1,4 @@
+# covers: roles/svc-bkp-volume-2-local/** tests/unit/*/roles/svc-bkp-volume-2-local/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import json
 import re

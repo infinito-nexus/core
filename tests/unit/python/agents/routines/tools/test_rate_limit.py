@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/rate_limit.py
 """Unit test: the rate-limit classifier names the jobs that hit toomanyrequests,
 whether each used the mirror or the cache, and the jobs that did not fail."""
 

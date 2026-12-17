@@ -1,3 +1,4 @@
+# covers: cli/administration/recover/stage.py tests/utils/unprivileged.py
 from __future__ import annotations
 
 import contextlib

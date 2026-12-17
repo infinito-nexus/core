@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/** tests/unit/python/utils/roles/fixtures/gc/any_mode.sh tests/unit/python/utils/roles/fixtures/gc/bounded_exec.sh tests/unit/python/utils/roles/fixtures/gc/no_pressure.sh tests/unit/python/utils/roles/fixtures/gc/unbounded_exec.sh tests/unit/python/utils/roles/fixtures/gc/valid.sh
 import shutil
 import tempfile
 import unittest

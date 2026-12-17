@@ -1,3 +1,4 @@
+# covers: agents/scenarios/** inventories/development/default.yml meta/distros.yml
 from __future__ import annotations
 
 import contextlib

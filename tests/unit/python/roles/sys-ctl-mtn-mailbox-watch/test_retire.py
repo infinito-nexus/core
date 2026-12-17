@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-mtn-mailbox-watch/** tests/unit/*/roles/sys-ctl-mtn-mailbox-watch/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/tasks/00_core.yml roles/sys-service/vars/main.yml
 from __future__ import annotations
 
 import unittest

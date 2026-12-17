@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/docker/healthcheck/compose.py utils/docker/healthcheck/prefixes.py utils/docker/healthcheck/probes.py
 import unittest
 
 from utils.cache.yaml import load_yaml_str

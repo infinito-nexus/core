@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/web-app-mattermost/vars/main.yml
 """Unit tests for the container_address lookup plugin.
 
 Pins the SPOT contract: bare service name in compose mode, shell

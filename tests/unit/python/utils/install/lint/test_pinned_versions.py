@@ -1,3 +1,4 @@
+# covers: roles/sys-lint/meta/services.yml
 """The GitHub-release installers read their release from the sys-lint pins.
 
 Resolving the latest tag at install time made `make install-lint` die on a DNS

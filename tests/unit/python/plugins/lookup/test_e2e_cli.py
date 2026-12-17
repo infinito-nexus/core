@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/e2e_cli.py roles/test-e2e-cli/**
 from __future__ import annotations
 
 import importlib

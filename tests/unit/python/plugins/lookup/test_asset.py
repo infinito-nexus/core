@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/**
 import json
 import re
 import sys

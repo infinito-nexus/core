@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/categories.yml meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.domains``.
 
 `get_merged_domains` is a thin derivation on top of

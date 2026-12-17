@@ -1,3 +1,4 @@
+# covers: plugins/filter/invokable_paths.py utils/cache/yaml.py
 import os
 import tempfile
 import unittest

@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/runner.py
 """Unit test: the runner routine inspects a green deploy before it registers the
 runner, and sends a red inspect back to the role edit."""
 

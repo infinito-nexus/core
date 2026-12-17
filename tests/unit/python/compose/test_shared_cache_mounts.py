@@ -1,3 +1,4 @@
+# covers: compose.yml compose/infra-consumer.override.yml compose/swarm/cache.override.yml compose/templates/cache-consumer.yml.jinja roles/**
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The dedicated runner runs every template without the Docker socket, root or a key."""
 
 from __future__ import annotations

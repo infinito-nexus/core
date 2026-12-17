@@ -1,3 +1,4 @@
+# covers: ** reason: it collects only in the test runner, so observe could not record it
 """Unit tests for the language declaration a documented checkout carries."""
 
 from __future__ import annotations

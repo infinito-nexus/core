@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 """Unit tests for utils.roles.deploy.role_deploy_modes.
 
 Covers:

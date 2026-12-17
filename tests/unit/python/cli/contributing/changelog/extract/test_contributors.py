@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/extract/contributors.py
 import unittest
 
 from cli.contributing.changelog.extract.contributors import is_bot, login_of

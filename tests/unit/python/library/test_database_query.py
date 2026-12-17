@@ -1,3 +1,4 @@
+# covers: library/database_query.py
 """Unit tests for library/database_query.py.
 
 Exercises the building blocks (`_build_cmd`, `_parse_rows`,

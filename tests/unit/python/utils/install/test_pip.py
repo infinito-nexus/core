@@ -1,3 +1,4 @@
+# covers: utils/install/pip.py
 """Unit tests for :mod:`utils.install.pip`."""
 
 from __future__ import annotations
