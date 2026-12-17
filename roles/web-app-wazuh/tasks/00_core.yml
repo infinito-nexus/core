@@ -160,6 +160,32 @@
     apply:
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🔑 Reconcile the stored Server API password of every Wazuh API user"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i
+      -e WAZUH_API_CA
+      -e WAZUH_API_USERS
+      {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      {{ WAZUH_MANAGER_PYTHON }} -
+    stdin: "{{ lookup('file', 'python/rbac_passwords.py') }}"
+  environment:
+    WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
+    WAZUH_API_USERS: >-
+      {{ {WAZUH_API_USERNAME: WAZUH_API_PASSWORD, WAZUH_WUI_USERNAME: WAZUH_WUI_PASSWORD} | to_json }}
+  register: wazuh_api_passwords
+  changed_when: wazuh_api_passwords.stdout == 'CHANGED'
+  failed_when: false
+  retries: 30
+  delay: 10
+  until: wazuh_api_passwords.rc == 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Fail when a Wazuh API user still refuses its inventory password"
+  ansible.builtin.fail:
+    msg: "{{ wazuh_api_passwords.stderr }}"
+  when: wazuh_api_passwords.rc != 0
+
 - name: "🔐 Map the platform administrators onto the Wazuh API administrator role"
   include_tasks: 03_api_administrators.yml
 
