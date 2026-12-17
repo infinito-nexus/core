@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from utils.cache.files import read_text
+
 from . import PROJECT_ROOT
 
 BUILD = PROJECT_ROOT / "roles" / "svc-ai-s1" / "files" / "shell" / "build.sh"
@@ -42,7 +44,7 @@ class TestBuildHfRetry(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            return result.returncode, calls.read_text().splitlines()
+            return result.returncode, read_text(str(calls)).splitlines()
 
     def test_transient_failures_are_retried(self) -> None:
         rc, calls = self._build(fails=2)
