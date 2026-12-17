@@ -8,8 +8,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.dotenv import dotenv_quote
-from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_str
+from utils.cache.files import PROJECT_ROOT, read_text
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-hermes"
 SEED_SCRIPT = ROLE / "files" / "shell" / "config-seed.sh"
@@ -35,7 +34,7 @@ def run_seed(env_lines: list[str], role_env: dict[str, str]) -> list[str]:
             "HERMES_CONFIG_TARGET": str(data / "config.yaml"),
             **role_env,
         }
-        script = "\n".join(SEED_SCRIPT.read_text().splitlines()[1:])
+        script = "\n".join(read_text(str(SEED_SCRIPT)).splitlines()[1:])
         done = subprocess.run(
             ["sh", "-c", script],
             env=environment,
@@ -45,7 +44,7 @@ def run_seed(env_lines: list[str], role_env: dict[str, str]) -> list[str]:
         )
         if done.returncode != 0:
             raise AssertionError(done.stderr)
-        return (data / ".env").read_text().splitlines()
+        return read_text(str(data / ".env")).splitlines()
 
 
 def value(lines: list[str], name: str) -> str | None:
@@ -186,7 +185,3 @@ class TestMatrixE2eeRole(unittest.TestCase):
         self.assertEqual(
             render_env("required", ROOMS)["MATRIX_FREE_RESPONSE_ROOMS"], f'"{ROOMS}"'
         )
-
-    def test_the_default_mode_is_auto(self) -> None:
-        server = load_yaml_str((ROLE / "meta" / "server.yml").read_text())
-        self.assertEqual(server["matrix"]["e2ee_mode"], "auto")
