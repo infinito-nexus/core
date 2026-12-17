@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import functools
 import http.client
+import socket
 import ssl
 from urllib.parse import SplitResult, urlsplit
 
@@ -111,3 +113,109 @@ def https_connection(
     )
     connection.set_tunnel(host, port)
     return connection
+
+
+TUNNEL_ANSWER_LIMIT = 16384
+
+
+def egress_tunnel(proxy: str, address: str, target, timeout, source_address=None):
+    """
+    Args:
+        proxy: ``<name>:<port>`` of the egress proxy (``EGRESS_PROXY``).
+        address: the pinned address the tunnel ends at, never a name.
+        target: ``(host, port)`` the connection asked for; only its port counts.
+        timeout: the socket timeout in seconds.
+        source_address: the local address to bind, or None.
+
+    Returns:
+        A socket the proxy has opened a ``CONNECT`` tunnel to ``address`` on.
+
+    Raises:
+        OSError: the proxy closed or refused the tunnel; the message names it.
+    """
+    name, _, proxy_port = proxy.rpartition(":")
+    tunnel = socket.create_connection((name, int(proxy_port)), timeout, source_address)
+    pinned = f"[{address}]:{target[1]}" if ":" in address else f"{address}:{target[1]}"
+    try:
+        _open_tunnel(tunnel, proxy, pinned)
+    except BaseException:
+        tunnel.close()
+        raise
+    return tunnel
+
+
+def _open_tunnel(tunnel: socket.socket, proxy: str, pinned: str) -> None:
+    """
+    Args:
+        tunnel: the socket connected to the egress proxy.
+        proxy: ``<name>:<port>`` of the egress proxy, as the errors name it.
+        pinned: ``<address>:<port>`` the ``CONNECT`` asks for.
+
+    Raises:
+        OSError: the proxy closed or refused the tunnel.
+    """
+    tunnel.sendall(f"CONNECT {pinned} HTTP/1.1\r\nHost: {pinned}\r\n\r\n".encode())
+    answer = b""
+    while b"\r\n\r\n" not in answer:
+        chunk = tunnel.recv(1)
+        if not chunk or len(answer) > TUNNEL_ANSWER_LIMIT:
+            raise OSError(f"the egress proxy {proxy} closed the tunnel to {pinned}")
+        answer += chunk
+    status = answer.split(b"\r\n", 1)[0].decode(errors="replace")
+    if status.split(" ")[1:2] != ["200"]:
+        raise OSError(f"the egress proxy {proxy} refused {pinned}: {status}")
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, netloc: str, tunnel, **options) -> None:
+        """
+        Args:
+            netloc: ``<name>[:<port>]`` the ``Host`` header names.
+            tunnel: opens the socket in place of resolving ``<name>``.
+            **options: the keyword arguments of the parent connection.
+        """
+        super().__init__(netloc, **options)
+        self._create_connection = tunnel
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, netloc: str, tunnel, **options) -> None:
+        """
+        Args:
+            netloc: ``<name>[:<port>]`` the ``Host`` header, SNI and the
+                certificate check name.
+            tunnel: opens the socket in place of resolving ``<name>``.
+            **options: the keyword arguments of the parent connection.
+        """
+        super().__init__(netloc, **options)
+        self._create_connection = tunnel
+
+
+def pinned_connection(
+    origin: str,
+    address: str,
+    proxy: str,
+    context: ssl.SSLContext,
+    timeout: float,
+) -> http.client.HTTPConnection:
+    """
+    Args:
+        origin: the origin ``checked_origin`` accepts, ``<scheme>://<name>[:<port>]``.
+        address: the pinned address of the server that serves ``<name>``.
+        proxy: ``<name>:<port>`` of the egress proxy (``EGRESS_PROXY``).
+        context: see ``tls_context``; unused for an http origin.
+        timeout: the socket timeout in seconds.
+
+    Returns:
+        A connection whose socket is a ``CONNECT`` tunnel of the proxy to
+        ``address`` at the origin's port, so ``<name>`` is never resolved,
+        while the ``Host`` header and, for https, SNI and the certificate
+        check name ``<name>``.
+    """
+    parts = checked_origin(origin)
+    tunnel = functools.partial(egress_tunnel, proxy, address)
+    if parts.scheme == "https":
+        return _PinnedHTTPSConnection(
+            parts.netloc, tunnel, context=context, timeout=timeout
+        )
+    return _PinnedHTTPConnection(parts.netloc, tunnel, timeout=timeout)

@@ -22,7 +22,7 @@ def check(before_file, after_file):
         failed.append(f"OpenBao reports sealed={after['sealed']} after the restore")
     proofs = (
         (
-            "SeaweedFS serves every object version of",
+            "SeaweedFS serves the content of every object version of",
             "versions",
             lambda held: any(held.values()),
         ),

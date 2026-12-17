@@ -7,10 +7,17 @@ import unittest
 from pathlib import Path
 
 from cli.administration.roles.declaration import Source, read_declarations
+from cli.administration.roles.marker import MARKER_FILE, marker_text
 
 from ._fixtures import ROLE, ROLE_PATH, declaration, inventory, roles_dir, write
 
 GIT_URL = "https://github.com/acme/widgets.git"
+OFFICIAL_SOURCE = Source(
+    "https://github.com/acme/i8-role-demo.git",
+    "v1.0.0",
+    "roles/web-app-demo",
+    "0123456789abcdef0123456789abcdef01234567",
+)
 
 
 class TestReadDeclarations(unittest.TestCase):
@@ -22,7 +29,7 @@ class TestReadDeclarations(unittest.TestCase):
 
     def read(self, applications: dict, groups: tuple[str, ...] = (ROLE,)):
         inv = inventory(self.root / "inventory", list(groups), applications)
-        return read_declarations(inv, self.roles)
+        return read_declarations(inv, self.roles, (), (), {})
 
     def assert_refused(self, applications: dict, *fragments: str, groups=(ROLE,)):
         declared, errors = self.read(applications, groups)
@@ -149,11 +156,153 @@ class TestReadDeclarations(unittest.TestCase):
         declared = self.assert_refused(applications, f"{ROLE}: inventory group without")
         self.assertEqual({}, declared)
 
-    def test_custom_true_outside_the_prefix_is_refused(self):
-        applications = {"web-app-demo": declaration(GIT_URL)}
-        self.assert_refused(
-            applications, "web-app-demo: custom: true marks a group outside", groups=()
+    def test_private_role_with_a_normal_name_is_read(self):
+        path = "ansible/roles/web-app-demo"
+        declared, errors = self.read(
+            {"web-app-demo": declaration(GIT_URL, path=path)}, groups=()
         )
+        self.assertEqual([], errors)
+        self.assertEqual({"web-app-demo": Source(GIT_URL, "v1.0.0", path)}, declared)
+
+    def test_private_role_without_a_category_is_refused(self):
+        self.assert_refused(
+            {"landing": declaration(GIT_URL, path="ansible/roles/landing")},
+            "landing: 'landing' starts with no role category",
+            "rename it to <category>-<entity>",
+            groups=(),
+        )
+
+    def test_private_role_named_like_an_in_tree_role_is_refused(self):
+        path = "ansible/roles/web-app-nextcloud"
+        self.assert_refused(
+            {"web-app-nextcloud": declaration(GIT_URL, path=path)},
+            "web-app-nextcloud: the in-tree role roles/web-app-nextcloud holds this name",
+            "rename the external role",
+            groups=(),
+        )
+
+    def test_placed_role_does_not_count_as_in_tree(self):
+        write(
+            self.roles / "web-app-demo" / MARKER_FILE,
+            marker_text("web-app-demo", "web-app-demo", "x", "", ""),
+        )
+        path = "ansible/roles/web-app-demo"
+        _declared, errors = self.read(
+            {"web-app-demo": declaration(GIT_URL, path=path)}, groups=()
+        )
+        self.assertEqual([], errors)
+
+    def test_private_role_named_like_an_official_role_is_refused(self):
+        path = "ansible/roles/web-app-demo"
+        inv = inventory(
+            self.root / "inventory",
+            [],
+            {"web-app-demo": declaration(GIT_URL, path=path)},
+        )
+        _declared, errors = read_declarations(
+            inv, self.roles, (), ("web-app-demo",), {}
+        )
+        message = "\n".join(errors)
+        self.assertIn(
+            "web-app-demo: meta/official_roles.yml lists the official", message
+        )
+        self.assertIn("declare the plain name web-app-demo", message)
+
+    def test_private_role_sharing_an_official_entity_name_is_refused(self):
+        inv = inventory(self.root / "inventory", [ROLE], {ROLE: declaration(GIT_URL)})
+        _declared, errors = read_declarations(
+            inv, self.roles, (), ("web-app-demo",), {}
+        )
+        self.assertIn(f"{ROLE}: meta/official_roles.yml lists", "\n".join(errors))
+
+    def test_deprecated_registry_role_still_takes_an_inventory_override(self):
+        inv = inventory(self.root / "inventory", [ROLE], {ROLE: declaration(GIT_URL)})
+        declared, errors = read_declarations(inv, self.roles, (ROLE,), (ROLE,), {})
+        self.assertEqual([], errors)
+        self.assertEqual(GIT_URL, declared[ROLE].url)
+
+    def test_source_alone_on_an_official_role_collides(self):
+        path = "ansible/roles/web-app-demo"
+        source = declaration(GIT_URL, path=path)["source"]
+        for pinned in (("web-app-demo",), ()):
+            with self.subTest(bundled=bool(pinned)):
+                inv = inventory(
+                    self.root / f"inventory-{len(pinned)}",
+                    [],
+                    {"web-app-demo": {"source": source}},
+                )
+                _declared, errors = read_declarations(
+                    inv,
+                    self.roles,
+                    pinned,
+                    ("web-app-demo",),
+                    {"web-app-demo": OFFICIAL_SOURCE},
+                )
+                self.assertIn("declare the plain name web-app-demo", "\n".join(errors))
+
+    def read_unbundled(self, name: str, groups: list[str], applications: dict):
+        inv = inventory(self.root / "inventory", groups, applications)
+        return read_declarations(inv, self.roles, (), (name,), {name: OFFICIAL_SOURCE})
+
+    def test_a_group_named_like_an_unbundled_role_opts_in_at_the_registry_pin(self):
+        for name in ("web-app-demo", "web-app-cst-demo"):
+            with self.subTest(name=name):
+                declared, errors = self.read_unbundled(name, [name], {name: {}})
+                self.assertEqual([], errors)
+                self.assertEqual({name: OFFICIAL_SOURCE}, declared)
+
+    def test_an_applications_block_alone_does_not_opt_in(self):
+        services = {"services": {"demo": {"enabled": False, "shared": False}}}
+        declared, errors = self.read_unbundled(
+            "web-app-demo", [], {"web-app-demo": services}
+        )
+        self.assertEqual(([], {}), (errors, declared))
+
+    def test_an_unbundled_role_nobody_names_is_not_declared(self):
+        declared, errors = self.read_unbundled("web-app-demo", [], {})
+        self.assertEqual(([], {}), (errors, declared))
+
+    def read_host_file(self, name: str, text: str):
+        host_file = write(Path(tempfile.mkdtemp(dir=self.root)) / name, text)
+        return read_declarations(
+            host_file,
+            self.roles,
+            (),
+            ("web-app-demo",),
+            {"web-app-demo": OFFICIAL_SOURCE},
+        )
+
+    def test_a_group_without_any_host_does_not_opt_in(self):
+        demo = {"web-app-demo": {}}
+        nested = {"parent": {"hosts": {"localhost": {}}, "children": demo}}
+        for name, text in (
+            ("devices.yml", json.dumps({"all": {"children": demo}})),
+            ("devices.yml", json.dumps(demo)),
+            ("devices.yml", json.dumps({"all": {"children": nested}})),
+            ("hosts.ini", "[web-app-demo]\n"),
+            ("hosts.ini", "[all]\nlocalhost\n[web-app-demo:vars]\nport=1\n"),
+            ("hosts.ini", "[parent]\nlocalhost\n[parent:children]\nweb-app-demo\n"),
+        ):
+            with self.subTest(name=name, text=text):
+                declared, errors = self.read_host_file(name, text)
+                self.assertEqual(([], {}), (errors, declared))
+
+    def test_a_group_holding_a_host_through_children_opts_in(self):
+        inner = {"inner": {"hosts": {"localhost": {}}}}
+        yaml_text = json.dumps(
+            {"all": {"children": {"web-app-demo": {"children": inner}}}}
+        )
+        for name, text in (
+            ("devices.yml", yaml_text),
+            (
+                "hosts.ini",
+                "[web-app-demo:children]\nmid\n[mid:children]\ninner\n[inner]\nlocalhost\n",
+            ),
+        ):
+            with self.subTest(name=name):
+                declared, errors = self.read_host_file(name, text)
+                self.assertEqual([], errors)
+                self.assertEqual({"web-app-demo": OFFICIAL_SOURCE}, declared)
 
     def test_entity_name_of_an_in_tree_role_is_refused(self):
         applications = {
@@ -184,7 +333,7 @@ class TestReadDeclarations(unittest.TestCase):
         write(base / "host_vars/localhost.yml", host_vars)
         devices = {"all": {"children": {ROLE: {"hosts": {"localhost": {}}}}}}
         return read_declarations(
-            write(base / "devices.yml", json.dumps(devices)), self.roles
+            write(base / "devices.yml", json.dumps(devices)), self.roles, (), (), {}
         )
 
     def test_tagged_custom_is_refused_naming_the_tag(self):

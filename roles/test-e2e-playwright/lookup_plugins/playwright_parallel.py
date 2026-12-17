@@ -2,6 +2,7 @@
 
     lookup('playwright_parallel')                         -> the round's cap
     lookup('playwright_parallel', 'memory_mb', workers=N) -> one container's limit
+    lookup('playwright_parallel', 'workers', workers=N, env=T) -> browsers it starts
     lookup('playwright_parallel', 'ram_fraction')         -> share of free RAM it may claim
     lookup('playwright_parallel', 'onion_cap')            -> browsers that may share Tor
     lookup('playwright_parallel', 'primary_apps')         -> ``PRIMARY_APPS`` as a list
@@ -21,6 +22,7 @@ The memory estimate, the RAM fraction and the Tor cap come from the sizing
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -31,6 +33,22 @@ from ansible.utils.display import Display
 from plugins.lookup.playwright_workers import ONION_CAP, PER_WORKER_GB, RAM_FRACTION
 
 PARALLEL = "playwright.parallel"
+MAX_WORKERS = re.compile(r"(?m)^PLAYWRIGHT_MAX_WORKERS=(.*?)[ \t]*$")
+
+
+def run_workers(workers: Any, env: str) -> int:
+    """
+    Args:
+        workers: the run's ``PLAYWRIGHT_WORKERS``.
+        env: the source of the role's ``templates/playwright.env.j2``.
+
+    Returns:
+        *workers*, lowered to the ``PLAYWRIGHT_MAX_WORKERS`` *env* sets last
+        when that is a positive integer.
+    """
+    values = MAX_WORKERS.findall(env)
+    cap = int(values[-1]) if values and values[-1].isdigit() else 0
+    return min(int(workers), cap) if cap > 0 else int(workers)
 
 
 def primary_apps(value: Any) -> list[str]:
@@ -114,6 +132,8 @@ class LookupModule(LookupBase):
     ) -> list[Any]:
         if terms == ["memory_mb"]:
             return [int(PER_WORKER_GB * 1024 * int(kwargs["workers"]))]
+        if terms == ["workers"]:
+            return [run_workers(kwargs["workers"], kwargs["env"])]
         constant = {("ram_fraction",): RAM_FRACTION, ("onion_cap",): ONION_CAP}.get(
             tuple(terms)
         )

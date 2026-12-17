@@ -46,6 +46,9 @@ const WORKSPACE_KEY_FIELD = "private_key";
 const WORKSPACE_KEY_VAR = "WORKSPACE_SSH_KEY";
 const WORKSPACE_INVENTORY = "devices.yml";
 const TARGET_LOGIN = "root";
+const TARGET_CA_VAR = "WORKSPACE_TARGET_CA";
+const TARGET_CA_LINE = /WORKSPACE_TARGET_CA,([^,\s]+),([A-Za-z0-9+/]+={0,2})(?![A-Za-z0-9+/=])/;
+const PEM_CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----\s*$/;
 const OPENSSH_MAGIC = Buffer.from("openssh-key-v1\0", "latin1");
 const OPENSSH_BLOCK = 8;
 const PEM_COLUMNS = 70;
@@ -1680,11 +1683,14 @@ async function commitWorkspaceFile(fixture, path, text, label) {
   const repository = repositoryUrl(fixture.workspace);
   const headers = giteaHeaders(fixture.giteaToken);
   const where = `${workspacesOwner()}/ws-${fixture.workspace}`;
-  const created = await http(fixture.context, "POST", `${repository}/contents/${path}`, {
-    headers,
-    data: { content: Buffer.from(text, "utf8").toString("base64"), message: `playwright: ${path}`, branch: REPOSITORY_BRANCH },
-  });
-  await expectStatus(created, [201], `${label}: the commit of ${path} to ${where}`);
+  const existing = await http(fixture.context, "GET", `${repository}/contents/${path}?ref=${REPOSITORY_BRANCH}`, { headers });
+  await expectStatus(existing, [200, 404], `${label}: the lookup of ${path} in ${where}`);
+  const data = { content: Buffer.from(text, "utf8").toString("base64"), message: `playwright: ${path}`, branch: REPOSITORY_BRANCH };
+  const written =
+    existing.status() === 200
+      ? await http(fixture.context, "PUT", `${repository}/contents/${path}`, { headers, data: { ...data, sha: (await existing.json()).sha } })
+      : await http(fixture.context, "POST", `${repository}/contents/${path}`, { headers, data });
+  await expectStatus(written, [200, 201], `${label}: the commit of ${path} to ${where}`);
   const branch = await http(fixture.context, "GET", `${repository}/branches/${REPOSITORY_BRANCH}`, { headers });
   await expectStatus(branch, [200], `${label}: the read of ${REPOSITORY_BRANCH} of ${where}`);
   return (await branch.json()).commit.id;
@@ -1748,6 +1754,26 @@ async function sharedTarget(shared, page) {
   const line = pinned.find(([, type]) => type === PINNED_KEY_TYPE) || pinned[0];
   expect(line, `the Deploy project must pin a host key of the shared target ${name} (${address}) in DEPLOY_KNOWN_HOSTS`).toBeTruthy();
   return { name, address, hostKey: `${line[1]} ${line[2]}` };
+}
+
+/**
+ * Args:
+ *   lines: the output of a finished workspace `deploy` task, without colour.
+ *   address: the host the deploy targeted.
+ *   what: the step the assertion messages name.
+ *
+ * Returns:
+ *   The PEM of the target's root CA from the one `WORKSPACE_TARGET_CA,<host>,<base64>`
+ *   line `playbooks/workspace/target-ca.yml` ends a self-signed deploy with, the way the
+ *   store reads it to stage `WORKSPACE_TARGET_CA`.
+ */
+function publishedTargetCa(lines, address, what) {
+  const published = lines.map((line) => TARGET_CA_LINE.exec(line)).filter((match) => match && match[1] === address);
+  const named = lines.filter((line) => line.includes(TARGET_CA_VAR) && line.includes(address));
+  expect(published, `${what}: the deploy must end with one ${TARGET_CA_VAR} line for ${address}; it printed ${JSON.stringify(named)}`).toHaveLength(1);
+  const pem = Buffer.from(published[0][2], "base64").toString("utf8");
+  expect(pem, `${what}: the ${TARGET_CA_VAR} line must carry one PEM certificate`).toMatch(PEM_CERTIFICATE);
+  return pem;
 }
 
 /**
@@ -1817,7 +1843,10 @@ function sharedTargetRequest(origin, address) {
  * Args:
  *   shared: the role's shared helpers.
  *   fixture: the result of `openWorkspace`, its targets listing the shared target's SSH port.
- *   options: `roles`, the roles to deploy, and `hostVars`, see `commitInventory`.
+ *   options: `roles`, the roles to deploy, `hostVars`, see `commitInventory`,
+ *     and `stageTargetCa`, true to commit the `WORKSPACE_TARGET_CA` the deploy
+ *     published once it succeeded, as the store does before a `usage` run.
+ *     The deploy's `DOMAIN_PRIMARY` is staged in every case.
  *   label: the persona label the assertion messages name.
  *
  * Returns:
@@ -1834,7 +1863,6 @@ async function deployToSharedTarget(shared, fixture, options, label) {
   const token = await storeVaultToken(fixture.context);
   const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context), token);
   const staged = await stageCredentials(fixture, options.roles, token);
-  const commit = await commitInventory(fixture, target.address, options.roles, mergeVars(staged.vars, options.hostVars || {}), reference, label);
   const identity = fixture.result.templates.deploy;
   const what = `${label}: deploy of ${options.roles.join(",")} by ws-${fixture.workspace} to ${target.name} (${target.address})`;
   expect(identity, `${what}: apply must return the deploy template`).toBeTruthy();
@@ -1842,6 +1870,10 @@ async function deployToSharedTarget(shared, fixture, options, label) {
   const environment = await shared.api(fixture.page, "GET", `/project/${identity.project_id}/environment/${template.environment_id}`);
   const zone = JSON.parse(environment.env || "{}").WORKSPACE_DNS_ZONE;
   expect(Boolean(zone), `${what}: the deploy environment must name WORKSPACE_DNS_ZONE`).toBe(true);
+  const hostVars = mergeVars(mergeVars(staged.vars, options.hostVars || {}), {
+    DOMAIN_PRIMARY: `${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`,
+  });
+  const commit = await commitInventory(fixture, target.address, options.roles, hostVars, reference, label);
   const keycloak = JSON.parse(requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_KEYCLOAK_JSON, "SEMAPHORE_WORKSPACE_KEYCLOAK_JSON"));
   const run = await runTemplate(
     shared,
@@ -1853,6 +1885,10 @@ async function deployToSharedTarget(shared, fixture, options, label) {
     what,
   );
   expectSucceeded(run, what);
+  if (options.stageTargetCa) {
+    const ca = publishedTargetCa(run.lines.map(bare), target.address, what);
+    await commitInventory(fixture, target.address, options.roles, { ...hostVars, [TARGET_CA_VAR]: ca }, reference, label);
+  }
   const baseUrl = `https://${keycloak.host_label}.${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`;
   return {
     run,

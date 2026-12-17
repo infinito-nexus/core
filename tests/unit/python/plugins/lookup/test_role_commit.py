@@ -59,8 +59,13 @@ class TestRoleCommit(unittest.TestCase):
         with self.assertRaisesRegex(AnsibleError, "was not placed by a pull"):
             self._lookup(ROLE)
 
+    def test_a_pulled_role_with_a_normal_name_returns_its_commit(self):
+        self._place("web-app-demo", COMMIT)
+        self.assertEqual([COMMIT], self._lookup("web-app-demo"))
+
     def test_an_in_tree_role_is_refused(self):
-        with self.assertRaisesRegex(AnsibleError, "is no custom role"):
+        (self.root / "roles" / "web-app-nextcloud").mkdir(parents=True)
+        with self.assertRaisesRegex(AnsibleError, "was not placed by a pull"):
             self._lookup("web-app-nextcloud")
 
     def test_exactly_one_term_is_required(self):

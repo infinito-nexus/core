@@ -26,7 +26,7 @@ def _calls_verb(node: ast.AST, verb: str) -> bool:
         return True
     first = node.args[0] if node.args else None
     return (
-        node.func.attr == "run"
+        node.func.attr in ("run", f"{verb}_with_retries")
         and isinstance(first, ast.List)
         and bool(first.elts)
         and isinstance(first.elts[0], ast.Constant)
@@ -55,7 +55,8 @@ def stack_calls(graph: SourceGraph, verb: str) -> frozenset[str]:
     Returns:
         Every file that runs ``verb`` on the checkout's stack through the
         compose helper: an ``infinito_compose <verb>`` line, or a Python
-        ``.<verb>()`` or ``.run(["<verb>", ...])`` call outside the method
+        ``.<verb>()``, ``.run(["<verb>", ...])`` or
+        ``.<verb>_with_retries(["<verb>", ...])`` call outside the method
         named ``verb`` that implements it.
     """
     shell = re.compile(rf"(?m)^[^#\n]*\binfinito_compose\s+{verb}\b")

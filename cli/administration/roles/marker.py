@@ -12,7 +12,13 @@ import shutil
 import stat
 from typing import TYPE_CHECKING
 
-from utils.roles.custom import MARKER_FILE, MARKER_HEADER, PREFIX, marker_fields
+from utils.roles.custom import (
+    MARKER_FILE,
+    MARKER_HEADER,
+    is_custom,
+    is_external,
+    marker_fields,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,16 +97,26 @@ def provenance(path: Path) -> str:
 
 
 def custom_entries(roles_dir: Path) -> list[Path]:
-    """Return every ``roles/web-app-cst-*`` entry, placed or not, sorted.
+    """Return every external-role entry, placed or not, sorted.
 
     Args:
         roles_dir: the role search directory.
+
+    Returns:
+        Every ``web-app-cst-*`` entry and every directory carrying a pull
+        marker; empty when *roles_dir* does not exist.
     """
-    return sorted(roles_dir.glob(f"{PREFIX}*"))
+    if not roles_dir.is_dir():
+        return []
+    return sorted(
+        entry
+        for entry in roles_dir.iterdir()
+        if is_custom(entry.name) or is_external(entry)
+    )
 
 
 def placed_roles(roles_dir: Path) -> list[Path]:
-    """Return the custom roles the pull placed under ``roles_dir``, sorted.
+    """Return the external roles the pull placed under ``roles_dir``, sorted.
 
     Args:
         roles_dir: the role search directory.

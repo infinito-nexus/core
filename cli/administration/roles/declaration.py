@@ -8,29 +8,31 @@ controller fetch code chosen at render time.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from utils.cache.yaml import TaggedValue
 from utils.digests import COMMIT, SHA256
+from utils.roles.categories import role_name_error
 from utils.roles.custom import (
     CUSTOM_KEY,
     MANIFEST_FILE,
-    PREFIX,
     SOURCE_KEY,
     is_custom,
+    is_external,
 )
 from utils.roles.entity.name import get_entity_name
 
 from .inventory import read_inventory
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
 
 SOURCE_FIELDS: tuple[str, ...] = ("url", "version", "path")
 PINNED_BY: str = f"pinned by {MANIFEST_FILE}"
+PINNED_BY_ANY_REGISTRY: re.Pattern[str] = re.compile(r"\) pinned by meta/\S+\.yml\Z")
 
 _JINJA = re.compile(r"{{|{%|{#")
 _GIT_URL = re.compile(r"^(?:(?:https|ssh)://\S+|(?:[\w.-]+@)?[\w.-]+:(?!//)\S+)$")
@@ -83,47 +85,105 @@ class Source:
 
 
 def read_declarations(
-    inventory: Path, roles_dir: Path, pinned: Collection[str] = ()
+    inventory: Path,
+    roles_dir: Path,
+    pinned: Collection[str],
+    listed: Collection[str],
+    unbundled: Mapping[str, Source],
 ) -> tuple[dict[str, Source], list[str]]:
-    """Return the declared custom roles and every declaration error.
+    """Return the declared external roles and every declaration error.
 
     Args:
         inventory: the inventory file, whose directory holds the
             ``group_vars``/``host_vars`` that set application values, or
             an inventory directory.
-        roles_dir: the core ``roles/`` the custom roles are placed in.
-        pinned: the groups the manifest pins; such a group needs neither
-            ``custom: true`` nor a ``source`` in the inventory, and a
-            ``source`` alone overrides the pin.
+        roles_dir: the core ``roles/`` the external roles are placed in.
+        pinned: the groups the registry pulls; such a group needs neither
+            ``custom: true`` nor a ``source`` in the inventory. Only a
+            deprecated ``web-app-cst-*`` group may override its pin.
+        listed: every role the registry lists; a ``custom: true`` or a
+            ``source`` may not claim one of their names.
+        unbundled: the registry source of every ``bundled: false`` role;
+            the inventory opts in with a group of that name holding at least
+            one host, directly or through child groups, without ``custom``
+            and ``source``, and gets exactly that source. An
+            ``applications`` block alone never opts in: the service disabler
+            writes such blocks for every placed role.
 
     Returns:
         ``({group: Source}, errors)``; each error names its group, or the
         inventory file that cannot be read, which declares nothing.
     """
-    documents, groups, errors = read_inventory(inventory)
+    documents, groups, populated, errors = read_inventory(inventory)
     if errors:
         return {}, errors
-    marked: set[str] = set()
-    declared: dict[str, Source] = {}
+    found = _Found()
     for group, by_key in sorted(_collect(documents).items()):
-        values = {
-            key: _agreed(group, key, by_file, errors) for key, by_file in by_key.items()
-        }
-        if any(value is _CONFLICT for value in values.values()):
-            continue
-        if not _declares(group, values, pinned, errors):
-            continue
-        marked.add(group)
-        source = _declared_source(group, values, pinned, errors)
-        if source is not None:
-            declared[group] = source
+        values = _values(group, by_key, errors)
+        if values is not None:
+            found.add(group, values, (pinned, listed), errors)
+    declared = {
+        **found.declared,
+        **{
+            group: unbundled[group]
+            for group in sorted((set(unbundled) & populated) - found.claimed)
+        },
+    }
     errors.extend(
         f"{group}: inventory group without applications.{group}.{CUSTOM_KEY}: true"
         for group in sorted(groups)
-        if is_custom(group) and group not in marked and group not in pinned
+        if is_custom(group) and group not in {*found.marked, *pinned, *unbundled}
     )
+    errors.extend(found.name_errors())
+    errors.extend(official_collisions(found.claimed, listed))
     errors.extend(entity_collisions(declared, roles_dir))
     return declared, errors
+
+
+@dataclass
+class _Found:
+    marked: set[str] = field(default_factory=set)
+    private: set[str] = field(default_factory=set)
+    claimed: set[str] = field(default_factory=set)
+    declared: dict[str, Source] = field(default_factory=dict)
+
+    def add(
+        self,
+        group: str,
+        values: dict[str, object],
+        registry: tuple[Collection[str], Collection[str]],
+        errors: list[str],
+    ) -> None:
+        pinned, listed = registry
+        custom = values.get(CUSTOM_KEY) is True
+        if custom or (SOURCE_KEY in values and group in listed):
+            self.claimed.add(group)
+        if not _declares(group, values, pinned, errors):
+            return
+        self.marked.add(group)
+        if custom:
+            self.private.add(group)
+        source = _declared_source(group, values, pinned, errors)
+        if source is not None:
+            self.declared[group] = source
+
+    def name_errors(self) -> list[str]:
+        return [
+            f"{problem} (applications.{group}.{CUSTOM_KEY})"
+            for group in sorted(self.private)
+            if (problem := role_name_error(group))
+        ]
+
+
+def _values(
+    group: str, by_key: dict[str, dict[str, object]], errors: list[str]
+) -> dict[str, object] | None:
+    values = {
+        key: _agreed(group, key, by_file, errors) for key, by_file in by_key.items()
+    }
+    if any(value is _CONFLICT for value in values.values()):
+        return None
+    return values
 
 
 def _declares(
@@ -143,11 +203,6 @@ def _declares(
 def _declared_source(
     group: str, values: dict[str, object], pinned: Collection[str], errors: list[str]
 ) -> Source | None:
-    if not is_custom(group):
-        errors.append(
-            f"{group}: {CUSTOM_KEY}: true marks a group outside the {PREFIX} prefix"
-        )
-        return None
     raw = values.get(SOURCE_KEY)
     if raw is None and group in pinned:
         return None
@@ -307,19 +362,59 @@ def _path_errors(group: str, prefix: str, path: PurePosixPath) -> list[str]:
 
 def entity_collisions(declared: dict[str, Source], roles_dir: Path) -> list[str]:
     """Args:
-        declared: the custom roles by group.
-        roles_dir: the core ``roles/`` holding the in-tree roles.
+        declared: the external roles by group.
+        roles_dir: the core ``roles/`` holding the in-tree roles: every
+            directory without the deprecated prefix and without a pull marker.
 
     Returns:
-        One error per custom role whose entity name an in-tree role holds.
+        One error per external role whose name or entity name an in-tree
+        role holds; the in-tree role wins.
     """
     in_tree = {
         get_entity_name(role.name): role.name
         for role in sorted(roles_dir.iterdir())
-        if role.is_dir() and not is_custom(role.name)
+        if role.is_dir() and not is_custom(role.name) and not is_external(role)
     }
-    return [
-        f"{group}: entity name '{entity}' collides with the in-tree role {in_tree[entity]}"
-        for group in sorted(declared)
-        if (entity := get_entity_name(group)) in in_tree
-    ]
+    errors: list[str] = []
+    for group in sorted(declared):
+        entity = get_entity_name(group)
+        if in_tree.get(entity) == group:
+            errors.append(
+                f"{group}: the in-tree role roles/{group} holds this name and wins; "
+                "rename the external role and its application_id"
+            )
+        elif entity in in_tree:
+            errors.append(
+                f"{group}: entity name '{entity}' collides with the in-tree role {in_tree[entity]}"
+            )
+    return errors
+
+
+def official_collisions(
+    declared: Collection[str], listed: Collection[str]
+) -> list[str]:
+    """Args:
+        declared: the groups an inventory marks with ``custom: true``, and
+            the registry names it gives a ``source``.
+        listed: the roles the registry lists.
+
+    Returns:
+        One error per such group whose name or entity name an official
+        role holds; the registry wins. A deprecated-prefix group the
+        registry lists keeps overriding its pin.
+    """
+    official = {get_entity_name(name): name for name in listed}
+    errors: list[str] = []
+    for group in sorted(declared):
+        holder = official.get(get_entity_name(group))
+        if holder is None or (holder == group and is_custom(group)):
+            continue
+        errors.append(
+            f"{group}: {MANIFEST_FILE} lists the official role {holder}, which "
+            f"wins over an inventory {CUSTOM_KEY} or {SOURCE_KEY}; to use the "
+            f"pinned official role, declare the plain name {holder} (a host in "
+            f"group {holder}, applications.{holder} without {CUSTOM_KEY} and "
+            f"{SOURCE_KEY}); to keep a private role, rename it and its "
+            "application_id"
+        )
+    return errors

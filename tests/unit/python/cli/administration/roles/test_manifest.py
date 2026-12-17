@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 
 from cli.administration.roles.declaration import Source
-from cli.administration.roles.manifest import read_manifest
+from cli.administration.roles.manifest import Registry, read_manifest
+from cli.administration.roles.marker import MARKER_FILE, marker_text
 from utils.cache import PROJECT_ROOT
 from utils.roles.custom import MANIFEST_FILE, RELEASE_TAG
 
@@ -29,7 +30,7 @@ def entry(**overrides: object) -> dict:
     return {name: value for name, value in fields.items() if value is not None}
 
 
-class TestReadManifest(unittest.TestCase):
+class _ManifestCase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -38,6 +39,10 @@ class TestReadManifest(unittest.TestCase):
         self.manifests = 0
 
     def read(self, data: object) -> tuple[dict[str, Source], list[str]]:
+        registry, errors = self.read_registry(data)
+        return registry.pinned, errors
+
+    def read_registry(self, data: object) -> tuple[Registry, list[str]]:
         self.manifests += 1
         manifest = write(
             self.root / f"checkout-{self.manifests}" / MANIFEST_FILE, json.dumps(data)
@@ -51,12 +56,14 @@ class TestReadManifest(unittest.TestCase):
             self.assertIn(fragment, message)
         self.assertEqual({}, pinned)
 
+
+class TestReadManifest(_ManifestCase):
     def test_checked_in_manifest_is_valid(self):
-        pinned, errors = read_manifest(
+        registry, errors = read_manifest(
             PROJECT_ROOT / MANIFEST_FILE, PROJECT_ROOT / "roles"
         )
         self.assertEqual([], errors)
-        cosmos = pinned["web-app-cst-cosmos"]
+        cosmos = registry.pinned["web-app-cst-cosmos"]
         self.assertEqual(
             "https://github.com/kevinveenbirkenbach/cosmos.git", cosmos.url
         )
@@ -70,7 +77,10 @@ class TestReadManifest(unittest.TestCase):
         self.assertEqual({ROLE: Source(URL, "v1.0.0", ROLE_PATH, SHA)}, pinned)
 
     def test_missing_manifest_pins_nothing(self):
-        self.assertEqual(({}, []), read_manifest(self.root / "absent.yml", self.roles))
+        registry, errors = read_manifest(self.root / "absent.yml", self.roles)
+        self.assertEqual(
+            ([], {}, frozenset()), (errors, registry.pinned, registry.listed)
+        )
 
     def test_missing_field_names_role_and_field(self):
         for field in ("url", "version", "commit", "path"):
@@ -132,11 +142,6 @@ class TestReadManifest(unittest.TestCase):
             {ROLE: entry(commit="{{ pin }}")}, f"{ROLE}.commit holds a Jinja expression"
         )
 
-    def test_name_outside_the_custom_prefix_is_refused(self):
-        self.assert_refused(
-            {"web-app-demo": entry()}, "web-app-demo: ", "is no custom role"
-        )
-
     def test_path_naming_another_directory_is_refused(self):
         self.assert_refused(
             {ROLE: entry(path="ansible/roles/web-app-demo")},
@@ -155,6 +160,177 @@ class TestReadManifest(unittest.TestCase):
 
     def test_manifest_that_is_no_mapping_is_refused(self):
         self.assert_refused([ROLE], f"{MANIFEST_FILE} must map")
+
+    def test_deprecated_entry_is_listed_and_pulled_without_registry_fields(self):
+        registry, errors = self.read_registry({ROLE: entry()})
+        self.assertEqual([], errors)
+        self.assertEqual(frozenset({ROLE}), registry.listed)
+        self.assertIn(ROLE, registry.pinned)
+
+    def test_registry_field_on_a_deprecated_entry_is_still_checked(self):
+        self.assert_refused(
+            {ROLE: entry(status="green")}, f"{ROLE}.status 'green' is none of"
+        )
+
+
+OFFICIAL = "web-app-demo"
+OFFICIAL_PATH = f"roles/{OFFICIAL}"
+CORE_SHA = "89abcdef0123456789abcdef0123456789abcdef"
+JOBS = "ab" * 32
+
+
+def official(**overrides: object) -> dict:
+    """Args:
+        overrides: fields to replace; a ``None`` value leaves the field out.
+
+    Returns:
+        A complete registry entry for ``OFFICIAL`` with *overrides* applied.
+    """
+    fields = {
+        **entry(path=OFFICIAL_PATH),
+        "description": "Demo application.",
+        "infinito": {"version": "v17.0.0", "commit": CORE_SHA},
+        "license": "MIT",
+        "maintainer": "infinito-nexus",
+        "status": "verified",
+        "verified": {
+            "run": "https://github.com/acme/i8-role-demo/actions/runs/1",  # nocheck: url
+            "at": "2026-12-16",
+            "jobs_sha256": JOBS,
+        },
+        "bundled": True,
+    }
+    fields.update(overrides)
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+class TestOfficialEntry(_ManifestCase):
+    def test_complete_entry_without_prefix_is_pulled(self):
+        registry, errors = self.read_registry({OFFICIAL: official()})
+        self.assertEqual([], errors)
+        self.assertEqual(
+            {OFFICIAL: Source(URL, "v1.0.0", OFFICIAL_PATH, SHA)}, registry.pinned
+        )
+
+    def test_name_without_a_category_is_refused_naming_the_fix(self):
+        name = "quality-check"
+        self.assert_refused(
+            {name: official(path=f"roles/{name}")},
+            f"{name}: '{name}' starts with no role category",
+            "rename it to <category>-<entity>",
+        )
+
+    def test_name_breaking_the_convention_is_refused(self):
+        name = "web-app-a_b_c"
+        self.assert_refused(
+            {name: official(path=f"roles/{name}")}, f"{name}: ", "naming convention"
+        )
+
+    def test_unbundled_entry_is_listed_but_never_pulled(self):
+        registry, errors = self.read_registry({OFFICIAL: official(bundled=False)})
+        self.assertEqual([], errors)
+        self.assertEqual({}, registry.pinned)
+        self.assertEqual(frozenset({OFFICIAL}), registry.listed)
+
+    def test_registry_fields_of_a_valid_entry_are_kept_without_source_fields(self):
+        registry, errors = self.read_registry({OFFICIAL: official(bundled=False)})
+        self.assertEqual([], errors)
+        expected = {
+            name: value
+            for name, value in official(bundled=False).items()
+            if name not in ("url", "version", "commit", "path")
+        }
+        self.assertEqual({OFFICIAL: expected}, registry.fields)
+
+    def test_refused_entry_keeps_no_registry_fields(self):
+        registry, _errors = self.read_registry({OFFICIAL: official(status="green")})
+        self.assertEqual({}, registry.fields)
+
+    def test_unquoted_yaml_date_is_accepted(self):
+        text = json.dumps({OFFICIAL: official()}).replace('"2026-12-16"', "2026-12-16")
+        manifest = write(self.root / "yaml-date" / MANIFEST_FILE, text)
+        registry, errors = read_manifest(manifest, self.roles)
+        self.assertEqual([], errors)
+        self.assertIn(OFFICIAL, registry.pinned)
+
+    def test_missing_registry_field_names_role_and_field(self):
+        for field in (
+            "description",
+            "infinito",
+            "license",
+            "maintainer",
+            "status",
+            "verified",
+            "bundled",
+        ):
+            with self.subTest(field=field):
+                self.assert_refused(
+                    {OFFICIAL: official(**{field: None})},
+                    f"{OFFICIAL}: {MANIFEST_FILE} {OFFICIAL}.{field} is missing",
+                )
+
+    def test_malformed_registry_field_names_role_and_field(self):
+        verified = official()["verified"]
+        cases = {
+            "status": ({"status": "green"}, "status 'green' is none of"),
+            "license": ({"license": "WTFPL-9"}, "license 'WTFPL-9' is no SPDX id"),
+            "bundled": ({"bundled": "yes"}, "bundled must be true or false"),
+            "description": ({"description": " "}, "description must be a non-empty"),
+            "infinito.version": (
+                {"infinito": {"version": "main", "commit": CORE_SHA}},
+                "infinito.version must be the core release tag",
+            ),
+            "infinito.commit": (
+                {"infinito": {"version": "v17.0.0", "commit": "abc"}},
+                "infinito.commit must be the full 40-hex",
+            ),
+            "infinito.extra": (
+                {"infinito": {"version": "v17.0.0", "commit": CORE_SHA, "x": 1}},
+                "infinito.x is not a field",
+            ),
+            "verified.run": (
+                {"verified": {**verified, "run": "http://example.invalid/1"}},
+                "verified.run must be the https URL",
+            ),
+            "verified.at": (
+                {"verified": {**verified, "at": "2026-13-40"}},
+                "verified.at must be a date YYYY-MM-DD",
+            ),
+            "verified.jobs_sha256": (
+                {"verified": {**verified, "jobs_sha256": "abc"}},
+                "verified.jobs_sha256 must be the 64-hex",
+            ),
+            "verified.missing": (
+                {"verified": {"run": verified["run"], "at": verified["at"]}},
+                "verified.jobs_sha256 is missing",
+            ),
+            "jinja": ({"maintainer": "{{ owner }}"}, "maintainer holds a Jinja"),
+        }
+        for label, (overrides, fragment) in cases.items():
+            with self.subTest(case=label):
+                self.assert_refused(
+                    {OFFICIAL: official(**overrides)}, f"{OFFICIAL}: ", fragment
+                )
+
+    def test_name_of_an_in_tree_role_is_refused_naming_the_fix(self):
+        (self.roles / OFFICIAL).mkdir()
+        _registry, errors = self.read_registry({OFFICIAL: official()})
+        self.assertIn(
+            f"{OFFICIAL}: the in-tree role roles/{OFFICIAL} holds this name",
+            "\n".join(errors),
+        )
+
+    def test_placed_copy_of_the_role_is_no_in_tree_role(self):
+        write(
+            self.roles / OFFICIAL / MARKER_FILE,
+            marker_text(OFFICIAL, OFFICIAL, "x", "", ""),
+        )
+        _registry, errors = self.read_registry({OFFICIAL: official()})
+        self.assertEqual([], errors)
+
+    def test_two_entries_sharing_an_entity_name_are_refused(self):
+        _registry, errors = self.read_registry({OFFICIAL: official(), ROLE: entry()})
+        self.assertIn("entity name 'demo' is already held", "\n".join(errors))
 
 
 if __name__ == "__main__":

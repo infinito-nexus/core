@@ -62,7 +62,7 @@ def _up(env: dict[str, str]) -> Compose:
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
         compose._ensure_infra = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
         compose._install_package_frontend_ca_in_runner = MagicMock()
         compose.up(run_entry_init=False)

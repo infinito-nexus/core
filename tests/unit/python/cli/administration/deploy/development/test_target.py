@@ -76,6 +76,9 @@ class _Stack:
                 stdout = f"{HOST_KEY}\n"
         return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
 
+    def up_with_retries(self, args: list[str], **_: object) -> None:
+        self.calls.append(("up_with_retries", tuple(args)))
+
     def exec(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
         self.calls.append(("exec", tuple(cmd)))
         stdout = f"{PUBLIC_KEY}\n" if cmd[0] == "cat" else ""
@@ -204,7 +207,7 @@ class TestResetForCompose(unittest.TestCase):
             stack.calls[:2],
             [
                 ("run", ("rm", "--stop", "--force", "--volumes", *services)),
-                ("run", ("up", "-d", "--build", *services)),
+                ("up_with_retries", ("up", "-d", "--build", *services)),
             ],
         )
         self.assertNotIn(("run", ("ps", "-q", target.SERVICE)), stack.calls)
@@ -273,7 +276,10 @@ class TestResetForSwarm(unittest.TestCase):
             self.daemon.calls,
         )
         up = self.stack.calls.index(
-            ("run", ("up", "-d", "--build", target.SERVICE, target.RESOLVER))
+            (
+                "up_with_retries",
+                ("up", "-d", "--build", target.SERVICE, target.RESOLVER),
+            )
         )
         self.assertEqual(
             self.stack.calls[up + 1], ("run", ("ps", "-q", target.SERVICE))

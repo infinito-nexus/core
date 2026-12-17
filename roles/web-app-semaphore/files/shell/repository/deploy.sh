@@ -92,3 +92,9 @@ fi
 install -d -m 0700 "${HOME}/.ssh"
 
 infinito administration deploy dedicated "${inventory}" --skip-build "${exec_args[@]}"
+
+if [ -n "${WORKSPACE:-}" ]; then
+	if ! (cd "${INFINITO_SRC_DIR}" && ansible-playbook -i "${inventory}" playbooks/workspace/target-ca.yml --limit "${HOST}"); then
+		echo "${SCRIPT}: the root CA of ${HOST} was not published; the store stages no WORKSPACE_TARGET_CA from this run" >&2
+	fi
+fi

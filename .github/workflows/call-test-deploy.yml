@@ -355,7 +355,7 @@ jobs:
     steps:
       - name: 🧹 Free disk space
         if: ${{ !env.ACT }}
-        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
           tool-cache: true
           android: true
@@ -500,6 +500,13 @@ jobs:
           declaration: ${{ secrets.CUSTOM_ROLES_DECLARATION }}
           client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
           private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
+
+      - name: 🔌 Load the kernel modules behind the devices ${{ matrix.apps }} requires
+        if: ${{ !env.ACT }}
+        shell: bash
+        env:
+          APPS: ${{ matrix.apps }}
+        run: make kernel-devices-load APPS="${APPS}"
 
       - name: "🚀 Drill ${{ matrix.apps }} on ${{ matrix.distro }}/${{ matrix.filesystem }}"
         if: ${{ matrix.mode == 'swarm' }}

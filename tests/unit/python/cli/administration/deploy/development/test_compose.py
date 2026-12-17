@@ -21,7 +21,7 @@ class TestComposeUpRetries(unittest.TestCase):
         return Compose(repo_root=Path("/tmp/infinito-nexus"), distro="arch")
 
     @patch("time.sleep", autospec=True)
-    def test_compose_up_with_retries_succeeds_after_transient_failures(
+    def test_up_with_retries_succeeds_after_transient_failures(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -43,7 +43,7 @@ class TestComposeUpRetries(unittest.TestCase):
             "coredns",
             "infinito",
         ]
-        compose._compose_up_with_retries(args, attempts=6, delay_s=30)
+        compose.up_with_retries(args, attempts=6, delay_s=30)
 
         self.assertEqual(compose.run.call_count, 3)
 
@@ -58,7 +58,7 @@ class TestComposeUpRetries(unittest.TestCase):
         )
 
     @patch("time.sleep", autospec=True)
-    def test_compose_up_with_retries_recreates_on_every_retry_until_exhausted(
+    def test_up_with_retries_recreates_on_every_retry_until_exhausted(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -70,7 +70,7 @@ class TestComposeUpRetries(unittest.TestCase):
         args = ["up", "-d", "registry-cache", "coredns", "infinito"]
 
         with self.assertRaises(subprocess.CalledProcessError):
-            compose._compose_up_with_retries(args, attempts=3, delay_s=1)
+            compose.up_with_retries(args, attempts=3, delay_s=1)
 
         argvs = [call.args[0] for call in compose.run.call_args_list]
         self.assertEqual(argvs[0], args)
@@ -83,7 +83,7 @@ class TestComposeUpRetries(unittest.TestCase):
         self.assertEqual(args, ["up", "-d", "registry-cache", "coredns", "infinito"])
 
     @patch("time.sleep", autospec=True)
-    def test_compose_up_with_retries_raises_after_exhausting_attempts(
+    def test_up_with_retries_raises_after_exhausting_attempts(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -97,7 +97,7 @@ class TestComposeUpRetries(unittest.TestCase):
         args = ["up", "-d", "coredns", "infinito"]
 
         with self.assertRaises(subprocess.CalledProcessError):
-            compose._compose_up_with_retries(args, attempts=6, delay_s=30)
+            compose.up_with_retries(args, attempts=6, delay_s=30)
 
         self.assertEqual(compose.run.call_count, 6)
 
@@ -105,7 +105,7 @@ class TestComposeUpRetries(unittest.TestCase):
         self.assertTrue(all(call.args == (30,) for call in sleep_mock.call_args_list))
 
     @patch("time.sleep", autospec=True)
-    def test_compose_up_with_retries_no_sleep_if_first_try_succeeds(
+    def test_up_with_retries_no_sleep_if_first_try_succeeds(
         self, sleep_mock: MagicMock
     ) -> None:
         compose = self._compose()
@@ -117,7 +117,7 @@ class TestComposeUpRetries(unittest.TestCase):
         )
 
         args = ["up", "-d", "coredns", "infinito"]
-        compose._compose_up_with_retries(args, attempts=6, delay_s=30)
+        compose.up_with_retries(args, attempts=6, delay_s=30)
 
         compose.run.assert_called_once_with(
             ["up", "-d", "coredns", "infinito"], check=True
@@ -259,13 +259,13 @@ class TestComposeUpRetries(unittest.TestCase):
         compose = self._compose()
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
 
         with patch.object(pin, "served_hosts", return_value=None):
             compose.up(run_entry_init=False)
 
-        compose._compose_up_with_retries.assert_called_once_with(
+        compose.up_with_retries.assert_called_once_with(
             ["up", "-d", "coredns", "infinito"],
             attempts=6,
             delay_s=30,
@@ -289,13 +289,13 @@ class TestComposeUpRetries(unittest.TestCase):
         compose = self._compose()
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
 
         with patch.object(pin, "served_hosts", return_value=None):
             compose.up(run_entry_init=False)
 
-        compose._compose_up_with_retries.assert_called_once_with(
+        compose.up_with_retries.assert_called_once_with(
             [
                 "up",
                 "-d",
@@ -332,7 +332,7 @@ class TestComposeUpRetries(unittest.TestCase):
         compose._ensure_infra = MagicMock(
             side_effect=lambda _env: order.append("infra")
         )
-        compose._compose_up_with_retries = MagicMock(
+        compose.up_with_retries = MagicMock(
             side_effect=lambda *_a, **_k: order.append("stack")
         )
         compose.wait_for_healthy = MagicMock()
@@ -342,7 +342,7 @@ class TestComposeUpRetries(unittest.TestCase):
         compose.up(run_entry_init=False)
 
         self.assertEqual(order, ["infra", "stack"])
-        compose._compose_up_with_retries.assert_called_once_with(
+        compose.up_with_retries.assert_called_once_with(
             ["up", "-d", "coredns", "infinito"], attempts=6, delay_s=30
         )
         compose._install_package_frontend_ca_in_runner.assert_called_once()
@@ -369,7 +369,7 @@ class TestComposeUpRetries(unittest.TestCase):
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
         compose._ensure_infra = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
         compose._install_package_frontend_ca_in_runner = MagicMock()
 
@@ -399,7 +399,7 @@ class TestComposeUpRetries(unittest.TestCase):
         compose = self._compose()
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
         compose._ensure_infra = MagicMock()
         compose._install_package_frontend_ca_in_runner = MagicMock()

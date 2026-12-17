@@ -225,7 +225,7 @@ def _string(data: dict[str, Any], key: str, errors: list[str]) -> str:
 
 def _name(data: dict[str, Any], errors: list[str]) -> str:
     value = data.get("name")
-    if not isinstance(value, str) or not _NAME.match(value):
+    if not isinstance(value, str) or not _NAME.fullmatch(value):
         errors.append(
             "name: must consist of [a-z0-9-] only, start and end with a letter "
             f"or digit and hold no double dash, got {value!r}"
@@ -267,10 +267,10 @@ def _image(data: dict[str, Any], errors: list[str]) -> tuple[str, str]:
     head, slash, last = value.rpartition("/")
     repository_tail, colon, tag = last.partition(":")
     repository = f"{head}{slash}{repository_tail}"
-    if not colon or not _TAG.match(tag):
+    if not colon or not _TAG.fullmatch(tag):
         errors.append(f"image: {value!r} carries no tag, e.g. {value}:1.2.3")
         return "", ""
-    if "@" in value or not _REPOSITORY.match(repository):
+    if "@" in value or not _REPOSITORY.fullmatch(repository):
         errors.append(f"image: {value!r} is no valid image reference")
         return "", ""
     return repository, tag
@@ -327,7 +327,7 @@ def _environment(
 ) -> tuple[tuple[str, str], ...]:
     out: dict[str, str] = {}
     for key, value in _environment_items(data.get("environment", {}), errors):
-        if not isinstance(key, str) or not _ENV_KEY.match(key):
+        if not isinstance(key, str) or not _ENV_KEY.fullmatch(key):
             errors.append(f"environment: key {key!r} must match [A-Z_][A-Z0-9_]*")
             continue
         if not isinstance(value, (str, int, float)):

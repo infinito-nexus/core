@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -11,10 +13,14 @@ from pathlib import Path
 
 from cli.administration.roles import placement
 from cli.administration.roles.declaration import PINNED_BY
-from cli.administration.roles.marker import is_placed, provenance
+from cli.administration.roles.marker import MARKER_FILE, is_placed, provenance
 from cli.administration.roles.placement import pull
 from utils.roles.custom import MANIFEST_FILE, CustomRoleError
-from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_MAIN,
+    ROLE_FILE_TASKS_MAIN,
+    ROLE_FILE_VARS_MAIN,
+)
 
 from ._fixtures import (
     ROLE,
@@ -88,6 +94,21 @@ class TestManifestPull(_ManifestFixture, unittest.TestCase):
         self.assertTrue(is_placed(self.roles / ROLE))
         self.assertTrue(provenance(self.roles / ROLE).endswith(PINNED_BY))
         self.assertRegex(lines[0], rf"^{ROLE}: {URL} .* @ v1\.0\.0 \(commit ")
+
+    def test_an_unwritable_exclude_file_warns_but_never_fails_pull_or_clean(self):
+        refused = OSError("read-only")
+        with mock.patch.object(placement, "update_exclude", side_effect=refused):
+            for run in (
+                lambda: pull(None, self.roles, self.work),
+                lambda: placement.clean(self.roles, self.work),
+            ):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    lines = run()
+                self.assertIn("[WARN] cannot update", stderr.getvalue())
+                self.assertIn(ROLE, lines[0])
+        self.assertEqual([f"{ROLE}: removed"], lines)
+        self.assertFalse((self.roles / ROLE).exists())
 
     def test_host_list_pulls_the_pinned_role(self):
         pull(Path("localhost,"), self.roles, self.work)
@@ -178,6 +199,146 @@ class TestManifestPrecedence(_ManifestFixture, unittest.TestCase):
         self.pull_inventory({}, ())
         self.assertEqual("release: v1\n", self.release())
         self.assertTrue(provenance(self.roles / ROLE).endswith(PINNED_BY))
+
+
+OFFICIAL = "web-app-demo"
+OFFICIAL_URL = "https://example.invalid/acme/i8-role-demo.git"
+
+
+class TestOfficialRolePull(_ManifestFixture, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        official = self.root / "official"
+        write(official / "roles" / OFFICIAL / ROLE_FILE_META_MAIN, "galaxy_info: {}\n")
+        write(
+            official / "roles" / OFFICIAL / ROLE_FILE_VARS_MAIN,
+            f"application_id: {OFFICIAL}\n",
+        )
+        git(official, "init", "-q", "-b", "main")
+        git(official, "add", "-A")
+        git(official, "commit", "-q", "-m", "v1")
+        git(official, "tag", "v1.0.0")
+        self.official_commit = git(official, "rev-parse", "HEAD").strip()
+        redirect = mock.patch.dict(
+            os.environ,
+            {
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_1": f"url.{official}.insteadOf",
+                "GIT_CONFIG_VALUE_1": OFFICIAL_URL,
+            },
+        )
+        redirect.start()
+        self.addCleanup(redirect.stop)
+
+    def list_official(self, bundled: bool, commit: str | None = None) -> None:
+        entry = {
+            "url": OFFICIAL_URL,
+            "version": "v1.0.0",
+            "commit": commit or self.official_commit,
+            "path": f"roles/{OFFICIAL}",
+            "description": "Demo.",
+            "infinito": {"version": "v17.0.0", "commit": "a" * 40},
+            "license": "MIT",
+            "maintainer": "acme",
+            "status": "verified",
+            "verified": {
+                "run": "https://github.example/acme/i8-role-demo/actions/runs/1",
+                "at": "2026-12-16",
+                "jobs_sha256": "b" * 64,
+            },
+            "bundled": bundled,
+        }
+        manifest = self.roles.parent / MANIFEST_FILE
+        manifest.unlink(missing_ok=True)
+        write(manifest, json.dumps({OFFICIAL: entry}))
+
+    def pull_quietly(self) -> str:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            pull(None, self.roles, self.work)
+        return stderr.getvalue()
+
+    def test_bundled_role_without_prefix_is_placed_without_a_warning(self):
+        self.list_official(bundled=True)
+        warnings = self.pull_quietly()
+        self.assertTrue(is_placed(self.roles / OFFICIAL))
+        self.assertTrue(provenance(self.roles / OFFICIAL).endswith(PINNED_BY))
+        self.assertEqual("", warnings)
+
+    def test_a_kept_role_gets_its_exclude_line_back(self):
+        self.list_official(bundled=True)
+        git(self.roles.parent, "init", "-q")
+        exclude = self.roles.parent / ".git" / "info" / "exclude"
+        self.pull_quietly()
+        exclude.write_text("", encoding="utf-8")
+        with mock.patch.object(placement, "stage") as stage:
+            self.pull_quietly()
+        stage.assert_not_called()
+        with exclude.open(encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        self.assertEqual([f"/roles/{OFFICIAL}/"], lines)
+
+    def test_unbundled_role_is_never_pulled(self):
+        self.list_official(bundled=False)
+        self.pull_quietly()
+        self.assertFalse((self.roles / OFFICIAL).exists())
+
+    def test_unbundled_role_is_not_pulled_when_no_inventory_names_it(self):
+        self.list_official(bundled=False)
+        self.pull_inventory({}, ())
+        self.assertFalse((self.roles / OFFICIAL).exists())
+
+    def test_naming_an_unbundled_role_pulls_it_at_the_pinned_commit(self):
+        self.list_official(bundled=False)
+        self.pull_inventory({}, (OFFICIAL,))
+        self.assertTrue(is_placed(self.roles / OFFICIAL))
+        self.assertTrue(provenance(self.roles / OFFICIAL).endswith(PINNED_BY))
+        self.assertIn(
+            f"(commit {self.official_commit})", provenance(self.roles / OFFICIAL)
+        )
+
+    def test_an_unbundled_role_whose_pin_moved_is_refused(self):
+        self.list_official(bundled=False, commit="f" * 40)
+        with self.assertRaises(CustomRoleError):
+            self.pull_inventory({}, (OFFICIAL,))
+        self.assertFalse((self.roles / OFFICIAL).exists())
+
+    def test_custom_or_source_on_an_unbundled_name_collides(self):
+        self.list_official(bundled=False)
+        source = {"url": OFFICIAL_URL, "version": "v1.0.0", "path": f"roles/{OFFICIAL}"}
+        for applications in (
+            {OFFICIAL: {"custom": True, "source": source}},
+            {OFFICIAL: {"source": source}},
+        ):
+            with (
+                self.subTest(keys=sorted(applications[OFFICIAL])),
+                self.assertRaisesRegex(
+                    CustomRoleError, f"declare the plain name {OFFICIAL}"
+                ),
+            ):
+                self.pull_inventory(applications, (OFFICIAL,))
+            self.assertFalse((self.roles / OFFICIAL).exists())
+
+    def test_deprecated_role_warns_exactly_once(self):
+        warnings = self.pull_quietly()
+        self.assertEqual(1, warnings.count(f"{ROLE}: the web-app-cst- prefix"))
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.pull_inventory({}, (ROLE,))
+        self.assertEqual(1, stderr.getvalue().count(f"{ROLE}: the web-app-cst- prefix"))
+
+    def test_marker_of_an_older_registry_name_is_still_replaced(self):
+        pull(None, self.roles, self.work)
+        marker = self.roles / ROLE / MARKER_FILE
+        with marker.open(encoding="utf-8") as handle:
+            text = handle.read()
+        marker.write_text(
+            text.replace(PINNED_BY, "pinned by meta/custom_roles.yml"),
+            encoding="utf-8",
+        )
+        self.pin("v2.0.0")
+        pull(None, self.roles, self.work)
+        self.assertEqual("release: v2\n", self.release())
 
 
 class TestManifestPullOnReadOnlyCheckout(_ManifestFixture, unittest.TestCase):

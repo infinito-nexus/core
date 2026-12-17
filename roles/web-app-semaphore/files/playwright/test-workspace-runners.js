@@ -51,7 +51,7 @@ const {
   vaultRead,
   withWorkspace,
 } = require("./workspace-fixture");
-const { BANNER, safeLines } = require("./task-lines");
+const { BANNER, safeLines } = require("./lib/task-lines");
 
 const LABEL = "workspace-runners";
 const SIGN_IN_MS = 2 * 60_000;
@@ -1326,7 +1326,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1395,7 +1395,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: each workspace runs its selected core version", async ({ browser }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * RUNNER_ONLINE_MS + 6 * WORKSPACE_TASK_MS));
       const picks = corePicks();
       expect(
@@ -1615,7 +1615,7 @@ exports.register = function (shared) {
     });
 
     test("members: sync mirrors the organization", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 4 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1760,7 +1760,7 @@ exports.register = function (shared) {
     });
 
     test("members: a suspended workspace runs no member task", async ({ page, browser }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(
         resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS + 2 * SIGN_IN_MS),
       );
@@ -1854,7 +1854,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy retried after the organization is gone succeeds", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1881,7 +1881,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);

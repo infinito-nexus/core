@@ -51,9 +51,31 @@ class TestRoleVersion(unittest.TestCase):
         with self.assertRaisesRegex(AnsibleError, "was not placed by a pull"):
             self._lookup(ROLE)
 
+    def test_a_pulled_role_with_a_normal_name_returns_its_version(self):
+        self._place("web-app-demo", "1.2.3")
+        self.assertEqual(["1.2.3"], self._lookup("web-app-demo"))
+
+    def test_a_symlink_to_a_pulled_role_is_refused(self):
+        self._place(ROLE, "0.4.3")
+        elsewhere = self.root / ROLE
+        (self.root / "roles" / ROLE).rename(elsewhere)
+        (self.root / "roles" / ROLE).symlink_to(elsewhere)
+        with self.assertRaisesRegex(AnsibleError, "was not placed by a pull"):
+            self._lookup(ROLE)
+
     def test_an_in_tree_role_is_refused(self):
-        with self.assertRaisesRegex(AnsibleError, "is no custom role"):
+        (self.root / "roles" / "web-app-nextcloud").mkdir(parents=True)
+        with self.assertRaisesRegex(AnsibleError, "was not placed by a pull"):
             self._lookup("web-app-nextcloud")
+
+    def test_a_path_instead_of_a_role_name_is_refused(self):
+        self._place(ROLE, "0.4.3")
+        for name in (f"roles/{ROLE}", ".", "", f"{ROLE}\0"):
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(AnsibleError, "is no role directory name"),
+            ):
+                self._lookup(name)
 
     def test_exactly_one_term_is_required(self):
         with self.assertRaises(AnsibleError):
