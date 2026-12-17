@@ -14,7 +14,9 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
-from .. import PROJECT_ROOT  # noqa: TID252  the hyphenated role dir admits no absolute import
+from .. import (
+    PROJECT_ROOT,  # noqa: TID252  the hyphenated role dir admits no absolute import
+)
 
 ROLE = PROJECT_ROOT / "roles/web-app-wordpress"
 ADDON_TASKS_ENTRY = ROLE / "tasks/addons/daggerhart-openid-connect-generic.yml"
@@ -30,7 +32,7 @@ SUBJECT_META_KEY = "openid-connect-generic-subject-identity"
 PREFIXED = "wp_" + SUBJECT_META_KEY
 SITE_PREFIXED = "wp_2_" + SUBJECT_META_KEY
 ADMIN = "platformadmin"
-KEYCLOAK_ID = "6f1c0d3e-8b5a-4f0e-9d2c-1a7b3c5e9f00"
+KEYCLOAK_ID = "00000000-0000-4000-8000-000000000001"
 OTHER_ID = "0d9e8f7a-6b5c-4d3e-2f1a-0b9c8d7e6f5a"
 MALLORY = {"ID": 7, "user_login": "mallory"}
 DUPLICATE = {"ID": 9, "user_login": ADMIN + "2"}
