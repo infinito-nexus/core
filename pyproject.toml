@@ -23,6 +23,7 @@ dependencies = [
   "psycopg2-binary",
   "ldap3",
   "PyYAML",
+  "requests",
   "ruamel.yaml",
 ]
 
@@ -33,7 +34,6 @@ deploy = [
   "Pillow>=10.1",
   "tld",
   "passlib",
-  "requests",
 ]
 dev = [
   "ruff==0.17.7",
