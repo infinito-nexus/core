@@ -21,7 +21,7 @@ class TestBuildHfRetry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / "bin"
             bin_dir.mkdir()
-            for name in ("apt-get", "pip", "sleep"):
+            for name in ("apt-get", "mkdir", "pip", "rm", "sleep"):
                 shutil.copy(FIXTURES / "ok.sh", bin_dir / name)
             shutil.copy(FIXTURES / "hf.sh", bin_dir / "hf")
             for stub in bin_dir.iterdir():
