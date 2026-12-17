@@ -223,8 +223,8 @@ def llm_key_findings(store: dict[str, set[str]]) -> list[str]:
         store: the capabilities of the store policy per path pattern.
 
     Returns:
-        Every probe of requirement 079 whose capabilities differ from writing,
-        deleting and destroying an LLM key without ever reading or listing one.
+        Every LLM key probe whose capabilities differ from writing, deleting
+        and destroying an LLM key without ever reading or listing one.
     """
     return [
         f"{path}: {sorted(effective(store, path))} != {sorted(expected)}"
