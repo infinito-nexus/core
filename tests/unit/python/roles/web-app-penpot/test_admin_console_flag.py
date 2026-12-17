@@ -22,6 +22,7 @@ def rendered_flags(sso: bool, ldap: bool) -> str:
         .render(
             PENPOT_SSO_ENABLED=sso,
             PENPOT_LDAP_ENABLED=ldap,
+            PENPOT_TELEMETRY=False,
             PENPOT_REGISTRATION_ENABLED=sso,
             PENPOT_NATIVE_LOGIN_ENABLED=not sso,
         )

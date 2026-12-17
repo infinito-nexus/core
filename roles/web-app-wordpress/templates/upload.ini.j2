@@ -2,7 +2,7 @@ file_uploads        = On
 memory_limit        = {{ WORDPRESS_PHP_MEMORY_LIMIT }}
 upload_max_filesize = {{ WORDPRESS_MAX_UPLOAD_SIZE }}
 post_max_size       = {{ WORDPRESS_MAX_UPLOAD_SIZE }}
-max_execution_time  = 300
+max_execution_time  = {{ WORDPRESS_EXECUTION_TIMEOUT_SECONDS }}
 
 ; Use msmtp as the Mail Transfer Agent
 sendmail_path = "/usr/bin/msmtp -t"

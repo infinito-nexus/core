@@ -77,7 +77,10 @@ wordpress:
   mem_reservation: 0.5g
   mem_limit: 1.5g
   pids_limit: 512
-  max_upload_size: 256M
+  upload:
+    max_size: 256M
+  timeouts:
+    execution_seconds: 300
   multisite:
     enabled: false
   options: # nocheck: inventory-open-subtree  wordpress_options_checked refuses owned, secret and malformed option names at deploy time
