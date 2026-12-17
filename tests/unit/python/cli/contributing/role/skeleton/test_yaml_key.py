@@ -8,7 +8,16 @@ from utils.cache.yaml import load_yaml_str
 
 class TestYamlKey(unittest.TestCase):
     def test_every_name_reads_back_as_the_same_string_key(self):
-        for name in ("skeleton-static", "null", "yes", "true", "1", "~", "a: b"):
+        for name in (
+            "skeleton-static",
+            "null",
+            "yes",
+            "true",
+            "1",
+            "~",
+            "a: b",
+            "2020-99-99",
+        ):
             with self.subTest(name=name):
                 key = skeleton._yaml_key(name)
                 self.assertEqual({name: 0}, load_yaml_str(f"{key}: 0"))
