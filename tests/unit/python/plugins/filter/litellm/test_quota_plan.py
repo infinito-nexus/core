@@ -161,6 +161,41 @@ class TestRecurringKeys(unittest.TestCase):
         (key,) = at("2026-12-16", [{"expires": "*-*~01", "budget": WIZARD_BUDGET}])
         self.assertEqual(key["budget_duration"], "1mo")
 
+    def test_renews_and_expires_rank_by_whichever_comes_first(self):
+        keys = at(
+            "2026-12-16",
+            [
+                {"renews": "*-*-28"},
+                {"renews": "*-*-28", "expires": "2026-12-20"},
+                {"renews": "*-*-18", "expires": "2027-06-30"},
+            ],
+        )
+        self.assertEqual([key["index"] for key in keys], [2, 1, 0])
+
+    def test_a_renewing_key_past_its_expiry_is_dropped(self):
+        keys = at("2026-12-16", [{"renews": "*-*-18", "expires": "2026-12-15"}, {}])
+        self.assertEqual([key["index"] for key in keys], [1])
+
+    def test_a_renewing_key_with_an_expiry_budgets_per_cycle(self):
+        entry = {"renews": "*-*-18", "expires": "2027-06-30", "budget": WIZARD_BUDGET}
+        (key,) = at("2026-12-16", [entry])
+        self.assertEqual(key["budget_duration"], "1mo")
+
+    def test_a_cycle_in_expires_reads_as_renews(self):
+        self.assertEqual(
+            at("2026-12-16", [{"expires": "*-*-18"}, {"expires": "2026-12-30"}]),
+            at("2026-12-16", [{"renews": "*-*-18"}, {"expires": "2026-12-30"}]),
+        )
+
+    def test_invalid_renewals_fail_loudly(self):
+        cases = {
+            "date in renews": {"renews": "2027-01-31"},
+            "cycle in both": {"renews": "*-*-18", "expires": "*-*-20"},
+        }
+        for name, entry in cases.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                at("2026-12-16", [entry])
+
     def test_a_euro_budget_on_a_recurring_key_converts(self):
         entry = {"expires": "*-*-07", "budget": {"amount": 100, "currency": "EUR"}}
         (key,) = at("2026-12-16", [{**entry, "per": "30d"}])

@@ -38,19 +38,34 @@ def cycle_end(spec, today):
     return _clamped(year, month_index + 1, day)
 
 
-def _expiry(entry, where, day):
-    raw = entry.get("expires")
-    if raw in (None, ""):
-        return None, False
-    recurring = cycle_end(str(raw), day)
-    if recurring is not None:
-        return recurring, True
+def _set(entry, field):
+    raw = entry.get(field)
+    return None if raw in (None, "") else str(raw)
+
+
+def _ends(entry, where, day):
+    renews, expires = _set(entry, "renews"), _set(entry, "expires")
+    if expires is not None and cycle_end(expires, day) is not None:
+        if renews is not None:
+            raise ValueError(
+                f"{where} sets a cycle in renews and in expires; expires takes a date"
+            )
+        renews, expires = expires, None
+    cycle = None if renews is None else cycle_end(renews, day)
+    if renews is not None and cycle is None:
+        raise ValueError(
+            f"{where}.renews {renews!r} must be '*-*-DD' (DD 01-31)"
+            f" or '{LAST_DAY}' (last day of the month)"
+        )
+    if expires is None:
+        return cycle, None
     try:
-        return date.fromisoformat(str(raw)), False
+        return cycle, date.fromisoformat(expires)
     except ValueError:
         raise ValueError(
-            f"{where}.expires {raw!r} must be a date like 2027-01-31, '*-*-DD'"
-            f" (DD 01-31) or '{LAST_DAY}' (last day of the month)"
+            f"{where}.expires {expires!r} must be a date like 2027-01-31;"
+            f" a monthly renewal goes into renews as '*-*-DD' (DD 01-31)"
+            f" or '{LAST_DAY}' (last day of the month)"
         ) from None
 
 
@@ -71,13 +86,13 @@ def _budget_usd(entry, provider, where, rates):
     return None
 
 
-def _duration(entry, expires, recurring, day):
+def _duration(entry, cycle, end, day):
     if entry.get("per"):
         return str(entry["per"])
-    if recurring:
+    if cycle is not None:
         return CYCLE_DURATION
-    if expires is not None:
-        return f"{max((expires - day).days, 1)}d"
+    if end is not None:
+        return f"{max((end - day).days, 1)}d"
     return UNBOUND_DURATION
 
 
@@ -90,12 +105,11 @@ def _valid_keys(provider, count, entries, day, rates):
     for index in range(count):
         entry = entries[index] if index < len(entries) else {}
         where = f"quotas.{provider}[{index}]"
-        expires, recurring = _expiry(entry, where, day)
-        if expires is None or expires >= day:
+        cycle, end = _ends(entry, where, day)
+        if end is None or end >= day:
             budget = _budget_usd(entry, provider, where, rates)
-            keys.append(
-                (expires, index, budget, _duration(entry, expires, recurring, day))
-            )
+            lapses = min((moment for moment in (cycle, end) if moment), default=None)
+            keys.append((lapses, index, budget, _duration(entry, cycle, end, day)))
     return keys
 
 
@@ -119,14 +133,16 @@ def litellm_key_plan(quotas, key_counts, today, rates, chain):
     Args:
         quotas: provider -> list of quota entries aligned with the key pool
             (index 0 is ``<provider>_api_key``, then ``<provider>_api_keys``);
-            an entry may set ``label``, ``expires``, ``budget`` (``amount``,
-            ``currency``) or ``tokens``, and ``per``. ``expires`` is an ISO
-            date or a recurring cycle end (``*-*-DD``, ``*-*~01``, see
-            ``cycle_end``); a recurring key ranks by its next cycle end, is
-            never dropped and without ``per`` budgets one month at a time.
+            an entry may set ``label``, ``renews``, ``expires``, ``budget``
+            (``amount``, ``currency``) or ``tokens``, and ``per``.
+            ``renews`` is a recurring cycle end (``*-*-DD``, ``*-*~01``, see
+            ``cycle_end``) and without ``per`` budgets one month at a time;
+            ``expires`` is the ISO date the key stops working. A recurring
+            form in ``expires`` reads as ``renews``. A key ranks by whichever
+            comes first, its next cycle end or its expiry.
         key_counts: provider -> number of keys in its pool.
-        today: ISO date of the render; keys whose ISO expiry lies before it
-            are dropped.
+        today: ISO date of the render; keys whose expiry lies before it are
+            dropped, also when they renew.
         rates: ``currency_usd`` (currency -> USD per unit) and
             ``token_price_usd_per_mtok`` (provider -> USD per million tokens,
             used to turn a token quota into a budget).
@@ -143,7 +159,8 @@ def litellm_key_plan(quotas, key_counts, today, rates, chain):
 
     Raises:
         ValueError: more quota entries than keys, or an invalid entry such as
-            an ``expires`` that is neither an ISO date nor a recurring form.
+            a ``renews`` that is no recurring form, an ``expires`` that is
+            neither an ISO date nor a recurring form, or a cycle in both.
     """
     day = date.fromisoformat(str(today))
     credit_first = list(chain).index("credit") < list(chain).index("paid")
