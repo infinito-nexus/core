@@ -28,10 +28,13 @@ model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 {% for _key, _value in _route.params.items() %}
       {{ _key }}: {{ _value | to_json }}
 {% endfor %}
-{% if _route.context or _traits or _speed %}
+{% if _route.context or _traits or _speed or _route.get('key_env') %}
     model_info:
 {% if _route.context %}
       max_input_tokens: {{ _route.context }}
+{% endif %}
+{% if _route.get('key_env') %}
+      key_env: {{ _route.key_env | to_json }}
 {% endif %}
 {% if _traits or _speed %}
       traits:
@@ -56,8 +59,9 @@ model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 
 litellm_settings:
   drop_params: true
-{% if LITELLM_ROUTER_ALIAS %}
-  callbacks: ["router_hook.instance"]
+{% set _callbacks = (['router_hook.instance'] if LITELLM_ROUTER_ALIAS else []) + (['key_state_filter.instance'] if LITELLM_KEY_WATCH_ENABLED | bool else []) %}
+{% if _callbacks %}
+  callbacks: {{ _callbacks | to_json }}
 {% endif %}
 {% if LITELLM_UI_LOGO_URL | length > 0 %}
   ui_theme_config:
@@ -71,9 +75,10 @@ router_settings:
 {% endif %}
 {% if _fallbacks %}
   fallbacks: {{ _fallbacks | to_json }}
+{% endif %}
   cooldown_time: {{ LITELLM_ROUTING.cooldown_time | int }}
   allowed_fails: {{ LITELLM_ROUTING.allowed_fails | int }}
-{% endif %}
+  allowed_fails_policy: {{ LITELLM_ROUTING.allowed_fails_policy | to_json }}
 {% endif %}
 
 general_settings:

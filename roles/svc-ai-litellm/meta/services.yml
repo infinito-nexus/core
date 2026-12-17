@@ -25,6 +25,24 @@ litellm:
     chain: [credit, paid, openrouter, free, local]
     cooldown_time: 300
     allowed_fails: 1
+    allowed_fails_policy:
+      AuthenticationErrorAllowedFails: 0
+  key_watch:
+    enabled: true
+    schedule: "*:0/15"
+    stale_after: 3600
+    dead_probe_interval: 3600
+    timeout: 20
+    probes:
+      anthropic:
+        url: https://api.anthropic.com/v1/models # nocheck: url
+        auth: x-api-key
+      openai:
+        url: https://api.openai.com/v1/models # nocheck: url
+        auth: bearer
+      openrouter:
+        url: https://openrouter.ai/api/v1/key # nocheck: url
+        auth: bearer
   rates:
     currency_usd:
       USD: 1.0

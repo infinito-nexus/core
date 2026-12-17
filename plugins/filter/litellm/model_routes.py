@@ -64,23 +64,87 @@ def _remote_params(model, timeout):
 def _declared_variants(model, key_plan, mock_provider, max_tokens, timeout):
     if model.get("provider") == mock_provider:
         return [
-            {
-                "model": f"openai/{model['alias']}",
-                "api_key": mock_provider,
-                "mock_response": model["response"],
-                "max_tokens": max_tokens,
-            }
+            (
+                {
+                    "model": f"openai/{model['alias']}",
+                    "api_key": mock_provider,
+                    "mock_response": model["response"],
+                    "max_tokens": max_tokens,
+                },
+                None,
+            )
         ]
     params = _remote_params(model, timeout)
-    return [
-        {
-            "model": params["model"],
-            "api_key": f"os.environ/{litellm_key_env(model['provider'], key['index'])}",
-            **params,
-            **_key_limits(key),
-        }
-        for key in key_plan[model["provider"]]
-    ]
+    variants = []
+    for key in key_plan[model["provider"]]:
+        key_env = litellm_key_env(model["provider"], key["index"])
+        variants.append(
+            (
+                {
+                    "model": params["model"],
+                    "api_key": f"os.environ/{key_env}",
+                    **params,
+                    **_key_limits(key),
+                },
+                key_env,
+            )
+        )
+    return variants
+
+
+def _ollama_routes(models, url, max_tokens, timeout):
+    routes = []
+    for model in models:
+        alias = model["alias"]
+        route = _local_route(
+            alias,
+            f"ollama/{alias}",
+            url,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            context=model.get("context"),
+            traits=model.get("traits"),
+        )
+        if "think" in model:
+            route["params"]["think"] = model["think"]
+        routes.append(route)
+    return routes
+
+
+def _lmstudio_routes(models, served, url, max_tokens, timeout):
+    routes = []
+    taken = set(served)
+    for model in models:
+        alias = model["alias"]
+        if alias in taken:
+            continue
+        taken.add(alias)
+        routes.append(
+            _local_route(
+                alias,
+                f"openai/{model['name']}",
+                f"{url}/v1",
+                max_tokens=max_tokens,
+                timeout=timeout,
+                context=model.get("context"),
+                traits=model.get("traits"),
+                api_key="lm-studio",
+            )
+        )
+    return routes
+
+
+def _router_route(alias):
+    return {
+        "alias": alias,
+        "params": {
+            "model": f"openai/{alias}",
+            "api_key": alias,
+            "mock_response": "litellm.InternalServerError",
+        },
+        "context": None,
+        "traits": None,
+    }
 
 
 def litellm_model_routes(
@@ -126,7 +190,8 @@ def litellm_model_routes(
             key's ``order`` and quota (``max_budget``, ``budget_duration``), so
             LiteLLM's router uses the keys in that order and fails over when
             one is rate limited, rejected or out of quota; an expired key is
-            absent.
+            absent. Each such route names its variable as ``key_env``, which
+            the key watcher's deployment filter matches its state against.
         router_alias: when given and at least one route exists, one further
             route under that alias. The pre-call hook rewrites it to whichever
             route can serve the request, so this entry exists to make the alias
@@ -136,45 +201,16 @@ def litellm_model_routes(
 
     Returns:
         The routes in publication order: Ollama, then LM Studio, then declared,
-        then the router alias.
+        then the router alias. ``key_env`` is set on keyed declared routes
+        only.
     """
-    routes = []
-    served = set()
-
-    for model in ollama_models or []:
-        alias = model["alias"]
-        served.add(alias)
-        route = _local_route(
-            alias,
-            f"ollama/{alias}",
-            ollama_url,
-            max_tokens=max_tokens,
-            timeout=timeout,
-            context=model.get("context"),
-            traits=model.get("traits"),
+    routes = _ollama_routes(ollama_models or [], ollama_url, max_tokens, timeout)
+    served = {route["alias"] for route in routes}
+    routes.extend(
+        _lmstudio_routes(
+            lmstudio_models or [], served, lmstudio_url, max_tokens, timeout
         )
-        if "think" in model:
-            route["params"]["think"] = model["think"]
-        routes.append(route)
-
-    for model in lmstudio_models or []:
-        alias = model["alias"]
-        if alias in served:
-            continue
-        served.add(alias)
-        routes.append(
-            _local_route(
-                alias,
-                f"openai/{model['name']}",
-                f"{lmstudio_url}/v1",
-                max_tokens=max_tokens,
-                timeout=timeout,
-                context=model.get("context"),
-                traits=model.get("traits"),
-                api_key="lm-studio",
-            )
-        )
-
+    )
     for model in declared_models or []:
         routes.extend(
             {
@@ -182,26 +218,14 @@ def litellm_model_routes(
                 "params": variant,
                 "context": model.get("context"),
                 "traits": model.get("traits"),
+                "key_env": key_env,
             }
-            for variant in _declared_variants(
+            for variant, key_env in _declared_variants(
                 model, key_plan, mock_provider, max_tokens, timeout
             )
         )
-
     if router_alias and routes:
-        routes.append(
-            {
-                "alias": router_alias,
-                "params": {
-                    "model": f"openai/{router_alias}",
-                    "api_key": router_alias,
-                    "mock_response": "litellm.InternalServerError",
-                },
-                "context": None,
-                "traits": None,
-            }
-        )
-
+        routes.append(_router_route(router_alias))
     return routes
 
 

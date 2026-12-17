@@ -16,6 +16,7 @@ from plugins.filter.litellm.key_pool import (
     litellm_key_pools,
     litellm_key_probes,
     litellm_key_retry_policies,
+    litellm_key_watch_keys,
 )
 from plugins.filter.litellm.model_routes import litellm_model_routes
 
@@ -121,7 +122,10 @@ class TestProbes(unittest.TestCase):
         )
         self.assertEqual(
             [probe["key_env"] for probe in probes],
-            ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_2"],
+            [
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_API_KEY_2",
+            ],
         )
         self.assertEqual({probe["alias"] for probe in probes}, {CLAUDE["alias"]})
 
@@ -185,6 +189,23 @@ class TestVaultedKeys(unittest.TestCase):
                 {"anthropic": "sk-ant-plain"}, {"anthropic": [vaulted]}
             )
         self.assertEqual(pools["anthropic"], ["sk-ant-plain", "sk-ant-vaulted"])
+
+
+class TestWatchKeys(unittest.TestCase):
+    def test_each_watched_key_carries_its_variable_and_label(self):
+        keys = litellm_key_watch_keys(
+            {"anthropic": 2, "openai": 1, "freellmapi": 1},
+            {"anthropic": [{"label": "ultra-1"}]},
+            ["anthropic", "openai"],
+        )
+        self.assertEqual(
+            [(key["env"], key["label"]) for key in keys],
+            [
+                (litellm_key_env("anthropic", 0), "ultra-1"),
+                (litellm_key_env("anthropic", 1), "anthropic key 2"),
+                (litellm_key_env("openai", 0), "openai key 1"),
+            ],
+        )
 
 
 if __name__ == "__main__":

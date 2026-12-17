@@ -100,6 +100,28 @@ class TestKeyPools(unittest.TestCase):
         for key in self.KEYS:
             self.assertNotIn(key, rendered)
 
+    def test_every_pooled_deployment_names_the_variable_the_watcher_tracks(
+        self,
+    ) -> None:
+        deployments = self._deployments(render(keys={"anthropic": self.KEYS}))
+        self.assertEqual(
+            [entry["model_info"]["key_env"] for entry in deployments],
+            [
+                entry["litellm_params"]["api_key"].removeprefix("os.environ/")
+                for entry in deployments
+            ],
+        )
+
+    def test_a_rejected_key_rests_at_once_while_rate_limits_keep_tolerance(
+        self,
+    ) -> None:
+        settings = render(keys={"anthropic": self.KEYS})["router_settings"]
+        policy = settings["allowed_fails_policy"]
+        self.assertEqual(policy["AuthenticationErrorAllowedFails"], 0)
+        self.assertNotIn("RateLimitErrorAllowedFails", policy)
+        self.assertNotIn("TimeoutErrorAllowedFails", policy)
+        self.assertGreater(settings["allowed_fails"], 0)
+
     def test_a_repeated_key_is_one_deployment(self) -> None:
         deployments = self._deployments(
             render(keys={"anthropic": [self.KEYS[0], self.KEYS[0]]})
