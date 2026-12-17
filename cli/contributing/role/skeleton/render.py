@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import jinja2
+import yaml
 
 from cli.contributing.network.address.suggest.__main__ import (
     gap_first_subnets,
@@ -220,6 +221,15 @@ def _yaml_scalar(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _yaml_key(value: Any) -> str:
+    text = str(value)
+    try:
+        plain = yaml.safe_load(f"{text}: 0") == {text: 0}
+    except yaml.YAMLError:
+        plain = False
+    return text if plain else _yaml_scalar(text)
+
+
 def _title(name: str) -> str:
     return " ".join(part.capitalize() for part in name.split("-"))
 
@@ -309,6 +319,7 @@ def environment(template_dir: Path) -> jinja2.Environment:
         autoescape=jinja2.select_autoescape(),
     )
     env.filters["yaml"] = _yaml_scalar
+    env.filters["yaml_key"] = _yaml_key
     env.filters["po"] = _po_string
     return env
 
