@@ -36,7 +36,7 @@ incus:
     enabled: false
     listen: "[::]:8443"
     allowed_sources: []
-  remote_token_expiry: 1h
+  remote_token_expiry: 1H
   workspaces:
     enabled: false
     bridge_prefix: wsbr

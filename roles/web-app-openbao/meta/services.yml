@@ -76,6 +76,7 @@ openbao:
     stop_required: true
   # nocheck: single-replica  single-node raft: a second replica would need a real raft join/bootstrap flow, and two tasks against one BoltDB directory corrupt the store
   replicas: 1
+  update_order: stop-first
   name: openbao
   pki:
     enabled: false

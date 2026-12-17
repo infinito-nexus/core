@@ -38,6 +38,7 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 from ._fake_opentofu_build import (
     EXTRA_PROVIDER,
     FLAVORS,
+    HELD_DIRECTORY,
     OPENTOFU,
     SKIP_DOWNLOAD,
     Build,
@@ -691,7 +692,7 @@ class TestOpenTofuLayer(unittest.TestCase):
 
     def second_platform(self, check):
         """Args:
-            check: the archive suffix ``build.sh`` looks for, in place of ``_${PLATFORM}.zip``.
+            check: the unpacked directory ``build.sh`` looks for, in place of ``HELD_DIRECTORY``.
 
         Returns:
             ``(downloads of linux_arm64 alone, downloads of linux_arm64 after linux_amd64)``.
@@ -703,7 +704,7 @@ class TestOpenTofuLayer(unittest.TestCase):
         both = self.mirror_of()
         script = both.directory / "second.sh"
         script.write_text(
-            read_text(str(BUILD)).replace("_${PLATFORM}.zip", check), encoding="utf-8"
+            read_text(str(BUILD)).replace(HELD_DIRECTORY, check), encoding="utf-8"
         )
         both.script = script
         result = both.run("mirror", str(both.opentofu), "linux_arm64")
@@ -711,14 +712,46 @@ class TestOpenTofuLayer(unittest.TestCase):
         return sorted(alone.downloads()), sorted(both.downloads())
 
     def test_packages_of_another_platform_never_count_as_mirrored(self) -> None:
-        alone, after = self.second_platform("_${PLATFORM}.zip")
+        alone, after = self.second_platform(HELD_DIRECTORY)
         self.assertEqual(after, alone)
 
     def test_negative_control_a_check_blind_to_the_platform_skips_its_packages(
         self,
     ) -> None:
-        alone, after = self.second_platform("_linux_amd64.zip")
+        alone, after = self.second_platform('"${MIRROR}/${address}/${version}"')
         self.assertNotEqual(after, alone)
+
+    def unpacked(self, build):
+        """Args:
+            build: a :class:`Build` after a successful ``mirror``.
+
+        Returns:
+            ``{provider/version/platform}`` of every file its mirror holds.
+        """
+        return {str(Path(path).parent) for path in build.mirrored()}
+
+    def test_the_mirror_holds_every_package_unpacked_and_runnable(self) -> None:
+        build = self.mirror_of()
+        packages = {"/".join(line.split()) for line in build.downloads()}
+        self.assertTrue(packages)
+        self.assertEqual(self.unpacked(build), packages)
+        for path in build.mirrored():
+            mode = (build.mirror / path).stat().st_mode
+            self.assertEqual(mode & 0o555, 0o555, path)
+
+    def test_negative_control_a_mirror_left_packed_misses_the_layout(self) -> None:
+        build = Build(RUNNER["opentofu_version"])
+        self.addCleanup(build.close)
+        script = build.directory / "packed.sh"
+        script.write_text(
+            read_text(str(BUILD)).replace("      unpack_mirror\n", ""),
+            encoding="utf-8",
+        )
+        build.script = script
+        result = build.run("mirror", str(build.opentofu), "linux_amd64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        packages = {"/".join(line.split()) for line in build.downloads()}
+        self.assertNotEqual(self.unpacked(build), packages)
 
     def test_a_provider_of_one_flavor_alone_is_still_mirrored(self) -> None:
         every = self.mirror_of(skip="  if false; then\n", flavor_only=EXTRA_PROVIDER)
@@ -738,14 +771,6 @@ class TestOpenTofuLayer(unittest.TestCase):
         self.assertNotEqual(by_flavor.mirrored(), every.mirrored())
         validated = by_flavor.run("validate", str(by_flavor.opentofu))
         self.assertNotEqual(validated.returncode, 0)
-
-    def test_negative_control_skipping_the_final_pair_changes_the_indexes(
-        self,
-    ) -> None:
-        every = self.mirror_of(skip="  if false; then\n")
-        unpinned = self.mirror_of(skip='  if mirror_holds_lock "$1"; then\n')
-        self.assertEqual(set(unpinned.mirrored()), set(every.mirrored()))
-        self.assertNotEqual(unpinned.mirrored(), every.mirrored())
 
     def test_the_lock_installs_the_module_tree_first(self) -> None:
         root = self.build.opentofu / "roots" / "hetzner"

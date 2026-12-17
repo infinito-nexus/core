@@ -26,6 +26,7 @@ RUNNER6 = "fd42::7"
 NEIGHBOUR = "10.42.0.8"
 NEIGHBOUR6 = "fd42::8"
 SOURCES = [RUNNER, f"{RUNNER6}/128"]
+INCUS_EXPIRY = r"^\d+[MHdwmy]( \d+[MHdwmy])*$"
 
 
 def _task(name: str) -> dict:
@@ -147,11 +148,14 @@ class TestApiListener(unittest.TestCase):
         )
 
     def test_join_tokens_expire(self):
-        self.assertEqual(INCUS["remote_token_expiry"], "1h")
+        self.assertRegex(INCUS["remote_token_expiry"], INCUS_EXPIRY)
         self.assertEqual(
             SERVER["core.remote_token_expiry"],
             "{{ lookup('config', application_id, 'services.incus.remote_token_expiry') }}",
         )
+
+    def test_negative_control_a_lowercase_hour_is_no_incus_expiry(self):
+        self.assertNotRegex("1h", INCUS_EXPIRY)
 
     def test_the_server_fingerprint_reaches_openbao(self):
         record = _task(

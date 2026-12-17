@@ -162,7 +162,7 @@ def write_backend(task, config, bucket, key, keys):
 
 
 def encryption(workspace):
-    method = "${method.aes_gcm.workspace}"
+    method = "method.aes_gcm.workspace"
     return json.dumps(
         {
             "key_provider": {

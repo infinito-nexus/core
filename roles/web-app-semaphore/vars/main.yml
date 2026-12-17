@@ -443,6 +443,7 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   KC_INVITE_CLIENT_ID: "{{ SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID }}"
   KC_RBAC_GROUP_ROOT: "{{ RBAC.GROUP.NAME }}"
   KC_SIGN_IN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
+  KC_EMAIL_CLAIM_SOURCE: "{{ OIDC.EMAIL.CLAIM_SOURCE }}"
   BAO_ADDR: "{{ lookup('tls', lookup('domain', 'web-app-openbao'), 'url.origin') }}"
   BAO_ROLE: "{{ SEMAPHORE_WORKSPACES_BAO_ROLE }}"
   BAO_STORE_CREDENTIALS_ROLE: "{{ SEMAPHORE_STORE_CREDENTIALS_BAO_ROLE }}"
@@ -532,7 +533,14 @@ SEMAPHORE_WORKSPACES_SKIP: >-
   {{ 'the inventory declares no services.semaphore.workspaces' if not SEMAPHORE_WORKSPACES_ENABLED | bool
      else 'SSO is off, and every workspace signs in through it' if not SEMAPHORE_OIDC_ENABLED | bool
      else '' }}
-SEMAPHORE_WORKSPACES_SUITES: "{{ lookup('config', application_id, 'services.semaphore.workspaces.suites') if DEPLOY_RUNS_WORKSPACE_SPECS | bool else [] }}"
+SEMAPHORE_WORKSPACES_SURVIVAL_SUITE: "workspace-survival"
+SEMAPHORE_WORKSPACES_SUITES: >-
+  {{ lookup('config', application_id, 'services.semaphore.workspaces.suites') if DEPLOY_RUNS_WORKSPACE_SPECS | bool
+     else lookup('config', application_id, 'services.semaphore.workspaces.suites') | select('equalto', SEMAPHORE_WORKSPACES_SURVIVAL_SUITE) | list }}
+SEMAPHORE_EGRESS_CHECK_SKIP: >-
+  {{ SEMAPHORE_WORKSPACES_SKIP if SEMAPHORE_WORKSPACES_SKIP
+     else '' if 'workspace-runners-2' in SEMAPHORE_WORKSPACES_SUITES
+     else 'this deploy leaves out the workspace-runners-2 suite, whose egress spec the check reads' }}
 SEMAPHORE_WORKSPACE_ALIAS: "ws-{{ WORKSPACE }}"
 SEMAPHORE_WORKSPACE_REPOSITORY_URL: "{{ SEMAPHORE_WORKSPACE_REPOSITORY_PATTERN | replace('{workspace}', SEMAPHORE_WORKSPACE_ALIAS) }}"
 SEMAPHORE_WORKSPACE_CORE_FLOOR: ""
@@ -680,6 +688,7 @@ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION:
   ansible_host: "{{ SEMAPHORE_APP_CONTROL_HOST }}"
   ansible_connection: "ssh"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED:
+  RUNTIME: "{{ RUNTIME }}"
   DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
   networks:
     internet:

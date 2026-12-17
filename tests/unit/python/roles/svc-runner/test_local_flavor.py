@@ -41,7 +41,7 @@ INSTANCE_KEYS = (
     "INVENTORY_DIR",
 )
 BINARY_MODULES = ("uri_retry", "get_url_retry", "unarchive", "set_fact")
-BINARY_MARKERS = ("actions/runner", "actions-runner", "runner_resolved_version")
+BINARY_MARKERS = ("actions/runner", "actions-runner")
 ASSERT_MODULES = ("assert", "ansible.builtin.assert")
 QUEUE_ENV_KEYS = (
     "INFINITO_RUNNER_QUEUE_DIR",
@@ -315,7 +315,7 @@ class TestLocalFlavor(unittest.TestCase):
 
     def test_it_fetches_no_github_runner_binary(self) -> None:
         tasks = _binary_tasks()
-        self.assertEqual(len(tasks), 4, [name for name, _when in tasks])
+        self.assertEqual(len(tasks), 2, [name for name, _when in tasks])
         stat = {"stat": {"exists": False}}
         for name, when in tasks:
             with self.subTest(task=name):

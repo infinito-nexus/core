@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
 import json
 import unittest
 import unittest.mock as mock
@@ -158,6 +160,35 @@ class TestExportTask(unittest.TestCase):
                 opener = Opener([(200, json.dumps(found).encode())])
                 with self.assertRaisesRegex(task.ExportRefusedError, "no single"):
                     export_task(opener).organization("ws-1")
+
+
+class TestMailLine(unittest.TestCase):
+    def test_the_line_names_the_count_and_domains_but_no_local_part(self) -> None:
+        env = {
+            "EXPORT_MAIL_FROM": "export@example.org",
+            "EXPORT_MAIL_HOST": "mail.example.org",
+            "EXPORT_MAIL_PORT": "587",
+            "EXPORT_MAIL_TLS": "false",
+            "EXPORT_MAIL_AUTH": "false",
+        }
+        exporter = task.ExportTask(env, (), Opener([]), mock.Mock())
+        members = [
+            {"email": "alice@b.example.invalid"},
+            {"email": "bob@a.example.invalid"},
+            {"email": "carol@a.example.invalid"},
+            {"id": "no-mail"},
+        ]
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(task.smtplib, "SMTP"),
+            contextlib.redirect_stderr(stderr),
+        ):
+            exporter.mail(members, "subject", "text")
+        line = stderr.getvalue()
+        self.assertIn("3 recipient(s)", line)
+        self.assertIn("a.example.invalid, b.example.invalid", line)
+        for local in ("alice", "bob", "carol"):
+            self.assertNotIn(local, line)
 
 
 class TestHttpsOpener(unittest.TestCase):

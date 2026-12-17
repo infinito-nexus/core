@@ -1,5 +1,8 @@
 import unittest
 
+from ansible.plugins.filter.core import dict_to_list_of_dict_key_value_elements
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
 from plugins.filter.agent_vm_capacity import (
     FilterModule,
     agent_login_notice,
@@ -7,6 +10,7 @@ from plugins.filter.agent_vm_capacity import (
     agent_vm_problems,
     agent_vm_sizes,
     agent_vm_stray_targets,
+    df_mounts,
 )
 from utils import PROJECT_ROOT
 from utils.agents.workspace import WorkspaceError
@@ -49,6 +53,49 @@ MOUNTS = [
 ]
 RESERVE = {"memory": "2GiB", "disk": "8GiB"}
 OVERHEAD = {"cpus": 1, "memory": "2GiB"}
+SHORTAGES_TASK = (
+    "🛑 Refuse a VM host that cannot hold the warm pool and the running agents"
+)
+CONTAINER_DF = "      Avail Mounted on\n62000000000 /\n 8000000000 /mnt/spare disk\n"
+
+
+def _shortages_expression() -> str:
+    tasks = load_yaml_any(str(CAPACITY_TASKS), default_if_missing=[])
+    task = next(task for task in tasks if task.get("name") == SHORTAGES_TASK)
+    return task["vars"]["vm_capacity_shortages"]
+
+
+def _container_shortages(expression: str) -> list[str]:
+    """Args:
+        expression: the ``vm_capacity_shortages`` value of the capacity task.
+
+    Returns:
+        The shortages it computes for an Incus host in a container, whose
+        ``ansible_facts.mounts`` hold no root filesystem.
+    """
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    env.filters.update(FilterModule().filters())
+    env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements
+    env.globals["lookup"] = lambda *args: 1
+    return env.compile_expression(expression.strip()[2:-2])(
+        vm_capacity_agents={},
+        vm_capacity_kind="incus",
+        inventory_hostname="localhost",
+        vm_capacity_warm_pool=0,
+        vm_capacity_reserve={"memory": "2GiB", "disk": "20GiB"},
+        ansible_facts={"memory_mb": {"nocache": {"free": 16384}}, "mounts": []},
+        vm_capacity_running_memory=0,
+        vm_capacity_df={"stdout": CONTAINER_DF},
+        vm_capacity_storage_path="/var/lib/incus",
+        vm_capacity_pool_size="",
+        vm_capacity_pool_used=0,
+        vm_capacity_own_disk=0,
+        vm_capacity_overhead={"cpus": 0, "memory": 0},
+        vm_capacity_limits={},
+    )
 
 
 def _capacity(
@@ -100,8 +147,31 @@ class TestAgentVmCapacity(unittest.TestCase):
                 "agent_vm_capacity": agent_vm_capacity,
                 "agent_vm_problems": agent_vm_problems,
                 "agent_vm_stray_targets": agent_vm_stray_targets,
+                "df_mounts": df_mounts,
             },
         )
+
+    def test_df_lists_every_filesystem_with_its_free_bytes(self):
+        self.assertEqual(
+            df_mounts(CONTAINER_DF),
+            [
+                {"mount": "/", "size_available": 62000000000},
+                {"mount": "/mnt/spare disk", "size_available": 8000000000},
+            ],
+        )
+
+    def test_a_container_host_reads_its_free_disk_from_df(self):
+        self.assertEqual(_container_shortages(_shortages_expression()), [])
+
+    def test_negative_control_the_mount_facts_of_a_container_hold_no_free_disk(self):
+        expression = _shortages_expression()
+        mutant = expression.replace(
+            "vm_capacity_df.stdout | df_mounts", "ansible_facts['mounts']"
+        )
+        self.assertNotEqual(mutant, expression)
+        found = _container_shortages(mutant)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("free disk 0 B", found[0])
 
     def test_sizes_only_of_this_host_and_kind(self):
         sizes = agent_vm_sizes(WORKSPACES, "proxmox", "dc1")

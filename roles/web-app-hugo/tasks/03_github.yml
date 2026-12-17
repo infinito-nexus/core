@@ -1,0 +1,58 @@
+---
+- name: "📁 Create the GitHub directory of '{{ application_id }}'"
+  ansible.builtin.file:
+    path: "{{ HUGO_GITHUB_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "🔍 Check for a staged repository info of '{{ application_id }}'"
+  ansible.builtin.stat:
+    path: "{{ HUGO_GITHUB_FILE }}"
+  register: hugo_github_staged
+
+- name: "⭐ Stage the GitHub repository info of '{{ application_id }}'"
+  when: HUGO_DOCS_SOURCE | bool
+  block:
+    - name: "⭐ Fetch the GitHub repository info of '{{ application_id }}'"
+      uri_retry:
+        url: "{{ HUGO_GITHUB_REPO_URL }}"
+        method: GET
+        status_code: 200
+        return_content: true
+      register: hugo_github_repo
+      until: hugo_github_repo.get('status') == 200
+      retries: 3
+      delay: 5
+      failed_when: false
+
+    - name: "⚠️ Report the failed repository info fetch of '{{ application_id }}'"
+      ansible.builtin.debug:
+        msg: >-
+          Fetching {{ HUGO_GITHUB_REPO_URL }} failed
+          (status {{ hugo_github_repo.get('status') }}: {{ hugo_github_repo.get('msg') }}).
+          {{ ('Keeping the staged ' ~ HUGO_GITHUB_FILE ~ '.')
+             if hugo_github_staged.stat.exists
+             else ('No staged ' ~ HUGO_GITHUB_FILE ~ ' exists to fall back on.') }}
+      failed_when: not hugo_github_staged.stat.exists
+      when: hugo_github_repo.get('status') != 200
+
+    - name: "⭐ Stage the repository info for the Hugo build of '{{ application_id }}'"
+      ansible.builtin.copy:
+        content: >-
+          {{ hugo_github_repo.json
+             | dict2items
+             | selectattr('key', 'in', HUGO_GITHUB_REPO_FIELDS)
+             | items2dict
+             | combine({
+                 'stargazers_count': hugo_github_repo.json.stargazers_count // HUGO_GITHUB_COUNT_STEP * HUGO_GITHUB_COUNT_STEP,
+                 'forks_count': hugo_github_repo.json.forks_count // HUGO_GITHUB_COUNT_STEP * HUGO_GITHUB_COUNT_STEP,
+                 'watchers_count': hugo_github_repo.json.watchers_count // HUGO_GITHUB_COUNT_STEP * HUGO_GITHUB_COUNT_STEP
+               })
+             | to_json }}
+        dest: "{{ HUGO_GITHUB_FILE }}"
+        mode: "0644"
+      when: hugo_github_repo.get('status') == 200
+      notify:
+        - compose-pending
+        - compose-build
+        - compose-up

@@ -17,6 +17,10 @@ ifdef job
 export INFINITO_POOL_JOB := $(job)
 endif
 
+ifeq ($(ledger),off)
+export INFINITO_TEST_LEDGER := false
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: act-debug
@@ -199,6 +203,14 @@ ci-custom-roles-setup:
 ci-retrigger:
 	@test -n '$(ledger)' || { echo 'ledger must be set: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]' >&2; exit 2; }
 	@"$${PYTHON}" -m cli.administration.deploy.ci.trigger --failed --strict --ledger '$(ledger)' $(foreach run,$(runs),--run '$(run)') $(if $(filter true,$(dispatch)),,--print)
+
+.PHONY: ci-sync-main-token-setup
+# Walk through the fine-grained token the Sync main job of a fork pushes with and store it as the fork's CI_SYNC_MAIN_TOKEN secret.
+# Usage: make ci-sync-main-token-setup repo=<owner>/<fork>
+# Param repo: owner/repo of the fork whose main is synced.
+ci-sync-main-token-setup:
+	@test -n '$(repo)' || { echo 'repo must be set: make ci-sync-main-token-setup repo=<owner>/<fork>' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.meta.ci.sync_main_token --repo '$(repo)'
 
 .PHONY: ci-wait
 # Wait for an external CI state (a job log, a run end or a check) with a fixed poll interval and timeout, so no routine needs its own shell loop.
@@ -991,8 +1003,9 @@ roles-pull: install
 # Param keep: true keeps the last entry's swarm cluster, green or failed, because every swarm-zombie run first reclaims the lab subnet and the act outer container an earlier entry kept; empty or false lets swarm-zombie release it once its rescue bundle is on the host.
 # Param disable: optional comma-separated provider keys removed from the test inventory (e.g. matomo,dashboard,prometheus,email,design).
 # Param preflight: false skips the disk pre-flight of every swarm-zombie run the roundtrip starts.
+# Param log_dir: optional directory for the per-step logs (default TMPDIR, else /tmp).
 roundtrip:
-	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' preflight='$(preflight)' bash scripts/tests/deploy/roundtrip.sh
+	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' preflight='$(preflight)' log_dir='$(log_dir)' bash scripts/tests/deploy/roundtrip.sh
 
 .PHONY: runner-ci-deploy
 # Provision self-hosted CI runner instances on a remote host.

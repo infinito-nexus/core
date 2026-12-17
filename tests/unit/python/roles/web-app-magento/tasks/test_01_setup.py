@@ -11,6 +11,7 @@ from ansible.template import Templar, trust_as_template
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.update.source import collect_entries
 
 _ROLE = PROJECT_ROOT / "roles" / "web-app-magento"
 _SETUP = _ROLE / "tasks" / "01_setup.yml"
@@ -19,7 +20,11 @@ _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
 _PIN = "📌 Pin Magento's root composer requirements"
 _INSTALL = "📦 Install Magento dependencies"
 _INLINE_ALIAS = re.compile(r"^(?P<code>\S+) as (?P<alias>\S+)$")
+_FLOOR = re.compile(r"^(\^|>=)\s*(?P<floor>\d+(\.\d+)*)$")
 _ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
+_LAMINAS_FILTER = "laminas/laminas-filter"
+_LAMINAS_FILTER_PATCHED = (2, 43, 1)
+_LAMINAS_FILTER_VERSION_KEY = "laminas_filter_version"
 
 
 def _magento() -> dict[str, Any]:
@@ -107,20 +112,56 @@ def _requirements(require: dict[str, str]) -> list[str]:
     return _operands(_argv(_PIN, MAGENTO_COMPOSER_REQUIRE=require), "require")
 
 
+def _trusted(value: Any) -> Any:
+    """
+    Args:
+        value: a variable as ``vars/main.yml`` declares it.
+
+    Returns:
+        The value with every string in it trusted as a template.
+    """
+    if isinstance(value, str):
+        return trust_as_template(value)
+    if isinstance(value, dict):
+        return {key: _trusted(item) for key, item in value.items()}
+    return value
+
+
+def _composer_require(magento: dict[str, Any]) -> dict[str, str]:
+    """
+    Args:
+        magento: a ``services.magento`` meta entry carrying the pinned versions.
+
+    Returns:
+        ``MAGENTO_COMPOSER_REQUIRE`` rendered with those pins.
+    """
+    raw = load_yaml(_ROLE / ROLE_FILE_VARS_MAIN)
+    return _templar(
+        MAGENTO_PREDIS_VERSION=magento["predis_version"],
+        MAGENTO_PREDIS_ALIAS=magento["predis_alias_version"],
+        MAGENTO_LAMINAS_FILTER_VERSION=magento["laminas_filter_version"],
+    ).template(_trusted(raw["MAGENTO_COMPOSER_REQUIRE"]))
+
+
 def _require() -> dict[str, str]:
     """
     Returns:
-        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's predis pins.
+        ``MAGENTO_COMPOSER_REQUIRE`` rendered with the role's pins.
     """
-    magento = _magento()
-    templar = _templar(
-        MAGENTO_PREDIS_VERSION=magento["predis_version"],
-        MAGENTO_PREDIS_ALIAS=magento["predis_alias_version"],
-    )
-    raw = load_yaml(_ROLE / ROLE_FILE_VARS_MAIN)["MAGENTO_COMPOSER_REQUIRE"]
-    return {
-        name: templar.template(trust_as_template(value)) for name, value in raw.items()
-    }
+    return _composer_require(_magento())
+
+
+def _floor(constraint: str) -> tuple[int, ...]:
+    """
+    Args:
+        constraint: a caret or ``>=`` composer constraint.
+
+    Returns:
+        The lowest version the constraint admits.
+    """
+    match = _FLOOR.match(constraint)
+    assert match is not None, f"{constraint!r} is no caret or >= constraint"
+    return tuple(int(part) for part in match["floor"].split("."))
 
 
 def _upgrades(installed: str, pinned: str) -> bool:
@@ -196,6 +237,33 @@ class TestComposerPins(unittest.TestCase):
             "bootstrap on the next deploy, so pins tied to the bootstrap never "
             "reach that install",
         )
+
+
+class TestLaminasFilterPin(unittest.TestCase):
+    constraints: ClassVar[dict[str, str]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.constraints = dict(arg.split(":", 1) for arg in _requirements(_require()))
+
+    def test_the_laminas_filter_pin_admits_only_patched_releases(self) -> None:
+        self.assertGreaterEqual(
+            _floor(self.constraints[_LAMINAS_FILTER]),
+            _LAMINAS_FILTER_PATCHED,
+            "GHSA-322h-373j-vqfm is patched from laminas-filter 2.43.1 on",
+        )
+
+    def test_the_updater_tracks_the_laminas_filter_pin(self) -> None:
+        tracked = {
+            entry.key
+            for entry in collect_entries(PROJECT_ROOT)
+            if entry.role == _ROLE.name
+        }
+        self.assertIn(_LAMINAS_FILTER_VERSION_KEY, tracked)
+
+    def test_an_updated_laminas_filter_pin_reaches_composer(self) -> None:
+        bumped = {**_magento(), _LAMINAS_FILTER_VERSION_KEY: "2.99.0"}
+        self.assertEqual(_composer_require(bumped)[_LAMINAS_FILTER], "^2.99.0")
 
 
 class TestComposerUpgrade(unittest.TestCase):

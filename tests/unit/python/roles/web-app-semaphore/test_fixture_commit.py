@@ -8,14 +8,18 @@ import posixpath
 import re
 import unittest
 
-from jinja2 import Environment, StrictUndefined, select_autoescape
+from jinja2 import ChainableUndefined, Environment, StrictUndefined, select_autoescape
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache import ROLES_DIR
-from utils.cache.yaml import load_yaml_any
+from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = ROLES_DIR / "web-app-semaphore"
+GROUP_DEFAULTS = ROLES_DIR.parent / "group_vars" / "all" / "00_general.yml"
+SWARM_PLATFORM_HOST_VARS = (
+    "DOMAIN_PRIMARY: infinito.example\nansible_host: host.docker.internal\n"
+)
 FIXTURE = ROLE / "tasks" / "utils" / "project" / "fixture.yml"
 REPOSITORY = ROLE / "tasks" / "utils" / "project" / "fixture" / "repository.yml"
 COMMIT = ROLE / "tasks" / "utils" / "project" / "fixture" / "commit.yml"
@@ -395,6 +399,49 @@ def rendered_platform_files(files):
     return [env.from_string(str(entry["content"])).render(**facts) for entry in files]
 
 
+def _rendered_tree(node, env, facts):
+    if isinstance(node, dict):
+        return {key: _rendered_tree(value, env, facts) for key, value in node.items()}
+    return env.from_string(str(node)).render(**facts)
+
+
+def workspace_run_fixture_enabled(scope, deploy_runtime):
+    """Args:
+    scope: as ``fixture_scope`` returns it.
+    deploy_runtime: the RUNTIME of the deploy that commits the platform
+        inventory, which a swarm round passes as an extra var only.
+
+    Returns:
+        ``SEMAPHORE_DEPLOY_FIXTURE_ENABLED`` as a workspace run renders it from
+        the committed host_vars of a swarm platform host, which fall back to
+        the group default RUNTIME when they carry none.
+    """
+    pin_env = Environment(
+        undefined=ChainableUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
+    pin_env.filters["bool"] = bool
+    pinned = _rendered_tree(
+        scope["SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED"],
+        pin_env,
+        {"RUNTIME": deploy_runtime},
+    )
+    committed = load_yaml_str(
+        _filter_plugin().semaphore_fixture_host_vars(
+            SWARM_PLATFORM_HOST_VARS, {}, {"ansible_host": "target"}, pinned, []
+        )
+    )
+    runtime = committed.get("RUNTIME", load_yaml_any(str(GROUP_DEFAULTS))["RUNTIME"])
+    env = NativeEnvironment(undefined=StrictUndefined)
+    env.filters["bool"] = bool
+    env.globals["lookup"] = lambda *_: True
+    return env.from_string(str(scope["SEMAPHORE_DEPLOY_FIXTURE_ENABLED"])).render(
+        RUNTIME=runtime,
+        application_id="web-app-semaphore",
+        SEMAPHORE_DEPLOY_ENABLED=True,
+    )
+
+
 class TestFixtureCommit(unittest.TestCase):
     def setUp(self):
         self.scope = fixture_scope()
@@ -531,6 +578,26 @@ class TestFixtureCommit(unittest.TestCase):
             fingerprint_of(mutated, []),
             fingerprint_of(mutated, node_files(self.scope)),
         )
+
+    def test_a_workspace_run_on_a_swarm_platform_keeps_the_deploy_runtime(self):
+        for deploy_runtime, enabled in (
+            ("github", True),
+            ("act", True),
+            ("host", False),
+        ):
+            with self.subTest(runtime=deploy_runtime):
+                self.assertIs(
+                    workspace_run_fixture_enabled(self.scope, deploy_runtime), enabled
+                )
+
+    def test_negative_control_without_the_runtime_pin_a_swarm_workspace_run_drops_the_fixture(
+        self,
+    ):
+        pinned = dict(self.scope["SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED"])
+        self.assertIn("RUNTIME", pinned)
+        del pinned["RUNTIME"]
+        scope = {**self.scope, "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED": pinned}
+        self.assertIs(workspace_run_fixture_enabled(scope, "github"), False)
 
     def test_devices_and_workspaces_are_two_inventories(self):
         variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))

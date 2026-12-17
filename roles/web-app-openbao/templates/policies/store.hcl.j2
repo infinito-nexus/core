@@ -53,3 +53,7 @@ path "auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id-accessor/destroy" 
 path "auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id/lookup" {
   capabilities = ["update"]
 }
+
+path "auth/token/revoke-self" {
+  capabilities = ["update"]
+}

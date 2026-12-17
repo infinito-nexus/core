@@ -11,6 +11,7 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 
 RUN_SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "code" / "run.sh"
+LEDGER_LIB = PROJECT_ROOT / "scripts" / "tests" / "ledger" / "lib.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 PYTHON_STUB = FIXTURES / "run" / "python.sh"
 NO_OP = FIXTURES / "run" / "noop.sh"
@@ -42,6 +43,8 @@ class TestRunBytecode(unittest.TestCase):
         code = self.root / "scripts" / "tests" / "code"
         code.mkdir(parents=True)
         shutil.copy(RUN_SCRIPT, code / "run.sh")
+        (self.root / "scripts" / "tests" / "ledger").mkdir()
+        shutil.copy(LEDGER_LIB, self.root / "scripts" / "tests" / "ledger" / "lib.sh")
         loader = self.root / "scripts" / "meta" / "env" / "load.sh"
         loader.parent.mkdir(parents=True)
         loader.write_text(":\n")
@@ -51,13 +54,27 @@ class TestRunBytecode(unittest.TestCase):
         self.prefix = self.root / "build" / f"pycache-{os.getuid()}" / "unit"
 
     def _run(self, on_github: str, tmpdir: Path) -> dict[str, str]:
+        return _printed(self._output(on_github, tmpdir, "false"))
+
+    def _pytest_argv(self, on_github: str, ledger: str) -> str:
+        lines = self._output(on_github, self.scratch, ledger).splitlines()
+        return next(
+            line.partition("=")[2]
+            for line in lines
+            if line.startswith("ARGV=") and " pytest " in line
+        )
+
+    def _output(self, on_github: str, tmpdir: Path, ledger: str) -> str:
         env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith(("INFINITO_", "PYTHON", "PARALLEL_"))
             and key not in ("BASH_ENV", "PWD", "TMPDIR", "test_paths")
         } | {
+            "INFINITO_RUNNING_ON_ACT": "false",
             "INFINITO_RUNNING_ON_GITHUB": on_github,
+            "INFINITO_TEST_LEDGER": ledger,
+            "INFINITO_TEST_LEDGER_DIR": str(self.scratch),
             "INFINITO_TEST_PATTERN": "test*.py",
             "INFINITO_TEST_TYPE": "unit",  # nocheck: makefile-supplied
             "INFINITO_WORKER_CPU": "1",
@@ -74,7 +91,7 @@ class TestRunBytecode(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        return _printed(proc.stdout)
+        return proc.stdout
 
     def _cached(self, source_dir: Path) -> Path:
         pyc = self.prefix / source_dir.relative_to("/") / "mod.cpython-314.pyc"
@@ -113,6 +130,18 @@ class TestRunBytecode(unittest.TestCase):
             {"PYTHONPYCACHEPREFIX": UNSET, "PYTHONDONTWRITEBYTECODE": "1"},
         )
         self.assertTrue(stale.exists())
+
+    def test_a_local_run_with_the_ledger_runs_only_the_selected_files(self) -> None:
+        argv = self._pytest_argv("false", "true")
+        self.assertIn(" pytest tests/unit/test_picked.py -q ", argv)
+
+    def test_the_ledger_off_runs_the_suite_directory(self) -> None:
+        argv = self._pytest_argv("false", "false")
+        self.assertIn(" pytest tests/unit -q ", argv)
+
+    def test_a_github_run_ignores_the_ledger(self) -> None:
+        argv = self._pytest_argv("true", "true")
+        self.assertIn(" pytest tests/unit -q ", argv)
 
 
 if __name__ == "__main__":

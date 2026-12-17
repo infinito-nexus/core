@@ -1,6 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
 {% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
-
   {% set service_name = 'mattermost' %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}

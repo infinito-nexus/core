@@ -87,7 +87,10 @@ module.exports = defineConfig({
     // failures inline on the workflow run page.
     ["github"],
     ["junit", { outputFile: "/reports/playwright-junit.xml" }],
-    ...(captureOff ? [] : [["html", { outputFolder: "/reports/playwright-report", open: "never" }]])
+    ...(captureOff ? [] : [
+      ["html", { outputFolder: "/reports/playwright-report", open: "never" }],
+      ["./tests/last-failed-reporter.js", { outputFile: "/reports/last-failed.json" }]
+    ])
   ],
   use: {
     baseURL,

@@ -40,6 +40,7 @@ dev = [
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
+  "passledger==0.1.2",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
@@ -284,6 +285,81 @@ ignore = [
 # import-linter — architectural import contracts (run via `lint-imports`,
 # enforced by tests/lint/filesystem/python/test_import_contracts.py).
 # ---------------------------------------------------------------------------
+[tool.passledger]
+global = [
+  "pyproject.toml",
+  "phpunit.xml",
+  "composer.json",
+  "composer.lock",
+  "**/conftest.py",
+  "tests/utils/**",
+  "utils/tests/**",
+  "scripts/tests/**",
+]
+python-roots = ["."]
+base = "origin/main"
+base-proof = "python3 -m utils.tests.base_green infinito-nexus/core {sha}"
+exempt = 'nocheck:\s*mirrored-unit-test\b[ \t\-:]*\S.{19,}'
+
+[[tool.passledger.suite]]
+name = "unit"
+tests = ["tests/unit/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "integration"
+tests = ["tests/integration/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "lint"
+tests = ["tests/lint/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "external"
+tests = ["tests/external/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "unit-php"
+tests = ["tests/unit/php/**/*Test.php"]
+
+[[tool.passledger.suite]]
+name = "unit-javascript"
+tests = ["tests/unit/javascript/**/*.test.js"]
+
+[[tool.passledger.suite]]
+name = "unit-ruby"
+tests = ["tests/unit/ruby/**/*_test.rb"]
+
+[[tool.passledger.default]]
+test = '^tests/unit/[^/]+/roles/(?P<role>[^/]+)/'
+inputs = [
+    "roles/{role}/**",
+    "tests/unit/*/roles/{role}/**",
+    "group_vars/**",
+    "plugins/**",
+    "library/**",
+    "templates/**",
+]
+
+[[tool.passledger.default]]
+test = '^tests/(?!unit/[^/]+/roles/)'
+inputs = ["**"]
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
+test = "tests/unit/python/roles/{role}/files/{dir}test_{stem:snake}.py"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.php$'
+test = "tests/unit/php/roles/{role}/files/{dir}{stem:pascal}Test.php"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.js$'
+test = "tests/unit/javascript/roles/{role}/files/{dir}{stem}.test.js"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.rb$'
+test = "tests/unit/ruby/roles/{role}/files/{dir}{stem:snake}_test.rb"
+
 [tool.importlinter]
 root_package = "cli"
 

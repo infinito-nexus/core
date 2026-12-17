@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 import unittest.mock as mock
+import urllib.error
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -575,6 +576,41 @@ class TestTheAgeGate(unittest.TestCase):
                 int(time.time() * 1000),
                 7,
             )
+        )
+
+
+PRESIGNED = "https://s3.example.invalid/ws/8.tar?X-Amz-Signature=planted-signature"
+
+
+def failure_line(error: BaseException) -> str:
+    stderr = io.StringIO()
+    with (
+        mock.patch.object(export, "run", side_effect=error),
+        mock.patch.object(export, "task_opener"),
+        mock.patch.object(sys, "stderr", stderr),
+    ):
+        status = export.main([])
+    return f"{status} {stderr.getvalue().strip()}"
+
+
+class TestTheFailureLine(unittest.TestCase):
+    def test_a_denied_exec_names_its_errno_and_path(self) -> None:
+        denied = PermissionError(13, "Permission denied", "keepassxc-cli")
+        self.assertEqual(
+            failure_line(denied),
+            "1 export failed: PermissionError EACCES keepassxc-cli",
+        )
+
+    def test_a_failed_upload_never_prints_the_presigned_link(self) -> None:
+        upload = urllib.error.HTTPError(PRESIGNED, 403, "Forbidden", {}, None)
+        line = failure_line(upload)
+        self.assertNotIn("planted-signature", line)
+        self.assertEqual(line, "1 export failed: HTTPError")
+
+    def test_an_error_without_a_path_keeps_its_type_only(self) -> None:
+        self.assertEqual(
+            failure_line(subprocess.CalledProcessError(1, ["age"])),
+            "1 export failed: CalledProcessError",
         )
 
 

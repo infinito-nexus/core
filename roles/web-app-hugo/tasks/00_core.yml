@@ -8,6 +8,9 @@
     - name: "📰 Stage the release list for the Hugo build of '{{ application_id }}'"
       include_tasks: 02_news.yml
 
+    - name: "⭐ Stage the GitHub repository info for the Hugo build of '{{ application_id }}'"
+      include_tasks: 03_github.yml
+
 - name: "🐳 Finalize compose deploy for '{{ application_id }}'"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/finalize.yml') }}"
 

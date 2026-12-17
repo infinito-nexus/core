@@ -25,6 +25,7 @@ EXTRA = (
     "scripts/meta/compose.sh",
     "scripts/meta/env/container_cpu.sh",
     "scripts/tests/code/wrapper.sh",
+    "scripts/tests/ledger/lib.sh",
     "scripts/tests/runner/down.sh",
     "scripts/tests/runner/lib.sh",
     "scripts/tests/runner/status.sh",
@@ -101,6 +102,7 @@ class TestWrapperSharedRunner(unittest.TestCase):
             INFINITO_VENV_DIR=str(self.base / "venv"),
             INFINITO_DOCKER_MOUNT="/var/lib/docker",
             INFINITO_WAIT_HEALTH_TIMEOUT_S="600",
+            INFINITO_TEST_LEDGER="false",
             INFINITO_TEST_PATTERN="test*.py",
             INFINITO_TEST_RUNNER="docker",
             INFINITO_TEST_TYPE="unit",
@@ -299,17 +301,27 @@ class TestWrapperSharedRunner(unittest.TestCase):
         self.assertIn(f"({self.primary})", done.stderr)
         self.assertFalse([call for call in calls if call.startswith("docker exec")])
 
-    def test_a_runner_started_from_a_shared_clone_mounts_its_object_alternates(
+    def test_a_runner_started_from_a_shared_clone_mounts_the_lending_checkout(
         self,
     ) -> None:
         done, calls = self._test_run(self.clone)
         self.assertEqual(done.returncode, 0, done.stderr)
         run = next(call for call in calls if call.startswith("docker run "))
-        self.assertIn(f"-v {self.objects}:{self.objects} ", run)
+        self.assertIn(f"-v {self.primary}:{self.primary} ", run)
         self.assertIn(
-            f"nexus.infinito.worktree-roots={self.clone}:{self.worktrees}:{self.objects} ",
+            f"nexus.infinito.worktree-roots={self.clone}:{self.worktrees}:{self.primary} ",
             run,
         )
+
+    def test_a_runner_started_from_a_shared_clone_takes_a_linked_worktree(
+        self,
+    ) -> None:
+        _, calls = self._test_run(
+            self.linked,
+            STUB_RUNNER_STATE="true",
+            STUB_RUNNER_ROOTS=f"{self.clone}:{self.worktrees}:{self.primary}",
+        )
+        self.assertIn(f"--workdir {self.linked} ", self._runner_exec(calls))
 
     def test_a_runner_started_from_a_shared_clone_refuses_a_linked_worktree(
         self,

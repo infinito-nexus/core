@@ -87,7 +87,7 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 - [x] `make test` and `make lint` run `make roles-pull` before their suites. `[unit]` (`tests/unit/python/cli/administration/roles/pull/test_command.py`: `TestMakeTargetsPullFirst`.)
 - [x] `cli.administration.deploy.development up` pulls the pinned roles before the stack starts, so `make compose-up`, `make compose-deploy` and the CI compose deploy carry them. `[unit]` (`tests/unit/python/cli/administration/deploy/development/test_up.py`: `test_pinned_custom_roles_are_pulled_before_the_stack_starts`, with `test_running_stack_is_left_without_a_pull` beside it.)
-- [ ] The CI swarm deploy runs `make roles-pull` before the drill. `[ci]`
+- [x] The CI swarm deploy runs `make roles-pull` before the drill. `[ci]` (core run 48905390091, job [150421162269](https://github.com/infinito-nexus/core/actions/runs/48905390091/job/150421162269) on 80d7a7ec0b, Moodle#2 swarm: the step `make roles-pull` places `web-app-cst-cosmos` at v0.5.1 before the matrix deploy includes it.)
 - [ ] A CI `make test` run on core shows `web-app-cst-cosmos` placed and its tests collected. `[ci]`
 
 ### Updater

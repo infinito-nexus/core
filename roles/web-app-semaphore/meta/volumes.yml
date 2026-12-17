@@ -79,6 +79,15 @@ semaphore_provision_catalogs:
       target: /etc/provision/catalogs
       when: "{{ lookup('config', 'web-app-semaphore', 'services.provision-runner.enabled') | bool }}"
 
+semaphore_provision_ca:
+  type: config
+  source: "{{ CA_TRUST.cert_host }}"
+  mode: "0444"
+  mounts:
+    - service: provision-runner
+      target: "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
+      when: "{{ lookup('config', 'web-app-semaphore', 'services.provision-runner.enabled') | bool and CA_TRUST_CERT_CONTAINER_SELFSIGNED | length > 0 }}"
+
 semaphore_runner_tmp:
   type: tmpfs
   mounts:

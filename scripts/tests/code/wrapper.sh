@@ -52,6 +52,7 @@ docker)
 		-e GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 		-e GITHUB_REPOSITORY_OWNER="${GITHUB_REPOSITORY_OWNER:-}"
 		-e GITHUB_SHA="${GITHUB_SHA:-}"
+		-e INFINITO_TEST_LEDGER="${INFINITO_TEST_LEDGER:?source scripts/meta/env/load.sh}"
 		-e INFINITO_TEST_PATTERN="${INFINITO_TEST_PATTERN}"
 		-e INFINITO_TEST_TYPE="${INFINITO_TEST_TYPE}" # nocheck: makefile-supplied
 		-e lint_scope="${lint_scope:-}"
