@@ -78,7 +78,7 @@ def render_env(mode: str, rooms: str) -> dict[str, str]:
         keep_trailing_newline=True,
     )
 
-    def lookup(name, *terms):
+    def lookup(name, *_terms):
         return {"volume": {"target": "/x"}}.get(name, "")
 
     env.globals["lookup"] = lookup
