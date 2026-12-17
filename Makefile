@@ -1270,6 +1270,16 @@ test-main-merged:
 test-merge-signed:
 	@bash scripts/git/assert/merge_signed.sh
 
+.PHONY: test-observe-unit
+# Record what each Python unit test file reads and propose its covers: line.
+# Param observe: empty prints proposals, check fails on an undeclared read, write writes them
+# Param test_paths: space-separated files or directories limiting the suite
+test-observe-unit: install
+	@INFINITO_TEST_TYPE="unit" \
+	passledger_observe="$(observe)" \
+	test_paths="$(test_paths)" \
+	bash scripts/tests/code/wrapper.sh scripts/tests/unit/observe.sh
+
 .PHONY: test-oracle
 # Run the suite whose verdict comes from a model (not part of the `test` fan-out).
 # Note: brings the tools lane up first, because the checks run inside the stack's container and cannot deploy the model they ask.
