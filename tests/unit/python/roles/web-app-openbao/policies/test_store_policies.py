@@ -1,3 +1,4 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml roles/web-app-semaphore/vars/main.yml
 from __future__ import annotations
 
 import unittest
