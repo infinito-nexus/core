@@ -168,6 +168,9 @@ const EGRESS_SCRIPT = [
   '  if [ "${via}" = proxy ]; then',
   "    code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" --proxytunnel \"telnet://${target}\" </dev/null 2>/dev/null)\"",
   "    expected=200",
+  '  elif [ "${via}" = forward ]; then',
+  "    code=\"$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" \"http://${target}/v1/sys/health?standbyok=true\" </dev/null 2>/dev/null)\"",
+  "    expected=200",
   "  else",
   "    code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"telnet://${target}\" </dev/null 2>/dev/null)\"",
   "    expected=1",
@@ -1496,8 +1499,11 @@ exports.register = function (shared) {
           ...hosts.flatMap((address) => GATEWAY_PORTS.map((port) => `host-${address}-${port}=${hostPort(address, port)}`)),
         ];
         const entries = ["proxy", "direct"].flatMap((via) => closed.map((check) => `${via}:${check}`));
-        const verdicts = await egressVerdicts(fixture, [`proxy:openbao=${openbao.hostname}:${openbao.port || 443}`, ...entries]);
-        expect(verdicts["proxy-openbao"], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
+        const tunnel = openbao.protocol === "https:";
+        const baoVia = tunnel ? "proxy" : "forward";
+        const baoPort = openbao.port || (tunnel ? 443 : 80);
+        const verdicts = await egressVerdicts(fixture, [`${baoVia}:openbao=${openbao.hostname}:${baoPort}`, ...entries]);
+        expect(verdicts[`${baoVia}-openbao`], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
           "allowed 200",
         );
         for (const entry of entries) {
