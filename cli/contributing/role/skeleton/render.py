@@ -225,7 +225,7 @@ def _yaml_key(value: Any) -> str:
     text = str(value)
     try:
         plain = load_yaml_str(f"{text}: 0") == {text: 0}
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):
         plain = False
     return text if plain else _yaml_scalar(text)
 
