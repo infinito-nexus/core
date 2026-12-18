@@ -238,7 +238,7 @@ talk_signaling:
   shared: false
   name: nextcloud-talk-signaling
   image: strukturag/nextcloud-spreed-signaling
-  version: 2.2.0
+  version: 2.2.1
   # nocheck: single-replica  sessions live in this process; a second replica behind the VIP would split one call across servers
   replicas: 1
   max_stream_bitrate: 1048576

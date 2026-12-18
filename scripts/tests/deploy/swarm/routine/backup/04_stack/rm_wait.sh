@@ -17,4 +17,5 @@ for _ in $(seq 1 90); do
 	fi
 	sleep 2
 done
-echo "WARNING: ${STACK_NAME} services still listed after 180s; continuing"
+echo "WARNING: ${STACK_NAME} services still listed after 180s" >&2
+exit 1
