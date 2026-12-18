@@ -62,6 +62,19 @@ def modules(tasks: list[dict]) -> list[str]:
     return [next(key for key in task if key.startswith("ansible.")) for task in tasks]
 
 
+def serial_pass(run_pass: list[dict]) -> tuple[dict, dict]:
+    """Find the serial pass and its run block.
+
+    Args:
+        run_pass: the parsed ``03_run_pass.yml``.
+
+    Returns:
+        The serial pass and the block that runs and masks inside it.
+    """
+    outer = next(t for t in run_pass if t["name"].startswith("🏃"))
+    return outer, outer["block"][0]
+
+
 def serial_violations(run_pass: list[dict]) -> list[str]:
     """Check the serial pass: run, settle the reports, remove, fail, archive.
 
@@ -72,8 +85,8 @@ def serial_violations(run_pass: list[dict]) -> list[str]:
         One message per broken expectation.
     """
     problems = []
-    at = next(i for i, t in enumerate(run_pass) if t["name"].startswith("🏃"))
-    serial, later = run_pass[at], run_pass[at + 1 : at + 2]
+    outer, serial = serial_pass(run_pass)
+    later = outer["block"][1:2]
     first = serial["block"][0]
     if (first.get("ansible.builtin.include_tasks"), first.get("when")) != (
         SECRETS_TASKS,
@@ -84,7 +97,7 @@ def serial_violations(run_pass: list[dict]) -> list[str]:
         t.get("ansible.builtin.include_tasks") == COLLECT for t in serial["block"]
     )
     archive = later[0] if later else {}
-    if early or (archive.get("ansible.builtin.include_tasks"), archive.get("when")) != (
+    if early or (archive.get("ansible.builtin.include_tasks"), outer.get("when")) != (
         COLLECT,
         SERIAL_ONLY,
     ):
@@ -436,10 +449,7 @@ class TestSpecSecretsMountNegativeControls(unittest.TestCase):
         ):
             with self.subTest(mutation=mutation):
                 run_pass = copy.deepcopy(role_tasks("03_run_pass.yml"))
-                at = next(
-                    i for i, t in enumerate(run_pass) if t["name"].startswith("🏃")
-                )
-                serial = run_pass[at]
+                outer, serial = serial_pass(run_pass)
                 block = serial["always"][0]["block"]
                 if mutation == "drop":
                     serial.pop("always")
@@ -450,7 +460,7 @@ class TestSpecSecretsMountNegativeControls(unittest.TestCase):
                 elif mutation == "silent":
                     block[2]["when"] = "false"
                 elif mutation == "early":
-                    serial["block"].append(run_pass.pop(at + 1))
+                    serial["block"].append(outer["block"].pop(1))
                 else:
                     block[0]["ansible.builtin.command"]["argv"].insert(
                         4, "{{ _playwright_stage_dir }}"
