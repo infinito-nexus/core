@@ -85,6 +85,7 @@ MIRROR = Tracker(
 )
 ISSUE_LIMIT = "1000"
 GH_TIMEOUT_SECONDS = 120
+GH_DOWNLOAD_TIMEOUT_SECONDS = 900
 GH_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
 COLUMNS = (
     "id",
@@ -366,12 +367,20 @@ def attempt(gh: Callable[[Sequence[str]], str], args: Sequence[str], done: str) 
 
 
 def run_gh(args: Sequence[str]) -> str:
+    """
+    Args:
+        args: the ``gh`` arguments.
+
+    Returns:
+        The stdout of ``gh``.
+    """
+    bulk = list(args[:2]) == ["run", "download"]
     return subprocess.run(
         ["gh", *args],
         capture_output=True,
         text=True,
         check=True,
-        timeout=GH_TIMEOUT_SECONDS,
+        timeout=GH_DOWNLOAD_TIMEOUT_SECONDS if bulk else GH_TIMEOUT_SECONDS,
     ).stdout
 
 
