@@ -107,12 +107,12 @@
     validate_certs: false
     status_code: [200, 401]
   loop:
-    - username: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-      password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    - username: "{{ WAZUH_DASHBOARD_SERVICE_USERNAME }}"
-      password: "{{ WAZUH_DASHBOARD_SERVICE_PASSWORD }}"
     - username: "{{ WAZUH_INDEXER_MANAGER_USERNAME }}"
       password: "{{ WAZUH_INDEXER_MANAGER_PASSWORD }}"
+    - username: "{{ WAZUH_DASHBOARD_SERVICE_USERNAME }}"
+      password: "{{ WAZUH_DASHBOARD_SERVICE_PASSWORD }}"
+    - username: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
+      password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
   loop_control:
     label: "{{ item.username }}"
   register: wazuh_indexer_account_probe
@@ -130,7 +130,11 @@
   loop: "{{ wazuh_indexer_account_probe.results | selectattr('status', 'equalto', 401) | list }}"
   loop_control:
     label: "{{ item.item.username }}"
+  register: wazuh_indexer_password_reconcile
   changed_when: true
+  retries: 3
+  delay: 10
+  until: wazuh_indexer_password_reconcile.rc == 0
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "✅ Confirm the indexer admin credentials of the inventory are live"

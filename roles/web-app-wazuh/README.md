@@ -68,7 +68,7 @@ With `sso` disabled, the platform administrator signs in with HTTP basic auth as
 - Grant a role by adding the user to the matching Keycloak group or LDAP group.
 - A group change applies on the user's next request, because the indexer's auth cache is disabled.
 - Only Administrators reach the OpenSearch Dashboards Security app.
-- Every role lands on `/app/home` after login.
+- Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
 
 ## Upgrading from Wazuh 4.x
 
