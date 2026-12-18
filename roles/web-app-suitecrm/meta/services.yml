@@ -91,6 +91,8 @@ suitecrm:
     - web-app-mailu
     - web-app-matomo
   lifecycle: beta
+  upload:
+    max_size: 100M
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

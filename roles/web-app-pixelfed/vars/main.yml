@@ -28,6 +28,11 @@ PIXELFED_ADMIN_EMAIL: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).email }}"
 PIXELFED_ADMIN_PASSWORD: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).password }}"
 PIXELFED_ADMIN_NAME: "{{ (lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).firstname ~ ' ' ~ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).lastname) | trim }}"
 PIXELFED_ADMIN_OIDC_ID: "{{ PIXELFED_ADMIN_USERNAME }}"
+PIXELFED_REGISTRATION_OPEN: "{{ (lookup('config', application_id, 'services.pixelfed.registration_open') | bool) and not (lookup('config', application_id, 'services.sso.enabled') | bool) }}"
+PIXELFED_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.pixelfed.upload.max_size') }}"
+PIXELFED_PHOTO_MAX_KB: "{{ (lookup('config', application_id, 'services.pixelfed.upload.photo_max_size') | human_to_bytes) // 1024 }}"
+PIXELFED_AVATAR_MAX_KB: "{{ (lookup('config', application_id, 'services.pixelfed.upload.avatar_max_size') | human_to_bytes) // 1024 }}"
+PIXELFED_ACCOUNT_QUOTA_KB: "{{ (lookup('config', application_id, 'services.pixelfed.quota.account_size') | human_to_bytes) // 1024 }}"
 
 design_css_urls:
   landing-bg: "{{ PIXELFED_URL }}/_landing/bg.jpg"
