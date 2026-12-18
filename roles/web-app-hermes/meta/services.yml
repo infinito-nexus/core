@@ -15,8 +15,8 @@ hermes:
   backup:
     stop_required: false
   image: nousresearch/hermes-agent
-  version: "v1.0.6"
-  follow: stable
+  version: "v1.0.6-desktop"
+  follow: stable-desktop
   name: hermes
   min_context: 64000
   min_storage: 1146MB
@@ -42,7 +42,7 @@ hermes:
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v1.0.6"
+      - image_tag: "v1.0.6-desktop"
         until: 2026-12-31
 
 # nocheck: dynamic-flag - the web UI is a role-local off-switch; no provider role exists whose group membership could decide it
