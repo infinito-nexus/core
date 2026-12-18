@@ -15,10 +15,14 @@ independent ceilings bound it, and the smaller one wins:
   deliberately pessimistic -- no job can outlast it -- so the drain estimate
   can only overshoot, never undershoot.
 
-* **Run job cap.** GitHub caps a workflow run at ``INFINITO_CI_JOB_LIMIT``
-  matrix jobs, counted across the whole run. Every non-deploy job the
-  orchestrator chain spawns eats into that budget, so this module statically
-  and CONSERVATIVELY counts them:
+* **Matrix cap.** GitHub generates at most ``MATRIX_JOB_CAP`` jobs from one
+  job matrix, so no chunk holds more rows, whatever the runner count.
+
+* **Run job cap.** ``INFINITO_CI_JOB_LIMIT`` optionally caps the jobs of a
+  whole run; ``0`` sets no cap, and the declared chunk blocks bound the sweep
+  alone. A set cap is spent on the deploy rows only after every non-deploy job
+  the orchestrator chain spawns, so this module statically and CONSERVATIVELY
+  counts them:
 
   - every orchestrator job reserves its full job count -- reusable workflows
     are opened and summed, static matrices multiplied out, dynamic
@@ -59,6 +63,7 @@ _DEPLOY_WORKFLOW = ".github/workflows/call-test-deploy.yml"
 _DEPLOY_JOB = "deploy"
 _CHUNK_JOB_PREFIX = "test-deploy-chunk-"
 _DYNAMIC_MATRIX_ESTIMATE = 5
+MATRIX_JOB_CAP = 256
 
 
 def setting(key: str) -> int:
@@ -146,12 +151,12 @@ def chunk_size(repo_root: Path | None = None) -> int:
 
     ``INFINITO_CI_CHUNK_SIZE`` takes precedence when set; 0 derives the value
     from the runner slots a chunk may assume and the waves the queue window
-    affords.
+    affords. Either way a chunk is one job matrix, so ``MATRIX_JOB_CAP``
+    bounds it.
     """
     override = setting("INFINITO_CI_CHUNK_SIZE")
-    if override > 0:
-        return override
-    return setting("INFINITO_CI_CONCURRENCY") * waves(repo_root)
+    derived = setting("INFINITO_CI_CONCURRENCY") * waves(repo_root)
+    return min(override if override > 0 else derived, MATRIX_JOB_CAP)
 
 
 def reserved_breakdown(repo_root: Path | None = None) -> list[tuple[str, int]]:
@@ -194,8 +199,11 @@ def entry_overhead(repo_root: Path | None = None) -> int:
 
 
 def available(repo_root: Path | None = None) -> int:
-    """Deploy rows one run may spend across all its chunks."""
+    """Deploy rows one run may spend across all its chunks: every declared
+    block full without a run job cap, else what the cap leaves."""
     limit = setting("INFINITO_CI_JOB_LIMIT")
+    if limit == 0:
+        return chunk_blocks() * chunk_size(repo_root)
     return max(limit - reserved_slots(repo_root) - entry_overhead(repo_root), 1)
 
 

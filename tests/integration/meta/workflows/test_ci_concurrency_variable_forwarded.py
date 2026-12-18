@@ -1,9 +1,9 @@
-"""Every workflow that sizes deploy chunks forwards the runner-slot variable.
+"""Every workflow that sizes deploy chunks forwards the CI budget variables.
 
 The validation job counts the priority batches and every chunk's discover job
 cuts its rows from the same ``cli.meta.ci.slots`` arithmetic. A workflow that
-sizes chunks without ``vars.INFINITO_CI_CONCURRENCY`` cuts a different plan
-than its siblings, so rows are skipped or deployed twice.
+sizes chunks without ``vars.CI_CONCURRENCY`` or ``vars.CI_JOB_LIMIT`` cuts a
+different plan than its siblings, so rows are skipped or deployed twice.
 """
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-KEY = "INFINITO_CI_CONCURRENCY"
-FORWARD = "${{ vars.INFINITO_CI_CONCURRENCY }}"
+FORWARDS = {
+    "INFINITO_CI_CONCURRENCY": "${{ vars.CI_CONCURRENCY }}",
+    "INFINITO_CI_JOB_LIMIT": "${{ vars.CI_JOB_LIMIT }}",
+}
 _SIZERS = (
     "cli.meta.ci.matrix",
     "cli.meta.ci.plan",
@@ -39,22 +41,26 @@ def _sizing_workflows() -> list[Path]:
     ]
 
 
-def _forwarded(path: Path) -> str | None:
+def _env(path: Path) -> dict:
     workflow = load_yaml_any(str(path), default_if_missing={}) or {}
     env = workflow.get("env") if isinstance(workflow, dict) else None
-    return env.get(KEY) if isinstance(env, dict) else None
+    return env if isinstance(env, dict) else {}
 
 
 class TestCiConcurrencyVariableForwarded(unittest.TestCase):
-    def test_every_chunk_sizing_workflow_forwards_the_variable(self) -> None:
+    def test_every_chunk_sizing_workflow_forwards_the_variables(self) -> None:
         offenders = [
-            path.name for path in _sizing_workflows() if _forwarded(path) != FORWARD
+            f"{path.name}: {key}"
+            for path in _sizing_workflows()
+            for key, forward in FORWARDS.items()
+            if _env(path).get(key) != forward
         ]
         self.assertEqual(
             offenders,
             [],
-            f"declare `{KEY}: {FORWARD}` in the workflow-level env of every "
-            "workflow that sizes deploy chunks",
+            "declare "
+            + ", ".join(f"`{key}: {fwd}`" for key, fwd in FORWARDS.items())
+            + " in the workflow-level env of every workflow that sizes deploy chunks",
         )
 
     def test_the_guard_finds_the_chunk_sizing_workflows(self) -> None:

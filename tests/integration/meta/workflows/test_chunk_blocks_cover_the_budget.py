@@ -25,6 +25,8 @@ class TestChunkBlocksCoverTheBudget(unittest.TestCase):
         )
 
     def test_a_short_priority_chunk_strands_no_budget(self) -> None:
+        if slots.setting("INFINITO_CI_JOB_LIMIT") == 0:
+            self.skipTest("no run job cap: the budget is every declared block")
         filled = math.ceil(slots.available() / slots.chunk_size())
         self.assertGreaterEqual(
             slots.chunk_blocks(),

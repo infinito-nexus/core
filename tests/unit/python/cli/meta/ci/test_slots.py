@@ -206,6 +206,39 @@ class TestChunkArithmetic(unittest.TestCase):
             self.assertEqual(slots.chunk_count(root), 1)
             self.assertEqual(slots.rows_per_sweep(root), slots.available(root))
 
+    def test_no_chunk_outgrows_one_job_matrix(self) -> None:
+        for override in ("0", str(slots.MATRIX_JOB_CAP * 4)):
+            with (
+                self.subTest(override=override),
+                _tree() as tmp,
+                mock.patch.dict(
+                    "os.environ",
+                    {
+                        **_SETTINGS,
+                        "INFINITO_CI_CONCURRENCY": "500",
+                        "INFINITO_CI_CHUNK_SIZE": override,
+                    },
+                ),
+            ):
+                self.assertEqual(slots.chunk_size(Path(tmp)), slots.MATRIX_JOB_CAP)
+
+    def test_no_run_job_cap_fills_every_declared_block(self) -> None:
+        with (
+            _tree() as tmp,
+            mock.patch.dict(
+                "os.environ",
+                {
+                    **_SETTINGS,
+                    "INFINITO_CI_JOB_LIMIT": "0",
+                    "INFINITO_CI_CONCURRENCY": "500",
+                    "INFINITO_CI_CHUNK_SIZE": "0",
+                },
+            ),
+        ):
+            root = Path(tmp)
+            self.assertEqual(slots.chunk_count(root), 3)
+            self.assertEqual(slots.rows_per_sweep(root), 3 * slots.MATRIX_JOB_CAP)
+
 
 class TestConcurrencySetting(unittest.TestCase):
     def test_an_empty_or_blank_value_falls_back_to_default_env(self) -> None:

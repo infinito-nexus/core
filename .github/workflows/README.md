@@ -78,36 +78,43 @@ rather than pinning it:
 
 ```text
 waves      = floor(INFINITO_CI_QUEUE_HOURS / the deploy job's timeout-minutes)
-chunk size = INFINITO_CI_CONCURRENCY * waves
+chunk size = min(INFINITO_CI_CONCURRENCY * waves, 256)
 ```
+
+Each chunk is one job matrix, and GitHub generates at most 256 jobs from one
+matrix, so no runner count grows a chunk past that.
 
 Assuming every job burns its full timeout is deliberately pessimistic — no job
 can outlast it — so the estimate can only overshoot the real drain time. With
 the current constants that is 4 waves of 20 runners, so 80 rows per chunk, and
 the last job of a chunk starts around t=18h, well inside the 24h window.
 
-The repository variable `INFINITO_CI_CONCURRENCY` overrides the `default.env`
-value; unset or empty keeps it. `call-validation.yml` and `call-test-deploy.yml`
-forward it in their workflow-level `env:`, so the batch count and every chunk's
-cut use the same size. An account that runs 500 jobs at once (GitHub
-Enterprise) gets a chunk larger than `available` below, so a sweep needs one
-chunk, two with a priority line, and only the run's job cap bounds it. See
+The repository variables `CI_CONCURRENCY` and `CI_JOB_LIMIT` override the
+`default.env` values `INFINITO_CI_CONCURRENCY` and `INFINITO_CI_JOB_LIMIT`;
+unset or empty keeps them. `call-validation.yml` and `call-test-deploy.yml`
+forward both in their workflow-level `env:`, so the batch count and every
+chunk's cut use the same size. An account that runs 500 jobs at once (GitHub
+Enterprise) fills every chunk to the 256-row matrix cap. See
 [configuration.md](../../docs/contributing/tools/github/actions/configuration.md).
 
 ### How many chunks a sweep spends
 
-The run's 256-job cap is the second ceiling. `slots` counts every non-deploy
-job the orchestrator chain spawns, subtracts the worst `entry-*.yml` overhead,
-and what remains is `available` — the rows one sweep may deploy across all its
-chunks. Rows beyond that roll into the next sweep, which starts reading the
-regular line at an offset (`cli.meta.ci.chunks`), so consecutive sweeps walk
-the whole list instead of re-testing the same head forever.
+`INFINITO_CI_JOB_LIMIT` optionally caps the jobs of a whole run; `0` (the
+default) sets no cap. Then `available`, the rows one sweep may deploy across
+all its chunks, is every declared chunk block filled to the chunk size. A set
+cap is the second ceiling: `slots` counts every non-deploy job the
+orchestrator chain spawns, subtracts the worst `entry-*.yml` overhead, and what
+remains is `available`. Rows beyond `available` roll into the next sweep,
+which starts reading the regular line at an offset (`cli.meta.ci.chunks`), so
+consecutive sweeps walk the whole list instead of re-testing the same head
+forever.
 
 GitHub Actions cannot generate a variable number of jobs, so the chunk blocks
 are written out in the orchestrator. `INFINITO_CI_MAX_CHUNKS` must equal how
 many exist there — `slots` plans a sweep against that key, and a sweep planned
-larger than the chain silently drops its tail. Declare one block more than
-`available` fills (`ceil(available / chunk size) + 1`): the split receives
+larger than the chain silently drops its tail. Under a run job cap, declare
+one block more than `available` fills (`ceil(available / chunk size) + 1`):
+the split receives
 every declared block, so after a short priority chunk the regular rows still
 fill the rest of the budget. Blocks whose slice comes back empty skip
 themselves and cost nothing.
