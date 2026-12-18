@@ -129,6 +129,21 @@ container_backup:
   enabled: false
   shared: true
 
+# nocheck: dynamic-flag
+test:
+  enabled: false
+  shared: false
+  vendor_images:
+    - image: ghcr.io/jwilder/dockerize
+      version: v0.17.1
+      digest: sha256:87850d910d44ed2ea7796e329bcd23322803bfcb77ef1899c7318b6489684a7d
+    - image: quay.io/oauth2-proxy/oauth2-proxy
+      version: v7.15.6
+      digest: sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+    - image: mcr.microsoft.com/oss/kubernetes/pause
+      version: "3.10"
+      digest: sha256:2b5d81a9d7f04299f45ed1b6822de018188f463914fcbf5592f39087c9adead1
+
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:
   bond: 0.5

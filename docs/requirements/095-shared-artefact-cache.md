@@ -144,7 +144,7 @@ Proof tiers: `[unit]` a unit test or lint, `[host]` the operator's workstation, 
 
 ### Phase 4: Registry vendors and Nix
 
-- [ ] On a server, `svc-registry-cache` serves ghcr.io, quay.io and mcr.microsoft.com besides Docker Hub, and a second pull of an image from each is a cache hit (#1374). `[host]`
+- [ ] On a server, `svc-registry-cache` serves ghcr.io, quay.io and mcr.microsoft.com besides Docker Hub, and a second pull of an image from each is a cache hit (#1374). `[ci]` (the role's CLI test, run by `test-e2e-cli` on the row `svc-registry-cache#0@compose%debian/btrfs:arm64`, pulls the image `services.test.vendor_images` pins per vendor through the front twice and logs `vendor-cache HIT <vendor>` once the second pull was served from that vendor's cache storage; the job log of that row is the proof)
 - [ ] `dev-nix` and the quality repository's Nix image list the `raw-nixos-cache` URL in `extra-substituters` with `cache.nixos.org`'s public key, and a second build of the same closure fetches nothing upstream. `[host]`
 
 ### Phase 5: Host cache sync and distro preference
