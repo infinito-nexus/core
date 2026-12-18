@@ -3,4 +3,4 @@ flowise_data:
   type: volume
   mounts:
     - service: flowise
-      target: /root/.flowise
+      target: /home/node/.flowise
