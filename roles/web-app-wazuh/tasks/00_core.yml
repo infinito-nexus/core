@@ -201,5 +201,5 @@
     status_code: "{{ range(100, 500) | list }}"
   register: wazuh_dashboard_ready
   until: wazuh_dashboard_ready is succeeded
-  retries: 72
+  retries: 120
   delay: 5

@@ -13,6 +13,10 @@ security_analyst:
         - "read"
         - "indices:admin/mappings/get"
         - "indices:admin/get"
+    - index_patterns:
+        - ".kibana*"
+      allowed_actions:
+        - "read"
   tenant_permissions:
     - tenant_patterns:
         - "global_tenant"
@@ -26,6 +30,7 @@ readonly_auditor:
   index_permissions:
     - index_patterns:
         - "wazuh-*"
+        - ".kibana*"
       allowed_actions:
         - "read"
   tenant_permissions:
