@@ -46,7 +46,7 @@ from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import axes, instructions, network, pools, selection, vpn
 from utils.roles.display import display_names
 
-DROPPED = ("priority", "id", "covered", "clone")
+DROPPED = ("priority", "id", "covered", "clone", "pinned")
 """Entry keys the plan table reads but the matrix JSON withholds, so a deploy
 job cannot reference one: they describe the row's rank, not its deployment."""
 
@@ -225,10 +225,11 @@ def chunks_of(
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
     rather than by rank."""
+    present = {entry["id"] for entry in entries if entry["priority"] != "true"}
     regular = [
         entry
         for entry in entries
-        if entry["priority"] != "true" and not instructions.redundant(entry)
+        if entry["priority"] != "true" and not instructions.redundant(entry, present)
     ]
     return [
         sorted(chunk, key=axes.sort_key)
