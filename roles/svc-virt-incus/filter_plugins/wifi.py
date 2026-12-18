@@ -8,6 +8,7 @@ INTERFACE = re.compile(r"[a-z][a-z0-9]{0,14}")
 CONTAINER = "container"
 DEVICE = "wifi"
 PROJECT_KEY = "restricted.devices.nic"
+NETWORKS_KEY = "restricted.networks.access"
 
 
 def _wifi(instance: object) -> object:
@@ -71,17 +72,26 @@ def incus_wifi_devices(name: str, instance: dict) -> dict[str, dict[str, str]]:
     }
 
 
-def incus_wifi_project(name: str, instance: dict) -> dict[str, str]:
+def incus_wifi_project(name: str, instance: dict, network: dict) -> dict[str, str]:
     """Args:
         name: the instance's name.
         instance: its declaration in ``services.incus.instances``.
+        network: ``services.incus.instance_network``.
 
     Returns:
-        ``restricted.devices.nic: allow`` for the project ``home-<name>`` while
-        the instance lists ``devices.wifi``, else nothing, so the managed-only
-        default of ``incus_instance_project`` holds.
+        For the project ``home-<name>`` while the instance lists
+        ``devices.wifi``: ``restricted.devices.nic: allow`` and
+        ``restricted.networks.access`` naming the instance network and the
+        host interface, which Incus counts as an unmanaged network; else
+        nothing, so the managed-only defaults of ``incus_instance_project``
+        hold.
     """
-    return {PROJECT_KEY: "allow"} if incus_wifi_devices(name, instance) else {}
+    if not incus_wifi_devices(name, instance):
+        return {}
+    return {
+        PROJECT_KEY: "allow",
+        NETWORKS_KEY: f"{network['name']},{_wifi(instance)}",
+    }
 
 
 def incus_wifi_interfaces(instances: object) -> list[str]:
