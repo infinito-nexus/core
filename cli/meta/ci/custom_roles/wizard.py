@@ -10,7 +10,7 @@ from pathlib import Path
 
 from utils.cache import ROLES_DIR
 from utils.cache.yaml import dump_yaml_str
-from utils.roles.custom import is_custom
+from utils.roles.categories import role_name_error
 
 from .declaration import (
     CLIENT_ID_NAME,
@@ -114,9 +114,9 @@ def collect_entries(ask: Ask) -> list[dict[str, str]]:
         Role, repository, ref and path per entry, asked until the role is empty.
     """
     entries: list[dict[str, str]] = []
-    while role := ask("Role (web-app-cst-..., empty to finish): ").strip():
-        if not is_custom(role):
-            print(f"  {role} lacks the web-app-cst- prefix, try again.")
+    while role := ask("Role (e.g. web-app-<name>, empty to finish): ").strip():
+        if problem := role_name_error(role):
+            print(f"  {problem}; try again.")
             continue
         if any(entry["role"] == role for entry in entries):
             print(f"  {role} is already declared, try again.")

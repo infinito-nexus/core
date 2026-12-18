@@ -1,3 +1,4 @@
+# covers: utils/update/collection_source.py
 import json
 import unittest
 from pathlib import Path

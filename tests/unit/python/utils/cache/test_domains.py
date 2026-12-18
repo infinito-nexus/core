@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/categories.yml meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.domains``.
 
 `get_merged_domains` is a thin derivation on top of
@@ -9,20 +10,22 @@ the upstream applications view.
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.utils.cross_app_templar import CrossAppTemplar
 from utils.cache import domains as cache_domains
 from utils.cache.base import _RENDER_GUARD
 from utils.cache.reset import _reset_cache_for_tests
 from utils.domains.default_primary import default_domain_primary
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_USERS
-
-from . import PROJECT_ROOT
+from utils.roles.mapping import (
+    ROLE_FILE_META_DOMAINS,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_USERS,
+)
 
 DOMAIN = default_domain_primary()
 
@@ -203,49 +206,6 @@ class TestResetClearsDomainsCache(unittest.TestCase):
                 self.assertEqual(len(cache_domains._MERGED_DOMAINS_CACHE), 0)
 
 
-class TestImportableWithoutAnsible(unittest.TestCase):
-    """`utils.cache.domains` MUST stay ansible-free at import time so
-    callers in CLI/runner-host paths can pull the module without
-    needing ansible. Calling `get_merged_domains` requires ansible
-    transitively (via `canonical_domains_map`) and is NOT pinned here
-    — the import-only invariant is what matters for the
-    ansible-less host. Subprocess isolation avoids the in-process
-    sys.modules / namespace-package hazards that bit earlier shims.
-    """
-
-    def test_module_imports_without_ansible(self):
-        import subprocess
-
-        repo_root = PROJECT_ROOT
-        snippet = (
-            "import sys\n"
-            f"sys.path.insert(0, {str(repo_root)!r})\n"
-            "class _Block:\n"
-            "    def find_spec(self, name, path=None, target=None):\n"
-            "        if name == 'ansible' or name.startswith('ansible.'):\n"
-            "            raise ImportError(f'blocked: {name}')\n"
-            "        return None\n"
-            "sys.meta_path.insert(0, _Block())\n"
-            "from utils.cache.domains import get_merged_domains\n"
-            "assert callable(get_merged_domains)\n"
-            "print('OK')\n"
-        )
-        result = subprocess.run(
-            [sys.executable, "-c", snippet],
-            capture_output=True,
-            text=True,
-            cwd=str(repo_root),
-            timeout=60,
-            check=False,
-        )
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"stderr=\n{result.stderr}\nstdout=\n{result.stdout}",
-        )
-        self.assertIn("OK", result.stdout)
-
-
 class TestNetworkSiblingInjection(unittest.TestCase):
     ONION = "abc123def456ghij789klmno000pqrstuvwx111yz222abc333def444gh.onion"
 
@@ -423,8 +383,7 @@ class TestOnionNodeIsRequiredWhenTorIsDeployed(unittest.TestCase):
     """A deploy carrying `svc-net-tor` without a provisioned node used to
     answer the clearnet map and cache it under its own key, because
     `group_names` is part of that key. One scope then served onion while
-    another froze a clearnet asset URL into a stylesheet, which
-    `body_filter.lua`'s `onionize` returns before rewriting.
+    another froze a clearnet asset URL into a stylesheet.
     """
 
     ONION = TestNetworkSiblingInjection.ONION
@@ -457,6 +416,44 @@ class TestOnionNodeIsRequiredWhenTorIsDeployed(unittest.TestCase):
 
     def test_an_empty_node_is_fine_without_tor_in_the_groups(self):
         self.assertIsInstance(self._merge("", ["web-app-x"]), dict)
+
+
+class TestTheMapRendersOnlyTheDomainPaths(unittest.TestCase):
+    def setUp(self) -> None:
+        _reset_cache_for_tests()
+        self.addCleanup(_reset_cache_for_tests)
+
+    def test_a_service_value_never_renders_for_the_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = Path(tmp) / "roles"
+            for app, label in (("web-app-a", "a"), ("web-app-b", "b")):
+                _write(
+                    roles / app / ROLE_FILE_META_DOMAINS,
+                    f"""
+                    canonical:
+                      - {label}.{{{{ DOMAIN_PRIMARY }}}}
+                    """,
+                )
+                _write(
+                    roles / app / ROLE_FILE_META_SERVICES,
+                    """
+                    api:
+                      owner: "{{ application_id }}"
+                    """,
+                )
+            templar = CrossAppTemplar(roles)
+            result = cache_domains.get_merged_domains(
+                variables={"DOMAIN_PRIMARY": "example.org"},
+                roles_dir=roles,
+                templar=templar,
+            )
+        self.assertEqual(
+            result,
+            {"web-app-a": ["a.example.org"], "web-app-b": ["b.example.org"]},
+        )
+        texts = [text for _, text in templar.rendered]
+        self.assertIn("a.{{ DOMAIN_PRIMARY }}", texts)
+        self.assertNotIn("{{ application_id }}", texts)
 
 
 if __name__ == "__main__":

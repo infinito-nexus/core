@@ -1,3 +1,4 @@
+# covers: tests/lint/repository/documentation/test_markdown_links.py utils/roles/mapping.py
 """A link between pulled custom-role files needs no git tracking; any other untracked target does."""
 
 from __future__ import annotations

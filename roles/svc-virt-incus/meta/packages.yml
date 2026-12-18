@@ -1,0 +1,10 @@
+---
+incus:
+  shared: true
+qemu-img:
+  Archlinux:
+    - qemu-img
+  Debian:
+    - qemu-utils
+  RedHat:
+    - qemu-img

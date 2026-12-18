@@ -1,3 +1,4 @@
+# covers: tests/unit/*/roles/agents/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-hermes/templates/config.yaml.j2 roles/web-app-openclaw/templates/openclaw.json.j2
 """The agent clients register only the tools their providers declare.
 
 Both upstreams default to registering every tool an MCP server happens to
@@ -114,7 +115,7 @@ class TestAgentToolFilter(unittest.TestCase):
             _render(
                 OPENCLAW,
                 "openclaw.json.j2",
-                NETWORK_TRUSTED_PROXY_CIDRS=["127.0.0.1/32", "::1/128", "10.0.0.0/8"],
+                OPENCLAW_TRUSTED_PROXY_SOURCES=["192.168.0.0/16"],
                 OPENCLAW_CONTROL_UI_ORIGINS=["https://claw.example.org"],
                 OPENCLAW_LITELLM_ENABLED=False,
                 OPENCLAW_MCP_SERVERS=SERVERS,
@@ -131,7 +132,7 @@ class TestAgentToolFilter(unittest.TestCase):
             _render(
                 OPENCLAW,
                 "openclaw.json.j2",
-                NETWORK_TRUSTED_PROXY_CIDRS=["127.0.0.1/32", "::1/128", "10.0.0.0/8"],
+                OPENCLAW_TRUSTED_PROXY_SOURCES=["192.168.0.0/16"],
                 OPENCLAW_CONTROL_UI_ORIGINS=["https://claw.example.org"],
                 OPENCLAW_LITELLM_ENABLED=False,
                 OPENCLAW_MCP_SERVERS=SERVERS,
@@ -156,7 +157,7 @@ class TestAgentToolFilter(unittest.TestCase):
             _render(
                 OPENCLAW,
                 "openclaw.json.j2",
-                NETWORK_TRUSTED_PROXY_CIDRS=["127.0.0.1/32", "::1/128", "10.0.0.0/8"],
+                OPENCLAW_TRUSTED_PROXY_SOURCES=["192.168.0.0/16"],
                 OPENCLAW_CONTROL_UI_ORIGINS=["https://claw.example.org"],
                 OPENCLAW_LITELLM_ENABLED=False,
                 OPENCLAW_MCP_SERVERS=SERVERS,

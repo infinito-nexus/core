@@ -1,0 +1,45 @@
+#!/bin/sh
+name="${0##*/}"
+step="${name}"
+case "${name}" in
+python3)
+	if [ "$1" = -I ]; then shift; fi
+	step="${1##*/}"
+	if [ "${step}" = monitoring.py ]; then step="$2"; fi
+	if [ "${step}" = inventory-key ]; then printf 'ws.example.org\n' >"$4"; fi
+	if [ "${step}" = inventory_guard.py ]; then cat >/dev/null; fi
+	;;
+ansible)
+	step=copy
+	tree=""
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--list-hosts) step=list-hosts ;;
+		-t) step=push tree="$2" ;;
+		esac
+		shift
+	done
+	;;
+git)
+	step="git-$1"
+	for last; do :; done
+	;;
+esac
+if [ "${MONITOR_UNDO:-}" = 1 ]; then step="undo-${MONITOR_ACTION}-${step}"; fi
+echo "${step}" >>"${RECORD}"
+if [ "${step}" = "${SIGNAL_AT}" ]; then kill -"${SIGNAL}" "${PPID}"; fi
+if [ "${step}" = "${FAIL}" ] && [ ! -e "${RECORD}.failed" ]; then
+	: >"${RECORD}.failed"
+	exit "${FAIL_CODE}"
+fi
+case "${step}" in
+list-hosts) printf '  hosts (1):\n    prometheus\n' ;;
+push) mkdir -p "${tree}" && printf '{}' >"${tree}/prometheus" ;;
+ansible-inventory) printf '{}\n' ;;
+git-rev-parse) echo "${INVENTORY_COMMIT}" ;;
+git-clone)
+	mkdir -p "${last}"
+	printf 'all: {}\n' >"${last}/devices.yml"
+	if [ -n "${LINK}" ]; then ln -s devices.yml "${last}/${LINK}"; fi
+	;;
+esac

@@ -1,0 +1,477 @@
+# covers: ** reason: it lists the repository through git, a process observe cannot record
+from __future__ import annotations
+
+import io
+import os
+import re
+import shutil
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from cli.administration.infra import __main__ as cli
+from cli.meta.cache.base import __main__ as base_cli
+from utils.cache.files import (
+    PROJECT_ROOT,
+    iter_project_files,
+    read_text,
+    repository_files,
+)
+from utils.cache.yaml import load_yaml
+from utils.env.context import BuildContext, EnvBuilder
+from utils.env.handlers.infinito.cache import conf as frontend_conf
+from utils.env.handlers.infinito.cache import paths as cache_paths
+from utils.env.handlers.infinito.cache.paths import BASE_KEY
+from utils.env.handlers.infinito.cache.pin import ROOT_KEY as PIN_ROOT_KEY
+from utils.env.handlers.infinito.tools import idle, models
+from utils.env.handlers.infinito.tools.idle import STAMP_DIR_KEY
+from utils.env.handlers.infinito.tools.models import KEY as MODELS_KEY
+from utils.infra import (
+    BRIDGE_NAME,
+    LOCK_NAME,
+    SERVICE,
+    inner_docker,
+)
+from utils.infra_inventory import CACHE_SERVICES, cache_container, unmounted
+from utils.inventory import tools_vars
+
+_HOST_CACHE_DOCKER = re.compile(
+    r"(?<![-\w])docker (?:ps|inspect|exec|logs|stop|rm)\b[^\n]*"
+    r"(?:registry-cache|package-cache|cache-registry)"
+)
+
+
+def _host_cache_lookups(text: str) -> list[str]:
+    """Args:
+        text: content of a shell script.
+
+    Returns:
+        Every docker call on the host daemon that names a cache container.
+    """
+    return _HOST_CACHE_DOCKER.findall(text)
+
+
+class TestCachesAreReachedThroughTheRunner(unittest.TestCase):
+    def test_no_script_looks_for_a_cache_container_on_the_host(self) -> None:
+        scripts = f"{PROJECT_ROOT / 'scripts'}{os.sep}"
+        found = {
+            os.path.relpath(path, PROJECT_ROOT): hits
+            for path in iter_project_files(extensions=(".sh",))
+            if path.startswith(scripts)
+            and (hits := _host_cache_lookups(read_text(path)))
+        }
+        self.assertEqual(found, {})
+
+    def test_a_planted_host_lookup_would_be_found(self) -> None:
+        planted = 'docker exec infinito-package-cache curl x\ndocker logs "$(c)"\n'
+        self.assertEqual(len(_host_cache_lookups(planted)), 1)
+
+    def test_the_names_come_from_the_cache_roles(self) -> None:
+        self.assertEqual(
+            {kind: cache_container(PROJECT_ROOT, kind) for kind in CACHE_SERVICES},
+            {
+                "registry": "cache-registry",
+                "package": "package-cache",
+                "frontend": "package-cache-frontend",
+            },
+        )
+
+    def test_docker_runs_on_the_runner_daemon(self) -> None:
+        self.assertEqual(
+            inner_docker(["compose"], ["ps"]),
+            ["compose", "exec", "-T", SERVICE, "docker", "ps"],
+        )
+
+
+_BASE = Path("/var/cache/infinito")
+_PINS = Path("/home/me/.local/share/infinito/cache")
+_CONF = "INFINITO_CACHE_PACKAGE_FRONTEND_CONF"
+
+
+class TestUnmountedHostPathsAreRefused(unittest.TestCase):
+    def test_a_models_path_outside_the_cache_base_is_named(self) -> None:
+        refused = unmounted(
+            _BASE, _PINS, {"INFINITO_TOOLS_MODELS_HOST_PATH": "/srv/models"}
+        )
+        self.assertEqual(len(refused), 1)
+        self.assertIn("INFINITO_TOOLS_MODELS_HOST_PATH=/srv/models", refused[0])
+
+    def test_cache_data_below_the_read_only_pin_root_is_refused(self) -> None:
+        refused = unmounted(
+            _BASE, _PINS, {"INFINITO_TOOLS_MODELS_HOST_PATH": f"{_PINS}/models"}
+        )
+        self.assertEqual(len(refused), 1)
+
+    def test_a_map_outside_both_roots_is_refused(self) -> None:
+        refused = unmounted(_BASE, _PINS, {_CONF: "/etc/infinito/upstreams.conf"})
+        self.assertEqual(len(refused), 1)
+        self.assertIn(f"{_CONF}=/etc/infinito/upstreams.conf", refused[0])
+        self.assertIn(str(_PINS), refused[0])
+
+    def test_a_map_below_the_cache_base_but_outside_the_pin_root_is_refused(
+        self,
+    ) -> None:
+        [line] = unmounted(_BASE, _PINS, {_CONF: f"{_BASE}/upstreams.conf"})
+        self.assertIn(f"{_CONF}={_BASE}/upstreams.conf", line)
+        self.assertIn(f"move it below {_PINS}", line)
+
+    def test_paths_below_their_roots_or_unset_pass(self) -> None:
+        self.assertEqual(
+            unmounted(
+                _BASE,
+                _PINS,
+                {
+                    "INFINITO_TOOLS_MODELS_HOST_PATH": f"{_BASE}/models",
+                    "INFINITO_CACHE_PACKAGE_HOST_PATH": "",
+                    _CONF: f"{_PINS}/upstreams.conf",
+                },
+            ),
+            [],
+        )
+
+    def test_infra_up_refuses_before_it_starts_anything(self) -> None:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "INFINITO_TOOLS_MODELS_HOST_PATH": "/srv/models",
+                    "INFINITO_CACHE_PIN_ROOT": str(_PINS),
+                    _CONF: f"{_PINS}/upstreams.conf",
+                },
+            ),
+            patch.object(cli, "base", return_value=_BASE),
+            patch.object(cli, "up", side_effect=AssertionError("started")),
+            self.assertRaisesRegex(SystemExit, "/srv/models"),
+        ):
+            cli._up(
+                [],
+                Path("/srv/core"),
+                print,
+                recreate=False,
+                takeover=False,
+                bridge=None,
+            )
+
+
+_WORKSPACE = PROJECT_ROOT / ".github" / "workflows" / "call-test-workspace.yml"
+_MOVED = Path("/mnt/cache")
+
+
+def _derived_env(exported: dict[str, str]) -> tuple[Path, dict[str, str]]:
+    """Args:
+        exported: the INFINITO_* variables a job exports; every guarded path
+            it leaves out derives from the cache base as ``make dotenv`` does.
+
+    Returns:
+        The cache base and the environment ``make infra-up`` then checks.
+    """
+    blank = dict.fromkeys(
+        (
+            BASE_KEY,
+            MODELS_KEY,
+            STAMP_DIR_KEY,
+            *(key for key, _legs, _note in cache_paths.ENTRIES),
+        ),
+        "",
+    )
+    with (
+        tempfile.TemporaryDirectory() as checkout,
+        patch.dict(os.environ, {**blank, **exported}),
+    ):
+        context = BuildContext(
+            static={},
+            static_comments={},
+            repo_root=Path(checkout),
+            on_gha=False,
+            on_act=False,
+        )
+        builder = EnvBuilder()
+        cache_paths.apply(builder, context)
+        idle.apply(builder, context)
+        models.apply(builder, context)
+        frontend_conf.finalize(builder)
+        return Path(builder.values[BASE_KEY]), {**exported, **builder.values}
+
+
+def _workspace_env() -> dict[str, str]:
+    """Returns:
+    The INFINITO_* variables the workspace job exports into its container.
+    """
+    env = load_yaml(_WORKSPACE)["jobs"]["test-workspace"]["env"]
+    return {
+        key: str(value) for key, value in env.items() if key.startswith("INFINITO_")
+    }
+
+
+class TestWorkspaceCachePathsLieBelowTheBase(unittest.TestCase):
+    def test_the_workspace_job_passes_the_mount_guard(self) -> None:
+        exported = _workspace_env()
+        root, env = _derived_env(exported)
+        self.assertEqual(unmounted(root, Path(exported[PIN_ROOT_KEY]), env), [])
+
+    def test_the_workspace_job_keeps_its_caches_on_the_spare_disk(self) -> None:
+        root, env = _derived_env(_workspace_env())
+        self.assertEqual(root, _MOVED)
+        for key, _legs, _note in cache_paths.ENTRIES:
+            self.assertTrue(Path(env[key]).is_relative_to(_MOVED), key)
+
+    def test_legs_moved_without_their_base_are_refused(self) -> None:
+        legs = {
+            "INFINITO_CACHE_PACKAGE_HOST_PATH": f"{_MOVED}/package/data",
+            "INFINITO_CACHE_REGISTRY_HOST_PATH": f"{_MOVED}/registry/mirror",
+            "INFINITO_CACHE_REGISTRY_CA_HOST_PATH": f"{_MOVED}/registry/ca",
+            PIN_ROOT_KEY: f"{_MOVED}/pin",
+        }
+        root, env = _derived_env(legs)
+        self.assertEqual(len(unmounted(root, Path(legs[PIN_ROOT_KEY]), env)), 3)
+
+    def test_a_stamp_dir_the_runner_cannot_see_is_refused(self) -> None:
+        pins = f"{_MOVED}/pin"
+        stamps = f"{cache_paths.machine()}/tools"
+        exported = {BASE_KEY: str(_MOVED), STAMP_DIR_KEY: stamps, PIN_ROOT_KEY: pins}
+        root, env = _derived_env(exported)
+        [line] = unmounted(root, Path(pins), env)
+        self.assertIn(f"{STAMP_DIR_KEY}={stamps}", line)
+
+
+def _paths(node: object) -> list[str]:
+    """Args:
+        node: a parsed YAML value.
+
+    Returns:
+        Every absolute path string anywhere inside it.
+    """
+    if isinstance(node, dict):
+        return [path for value in node.values() for path in _paths(value)]
+    if isinstance(node, list):
+        return [path for value in node for path in _paths(value)]
+    return [node] if isinstance(node, str) and node.startswith("/") else []
+
+
+class TestToolsLaneFollowsTheBase(unittest.TestCase):
+    def _rendered(self, exported: dict[str, str]) -> dict:
+        """Args:
+            exported: what the .env the runner starts with sets; the render
+                process itself exports nothing, as outside make.
+
+        Returns:
+            The rendered tools host vars.
+        """
+        _root, env = _derived_env(exported)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = root / tools_vars.TEMPLATE
+            template.parent.mkdir(parents=True)
+            shutil.copyfile(PROJECT_ROOT / tools_vars.TEMPLATE, template)
+            blank = dict.fromkeys((BASE_KEY, MODELS_KEY), "")
+            with patch.dict(os.environ, blank):
+                return load_yaml(tools_vars.render(root, ["en"], env))
+
+    def test_the_cache_base_and_the_model_store_follow_the_moved_base(self) -> None:
+        rendered = self._rendered({BASE_KEY: str(_MOVED)})
+        self.assertEqual(
+            [rendered["DIR_CACHE"], rendered["AI_MODELS_STORE_PATH"]],
+            [str(_MOVED), str(_MOVED / "models")],
+        )
+
+    def test_every_path_the_tools_lane_binds_lies_below_the_moved_base(self) -> None:
+        rendered = self._rendered({BASE_KEY: str(_MOVED)})
+        self.assertEqual(
+            [
+                path
+                for path in _paths(rendered)
+                if not Path(path).is_relative_to(_MOVED)
+            ],
+            [],
+        )
+
+    def test_the_model_store_is_the_models_directory_the_guard_checks(self) -> None:
+        rendered = self._rendered(
+            {BASE_KEY: str(_MOVED), MODELS_KEY: f"{_MOVED}/elsewhere"}
+        )
+        self.assertEqual(rendered["AI_MODELS_STORE_PATH"], f"{_MOVED}/elsewhere")
+
+    def test_no_service_pins_a_models_directory_beside_the_store(self) -> None:
+        rendered = self._rendered({BASE_KEY: str(_MOVED)})
+        self.assertEqual(
+            [path for path in _paths(rendered["applications"]) if "models" in path],
+            [],
+        )
+
+    def test_a_render_without_the_runner_environment_fails_loudly(self) -> None:
+        with self.assertRaises(KeyError):
+            tools_vars.render(PROJECT_ROOT, ["en"], {})
+
+
+class TestEveryCacheConsumerDerivesFromTheBase(unittest.TestCase):
+    _SCANNED = ("roles/", "group_vars/", "inventories/", "compose/")
+    _SUFFIXES = (".yml", ".yaml", ".j2")
+    _OWNER = "group_vars/all/05_paths.yml"
+
+    def test_no_role_or_inventory_copies_the_cache_base(self) -> None:
+        spot = str(cache_paths.machine())
+        copies = [
+            rel
+            for rel in repository_files()
+            if rel.startswith(self._SCANNED)
+            and rel.endswith(self._SUFFIXES)
+            and rel != self._OWNER
+            and spot in read_text(str(PROJECT_ROOT / rel))
+        ]
+        self.assertEqual(copies, [])
+
+
+class TestTheLockStaysMachineWide(unittest.TestCase):
+    _GUARDED = (
+        MODELS_KEY,
+        STAMP_DIR_KEY,
+        _CONF,
+        *(key for key, _legs, _note in cache_paths.ENTRIES),
+    )
+
+    def _moved(self) -> dict[str, str]:
+        return {
+            **dict.fromkeys(self._GUARDED, ""),
+            BASE_KEY: str(_MOVED),
+            PIN_ROOT_KEY: f"{_MOVED}/pin",
+        }
+
+    def test_a_moved_base_keeps_the_lock_and_the_marker_in_the_machine_place(
+        self,
+    ) -> None:
+        seen: dict[str, object] = {}
+
+        def record(_argv: list[str], **kwargs: object) -> int:
+            seen.update(kwargs)
+            return 0
+
+        with (
+            patch.dict(os.environ, self._moved()),
+            patch.object(cli, "up", side_effect=record),
+            patch.object(cli, "run_command", return_value=""),
+        ):
+            cli._up(
+                [],
+                Path("/srv/core"),
+                print,
+                recreate=False,
+                takeover=False,
+                bridge=None,
+            )
+        self.assertEqual(seen["lock"], cache_paths.machine() / LOCK_NAME)
+
+    def test_a_moved_base_stops_the_runner_under_the_same_lock(self) -> None:
+        seen: list[Path] = []
+        with (
+            patch.dict(os.environ, self._moved()),
+            patch.object(cli, "_prepare", return_value=([], Path("/srv/core"))),
+            patch.object(
+                cli, "down", side_effect=lambda _c, _r, lock: seen.append(lock) or 0
+            ),
+        ):
+            cli.main(["down"])
+        self.assertEqual(seen, [cache_paths.machine() / LOCK_NAME])
+
+    def test_a_moved_base_reads_the_bridge_record_from_the_machine_place(
+        self,
+    ) -> None:
+        seen: list[Path] = []
+        with (
+            patch.dict(os.environ, {**self._moved(), "INFINITO_IMAGE": "image"}),
+            patch.object(cli, "_resolved", return_value=str(PROJECT_ROOT)),
+            patch.object(cli, "worktree_roots", return_value=[PROJECT_ROOT]),
+            patch.object(cli, "write_mounts_override", return_value="roots.yml"),
+            patch.object(cli, "read_bridge", side_effect=seen.append),
+            patch.object(cli, "infra_compose_argv", return_value=[]),
+        ):
+            cli._prepare(None)
+        self.assertEqual(seen, [cache_paths.machine() / BRIDGE_NAME])
+
+    def test_a_runner_on_another_base_is_compared_by_its_mounts(self) -> None:
+        other = str(cache_paths.machine())
+        mounts = f'[{{"Type": "bind", "Source": "{other}", "Destination": "{other}"}}]'
+        runner = {"INFINITO_INFRA_RUNNER_CONTAINER": "infinito-infra-runner"}
+        with (
+            patch.dict(os.environ, {**self._moved(), **runner}),
+            patch.object(cli, "_running", return_value=True),
+            patch.object(cli, "run_command", return_value=mounts),
+        ):
+            [line] = cli._foreign()
+        self.assertIn(other, line)
+        self.assertIn(str(_MOVED), line)
+
+
+class TestTakeoverRefusal(unittest.TestCase):
+    def _refusal(self, names: str | None, *, takeover: bool) -> list[str]:
+        with (
+            patch.object(cli, "base", return_value=_BASE),
+            patch.object(cli, "base_refusal", return_value=[]),
+            patch.object(cli, "build_cache_usage"),
+            patch.object(cli, "floor_refusal", return_value=[]),
+        ):
+            return cli._refusal(names, takeover=takeover)
+
+    def test_a_takeover_lets_a_running_legacy_stack_pass(self) -> None:
+        self.assertEqual(self._refusal("infinito-registry-cache\n", takeover=True), [])
+
+    def test_without_takeover_a_running_legacy_stack_is_refused(self) -> None:
+        self.assertTrue(self._refusal("infinito-registry-cache\n", takeover=False))
+
+    def test_an_unanswered_host_refuses_even_a_takeover(self) -> None:
+        self.assertTrue(self._refusal(None, takeover=True))
+
+    def test_only_a_takeover_derives_the_legacy_bridge(self) -> None:
+        with (
+            patch.dict(os.environ, {"INFINITO_CACHE_STACK": "true", "CI": ""}),
+            patch.object(cli, "_legacy_bridge", side_effect=AssertionError("derived")),
+            patch.object(cli, "_prepare", side_effect=RuntimeError("prepared")),
+        ):
+            for action in ("up", "update", "attach", "down", "docker"):
+                with self.subTest(action=action), self.assertRaises(RuntimeError):
+                    cli.main([action])
+            with self.assertRaisesRegex(AssertionError, "derived"):
+                cli.main(["--takeover", "up"])
+
+
+class TestDisabledCacheStackStartsNoInfra(unittest.TestCase):
+    def _main(self, action: str, stack: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with (
+            patch.dict(os.environ, {"INFINITO_CACHE_STACK": stack, "CI": ""}),
+            patch.object(cli, "_prepare", side_effect=AssertionError("prepared")),
+            patch.object(
+                cli, "render_inventory", side_effect=AssertionError("rendered")
+            ),
+            patch("sys.stderr", io.StringIO()),
+            redirect_stdout(out),
+        ):
+            code = cli.main([action])
+        return code, out.getvalue()
+
+    def test_no_starting_target_touches_the_runner_or_the_inventory(self) -> None:
+        for action in cli.STARTING:
+            self.assertEqual(self._main(action, "false"), (0, ""), action)
+
+    def test_an_enabled_cache_stack_prepares_the_runner(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "prepared"):
+            self._main("up", "true")
+
+
+class TestTheBaseIsPreparedBeforeTheDaemonBindsIt(unittest.TestCase):
+    def test_the_preparation_creates_the_base_or_refuses_with_status_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            moved = Path(tmp) / "mnt" / "cache"
+            with patch.dict(os.environ, {BASE_KEY: str(moved)}):
+                created = base_cli.main()
+                with (
+                    patch("sys.stderr"),
+                    patch.object(base_cli, "prepare_base", return_value=["no"]),
+                ):
+                    refused = base_cli.main()
+            self.assertEqual([created, refused, moved.is_dir()], [0, 2, True])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    unittest.main()

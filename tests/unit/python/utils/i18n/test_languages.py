@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/svc-ai-libretranslate-engine/meta/services.yml
 import unittest
 
 from utils import PROJECT_ROOT

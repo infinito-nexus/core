@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Tests for the native_metrics_target lookup.
 
 The lookup delegates host resolution to scrape_target, so these run the real

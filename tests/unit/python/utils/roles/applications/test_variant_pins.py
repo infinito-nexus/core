@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/variant/pins.py
 """Unit tests for ``# variant-pin:`` parsing and resolution."""
 
 from __future__ import annotations
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from utils.roles.applications.variant_pins import (
+from utils.roles.applications.variant.pins import (
     VariantPinConflictError,
     VariantPinError,
     pins_of,

@@ -1,6 +1,41 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🥾 For '{{ application_id }}': bootstrap the compose host once"
+  ansible.builtin.include_role:
+    name: sys-svc-compose
+    tasks_from: 00_core.yml
+  when: run_once_sys_svc_compose is not defined
+
+- name: "🔐 Serve the vendor registries through the TLS front"
+  when: REGISTRY_CACHE_VENDORS | length > 0
+  block:
+    - include_tasks: utils/load/handlers.yml
+      vars:
+        handler_role_name: "sys-svc-compose"
+
+    - name: "📄 Render, certify and trust the vendor front"
+      ansible.builtin.include_tasks: utils/front.yml
+
+    - name: "📄 Render the env file of every vendor cache"
+      ansible.builtin.include_tasks: utils/vendor_env.yml
+
+- name: "🧹 Drop the docker trust of the vendor front once no vendor is served"
+  ansible.builtin.file:
+    path: "{{ REGISTRY_CACHE_FRONT_TRUST_DIR }}"
+    state: absent
+  when: REGISTRY_CACHE_VENDORS | length == 0
+
+- name: "🪞 Ship the multi-registry proxy files"
+  when: REGISTRY_CACHE_FLAVOR == 'multi-proxy'
+  block:
+    - include_tasks: utils/load/handlers.yml
+      vars:
+        handler_role_name: "sys-svc-compose"
+
+    - name: "📄 Ship the multi-proxy directories and files"
+      ansible.builtin.include_tasks: utils/multi_proxy.yml
+
 - include_role:
     name: sys-svc-compose
   vars:

@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/postgres_libraries.py
 """Unit tests for ``plugins/lookup/postgres_libraries.py``."""
 
 import importlib.util

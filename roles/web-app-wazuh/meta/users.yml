@@ -15,7 +15,8 @@ wazuh-indexer:
   gid: 1000
   scope: container
   accounts: []
-  description: "wazuh/wazuh-indexer and wazuh-dashboard images: wazuh-docker v4.14.11 build-docker-images/wazuh-indexer/Dockerfile useradd --uid 1000, groupadd -g 1000"
+  description: "wazuh/wazuh-indexer and wazuh-dashboard images: wazuh-docker v4.14.11 build-docker-images/wazuh-indexer/Dockerfile useradd --uid 1000, groupadd -g
+    1000"
 wazuh:
   username: wazuh
   uid: 999

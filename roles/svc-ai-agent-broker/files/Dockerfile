@@ -4,6 +4,7 @@ FROM ${AGENT_BROKER_BASE_IMAGE}:${AGENT_BROKER_BASE_VERSION}
 
 WORKDIR /opt/broker
 COPY access.py agents.py engine.py server.py swarm.py /opt/broker/
+COPY utils /opt/broker/utils
 
 ARG AGENT_BROKER_USER
 ARG AGENT_BROKER_UID

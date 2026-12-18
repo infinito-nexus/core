@@ -57,6 +57,18 @@ const GALLERY_SIDES = process.env.PLAYWRIGHT_GALLERY_BEFORE === "true" ? ["after
 const SETTLE_TIMEOUT_MS = 5_000;
 const FREEZE_CSS = "*, *::before, *::after { transition: none !important; }";
 
+/**
+ * Args:
+ *   page: Playwright page whose document adopts `FREEZE_CSS` as a constructed stylesheet.
+ */
+async function freezeTransitions(page) {
+  await page.evaluate((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, FREEZE_CSS);
+}
+
 async function settle(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page
@@ -210,7 +222,7 @@ function luminance([r, g, b]) {
 }
 
 async function assertLightAndDark(page, selector, label) {
-  await page.addStyleTag({ content: FREEZE_CSS });
+  await freezeTransitions(page);
   const seen = {};
   for (const mode of MODES) {
     await page.emulateMedia({ colorScheme: mode });
@@ -231,7 +243,7 @@ async function assertReadable(page, selectors, label, min = 4.5) {
     entries.some((entry) => entry.optional !== true),
     `${label}: an all-optional selector list can measure nothing and asserts nothing`,
   ).toBe(true);
-  await page.addStyleTag({ content: FREEZE_CSS });
+  await freezeTransitions(page);
   let measured = 0;
   for (const mode of MODES) {
     await page.emulateMedia({ colorScheme: mode });
