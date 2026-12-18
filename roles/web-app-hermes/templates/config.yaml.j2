@@ -1,3 +1,6 @@
+bot_desktop:
+  placement: gateway
+
 {% set renderable = HERMES_MCP_SERVERS | mcp_renderable_servers %}
 mcp_servers:{{ ' {}' if renderable | length == 0 else '' }}
 {% for server in renderable %}

@@ -90,6 +90,10 @@ def _render(directory, name, **context) -> str:
 
 
 class TestAgentToolFilter(unittest.TestCase):
+    def test_hermes_places_desktop_on_the_gateway(self) -> None:
+        rendered = _yaml(_render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=[]))
+        self.assertEqual("gateway", rendered["bot_desktop"]["placement"])
+
     def test_hermes_pins_the_declared_allowlist(self) -> None:
         rendered = _yaml(_render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=SERVERS))
         entry = rendered["mcp_servers"]["svc_db_qdrant"]
