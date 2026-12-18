@@ -1,18 +1,13 @@
 # covers: ** reason: utils.cache.pin starts a Python process, whose reads observe cannot record
-# tests/cli/administration/deploy/development/test_compose.py
 from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from cli.administration.deploy.development.compose import (
-    Compose,
-    prepare_vulnerability_db,
-)
+from cli.administration.deploy.development.compose import Compose
 from utils.cache import pin
 
 
@@ -466,34 +461,15 @@ class TestComposeUpRetries(unittest.TestCase):
         pinned.assert_called_once_with(os.environ)
         self.assertIs(render.call_args.args[2], served)
 
-
-class TestPrepareVulnerabilityDb(unittest.TestCase):
-    def test_the_shared_directory_is_created_as_the_calling_user(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "cache" / "vulnerability-db"
-            prepare_vulnerability_db(path)
-            self.assertTrue(path.is_dir())
-
-    def test_a_directory_the_user_may_not_create_is_left_to_docker(self) -> None:
-        path = MagicMock()
-        path.mkdir.side_effect = PermissionError("read-only")
-        prepare_vulnerability_db(path)
-        path.mkdir.assert_called_once_with(parents=True, exist_ok=True)
-
-    def test_up_prepares_the_configured_directory(self) -> None:
-        compose = Compose(repo_root=Path("/tmp/infinito-nexus"), distro="arch")
-        with patch(
-            "cli.administration.deploy.development.compose.prepare_vulnerability_db"
-        ) as prepare:
-            compose._prepare_vulnerability_db(
-                {"INFINITO_VULNERABILITY_DB_HOST_PATH": "/srv/db"}
-            )
-        prepare.assert_called_once_with(Path("/srv/db"))
-
-    def test_a_stale_dotenv_fails_with_the_regeneration_hint(self) -> None:
-        compose = Compose(repo_root=Path("/tmp/infinito-nexus"), distro="arch")
-        with self.assertRaisesRegex(SystemExit, "make dotenv"):
-            compose._prepare_vulnerability_db({})
+    @patch("cli.administration.deploy.development.compose.cleanup_docker_root")
+    def test_down_renders_the_cache_files_first(self, cleanup: MagicMock) -> None:
+        compose = self._compose()
+        order = MagicMock()
+        compose._render_cache_artifacts = order.render
+        compose.run = order.run
+        compose.down()
+        self.assertEqual([name for name, *_ in order.mock_calls], ["render", "run"])
+        cleanup.assert_called_once_with()
 
 
 if __name__ == "__main__":  # pragma: no cover

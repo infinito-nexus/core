@@ -79,6 +79,7 @@ def _rendered(
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
+        HERMES_BOT_DESKTOP_LOCATION="auto",
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 
