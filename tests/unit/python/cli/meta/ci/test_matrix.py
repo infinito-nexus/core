@@ -18,6 +18,8 @@ def _entry(
     clone: bool = False,
 ) -> dict:
     return {
+        "id": "",
+        "pinned": "false",
         "apps": app,
         "variant": variant,
         "mode": mode,
@@ -149,12 +151,45 @@ class TestRedundant(unittest.TestCase):
             return [row for chunk in matrix.chunks_of(entries, 0) for row in chunk]
 
     def test_a_covered_row_never_reaches_a_chunk(self) -> None:
-        entries = [_entry("web-app-a", "0", "compose", covered="7")]
-        self.assertEqual(self._chunked(entries), [])
+        entries = [
+            {**_entry("web-app-c", "0", "compose"), "id": "7"},
+            {**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"},
+        ]
+        self.assertEqual([e["apps"] for e in self._chunked(entries)], ["web-app-c"])
+
+    def test_a_row_covered_outside_the_selection_is_kept(self) -> None:
+        entries = [{**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"}]
+        self.assertEqual(len(self._chunked(entries)), 1)
+
+    def test_a_priority_row_sharing_the_coverer_id_proves_nothing(self) -> None:
+        entries = [
+            {**_entry("web-app-p", "0", "compose", priority=True), "id": "7"},
+            {**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"},
+        ]
+        self.assertEqual(
+            [e["apps"] for e in self._chunked(entries)], ["web-app-p", "web-app-a"]
+        )
+
+    def test_a_pinned_row_covered_inside_the_selection_is_kept(self) -> None:
+        entries = [
+            {**_entry("web-app-c", "0", "compose"), "id": "7"},
+            {
+                **_entry("web-app-a", "0", "compose", covered="7"),
+                "id": "8",
+                "pinned": "true",
+            },
+        ]
+        self.assertEqual(len(self._chunked(entries)), 2)
 
     def test_a_clone_never_reaches_a_chunk(self) -> None:
         entries = [_entry("web-app-a", "0", "compose", clone=True)]
         self.assertEqual(self._chunked(entries), [])
+
+    def test_a_clone_an_explicit_variant_pinned_is_kept(self) -> None:
+        entries = [
+            {**_entry("web-app-a", "0", "compose", clone=True), "pinned": "true"}
+        ]
+        self.assertEqual(len(self._chunked(entries)), 1)
 
     def test_a_plain_row_still_reaches_a_chunk(self) -> None:
         entries = [_entry("web-app-a", "0", "compose")]
