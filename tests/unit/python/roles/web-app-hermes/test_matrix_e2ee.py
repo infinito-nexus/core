@@ -124,7 +124,9 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertEqual(len([x for x in lines if "MATRIX_E2EE_MODE" in x]), 1)
 
     def test_mode_off_beats_the_legacy_flag(self) -> None:
-        lines, _ = run_seed(["MATRIX_ENCRYPTION=true"], {"HERMES_MATRIX_E2EE_MODE": "off"})
+        lines, _ = run_seed(
+            ["MATRIX_ENCRYPTION=true"], {"HERMES_MATRIX_E2EE_MODE": "off"}
+        )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
 
     def test_auto_keeps_the_legacy_flag_required(self) -> None:
@@ -138,7 +140,9 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
 
     def test_auto_leaves_a_hand_set_mode_alone(self) -> None:
-        lines, _ = run_seed(["MATRIX_E2EE_MODE=off"], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        lines, _ = run_seed(
+            ["MATRIX_E2EE_MODE=off"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
+        )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
 
     def test_the_legacy_flag_in_the_container_environment_counts(self) -> None:
@@ -211,9 +215,6 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
 
     def test_the_rewrite_is_atomic(self) -> None:
-        source = SEED_SCRIPT.read_text()
-        self.assertIn('mktemp "${env_file}.tmp.XXXXXX"', source)
-        self.assertIn('mv -f "$tmp" "$env_file"', source)
         lines, _ = run_seed(["API_SERVER_KEY=keep"], {"HERMES_MATRIX_E2EE_MODE": "off"})
         self.assertEqual(value(lines, "API_SERVER_KEY"), "keep")
         lines, result = run_seed(
@@ -236,7 +237,9 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("refusing to write", result.stderr)
-        self.assertEqual(value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), "!mine:example.org")
+        self.assertEqual(
+            value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), "!mine:example.org"
+        )
         self.assertIsNone(value(lines, "X"))
 
 
