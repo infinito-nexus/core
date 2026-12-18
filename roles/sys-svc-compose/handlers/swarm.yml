@@ -127,6 +127,19 @@
     - swarm-deploy
   when: IS_SWARM_MODE | bool
 
+- name: "🐝 swarm: pre-create the stream relay overlays for the stack"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/create/relay.yml') }}"
+    apply:
+      run_once: true
+      delegate_to: "{{ STACK_HOST }}"
+  loop: "{{ lookup('stream_relay_networks') if IS_SWARM_MODE | bool else [] }}"
+  loop_control:
+    loop_var: stream_relay
+  listen:
+    - compose-up
+    - swarm-deploy
+
 - name: "✅ swarm: validate stack file via docker stack config"
   ansible.builtin.shell: |
     set -euo pipefail
@@ -140,9 +153,18 @@
   listen:
     - compose-up
     - swarm-deploy
-  when: MODE_ASSERT_LOCAL | bool
+  when:
+    - lookup('validate', 'sys-svc-compose') | bool
+    - IS_STACK_HOST | bool
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔁 swarm: roll HA database members one at a time before the stack deploy"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/db_ha_rolling.yml') }}"
+  listen:
+    - compose-up
+    - swarm-deploy
+  when: lookup('db_instances', application_id).ha.capable
 
 - name: "🚀 swarm: docker stack deploy"
   ansible.builtin.shell: |
@@ -172,6 +194,8 @@
     FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
     DEPLOY_SINCE: "{{ swarm_deploy_result.stdout_lines | default([]) | first | default('') }}"
     DEPLOYED_SERVICES: "{{ swarm_deploy_result | swarm_deployed_services | join(' ') }}"
+    SEED_WAIT_LABEL: "{{ SWARM_SERVICE_LABEL_SEED_WAIT }}"
+    SHOW_SERVICE_LOGS: "{{ lookup('debug', 'sys-svc-compose') | ternary('1', '0') }}"
   register: _swarm_stack_ready_handler
   retries: "{{ swarm_stack_converge_retries }}"
   delay: 2
@@ -183,6 +207,13 @@
     - swarm-deploy
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛡️ swarm: fail when an HA database member kept its old spec after the deploy"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/db_ha_rolling_drift_guard.yml') }}"
+  listen:
+    - compose-up
+    - swarm-deploy
+  when: lookup('db_instances', application_id).ha.capable
 
 - name: "🛡️ swarm: bound the ports the routing mesh now publishes on every node"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-swarm-node/tasks/utils/ingress_guard/refresh.yml') }}"

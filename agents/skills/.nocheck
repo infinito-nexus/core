@@ -1,0 +1,1 @@
+# nocheck: clean.folder-items -- scripts/install/skills.sh copies agents/skills/ verbatim into .claude/skills and .agents/skills, whose skill loaders read only <name>/SKILL.md one level deep, so a skill in a group subfolder is never loaded

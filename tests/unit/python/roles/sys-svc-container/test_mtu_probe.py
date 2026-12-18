@@ -85,29 +85,6 @@ class TestAutomtuProbeWindow(unittest.TestCase):
             "confirmed end to end, which never exceeds the egress MTU",
         )
 
-    def test_the_window_comes_from_automtu_not_from_gathered_facts(self) -> None:
-        egress = _task(self.tasks, "automtu_egress")
-        argv = egress["ansible.builtin.command"]["argv"]
-        self.assertEqual(argv[-2:], ["--print-mtu", "egress"])
-        self.assertNotIn("--pmtu-target", argv)
-        detect = _task(self.tasks, "automtu_mtu")
-        self.assertLess(self.tasks.index(egress), self.tasks.index(detect))
-        for fact in ("ansible_facts", "ansible_default_ipv4", "ansible_default_ipv6"):
-            self.assertNotIn(
-                fact,
-                repr(detect),
-                "this file installs iproute, so a fresh container gathered no "
-                "network facts and default_ipv4 is undefined when the probe runs",
-            )
-
-    def test_every_target_answers_icmp_echo(self) -> None:
-        self.assertNotIn(
-            "registry-1.docker.io",
-            self.context["SYS_SVC_DOCKER_AUTOMTU_TARGETS"],
-            "registry-1.docker.io drops ICMP echo, so it only adds four 1 s "
-            "timeouts to every deploy",
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

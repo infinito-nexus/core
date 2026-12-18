@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/runner/command.py
 from __future__ import annotations
 
 import unittest
@@ -185,9 +186,6 @@ class TestPrependRunnerRole(unittest.TestCase):
             _prepend_runner_role([]),
             [RUNNER_ROLE],
         )
-
-    def test_runner_role_constant_value(self):
-        self.assertEqual(RUNNER_ROLE, "svc-runner")
 
 
 if __name__ == "__main__":

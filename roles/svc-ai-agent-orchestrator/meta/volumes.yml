@@ -1,0 +1,26 @@
+# nocheck: backup-service-flag  the named volumes hold the reconstructible routines checkout and checkpoint spool and the socket proxy's transient unix socket; the durable state lives in svc-db-postgres
+---
+state:
+  type: volume
+  mounts:
+    - service: agent-orchestrator
+      target: /var/lib/orchestrator
+
+docker_sock:
+  type: bind
+  source: /var/run/docker.sock
+  read_only: true
+  mounts:
+    - service: socket-proxy
+      target: /var/run/docker.sock
+
+engine_socket:
+  type: volume
+  backup: false
+  # nocheck: nfs-false-data-loss  Reason: carries only the socket proxy's unix socket, recreated at every proxy start; a socket on NFS cannot be connected to, and both services are pinned with placement: manager.
+  nfs: false
+  mounts:
+    - service: socket-proxy
+      target: &engine_socket_dir /run/orchestrator-engine
+    - service: agent-orchestrator
+      target: *engine_socket_dir

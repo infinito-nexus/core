@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/04_webserver.yml
 import copy
 import unittest
 

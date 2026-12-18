@@ -1,3 +1,4 @@
+# covers: plugins/filter/ca_trust_paths.py utils/templating/ansible.py
 # tests/unit/python/utils/test_templating.py
 import os
 import sys

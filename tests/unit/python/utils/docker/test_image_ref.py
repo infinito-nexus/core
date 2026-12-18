@@ -1,3 +1,4 @@
+# covers: utils/docker/image/ref.py
 from __future__ import annotations
 
 import unittest

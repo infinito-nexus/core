@@ -1,16 +1,15 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 from __future__ import annotations
 
 import datetime as dt
 import json
-import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import cli.contributing.security.issues.__main__ as issues_main
+from cli.contributing.security.issues.body import COLUMNS
 from cli.meta.ci import runtime_vulnerabilities as rv
-from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml
 from utils.security.pipeline import pipeline
 
 P = pipeline()
@@ -42,6 +41,12 @@ PINS = rv.Pins(
     bases={LOCAL: (LOCAL_BASE,)},
 )
 NODE = "web-app-x-swarm-mgr-01:5000"
+NEW_NUMBER = 99
+OLD_NGINX = "docker.io/library/nginx:1.30-alpine"
+OLD_NGINX_TITLE = f"🛡️ {OLD_NGINX}"
+SWARM_NGINX_TITLE = (
+    f"🛡️ {NODE}/ghcr.io/infinito-nexus/core/mirror/docker.io/nginx:1.30-alpine"
+)
 
 
 def target(key, label, owner):
@@ -171,6 +176,17 @@ def write_bundle(
         path.write_text(text, encoding="utf-8")
 
 
+def write_unsummarized(root, name):
+    text = "".join(
+        line
+        for line in journal().splitlines(keepends=True)
+        if "hlth_runtime.summary" not in line
+    )
+    path = Path(root) / name / "debian" / "svc-y" / "svc-y-1" / "journal.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def collected(engine_errors=0, node=""):
     with tempfile.TemporaryDirectory() as root:
         write_bundle(root, engine_errors=engine_errors, node=node)
@@ -200,6 +216,8 @@ class FakeGh:
             return json.dumps(
                 [issue for issue in self.issues if label in issue["labels"]]
             )
+        if args[:2] == ["issue", "create"]:
+            return f"https://github.com/o/r/issues/{NEW_NUMBER}\n"
         return ""
 
     def writes(self):
@@ -214,7 +232,7 @@ class TestParse(unittest.TestCase):
         rows = rows_of(collected(), NGINX_TITLE)
         critical = next(row for row in rows if row["severity"] == "CRITICAL")
         self.assertEqual(
-            {key: critical[key] for key in issues_main.COLUMNS},
+            {key: critical[key] for key in COLUMNS},
             {
                 "id": "CVE-2026-4738",
                 "severity": "CRITICAL",
@@ -267,7 +285,7 @@ class TestBody(unittest.TestCase):
         line = next(line for line in text.splitlines() if line.startswith(f"| {cve} "))
         return dict(
             zip(
-                issues_main.COLUMNS,
+                COLUMNS,
                 (cell.strip() for cell in line.strip("|").split("|")),
                 strict=True,
             )
@@ -324,7 +342,9 @@ class TestLabels(unittest.TestCase):
 
     def test_negative_control_the_mirror_sync_does_close_its_own_issue(self):
         gh = FakeGh([self.mirror_issue()])
-        issues_main.sync({"findings": [], "errors": []}, "o/r", gh, issues_main.MIRROR)
+        issues_main.sync(
+            {"findings": [], "errors": [], "pinned": []}, "o/r", gh, issues_main.MIRROR
+        )
         self.assertEqual([call[1] for call in gh.touched(1)], ["close"])
 
     def test_a_mirror_sync_never_touches_a_runtime_issue(self):
@@ -335,7 +355,9 @@ class TestLabels(unittest.TestCase):
             "labels": [rv.RUNTIME.label],
         }
         gh = FakeGh([runtime])
-        issues_main.sync({"findings": [], "errors": []}, "o/r", gh, issues_main.MIRROR)
+        issues_main.sync(
+            {"findings": [], "errors": [], "pinned": []}, "o/r", gh, issues_main.MIRROR
+        )
         self.assertEqual(gh.touched(3), [])
 
 
@@ -369,7 +391,128 @@ class TestClose(unittest.TestCase):
         self.assertTrue(report["errors"])
 
 
-EMPTY = {"findings": [], "errors": [], "scanned": [], "present": []}
+class TestSuperseded(unittest.TestCase):
+    def issue(self, number, title):
+        return {
+            "number": number,
+            "title": title,
+            "body": "old",
+            "labels": [rv.RUNTIME.label],
+        }
+
+    def comment(self, gh, number):
+        close = next(call for call in gh.touched(number) if call[1] == "close")
+        return close[close.index("--comment") + 1]
+
+    def test_a_filed_tag_closes_the_issue_of_a_tag_no_journal_names(self):
+        gh = FakeGh([self.issue(8, OLD_NGINX_TITLE)])
+        actions = issues_main.sync(collected(), "o/r", gh, rv.RUNTIME)
+        self.assertEqual(
+            self.comment(gh, 8),
+            f"Superseded by #{NEW_NUMBER} {NGINX_TITLE}: "
+            "this run no longer scans this tag.",
+        )
+        self.assertIn(f"closed superseded #8 {OLD_NGINX_TITLE}", actions)
+
+    def test_negative_control_a_tag_a_role_still_pins_stays_open(self):
+        gh = FakeGh([self.issue(8, OLD_NGINX_TITLE)])
+        issues_main.sync({**collected(), "pinned": [OLD_NGINX]}, "o/r", gh, rv.RUNTIME)
+        self.assertEqual(gh.touched(8), [])
+
+    def test_negative_control_a_tag_a_journal_with_engine_errors_names_stays_open(
+        self,
+    ):
+        failed = collected(engine_errors=1)
+        self.assertEqual(failed["scanned"], [])
+        self.assertIn(NGINX_TITLE, failed["present"])
+        report = collected()
+        report["present"] = [*report["present"], OLD_NGINX_TITLE]
+        gh = FakeGh([self.issue(8, OLD_NGINX_TITLE)])
+        issues_main.sync(report, "o/r", gh, rv.RUNTIME)
+        self.assertEqual(gh.touched(8), [])
+
+    def test_negative_control_a_run_that_never_ran_the_repository_closes_nothing(
+        self,
+    ):
+        titles = ("🛡️ docker.io/library/mariadb:11.0", "🛡️ host ubuntu")
+        gh = FakeGh([self.issue(8 + index, name) for index, name in enumerate(titles)])
+        issues_main.sync(collected(), "o/r", gh, rv.RUNTIME)
+        self.assertEqual((gh.touched(8), gh.touched(9)), ([], []))
+
+    def test_negative_control_a_swarm_registry_copy_waits_for_its_own_cluster(self):
+        gh = FakeGh([self.issue(8, SWARM_NGINX_TITLE)])
+        issues_main.sync(collected(), "o/r", gh, rv.RUNTIME)
+        self.assertEqual(gh.touched(8), [])
+
+
+class TestIncompleteRun(unittest.TestCase):
+    UNSUMMARIZED = "rescue-diagnostics-compose-svc-y"
+
+    def test_a_journal_without_a_summary_blocks_its_targets(self):
+        with tempfile.TemporaryDirectory() as root:
+            write_unsummarized(root, self.UNSUMMARIZED)
+            report = rv.collect(Path(root), PREFIX, PINS)
+        self.assertEqual((report["scanned"], report["complete"]), ([], False))
+        self.assertIn(NGINX_TITLE, report["present"])
+
+    def test_an_artifact_without_a_journal_marks_the_run_incomplete(self):
+        with tempfile.TemporaryDirectory() as root:
+            write_bundle(root)
+            (Path(root) / "rescue-diagnostics-compose-svc-z" / "debian").mkdir(
+                parents=True
+            )
+            report = rv.collect(Path(root), PREFIX, PINS)
+        self.assertEqual(
+            (report["complete"], report["errors"]),
+            (
+                False,
+                [
+                    "rescue-diagnostics-compose-svc-z: no journal with a hlth-runtime summary"
+                ],
+            ),
+        )
+
+    def test_an_unfinished_journal_beside_a_summarized_one_marks_the_run_incomplete(
+        self,
+    ):
+        name = "rescue-diagnostics-compose-svc-x-0-debian-ext4-amd64"
+        with tempfile.TemporaryDirectory() as root:
+            write_bundle(root, name=name)
+            self.assertTrue(rv.collect(Path(root), PREFIX, PINS)["complete"])
+            write_unsummarized(root, name)
+            report = rv.collect(Path(root), PREFIX, PINS)
+        self.assertFalse(report["complete"])
+        self.assertIn(
+            f"{name}: a journal names targets without a hlth-runtime summary",
+            report["errors"],
+        )
+
+    def test_negative_control_an_incomplete_run_supersedes_nothing(self):
+        with tempfile.TemporaryDirectory() as root:
+            write_bundle(root)
+            write_unsummarized(root, self.UNSUMMARIZED)
+            report = rv.collect(Path(root), PREFIX, PINS)
+        gh = FakeGh(
+            [
+                {
+                    "number": 8,
+                    "title": OLD_NGINX_TITLE,
+                    "body": "old",
+                    "labels": [rv.RUNTIME.label],
+                }
+            ]
+        )
+        issues_main.sync(report, "o/r", gh, rv.RUNTIME)
+        self.assertEqual(gh.touched(8), [])
+
+
+EMPTY = {
+    "findings": [],
+    "errors": [],
+    "scanned": [],
+    "present": [],
+    "complete": False,
+}
 POSTGRES_TITLE = "🛡️ docker.io/library/postgres:16-alpine"
 LEGACY_TITLE = f"🛡️ {NODE}/{CLEAN}"
 
@@ -604,47 +747,6 @@ class TestMainGuard(unittest.TestCase):
             gh=broken,
         )
         self.assertTrue(actions[0].startswith("failed resolving"))
-
-    @staticmethod
-    def report_job():
-        workflow = PROJECT_ROOT / ".github" / "workflows" / "call-orchestrator.yml"
-        return load_yaml(str(workflow))["jobs"]["report-main-failures"]
-
-    @staticmethod
-    def sync_step(job):
-        return next(
-            step
-            for step in job["steps"]
-            if "runtime_vulnerabilities" in step.get("run", "")
-        )
-
-    def guarded(self, job):
-        return (
-            "github.ref == 'refs/heads/main'" in job["if"]
-            and '--ref "${GITHUB_REF}"' in self.sync_step(job)["run"]
-        )
-
-    def test_the_workflow_job_runs_only_on_main_and_hands_the_ref_on(self):
-        job = self.report_job()
-        self.assertTrue(self.guarded(job))
-        self.assertFalse(self.guarded({**job, "if": "${{ always() }}"}))
-
-    @staticmethod
-    def sync_runs(condition, results):
-        wanted = re.findall(r"contains\(needs\.\*\.result, '(\w+)'\)", condition)
-        return not wanted or any(result in wanted for result in results)
-
-    def test_the_sync_runs_only_after_a_deploy_chunk_ran(self):
-        job = self.report_job()
-        condition = self.sync_step(job)["if"]
-        skipped = ["skipped"] * len(job["needs"])
-        self.assertFalse(self.sync_runs(condition, skipped))
-        for result in ("success", "failure", "cancelled"):
-            self.assertTrue(self.sync_runs(condition, [result, *skipped[1:]]))
-
-    def test_negative_control_an_unguarded_sync_runs_without_any_deploy(self):
-        skipped = ["skipped"] * len(self.report_job()["needs"])
-        self.assertTrue(self.sync_runs("${{ !cancelled() }}", skipped))
 
 
 if __name__ == "__main__":

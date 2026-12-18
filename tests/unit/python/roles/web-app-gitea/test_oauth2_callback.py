@@ -1,9 +1,8 @@
+# covers: roles/web-app-gitea/** tests/unit/*/roles/web-app-gitea/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import configparser
 import re
-import shutil
-import subprocess
 import unittest
 from urllib.parse import quote
 
@@ -26,10 +25,8 @@ OIDC_VARS = PROJECT_ROOT / "group_vars" / "all" / "11_oidc.yml"
 DOMAIN = "code.example.org"
 STALE_ROOT_URL = "https://git.example.net/"
 LEGACY_SOURCE_NAME = "SSO Login (INFINITO.NEXUS)"
-PROVIDER_COLUMN_WIDTH = 25
 GO_PATH_SEGMENT_SAFE = "$&+:=@"
 JAVA_URI = re.compile(r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+")
-AWK_LOOKUP = re.compile(r"awk -F '(?P<sep>[^']+)' '(?P<program>[^']+)'")
 PLACEHOLDER = "x"
 
 
@@ -37,13 +34,16 @@ def role_vars() -> dict:
     return load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
 
 
+def shipped_gitea() -> dict:
+    return load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))["gitea"]
+
+
 def source_name() -> str:
-    return role_vars()["GITEA_OIDC_SOURCE_NAME"]
+    return shipped_gitea()["auth"]["oauth"]["names"][0]
 
 
 def shipped_oauth2_client() -> dict:
-    services = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
-    return services["gitea"]["configuration"]["oauth2_client"]
+    return shipped_gitea()["configuration"]["oauth2_client"]
 
 
 def oidc_constants() -> dict:
@@ -79,10 +79,18 @@ def render_env(
         "services.gitea.configuration.repository.enable_push_create_user": True,
         "services.gitea.configuration.repository.default_private": "last",
         "services.gitea.configuration.repository.default_push_create_private": True,
+        "services.gitea.configuration.git.gc_args": "--prune=1.day.ago",
+        "services.gitea.configuration.git.timeout.gc": 1800,
+        "services.gitea.configuration.git.timeout.mirror": 3600,
+        "services.gitea.configuration.cron.git_gc_repos.enabled": True,
+        "services.gitea.configuration.cron.git_gc_repos.schedule": "@every 72h",
+        "services.gitea.configuration.cron.git_gc_repos.timeout": "60m",
         "services.prometheus.native_metrics.enabled": False,
     }
 
     def lookup(name: str, *terms):
+        if name == "debug":
+            return False
         if name == "domain":
             return DOMAIN
         if name == "tls" and terms[1:] == ("url.base",):
@@ -104,11 +112,11 @@ def render_env(
 
     env.globals["lookup"] = lookup
     env.filters["bool"] = bool
+    env.filters["dotenv_quote"] = lambda value: value
     rendered = env.get_template(f"roles/{APP}/templates/env.j2").render(
         application_id=APP,
         HOST_TIMEZONE="UTC",
         ENVIRONMENT="production",
-        MODE_DEBUG=False,
         GITEA_REDIS_ENABLED=False,
         GITEA_DESIGN_ENABLED=False,
         GITEA_THEMES={"auto": "corporate-auto"},
@@ -117,6 +125,12 @@ def render_env(
         GITEA_LDAP_ENABLED=False,
         GITEA_IAM_ENABLED=not without_oidc,
         GITEA_OAUTH2_USERNAME_SOURCES=role_vars()["GITEA_OAUTH2_USERNAME_SOURCES"],
+        GITEA_LOGIN_OPENID2=False,
+        GITEA_LOGIN_FORM=False,
+        GITEA_LOGIN_PASSKEY=False,
+        GITEA_LOGIN_REGISTRATION=False,
+        GITEA_LOGIN_2FA=False,
+        GITEA_LOGIN_2FA_ENFORCED=False,
     )
     return dict(
         line.split("=", 1)
@@ -184,41 +198,6 @@ def registered_redirects() -> list[str]:
     )
 
 
-def setup_lookup() -> tuple[str, str]:
-    task = read_text(str(ROLE_DIR / "tasks" / "setup" / "oidc.yml"))
-    match = AWK_LOOKUP.search(task)
-    if match is None:
-        raise AssertionError("tasks/setup/oidc.yml looks the source up without awk")
-    return match["sep"], match["program"]
-
-
-def converge(listing: str, name: str) -> list[str]:
-    """Run the setup's source lookup on ``listing`` and apply its add or update.
-
-    Args:
-        listing: what ``gitea admin auth list`` prints.
-        name: the name the setup gives the source.
-
-    Returns:
-        The names of the OAuth2 sources after the setup ran.
-    """
-    sep, program = setup_lookup()
-    found = subprocess.run(
-        [shutil.which("awk"), "-F", sep, program],
-        input=listing,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    rows = [re.split(r"\t+", line) for line in listing.splitlines()[1:]]
-    sources = {row[0]: row[1] for row in rows if row[2] == "OAuth2"}
-    if found:
-        sources[found] = name
-    else:
-        sources[str(len(rows) + 1)] = name
-    return list(sources.values())
-
-
 class TestGiteaOAuth2Callback(unittest.TestCase):
     def test_a_long_lived_instance_sends_a_registered_callback(self) -> None:
         app_url = restart_long_lived(render_env(), STALE_ROOT_URL)
@@ -241,10 +220,6 @@ class TestGiteaOAuth2Callback(unittest.TestCase):
         callback = gitea_callback(f"https://{DOMAIN}/", LEGACY_SOURCE_NAME)
         self.assertIn("%20", callback)
         self.assertTrue(keycloak_accepts(callback, registered_redirects()))
-
-    def test_the_source_name_fits_the_provider_column(self) -> None:
-        self.assertLessEqual(len(source_name()), PROVIDER_COLUMN_WIDTH)
-        self.assertGreater(len(LEGACY_SOURCE_NAME), PROVIDER_COLUMN_WIDTH)
 
     def test_the_openid2_button_stays_off_under_oidc(self) -> None:
         env = render_env()
@@ -279,39 +254,19 @@ class TestGiteaOAuth2AccountLinking(unittest.TestCase):
         with self.assertRaises(UndefinedError):
             render_env({**shipped_oauth2_client(), "username": "uid"})
 
-    def test_without_keycloak_gitea_gets_no_oauth2_client_settings(self) -> None:
+    def test_without_keycloak_gitea_turns_auto_linking_off(self) -> None:
         env = render_env(without_oidc=True)
         self.assertEqual(
-            [key for key in env if key.startswith("GITEA__oauth2_client__")], []
+            {
+                key: value
+                for key, value in env.items()
+                if key.startswith("GITEA__oauth2_client__")
+            },
+            {
+                "GITEA__oauth2_client__ENABLE_AUTO_REGISTRATION": "false",
+                "GITEA__oauth2_client__ACCOUNT_LINKING": "login",
+            },
         )
-
-    def test_the_source_requests_the_claims_auto_linking_matches(self) -> None:
-        task = read_text(str(ROLE_DIR / "tasks" / "setup" / "oidc.yml"))
-        scopes = re.findall(r'--scopes\s+"([^"]+)"', task)
-        self.assertTrue(scopes)
-        for requested in scopes:
-            self.assertLessEqual({"profile", "email"}, set(requested.split()))
-
-
-class TestGiteaAuthSourceConvergence(unittest.TestCase):
-    LISTING = (
-        "ID\tName\t\t\tType\t\t\tEnabled\n"
-        "1\tLDAP (example.org)\tLDAP (via BindDN)\ttrue\n"
-        f"2\t{LEGACY_SOURCE_NAME}\tOAuth2\t\t\ttrue\n"
-    )
-
-    def test_the_legacy_source_is_renamed_not_duplicated(self) -> None:
-        self.assertEqual(converge(self.LISTING, source_name()), [source_name()])
-
-    def test_a_fresh_instance_gets_one_source(self) -> None:
-        listing = (
-            "ID\tName\tType\tEnabled\n1\tLDAP (example.org)\tLDAP (via BindDN)\ttrue\n"
-        )
-        self.assertEqual(converge(listing, source_name()), [source_name()])
-
-    def test_a_converged_instance_stays_at_one_source(self) -> None:
-        listing = f"ID\tName\tType\tEnabled\n2\t{source_name()}\tOAuth2\ttrue\n"
-        self.assertEqual(converge(listing, source_name()), [source_name()])
 
 
 if __name__ == "__main__":

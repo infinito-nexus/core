@@ -70,18 +70,18 @@ def _read_node_onion(base_dir: Path) -> str:
         return ""
 
 
-def iter_vhost_files_for_entity(
+def iter_vhost_candidates_for_entity(
     entity: str,
     *,
     nginx_dir: Path,
     domain_primary: str,
-    roles_dir: Path = ROLES_DIR,
+    roles_dir: Path,
 ) -> Iterable[Path]:
-    """Yield existing vhost files (http + https) for every app belonging
-    to *entity*, plus the ``www.<domain>.conf`` redirect variant and — when a
-    node onion is provisioned (``services.tor.node`` / the key file) — the
-    dual-stack ``<sub>.<node-onion>.conf`` variant, so a dropped app leaves no
-    stale onion vhost either. Only yields files that exist.
+    """Yield every vhost path (http + https) an app of *entity* can own,
+    whether or not it exists on this machine: the domain itself, its
+    ``www.<domain>.conf`` redirect variant and, when a node onion is
+    provisioned (``services.tor.node`` / the key file), the dual-stack
+    ``<sub>.<node-onion>.conf`` variant.
     """
     apps = apps_for_entity(entity, roles_dir=roles_dir)
     if not apps:
@@ -105,9 +105,27 @@ def iter_vhost_files_for_entity(
                     domain_variants.append(f"www.{onion}")
             for variant in domain_variants:
                 for proto in _PROTOCOLS:
-                    conf_file = servers_dir / proto / f"{variant}.conf"
-                    if conf_file.is_file():
-                        yield conf_file
+                    yield servers_dir / proto / f"{variant}.conf"
+
+
+def iter_vhost_files_for_entity(
+    entity: str,
+    *,
+    nginx_dir: Path,
+    domain_primary: str,
+    roles_dir: Path = ROLES_DIR,
+) -> Iterable[Path]:
+    """Yield the vhost candidates of *entity* that exist, so a dropped app
+    leaves no stale clearnet, ``www`` or onion vhost behind.
+    """
+    for conf_file in iter_vhost_candidates_for_entity(
+        entity,
+        nginx_dir=nginx_dir,
+        domain_primary=domain_primary,
+        roles_dir=roles_dir,
+    ):
+        if conf_file.is_file():
+            yield conf_file
 
 
 def purge_vhost_files_for_entities(
@@ -147,19 +165,44 @@ def purge_vhost_files_for_entities(
 
 
 def main(argv: list[str]) -> int:
-    if not argv:
+    """Remove the vhost files of the given entities on this machine.
+
+    Args:
+        argv: ``[--candidates] ENTITY [ENTITY ...]``. ``--candidates`` removes
+            nothing and prints every vhost path the entities can own, one per
+            line, for a caller that removes them on another machine.
+
+    Returns:
+        2 without an entity, else 0.
+    """
+    candidates = argv[:1] == ["--candidates"]
+    entities = argv[1:] if candidates else argv
+    if not entities:
         print(
-            "usage: python -m utils.cleanup.nginx_vhosts <ENTITY> [ENTITY ...]",
+            "usage: python -m utils.cleanup.nginx_vhosts [--candidates] <ENTITY> [ENTITY ...]",
             file=sys.stderr,
         )
         return 2
 
-    removed = purge_vhost_files_for_entities(argv)
+    if candidates:
+        nginx_dir = _resolve_nginx_dir(None)
+        domain_primary = _resolve_domain_primary(None)
+        for entity in entities:
+            for path in iter_vhost_candidates_for_entity(
+                entity,
+                nginx_dir=nginx_dir,
+                domain_primary=domain_primary,
+                roles_dir=ROLES_DIR,
+            ):
+                print(path)
+        return 0
+
+    removed = purge_vhost_files_for_entities(entities)
     if removed:
         for path in removed:
             print(f">>> removed {path}")
     else:
-        print(">>> No nginx vhost files to remove for entities: " + ", ".join(argv))
+        print(">>> No nginx vhost files to remove for entities: " + ", ".join(entities))
     return 0
 
 

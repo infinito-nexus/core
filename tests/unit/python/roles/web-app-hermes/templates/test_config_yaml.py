@@ -30,6 +30,8 @@ def render(location: str) -> dict:
     text = env.get_template("config.yaml.j2").render(
         HERMES_MCP_SERVERS=[],
         HERMES_WEBUI_ENABLED=False,
+        HERMES_LITELLM_ENABLED=False,
+        HERMES_MODEL="",
         HERMES_BOT_DESKTOP_LOCATION=location,
     )
     return load_yaml_str(text)

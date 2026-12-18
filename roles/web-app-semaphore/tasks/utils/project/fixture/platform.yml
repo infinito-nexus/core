@@ -1,0 +1,45 @@
+---
+- name: "📖 Read the inventory and the host_vars of the platform host"
+  ansible.builtin.slurp:
+    src: "{{ semaphore_deploy_fixture_platform_source }}"
+  loop:
+    - "{{ inventory_file }}"
+    - "{{ [inventory_dir, 'host_vars', inventory_hostname ~ '.yml'] | path_join }}"
+  loop_control:
+    loop_var: semaphore_deploy_fixture_platform_source
+  register: semaphore_deploy_fixture_platform_sources
+  delegate_to: localhost
+  become: false
+
+- name: "🔑 Read the SSH host key of every other platform node the runner signs in to"
+  ansible.builtin.slurp:
+    src: "{{ SEMAPHORE_APP_CONTROL_HOST_KEY_FILE }}"
+  loop: "{{ SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS | dict2items }}"
+  loop_control:
+    loop_var: semaphore_deploy_fixture_node
+    label: "{{ semaphore_deploy_fixture_node.key }}"
+  register: semaphore_deploy_fixture_node_keys
+  delegate_to: "{{ semaphore_deploy_fixture_node.key }}"
+
+- name: "🗂️ Hold the Workspaces inventory, platform host_vars and node host keys"
+  ansible.builtin.set_fact:
+    semaphore_deploy_fixture_node_host_keys: >-
+      {{ semaphore_deploy_fixture_node_keys.results
+         | semaphore_fixture_node_known_hosts('semaphore_deploy_fixture_node') }}
+    semaphore_deploy_fixture_platform_files:
+      - path: "{{ SEMAPHORE_WORKSPACES_INVENTORY_FILE }}"
+        content: >-
+          {{ semaphore_deploy_fixture_platform_sources.results[0].content | b64decode
+             | semaphore_fixture_workspaces(SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES, STACK_HOST,
+                                            SEMAPHORE_DEPLOY_FIXTURE_NODE_GROUPS, SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS) }}
+      - path: "{{ ['host_vars', SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NAME ~ '.yml'] | path_join }}"
+        content: >-
+          {{ semaphore_deploy_fixture_platform_sources.results[1].content | b64decode
+             | semaphore_fixture_host_vars(SEMAPHORE_DEPLOY_FIXTURE_REFERENCES, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION,
+                                           SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED, SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED) }}
+
+- name: "🗂️ Give every other platform node the platform inventory's host_vars"
+  ansible.builtin.set_fact:
+    semaphore_deploy_fixture_node_files: >-
+      {{ semaphore_deploy_fixture_platform_files[1].content
+         | semaphore_fixture_node_host_vars(SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS.keys()) }}

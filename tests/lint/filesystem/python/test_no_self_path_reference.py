@@ -33,6 +33,8 @@ Scope and exemptions
   whose self-reference is load-bearing (e.g. a static site generator
   injects its own source path into the rendered output) and document
   the reason next to the marker.
+* A passledger ``covers:`` line lists the files a test reads, which is
+  its own path when it reads nothing else.
 
 Caching
 =======
@@ -46,6 +48,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from utils.annotations.covers import lines_without_covers
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 
@@ -71,7 +74,7 @@ def _scan_file(abs_path: Path, rel_str: str) -> list[str]:
         return []
 
     failures: list[str] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    for lineno, line in lines_without_covers(text):
         if rel_str not in line:
             continue
         if line_has_rule(line, SUPPRESS_RULE):

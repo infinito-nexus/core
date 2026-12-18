@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 import unittest
 import unittest.mock as mock
 from typing import ClassVar

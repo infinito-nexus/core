@@ -20,6 +20,7 @@
     bind_pw: "{{ OPENLDAP_BIND_PW }}"
     state: present
     entries: >-
-      {{ ldap_users_with_classes.results | map(attribute='dn')
-         | ldap_dn_entries({'objectClass': LDAP.USER.OBJECTS.AUXILIARY.values() | list}) }}
+      {{ ldap_users_with_classes.results
+         | openldap_federated_dns(OPENLDAP_USERS, LDAP.USER.ATTRIBUTES.ID)
+         | ldap_dn_entries({'objectClass': OPENLDAP_USER_AUXILIARY_CLASSES}) }}
   changed_when: false

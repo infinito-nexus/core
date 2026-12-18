@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml
 """Stage resolution reads meta/categories.yml as the SPOT: the ordered
 `stages` list, the per-category `stage`, and the run_after tiebreak that
 places roles in constructor -> workstation -> server -> destructor order."""
@@ -52,6 +53,7 @@ class TestStage(unittest.TestCase):
                 "drv",
                 "gen",
                 "svc-net",
+                "svc-dcs",
                 "svc-db",
                 "svc-dns",
                 "svc-prx",

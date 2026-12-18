@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/apps/__main__.py cli/contributing/update/apps/api.py cli/contributing/update/apps/coverage.py cli/contributing/update/apps/spec.py
 from __future__ import annotations
 
 import base64

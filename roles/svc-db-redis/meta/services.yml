@@ -1,11 +1,12 @@
 ---
+# nocheck: garbage-collector-required  database engine; the rows belong to the consuming applications, which expire their own data
 redis:
   modes:
     compose:
       enabled: true
     swarm:
       enabled: true
-  # nocheck: default-placement-manager  central cache engine, node-local on-disk state (ACL file + optional AOF), single-node until redis replication is in scope
+  # nocheck: default-placement-manager  central cache engine, node-local on-disk state (ACL file + optional AOF); the HA form pins each instance to its host instead
   placement: manager
   bond: 1
   enabled: true
@@ -31,7 +32,30 @@ redis:
     onion:
       # nocheck: onion-flag  the shared cache and queue runs without AUTH inside the stack, so its reachability must stay bounded by the role network
       redis: false
+  ha:
+    capable: true
+    primary_probe: roles/svc-db-redis/files/shell/primary_probe.sh
+    sidecar: sentinel
+    endpoint:
+      port: redis
+      check: redis
   lifecycle: beta
+sentinel:
+  backup:
+    disabled: true
+  cpus: "0.1"
+  mem_reservation: 32m
+  mem_limit: 64m
+  pids_limit: 128
+  healthcheck:
+    test:
+      - "CMD-SHELL"
+      # nocheck: volumes-path-single-spot  role meta renders before role vars and the volume lookup are bound
+      - "REDISCLI_AUTH=$$(cat /run/secrets/sentinel_password) redis-cli -p {{ lookup('config', 'svc-db-redis', 'services.sentinel.ports.internal.sentinel') }} ping
+        | grep -q PONG"
+  ports:
+    internal:
+      sentinel: 26379
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5
@@ -48,3 +72,11 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  shared provider other roles consume, so pausing it would take its consumers down with it
+  status: started

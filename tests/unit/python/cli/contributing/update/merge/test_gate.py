@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/merge/gate.py utils/roles/mapping.py
 from __future__ import annotations
 
 import unittest

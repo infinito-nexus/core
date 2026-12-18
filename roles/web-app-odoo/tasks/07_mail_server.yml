@@ -1,0 +1,25 @@
+---
+- name: "📮 Converge the ir.mail_server record Odoo sends through"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  ansible.builtin.shell:
+    cmd: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      container exec -i -e ODOO_SMTP_ENABLED -e ODOO_SMTP_HOST -e ODOO_SMTP_PORT
+      -e ODOO_SMTP_ENCRYPTION -e ODOO_SMTP_USER
+      {{ ODOO_LOCAL_CID | quote }}
+      odoo shell --no-http -d {{ ODOO_DB_NAME | quote }}
+    stdin: "SMTP_PASSWORD_B64 = '{{ (ODOO_SMTP_PASSWORD if ODOO_EMAIL.auth | bool else '') | b64encode }}'\n{{ lookup('ansible.builtin.file', ODOO_MAIL_SERVER_SCRIPT)
+      }}"
+  environment:
+    ODOO_SMTP_ENABLED: "{{ ODOO_EMAIL_ENABLED | bool | string | lower }}"
+    ODOO_SMTP_HOST: "{{ ODOO_SMTP_HOST }}"
+    ODOO_SMTP_PORT: "{{ ODOO_SMTP_PORT }}"
+    ODOO_SMTP_ENCRYPTION: "{{ ODOO_SMTP_ENCRYPTION }}"
+    ODOO_SMTP_USER: "{{ ODOO_SMTP_USER if ODOO_EMAIL.auth | bool else '' }}"
+  delegate_to: "{{ ODOO_HOST_NODE }}"
+  register: odoo_mail_server
+  changed_when: "'MAIL_SERVER_CHANGED' in odoo_mail_server.stdout"
+  failed_when: >-
+    odoo_mail_server.rc != 0
+    or ('MAIL_SERVER_CHANGED' not in odoo_mail_server.stdout
+        and 'MAIL_SERVER_UNCHANGED' not in odoo_mail_server.stdout)
+  timeout: "{{ lookup('timeout', 300) | int }}"

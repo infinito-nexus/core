@@ -313,9 +313,7 @@ class TestCancelPullRequestRuns(CancelScriptMixin, unittest.TestCase):
         self.assertEqual(cancelled, [])
 
     def test_close_cleanup_cancels_labeled_runs_too(self):
-        _, cancelled = self._run_script(
-            {"in_progress": self.OPENED_AND_LABELED_RUNS}
-        )
+        _, cancelled = self._run_script({"in_progress": self.OPENED_AND_LABELED_RUNS})
         self.assertEqual(sorted(cancelled), ["310", "311"])
 
     def test_keeps_the_newest_run_even_when_the_head_sha_moved_on(self):

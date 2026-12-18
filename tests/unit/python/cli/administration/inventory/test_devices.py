@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/devices/command.py
 from __future__ import annotations
 
 import sys

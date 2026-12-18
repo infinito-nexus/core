@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import hashlib
 import os
 import tarfile

@@ -16,19 +16,19 @@ Args:
         run's copy for it or the bounce naming it and the subject reaches the
         sender. A forward destination outside MAIL_DOMAIN counts once the
         account's active Sieve script redirects a copy to it: Stalwart sends no
-        bounce for a message a Sieve script generated. Alias cases are sent
-        unauthenticated as ADMIN_EMAIL, forward cases are submitted
-        authenticated as NO_REPLY_EMAIL. A transport error while sending or
-        polling counts as not yet, within the same poll budget.
+        bounce for a message a Sieve script generated. A forward probe is
+        submitted authenticated as NO_REPLY_EMAIL. A transport error while
+        sending or polling counts as not yet, within the same poll budget.
 
-Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_JMAP_URL,
-MAIL_DOMAIN and, for routing, ADMIN_EMAIL, NO_REPLY_EMAIL, NO_REPLY_SMTP_PASSWORD,
-STALWART_ALIASES_JSON, STALWART_FORWARDS_JSON.
+Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_CONTAINER (the
+local container that runs the JMAP call), STALWART_JMAP_URL (the JMAP endpoint inside
+that container), MAIL_DOMAIN and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
+STALWART_FORWARDS_JSON and, when forwards are declared, NO_REPLY_EMAIL and
+NO_REPLY_SMTP_PASSWORD.
 """
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import email.utils
 import imaplib
@@ -37,9 +37,9 @@ import os
 import re
 import smtplib
 import ssl
+import subprocess
 import sys
 import time
-import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
 
@@ -68,9 +68,13 @@ MONTHS = (
     "Nov",
     "Dec",
 )
-TRANSIENT_ERRORS = (OSError, imaplib.IMAP4.error, smtplib.SMTPException)
+TRANSIENT_ERRORS = (
+    OSError,
+    imaplib.IMAP4.error,
+    smtplib.SMTPException,
+    subprocess.SubprocessError,
+)
 _FLAGS = re.compile(rb"FLAGS \(([^)]*)\)")
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def env(name: str) -> str:
@@ -88,7 +92,7 @@ def domain_of(address: str) -> str:
     return address.rpartition("@")[2]
 
 
-def unverified_context() -> ssl.SSLContext:
+def local_tls() -> ssl.SSLContext:
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
@@ -96,9 +100,7 @@ def unverified_context() -> ssl.SSLContext:
 
 
 def login(address: str) -> imaplib.IMAP4_SSL:
-    imap = imaplib.IMAP4_SSL(
-        HOST, IMAPS_PORT, ssl_context=unverified_context(), timeout=TIMEOUT
-    )
+    imap = imaplib.IMAP4_SSL(HOST, IMAPS_PORT, ssl_context=local_tls(), timeout=TIMEOUT)
     imap._encoding = "utf-8"
     imap.login(
         f'"{address}%{env("STALWART_ADMIN_USER")}"', env("STALWART_ADMIN_PASSWORD")
@@ -162,16 +164,42 @@ def http(path: str, payload: dict | None, act_as: str) -> dict:
         if act_as
         else env("STALWART_ADMIN_USER")
     )
-    token = base64.b64encode(
-        f"{login}:{env('STALWART_ADMIN_PASSWORD')}".encode()
-    ).decode()
-    request = urllib.request.Request(  # noqa: S310 fixed internal JMAP origin
-        env("STALWART_JMAP_URL") + path,
-        data=None if payload is None else json.dumps(payload).encode(),
-        headers={"Authorization": f"Basic {token}", "Content-Type": "application/json"},
+    config = [
+        "user = "
+        + json.dumps(f"{login}:{env('STALWART_ADMIN_PASSWORD')}", ensure_ascii=False)
+    ]
+    if payload is not None:
+        config.append(
+            "data-binary = " + json.dumps(json.dumps(payload), ensure_ascii=False)
+        )
+    result = subprocess.run(
+        [
+            "container",
+            "exec",
+            "-i",
+            env("STALWART_CONTAINER"),
+            "curl",
+            "-sS",
+            "-f",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            str(TIMEOUT),
+            "-K",
+            "-",
+            "-H",
+            "Content-Type: application/json",
+            env("STALWART_JMAP_URL") + path,
+        ],
+        input="\n".join(config) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT + 30,
+        check=False,
     )
-    with _OPENER.open(request, timeout=TIMEOUT) as response:
-        return json.loads(response.read())
+    if result.returncode != 0:
+        raise OSError(f"curl exited {result.returncode}: {result.stderr.strip()}")
+    return json.loads(result.stdout)
 
 
 def call(using: list[str], method: str, arguments: dict, act_as: str) -> dict:
@@ -217,15 +245,21 @@ def absent(kind: str, name: str) -> int:
     return 0
 
 
-def session(password: str) -> smtplib.SMTP:
-    if password:
-        return smtplib.SMTP_SSL(
-            HOST, SMTPS_PORT, timeout=TIMEOUT, context=unverified_context()
-        )
-    return smtplib.SMTP(HOST, SMTP_PORT, timeout=TIMEOUT)
+def connect(password: str) -> smtplib.SMTP:
+    if not password:
+        return smtplib.SMTP(HOST, SMTP_PORT, timeout=TIMEOUT)
+    return smtplib.SMTP_SSL(HOST, SMTPS_PORT, timeout=TIMEOUT, context=local_tls())
 
 
-def send(sender: str, recipient: str, subject: str, password: str) -> None:
+def send(sender: str, recipient: str, subject: str, password: str = "") -> None:
+    """
+    Args:
+        sender: envelope and From address.
+        recipient: the only envelope recipient.
+        subject: subject that identifies the probe.
+        password: '' sends unauthenticated on SMTP_PORT; otherwise the message
+            is submitted on SMTPS_PORT after logging in as ``sender``.
+    """
     mail = EmailMessage()
     mail["From"], mail["To"], mail["Subject"] = sender, recipient, subject
     mail["Date"] = email.utils.formatdate()
@@ -233,7 +267,7 @@ def send(sender: str, recipient: str, subject: str, password: str) -> None:
     mail.set_content(f"routing probe {subject}")
     for attempt in range(1, POLL_ATTEMPTS + 1):
         try:
-            with session(password) as smtp:
+            with connect(password) as smtp:
                 if password:
                     smtp.login(sender, password)
                 smtp.send_message(mail, from_addr=sender, to_addrs=[recipient])
@@ -338,17 +372,15 @@ def routing() -> int:
                 True,
             )
         )
+    submitter, password = (
+        (env("NO_REPLY_EMAIL"), env("NO_REPLY_SMTP_PASSWORD")) if forwards else ("", "")
+    )
     started = time.time() - POLL_DELAY
     for subject, recipient, _, forwarded in cases:
         if forwarded:
-            send(
-                env("NO_REPLY_EMAIL"),
-                recipient,
-                subject,
-                env("NO_REPLY_SMTP_PASSWORD"),
-            )
+            send(submitter, recipient, subject, password)
         else:
-            send(sender, recipient, subject, "")
+            send(sender, recipient, subject)
     results = []
     for subject, recipient, destinations, forwarded in cases:
         for destination in destinations:

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Per-round swarm purge for the variant matrix: remove each prior-round stack
-# and clear its NFS-backed volumes so the next round boots from clean state.
-# Driven by utils.tests.swarm.matrix between rounds; env `apps` is
-# the plan-constant purge_set (comma/space separated application ids).
+# Per-round swarm purge for the variant matrix: remove each prior-round stack,
+# its nginx vhosts on the stack host and its NFS-backed volumes so the next
+# round boots from clean state.
+# Driven by utils.tests.swarm.matrix between rounds and by the failover
+# suite's standalone case for the consumers of a wiped engine; env `apps` is
+# the comma/space separated application ids.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../../.." && pwd)"
@@ -39,6 +41,13 @@ for app_id in "${app_list[@]}"; do
 		sleep 2
 	done
 
+	vhosts="$(PYTHONPATH="${REPO_ROOT}" python3 -m utils.cleanup.nginx_vhosts --candidates "${entity}")"
+	if [ -n "${vhosts}" ]; then
+		echo "=== purge_stacks: removing the nginx vhosts of '${entity}' on ${MGR} ==="
+		mapfile -t vhost_paths <<<"${vhosts}"
+		docker exec "${MGR}" rm -f -- "${vhost_paths[@]}"
+	fi
+
 	for vol in "${ctx[@]:1}"; do
 		[ -n "${vol}" ] || continue
 		echo "=== purge_stacks: clearing NFS volume '${vol}' (${DIR_VAR_LIB}/${vol}) ==="
@@ -48,6 +57,7 @@ for app_id in "${app_list[@]}"; do
 	done
 done
 
-for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+# shellcheck disable=SC2086  # the lab node lists are space-separated words
+for node in ${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS}; do
 	docker exec "${node}" docker volume prune -a -f >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 done

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import re
 import shutil
 import tempfile

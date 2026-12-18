@@ -7,7 +7,7 @@ RUN rm -rf /var/lib/apt/lists/* && \
     apt-get -o Acquire::Retries=3 install -y ca-certificates msmtp msmtp-mta unzip && \
     rm -rf /var/lib/apt/lists/*
 
-RUN curl --connect-timeout 5 --max-time 300 -O https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && \
+RUN curl -f --connect-timeout 5 --max-time 300 --retry 3 --retry-all-errors --retry-delay 2 -O https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && \
     chmod +x wp-cli.phar && \
     mv wp-cli.phar /usr/local/bin/wp
 

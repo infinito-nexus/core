@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+import json
+import unittest
+import unittest.mock as mock
+
+from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.loader import lookup_loader
+from ansible.plugins.lookup import LookupBase
+from ansible.template import Templar
+
+from utils import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.converge import values
+from utils.roles.mapping import (
+    ROLE_FILE_META_FORMS,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_VARS_MAIN,
+)
+from utils.templating.ansible import _trust_as_template
+
+ROLE = PROJECT_ROOT / "roles/web-app-joomla"
+TASKS = "10_ldap.yml"
+DRIFT = "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
+LDAP = {
+    "BIND_CREDENTIAL": "ldap-bind-secret",
+    "SERVER": {
+        "DOMAIN": "ldap.example.test",
+        "PORT": 389,
+        "URI": "ldap://ldap.example.test:389",
+        "SECURITY": "",
+    },
+    "DN": {
+        "ADMINISTRATOR": {"DATA": "cn=admin,dc=example,dc=test"},
+        "OU": {"USERS": "ou=users,dc=example,dc=test"},
+    },
+    "USER": {"ATTRIBUTES": {"ID": "uid", "FULLNAME": "cn", "MAIL": "mail"}},
+}
+
+
+class _Stub(LookupBase):
+    def __init__(self, answer):
+        super().__init__()
+        self._answer = answer
+
+    def run(self, terms, variables=None, **kwargs):
+        return [self._answer(*terms)]
+
+
+def _form() -> dict:
+    return load_yaml_any(str(ROLE / ROLE_FILE_META_FORMS), default_if_missing={})[
+        "ldap"
+    ]
+
+
+def _tasks() -> list[dict]:
+    return load_yaml_any(str(ROLE / "tasks" / TASKS), default_if_missing=[])
+
+
+def _task(fragment: str) -> dict:
+    return next(task for task in _tasks() if fragment in task["name"])
+
+
+def _templated(node, variables: dict, stubs: dict):
+    real_get = lookup_loader.get
+
+    def get(lookup_name, *args, **kwargs):
+        if lookup_name in stubs:
+            return _Stub(stubs[lookup_name])
+        return real_get(lookup_name, *args, **kwargs)
+
+    templar = Templar(loader=DataLoader(), variables=variables)
+    with mock.patch.object(lookup_loader, "get", side_effect=get):
+        return templar.template(node)
+
+
+def _sink(ldap_login: bool = True, server: dict | None = None):
+    directory = {**LDAP, "SERVER": {**LDAP["SERVER"], **(server or {})}}
+    declared = DataLoader().load_from_file(
+        str(ROLE / ROLE_FILE_META_SERVICES), trusted_as_template=True
+    )
+    application = {
+        "services": {
+            "joomla": {
+                "login": {"method": {"ldap": {"enabled": ldap_login}}},
+                "ldap": _templated(declared["joomla"]["ldap"], {"LDAP": directory}, {}),
+            }
+        }
+    }
+    forms = {"ldap": _form()}
+    sinks = DataLoader().load_from_file(
+        str(ROLE / ROLE_FILE_VARS_MAIN), trusted_as_template=True
+    )
+    return _templated(
+        sinks["JOOMLA_LDAP_PARAMS"],
+        {**sinks, "application_id": "web-app-joomla"},
+        {"form_values": lambda _app, form: values(form, forms, application, {})},
+    )
+
+
+def _stored(settings: dict, hidden: int, noise: str = "") -> dict:
+    report = json.dumps({"settings": settings, "hidden": hidden})
+    return {"joomla_ldap_stored": {"stdout_lines": [*noise.splitlines(), report]}}
+
+
+class TestSink(unittest.TestCase):
+    def test_the_sink_carries_every_field_while_the_ldap_login_is_on(self):
+        self.assertEqual(list(_form()["fields"]), list(_sink()))
+
+    def test_the_sink_is_empty_while_the_ldap_login_is_off(self):
+        self.assertEqual({}, _sink(ldap_login=False))
+
+    def test_the_parameters_keep_the_values_the_plugin_expects(self):
+        self.assertEqual(
+            {
+                "host": "ldap.example.test",
+                "port": 389,
+                "use_ldapV3": "1",
+                "encryption": "none",
+                "no_referrals": "0",
+                "auth_method": "search",
+                "base_dn": "ou=users,dc=example,dc=test",
+                "search_string": "uid=[search]",
+                "users_dn": "[username]",
+                "username": "cn=admin,dc=example,dc=test",
+                "ldap_fullname": "cn",
+                "ldap_email": "mail",
+                "ldap_uid": "uid",
+            },
+            dict(_sink()),
+        )
+
+    def test_the_encryption_follows_the_directory_transport(self):
+        for server, expected in (
+            ({"URI": "ldaps://ldap.example.test:636"}, "ssl"),
+            ({"SECURITY": "TLS"}, "tls"),
+            ({}, "none"),
+        ):
+            with self.subTest(server=server):
+                self.assertEqual(expected, _sink(server=server)["encryption"])
+
+    def test_no_credential_reaches_the_sink(self):
+        self.assertNotIn("password", _sink())
+        self.assertNotIn(LDAP["BIND_CREDENTIAL"], json.dumps(_sink()))
+
+
+class TestConverge(unittest.TestCase):
+    def test_the_drift_report_names_the_ldap_form(self):
+        task = _task("Report the")
+        self.assertEqual(DRIFT, task["include_tasks"])
+        self.assertEqual(
+            {"ldap": {"host": "old"}},
+            _templated(
+                _trust_as_template(task["vars"]["forms_drift_current"]),
+                _stored({"host": "old"}, 0, "Deprecated: noise\n"),
+                {},
+            ),
+        )
+
+    def test_the_write_runs_only_while_a_parameter_or_the_hidden_state_differs(self):
+        when = _task("Converge the core LDAP")["when"]
+        for stored, runs in (
+            (_stored({}, 0), False),
+            (_stored({}, 0, "Deprecated: noise\n"), False),
+            (_stored({"port": "636"}, 0), True),
+            (_stored({}, 1), True),
+        ):
+            with self.subTest(stored=stored):
+                self.assertIs(
+                    runs,
+                    _templated(
+                        _trust_as_template("{{ (" + when + ") | bool }}"), stored, {}
+                    ),
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

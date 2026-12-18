@@ -1,0 +1,29 @@
+<page xmlns="http://www.xwiki.org">
+  <title>CheckDistribution</title>
+  <content><![CDATA[
+  {{groovy}}
+  def clean = { value -> (value == null ? "" : value.toString()).replaceAll(/[^A-Za-z0-9 .:-]/, " ").replaceAll(/([ .:-])\1+/, '$1').trim() }
+  def facts = [:]
+  try {
+    def distribution = services.distribution
+    def status = distribution.getJobStatus()
+    def dstate = distribution.getState()?.name()
+    def job = status == null ? "ABSENT" : status.getState()?.name()
+    facts.running = status == null ? dstate != "NONE" : job in ["NONE", "RUNNING"]
+    facts.job = job
+    facts.dstate = dstate
+    facts.error = status?.getError()?.message
+    def ui = distribution.getUIExtensionId()
+    facts.ui_id = ui?.id
+    facts.ui_version = ui?.version
+    def installed = ui ? services.extension.getInstalledExtension(ui.id, "wiki:xwiki") : null
+    facts.installed_version = installed?.id?.version
+    facts.installed_valid = installed ? installed.isValid("wiki:xwiki") : false
+  } catch (Throwable failure) {
+    facts = [running: false, exception: "${failure.class.simpleName} ${failure.message}"]
+  }
+  print "DISTRIBUTION::" + facts.collect { key, value -> "${key}=${clean(value)}" }.join(";")
+  {{/groovy}}
+  ]]></content>
+  <syntax>xwiki/2.1</syntax>
+</page>

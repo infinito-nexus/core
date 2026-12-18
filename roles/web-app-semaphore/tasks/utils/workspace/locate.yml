@@ -1,0 +1,20 @@
+---
+# Param: semaphore_workspace_alias  ws-<id>, whose runner row and placed zone the query reads
+- name: "🔎 Find the runner project and zone of {{ semaphore_workspace_alias }}"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ SEMAPHORE_DATABASE_PSQL }}
+    stdin: |-
+      {{ SEMAPHORE_DATABASE_PASSWORD }}
+      {{ lookup('template', 'sql/workspace/runner.sql.j2') }}
+  vars:
+    semaphore_workspace_runner_action: hint
+  register: semaphore_workspace_hint_query
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ SEMAPHORE_DATABASE_HOST_NODE }}"
+
+- name: "🌐 Settle the DNS zone of {{ semaphore_workspace_alias }} under its DNS flavor"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspace/dns.yml"
+  when: WORKSPACE_ACTION == 'apply'

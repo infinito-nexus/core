@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/lane/__main__.py cli/contributing/update/merge/github.py
 from __future__ import annotations
 
 import io

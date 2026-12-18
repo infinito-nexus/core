@@ -11,7 +11,7 @@
   when: IS_SWARM_MODE
 
 - name: "🔍 MOBILIZON | Re-resolve hosting node + container id after the restart"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: mobilizon
     resolve_output_prefix: MOBILIZON
@@ -25,10 +25,10 @@
       - "{{ MOBILIZON_LOCAL_CID }}" # nocheck: container-exec-resolver  MOBILIZON_LOCAL_CID resolved at delegate_to runtime
       - /bin/mobilizon
       - rpc
-      - IO.puts(:ok)
+      - IO.puts("{{ mobilizon_rpc_ready }}")
   register: mobilizon_rpc_after_restart
   changed_when: false
   retries: 60
   delay: 10
-  until: mobilizon_rpc_after_restart.rc == 0
+  until: mobilizon_rpc_after_restart.rc == 0 and mobilizon_rpc_ready in mobilizon_rpc_after_restart.stdout_lines
   delegate_to: "{{ MOBILIZON_HOST_NODE }}"

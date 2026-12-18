@@ -15,13 +15,14 @@ REPO_ROOT="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 DIR_VAR_LIB="$(python3 -c "import yaml,sys;print(yaml.safe_load(open(sys.argv[1]))['DIR_VAR_LIB'])" \
 	"${REPO_ROOT}/group_vars/all/05_paths.yml")"
 
-timeout 120 bash "$(dirname "$0")/../unmount/nfs_mounts.sh" "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+# shellcheck disable=SC2086  # the lab node lists are space-separated words
+timeout 120 bash "$(dirname "$0")/../unmount/nfs_mounts.sh" ${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS} "${NFS_SERVER}" || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
 bash "$(dirname "$0")/../unmount/host_state.sh" "${DIR_VAR_LIB}"
 
 timeout 30 docker exec "${NFS_SERVER}" systemctl stop nfs-ganesha 2>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
-for _node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
+for _node in ${SWARM_LAB_ALL_NODES}; do
 	timeout 15 docker network disconnect -f "${SWARM_LAB_NETWORK}" "${_node}" 2>/dev/null
 	for _try in 1 2 3 4 5; do
 		timeout 20 docker kill -s KILL "${_node}" 2>/dev/null
@@ -32,6 +33,9 @@ for _node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
 	if timeout 15 docker inspect "${_node}" >/dev/null 2>&1; then
 		echo "WARNING: could not remove '${_node}' (kernel D-state? stuck NFS mount); a host reboot may be required." >&2
 	fi
+done
+for _peer in $(timeout 15 docker network inspect "${SWARM_LAB_NETWORK}" --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null); do
+	timeout 15 docker network disconnect -f "${SWARM_LAB_NETWORK}" "${_peer}" 2>/dev/null
 done
 timeout 30 docker network rm "${SWARM_LAB_NETWORK}" 2>/dev/null
 timeout 30 docker volume rm "${NFS_EXPORT_VOLUME}" 2>/dev/null

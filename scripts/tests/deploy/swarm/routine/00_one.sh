@@ -14,7 +14,7 @@ set -euo pipefail
 #   APP_ID                              app id under test
 #   SWARM_NAME                          cluster id
 #   INFINITO_DISTRO                     distro under test (exported by distros.sh)
-#   INFINITO_IMAGE_TAG                  tag the node image is looked up under
+#   INFINITO_IMAGE_TAG                  tag the published node image is looked up under
 #   INFINITO_RESCUE_DIAGNOSTICS_BASE    host dir the rescue snapshots land under
 #   INFINITO_SWARM_STEP_TIMEOUT_MINUTES deploy-step ceiling
 #   variant                             optional matrix variant pin
@@ -69,6 +69,7 @@ fi
 teardown_floor_seconds=120
 collect_floor_seconds=120
 index_floor_seconds=30
+rescue_margin_seconds=10
 
 # Param: $1 nominal seconds for this step
 # Param: $2 seconds to leave behind for the steps that follow it
@@ -77,7 +78,7 @@ run_within_deadline() {
 	_nominal=${1}
 	_leave=${2}
 	shift 2
-	if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then               # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
+	if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
 		_usable=$((INFINITO_CI_DISTRO_DEADLINE_EPOCH - $(date +%s) - _leave)) # nocheck: run-time state, not a configurable default
 		if [ "${_usable}" -lt 5 ]; then
 			echo "==> teardown: no budget left before the sweep deadline, skipping ${1}"
@@ -89,7 +90,7 @@ run_within_deadline() {
 		fi
 	fi
 	_rc=0
-	timeout "${_nominal}" "$@" || _rc=$?
+	RESCUE_DEADLINE="$(($(date +%s) + _nominal - rescue_margin_seconds))" timeout "${_nominal}" "$@" || _rc=$?
 	if [ "${_rc}" -eq 124 ]; then
 		echo "==> teardown: ${1} was cut off at ${_nominal}s, so whatever it collects is incomplete"
 	fi
@@ -130,7 +131,7 @@ trap 'collect_and_teardown 143' TERM
 . "${REPO_ROOT}/scripts/tests/deploy/utils/filesystem/pick.sh"
 filesystem_pick "swarm/${APP_ID}/${INFINITO_DISTRO}" node
 
-INFINITO_IMAGE="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/local.sh"):${INFINITO_IMAGE_TAG}"
+INFINITO_IMAGE="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/local.sh")"
 if docker image inspect "${INFINITO_IMAGE}" >/dev/null 2>&1; then
 	echo "==> node image: locally built ${INFINITO_IMAGE}"
 else
@@ -151,7 +152,7 @@ make setup
 source scripts/meta/env/load.sh
 
 step_timeout="$((INFINITO_SWARM_STEP_TIMEOUT_MINUTES * 60))"
-if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then                                                         # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
+if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
 	under_governor="$((INFINITO_CI_DISTRO_DEADLINE_EPOCH - $(date +%s) - INFINITO_SWARM_TEARDOWN_RESERVE_SECONDS))" # nocheck: run-time state, not a configurable default
 	if [ "${under_governor}" -le 0 ]; then
 		echo "[ERROR] no budget left under the sweep governor for the matrix deploy" >&2
@@ -187,5 +188,6 @@ fi
 bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
 bash "${SCRIPT_DIR}/07_assert_state.sh"
+bash "${SCRIPT_DIR}/08_kill_primary.sh"
 
 echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

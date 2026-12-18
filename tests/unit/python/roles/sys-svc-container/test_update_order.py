@@ -1,9 +1,12 @@
+# covers: roles/sys-svc-container/** tests/unit/*/roles/sys-svc-container/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/vars/main.yml
 import unittest
 from pathlib import Path
 
+from ansible.module_utils.parsing.convert_bool import boolean
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.resource_filter import resource_filter
+from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from utils import PROJECT_ROOT
 
 TEMPLATES = Path(PROJECT_ROOT) / "roles" / "sys-svc-container" / "templates"
@@ -14,6 +17,12 @@ BASE = {
     "compose_mode": "swarm",
     "application_id": APPLICATION_ID,
     "service_name": "openbao",
+    "db_instance": None,
+    "SWARM_SERVICE_LABEL_SEED_WAIT": "infinito.seed_wait",
+    "SWARM_SERVICE_LABEL_DB_ENDPOINT": "infinito.db_endpoint",
+    "SWARM_NODE_LABEL_HOST_ID": "infinito.host_id",
+    "SWARM_NODE_LABEL_STACK_HOST": "infinito.stack_host",
+    "SANDBOX_NODE_LABEL": "infinito.sandbox",
     "RUNTIME": "local",
     "DOCKER_RESTART_POLICY": "unless-stopped",
     "RESOURCE_CPUS": "1",
@@ -35,8 +44,11 @@ class TestUpdateOrder(unittest.TestCase):
             undefined=StrictUndefined,
             autoescape=select_autoescape(),
         )
+        env.filters["bool"] = boolean
         env.filters["resource_filter"] = resource_filter
         env.filters["swarm_restart_condition"] = lambda value: value
+        env.filters["swarm_deploy"] = swarm_deploy
+        env.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
 
         def _lookup(name, *args, **kwargs):
             if name == "applications":

@@ -112,6 +112,35 @@ class TestFetch(unittest.TestCase):
             extract.fetch("http://x/", timeout=1)
 
 
+class TestMainTrust(unittest.TestCase):
+    def _run(self, *extra: str):
+        response = unittest.mock.MagicMock()
+        response.status = 200
+        response.read.return_value = PAGE.encode()
+        response.__enter__.return_value = response
+        with (
+            unittest.mock.patch.object(
+                extract.urllib.request, "urlopen", return_value=response
+            ) as opener,
+            unittest.mock.patch.object(extract.ssl, "create_default_context") as tls,
+            unittest.mock.patch("sys.stdout"),
+        ):
+            extract.main(["https://docs.example", "web-app-x", *extra])
+        return opener.call_args.kwargs["context"], tls
+
+    def test_a_cafile_verifies_the_vhost_against_it(self) -> None:
+        context, tls = self._run("--cafile", "/ca/root.crt")
+
+        tls.assert_called_once_with(cafile="/ca/root.crt")
+        self.assertIs(context, tls.return_value)
+
+    def test_an_empty_cafile_keeps_the_default_trust(self) -> None:
+        context, tls = self._run("--cafile", "")
+
+        tls.assert_not_called()
+        self.assertIsNone(context)
+
+
 class TestBlockEntry(unittest.TestCase):
     def test_a_page_without_instructions_is_an_error(self) -> None:
         with (

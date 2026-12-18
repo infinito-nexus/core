@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/web-app-keycloak/vars/main.yml roles/web-app-wordpress/vars/main.yml
 import unittest
 import unittest.mock as mock
 

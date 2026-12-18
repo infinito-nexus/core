@@ -1,3 +1,4 @@
+# covers: default.env roles/**
 """Unit tests for `utils.cleanup.nginx_vhosts`."""
 
 from __future__ import annotations
@@ -287,6 +288,39 @@ class TestMainShim(NginxVhostsTestBase, unittest.TestCase):
             rc = main(["nonexistent"])
         self.assertEqual(rc, 0)
         self.assertIn("No nginx vhost files to remove", stdout.getvalue())
+
+    def test_candidates_lists_absent_paths_and_removes_nothing(self) -> None:
+        self._mk_role(
+            "web-app-matomo",
+            application_id="web-app-matomo",
+            canonical=[f"matomo.{DOMAIN_PRIMARY}"],
+        )
+        existing = self._touch_vhost(f"matomo.{DOMAIN_PRIMARY}", "https")
+        stdout = io.StringIO()
+        with (
+            patch.object(mod, "ROLES_DIR", self.roles_dir),
+            patch.dict(
+                os.environ,
+                {"NGINX_DIR": str(self.nginx_dir), "DOMAIN": DOMAIN_PRIMARY},
+            ),
+            redirect_stdout(stdout),
+        ):
+            rc = main(["--candidates", "matomo"])
+        self.assertEqual(rc, 0)
+        printed = stdout.getvalue().splitlines()
+        self.assertIn(str(existing), printed)
+        self.assertIn(
+            str(self.servers_dir / "http" / f"www.matomo.{DOMAIN_PRIMARY}.conf"),
+            printed,
+        )
+        self.assertTrue(existing.exists())
+
+    def test_candidates_without_an_entity_prints_usage(self) -> None:
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            rc = main(["--candidates"])
+        self.assertEqual(rc, 2)
+        self.assertIn("usage:", stderr.getvalue())
 
 
 class TestOnionVhostVariant(NginxVhostsTestBase, unittest.TestCase):
