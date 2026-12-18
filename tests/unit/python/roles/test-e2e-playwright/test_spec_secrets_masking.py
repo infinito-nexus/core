@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ._spec_secrets_fakes import (
     MASKER,
+    QUICK,
     RAW,
     TOUCH,
     VALUE,
@@ -28,6 +29,7 @@ from ._spec_secrets_fakes import (
 from ._spec_secrets_tool import detached_run, late_cid_run, ready, stopped_run
 
 RUN_CODE = 3
+PRODUCTION_REMOVAL_BOUND = (QUICK[1], QUICK[0])
 FRAGMENT = "\N{LATIN SMALL LETTER E WITH ACUTE} \U0001f600 "
 HALF_LINE = (
     "import sys, time; sys.stdout.write('sta'); sys.stdout.flush(); time.sleep(30)"
@@ -326,7 +328,7 @@ class TestSpecSecretsMasking(unittest.TestCase):
         self,
     ) -> None:
         self.assertEqual(
-            detached_run(False, slow=True),
+            detached_run(False, PRODUCTION_REMOVAL_BOUND, slow=True),
             ["masker 0", "published masked", "container alive False"],
         )
 
