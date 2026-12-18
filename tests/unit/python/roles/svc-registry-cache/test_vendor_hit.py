@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 
 SCRIPT = PROJECT_ROOT / "roles/svc-registry-cache/files/test/vendor_hit.py"
 IMAGE = "ghcr.io/jwilder/dockerize"
@@ -62,8 +63,8 @@ class _Cache:
         staged.write_bytes(PAYLOAD)
         staged.replace(path)
 
-    def serve(self, digest: str) -> bytes:
-        return self.path(digest).read_bytes()
+    def serve(self, digest: str) -> str:
+        return read_text(str(self.path(digest)))
 
 
 class TestSecondPull(unittest.TestCase):
