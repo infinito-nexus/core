@@ -30,6 +30,7 @@ RENDER = next(
     if task["name"].startswith("🧾 Render")
 )["ansible.builtin.set_fact"]
 NIC = "restricted.devices.nic"
+NETWORKS = "restricted.networks.access"
 OTHER_IP = "192.168.244.11"
 WLAN = {"type": "nic", "nictype": "physical", "parent": "wlan0", "name": "wlan0"}
 
@@ -71,11 +72,15 @@ class TestInstanceWifi(unittest.TestCase):
         devices, project = _applied(_container("wlan0"))
         self.assertEqual(devices["wifi"], WLAN)
         self.assertEqual(project[NIC], "allow")
+        self.assertEqual(
+            project[NETWORKS], f"{INCUS['instance_network']['name']},wlan0"
+        )
 
     def test_without_wifi_the_project_stays_on_managed_nics(self):
         devices, project = _applied(_container(None))
         self.assertNotIn("wifi", devices)
         self.assertEqual(project[NIC], "managed")
+        self.assertEqual(project[NETWORKS], INCUS["instance_network"]["name"])
 
     def test_each_invalid_wifi_is_refused_before_any_change(self):
         for case, instances in INVALID_DECLARATIONS.items():
