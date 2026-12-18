@@ -211,6 +211,13 @@ class TestApply(unittest.TestCase):
         self.assertEqual(kept[0]["pin_distro"], "debian")
         self.assertEqual(kept[0]["pin_filesystem"], "zfs")
 
+    def test_only_an_explicit_variant_marks_the_row_pinned(self) -> None:
+        explicit = selection.apply(_ROWS, selection.parse_list("web-app-a#0"))
+        name_only = selection.apply(_ROWS, selection.parse_list("web-app-b"))
+        self.assertEqual(
+            [explicit[0]["pin_explicit"], name_only[0]["pin_explicit"]], [True, False]
+        )
+
     def test_the_pinned_architecture_rides_along_too(self) -> None:
         kept = selection.apply(_ROWS, selection.parse_list("web-app-a#0:arm64"))
         self.assertEqual(kept[0]["pin_architecture"], "arm64")
@@ -262,6 +269,17 @@ class TestApply(unittest.TestCase):
         self.assertEqual(
             [(row["variant"], row["pin_mode"]) for row in kept],
             [(0, "swarm"), (1, None)],
+        )
+
+    def test_an_explicit_variant_survives_an_equal_role_token_before_it(
+        self,
+    ) -> None:
+        kept = selection.apply(
+            _ROWS, selection.parse_list("web-app-a@compose web-app-a#0@compose")
+        )
+        self.assertEqual(
+            [(row["variant"], row["pin_explicit"]) for row in kept],
+            [(0, True), (1, False)],
         )
 
     def test_two_pins_on_one_role_keep_their_own_axes(self) -> None:

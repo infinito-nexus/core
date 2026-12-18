@@ -306,6 +306,20 @@ def names(pins: Iterable[Pin]) -> str:
     return " ".join(dict.fromkeys(pin.app for pin in pins))
 
 
+def _explicit_by_axes(pins: Iterable[Pin]) -> dict[tuple[Any, ...], bool]:
+    """Args:
+        pins: the tokens that select one row, in token order.
+
+    Returns:
+        one entry per distinct ``Pin.axes``, in first-seen order, True when any
+        token with those axes names a variant explicitly.
+    """
+    explicit: dict[tuple[Any, ...], bool] = {}
+    for pin in pins:
+        explicit[pin.axes] = explicit.get(pin.axes, False) or bool(pin.variants)
+    return explicit
+
+
 def apply(
     rows: Sequence[Mapping[str, Any]], pins: Sequence[Pin]
 ) -> list[dict[str, Any]]:
@@ -360,21 +374,21 @@ def apply(
             and (not pin.variants or row.get("variant") in pin.variants)
         ]
         matched.update(index for index, _pin in hits)
-        narrowing = [(index, pin) for index, pin in hits if pin.pinned]
-        seen: set[tuple[Any, ...]] = set()
-        for _index, pin in narrowing or hits[:1]:
-            if pin.axes in seen:
-                continue
-            seen.add(pin.axes)
+        narrowing = [pin for _index, pin in hits if pin.pinned]
+        chosen = narrowing or [pin for _index, pin in hits[:1]]
+        for (mode, net, distro, filesystem, arch, vpn), pinned in _explicit_by_axes(
+            chosen
+        ).items():
             kept.append(
                 {
                     **row,
-                    "pin_mode": pin.mode,
-                    "pin_network": pin.network,
-                    "pin_distro": pin.distro,
-                    "pin_filesystem": pin.filesystem,
-                    "pin_architecture": pin.architecture,
-                    "pin_vpn": pin.vpn,
+                    "pin_mode": mode,
+                    "pin_network": net,
+                    "pin_distro": distro,
+                    "pin_filesystem": filesystem,
+                    "pin_architecture": arch,
+                    "pin_vpn": vpn,
+                    "pin_explicit": pinned,
                 }
             )
     for index, pin in enumerate(pins):
