@@ -41,6 +41,7 @@ jobs:
       scope: ${{ steps.resolve.outputs.scope }}
       run_ci_orchestrator: ${{ steps.resolve.outputs.run_ci_orchestrator }}
       fast_lane: ${{ steps.lane.outputs.fast_lane }}
+      deploy: ${{ steps.resolve.outputs.deploy }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -139,8 +140,8 @@ jobs:
       distros: "arch debian ubuntu fedora centos"
       whitelist: ${{ needs.detect-affected-roles.outputs.whitelist }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
-      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' }}
-      workspace: ${{ needs.detect-pr-scope.outputs.fast_lane == 'true' && 'false' || 'auto' }}
+      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
+      workspace: ${{ (needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
 
   prepare-fork-merge-ref:
     needs:
