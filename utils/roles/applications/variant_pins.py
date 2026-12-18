@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import yaml
@@ -84,30 +84,51 @@ def _service_key_lines(text: str) -> dict[int, dict[str, int]]:
     return per_variant
 
 
-@functools.cache
-def pins_of(role: str, *, roles_dir: str) -> dict[int, dict[str, str]]:
-    """Map variant index -> {partner role: target} for one role's variants."""
+def pin_lines(role: str, *, roles_dir: str) -> Iterator[tuple[int, str, re.Match]]:
+    """
+    Args:
+        role: the role whose ``meta/variants.yml`` is read.
+        roles_dir: the roles tree.
+
+    Returns:
+        (variant index, service key, pin match) per pin, in file order.
+
+    Raises:
+        VariantPinError: a line starts a pin whose target does not parse.
+    """
     path = Path(roles_dir) / role / ROLE_FILE_META_VARIANTS
     if not path.is_file():
-        return {}
+        return
     text = read_text(str(path))
     lines = text.splitlines()
-    found: dict[int, dict[str, str]] = {}
     for index, keys in _service_key_lines(text).items():
-        for _service_key, line_no in sorted(keys.items(), key=lambda kv: kv[1]):
+        for service_key, line_no in sorted(keys.items(), key=lambda kv: kv[1]):
             if line_no == 0:
                 continue
             line = lines[line_no - 1]
             match = PIN.search(line)
-            if not match:
-                if PIN_START.search(line):
-                    raise VariantPinError(
-                        f"{path}:{line_no}: malformed variant pin "
-                        f"{line.strip()!r}; expected {PIN_FORMS}"
-                    )
-                continue
-            partner, target = match.group(1), match.group(2).lower()
-            found.setdefault(index, {})[partner] = target
+            if match:
+                yield index, service_key, match
+            elif PIN_START.search(line):
+                raise VariantPinError(
+                    f"{path}:{line_no}: malformed variant pin "
+                    f"{line.strip()!r}; expected {PIN_FORMS}"
+                )
+
+
+@functools.cache
+def pins_of(role: str, *, roles_dir: str) -> dict[int, dict[str, str]]:
+    """
+    Args:
+        role: the role whose ``meta/variants.yml`` is read.
+        roles_dir: the roles tree.
+
+    Returns:
+        variant index -> {partner role: target}.
+    """
+    found: dict[int, dict[str, str]] = {}
+    for index, _service_key, match in pin_lines(role, roles_dir=roles_dir):
+        found.setdefault(index, {})[match.group(1)] = match.group(2).lower()
     return found
 
 
