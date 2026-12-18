@@ -27,7 +27,7 @@ from ._trigger_fakes import (
 )
 
 
-class TestTriggerMain(_Stubbed):
+class TestTriggerMain(_Stubbed, unittest.TestCase):
     def test_default_triggers_all(self) -> None:
         trial = run_trigger([])
         self.assertEqual(trial.rc, 0)
