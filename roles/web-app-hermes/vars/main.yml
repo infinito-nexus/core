@@ -23,3 +23,6 @@ HERMES_DESIGN_THEME_PATH_HOST: "{{ [ lookup('container', application_id, 'direct
 HERMES_DOCKER_USER_ID: "{{ lookup('users', 'hermes-container').uid }}"
 HERMES_DOCKER_GROUP_ID: "{{ lookup('users', 'hermes-container').gid }}"
 HERMES_MCP_SERVERS: "{{ MCP_DISCOVERED_SERVERS if (lookup('config', application_id, 'mcp.enabled') | bool) else [] }}"
+HERMES_MATRIX_E2EE_MODE: "{{ lookup('config', application_id, 'server.matrix.e2ee_mode') }}"
+HERMES_MATRIX_RECOVERY_KEY_OUTPUT_FILE: "{{ lookup('config', application_id, 'server.matrix.recovery_key_output_file') }}"
+HERMES_MATRIX_FREE_RESPONSE_ROOMS: "{{ lookup('config', application_id, 'server.matrix.free_response_rooms') | join(',') }}"
