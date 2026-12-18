@@ -9,8 +9,10 @@ from .inventory import declared_specs, groups_of, topology_of
 from .plan import plan_mesh, primary_meshes
 from .write import (
     existing_addresses,
+    existing_endpoints,
     existing_public_keys,
     prune_foreign_meshes,
+    verify_public_keys,
     write_mesh,
 )
 
@@ -89,7 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         metavar="HOST=ADDRESS",
         help=(
             "underlay address peers dial for HOST; repeatable, a host left out "
-            "is dialled by its inventory name"
+            "keeps the endpoint stored in host_vars, else is dialled by its "
+            "inventory name"
         ),
     )
     parser.add_argument(
@@ -167,6 +170,16 @@ def main(argv: list[str] | None = None) -> int:
             if args.rotate
             else existing_public_keys(host_vars_dir, all_hosts, spec.name)
         )
+        try:
+            verify_public_keys(
+                host_vars_dir,
+                {host: key for host, key in held.items() if host not in keyed_here},
+                vault_password_file,
+                host_vault_password_files,
+            )
+        except (TypeError, ValueError) as error:
+            print(f"[FATAL] {error}", file=sys.stderr)
+            return 1
         held.update(keyed_here)
         try:
             mesh = plan_mesh(
@@ -176,6 +189,9 @@ def main(argv: list[str] | None = None) -> int:
                 controller=(args.controller if spec.name == controller_mesh else None),
                 endpoints=endpoints,
                 addresses=existing_addresses(host_vars_dir, all_hosts, spec.name),
+                stored_endpoints=existing_endpoints(
+                    host_vars_dir, all_hosts, spec.name
+                ),
             )
         except ValueError as error:
             print(f"[FATAL] {error}", file=sys.stderr)

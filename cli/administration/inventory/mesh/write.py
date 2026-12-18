@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.comments import CommentedMap, CommentedSeq, TaggedScalar
 
 from cli.administration.inventory.ruamel_io import (
     dump_document,
@@ -10,6 +10,7 @@ from cli.administration.inventory.ruamel_io import (
     load_document,
     vault_value,
 )
+from utils.handler.vault import VaultHandler
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.networks.mesh import (
     APPLICATION_ID,
@@ -19,7 +20,7 @@ from utils.networks.mesh import (
     owned_interface,
 )
 
-from .keys import is_valid_public_key
+from .keys import is_valid_public_key, public_key_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -88,6 +89,55 @@ def existing_public_keys(
     return found
 
 
+def verify_public_keys(
+    host_vars_dir: Path,
+    held: dict[str, str],
+    vault_password_file: Path,
+    host_vault_password_files: dict[str, Path],
+) -> None:
+    """
+    Args:
+        host_vars_dir: directory holding one ``<host>.yml`` per member.
+        held: hostname to the public key about to be reused.
+        vault_password_file: password file the private keys are encrypted with.
+        host_vault_password_files: hostname to the password file its own
+            private key is encrypted with instead of ``vault_password_file``.
+
+    Raises:
+        TypeError: a private key is not vaulted, naming the host.
+        ValueError: a private key does not decrypt or does not match, naming
+            the host and never the key.
+    """
+    password_files = dict.fromkeys(held, vault_password_file)
+    password_files.update(host_vault_password_files)
+    for host, public_key in sorted(held.items()):
+        credentials = (
+            load_document(host_vars_path(host_vars_dir, host))
+            .get("applications", {})
+            .get(APPLICATION_ID, {})
+            .get(SECRETS_KEY, {})
+            .get(CREDENTIALS_KEY, {})
+        )
+        vaulted = credentials[private_key_name()]
+        if not isinstance(vaulted, TaggedScalar):
+            raise TypeError(f"{host}: {private_key_name()} is not a !vault value")
+        password_file = password_files[host]
+        try:
+            derived = public_key_of(
+                VaultHandler(str(password_file)).decrypt(str(vaulted.value))
+            )
+        except ValueError as error:
+            raise ValueError(
+                f"{host}: the vaulted {private_key_name()} does not decrypt "
+                f"to a key with {password_file}"
+            ) from error
+        if derived != public_key:
+            raise ValueError(
+                f"{host}: the stored public key does not belong to the vaulted "
+                f"{private_key_name()}; repair its host_vars or rerun with --rotate"
+            )
+
+
 def existing_addresses(
     host_vars_dir: Path, hosts: list[str], mesh_name: str
 ) -> dict[str, str]:
@@ -102,6 +152,36 @@ def existing_addresses(
         address = (entry or {}).get("address")
         if isinstance(address, str) and address.strip():
             found[host] = address.strip()
+    return found
+
+
+def existing_endpoints(
+    host_vars_dir: Path, hosts: list[str], mesh_name: str
+) -> dict[str, str]:
+    """
+    Args:
+        host_vars_dir: directory holding one ``<host>.yml`` per member.
+        hosts: every host whose own entry lists peers to read.
+        mesh_name: the mesh whose peer entries are read.
+
+    Returns:
+        hostname to its stored endpoint, absent where peers dial the hostname.
+    """
+    found: dict[str, str] = {}
+    for host in sorted(hosts):
+        path = host_vars_path(host_vars_dir, host)
+        if not path.exists():
+            continue
+        entry = owned_interface(
+            load_document(path).get("applications", {}), host, mesh_name
+        )
+        for peer in (entry or {}).get("peers") or []:
+            if not isinstance(peer, dict):
+                continue
+            peer_host = peer.get("host")
+            endpoint = peer.get("endpoint")
+            if isinstance(endpoint, str) and endpoint.strip() not in ("", peer_host):
+                found.setdefault(peer_host, endpoint.strip())
     return found
 
 
