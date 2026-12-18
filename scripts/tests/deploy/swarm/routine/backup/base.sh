@@ -226,8 +226,14 @@ fi
 echo "    marker present on encrypted USB"
 
 echo "==> [6/9] tear the stack down completely (full disaster) before recovery"
+_consumers=()
 if has_swarm_service; then
-	docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/rm_wait.sh" "${STACK_NAME}"
+	_consumer_list="$(docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/consumers.sh" "${STACK_NAME}")"
+	read -r -a _consumers <<<"${_consumer_list//$'\n'/ }"
+	for _stack in "${_consumers[@]}" "${STACK_NAME}"; do
+		echo "    removing stack ${_stack}"
+		docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/rm_wait.sh" "${_stack}"
+	done
 	for _node in "${WRK1}" "${WRK2}" "${MGR}"; do
 		docker exec "${_node}" bash "${BKP_IN_NODE}/04_stack/net_gone.sh" "${STACK_NAME}"
 	done
@@ -381,5 +387,5 @@ fi
 docker exec "${BACKUP_NODE}" rm -rf "${RESTORE_ROOT:?}"
 echo "==> recovery complete via the recover CLI: device -> nfs export, plus the volume and secrets legs reported above"
 echo "    the matrix update pass boots the stack onto the recovered export; verify_recovered_marker.sh asserts the live marker there"
-printf 'DR_TOKEN=%s\nDR_MARKER=%s\nNFS_SERVER=%s\nNFS_VOL_DIR=%s\n' \
-	"${DR_TOKEN}" "${DR_MARKER}" "${NFS_SERVER}" "${NFS_VOL_DIR}" >"${DR_VERIFY_ENV}"
+printf 'DR_TOKEN=%s\nDR_MARKER=%s\nNFS_SERVER=%s\nNFS_VOL_DIR=%s\nMGR=%s\nBKP_IN_NODE=%s\nDR_REMOVED_STACKS="%s"\n' \
+	"${DR_TOKEN}" "${DR_MARKER}" "${NFS_SERVER}" "${NFS_VOL_DIR}" "${MGR}" "${BKP_IN_NODE}" "${_consumers[*]}" >"${DR_VERIFY_ENV}"
