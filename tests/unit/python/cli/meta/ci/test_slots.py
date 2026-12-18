@@ -186,9 +186,9 @@ class TestChunkArithmetic(unittest.TestCase):
         with (
             _tree() as tmp,
             mock.patch.dict("os.environ", {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "1"}),
+            self.assertRaises(SystemExit),
         ):
-            with self.assertRaises(SystemExit):
-                slots.available(Path(tmp))
+            slots.available(Path(tmp))
 
     def test_rows_per_sweep_never_exceeds_the_run_job_cap(self) -> None:
         with _tree() as tmp, mock.patch.dict("os.environ", _SETTINGS):
