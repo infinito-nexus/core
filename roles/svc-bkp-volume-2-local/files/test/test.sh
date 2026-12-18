@@ -167,6 +167,9 @@ fi
 
 if swarm_node; then
     echo "SKIP: swarm node; the restore half needs compose lifecycle control, so it is drilled by scripts/tests/deploy/swarm/routine/backup"
+    trap - EXIT
+    rm -rf -- "${SEEDED_GENERATION:?}" "${REPO_DIR:?}/${NEWEST_GENERATION:?}"
+    echo "OK: dropped the generations ${SEEDED_GENERATION##*/} and ${NEWEST_GENERATION} this drill forced, so the swarm DR drill gets back their disk"
     echo "FIRST PASS COMPLETE: backup verified and proven to carry the live payload"
     exit 0
 fi

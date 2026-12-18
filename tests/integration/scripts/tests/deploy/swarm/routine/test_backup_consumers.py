@@ -37,9 +37,7 @@ class TestBackupConsumers(unittest.TestCase):
             stub_dir = Path(tmp)
             (stub_dir / "nets").write_text("".join(f"{net}\n" for net in nets))
             (stub_dir / "services").write_text(
-                "".join(
-                    f"svc{index} {line}\n" for index, line in enumerate(services)
-                )
+                "".join(f"svc{index} {line}\n" for index, line in enumerate(services))
             )
             docker = stub_dir / "docker"
             docker.write_text(STUB)
