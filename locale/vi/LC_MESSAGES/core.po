@@ -746,6 +746,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Vai trò chung của việc cài đặt doli CLI và áp dụng các bản đồ giao tiếp dotfile được thông qua bởi các vai trò khác"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -815,6 +819,14 @@ msgstr "Việc cung cấp máy chủ để phơi bày dự án pyproject.toml ph
 msgctxt "role:user-root:description"
 msgid "Host-level role provisioning a root RSA 4096-bit SSH key pair for secure automated administrative access"
 msgstr "Chỉ định tên máy 4096- cặp chìa khóa SSH để bảo mật truy cập hành chính tự động"
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-openbao:description"
@@ -1513,6 +1525,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "Kiểm tra sức khỏe đã lên lịch cho việc sử dụng đĩa tập tin, cảnh báo khi bất kỳ gắn kết nào vượt quá ngưỡng cảnh báo của nó"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2110,6 +2126,10 @@ msgstr "Đường dẫn cấu trúc cây tài sản đã phân loại cho việc
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
 msgstr "Phòng thu hình ảnh Code Trình biên tập trạm làm việc theo một hương vị chọn được, mang theo phần mở rộng của các đại diện máy triển khai"
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:web:title"

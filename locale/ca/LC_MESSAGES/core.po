@@ -747,6 +747,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Funció genèrica Instal· lant la línia CLI del puntli i aplicar mapes simbòlics de punttfile passats per altres funcions"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -816,6 +820,14 @@ msgstr "Interrupció a nivell remot per a exposar el projecte pyproject.toml for
 msgctxt "role:user-root:description"
 msgid "Host-level role provisioning a root RSA 4096-bit SSH key pair for secure automated administrative access"
 msgstr "Funció de nivell remot que provisional una RSA arrelName 4096- Parell de claus SSH per a un accés administratius segur"
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-openbao:description"
@@ -1516,6 +1528,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "Comprovació de salut planificada per l' ús del disc de fitxers, alertant quan qualsevol muntatge excedeixi el seu llindar d' avís"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2119,6 +2135,10 @@ msgstr "Disposició de l' actiu creat per a l' enviament CDN amb fitxers compart
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
 msgstr "Visual Studio Code L'editor de treball en un sabor escollit, portant les extensions dels agents que la màquina col·loca"
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:web:title"

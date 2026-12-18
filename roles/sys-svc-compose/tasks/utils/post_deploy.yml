@@ -21,6 +21,7 @@
   environment:
     STACK: "{{ application_id | entity_name }}"
     FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
+    DIAGNOSE: "{{ BIN_DIAGNOSE }}"
   register: _swarm_tasks_ready
   retries: "{{ swarm_stack_converge_retries }}"
   delay: 2

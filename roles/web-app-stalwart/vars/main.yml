@@ -12,6 +12,8 @@ container_port: "{{ lookup('config', application_id, 'services.stalwart.ports.in
 STALWART_LOCAL_BASE_URL: "http://localhost:{{ container_port }}"
 STALWART_JMAP_URL: "{{ STALWART_LOCAL_BASE_URL }}/jmap/"
 STALWART_LOG_DIR: "{{ lookup('volume', application_id, 'data').target }}"
+STALWART_LOG_PREFIX: "{{ lookup('config', application_id, 'services.stalwart.log.prefix') }}"
+STALWART_LOG_ROTATE: "{{ lookup('config', application_id, 'services.stalwart.log.rotate') }}"
 STALWART_BAN_TRACER:
   "@type": "Stdout"
   buffered: false

@@ -66,6 +66,7 @@ discourse:
   shared: true
   enabled: true # nocheck: dynamic-flag
   name: discourse
+  log_dir: /var/discourse/shared/standalone/log/var-log
   ref: 344398905fb87b34a48935453ffb2e681fa35d18
   min_storage: 15GB
   repository: https://github.com/discourse/discourse_docker.git
@@ -164,3 +165,11 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+wazuh:
+  bond: 1
+  enabled: true
+  shared: false
+  rule_block: 107600
+  canary: true
+  host_log_files:
+    - "{{ [lookup('config', 'web-app-discourse', 'services.discourse.log_dir'), 'nginx', 'access.log'] | path_join }}"

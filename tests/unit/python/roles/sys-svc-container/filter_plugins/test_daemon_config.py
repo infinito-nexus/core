@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.container_logging import daemon_log_opts
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
@@ -34,7 +35,11 @@ def _shim(exists):
 
 
 def _lookup(name, *_args, **_kwargs):
-    return {"container_dns": ["10.208.0.1"], "config": 5001}[name]
+    return {
+        "container_dns": ["10.208.0.1"],
+        "config": 5001,
+        "container_logging": daemon_log_opts(),
+    }[name]
 
 
 def _render(**overrides):
@@ -164,10 +169,10 @@ class TestMerge(unittest.TestCase):
 
     def test_the_render_wins_on_a_managed_key(self):
         merged = self._merge(
-            {"userland-proxy": True, "log-driver": "journald"}, _BARE_COMPOSE
+            {"userland-proxy": True, "log-driver": "json-file"}, _BARE_COMPOSE
         )
         self.assertIs(merged["userland-proxy"], False)
-        self.assertEqual(merged["log-driver"], "json-file")
+        self.assertEqual(merged["log-driver"], "journald")
 
     def test_a_managed_key_the_render_drops_goes(self):
         swarm_manager = _render(DEPLOYMENT_MODE="swarm", IS_STACK_HOST=True)

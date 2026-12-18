@@ -1,6 +1,9 @@
 ---
 svc-container:
   lifecycle: beta
+  log_rate_limit:
+    interval_sec: 30
+    burst: 50000
   required_by:
     compose:
       categories: [web]

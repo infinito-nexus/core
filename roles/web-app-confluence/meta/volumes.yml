@@ -5,3 +5,12 @@ data:
   mounts:
     - service: confluence
       target: "/var/atlassian/application-data/confluence"
+logs:
+  type: volume
+  name: confluence_logs
+  backup: false
+  log_files:
+    - confluence_access.*.log
+  mounts:
+    - service: confluence
+      target: /opt/atlassian/confluence/logs

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.container_logging import daemon_log_opts
 from utils import PROJECT_ROOT
 from utils.domains.default_primary import default_domain_primary
 
@@ -32,6 +33,8 @@ DNS_SERVERS = ["192.0.2.53"]
 def _lookup(name, *_args, **_kwargs):
     if name == "container_dns":
         return DNS_SERVERS
+    if name == "container_logging":
+        return daemon_log_opts()
     raise AssertionError(f"unexpected lookup: {name}")
 
 

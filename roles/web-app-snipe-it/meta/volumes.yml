@@ -6,6 +6,17 @@ data:
     - service: snipe-it
       target: /var/lib/snipeit
 
+logs:
+  type: volume
+  name: snipe-it_logs
+  backup: false
+  log_rotate: true
+  log_files:
+    - access.log
+  mounts:
+    - service: snipe-it
+      target: /var/log/apache2
+
 env:
   type: config
   source: "{{ lookup('container', 'web-app-snipe-it', 'files.env') }}"

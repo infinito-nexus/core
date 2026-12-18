@@ -49,7 +49,7 @@ else
 fi
 
 if [ "${S1_FLAVOR}" = "laya" ]; then
-	pip install --no-cache-dir "laya[${laya_extras}]" huggingface_hub -r "${requirements}"
+	pip install --no-cache-dir "laya[${laya_extras}]" huggingface_hub -r "${requirements}" -r /opt/s1/requirements-laya.txt
 	IFS=',' read -ra checkpoints <<<"${S1_LAYA_CHECKPOINTS}"
 	for checkpoint in "${checkpoints[@]}"; do
 		hf_download "${checkpoint}"

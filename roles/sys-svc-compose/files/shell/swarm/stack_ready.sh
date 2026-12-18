@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${STACK:?STACK env var is required}"
 : "${FATAL_GRACE:?FATAL_GRACE env var is required}"
+: "${DIAGNOSE:?DIAGNOSE env var is required}"
 : "${DEPLOY_SINCE:=}"
 : "${DEPLOYED_SERVICES:=}"
 
@@ -49,6 +50,10 @@ report_task_states() {
 	fi
 	[ -n "${inspect}" ] || return 0
 	printf '%s\n' "${inspect}" | sed 's/^/    /' >&2
+}
+
+report_logs() {
+	"${DIAGNOSE}" service-logs "$1" >&2 || printf '  %s: %s service-logs failed\n' "$1" "${DIAGNOSE}" >&2
 }
 
 churned_past_grace() {
@@ -191,6 +196,7 @@ if [ -n "$not_running" ]; then
 		report_tasks "$svc"
 		if has_fatal_task "$svc"; then
 			echo "stuck: $svc" >&2
+			report_logs "$svc"
 			fatal=1
 		fi
 	done

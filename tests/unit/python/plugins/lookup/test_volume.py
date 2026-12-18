@@ -16,6 +16,8 @@ from typing import Any
 from unittest.mock import patch
 
 from ansible.errors import AnsibleError
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
 
 from plugins.lookup.volume import LookupModule
 
@@ -145,6 +147,19 @@ class TestVolumeLookup(unittest.TestCase):
         self.assertEqual(shared["name"], "mediawiki_shared")
         self.assertEqual(shared["semantic_name"], "shared")
         self.assertIs(shared["nfs"], True)
+
+    def test_a_jinja_source_is_rendered_before_it_is_returned(self):
+        canonical = {"vhost": {"type": "config", "source": "{{ BASE }}/vhost.conf"}}
+        lookup = LookupModule()
+        lookup._templar = Templar(loader=DataLoader(), variables={"BASE": "/opt/x"})
+        with (
+            patch(
+                "plugins.lookup.volume.get_canonical_volumes", return_value=canonical
+            ),
+            patch("plugins.lookup.volume.get_application_defaults"),
+        ):
+            result = lookup.run(["web-app-demo", "vhost"], variables={})[0]
+        self.assertEqual(result["source"], "/opt/x/vhost.conf")
 
     def test_raises_when_name_not_found(self):
         canonical = {

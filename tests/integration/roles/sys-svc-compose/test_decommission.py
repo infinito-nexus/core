@@ -294,6 +294,12 @@ class TestComposeDecommission(unittest.TestCase):
             path = self.work / "roles" / role / "tasks" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             dump_yaml(path, tasks)
+        hooks = self.work / "tasks" / "utils" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        shutil.copy(
+            PROJECT_ROOT / "tasks" / "utils" / "hooks" / "destructor.yml", hooks
+        )
+        dump_yaml(hooks / "run.yml", [])
         play = load_yaml_any(str(PROJECT_ROOT / "playbook.yml"))[0]
         dump_yaml(
             self.playbook,

@@ -1,0 +1,43 @@
+---
+- log: '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+  rule: 101300
+  level: 0
+- log: '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 502 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+  rule: 101301
+  level: 5
+- log: '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 401 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+  rule: 101302
+  level: 1
+- log:
+    - '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:01 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:02 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:03 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:04 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:05 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:06 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:07 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:08 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:09 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:10 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:11 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:12 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:13 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:14 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:15 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:16 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:17 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:18 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:19 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:20 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:21 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:22 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:23 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:24 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:25 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:26 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:27 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:28 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+    - '203.0.113.5 - - [14/Dec/2026:10:00:29 +0000] "GET /api/v1/me HTTP/1.1" 403 153 "-" "curl/8.14.1" "web-app-pixelfed"'
+  rule: 101303
+  level: 8

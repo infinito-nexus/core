@@ -14,6 +14,15 @@ data:
   mounts:
     - service: fusiondirectory
       target: /assets/fusiondirectory
+logs:
+  type: volume
+  name: fusiondirectory_logs
+  backup: false
+  log_files:
+    - "*access.log"
+  mounts:
+    - service: fusiondirectory
+      target: /logs/nginx
 design_css:
   type: config
   source: "{{ [lookup('container', 'web-app-fusiondirectory', 'directories.volumes'), 'theme.css'] | path_join }}"

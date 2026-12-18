@@ -49,6 +49,9 @@ container_backup: # nocheck: bond-baseline backup host joins outside the variant
   enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
   shared: true
 wazuh:
+  bond: 1
+  enabled: true
+  shared: true
   modes:
     compose:
       enabled: true
@@ -69,6 +72,7 @@ certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
   name: wazuh-certs-generator
+  min_valid_days: 30
   cpus: "0.2"
   mem_reservation: 64m
   mem_limit: 256m
@@ -88,9 +92,14 @@ manager:
     stop_required: true
   ports:
     internal:
-      agent_events: 1514
+      agent: 1514
       agent_registration: 1515
       api: 55000
+    local:
+      agent: 8502
+    onion:
+      # nocheck: onion-flag  agents reach the manager on the stack host itself, and an onion forward would open the event intake to anyone holding the onion address
+      agent: false
 indexer:
   healthcheck:
     test:
@@ -123,6 +132,7 @@ indexer:
       http: 8102
 console:
   image: wazuh/wazuh-dashboard
+  recovery: false
   version: "4.14.11"
   name: wazuh.dashboard
   # nocheck: min-storage-headroom  Reason: budgets room for the dashboard's own runtime state (OpenSearch Dashboards bundle/build cache rebuilt on first boot, plus exported reports and saved-object data) to grow beyond the base image, not just the image itself.

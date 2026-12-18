@@ -15,6 +15,10 @@
       only a systemd unit, so the package install below notifies a handler that would
       fail with "Could not find the requested service docker.service".
 
+- name: "🔧 Set docker.service's journald log rate limit before Docker first starts"
+  include_tasks: utils/docker_rate_limit.yml
+  when: sys_svc_container_docker_dropin is not defined
+
 - name: 🔧 Setup Docker repository on Debian and Ubuntu
   include_tasks: 00_core/debian.yml
   when: ansible_facts['distribution'] in ['Debian', 'Ubuntu']
@@ -97,6 +101,26 @@
     name: docker.service
     state: started
     enabled: true
+
+- name: "🔍 Read the log rate limit active on {{ SYS_SVC_CONTAINER_DOCKER_UNIT }}"
+  ansible.builtin.script:
+    cmd: "python/active_rate_limit.py {{ SYS_SVC_CONTAINER_DOCKER_UNIT }}"
+    executable: python3
+  register: sys_svc_container_docker_active
+  changed_when: false
+
+- name: "⚠️ Warn when Docker's active log rate limit differs from the configured one"
+  vars:
+    sys_svc_container_docker_expected: >-
+      {{ ((SYS_SVC_CONTAINER_DOCKER_RATE_LIMIT_INTERVAL_SEC | int) * 1000000) | string ~ ' ' ~ SYS_SVC_CONTAINER_DOCKER_RATE_LIMIT_BURST | string }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ SYS_SVC_CONTAINER_DOCKER_UNIT }} runs with log rate limit '{{ sys_svc_container_docker_active.stdout | trim }}'
+      (interval usec, burst; '-' means none of its own), but {{ SYS_SVC_CONTAINER_DOCKER_DROPIN }} sets
+      {{ sys_svc_container_docker_expected }}.
+      systemd applies it at the next start of {{ SYS_SVC_CONTAINER_DOCKER_UNIT }}; the role does not restart Docker,
+      because that restarts every container.
+  when: (sys_svc_container_docker_active.stdout | trim) != sys_svc_container_docker_expected
 
 - name: "🔧 Resync dockerd when containerd restarted underneath it"
   become: true

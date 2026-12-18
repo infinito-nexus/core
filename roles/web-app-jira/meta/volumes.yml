@@ -5,3 +5,12 @@ data:
   mounts:
     - service: jira
       target: "/var/atlassian/application-data/jira"
+logs:
+  type: volume
+  name: jira_logs
+  backup: false
+  log_files:
+    - access_log.*
+  mounts:
+    - service: jira
+      target: /opt/atlassian/jira/logs

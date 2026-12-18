@@ -18,6 +18,8 @@ STACK_HOST: >-
 
 swarm_stack_fatal_grace: 180
 
+swarm_stack_stuck_log_lines: 50
+
 SWARM_INGRESS_GUARDED: "{{ (swarm_ingress_read.stdout_lines | swarm_ingress_sections)['port'] | swarm_ingress_published | swarm_ingress_guarded(lookup('applications')
   | swarm_public_ports) }}"
 

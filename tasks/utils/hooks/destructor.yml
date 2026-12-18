@@ -1,0 +1,15 @@
+---
+- name: "🪝 Run the destructor hooks"
+  include_tasks: ./tasks/utils/hooks/run.yml
+  vars:
+    stage_hook_point: destructor
+
+- name: 🧪 Run CLI tests for deployed roles
+  include_role:
+    name: test-e2e-cli
+  when: RUNTIME in ['dev', 'act', 'github']
+
+- name: "🪝 Run the destructor_post hooks"
+  include_tasks: ./tasks/utils/hooks/run.yml
+  vars:
+    stage_hook_point: destructor_post

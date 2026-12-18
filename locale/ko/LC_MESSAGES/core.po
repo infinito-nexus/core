@@ -752,6 +752,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Doli CLI를 설치하고 다른 역할에 의해 통과된 dotfile symlink 매핑을 적용하는 일반적인 역할"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -822,6 +826,14 @@ msgstr "프로젝트의 폭발을 위한 호스트 레벨 프로비저닝 pyproj
 msgctxt "role:user-root:description"
 msgid "Host-level role provisioning a root RSA 4096-bit SSH key pair for secure automated administrative access"
 msgstr "호스트 레벨 역할 프로비저닝 루트 RSA 4096안전한 자동화된 관리 접근을 위한 -bit SSH 열쇠 쌍"
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-openbao:description"
@@ -1522,6 +1534,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "filesystem 디스크 사용을위한 계획 된 건강 검사, 어떤 마운트가 경고 임계 값을 초과 할 때 경고"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2131,6 +2147,10 @@ msgstr "CDN 납품을 위한 Versioned Asset-tree layout with shared, 공급 업
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
 msgstr "비주얼 스튜디오 Code 선택 가능한 맛의 워크스테이션 편집기, 에이전트의 확장을 수행 호스트 배치"
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:web:title"

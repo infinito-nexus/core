@@ -747,6 +747,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Ang papel na ginagampanan ng Generic ay nagkakabit ng doli CLI at ang paglalagay ng dotfile na mga pascupple na ipinasa ng iba pang papel"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -816,6 +820,14 @@ msgstr "Host-level probisyon para sa paglalantad ng proyekto pyproject.toml sist
 msgctxt "role:user-root:description"
 msgid "Host-level role provisioning a root RSA 4096-bit SSH key pair for secure automated administrative access"
 msgstr "Punong-lungsod na papel na nagbibigay ng ugat na RSA 4096-bit SSH ang susing pares para sa ligtas na awtomatikong pangangasiwa"
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-openbao:description"
@@ -1516,6 +1528,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "Isinaayos na pagsusuri sa kalusugan para sa paggamit ng filesystem disk, nagbababala kapag ang anumang pagtaas ay lumampas sa nagbababalang pagsisimula nito"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2122,6 +2138,10 @@ msgstr "Binigkas na asset-tree na ayos para sa CDN paghahatid na may kabahagi, t
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
 msgstr "Nakikitang Studio Code \"workstation editor \" sa isang piling lasa, dinadala ang mga extension ng mga ahente na ginagamit ng host"
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:web:title"

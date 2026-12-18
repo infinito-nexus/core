@@ -3,3 +3,8 @@
 svc-journalctl:
   lifecycle: beta
   system_max_use_percent: 2
+  system_keep_free: "15%"
+  max_retention_sec: 604800
+  rate_limit:
+    interval_sec: 30
+    burst: 10000

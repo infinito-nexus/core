@@ -19,7 +19,9 @@ The round is read from ``get_variants``, the merged view: a service the base
 Reading the override file alone would miss those and under-report.
 
 Backends are out of scope: they publish no surface, so the onion means nothing
-to them even though they carry the same consumer flag.
+to them even though they carry the same consumer flag. So is a host-agent flag
+that does not share its provider (``wazuh`` with ``shared`` not ``true``): it
+only turns on the app's rules in the agent and enables no Wazuh frontend.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import unittest
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.applications import get_variants
 from utils.cache.files import read_text
+from utils.roles.applications.services.host_agent import is_host_agent_service
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
@@ -67,6 +70,7 @@ def _collateral(
         for key, entry in services.items()
         if isinstance(entry, dict)
         and entry.get("enabled") is True
+        and not (is_host_agent_service(key) and entry.get("shared") is not True)
         and (registry.get(key) or {}).get("service_type") == "frontend"
         and (registry.get(key) or {}).get("role") not in incapable
         and (registry.get(key) or {}).get("role") != role

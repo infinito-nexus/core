@@ -2,6 +2,9 @@
 data:
   type: volume
   name: stalwart_data
+  log_rotate: true
+  log_files:
+    - stalwart.log
   mounts:
     - service: stalwart
       target: /var/lib/stalwart

@@ -1,0 +1,10 @@
+USER_LANGUAGE="{{ HOST_LL }}"
+USER_NO_STOP="y"
+USER_INSTALL_TYPE="agent"
+USER_DIR="{{ WAZUH_AGENT_DIR }}"
+USER_AUTO_START="n"
+USER_ENABLE_ACTIVE_RESPONSE="n"
+USER_AGENT_SERVER_IP="{{ WAZUH_AGENT_MANAGER_ADDRESS }}"
+{% if wazuh_agent_installed_version != '' %}
+USER_UPDATE="y"
+{% endif %}

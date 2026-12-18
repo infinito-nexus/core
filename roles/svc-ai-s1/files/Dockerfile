@@ -23,7 +23,7 @@ RUN groupadd --system --gid "${S1_GID}" "${S1_USER}" \
  && useradd --system --uid "${S1_UID}" --gid "${S1_GID}" --create-home --shell /usr/sbin/nologin "${S1_USER}"
 
 COPY build.sh entrypoint.sh /usr/local/bin/
-COPY requirements.txt /opt/s1/requirements.txt
+COPY requirements.txt requirements-laya.txt /opt/s1/
 
 RUN bash /usr/local/bin/build.sh \
  && mkdir -p "${HF_HOME}" \

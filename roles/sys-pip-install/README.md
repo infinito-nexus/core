@@ -21,8 +21,12 @@ It is intended for CLI tools that should be available globally (e.g., maintenanc
 
 ### Required
 
-- `package_name` (string)  
-  Name of the Python package to install (e.g., `dockreap`, `backup-docker-to-local`).
+Set one of the two modes:
+
+- `package_name` (string or list)  
+  Name of the Python package to install (e.g., `dockreap`, `backup-docker-to-local`), system-wide with `global_install: true`.
+- `requirements_files` (list) together with `virtualenv_path` (absolute path)  
+  Requirements files installed in list order into the isolated venv at `virtualenv_path`, which the role creates with `python3 -m venv` when missing. List a file that pins `pip` itself first, so the later files install with that pip. Hash lines in a file are enforced by pip. The role registers `sys_pip_install_result`, whose `changed` tells the caller whether anything was installed.
 
 ## Notes / Caveats
 
