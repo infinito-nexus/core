@@ -9,7 +9,8 @@ endpoint answers 401 to.
 
 The rule ties two sites to one variable: the ``vars/main.yml`` definition that
 reads the declared credential key, and the ``ADAPTER_BEARER`` the sidecar is
-started with.
+started with, which the role hands to ``svc-ai-mcp-adapter`` as
+``mcp_adapter_env`` in its tasks so it lands in ``adapter.env``.
 
 Suppression (see ``docs/contributing/actions/testing/suppression.md``):
 
@@ -64,11 +65,14 @@ def _variables_reading(role: Path, credential_key: str) -> set[str]:
 
 
 def _starts_sidecar_with(role: Path, variables: set[str]) -> bool:
-    """Return whether a template starts the sidecar with one of those names."""
+    """Return whether the role starts the sidecar with one of those names."""
+    sources = sorted(role.glob("templates/**/*.j2")) + sorted(
+        role.glob("tasks/**/*.yml")
+    )
     return any(
         variable in line
-        for template in sorted(role.glob("templates/**/*.j2"))
-        for line in read_text(str(template)).splitlines()
+        for source in sources
+        for line in read_text(str(source)).splitlines()
         if _ADAPTER_ENV in line
         for variable in variables
     )

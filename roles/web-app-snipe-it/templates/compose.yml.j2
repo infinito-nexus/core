@@ -18,7 +18,7 @@
 
   {% if SNIPEIT_MCP_ENABLED | bool %}
   {% set service_name = SNIPEIT_MCP_SERVICE_KEY %}
-  {% set docker_compose_env = [SNIPEIT_MCP_INSTANCE_DIR, 'upstream.env'] | path_join %}
+  {% set docker_compose_env = [[SNIPEIT_MCP_INSTANCE_DIR, 'upstream.env'] | path_join, [SNIPEIT_MCP_INSTANCE_DIR, 'adapter.env'] | path_join] %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'snipeitmcp') }}
@@ -37,9 +37,8 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file snipeitmcp overrides docker_compose_env with mcp/upstream.env, so the role's templates/env.j2 never reaches it and these keys would instead land in the primary snipe-it container, which must not receive ADAPTER_BEARER; ADAPTER_CONTRACT also carries compose $$ escaping that an env_file would not unescape
+    environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ SNIPEIT_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ SNIPEIT_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ SNIPEIT_MCP_PORT }}"
     expose:
       - "{{ SNIPEIT_MCP_PORT }}"

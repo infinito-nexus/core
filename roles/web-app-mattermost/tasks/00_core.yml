@@ -33,6 +33,8 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
   vars:
     mcp_adapter_instance_dir: "{{ MATTERMOST_MCP_INSTANCE_DIR }}"
+    mcp_adapter_env:
+      ADAPTER_BEARER: "{{ MATTERMOST_MCP_BEARER }}"
     mcp_adapter_upstream_key: true
   when: MATTERMOST_MCP_ENABLED | bool
 
