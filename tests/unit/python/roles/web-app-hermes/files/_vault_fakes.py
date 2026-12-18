@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -31,6 +32,8 @@ USER = "agent"
 APP_PASSWORD = "app-password-placeholder"
 MASTER = "master-password-placeholder"
 VALUE_FLAGS = {"-L", "-u", "--url", "--notes", "-a"}
+SHAREABLE = "/Uploads"
+SHARE_LINK = "https://cloud.example/s/share-token-placeholder"
 CLOCK = itertools.count(1)
 
 
@@ -182,6 +185,9 @@ class Store:
         self.folders: set = set()
         self.mkcols: list = []
         self.mkcol_refusal: int | None = None
+        self.shares: list = []
+        self.share_refusal: int | None = None
+        self.unshares: list = []
 
     def etag(self) -> str:
         return f'"v{self.version}"'
@@ -230,6 +236,26 @@ def _handler(store: Store) -> type:
             else:
                 store.folders.add(self.path)
                 self._reply(201)
+
+        def do_POST(self) -> None:
+            if not self._authorized():
+                return
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            form = dict(urllib.parse.parse_qsl(body))
+            store.shares.append(
+                {"path": self.path, "api": self.headers.get("OCS-APIRequest"), **form}
+            )
+            if store.share_refusal is not None:
+                self._reply(store.share_refusal)
+                return
+            data = {"id": len(store.shares), "url": SHARE_LINK}
+            self._reply(200, json.dumps({"ocs": {"data": data}}).encode())
+
+        def do_DELETE(self) -> None:
+            if not self._authorized():
+                return
+            store.unshares.append(self.path)
+            self._reply(200)
 
         def do_PUT(self) -> None:
             if not self._authorized():
@@ -281,6 +307,7 @@ class VaultCase:
     def env(self, exports: dict | None = None, importable: list | None = None) -> dict:
         return {
             "HERMES_VAULT_IMPORTABLE_ENV": json.dumps(importable or []),
+            "HERMES_VAULT_SHAREABLE_PATHS": json.dumps([SHAREABLE]),
             "HERMES_VAULT_URL": f"http://127.0.0.1:{self.server.server_address[1]}/",
             "HERMES_VAULT_USER": USER,
             "HERMES_VAULT_PATH": self.store.path,

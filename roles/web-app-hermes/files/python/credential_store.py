@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import subprocess
 import sys
 import tempfile
 import time
@@ -11,12 +10,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 WEBDAV_FILE = "webdav.py"
+KEEPASS_FILE = "keepass.py"
 BOOTSTRAP_KEYS = ("vault_nextcloud_app_password", "vault_master_password")
 ATTEMPTS = 5
 PASSWORD_LENGTH = 32
 PASSWORD_LENGTH_MIN = 16
 PASSWORD_LENGTH_MAX = 128
-HIDDEN_ATTRIBUTES = ("Password",)
 DAV_ROOT = "remote.php/dav/files"
 MISSING = "the database does not exist; the deploy creates it with 'init'"
 SETTINGS = {
@@ -29,33 +28,19 @@ SETTINGS = {
 Runner = Callable[[list, str], "tuple[int, str, str]"]
 
 
-def _load_webdav() -> object:
-    spec = importlib.util.spec_from_file_location(
-        "infinito_webdav", Path(__file__).with_name(WEBDAV_FILE)
-    )
+def _load(name: str, file: str) -> object:
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(file))
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-webdav = _load_webdav()
+webdav = _load("infinito_webdav", WEBDAV_FILE)
+keepass = _load("infinito_keepass", KEEPASS_FILE)
 VaultError = webdav.VaultError
 WebDav = webdav.WebDav
-
-
-def subprocess_runner(argv: list, stdin: str) -> tuple[int, str, str]:
-    """Args:
-        argv: the command line.
-        stdin: its standard input.
-
-    Returns:
-        Exit code, standard output and standard error.
-    """
-    result = subprocess.run(
-        argv, input=stdin, capture_output=True, text=True, check=False
-    )
-    return result.returncode, result.stdout, result.stderr
+subprocess_runner = keepass.subprocess_runner
 
 
 def load_bootstrap(path: str) -> dict:
@@ -188,23 +173,6 @@ def _audit(log: str, action: str, entry: str, outcome: str) -> None:
         )
 
 
-def _fields(text: str) -> dict:
-    fields = {}
-    for line in text.splitlines():
-        name, separator, value = line.partition(": ")
-        if separator and name not in HIDDEN_ATTRIBUTES:
-            fields[name] = value
-    return fields
-
-
-def _changes(username: str, url: str, notes: str) -> list:
-    return (
-        (["-u", username] if username else [])
-        + (["--url", url] if url else [])
-        + (["--notes", notes] if notes else [])
-    )
-
-
 class Vault:
     def __init__(self, settings: Settings, runner: Runner = subprocess_runner) -> None:
         secrets = load_bootstrap(settings.bootstrap)
@@ -306,7 +274,7 @@ class Vault:
         Returns:
             The entry's attributes without its password.
         """
-        return _fields(self._read("show", entry))
+        return keepass.fields(self._read("show", entry))
 
     def secret(self, entry: str) -> str:
         """Args:
@@ -347,7 +315,7 @@ class Vault:
                 "-g",
                 "-L",
                 str(length),
-                *_changes(username, url, notes),
+                *keepass.changes(username, url, notes),
                 "--",
                 database,
                 entry,
@@ -380,7 +348,7 @@ class Vault:
                 "edit",
                 "-q",
                 *generated,
-                *_changes(username, url, notes),
+                *keepass.changes(username, url, notes),
                 "--",
                 database,
                 entry,
@@ -474,18 +442,30 @@ class Vault:
             raise VaultError(f"{variable} is unset or empty")
         if "\n" in value:
             raise VaultError(f"{variable} spans lines")
+        self.set_secrets("import-env", {entry: value})
+
+    def set_secrets(self, action: str, values: dict) -> None:
+        """Args:
+            action: the action name for the audit log.
+            values: the password per entry; missing entries are created.
+
+        Raises:
+            VaultError: a write kept conflicting; the error never names a value.
+        """
 
         def operation(database: str) -> None:
-            if self.keepass.run("show", "-q", "--", database, entry, check=False) == "":
-                self._groups(database, entry)
-                command = "add"
-            else:
-                command = "edit"
-            self.keepass.run(
-                command, "-q", "-p", "--", database, entry, secrets=(value,)
-            )
+            for entry, value in values.items():
+                new = not self.keepass.run(
+                    "show", "-q", "--", database, entry, check=False
+                )
+                if new:
+                    self._groups(database, entry)
+                command = "add" if new else "edit"
+                self.keepass.run(
+                    command, "-q", "-p", "--", database, entry, secrets=(value,)
+                )
 
-        self._write("import-env", entry, operation)
+        self._write(action, ",".join(values), operation)
 
     def exports(self) -> list:
         """Returns:

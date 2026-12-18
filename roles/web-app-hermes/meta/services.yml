@@ -86,6 +86,7 @@ hermes:
     exports: {}
     importable_env:
       - GITHUB_TOKEN
+    shareable_paths: []
   matrix:
     enabled: false
     homeserver: ""
