@@ -370,6 +370,7 @@ def assign(
                     "id": str(row.get("id", 0)),
                     "covered": str(row.get("covered_by", 0)),
                     "clone": "true" if row.get("clone") else "false",
+                    "pinned": "true" if row.get("pin_explicit") else "false",
                     "artifact": artifact_slug(
                         mode,
                         app,
