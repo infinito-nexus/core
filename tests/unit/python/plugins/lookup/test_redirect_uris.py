@@ -122,7 +122,7 @@ class TestRedirectUrisLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             self.lookup.run([], variables={"TLS_ENABLED": True})
 
-    def test_group_names_scope_the_registered_consumers(self):
+    def _run(self, **kwargs):
         class _Stub:
             def __init__(self, payload):
                 self.payload = payload
@@ -138,10 +138,17 @@ class TestRedirectUrisLookup(unittest.TestCase):
             "plugins.lookup.redirect_uris.lookup_loader.get",
             side_effect=lambda name, **kwargs: payloads[name],
         ):
-            result = self.lookup.run(
-                [], variables={"TLS_ENABLED": True, "group_names": ["deployed"]}
+            return self.lookup.run(
+                [],
+                variables={"TLS_ENABLED": True, "group_names": ["deployed"]},
+                **kwargs,
             )
-        self.assertEqual(result, [["https://a.example.org/*"]])
+
+    def test_group_names_scope_the_registered_consumers(self):
+        self.assertEqual(self._run(), [["https://a.example.org/*"]])
+
+    def test_an_empty_wildcard_yields_bare_origins(self):
+        self.assertEqual(self._run(wildcard=""), [["https://a.example.org"]])
 
 
 if __name__ == "__main__":
