@@ -44,6 +44,8 @@ PIN = re.compile(
     r"(\d+|reciprocal|without-[a-z0-9_-]+)\b",
     re.IGNORECASE,
 )
+PIN_START = re.compile(r"#\s*variant-pin:", re.IGNORECASE)
+PIN_FORMS = "<role>#<index|reciprocal|without-<key>>"
 _GROUP_MEMBERSHIP = re.compile(r"'([a-z0-9][a-z0-9-]*)'\s+in\s+group_names")
 
 RECIPROCAL = "reciprocal"
@@ -95,8 +97,14 @@ def pins_of(role: str, *, roles_dir: str) -> dict[int, dict[str, str]]:
         for _service_key, line_no in sorted(keys.items(), key=lambda kv: kv[1]):
             if line_no == 0:
                 continue
-            match = PIN.search(lines[line_no - 1])
+            line = lines[line_no - 1]
+            match = PIN.search(line)
             if not match:
+                if PIN_START.search(line):
+                    raise VariantPinError(
+                        f"{path}:{line_no}: malformed variant pin "
+                        f"{line.strip()!r}; expected {PIN_FORMS}"
+                    )
                 continue
             partner, target = match.group(1), match.group(2).lower()
             found.setdefault(index, {})[partner] = target
