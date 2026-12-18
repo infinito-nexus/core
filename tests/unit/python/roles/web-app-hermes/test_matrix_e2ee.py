@@ -156,18 +156,46 @@ class TestMatrixE2eeSeed(unittest.TestCase):
             value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), "!mine:example.org"
         )
 
-    def test_a_value_a_dotenv_line_cannot_carry_is_refused(self) -> None:
+    def test_an_ipv6_room_id_is_written(self) -> None:
+        rooms = "!abc:[2001:db8::1]"
         lines = run_seed(
-            ["MATRIX_FREE_RESPONSE_ROOMS=!mine:example.org"],
-            {
-                "HERMES_MATRIX_E2EE_MODE": "off",
-                "MATRIX_FREE_RESPONSE_ROOMS": "a b\nX=1",
-            },
+            [], {"HERMES_MATRIX_E2EE_MODE": "off", "MATRIX_FREE_RESPONSE_ROOMS": rooms}
         )
-        self.assertEqual(
-            value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), "!mine:example.org"
+        self.assertEqual(value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), rooms)
+
+    def test_a_hand_set_mode_after_a_managed_mode_stays_in_auto(self) -> None:
+        managed = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        managed.append("MATRIX_E2EE_MODE=off")
+        lines = run_seed(managed, {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
+
+    def test_single_quoted_legacy_flag_stays_required(self) -> None:
+        lines = run_seed(
+            ["MATRIX_ENCRYPTION='true'"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
         )
-        self.assertIsNone(value(lines, "X"))
+        self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
+
+    def test_persistent_false_beats_a_true_process_flag(self) -> None:
+        lines = run_seed(
+            ["MATRIX_ENCRYPTION=false"],
+            {"HERMES_MATRIX_E2EE_MODE": "auto", "MATRIX_ENCRYPTION": "true"},
+        )
+        self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
+
+    def test_the_rewrite_is_atomic(self) -> None:
+        source = SEED_SCRIPT.read_text()
+        self.assertIn('mktemp "${env_file}.tmp.XXXXXX"', source)
+        self.assertIn('mv -f "$tmp" "$env_file"', source)
+
+    def test_a_value_a_dotenv_line_cannot_carry_is_refused(self) -> None:
+        with self.assertRaises(AssertionError):
+            run_seed(
+                ["MATRIX_FREE_RESPONSE_ROOMS=!mine:example.org"],
+                {
+                    "HERMES_MATRIX_E2EE_MODE": "off",
+                    "MATRIX_FREE_RESPONSE_ROOMS": "a b\nX=1",
+                },
+            )
 
 
 class TestMatrixE2eeRole(unittest.TestCase):

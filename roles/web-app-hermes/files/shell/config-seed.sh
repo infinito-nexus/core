@@ -18,17 +18,31 @@ rewrite() {
         echo "[infinito] could not read $env_file, leaving $1 untouched" >&2
         return 1
     fi
-    { [ -z "$rest" ] || printf '%s\n' "$rest"; [ -z "$3" ] || printf '%s\n' "$3"; } > "$env_file" ||
-        echo "[infinito] could not write $1 to $env_file" >&2
+    tmp=$(mktemp "${env_file}.tmp.XXXXXX") || {
+        echo "[infinito] could not create a temporary file for $env_file" >&2
+        return 1
+    }
+    if ! {
+        [ -z "$rest" ] || printf '%s\n' "$rest"
+        [ -z "$3" ] || printf '%s\n' "$3"
+    } > "$tmp"; then
+        rm -f "$tmp"
+        echo "[infinito] could not write $1 to $env_file; original preserved" >&2
+        return 1
+    fi
+    chmod --reference="$env_file" "$tmp" 2>/dev/null || true
+    if ! mv -f "$tmp" "$env_file"; then
+        rm -f "$tmp"
+        echo "[infinito] could not replace $env_file; original preserved" >&2
+        return 1
+    fi
 }
 
 set_managed() {
-    case "$2" in
-    *[!A-Za-z0-9_.,:!@=/-]*)
+    if printf %s "$2" | grep -q '[[:space:]#]'; then
         echo "[infinito] refusing to write $1: the value holds characters a dotenv line cannot carry" >&2
-        return 0
-        ;;
-    esac
+        return 1
+    fi
     rewrite "$1" "^$1=" "$1=$2 $mark"
 }
 
@@ -37,39 +51,51 @@ drop_managed() {
 }
 
 has_hand_set() {
-    grep -q -- "^$1=" "$env_file" && ! grep -q -- "^$1=.* $mark\$" "$env_file"
+    awk -v name="$1" -v marker="$mark" \
+        '$0 ~ ("^" name "=") && $0 !~ (" " marker "$") { found=1 } \
+        END { exit(found ? 0 : 1) }' "$env_file"
 }
 
 truthy() {
-    case "$(printf %s "$1" | tr '[:upper:]' '[:lower:]' | tr -d '"')" in
+    case "$(printf %s "$1" | tr '[:upper:]' '[:lower:]' | tr -d "\"'")" in
     true | 1 | yes) return 0 ;;
     esac
     return 1
 }
 
 legacy_encryption() {
-    truthy "$(sed -n 's/^MATRIX_ENCRYPTION=\([^ #]*\).*/\1/p' "$env_file" | tail -n 1)" ||
-        truthy "${MATRIX_ENCRYPTION:-}"
+    persistent=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?MATRIX_ENCRYPTION[[:space:]]*=[[:space:]]*\([^ #]*\).*$/\2/p' "$env_file" | tail -n 1)
+    if [ -n "$persistent" ]; then
+        truthy "$persistent"
+        return $?
+    fi
+    truthy "${MATRIX_ENCRYPTION:-}"
 }
 
 case "${HERMES_MATRIX_E2EE_MODE:-}" in
 off | optional | required)
-    set_managed MATRIX_E2EE_MODE "$HERMES_MATRIX_E2EE_MODE"
+    set_managed MATRIX_E2EE_MODE "$HERMES_MATRIX_E2EE_MODE" || exit 1
     ;;
 auto)
     if has_hand_set MATRIX_E2EE_MODE; then
-        :
+        drop_managed MATRIX_E2EE_MODE || exit 1
     elif legacy_encryption; then
-        set_managed MATRIX_E2EE_MODE required
+        set_managed MATRIX_E2EE_MODE required || exit 1
     else
-        set_managed MATRIX_E2EE_MODE optional
+        set_managed MATRIX_E2EE_MODE optional || exit 1
     fi
+    ;;
+"")
+    ;;
+*)
+    echo "[infinito] refusing unknown HERMES_MATRIX_E2EE_MODE=$HERMES_MATRIX_E2EE_MODE" >&2
+    exit 1
     ;;
 esac
 
 if [ -n "${MATRIX_FREE_RESPONSE_ROOMS:-}" ]; then
-    set_managed MATRIX_FREE_RESPONSE_ROOMS "$MATRIX_FREE_RESPONSE_ROOMS"
+    set_managed MATRIX_FREE_RESPONSE_ROOMS "$MATRIX_FREE_RESPONSE_ROOMS" || exit 1
 else
-    drop_managed MATRIX_FREE_RESPONSE_ROOMS
+    drop_managed MATRIX_FREE_RESPONSE_ROOMS || exit 1
 fi
 exit 0
