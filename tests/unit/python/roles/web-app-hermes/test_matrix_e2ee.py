@@ -17,7 +17,11 @@ STALE = "stale"
 
 
 def run_seed(
-    env_lines: list[str], role_env: dict[str, str], *, expect_success: bool = True
+    env_lines: list[str],
+    role_env: dict[str, str],
+    *,
+    expect_success: bool = True,
+    fake_mv_failure: bool = False,
 ) -> tuple[list[str], subprocess.CompletedProcess[str]]:
     """
     Args:
@@ -30,8 +34,13 @@ def run_seed(
     with tempfile.TemporaryDirectory() as folder:
         data = Path(folder)
         (data / ".env").write_text("".join(f"{line}\n" for line in env_lines))
+        path = data / "bin"
+        if fake_mv_failure:
+            path.mkdir()
+            (path / "mv").write_text("#!/bin/sh\nexit 1\n")
+            (path / "mv").chmod(0o755)
         environment = {
-            "PATH": "/usr/bin:/bin",
+            "PATH": f"{path}:/usr/bin:/bin" if fake_mv_failure else "/usr/bin:/bin",
             "HERMES_CONFIG_SEED": str(data / "absent-seed.yaml"),
             "HERMES_CONFIG_TARGET": str(data / "config.yaml"),
             **role_env,
@@ -206,6 +215,14 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertIn('mktemp "${env_file}.tmp.XXXXXX"', source)
         self.assertIn('mv -f "$tmp" "$env_file"', source)
         lines, _ = run_seed(["API_SERVER_KEY=keep"], {"HERMES_MATRIX_E2EE_MODE": "off"})
+        self.assertEqual(value(lines, "API_SERVER_KEY"), "keep")
+        lines, result = run_seed(
+            ["API_SERVER_KEY=keep"],
+            {"HERMES_MATRIX_E2EE_MODE": "off"},
+            expect_success=False,
+            fake_mv_failure=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
         self.assertEqual(value(lines, "API_SERVER_KEY"), "keep")
 
     def test_a_value_a_dotenv_line_cannot_carry_is_refused(self) -> None:
