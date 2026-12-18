@@ -142,6 +142,12 @@ class TestAddressPool(unittest.TestCase):
             plan_mesh(small, Topology(hub="hub", spokes={"small": ("s0",)}))
         self.assertIn("small", str(raised.exception))
 
+    def test_a_subnet_without_a_hub_address_names_the_mesh(self):
+        pair = MeshSpec(name="pair", subnet="10.0.0.0/31", listen_port=51832)
+        with self.assertRaises(ValueError) as raised:
+            plan_mesh(pair, Topology(hub="hub", spokes={}))
+        self.assertIn("mesh 'pair'", str(raised.exception))
+
 
 class TestPeering(unittest.TestCase):
     def test_the_hub_peers_with_every_spoke(self):

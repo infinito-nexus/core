@@ -143,6 +143,26 @@ class TestMeshCli(unittest.TestCase):
         self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
         self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
 
+    def test_a_former_members_snapshot_does_not_restore_an_old_endpoint(self):
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        snapshot = self._text("swarm-wrk-01")
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        self.assertNotIn("swarm", self._mesh_names("swarm-bkp-01"))
+        (self.host_vars / "swarm-bkp-01.yml").write_text(snapshot, encoding="utf-8")
+
+        self.assertEqual(main(self._argv("--mesh", "swarm")), 0)
+        self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
+
+    def test_a_broken_key_outside_the_planned_mesh_does_not_block_it(self):
+        self.assertEqual(main(self._argv()), 0)
+        stored = interface_entries(self.host_vars, "nfs-server")[0]["public_key"]
+        foreign = public_key_of(generate_private_key())
+        (self.host_vars / "nfs-server.yml").write_text(
+            self._text("nfs-server").replace(stored, foreign), encoding="utf-8"
+        )
+
+        self.assertEqual(main(self._argv("--mesh", "swarm")), 0)
+
     def test_a_rerun_keeps_the_controller_key_too(self):
         argv = self._argv("--controller", CONTROLLER, "--controller-mesh", "swarm")
         self.assertEqual(main(argv), 0)

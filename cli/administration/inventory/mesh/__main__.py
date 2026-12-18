@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .inventory import declared_specs, groups_of, topology_of
-from .plan import plan_mesh, primary_meshes
+from .plan import members_of, plan_mesh, primary_meshes
 from .write import (
     existing_addresses,
     existing_endpoints,
@@ -15,6 +16,9 @@ from .write import (
     verify_public_keys,
     write_mesh,
 )
+
+if TYPE_CHECKING:
+    from .model import Mesh, MeshSpec, Topology
 
 
 def parse_pairs(pairs: list[str], flag: str, value_name: str) -> dict[str, str]:
@@ -34,7 +38,7 @@ def parse_pairs(pairs: list[str], flag: str, value_name: str) -> dict[str, str]:
     return parsed
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Write correlated mesh credentials into every member's host_vars."
     )
@@ -68,6 +72,11 @@ def main(argv: list[str] | None = None) -> int:
             "uses --vault-password-file"
         ),
     )
+    _add_mesh_arguments(parser)
+    return parser
+
+
+def _add_mesh_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--mesh",
         action="append",
@@ -100,7 +109,80 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="mint a fresh keypair for every member instead of reusing",
     )
-    args = parser.parse_args(argv)
+
+
+def _plan_meshes(
+    args: argparse.Namespace,
+    specs: list[MeshSpec],
+    topology: Topology,
+    controller_mesh: str,
+    all_hosts: list[str],
+) -> list[Mesh]:
+    """
+    Args:
+        args: the parsed command line; reads host_vars_dir, controller,
+            endpoint, rotate and the vault password files.
+        specs: the meshes to plan, in declaration order.
+        topology: who the inventory puts into each mesh.
+        controller_mesh: the mesh ``--controller`` joins.
+        all_hosts: every inventory host, for the stored addresses.
+
+    Returns:
+        One planned mesh per spec; a host keeps one key across every mesh.
+
+    Raises:
+        ValueError: a reused key fails its check, or a mesh cannot be planned.
+    """
+    host_vars_dir = Path(args.host_vars_dir).resolve()
+    vault_password_file = Path(args.vault_password_file).resolve()
+    host_vault_password_files = _host_vault_password_files(args)
+    endpoints = parse_pairs(args.endpoint, "--endpoint", "ADDRESS")
+    keyed_here: dict[str, str] = {}
+    meshes = []
+    for spec in specs:
+        controller = args.controller if spec.name == controller_mesh else None
+        hub, spokes = members_of(spec, topology, controller)
+        current = [hub, *spokes] if hub else spokes
+        held = (
+            {}
+            if args.rotate
+            else existing_public_keys(host_vars_dir, current, spec.name)
+        )
+        try:
+            verify_public_keys(
+                host_vars_dir,
+                {host: key for host, key in held.items() if host not in keyed_here},
+                vault_password_file,
+                host_vault_password_files,
+            )
+        except TypeError as error:
+            raise ValueError(str(error)) from error
+        held.update(keyed_here)
+        mesh = plan_mesh(
+            spec,
+            topology,
+            held,
+            controller=controller,
+            endpoints=endpoints,
+            addresses=existing_addresses(host_vars_dir, all_hosts, spec.name),
+            stored_endpoints=existing_endpoints(host_vars_dir, current, spec.name),
+        )
+        keyed_here.update({member.host: member.public_key for member in mesh.members})
+        meshes.append(mesh)
+    return meshes
+
+
+def _host_vault_password_files(args: argparse.Namespace) -> dict[str, Path]:
+    return {
+        host: Path(path).resolve()
+        for host, path in parse_pairs(
+            args.host_vault_password_file, "--host-vault-password-file", "FILE"
+        ).items()
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
 
     host_vars_dir = Path(args.host_vars_dir).resolve()
     if not host_vars_dir.is_dir():
@@ -141,12 +223,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     vault_password_file = Path(args.vault_password_file).resolve()
-    host_vault_password_files = {
-        host: Path(path).resolve()
-        for host, path in parse_pairs(
-            args.host_vault_password_file, "--host-vault-password-file", "FILE"
-        ).items()
-    }
+    host_vault_password_files = _host_vault_password_files(args)
     missing = sorted(
         str(path) for path in host_vault_password_files.values() if not path.is_file()
     )
@@ -156,48 +233,16 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    endpoints = parse_pairs(args.endpoint, "--endpoint", "ADDRESS")
     all_hosts = sorted(
         {host for hosts in groups.values() for host in hosts}
         | ({args.controller} if args.controller else set())
     )
 
-    keyed_here: dict[str, str] = {}
-    meshes = []
-    for spec in specs:
-        held = (
-            {}
-            if args.rotate
-            else existing_public_keys(host_vars_dir, all_hosts, spec.name)
-        )
-        try:
-            verify_public_keys(
-                host_vars_dir,
-                {host: key for host, key in held.items() if host not in keyed_here},
-                vault_password_file,
-                host_vault_password_files,
-            )
-        except (TypeError, ValueError) as error:
-            print(f"[FATAL] {error}", file=sys.stderr)
-            return 1
-        held.update(keyed_here)
-        try:
-            mesh = plan_mesh(
-                spec,
-                topology,
-                held,
-                controller=(args.controller if spec.name == controller_mesh else None),
-                endpoints=endpoints,
-                addresses=existing_addresses(host_vars_dir, all_hosts, spec.name),
-                stored_endpoints=existing_endpoints(
-                    host_vars_dir, all_hosts, spec.name
-                ),
-            )
-        except ValueError as error:
-            print(f"[FATAL] {error}", file=sys.stderr)
-            return 1
-        keyed_here.update({member.host: member.public_key for member in mesh.members})
-        meshes.append(mesh)
+    try:
+        meshes = _plan_meshes(args, specs, topology, controller_mesh, all_hosts)
+    except ValueError as error:
+        print(f"[FATAL] {error}", file=sys.stderr)
+        return 1
 
     for host, names in sorted(prune_foreign_meshes(host_vars_dir, all_hosts).items()):
         print(

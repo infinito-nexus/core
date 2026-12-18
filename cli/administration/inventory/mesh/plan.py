@@ -53,10 +53,13 @@ def primary_meshes(
     return primary
 
 
-def _address(subnet: str, offset: int) -> str:
+def _address(mesh: str, subnet: str, offset: int) -> str:
     network = ipaddress.ip_network(subnet, strict=True)
     if not 0 < offset < network.num_addresses - 1:
-        raise ValueError(f"offset {offset} is no host address of {subnet}")
+        raise ValueError(
+            f"mesh '{mesh}': offset {offset} is no host address of {subnet}; "
+            "widen the subnet"
+        )
     return str(network.network_address + offset)
 
 
@@ -154,7 +157,7 @@ def plan_mesh(
     offsets = _spoke_offsets(spec, spokes, dict(addresses or {}))
 
     def member(host: str, offset: int, is_hub: bool) -> MeshMember:
-        address = _address(spec.subnet, offset)
+        address = _address(spec.name, spec.subnet, offset)
         endpoint = "" if host in roaming else dial[host]
         if host in held:
             return MeshMember(
