@@ -201,7 +201,8 @@ def hermes_terminal_config(mode: str, ssh: dict) -> dict:
     """Args:
         mode: services.hermes.terminal.mode.
         ssh: ``host``, ``port``, ``user``, ``key`` and ``cwd`` of the SSH
-            backend.
+            backend, and ``env``, the names of the agent's environment
+            variables the terminal receives over ``SendEnv``.
 
     Returns:
         The ``terminal`` section of the agent's config.yaml; empty in sandbox
@@ -216,6 +217,7 @@ def hermes_terminal_config(mode: str, ssh: dict) -> dict:
         "ssh_user": ssh["user"],
         "ssh_key": ssh["key"],
         "cwd": ssh["cwd"],
+        "env_passthrough": list(ssh["env"]),
     }
 
 

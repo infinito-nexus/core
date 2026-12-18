@@ -151,7 +151,7 @@ With `services.hermes.telegram.enabled`, the agent's Telegram gateway signs in w
 
 ## GitHub
 
-The credential `github_token` is a token of the agent's own GitHub account. When it is set, the agent's container receives it as `GITHUB_TOKEN`, which `gh` and other GitHub API clients read; empty, the agent has no GitHub access. Give the account only the rights its work needs, for example a classic token with the `public_repo` scope that forks and opens pull requests but owns no repository of the operator.
+The credential `github_token` is a token of the agent's own GitHub account. When it is set, the agent's container receives it as `GITHUB_TOKEN`, which `gh` and other GitHub API clients read; empty, the agent has no GitHub access. With an SSH terminal (`user` or `root` mode) Hermes passes `GITHUB_TOKEN` on over `SendEnv` (`terminal.env_passthrough`), and a `Match User` drop-in lets the terminal host's sshd accept exactly that variable for the terminal account, so commands in the terminal reach GitHub too without the token ever landing on the terminal host's disk. Give the account only the rights its work needs, for example a classic token with the `public_repo` scope that forks and opens pull requests but owns no repository of the operator.
 
 ## Charter
 

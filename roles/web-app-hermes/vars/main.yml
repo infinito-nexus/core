@@ -45,7 +45,10 @@ HERMES_TERMINAL_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.crede
 HERMES_TERMINAL_AUTHORIZED_KEY: "{{ HERMES_TERMINAL_PRIVATE_KEY | ssh_public_key }} {{ HERMES_TERMINAL_USER }}@{{ application_id }}"
 HERMES_TERMINAL_CONFIG: >-
   {{ HERMES_TERMINAL_MODE | hermes_terminal_config({'host': HERMES_TERMINAL.host, 'port': HERMES_TERMINAL.port, 'user': HERMES_TERMINAL_USER,
-     'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir}) }}
+     'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir,
+     'env': HERMES_TERMINAL_PASSTHROUGH}) }}
+HERMES_TERMINAL_PASSTHROUGH: "{{ ['GITHUB_TOKEN'] if HERMES_GITHUB_TOKEN | length > 0 else [] }}"
+HERMES_TERMINAL_SSHD_DROPIN: "{{ [DIR_SSHD_DROPINS, application_id ~ '-terminal-env.conf'] | path_join }}"
 HERMES_SNAPSHOT: "{{ HERMES_TERMINAL.snapshot }}"
 HERMES_SNAPSHOT_ENABLED: "{{ HERMES_TERMINAL_ENABLED | bool and HERMES_SNAPSHOT.api | length > 0 }}"
 HERMES_SNAPSHOT_CERT_DIR: "/etc/infinito/incus-snapshot"
