@@ -1,6 +1,12 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🖥️ Refuse an unknown bot desktop location for {{ application_id }}"
+  ansible.builtin.assert:
+    that: (HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals) | length == 0
+    fail_msg: "{{ HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals | join('; ') }}"
+    quiet: true
+
 - name: "🔐 Verify the gateway contract for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/consumer_contract.yml') }}"
   when: HERMES_LITELLM_ENABLED | bool

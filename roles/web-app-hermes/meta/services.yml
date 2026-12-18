@@ -20,6 +20,8 @@ hermes:
   name: hermes
   min_context: 64000
   min_storage: 1146MB
+  bot_desktop:
+    location: auto
   cpus: "2.0"
   mem_reservation: 2g
   mem_limit: 4g
