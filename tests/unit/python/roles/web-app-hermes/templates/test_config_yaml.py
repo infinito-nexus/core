@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
@@ -19,7 +19,9 @@ def render(location: str) -> dict:
         The rendered config.yaml, parsed.
     """
     env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES)), undefined=StrictUndefined
+        loader=FileSystemLoader(str(TEMPLATES)),
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["to_json"] = json.dumps
     env.filters["bool"] = bool
