@@ -13,9 +13,9 @@ def hermes_bot_desktop_refusals(location: str) -> list[str]:
     """
     if location in BOT_DESKTOP_LOCATIONS:
         return []
+    allowed = ", ".join(BOT_DESKTOP_LOCATIONS)
     return [
-        f"services.hermes.bot_desktop.location {location!r} must be one of"
-        f" {', '.join(BOT_DESKTOP_LOCATIONS)}"
+        f"services.hermes.bot_desktop.location {location!r} must be one of {allowed}"
     ]
 
 
