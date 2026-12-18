@@ -339,6 +339,7 @@ def incus_instance_devices(
         rendered[f"unix-char{index}"] = {
             "type": "unix-char",
             "path": str(path),
+            "required": "false",
             **owner,
         }
     for index, pair in enumerate(devices.get("usb") or []):

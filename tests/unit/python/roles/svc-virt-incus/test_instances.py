@@ -105,8 +105,12 @@ def _check_devices(case: unittest.TestCase, render_devices) -> None:
         [{"type": "disk", "source": "/srv/pi", "path": "/mnt/pi", "readonly": "true"}],
     )
     case.assertEqual(
-        {d["path"] for d in devices.values() if d["type"] == "unix-char"},
-        {"/dev/ttyUSB0", "/dev/video0"},
+        {
+            (d["path"], d["required"])
+            for d in devices.values()
+            if d["type"] == "unix-char"
+        },
+        {("/dev/ttyUSB0", "false"), ("/dev/video0", "false")},
     )
     case.assertEqual(
         [
