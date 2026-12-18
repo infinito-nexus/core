@@ -16,7 +16,9 @@ ROOMS = "!a:example.org,!b:example.org"
 STALE = "stale"
 
 
-def run_seed(env_lines: list[str], role_env: dict[str, str]) -> list[str]:
+def run_seed(
+    env_lines: list[str], role_env: dict[str, str], *, expect_success: bool = True
+) -> tuple[list[str], subprocess.CompletedProcess[str]]:
     """
     Args:
         env_lines: the lines of the persistent ``.env`` before the start.
@@ -42,9 +44,10 @@ def run_seed(env_lines: list[str], role_env: dict[str, str]) -> list[str]:
             text=True,
             check=False,
         )
-        if done.returncode != 0:
+        result = read_text(str(data / ".env")).splitlines()
+        if expect_success and done.returncode != 0:
             raise AssertionError(done.stderr)
-        return read_text(str(data / ".env")).splitlines()
+        return result, done
 
 
 def value(lines: list[str], name: str) -> str | None:
@@ -57,8 +60,11 @@ def value(lines: list[str], name: str) -> str | None:
         The value without a trailing marker comment, or None when absent.
     """
     for line in lines:
-        if line.startswith(name + "="):
-            return line.split("=", 1)[1].split(" # ", 1)[0]
+        candidate = line.strip()
+        if candidate.startswith("export "):
+            candidate = candidate[7:].lstrip()
+        if candidate.startswith(name + "="):
+            return candidate.split("=", 1)[1].split(" # ", 1)[0]
     return None
 
 
@@ -102,38 +108,38 @@ def render_env(mode: str, rooms: str) -> dict[str, str]:
 
 class TestMatrixE2eeSeed(unittest.TestCase):
     def test_a_role_mode_replaces_a_stale_hand_set_line(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["MATRIX_E2EE_MODE=optional"], {"HERMES_MATRIX_E2EE_MODE": "required"}
         )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
         self.assertEqual(len([x for x in lines if "MATRIX_E2EE_MODE" in x]), 1)
 
     def test_mode_off_beats_the_legacy_flag(self) -> None:
-        lines = run_seed(["MATRIX_ENCRYPTION=true"], {"HERMES_MATRIX_E2EE_MODE": "off"})
+        lines, _ = run_seed(["MATRIX_ENCRYPTION=true"], {"HERMES_MATRIX_E2EE_MODE": "off"})
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
 
     def test_auto_keeps_the_legacy_flag_required(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["MATRIX_ENCRYPTION=true"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
         )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
 
     def test_auto_without_the_legacy_flag_is_optional(self) -> None:
-        lines = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        lines, _ = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
 
     def test_auto_leaves_a_hand_set_mode_alone(self) -> None:
-        lines = run_seed(["MATRIX_E2EE_MODE=off"], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        lines, _ = run_seed(["MATRIX_E2EE_MODE=off"], {"HERMES_MATRIX_E2EE_MODE": "auto"})
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
 
     def test_the_legacy_flag_in_the_container_environment_counts(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             [], {"HERMES_MATRIX_E2EE_MODE": "auto", "MATRIX_ENCRYPTION": "true"}
         )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
 
     def test_rooms_follow_the_role_and_secrets_stay(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["API_SERVER_KEY=keep", "MATRIX_FREE_RESPONSE_ROOMS=!old:example.org"],
             {"HERMES_MATRIX_E2EE_MODE": "off", "MATRIX_FREE_RESPONSE_ROOMS": ROOMS},
         )
@@ -141,14 +147,14 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertEqual(value(lines, "API_SERVER_KEY"), "keep")
 
     def test_a_managed_room_line_goes_when_the_role_stops_setting_it(self) -> None:
-        managed = run_seed(
+        managed, _ = run_seed(
             [], {"HERMES_MATRIX_E2EE_MODE": "off", "MATRIX_FREE_RESPONSE_ROOMS": ROOMS}
         )
-        cleared = run_seed(managed, {"HERMES_MATRIX_E2EE_MODE": "off"})
+        cleared, _ = run_seed(managed, {"HERMES_MATRIX_E2EE_MODE": "off"})
         self.assertIsNone(value(cleared, "MATRIX_FREE_RESPONSE_ROOMS"))
 
     def test_a_hand_set_room_line_stays_when_the_role_sets_none(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["MATRIX_FREE_RESPONSE_ROOMS=!mine:example.org"],
             {"HERMES_MATRIX_E2EE_MODE": "off"},
         )
@@ -158,25 +164,38 @@ class TestMatrixE2eeSeed(unittest.TestCase):
 
     def test_an_ipv6_room_id_is_written(self) -> None:
         rooms = "!abc:[2001:db8::1]"
-        lines = run_seed(
+        lines, _ = run_seed(
             [], {"HERMES_MATRIX_E2EE_MODE": "off", "MATRIX_FREE_RESPONSE_ROOMS": rooms}
         )
         self.assertEqual(value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), rooms)
 
     def test_a_hand_set_mode_after_a_managed_mode_stays_in_auto(self) -> None:
-        managed = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        managed, _ = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
         managed.append("MATRIX_E2EE_MODE=off")
-        lines = run_seed(managed, {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        lines, _ = run_seed(managed, {"HERMES_MATRIX_E2EE_MODE": "auto"})
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "off")
 
     def test_single_quoted_legacy_flag_stays_required(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["MATRIX_ENCRYPTION='true'"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
         )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
 
+    def test_export_prefixed_hand_set_mode_stays_required(self) -> None:
+        lines, _ = run_seed(
+            ["export MATRIX_E2EE_MODE=required"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
+        )
+        self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
+
+    def test_empty_persistent_legacy_flag_beats_a_true_process_flag(self) -> None:
+        lines, _ = run_seed(
+            ["MATRIX_ENCRYPTION="],
+            {"HERMES_MATRIX_E2EE_MODE": "auto", "MATRIX_ENCRYPTION": "true"},
+        )
+        self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
+
     def test_persistent_false_beats_a_true_process_flag(self) -> None:
-        lines = run_seed(
+        lines, _ = run_seed(
             ["MATRIX_ENCRYPTION=false"],
             {"HERMES_MATRIX_E2EE_MODE": "auto", "MATRIX_ENCRYPTION": "true"},
         )
@@ -186,16 +205,22 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         source = SEED_SCRIPT.read_text()
         self.assertIn('mktemp "${env_file}.tmp.XXXXXX"', source)
         self.assertIn('mv -f "$tmp" "$env_file"', source)
+        lines, _ = run_seed(["API_SERVER_KEY=keep"], {"HERMES_MATRIX_E2EE_MODE": "off"})
+        self.assertEqual(value(lines, "API_SERVER_KEY"), "keep")
 
     def test_a_value_a_dotenv_line_cannot_carry_is_refused(self) -> None:
-        with self.assertRaises(AssertionError):
-            run_seed(
-                ["MATRIX_FREE_RESPONSE_ROOMS=!mine:example.org"],
-                {
-                    "HERMES_MATRIX_E2EE_MODE": "off",
-                    "MATRIX_FREE_RESPONSE_ROOMS": "a b\nX=1",
-                },
-            )
+        lines, result = run_seed(
+            ["MATRIX_FREE_RESPONSE_ROOMS=!mine:example.org"],
+            {
+                "HERMES_MATRIX_E2EE_MODE": "off",
+                "MATRIX_FREE_RESPONSE_ROOMS": "a b\nX=1",
+            },
+            expect_success=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to write", result.stderr)
+        self.assertEqual(value(lines, "MATRIX_FREE_RESPONSE_ROOMS"), "!mine:example.org")
+        self.assertIsNone(value(lines, "X"))
 
 
 class TestMatrixE2eeRole(unittest.TestCase):

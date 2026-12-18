@@ -22,10 +22,10 @@ rewrite() {
         echo "[infinito] could not create a temporary file for $env_file" >&2
         return 1
     }
-    if ! {
-        [ -z "$rest" ] || printf '%s\n' "$rest"
-        [ -z "$3" ] || printf '%s\n' "$3"
-    } > "$tmp"; then
+    if ! (
+        [ -z "$rest" ] || printf '%s\n' "$rest" || exit 1
+        [ -z "$3" ] || printf '%s\n' "$3" || exit 1
+    ) > "$tmp"; then
         rm -f "$tmp"
         echo "[infinito] could not write $1 to $env_file; original preserved" >&2
         return 1
@@ -39,7 +39,7 @@ rewrite() {
 }
 
 set_managed() {
-    if printf %s "$2" | grep -q '[[:space:]#]'; then
+    if printf %s "$2" | grep -q '[[:space:]]'; then
         echo "[infinito] refusing to write $1: the value holds characters a dotenv line cannot carry" >&2
         return 1
     fi
@@ -52,7 +52,7 @@ drop_managed() {
 
 has_hand_set() {
     awk -v name="$1" -v marker="$mark" \
-        '$0 ~ ("^" name "=") && $0 !~ (" " marker "$") { found=1 } \
+        '$0 ~ ("^[[:space:]]*(export[[:space:]]+)?" name "[[:space:]]*=") && $0 !~ (" " marker "$") { found=1 } \
         END { exit(found ? 0 : 1) }' "$env_file"
 }
 
@@ -65,7 +65,7 @@ truthy() {
 
 legacy_encryption() {
     persistent=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?MATRIX_ENCRYPTION[[:space:]]*=[[:space:]]*\([^ #]*\).*$/\2/p' "$env_file" | tail -n 1)
-    if [ -n "$persistent" ]; then
+    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?MATRIX_ENCRYPTION[[:space:]]*=' "$env_file"; then
         truthy "$persistent"
         return $?
     fi
