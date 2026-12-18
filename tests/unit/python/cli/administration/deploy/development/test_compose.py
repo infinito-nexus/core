@@ -455,6 +455,16 @@ class TestComposeUpRetries(unittest.TestCase):
             live=False,
         )
 
+    @patch("cli.administration.deploy.development.compose.cleanup_docker_root")
+    def test_down_renders_the_cache_files_first(self, cleanup: MagicMock) -> None:
+        compose = self._compose()
+        order = MagicMock()
+        compose._render_cache_artifacts = order.render
+        compose.run = order.run
+        compose.down()
+        self.assertEqual([name for name, *_ in order.mock_calls], ["render", "run"])
+        cleanup.assert_called_once_with()
+
 
 class TestPrepareVulnerabilityDb(unittest.TestCase):
     def test_the_shared_directory_is_created_as_the_calling_user(self) -> None:
