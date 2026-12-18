@@ -222,6 +222,15 @@ class TestChunkArithmetic(unittest.TestCase):
             ):
                 self.assertEqual(slots.chunk_size(Path(tmp)), slots.MATRIX_JOB_CAP)
 
+    def test_a_chunk_size_override_never_reads_the_deploy_timeout(self) -> None:
+        with (
+            mock.patch.dict(
+                "os.environ", {**_SETTINGS, "INFINITO_CI_CHUNK_SIZE": "40"}
+            ),
+            mock.patch.object(slots, "waves", side_effect=SystemExit("no timeout")),
+        ):
+            self.assertEqual(slots.chunk_size(), 40)
+
     def test_no_run_job_cap_fills_every_declared_block(self) -> None:
         with (
             _tree() as tmp,

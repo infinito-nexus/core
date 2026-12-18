@@ -155,8 +155,10 @@ def chunk_size(repo_root: Path | None = None) -> int:
     bounds it.
     """
     override = setting("INFINITO_CI_CHUNK_SIZE")
+    if override > 0:
+        return min(override, MATRIX_JOB_CAP)
     derived = setting("INFINITO_CI_CONCURRENCY") * waves(repo_root)
-    return min(override if override > 0 else derived, MATRIX_JOB_CAP)
+    return min(derived, MATRIX_JOB_CAP)
 
 
 def reserved_breakdown(repo_root: Path | None = None) -> list[tuple[str, int]]:
@@ -219,8 +221,9 @@ def chunk_count(repo_root: Path | None = None) -> int:
 
 
 def rows_per_sweep(repo_root: Path | None = None) -> int:
-    """Rows one sweep covers: the chunk blocks it fills, bounded by the run
-    job cap. Rows beyond this roll into the next sweep via its offset."""
+    """Most rows one sweep may deploy: the chunk blocks it fills, bounded by
+    the run job cap. A priority chunk shorter than a block leaves part of
+    this ceiling unused."""
     return min(chunk_count(repo_root) * chunk_size(repo_root), available(repo_root))
 
 

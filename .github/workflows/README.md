@@ -100,8 +100,9 @@ Enterprise) fills every chunk to the 256-row matrix cap. See
 ### How many chunks a sweep spends
 
 `INFINITO_CI_JOB_LIMIT` optionally caps the jobs of a whole run; `0` (the
-default) sets no cap. Then `available`, the rows one sweep may deploy across
-all its chunks, is every declared chunk block filled to the chunk size. A set
+default) sets no cap. Then `available`, the most rows one sweep may deploy
+across all its chunks, is every declared chunk block filled to the chunk size;
+a priority chunk shorter than a block leaves part of that ceiling unused. A set
 cap is the second ceiling: `slots` counts every non-deploy job the
 orchestrator chain spawns, subtracts the worst `entry-*.yml` overhead, and what
 remains is `available`. Rows beyond `available` roll into the next sweep,
