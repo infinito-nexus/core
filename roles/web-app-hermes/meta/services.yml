@@ -17,6 +17,7 @@ hermes:
     stop_required: false
   image: nousresearch/hermes-agent
   version: "v1.0.6"
+  follow: stable
   name: hermes
   agent_runtime:
     name: hermes

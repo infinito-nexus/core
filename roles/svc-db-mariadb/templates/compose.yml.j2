@@ -13,6 +13,7 @@
     command:
       - "--transaction-isolation=READ-COMMITTED"
       - "--binlog-format=ROW"
+      - "--innodb-print-all-deadlocks=ON"
       - "--init-file={{ MARIADB_HEALTH_IDENTITY_TARGET }}"
 {% if db_instance %}
       - "--server-id={{ MARIADB_SERVER_IDS[db_instance.host_id] }}"
