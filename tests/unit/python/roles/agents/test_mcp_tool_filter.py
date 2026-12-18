@@ -60,6 +60,11 @@ SERVERS = [
     },
 ]
 
+HERMES_CONTEXT = {
+    "HERMES_MCP_SERVERS": SERVERS,
+    "HERMES_BOT_DESKTOP_LOCATION": "gateway",
+}
+
 
 def _filters() -> dict:
     spec = importlib.util.spec_from_file_location("mcp_authorization", FILTERS)
@@ -91,7 +96,7 @@ def _render(directory, name, **context) -> str:
 
 class TestAgentToolFilter(unittest.TestCase):
     def test_hermes_pins_the_declared_allowlist(self) -> None:
-        rendered = _yaml(_render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=SERVERS))
+        rendered = _yaml(_render(HERMES, "config.yaml.j2", **HERMES_CONTEXT))
         entry = rendered["mcp_servers"]["svc_db_qdrant"]
         self.assertEqual(
             ["qdrant_list_collections", "qdrant_get_collection"],
@@ -99,7 +104,7 @@ class TestAgentToolFilter(unittest.TestCase):
         )
 
     def test_hermes_pins_an_empty_allowlist_rather_than_omitting_it(self) -> None:
-        rendered = _yaml(_render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=SERVERS))
+        rendered = _yaml(_render(HERMES, "config.yaml.j2", **HERMES_CONTEXT))
         entry = rendered["mcp_servers"]["web_app_prometheus"]
         self.assertEqual(
             [],
@@ -147,7 +152,7 @@ class TestAgentToolFilter(unittest.TestCase):
         )
 
     def test_hermes_never_offers_a_tool_the_provider_calls_mutating(self) -> None:
-        rendered = _yaml(_render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=SERVERS))
+        rendered = _yaml(_render(HERMES, "config.yaml.j2", **HERMES_CONTEXT))
         include = rendered["mcp_servers"]["web_app_baserow"]["tools"]["include"]
         self.assertEqual(["list_databases", "list_tables"], include)
 
@@ -168,7 +173,7 @@ class TestAgentToolFilter(unittest.TestCase):
         )
 
     def test_neither_agent_inlines_a_bearer_for_a_bearer_provider(self) -> None:
-        hermes = _render(HERMES, "config.yaml.j2", HERMES_MCP_SERVERS=SERVERS)
+        hermes = _render(HERMES, "config.yaml.j2", **HERMES_CONTEXT)
         self.assertNotIn("q" * 40, hermes)
 
 
