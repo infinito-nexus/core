@@ -63,11 +63,12 @@ With `sso` disabled, the platform administrator signs in with HTTP basic auth as
 |---|---|---|---|
 | Administrator | `all_access` | `/roles/web-app-wazuh/administrator` | `web-app-wazuh-administrator` |
 | Security Analyst | `security_analyst` | `/roles/web-app-wazuh/security-analyst` | `web-app-wazuh-security-analyst` |
-| Read-only Auditor | `readonly_auditor`, `kibana_read_only` | `/roles/web-app-wazuh/readonly-auditor` | `web-app-wazuh-readonly-auditor` |
+| Read-only Auditor | `readonly_auditor` | `/roles/web-app-wazuh/readonly-auditor` | `web-app-wazuh-readonly-auditor` |
 
 - Grant a role by adding the user to the matching Keycloak group or LDAP group.
 - A group change applies on the user's next request, because the indexer's auth cache is disabled.
 - Only Administrators reach the OpenSearch Dashboards Security app.
+- Read-only Auditors stay read-only through their index and tenant permissions, not through the Security plugin's read-only mode: that mode makes every app outside its allowlist inaccessible, including `/app/wz-home`.
 - Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
 
 ## Upgrading from Wazuh 4.x

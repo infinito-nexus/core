@@ -7,7 +7,6 @@ opensearch.ssl.verificationMode: full
 opensearch.ssl.certificateAuthorities: ["{{ WAZUH_DASHBOARD_ROOT_CA }}"]
 opensearch.requestHeadersAllowlist: ["securitytenant", "Authorization"]
 opensearch_security.multitenancy.enabled: false
-opensearch_security.readonly_mode.roles: ["kibana_read_only"]
 uiSettings.overrides.defaultRoute: /app/wz-home
 opensearch_security.cookie.ttl: 900000
 opensearch_security.session.ttl: 900000
