@@ -6,7 +6,7 @@
 #   $1 STACK_NAME  docker stack to remove
 set -euo pipefail
 
-STACK_NAME="${1:?usage: 04_stack_rm_wait.sh STACK_NAME}"
+STACK_NAME="${1:?usage: 04_stack/rm_wait.sh STACK_NAME}"
 
 docker stack rm "${STACK_NAME}" || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 for _ in $(seq 1 90); do
@@ -17,4 +17,5 @@ for _ in $(seq 1 90); do
 	fi
 	sleep 2
 done
-echo "WARNING: ${STACK_NAME} services still listed after 180s; continuing"
+echo "WARNING: ${STACK_NAME} services still listed after 180s" >&2
+exit 1

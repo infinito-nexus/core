@@ -67,7 +67,7 @@ discourse:
   enabled: true # nocheck: dynamic-flag
   name: discourse
   log_dir: /var/discourse/shared/standalone/log/var-log
-  ref: aa8ac22956059f49780e7738bc9d4c31ed014fd2
+  ref: 344398905fb87b34a48935453ffb2e681fa35d18
   min_storage: 15GB
   repository: https://github.com/discourse/discourse_docker.git
   application:

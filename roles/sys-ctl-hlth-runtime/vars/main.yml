@@ -14,6 +14,7 @@ HEALTH_RUNTIME_SCAN:
   mem_limit: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.mem_limit') if HEALTH_RUNTIME_ENGINE_CAPS | bool else none }}"
   db_update: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.db_update') | bool }}"
   trivy_unmatched_os: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.unmatched_os') }}"
+  osv_db_max_age_hours: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.db_max_age_hours') | float }}"
 HEALTH_RUNTIME_IMAGES:
   trivy: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.version') }}"
   grype: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.version') }}"
@@ -42,6 +43,7 @@ HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN:
   - /var/tmp
   - /var/lib/docker
   - /var/lib/containerd
+  - /var/lib/incus
   - /mnt
   - /media
   - "/var/cache/{{ SOFTWARE_DOMAIN }}"

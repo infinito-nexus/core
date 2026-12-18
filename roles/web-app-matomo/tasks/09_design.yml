@@ -27,7 +27,7 @@
 - name: "🎨 Sync the {{ MATOMO_DESIGN_THEME }} theme of {{ application_id }}"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-      container exec -i --user www-data {{ MATOMO_LOCAL_CID | quote }}
+      container exec -i --user {{ MATOMO_RUNTIME_USER | quote }} {{ MATOMO_LOCAL_CID | quote }}
       sh -c {{ lookup('file', 'shell/design_sync.sh') | quote }} design_sync
       {{ ('present' if MATOMO_DESIGN_ENABLED | bool else 'absent') | quote }}
       {{ MATOMO_DESIGN_THEME | quote }}
@@ -39,7 +39,7 @@
 - name: "🌓 Let the accounts of {{ application_id }} follow the browser color scheme"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-      container exec -i --user www-data {{ MATOMO_LOCAL_CID | quote }}
+      container exec -i --user {{ MATOMO_RUNTIME_USER | quote }} {{ MATOMO_LOCAL_CID | quote }}
       php -- {{ ('present' if MATOMO_DESIGN_ENABLED | bool else 'absent') | quote }}
       {{ MATOMO_DESIGN_THEME_MODE_LOGINS | map('quote') | join(' ') }}
     stdin: "{{ lookup('file', 'php/design_theme_mode.php') }}"

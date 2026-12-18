@@ -63,7 +63,7 @@
 - name: "🔐 Check that the wazuh user can read the whole ruleset"
   ansible.builtin.shell:
     cmd: >-
-      container exec -u wazuh {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      container exec -u {{ WAZUH_MANAGER_USERNAME | quote }} {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
       find {{ WAZUH_RULESET_DIR_CONTAINER }} ! -readable
     chdir: "{{ WAZUH_INSTANCE_DIR }}"
   register: wazuh_ruleset_readable

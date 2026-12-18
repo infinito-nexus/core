@@ -25,6 +25,17 @@ The "Access Log" section describes the filter that replaces tokens with `REDACTE
 
 `TRUSTED_PROXY=local` makes `request.client_ip` the client the front proxy names in `X-Forwarded-For`. In the Tor variant that is the Tor container for every visitor, so `101011` and `101042` count all onion clients together.
 
+## Access Log
+
+The image serves through FrankenPHP (Caddy), which writes one JSON access record per request to stdout. Caddy redacts `Cookie`, `Set-Cookie` and `Authorization` on its own, but it keeps the query string, the token path segments and the `Referer`, so a reset link or an API token would reach every log consumer. [files/caddy/access-log.caddyfile](./files/caddy/access-log.caddyfile) filters the record before it is written:
+
+- It replaces the value of every `access_token`, `authorization`, `code`, `token` and `signature` query parameter with `REDACTED`, repeated ones included, and keeps the parameter names, so the record still shows which secret a request carried.
+- It also replaces the value of every query parameter whose name contains any percent-encoded unreserved character (RFC 3986: a letter, a digit, `-`, `.`, `_` or `~`), such as `%61uthorization` or `access%5Ftoken`, because the application decodes the name to a secret one while the raw URI hides it from the patterns above.
+- It replaces the token segment of `/password/reset/{token}`, `/i/confirm-email/{userToken}/{randomToken}`, `/auth/pci/{id}/{code}` and `/auth/invite/a/{code}` with `REDACTED`.
+- It deletes the `Referer` request header, which carries those URLs from the previous page.
+
+Method, the rest of the path, status and `User-Agent` stay, so the record still tells what was requested and by which client. A percent-encoded token path such as `/password/%72eset/{token}` is not blanked: Pixelfed's links and browsers never percent-encode ASCII letters in a path, so only a hand-crafted request carries one, and whoever crafts it already holds the token. The role mounts the filter as the image's log format `infinito` and selects it with `CADDY_LOG_FORMAT` in [templates/env.j2](./templates/env.j2).
+
 ## Further Resources
 
 - [Official Pixelfed website](https://pixelfed.org/)

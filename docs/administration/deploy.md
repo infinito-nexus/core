@@ -33,12 +33,32 @@ When you need to redeploy after changes, repeat the same two `infinito` commands
 1. Re-run `infinito administration inventory provision ...` to refresh the inventory file and included app list.
 2. Re-run `infinito administration deploy dedicated ...` against the same inventory file.
 
+## Rotate Credentials 🔑
+
+To replace the generated secrets of one or more apps, renew them in the inventory, then redeploy those apps:
+
+```bash
+infinito administration inventory credentials reset \
+  --inventory-dir /etc/infinito.nexus/inventories/production \
+  --schema --include web-app-nextcloud --backup
+infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
+  --password-file /etc/infinito.nexus/inventories/production/.password \
+  --id web-app-nextcloud
+```
+
+- `reset` renews every value `meta/secrets.yml` generates. It keeps values a role pins with `rotatable: false` (encryption keys whose data a new value would make unreadable).
+- Values the operator supplied with `credentials --set` (algorithm `plain`, such as external API keys) are stored encrypted and are cleared by `reset`. Set them again with `infinito administration inventory credentials --set … --force` before the redeploy (`--help` lists its arguments).
+- Add `--users` to renew user passwords as well; `--except administrator` keeps a user or an app untouched.
+- `--backup` keeps the previous `host_vars` file next to it, readable by its owner only. After a leak it still holds the leaked values: delete it once the redeploy passed.
+- The redeploy applies the new values. Anything outside the stack that uses an old value (API clients, webhooks, mail clients) needs the new one; there is no grace window.
+
 ## Inventory Notes 📒
 
 - Keep one inventory directory per environment.
 - Store the password file next to the inventory file.
 - Update `--include` whenever the target app set changes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
+- `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password. The renames live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
 
 ## Custom Roles 🧩
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-{# nocheck: shell-template  grandfathered, values only: the backup directory and the repository list #}
+{# nocheck: shell-template  grandfathered, values only: the backup directory, the repository list and the rsync sender path #}
 
 # log command
 if [ -n "$SSH_ORIGINAL_COMMAND" ]
@@ -26,7 +26,7 @@ for backup_type in $backup_types; do
 				echo "This command is not supported."
 				exit 1
 			fi
-			$SSH_ORIGINAL_COMMAND
+			sudo {{ USER_BACKUP_RSYNC_SENDER }} {{ DIR_BACKUPS }} "${SSH_ORIGINAL_COMMAND#sudo rsync }"
 			exit $?
 			;;
 	esac

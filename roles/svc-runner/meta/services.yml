@@ -23,6 +23,13 @@ runner:
   image_tag: latest
   install_dir: /opt/github-runner
   cpus: 2
+  runner_version: "2.339.1"
+  update:
+    - key: runner_version
+      type: git_tags
+      repository: https://github.com/actions/runner.git
+      match: "v"
+      strip: true
 
 # nocheck: dynamic-flag
 buildkit:

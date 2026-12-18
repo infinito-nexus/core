@@ -6,7 +6,7 @@
     {{ lookup('container_image', application_id, KIX_BACKEND_SERVICE) }}
     {{ lookup('compose_only', 'container_name', KIX_BACKEND_CONTAINER) }}
     hostname: {{ KIX_BACKEND_SERVICE }}
-    user: "110010100"
+    user: "{{ KIX_UID }}:{{ KIX_GID }}"
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
@@ -22,7 +22,7 @@
     {{ lookup('container_image', application_id, KIX_FRONTEND_SERVICE) }}
     {{ lookup('compose_only', 'container_name', KIX_FRONTEND_CONTAINER) }}
     hostname: {{ KIX_FRONTEND_SERVICE }}
-    user: "110010100"
+    user: "{{ KIX_UID }}:{{ KIX_GID }}"
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('depends_on', {KIX_BACKEND_SERVICE: 'service_healthy'} | combine({'redis': 'service_healthy'} if lookup('engine', 'redis', application_id, 'local') else {})) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}

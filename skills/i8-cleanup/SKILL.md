@@ -33,10 +33,11 @@ here is stricter, it wins. This skill never runs under the `robot` skill.
   stay while any peer runs a swarm step or a roundtrip.
 - **`infinito-i18n-libretranslate`**: model weights; downloading them again
   needs an `allowed_domains` entry. High risk.
-- **/tmp**: deploy and gate logs follow `/tmp/<slug>-<N>.log`. A log whose name
-  contains a role name can be requirement evidence; it stays unless its
-  session releases it. Session scratch lives under
-  `/tmp/claude-<uid>/<project-dir>/<session-id>/`.
+- **Logs**: deploy, gate and CI logs live under `~/.local/state/agents-shared/logs/<agent>/` (the *Command output logging* rule of `AGENTS.md`).
+  They can hold plaintext deploy credentials: delete your own once the card or task citing them is done, and every file there older than 14 days, whoever wrote it.
+- **/tmp**: older deploy and gate logs follow `/tmp/<slug>-<N>.log`.
+  A log whose name contains a role name can be requirement evidence; it stays unless its session releases it.
+  Session scratch lives under `/tmp/claude-<uid>/<project-dir>/<session-id>/`.
 - **Archive duties**: before deleting a scratchpad, grep the memory directory
   for its name and for `archiv`. The designer generator dirs
   (`scratchpad/cssmap/`) go to `refs/backup/designer/tools/` first.

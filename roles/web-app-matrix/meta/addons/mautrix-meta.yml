@@ -3,7 +3,7 @@ enabled: false
 required: false
 mechanism: bridge
 source: upstream
-version: v0.2611.0
+version: v0.2612.0
 update:
   monitored: true
   catalog: mautrix

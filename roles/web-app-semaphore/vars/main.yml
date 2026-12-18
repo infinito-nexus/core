@@ -25,9 +25,9 @@ SEMAPHORE_ACCESS_KEY_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.c
 SEMAPHORE_COOKIE_HASH: "{{ lookup('config', application_id, 'secrets.credentials.cookie_hash') | regex_replace('^base64:', '') }}"
 SEMAPHORE_COOKIE_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.credentials.cookie_encryption') | regex_replace('^base64:', '') }}"
 
-SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').username }}"
-SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
-SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
+SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'breakglass-admin').username }}"
+SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'breakglass-admin').password }}"
+SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'breakglass-admin').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
 
 SEMAPHORE_OIDC_ADMIN_LOGIN: "{{ lookup('users', 'platform_administrator').username }}"

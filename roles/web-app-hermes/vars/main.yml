@@ -20,5 +20,6 @@ HERMES_CONFIG_SEED_HOOK_PATH_HOST: "{{ [ lookup('container', application_id, 'di
 HERMES_DESIGN_THEME_ENABLED: "{{ HERMES_WEBUI_ENABLED | bool and lookup('config', application_id, 'services.design.enabled') | bool }}"
 HERMES_DESIGN_THEME: "corporate"
 HERMES_DESIGN_THEME_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"
-HERMES_DOCKER_USER_ID: 10000
+HERMES_DOCKER_USER_ID: "{{ lookup('users', 'hermes-container').uid }}"
+HERMES_DOCKER_GROUP_ID: "{{ lookup('users', 'hermes-container').gid }}"
 HERMES_MCP_SERVERS: "{{ MCP_DISCOVERED_SERVERS if (lookup('config', application_id, 'mcp.enabled') | bool) else [] }}"

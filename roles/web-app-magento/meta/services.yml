@@ -1,5 +1,4 @@
 ---
-# nocheck: seaweedfs-playwright — Magento remote storage is wired into bin/magento setup:install at first boot and read back through the same PHP process, so the bucket has no persona-reachable upload surface
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
@@ -125,6 +124,27 @@ magento:
     repository: https://mirror.mage-os.org/
     package: magento/project-community-edition
     version: 2.4.9
+  composer_version: "2.11.4"
+  predis_version: "3.8.1"
+  predis_alias_version: "v2.4.1"
+  laminas_filter_version: "2.43.1"
+  update:
+    - key: composer_version
+      type: git_tags
+      repository: https://github.com/composer/composer.git
+    - key: predis_version
+      type: git_tags
+      repository: https://github.com/predis/predis.git
+      match: "v"
+      strip: true
+    - key: predis_alias_version
+      type: git_tags
+      repository: https://github.com/predis/predis.git
+      match: "v2."
+    - key: laminas_filter_version
+      type: git_tags
+      repository: https://github.com/laminas/laminas-filter.git
+      match: "2."
   modes:
     compose:
       enabled: true
@@ -141,7 +161,7 @@ magento:
     service_key: nginx
   run_after:
     - web-app-keycloak
-  lifecycle: alpha
+  lifecycle: pre-alpha
   min_storage: 10GB
   cpus: "1.0"
   mem_reservation: 1g

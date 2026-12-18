@@ -1,6 +1,18 @@
 ---
 SYS_SVC_DOCKER_DIR: "/etc/docker/"
 SYS_SVC_DOCKER_DAEMON: "{{ [SYS_SVC_DOCKER_DIR, 'daemon.json' ] | path_join }}"
+SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS:
+  - default-address-pools
+  - default-runtime
+  - dns
+  - dns-opts
+  - dns-search
+  - insecure-registries
+  - log-driver
+  - log-opts
+  - registry-mirrors
+  - runtimes
+  - userland-proxy
 
 SYS_SVC_CONTAINER_DOCKER_UNIT: "docker.service"
 SYS_SVC_CONTAINER_DOCKER_DROPIN: "{{ [ DIR_SYSTEM_SERVICE, SYS_SVC_CONTAINER_DOCKER_UNIT ~ '.d', 'log-rate-limit.conf' ] | path_join }}"

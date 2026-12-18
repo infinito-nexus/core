@@ -107,12 +107,19 @@ class Compose:
         attempts: int = 6,
         delay_s: int = 30,
     ) -> None:
-        """Retry compose up to mitigate transient registry errors."""
+        """Retry compose up to mitigate transient registry and port errors.
+
+        A failed attempt can leave a container created but without its
+        network endpoint; a plain retry reuses it and reports success while
+        the container has no route. Every attempt after the first therefore
+        recreates the containers.
+        """
         last_exc: Exception | None = None
 
         for i in range(1, int(attempts) + 1):
+            attempt_args = args if i == 1 else [args[0], "--force-recreate", *args[1:]]
             try:
-                self.run(args, check=True)
+                self.run(attempt_args, check=True)
             except Exception as exc:
                 last_exc = exc
 

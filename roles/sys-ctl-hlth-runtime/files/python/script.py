@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 PROBE_MARKER = "INFINITO-RUNTIME-PROBE"
@@ -56,9 +57,14 @@ REPORT = "report.json"
 CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$")
 OSV_DB_LAYOUT = "osv-scalibr"
 OSV_MISSING_DB = re.compile(r"could not load db for (.+?) ecosystem")
+OSV_NO_DATABASE = "no OSV database for"
+OSV_DOWNLOAD = "--download-offline-databases"
 SUCCESS = frozenset({0})
 OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
+OS_PACKAGE_TYPES = frozenset({"deb", "rpm", "apk"})
+OWNERSHIP_RELATION = "ownership-by-file-overlap"
+SYFT_ID_QUALIFIER = "package-id"
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
 MAJOR_VERSION = re.compile(r"[0-9]+")
 MEM_LIMIT = re.compile(r"(?=[0-9.]*[1-9])[0-9]+(\.[0-9]+)?[bkmg]", re.IGNORECASE)
@@ -77,6 +83,7 @@ DB_MARKERS = {
     "grype": ("6/vulnerability.db",),
     "osv": (OSV_DB_LAYOUT,),
 }
+GRYPE_MAX_BUILT_AGE = dt.timedelta(hours=120)
 
 
 @dataclass(frozen=True)
@@ -141,6 +148,8 @@ class ScanConfig:
             databases that were provided and fails when one is missing.
         trivy_unmatched_os: the OS releases whose OS packages Trivy leaves
             to Grype.
+        osv_db_max_age: with ``db_update``, the age below which OSV's
+            database is used as it is instead of downloaded inside the scan.
     """
 
     targets: tuple[str, ...]
@@ -152,6 +161,7 @@ class ScanConfig:
     mem_limit: str | None
     db_update: bool
     trivy_unmatched_os: tuple[OsRelease, ...]
+    osv_db_max_age: dt.timedelta
 
     def scanners(self) -> tuple[str, ...]:
         return tuple(engine for engine in SCANNERS if engine in self.engines)
@@ -701,6 +711,19 @@ def os_releases(raw) -> tuple[OsRelease, ...]:
     return releases
 
 
+def osv_db_max_age(hours: object) -> dt.timedelta:
+    """
+    Args:
+        hours: ``osv_db_max_age_hours``, a positive number of hours.
+
+    Raises:
+        ConfigError: *hours* is no positive number.
+    """
+    if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
+        raise ConfigError("osv_db_max_age_hours must be a positive number")
+    return dt.timedelta(hours=hours)
+
+
 def _below_root(path: str) -> bool:
     parts = [part for part in path.split("/") if part]
     return (
@@ -732,8 +755,8 @@ def scan_config(raw: Mapping) -> ScanConfig:
 
     Args:
         raw: ``targets``, ``engines``, ``severity``, ``fixed_only``,
-            ``workers``, ``cpus``, ``mem_limit``, ``db_update`` and
-            ``trivy_unmatched_os``.
+            ``workers``, ``cpus``, ``mem_limit``, ``db_update``,
+            ``trivy_unmatched_os`` and ``osv_db_max_age_hours``.
 
     Raises:
         ConfigError: a value is missing, unknown or contradictory.
@@ -748,10 +771,13 @@ def scan_config(raw: Mapping) -> ScanConfig:
         "mem_limit",
         "db_update",
         "trivy_unmatched_os",
+        "osv_db_max_age_hours",
     }
     missing = sorted(required - set(raw))
     if missing:
-        raise ConfigError(f"scan config lacks {', '.join(missing)}")
+        raise ConfigError(
+            f"scan config lacks {', '.join(missing)}; set it in the --scan JSON"
+        )
     for key, known in (
         ("targets", TARGET_KINDS),
         ("engines", ENGINES),
@@ -790,6 +816,7 @@ def scan_config(raw: Mapping) -> ScanConfig:
         mem_limit=mem_limit,
         db_update=raw["db_update"],
         trivy_unmatched_os=os_releases(raw["trivy_unmatched_os"]),
+        osv_db_max_age=osv_db_max_age(raw["osv_db_max_age_hours"]),
     )
     if not config.scanners():
         raise ConfigError(
@@ -944,18 +971,82 @@ def parse_osv(report: Mapping, target_of: Callable[[str], str]) -> list[Finding]
     return findings
 
 
-def osv_sbom(cyclonedx: Mapping) -> dict:
+def os_owned_ids(syft: Mapping) -> frozenset[str]:
+    """
+    Args:
+        syft: a Syft ``syft-json`` document.
+
+    Returns:
+        The ids of every artifact whose files a ``deb``, ``rpm`` or ``apk``
+        package of the same version owns, as Grype drops them; a copy
+        vendored at its own version (``wheel`` inside ``python3-setuptools``)
+        stays.
+    """
+    artifacts = {artifact["id"]: artifact for artifact in syft.get("artifacts") or []}
+    return frozenset(
+        relation["child"]
+        for relation in syft.get("artifactRelationships") or []
+        if relation["type"] == OWNERSHIP_RELATION
+        and same_version_os_owner(
+            artifacts[relation["parent"]], artifacts[relation["child"]]
+        )
+    )
+
+
+def same_version_os_owner(parent: Mapping, child: Mapping) -> bool:
+    """
+    Args:
+        parent: the owning Syft artifact of an ownership relation.
+        child: the owned Syft artifact.
+
+    Returns:
+        Whether ``parent`` is a distro package whose version starts with the
+        non-empty version of ``child``.
+    """
+    return (
+        parent["type"] in OS_PACKAGE_TYPES
+        and bool(child["version"])
+        and parent["version"].startswith(child["version"])
+    )
+
+
+def syft_id(component: Mapping) -> str | None:
+    """
+    Returns:
+        The Syft artifact id of a CycloneDX component: the ``package-id``
+        qualifier of its ``bom-ref``, the bare ``bom-ref`` when it carries
+        none, ``None`` without a ``bom-ref``.
+    """
+    bom_ref = component.get("bom-ref")
+    if bom_ref is None:
+        return None
+    for key, value in urllib.parse.parse_qsl(bom_ref.partition("?")[2]):
+        if key == SYFT_ID_QUALIFIER:
+            return value
+    return bom_ref
+
+
+def osv_sbom(cyclonedx: Mapping, syft: Mapping) -> dict:
     """Return a CycloneDX copy whose distro purls name the source package.
 
     OSV keys Debian, Ubuntu and Alpine advisories by source package, while
     Syft names the binary package and carries the source in the ``upstream``
-    qualifier (``libssl3`` from ``openssl``).
+    qualifier (``libssl3`` from ``openssl``). Components an OS package owns
+    are dropped: the CycloneDX format loses that ownership, so OSV would
+    report a dpkg-installed ``python3-pil`` as the PyPI package ``pillow``.
 
     Args:
         cyclonedx: a Syft ``cyclonedx-json`` document.
+        syft: the ``syft-json`` document of the same scan.
     """
     document = json.loads(json.dumps(cyclonedx))
-    for component in document.get("components") or []:
+    owned = os_owned_ids(syft)
+    document["components"] = [
+        component
+        for component in document.get("components") or []
+        if syft_id(component) not in owned
+    ]
+    for component in document["components"]:
         purl = component.get("purl") or ""
         kind = purl.removeprefix("pkg:").partition("/")[0]
         match = UPSTREAM_QUALIFIER.search(purl)
@@ -1759,58 +1850,272 @@ def engine_image_id(layout: Layout, image: str, runner: Runner) -> str | None:
     return resolved if result.returncode == 0 and resolved else None
 
 
-def trivy_fingerprint(
-    layout: Layout, image_id: str | None, args: Sequence[str]
-) -> str | None:
+def verdict_inputs(config: ScanConfig, suppressions: Suppressions) -> str:
+    """
+    Returns:
+        The inputs that turn findings into a verdict, the severity actions,
+        ``fixed_only`` and the suppressions, as one canonical JSON text.
+    """
+    return json.dumps(
+        [dict(config.severity), config.fixed_only, asdict(suppressions)],
+        sort_keys=True,
+        default=str,
+    )
+
+
+def database_version(databases: Path, engine: str) -> list[str] | None:
     """
     Args:
-        layout: where the run keeps its files, the Trivy database among them.
-        image_id: the resolved id of the Trivy image, see
-            :func:`engine_image_id`.
-        args: the Trivy arguments of one container target.
+        databases: the database root, one directory per engine.
+        engine: the engine.
 
     Returns:
-        A digest of the engine image id, its arguments and the size and
-        modification time of every Trivy database file, ``None`` when the
-        image id or a database file is missing.
+        Path, size and modification time of every file of the engine's
+        database, which every refresh changes; ``None`` when a marker is
+        missing.
     """
-    if image_id is None:
-        return None
-    digest = hashlib.sha256(json.dumps([image_id, list(args)]).encode())
-    for marker in DB_MARKERS["trivy"]:
-        path = layout.databases / "trivy" / marker
-        if not path.is_file():
+    stamps = []
+    for marker in DB_MARKERS[engine]:
+        root = databases / engine / marker
+        files = (
+            sorted(path for path in root.rglob("*") if path.is_file())
+            if root.is_dir()
+            else [root]
+        )
+        if not files or not files[0].is_file():
             return None
-        stat = path.stat()
-        digest.update(f"{marker}:{stat.st_size}:{stat.st_mtime_ns}".encode())
+        for path in files:
+            stat = path.stat()
+            stamps.append(
+                f"{path.relative_to(databases)}:{stat.st_size}:{stat.st_mtime_ns}"
+            )
+    return stamps
+
+
+def grype_database_current(databases: Path) -> bool:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+
+    Returns:
+        Whether Grype's database records a build time within
+        :data:`GRYPE_MAX_BUILT_AGE`, the age past which Grype refuses to
+        scan; ``False`` when the build time cannot be read.
+    """
+    path = databases / "grype" / DB_MARKERS["grype"][0]
+    try:
+        with contextlib.closing(
+            sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)
+        ) as db:
+            row = db.execute("SELECT build_timestamp FROM db_metadata").fetchone()
+        age = dt.datetime.now(tz=dt.UTC) - dt.datetime.fromisoformat(row[0])
+    except (sqlite3.Error, TypeError, ValueError):
+        return False
+    return age <= GRYPE_MAX_BUILT_AGE
+
+
+def osv_downloads(databases: Path, config: ScanConfig) -> bool:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+        config: the scan configuration.
+
+    Returns:
+        Whether OSV downloads its database inside the scan: with
+        ``db_update``, unless the newest file of its database is younger
+        than :attr:`ScanConfig.osv_db_max_age`.
+    """
+    if not config.db_update:
+        return False
+    root = databases / "osv" / OSV_DB_LAYOUT
+    files = root.rglob("*") if root.is_dir() else ()
+    mtimes = [path.stat().st_mtime for path in files if path.is_file()]
+    if not mtimes:
+        return True
+    newest = dt.datetime.fromtimestamp(max(mtimes), tz=dt.UTC)
+    return dt.datetime.now(tz=dt.UTC) - newest >= config.osv_db_max_age
+
+
+def database_stamp(
+    databases: Path, engine: str, config: ScanConfig
+) -> list[str] | None:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+        engine: the engine.
+        config: the scan configuration.
+
+    Returns:
+        The :func:`database_version` a reused report must match; ``None``
+        when no report may be reused: OSV refreshes its database inside the
+        scan (see :func:`osv_downloads`), or Grype's database is past the
+        age its own check refuses.
+    """
+    if engine == "osv" and osv_downloads(databases, config):
+        return None
+    if engine == "grype" and not grype_database_current(databases):
+        return None
+    return database_version(databases, engine)
+
+
+def file_digest(path: Path) -> str | None:
+    """
+    Returns:
+        The SHA-256 of the file's bytes, ``None`` when it cannot be read.
+    """
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
     return digest.hexdigest()
 
 
-def trivy_cache_path(layout: Layout, target: Target) -> Path:
-    return layout.sbom / f"{target.key}.trivy.json"
+@dataclass(frozen=True)
+class Reuse:
+    """
+    Args:
+        engine_ids: ``{engine: resolved image id}``, see
+            :func:`engine_image_id`; ``None`` for an image that did not
+            resolve.
+        databases: ``{engine: database_version}``; ``None`` for a database
+            that is missing or that the engine refreshes inside its scan run.
+        verdict: :func:`verdict_inputs`.
+    """
+
+    engine_ids: Mapping[str, str | None]
+    databases: Mapping[str, list[str] | None]
+    verdict: str
+
+    def fingerprint(
+        self, engine: str, subject: Sequence[str | None] | None, args: Sequence[str]
+    ) -> str | None:
+        """
+        Args:
+            engine: the engine whose image and database make the report.
+            subject: what the report reads, the target's image id and the
+                digest of an input file; ``None`` for a target without a
+                fixed identity, the host root.
+            args: the engine arguments.
+
+        Returns:
+            A digest of every input, ``None`` when one of them is unknown.
+        """
+        image_id = self.engine_ids.get(engine)
+        database = self.databases.get(engine)
+        if image_id is None or database is None or subject is None or None in subject:
+            return None
+        inputs = [engine, image_id, database, list(subject), list(args), self.verdict]
+        return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
 
 
-def cached_trivy_report(
-    layout: Layout, target: Target, fingerprint: str | None
-) -> dict | None:
+REUSABLE_REPORTS = {
+    "trivy": "trivy",
+    "grype": "grype",
+    "runtime.grype": RUNTIME_ENGINE,
+    "osv": "osv",
+}
+
+
+def report_cache_path(layout: Layout, target: Target, name: str) -> Path:
+    """
+    Args:
+        name: one of :data:`REUSABLE_REPORTS`.
+    """
+    return layout.sbom / f"{target.key}.{name}.json"
+
+
+def cached_report(path: Path, fingerprint: str | None) -> dict | None:
     """
     Returns:
-        The Trivy report of an earlier run on the same image, arguments and
-        database, ``None`` when there is none.
+        The report stored at ``path`` under ``fingerprint``, ``None`` when
+        there is none.
     """
-    path = trivy_cache_path(layout, target)
     if fingerprint is None or not path.is_file():
         return None
     try:
         cached = _read_json(path)
-    except (OSError, ValueError):
+    except UNREADABLE_JSON:
         return None
     if cached.get("fingerprint") != fingerprint:
         return None
     return cached.get("report")
 
 
-def grype_step(layout: Layout, image: str, target: Target, config: ScanConfig) -> Step:
+Store = tuple[Target, str, str | None]
+Planned = list[tuple[list[Step], list[Store]]]
+
+
+@dataclass(frozen=True)
+class Planner:
+    """
+    Args:
+        layout: where the run keeps its files.
+        config: the scan configuration.
+        images: ``{engine: image reference}``.
+        reuse: what a stored report must match to be reused.
+        reused: ``{report name: count}`` of the reports :meth:`restore`
+            reused.
+    """
+
+    layout: Layout
+    config: ScanConfig
+    images: Mapping[str, str]
+    reuse: Reuse
+    reused: Counter[str]
+
+    def restore(
+        self,
+        target: Target,
+        name: str,
+        subject: Sequence[str | None] | None,
+        args: Sequence[str],
+    ) -> tuple[bool, str | None]:
+        """
+        Args:
+            name: the report, one of :data:`REUSABLE_REPORTS`.
+            subject: see :meth:`Reuse.fingerprint`.
+            args: the engine arguments.
+
+        Returns:
+            ``(reused, fingerprint)``: whether the stored report of an earlier
+            run now sits in the work directory, and the fingerprint to store a
+            fresh report under, ``None`` when it is not stored.
+        """
+        fingerprint = self.reuse.fingerprint(REUSABLE_REPORTS[name], subject, args)
+        report = cached_report(
+            report_cache_path(self.layout, target, name), fingerprint
+        )
+        if report is None:
+            return False, fingerprint
+        (self.layout.work / f"{target.key}.{name}.json").write_text(
+            json.dumps(report), encoding="utf-8"
+        )
+        self.reused[name] += 1
+        return True, fingerprint
+
+
+def image_subject(target: Target) -> list[str] | None:
+    """
+    Returns:
+        The :meth:`Reuse.fingerprint` subject of a scan that reads the
+        target itself: its image id, ``None`` for the host.
+    """
+    return [target.ref] if target.kind == "container" else None
+
+
+def store_report(
+    layout: Layout, target: Target, name: str, fingerprint: str, report: Mapping
+) -> None:
+    write_atomic(
+        report_cache_path(layout, target, name),
+        json.dumps({"fingerprint": fingerprint, "report": report}),
+    )
+
+
+def grype_args(layout: Layout, target: Target, config: ScanConfig) -> list[str]:
     if config.reads_sbom("grype"):
         source = [f"sbom:{SBOM}/{target.key}.syft.json"]
     elif target.kind == "host":
@@ -1819,7 +2124,11 @@ def grype_step(layout: Layout, image: str, target: Target, config: ScanConfig) -
             source += ["--exclude", path]
     else:
         source = [f"docker:{target.ref}"]
-    args = [*source, "-o", "json", "--file", f"{WORK}/{target.key}.grype.json", "-q"]
+    return [*source, "-o", "json", "--file", f"{WORK}/{target.key}.grype.json", "-q"]
+
+
+def grype_step(layout: Layout, image: str, target: Target, config: ScanConfig) -> Step:
+    args = grype_args(layout, target, config)
     scratch = scratch_of("grype", target.key)
     return Step(
         f"grype {target.kind} {target.label}",
@@ -1838,18 +2147,28 @@ def grype_step(layout: Layout, image: str, target: Target, config: ScanConfig) -
     )
 
 
-def osv_args(config: ScanConfig, output: str) -> list[str]:
+def osv_args(download: bool, output: str) -> list[str]:
+    """
+    Args:
+        download: download the database inside the scan, see
+            :func:`osv_downloads`.
+        output: the report path inside the engine container.
+    """
     args = ["--offline-vulnerabilities", "--format", "json", "--output-file", output]
-    if config.db_update:
-        args.append("--download-offline-databases")
+    if download:
+        args.append(OSV_DOWNLOAD)
     return args
 
 
 def osv_sbom_step(
-    layout: Layout, image: str, targets: Sequence[Target], config: ScanConfig
+    layout: Layout, image: str, targets: Sequence[Target], download: bool
 ) -> Step:
-    """Scan every target's rewritten CycloneDX in one OSV run."""
-    args = ["scan", "source", *osv_args(config, f"{WORK}/osv.json")]
+    """Scan every target's rewritten CycloneDX in one OSV run.
+
+    Args:
+        download: see :func:`osv_args`.
+    """
+    args = ["scan", "source", *osv_args(download, f"{WORK}/osv.json")]
     for target in targets:
         args += ["-L", f"{WORK}/{target.key}.osv.cdx.json"]
     scratch = scratch_of("osv", "sbom")
@@ -1865,9 +2184,13 @@ def osv_sbom_step(
 
 
 def osv_image_steps(
-    layout: Layout, image: str, target: Target, config: ScanConfig
+    layout: Layout, image: str, target: Target, download: bool
 ) -> list[Step]:
-    """Export one image and scan the archive; OSV reads no docker socket."""
+    """Export one image and scan the archive; OSV reads no docker socket.
+
+    Args:
+        download: see :func:`osv_args`.
+    """
     scratch = scratch_of("osv", target.key)
     return [
         Step(
@@ -1894,7 +2217,7 @@ def osv_image_steps(
                     "image",
                     "--archive",
                     f"{WORK}/{scratch}/image.tar",
-                    *osv_args(config, f"{WORK}/{target.key}.osv.json"),
+                    *osv_args(download, f"{WORK}/{target.key}.osv.json"),
                 ],
                 target=None,
                 extra_env={},
@@ -1908,6 +2231,18 @@ def osv_image_steps(
 
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
+
+
+@dataclass(frozen=True)
+class Engines:
+    """
+    Args:
+        images: ``{engine: image reference}``.
+        runner: runs one command.
+    """
+
+    images: Mapping[str, str]
+    runner: Runner
 
 
 def default_runner(argv: Sequence[str]) -> subprocess.CompletedProcess:
@@ -1937,6 +2272,7 @@ def _remove(step: Step, runner: Runner) -> None:
 
 def _run_steps(steps: Sequence[Step], runner: Runner) -> list[str]:
     for step in steps:
+        started = time.monotonic()
         try:
             result = runner(step.argv)
         except subprocess.TimeoutExpired as exc:
@@ -1945,10 +2281,12 @@ def _run_steps(steps: Sequence[Step], runner: Runner) -> list[str]:
         except BaseException:
             _remove(step, runner)
             raise
+        finally:
+            print(f"⏱️ {step.label}: {time.monotonic() - started:.1f}s", flush=True)
         missing = OSV_MISSING_DB.findall(f"{result.stdout}\n{result.stderr}")
         if missing:
             return [
-                f"{step.label}: no OSV database for {', '.join(sorted(set(missing)))}"
+                f"{step.label}: {OSV_NO_DATABASE} {', '.join(sorted(set(missing)))}"
             ]
         if result.returncode not in step.accept:
             output = _tail(result.stderr) or _tail(result.stdout)
@@ -2134,9 +2472,8 @@ def pause(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def runtime_step(layout: Layout, image: str, target: Target) -> Step:
-    """Scan the binary-classified packages of one SBOM with Grype."""
-    args = [
+def runtime_args(target: Target) -> list[str]:
+    return [
         f"sbom:{WORK}/{target.key}.runtime.syft.json",
         "-o",
         "json",
@@ -2144,6 +2481,10 @@ def runtime_step(layout: Layout, image: str, target: Target) -> Step:
         f"{WORK}/{target.key}.runtime.grype.json",
         "-q",
     ]
+
+
+def runtime_step(layout: Layout, image: str, target: Target) -> Step:
+    args = runtime_args(target)
     scratch = scratch_of(RUNTIME_ENGINE, f"runtime-{target.key}")
     return Step(
         f"grype runtime {target.kind} {target.label}",
@@ -2162,129 +2503,418 @@ def runtime_step(layout: Layout, image: str, target: Target) -> Step:
     )
 
 
+def usable_engines(
+    config: ScanConfig, engines: Engines, layout: Layout
+) -> tuple[list[str], bool, list[str]]:
+    """
+    Returns:
+        ``(scanners, runtime, errors)``: the scanners whose database is
+        usable, whether the runtime pass runs, and the error lines of the
+        databases that are not.
+    """
+    databases = prepare_databases(config, engines.images, layout, engines.runner)
+    usable = {engine for engine, lines in databases.items() if not lines}
+    scanners = [engine for engine in config.scanners() if engine in usable]
+    runtime = config.runtime_pass() and RUNTIME_ENGINE in usable
+    return scanners, runtime, _flat(databases.values())
+
+
+def reused_engines(scanners: Sequence[str], runtime: bool) -> list[str]:
+    """
+    Returns:
+        The engines that scan, in :data:`SCANNERS` order.
+    """
+    return [
+        engine
+        for engine in SCANNERS
+        if engine in scanners or (runtime and engine == RUNTIME_ENGINE)
+    ]
+
+
+def build_sboms(
+    targets: Sequence[Target], config: ScanConfig, engines: Engines, layout: Layout
+) -> tuple[list[Target], list[str]]:
+    """
+    Returns:
+        ``(ready, errors)``: the targets whose SBOM is there after building
+        every missing or unreadable one, in target order, and the error lines
+        of the builds that failed.
+    """
+    pending = [
+        target
+        for target in targets
+        if target.kind == "host"
+        or not all(_readable_json(path) for path in sbom_paths(layout, target))
+    ]
+    results = run_lanes(
+        [
+            [sbom_step(layout, engines.images[SBOM_BUILDER], target)]
+            for target in pending
+        ],
+        engines.runner,
+        config.workers,
+        layout,
+    )
+    failed = {
+        target.key for target, lines in zip(pending, results, strict=True) if lines
+    }
+    return [target for target in targets if target.key not in failed], _flat(results)
+
+
+def reuse_of(
+    used: Sequence[str],
+    config: ScanConfig,
+    engines: Engines,
+    layout: Layout,
+    verdict: str,
+) -> Reuse:
+    """
+    Args:
+        used: the engines whose reports are reused, none for a scan without
+            targets, which resolves no engine image.
+        config: the scan configuration.
+        engines: the engine images and the runner that resolves them.
+        layout: where the run keeps its files, the databases among them.
+        verdict: :func:`verdict_inputs`.
+    """
+    return Reuse(
+        engine_ids={
+            engine: engine_image_id(layout, engines.images[engine], engines.runner)
+            for engine in used
+        },
+        databases={
+            engine: database_stamp(layout.databases, engine, config) for engine in used
+        },
+        verdict=verdict,
+    )
+
+
+def trivy_plan(
+    planner: Planner,
+    targets: Sequence[Target],
+    sbom_ready: Sequence[Target],
+    scanners: Sequence[str],
+    today: dt.date,
+) -> Planned:
+    """
+    Args:
+        sbom_ready: the targets whose SBOM is there.
+        scanners: the scanners that run.
+        today: see :func:`trivy_os_args`.
+
+    Returns:
+        One lane scanning every target whose report is not reused, none when
+        every report is.
+    """
+    steps = []
+    stores = []
+    for target in targets:
+        os_args = (
+            trivy_os_args(planner.layout, target, scanners, planner.config, today)
+            if target in sbom_ready
+            else []
+        )
+        args = trivy_args(planner.layout, target, planner.config, os_args)
+        hit, fingerprint = planner.restore(target, "trivy", image_subject(target), args)
+        if hit:
+            continue
+        stores.append((target, "trivy", fingerprint))
+        steps.append(
+            trivy_args_step(planner.layout, planner.images["trivy"], target, args)
+        )
+    return [(steps, stores)] if steps else []
+
+
+def grype_plan(
+    planner: Planner, targets: Sequence[Target], sbom_ready: Sequence[Target]
+) -> Planned:
+    """
+    Returns:
+        One lane per target whose report is not reused.
+    """
+    lanes: Planned = []
+    reads_sbom = planner.config.reads_sbom("grype")
+    for target in targets:
+        if reads_sbom and target not in sbom_ready:
+            continue
+        subject = (
+            [target.ref, file_digest(sbom_paths(planner.layout, target)[0])]
+            if reads_sbom
+            else image_subject(target)
+        )
+        args = grype_args(planner.layout, target, planner.config)
+        hit, fingerprint = planner.restore(target, "grype", subject, args)
+        if hit:
+            continue
+        step = grype_step(
+            planner.layout, planner.images["grype"], target, planner.config
+        )
+        lanes.append(([step], [(target, "grype", fingerprint)]))
+    return lanes
+
+
+def runtime_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
+    """
+    Returns:
+        One lane per target whose SBOM holds a runtime package and whose
+        report is not reused.
+    """
+    lanes: Planned = []
+    for target in sbom_ready:
+        reduced = runtime_sbom(_read_json(sbom_paths(planner.layout, target)[0]))
+        if reduced is None:
+            continue
+        reduced_path = planner.layout.work / f"{target.key}.runtime.syft.json"
+        reduced_path.write_text(json.dumps(reduced), encoding="utf-8")
+        subject = [target.ref, file_digest(reduced_path)]
+        hit, fingerprint = planner.restore(
+            target, "runtime.grype", subject, runtime_args(target)
+        )
+        if hit:
+            continue
+        step = runtime_step(planner.layout, planner.images[RUNTIME_ENGINE], target)
+        lanes.append(([step], [(target, "runtime.grype", fingerprint)]))
+    return lanes
+
+
+def osv_sbom_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
+    """
+    Returns:
+        One lane scanning the rewritten SBOM of every target whose report is
+        not reused in one OSV run, none when every report is.
+    """
+    batch = []
+    stores = []
+    download = osv_downloads(planner.layout.databases, planner.config)
+    args = osv_args(download, f"{WORK}/osv.json")
+    for target in sbom_ready:
+        syft, cdx = (_read_json(path) for path in sbom_paths(planner.layout, target))
+        rewritten = planner.layout.work / f"{target.key}.osv.cdx.json"
+        rewritten.write_text(json.dumps(osv_sbom(cdx, syft)), encoding="utf-8")
+        subject = [target.ref, file_digest(rewritten)]
+        hit, fingerprint = planner.restore(target, "osv", subject, args)
+        if hit:
+            continue
+        batch.append(target)
+        stores.append((target, "osv", fingerprint))
+    if not batch:
+        return []
+    step = osv_sbom_step(planner.layout, planner.images["osv"], batch, download)
+    return [([step], stores)]
+
+
+def osv_image_plan(planner: Planner, targets: Sequence[Target]) -> Planned:
+    """
+    Returns:
+        One lane exporting and scanning every target whose report is not
+        reused, none when every report is.
+    """
+    steps = []
+    stores = []
+    download = osv_downloads(planner.layout.databases, planner.config)
+    for target in targets:
+        args = osv_args(download, f"{WORK}/{target.key}.osv.json")
+        hit, fingerprint = planner.restore(target, "osv", image_subject(target), args)
+        if hit:
+            continue
+        stores.append((target, "osv", fingerprint))
+        steps += osv_image_steps(
+            planner.layout, planner.images["osv"], target, download
+        )
+    return [(steps, stores)] if steps else []
+
+
+def osv_download_lane(planner: Planner, stores: Sequence[Store]) -> list[Step]:
+    """
+    Returns:
+        The OSV lane that scans the targets of *stores* again and downloads
+        the database inside the scan.
+    """
+    image = planner.images["osv"]
+    targets = [target for target, _name, _fingerprint in stores]
+    if planner.config.reads_sbom("osv"):
+        return [osv_sbom_step(planner.layout, image, targets, True)]
+    return [
+        step
+        for target in targets
+        for step in osv_image_steps(planner.layout, image, target, True)
+    ]
+
+
+def _osv_missed_database(
+    config: ScanConfig, steps: Sequence[Step], errors: Sequence[str]
+) -> bool:
+    """
+    Returns:
+        Whether an OSV lane that skipped the download under ``db_update``
+        found no local database for an ecosystem.
+    """
+    return (
+        config.db_update
+        and not any(OSV_DOWNLOAD in step.argv for step in steps)
+        and any(OSV_NO_DATABASE in line for line in errors)
+    )
+
+
+def retry_osv(
+    planner: Planner,
+    planned: Planned,
+    results: Sequence[Sequence[str]],
+    runner: Runner,
+) -> tuple[Planned, list[Sequence[str]]]:
+    """Run every lane of :func:`_osv_missed_database` again with the download.
+
+    Args:
+        planner: plans the reruns.
+        planned: the lanes and the reports each one writes.
+        results: the error lines of each lane, in lane order.
+        runner: runs one command.
+
+    Returns:
+        ``(planned, results)`` where a rerun lane stores its reports under no
+        fingerprint and its error lines replace those of the first run.
+    """
+    retried = [
+        index
+        for index, ((steps, _stores), errors) in enumerate(
+            zip(planned, results, strict=True)
+        )
+        if _osv_missed_database(planner.config, steps, errors)
+    ]
+    reruns = run_lanes(
+        [osv_download_lane(planner, planned[index][1]) for index in retried],
+        runner,
+        planner.config.workers,
+        planner.layout,
+    )
+    planned, results = list(planned), list(results)
+    for index, errors in zip(retried, reruns, strict=True):
+        steps, stores = planned[index]
+        planned[index] = (steps, [(target, name, None) for target, name, _ in stores])
+        results[index] = errors
+    return planned, results
+
+
+def store_fresh(
+    layout: Layout, planned: Planned, results: Sequence[Sequence[str]]
+) -> None:
+    """
+    Args:
+        planned: the lanes and the reports each one writes; those of a lane
+            that succeeded are stored under their fingerprint.
+        results: the error lines of each lane, in lane order.
+    """
+    for (_steps, stores), errors in zip(planned, results, strict=True):
+        if errors:
+            continue
+        for target, name, fingerprint in stores:
+            report = layout.work / f"{target.key}.{name}.json"
+            if fingerprint is not None and report.is_file():
+                store_report(layout, target, name, fingerprint, _read_json(report))
+
+
+def store_batched(
+    layout: Layout, batched: Planned, results: Sequence[Sequence[str]]
+) -> None:
+    """
+    Args:
+        batched: :func:`osv_sbom_plan`; each target's slice of the batched
+            report is stored under its fingerprint.
+        results: the error lines of its lane.
+    """
+    report = layout.work / "osv.json"
+    for (_steps, stores), errors in zip(batched, results, strict=True):
+        if errors or not report.is_file():
+            continue
+        entries = _read_json(report).get("results") or []
+        for target, name, fingerprint in stores:
+            if fingerprint is None:
+                continue
+            source = f"{WORK}/{target.key}.osv.cdx.json"
+            sliced = [entry for entry in entries if entry["source"]["path"] == source]
+            store_report(layout, target, name, fingerprint, {"results": sliced})
+
+
+def plan_lanes(
+    planner: Planner,
+    targets: Sequence[Target],
+    sbom_ready: Sequence[Target],
+    scanners: Sequence[str],
+    runtime: bool,
+) -> tuple[Planned, Planned]:
+    """
+    Args:
+        sbom_ready: the targets whose SBOM is there.
+        scanners: the scanners that run.
+        runtime: whether the runtime pass runs.
+
+    Returns:
+        ``(planned, batched)``: the lanes of every engine but a batched OSV
+        run, and the lane of that run.
+    """
+    planned: Planned = []
+    if "trivy" in scanners:
+        today = dt.datetime.now(tz=dt.UTC).date()
+        planned += trivy_plan(planner, targets, sbom_ready, scanners, today)
+    if "grype" in scanners:
+        planned += grype_plan(planner, targets, sbom_ready)
+    if runtime:
+        planned += runtime_plan(planner, sbom_ready)
+    if "osv" in scanners and planner.config.reads_sbom("osv"):
+        return planned, osv_sbom_plan(planner, sbom_ready)
+    if "osv" in scanners:
+        planned += osv_image_plan(planner, targets)
+    return planned, []
+
+
 def scan(
     targets: Sequence[Target],
     config: ScanConfig,
-    images: Mapping[str, str],
+    engines: Engines,
     layout: Layout,
-    runner: Runner,
+    verdict: str,
 ) -> tuple[list[Finding], list[str]]:
     """Run every engine over every target.
+
+    Args:
+        engines: the engine images and the runner that starts them.
+        verdict: :func:`verdict_inputs`.
 
     Returns:
         ``(findings, errors)``; an error is an engine run that did not
         deliver, which fails the scan.
     """
-    databases = prepare_databases(config, images, layout, runner)
-    errors = _flat(databases.values())
-    usable = {engine for engine, lines in databases.items() if not lines}
-    scanners = [engine for engine in config.scanners() if engine in usable]
-    runtime = config.runtime_pass() and RUNTIME_ENGINE in usable
-
+    scanners, runtime, errors = usable_engines(config, engines, layout)
     sbom_ready = list(targets)
     if runtime or any(config.reads_sbom(engine) for engine in scanners):
-        pending = [
-            target
-            for target in targets
-            if target.kind == "host"
-            or not all(_readable_json(path) for path in sbom_paths(layout, target))
-        ]
-        results = run_lanes(
-            [[sbom_step(layout, images[SBOM_BUILDER], target)] for target in pending],
-            runner,
-            config.workers,
-            layout,
-        )
-        errors += _flat(results)
-        failed = {
-            target.key for target, lines in zip(pending, results, strict=True) if lines
-        }
-        sbom_ready = [target for target in targets if target.key not in failed]
+        sbom_ready, sbom_errors = build_sboms(targets, config, engines, layout)
+        errors += sbom_errors
 
-    lanes: list[list[Step]] = []
-    today = dt.datetime.now(tz=dt.UTC).date()
-    trivy_fresh: dict[str, tuple[Target, str]] = {}
-    trivy_lane: int | None = None
-    if "trivy" in scanners:
-        steps = []
-        reused = 0
-        trivy_id = (
-            engine_image_id(layout, images["trivy"], runner)
-            if any(target.kind == "container" for target in targets)
-            else None
+    used = reused_engines(scanners, runtime) if targets else []
+    reuse = reuse_of(used, config, engines, layout, verdict)
+    planner = Planner(layout, config, engines.images, reuse, Counter())
+    planned, batched = plan_lanes(planner, targets, sbom_ready, scanners, runtime)
+    for name, count in sorted(planner.reused.items()):
+        print(
+            f"ℹ️ {name}: {count} report(s) of unchanged inputs reused "
+            "against the unchanged database"
         )
-        for target in targets:
-            args = trivy_args(
-                layout,
-                target,
-                config,
-                trivy_os_args(layout, target, scanners, config, today)
-                if target in sbom_ready
-                else [],
-            )
-            fingerprint = (
-                trivy_fingerprint(layout, trivy_id, args)
-                if target.kind == "container"
-                else None
-            )
-            report = cached_trivy_report(layout, target, fingerprint)
-            if report is not None:
-                (layout.work / f"{target.key}.trivy.json").write_text(
-                    json.dumps(report), encoding="utf-8"
-                )
-                reused += 1
-                continue
-            if fingerprint is not None:
-                trivy_fresh[target.key] = (target, fingerprint)
-            steps.append(trivy_args_step(layout, images["trivy"], target, args))
-        if reused:
-            print(
-                f"ℹ️ trivy: {reused} report(s) of unchanged images reused "
-                "against the unchanged database"
-            )
-        if steps:
-            trivy_lane = len(lanes)
-            lanes.append(steps)
-    if "grype" in scanners:
-        lanes.extend(
-            [grype_step(layout, images["grype"], target, config)]
-            for target in targets
-            if not config.reads_sbom("grype") or target in sbom_ready
-        )
-    for target in sbom_ready if runtime else ():
-        reduced = runtime_sbom(_read_json(sbom_paths(layout, target)[0]))
-        if reduced is None:
-            continue
-        (layout.work / f"{target.key}.runtime.syft.json").write_text(
-            json.dumps(reduced), encoding="utf-8"
-        )
-        lanes.append([runtime_step(layout, images[RUNTIME_ENGINE], target)])
-    if "osv" in scanners and config.reads_sbom("osv"):
-        for target in sbom_ready:
-            cdx = sbom_paths(layout, target)[1]
-            (layout.work / f"{target.key}.osv.cdx.json").write_text(
-                json.dumps(osv_sbom(_read_json(cdx))), encoding="utf-8"
-            )
-        if sbom_ready:
-            lanes.append([osv_sbom_step(layout, images["osv"], sbom_ready, config)])
-    elif "osv" in scanners:
-        lanes.append(
-            [
-                step
-                for target in targets
-                for step in osv_image_steps(layout, images["osv"], target, config)
-            ]
-        )
-    results = run_lanes(lanes, runner, config.workers, layout)
+    lanes = [steps for steps, _stores in (*planned, *batched)]
+    results = run_lanes(lanes, engines.runner, config.workers, layout)
+    ran, results = retry_osv(planner, [*planned, *batched], results, engines.runner)
     errors += _flat(results)
-    if trivy_lane is not None and not results[trivy_lane]:
-        for key, (target, fingerprint) in trivy_fresh.items():
-            report = layout.work / f"{key}.trivy.json"
-            write_atomic(
-                trivy_cache_path(layout, target),
-                json.dumps({"fingerprint": fingerprint, "report": _read_json(report)}),
-            )
+    store_fresh(layout, ran[: len(planned)], results[: len(planned)])
+    store_batched(layout, ran[len(planned) :], results[len(planned) :])
+    return collect_findings(layout, targets, sbom_ready), errors
 
+
+def collect_findings(
+    layout: Layout, targets: Sequence[Target], sbom_ready: Sequence[Target]
+) -> list[Finding]:
+    """
+    Returns:
+        The findings of every report in the work directory.
+    """
     findings: list[Finding] = []
     for target in targets:
         for name, parse in (
@@ -2304,15 +2934,17 @@ def scan(
             f"{WORK}/{target.key}.osv.cdx.json": target.key for target in sbom_ready
         }
         findings += parse_osv(_read_json(batched), by_file.__getitem__)
-    return findings, errors
+    return findings
 
 
 def prune_sboms(layout: Layout, targets: Iterable[Target]) -> None:
-    """Drop the cached SBOMs of images no container runs any more."""
     keep = {
         path
         for target in targets
-        for path in (*sbom_paths(layout, target), trivy_cache_path(layout, target))
+        for path in (
+            *sbom_paths(layout, target),
+            *(report_cache_path(layout, target, name) for name in REUSABLE_REPORTS),
+        )
     }
     for path in layout.sbom.glob("*.json"):
         if path not in keep:
@@ -2437,10 +3069,10 @@ def vulnerability_check(
             ),
             exclude_names=tuple(sorted(set(exclude_names))),
         )
-        findings, errors = scan(targets, config, images, layout, runner)
-        prune_sboms(
-            layout, [target for target in targets if target.kind == "container"]
-        )
+        engines = Engines(images, runner)
+        verdict = verdict_inputs(config, suppressions)
+        findings, errors = scan(targets, config, engines, layout, verdict)
+        prune_sboms(layout, targets)
     finally:
         shutil.rmtree(work)
     judged = verdicts(

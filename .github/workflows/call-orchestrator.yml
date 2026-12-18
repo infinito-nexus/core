@@ -83,7 +83,7 @@ on:
         type: string
         default: "10"
       workspace:
-        description: "Run the workspace test (dev-runtime image matrix). 'auto' runs it on a global scope only, 'true'/'false' force it."
+        description: "Run the workspace test (dev-runtime image matrix). 'auto' runs it on a global scope only, 'true'/'false' force it; a pull request on the CI_AUTO_MERGE_RULES fast lane passes 'false'."
         required: false
         type: string
         default: "auto"

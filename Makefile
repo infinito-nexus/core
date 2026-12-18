@@ -120,6 +120,14 @@ cheat:
 ci-custom-roles-setup:
 	@"$${PYTHON}" -m cli.meta.ci.custom_roles.wizard --repo '$(or $(repo),infinito-nexus/core)' --app '$(app)'
 
+.PHONY: ci-sync-main-token-setup
+# Walk through the fine-grained token the Sync main job of a fork pushes with and store it as the fork's CI_SYNC_MAIN_TOKEN secret.
+# Usage: make ci-sync-main-token-setup repo=<owner>/<fork>
+# Param repo: owner/repo of the fork whose main is synced.
+ci-sync-main-token-setup:
+	@test -n '$(repo)' || { echo 'repo must be set: make ci-sync-main-token-setup repo=<owner>/<fork>' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.meta.ci.sync_main_token --repo '$(repo)'
+
 .PHONY: clean
 # Remove ignored files from the working tree.
 # Note: falls back to sudo for container-owned __pycache__/*.pyc; warns and continues if both fail.
@@ -744,8 +752,9 @@ roles-pull:
 # Param modes: optional mode sequence (default "compose swarm"; append k8s once it exists).
 # Param keep: true keeps each validated swarm cluster instead of releasing it.
 # Param disable: optional comma-separated provider keys removed from the test inventory (e.g. matomo,dashboard,prometheus,email,css).
+# Param log_dir: optional directory for the per-step logs (default TMPDIR, else /tmp).
 roundtrip:
-	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' bash scripts/tests/deploy/roundtrip.sh
+	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' log_dir='$(log_dir)' bash scripts/tests/deploy/roundtrip.sh
 
 .PHONY: runner-ci-deploy
 # Provision self-hosted CI runner instances on a remote host.

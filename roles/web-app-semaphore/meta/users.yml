@@ -1,5 +1,5 @@
 ---
-web-app-semaphore-breakglass:
+breakglass-admin:
   username: breakglass-admin
   accounts: []
   forward: platform_administrator
