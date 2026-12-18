@@ -182,6 +182,14 @@ class TestChunkArithmetic(unittest.TestCase):
             self.assertEqual(slots.chunk_count(root), 1)
             self.assertEqual(slots.rows_per_sweep(root), slots.available(root))
 
+    def test_a_job_cap_below_the_reservations_fails_loudly(self) -> None:
+        with (
+            _tree() as tmp,
+            mock.patch.dict("os.environ", {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "1"}),
+        ):
+            with self.assertRaises(SystemExit):
+                slots.available(Path(tmp))
+
     def test_rows_per_sweep_never_exceeds_the_run_job_cap(self) -> None:
         with _tree() as tmp, mock.patch.dict("os.environ", _SETTINGS):
             root = Path(tmp)

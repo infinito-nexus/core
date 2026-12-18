@@ -206,7 +206,14 @@ def available(repo_root: Path | None = None) -> int:
     limit = setting("INFINITO_CI_JOB_LIMIT")
     if limit == 0:
         return chunk_blocks() * chunk_size(repo_root)
-    return max(limit - reserved_slots(repo_root) - entry_overhead(repo_root), 1)
+    reserved = reserved_slots(repo_root) + entry_overhead(repo_root)
+    if limit <= reserved:
+        raise SystemExit(
+            f"INFINITO_CI_JOB_LIMIT={limit} leaves no deploy row after the "
+            f"{reserved} jobs every run reserves; set the repository variable "
+            f"CI_JOB_LIMIT above {reserved}, or to 0 for no cap."
+        )
+    return limit - reserved
 
 
 def chunk_blocks() -> int:
