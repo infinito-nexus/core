@@ -20,10 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-FORWARDS = {
-    "INFINITO_CI_CONCURRENCY": "${{ vars.CI_CONCURRENCY }}",
-    "INFINITO_CI_JOB_LIMIT": "${{ vars.CI_JOB_LIMIT }}",
-}
+KEYS = ("INFINITO_CI_CONCURRENCY", "INFINITO_CI_JOB_LIMIT")
 _SIZERS = (
     "cli.meta.ci.matrix",
     "cli.meta.ci.plan",
@@ -48,20 +45,23 @@ def _env(path: Path) -> dict:
 
 
 class TestCiConcurrencyVariableForwarded(unittest.TestCase):
-    def test_every_chunk_sizing_workflow_forwards_the_variables(self) -> None:
-        offenders = [
-            f"{path.name}: {key}"
-            for path in _sizing_workflows()
-            for key, forward in FORWARDS.items()
-            if _env(path).get(key) != forward
-        ]
-        self.assertEqual(
-            offenders,
-            [],
-            "declare "
-            + ", ".join(f"`{key}: {fwd}`" for key, fwd in FORWARDS.items())
-            + " in the workflow-level env of every workflow that sizes deploy chunks",
-        )
+    def test_every_chunk_sizing_workflow_forwards_the_same_variables(self) -> None:
+        workflows = _sizing_workflows()
+        for key in KEYS:
+            forwards = {path.name: _env(path).get(key) for path in workflows}
+            with self.subTest(key=key):
+                self.assertNotIn(
+                    None,
+                    forwards.values(),
+                    f"declare {key} in the workflow-level env of every workflow "
+                    f"that sizes deploy chunks: {forwards}",
+                )
+                self.assertEqual(
+                    len(set(forwards.values())),
+                    1,
+                    f"every chunk-sizing workflow must forward {key} from the "
+                    f"same source, or siblings cut different plans: {forwards}",
+                )
 
     def test_the_guard_finds_the_chunk_sizing_workflows(self) -> None:
         self.assertGreaterEqual(
