@@ -58,11 +58,18 @@ import os
 from typing import TYPE_CHECKING
 
 from utils.github.variant import instructions
+from utils.github.variant.baseline import Baseline, baseline_of, versions
 from utils.github.variant.label import (
     LABEL_RE,
     LOCAL_GLYPH,
     artifact_slug,
     parse_label,
+)
+from utils.github.variant.migration import (
+    migration_glyph,
+    pinned_migration_states,
+    rotated_migration,
+    upgrade_baselines,
 )
 from utils.github.variant.network import (
     NETWORK_DEPLOY_MODES,
@@ -115,7 +122,7 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from typing import Any
 
 
@@ -175,6 +182,8 @@ def assign(
     architectures: Sequence[str] = ARCHITECTURES,
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    migration_mode: str = "disabled",
+    baselines: Callable[[str, str, str, str], Baseline] = baseline_of,
 ) -> list[dict[str, str]]:
     """Turn ordered discovery rows into CI matrix entries.
 
@@ -201,6 +210,17 @@ def assign(
             ``auto`` rotates.
         variants_per_app: rendered variant configs per app, so a variant that
             switches the tor gate off is never offered a Tor network mode.
+        migration_mode: ``auto`` rotates the migration axis over the rows
+            whose role has a baseline, ``enabled`` migrates all of them,
+            ``disabled`` none and never resolves a baseline. A row's
+            ``pin_migration`` pins it like the other pins.
+        baselines: the resolved baseline of a role in a deploy mode on a CPU
+            architecture for the row's variant indices; its tag is empty when
+            no release can deploy the role in that mode on that architecture
+            with those variants. A migrating row draws
+            only from the architectures that have one, and a
+            ``pin_migration`` on narrows the regular rotation to the modes
+            that have one.
 
     Returns:
         one entry per (row, mode, network) the run deploys, each stamped with
@@ -216,7 +236,11 @@ def assign(
         ``NETWORK_MODE`` the deploy runs with, ``vpn`` whether a swarm row
         runs meshed, and ``disable`` carries the provider tokens the deploy
         drill switches off; a ``clearnet`` row disables the Tor provider so no
-        dependency edge can pull it back into the closure.
+        dependency edge can pull it back into the closure. ``migration`` says
+        whether the row deploys ``baseline`` first, and ``dependencies``
+        carries the migrated dependencies' versions in that tag and at
+        ``HEAD`` (:func:`utils.github.variant.baseline.versions`); both are
+        empty on every other row.
     """
     codec = display_names()
     entries: list[dict[str, str]] = []
@@ -235,10 +259,25 @@ def assign(
         pin_filesystem = row.get("pin_filesystem")
         pin_architecture = row.get("pin_architecture")
         pin_vpn = row.get("pin_vpn")
+        pin_migration = row.get("pin_migration")
         offered_architectures = row_architectures(
             app, architectures, row.get("services", ())
         )
         pairs = row_pairs(app, distros, offered_architectures, row.get("services", ()))
+        resolved = upgrade_baselines(
+            app,
+            variant_csv,
+            offered,
+            pairs,
+            pin_distro=pin_distro,
+            pin_architecture=pin_architecture,
+            migration_mode=migration_mode,
+            baselines=baselines,
+        )
+        tags = {
+            mode: next(iter(found.values())).tag if found else ""
+            for mode, found in resolved.items()
+        }
         check_pins(
             app,
             variant_csv,
@@ -249,6 +288,9 @@ def assign(
             pin_filesystem=pin_filesystem,
             pin_architecture=pin_architecture,
             pin_vpn=pin_vpn,
+            pin_migration=pin_migration,
+            baselines=tags,
+            migration_mode=migration_mode,
             states=states,
             network_input=network_input,
             vpn_mode=vpn_mode,
@@ -258,19 +300,29 @@ def assign(
             pairs=pairs,
         )
         if priority:
-            picked = priority_picks(
-                offered,
-                pin_mode=pin_mode,
-                pin_network=pin_network,
-                pin_vpn=pin_vpn,
-                states=states,
-                network_input=network_input,
-                vpn_mode=vpn_mode,
-            )
+            picked = [
+                (mode, state, meshed, migrated)
+                for mode, state, meshed in priority_picks(
+                    offered,
+                    pin_mode=pin_mode,
+                    pin_network=pin_network,
+                    pin_vpn=pin_vpn,
+                    states=states,
+                    network_input=network_input,
+                    vpn_mode=vpn_mode,
+                )
+                for migrated in pinned_migration_states(
+                    tags.get(mode, ""),
+                    pin=pin_migration,
+                    migration_mode=migration_mode,
+                )
+            ]
         else:
             modes = _offering(
                 offered, pin_network, states=states, network_input=network_input
             )
+            if pin_migration:
+                modes = [mode for mode in modes if tags.get(mode)]
             mode = pin_mode or (pick_mode(modes, position, sweep) if modes else None)
             picked = [
                 (
@@ -282,6 +334,13 @@ def assign(
                         sweep=sweep,
                         pin=pin_vpn,
                         vpn_mode=vpn_mode,
+                    ),
+                    rotated_migration(
+                        tags.get(mode, ""),
+                        position=position,
+                        sweep=sweep,
+                        pin=pin_migration,
+                        migration_mode=migration_mode,
                     ),
                 )
                 for state in (
@@ -298,11 +357,16 @@ def assign(
                 )
             ]
         label = codec.encode(app, variant_csv)
-        for step, (mode, state, meshed) in enumerate(picked):
+        for step, (mode, state, meshed, migrated) in enumerate(picked):
+            upgradable = resolved[mode] if migrated else {}
             distro, architecture = draw_pair(
-                pairs,
+                [pair for pair in pairs if pair[1] in upgradable]
+                if migrated
+                else pairs,
                 distros,
-                offered_architectures,
+                [value for value in offered_architectures if value in upgradable]
+                if migrated
+                else offered_architectures,
                 pin_distro=pin_distro,
                 pin_architecture=pin_architecture,
                 index=position + step,
@@ -326,6 +390,7 @@ def assign(
                 + to_emoji(filesystem)
                 + to_emoji(architecture)
                 + to_emoji(engine)
+                + migration_glyph(migrated)
             )
             entries.append(
                 {
@@ -334,6 +399,11 @@ def assign(
                     "mode": mode,
                     "network": state,
                     "vpn": "true" if meshed else "false",
+                    "migration": "true" if migrated else "false",
+                    "baseline": upgradable[architecture].tag if migrated else "",
+                    "dependencies": versions(upgradable[architecture])
+                    if migrated
+                    else "",
                     "distro": distro,
                     "filesystem": filesystem,
                     "architecture": architecture,
@@ -357,6 +427,7 @@ def assign(
                         filesystem,
                         architecture,
                         meshed,
+                        migrated,
                     ),
                     "label": f"{glyphs}{label}",
                 }

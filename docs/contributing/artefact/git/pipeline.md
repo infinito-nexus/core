@@ -90,6 +90,10 @@ The PR-scope short-circuits in [scope.sh](../../../../scripts/meta/resolve/pr/sc
 
 The reverse closure is implemented in [affected resolver](../../../../cli/meta/roles/applications/resolution/affected/__main__.py) and invoked from [affected_roles.sh](../../../../scripts/meta/resolve/diff/affected_roles.sh). The workflow glue lives in [effective_whitelist.sh](../../../../scripts/github/resolve/effective_whitelist.sh).
 
+#### Migration rows 🪜
+
+The deploy matrix carries a `migration` axis next to mode, network and mesh; every row shows 🪜 for an upgrade or 🆕 for a fresh install. A row whose role has a baseline release, as [cli.meta.ci.baseline](../../../../cli/meta/ci/baseline.py) resolves it from the release tags and the role's `meta/services.yml`, may deploy that release first with its own tooling and then upgrade the same stack from the tree under test. A release tag is a baseline candidate only from `BASELINE_FLOOR` (`v16.2.0`) on, when its own tooling deploys the row's mode, its own CI deployed on the row's architecture and it declares the row's variant; its images must still be pullable, or pass 1 fails naming the tag. On host and compose rows both passes share one compose project and the baseline teardown keeps its volumes, so `/var/lib/infinito` and `/etc/letsencrypt` survive with the Docker root, while of the inventory pass 1 generated only the credentials carry over ([carry](../../../../cli/meta/ci/carry/__main__.py)) and init rebuilds every other key. This proves the automatic major upgrades before they reach an operator, in host, compose and swarm mode alike. The `migration` input of [call-test-deploy.yml](../../../../.github/workflows/call-test-deploy.yml), [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml) and [entry-manual-steer.yml](../../../../.github/workflows/entry-manual-steer.yml) is `auto` (rotated, never random), `enabled` or `disabled`; the workflow [README](../../../../.github/workflows/README.md) documents the baseline rule, the rotation and the token syntax.
+
 #### Subset label 🧩
 
 Add a `## Roles` section with a fenced `roles:` YAML list to the PR body and apply the `🧩 Subset` label:

@@ -109,6 +109,8 @@ RUN set -euo pipefail; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_PACKAGE_INSTALL_SCRIPT:?}"; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_INTERPRETERS_INSTALL_SCRIPT:?}"
 
+RUN /bin/bash "${INFINITO_SRC_DIR}/scripts/tests/deploy/utils/compat.sh" apply /
+
 RUN set -euo pipefail; \
   systemctl mask systemd-firstboot.service first-boot-complete.target \
     systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \

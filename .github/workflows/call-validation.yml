@@ -52,6 +52,11 @@ on:
         required: false
         type: string
         default: "auto"
+      migration:
+        description: "🪜 Migration axis of the run; decides whether a pinned migration needs a baseline release and how many batches the priority line fills."
+        required: false
+        type: string
+        default: "auto"
       distros:
         description: "🐧 Distro pool of the run; narrows what a pinned distro may be."
         required: false
@@ -137,7 +142,8 @@ jobs:
         uses: actions/checkout@v7.0.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: ${{ inputs.pr_scope != '' && '0' || '1' }}
+          fetch-depth: ${{ (inputs.pr_scope != '' || ((inputs.whitelist != '' || inputs.priority != '') && inputs.migration != 'disabled')) && '0' || '1' }}
+          fetch-tags: ${{ (inputs.whitelist != '' || inputs.priority != '') && inputs.migration != 'disabled' }}
           path: pr-head
           persist-credentials: false
 
@@ -189,6 +195,7 @@ jobs:
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_NETWORK: ${{ inputs.network }}
           INPUT_VPN: ${{ inputs.vpn }}
+          INPUT_MIGRATION: ${{ inputs.migration }}
           INPUT_DISTROS: ${{ inputs.distros }}
           INPUT_FILESYSTEM: ${{ inputs.filesystem }}
           INPUT_ARCHITECTURES: ${{ inputs.architectures }}
@@ -205,6 +212,7 @@ jobs:
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_NETWORK: ${{ inputs.network }}
           INPUT_VPN: ${{ inputs.vpn }}
+          INPUT_MIGRATION: ${{ inputs.migration }}
           INPUT_DISTROS: ${{ inputs.distros }}
           INPUT_FILESYSTEM: ${{ inputs.filesystem }}
           INPUT_ARCHITECTURES: ${{ inputs.architectures }}

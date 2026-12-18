@@ -23,6 +23,7 @@ set -euo pipefail
 #   network                             optional node NETWORK_MODE of the row
 #   INFINITO_SWARM_VPN                  'true' deploys the WireGuard mesh with the
 #                                       cluster; anything else leaves it out entirely
+#   INFINITO_MIGRATION_BASELINE         optional baseline release tag of a migration row
 #
 # Exports:
 #   MGR/WRK1/WRK2/NFS_SERVER/BACKUP_NODE and their *_IP peers, from the topology SPOT
@@ -163,26 +164,47 @@ if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then                        
 	fi
 fi
 
-matrix_cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
-if [ "$(id -u)" -ne 0 ]; then
-	matrix_cmd=(
-		sudo --preserve-env="$(compgen -e | paste -sd, -)" env
-		"PATH=$PATH"
-		"HOME=$HOME"
-		"SWARM_NAME=${SWARM_NAME:-}"
-		"INFINITO_DISTRO=${INFINITO_DISTRO}"
-		"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
-		"MGR=${MGR}"
-		"MGR_IP=${MGR_IP}"
-		"NFS_IP=${NFS_IP}"
-		"variant=${variant:-}"
-		"disable=${disable:-}"
-		"network=${network:-}"
-		"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
-		"${matrix_cmd[@]}"
-	)
+# Param: $@ extra arguments of the matrix deploy
+run_matrix() {
+	local -a cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
+	if [ "$(id -u)" -ne 0 ]; then
+		cmd=(
+			sudo --preserve-env="$(compgen -e | paste -sd, -)" env
+			"PATH=$PATH"
+			"HOME=$HOME"
+			"SWARM_NAME=${SWARM_NAME:-}"
+			"INFINITO_DISTRO=${INFINITO_DISTRO}"
+			"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
+			"MGR=${MGR}"
+			"MGR_IP=${MGR_IP}"
+			"NFS_IP=${NFS_IP}"
+			"variant=${variant:-}"
+			"disable=${disable:-}"
+			"network=${network:-}"
+			"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
+			"${cmd[@]}"
+		)
+	fi
+	"${cmd[@]}" "$@"
+}
+if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
+	# shellcheck source=scripts/tests/deploy/utils/migration.sh
+	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
+	cluster_domain="${INFINITO_DOMAIN:?INFINITO_DOMAIN is required}"
+	baseline_matrix() {
+		export INFINITO_DOMAIN="${cluster_domain}"
+		make setup && bash "${SCRIPT_DIR}/../utils/node_src.sh" "${PWD}" && run_matrix
+	}
+	migration_pass1 "${APP_ID}" baseline_matrix
 fi
-"${matrix_cmd[@]}"
+if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
+	upgrade_matrix() {
+		bash "${SCRIPT_DIR}/../utils/node_src.sh" "${REPO_ROOT}" && run_matrix --migration-upgrade
+	}
+	migration_pass2 upgrade_matrix
+else
+	run_matrix
+fi
 
 bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"

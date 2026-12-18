@@ -37,7 +37,15 @@ import sys
 
 from cli.meta.ci import matrix, query, slots
 from cli.meta.roles.applications.complexity.render import _dwidth
-from utils.github.variant import axes, instructions, network, pools, vpn
+from utils.github.variant import (
+    axes,
+    baseline,
+    instructions,
+    migration,
+    network,
+    pools,
+    vpn,
+)
 from utils.roles.display import display_names
 from utils.symbol_glossary import keycap, to_emoji
 
@@ -57,6 +65,9 @@ _COLUMNS = (
     "architecture",
     "network",
     "vpn",
+    "migration",
+    "origin",
+    "destination",
     "triggered",
     "covered_by",
     "instructions",
@@ -67,11 +78,32 @@ _GLYPH = {
     "distro": "distros",
     "architecture": "architectures",
     "network": "multi",
+    "migration": "upgrade",
 }
 _HEADERS = tuple(
     f"{to_emoji(_GLYPH.get(key, key))} {key.replace('_', ' ').capitalize()}"
     for key in _COLUMNS
 )
+
+LINE_BREAK = "<br>"
+
+HEAD = "HEAD"
+
+
+def _versions_cells(entry: dict[str, str]) -> tuple[str, str]:
+    """Returns:
+    the origin and destination cells of a migration row: the baseline tag
+    and ``HEAD``, each followed by one ``name version`` line per migrated
+    dependency; empty on a fresh row.
+    """
+    if entry["migration"] != "true":
+        return "", ""
+    migrated = baseline.parse_versions(entry.get("dependencies", ""))
+    origin = [entry["baseline"]] + [
+        f"{name} {before or '-'}" for name, before, _ in migrated
+    ]
+    destination = [HEAD] + [f"{name} {after}" for name, _, after in migrated]
+    return LINE_BREAK.join(origin), LINE_BREAK.join(destination)
 
 
 def _key(entry: dict[str, str]) -> tuple[str, ...]:
@@ -89,6 +121,7 @@ def _key(entry: dict[str, str]) -> tuple[str, ...]:
         entry["mode"],
         entry["network"],
         entry["vpn"],
+        entry["migration"],
         entry["distro"],
         entry["filesystem"],
         entry["architecture"],
@@ -124,6 +157,7 @@ def cells(
             status = _STAR if entry["priority"] == "true" else _OK
             where = keycap(chunk)
         covered = entry.get("covered", "0")
+        origin, destination = _versions_cells(entry)
         rows.append(
             (
                 str(counter),
@@ -136,6 +170,9 @@ def cells(
                 to_emoji(entry["architecture"]),
                 to_emoji(entry["network"]),
                 to_emoji("vpn" if entry["vpn"] == "true" else "direct"),
+                migration.migration_glyph(entry["migration"] == "true"),
+                origin,
+                destination,
                 status,
                 positions.get(covered, covered) if covered not in ("", "0") else "",
                 to_emoji(entry["instructions"]) if entry["instructions"] else "",
@@ -170,16 +207,26 @@ def _pad(value: str, width: int) -> str:
     return value + " " * max(width - _dwidth(value), 0)
 
 
+def _physical(row: tuple[str, ...]) -> list[tuple[str, ...]]:
+    split = [value.split(LINE_BREAK) for value in row]
+    height = max(len(lines) for lines in split)
+    return [
+        tuple(lines[index] if index < len(lines) else "" for lines in split)
+        for index in range(height)
+    ]
+
+
 def render_cli(title: str, rows: list[tuple[str, ...]]) -> str:
+    lines = [line for row in rows for line in _physical(row)]
     widths = [
-        max([_dwidth(header), *(_dwidth(cell[i]) for cell in rows)])
+        max([_dwidth(header), *(_dwidth(line[i]) for line in lines)])
         for i, header in enumerate(_HEADERS)
     ]
     header = "  ".join(_pad(h, w) for h, w in zip(_HEADERS, widths, strict=True))
     rule = "  ".join("-" * w for w in widths)
     body = [
-        "  ".join(_pad(value, w) for value, w in zip(cell, widths, strict=True))
-        for cell in rows
+        "  ".join(_pad(value, w) for value, w in zip(line, widths, strict=True))
+        for line in lines
     ]
     return "\n".join([title, header, rule, *body])
 
@@ -194,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--network", default=None)
     parser.add_argument("--vpn", default=None)
+    parser.add_argument("--migration", default=None)
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
     parser.add_argument("--offset", default=None)
@@ -216,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         distros=pools.resolve_distros(args.distros),
         filesystems=pools.resolve_filesystems(args.filesystem),
         architectures=pools.resolve_architectures(args.architectures),
+        migration_mode=migration.resolve_migration_mode(args.migration),
     )
     plan = matrix.chunks_of(entries, matrix.resolve_offset(args.offset))
     rows = cells(entries, plan)

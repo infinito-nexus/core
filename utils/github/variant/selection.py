@@ -12,9 +12,9 @@ the architecture on both lines.
 Two spellings are accepted, so an operator can either type the token or paste
 back the job title of the run they want repeated:
 
-* the job label CI emits (``🐝🧅🚇🌀🦓🦾𓏴𓏛Nextcloud#2``) -- the glyphs carry
-  mode, network mode, mesh state, distro, filesystem and architecture, the
-  ``#`` shard the variants;
+* the job label CI emits (``🐝🧅🚇🌀🦓🦾🔺🪜𓏴𓏛Nextcloud#2``) -- the glyphs
+  carry mode, network mode, mesh state, distro, filesystem, architecture and
+  migration state (🪜 upgrade, 🆕 fresh), the ``#`` shard the variants;
 * an ASCII form (``web-app-nextcloud#0,2@swarm+tor%debian/zfs:arm64&vpn``).
 
 The network mode spells out as ``+clearnet``/``+tor``/``+multi`` rather than
@@ -35,6 +35,7 @@ import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 from utils.github.variant.axes import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
+from utils.github.variant.migration import MIGRATION_GLYPH_WORDS, MIGRATION_WORDS
 from utils.github.variant.pools import ENGINES
 from utils.networks.reachability import NODE_MODES
 from utils.roles.display import VARIANT_SEPARATOR, display_names
@@ -56,6 +57,8 @@ ARCHITECTURE_SEPARATOR = ":"
 
 VPN_SEPARATOR = "&"
 
+MIGRATION_SEPARATOR = "^"
+
 NETWORK_WORDS = tuple(NODE_MODES)
 
 VPN_WORDS = {"vpn": True, "direct": False}
@@ -72,6 +75,7 @@ _SEPARATORS = (
     + FILESYSTEM_SEPARATOR
     + ARCHITECTURE_SEPARATOR
     + VPN_SEPARATOR
+    + MIGRATION_SEPARATOR
 )
 
 _TOKEN = re.compile(
@@ -82,7 +86,8 @@ _TOKEN = re.compile(
     r"(?:" + re.escape(DISTRO_SEPARATOR) + r"(?P<distro>[a-z0-9]+))?"
     r"(?:" + re.escape(FILESYSTEM_SEPARATOR) + r"(?P<filesystem>[a-z0-9]+))?"
     r"(?:" + re.escape(ARCHITECTURE_SEPARATOR) + r"(?P<architecture>[a-z0-9]+))?"
-    r"(?:" + re.escape(VPN_SEPARATOR) + r"(?P<vpn>[a-z]+))?$"
+    r"(?:" + re.escape(VPN_SEPARATOR) + r"(?P<vpn>[a-z]+))?"
+    r"(?:" + re.escape(MIGRATION_SEPARATOR) + r"(?P<migration>[a-z]+))?$"
 )
 
 _SYNTAX = (
@@ -93,6 +98,7 @@ _SYNTAX = (
     f"[{FILESYSTEM_SEPARATOR}<{'|'.join(FILESYSTEMS)}>]"
     f"[{ARCHITECTURE_SEPARATOR}<{'|'.join(ARCHITECTURES)}>]"
     f"[{VPN_SEPARATOR}<{'|'.join(VPN_WORDS)}>]"
+    f"[{MIGRATION_SEPARATOR}<{'|'.join(MIGRATION_WORDS)}>]"
 )
 
 
@@ -112,26 +118,25 @@ class Pin(NamedTuple):
     filesystem: str | None = None
     architecture: str | None = None
     vpn: bool | None = None
+    migration: bool | None = None
 
     @property
     def pinned(self) -> bool:
         """Whether the token narrows anything at all beyond the role name."""
-        return bool(self.variants) or any(
-            axis is not None
-            for axis in (
-                self.mode,
-                self.network,
-                self.distro,
-                self.filesystem,
-                self.architecture,
-                self.vpn,
-            )
-        )
+        return bool(self.variants) or any(axis is not None for axis in self.axes)
 
     @property
     def axes(
         self,
-    ) -> tuple[str | None, str | None, str | None, str | None, str | None, bool | None]:
+    ) -> tuple[
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        bool | None,
+        bool | None,
+    ]:
         """What the token narrows, as the key two tokens are equal under."""
         return (
             self.mode,
@@ -140,6 +145,7 @@ class Pin(NamedTuple):
             self.filesystem,
             self.architecture,
             self.vpn,
+            self.migration,
         )
 
 
@@ -159,6 +165,11 @@ def describe(pin: Pin) -> str:
             if pin.vpn is not None
             else ""
         )
+        + (
+            f"{MIGRATION_SEPARATOR}{'on' if pin.migration else 'off'}"
+            if pin.migration is not None
+            else ""
+        )
     )
 
 
@@ -175,7 +186,14 @@ def _word_glyph(text: str, words: Iterable[str]) -> tuple[str, str | None]:
 def _glyphs(
     text: str,
 ) -> tuple[
-    str, str | None, str | None, str | None, str | None, str | None, bool | None
+    str,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    bool | None,
+    bool | None,
 ]:
     """Take the label glyphs off a pasted job title and read them as axes."""
     text, mode = _word_glyph(text, MODES)
@@ -184,6 +202,7 @@ def _glyphs(
     text, filesystem = _word_glyph(text, FILESYSTEMS)
     text, architecture = _word_glyph(text, ARCHITECTURES)
     text, mesh = _word_glyph(text, VPN_WORDS)
+    text, migrated = _word_glyph(text, MIGRATION_GLYPH_WORDS)
     for word in _STRIPPED_GLYPHS:
         text = text.replace(to_emoji(word), "")
     return (
@@ -194,6 +213,7 @@ def _glyphs(
         filesystem,
         architecture,
         None if mesh is None else VPN_WORDS[mesh],
+        None if migrated is None else MIGRATION_GLYPH_WORDS[migrated],
     )
 
 
@@ -227,6 +247,7 @@ def parse(token: str) -> Pin:
         glyph_fs,
         glyph_arch,
         glyph_vpn,
+        glyph_migration,
     ) = _glyphs(_VARIATION.sub("", token.strip()))
     match = _TOKEN.match(text)
     if match is None:
@@ -239,6 +260,7 @@ def parse(token: str) -> Pin:
         ("filesystem", "filesystem", FILESYSTEMS),
         ("architecture", "architecture", ARCHITECTURES),
         ("vpn", "mesh state", VPN_WORDS),
+        ("migration", "migration state", MIGRATION_WORDS),
     ):
         value = match.group(group)
         if value is not None and value not in declared:
@@ -250,6 +272,7 @@ def parse(token: str) -> Pin:
     name = match.group("name")
     variants = match.group("variants")
     mesh_word = match.group("vpn")
+    migration_word = match.group("migration")
     return Pin(
         display_names().decode(name) or name,
         tuple(int(index) for index in variants.split(",")) if variants else (),
@@ -259,6 +282,12 @@ def parse(token: str) -> Pin:
         _agree(match.group("filesystem"), glyph_fs, token, "filesystem"),
         _agree(match.group("architecture"), glyph_arch, token, "architecture"),
         _agree(VPN_WORDS[mesh_word] if mesh_word else None, glyph_vpn, token, "mesh"),
+        _agree(
+            MIGRATION_WORDS[migration_word] if migration_word else None,
+            glyph_migration,
+            token,
+            "migration",
+        ),
     )
 
 
@@ -285,6 +314,10 @@ def covers(pin: Pin, entry: Mapping[str, Any]) -> bool:
     ):
         if value is not None and entry.get(key) != value:
             return False
+    if pin.migration is not None and (entry.get("migration") == "true") != (
+        pin.migration
+    ):
+        return False
     return pin.vpn is None or (entry.get("vpn") == "true") == pin.vpn
 
 
@@ -369,6 +402,7 @@ def apply(
                     "pin_filesystem": pin.filesystem,
                     "pin_architecture": pin.architecture,
                     "pin_vpn": pin.vpn,
+                    "pin_migration": pin.migration,
                 }
             )
     for index, pin in enumerate(pins):

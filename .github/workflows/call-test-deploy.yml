@@ -73,6 +73,11 @@ on:
         required: false
         type: string
         default: auto
+      migration:
+        description: "🪜 Migration axis: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
+        required: false
+        type: string
+        default: auto
       meshes:
         description: "WireGuard layout a meshed swarm row deploys. Empty: INFINITO_SWARM_MESHES from default.env."
         required: false
@@ -163,6 +168,12 @@ on:
         type: choice
         default: auto
         options: [auto, enforced, disabled]
+      migration:
+        description: "🪜 Migration axis; see .github/workflows/README.md for what each value does"
+        required: false
+        type: choice
+        default: auto
+        options: [auto, enabled, disabled]
       meshes:
         description: "🕸️ WireGuard layout meshed swarm rows deploy. Empty: the development lab's"
         required: false
@@ -210,6 +221,7 @@ jobs:
       - uses: actions/checkout@v7.0.0
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: 🔍 Resolve repository owner
         shell: bash
@@ -260,6 +272,7 @@ jobs:
           INFINITO_MODES: ${{ inputs.modes }}
           INFINITO_NETWORK: ${{ inputs.network }}
           INFINITO_VPN: ${{ inputs.vpn }}
+          INFINITO_MIGRATION: ${{ inputs.migration }}
           INFINITO_CI_SWEEP: ${{ inputs.sweep }}
           INFINITO_CI_CHUNK: ${{ inputs.index }}
           INFINITO_CI_OFFSET: ${{ inputs.offset }}
@@ -280,6 +293,7 @@ jobs:
           PLAN_LIFECYCLES: ${{ inputs.lifecycles }}
           PLAN_NETWORK: ${{ inputs.network }}
           PLAN_VPN: ${{ inputs.vpn }}
+          PLAN_MIGRATION: ${{ inputs.migration }}
           PLAN_OFFSET: ${{ inputs.offset }}
         run: |
           source scripts/meta/env/load.sh
@@ -293,6 +307,7 @@ jobs:
             --lifecycles "${PLAN_LIFECYCLES}" \
             --network "${PLAN_NETWORK}" \
             --vpn "${PLAN_VPN}" \
+            --migration "${PLAN_MIGRATION}" \
             --offset "${PLAN_OFFSET}" \
             >> "$GITHUB_STEP_SUMMARY"
 
@@ -398,7 +413,7 @@ jobs:
     # TODO: verify in a CI deploy that a cancel drops queued jobs from this
     # group and that an identical row of a second run queues behind it.
     concurrency:
-      group: "infinito-deploy-${{ matrix.mode }}-${{ matrix.network }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}"
+      group: "infinito-deploy-${{ matrix.mode }}-${{ matrix.network }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}${{ matrix.baseline }}"
       cancel-in-progress: false
       queue: max
 
@@ -415,6 +430,7 @@ jobs:
       INFINITO_DOCKER_FILESYSTEM_PICK: ${{ matrix.filesystem }}
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
       INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
+      INFINITO_MIGRATION_BASELINE: ${{ matrix.baseline }}
       RESCHED_TIMEOUT: "120"
       SCRIPTS: scripts/tests/deploy/swarm/routine
 

@@ -230,6 +230,7 @@ class TestMain(unittest.TestCase):
             mock.patch.object(
                 validate.matrix, "deployed_rounds", return_value=_NOTHING_DEPLOYED
             ),
+            mock.patch.object(validate, "baseline_tag", return_value=""),
             redirect_stdout(out),
             redirect_stderr(err),
         ):
