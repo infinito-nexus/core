@@ -3,3 +3,7 @@ btrfs-tools:
   shared: true
 incus:
   shared: true
+iw:
+  shared: true
+rfkill:
+  shared: true

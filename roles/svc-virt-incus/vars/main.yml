@@ -48,6 +48,7 @@ INCUS_KVM_REQUIRED: >-
   {{ (INCUS_AGENTS.enabled | bool) or (INCUS_WORKSPACES.enabled | bool)
      or ('virtual-machine' in (INCUS_INSTANCES | dict2items | map(attribute='value.type') | list)) }}
 INCUS_SNAPSHOT_INSTANCES: "{{ INCUS_INSTANCES | incus_snapshot_instances }}"
+INCUS_WIFI_INTERFACES: "{{ INCUS_INSTANCES | incus_wifi_interfaces }}"
 INCUS_SNAPSHOT_SOURCES: >-
   {{ INCUS_INSTANCES | dict2items | selectattr('key', 'in', INCUS_SNAPSHOT_INSTANCES)
      | map(attribute='value.ipv4') | list }}

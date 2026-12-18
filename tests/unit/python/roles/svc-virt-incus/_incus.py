@@ -51,6 +51,11 @@ _PROXY_SPEC = importlib.util.spec_from_file_location(
 )
 PROXY_FILTERS = importlib.util.module_from_spec(_PROXY_SPEC)
 _PROXY_SPEC.loader.exec_module(PROXY_FILTERS)
+_WIFI_SPEC = importlib.util.spec_from_file_location(
+    "incus_wifi_filters", ROLE / "filter_plugins" / "wifi.py"
+)
+WIFI_FILTERS = importlib.util.module_from_spec(_WIFI_SPEC)
+_WIFI_SPEC.loader.exec_module(WIFI_FILTERS)
 LISTENER = api_listener
 SOURCES_SETTING = "services.incus.api.allowed_sources"
 LISTEN_SETTING = "services.incus.api.listen"
@@ -64,6 +69,7 @@ def environment() -> Environment:
     env.filters.update(FILTERS.FilterModule().filters())
     env.filters.update(INSTANCE_FILTERS.FilterModule().filters())
     env.filters.update(PROXY_FILTERS.FilterModule().filters())
+    env.filters.update(WIFI_FILTERS.FilterModule().filters())
     env.filters.update(LISTENER.FilterModule().filters())
     env.filters["combine"] = combine
     env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements
