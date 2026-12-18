@@ -209,8 +209,18 @@ function luminance([r, g, b]) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
+async function freezeTransitions(page) {
+  const applied = await page.evaluate((css) => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    return style.sheet !== null;
+  }, FREEZE_CSS);
+  expect(applied, "the transition freeze stylesheet was blocked by the page's style-src").toBe(true);
+}
+
 async function assertLightAndDark(page, selector, label) {
-  await page.addStyleTag({ content: FREEZE_CSS });
+  await freezeTransitions(page);
   const seen = {};
   for (const mode of MODES) {
     await page.emulateMedia({ colorScheme: mode });
@@ -231,7 +241,7 @@ async function assertReadable(page, selectors, label, min = 4.5) {
     entries.some((entry) => entry.optional !== true),
     `${label}: an all-optional selector list can measure nothing and asserts nothing`,
   ).toBe(true);
-  await page.addStyleTag({ content: FREEZE_CSS });
+  await freezeTransitions(page);
   let measured = 0;
   for (const mode of MODES) {
     await page.emulateMedia({ colorScheme: mode });
