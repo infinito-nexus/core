@@ -88,6 +88,15 @@ hermes_vault_webdav:
       target: /opt/data/plugins/infinito-vault/webdav.py
       when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
 
+hermes_vault_keepass:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'keepass.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/keepass.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
 hermes_vault_manifest:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'plugin.yaml' ] | path_join }}"

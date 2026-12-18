@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -14,7 +15,9 @@ if TYPE_CHECKING:
 STORE_FILE = "credential_store.py"
 TOOL_NAME = "credential_vault"
 TOOLSET = "infinito_vault"
-ACTIONS = ("list", "show", "add", "edit", "delete", "import_env")
+ACTIONS = ("list", "show", "add", "edit", "delete", "import_env", "share_upload")
+SHAREABLE_ENV = "HERMES_VAULT_SHAREABLE_PATHS"
+LINK_SUFFIX = "-link"
 
 
 def _load_store() -> object:
@@ -64,8 +67,8 @@ def _dispatch(vault: object, args: dict, env: dict) -> dict:
         return {"entry": entry, "fields": vault.show(entry)}
     if action == "delete":
         return {"entry": entry, "result": vault.delete(entry, True)}
-    if action == "import_env":
-        return _import_env(vault, entry, args, env)
+    if action in SPECIAL:
+        return SPECIAL[action](vault, entry, args, env)
     return _store(vault, action, entry, args)
 
 
@@ -73,6 +76,47 @@ def _import_env(vault: object, entry: str, args: dict, env: dict) -> dict:
     variable = str(args.get("variable") or "")
     vault.import_env(entry, variable, env)
     return {"entry": entry, "variable": variable, "result": "stored"}
+
+
+def _shareable_folder(path: str, env: dict) -> str:
+    folder = path.strip("/")
+    if SHAREABLE_ENV not in env:
+        raise store.VaultError(
+            f"{SHAREABLE_ENV} is unset; the deploy renders it from services.hermes.vault.shareable_paths"
+        )
+    try:
+        shareable = json.loads(env[SHAREABLE_ENV])
+    except ValueError:
+        shareable = None
+    if not isinstance(shareable, list) or not all(
+        isinstance(p, str) for p in shareable
+    ):
+        raise store.VaultError(f"{SHAREABLE_ENV} is no JSON list of paths")
+    if not folder or folder not in [p.strip("/") for p in shareable]:
+        raise store.VaultError(f"{path} is not a shareable path")
+    return folder
+
+
+def _share_upload(vault: object, entry: str, args: dict, env: dict) -> dict:
+    folder = _shareable_folder(str(args.get("path") or ""), env)
+    password = secrets.token_urlsafe(store.PASSWORD_LENGTH)
+    share, link = vault.dav.share_upload(vault.settings.url, f"/{folder}", password)
+    try:
+        vault.set_secrets("share-upload", {entry: password, entry + LINK_SUFFIX: link})
+    except Exception:
+        vault.dav.unshare(vault.settings.url, share)
+        raise
+    return {
+        "entry": entry,
+        "link_entry": entry + LINK_SUFFIX,
+        "path": f"/{folder}",
+        "share_id": share,
+        "permissions": "upload only",
+        "result": "stored",
+    }
+
+
+SPECIAL = {"import_env": _import_env, "share_upload": _share_upload}
 
 
 def _store(vault: object, action: str, entry: str, args: dict) -> dict:
@@ -104,8 +148,10 @@ SCHEMA = {
         "Your own credential vault, a KeePassXC database in your Nextcloud. list and show entries, "
         "add an entry with a generated password, edit one, or delete one. import_env stores the "
         "value of an allowlisted environment variable (variable) as an entry's password. "
-        "Passwords never appear in an answer; services get them at start-up. A delete waits "
-        "until the operator approves it."
+        "share_upload creates a password-protected, upload-only public link to an allowlisted "
+        "Nextcloud folder (path) and stores its password in entry and the link in entry-link. "
+        "Passwords and links never appear in an answer; services get them at start-up. A "
+        "delete waits until the operator approves it."
     ),
     "parameters": {
         "type": "object",
@@ -116,6 +162,10 @@ SCHEMA = {
             "variable": {
                 "type": "string",
                 "description": "Environment variable name for import_env, e.g. GITHUB_TOKEN",
+            },
+            "path": {
+                "type": "string",
+                "description": "Nextcloud folder for share_upload, e.g. /Uploads",
             },
             "username": {"type": "string"},
             "url": {"type": "string"},

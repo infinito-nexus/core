@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import base64
+import json
 import urllib.error
+import urllib.parse
 import urllib.request
+
+SHARES_API = "ocs/v2.php/apps/files_sharing/api/v1/shares"
+PUBLIC_LINK = 3
+UPLOAD_ONLY = 4
 
 
 class VaultError(Exception):
@@ -84,6 +90,61 @@ class WebDav:
         return self._stored(
             "PUT", self._request("PUT", self.url, body, {"If-None-Match": "*"})[0]
         )
+
+    def share_upload(self, base_url: str, path: str, password: str) -> tuple[str, str]:
+        """Args:
+            base_url: the Nextcloud base URL.
+            path: the folder to share, relative to the user's files.
+            password: the password the link asks for.
+
+        Returns:
+            The share id and the public link.
+
+        Raises:
+            VaultError: the server refuses the share; the error names the
+                path and the status only, never the password or the link.
+        """
+        status, _, body = self._request(
+            "POST",
+            f"{base_url.rstrip('/')}/{SHARES_API}",
+            urllib.parse.urlencode(
+                {
+                    "path": path,
+                    "shareType": PUBLIC_LINK,
+                    "permissions": UPLOAD_ONLY,
+                    "password": password,
+                }
+            ).encode(),
+            {
+                "OCS-APIRequest": "true",
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+        )
+        try:
+            data = json.loads(body)["ocs"]["data"]
+            share = str(data["id"]), str(data["url"])
+        except (ValueError, KeyError, TypeError):
+            share = None
+        if status != 200 or share is None:
+            raise VaultError(f"sharing {path} answered HTTP {status}")
+        return share
+
+    def unshare(self, base_url: str, share: str) -> None:
+        """Args:
+            base_url: the Nextcloud base URL.
+            share: the share id ``share_upload`` returned.
+
+        Raises:
+            VaultError: the server keeps the share.
+        """
+        status = self._request(
+            "DELETE",
+            f"{base_url.rstrip('/')}/{SHARES_API}/{share}",
+            headers={"OCS-APIRequest": "true", "Accept": "application/json"},
+        )[0]
+        if status != 200:
+            raise VaultError(f"revoking share {share} answered HTTP {status}")
 
     @staticmethod
     def _stored(method: str, status: int) -> bool:
