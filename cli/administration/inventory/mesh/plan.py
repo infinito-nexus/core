@@ -55,10 +55,9 @@ def primary_meshes(
 
 def _address(subnet: str, offset: int) -> str:
     network = ipaddress.ip_network(subnet, strict=True)
-    address = network.network_address + offset
-    if address not in network:
-        raise ValueError(f"offset {offset} falls outside {subnet}")
-    return str(address)
+    if not 0 < offset < network.num_addresses - 1:
+        raise ValueError(f"offset {offset} is no host address of {subnet}")
+    return str(network.network_address + offset)
 
 
 def _offset_of(subnet: str, address: str) -> int | None:
@@ -74,15 +73,19 @@ def _offset_of(subnet: str, address: str) -> int | None:
 
 
 def _spoke_offsets(
-    subnet: str, spokes: list[str], stored: dict[str, str]
+    spec: MeshSpec, spokes: list[str], stored: dict[str, str]
 ) -> dict[str, int]:
-    """Hostname to its offset, keeping every address a spoke already holds.
-
+    """
     Args:
-        subnet: the mesh subnet offsets are taken in.
+        spec: the mesh whose subnet offsets are taken in.
         spokes: every spoke of the mesh, in the order they were resolved.
         stored: hostname to the address it already holds on this mesh.
+
+    Raises:
+        ValueError: the subnet has no host address left for a spoke.
     """
+    subnet = spec.subnet
+    broadcast = ipaddress.ip_network(subnet, strict=True).num_addresses - 1
     taken = {HUB_OFFSET}
     offsets: dict[str, int] = {}
     for host in spokes:
@@ -98,6 +101,12 @@ def _spoke_offsets(
             continue
         while cursor in taken:
             cursor += 1
+        if cursor >= broadcast:
+            raise ValueError(
+                f"mesh '{spec.name}': subnet {subnet} has no host address left "
+                f"for spoke {host}, spokes start at offset {SPOKE_OFFSET + 1}; "
+                "widen the subnet"
+            )
         offsets[host] = cursor
         taken.add(cursor)
     return offsets
@@ -136,7 +145,7 @@ def plan_mesh(
             f"{', '.join(dialled_roamers)} roam(s), so no peer dials them: "
             "drop their --endpoint"
         )
-    offsets = _spoke_offsets(spec.subnet, spokes, dict(addresses or {}))
+    offsets = _spoke_offsets(spec, spokes, dict(addresses or {}))
 
     def member(host: str, offset: int, is_hub: bool) -> MeshMember:
         address = _address(spec.subnet, offset)
