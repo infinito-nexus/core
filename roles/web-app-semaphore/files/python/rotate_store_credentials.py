@@ -170,18 +170,36 @@ def mint_semaphore(connection, username, name, refused_after, token):
     name: the token's name.
     refused_after: Semaphore's own ``expires_at`` of the token.
     token: the token value.
+
+    Returns:
+        The id of the inserted row.
     """
     with connection, connection.cursor() as cursor:
         cursor.execute(
             "INSERT INTO public.user__token (id, created, expired, user_id, expires_at, name) "
             "SELECT %s, now(), FALSE, account.id, %s, %s "
             'FROM public."user" AS account WHERE account.username = %s AND NOT account.admin '
-            "RETURNING user_id",
+            "RETURNING id",
             (token, refused_after, name, username),
         )
         row = cursor.fetchone()
     if row is None:
         raise RotationError(f"the store account {username} is missing or an admin")
+    return row[0]
+
+
+def delete_minted(connection, username, token_id):
+    """Args:
+    connection: the Semaphore database connection.
+    username: the store's account.
+    token_id: the id :func:`mint_semaphore` returned.
+    """
+    with connection, connection.cursor() as cursor:
+        cursor.execute(
+            'DELETE FROM public.user__token AS token USING public."user" AS account '
+            "WHERE account.id = token.user_id AND account.username = %s AND token.id = %s",
+            (username, token_id),
+        )
 
 
 def store_token_names(connection, username):
@@ -239,18 +257,29 @@ def rotate(spec, client, connection, username, new_token=secrets.token_hex):
     if not gitea_file.is_file():
         raise RotationError("the playbook left no Gitea token")
     gitea = gitea_file.read_text(encoding="utf-8").strip()
-    gitea_file.unlink()
     write_entry(client, "gitea", entry(gitea, expires_at))
+    gitea_file.unlink()
     semaphore = entry(new_token(TOKEN_BYTES), expires_at)
     refuse_entry("semaphore", semaphore)
-    mint_semaphore(
+    minted = mint_semaphore(
         connection,
         username,
         TOKEN_PREFIX + expires_at,
         now + SEMAPHORE_LIFETIME,
         semaphore["token"],
     )
-    write_entry(client, "semaphore", semaphore)
+    try:
+        write_entry(client, "semaphore", semaphore)
+    except BaseException:
+        try:
+            delete_minted(connection, username, minted)
+        except connection.Error as rollback:
+            print(
+                "rotate_store_credentials.py: deleting the minted Semaphore token "
+                f"failed with {type(rollback).__name__}",
+                file=sys.stderr,
+            )
+        raise
     revoked = expired_names(store_token_names(connection, username), now)
     revoke_semaphore(connection, username, revoked)
     refused_after = stamp(now + SEMAPHORE_LIFETIME)
@@ -304,6 +333,15 @@ def main(argv, env, clock=lambda: datetime.now(UTC)):
         lines = rotate(spec, client, connection, env["SEMAPHORE_STORE_USERNAME"])
     except (RotationError, module.OpenBaoError) as error:
         print(f"rotate_store_credentials.py: {error}", file=sys.stderr)
+        return 1
+    # psycopg2 messages quote the failing row, the new token included;
+    # connection.Error is psycopg2.Error, exposed per PEP 249.
+    except connection.Error as error:
+        print(
+            f"rotate_store_credentials.py: the Semaphore database refused with "
+            f"{type(error).__name__} SQLSTATE {error.pgcode}",
+            file=sys.stderr,
+        )
         return 1
     finally:
         connection.close()

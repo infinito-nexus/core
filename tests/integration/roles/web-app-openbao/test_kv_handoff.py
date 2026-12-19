@@ -92,6 +92,17 @@ def _flush() -> dict:
     }
 
 
+def _include_per_host() -> dict:
+    return {
+        **_include("utils/kv_handoff.yml"),
+        "vars": {**KV_VARS, "openbao_kv_data": "{{ handoff_by_host[inventory_hostname] }}"},
+    }
+
+
+def _flush_on_openbao() -> dict:
+    return {**_flush(), "when": "'web-app-openbao' in group_names"}
+
+
 def _report(workdir: Path, name: str) -> dict:
     return {
         "name": f"Report the queue as {name}",
@@ -386,6 +397,30 @@ class TestKvHandoff(unittest.TestCase):
         self.assert_ran(result)
         self.assertEqual(_calls(self.workdir), CALLS)
         self.assertIsNone(_queue(self.workdir, "limited"))
+
+    def _queue_on_two_hosts(self, app_data: dict) -> subprocess.CompletedProcess[str]:
+        return _run(
+            self.workdir,
+            [_include_per_host(), _openbao_up(self.workdir), _flush_on_openbao()],
+            groups=TWO_HOSTS,
+            extra={"handoff_by_host": {"bao": DATA, "app": app_data}},
+        )
+
+    def test_two_hosts_queuing_one_key_alike_write_it_once(self) -> None:
+        result = self._queue_on_two_hosts(DATA)
+        self.assert_ran(result)
+        self.assertEqual(_calls(self.workdir), CALLS)
+
+    def test_two_hosts_queuing_one_key_apart_fail_the_flush_before_any_write(
+        self,
+    ) -> None:
+        other = {**DATA, "cloudflare_zones_token": "zone-token-other-77d0"}
+        result = self._queue_on_two_hosts(other)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{MOUNT}/{PATH}", result.stdout)
+        self.assertEqual(_calls(self.workdir), [])
+        self.assert_no_data(result)
+        self.assertNotIn(other["cloudflare_zones_token"], result.stdout + result.stderr)
 
     def test_a_queue_no_openbao_run_wrote_fails_the_destructor(self) -> None:
         result = _run(self.workdir, [_include("utils/kv_handoff.yml"), *_guard()])

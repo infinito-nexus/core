@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import tempfile
+import types
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -11,7 +13,8 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from tests.utils.openbao_stub import OpenBaoStub
-from utils.openbao_client import OpenBaoClient
+from utils import openbao_client
+from utils.openbao_client import OpenBaoClient, OpenBaoError
 
 from ._semaphore_fake import PYTHON_DIR, FakeSemaphore, load_project, platform_spec
 
@@ -65,10 +68,17 @@ class FakeCursor:
                     "expires_at": refused_after,
                 }
             )
-            self.rows = [(user["id"],)]
+            self.rows = [(token,)]
         elif sql.startswith("SELECT"):
             self.rows = [
                 (t["name"],) for t in self.database.tokens if t["user"] == params[0]
+            ]
+        elif "token.id = %s" in sql:
+            username, token_id = params
+            self.database.tokens = [
+                t
+                for t in self.database.tokens
+                if not (t["user"] == username and t["id"] == token_id)
             ]
         else:
             username, names = params
@@ -110,6 +120,54 @@ class FakeDatabase:
 
     def names(self, user=STORE):
         return sorted(t["name"] for t in self.tokens if t["user"] == user)
+
+
+class FakeDatabaseError(Exception):
+    """Args:
+    message: the server's message, as psycopg2 renders it.
+    pgcode: the SQLSTATE of the refusal.
+    """
+
+    def __init__(self, message, pgcode):
+        super().__init__(message)
+        self.pgcode = pgcode
+
+
+class RefusingCursor(FakeCursor):
+    def execute(self, sql, params):
+        if sql.startswith("INSERT"):
+            self.database.refused_token = params[0]
+            raise FakeDatabaseError(
+                'null value in column "user_id" violates not-null constraint\n'
+                f"DETAIL:  Failing row contains ({params[0]}, {params[2]}).",
+                "23502",
+            )
+        super().execute(sql, params)
+
+
+class DeleteRefusingCursor(FakeCursor):
+    def execute(self, sql, params):
+        if sql.startswith("DELETE"):
+            raise FakeDatabaseError(f"refused to delete ({params[1]})", "40P01")
+        super().execute(sql, params)
+
+
+class DeleteRefusingDatabase(FakeDatabase):
+    Error = FakeDatabaseError
+
+    def cursor(self):
+        return DeleteRefusingCursor(self)
+
+
+class RefusingDatabase(FakeDatabase):
+    Error = FakeDatabaseError
+    closed = False
+
+    def cursor(self):
+        return RefusingCursor(self)
+
+    def close(self):
+        self.closed = True
 
 
 class RotationCase(unittest.TestCase):
@@ -292,6 +350,80 @@ class TestTheSemaphoreToken(RotationCase):
         with self.assertRaisesRegex(self.mod.RotationError, "missing or an admin"):
             self.rotate()
         self.assertEqual(self.entries("semaphore"), [])
+
+
+class TestAFailedOpenBaoWrite(RotationCase):
+    def test_a_refused_gitea_write_keeps_the_handover_file(self):
+        self.stub.tokens[TOKEN] = ["platform/store/semaphore"]
+        spec = self.plan()
+        with self.assertRaisesRegex(OpenBaoError, "HTTP 403"):
+            self.mod.rotate(
+                spec, self.client, self.database, STORE, lambda size: SEMAPHORE_TOKEN
+            )
+        handover = Path(spec["gitea_store_token_file"])
+        held = handover.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+        self.assertEqual(held.strip(), GITEA_TOKEN)
+        self.assertEqual(self.database.tokens, [])
+
+    def test_a_refused_semaphore_write_deletes_the_minted_token_and_no_other(self):
+        live = "store-2026-11-20T09:00:00+00:00"
+        self.database = FakeDatabase(tokens=((STORE, live),))
+        self.stub.tokens[TOKEN] = ["platform/store/gitea"]
+        with self.assertRaisesRegex(OpenBaoError, "HTTP 403"):
+            self.rotate()
+        self.assertEqual(self.database.names(), [live])
+        self.assertEqual(self.entries("semaphore"), [])
+
+    def test_a_rerun_of_the_same_plan_keeps_the_same_named_row_of_the_first_run(
+        self,
+    ):
+        stored = f"store-{EXPIRES_AT}"
+        self.database = FakeDatabase(tokens=((STORE, stored),))
+        self.stub.tokens[TOKEN] = ["platform/store/gitea"]
+        with self.assertRaisesRegex(OpenBaoError, "HTTP 403"):
+            self.rotate()
+        self.assertEqual(
+            [(t["id"], t["name"]) for t in self.database.tokens], [("t0", stored)]
+        )
+
+    def test_a_failed_rollback_still_raises_the_write_error_without_the_token(self):
+        self.database = DeleteRefusingDatabase()
+        self.stub.tokens[TOKEN] = ["platform/store/gitea"]
+        stderr = io.StringIO()
+        with (
+            redirect_stderr(stderr),
+            self.assertRaisesRegex(OpenBaoError, "HTTP 403"),
+        ):
+            self.rotate()
+        self.assertNotIn(SEMAPHORE_TOKEN, stderr.getvalue())
+
+
+class TestADatabaseRefusal(RotationCase):
+    def test_main_exits_non_zero_without_printing_the_refused_token(self):
+        self.database = RefusingDatabase()
+        plan_file = Path(self.scratch.name) / "plan.json"
+        plan_file.write_text(json.dumps(self.plan()), encoding="utf-8")
+        members = types.ModuleType("semaphore_members")
+        members.connect = lambda env: self.database
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(sys.modules, {"semaphore_members": members}),
+            mock.patch.object(
+                self.mod,
+                "openbao_client",
+                lambda env: (openbao_client, self.client),
+            ),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = self.mod.main(
+                ["rotate", str(plan_file)], {"SEMAPHORE_STORE_USERNAME": STORE}
+            )
+        self.assertNotEqual(code, 0)
+        self.assertTrue(self.database.closed)
+        self.assertGreaterEqual(len(self.database.refused_token), 40)
+        for output in (stdout.getvalue(), stderr.getvalue()):
+            self.assertNotIn(self.database.refused_token, output)
 
 
 class TestTheCommandLine(unittest.TestCase):

@@ -4,6 +4,8 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import subprocess
+import sys
 import unittest
 
 import jinja2
@@ -565,6 +567,30 @@ def workspace_flow(tasks):
     return flat
 
 
+def kv_compared(want, record):
+    """Args:
+        want: the fields a present call of kv.yml writes.
+        record: the fields OpenBao holds.
+
+    Returns:
+        What kv.yml registers as openbao_kv_held, from its own compare script.
+    """
+    script = next(
+        t["vars"]["openbao_kv_compare"]
+        for t in KV_UTIL
+        if "openbao_kv_compare" in (t.get("vars") or {})
+    )
+    compared = subprocess.run(
+        [sys.executable, "-c", script],
+        input=f"{json.dumps(want)}\n{json.dumps({'data': {'data': record}})}\n",
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=30,
+    )
+    return {"stdout": compared.stdout}
+
+
 def runs(task, context):
     when = task.get("when", [])
     return all(holds(c, context) for c in ([when] if isinstance(when, str) else when))
@@ -1005,8 +1031,9 @@ class TestRoute53Apply(unittest.TestCase):
         write = next(
             t
             for t in KV_UTIL
-            if "openbao_kv_data"
-            in str((t.get("ansible.builtin.shell") or {}).get("stdin"))
+            if str((t.get("ansible.builtin.shell") or {}).get("cmd")).startswith(
+                "{{ openbao_kv_exec }} write "
+            )
         )
         policy = dns.semaphore_route53_policy(WORKSPACE, ZONE_ID, SUBZONE)
         held_record = {KEY_FIELD: "AKIAWORKSPACE", SECRET_FIELD: "s", "policy": policy}
@@ -1019,6 +1046,9 @@ class TestRoute53Apply(unittest.TestCase):
                 "semaphore_workspace_route53_policy": policy,
             }
             context["openbao_kv_data"] = render(expression, context)
+            context["openbao_kv_held"] = kv_compared(
+                context["openbao_kv_data"], held_record
+            )
             with self.subTest(minted=user["minted"]):
                 self.assertIs(runs(write, context), written)
 

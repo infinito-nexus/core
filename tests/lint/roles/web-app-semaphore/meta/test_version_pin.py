@@ -11,26 +11,33 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 FLOOR = (2, 20, 1)
 RELEASE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-SQUID = "ubuntu/squid"
-SQUID_TAG = re.compile(r"^\d+\.\d+-24\.04_(?P<channel>[a-z]+)$")
-CHANNELS = ("stable", "candidate", "beta", "edge")
-PUBLISHED = ("beta", "edge")
+UBUNTU = "ubuntu"
+UBUNTU_RELEASE = re.compile(r"^(?P<year>\d{2})\.(?P<month>\d{2})$")
+LTS_MONTH = "04"
 
 
-def egress_findings(image, version):
+def egress_findings(egress):
     """Args:
-    image: ``services.egress.image`` of ``meta/services.yml``.
-    version: ``services.egress.version`` beside it.
+    egress: ``services.egress`` of ``meta/services.yml``.
 
     Returns:
-        Why the pin is not a Squid release on Ubuntu 24.04 in the most stable
-        published channel.
+        Why the egress proxy is no local build on an Ubuntu LTS release: Squid
+        reads the SNI it gates on only in the ``squid-openssl`` build the
+        egress Dockerfile installs, and Ubuntu publishes no image of it.
     """
-    best = next(channel for channel in CHANNELS if channel in PUBLISHED)
-    match = SQUID_TAG.match(str(version))
-    if image != SQUID or not match or match["channel"] != best:
-        return [f"{image}:{version} is no {SQUID}:<release>-24.04_{best}"]
-    return []
+    image, version = egress.get("image"), str(egress.get("version"))
+    match = UBUNTU_RELEASE.match(version)
+    findings = []
+    if not egress.get("custom"):
+        findings.append("the egress proxy runs an upstream image, not its own build")
+    if (
+        image != UBUNTU
+        or not match
+        or match["month"] != LTS_MONTH
+        or int(match["year"]) % 2
+    ):
+        findings.append(f"{image}:{version} is no {UBUNTU} LTS release")
+    return findings
 
 
 def pin_findings(version):
@@ -65,19 +72,22 @@ class TestVersionPin(unittest.TestCase):
             with self.subTest(version):
                 self.assertTrue(pin_findings(version))
 
-    def test_the_egress_proxy_runs_the_most_stable_squid_channel(self):  # nocheck: test.text-presence -- parses services.yml and validates the pin  # fmt: skip
+    def test_the_egress_proxy_builds_on_an_ubuntu_lts_release(self):  # nocheck: test.text-presence -- parses services.yml and validates the pin  # fmt: skip
         egress = load_yaml_str(read_text(str(SERVICES)))["egress"]
-        self.assertEqual(egress_findings(egress["image"], egress["version"]), [])
+        self.assertEqual(egress_findings(egress), [])
 
-    def test_negative_control_a_less_stable_or_moving_squid_tag_is_reported(self):
-        for image, version in (
-            (SQUID, "6.6-24.04_edge"),
-            (SQUID, "latest"),
-            (SQUID, "6.6-24.04"),
-            ("ubuntu/nginx", "6.6-24.04_beta"),
+    def test_negative_control_an_upstream_or_non_lts_egress_is_reported(self):
+        built = {"image": UBUNTU, "version": "24.04", "custom": "semaphore_egress"}
+        for planted in (
+            {**built, "version": "25.04"},
+            {**built, "version": "24.10"},
+            {**built, "version": "latest"},
+            {**built, "version": "noble"},
+            {**built, "image": "ubuntu/squid", "version": "6.6-24.04_beta"},
+            {key: value for key, value in built.items() if key != "custom"},
         ):
-            with self.subTest(image=image, version=version):
-                self.assertTrue(egress_findings(image, version))
+            with self.subTest(planted):
+                self.assertEqual(len(egress_findings(planted)), 1, planted)
 
 
 if __name__ == "__main__":

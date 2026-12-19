@@ -213,6 +213,8 @@ def render(injected=True):
         SEMAPHORE_RUNNER_PROXY_ENV=proxy_env(EGRESS),
         SEMAPHORE_RUNNER_IMAGE_ENV=image_env(),
         SEMAPHORE_EGRESS_SERVICE="egress",
+        SEMAPHORE_EGRESS_BUILD_DIR="/opt/compose/semaphore/egress",
+        SEMAPHORE_EGRESS_BUILD_ARGS={},
         SEMAPHORE_EGRESS_CONF_FILE=VOLUMES["semaphore_egress_squid_conf"]["mounts"][0][
             "target"
         ],

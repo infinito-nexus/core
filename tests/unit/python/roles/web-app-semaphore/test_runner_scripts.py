@@ -5,6 +5,7 @@ import fnmatch
 import functools
 import glob
 import os
+import re
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -16,6 +17,7 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 FILES = ROLE_DIR / "files"
 SOURCE_TREES = ("shell", "python", "opentofu")
+EGRESS_SOURCE = re.compile(r"roles/web-app-semaphore/files/([^']+)'")
 
 
 @functools.cache
@@ -61,15 +63,31 @@ def covered(globs: list[str]) -> set[str]:
     }
 
 
-def uncovered_files(globs: list[str]) -> list[str]:
+def egress_files(variables: dict) -> set[str]:
+    """Args:
+    variables: the parsed ``vars/main.yml``.
+
+    Returns:
+        The files the egress image bakes and its own digest reads, relative to
+        ``files``.
+    """
+    return {
+        found
+        for value in variables["SEMAPHORE_EGRESS_SOURCES"].values()
+        for found in EGRESS_SOURCE.findall(value)
+    }
+
+
+def uncovered_files(globs: list[str], owned: set[str]) -> list[str]:
     """Args:
     globs: ``SEMAPHORE_RUNNER_SOURCE_GLOBS``.
+    owned: files another image bakes and digests, see :func:`egress_files`.
 
     Returns:
         Every file of the trees the runner image runs or bakes that no glob
         matches, so a change to it would not rebuild the runner.
     """
-    matched = covered(globs)
+    matched = covered(globs) | owned
     trees = tuple(f"{FILES / tree}{os.sep}" for tree in SOURCE_TREES)
     return sorted(
         relative
@@ -84,13 +102,22 @@ class TestRunnerSourcesDigest(unittest.TestCase):
     def setUpClass(cls) -> None:
         variables = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
         cls.globs = variables["SEMAPHORE_RUNNER_SOURCE_GLOBS"]
+        cls.egress = egress_files(variables)
 
     def test_every_file_the_runner_runs_or_bakes_feeds_the_digest(self) -> None:
-        self.assertEqual(uncovered_files(self.globs), [])
+        self.assertEqual(uncovered_files(self.globs, self.egress), [])
+
+    def test_negative_control_an_egress_file_outside_both_digests_is_reported(
+        self,
+    ) -> None:
+        self.assertIn(
+            "shell/egress/entrypoint.sh", uncovered_files(self.globs, set())
+        )
 
     def test_negative_control_flat_globs_miss_packages_and_lock_files(self) -> None:
         findings = uncovered_files(
-            ["shell/repository/*", "shell/opentofu/*", "python/*", "opentofu/*"]
+            ["shell/repository/*", "shell/opentofu/*", "python/*", "opentofu/*"],
+            set(),
         )
         self.assertIn("python/provision/inputs.py", findings)
         self.assertIn("opentofu/roots/hetzner/.terraform.lock.hcl", findings)

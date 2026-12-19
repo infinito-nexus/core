@@ -75,13 +75,21 @@
   run_once: true
   when: SOFTWARE_IMAGE_BUILD | bool
 
-- name: "📦 Stage the Semaphore runner build context"
+- name: "📦 Stage the Semaphore runner and egress build contexts"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
     role_templates:
       - src: "{{ SEMAPHORE_RUNNER_DOCKERFILE }}"
         dest: "{{ [ SEMAPHORE_RUNNER_BUILD_DIR, 'Dockerfile' ] | path_join }}"
+        mode: "0644"
+        notify: []
+      - src: "{{ SEMAPHORE_EGRESS_SOURCES['Dockerfile'] }}"
+        dest: "{{ [ SEMAPHORE_EGRESS_BUILD_DIR, 'Dockerfile' ] | path_join }}"
+        mode: "0644"
+        notify: []
+      - src: "{{ SEMAPHORE_EGRESS_SOURCES['entrypoint.sh'] }}"
+        dest: "{{ [ SEMAPHORE_EGRESS_BUILD_DIR, 'entrypoint.sh' ] | path_join }}"
         mode: "0644"
         notify: []
 
