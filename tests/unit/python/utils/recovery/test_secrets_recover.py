@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml roles/svc-bkp-secrets-2-local/files/python/recover.py utils/recovery/__init__.py utils/recovery/base.py
 """Unit tests for roles/svc-bkp-secrets-2-local/files/python/recover.py: the domain
 + target map, and the ``main()`` flow that restores only the subtrees present
 in a snapshot, runs the pre-recover backup unit at most once, and gates the

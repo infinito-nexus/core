@@ -20,6 +20,8 @@ adapter:
   upstream_api_version: v1
   specification_path: roles/web-app-listmonk/files/mcp/tools.json
   specification_sha256: sha256:03a782f91253546c15a6649530a83e583a94b0d02f26057a53bef40d6050b714
+  environment:
+    ADAPTER_UPSTREAM_KEY: mcp_upstream_token
 limits:
   request_bytes: 65536
   response_bytes: 1048576

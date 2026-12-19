@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the shared variant-selection helpers."""
 
 from __future__ import annotations

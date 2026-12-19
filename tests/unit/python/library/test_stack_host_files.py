@@ -1,3 +1,4 @@
+# covers: library/stack_host_files.py
 """Unit tests for library/stack_host_files.py.
 
 Exercises the building blocks (`render`, `survey`, `plan`, `apply`)

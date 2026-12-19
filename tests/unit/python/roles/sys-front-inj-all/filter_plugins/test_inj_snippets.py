@@ -1,3 +1,4 @@
+# covers: roles/sys-front-inj-all/** tests/unit/*/roles/sys-front-inj-all/** utils/** group_vars/** plugins/** library/** templates/** tests/**
 """
 Unit tests for roles/sys-front-inj-all/filter_plugins/inj_snippets.py
 

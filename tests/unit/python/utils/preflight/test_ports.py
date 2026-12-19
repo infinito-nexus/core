@@ -1,3 +1,4 @@
+# covers: utils/preflight/ports.py
 import unittest
 
 from utils.preflight.ports import (

@@ -1,3 +1,4 @@
+# covers: tests/lint/repository/test_users_from_meta.py
 from __future__ import annotations
 
 import unittest

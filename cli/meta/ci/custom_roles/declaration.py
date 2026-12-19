@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from cli.administration.roles.declaration import read_declarations
+from cli.administration.roles.manifest import read_registered_declarations
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
-from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
+from utils.roles.categories import FILE_META_CATEGORIES, role_name_error
+from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY
 
 from .transport import RECURRENCE_RULE, recurs_in_escaped
 
@@ -171,9 +172,11 @@ def parse(text: str) -> dict:
         raise DeclarationError(f"applications in {DECLARATION_NAME} declares no role")
     for position, (group, conf) in enumerate(apps.items(), start=1):
         name = str(group)
-        if not is_custom(name):
+        if role_name_error(name):
             raise DeclarationError(
-                f"group {position} of applications in {DECLARATION_NAME} lies outside the web-app-cst- prefix"
+                f"group {position} of applications in {DECLARATION_NAME} is no role "
+                f"name; rename it to <category>-<entity> with a category of "
+                f"{FILE_META_CATEGORIES}, e.g. web-app-<entity>"
             )
         if not isinstance(conf, dict) or conf.get(CUSTOM_KEY) is not True:
             raise DeclarationError(f"{name}: {DECLARATION_NAME} must set custom: true")
@@ -215,7 +218,7 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
         dump_yaml_str(data, sort_keys=True),
     )
     inventory = directory / INVENTORY_FILE
-    declared, errors = read_declarations(inventory, roles_dir)
+    declared, errors = read_registered_declarations(inventory, roles_dir)
     if errors:
         raise DeclarationError(redact("\n".join(errors), masks))
     owners: dict[str, str] = {}

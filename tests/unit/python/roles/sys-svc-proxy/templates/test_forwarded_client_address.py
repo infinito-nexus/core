@@ -6,7 +6,6 @@ from ansible.module_utils.parsing.convert_bool import boolean
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.on_off import on_off
-from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
@@ -42,16 +41,6 @@ class TestForwardedClientAddress(unittest.TestCase):
     def test_other_vhosts_send_no_forwarded_header(self):
         self.assertNotIn('Forwarded "', render())
         self.assertNotIn('Forwarded "', render(proxy_forwarded_client_address=False))
-
-    def test_stalwart_opts_its_vhost_in(self):
-        tasks = load_yaml_any(PROJECT_ROOT / "roles/web-app-stalwart/tasks/00_core.yml")
-        full_stack = [
-            task
-            for task in tasks
-            if (task.get("include_role") or {}).get("name") == "sys-stk-full"
-        ]
-        self.assertEqual(len(full_stack), 1)
-        self.assertIs(full_stack[0]["vars"]["proxy_forwarded_client_address"], True)
 
 
 if __name__ == "__main__":

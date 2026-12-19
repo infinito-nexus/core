@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/**
 """Unit tests for plugins/lookup/gpu.py.
 
 Mocks the Ansible-side machinery (loader, lookup_loader, templar) and pins

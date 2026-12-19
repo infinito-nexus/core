@@ -1,3 +1,4 @@
+# covers: cli/core/colors.py
 import unittest
 from unittest.mock import patch
 

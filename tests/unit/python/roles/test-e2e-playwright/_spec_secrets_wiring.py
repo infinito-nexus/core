@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import re
 
 import jinja2
@@ -98,6 +99,7 @@ ARGV_VARS = {
     "_playwright_ca_required": False,
     "TEST_E2E_PLAYWRIGHT_SHARED_NODE_MODULES": "/shared/node_modules",
     "TEST_E2E_PLAYWRIGHT_SHARED_PERSONAS": "/shared/personas",
+    "TEST_E2E_PLAYWRIGHT_LDAP_SOCKET_MOUNTED": False,
     "TEST_E2E_PLAYWRIGHT_IMAGE": IMAGE,
     "TEST_E2E_PLAYWRIGHT_COMMAND": "npx playwright test",
     "TEST_E2E_PLAYWRIGHT_ARGUMENTS": ["--max-failures=5"],
@@ -240,9 +242,9 @@ def prune_violations(orchestrate: list[dict]) -> list[str]:
     return problems
 
 
+@functools.cache
 def environment(native: bool = False, strict: bool = False) -> jinja2.Environment:
-    """Build a Jinja environment with Ansible's filters and tests.
-
+    """
     Args:
         native: whether templates render to Python values instead of text.
         strict: whether using an undefined value raises, as Ansible does.

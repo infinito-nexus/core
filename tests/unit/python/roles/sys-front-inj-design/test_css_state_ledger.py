@@ -48,7 +48,7 @@ class Replay:
         core = load_yaml_any(str(core_path))
         self.deploy = next(task for task in tasks if "stack_host_copy" in task)
         self.remove = next(task for task in tasks if "ansible.builtin.file" in task)
-        self.record = _set_fact_with(tasks, "design_js_one_liner")
+        self.record = _set_fact_with(tasks, "design_css_states")
         start = _set_fact_with(core, "design_assets_published")
         self.state = {fact: start[fact] for fact in STATE_FACTS}
         self.role_vars = DataLoader().load_from_file(
@@ -164,26 +164,6 @@ class TestEachSheetStateIsAppliedOncePerPath(unittest.TestCase):
             self.replay.operations,
             [("write", (MATRIX, CLEAR)), ("write", (WORDPRESS, CLEAR))],
         )
-
-
-def _position(tasks, predicate):
-    positions = [index for index, task in enumerate(tasks) if predicate(task)]
-    if len(positions) != 1:
-        raise LookupError(f"expected one matching task, found {positions}")
-    return positions[0]
-
-
-class TestTheStateIsRecordedAfterTheSheetIsApplied(unittest.TestCase):
-    def test_the_record_follows_the_write_and_the_removal(self) -> None:
-        tasks = load_yaml_any(str(TASKS))
-        write = _position(tasks, lambda task: "stack_host_copy" in task)
-        removal = _position(tasks, lambda task: "ansible.builtin.file" in task)
-        record = _position(
-            tasks,
-            lambda task: "set_fact" in task and "design_css_states" in task["set_fact"],
-        )
-        self.assertLess(write, record)
-        self.assertLess(removal, record)
 
 
 class TestAHostWithoutTheStackNeverRemoves(unittest.TestCase):

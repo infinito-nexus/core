@@ -1,3 +1,4 @@
+# covers: utils/github/pytest_summary.py
 import contextlib
 import io
 import sys
