@@ -158,6 +158,38 @@ def swarm_node_addresses(inspect_lines: Iterable[str]) -> dict[str, list[str]]:
     }
 
 
+def swarm_peer_ipv6(
+    nodes: Iterable[str], hostvars: Mapping[str, Any], active: bool
+) -> list[str]:
+    """Return the IPv6 address each swarm node reaches the others from.
+
+    Args:
+        nodes: ``groups['svc-swarm-node']``.
+        hostvars: ``hostvars``, holding the facts gathered on every node.
+        active: ``NETWORK_IPV6_ACTIVE``.
+
+    Returns:
+        ``ansible_facts.default_ipv6.address`` of every node, in node order;
+        empty when ``active`` is false.
+
+    Raises:
+        AnsibleFilterError: ``active`` is true and a node has no IPv6 default
+            address.
+    """
+    if not active:
+        return []
+    addresses = []
+    for node in nodes:
+        facts = hostvars[node].get("ansible_facts") or {}
+        address = str((facts.get("default_ipv6") or {}).get("address") or "")
+        if not address:
+            raise AnsibleFilterError(
+                f"swarm_peer_ipv6: {node} has no IPv6 default address"
+            )
+        addresses.append(address)
+    return addresses
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
@@ -166,4 +198,5 @@ class FilterModule:
             "swarm_public_ports": swarm_public_ports,
             "swarm_ingress_guarded": swarm_ingress_guarded,
             "swarm_node_addresses": swarm_node_addresses,
+            "swarm_peer_ipv6": swarm_peer_ipv6,
         }
