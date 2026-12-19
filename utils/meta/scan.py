@@ -14,6 +14,7 @@ import ipaddress
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml_any
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
@@ -98,7 +99,8 @@ def iter_relay_ranges() -> Iterable[tuple[str, str, int, int]]:
 
 
 def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
-    """Yield ``(role, subnet)`` for every role that declares a local subnet."""
+    """Yield ``(role, subnet)`` for every role with a literal or indexed subnet."""
+    pool = role_index_pool()
     for role_dir in iter_role_dirs():
         networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
         if not isinstance(networks, dict):
@@ -106,13 +108,21 @@ def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
         local = networks.get("local")
         if not isinstance(local, dict):
             continue
-        subnet_str = local.get("subnet")
-        if not isinstance(subnet_str, str):
-            continue
         try:
-            yield role_dir.name, ipaddress.IPv4Network(subnet_str.strip())
-        except (ipaddress.AddressValueError, ValueError):
+            subnet_str = local_subnet(local, pool)
+            if subnet_str:
+                yield role_dir.name, ipaddress.IPv4Network(subnet_str)
+        except (ipaddress.AddressValueError, TypeError, ValueError):
             continue
+
+
+def iter_indexes() -> Iterable[tuple[str, object]]:
+    """Yield ``(role, index)`` for every role that declares ``local.index``."""
+    for role_dir in iter_role_dirs():
+        networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
+        local = networks.get("local") if isinstance(networks, dict) else None
+        if isinstance(local, dict) and "index" in local:
+            yield role_dir.name, local["index"]
 
 
 def iter_outside_pool_roles() -> Iterable[str]:

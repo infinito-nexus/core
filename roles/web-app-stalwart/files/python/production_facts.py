@@ -22,6 +22,7 @@ import socket
 import struct
 import sys
 import time
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -418,23 +419,32 @@ def check_srv(args, resolvers, report: Report) -> None:
 
 
 def check_ptr(args, addresses: list[str], resolvers, report: Report) -> None:
-    """PTR must not contradict the mail host; an absent PTR is only a warning.
+    """PTR must not contradict the mail host; an absent PTR warns, or fails for
+    an IPv6 address under ``--require-ipv6-ptr``.
 
     A wrong PTR is a deliverability bug this deploy can cause. A missing one is
     usually outside the role's reach -- rDNS is only provisioned for Hetzner.
     """
     expected = args.mail_host.rstrip(".").lower()
     for address in addresses:
-        if ":" in address:
-            continue
-        reverse = ".".join(reversed(address.split("."))) + ".in-addr.arpa"
+        reverse = ip_address(address).reverse_pointer
         names = [
             str(n).rstrip(".").lower()
             for n in query(reverse, TYPE_PTR, resolvers, args.timeout)
         ]
-        if not names:
+        if not names and ":" not in address:
             report.warn(
                 f"{address} has no PTR record (rDNS is provisioned for Hetzner only)"
+            )
+            continue
+        if not names and args.require_ipv6_ptr:
+            report.fail(
+                f"{address} has no PTR record; outbound SMTP over IPv6 needs one naming {expected}"
+            )
+            continue
+        if not names:
+            report.warn(
+                f"{address} has no PTR record; outbound SMTP has to stay on IPv4"
             )
             continue
         if expected not in names:
@@ -558,6 +568,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Whole-suite retries; absorbs DNS propagation right after a deploy",
     )
     parser.add_argument("--retry-delay", type=float, default=10.0)
+    parser.add_argument(
+        "--require-ipv6-ptr",
+        action="store_true",
+        help="Fail when an IPv6 address of the mail host has no PTR record",
+    )
     parser.add_argument(
         "--metrics-file",
         default="",

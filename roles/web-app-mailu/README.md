@@ -31,6 +31,7 @@ More information about this role is available in these GitHub repositories:
 - **Flexible Deployment:** Easily scale and customize using Docker Compose, with configurable settings for networking, storage, and external services.
 - **OIDC Support:** Optionally integrate with OpenID Connect for centralized authentication across your services.
 - **DMARC Reports:** The published `_dmarc` record sends aggregate reports (`rua`) to `<username>@<mail domain>` of the user key in `services.mailu.dmarc.rua_user` (`platform_administrator` unless the inventory names another one). That user MUST carry a `mailbox` account or a `forward` to a user that carries one and whose `email` is that mailbox (`<username>@<mail domain>`), otherwise the deploy fails before any record is written.
+- **Outbound over IPv4:** With `NETWORK_IP_FAMILIES` set to `standard`, `/overrides/postfix.master` adds `-o inet_protocols=ipv4` to the `smtp` and `relay` transports, so Postfix receives on both families and delivers over IPv4 only. No production facts check runs for Mailu, so the deploy refuses `MAIL_OUTBOUND_IPV6`. `SUBNET6` carries Mailu's own /64 while its network is dual-stack; `RELAYNETS` stays empty.
 
 ## Further Resources
 

@@ -10,3 +10,10 @@
     webserver_vhost_flavour: "basic"
     proxy_service_key: nginx
     proxy_internal_port: 80
+
+- name: "🛡️ Assert coturn refuses relays toward non-public peers"
+  include_tasks: 01_assert_denied_peers.yml
+  when:
+    - MODE_ASSERT | bool
+    - IS_STACK_HOST | bool
+    - IS_COMPOSE_MODE | bool

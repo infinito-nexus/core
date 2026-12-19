@@ -3,8 +3,9 @@
 # nginx recipe (https://docs.moodle.org/en/Nginx).
 
 server {
-    listen {{ MOODLE_NGINX_PORT }};
-    listen [::]:{{ MOODLE_NGINX_PORT }};
+{% for target in query('bind_any', application_id, MOODLE_NGINX_PORT, families=True, always=True) %}
+    listen {{ target }};
+{% endfor %}
 
     server_name _;
     root {{ MOODLE_WEBROOT_DIR }};

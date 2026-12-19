@@ -3,3 +3,4 @@ caa_entries:
   - tag: issue
     value: letsencrypt.org
 SYS_SVC_DNS_BASE_DOMAINS: "{{ CURRENT_PLAY_DOMAINS_ALL | generate_base_sld_domains }}"
+SYS_SVC_DNS_PROBE_DOMAINS: "{{ (CURRENT_PLAY_DOMAINS_ALL | reject('match', '[*][.]') | list) + SYS_SVC_DNS_BASE_DOMAINS + [DOMAIN_PRIMARY] }}"

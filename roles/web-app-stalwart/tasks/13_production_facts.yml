@@ -16,4 +16,5 @@
          if STALWART_PRODUCTION_RESOLVER | length > 0 else '' }}
       {{ ('--metrics-file ' ~ (STALWART_MAIL_FACTS_METRICS_FILE | quote))
          if STALWART_PROMETHEUS_ENABLED | bool else '' }}
+      {{ '--require-ipv6-ptr' if MAIL_OUTBOUND_IPV6 | bool else '' }}
   changed_when: false

@@ -44,7 +44,7 @@ AGENT_BROKER_PLATFORMS_DECLARED:
     env:
       HERMES_SKIP_CONFIG_MIGRATION: "true"
       API_SERVER_ENABLED: "true"
-      API_SERVER_HOST: "0.0.0.0"
+      API_SERVER_HOST: "{{ lookup('bind_any', application_id, all_families='') }}"
       API_SERVER_PORT: "{{ lookup('config', 'web-app-hermes', 'services.hermes.ports.internal.http') }}"
       TZ: "{{ HOST_TIMEZONE }}"
     cpus: "{{ lookup('cpus', 'web-app-hermes', 'hermes') }}"

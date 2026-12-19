@@ -9,7 +9,7 @@
     {{ lookup('container_ports', ['litellm', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     command: >
-      --host 0.0.0.0
+      --host {{ lookup('bind_any', application_id, all_families="''") }}
       --port {{ LITELLM_PORT }}
       --config {{ LITELLM_CONFIG_PATH_DOCKER }}
     {{ lookup('container_networks') | indent(4) }}

@@ -1,2 +1,2 @@
 ---
-ip6_enabled: "{{ NETWORK_IPV6_ENABLED | bool }}"
+ip6_enabled: "{{ NETWORK_IPV6_ACTIVE | bool }}"

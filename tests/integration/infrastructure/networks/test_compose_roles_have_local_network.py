@@ -6,6 +6,7 @@ from __future__ import annotations
 import unittest
 
 from utils.cache.yaml import load_yaml_any
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.roles.mapping import (
     ROLE_FILE_META_NETWORKS,
     ROLE_FILE_TEMPL_COMPOSE,
@@ -48,7 +49,7 @@ class TestComposeRolesHaveLocalNetwork(unittest.TestCase):
                 networks = load_yaml_any(str(networks_file)) or {}
                 local = networks.get("local") if isinstance(networks, dict) else None
                 if isinstance(local, dict):
-                    subnet = local.get("subnet")
+                    subnet = local_subnet(local, role_index_pool())
 
             if not subnet:
                 missing.append((role_name, application_id))

@@ -1,4 +1,4 @@
-http_address            =   "0.0.0.0:{{ lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http') }}"
+http_address            =   "{{ lookup('bind_any', sso_proxy_application_id, lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http')) }}"
 cookie_secret           =   "{{ lookup('config', sso_proxy_application_id, 'secrets.credentials.sso_proxy_cookie_secret') }}"
 {% set _domain_list = lookup('domains', sso_proxy_application_id) | domain_strings %}
 {% set _network_domains = _domain_list | in_network(sso_proxy_network) %}

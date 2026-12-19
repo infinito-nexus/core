@@ -219,6 +219,44 @@ class TestRenderContainerNetworks(unittest.TestCase):
         )
 
 
+_SHARED_NET_PROVIDER = {
+    "nextcloud": {
+        "role": "web-app-nextcloud",
+        "entity_name": "nextcloud",
+        "overlay": {"modes": ["compose", "swarm"], "topology": "shared_net"},
+    },
+}
+
+
+def _render_pinned(deployment_mode, registry=_SHARED_NET_PROVIDER):
+    return render_container_networks(
+        application_id="web-app-nextcloud",
+        deployment_mode=deployment_mode,
+        registry=registry,
+        entity_name=_entity_name,
+        lookup_config=_const_lookup_config(),
+        lookup_database=_const_lookup_database(),
+        provider_self_alias=False,
+        own_network_only=True,
+        ipv4_address="192.168.41.250",
+    )
+
+
+class TestRenderPinnedAddress(unittest.TestCase):
+    def test_compose_pins_the_own_network(self):
+        self.assertEqual(
+            _render_pinned("compose"),
+            "\nnetworks:\n  nextcloud:\n    ipv4_address: 192.168.41.250",
+        )
+
+    def test_swarm_drops_the_pin(self):
+        self.assertEqual(_render_pinned("swarm"), "\nnetworks:\n  nextcloud:\n    {}")
+
+    def test_a_pin_without_an_own_network_fails(self):
+        with self.assertRaises(ValueError):
+            _render_pinned("compose", registry={})
+
+
 class TestRenderEncryption(unittest.TestCase):
     def test_swarm_encrypted_false_emits_lowercase_quoted_literal(self):
         rendered = render_compose_networks(

@@ -34,7 +34,10 @@ Keys:
 ``service``, ``protocol``
     Required, as in the list form.
 ``ip``
-    Host address to bind to; omit to publish on every interface.
+    Host address to bind to, or a list of them for one mapping per address;
+    omit to publish on every interface. An IPv6 address renders in brackets.
+    Empty list entries are dropped, so an unset IPv6 bind host adds nothing;
+    a list left empty is refused instead of publishing on every interface.
 ``transport``
     ``tcp``, ``udp``, or a list of both. One list item per transport. Omit for
     compose's own default, which publishes no suffix.
@@ -61,6 +64,7 @@ Discourse's launcher file, whose ``expose:`` list is what becomes ``docker run
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 from collections.abc import Mapping
 from typing import Any
 
@@ -107,6 +111,25 @@ def _transports_of(term: Mapping) -> list[str]:
     return wanted
 
 
+def _bind_host(address: str) -> str:
+    with contextlib.suppress(ValueError):
+        if ipaddress.ip_address(address).version == 6:
+            return f"[{address}]"
+    return address
+
+
+def _addresses_of(declared: Any) -> list[str]:
+    if not isinstance(declared, (list, tuple)):
+        return [_bind_host(_as_str(declared))]
+    addresses = [_bind_host(_as_str(a)) for a in declared if _as_str(a)]
+    if not addresses:
+        raise AnsibleError(
+            f"container_ports: the ip list {list(declared)!r} holds no address; "
+            "omit ip to publish on every interface"
+        )
+    return addresses
+
+
 def _normalised(term: Any) -> dict[str, Any]:
     """One term as a dict, accepting the legacy list form."""
     if isinstance(term, (list, tuple)):
@@ -133,7 +156,7 @@ def _normalised(term: Any) -> dict[str, Any]:
     normalised = {
         "service": _as_str(term.get("service")),
         "protocol": _as_str(term.get("protocol")),
-        "ip": _as_str(term.get("ip")),
+        "ips": _addresses_of(term.get("ip")),
         "transport": term.get("transport"),
         "container": _as_str(term.get("container")) or "internal",
         "mode": _as_str(term.get("mode")) or "ingress",
@@ -155,7 +178,7 @@ def _normalised(term: Any) -> dict[str, Any]:
             "container_ports: publish accepts only 'ephemeral', "
             f"got {normalised['publish']!r}"
         )
-    if normalised["mode"] == "host" and normalised["ip"]:
+    if normalised["mode"] == "host" and any(normalised["ips"]):
         raise AnsibleError(
             "container_ports: mode 'host' binds the node's own interface and "
             "takes no ip"
@@ -163,11 +186,13 @@ def _normalised(term: Any) -> dict[str, Any]:
     return normalised
 
 
-def _short_line(term: Mapping, published: str, container: str, transport: str) -> str:
+def _short_line(
+    term: Mapping, ip: str, published: str, container: str, transport: str
+) -> str:
     suffix = f"/{transport}" if transport else ""
     if term["publish"] == "ephemeral":
         return f'  - "{container}{suffix}"'
-    head = f"{term['ip']}:" if term["ip"] else ""
+    head = f"{ip}:" if ip else ""
     return f'  - "{head}{published}:{container}{suffix}"'
 
 
@@ -252,9 +277,15 @@ class LookupModule(LookupBase):
                 container = published
             else:
                 container = _port(service, "internal", protocol, required=True)
-            for transport in _transports_of(term):
-                if term["mode"] == "host":
+            transports = _transports_of(term)
+            if term["mode"] == "host":
+                for transport in transports:
                     lines.extend(_host_lines(published, container, transport))
-                else:
-                    lines.append(_short_line(term, published, container, transport))
+                continue
+            ips = [""] if term["publish"] == "ephemeral" else term["ips"]
+            lines.extend(
+                _short_line(term, ip, published, container, transport)
+                for ip in ips
+                for transport in transports
+            )
         return ["\n".join(lines)]

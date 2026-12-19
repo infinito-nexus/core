@@ -1,0 +1,51 @@
+---
+# include-gated: when: inventory_hostname == STACK_HOST
+- name: "🔍 List the services of the swarm"
+  ansible.builtin.command:
+    argv: [container, service, ls, --quiet]
+  register: preflight_swarm_service_ids
+  changed_when: false
+
+- name: "🔍 Inspect each service of the swarm"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - inspect
+      - --format
+      - "{{ '{{json .}}' }}"
+      - "{{ preflight_swarm_service_id }}"
+  register: preflight_swarm_services
+  changed_when: false
+  loop: "{{ preflight_swarm_service_ids.stdout_lines }}"
+  loop_control:
+    loop_var: preflight_swarm_service_id
+
+- name: "🧮 Plan the swarm stacks the migration stops"
+  ansible.builtin.set_fact:
+    preflight_swarm_plan: >-
+      {{ preflight_swarm_services.results
+         | preflight_swarm_migration_stacks(
+             preflight_networks,
+             preflight_swarm_moves.swarm,
+             preflight_swarm_gateways.remove | length > 0,
+             groups['svc-swarm-node'] | preflight_hosts_union(hostvars, 'preflight_migrate_entities')) }}
+
+- name: "🛑 Fail when the migration would stop a service outside every swarm stack"
+  ansible.builtin.assert:
+    that: preflight_swarm_plan.strangers | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: --migrate removes only the services of swarm stacks, but found
+      {{ preflight_swarm_plan.strangers | join(', ') }}. Remove each listed
+      service with docker service rm, then deploy with --migrate again.
+
+- name: "🛑 Fail when the migration would stop a swarm stack the deploy skips"
+  ansible.builtin.assert:
+    that: preflight_swarm_plan.stranded | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: --migrate would stop the swarm stacks
+      {{ preflight_swarm_plan.stranded | join(', ') }}, which this deploy does
+      not start again. Add their applications to --id, deploy without --id, or
+      remove those stacks, then deploy with --migrate again.

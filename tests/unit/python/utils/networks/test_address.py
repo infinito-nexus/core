@@ -113,6 +113,39 @@ class TestSubnetAddressRegexRejects(unittest.TestCase):
             subnet_address_regex("")
 
 
+class TestSubnetAddressRegexIpv6(unittest.TestCase):
+    def test_a_slash_64_fixes_four_groups_without_leading_zeros(self) -> None:
+        self.assertEqual(
+            subnet_address_regex("fd3c:9a51:0e02:5::/64"),
+            "fd3c:9a51:e02:5:" + ":".join([r"[0-9a-f]{1,4}"] * 4),
+        )
+
+    def test_it_matches_java_host_addresses_inside_the_subnet_only(self) -> None:
+        pattern = re.compile(subnet_address_regex("fd3c:9a51:7e02:5::/64"))
+        for inside in ("fd3c:9a51:7e02:5:0:0:0:1", "fd3c:9a51:7e02:5:ffff:1:2:3"):
+            with self.subTest(inside=inside):
+                self.assertIsNotNone(pattern.fullmatch(inside))
+        for outside in (
+            "fd3c:9a51:7e02:6:0:0:0:1",
+            "fd3c:9a51:7e02:50:0:0:0:1",
+            "192.168.24.1",
+        ):
+            with self.subTest(outside=outside):
+                self.assertIsNone(pattern.fullmatch(outside))
+
+    def test_the_gateway_matches_in_java_form(self) -> None:
+        gateway = ipaddress.ip_address(subnet_gateway("fd3c:9a51:7e02:5::/64"))
+        java_form = ":".join(
+            format(int(group, 16), "x") for group in gateway.exploded.split(":")
+        )
+        pattern = re.compile(subnet_address_regex("fd3c:9a51:7e02:5::/64"))
+        self.assertIsNotNone(pattern.fullmatch(java_form))
+
+    def test_a_prefix_off_the_group_boundary_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            subnet_address_regex("fd3c:9a51:7e02:500::/56")
+
+
 class TestSubnetGateway(unittest.TestCase):
     def test_slash_24(self) -> None:
         self.assertEqual(subnet_gateway("192.168.24.0/24"), "192.168.24.1")

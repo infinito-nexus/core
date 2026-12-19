@@ -15,6 +15,7 @@ from jinja2 import (
 
 import plugins.lookup.container_ports as container_ports_lookup
 from plugins.lookup.container_volumes import container_volumes
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
@@ -61,7 +62,7 @@ JANUS_BRIDGE = (
     + """
     expose:
       - "<NEXTCLOUD_HPB_JANUS_PORT>"
-    <lookup container_networks () {'own_network_only': True, 'provider_self_alias': False}>"""
+    <lookup container_networks () {'ipv4_address': <NEXTCLOUD_HPB_JANUS_TURN_PEER>, 'own_network_only': True, 'provider_self_alias': False}>"""
 )
 
 DIRECT_PORT = (
@@ -216,6 +217,8 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
                 applications, "web-app-nextcloud", args[0], render_jinja=render_jinja
             )
             return "\n" + block if block else block
+        if name == "bind_any":
+            return as_lookup(bind_any(False)(*args, **kwargs))
         suffix = f" {dict(sorted(kwargs.items()))!r}" if kwargs else ""
         return f"<lookup {name} {args!r}{suffix}>"
 

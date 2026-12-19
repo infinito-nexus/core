@@ -11,6 +11,16 @@
       `.test` domain for local/CI stacks.
     quiet: true
 
+- name: "✅ Assert the production facts check backs the outbound IPv6 flag"
+  ansible.builtin.assert:
+    that:
+      - not (MAIL_OUTBOUND_IPV6 | bool) or STALWART_PRODUCTION_HOST | length > 0
+    fail_msg: >-
+      MAIL_OUTBOUND_IPV6 lifts the IPv4 pin of outbound SMTP only together with
+      MAIL_PRODUCTION_HOST, whose facts check then fails on an IPv6 address of
+      the mail host without a PTR record naming it.
+    quiet: true
+
 - name: "🛡️ Refuse to replace a Stalwart that serves a store from before 1.0"
   include_tasks: store_guard.yml
   when: IS_STACK_HOST | bool

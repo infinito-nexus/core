@@ -12,6 +12,8 @@ default network; they are read from ``services.<service>.network_aliases`` of
 the rendering role. Pass ``provider_self_alias=False`` for a sidecar service
 that must not carry the provider's own alias, and ``own_network_only=True`` for
 one that must not inherit the networks its provider joins as a consumer.
+Pass ``ipv4_address`` to pin the service to a fixed address on the role's own
+network in compose mode; swarm ignores the pin.
 """
 
 from __future__ import annotations
@@ -70,5 +72,6 @@ class LookupModule(LookupBase):
                 node_local=bool(kwargs.get("node_local", False)),
                 own_network_only=bool(kwargs.get("own_network_only", False)),
                 aliases=aliases,
+                ipv4_address=str(kwargs.get("ipv4_address") or ""),
             )
         ]

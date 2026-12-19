@@ -1,4 +1,4 @@
-"""The shared Stalwart JMAP call: what it rejects and what it puts on argv.
+"""The shared Stalwart JMAP call: what it rejects, what it puts on argv and how long it waits.
 
 A set-level rejection (``notCreated``/``notUpdated``) arrives inside a normal
 method response, so checking only for an ``error`` method lets a refused
@@ -31,6 +31,13 @@ RESOLVED_ONCE = (
     "STALWART_JMAP_URL",
     "STALWART_ADMIN_USER",
     "STALWART_ADMIN_PASSWORD",
+)
+
+OIDC_DISCOVERY_RETRY_FOR = 30
+OIDC_HTTP_TIMEOUT = 30
+OIDC_REQUESTS_PER_DISCOVERY = 2
+OIDC_RELOAD_WORST_CASE = (
+    OIDC_DISCOVERY_RETRY_FOR + OIDC_REQUESTS_PER_DISCOVERY * OIDC_HTTP_TIMEOUT
 )
 
 
@@ -233,6 +240,26 @@ class TestJmapRetryCoversEveryCall(unittest.TestCase):
 
     def test_a_failed_transfer_retries(self):
         self.assertFalse(_retry_done(22, []))
+
+
+class TestJmapCallOutlastsAReloadWhileTheIssuerIsDown(unittest.TestCase):
+    def setUp(self):
+        self.task = next(t for t in _tasks() if _module(t, "shell"))
+
+    def _max_time(self) -> int:
+        cmd = _module(self.task, "shell")["cmd"]
+        return int(re.search(r"\{\{\s*(\d+)\s*\|\s*curl\s*\}\}", cmd).group(1))
+
+    def _task_timeout(self) -> int:
+        return int(
+            re.search(r"lookup\('timeout',\s*(\d+)\)", self.task["timeout"]).group(1)
+        )
+
+    def test_one_attempt_outlasts_the_oidc_discovery_of_a_reload(self):
+        self.assertGreater(self._max_time(), OIDC_RELOAD_WORST_CASE)
+
+    def test_one_attempt_fits_inside_the_task_timeout(self):
+        self.assertLess(self._max_time(), self._task_timeout())
 
 
 class TestJmapSecretsStayOffArgv(unittest.TestCase):

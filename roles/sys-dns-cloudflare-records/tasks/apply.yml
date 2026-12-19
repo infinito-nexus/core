@@ -10,14 +10,14 @@
     zone: "{{ item.zone }}"
     type: "{{ item.type }}"
     name: "{{ item.name }}"
-    content: "{{ item.content }}"
+    content: "{{ item.content | default(omit) }}"
     proxied: "{{ item.proxied | default(false) }}"
     ttl: "{{ item.ttl | default(1) }}"
     state: "{{ item.state | default('present') }}"
     solo: "{{ item.solo | default(false) }}"
     timeout: "{{ lookup('timeout', cloudflare_request_timeout | int) | int }}"
   loop: "{{ _cf_pending | selectattr('type','in',['A','AAAA']) | list }}"
-  loop_control: { label: "{{ item.type }} {{ item.name }} -> {{ item.content }}" }
+  loop_control: { label: "{{ item.type }} {{ item.name }} -> {{ item.content | default(item.state) }}" }
   ignore_errors: true
   # rationale: async; judge.yml reaps and judges every job of this attempt before the next attempt or the rest of the play
   async: "{{ lookup('timeout', cloudflare_attempt_timeout | int) | int }}"

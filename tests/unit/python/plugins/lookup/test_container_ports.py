@@ -81,6 +81,34 @@ class TestContainerPortsLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             _run([["gitea", "http", "10.0.0.1", "extra"]])
 
+    def test_an_ipv6_address_renders_in_brackets(self):
+        self.assertEqual(
+            _run([["gitea", "http", "::1"]]),
+            ['ports:\n  - "[::1]:8002:3000"'],
+        )
+
+    def test_a_list_of_addresses_renders_one_mapping_per_address(self):
+        self.assertEqual(
+            _run([["gitea", "http", ["127.0.0.1", "2001:db8::5"]]]),
+            ['ports:\n  - "127.0.0.1:8002:3000"\n  - "[2001:db8::5]:8002:3000"'],
+        )
+
+    def test_an_empty_ipv6_entry_leaves_the_legacy_output_unchanged(self):
+        self.assertEqual(
+            _run([["gitea", "http", ["127.0.0.1", ""]], ["gitea", "ssh"]]),
+            _run([["gitea", "http", "127.0.0.1"], ["gitea", "ssh"]]),
+        )
+
+    def test_a_list_without_an_address_is_refused(self):
+        with self.assertRaises(AnsibleError):
+            _run([["gitea", "http", ["", None]]])
+
+    def test_a_hostname_stays_unbracketed(self):
+        self.assertEqual(
+            _run([["gitea", "http", "localhost"]]),
+            ['ports:\n  - "localhost:8002:3000"'],
+        )
+
     def test_unknown_protocol_raises(self):
         with self.assertRaises(AnsibleError):
             _run([["gitea", "nope", "127.0.0.1"]])
@@ -201,6 +229,40 @@ class TestContainerPortsDictTerms(unittest.TestCase):
                         "protocol": "http",
                         "mode": "host",
                         "ip": "10.0.0.1",
+                    }
+                ]
+            )
+
+    def test_every_address_gets_every_transport(self):
+        out = _run_edge(
+            [
+                {
+                    "service": "coturn",
+                    "protocol": "stun_turn",
+                    "transport": ["udp", "tcp"],
+                    "container": "same",
+                    "ip": ["198.51.100.7", "2001:db8::7"],
+                }
+            ]
+        )
+        self.assertEqual(
+            out,
+            "ports:\n"
+            '  - "198.51.100.7:3481:3481/udp"\n'
+            '  - "198.51.100.7:3481:3481/tcp"\n'
+            '  - "[2001:db8::7]:3481:3481/udp"\n'
+            '  - "[2001:db8::7]:3481:3481/tcp"',
+        )
+
+    def test_host_mode_rejects_an_ip_list(self):
+        with self.assertRaises(AnsibleError):
+            _run_edge(
+                [
+                    {
+                        "service": "openresty",
+                        "protocol": "http",
+                        "mode": "host",
+                        "ip": ["10.0.0.1"],
                     }
                 ]
             )

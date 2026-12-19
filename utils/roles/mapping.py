@@ -319,12 +319,11 @@ ROLE_FILES: dict[str, dict[str, object]] = {
     ROLE_FILE_META_NETWORKS: {
         "description": (
             "Docker network declarations (per-network subnets, overlay "
-            "topology) for the application's compose stack."
+            "topology) for the application's compose stack, and the role's "
+            "IPv6 audit state; a role with network code but no network of "
+            "its own carries only the ipv6 block."
         ),
-        "types": [
-            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
-            *_all(allowed=False),
-        ],
+        "types": _all(mandatory=False),
     },
     ROLE_FILE_META_RBAC: {
         "description": (

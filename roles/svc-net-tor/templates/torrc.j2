@@ -3,8 +3,10 @@ RunAsDaemon 0
 Log notice stdout
 DataDirectory {{ lookup('volume', 'svc-net-tor', 'tor_data').target }}
 
-SocksPort {{ lookup('tor_socks', '0.0.0.0') }}
-{% for _cidr in NETWORK_INTERNAL_CIDRS %}
+{% for _host in TOR_LISTEN_HOSTS %}
+SocksPort {{ lookup('tor_socks', _host) }}
+{% endfor %}
+{% for _cidr in TOR_SOCKS_POLICY_CIDRS %}
 SocksPolicy accept {{ _cidr }}
 {% endfor %}
 SocksPolicy reject *
@@ -24,8 +26,10 @@ AutomapHostsOnResolve 1
 AutomapHostsSuffixes .onion
 VirtualAddrNetworkIPv4 {{ TOR_EGRESS_VIRTUAL_NET_IPV4 }}
 {% if IS_SWARM_MODE %}
-TransPort 0.0.0.0:{{ TOR_TRANS_PORT }}
-DNSPort 0.0.0.0:{{ TOR_DNS_PORT }}
+{% for _host in TOR_LISTEN_HOSTS %}
+TransPort {{ _host }}:{{ TOR_TRANS_PORT }}
+DNSPort {{ _host }}:{{ TOR_DNS_PORT }}
+{% endfor %}
 {% else %}
 TransPort 127.0.0.1:{{ TOR_TRANS_PORT }}
 DNSPort 127.0.0.1:{{ TOR_DNS_PORT }}

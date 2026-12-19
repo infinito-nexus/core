@@ -46,6 +46,16 @@ This purges the app's containers + volumes + Ansible-managed state on the host, 
 
 Only return to `mode=reinstall` when you have concrete evidence that the inventory or the host stack itself is broken (for example DNS or network failures during the deploy).
 
+## Address Migration 🚚
+
+A change that moves role networks to other subnets, such as a new `index` in `meta/networks.yml` or another `NETWORK_ROLE_INDEX_POOL`, makes the next deploy onto the running stack fail its pre-flight on every moved network. Move them with:
+
+```bash
+make compose-network-migrate [variant=<idx>]
+```
+
+It redeploys every app of the inventory through the update router with `--migrate`, which stops the stacks on the moved networks with `compose down`, removes those networks and lets the deploy recreate them, keeping volumes. What it refuses is listed in the [Deploy Guide](../../administration/deploy.md#address-migration-).
+
 ## Pinning Variants (Single Or Bundle) 🎯
 
 For multi-variant roles you MAY restrict any of the `make compose-deploy` invocations above (and the dev CLI subcommands) to one or more matrix rounds by setting `variant=<csv>` — a single index pins one round, a comma-separated list iterates that subset (the runner-split bundle CI produces), and empty/unset is the full matrix:

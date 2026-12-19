@@ -30,7 +30,9 @@ http {
         default off;
     }
     server {
-        listen 80;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+        listen {{ target }};
+{% endfor %}
         {% if lookup('tls', application_id, 'enabled') | bool %}
         add_header Strict-Transport-Security "max-age=15768000; includeSubDomains; preload;" always;
         {% endif %}

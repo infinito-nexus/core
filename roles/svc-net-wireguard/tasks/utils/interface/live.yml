@@ -1,20 +1,33 @@
 ---
-- name: "🔍 Check whether '{{ mesh_name }}' is already up"
-  ansible.builtin.command: "wg show {{ mesh_name | quote }}"
-  register: wireguard_present
+- name: "🔍 Read the addresses of the live '{{ mesh_name }}'"
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -j
+      - address
+      - show
+      - dev
+      - "{{ mesh_name }}"
+  register: wireguard_live_addresses
   changed_when: false
-  failed_when: false
 
-- name: "🔺 Bring '{{ mesh_name }}' up"
-  ansible.builtin.command: "wg-quick up {{ mesh_name | quote }}"
-  register: wireguard_up
-  changed_when: wireguard_up.rc == 0
-  when: wireguard_present.rc != 0
+- name: "🧩 Compare the live addresses of '{{ mesh_name }}' with the rendered ones"
+  ansible.builtin.set_fact:
+    wireguard_readdressed: >-
+      {{ wireguard_live_addresses.stdout
+         | mesh_readdressed(WIREGUARD_ACTIVE_MESHES[mesh_name]) }}
 
-- name: "♻️ Converge the live '{{ mesh_name }}' in place"
-  when: wireguard_present.rc == 0
+- name: "🔁 Restart '{{ mesh_name }}' on its new tunnel addresses"
+  ansible.builtin.shell: >
+    wg-quick down {{ mesh_name | quote }}
+    && wg-quick up {{ mesh_name | quote }}
+  changed_when: true
+  when: wireguard_readdressed | bool
+
+- name: "♻️ Reconfigure the live '{{ mesh_name }}' in place"
+  when: not (wireguard_readdressed | bool)
   block:
-    - name: "♻️ Reconfigure the live '{{ mesh_name }}' in place"
+    - name: "♻️ Sync the peers of the live '{{ mesh_name }}'"
       ansible.builtin.shell: >
         set -o pipefail && wg syncconf {{ mesh_name | quote }}
         <(wg-quick strip {{ mesh_name | quote }})

@@ -3,8 +3,8 @@ application from, for that application's trusted-proxy list.
 
 Usage:
 
-    {{ lookup('proxy_hops', application_id) }}   # compose: ['192.168.41.1', '192.168.201.1']
-                                                 # swarm:   ['192.168.107.0/24']
+    {{ lookup('proxy_hops', application_id) }}   # compose: ['10.192.41.1', '10.192.201.1']
+                                                 # swarm:   ['10.192.107.0/24']
 
 Returns what :func:`utils.networks.proxy.proxy_hops` derives from the networks
 the service_registry attaches.

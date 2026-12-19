@@ -33,6 +33,28 @@ When you need to redeploy after changes, repeat the same two `infinito` commands
 1. Re-run `infinito administration inventory provision ...` to refresh the inventory file and included app list.
 2. Re-run `infinito administration deploy dedicated ...` against the same inventory file.
 
+## Address Migration 🚚
+
+A release that moves role networks to other subnets leaves the networks of a running host on their old ones, and the pre-flight refuses the next deploy, naming each network. Deploy every application once with `--migrate`:
+
+```bash
+infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
+  --password-file /etc/infinito.nexus/inventories/production/.password \
+  --migrate
+```
+
+Before the network check of the pre-flight, the migration runs `compose down` on every compose stack in `/opt/compose/` that has a container on a moved network, which keeps named volumes and bind mounts, and removes the moved networks. The deploy's backup copies the volumes of those stacks and leaves the stacks down. The deploy then recreates each network on its new subnet and starts the stacks again. On a host whose networks match their subnets, `--migrate` changes nothing.
+
+In Swarm mode every node of the swarm MUST be in the play. The manager removes the services of every stack with a service on a moved overlay network, every node stops its compose stacks on moved networks, and the manager then removes the moved overlay networks. When `NETWORK_IP_FAMILIES` changed, the migration also gives every node a `docker_gwbridge` of the new flavor, see [IPv6](configuration/ipv6.md#swarm-).
+
+The migration refuses:
+
+- a stack on a moved network that the deploy does not start again, such as the stack of an application `--id` leaves out. Add the application to `--id` or deploy without it;
+- a container on a moved network that no compose stack in `/opt/compose/` and no swarm stack holds. Stop and remove it, then deploy with `--migrate` again;
+- a swarm service outside every stack that the migration would have to stop. Remove it with `docker service rm`, then deploy with `--migrate` again.
+
+An anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
+
 ## Rotate Credentials 🔑
 
 To replace the generated secrets of one or more apps, renew them in the inventory, then redeploy those apps:
@@ -58,6 +80,7 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 - Store the password file next to the inventory file.
 - Update `--include` whenever the target app set changes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
+- A new inventory runs the `standard` IP flavor and needs a global IPv6 address on the host; see [ipv6.md](configuration/ipv6.md) for the flavors and what each one needs.
 - `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password. The renames live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
 
 ## Custom Roles 🧩

@@ -13,12 +13,12 @@
 
   template IN AAAA {
     match ^${DOMAIN_RE}\.$
-    fallthrough
+${AAAA_ANSWER}    fallthrough
   }
 
   template IN AAAA {
     match ^(.*)\.${DOMAIN_RE}\.$
-    fallthrough
+${AAAA_ANSWER}    fallthrough
   }
 
   template IN ANY ${INFINITO_DOMAIN} {

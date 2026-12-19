@@ -1,4 +1,4 @@
-server.host: 0.0.0.0
+server.host: {{ lookup('bind_any', application_id, all_families="'::'") }}
 server.port: {{ WAZUH_DASHBOARD_INTERNAL_PORT }}
 server.ssl.enabled: false
 csp.warnLegacyBrowsers: false

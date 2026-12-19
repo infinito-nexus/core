@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import ipaddress
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +20,7 @@ from .test_write import (
 )
 
 CONTROLLER = "deploy-controller"
+ULA = "fd12:3456:789a::/48"
 SWARM_HOSTS = ("swarm-mgr-01", "swarm-wrk-01", "swarm-wrk-02")
 
 
@@ -98,6 +101,34 @@ class TestMeshCli(unittest.TestCase):
         for host in HOSTS:
             (self.host_vars / f"{host}.yml").write_text("---\n", encoding="utf-8")
         self.assertEqual(main(self._argv()), 1)
+
+    def _dual(self, *prefixed: str) -> None:
+        layout = copy.deepcopy(layout_applications(LAYOUT))
+        for mesh in layout["svc-net-wireguard"]["networks"]["meshes"]:
+            mesh["overlay"] = "dual"
+        for host in HOSTS:
+            document: dict = {"applications": layout}
+            if host in prefixed:
+                document["NETWORK_ULA_PREFIX"] = ULA
+            dump_yaml(str(self.host_vars / f"{host}.yml"), document)
+
+    def test_a_dual_overlay_before_the_inventory_is_provisioned_writes_nothing(self):
+        self._dual(*HOSTS[1:])
+        self.assertEqual(main(self._argv()), 1)
+        for host in HOSTS:
+            with self.subTest(host=host):
+                self.assertNotIn("$ANSIBLE_VAULT", self._text(host))
+
+    def test_a_dual_overlay_addresses_every_member_in_both_families(self):
+        self._dual(*HOSTS)
+        self.assertEqual(main(self._argv("--controller", CONTROLLER)), 0)
+        for host in (*HOSTS, CONTROLLER):
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    self.assertIn(
+                        ipaddress.IPv6Address(entry["address6"]),
+                        ipaddress.IPv6Network(entry["subnet6"]),
+                    )
 
     def test_a_controller_mesh_nobody_declared_fails(self):
         argv = self._argv("--controller", CONTROLLER, "--controller-mesh", "absent")

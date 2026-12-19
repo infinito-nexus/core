@@ -8,64 +8,48 @@ Primary file:
 
 ## Purpose 🎯
 
-`cli contributing network address suggest` proposes the next free per-role IPv4 subnet(s) based on the live role tree.
-It walks every `roles/*/meta/server.yml`, collects occupied `networks.local.subnet` assignments, picks the smallest CIDR prefix that fits the requested client count, and proposes free sub-blocks gap-first then by increment within the established umbrella blocks.
+`cli contributing network address suggest` proposes the next free role network index(es) based on the live role tree.
+An index is assigned once and never changes. It selects one `/24` slot of `NETWORK_ROLE_INDEX_POOL` (`10.192.0.0/12`, 4096 slots) and one `/64` of the deployment's role `/52`.
+A deployment whose LAN overlaps the pool moves every role network at once by setting `NETWORK_ROLE_INDEX_POOL` in the host_vars of each of its hosts; preflight refuses a swarm whose hosts set different pools.
 
 ## Inputs 🔧
 
-| Flag                | Required | Default | Description                                                                                       |
-|---------------------|:--------:|:-------:|---------------------------------------------------------------------------------------------------|
-| `--clients N`       | yes      | n/a     | Minimum number of usable client IPs the role's subnet MUST hold.                                 |
-| `--count K`         | no       | `1`     | How many free subnets to return.                                                                  |
-| `--block <cidr>`    | no       | n/a     | Force suggestions inside a specific umbrella block (e.g. `--block 192.168.101.0/24`). Default is the union of currently used /24 umbrella blocks for the chosen prefix length. |
+| Flag          | Required | Description                                                                                  |
+|---------------|:--------:|----------------------------------------------------------------------------------------------|
+| `--clients N` | yes      | Minimum number of usable client IPs the role's IPv4 network MUST hold, at most 254.          |
+| `--count K`   | yes      | How many free indexes to return.                                                             |
 
 ## Behaviour 🧮
 
-1. Translate `--clients N` to the smallest CIDR prefix that fits (≤14 → `/28`, ≤30 → `/27`, ≤62 → `/26`, ≤126 → `/25`, ≤254 → `/24`, …).
-2. Walk every `roles/*/meta/server.yml` and collect occupied CIDRs from `networks.local.subnet`.
-3. Within each umbrella `/24` block already in use for the chosen prefix length: enumerate all sub-blocks of that prefix length, mark occupied vs. free.
-4. __Gap-first:__ propose the lowest unoccupied sub-block.
-5. __Increment fallback:__ if all sub-blocks of the active `/24` blocks are used, propose the next `/24` block in the established sequence (currently `192.168.101–105` for `/28`, `192.168.200–203` for `/24`).
-6. __No established sequence:__ if the requested prefix size has no umbrella block established yet (e.g. `--clients 1000` → `/22` and no `/22` is in use), exit non-zero with a clear error suggesting that the operator pass `--block <cidr>` to bootstrap a new umbrella block manually.
-7. For each suggestion, also print the __client capacity__ (`/28 → 14`, `/24 → 254`, …).
+1. Translate `--clients N` to the longest prefix that fits inside one slot (≤14 → `/28`, ≤30 → `/27`, ≤62 → `/26`, ≤126 → `/25`, ≤254 → `/24`).
+2. Walk every `roles/*/meta/networks.yml` and collect the occupied `networks.local.index` values.
+3. Propose the lowest free indexes, gap-first.
+4. Exit non-zero when `--clients` exceeds one slot or fewer than `--count` indexes are free.
 
 ## Output 📤
 
-- __stdout__ prints one subnet per line.
-- __stderr__ prints per-suggestion capacity and a human-readable summary noting which umbrella block(s) were scanned.
+- __stdout__ prints one `index: N` line per suggestion, followed by `prefixlen: P` when the network is smaller than its slot.
+- __stderr__ prints the client count, the prefix and the number of slots.
 
 ## Examples 💡
 
-Suggest two free `/28` subnets (14 clients each) inside the established umbrella blocks:
+Suggest two free indexes for full `/24` networks:
 
 ```bash
-cli contributing network address suggest --clients 14 --count 2
+cli contributing network address suggest --clients 254 --count 2
 ```
 
-Suggest one free `/24` subnet (254 clients) bootstrapped inside an explicit umbrella block:
+Suggest one index for a `/28` network (14 clients):
 
 ```bash
-cli contributing network address suggest --clients 254 --block 192.168.200.0/22
-```
-
-Suggest a single `/28` subnet (the default `--count 1`):
-
-```bash
-cli contributing network address suggest --clients 14
+cli contributing network address suggest --clients 14 --count 1
 ```
 
 ## Determinism 🧪
 
 Given the same on-disk role layout and the same arguments, the helper produces identical output.
-It exits non-zero with a clear error when the requested capacity cannot be satisfied within the configured umbrella block(s).
-
-## Integration with `cli create role` 🧩
-
-When `cli create role` scaffolds a new role, it prompts for `--clients N` and calls `cli contributing network address suggest --clients N --count 1` to fill in `meta/server.yml.networks.local.subnet` automatically.
-The contributor MAY override the suggestion interactively.
-See [port.md](port.md) for the matching ports flow.
 
 ## Related Pages 📚
 
 - [port.md](port.md) is the sibling helper for host-bound ports.
-- [layout.md](../../design/role/services/layout.md) describes the per-role `networks:` shape in `meta/server.yml`.
+- [layout.md](../../design/role/services/layout.md) describes the per-role `networks.local` shape.

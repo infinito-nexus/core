@@ -43,6 +43,7 @@ PYPI_REPO = "pypi-proxy"
 NPM_REPO = "npm-proxy"
 
 BACKEND = "http://package-cache:8081"
+DEV_STACK_RESOLVER_IPV6 = "off"
 TEMPLATED = "{{"
 
 
@@ -105,6 +106,7 @@ def upstreams_conf() -> str:
         CACHE_PACKAGE_UPSTREAMS=list(host_records().values()),
         CACHE_PACKAGE_REPOS=repo_records(),
         CACHE_PACKAGE_BACKEND=BACKEND,
+        NETWORK_RESOLVER_IPV6=DEV_STACK_RESOLVER_IPV6,
         CACHE_PACKAGE_CERTS_DIR=_mount_target("frontend_certs", "frontend"),
         **_tuning(),
     )

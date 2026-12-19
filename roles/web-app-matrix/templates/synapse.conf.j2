@@ -3,8 +3,9 @@ server {
     {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
     {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
-    listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
-    listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% for target in query('bind_any', application_id, MATRIX_FEDERATION_PORT, families=True, always=True) %}
+    listen {{ target }} {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% endfor %}
 
     {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}
 

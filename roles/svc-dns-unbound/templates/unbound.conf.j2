@@ -1,13 +1,15 @@
 server:
   verbosity: 1
-  interface: 0.0.0.0
+{% for _interface in UNBOUND_INTERFACES %}
+  interface: {{ _interface }}
+{% endfor %}
   logfile: ""
   do-ip4: yes
-  do-ip6: no
+  do-ip6: {{ UNBOUND_IPV6 | bool | ternary('yes', 'no') }}
   do-udp: yes
   do-tcp: yes
   do-daemonize: no
-{% for _cidr in NETWORK_INTERNAL_CIDRS %}
+{% for _cidr in UNBOUND_ACCESS_CIDRS %}
   access-control: {{ _cidr }} allow
 {% endfor %}
   directory: "{{ lookup('volume', 'svc-dns-unbound', 'data').target }}"

@@ -7,10 +7,14 @@ from pathlib import Path
 from cli.administration.inventory.mesh.inventory import (
     groups_of,
     hub_of,
+    ipv6_range_of,
     pool_of,
     specs_of,
     topology_of,
+    ula_prefix_of,
+    with_ipv6,
 )
+from cli.administration.inventory.mesh.model import MeshSpec, Topology
 from utils.cache.yaml import dump_yaml, load_yaml_any
 
 from . import PROJECT_ROOT
@@ -121,6 +125,148 @@ class TestDeclarations(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             specs_of(twice, [])
+
+
+def _declaring(**mesh) -> dict:
+    return {
+        "svc-net-wireguard": {
+            "networks": {
+                "meshes": [
+                    {"name": "wg0", "subnet": "10.100.10.0/24", "listen_port": 51830}
+                    | mesh
+                ]
+            }
+        }
+    }
+
+
+class TestOverlay(unittest.TestCase):
+    def test_a_silent_declaration_tunnels_ipv4_only(self):
+        self.assertEqual(["", ""], [s.overlay for s in specs_of(DECLARED, [])])
+
+    def test_ipv4_is_the_explicit_form_of_the_default(self):
+        self.assertEqual("", specs_of(_declaring(overlay="ipv4"), [])[0].overlay)
+
+    def test_a_mesh_may_tunnel_both_families(self):
+        self.assertEqual("dual", specs_of(_declaring(overlay="dual"), [])[0].overlay)
+
+    def test_any_other_overlay_is_refused_naming_the_mesh(self):
+        for value in ("ipv6", "Dual", True):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, "mesh 'wg0' sets overlay"),
+            ):
+                specs_of(_declaring(overlay=value), [])
+
+
+POOL = "10.100.0.0/16"
+ULA = "fd12:3456:789a::/48"
+BLOCK = "fd12:3456:789a:2100::/56"
+
+
+class TestIpv6RangeOf(unittest.TestCase):
+    def test_the_nth_slash_24_of_the_pool_is_the_nth_slash_64_of_the_block(self):
+        for ipv4, ipv6 in (
+            ("10.100.0.0/24", "fd12:3456:789a:2100::/64"),
+            ("10.100.1.0/24", "fd12:3456:789a:2101::/64"),
+            ("10.100.207.0/24", "fd12:3456:789a:21cf::/64"),
+            ("10.100.255.0/24", "fd12:3456:789a:21ff::/64"),
+        ):
+            with self.subTest(ipv4=ipv4):
+                self.assertEqual(ipv6, ipv6_range_of(ipv4, POOL, BLOCK))
+
+    def test_an_aligned_run_of_slash_24s_is_as_many_slash_64s(self):
+        self.assertEqual(
+            "fd12:3456:789a:2102::/63", ipv6_range_of("10.100.2.0/23", POOL, BLOCK)
+        )
+
+    def test_the_whole_pool_is_the_whole_block(self):
+        self.assertEqual(BLOCK, ipv6_range_of(POOL, POOL, BLOCK))
+
+    def test_a_range_below_a_slash_24_is_the_slash_64_of_its_slash_24(self):
+        self.assertEqual(
+            "fd12:3456:789a:2101::/64", ipv6_range_of("10.100.1.128/25", POOL, BLOCK)
+        )
+
+    def test_a_range_outside_the_pool_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "outside the mesh pool"):
+            ipv6_range_of("10.101.0.0/24", POOL, BLOCK)
+
+    def test_a_range_beyond_the_blocks_capacity_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "NETWORK_MESH_POOL"):
+            ipv6_range_of("10.101.0.0/24", "10.100.0.0/15", BLOCK)
+
+    def test_the_last_slash_24_a_wider_pool_can_map_is_accepted(self):
+        self.assertEqual(
+            "fd12:3456:789a:21ff::/64",
+            ipv6_range_of("10.100.255.0/24", "10.100.0.0/15", BLOCK),
+        )
+
+
+class TestUlaPrefixOf(InventoryOnDisk, unittest.TestCase):
+    def _prefixed(self, host: str, prefix: str) -> None:
+        dump_yaml(str(self.host_vars / f"{host}.yml"), {"NETWORK_ULA_PREFIX": prefix})
+
+    def test_the_prefix_every_member_shares_is_returned(self):
+        self._prefixed("hub", ULA)
+        self._prefixed("spoke", ULA)
+        self.assertEqual(ULA, ula_prefix_of(self.host_vars, ["hub", "spoke"]))
+
+    def test_a_member_without_one_is_named(self):
+        self._prefixed("hub", ULA)
+        self._prefixed("spoke", "")
+        with self.assertRaisesRegex(ValueError, "^nfs, spoke hold.*provision"):
+            ula_prefix_of(self.host_vars, ["hub", "nfs", "spoke"])
+
+    def test_members_holding_different_prefixes_are_refused(self):
+        self._prefixed("hub", ULA)
+        self._prefixed("spoke", "fd99:3456:789a::/48")
+        with self.assertRaisesRegex(ValueError, "hub hold fd12.*spoke hold fd99"):
+            ula_prefix_of(self.host_vars, ["hub", "spoke"])
+
+
+class TestWithIpv6(InventoryOnDisk, unittest.TestCase):
+    TOPOLOGY = Topology(hub="hub", spokes={"a": ("spoke",), "b": ("spoke",)})
+
+    def setUp(self):
+        super().setUp()
+        for host in ("hub", "spoke"):
+            dump_yaml(str(self.host_vars / f"{host}.yml"), {"NETWORK_ULA_PREFIX": ULA})
+
+    def _spec(self, name: str, subnet: str, overlay: str) -> MeshSpec:
+        port = 51830 if name == "a" else 51831
+        return MeshSpec(name, subnet, port, routed_range=POOL, overlay=overlay)
+
+    def test_an_ipv4_only_deployment_needs_no_prefix(self):
+        specs = [
+            self._spec("a", "10.100.1.0/24", ""),
+            self._spec("b", "10.100.2.0/24", ""),
+        ]
+        self.assertIs(specs, with_ipv6(specs, self.TOPOLOGY, self.root / "none", POOL))
+
+    def test_a_dual_mesh_gains_its_subnet_and_routed_range_in_the_block(self):
+        specs = [
+            self._spec("a", "10.100.1.0/24", "dual"),
+            self._spec("b", "10.100.2.0/24", ""),
+        ]
+        dual, ipv4 = with_ipv6(specs, self.TOPOLOGY, self.host_vars, POOL)
+        self.assertEqual("fd12:3456:789a:2101::/64", dual.subnet6)
+        self.assertEqual(BLOCK, dual.routed_range6)
+        self.assertEqual(("", ""), (ipv4.subnet6, ipv4.routed_range6))
+
+    def test_two_dual_meshes_inside_one_slash_24_are_refused(self):
+        specs = [
+            self._spec("a", "10.100.1.0/25", "dual"),
+            self._spec("b", "10.100.1.128/25", "dual"),
+        ]
+        with self.assertRaisesRegex(ValueError, "shares its /24"):
+            with_ipv6(specs, self.TOPOLOGY, self.host_vars, POOL)
+
+    def test_a_member_without_the_prefix_stops_the_plan(self):
+        dump_yaml(str(self.host_vars / "spoke.yml"), {})
+        specs = [self._spec("a", "10.100.1.0/24", "dual")]
+        with self.assertRaisesRegex(ValueError, "spoke hold"):
+            with_ipv6(specs, self.TOPOLOGY, self.host_vars, POOL)
 
 
 class TestPool(InventoryOnDisk, unittest.TestCase):

@@ -23,6 +23,7 @@
       - wireguard
       - iproute
       - iputils-ping
+      - nftables
 
 - name: "📦 Install automtu via pip (system-wide)"
   include_role:
@@ -157,6 +158,38 @@
     group: root
     mode: "0700"
 
+- name: "📄 Load the fragment naming of svc-net-firewall"
+  ansible.builtin.include_vars:
+    file: "{{ lookup('path_absolute', 'roles/svc-net-firewall/vars/main.yml') }}"
+    name: wireguard_firewall
+
+- name: "🧩 Name the nft fragment that bounds what every mesh forwards"
+  ansible.builtin.set_fact:
+    wireguard_firewall_dir: "{{ wireguard_firewall.FIREWALL_FRAGMENT_DIR }}"
+    wireguard_firewall_file: "{{ wireguard_firewall.FIREWALL_FRAGMENT_FILE }}"
+    wireguard_firewall_table: "{{ wireguard_firewall.FIREWALL_TABLE }}"
+  vars:
+    FIREWALL_FRAGMENT_ROLE: "{{ application_id }}"
+    FIREWALL_FRAGMENT_DIR: "{{ wireguard_firewall.FIREWALL_FRAGMENT_DIR }}"
+
+- name: "📁 Create {{ wireguard_firewall_dir }}"
+  ansible.builtin.file:
+    path: "{{ wireguard_firewall_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: "🛡️ Bound what every mesh forwards before any interface comes up"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/svc-net-firewall/tasks/02_fragment.yml') }}"
+  vars:
+    FIREWALL_FRAGMENT_ROLE: "{{ application_id }}"
+    FIREWALL_FRAGMENT_DIR: "{{ wireguard_firewall_dir }}"
+    FIREWALL_FRAGMENT_SRC: "{{ wireguard_firewall.FIREWALL_FRAGMENT_SRC }}"
+    FIREWALL_FRAGMENT_FILE: "{{ wireguard_firewall_file }}"
+    FIREWALL_TABLE: "{{ wireguard_firewall_table }}"
+
 - name: "📄 Render the interface of every mesh this host belongs to"
   ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/wireguard)
     src: wg.conf.j2
@@ -181,8 +214,12 @@
     reload: true
   when: WIREGUARD_IS_HUB | bool
 
+- name: "🔀 Enable IPv6 forwarding on the hub of a dual overlay"
+  ansible.builtin.include_tasks: utils/network/ipv6_forwarding.yml
+  when: WIREGUARD_HUB_DUAL | bool
+
 - name: "🚿 Bring every rendered interface up"
-  ansible.builtin.include_tasks: utils/interface_up.yml
+  ansible.builtin.include_tasks: utils/interface/up.yml
   loop: "{{ WIREGUARD_MESH_NAMES }}"
   loop_control:
     loop_var: mesh_name

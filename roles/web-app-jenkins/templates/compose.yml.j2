@@ -37,6 +37,7 @@
     environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ JENKINS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_PORT: "{{ JENKINS_MCP_PORT }}"
+      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ JENKINS_MCP_UPSTREAM_AUTH_HEADER | to_json }}
       ADAPTER_UPSTREAM_AUTH_FORMAT: {{ JENKINS_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
     expose:

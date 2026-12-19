@@ -17,6 +17,7 @@ Environment:
                                  endpoint by path instead of by header.
     ADAPTER_UPSTREAM_PATH_SUFFIX: segment trailing that key, e.g. ``sse``.
     ADAPTER_PORT:                port to listen on.
+    ADAPTER_HOST:                address to listen on, see :class:`listener.Server`.
 """
 
 from __future__ import annotations
@@ -30,8 +31,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
+import listener
 import passthrough
 import policy
 import sse
@@ -490,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - container-internal listener, reached only through its own network
+    server = listener.Server(os.environ["ADAPTER_HOST"], PORT, Handler)
     server.serve_forever()
 
 

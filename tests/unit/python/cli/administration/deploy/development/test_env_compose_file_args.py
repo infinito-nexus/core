@@ -20,6 +20,7 @@ from cli.administration.deploy.development.env import (
 )
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_any
 
 _LOCAL_PRIMARY = {
     "GITHUB_ACTIONS": "",
@@ -40,6 +41,7 @@ _LOCAL_PRIMARY = {
     "INFINITO_TOOLS_S1_PORT": "8096",
     "INFINITO_TOOLS_TRANSLATE_PORT": "8101",
     "INFINITO_EXTRA_MOUNTS": "",
+    "INFINITO_IP_FLAVOR": "legacy",
 }
 
 _SHARED = "/var/cache/infinito/core/cache/shared"
@@ -289,6 +291,28 @@ class TestComposeFileArgs(unittest.TestCase):
     def test_the_models_path_gates_the_tools_lane_too(self) -> None:
         self.assertNotIn("compose/tools.override.yml", compose_file_args())
 
+    @patch.dict(os.environ, _LOCAL_PRIMARY, clear=False)
+    def test_the_legacy_flavor_keeps_the_bridge_ipv4_only(self) -> None:
+        self.assertNotIn("compose/ipv6.override.yml", compose_file_args())
+
+    @patch.dict(
+        os.environ,
+        {**_LOCAL_PRIMARY, "INFINITO_IP_FLAVOR": "standard"},
+        clear=False,
+    )
+    def test_the_standard_flavor_adds_the_ipv6_override(self) -> None:
+        self.assertIn("compose/ipv6.override.yml", compose_file_args())
+
+    @patch.dict(
+        os.environ,
+        {**_LOCAL_PRIMARY, "INFINITO_IP_FLAVOR": "Standard"},
+        clear=False,
+    )
+    def test_an_unknown_flavor_stops_the_stack(self) -> None:
+        with self.assertRaises(SystemExit) as ctx:
+            compose_file_args()
+        self.assertIn("'Standard'", str(ctx.exception.code))
+
     def test_extra_mounts_append_their_generated_override(self) -> None:
         with (
             tempfile.TemporaryDirectory() as mount,
@@ -317,6 +341,22 @@ class TestComposeFileArgs(unittest.TestCase):
         ):
             compose_file_args()
         self.assertIn("/nonexistent/gui", str(ctx.exception.code))
+
+
+def _ipam_config(relpath: str) -> list[dict[str, str]]:
+    return load_yaml_any(PROJECT_ROOT / relpath)["networks"]["default"]["ipam"][
+        "config"
+    ]
+
+
+class TestIpv6OverrideKeepsTheIpv4Pool(unittest.TestCase):
+    def test_the_override_restates_the_ipv4_pool_of_compose_yml(self) -> None:
+        """Compose replaces an overridden ipam.config list as a whole."""
+        base = _ipam_config("compose.yml")
+        override = _ipam_config("compose/ipv6.override.yml")
+        self.assertEqual(override[: len(base)], base)
+        self.assertEqual(len(override), len(base) + 1)
+        self.assertTrue(override[-1]["subnet"].startswith("${INFINITO_SUBNET6:?"))
 
 
 class TestToolsLaneGateCoversItsGuards(unittest.TestCase):

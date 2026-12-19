@@ -64,7 +64,7 @@ homeserver:
 
 appservice:
     address: http://mautrix-telegram:{{ item.appservice_port }}
-    hostname: 0.0.0.0
+    hostname: {{ lookup('bind_any', application_id, all_families="''") }}
     port: {{ item.appservice_port }}
 
     id: telegram

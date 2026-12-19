@@ -22,6 +22,9 @@
     <connection>secure</connection>
     <port>{{ lookup('config', application_id, 'services.manager.ports.internal.agent_events') }}</port>
     <protocol>tcp</protocol>
+{% if WAZUH_MANAGER_IPV6 | bool %}
+    <ipv6>yes</ipv6>
+{% endif %}
     <queue_size>131072</queue_size>
   </remote>
 
@@ -217,6 +220,9 @@
   <auth>
     <disabled>no</disabled>
     <port>{{ lookup('config', application_id, 'services.manager.ports.internal.agent_registration') }}</port>
+{% if WAZUH_MANAGER_IPV6 | bool %}
+    <ipv6>yes</ipv6>
+{% endif %}
     <use_source_ip>no</use_source_ip>
     <purge>yes</purge>
     <use_password>no</use_password>
@@ -233,7 +239,7 @@
     <node_type>master</node_type>
     <key>{{ WAZUH_CLUSTER_KEY }}</key>
     <port>1516</port>
-    <bind_addr>0.0.0.0</bind_addr>
+    <bind_addr>{{ lookup('bind_any', application_id) }}</bind_addr>
     <nodes>
       <node>{{ WAZUH_MANAGER_CONTAINER }}</node>
     </nodes>

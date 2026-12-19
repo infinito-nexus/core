@@ -14,3 +14,11 @@ busybox:
 node:
   image: node
   version: "26-alpine"
+# nocheck: image-healthcheck  CI probe client run as a one-shot, no service port
+ipv6-glibc-client:
+  image: python
+  version: "3.15.3-slim"
+# nocheck: image-healthcheck  CI probe client run as a one-shot, no service port
+ipv6-musl-client:
+  image: python
+  version: "3.15.3-alpine3.25"

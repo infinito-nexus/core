@@ -28,10 +28,11 @@ OPENPOST_MEDIA_SIGNING_KEY: "{{ lookup('config', application_id, 'secrets.creden
 
 OPENPOST_TRUSTED_PROXY_CIDRS: >-
   {%- set _cidrs = [] -%}
-  {%- for _entry in NETWORK_TRUSTED_PROXY_CIDRS + [lookup('config', application_id, 'networks.local.subnet')] -%}
+  {%- for _entry in NETWORK_TRUSTED_PROXY_CIDRS + lookup('role_subnets', application_id) -%}
   {%- set _ = _cidrs.append(_entry if '/' in _entry else _entry ~ ('/128' if ':' in _entry else '/32')) -%}
   {%- endfor -%}
   {{ _cidrs }}
+OPENPOST_ALLOWED_PRIVATE_CIDRS: "{{ lookup('role_subnets', application_id) | select('search', ':') | list }}"
 
 OPENPOST_ADMIN_USERNAME: "{{ lookup('users', 'openpost-breakglass').username }}"
 OPENPOST_ADMIN_PASSWORD: "{{ lookup('users', 'openpost-breakglass').password }}"

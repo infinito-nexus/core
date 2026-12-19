@@ -83,6 +83,21 @@ on:
         required: false
         type: string
         default: ""
+      upgrade:
+        description: "Commit or branch a compose or swarm row deploys first, then migrates to this commit with --migrate. Empty: no upgrade."
+        required: false
+        type: string
+        default: ""
+      ip_flavor:
+        description: "IP flavor of every compose and swarm row: legacy keeps the repository's NETWORK_IP_FAMILIES, standard deploys [ipv6, ipv4] with the provisioned NETWORK_ULA_PREFIX."
+        required: false
+        type: string
+        default: legacy
+      ip_flavor_from:
+        description: "Flavor a compose or swarm row deploys first, on a dual-stack stack, before its update pass switches to ip_flavor with --migrate. Empty: no switch."
+        required: false
+        type: string
+        default: ""
       custom_roles:
         description: "🧩 On: discovery and every deploy row enter the custom-roles environment and pull the private custom roles its CUSTOM_ROLES_DECLARATION declares. Off: none."
         required: false
@@ -170,6 +185,22 @@ on:
         default: ""
       disable:
         description: "🚫 Provider keys removed on top of the row's own (comma-separated)"
+        required: false
+        type: string
+        default: ""
+      upgrade:
+        description: "⏫ Ref a compose or swarm row deploys first, then migrates from. Empty: none"
+        required: false
+        type: string
+        default: ""
+      ip_flavor:
+        description: "🌐 IP flavor of every compose and swarm row; a host row refuses standard"
+        required: false
+        type: choice
+        default: legacy
+        options: [legacy, standard]
+      ip_flavor_from:
+        description: "🔀 Flavor deployed first, then switched to ip_flavor with --migrate. Empty: none"
         required: false
         type: string
         default: ""
@@ -549,6 +580,40 @@ jobs:
           source scripts/meta/env/load.sh
           echo "${VENV}/bin" >> "${GITHUB_PATH}"
 
+      - name: "🛑 Refuse an upgrade on this ${{ matrix.mode }} row"
+        if: ${{ inputs.upgrade != '' && ((matrix.mode != 'compose' && matrix.mode != 'swarm') || (matrix.mode == 'swarm' && (inputs.ip_flavor != 'legacy' || matrix.vpn == 'true'))) }}
+        shell: bash
+        env:
+          UPGRADE: ${{ inputs.upgrade }}
+          MODE: ${{ matrix.mode }}
+          IP_FLAVOR: ${{ inputs.ip_flavor }}
+          VPN: ${{ matrix.vpn }}
+        run: |
+          echo "upgrade=${UPGRADE} runs on compose rows and on swarm rows in legacy without the mesh; this ${MODE} row has ip_flavor=${IP_FLAVOR} and vpn=${VPN}." >&2
+          exit 1
+
+      - name: "🛑 Refuse the flavor switch from ${{ inputs.ip_flavor_from }}"
+        if: ${{ inputs.ip_flavor_from != '' && (inputs.ip_flavor_from == inputs.ip_flavor || (inputs.ip_flavor_from != 'legacy' && inputs.ip_flavor_from != 'standard') || inputs.upgrade != '' || (matrix.mode != 'compose' && matrix.mode != 'swarm')) }}
+        shell: bash
+        env:
+          IP_FLAVOR_FROM: ${{ inputs.ip_flavor_from }}
+          IP_FLAVOR: ${{ inputs.ip_flavor }}
+          UPGRADE: ${{ inputs.upgrade }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          echo "ip_flavor_from=${IP_FLAVOR_FROM} switches a compose or swarm row from legacy or standard to the other flavor in ip_flavor, without an upgrade; this ${MODE} row has ip_flavor=${IP_FLAVOR} and upgrade='${UPGRADE}'." >&2
+          exit 1
+
+      - name: "🛑 Refuse the standard IP flavor on a ${{ matrix.mode }} row"
+        if: ${{ inputs.ip_flavor != 'legacy' && matrix.mode != 'compose' && matrix.mode != 'swarm' }}
+        shell: bash
+        env:
+          IP_FLAVOR: ${{ inputs.ip_flavor }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          echo "ip_flavor=${IP_FLAVOR} runs on compose and swarm rows only; a ${MODE} row does not take the flavor." >&2
+          exit 1
+
       - name: 🧩 Pull the private custom roles
         if: ${{ inputs.custom_roles }}
         uses: ./.github/actions/custom-roles
@@ -567,6 +632,10 @@ jobs:
           network: ${{ matrix.network }}
           INFINITO_SWARM_VPN: ${{ matrix.vpn }}
           INFINITO_SWARM_MESHES: ${{ inputs.meshes }}
+          INFINITO_UPGRADE_FROM: ${{ inputs.upgrade }}
+          INFINITO_IP_FLAVOR: ${{ inputs.ip_flavor_from != '' && 'standard' || inputs.ip_flavor }}
+          INFINITO_IP_FLAVOR_FROM: ${{ inputs.ip_flavor_from }}
+          INFINITO_IP_FLAVOR_TO: ${{ inputs.ip_flavor_from != '' && inputs.ip_flavor || '' }}
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
           trap 'kill $! 2>/dev/null || true' EXIT
@@ -581,6 +650,10 @@ jobs:
           variant: ${{ matrix.variant }}
           disable: ${{ format('{0} {1}', matrix.disable, inputs.disable) }}
           network: ${{ matrix.network }}
+          INFINITO_UPGRADE_FROM: ${{ inputs.upgrade }}
+          INFINITO_IP_FLAVOR: ${{ inputs.ip_flavor_from != '' && 'standard' || inputs.ip_flavor }}
+          INFINITO_IP_FLAVOR_FROM: ${{ inputs.ip_flavor_from }}
+          INFINITO_IP_FLAVOR_TO: ${{ inputs.ip_flavor_from != '' && inputs.ip_flavor || '' }}
           ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &

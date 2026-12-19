@@ -33,12 +33,16 @@ def _render_dnsmasq(**overrides):
         "TOR_HS_BACKEND_HOST": "172.17.0.1",
         "TOR_DNS_PORT": 9053,
         "TOR_DNS_UPSTREAMS": ["172.30.0.53"],
+        "TOR_IPV6_ACTIVE": False,
+        "NETWORK_LOOPBACK_IPV4": "127.0.0.1",
+        "NETWORK_LOOPBACK_IPV6": "::1",
     }
     variables.update(overrides)
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
         autoescape=select_autoescape(),
     )
+    env.filters["bool"] = ansible_boolean
     template = env.get_template("roles/svc-net-tor/templates/dnsmasq-tor-onion.conf.j2")
     return template.render(**variables)
 
@@ -57,6 +61,14 @@ class TestDnsmasqListeners(unittest.TestCase):
         rendered = _render_dnsmasq(TOR_CONTAINER_DNS_HOST="")
         self.assertIn("listen-address=127.0.0.1", rendered)
         self.assertNotIn("listen-address=172.17", rendered)
+
+    def test_legacy_listens_on_the_ipv4_loopback_only(self):
+        self.assertNotIn("listen-address=::1", _render_dnsmasq())
+
+    def test_standard_adds_the_ipv6_loopback_twin(self):
+        rendered = _render_dnsmasq(TOR_IPV6_ACTIVE=True)
+        self.assertIn("listen-address=127.0.0.1", rendered)
+        self.assertIn("listen-address=::1", rendered)
 
     def test_loopback_only_binds_statically(self):
         """A loopback-only listener has no address to wait for, and the rebuild

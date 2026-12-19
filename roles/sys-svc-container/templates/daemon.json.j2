@@ -18,7 +18,10 @@
 {% endif %}
   "dns-search": ["{{ DOMAIN_PRIMARY }}"],
   "dns-opts": ["ndots:0"],
-  "default-address-pools": {{ NETWORK_DOCKER_ADDRESS_POOLS | tojson }},
+  "default-address-pools": {{ SYS_SVC_CONTAINER_ADDRESS_POOLS | tojson }},
+{% if SYS_SVC_CONTAINER_IPV6 | bool %}
+  "ip6tables": true,
+{% endif %}
   "userland-proxy": false,
   "log-driver": "json-file",
   "log-opts": {"max-size": "10m", "max-file": "2"}

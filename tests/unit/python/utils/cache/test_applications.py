@@ -30,6 +30,7 @@ from utils.roles.mapping import (
     ROLE_DIR_META_ADDONS,
     ROLE_FILE_META_MAIN,
     ROLE_FILE_META_MCP,
+    ROLE_FILE_META_NETWORKS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_USERS,
     ROLE_FILE_META_VARIANTS,
@@ -209,6 +210,97 @@ class TestBuildRoleBaseConfig(unittest.TestCase):
                 cache_apps._build_role_base_config(role, role.parent),
                 {},
             )
+
+
+class TestIndexedLocalNetwork(unittest.TestCase):
+    MOVED_POOL = "10.64.0.0/12"
+
+    def setUp(self) -> None:
+        _reset_cache_for_tests()
+
+    def _local(self, networks: str, variables: dict | None = None) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = _seed_minimal_roles(Path(tmp))
+            _write(roles / "web-app-foo" / ROLE_FILE_META_NETWORKS, networks)
+            merged = cache_apps.get_merged_applications(
+                variables=variables, roles_dir=roles, templar=None
+            )
+        return merged["web-app-foo"]["networks"]["local"]
+
+    def test_outside_a_play_the_index_takes_its_slot_of_the_shipped_pool(self):
+        local = self._local("local:\n  index: 41\n")
+        self.assertEqual(local["subnet"], "10.192.41.0/24")
+        self.assertEqual(local["index"], 41)
+
+    def test_the_pool_the_play_sets_moves_the_subnet(self):
+        local = self._local(
+            "local:\n  index: 41\n",
+            {"NETWORK_ROLE_INDEX_POOL": self.MOVED_POOL},
+        )
+        self.assertEqual(local["subnet"], "10.64.41.0/24")
+
+    def test_a_prefixlen_narrows_the_slot(self):
+        local = self._local("local:\n  index: 105\n  prefixlen: 28\n")
+        self.assertEqual(local["subnet"], "10.192.105.0/28")
+
+    def test_a_resolver_host_follows_the_pool_the_play_sets(self):
+        local = self._local(
+            "local:\n  index: 208\n  dns_resolver_host: 53\n",
+            {"NETWORK_ROLE_INDEX_POOL": self.MOVED_POOL},
+        )
+        self.assertEqual(local["dns_resolver"], "10.64.208.53")
+
+    def test_an_outside_pool_subnet_stays_literal(self):
+        local = self._local(
+            "local:\n  subnet: 10.7.7.0/24\n  index: 83\n  outside_pool: true\n",
+            {"NETWORK_ROLE_INDEX_POOL": self.MOVED_POOL},
+        )
+        self.assertEqual(local["subnet"], "10.7.7.0/24")
+
+    def test_an_inventory_index_moves_the_role(self):
+        local = self._local(
+            "local:\n  index: 41\n",
+            {"applications": {"web-app-foo": {"networks": {"local": {"index": 7}}}}},
+        )
+        self.assertEqual(local["subnet"], "10.192.7.0/24")
+
+    def test_a_reference_pool_without_a_templar_fails_loudly(self):
+        with self.assertRaises(ValueError):
+            self._local(
+                "local:\n  index: 41\n",
+                {"NETWORK_ROLE_INDEX_POOL": "{{ NETWORK_PRIVATE_CIDRS.role }}"},
+            )
+
+    def test_an_index_outside_the_pool_names_the_role(self):
+        with self.assertRaisesRegex(ValueError, "web-app-foo networks.local"):
+            self._local("local:\n  index: 4096\n")
+
+    def test_the_defaults_carry_the_index_and_no_subnet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = _seed_minimal_roles(Path(tmp))
+            _write(
+                roles / "web-app-foo" / ROLE_FILE_META_NETWORKS, "local:\n  index: 41\n"
+            )
+            local = cache_apps.get_application_defaults(roles_dir=roles)["web-app-foo"][
+                "networks"
+            ]["local"]
+        self.assertEqual(local, {"index": 41})
+
+    def test_two_pools_never_share_a_cached_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = _seed_minimal_roles(Path(tmp))
+            _write(
+                roles / "web-app-foo" / ROLE_FILE_META_NETWORKS, "local:\n  index: 41\n"
+            )
+            subnets = [
+                cache_apps.get_merged_applications(
+                    variables={"NETWORK_ROLE_INDEX_POOL": pool},
+                    roles_dir=roles,
+                    templar=None,
+                )["web-app-foo"]["networks"]["local"]["subnet"]
+                for pool in ("10.192.0.0/12", self.MOVED_POOL)
+            ]
+        self.assertEqual(subnets, ["10.192.41.0/24", "10.64.41.0/24"])
 
 
 class TestAddonsNormalization(unittest.TestCase):

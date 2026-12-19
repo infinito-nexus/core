@@ -40,6 +40,12 @@ TOR_EGRESS_GUARDED_PORTS:
     protocol: udp
     admitted: internal
 TOR_EGRESS_CLIENT_CIDRS: "{{ lookup('tor_egress_clients') }}"
+TOR_IPV6_ACTIVE: "{{ lookup('role_subnets', application_id) | select('search', ':') | list | length > 0 }}"
+TOR_IPV6_CLIENT_CIDRS: "{{ ['role', 'docker', 'swarm'] | map('extract', lookup('address_plan', 'blocks')) | list if TOR_IPV6_ACTIVE | bool else [] }}"
+TOR_EGRESS_CLIENT_IPV6_CIDRS: "{{ [NETWORK_LOOPBACK_IPV6_CIDR] + TOR_IPV6_CLIENT_CIDRS }}"
+TOR_INTERNAL_IPV6_CIDRS: "{{ NETWORK_INTERNAL_IPV6_CIDRS + TOR_IPV6_CLIENT_CIDRS }}"
+TOR_LISTEN_HOSTS: "{{ query('bind_any', application_id, families=True) | map('regex_replace', '^(.*:.*)$', '[\\1]') | list }}"
+TOR_SOCKS_POLICY_CIDRS: "{{ NETWORK_INTERNAL_CIDRS + (TOR_INTERNAL_IPV6_CIDRS | map('regex_replace', '^(.*)/', '[\\1]/') | list if TOR_IPV6_ACTIVE | bool else []) }}"
 TOR_DNSMASQ_DROPIN: "/etc/systemd/system/dnsmasq.service.d/infinito-restart.conf"
 # nocheck: host-local-fact  meta/services.yml pins this role to the manager, so the fact describes the node the hidden service forwards on
 TOR_CONTAINER_DNS_HOST: "{{ ansible_facts['docker0']['ipv4']['address'] | default('', true) }}"

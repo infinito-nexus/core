@@ -101,6 +101,15 @@ The env-var contracts each service expects strictly via `${VAR:?…}` (consumed 
 | `INFINITO_GATEWAY` | IPAM gateway for the default bridge network. |
 | `INFINITO_OUTER_NETWORK_MTU` | MTU for the bridge network. Lower when the host network is tunneled. |
 
+`INFINITO_IP_FLAVOR=standard` layers [compose/ipv6.override.yml](../../../../compose/ipv6.override.yml), which makes the default bridge dual-stack. Compose replaces an overridden `ipam.config` list as a whole, so the override restates the IPv4 entry of `compose.yml` next to these:
+
+| Variable | Purpose |
+|---|---|
+| `INFINITO_SUBNET6` | ULA /64 of the default bridge, slot N of `fd53:73a7:1db0::/48` for worktree N. |
+| `INFINITO_IP_RANGE6` | IPv6 IPAM pool, the upper half of `INFINITO_SUBNET6`, derived like `INFINITO_IP_RANGE`. |
+| `INFINITO_GATEWAY6` | IPv6 IPAM gateway of the default bridge. |
+| `INFINITO_IP6_STACK` | Static IPv6 address of the `infinito` container. The override also exports it as `INFINITO_IP6`, so it becomes the dev inventory's `networks.internet.ip6`, and CoreDNS answers AAAA queries with it. |
+
 ## Adding a Variable ➕
 
 When you introduce a new env var in `compose.yml`, you MUST:

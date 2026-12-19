@@ -1,5 +1,6 @@
 ---
 coturn:
+  name: coturn
   backup:
     stop_required: false
   modes:

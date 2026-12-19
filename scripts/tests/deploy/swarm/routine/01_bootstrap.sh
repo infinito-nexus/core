@@ -20,6 +20,14 @@ source "${SCRIPT_DIR}/../../../../../scripts/meta/env/load.sh"
 
 : "${RUNNER_TEMP:?}" "${APP_ID:?}" "${INFINITO_DOMAIN:?}" "${INFINITO_CONTAINER:?}"
 
+case "${INFINITO_IP_FLAVOR:?INFINITO_IP_FLAVOR must be set (legacy or standard)}" in
+legacy | standard) ;;
+*)
+	echo "FAILURE: INFINITO_IP_FLAVOR must be legacy or standard, not '${INFINITO_IP_FLAVOR}'" >&2
+	exit 2
+	;;
+esac
+
 if command -v apt-get >/dev/null 2>&1; then
 	APT_TIMEOUT=10m
 	APT_OPTS=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
@@ -54,6 +62,10 @@ fi
 
 COMPOSE_FILE="${SCRIPT_DIR}/../../../../../compose/swarm/compose.yml"
 COMPOSE_ARGS=(-f "${COMPOSE_FILE}")
+if [ "${INFINITO_IP_FLAVOR}" = "standard" ]; then
+	echo "==> standard flavor: the lab network carries ${INFINITO_SWARM_LAB_SUBNET6:?} next to ${INFINITO_SWARM_LAB_SUBNET:?}"
+	COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ipv6.override.yml")
+fi
 CACHE_FRONTEND="infinito-package-cache-frontend"
 REGISTRY_CACHE="infinito-registry-cache"
 CACHE_NET=""

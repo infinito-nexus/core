@@ -12,15 +12,16 @@ the hostname is resolved by Tor, never locally, which is the whole point.
 Only ``.onion`` recipients are accepted — the gateway is not an open relay and
 never touches clearnet delivery, which stays on the provider's normal MX path.
 
-Environment (compose supplies the first four from the role config; the last two
-carry operational defaults):
+Environment (compose supplies the first five from the role config; the last
+carries an operational default):
+  TOR_SMTP_LISTEN_HOST   bind address (required); empty binds every address of
+                         both families
   TOR_SMTP_LISTEN_PORT   bind port (required)
   TOR_SOCKS_HOST         Tor SOCKS host (required)
   TOR_SOCKS_PORT         Tor SOCKS port (required)
   TOR_SMTP_HELO          EHLO name announced to the peer (required — the node's
                          mail identity; never the bind address, which strict
                          receivers reject)
-  TOR_SMTP_LISTEN_HOST   bind address (default 0.0.0.0)
   TOR_SMTP_TIMEOUT       per-hop seconds (default 120)
 """
 
@@ -39,8 +40,7 @@ log = logging.getLogger("tor-smtp-gateway")
 
 ONION_SMTP_PORT = 25
 
-# nocheck: environ-get-default  templates/env.j2 writes only the four config-derived keys; nothing renders TOR_SMTP_LISTEN_HOST, so the bind address is this file's own
-LISTEN_HOST = os.environ.get("TOR_SMTP_LISTEN_HOST", "0.0.0.0")  # noqa: S104 - relay bind; reachability is gated by the compose network, not this bind
+LISTEN_HOST = os.environ["TOR_SMTP_LISTEN_HOST"]
 LISTEN_PORT = int(os.environ["TOR_SMTP_LISTEN_PORT"])
 SOCKS_HOST = os.environ["TOR_SOCKS_HOST"]
 SOCKS_PORT = int(os.environ["TOR_SOCKS_PORT"])

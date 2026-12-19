@@ -27,6 +27,8 @@ _DEBIAN_EXEC_START = (
     "--containerd=/run/containerd/containerd.sock ; ignore_errors=no ; "
     "start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
 )
+_POOLS_IPV4 = [{"base": "10.208.0.0/12", "size": 24}]
+_POOLS_IPV6 = [{"base": "fd3f:6fa1:8374:1000::/52", "size": 64}]
 
 
 def _shim(exists):
@@ -71,7 +73,8 @@ def _render(**overrides):
         "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY": {
             "Archlinux": "nftables"
         },
-        "NETWORK_DOCKER_ADDRESS_POOLS": [{"base": "10.208.0.0/12", "size": 24}],
+        "SYS_SVC_CONTAINER_IPV6": True,
+        "SYS_SVC_CONTAINER_ADDRESS_POOLS": _POOLS_IPV4 + _POOLS_IPV6,
         "sys_svc_container_kvm": _shim(True),
         "sys_svc_container_kata_shim": _shim(True),
         "sys_svc_container_runsc_shim": _shim(True),
@@ -173,6 +176,14 @@ class TestMerge(unittest.TestCase):
         swarm_manager = _render(DEPLOYMENT_MODE="swarm", IS_STACK_HOST=True)
         merged = self._merge(_BARE_SWARM_WORKER, swarm_manager)
         self.assertNotIn("default-runtime", merged)
+
+    def test_a_switch_to_legacy_drops_the_ipv6_keys(self):
+        legacy = _render(
+            SYS_SVC_CONTAINER_IPV6=False, SYS_SVC_CONTAINER_ADDRESS_POOLS=_POOLS_IPV4
+        )
+        merged = self._merge(_BARE_COMPOSE, legacy)
+        self.assertNotIn("ip6tables", merged)
+        self.assertEqual(merged["default-address-pools"], _POOLS_IPV4)
 
     def test_a_bare_host_keeps_its_firewall_backend(self):
         self.assertNotIn("firewall-backend", _BARE_COMPOSE)

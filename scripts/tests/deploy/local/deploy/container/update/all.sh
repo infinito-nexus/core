@@ -11,6 +11,7 @@
 #   INFINITO_INVENTORY_PASSWORD_FILE                   absolute path to <inv>/.password
 #   INFINITO_LIMIT_HOST       Ansible limit (typically "localhost")
 #   INFINITO_DEBUG            "true"|"false" — appends `--debug` when true
+#   INFINITO_MIGRATE          "true"|"false" — appends `--migrate` when true
 #   INFINITO_SRC_DIR          absolute path to the bind-mounted repo root in the container
 set -euo pipefail
 : "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set by the container environment}"
@@ -20,6 +21,7 @@ cd "${INFINITO_SRC_DIR}"
 : "${INFINITO_INVENTORY_PASSWORD_FILE:?INFINITO_INVENTORY_PASSWORD_FILE must be set}" # nocheck: driver-injected-per-invocation
 : "${INFINITO_LIMIT_HOST:?INFINITO_LIMIT_HOST must be set}"
 : "${INFINITO_DEBUG:?INFINITO_DEBUG must be set}"
+: "${INFINITO_MIGRATE:?INFINITO_MIGRATE must be set}"
 
 echo ">>> entry.sh bootstrap"
 ./scripts/docker/entry.sh true
@@ -39,6 +41,10 @@ cmd=(infinito administration deploy dedicated "${INFINITO_INVENTORY_FILE}"
 
 if [[ "${INFINITO_DEBUG}" == "true" ]]; then
 	cmd+=(--debug)
+fi
+
+if [[ "${INFINITO_MIGRATE}" == "true" ]]; then
+	cmd+=(--migrate)
 fi
 
 echo ">>> running:"

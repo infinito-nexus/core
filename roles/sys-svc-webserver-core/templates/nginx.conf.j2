@@ -7,7 +7,7 @@ events
 http
 {
 {% if IS_SWARM_MODE %}
-  resolver 127.0.0.11 valid=10s ipv6=off;
+  resolver 127.0.0.11 valid=10s ipv6={{ NETWORK_RESOLVER_IPV6 }};
 {% endif %}
   map $http_upgrade $connection_upgrade {
     default upgrade;

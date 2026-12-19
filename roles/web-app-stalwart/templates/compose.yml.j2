@@ -10,11 +10,11 @@
     {% if STALWART_ACTIVE_PROVIDER | bool %}
     {{ lookup('container_ports',
               ['stalwart', 'http', DOCKER_BIND_HOST],
-              ['stalwart', 'smtp', STALWART_IP4_PUBLIC],
-              ['stalwart', 'smtps', STALWART_IP4_PUBLIC],
-              ['stalwart', 'pop3s', STALWART_IP4_PUBLIC],
-              ['stalwart', 'imaps', STALWART_IP4_PUBLIC],
-              ['stalwart', 'sieve', STALWART_IP4_PUBLIC]) | indent(4) }}
+              ['stalwart', 'smtp', STALWART_PUBLIC_BIND_HOSTS],
+              ['stalwart', 'smtps', STALWART_PUBLIC_BIND_HOSTS],
+              ['stalwart', 'pop3s', STALWART_PUBLIC_BIND_HOSTS],
+              ['stalwart', 'imaps', STALWART_PUBLIC_BIND_HOSTS],
+              ['stalwart', 'sieve', STALWART_PUBLIC_BIND_HOSTS]) | indent(4) }}
     {% else %}
     {{ lookup('container_ports', ['stalwart', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {% endif %}

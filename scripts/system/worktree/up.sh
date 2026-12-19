@@ -53,6 +53,8 @@ git worktree add "${path}" "${branch}"
 git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 
 lab_prefix="10.160.${slot}"
+ula6_prefix="fd53:73a7:1db0:${slot}"
+lab6_prefix="fd53:73a7:1db1:${slot}"
 
 echo ">>> Pinning slot ${slot} in ${path}/custom.env"
 cat >"${path}/custom.env" <<PINS
@@ -62,6 +64,9 @@ INFINITO_SUBNET=172.30.${slot}.0/24
 INFINITO_GATEWAY=172.30.${slot}.1
 INFINITO_DNS_IP=172.30.${slot}.53
 INFINITO_IP4=172.30.${slot}.10
+INFINITO_SUBNET6=${ula6_prefix}::/64
+INFINITO_GATEWAY6=${ula6_prefix}::1
+INFINITO_IP6_STACK=${ula6_prefix}::10
 INFINITO_BIND_IP=127.0.0.$((slot + 1))
 INFINITO_SWARM_LAB_SUBNET=${lab_prefix}.0/24
 INFINITO_SWARM_MGR_IP=${lab_prefix}.10
@@ -69,6 +74,12 @@ INFINITO_SWARM_WRK1_IP=${lab_prefix}.11
 INFINITO_SWARM_WRK2_IP=${lab_prefix}.12
 INFINITO_SWARM_NFS_IP=${lab_prefix}.13
 INFINITO_SWARM_BACKUP_IP=${lab_prefix}.14
+INFINITO_SWARM_LAB_SUBNET6=${lab6_prefix}::/64
+INFINITO_SWARM_MGR_IP6=${lab6_prefix}::10
+INFINITO_SWARM_WRK1_IP6=${lab6_prefix}::11
+INFINITO_SWARM_WRK2_IP6=${lab6_prefix}::12
+INFINITO_SWARM_NFS_IP6=${lab6_prefix}::13
+INFINITO_SWARM_BACKUP_IP6=${lab6_prefix}::14
 INFINITO_RUNNER_PREFIX=infinito-${slug}
 INFINITO_CONTAINER=infinito_nexus_${slug//[.-]/_}
 INFINITO_CACHE_NETWORK=${cache_network}
@@ -84,6 +95,9 @@ env -i -C "${path}" \
 	INFINITO_GATEWAY="172.30.${slot}.1" \
 	INFINITO_DNS_IP="172.30.${slot}.53" \
 	INFINITO_IP4="172.30.${slot}.10" \
+	INFINITO_SUBNET6="${ula6_prefix}::/64" \
+	INFINITO_GATEWAY6="${ula6_prefix}::1" \
+	INFINITO_IP6_STACK="${ula6_prefix}::10" \
 	INFINITO_BIND_IP="127.0.0.$((slot + 1))" \
 	INFINITO_SWARM_LAB_SUBNET="${lab_prefix}.0/24" \
 	INFINITO_SWARM_MGR_IP="${lab_prefix}.10" \
@@ -91,6 +105,12 @@ env -i -C "${path}" \
 	INFINITO_SWARM_WRK2_IP="${lab_prefix}.12" \
 	INFINITO_SWARM_NFS_IP="${lab_prefix}.13" \
 	INFINITO_SWARM_BACKUP_IP="${lab_prefix}.14" \
+	INFINITO_SWARM_LAB_SUBNET6="${lab6_prefix}::/64" \
+	INFINITO_SWARM_MGR_IP6="${lab6_prefix}::10" \
+	INFINITO_SWARM_WRK1_IP6="${lab6_prefix}::11" \
+	INFINITO_SWARM_WRK2_IP6="${lab6_prefix}::12" \
+	INFINITO_SWARM_NFS_IP6="${lab6_prefix}::13" \
+	INFINITO_SWARM_BACKUP_IP6="${lab6_prefix}::14" \
 	INFINITO_RUNNER_PREFIX="infinito-${slug}" \
 	INFINITO_CACHE_NETWORK="${cache_network}" \
 	python3 -m cli.meta.env
@@ -103,6 +123,8 @@ Worktree ready.
   path       ${path}
   slot       ${slot}
   subnet     172.30.${slot}.0/24
+  subnet6    ${ula6_prefix}::/64
+  lab6       ${lab6_prefix}::/64
   bind IP    127.0.0.$((slot + 1))
   container  infinito_nexus_${slug//[.-]/_}
   cache net  ${cache_network:-<none>}

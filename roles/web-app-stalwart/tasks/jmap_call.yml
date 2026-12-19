@@ -13,7 +13,7 @@
   ansible.builtin.shell:
     cmd: >-
       container exec -i {{ STALWART_CONTAINER_ADDRESS }}
-      {{ 30 | curl }} -sS -f -K -
+      {{ 100 | curl }} -sS -f -K -
       -H "Content-Type:application/json"
       {{ stalwart_jmap_url }}
     stdin: |-

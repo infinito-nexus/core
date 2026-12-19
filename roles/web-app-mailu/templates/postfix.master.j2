@@ -1,0 +1,4 @@
+{% if MAIL_OUTBOUND_IPV4_PIN | bool %}
+smtp/unix=smtp unix - - n - - smtp -o inet_protocols=ipv4
+relay/unix=relay unix - - n - - smtp -o inet_protocols=ipv4
+{% endif %}

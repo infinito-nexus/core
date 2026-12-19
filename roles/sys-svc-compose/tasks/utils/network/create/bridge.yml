@@ -22,16 +22,15 @@
 
 - name: "✅ Ensure docker bridge network for '{{ network_role_id }}' exists (compose)"
   ansible.builtin.command:
-    argv:
-      - container
-      - network
-      - create
-      - --subnet
-      - "{{ lookup('config', network_role_id, 'networks.local.subnet') }}"
-      - --label
-      - "com.docker.compose.network={{ lookup('shared_network_key', network_role_id) }}"
-      - --label
-      - "com.docker.compose.project={{ network_role_id | entity_name }}"
-      - "{{ network_role_id | entity_name }}"
+    argv: >-
+      {{
+        ['container', 'network', 'create']
+        + (lookup('role_subnets', network_role_id) | docker_subnet_args)
+        + [
+            '--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
+            '--label', 'com.docker.compose.project=' ~ (network_role_id | entity_name),
+            network_role_id | entity_name,
+          ]
+      }}
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == ''
   changed_when: true

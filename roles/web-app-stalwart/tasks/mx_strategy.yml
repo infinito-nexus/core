@@ -1,0 +1,32 @@
+---
+- name: "📖 Read Stalwart's outbound routes"
+  include_tasks: jmap_call.yml
+  vars:
+    stalwart_jmap_body: "{{ lookup('template', 'jmap/route/get.json.j2') }}"
+
+- name: "🔍 Resolve the MX routes whose IP strategy differs from the outbound pin"
+  ansible.builtin.set_fact:
+    stalwart_mx_route_ids: >-
+      {{ stalwart_jmap.methodResponses[0][1].list
+         | selectattr('@type', 'equalto', 'Mx')
+         | rejectattr('ipLookupStrategy', 'equalto', STALWART_MX_IP_STRATEGY)
+         | map(attribute='id')
+         | list }}
+
+- name: "📤 Apply the outbound IP strategy to the MX routes"
+  when: stalwart_mx_route_ids | length > 0
+  block:
+    - name: "🔧 Set the IP strategy of the MX routes"
+      include_tasks: jmap_call.yml
+      vars:
+        stalwart_jmap_body: >-
+          {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+              'methodCalls': [['x:MtaRoute/set',
+                {'update': dict(stalwart_mx_route_ids
+                  | zip([{'ipLookupStrategy': STALWART_MX_IP_STRATEGY}] * (stalwart_mx_route_ids | length)))},
+                'c0']]} | to_json }}
+
+    - name: "🔄 Reload Stalwart's settings"
+      include_tasks: jmap_call.yml
+      vars:
+        stalwart_jmap_body: "{{ STALWART_JMAP_RELOAD_SETTINGS }}"

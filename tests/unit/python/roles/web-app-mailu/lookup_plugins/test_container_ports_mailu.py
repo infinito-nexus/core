@@ -22,7 +22,7 @@ INTERNAL_PORTS = {
 }
 
 BIND = "127.0.0.1"
-PUBLIC = "10.0.0.1"
+PUBLIC = ["203.0.113.10", "2001:db8::10"]
 
 
 def _load_module(rel_path: str, name: str):
@@ -46,11 +46,16 @@ class TestContainerPortsMailu(unittest.TestCase):
         self.lookup = MODULE.LookupModule()
         self.email = {"tls": True}
         self.captured: list = []
+        self.public_terms: list = []
 
         def _get(name, *args, **kwargs):
             plugin = MagicMock()
             if name == "email":
                 plugin.run.side_effect = lambda terms, **_kw: [self.email]
+            elif name == "public_bind_hosts":
+                plugin.run.side_effect = lambda terms, **_kw: (
+                    self.public_terms.append(terms) or [PUBLIC]
+                )
             else:
                 plugin.run.side_effect = lambda terms, **_kw: (
                     self.captured.append(terms) or ["ports:"]
@@ -66,7 +71,6 @@ class TestContainerPortsMailu(unittest.TestCase):
             "application_id": "web-app-mailu",
             "MAILU_PORTS": INTERNAL_PORTS,
             "DOCKER_BIND_HOST": BIND,
-            "MAILU_IP4_PUBLIC": PUBLIC,
         }
         variables.update(overrides)
         self.lookup.run([], variables=variables)
@@ -85,12 +89,16 @@ class TestContainerPortsMailu(unittest.TestCase):
             published, ["http", "smtp", "submission", "pop3", "imap", "sieve"]
         )
 
-    def test_http_binds_to_the_docker_host_and_the_rest_to_the_public_address(self):
+    def test_http_binds_to_the_docker_host_and_the_rest_to_the_public_addresses(self):
         self._protocols()
         hosts = {term[1]: term[2] for term in self.captured[0]}
         self.assertEqual(hosts["http"], BIND)
         self.assertEqual(hosts["smtp"], PUBLIC)
         self.assertEqual(hosts["imaps"], PUBLIC)
+
+    def test_the_public_addresses_are_asked_for_mailu_itself(self):
+        self._protocols()
+        self.assertEqual(self.public_terms, [["web-app-mailu"]])
 
     def test_an_empty_catalogue_fails_loudly(self):
         with self.assertRaises(AnsibleError):

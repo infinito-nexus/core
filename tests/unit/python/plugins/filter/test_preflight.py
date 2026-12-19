@@ -1,12 +1,21 @@
+import json
 import unittest
 
 from ansible.errors import AnsibleFilterError
 
 from plugins.filter.preflight import (
     FilterModule,
+    preflight_address_plan,
     preflight_disk_usage,
+    preflight_hosts_union,
+    preflight_ip_families,
+    preflight_migration_stacks,
+    preflight_plan_agreement,
     preflight_port_cgroups,
     preflight_port_conflicts,
+    preflight_swarm_gateway_plan,
+    preflight_swarm_migration_stacks,
+    preflight_swarm_networks,
 )
 
 SS_LINES = (
@@ -27,9 +36,17 @@ class TestPreflightFilters(unittest.TestCase):
         self.assertEqual(
             set(FilterModule().filters()),
             {
+                "preflight_address_plan",
                 "preflight_disk_usage",
+                "preflight_hosts_union",
+                "preflight_ip_families",
+                "preflight_migration_stacks",
+                "preflight_plan_agreement",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
+                "preflight_swarm_gateway_plan",
+                "preflight_swarm_migration_stacks",
+                "preflight_swarm_networks",
             },
         )
 
@@ -73,9 +90,252 @@ class TestPreflightFilters(unittest.TestCase):
             ],
         )
 
+    def test_the_ip_family_check_takes_the_ansible_values(self):
+        self.assertEqual(
+            preflight_ip_families(["ipv4"], "::1", [], "", "", False, False),
+            [],
+        )
+        self.assertEqual(
+            preflight_ip_families(
+                ["ipv6", "ipv4"],
+                "2a01:4f8::1",
+                [],
+                "default via fe80::1 dev eth0 proto ra metric 100 pref medium\n",
+                "fd3c:9a51:7e02::/48",
+                True,
+                False,
+            ),
+            ["ip6 2a01:4f8::1 is not an address of this host"],
+        )
+        self.assertEqual(
+            preflight_ip_families(
+                ["ipv6", "ipv4"],
+                "2a01:4f8::1",
+                [],
+                "default via fe80::1 dev eth0 proto ra metric 100 pref medium\n",
+                "fd3c:9a51:7e02::/48",
+                False,
+                False,
+            ),
+            [],
+        )
+        self.assertEqual(
+            preflight_ip_families(
+                ["ipv6", "ipv4"],
+                "fd53:73a7:1db0::10",
+                ["fd53:73a7:1db0::10"],
+                "default via fd53:73a7:1db0::1 dev eth0 metric 1024 pref medium\n",
+                "fd3c:9a51:7e02::/48",
+                False,
+                True,
+            ),
+            [],
+        )
+
+    def test_the_address_plan_check_takes_the_ansible_values(self):
+        pools = [{"base": "10.208.0.0/12", "size": 24}]
+        nested = [{"base": "192.168.68.0/22", "size": 24}]
+        self.assertEqual(
+            preflight_address_plan(
+                "10.192.0.0/12",
+                pools,
+                "10.240.0.0/12",
+                "10.100.0.0/16",
+                nested,
+                "192.168.67.1/24",
+                "fd3c:9a51:7e02::/48",
+            ),
+            [],
+        )
+        self.assertEqual(
+            preflight_address_plan(
+                "10.192.0.0/12",
+                pools,
+                "10.210.0.0/16",
+                "10.100.0.0/16",
+                nested,
+                "192.168.67.1/24",
+                "",
+            ),
+            [
+                (
+                    "NETWORK_DOCKER_ADDRESS_POOLS (10.208.0.0/12) overlaps "
+                    "NETWORK_TOR_VIRTUAL_CIDR (10.210.0.0/16)"
+                )
+            ],
+        )
+
+    def test_the_plan_agreement_reads_every_host_of_the_play(self):
+        names = ["NETWORK_ROLE_INDEX_POOL", "NETWORK_ULA_PREFIX"]
+        manager = {
+            "NETWORK_ROLE_INDEX_POOL": "10.192.0.0/12",
+            "NETWORK_ULA_PREFIX": "fd3c:9a51:7e02::/48",
+            "unrelated": "manager",
+        }
+        hostvars = {
+            "manager": manager,
+            "worker": {**manager, "unrelated": "worker"},
+        }
+        self.assertEqual(
+            preflight_plan_agreement(["manager", "worker"], hostvars, names), []
+        )
+        hostvars["worker"]["NETWORK_ULA_PREFIX"] = "fd11:2233:4455::/48"
+        self.assertEqual(
+            preflight_plan_agreement(["manager", "worker"], hostvars, names),
+            [
+                (
+                    "NETWORK_ULA_PREFIX differs between the hosts of the swarm: "
+                    "worker set 'fd11:2233:4455::/48'; manager set 'fd3c:9a51:7e02::/48'"
+                )
+            ],
+        )
+
+    def test_a_host_without_a_plan_variable_is_a_filter_error(self):
+        with self.assertRaises(AnsibleFilterError):
+            preflight_plan_agreement(
+                ["manager"],
+                {"manager": {"NETWORK_ULA_PREFIX": ""}},
+                ["NETWORK_ROLE_INDEX_POOL", "NETWORK_ULA_PREFIX"],
+            )
+
     def test_a_skipped_cgroup_probe_means_no_container(self):
         ss = 'tcp LISTEN 0 1 0.0.0.0:443 0.0.0.0:* users:(("docker-proxy",pid=7,fd=4))'
         self.assertEqual(preflight_port_conflicts(ss, {"skipped": True}, PORTS), [])
+
+    def test_the_migration_reads_each_network_from_its_loop_var(self):
+        results = [
+            {
+                "ansible_loop_var": "preflight_migrate_network",
+                "preflight_migrate_network": "postgres",
+                "stdout_lines": ["matomo\t/opt/compose/matomo", "probe\t"],
+            }
+        ]
+        self.assertEqual(
+            preflight_migration_stacks(results, "/opt/compose", ["postgres"]),
+            {
+                "stacks": ["/opt/compose/matomo"],
+                "stranded": ["/opt/compose/matomo"],
+                "strangers": ["container 'probe' on network 'postgres'"],
+            },
+        )
+
+    def test_an_empty_loop_plans_nothing(self):
+        self.assertEqual(
+            preflight_migration_stacks([], "/opt/compose", []),
+            {"stacks": [], "stranded": [], "strangers": []},
+        )
+
+    def test_a_result_without_a_listing_is_a_filter_error(self):
+        with self.assertRaises(AnsibleFilterError):
+            preflight_migration_stacks(
+                [{"ansible_loop_var": "preflight_migrate_network"}],
+                "/opt/compose",
+                [],
+            )
+
+    def test_the_swarm_networks_read_the_network_inspect(self):
+        probe = {
+            "stdout": json.dumps(
+                [
+                    {"Name": "matomo", "Scope": "swarm"},
+                    {"Name": "litellm", "Scope": "local"},
+                ]
+            )
+        }
+        self.assertEqual(
+            preflight_swarm_networks(probe, ["litellm", "matomo"], False),
+            {
+                "emptied": ["litellm", "matomo"],
+                "local": ["litellm"],
+                "swarm": ["matomo"],
+            },
+        )
+
+    def test_an_unreadable_network_inspect_is_a_filter_error(self):
+        with self.assertRaisesRegex(AnsibleFilterError, "^preflight_swarm_networks"):
+            preflight_swarm_networks({"stdout": "not json"}, [], False)
+
+    def test_the_swarm_plan_reads_one_service_per_loop_result(self):
+        service = {
+            "Spec": {
+                "Name": "matomo_app",
+                "Labels": {"com.docker.stack.namespace": "matomo"},
+                "TaskTemplate": {"Networks": [{"Target": "id-matomo"}]},
+            }
+        }
+        results = [{"stdout": json.dumps(service)}]
+        networks = {"stdout": json.dumps([{"Name": "matomo", "Id": "id-matomo"}])}
+        self.assertEqual(
+            preflight_swarm_migration_stacks(
+                results, networks, ["matomo"], False, ["matomo"]
+            ),
+            {
+                "stacks": ["matomo"],
+                "services": ["matomo_app"],
+                "stranded": [],
+                "strangers": [],
+            },
+        )
+
+    def test_a_swarm_without_services_plans_nothing(self):
+        self.assertEqual(
+            preflight_swarm_migration_stacks(
+                [], {"stdout": "[]"}, ["matomo"], True, []
+            ),
+            {"stacks": [], "services": [], "stranded": [], "strangers": []},
+        )
+
+    def test_an_unreadable_service_inspect_is_a_filter_error(self):
+        with self.assertRaisesRegex(AnsibleFilterError, "service inspect"):
+            preflight_swarm_migration_stacks(
+                [{"stdout": ""}], {"stdout": "[]"}, [], False, []
+            )
+
+    def test_the_gateway_plan_reads_each_node_probe(self):
+        hostvars = {
+            "manager": {"preflight_swarm_gateway": {"stdout": "false"}},
+            "worker": {"preflight_swarm_gateway": {"stdout": "true\n"}},
+        }
+        self.assertEqual(
+            preflight_swarm_gateway_plan(["manager", "worker"], hostvars, True),
+            {"remove": ["manager"], "create": ["manager"]},
+        )
+
+    def test_a_node_outside_the_play_fails_the_gateway_plan(self):
+        hostvars = {
+            "manager": {"preflight_swarm_gateway": {"stdout": "true"}},
+            "worker": {},
+        }
+        with self.assertRaisesRegex(AnsibleFilterError, "worker did not probe"):
+            preflight_swarm_gateway_plan(["manager", "worker"], hostvars, True)
+
+    def test_a_skipped_probe_fails_the_gateway_plan(self):
+        hostvars = {"manager": {"preflight_swarm_gateway": {"skipped": True}}}
+        with self.assertRaisesRegex(AnsibleFilterError, "manager did not probe"):
+            preflight_swarm_gateway_plan(["manager"], hostvars, False)
+
+    def test_the_gateway_plan_needs_a_boolean_flag(self):
+        hostvars = {"manager": {"preflight_swarm_gateway": {"stdout": "true"}}}
+        with self.assertRaisesRegex(AnsibleFilterError, "must be a boolean"):
+            preflight_swarm_gateway_plan(["manager"], hostvars, "False")
+
+    def test_the_hosts_union_merges_a_list_fact(self):
+        hostvars = {
+            "manager": {"preflight_migrate_entities": ["matomo", "postgres"]},
+            "worker": {"preflight_migrate_entities": ["postgres", "gitea"]},
+        }
+        self.assertEqual(
+            preflight_hosts_union(
+                ["manager", "worker"], hostvars, "preflight_migrate_entities"
+            ),
+            ["gitea", "matomo", "postgres"],
+        )
+
+    def test_a_host_without_the_fact_fails_the_union(self):
+        with self.assertRaisesRegex(AnsibleFilterError, "worker lacks"):
+            preflight_hosts_union(
+                ["worker"], {"worker": {}}, "preflight_migrate_entities"
+            )
 
 
 if __name__ == "__main__":

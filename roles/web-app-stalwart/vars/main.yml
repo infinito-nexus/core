@@ -90,6 +90,7 @@ STALWART_WEBUI_OAUTH_CLIENT_ID: "{{ lookup('config', application_id, 'services.s
 STALWART_WEBUI_BASE_URL: "{{ lookup('canonical_url', application_id) }}"
 
 STALWART_IP4_PUBLIC: "{{ DOCKER_PUBLIC_BIND_HOST }}"
+STALWART_PUBLIC_BIND_HOSTS: "{{ lookup('public_bind_hosts', application_id) }}"
 STALWART_ACTIVE_PROVIDER: "{{ lookup('mail_provider') == application_id }}"
 
 STALWART_ADMIN_USER: "{{ lookup('users', 'stalwartadmin').username }}"
@@ -114,6 +115,7 @@ STALWART_RCPT_THROTTLE_KEY:
   senderDomain: true
   rcpt: true
 STALWART_RCPT_THROTTLE_RULE: "is_empty(authenticated_as)"
+STALWART_MX_IP_STRATEGY: "{{ MAIL_OUTBOUND_IPV4_PIN | bool | ternary('v4Only', 'v4ThenV6') }}"
 
 STALWART_BAN_PERIOD_MS: "{{ (lookup('config', application_id, 'services.stalwart.ban_period_seconds') | int) * 1000 }}"
 STALWART_BAN_PERIODS:
@@ -134,7 +136,7 @@ STALWART_IMPORT_MAILU: "{{ lookup('config', application_id, 'services.stalwart.m
 STALWART_MAILBOX_MAP: "{{ lookup('config', application_id, 'services.stalwart.migration.mailbox_map') }}"
 STALWART_MAILU_MAILDIR_VOLUME: "{{ lookup('volume', 'web-app-mailu', 'dovecot_mail').name }}"
 STALWART_IMPORT_JMAP_URL: "http://127.0.0.1:{{ http_port }}/jmap/"
-STALWART_IMPORT_IMAPS_HOST: "{{ '127.0.0.1' if STALWART_IP4_PUBLIC == '0.0.0.0' else STALWART_IP4_PUBLIC }}"
+STALWART_IMPORT_IMAPS_HOST: "{{ '127.0.0.1' if DOCKER_IN_CONTAINER | bool else STALWART_IP4_PUBLIC }}"
 STALWART_IMPORT_IMAPS_PORT: "{{ lookup('config', application_id, 'services.stalwart.ports.public.imaps') }}"
 STALWART_IMPORT_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), '.mailu-import' ] | path_join }}"
 STALWART_IMPORT_SCRIPTS:

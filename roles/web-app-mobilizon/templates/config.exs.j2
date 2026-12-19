@@ -25,7 +25,7 @@ loglevel =
     :error
   end
 
-listen_ip = System.get_env("MOBILIZON_INSTANCE_LISTEN_IP", "0.0.0.0")
+listen_ip = System.get_env("MOBILIZON_INSTANCE_LISTEN_IP", "{{ lookup('bind_any', application_id) }}")
 
 listen_ip =
   case listen_ip |> to_charlist() |> :inet.parse_address() do

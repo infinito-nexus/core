@@ -383,10 +383,14 @@ Set `INFINITO_MAIL_PRODUCTION_HOST` to the server's public FQDN (in CI, a GitHub
 | DMARC | `_dmarc` publishes a `v=DMARC1` record with a policy whose `rua` names the deployed aggregate report mailbox |
 | DKIM | the selector this deploy read back publishes a non-empty `v=DKIM1` key |
 | SRV | `_submissions`/465, `_imaps`/993, `_pop3s`/995 point at the mail host |
-| PTR | rDNS does not contradict the mail host (absent → warning; rDNS is provisioned for Hetzner only) |
+| PTR | rDNS of every A and AAAA address does not contradict the mail host (absent → warning; rDNS is provisioned for Hetzner only; an AAAA address without a PTR fails while `MAIL_OUTBOUND_IPV6` is set) |
 | SMTP | port 25 greets with `220` carrying the FQDN, proving the `rejectNonFqdn` identity |
 
 The same variable points [`sys-ctl-mtn-cert-deploy`](../sys-ctl-mtn-cert-deploy/)'s remote check at `:465` and `:993`, so the live TLS chain and its remaining validity are verified alongside. A misconfigured production server therefore fails the deploy instead of surfacing as an outage.
+
+## Outbound address family
+
+With `NETWORK_IP_FAMILIES` set to `standard`, outbound SMTP leaves over IPv4 only: the deploy sets the IP strategy of Stalwart's MX routes to `v4Only`. `MAIL_OUTBOUND_IPV6: true` restores Stalwart's default `v4ThenV6` and requires `MAIL_PRODUCTION_HOST`, because the PTR check above then fails on an AAAA address of the mail host that has no PTR record. `legacy` keeps `v4ThenV6`, since no container holds an IPv6 route there.
 
 ## Further Resources
 

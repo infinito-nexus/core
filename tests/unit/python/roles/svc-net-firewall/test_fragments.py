@@ -37,6 +37,7 @@ from plugins.filter.swarm_ingress_guard import (
 )
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
+from utils.networks.mesh_overlay import chain_name, forwarded
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
@@ -74,6 +75,8 @@ COMMON = {
     "FIREWALL_TABLE": TABLE,
     "TOR_EGRESS_CLIENT_CIDRS": ["127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
     "TOR_EGRESS_GUARDED_PORTS": _guarded_ports(),
+    "TOR_EGRESS_CLIENT_IPV6_CIDRS": ["::1/128"],
+    "TOR_INTERNAL_IPV6_CIDRS": ["::1/128"],
     "TOR_EGRESS_VIRTUAL_NET_IPV4": "10.192.0.0/10",
     **PROBE_PORTS,
     "TOR_CONTAINER_DNS_HOST": "172.17.0.1",
@@ -92,7 +95,26 @@ COMMON = {
         ]
     ),
     "SWARM_INGRESS_PEER_ADDRESSES": swarm_node_addresses(["10.0.0.2"]),
+    "WIREGUARD_MESH_NAMES": ["wg-data", "wg0"],
+    "WIREGUARD_HUB_MESHES": ["wg-data", "wg0"],
+    "WIREGUARD_ACTIVE_MESHES": {
+        "wg0": {
+            "is_hub": True,
+            "forwards": [
+                {
+                    "sources": ["10.100.0.11/32", "fd00:1:2:2100::b/128"],
+                    "ranges": ["10.100.0.0/16", "fd00:1:2:2100::/56"],
+                }
+            ],
+        },
+        "wg-data": {
+            "is_hub": True,
+            "forwards": [{"sources": ["10.100.1.11/32"], "ranges": ["10.100.1.0/24"]}],
+        },
+    },
 }
+
+FILTERS = {"mesh_chain": chain_name, "mesh_forwarded": forwarded}
 
 MODES = ("compose", "swarm")
 
@@ -144,6 +166,7 @@ def _render(path: str, mode: str = "swarm") -> str:
         trim_blocks=True,
         autoescape=jinja2.select_autoescape(default_for_string=False),
     )
+    environment.filters.update(FILTERS)
     return environment.from_string(read_text(path)).render(
         DEPLOYMENT_MODE=mode, **COMMON
     )

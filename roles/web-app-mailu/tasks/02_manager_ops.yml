@@ -2,6 +2,20 @@
 - name: "🚿 Flush Docker Compose handlers"
   meta: flush_handlers
 
+- name: "🔄 Restart Mailu smtp so the Postfix master.cf overrides apply"
+  when: mailu_postfix_master is changed
+  block:
+    - name: "🔄 Restart Mailu smtp (compose)"
+      ansible.builtin.shell: "container restart {{ MAILU_SMTP_CONTAINER_ADDRESS }}"
+      changed_when: true
+      when: IS_COMPOSE_MODE
+
+    - name: "🔄 Restart Mailu smtp (swarm)"
+      ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, 'smtp') }}"
+      changed_when: true
+      timeout: "{{ lookup('timeout', 600) | int }}"
+      when: IS_SWARM_MODE
+
 - name: ⏳ Wait for Mailu MariaDB
   include_tasks: 03_wait_for_mariadb.yml
 
