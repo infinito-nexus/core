@@ -56,6 +56,24 @@ class VaultHandler:
         indented = "\n".join(f"          {line}" for line in body.splitlines())
         return f"{name}: !vault |\n{indented}\n"
 
+    def decrypt(self, ciphertext: str) -> str:
+        """
+        Args:
+            ciphertext: the ``$ANSIBLE_VAULT`` body of a ``!vault`` value.
+
+        Returns:
+            the plaintext.
+
+        Raises:
+            ValueError: the password file does not open ``ciphertext``.
+        """
+        from ansible.errors import AnsibleError
+
+        try:
+            return self._vault.decrypt(ciphertext).decode()
+        except AnsibleError as error:
+            raise ValueError("vault value does not decrypt") from error
+
     def encrypt_leaves(self, branch: dict[str, Any], vault_pw: str):
         """Recursively encrypt all leaves (plain text values) under the credentials section."""
         for key, value in branch.items():

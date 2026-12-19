@@ -1,25 +1,3 @@
-"""Integration guard: every ``roles/web-app-*`` role whose ``meta/services.yml``
-declares a ``postgres`` or ``mariadb`` service MUST also declare a ``seaweedfs``
-object-store service.
-
-Rationale
----------
-
-Hypothesis: a database-backed application almost always also needs object
-storage (uploads, media, attachments, exports). Enforcing the co-declaration
-keeps object storage from being silently forgotten when a new database-backed
-role is added.
-
-Exemption
----------
-
-A role that genuinely does not need object storage carries a file-level
-marker within the first lines of its ``meta/services.yml``::
-
-    ---
-    # nocheck: seaweedfs-required — <reason>
-"""
-
 from __future__ import annotations
 
 import unittest

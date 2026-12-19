@@ -112,6 +112,8 @@ keycloak:
       management: 9000
   proxy:
     service_key: keycloak
+  log_level: info
+  registration_open: false
   run_after:
     - web-app-matomo
     - web-app-email

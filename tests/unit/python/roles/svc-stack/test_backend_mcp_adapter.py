@@ -11,6 +11,7 @@ from utils.cache.yaml import load_yaml_any
 BACKEND = PROJECT_ROOT / "roles/svc-stack/tasks/backend.yml"
 INSTANCE = "roles/svc-ai-mcp-adapter/tasks/instance.yml"
 CONSUMER = "web-app-consumer"
+BATCH_MEMBER = "web-app-batch-member"
 INSTANCE_ROOT = "/srv/instances/web-app-consumer"
 ADAPTER = {
     "mcp": {
@@ -45,6 +46,8 @@ def _evaluate(expression: str, config: dict):
     def lookup(name, *terms):
         if name == "container":
             return INSTANCE_ROOT
+        if name == "mcp_adapter_env":
+            return {"ADAPTER_BEARER": f"{terms[0]}-bearer"}
         if name != "config" or terms[0] != CONSUMER:
             raise AssertionError(f"unexpected lookup {name!r} {terms!r}")
         _, path, *default = terms
@@ -64,7 +67,7 @@ def _evaluate(expression: str, config: dict):
     env.filters.update(CoreFilters().filters())
     inner = expression.strip().removeprefix("{{").removesuffix("}}")
     return env.compile_expression(inner)(
-        lookup=lookup, stack_consumer_id=CONSUMER, application_id=CONSUMER
+        lookup=lookup, stack_consumer_id=CONSUMER, application_id=BATCH_MEMBER
     )
 
 
@@ -106,6 +109,12 @@ class TestBackendMcpAdapter(unittest.TestCase):
         self.assertIs(_evaluate(upstream_key, ADAPTER), True)
         keyless = {**ADAPTER, "mcp": {**ADAPTER["mcp"], "adapter": {}}}
         self.assertIs(_evaluate(upstream_key, keyless), False)
+
+    def test_the_adapter_env_holds_the_consumers_own_secrets(self) -> None:
+        self.assertEqual(
+            {"ADAPTER_BEARER": f"{CONSUMER}-bearer"},
+            _evaluate(_staging()["vars"]["mcp_adapter_env"], ADAPTER),
+        )
 
 
 if __name__ == "__main__":

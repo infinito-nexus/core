@@ -19,13 +19,17 @@ from utils.roles.applications.mcp import (
     MCP_IMPLEMENTATION_ADAPTER,
     declared_mcp_consumers,
 )
-from utils.roles.applications.mcp_bearer import adapter_auth, adapter_providers
+from utils.roles.applications.mcp_bearer import (
+    adapter_auth,
+    adapter_environment,
+    adapter_providers,
+)
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 _DOMAIN = default_domain_primary()
 _SIDECAR_LINES = re.compile(
     r"^(?:\{% from .* import adapter_clients with context %\}"
-    r"|\s*ADAPTER_BEARER: .*|\s*\{\{ adapter_clients\(\) \}\})$",
+    r"|\s*\{\{ adapter_clients\(\) \}\})$",
     re.MULTILINE,
 )
 
@@ -70,7 +74,8 @@ def _with_base_bearers(applications: Mapping, providers: Mapping) -> dict:
         providers: adapter role name to its ``meta/mcp.yml`` block.
 
     Returns:
-        ``applications`` with each provider's declared bearer key set to its stub.
+        ``applications`` with each provider's declared bearer key set to its
+        stub and every further adapter secret to a stub of its own.
     """
     stubbed = dict(applications)
     for provider, mcp in providers.items():
@@ -78,6 +83,7 @@ def _with_base_bearers(applications: Mapping, providers: Mapping) -> dict:
         secrets = dict(config.get(SECRETS_KEY) or {})
         secrets[CREDENTIALS_KEY] = {
             **(secrets.get(CREDENTIALS_KEY) or {}),
+            **{key: f"{provider}-{key}" for key in adapter_environment(mcp).values()},
             mcp["credential"]["key"]: _base(provider),
         }
         stubbed[provider] = {**config, SECRETS_KEY: secrets}
@@ -132,8 +138,9 @@ class TestAdapterClientsRender(unittest.TestCase):
             provider: an adapter-fronted role.
 
         Returns:
-            ``ADAPTER_BEARER`` and ``ADAPTER_CLIENTS`` as the provider's own
-            compose renders them, its ``vars/main.yml`` in scope.
+            ``ADAPTER_BEARER`` as ``mcp_adapter_env`` hands it to the adapter's
+            ``adapter.env`` and ``ADAPTER_CLIENTS`` as its compose renders it,
+            its ``vars/main.yml`` in scope.
         """
         role = PROJECT_ROOT / "roles" / provider
         lines = _SIDECAR_LINES.findall(read_text(str(role / ROLE_FILE_TEMPL_COMPOSE)))
@@ -142,7 +149,10 @@ class TestAdapterClientsRender(unittest.TestCase):
             cls._render(source, provider, _loaded(role / ROLE_FILE_VARS_MAIN))
         )
         return {
-            "base": rendered["ADAPTER_BEARER"],
+            "base": cls._render(
+                "{{ lookup('mcp_adapter_env', application_id).ADAPTER_BEARER }}",
+                provider,
+            ),
             "clients": json.loads(rendered["ADAPTER_CLIENTS"]),
         }
 

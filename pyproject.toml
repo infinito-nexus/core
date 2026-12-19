@@ -40,7 +40,7 @@ dev = [
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
-  "passledger==0.3.0",
+  "passledger==0.4.0",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
@@ -305,6 +305,7 @@ base-proof = "python3 -m utils.tests.base_green infinito-nexus/core {sha}"
 exempt = 'nocheck:\s*mirrored-unit-test\b[ \t\-:]*\S.{19,}'
 self-exempt = 'nocheck:\s*self-covers\b[ \t\-:]*\S.{19,}'
 baseline = "tests/unit/mirror-baseline.txt"
+salt-env = ["lint_scope"]
 
 [[tool.passledger.suite]]
 name = "unit"

@@ -62,6 +62,8 @@ gateway:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 256
+  upload:
+    max_size: 16m
   push_token_grace: 3600 # Seconds a rotated push token stays accepted at most: CI measured 17 min from the gateway switch to the last collector redeploy, the server stage retires it earlier
   ports:
     internal:

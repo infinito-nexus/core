@@ -13,6 +13,7 @@ WEBLATE_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.weblate.log
 WEBLATE_LOGIN_2FA: "{{ lookup('config', application_id, 'services.weblate.login.method.2fa.enabled') | bool }}"
 WEBLATE_LOGIN_2FA_ENFORCED: "{{ WEBLATE_LOGIN_2FA | bool and lookup('config', application_id, 'services.weblate.login.method.2fa.enforced') | bool }}"
 WEBLATE_REGISTRATION_OPEN: "{{ lookup('config', application_id, 'services.weblate.login.method.registration.enabled') | bool }}"
+WEBLATE_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.weblate.log_level') }}"
 WEBLATE_SITE_TITLE: "{{ lookup('config', application_id, 'services.weblate.site_title') }}"
 WEBLATE_SETTINGS_OVERRIDE_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'settings_override.py'] | path_join }}"
 WEBLATE_NETWORK_STRATEGY_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'weblate_network_strategy.py'] | path_join }}"

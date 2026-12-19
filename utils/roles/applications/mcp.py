@@ -37,7 +37,10 @@ own ``meta/services.yml``. ``derive_allowed_consumers`` resolves the pair.
   application's own vhost, so the proxy can hide it: reaching it directly walks
   past the allowlist the adapter exists to enforce. A provider whose upstream is
   a separate sidecar declares ``upstream_network`` instead and has nothing to
-  hide there.
+  hide there. ``environment`` maps each further secret of the sidecar
+  (``ADAPTER_UPSTREAM_KEY``, ``ADAPTER_UPSTREAM_PATH_KEY``) to the key of the
+  role's ``secrets.credentials`` it is read from; ``ADAPTER_BEARER`` always
+  comes from ``credential.key``.
 * ``limits``:          the request, response, timeout, concurrency, pagination
   and stream ceilings the surface enforces.
 * ``tools``:           ``allowlist`` is what a reader may reach and
@@ -129,28 +132,6 @@ MCP_REASONS = frozenset(
     }
 )
 
-MCP_ADAPTER_TYPES = frozenset(
-    {
-        "openapi_allowlist",
-        "graphql_allowlist",
-        "named_query",
-        "s3_prefix",
-        "prometheus_readonly",
-        "n8n_workflow",
-        "resource_readonly",
-        "category_allowlist",
-        "mcp_passthrough",
-    }
-)
-
-MCP_UPSTREAM_MCP_ADAPTER_TYPES = frozenset({"mcp_passthrough"})
-
-MCP_SCOPED_ADAPTER_TYPES = frozenset(
-    {"graphql_allowlist", "named_query", "s3_prefix", "resource_readonly"}
-)
-
-MCP_SPECIFICATION_ADAPTER_TYPES = frozenset({"openapi_allowlist", "graphql_allowlist"})
-
 MCP_CREDENTIAL_SOURCES = frozenset({"token_store", "credentials"})
 MCP_SOURCE_TOKEN_STORE = "token_store"  # noqa: S105 - a source name, not a secret
 MCP_SOURCE_CREDENTIALS = "credentials"
@@ -203,22 +184,6 @@ MCP_DELEGATION_KEYS = frozenset(
 )
 
 MCP_DELEGATION_PROOF_KEYS = frozenset({"refresh", "revocation", "audience_binding"})
-
-MCP_ADAPTER_KEYS = frozenset(
-    {
-        "type",
-        "upstream_api_version",
-        "upstream_network",
-        "specification_path",
-        "specification_sha256",
-        "scope",
-        "upstream_transport",
-        "upstream_path",
-        "upstream_credential",
-    }
-)
-
-MCP_ADAPTER_REQUIRED_KEYS = frozenset({"type"})
 
 MCP_LIMITS_KEYS = frozenset(
     {

@@ -18,6 +18,8 @@ MASTODON_MIGRATE_SERVICE_NAME: "migrate"
 MASTODON_RUNTIME_OWNER: "{{ lookup('users', 'mastodon').uid }}:{{ lookup('users', 'mastodon').gid }}"
 MASTODON_PUBLIC_SYSTEM_DIR: "{{ lookup('volume', application_id, 'data').target }}"
 
+MASTODON_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.mastodon.log_level') }}"
+
 MASTODON_ALLOWED_PRIVATE_ADDRESSES: "{{ lookup('config', 'svc-db-postgres', 'networks.local.subnet') if 'web-app-chess' in group_names else ''}}"
 MASTODON_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.mastodon.login.method.sso.enabled') | bool }}"
 MASTODON_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.mastodon.login.method.native.enabled') | bool }}"

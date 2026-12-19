@@ -118,6 +118,12 @@ synapse:
       # nocheck: onion-flag  federation is dialled by clearnet homeservers resolving this server_name; serving it on the onion needs an onion server_name, which is a different deployment
       federation: false
   min_storage: 311MB
+  upload:
+    max_size: 15M
+  log_level: info
+  telemetry: false
+  database_pool:
+    max_idle: 5
   cpus: "1.5"
   mem_reservation: "1g"
   mem_limit: "2g"
@@ -125,7 +131,7 @@ synapse:
 element:
   healthcheck:
     flavor: wget
-  version: v1.12.37
+  version: v1.12.38
   image: vectorim/element-web
   name: matrix-element
   force_verification: true
@@ -241,6 +247,12 @@ matrix:
     - web-app-email
   lifecycle: beta
   min_storage: "1GB"
+  log_level: info
+  upload:
+    bridge_file_max_size: 5M
+  database_pool:
+    max_open: 20
+    max_idle: 2
   cpus: "0.5"
   mem_reservation: "128m"
   mem_limit: "512m"

@@ -17,9 +17,9 @@ handlers:
 
 loggers:
   synapse:
-    level: INFO
+    level: {{ MATRIX_SYNAPSE_LOG_LEVEL }}
     handlers: [file, console]
 
 root:
-  level: INFO
+  level: {{ MATRIX_SYNAPSE_LOG_LEVEL }}
   handlers: [file, console]

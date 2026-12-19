@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -19,14 +20,7 @@ SCRIPT = (
     / "04_stack"
     / "consumers.sh"
 )
-STUB = """#!/usr/bin/env bash
-case "$1 $2" in
-"network ls") cat "${STUB_DIR}/nets" ;;
-"service ls") cut -d' ' -f1 "${STUB_DIR}/services" ;;
-"service inspect") cut -d' ' -f2- "${STUB_DIR}/services" ;;
-*) exit 2 ;;
-esac
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
 OWN_NET = "a" * 25
 OTHER_NET = "b" * 25
 
@@ -37,13 +31,9 @@ class TestBackupConsumers(unittest.TestCase):
             stub_dir = Path(tmp)
             (stub_dir / "nets").write_text("".join(f"{net}\n" for net in nets))
             (stub_dir / "services").write_text(
-                "".join(
-                    f"svc{index} {line}\n" for index, line in enumerate(services)
-                )
+                "".join(f"svc{index} {line}\n" for index, line in enumerate(services))
             )
-            docker = stub_dir / "docker"
-            docker.write_text(STUB)
-            docker.chmod(0o755)
+            shutil.copy(FIXTURES / "docker.sh", stub_dir / "docker")
             env = dict(os.environ)
             env.update(STUB_DIR=tmp, PATH=f"{tmp}:{env['PATH']}", BASH_ENV="")
             proc = subprocess.run(

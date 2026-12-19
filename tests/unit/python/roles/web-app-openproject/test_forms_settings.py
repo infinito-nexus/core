@@ -16,11 +16,6 @@ from utils.roles.mapping import (
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-openproject"
 VARIABLES = load_yaml_any(ROLE / ROLE_FILE_VARS_MAIN)
-KEEPALIVE = (
-    "OPENPROJECT_DB_KEEPALIVE_IDLE_SECONDS",
-    "OPENPROJECT_DB_KEEPALIVE_INTERVAL_SECONDS",
-    "OPENPROJECT_DB_KEEPALIVE_COUNT",
-)
 ENV = ROLE / "templates" / "env.j2"
 FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
@@ -58,8 +53,13 @@ def _env(general: dict, users: dict) -> list[str]:
             OPENPROJECT_USERS=users,
             OPENPROJECT_HEADER_SSO_ENABLED=False,
             OPENPROJECT_DB_POOL=20,
+            OPENPROJECT_DB_POOL_MAX_OPEN=20,
             OPENPROJECT_RAILS_MAX_THREADS=20,
-            **{key: VARIABLES[key] for key in KEEPALIVE},
+            OPENPROJECT_RAILS_MIN_THREADS=5,
+            OPENPROJECT_DB_KEEPALIVE_IDLE_SECONDS=30,
+            OPENPROJECT_DB_KEEPALIVE_INTERVAL_SECONDS=10,
+            OPENPROJECT_DB_KEEPALIVE_COUNT=VARIABLES["OPENPROJECT_DB_KEEPALIVE_COUNT"],
+            OPENPROJECT_DB_TCP_USER_TIMEOUT_MS=60000,
         )
         .splitlines()
     )

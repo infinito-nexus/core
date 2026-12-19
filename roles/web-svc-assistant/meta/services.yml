@@ -30,6 +30,8 @@ assistant:
     internal:
       http: 8000
   path: /infinito-assistant
+  upload:
+    max_size: 16k
   rate_limit:
     requests: 10
     window: 60

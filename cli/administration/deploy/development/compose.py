@@ -262,6 +262,7 @@ class Compose:
         """Tear down the stack."""
         print(">>> Stopping compose stack and removing volumes")
         try:
+            self._render_cache_artifacts()
             self.run(["down", "--remove-orphans", "-v"])
         finally:
             cleanup_docker_root()

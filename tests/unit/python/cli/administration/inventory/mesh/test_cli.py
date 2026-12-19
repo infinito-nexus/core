@@ -1,11 +1,14 @@
 # covers: ansible.cfg group_vars/all/** inventories/development/wireguard.yml
 from __future__ import annotations
 
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
 from cli.administration.inventory.mesh.__main__ import main
+from cli.administration.inventory.mesh.keys import generate_private_key, public_key_of
 from utils.cache.yaml import dump_yaml
 
 from .test_write import (
@@ -119,6 +122,76 @@ class TestMeshCli(unittest.TestCase):
         with self.assertRaises(SystemExit):
             main(self._argv("--endpoint", "swarm-mgr-01"))
 
+    def _hub_endpoint_seen_by(self, spoke: str) -> str:
+        return next(
+            peer["endpoint"]
+            for entry in interface_entries(self.host_vars, spoke)
+            if entry["name"] == "swarm"
+            for peer in entry["peers"]
+            if peer["host"] == "swarm-mgr-01"
+        )
+
+    def test_a_rerun_without_endpoint_keeps_the_stored_one(self):
+        argv = self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")
+        self.assertEqual(main(argv), 0)
+        self.assertEqual(main(self._argv()), 0)
+        for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
+            with self.subTest(spoke=spoke):
+                self.assertEqual("2001:db8::1", self._hub_endpoint_seen_by(spoke))
+
+    def test_a_new_endpoint_replaces_the_stored_one(self):
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
+
+    def _diverge_one_copy(self, replacement: str) -> None:
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        path = self.host_vars / "swarm-wrk-02.yml"
+        path.write_text(
+            self._text("swarm-wrk-02").replace("2001:db8::1", replacement),
+            encoding="utf-8",
+        )
+
+    def test_conflicting_stored_endpoints_are_refused_without_an_override(self):
+        self._diverge_one_copy("2001:db8::9")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(main(self._argv()), 1)
+        self.assertIn("swarm-mgr-01", stderr.getvalue())
+        self.assertIn("swarm", stderr.getvalue())
+
+    def test_a_half_finished_reset_to_the_hostname_is_refused(self):
+        self._diverge_one_copy("swarm-mgr-01")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(self._argv()), 1)
+
+    def test_an_explicit_endpoint_settles_conflicting_stored_copies(self):
+        self._diverge_one_copy("2001:db8::9")
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
+            with self.subTest(spoke=spoke):
+                self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by(spoke))
+
+    def test_a_former_members_snapshot_does_not_restore_an_old_endpoint(self):
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        snapshot = self._text("swarm-wrk-01")
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        self.assertNotIn("swarm", self._mesh_names("swarm-bkp-01"))
+        (self.host_vars / "swarm-bkp-01.yml").write_text(snapshot, encoding="utf-8")
+
+        self.assertEqual(main(self._argv("--mesh", "swarm")), 0)
+        self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
+
+    def test_a_broken_key_outside_the_planned_mesh_does_not_block_it(self):
+        self.assertEqual(main(self._argv()), 0)
+        stored = interface_entries(self.host_vars, "nfs-server")[0]["public_key"]
+        foreign = public_key_of(generate_private_key())
+        (self.host_vars / "nfs-server.yml").write_text(
+            self._text("nfs-server").replace(stored, foreign), encoding="utf-8"
+        )
+
+        self.assertEqual(main(self._argv("--mesh", "swarm")), 0)
+
     def test_a_rerun_keeps_the_controller_key_too(self):
         argv = self._argv("--controller", CONTROLLER, "--controller-mesh", "swarm")
         self.assertEqual(main(argv), 0)
@@ -189,3 +262,34 @@ class TestMeshCli(unittest.TestCase):
         for host in HOSTS:
             with self.subTest(host=host):
                 self.assertEqual(self._text(host), before[host])
+
+    def _refused_run(self, *extra: str) -> str:
+        before = {host: self._text(host) for host in HOSTS}
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(main(self._argv(*extra)), 1)
+        for host in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(self._text(host), before[host])
+        return stderr.getvalue()
+
+    def test_a_public_key_of_another_keypair_is_refused_before_writing(self):
+        self.assertEqual(main(self._argv()), 0)
+        stored = interface_entries(self.host_vars, "swarm-wrk-01")[0]["public_key"]
+        foreign = public_key_of(generate_private_key())
+        path = self.host_vars / "swarm-wrk-01.yml"
+        path.write_text(
+            self._text("swarm-wrk-01").replace(stored, foreign), encoding="utf-8"
+        )
+
+        error = self._refused_run()
+        self.assertIn("swarm-wrk-01", error)
+        self.assertNotIn(foreign, error)
+
+    def test_an_undecryptable_private_key_is_refused_before_writing(self):
+        self.assertEqual(main(self._argv()), 0)
+        wrong = self.vault_file.with_name(".wrong")
+        wrong.write_text("not-the-password\n", encoding="utf-8")
+
+        error = self._refused_run("--host-vault-password-file", f"swarm-wrk-01={wrong}")
+        self.assertIn("swarm-wrk-01", error)

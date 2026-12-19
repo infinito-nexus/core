@@ -60,6 +60,8 @@ def _render(settings: dict) -> str:
             MATTERMOST_OIDC_ENABLED=False,
             MATTERMOST_MCP_ENABLED=False,
             MATTERMOST_LOGIN_REGISTRATION=False,
+            MATTERMOST_DB_MAX_OPEN=300,
+            MATTERMOST_DB_MAX_IDLE=20,
             application_id="web-app-mattermost",
             DEPLOYMENT_MODE="compose",
         )

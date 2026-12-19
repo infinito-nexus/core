@@ -26,6 +26,7 @@ RAW = fakes.RAW
 TOUCH = fakes.TOUCH
 load_masker = fakes.load_masker
 RUN_CODE = 3
+PRODUCTION_REMOVAL_BOUND = (fakes.QUICK[1], fakes.QUICK[0])
 HALF_LINE = (
     "import sys, time; sys.stdout.write('sta'); sys.stdout.flush(); time.sleep(30)"
 )
@@ -230,7 +231,7 @@ class TestSpecSecretsMasking(unittest.TestCase):
         self,
     ) -> None:
         self.assertEqual(
-            detached_run(False, slow=True),
+            detached_run(False, PRODUCTION_REMOVAL_BOUND, slow=True),
             ["masker 0", "published masked", "container alive False"],
         )
 
