@@ -49,7 +49,10 @@ force_remove_project() {
 	container network ls -q --filter "${filter}" | xargs -r container network rm >/dev/null 2>&1
 	container volume ls -q --filter "${filter}" | xargs -r container volume rm -f >/dev/null 2>&1
 	local leftover
-	leftover="$(container ps -aq --filter "${filter}")" && [ -z "${leftover}" ]
+	leftover="$(container ps -aq --filter "${filter}")" &&
+		leftover+="$(container network ls -q --filter "${filter}")" &&
+		leftover+="$(container volume ls -q --filter "${filter}")" &&
+		[ -z "${leftover}" ]
 }
 
 cleanup() {
