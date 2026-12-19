@@ -1,12 +1,17 @@
-"""Plan which compose stacks a network migration stops."""
+"""Plan which compose stacks or swarm stacks a network migration stops."""
 
 from __future__ import annotations
 
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from utils.networks.gwbridge import ACTION_CREATE, ACTION_REPLACE, gateway_action
+from utils.preflight.ownership import STACK_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+
+SCOPE_SWARM = "swarm"
 
 
 def migration_stacks(
@@ -18,7 +23,10 @@ def migration_stacks(
 
     Args:
         listings: network name -> the lines of ``container ps --all --filter
-            network=<name>``, formatted as ``<names>\\t<compose working dir>``.
+            network=<name>``, formatted as ``<names>\\t<compose working dir>``,
+            optionally followed by ``\\t<swarm stack namespace>``. A container
+            with a stack namespace is a swarm task, which
+            :func:`swarm_migration_stacks` plans.
         compositions: ``DIR_COMPOSITIONS`` with every symbolic link resolved,
             as the compose wrapper resolves an instance directory.
         entities: the entities whose stacks the deploy brings up again; a
@@ -38,7 +46,10 @@ def migration_stacks(
     strangers: list[str] = []
     for network, lines in sorted(listings.items()):
         for line in lines:
-            name, _, working_dir = line.partition("\t")
+            name, _, rest = line.partition("\t")
+            working_dir, _, namespace = rest.partition("\t")
+            if namespace:
+                continue
             if working_dir and PurePosixPath(working_dir).parent == base:
                 stacks.add(working_dir)
             else:
@@ -49,4 +60,150 @@ def migration_stacks(
             stack for stack in stacks if PurePosixPath(stack).name not in returning
         ),
         "strangers": strangers,
+    }
+
+
+def swarm_networks(
+    networks: Iterable[Mapping[str, Any]],
+    relocatable: Iterable[str],
+    replace_gateway: bool,
+) -> dict[str, list[str]]:
+    """Sort the networks a swarm migration touches on one host by who removes them.
+
+    Args:
+        networks: ``docker network inspect`` objects of every network on the host.
+        relocatable: the networks
+            :func:`utils.networks.ownership.relocatable_networks` returns for
+            the host.
+        replace_gateway: whether the host's ``docker_gwbridge`` is removed,
+            which needs every container on a swarm network of the host gone.
+
+    Returns:
+        ``emptied``: the sorted networks whose containers the migration stops
+        on the host. ``local``: the sorted relocatable networks of the host
+        alone, which the host removes. ``swarm``: the sorted relocatable swarm
+        networks, which only a manager removes.
+    """
+    moved = set(relocatable)
+    scopes = {
+        str(network.get("Name", "")): network.get("Scope") for network in networks
+    }
+    swarm = {name for name, scope in scopes.items() if scope == SCOPE_SWARM}
+    return {
+        "emptied": sorted(moved | swarm if replace_gateway else moved),
+        "local": sorted(name for name in moved if scopes.get(name) != SCOPE_SWARM),
+        "swarm": sorted(moved & swarm),
+    }
+
+
+def _service_targets(service: Mapping[str, Any]) -> set[str]:
+    spec = service.get("Spec") or {}
+    attachments = (spec.get("TaskTemplate") or {}).get("Networks") or []
+    return {
+        str(attachment.get("Target", ""))
+        for attachment in attachments
+        if attachment.get("Target")
+    }
+
+
+def swarm_migration_stacks(
+    services: Iterable[Mapping[str, Any]],
+    networks: Iterable[Mapping[str, Any]],
+    moved: Iterable[str],
+    every_stack: bool,
+    entities: Iterable[str],
+) -> dict[str, list[str]]:
+    """Split the swarm services a migration touches by the stack that holds them.
+
+    Args:
+        services: ``docker service inspect`` objects of every service of the swarm.
+        networks: ``docker network inspect`` objects of the manager's networks,
+            to match a moved network's name to the id a service spec holds.
+        moved: the names of the swarm networks the migration removes.
+        every_stack: whether the migration also replaces ``docker_gwbridge``,
+            which needs every service of the swarm stopped.
+        entities: the entities whose stacks the deploy brings up again; a
+            stack is named after its entity.
+
+    Returns:
+        ``stacks``: the sorted stack namespaces the migration stops.
+        ``services``: the sorted names of every service of those stacks,
+        which the migration removes.
+        ``stranded``: the sorted stacks whose entity the deploy does not
+        bring up again.
+        ``strangers``: one entry per service outside every stack that the
+        migration would have to stop, which it must not touch.
+    """
+    moved_names = set(moved)
+    targets = moved_names | {
+        str(network.get("Id", ""))
+        for network in networks
+        if network.get("Name") in moved_names and network.get("Id")
+    }
+    returning = set(entities)
+    members: dict[str, str] = {}
+    stacks: set[str] = set()
+    strangers: list[str] = []
+    for service in services:
+        spec = service.get("Spec") or {}
+        name = str(spec.get("Name", ""))
+        stack = str((spec.get("Labels") or {}).get(STACK_LABEL, ""))
+        if stack:
+            members[name] = stack
+        if not (every_stack or _service_targets(service) & targets):
+            continue
+        if stack:
+            stacks.add(stack)
+        elif every_stack:
+            strangers.append(f"service '{name}' outside every stack")
+        else:
+            strangers.append(f"service '{name}' on a moved network")
+    return {
+        "stacks": sorted(stacks),
+        "services": sorted(name for name, stack in members.items() if stack in stacks),
+        "stranded": sorted(stacks - returning),
+        "strangers": sorted(strangers),
+    }
+
+
+def swarm_gateway_plan(
+    probes: Mapping[str, str | None],
+    ipv6_active: bool,
+) -> dict[str, list[str]]:
+    """Which swarm nodes get a ``docker_gwbridge`` of the selected flavor.
+
+    Args:
+        probes: swarm node -> the ``{{.IPv6}}`` column of its
+            ``docker_gwbridge``, as :func:`utils.networks.gwbridge.gateway_action`
+            takes it; ``None`` when the node did not probe it.
+        ipv6_active: whether ``NETWORK_IP_FAMILIES`` holds ``ipv6``.
+
+    Returns:
+        ``remove``: the sorted nodes whose bridge holds the other flavor's
+        families. ``create``: the sorted nodes that get a dual-stack bridge
+        afterwards, the removed ones included; empty in ``legacy``, where
+        Docker creates the IPv4-only bridge itself.
+
+    Raises:
+        ValueError: a node did not probe its bridge, because it is not part
+            of the play or has no container CLI, or a probe returned
+            something else.
+    """
+    missing = sorted(node for node, probe in probes.items() if probe is None)
+    if missing:
+        raise ValueError(
+            f"--migrate in swarm mode needs every swarm node in the play with "
+            f"docker installed, but {', '.join(missing)} did not probe docker_gwbridge"
+        )
+    actions: dict[str, str] = {}
+    for node, probe in sorted(probes.items()):
+        try:
+            actions[node] = gateway_action(str(probe), ipv6_active)
+        except ValueError as exc:
+            raise ValueError(f"{node}: {exc}") from exc
+    remove = [node for node, action in actions.items() if action == ACTION_REPLACE]
+    create = [node for node, action in actions.items() if action == ACTION_CREATE]
+    return {
+        "remove": remove,
+        "create": sorted(create + remove) if ipv6_active else [],
     }
