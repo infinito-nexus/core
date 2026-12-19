@@ -3,7 +3,7 @@ import io
 import unittest
 import unittest.mock as mock
 
-from utils.tests.swarm import matrix, run
+from utils.tests.swarm import run
 
 
 class TestRunReporting(unittest.TestCase):
@@ -15,7 +15,7 @@ class TestRunReporting(unittest.TestCase):
     with nothing but the 30-second sampler in between.
     """
 
-    _RUNNERS = ((matrix, "_run"), (run, "run_step"))
+    _RUNNERS = ((run, "run_step"),)
 
     def _run_capturing(self, module, name: str, rc: int) -> tuple[int, str]:
         buffer = io.StringIO()
