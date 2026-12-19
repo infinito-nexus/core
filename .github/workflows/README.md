@@ -103,10 +103,13 @@ Enterprise) fills every chunk to the 256-row matrix cap. See
 jobs every run reserves from it and spends the rest on deploy rows. It does not
 admit or stop other jobs, so lint, test and image jobs run regardless, and a run
 that never reaches deploy planning (the pull request fast lane with deploy
-disabled) never reads it. A positive value must exceed the reserved jobs
-(`python -m cli.meta.ci.slots --matrix`), else planning aborts naming the
-minimum. The same planner serves a standalone dispatch of `call-test-deploy.yml`,
-which therefore needs the same minimum; clear the variable or set `0` before
+disabled) never reads it. A positive value must exceed the reserved jobs plus
+the worst entry-workflow overhead, else deploy planning aborts naming that
+minimum; the selection validation does not read it. The breakdown prints with
+`INFINITO_CI_JOB_LIMIT=0 python -m cli.meta.ci.slots --matrix`, which works
+even while the configured limit is too low. The same planner serves a
+standalone dispatch of `call-test-deploy.yml`, which therefore needs the same
+minimum; clear the variable or set `0` before
 such a dispatch. `0` (the
 default) sets no cap. Then `available`, the most rows one sweep may deploy
 across all its chunks, is every declared chunk block filled to the chunk size;
