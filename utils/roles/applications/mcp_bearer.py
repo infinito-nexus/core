@@ -8,10 +8,10 @@ from typing import Any
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.mcp import (
-    MCP_ADAPTER_BEARER_ENV,
     MCP_IMPLEMENTATION_ADAPTER,
     derive_allowed_consumers,
 )
+from utils.roles.applications.mcp_adapter import MCP_ADAPTER_BEARER_ENV
 from utils.roles.e2e_cli import E2E_CLI_ROLE
 from utils.roles.mapping import ROLE_FILE_META_MCP
 

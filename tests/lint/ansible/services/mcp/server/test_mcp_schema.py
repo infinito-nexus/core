@@ -60,11 +60,6 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.manager.credential_key import CREDENTIALS_KEY
 from utils.roles.applications.mcp import (
-    MCP_ADAPTER_ENVIRONMENT_NAMES,
-    MCP_ADAPTER_KEYS,
-    MCP_ADAPTER_REQUIRED_KEYS,
-    MCP_ADAPTER_TYPES,
-    MCP_ADAPTER_UPSTREAM_KEY_ENV,
     MCP_AUTH_SUBJECTS,
     MCP_AUTHS,
     MCP_CLASSIFICATIONS,
@@ -83,18 +78,25 @@ from utils.roles.applications.mcp import (
     MCP_PRIVILEGED_AUTH_SUBJECTS,
     MCP_READ_PROBE_KEYS,
     MCP_REQUIRED_ENDPOINT_KEYS,
-    MCP_SCOPED_ADAPTER_TYPES,
     MCP_SERVER_DIRECTIONS,
     MCP_SHA256_PREFIX,
-    MCP_SPECIFICATION_ADAPTER_TYPES,
     MCP_TOOLS_BOOLEAN_KEYS,
     MCP_TOOLS_KEYS,
     MCP_TRANSPORTS,
-    MCP_UPSTREAM_MCP_ADAPTER_TYPES,
     declares_delegation,
     delegation_is_proven,
     derive_allowed_consumers,
     value_is_templated,
+)
+from utils.roles.applications.mcp_adapter import (
+    MCP_ADAPTER_ENVIRONMENT_NAMES,
+    MCP_ADAPTER_KEYS,
+    MCP_ADAPTER_REQUIRED_KEYS,
+    MCP_ADAPTER_TYPES,
+    MCP_ADAPTER_UPSTREAM_KEY_ENV,
+    MCP_SCOPED_ADAPTER_TYPES,
+    MCP_SPECIFICATION_ADAPTER_TYPES,
+    MCP_UPSTREAM_MCP_ADAPTER_TYPES,
 )
 from utils.roles.mapping import (
     ROLE_FILE_META_MCP,

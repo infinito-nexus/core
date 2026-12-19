@@ -96,13 +96,13 @@ def _application(s3: bool) -> dict:
                     "logo_url": "https://cdn.example/logo.svg",
                     "favicon_url": "https://cdn.example/favicon.ico",
                 },
-                "upload": {
-                    "provider": listmonk["upload"]["provider"],
+                "media": {
+                    "provider": listmonk["media"]["provider"],
                     "s3": {
                         "enabled": s3,
                         "aws_default_region": "eu-1",
                         "bucket": "listmonk",
-                        "bucket_type": listmonk["upload"]["s3"]["bucket_type"],
+                        "bucket_type": listmonk["media"]["s3"]["bucket_type"],
                         "url": "https://s3.example",
                         "public_url": "https://files.example/listmonk",
                     },

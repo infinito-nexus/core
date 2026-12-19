@@ -21,7 +21,7 @@ GITLAB_SIDEKIQ_HEALTH_PORT: "{{ lookup('config', application_id, 'services.sidek
 GITLAB_SHELL_METRICS_PORT: "{{ lookup('config', application_id, 'services.shell.ports.internal.metrics') }}"
 
 GITLAB_IMAGE_RESIZER_MAX_FILESIZE: "{{ lookup('config', application_id, 'services.workhorse.upload.image_resizer_max_size') | human_to_bytes }}"
-GITLAB_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
+GITLAB_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
 GITLAB_WAIT_FOR_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.wait_for_seconds') }}"
 GITLAB_SLEEP_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sleep_seconds') }}"
 GITLAB_SIDEKIQ_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sidekiq_seconds') }}"

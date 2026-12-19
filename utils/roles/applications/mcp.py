@@ -132,28 +132,6 @@ MCP_REASONS = frozenset(
     }
 )
 
-MCP_ADAPTER_TYPES = frozenset(
-    {
-        "openapi_allowlist",
-        "graphql_allowlist",
-        "named_query",
-        "s3_prefix",
-        "prometheus_readonly",
-        "n8n_workflow",
-        "resource_readonly",
-        "category_allowlist",
-        "mcp_passthrough",
-    }
-)
-
-MCP_UPSTREAM_MCP_ADAPTER_TYPES = frozenset({"mcp_passthrough"})
-
-MCP_SCOPED_ADAPTER_TYPES = frozenset(
-    {"graphql_allowlist", "named_query", "s3_prefix", "resource_readonly"}
-)
-
-MCP_SPECIFICATION_ADAPTER_TYPES = frozenset({"openapi_allowlist", "graphql_allowlist"})
-
 MCP_CREDENTIAL_SOURCES = frozenset({"token_store", "credentials"})
 MCP_SOURCE_TOKEN_STORE = "token_store"  # noqa: S105 - a source name, not a secret
 MCP_SOURCE_CREDENTIALS = "credentials"
@@ -206,29 +184,6 @@ MCP_DELEGATION_KEYS = frozenset(
 )
 
 MCP_DELEGATION_PROOF_KEYS = frozenset({"refresh", "revocation", "audience_binding"})
-
-MCP_ADAPTER_KEYS = frozenset(
-    {
-        "type",
-        "upstream_api_version",
-        "upstream_network",
-        "specification_path",
-        "specification_sha256",
-        "scope",
-        "upstream_transport",
-        "upstream_path",
-        "upstream_credential",
-        "environment",
-    }
-)
-
-MCP_ADAPTER_REQUIRED_KEYS = frozenset({"type"})
-
-MCP_ADAPTER_BEARER_ENV = "ADAPTER_BEARER"
-MCP_ADAPTER_UPSTREAM_KEY_ENV = "ADAPTER_UPSTREAM_KEY"
-MCP_ADAPTER_ENVIRONMENT_NAMES = frozenset(
-    {MCP_ADAPTER_UPSTREAM_KEY_ENV, "ADAPTER_UPSTREAM_PATH_KEY"}
-)
 
 MCP_LIMITS_KEYS = frozenset(
     {

@@ -4,4 +4,3 @@ status_codes:
 vhosts:
   default:
     domains: canonical
-    client_max_body_size: "{{ ((lookup('config', 'web-app-joomla', 'services.joomla.upload.size_mb') | int) * 12 // 10) }}M"

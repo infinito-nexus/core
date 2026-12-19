@@ -58,8 +58,8 @@ upload:
   sinks: [LISTMONK_UPLOAD_SETTINGS]
   fields:
     provider:
-      source: services.listmonk.upload.provider
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.provider
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'select[name="upload.provider"]'
       type: select
@@ -69,36 +69,36 @@ s3:
   sinks: [LISTMONK_S3_SETTINGS]
   fields:
     aws_default_region:
-      source: services.listmonk.upload.s3.aws_default_region
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.s3.aws_default_region
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'input[name="upload.s3.aws_default_region"]'
       type: text
       label: S3 region
     bucket:
-      source: services.listmonk.upload.s3.bucket
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.s3.bucket
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'input[name="upload.s3.bucket"]'
       type: text
       label: S3 bucket
     bucket_type:
-      source: services.listmonk.upload.s3.bucket_type
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.s3.bucket_type
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'select[name="upload.s3.bucket_type"]'
       type: select
       label: S3 bucket type
     url:
-      source: services.listmonk.upload.s3.url
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.s3.url
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'input[name="upload.s3.url"]'
       type: url
       label: S3 backend URL
     public_url:
-      source: services.listmonk.upload.s3.public_url
-      when: services.listmonk.upload.s3.enabled
+      source: services.listmonk.media.s3.public_url
+      when: services.listmonk.media.s3.enabled
       mode: enforced
       selector: 'input[name="upload.s3.public_url"]'
       type: url
