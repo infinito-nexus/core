@@ -79,6 +79,29 @@
   become_user: "{{ WAZUH_AGENT_BUILD_USER }}"
   changed_when: true
 
+- name: "🛑 Stop every process of the build user"
+  ansible.builtin.command:
+    argv: [pkill, -KILL, -u, "{{ WAZUH_AGENT_BUILD_USER }}"]
+  register: wazuh_agent_build_pkill
+  failed_when: wazuh_agent_build_pkill.rc not in [0, 1]
+  changed_when: wazuh_agent_build_pkill.rc == 0
+
+- name: "🔒 Take the build directory back from the build user"
+  ansible.builtin.file:
+    path: "{{ wazuh_agent_build_dir.path }}"
+    owner: root
+    group: root
+    mode: "go-w"
+    recurse: true
+    follow: false
+
+- name: "🛑 Require no process of the build user to survive"
+  ansible.builtin.command:
+    argv: [pgrep, -u, "{{ WAZUH_AGENT_BUILD_USER }}"]
+  register: wazuh_agent_build_pgrep
+  failed_when: wazuh_agent_build_pgrep.rc != 1
+  changed_when: false
+
 - name: "📝 Write the unattended install answers"
   ansible.builtin.template: # nocheck: stack-host-template (per-host build tree, every Arch agent host renders it)
     src: preloaded-vars.conf.j2

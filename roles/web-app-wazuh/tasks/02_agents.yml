@@ -1,4 +1,6 @@
 ---
+# Exception: every curl here keeps -k; wazuh-apid serves a self-signed cert it generates itself, not one
+# from the role's root CA, and the calls run inside the manager container against its own loopback.
 - name: "🔑 Authenticate to the Wazuh manager API"
   ansible.builtin.shell:
     cmd: >-

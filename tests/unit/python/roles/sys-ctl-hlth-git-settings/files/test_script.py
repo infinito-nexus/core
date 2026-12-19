@@ -448,6 +448,8 @@ class TestPrintCurrent(unittest.TestCase):
             stub.url,
             "--token-file",
             str(self.tmp / "token"),
+            "--plain-http-host",
+            "127.0.0.1",
             "--expected",
             str(self.tmp / "expected.json"),
             "--timeout",

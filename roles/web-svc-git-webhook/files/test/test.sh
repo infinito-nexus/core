@@ -97,7 +97,7 @@ cleanup() {
 trap cleanup EXIT
 
 payload() {
-	python3 "${HERE}/payload.py" "$1" "${DEFAULT_BRANCH}" "$2"
+	python3 "${HERE}/payload.py" "$1" "${DEFAULT_BRANCH}" "$2" "${RUN}"
 }
 
 # Param: $1 the webhook secret, handed to python3 in its environment, never in its argv; stdin the body to sign.
@@ -241,7 +241,7 @@ printf 'stub-token' >"${SETTINGS_DIR}/token"
 for mode in match drift fail; do
 	python3 "${HERE}/expected_state.py" "${SETTINGS_DIR}/${mode}.json" "${mode}-${RUN}" github
 	python3 "${SETTINGS_SCRIPT}" --provider=github --api-url="http://127.0.0.1:$(cat "${SETTINGS_DIR}/port")" --token-file="${SETTINGS_DIR}/token" \
-		--expected="${SETTINGS_DIR}/${mode}.json" --tag="${SETTINGS_TAG}" --timeout=10 >"${SETTINGS_DIR}/${mode}.out" ||
+		--plain-http-host=127.0.0.1 --expected="${SETTINGS_DIR}/${mode}.json" --tag="${SETTINGS_TAG}" --timeout=10 >"${SETTINGS_DIR}/${mode}.out" ||
 		fail "the GitHub settings check exited non-zero for ${mode}"
 done
 
@@ -257,7 +257,7 @@ done
 for forge in gitea gitlab; do
 	python3 "${HERE}/expected_state.py" "${SETTINGS_DIR}/${forge}.json" "forge-${forge}-${RUN}" "${forge}"
 	python3 "${SETTINGS_SCRIPT}" --provider="${forge}" --api-url="http://127.0.0.1:$(cat "${SETTINGS_DIR}/forge-port")/${forge}" \
-		--token-file="${SETTINGS_DIR}/token" --expected="${SETTINGS_DIR}/${forge}.json" --tag="${SETTINGS_TAG}" --timeout=10 \
+		--token-file="${SETTINGS_DIR}/token" --plain-http-host=127.0.0.1 --expected="${SETTINGS_DIR}/${forge}.json" --tag="${SETTINGS_TAG}" --timeout=10 \
 		>"${SETTINGS_DIR}/${forge}.out" || fail "the ${forge} settings check exited non-zero"
 done
 kill "$(cat "${SETTINGS_DIR}/forge.pid")" 2>/dev/null || [[ $? -eq 1 ]]

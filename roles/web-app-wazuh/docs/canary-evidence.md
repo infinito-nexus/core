@@ -543,7 +543,7 @@ The agent reads each file below through `log_files` on the volume (or `services.
 - Image: `ghcr.io/infinito-nexus/core/mirror/docker.io/jenkins/jenkins:2.580.3-lts` (mirror; reachable on the retry)
 - Commands: `docker run --rm --entrypoint sh <image> -c 'grep -n "JENKINS_OPTS\|jenkins_opts_array\|exec java" /usr/local/bin/jenkins.sh'`; winstone `8.1053.v85e6c1a_3b_278` source
 - Output: `jenkins.sh:53` reads `JENKINS_OPTS`, `:55` `exec java … -jar "${JENKINS_WAR}" "${jenkins_opts_array[@]}"`; winstone `cmdline/Option.java:109-112` `accessLoggerClassName`, `simpleAccessLogger.format`, `simpleAccessLogger.file`; `accesslog/SimpleAccessLogger.java:98-99` logs `getHttpURI().getPath()`, the path without the query
-- Repo: `templates/env.j2` sets `JENKINS_OPTS=--accessLoggerClassName=winstone.accesslog.SimpleAccessLogger --simpleAccessLogger.format=combined --simpleAccessLogger.file=/dev/stdout`.
+- Repo: `templates/env.j2` sets `JENKINS_OPTS=--accessLoggerClassName=winstone.accesslog.SimpleAccessLogger --simpleAccessLogger.format=common --simpleAccessLogger.file=/dev/stdout`.
 - Verdict: canary declared.
 
 ### web-svc-libretranslate, svc-ai-libretranslate-engine, web-svc-logout, web-app-bridgy-fed

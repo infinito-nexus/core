@@ -4,12 +4,13 @@ Args:
     argv[1]: the case: an event name, or ``push-forced``, ``push-deleted`` or ``push-workflow``.
     argv[2]: the repository's default branch.
     argv[3]: the commit SHA a push carries.
+    argv[4]: the test run ID, carried in the body so a later run is not refused as a replay of an earlier one by its body digest.
 """
 
 import json
 import sys
 
-event, branch, sha = sys.argv[1], sys.argv[2], sys.argv[3]
+event, branch, sha, run = sys.argv[1:5]
 repo = {"full_name": "infinito-nexus/core", "default_branch": branch}
 sender = {"login": "octocat"}
 payloads = {
@@ -119,4 +120,4 @@ payloads = {
         "sender": sender,
     },
 }
-sys.stdout.write(json.dumps(payloads[event]))
+sys.stdout.write(json.dumps({**payloads[event], "test_run": run}))

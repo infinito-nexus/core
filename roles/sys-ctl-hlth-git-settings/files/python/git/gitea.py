@@ -30,7 +30,7 @@ UNSUPPORTED_WEBHOOK_FIELDS = (
 )
 
 
-def client(api_url, token, timeout, user_agent):
+def client(api_url, token, timeout, user_agent, plain_http_host):
     return Api(
         api_url,
         token,
@@ -40,6 +40,7 @@ def client(api_url, token, timeout, user_agent):
             "Authorization": f"token {token}",
             "User-Agent": user_agent,
         },
+        plain_http_host,
     )
 
 

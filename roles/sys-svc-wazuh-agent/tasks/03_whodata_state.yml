@@ -4,13 +4,11 @@
     cmd: >-
       set -o pipefail &&
       tac {{ WAZUH_AGENT_FIM_LOG | quote }}
-      | sed {{ ('/' ~ WAZUH_AGENT_SYSCHECK_STARTED ~ ' (pid/q') | quote }}
-      | grep -oE {{ (WAZUH_AGENT_SYSCHECK_CODES_PATTERN ~ '|' ~ WAZUH_AGENT_SYSCHECK_STARTED) | quote }}
-      || true
+      | sed -n {{ ('0,/' ~ WAZUH_AGENT_SYSCHECK_STARTED ~ ' (pid/p') | quote }}
+      | { grep -oE {{ (WAZUH_AGENT_SYSCHECK_CODES_PATTERN ~ '|' ~ WAZUH_AGENT_SYSCHECK_STARTED) | quote }} || test $? -eq 1; }
     executable: /bin/bash
   register: wazuh_agent_whodata_log
   changed_when: false
-  ignore_errors: true
   retries: "{{ WAZUH_AGENT_FIM_STATE_RETRIES }}"
   delay: "{{ WAZUH_AGENT_FIM_STATE_DELAY }}"
   until: >-

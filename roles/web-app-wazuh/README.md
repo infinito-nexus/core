@@ -77,7 +77,7 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-bridgy-fed | stdout | yes | Source: gunicorn 26.2.0 reads `GUNICORN_CMD_ARGS`; path-only format keeps OAuth `code=` out |
 | web-app-checkmk | stdout, file `cmk/var/log/apache/access_log` (`checkmk_checkmk_data`) | yes | Image: site Apache `CustomLog … combined` with `"%r"`; site logrotate keeps 52 |
 | web-app-chess | stdout | no | Only `DEBUG=koa-router`, about 14 debug lines per request (`@koa/router` `index.js:991,1472`) |
-| web-app-confluence | stdout, file `confluence_access.*.log` (`confluence_logs`) | yes | Image: AccessLogValve `"%r"`, daily files; the role sets `maxDays` 14 |
+| web-app-confluence | stdout, file `confluence_access.*.log` (`confluence_logs`) | yes | Image: AccessLogValve `"%r"`, daily files; the role sets `maxDays` 14 and the pattern `"%m %U %H"` (no query, no Referer) |
 | web-app-dashboard | stdout | yes | Image: `app.py:211` Flask `app.run`, werkzeug logs each request to stderr |
 | web-app-decidim | stdout | yes | Image: `production.rb:57-58` logs to STDOUT when `RAILS_LOG_TO_STDOUT` is present; the role sets `true` |
 | web-app-discourse | stdout, host path `<log_dir>/nginx/access.log` | yes | Source: `nginx.sample.conf:44` `access_log /var/log/nginx/access.log log_discourse` (`"$request"`); `web.template.yml:330-343` rotates daily, keeps 7 |
@@ -96,8 +96,8 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-homeassistant | stdout | no | aiohttp's fixed format logs `%r` with the query; filters can only drop lines (`logger/__init__.py:112`) |
 | web-app-hugo | stdout | yes | Final stage is the official nginx image |
 | web-app-jellyfin | stdout | no | Path-only needs a Serilog ExpressionTemplate in `logging.json`, not verified live; the default template logs `{QueryString}` |
-| web-app-jenkins | stdout | yes | Image `jenkins.sh:50-55` passes `JENKINS_OPTS`; winstone `SimpleAccessLogger` logs the path without the query to `/dev/stdout` |
-| web-app-jira | stdout, file `access_log.*` (`jira_logs`) | yes | Image: AccessLogValve `"%m %U%q %H"`, daily files; the role sets `maxDays` 14 |
+| web-app-jenkins | stdout | yes | Image `jenkins.sh:50-55` passes `JENKINS_OPTS`; winstone `SimpleAccessLogger` logs the path without the query to `/dev/stdout`; the role uses the `common` format, so no Referer or User-Agent |
+| web-app-jira | stdout, file `access_log.*` (`jira_logs`) | yes | Image: AccessLogValve `"%m %U%q %H"`, daily files; the role sets `maxDays` 14 and the pattern `"%m %U %H"` (no query, no Referer) |
 | web-app-jitsi | stdout | yes | Image: `/defaults/nginx.conf:59` `access_log /dev/stdout jitsi_log;`, rendered on every start |
 | web-app-joomla | stdout | yes | Apache image on php:apache |
 | web-app-keycloak | stdout | yes | Image: `KC_HTTP_ACCESS_LOG_ENABLED`, pattern `%h %t "%m %R %H" %s %b`; `%R` is the path without the query |
@@ -146,7 +146,7 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-taiga | stdout | yes | The nginx gateway owns the port; its config sets no `access_log` |
 | web-app-weblate | stdout | yes | Image: `nginx.conf:46` `access_log /var/log/nginx/access.log;`, `access.log -> /dev/stdout` |
 | web-app-wordpress | stdout | yes | Apache image on php:apache |
-| web-app-xwiki | stdout, file `localhost_access_log.*.txt` (`xwiki_logs`) | yes | Image: `server.xml:155-157` AccessLogValve `"%r"`; the role's Dockerfile adds `maxDays` 14 |
+| web-app-xwiki | stdout, file `localhost_access_log.*.txt` (`xwiki_logs`) | yes | Image: `server.xml:155-157` AccessLogValve `"%r"`; the role's Dockerfile adds `maxDays` 14 and sets the pattern `"%m %U %H"` (no query) |
 | web-app-yourls | stdout | yes | Apache image on php:apache |
 | web-app-zammad | stdout | yes | Image: the `zammad-nginx` entrypoint rewrites `zammad.access.log` to `/dev/stdout` |
 | web-svc-api | stdout | yes | `uvicorn.run` without `access_log=False` |

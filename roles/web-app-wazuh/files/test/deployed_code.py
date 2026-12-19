@@ -207,7 +207,11 @@ class Proof:
                     "checkouts": [{"path": str(checkout), "provider": provider}],
                     "deployed": [],
                     "providers": {
-                        provider: {"api_url": api, "token_file": str(self.token)}
+                        provider: {
+                            "api_url": api,
+                            "token_file": str(self.token),
+                            "plain_http_host": "127.0.0.1",
+                        }
                     },
                 }
             ),

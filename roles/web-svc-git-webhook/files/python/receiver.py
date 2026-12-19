@@ -8,14 +8,15 @@ Env (all required):
     WEBHOOK_PROVIDERS     JSON: path to {provider, secret, api_url, token}; a provider without a secret is not served
     WEBHOOK_PORT          port to listen on
     WEBHOOK_MAX_BYTES     largest body accepted; a larger one is refused unread
-    WEBHOOK_STATE_DB      SQLite file of the delivery IDs already accepted
-    WEBHOOK_REPLAY_DAYS   days a delivery ID is remembered
+    WEBHOOK_STATE_DB      SQLite file of the delivery IDs and body digests already accepted
+    WEBHOOK_REPLAY_DAYS   days a delivery ID and body digest are remembered
     WEBHOOK_API_TIMEOUT   seconds one API request of the direct-push check may take
     WEBHOOK_PR_ATTEMPTS   lookups per commit before a push counts as direct
     WEBHOOK_PR_DELAY      seconds between two lookups
     WEBHOOK_PR_QUEUE      pushes waiting for the direct-push check; one beyond it is logged as an error, not checked
 """
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -98,11 +99,14 @@ def client_ip(peer, real_ip, trusted_proxy):
 
 
 class DeliveryStore:
-    """Delivery IDs already accepted, so a replayed delivery is refused.
+    """Delivery IDs and signed-body digests already accepted, so a replayed delivery is refused.
+
+    The delivery ID header is not covered by the signature, so a captured body re-posted under a
+    new ID is caught by its digest instead.
 
     Args:
-        path: SQLite file.
-        keep_seconds: how long an ID is remembered.
+        path: SQLite file; tables missing from an older file are added.
+        keep_seconds: how long an ID or digest is remembered.
     """
 
     def __init__(self, path, keep_seconds):
@@ -111,20 +115,34 @@ class DeliveryStore:
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS seen (delivery TEXT PRIMARY KEY, at INTEGER NOT NULL)"
         )
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS seen_body (digest TEXT PRIMARY KEY, at INTEGER NOT NULL)"
+        )
         self.db.commit()
 
-    def first_time(self, delivery, now):
+    def first_time(self, delivery, digest, now):
+        """Record a delivery, returning False when its ID or its body digest was already accepted.
+
+        Args:
+            delivery: the provider-prefixed delivery ID.
+            digest: the provider-prefixed sha256 of the signed body.
+            now: the current time.
+        """
+        cutoff = int(now) - self.keep_seconds
         with STATE_LOCK:
-            self.db.execute(
-                "DELETE FROM seen WHERE at < ?", (int(now) - self.keep_seconds,)
-            )
+            self.db.execute("DELETE FROM seen WHERE at < ?", (cutoff,))
+            self.db.execute("DELETE FROM seen_body WHERE at < ?", (cutoff,))
             try:
                 self.db.execute(
                     "INSERT INTO seen (delivery, at) VALUES (?, ?)",
                     (delivery, int(now)),
                 )
+                self.db.execute(
+                    "INSERT INTO seen_body (digest, at) VALUES (?, ?)",
+                    (digest, int(now)),
+                )
             except sqlite3.IntegrityError:
-                self.db.commit()
+                self.db.rollback()
                 return False
             self.db.commit()
             return True
@@ -135,7 +153,7 @@ class Endpoint:
 
     Args:
         path: the request path the provider posts to.
-        settings: ``provider``, ``secret``, ``api_url`` and ``token``.
+        settings: ``provider``, ``secret``, ``api_url`` and ``token``; only a test sets ``plain_http_host``, its API stub's host, absent in production so only https is opened.
         timeout: seconds per API request.
     """
 
@@ -146,7 +164,13 @@ class Endpoint:
         self.token = settings.get("token") or ""
         api_url = settings.get("api_url") or ""
         self.api = (
-            self.adapter.client(api_url, self.token, timeout, USER_AGENT)
+            self.adapter.client(
+                api_url,
+                self.token,
+                timeout,
+                USER_AGENT,
+                settings.get("plain_http_host"),
+            )
             if api_url
             else None
         )
@@ -237,7 +261,7 @@ def run_checks(config, checks):
         endpoint, delivery, repo, payload = checks.get()
         try:
             check_direct_push(config, endpoint, delivery, repo, payload)
-        except Exception as error:  # broad on purpose: an escaping error would end the only worker and every later check
+        except Exception as error:  # Exception: any error escaping here ends the only worker and every later check
             record = direct_push_record(endpoint.adapter, delivery, repo, payload)
             emit(
                 {
@@ -404,7 +428,11 @@ def make_handler(config, store):
             if not delivery or not event:
                 self.reject(endpoint, 400, "malformed", delivery)
                 return
-            if not store.first_time(f"{adapter.NAME}:{delivery}", time.time()):
+            if not store.first_time(
+                f"{adapter.NAME}:{delivery}",
+                f"{adapter.NAME}:{hashlib.sha256(body).hexdigest()}",
+                time.time(),
+            ):
                 self.reject(endpoint, 409, "replay", delivery)
                 return
             record = adapter.webhook_record(event, payload)

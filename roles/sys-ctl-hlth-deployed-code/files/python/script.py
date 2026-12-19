@@ -149,7 +149,7 @@ class Forge:
 
     Args:
         name: the provider, one of git_core.PROVIDERS.
-        settings: its ``api_url`` and ``token_file``; an empty API URL means the provider is not configured on this host.
+        settings: its ``api_url`` and ``token_file``; an empty API URL means the provider is not configured on this host. Only a test sets ``plain_http_host``, its API stub's host, absent in production so only https is opened.
         timeout: seconds per API request.
     """
 
@@ -162,7 +162,13 @@ class Forge:
             read_token(token_file) if token_file and Path(token_file).exists() else ""
         )
         self.api = (
-            self.adapter.client(self.api_url, token, timeout, USER_AGENT)
+            self.adapter.client(
+                self.api_url,
+                token,
+                timeout,
+                USER_AGENT,
+                settings.get("plain_http_host"),
+            )
             if self.api_url
             else None
         )

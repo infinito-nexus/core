@@ -1,7 +1,6 @@
 import base64
 import hmac
 import importlib
-import ipaddress
 import json
 import re
 import syslog
@@ -37,19 +36,21 @@ def provider(name):
     return importlib.import_module(f"git.{name}")
 
 
-def allowed_url(url):
-    """Return whether a URL may be opened: https, or plain http only to a loopback or dotless container-internal host, where the tests run their API stub.
+def allowed_url(url, plain_http_host):
+    """Return whether a URL may be opened: https, or plain http only to the one host a test named.
 
     Args:
         url: the URL, configured or taken from a Link header.
+        plain_http_host: the host of a test's API stub that may be reached over plain http; None in production, where only https is opened.
     """
     parts = urllib.parse.urlsplit(url)
-    host = parts.hostname or ""
-    try:
-        internal = ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        internal = host == "localhost" or (host != "" and "." not in host)
-    return parts.scheme == "https" or (parts.scheme == "http" and internal)
+    if parts.scheme == "https":
+        return True
+    return (
+        parts.scheme == "http"
+        and plain_http_host is not None
+        and parts.hostname == plain_http_host
+    )
 
 
 def failure_reason(status, body, headers):
@@ -114,22 +115,22 @@ class Api:
         token: the read-only token; empty when none is configured.
         timeout: seconds per request.
         headers: the request headers the provider's adapter builds, including its authorization.
+        plain_http_host: see ``allowed_url``; None in production.
     """
 
-    def __init__(self, base_url, token, timeout, headers):
-        if not allowed_url(base_url):
-            raise ValueError(
-                f"refusing API URL {base_url}: https is required outside loopback and container-internal hosts"
-            )
+    def __init__(self, base_url, token, timeout, headers, plain_http_host):
+        if not allowed_url(base_url, plain_http_host):
+            raise ValueError(f"refusing API URL {base_url}: https is required")
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
         self.headers = headers
+        self.plain_http_host = plain_http_host
 
     def _open(self, url):
-        if not allowed_url(url):
+        if not allowed_url(url, self.plain_http_host):
             raise CheckError(f"refusing to open {url}: not https")
-        request = urllib.request.Request(url, headers=self.headers)  # noqa: S310 - allowed_url admits only https, or http to a loopback or container-internal stub
+        request = urllib.request.Request(url, headers=self.headers)  # noqa: S310 - allowed_url admits only https, or http to the stub host a test named
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - scheme checked by allowed_url
                 return response.status, response.read(), response.headers

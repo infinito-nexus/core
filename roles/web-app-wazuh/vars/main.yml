@@ -68,7 +68,7 @@ WAZUH_CERTS_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'certs_gener
 WAZUH_INDEXER_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'indexer_entrypoint').target }}"
 WAZUH_CERTS_MARKER_HOST: "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_CERTS_MARKER_NAME ] | path_join }}"
 WAZUH_CERTS_REQUIRED_FILES:
-  - "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca.pem' ] | path_join }}"
+  - "{{ WAZUH_INDEXER_ROOT_CA_HOST }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca-manager.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'admin.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'admin-key.pem' ] | path_join }}"
@@ -89,7 +89,11 @@ WAZUH_SYSCTL_CONF: "/etc/sysctl.d/99-wazuh-indexer.conf"
 
 WAZUH_RAW_ARCHIVE: "{{ (ENVIRONMENT | lower) == 'development' }}"
 
-WAZUH_INDEXER_INTERNAL_API_URL: "https://{{ DOCKER_REACH_HOST }}:{{ WAZUH_INDEXER_HTTP_PORT }}"
+WAZUH_INDEXER_INTERNAL_API_URL: "https://{{ WAZUH_INDEXER_CONTAINER }}:{{ WAZUH_INDEXER_HTTP_PORT }}"
+WAZUH_INDEXER_RESOLVE: "{{ WAZUH_INDEXER_CONTAINER }}:{{ WAZUH_INDEXER_HTTP_PORT }}:{{ DOCKER_REACH_HOST }}"
+WAZUH_INDEXER_ROOT_CA_HOST: "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca.pem' ] | path_join }}"
+WAZUH_INDEXER_CURL: "{{ (WAZUH_API_TIMEOUT | curl(retries=0)).split() + ['-S', '--cacert', WAZUH_INDEXER_ROOT_CA_HOST, '--resolve', WAZUH_INDEXER_RESOLVE] }}"
+WAZUH_INDEXER_ADMIN_CURL_CONFIG: "user = {{ (WAZUH_INDEXER_ADMIN_USERNAME ~ ':' ~ WAZUH_INDEXER_ADMIN_PASSWORD) | to_json(ensure_ascii=False) }}"
 
 WAZUH_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
 WAZUH_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"

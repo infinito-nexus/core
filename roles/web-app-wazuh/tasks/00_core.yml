@@ -122,13 +122,11 @@
     proxy_internal_port: "{{ WAZUH_DASHBOARD_INTERNAL_PORT if IS_SWARM_MODE else '' }}"
 
 - name: "⏳ Wait for Wazuh indexer to answer HTTPS requests (security plugin loaded)"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_cluster/health"
-    method: GET
-    validate_certs: false
-    status_code: [200, 401]
+  ansible.builtin.command:
+    argv: "{{ WAZUH_INDEXER_CURL + ['-o', '/dev/null', '-w', '%{http_code}', WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health'] }}"
   register: wazuh_indexer_ready
-  until: wazuh_indexer_ready is succeeded
+  changed_when: false
+  until: wazuh_indexer_ready.stdout in ['200', '401']
   retries: 60
   delay: "{{ WAZUH_POLL_DELAY }}"
 
@@ -150,19 +148,14 @@
   when: IS_STACK_HOST | bool
 
 - name: "✅ Confirm indexer admin credentials are live post-securityadmin.sh"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_cluster/health"
-    method: GET
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    status_code: 200
-    return_content: true
+  ansible.builtin.command:
+    argv: "{{ WAZUH_INDEXER_CURL + ['--fail', '-K', '-', WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health'] }}"
+    stdin: "{{ WAZUH_INDEXER_ADMIN_CURL_CONFIG }}"
   register: wazuh_indexer_health
+  changed_when: false
   until: >-
-    wazuh_indexer_health.json is defined and
-    wazuh_indexer_health.json.status in ['green', 'yellow']
+    wazuh_indexer_health.rc == 0 and
+    (wazuh_indexer_health.stdout | from_json).status in ['green', 'yellow']
   retries: 30
   delay: "{{ WAZUH_POLL_DELAY }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

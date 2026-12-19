@@ -44,7 +44,7 @@ class TestGithub(unittest.TestCase):
         self.assertIsNone(git_github.repository("git@gitlab.com:o/r.git", ""))
 
     def test_client_headers(self):
-        api = git_github.client("https://api.github.com", "tok", 5, "ua")
+        api = git_github.client("https://api.github.com", "tok", 5, "ua", None)
         self.assertEqual(api.headers["Authorization"], "Bearer tok")
         self.assertEqual(api.headers["X-GitHub-Api-Version"], git_github.API_VERSION)
 

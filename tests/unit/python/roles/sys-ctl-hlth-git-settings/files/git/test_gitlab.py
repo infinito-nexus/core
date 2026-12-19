@@ -49,7 +49,7 @@ class TestGitlab(unittest.TestCase):
 
     def test_client_headers(self):
         self.assertEqual(
-            git_gitlab.client(API, "tok", 5, "ua").headers["PRIVATE-TOKEN"], "tok"
+            git_gitlab.client(API, "tok", 5, "ua", None).headers["PRIVATE-TOKEN"], "tok"
         )
 
 

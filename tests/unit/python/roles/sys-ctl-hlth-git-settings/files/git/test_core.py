@@ -48,32 +48,42 @@ class TestFailureReason(unittest.TestCase):
 
 
 class TestAllowedUrl(unittest.TestCase):
-    def test_https_and_local_stubs_are_allowed(self):
+    def test_production_opens_https_only(self):
+        self.assertTrue(git_core.allowed_url("https://api.github.example/r", None))
         for url in (
-            "https://api.github.example/repos/o/r",
+            "http://api.github.example/repos/o/r",
             "http://127.0.0.1:8080/repos/o/r",
             "http://localhost:8080/",
             "http://github-api-stub:8080/",
             "http://[::1]:8080/",
-        ):
-            self.assertTrue(git_core.allowed_url(url), url)
-
-    def test_other_schemes_and_public_http_are_refused(self):
-        for url in (
-            "http://api.github.example/repos/o/r",
-            "http://10.0.0.1/",
             "file:///etc/passwd",
             "ftp://api.github.example/",
             "http:///nohost",
         ):
-            self.assertFalse(git_core.allowed_url(url), url)
+            self.assertFalse(git_core.allowed_url(url, None), url)
 
-    def test_api_refuses_a_public_http_base_url(self):
+    def test_plain_http_only_to_the_named_stub_host(self):
+        self.assertTrue(
+            git_core.allowed_url("http://github-api-stub:8080/", "github-api-stub")
+        )
+        for url in (
+            "http://other-stub:8080/",
+            "http://127.0.0.1:8080/",
+            "ftp://github-api-stub/",
+        ):
+            self.assertFalse(git_core.allowed_url(url, "github-api-stub"), url)
+
+    def test_api_refuses_an_http_base_url_without_the_opt_in(self):
         with self.assertRaises(ValueError):
-            git_core.Api("http://api.github.example", "t", 5, {})
+            git_core.Api("http://127.0.0.1:8080", "t", 5, {}, None)
 
     def test_a_non_https_next_link_is_a_failed_check(self):
-        api = git_core.Api("https://api.github.example", "t", 5, {})
+        api = git_core.Api("https://api.github.example", "t", 5, {}, None)
+        with self.assertRaises(git_core.CheckError):
+            api._open("http://evil.example/next")
+
+    def test_a_next_link_off_the_stub_host_is_a_failed_check(self):
+        api = git_core.Api("http://127.0.0.1:8080", "t", 5, {}, "127.0.0.1")
         with self.assertRaises(git_core.CheckError):
             api._open("http://evil.example/next")
 
@@ -108,7 +118,7 @@ class TestHelpers(unittest.TestCase):
 
 class TestProviders(unittest.TestCase):
     def sent_headers(self, adapter):
-        api = adapter.client("https://api.forge.example", "tok", 5, "agent-x")
+        api = adapter.client("https://api.forge.example", "tok", 5, "agent-x", None)
         with unittest.mock.patch.object(git_core.urllib.request, "urlopen") as urlopen:
             urlopen.return_value.__enter__.return_value.status = 200
             urlopen.return_value.__enter__.return_value.read.return_value = b"{}"

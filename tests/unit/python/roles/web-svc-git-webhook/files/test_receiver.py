@@ -5,6 +5,7 @@ import http.client
 import importlib
 import importlib.util
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -142,14 +143,35 @@ class TestDeliveryStore(unittest.TestCase):
     def test_second_delivery_with_same_id_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
-            self.assertTrue(store.first_time("a", 1000))
-            self.assertFalse(store.first_time("a", 1001))
+            self.assertTrue(store.first_time("a", "x", 1000))
+            self.assertFalse(store.first_time("a", "y", 1001))
+
+    def test_same_body_under_a_new_id_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
+            self.assertTrue(store.first_time("a", "x", 1000))
+            self.assertFalse(store.first_time("b", "x", 1001))
+            self.assertTrue(store.first_time("b", "y", 1002))
 
     def test_id_is_forgotten_after_the_keep_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
-            self.assertTrue(store.first_time("a", 1000))
-            self.assertTrue(store.first_time("a", 1200))
+            self.assertTrue(store.first_time("a", "x", 1000))
+            self.assertTrue(store.first_time("a", "x", 1200))
+
+    def test_a_state_file_from_before_body_digests_is_upgraded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "s.sqlite")
+            old = sqlite3.connect(path)
+            old.execute(
+                "CREATE TABLE seen (delivery TEXT PRIMARY KEY, at INTEGER NOT NULL)"
+            )
+            old.execute("INSERT INTO seen VALUES ('a', 1000)")
+            old.commit()
+            old.close()
+            store = receiver.DeliveryStore(path, 100)
+            self.assertFalse(store.first_time("a", "x", 1001))
+            self.assertTrue(store.first_time("b", "x", 1002))
 
 
 class TestDirectPush(unittest.TestCase):
@@ -315,6 +337,15 @@ class TestHandler(unittest.TestCase):
         self.assertEqual(self.post(body), 409)
         self.assertEqual(self.kinds("delivery")[0]["gh_event"], "ping")
         self.assertEqual(self.kinds("rejected")[0]["gh_reason"], "replay")
+
+    def test_signed_body_under_a_new_delivery_id_is_a_replay(self):
+        body = json.dumps({"zen": "z"}).encode()
+        self.assertEqual(self.post(body, delivery="d1"), 202)
+        self.assertEqual(self.post(body, delivery="d2"), 409)
+        self.assertEqual(
+            [(r["gh_reason"], r["gh_delivery"]) for r in self.kinds("rejected")],
+            [("replay", "d2")],
+        )
 
     def test_unsigned_and_wrong_signature_are_refused(self):
         self.assertEqual(self.post(b"{}", signature=False), 401)

@@ -7,7 +7,7 @@
   loop_control:
     label: "{{ item.entity }}"
   register: wazuh_ruleset_compose
-  failed_when: false
+  failed_when: wazuh_ruleset_compose is failed and not (wazuh_ruleset_compose.msg | lower).startswith('file not found:')
 
 - name: "🩺 Collect the health-check commands of every opted-in app"
   ansible.builtin.set_fact:

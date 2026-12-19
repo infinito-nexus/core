@@ -48,7 +48,8 @@ class TestGitea(unittest.TestCase):
 
     def test_client_headers(self):
         self.assertEqual(
-            git_gitea.client(API, "tok", 5, "ua").headers["Authorization"], "token tok"
+            git_gitea.client(API, "tok", 5, "ua", None).headers["Authorization"],
+            "token tok",
         )
 
 

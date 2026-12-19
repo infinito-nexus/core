@@ -159,6 +159,7 @@ class TestProviderCli(unittest.TestCase):
             f"--provider={provider}",
             f"--api-url={self.url}/{provider}",
             f"--token-file={self.tmp / 'token'}",
+            "--plain-http-host=127.0.0.1",
             f"--expected={expected_file}",
             "--tag=infinito-git-settings",
             "--timeout=5",

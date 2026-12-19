@@ -304,6 +304,10 @@ def parse_args(argv=None):
         action="store_true",
         help="print the current settings as expected-file YAML instead of checking",
     )
+    parser.add_argument(
+        "--plain-http-host",
+        help="tests only: the API stub host that may be reached over plain http; without it only https is opened",
+    )
     args = parser.parse_args(argv)
     if not args.print_current and not args.tag:
         parser.error("--tag is required unless --print-current is set")
@@ -314,7 +318,11 @@ def main():
     args = parse_args()
     adapter = provider(args.provider)
     api = adapter.client(
-        args.api_url, read_token(args.token_file), args.timeout, USER_AGENT
+        args.api_url,
+        read_token(args.token_file),
+        args.timeout,
+        USER_AGENT,
+        args.plain_http_host,
     )
     expected = json.loads(Path(args.expected).read_text(encoding="utf-8"))
     if args.print_current:
