@@ -84,6 +84,12 @@ class TestBackupHostNetworkMode(unittest.TestCase):
             self._backup_vars({"NETWORK_MODE": "multi", "keep": 1}), {"keep": 1}
         )
 
+    def test_manager_ip_families_are_dropped_from_the_backup_copy(self):
+        self.assertEqual(
+            self._backup_vars({"NETWORK_IP_FAMILIES": ["ipv6", "ipv4"], "keep": 1}),
+            {"keep": 1},
+        )
+
     def test_backup_vars_without_network_mode_stay_untouched(self):
         self.assertEqual(self._backup_vars({"keep": 1}), {"keep": 1})
 
@@ -91,18 +97,32 @@ class TestBackupHostNetworkMode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             vars_path = Path(td) / "host_vars" / f"{ei._BACKUP}.yml"
             vars_path.parent.mkdir()
-            ei.dump_yaml(str(vars_path), {"NETWORK_MODE": "multi", "keep": 1})
+            ei.dump_yaml(
+                str(vars_path),
+                {
+                    "NETWORK_MODE": "multi",
+                    "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"],
+                    "keep": 1,
+                },
+            )
 
-            ei.drop_backup_network_mode(td)
+            ei.drop_backup_manager_vars(td)
 
             self.assertEqual(ei.load_yaml_any(str(vars_path)), {"keep": 1})
 
-    def test_the_backup_deploy_runs_on_host_vars_without_a_network_mode(self):
+    def test_the_backup_deploy_runs_on_host_vars_without_manager_vars(self):
         seen: dict = {}
         with tempfile.TemporaryDirectory() as td:
             vars_path = Path(td) / "host_vars" / f"{ei._BACKUP}.yml"
             vars_path.parent.mkdir()
-            ei.dump_yaml(str(vars_path), {"NETWORK_MODE": "multi", "keep": 1})
+            ei.dump_yaml(
+                str(vars_path),
+                {
+                    "NETWORK_MODE": "multi",
+                    "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"],
+                    "keep": 1,
+                },
+            )
 
             def deploy(**_kwargs):
                 seen.update(ei.load_yaml_any(str(vars_path)))
