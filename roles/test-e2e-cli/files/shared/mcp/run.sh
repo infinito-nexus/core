@@ -25,6 +25,9 @@ SLEEP_SECONDS=10
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+MCP_CORRELATION_ID="mcp-probe-$(cat /proc/sys/kernel/random/uuid)"
+export MCP_CORRELATION_ID
+
 case "${MCP_TEST_ENABLED}" in
     true) ;;
     false)
@@ -51,6 +54,7 @@ done
 
 if [[ -n "${MCP_SIDECAR_SERVICE}" ]]; then
     bash "${here}/isolation.sh"
+    bash "${here}/audit.sh" "$((MCP_DEADLINE_SECONDS - SECONDS))"
 fi
 
 echo "ALL CHECKS PASSED"
