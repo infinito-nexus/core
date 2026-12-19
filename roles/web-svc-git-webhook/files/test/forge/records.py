@@ -1,9 +1,11 @@
-"""Print the journald records the throwaway receiver must log for Gitea and GitLab.
-
+"""
 Args:
     argv[1]: the run ID.
     argv[2]: the direct push's commit.
     argv[3]: the merged push's commit.
+
+Outputs:
+    stdout: the journald records the throwaway receiver must log for Gitea and GitLab, as a JSON list.
 """
 
 import json

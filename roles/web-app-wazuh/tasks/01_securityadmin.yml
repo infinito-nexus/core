@@ -38,5 +38,5 @@
   ansible.builtin.shell: >-
     container exec {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
     sh -c {{ ('printf "%s\n" ' ~ (wazuh_securityadmin_digest.stdout | trim) ~ ' > ' ~ WAZUH_INDEXER_SECURITYADMIN_MARKER_CONTAINER) | quote }}
-  changed_when: false
+  changed_when: true
   when: wazuh_securityadmin is not skipped

@@ -1,11 +1,3 @@
-"""Map every OWASP Top 10:2025 category to the Wazuh rules that detect it.
-
-``roles/web-app-wazuh/files/wazuh/owasp.yml`` is the mapping: each category
-lists its rule IDs, or names why it has no log signal. Every listed rule
-carries the group ``owasp_2025_<category>`` and has a logtest sample, so the
-dashboard filters by category and the deploy proves each mapped rule fires.
-"""
-
 from __future__ import annotations
 
 import re
@@ -36,16 +28,17 @@ _CONSTANT = re.compile(
 
 
 def group(category: str) -> str:
-    """Return the Wazuh group of an OWASP category, e.g. ``owasp_2025_a07``.
-
+    """
     Args:
         category: ``A01`` to ``A10``.
+
+    Returns:
+        The Wazuh group of the OWASP category, e.g. ``owasp_2025_a07``.
     """
     return f"owasp_2025_{category.lower()}"
 
 
 def _base_ids(roles_dir: Path) -> dict[str, int]:
-    """Return every rule-ID variable of the manager's vars resolved to its number."""
     constants = {
         "GIT_SETTINGS": GIT_SETTINGS_RULE_IDS,
         "DEPLOYED_CODE": DEPLOYED_CODE_RULE_IDS,
@@ -66,14 +59,14 @@ def _base_ids(roles_dir: Path) -> dict[str, int]:
 
 
 def rule_groups(roles_dir: Path) -> dict[int, str]:
-    """Return the body of every rule with a fixed ID, keyed by that ID.
-
+    """
     Args:
         roles_dir: the directory holding every role.
 
     Returns:
-        The rule bodies of every role's ``files/wazuh/rules.xml`` and of the
-        manager's base rules, whose templated IDs resolve through its vars.
+        The body of every rule with a fixed ID, keyed by that ID: the rule
+        bodies of every role's ``files/wazuh/rules.xml`` and of the manager's
+        base rules, whose templated IDs resolve through its vars.
     """
     bodies: dict[int, str] = {}
     base_ids = _base_ids(roles_dir)
@@ -93,10 +86,12 @@ def rule_groups(roles_dir: Path) -> dict[int, str]:
 
 
 def sampled_rules(roles_dir: Path) -> set[int]:
-    """Return every rule ID some role's ``samples.yml`` proves.
-
+    """
     Args:
         roles_dir: the directory holding every role.
+
+    Returns:
+        Every rule ID some role's ``samples.yml`` proves.
     """
     rules: set[int] = set()
     for path in sorted(roles_dir.iterdir()):
@@ -113,11 +108,35 @@ def sampled_rules(roles_dir: Path) -> set[int]:
     return rules
 
 
-def owasp_errors(roles_dir: Path) -> list[str]:
-    """Check the OWASP mapping against the rules and samples.
+def _listed_rule_errors(
+    category: str, rule: int, bodies: dict[int, str], sampled: set[int]
+) -> list[str]:
+    if rule not in bodies:
+        return [f"{category}: rule {rule} does not exist"]
+    errors: list[str] = []
+    if group(category) not in bodies[rule]:
+        errors.append(f"{category}: rule {rule} lacks the group {group(category)}")
+    if rule not in sampled:
+        errors.append(f"{category}: rule {rule} has no logtest sample")
+    return errors
 
+
+def _category_rules(category: str, entry: Any) -> tuple[list[str], list[int]]:
+    if not isinstance(entry, dict):
+        return [f"{category}: missing from {MAPPING_FILE}"], []
+    rules = [int(rule) for rule in entry.get("rules") or []]
+    if not rules and not str(entry.get("reason") or "").strip():
+        return [f"{category}: maps no rule, so it needs a reason"], rules
+    return [], rules
+
+
+def owasp_errors(roles_dir: Path) -> list[str]:
+    """
     Args:
-        roles_dir: the directory holding every role.
+        roles_dir: the directory holding every role, among them the manager's
+            ``files/wazuh/owasp.yml``, which maps every OWASP Top 10:2025
+            category to the rule IDs that detect it, or names why it has no
+            log signal.
 
     Returns:
         One message per category that is missing, maps no rule without a
@@ -137,24 +156,11 @@ def owasp_errors(roles_dir: Path) -> list[str]:
     errors: list[str] = []
     listed: dict[int, str] = {}
     for category in CATEGORIES:
-        entry = mapping.get(category)
-        if not isinstance(entry, dict):
-            errors.append(f"{category}: missing from {MAPPING_FILE}")
-            continue
-        rules = entry.get("rules") or []
-        if not rules and not str(entry.get("reason") or "").strip():
-            errors.append(f"{category}: maps no rule, so it needs a reason")
+        category_errors, rules = _category_rules(category, mapping.get(category))
+        errors.extend(category_errors)
         for rule in rules:
-            listed[int(rule)] = category
-            if int(rule) not in bodies:
-                errors.append(f"{category}: rule {rule} does not exist")
-                continue
-            if group(category) not in bodies[int(rule)]:
-                errors.append(
-                    f"{category}: rule {rule} lacks the group {group(category)}"
-                )
-            if int(rule) not in sampled:
-                errors.append(f"{category}: rule {rule} has no logtest sample")
+            listed[rule] = category
+            errors.extend(_listed_rule_errors(category, rule, bodies, sampled))
     errors.extend(
         f"rule {rule} carries {group(category)}, but {MAPPING_FILE} does not list it there"
         for rule, body in sorted(bodies.items())

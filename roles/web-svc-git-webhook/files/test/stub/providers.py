@@ -1,9 +1,11 @@
-"""Print the WEBHOOK_PROVIDERS map of the throwaway receiver.
-
+"""
 Args:
     argv[1]: the GitHub and Gitea secret.
     argv[2]: the GitLab signing token.
     argv[3]: the base URL of the pull request API stub, plain http; its host is the one opted in to plain http.
+
+Outputs:
+    stdout: the WEBHOOK_PROVIDERS map of the throwaway receiver.
 """
 
 import json

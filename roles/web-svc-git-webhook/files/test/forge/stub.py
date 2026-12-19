@@ -1,18 +1,16 @@
-"""Host-local Gitea and GitLab API stub for the settings check.
-
-The first path segment picks the provider. Writes its port to a file once it
-listens.
-
+"""
 Args:
-    argv[1]: the file the port is written to.
+    argv[1]: the file the port is written to once the stub listens.
     argv[2]: the default branch.
+
+Outputs:
+    HTTP: a host-local Gitea and GitLab API for the settings check; the first path segment picks the provider.
 """
 
-import json
 import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlsplit
+
+from server import serve_on_free_port
 
 PORT_FILE, BRANCH = sys.argv[1], sys.argv[2]
 
@@ -64,25 +62,12 @@ def gitlab(parts):
     return answers.get(path)
 
 
-class Stub(BaseHTTPRequestHandler):
-    def do_GET(self):
-        provider, *parts = urlsplit(self.path).path.strip("/").split("/")
-        payload = (gitea if provider == "gitea" else gitlab)(parts)
-        status = 200 if payload is not None else 404
-        body = json.dumps(
-            payload if payload is not None else {"message": "Not Found"}
-        ).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        return
+def answer(path):
+    provider, *parts = urlsplit(path).path.strip("/").split("/")
+    payload = (gitea if provider == "gitea" else gitlab)(parts)
+    if payload is None:
+        return 404, {"message": "Not Found"}, {}
+    return 200, payload, {}
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
-with Path(PORT_FILE).open("w", encoding="utf-8") as port_file:
-    port_file.write(str(server.server_address[1]))
-server.serve_forever()
+serve_on_free_port(answer, PORT_FILE)

@@ -12,8 +12,7 @@ _CODE_RE = re.compile(r"[(]([0-9]+)[)]")
 def whodata_state(
     log: str, mode: str, active: bool, started: str, codes: dict[str, str]
 ) -> str:
-    """Return the who-data state line the agent reports to the manager.
-
+    """
     Args:
         log: syscheckd's ossec.log lines since its last start, newest first.
         mode: ``WAZUH_AGENT_FIM_WHODATA_MODE`` (``auto``, ``true`` or ``false``).
@@ -22,7 +21,7 @@ def whodata_state(
         codes: syscheckd message code to the state it stands for, in priority order.
 
     Returns:
-        ``whodata=<state> reason=<reason>``, or the state of the first code found in ``log``.
+        The who-data state line the agent reports to the manager, ``whodata=<state> reason=<reason>``, or the state of the first code found in ``log``.
     """
     if not active:
         reason = "no-bpf-lsm" if mode == "auto" else "switched-off"

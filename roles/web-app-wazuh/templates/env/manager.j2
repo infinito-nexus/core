@@ -1,3 +1,5 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
 API_PASSWORD={{ WAZUH_WUI_PASSWORD | dotenv_quote }}
 API_USERNAME={{ WAZUH_WUI_USERNAME }}
 FILEBEAT_SSL_VERIFICATION_MODE=full

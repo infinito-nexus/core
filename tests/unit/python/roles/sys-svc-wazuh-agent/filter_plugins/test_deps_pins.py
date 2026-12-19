@@ -4,12 +4,8 @@ import unittest
 from . import PROJECT_ROOT
 
 _spec = importlib.util.spec_from_file_location(
-    "wazuh_agent_deps",
-    PROJECT_ROOT
-    / "roles"
-    / "sys-svc-wazuh-agent"
-    / "filter_plugins"
-    / "wazuh_agent_deps.py",
+    "deps_pins",
+    PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / "filter_plugins" / "deps_pins.py",
 )
 _module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_module)

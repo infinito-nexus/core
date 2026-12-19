@@ -99,27 +99,26 @@ class LookupModule(LookupBase):
                 f"role_templates_expanded: role_templates must be a list, got {type(entries)}"
             )
 
-        out: list[dict] = []
-        for entry in entries:
-            if not isinstance(entry, dict):
-                raise AnsibleError(
-                    f"role_templates_expanded: every entry must be a dict, got {type(entry)}"
-                )
-            if "src_glob" in entry:
-                out.extend(_expand_glob_entry(entry, application_id))
-                continue
-            item = dict(entry)
-            for key, value in DEFAULTS.items():
-                item.setdefault(key, value)
-            out.append(item)
+        out = [
+            item for entry in entries for item in _expand_entry(entry, application_id)
+        ]
         for item in out:
             _require_resolved_dest(item)
         return [out]
 
 
-def _require_resolved_dest(item: dict) -> None:
-    """Fail on a dest that is empty, relative or still unrendered Jinja.
+def _expand_entry(entry: Any, application_id: str) -> list[dict]:
+    if not isinstance(entry, dict):
+        raise AnsibleError(
+            f"role_templates_expanded: every entry must be a dict, got {type(entry)}"
+        )
+    if "src_glob" in entry:
+        return _expand_glob_entry(entry, application_id)
+    return [{**DEFAULTS, **entry}]
 
+
+def _require_resolved_dest(item: dict) -> None:
+    """
     Args:
         item: one expanded template spec.
 

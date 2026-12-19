@@ -1,5 +1,3 @@
-"""Check that every role opts in to or out of Wazuh the one way."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -13,106 +11,115 @@ from utils.roles.applications.services.wazuh import (
     load_secret_probes,
     wazuh_dir,
 )
+from utils.roles.applications.services.wazuh.canary import local_http_port
 from utils.roles.applications.services.wazuh.log_files import HOST_LOG_FILES_KEY
 from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-OPT_IN_GATE = "{{ 'web-app-wazuh' in group_names }}"
-OPT_IN_KEYS = frozenset(
-    {"bond", "enabled", "shared", "rule_block", CANARY_KEY, HOST_LOG_FILES_KEY}
-)
+OPT_IN_KEYS = frozenset({"rule_block", CANARY_KEY, HOST_LOG_FILES_KEY})
 PROBE_KEYS = frozenset({"secret", "path", "data", "headers", "referer"})
 
 
-def opt_in_shape_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
-    """Check that every role opts into Wazuh, declares a canary and ships probes the one way.
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
+
+def _host_files_valid(host_files: Any) -> bool:
+    return isinstance(host_files, list) and all(
+        isinstance(path, str) and path.startswith(("/", "{{")) for path in host_files
+    )
+
+
+def _canary_errors(role: str, config: dict[str, Any], application: Any) -> list[str]:
+    if CANARY_KEY not in config:
+        return []
+    if config[CANARY_KEY] is not False:
+        return [
+            f"{role}: services.wazuh.{CANARY_KEY} may only be false; the canary "
+            f"is derived from services.{entity_name(role)}.ports.local.http"
+        ]
+    if local_http_port(application, entity_name(role)) is None:
+        return [
+            f"{role}: services.wazuh.{CANARY_KEY}: false is redundant, the role "
+            "publishes no local HTTP port"
+        ]
+    return []
+
+
+def _opt_in_errors(role: str, config: dict[str, Any], application: Any) -> list[str]:
+    errors: list[str] = []
+    derived = sorted(set(config) - OPT_IN_KEYS)
+    if derived:
+        errors.append(
+            f"{role}: services.wazuh sets {derived}; an opt-in sets only "
+            f"{sorted(OPT_IN_KEYS)}, the rest is derived"
+        )
+    if not _is_int(config.get("rule_block")):
+        errors.append(f"{role}: an opt-in needs an integer services.wazuh.rule_block")
+    if HOST_LOG_FILES_KEY in config and not _host_files_valid(
+        config[HOST_LOG_FILES_KEY]
+    ):
+        errors.append(
+            f"{role}: services.wazuh.{HOST_LOG_FILES_KEY} must list absolute host paths"
+        )
+    return [*errors, *_canary_errors(role, config, application)]
+
+
+def _probe_errors(role: str, probes: list[Any]) -> list[str]:
+    return [
+        f"{role}: every secret probe needs secret and path, got {probe}"
+        for probe in probes
+        if not isinstance(probe, dict)
+        or "secret" not in probe
+        or "path" not in probe
+        or set(probe) - PROBE_KEYS
+    ]
+
+
+def _role_errors(role: str, application: Any, roles_dir: Path) -> list[str]:
+    config = _wazuh_config(application)
+    probes = load_secret_probes(wazuh_dir(roles_dir, role) / PROBES_FILE)
+    if config is None:
+        if probes:
+            return [
+                f"{role}: ships {PROBES_FILE} but does not opt in with a rule block"
+            ]
+        return []
+    if config.get("enabled") is False:
+        if probes:
+            return [f"{role}: ships {PROBES_FILE} but opts out of Wazuh"]
+        return []
+    return [*_opt_in_errors(role, config, application), *_probe_errors(role, probes)]
+
+
+def opt_in_shape_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
+    """
     Args:
         applications: role id to merged application defaults, unrendered.
         roles_dir: the directory holding ``<role>/files/wazuh``.
 
     Returns:
         One message per role whose ``services.wazuh`` is neither an opt-out
-        (``enabled: false`` with a ``reason``) nor the opt-in
-        ``{bond: 1, enabled: <gate>, shared: <gate>, rule_block: <int>, canary: <bool>}`` (or ``enabled: true, shared: false`` for a provider most apps depend on)
-        with the gate ``{{ 'web-app-wazuh' in group_names }}``; that declares
-        a canary without ``services.<entity>.ports.local.http``; or that ships
+        (``enabled: false`` with a ``reason``) nor an opt-in that sets only an
+        integer ``rule_block``, optionally ``host_log_files`` (absolute host
+        paths) and ``canary: false`` (only on a role publishing
+        ``services.<entity>.ports.local.http``); or that ships
         ``files/wazuh/secret_probes.yml`` without a rule block or with a probe
-        lacking ``secret`` and ``path``.
+        lacking ``secret`` and ``path``. The host agent derives everything
+        else: an opt-in is collected and never shared, so it never pulls the
+        Wazuh stack into a deploy.
     """
     errors: list[str] = []
     for role in sorted(applications):
-        entity = entity_name(role)
-        if entity == PROVIDER_ENTITY:
-            continue
-        config = _wazuh_config(applications[role])
-        probes = load_secret_probes(wazuh_dir(roles_dir, role) / PROBES_FILE)
-        if config is None:
-            if probes:
-                errors.append(
-                    f"{role}: ships {PROBES_FILE} but does not opt in with a rule block"
-                )
-            continue
-        if config.get("enabled") is False:
-            if probes:
-                errors.append(f"{role}: ships {PROBES_FILE} but opts out of Wazuh")
-            continue
-        unknown = sorted(set(config) - OPT_IN_KEYS)
-        if unknown:
-            errors.append(f"{role}: services.wazuh carries unknown keys {unknown}")
-        if (config.get("enabled"), config.get("shared")) not in (
-            (OPT_IN_GATE, OPT_IN_GATE),
-            (True, False),
-        ):
-            errors.append(
-                f'{role}: services.wazuh must set enabled and shared both to "{OPT_IN_GATE}", '
-                "or enabled true and shared false for a provider most apps depend on, so it "
-                "never pulls the Wazuh stack into their deploys"
-            )
-        if config.get("bond") != 1:
-            errors.append(f"{role}: services.wazuh.bond must be 1")
-        if not isinstance(config.get("rule_block"), int) or isinstance(
-            config.get("rule_block"), bool
-        ):
-            errors.append(
-                f"{role}: an opt-in needs an integer services.wazuh.rule_block"
-            )
-        host_files = config.get(HOST_LOG_FILES_KEY, [])
-        if not isinstance(host_files, list) or not all(
-            isinstance(path, str) and (path.startswith("/") or path.startswith("{{"))
-            for path in host_files
-        ):
-            errors.append(
-                f"{role}: services.wazuh.{HOST_LOG_FILES_KEY} must list absolute host paths"
-            )
-        canary = config.get(CANARY_KEY, False)
-        if not isinstance(canary, bool):
-            errors.append(f"{role}: services.wazuh.{CANARY_KEY} must be true or false")
-        elif canary:
-            services = applications[role].get("services") or {}
-            port = (
-                ((services.get(entity) or {}).get("ports") or {}).get("local") or {}
-            ).get("http")
-            if port is None:
-                errors.append(
-                    f"{role}: declares the HTTP canary but services.{entity}.ports.local.http is not set"
-                )
-        errors.extend(
-            f"{role}: every secret probe needs secret and path, got {probe}"
-            for probe in probes
-            if not isinstance(probe, dict)
-            or "secret" not in probe
-            or "path" not in probe
-            or set(probe) - PROBE_KEYS
-        )
+        if entity_name(role) != PROVIDER_ENTITY:
+            errors.extend(_role_errors(role, applications[role], roles_dir))
     return errors
 
 
 def opt_out_errors(applications: dict[str, Any]) -> list[str]:
-    """Check that every role that switches Wazuh off says why.
-
+    """
     Args:
         applications: role id to merged application defaults, unrendered.
 

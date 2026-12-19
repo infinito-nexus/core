@@ -150,8 +150,9 @@
       -U {{ item.rule }}:{{ item.level }}:json 2>&1
     chdir: "{{ WAZUH_INSTANCE_DIR }}"
   loop: >-
-    {{ WAZUH_RULESET_ENTITIES | wazuh_docker_samples(wazuh_docker_healthchecks, WAZUH_DOCKER_APP_LEVEL,
-       WAZUH_DOCKER_OOM_LEVEL, WAZUH_DOCKER_FOREIGN_RULE_ID, WAZUH_DOCKER_FOREIGN_LEVEL) }}
+    {{ WAZUH_RULESET_ENTITIES | wazuh_docker_samples(wazuh_docker_healthchecks, {
+         'app': WAZUH_DOCKER_APP_LEVEL, 'oom': WAZUH_DOCKER_OOM_LEVEL,
+         'foreign_rule': WAZUH_DOCKER_FOREIGN_RULE_ID, 'foreign_level': WAZUH_DOCKER_FOREIGN_LEVEL}) }}
   loop_control:
     label: "{{ item.role }} → {{ item.rule }}"
   register: wazuh_ruleset_docker_samples

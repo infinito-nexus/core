@@ -39,10 +39,10 @@ def quote_for_dotenv(value: str) -> str:
 
 
 def _inherit_owner(path: Path, owner: os.stat_result) -> None:
-    """Give *path* the owner of the file it replaces, where the process may.
-
+    """
     Args:
-        path: the freshly written file.
+        path: the freshly written file, which gets the owner of the file it
+            replaces, where the process may.
         owner: the stat result of the file it replaces, or of its directory.
 
     Raises:

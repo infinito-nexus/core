@@ -38,7 +38,7 @@ apt-get $APT_OPTS update
 apt-get $APT_OPTS install -y --no-install-recommends git
 rm -rf "${APT_LISTS}"
 
-requirements=/opt/s1/requirements.txt
+requirements=/opt/s1/requirements/base.txt
 
 if [ "${S1_GPU}" = "true" ]; then
 	pip install --no-cache-dir -c "${requirements}" torch
@@ -49,7 +49,7 @@ else
 fi
 
 if [ "${S1_FLAVOR}" = "laya" ]; then
-	pip install --no-cache-dir "laya[${laya_extras}]" huggingface_hub -r "${requirements}" -r /opt/s1/requirements-laya.txt
+	pip install --no-cache-dir "laya[${laya_extras}]" huggingface_hub -r "${requirements}" -r /opt/s1/requirements/laya.txt
 	IFS=',' read -ra checkpoints <<<"${S1_LAYA_CHECKPOINTS}"
 	for checkpoint in "${checkpoints[@]}"; do
 		hf_download "${checkpoint}"

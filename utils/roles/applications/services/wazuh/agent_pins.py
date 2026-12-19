@@ -1,15 +1,3 @@
-"""Pin the Arch Linux agent source of every manager version the updater moves to.
-
-On Arch Linux, ``sys-svc-wazuh-agent`` builds the agent of the manager's
-version from Wazuh's release tarball, and only from source whose SHA-256 and
-``make deps`` manifest match ``WAZUH_AGENT_SOURCE_PINS`` in its
-``vars/main.yml``. A bump of ``web-app-wazuh``'s ``services.manager.version``
-without those pins fails every Arch deploy, so the Docker image updater
-computes them before it writes the new version, the same way the role's README
-describes: the tarball's SHA-256, then ``make -C src/src TARGET=agent deps``
-and ``files/shell/deps_manifest.sh`` in two fresh unpacks, which must agree.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -22,14 +10,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml_str
+from utils.roles.applications.services.wazuh import AGENT_ROLE
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MANAGER_ROLE = "web-app-wazuh"
-MANAGER_SERVICE = "manager"
-AGENT_ROLE = "sys-svc-wazuh-agent"
 PINS_KEY = "WAZUH_AGENT_SOURCE_PINS"
 SOURCE_URL = "https://github.com/wazuh/wazuh/archive/v{version}.tar.gz"
 DEPS_MANIFEST = Path("files") / "shell" / "deps_manifest.sh"
@@ -39,10 +25,10 @@ PIN_INDENT = "  "
 
 
 def fetch_tarball(version: str, dest: Path) -> None:
-    """Download the release tarball of *version* to *dest*.
-
+    """
     Args:
-        version: the Wazuh version, e.g. ``4.14.11``.
+        version: the Wazuh version whose release tarball is downloaded, e.g.
+            ``4.14.11``.
         dest: the file to write.
     """
     request = urllib.request.Request(  # noqa: S310 - fixed https:// GitHub release URL
@@ -56,8 +42,7 @@ def fetch_tarball(version: str, dest: Path) -> None:
 
 
 def _refuse_unsafe(members: list[tarfile.TarInfo], root: Path) -> None:
-    """Refuse members that would land outside the unpack directory.
-
+    """
     Args:
         members: the archive members, already stripped of the top directory.
         root: the unpack directory.
@@ -73,15 +58,14 @@ def _refuse_unsafe(members: list[tarfile.TarInfo], root: Path) -> None:
 
 
 def deps_manifest(tarball: Path, manifest_script: Path) -> dict[str, str]:
-    """Unpack *tarball* in a fresh directory, run ``make deps`` and hash every dependency.
-
+    """
     Args:
-        tarball: the release tarball.
+        tarball: the release tarball, unpacked in a fresh directory.
         manifest_script: the role's ``deps_manifest.sh``.
 
     Returns:
-        Each top-level entry of ``src/src/external`` mapped to the SHA-256 of its
-        file manifest.
+        Each top-level entry of ``src/src/external`` after ``make deps``
+        mapped to the SHA-256 of its file manifest.
 
     Raises:
         subprocess.CalledProcessError: ``make deps`` or the manifest script failed.
@@ -118,11 +102,10 @@ def deps_manifest(tarball: Path, manifest_script: Path) -> dict[str, str]:
 def source_pins(
     version: str,
     manifest_script: Path,
-    fetch: Callable[[str, Path], None] = fetch_tarball,
-    manifest: Callable[[Path, Path], dict[str, str]] = deps_manifest,
+    fetch: Callable[[str, Path], None],
+    manifest: Callable[[Path, Path], dict[str, str]],
 ) -> dict[str, object]:
-    """Return the ``WAZUH_AGENT_SOURCE_PINS`` entry of *version*.
-
+    """
     Args:
         version: the manager version the updater moves to.
         manifest_script: the role's ``deps_manifest.sh``.
@@ -130,7 +113,8 @@ def source_pins(
         manifest: hashes the dependencies of a tarball in one fresh unpack.
 
     Returns:
-        ``{source, deps}`` as the role compares them.
+        The ``WAZUH_AGENT_SOURCE_PINS`` entry ``{source, deps}`` of *version*
+        as the role compares them.
 
     Raises:
         RuntimeError: two fresh ``make deps`` runs disagree, so the
@@ -155,21 +139,25 @@ def source_pins(
 
 
 def pinned_versions(vars_text: str) -> set[str]:
-    """Return the versions *vars_text* already pins.
-
+    """
     Args:
         vars_text: the agent role's ``vars/main.yml``.
+
+    Returns:
+        The versions *vars_text* already pins.
     """
     return set((load_yaml_str(vars_text) or {}).get(PINS_KEY) or {})
 
 
 def with_pins(vars_text: str, version: str, pins: dict[str, object]) -> str:
-    """Return *vars_text* with *version*'s pins appended to ``WAZUH_AGENT_SOURCE_PINS``.
-
+    """
     Args:
         vars_text: the agent role's ``vars/main.yml``.
         version: the version to pin.
         pins: its ``{source, deps}``.
+
+    Returns:
+        *vars_text* with *version*'s pins appended to ``WAZUH_AGENT_SOURCE_PINS``.
 
     Raises:
         ValueError: the file has no ``WAZUH_AGENT_SOURCE_PINS`` block.
@@ -201,10 +189,12 @@ def with_pins(vars_text: str, version: str, pins: dict[str, object]) -> str:
 
 
 def pin_manager_bump(config_path: Path, version: str) -> Path | None:
-    """Pin *version*'s agent source before the manager moves to it.
-
+    """
     Args:
-        config_path: ``roles/web-app-wazuh/meta/services.yml``.
+        config_path: ``roles/web-app-wazuh/meta/services.yml``, whose
+            ``manager`` entry declares this function as its ``on_bump`` hook:
+            on Arch Linux the agent builds from source whose pins must exist
+            before the manager moves to *version*.
         version: the manager version the updater writes.
 
     Returns:
@@ -223,6 +213,6 @@ def pin_manager_bump(config_path: Path, version: str) -> Path | None:
     )
     if version in pinned_versions(text):
         return None
-    pins = source_pins(version, agent_dir / DEPS_MANIFEST)
+    pins = source_pins(version, agent_dir / DEPS_MANIFEST, fetch_tarball, deps_manifest)
     vars_path.write_text(with_pins(text, version, pins), encoding="utf-8")
     return vars_path

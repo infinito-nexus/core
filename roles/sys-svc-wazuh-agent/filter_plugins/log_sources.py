@@ -7,8 +7,7 @@ from typing import Any
 def wazuh_agent_log_files(
     collected: list[dict[str, Any]], docker_root: str
 ) -> list[dict[str, str]]:
-    """Return the agent's file sources of every collected app that logs to a volume.
-
+    """
     Args:
         collected: ``wazuh_ruleset``'s ``collected`` entries, each with its
             ``program`` and its ``files``: ``{volume, pattern, rotate}`` for a
@@ -16,7 +15,8 @@ def wazuh_agent_log_files(
         docker_root: Docker's root directory on this host (``DockerRootDir``).
 
     Returns:
-        ``[{location, program, rotate}]``: ``location`` is the host path the
+        The agent's file sources of every collected app that logs to a volume,
+        as ``[{location, program, rotate}]``: ``location`` is the host path the
         agent reads (a volume pattern inside the volume's data directory),
         ``program`` the app's tag the agent labels the lines with, ``rotate``
         whether the host rotates the file.

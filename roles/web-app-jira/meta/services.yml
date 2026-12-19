@@ -33,7 +33,6 @@ jira:
     stop_required: true
   enabled: false
   shared: true
-  access_log_days: 14
   healthcheck:
     flavor: curl
     hostname: localhost
@@ -88,8 +87,4 @@ docs:
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
 wazuh:
-  bond: 1
-  enabled: true
-  shared: false
   rule_block: 107000
-  canary: true

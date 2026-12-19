@@ -222,8 +222,4 @@ docs:
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
 wazuh:
-  bond: 1
-  enabled: true
-  shared: false
   rule_block: 106000
-  canary: true

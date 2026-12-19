@@ -1,42 +1,41 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
+# Args:
+#   $1  case:
+#         normal          1,000 numbered events at about 50/s
+#         burst-buffer    20,000 events as fast as one container prints, above the agent's EPS
+#         burst-journald  80,000 events within 30 s, above journald's docker.service limit
+#         outage-5        10 events/s while the manager is stopped for 5 minutes
+#         outage-15       120 events/s while the manager is stopped for 15 minutes, which overflows the buffer
+#         agent-restart   200 events while the agent is stopped
+#         restart-frozen  10 events/s; the manager stops, the agent restarts while its collector is frozen, the manager returns
+#         agent-down      the agent stopped past the health check's grace, then one health check run
+#         journal-check   an app error and a daemon error, then one journal health check run
 #
-# Criterion K measurements for the Wazuh host agent, dev stack only; never deployed, never run in CI.
-# Runs inside the dev container (make compose-exec) and prints one markdown result row per case.
-#
-# Usage: measure_k.sh <case>
-#   normal          1,000 numbered events at about 50/s
-#   burst-buffer    20,000 events as fast as one container prints, above the agent's EPS
-#   burst-journald  80,000 events within 30 s, above journald's docker.service limit
-#   outage-5        10 events/s while the manager is stopped for 5 minutes
-#   outage-15       120 events/s while the manager is stopped for 15 minutes, which overflows the buffer
-#   agent-restart   200 events while the agent is stopped
-#   restart-frozen  10 events/s; the manager stops, the agent restarts while its collector is frozen, the manager returns
-#   agent-down      the agent stopped past the health check's grace, then one health check run
-#   journal-check   an app error and a daemon error, then one journal health check run
-#
-# Env (all required):
-#   K_TAG            the opted-in journald tag the events use
-#   K_IMAGE          image of the throwaway log containers
-#   K_MANAGER        name of the Wazuh manager container
-#   K_LOGS_VOLUME    Docker volume holding the manager's logs
-#   K_MANAGER_CONF   the rendered manager ossec.conf on the host
-#   K_AGENT_STATE    the agent's wazuh-agentd.state
-#   K_HEALTH_UNIT    the agent health check's systemd service
-#   K_JOURNAL_UNIT   the journal health check's systemd service
-#   K_WATCH_TAG      journald tag of the collector freeze messages
-#   K_SETTLE_S       seconds the archive count must stay unchanged before counting
-#   K_MAX_WAIT_S     upper bound for that wait
+# Environment:
+#   K_TAG              the opted-in journald tag the events use
+#   K_IMAGE            image of the throwaway log containers
+#   K_MANAGER          name of the Wazuh manager container
+#   K_LOGS_VOLUME      Docker volume holding the manager's logs
+#   K_MANAGER_CONF     the rendered manager ossec.conf on the host
+#   K_AGENT_UNIT       the agent's systemd service
+#   K_AGENT_STATE      the agent's wazuh-agentd.state
+#   K_HEALTH_UNIT      the agent health check's systemd service
+#   K_JOURNAL_UNIT     the journal health check's systemd service
+#   K_WATCH_TAG        journald tag of the collector freeze messages
+#   K_SETTLE_S         seconds the archive count must stay unchanged before counting
+#   K_MAX_WAIT_S       upper bound for that wait
 #   K_SUPPRESSED_RULE  the Wazuh rule ID of journald's suppression message (WAZUH_JOURNALD_SUPPRESSED_RULE_ID)
 
 set -euo pipefail
 
 CASE="${1:?usage: measure_k.sh <case>}"
-: "${K_TAG:?}" "${K_IMAGE:?}" "${K_MANAGER:?}" "${K_LOGS_VOLUME:?}" "${K_MANAGER_CONF:?}"
+: "${K_TAG:?}" "${K_IMAGE:?}" "${K_MANAGER:?}" "${K_LOGS_VOLUME:?}" "${K_MANAGER_CONF:?}" "${K_AGENT_UNIT:?}"
 : "${K_AGENT_STATE:?}" "${K_HEALTH_UNIT:?}" "${K_JOURNAL_UNIT:?}" "${K_SETTLE_S:?}" "${K_MAX_WAIT_S:?}" "${K_WATCH_TAG:?}"
 : "${K_SUPPRESSED_RULE:?}"
 
 AGENT_DOWN_MARGIN_S=20
+SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
 RUN="$(date -u +%Y%m%dT%H%M%S)-$$"
 LABEL="infinito-wazuh-k=${RUN}"
@@ -51,8 +50,8 @@ restore() {
 	if [[ "$(docker inspect --type container -f '{{.State.Running}}' "${K_MANAGER}")" != "true" ]]; then
 		docker start "${K_MANAGER}" >/dev/null
 	fi
-	if ! systemctl is-active --quiet wazuh-agent; then
-		systemctl start wazuh-agent
+	if ! systemctl is-active --quiet "${K_AGENT_UNIT}"; then
+		systemctl start "${K_AGENT_UNIT}"
 	fi
 }
 trap restore EXIT
@@ -85,9 +84,11 @@ precondition() {
 	ARCHIVES_INODE="$(stat -c %i "${ARCHIVES}")"
 }
 
-# Param: the command and arguments to run in a throwaway K_IMAGE container that logs to journald under K_TAG.
+# Args:
+#   $@  the command and arguments to run in a throwaway K_IMAGE container that logs to journald under K_TAG
 log_container() {
-	docker run --rm --label "${LABEL}" --log-driver journald --log-opt "tag=${K_TAG}" "${K_IMAGE}" "$@" >/dev/null
+	docker run --rm --label "${LABEL}" --log-driver journald --log-opt "tag=${K_TAG}" \
+		-v "${SCRIPT_DIR}/emit.sh:/usr/local/bin/k-emit:ro" "${K_IMAGE}" "$@" >/dev/null
 }
 
 watch_journal() {
@@ -96,15 +97,15 @@ watch_journal() {
 }
 
 emit() {
-	log_container sh -c "i=1; while [ \$i -le $1 ]; do echo '${MARK} seq='\$i; i=\$((i + 1)); $2; done"
+	log_container sh /usr/local/bin/k-emit paced "${MARK}" "$1" "$2"
 }
 
 emit_rate() {
-	log_container sh -c "i=1; while [ \$i -le $1 ]; do e=\$((i + $2 - 1)); [ \$e -gt $1 ] && e=$1; seq \$i \$e | sed 's/^/${MARK} seq=/'; i=\$((e + 1)); sleep 1; done"
+	log_container sh /usr/local/bin/k-emit rate "${MARK}" "$1" "$2"
 }
 
 emit_fast() {
-	log_container sh -c "seq 1 $1 | sed 's/^/${MARK} seq=/'"
+	log_container sh /usr/local/bin/k-emit fast "${MARK}" "$1"
 }
 
 archived_seqs() {
@@ -128,24 +129,39 @@ alert_count() {
 	tail -c +"$((ALERTS_OFFSET + 1))" "${ALERTS}" | grep -ac "\"id\":\"$1\"" || [[ $? -eq 1 ]]
 }
 
+missing_ranges() {
+	local n="$1" seq i start=0 out=""
+	local -A seen=()
+	while read -r seq; do
+		seen["${seq}"]=1
+	done
+	for ((i = 1; i <= n + 1; i++)); do
+		if ((i <= n)) && [[ ! -v "seen[${i}]" ]]; then
+			((start)) || start="${i}"
+		elif ((start)); then
+			out+="${out:+, }${start}"
+			if ((start != i - 1)); then
+				out+="-$((i - 1))"
+			fi
+			start=0
+		fi
+	done
+	if [[ -n "${out}" ]]; then
+		echo "${out}"
+	else
+		echo "none"
+	fi
+}
+
 result_row() {
 	local name="$1" rate="$2" sent="$3" started="$4" journal archived missing summary duplicates suppressed
 	journal="$(journalctl --since "@${START_EPOCH}" -o cat "SYSLOG_IDENTIFIER=${K_TAG}" | grep -ac "^${MARK} seq=" || [[ $? -eq 1 ]])"
 	archived="$(archived_seqs | sort -un | wc -l)"
 	duplicates="$(archived_seqs | sort -n | uniq -d | wc -l)"
-	missing="$(archived_seqs | sort -un | awk -v n="${sent}" '
-		{ seen[$1] = 1 }
-		END {
-			out = ""; start = 0
-			for (i = 1; i <= n + 1; i++) {
-				if (i <= n && !(i in seen)) { if (!start) start = i }
-				else if (start) { out = out (out ? ", " : "") (start == i - 1 ? start : start "-" (i - 1)); start = 0 }
-			}
-			print (out ? out : "none")
-		}')"
+	missing="$(archived_seqs | missing_ranges "${sent}")"
 	summary="$(awk -F', ' '$0 == "none" { print "none"; next } { print NF " ranges, first " $1 ", last " $NF }' <<<"${missing}")"
 	suppressed="$(journalctl --since "@${START_EPOCH}" -o cat SYSLOG_IDENTIFIER=systemd-journald |
-		sed -n 's/^Suppressed \([0-9]*\) messages from docker\.service.*/\1/p' | awk '{ s += $1 } END { print s + 0 }')"
+		awk '/^Suppressed [0-9]+ messages from docker\.service/ { s += $2 } END { print s + 0 }')"
 	printf '| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n' \
 		"${name}" "${rate}" "${sent}" "${journal}" "${archived}" "$((sent - journal))" "$((journal - archived))" \
 		"${summary}" "${duplicates}" "${suppressed} ($(alert_count "${K_SUPPRESSED_RULE}"))" \
@@ -156,7 +172,7 @@ result_row() {
 
 agent_memory() {
 	local cgroup pid name
-	cgroup="/sys/fs/cgroup$(systemctl show -p ControlGroup --value wazuh-agent)"
+	cgroup="/sys/fs/cgroup$(systemctl show -p ControlGroup --value "${K_AGENT_UNIT}")"
 	while read -r pid; do
 		name="$(cat "/proc/${pid}/comm")"
 		case "${name}" in
@@ -221,7 +237,7 @@ run_restart_frozen() {
 	sleep 30
 	docker stop "${K_MANAGER}" >/dev/null
 	sleep 60
-	systemctl restart wazuh-agent
+	systemctl restart "${K_AGENT_UNIT}"
 	sleep 60
 	docker start "${K_MANAGER}" >/dev/null
 	wait
@@ -236,9 +252,9 @@ run_agent_restart() {
 	local started
 	precondition
 	started="$(date +%s)"
-	systemctl stop wazuh-agent
+	systemctl stop "${K_AGENT_UNIT}"
 	emit_fast 200
-	systemctl start wazuh-agent
+	systemctl start "${K_AGENT_UNIT}"
 	wait_connected
 	wait_settled
 	header
@@ -249,7 +265,7 @@ run_agent_down() {
 	local rc=0 alarm threshold
 	precondition
 	threshold="$(systemctl cat "${K_HEALTH_UNIT}" | grep -oP -- '--threshold \K[0-9]+')" || fail "no --threshold in ${K_HEALTH_UNIT}"
-	systemctl stop wazuh-agent
+	systemctl stop "${K_AGENT_UNIT}"
 	sleep "$((threshold + AGENT_DOWN_MARGIN_S))"
 	systemctl start "${K_HEALTH_UNIT}" || rc=$?
 	sleep 10
@@ -273,7 +289,7 @@ run_journal_check() {
 }
 
 case "${CASE}" in
-normal) run_load "normal" 1000 "sleep 0.02" ;;
+normal) run_load "normal" 1000 0.02 ;;
 burst-buffer) run_load "burst above the agent buffer" 20000 fast ;;
 burst-journald) run_load "burst above journald" 80000 fast ;;
 outage-5) run_outage 5 10 ;;

@@ -166,10 +166,6 @@ docs:
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
 wazuh:
-  bond: 1
-  enabled: true
-  shared: false
   rule_block: 107600
-  canary: true
   host_log_files:
     - "{{ [lookup('config', 'web-app-discourse', 'services.discourse.log_dir'), 'nginx', 'access.log'] | path_join }}"

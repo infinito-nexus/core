@@ -3,6 +3,8 @@ from __future__ import annotations
 import unittest
 import unittest.mock as mock
 
+from ansible.errors import AnsibleError
+
 from plugins.lookup.wazuh_agent import LookupModule
 from utils.roles.applications.services.wazuh import (
     AGENT_ACTIVE_RECONNECTS,
@@ -28,7 +30,9 @@ def _run(hostname: str, terms=(), groups=None):
             variables={
                 "inventory_hostname": hostname,
                 "DOMAIN_PRIMARY": "infinito.test",
-                "groups": groups or {},
+                "groups": groups
+                if groups is not None
+                else {"web-app-wazuh": [hostname]},
             },
         )
     assert calls == [["web-app-wazuh", "secrets.credentials.agent_key"]], calls
@@ -68,6 +72,12 @@ class TestWazuhAgent(unittest.TestCase):
         )
         self.assertEqual(len({e["id"] for e in entries}), 3)
         self.assertEqual(len({e["key"] for e in entries}), 3)
+
+    def test_an_inventory_without_a_manager_host_fails(self):
+        lm = LookupModule()
+        lm._templar = mock.MagicMock()
+        with self.assertRaisesRegex(AnsibleError, "web-app-wazuh"):
+            lm.run([], variables={"inventory_hostname": "localhost", "groups": {}})
 
     def test_a_node_reads_the_entry_the_manager_registers_for_it(self):
         groups = {"web-app-wazuh": ["mgr-01"], "svc-swarm-node": ["mgr-01", "node-02"]}

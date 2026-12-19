@@ -1,7 +1,6 @@
-"""Write the reviewed expected state the settings check compares against.
-
+"""
 Args:
-    argv[1]: the file to write.
+    argv[1]: the file the reviewed expected state the settings check compares against is written to.
     argv[2]: the organization or group name.
     argv[3]: the provider, ``github``, ``gitea`` or ``gitlab``.
 """

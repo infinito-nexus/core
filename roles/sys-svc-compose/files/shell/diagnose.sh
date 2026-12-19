@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-#
-# Environment: LOG_LINES, from diagnose.env next to the script.
-# Param: $1 the command:
-#   service-logs <service>  the last LOG_LINES lines of every task container of a swarm service, from journald
-#                           where the containers log there, otherwise through docker service logs
+# Environment:
+#   LOG_LINES         lines per service, from diagnose.env next to the script
+#   DOCKER_TIMEOUT_S  seconds each docker service call may take, from diagnose.env next to the script
+# Args:
+#   $1  the command:
+#         service-logs <service>  the last LOG_LINES lines of every task container of a swarm service, from journald
+#                                 where the containers log there, otherwise through docker service logs
 # Exit codes:
 #   0   the lines were printed
 #   1   neither journald nor docker service logs answered; the reason is printed
@@ -15,11 +17,12 @@ set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "$(realpath "$0")")/diagnose.env"
 : "${LOG_LINES:?LOG_LINES must be set in diagnose.env}"
+: "${DOCKER_TIMEOUT_S:?DOCKER_TIMEOUT_S must be set in diagnose.env}"
 
 service_logs() {
 	local svc="$1" names journal logs
 	local -a matches=()
-	if ! names="$(timeout 15 docker service ps --no-trunc --format '{{.Name}}.{{.ID}}' "${svc}" 2>/dev/null)"; then
+	if ! names="$(timeout "${DOCKER_TIMEOUT_S}" docker service ps --no-trunc --format '{{.Name}}.{{.ID}}' "${svc}" 2>/dev/null)"; then
 		names=""
 	fi
 	while IFS= read -r name; do
@@ -32,7 +35,7 @@ service_logs() {
 		printf '%s\n' "${journal}" | sed 's/^/    /'
 		return 0
 	fi
-	if ! logs="$(timeout 15 docker service logs --no-trunc --timestamps --tail "${LOG_LINES}" "${svc}" 2>&1)"; then
+	if ! logs="$(timeout "${DOCKER_TIMEOUT_S}" docker service logs --no-trunc --timestamps --tail "${LOG_LINES}" "${svc}" 2>&1)"; then
 		printf '  %s: docker service logs failed: %s\n' "${svc}" "${logs}"
 		return 1
 	fi

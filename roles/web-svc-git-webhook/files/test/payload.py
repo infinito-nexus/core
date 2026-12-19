@@ -1,4 +1,6 @@
-"""Print a synthetic GitHub webhook payload.
+"""
+Outputs:
+    stdout: a synthetic GitHub webhook payload.
 
 Args:
     argv[1]: the case: an event name, or ``push-forced``, ``push-deleted`` or ``push-workflow``.

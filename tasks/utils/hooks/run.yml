@@ -4,6 +4,6 @@
   ansible.builtin.include_role:
     name: "{{ stage_hook_role }}"
     tasks_from: "hooks/{{ stage_hook_point }}.yml"
-  loop: "{{ query('wazuh_stage_hooks', stage_hook_point) }}"
+  loop: "{{ query('stage_hooks',stage_hook_point) }}"
   loop_control:
     loop_var: stage_hook_role

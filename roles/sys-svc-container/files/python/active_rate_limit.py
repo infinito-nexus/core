@@ -8,20 +8,19 @@ SETTINGS = ("log-rate-limit-interval", "log-rate-limit-burst")
 def read(unit, setting):
     try:
         return str((EXPORT_DIR / f"{setting}:{unit}").readlink())
-    except OSError:
+    except FileNotFoundError:
         return "-"
 
 
 def main():
-    """Print the journald log rate limit systemd handed to a running unit.
-
-    systemd exports a unit's limit when the unit starts, as symlinks in /run/systemd/units.
-
+    """
     Args:
         argv[1]: the unit name, e.g. docker.service.
 
-    Prints:
-        "<interval usec> <burst>", each "-" when the unit started without its own limit.
+    Output:
+        "<interval usec> <burst>", the journald log rate limit systemd exported
+        to /run/systemd/units when the unit started, each "-" when the unit
+        started without its own limit.
     """
     unit = sys.argv[1]
     print(" ".join(read(unit, setting) for setting in SETTINGS))

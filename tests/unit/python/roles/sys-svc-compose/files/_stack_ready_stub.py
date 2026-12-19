@@ -85,7 +85,7 @@ def _install_stubs(stub_bin: Path) -> None:
     ):
         (stub_bin / name).write_text(body)
         (stub_bin / name).chmod(0o755)
-    (stub_bin / "diagnose.env").write_text("LOG_LINES=50\n")
+    (stub_bin / "diagnose.env").write_text("LOG_LINES=50\nDOCKER_TIMEOUT_S=15\n")
 
 
 def _stub_env(services: str, settings: dict, stub_bin: Path) -> dict[str, str]:

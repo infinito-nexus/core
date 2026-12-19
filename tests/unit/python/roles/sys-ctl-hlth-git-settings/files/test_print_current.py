@@ -38,7 +38,11 @@ class _StubHandler(BaseHTTPRequestHandler):
         super().__init__(*args)
 
     def do_GET(self):
-        value = self.values.get(self.path, script.CheckError("missing"))
+        value = (
+            self.values[self.path]
+            if self.path in self.values
+            else script.CheckError("missing")
+        )
         status, payload = (
             (404, {"message": "Not Found"})
             if value is None or isinstance(value, script.CheckError)

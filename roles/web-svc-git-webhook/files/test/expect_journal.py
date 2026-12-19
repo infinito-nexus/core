@@ -1,7 +1,4 @@
-"""Wait until journald holds a JSON line for every expected record.
-
-Fails as soon as a secret or payload text shows up under the tag.
-
+"""
 Args:
     argv[1]: the journald tag.
     argv[2]: the Unix time to read from.
@@ -14,7 +11,7 @@ Environment:
 
 Exit codes:
     0: every record was found; one PASS line per record.
-    1: a record is missing at the deadline, or a secret leaked.
+    1: a record is missing at the deadline, or a secret or payload text showed up under the tag.
 """
 
 import json

@@ -39,7 +39,7 @@ function load(names, fetch, canaryApps) {
       },
       "./_shared": { env: { appBaseUrl: "http://wazuh.example.onion" } },
     },
-    {},
+    { console, setTimeout, clearTimeout },
   );
   return { ...internals, titles, skips };
 }
@@ -74,6 +74,35 @@ test("the hits of a 200 answer are returned", async () => {
     [],
   );
   assert.deepEqual(await searchAlerts({ request: {} }, "pixelfed-pw-1"), hits);
+});
+
+test("only an index pattern the test created is deleted", async () => {
+  const deleted = [];
+  const page = { request: { delete: async (url) => deleted.push(url) && { status: () => 200 } } };
+  const { removeAlertsIndexPattern } = load(["removeAlertsIndexPattern"], NO_FETCH, []);
+  await removeAlertsIndexPattern(page, { id: "found", created: false });
+  await removeAlertsIndexPattern(page, { id: "wazuh-alerts-*", created: true });
+  assert.deepEqual(deleted, ["http://wazuh.example.onion/api/saved_objects/index-pattern/wazuh-alerts-*"]);
+});
+
+test("a failed index pattern delete warns instead of masking the test result", async () => {
+  const page = {
+    request: {
+      delete: async () => {
+        throw new Error("socket hang up");
+      },
+    },
+  };
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (message) => warnings.push(message);
+  try {
+    const { removeAlertsIndexPattern } = load(["removeAlertsIndexPattern"], NO_FETCH, []);
+    await removeAlertsIndexPattern(page, { id: "wazuh-alerts-*", created: true });
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(warnings, ["deleting index pattern wazuh-alerts-* failed: socket hang up"]);
 });
 
 test("every app that declares a canary gets its own dashboard test", () => {

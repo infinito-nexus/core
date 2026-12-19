@@ -6,6 +6,8 @@ WEBSERVER_CPUS_EFFECTIVE: "{{ lookup('webserver_resource', 'cpus') }}"
 GUNICORN_ACCESS_LOG_ARGS: >-
   --access-logfile - --access-logformat '%(h)s %(t)s "%(m)s %(U)s" %(s)s %(b)s'
 
+ACCESS_LOG_DAYS: 14
+
 WEBSERVER_WORKER_PROCESSES: >-
   {{
     1 if (WEBSERVER_CPUS_EFFECTIVE | float) < 1

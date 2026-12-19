@@ -1,7 +1,4 @@
 ---
-# Matrix-deploy variant overrides for web-svc-git-webhook.
-# See docs/contributing/artefact/files/role/variants.md for the file format.
-
 - services:
     container_backup:
       enabled: true

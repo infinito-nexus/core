@@ -12,7 +12,8 @@ On every agent host the check fails when:
 
 - the `wazuh-agent` unit is not active;
 - `wazuh-agentd` is not running although the unit is active (the unit keeps `RemainAfterExit=yes`, so it stays active when the daemons die);
-- `wazuh-agentd` reports itself not `connected` in `var/run/wazuh-agentd.state` and its last ACK from the manager is older than the threshold.
+- `wazuh-agentd` reports itself not `connected` in `var/run/wazuh-agentd.state` and its last ACK from the manager is older than the threshold;
+- `wazuh-logcollector` is frozen (process state `T`) although `wazuh-agentd` holds no offline lock (`queue/sockets/.wait`), checked again after a short grace (`HLTH_WAZUH_AGENT_COLLECTOR_GRACE`) so a resume that is still under way does not alert.
 
 On every agent host it also fails when the host clock is not synchronized (`timedatectl` `NTPSynchronized` is not `yes`), because Wazuh event times are only as good as the clock (policy P4).
 

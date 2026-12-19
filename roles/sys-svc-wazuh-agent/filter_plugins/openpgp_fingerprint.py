@@ -32,13 +32,12 @@ def _packet(data):
 
 
 def openpgp_fingerprint(armored):
-    """Return the fingerprint of the primary key in an ASCII-armored OpenPGP public key.
-
+    """
     Args:
-        armored: the key as text, e.g. from ``slurp`` and ``b64decode``.
+        armored: the ASCII-armored OpenPGP public key as text, e.g. from ``slurp`` and ``b64decode``.
 
     Returns:
-        The v4 fingerprint as 40 upper-case hex digits, the form ``gpg --with-colons`` prints in its ``fpr`` line.
+        The primary key's v4 fingerprint as 40 upper-case hex digits, the form ``gpg --with-colons`` prints in its ``fpr`` line.
 
     Raises:
         AnsibleFilterError: the text is no armored public key or its primary key is not version 4.

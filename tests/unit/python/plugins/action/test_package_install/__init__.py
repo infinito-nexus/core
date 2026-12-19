@@ -1,14 +1,8 @@
 import unittest.mock as mock
 
 from plugins.action.package_install import ActionModule
-from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
-from utils.packages.plan import HOST_ARCHITECTURE_VAR
 
 QUERY = "ansible.builtin.command"
-BY_KERNEL = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"))[
-    HOST_ARCHITECTURE_VAR
-]
 
 
 def modules(execute) -> list[str]:

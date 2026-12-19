@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import sys
-import unittest
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +26,7 @@ def call(applications: Any, application_id: str, **kwargs: Any) -> str:
     return compose_volumes(applications, application_id, **kwargs)
 
 
-class ComposeVolumesCase(unittest.TestCase):
+class ComposeVolumesCase:
     def _parse_yaml(self, rendered: str) -> dict[str, Any]:
         self.assertIsInstance(rendered, str)
         data = load_yaml_str(rendered) if rendered.strip() else {}

@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-#
-# web-svc-git-webhook role test, dev and CI only (criterion G, webhook part):
-#   every watched GitHub event, signed like GitHub signs it, is accepted by the deployed receiver and logged;
-#   unsigned, wrongly signed, replayed, oversized and malformed requests are refused and logged;
-#   a push to a repository's default branch whose commit has no merged pull request is logged as a direct push,
-#   checked through a second, throwaway receiver that asks a local GitHub API stub instead of api.github.com;
-#   the deployed settings check, run against a host-local API stub, reports nothing for a matching state, one finding
-#   per drifted field for a drifted state, and a failed check (not "no drift") for a rejected token and a rate limit.
-#   Every outcome is checked as a JSON line in journald under its tag, and no secret or payload text reaches journald.
-#   When the Wazuh manager runs on this host (WAZUH_MANAGER_LOCAL=true), each logged outcome must also raise its alert.
-#
-# Env (all required; the role's test.env carries them):
+
+# Environment:
 #   API_TIMEOUT              seconds the throwaway receiver's GitHub API request may take
 #   TAG                      the receiver's journald tag, its application_id
 #   DEFAULT_BRANCH           the default branch the synthetic payloads give their repository
@@ -23,8 +13,10 @@
 #   RECEIVER_IMAGE           image the receiver runs in
 #   RECEIVER_PATH            path GitHub posts to
 #   RECEIVER_PORT            port the receiver listens on inside its container
-#   RECEIVER_SCRIPT          the receiver script on the host
+#   RECEIVER_FILES           comma-separated host:container:ro mounts of the receiver's own files
+#   RECEIVER_STATEMENTS_TARGET  where the receiver's container mounts its SQL statements
 #   RECEIVER_TARGET          where the receiver's container mounts the receiver script
+#   STATE_DB                 the receiver's replay store inside its container
 #   RECEIVER_URL             the deployed receiver's local base URL
 #   RETRIES, SLEEP_SECONDS   polling for a journald line or an alert
 #   SETTINGS_DRIFT_RULE, SETTINGS_PRT_RULE, SETTINGS_FAILED_RULE, SETTINGS_UNSUPPORTED_RULE
@@ -40,7 +32,8 @@ set -euo pipefail
 HERE="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 
 : "${API_TIMEOUT:?}" "${TAG:?}" "${PACKAGE_HOST:?}" "${PACKAGE_TARGET:?}" "${RECEIVER_TARGET:?}" "${DEFAULT_BRANCH:?}" "${MANAGER_LOGS_VOLUME?}" "${MAX_BYTES:?}" "${RECEIVER_HOST:?}"
-: "${RECEIVER_IMAGE:?}" "${RECEIVER_PATH:?}" "${RECEIVER_PORT:?}" "${RECEIVER_SCRIPT:?}" "${RECEIVER_URL:?}"
+: "${RECEIVER_IMAGE:?}" "${RECEIVER_PATH:?}" "${RECEIVER_PORT:?}" "${RECEIVER_FILES:?}" "${RECEIVER_URL:?}"
+: "${RECEIVER_STATEMENTS_TARGET:?}" "${STATE_DB:?}"
 : "${RETRIES:?}" "${SETTINGS_SCRIPT:?}" "${SETTINGS_TAG:?}" "${SLEEP_SECONDS:?}" "${WAZUH_MANAGER_LOCAL:?}"
 : "${SETTINGS_DRIFT_RULE:?}" "${SETTINGS_PRT_RULE:?}" "${SETTINGS_FAILED_RULE:?}" "${SETTINGS_UNSUPPORTED_RULE:?}"
 : "${WEBHOOK_SECRET:?}"
@@ -76,8 +69,7 @@ BODY_FILE="$(mktemp)"
 MERGED_SHA="1111111111111111111111111111111111111111"
 DIRECT_SHA="2222222222222222222222222222222222222222"
 TIMEOUT="$((RETRIES * SLEEP_SECONDS))"
-STUB_PORT=8080
-
+STUB_PORT="${RECEIVER_PORT}"
 
 SETTINGS_DIR="$(mktemp -d)"
 cleanup() {
@@ -100,7 +92,7 @@ payload() {
 	python3 "${HERE}/payload.py" "$1" "${DEFAULT_BRANCH}" "$2" "${RUN}"
 }
 
-# Param: $1 the webhook secret, handed to python3 in its environment, never in its argv; stdin the body to sign.
+# Param: $1 - the webhook secret, handed to python3 in its environment, never in its argv; stdin carries the body to sign.
 sign() {
 	SIGN_SECRET="$1" python3 "${HERE}/sign.py"
 }
@@ -127,21 +119,25 @@ expect_status() {
 	pass "$3: HTTP $1"
 }
 
-# Param: $1 journald tag; $2 JSON list of records, each a subset of fields one logged JSON line must carry.
+# Param: $1 - the journald tag; $2 is the JSON list of records, each a subset of fields one logged JSON line must carry.
 expect_journal() {
 	python3 "${HERE}/expect_journal.py" "$1" "${START}" "${TIMEOUT}" "$2" || fail "journald under $1"
 }
 
-wait_alert() {
-	local delivery="$1" rule="$2" attempt
+# Param: $1 - what is awaited, named when it times out; the remaining arguments are the command that succeeds once it holds.
+wait_for() {
+	local what="$1" attempt
+	shift
 	for ((attempt = 1; attempt <= RETRIES; attempt++)); do
-		if python3 "${HERE}/alert_seen.py" "${ALERTS}" "${delivery}" "${rule}"; then
-			pass "rule ${rule} for ${delivery}"
-			return 0
-		fi
+		"$@" && return 0
 		sleep "${SLEEP_SECONDS}"
 	done
-	fail "no alert ${rule} for ${delivery}"
+	fail "timed out waiting for ${what}"
+}
+
+wait_alert() {
+	wait_for "alert $2 for $1" python3 "${HERE}/alert_seen.py" "${ALERTS}" "$1" "$2"
+	pass "rule $2 for $1"
 }
 
 DEPLOYED="${RECEIVER_URL}${RECEIVER_PATH}"
@@ -182,22 +178,24 @@ fi
 
 container network create --label "${LABEL}" "${NETWORK}" >/dev/null
 container run --detach --name="github-api-stub-${RUN}" --label="${LABEL}" --network="${NETWORK}" \
-	--network-alias=github-api-stub "${RECEIVER_IMAGE}" python3 -c "$(<"${HERE}/merged_pr_stub.py")" "${MERGED_SHA}" "${DEFAULT_BRANCH}" "${STUB_PORT}" >/dev/null
+	--network-alias=github-api-stub --volume="${HERE}/stub/server.py:/stub/server.py:ro" \
+	--volume="${HERE}/forge/merged_pr_stub.py:/stub/merged_pr_stub.py:ro" \
+	"${RECEIVER_IMAGE}" python3 /stub/merged_pr_stub.py "${MERGED_SHA}" "${DEFAULT_BRANCH}" "${STUB_PORT}" >/dev/null
 GITLAB_SIGNING_TOKEN="whsec_$(printf '%s' "${STUB_SECRET}" | base64 -w0)"
-STUB_PROVIDERS="$(python3 "${HERE}/stub_providers.py" "${STUB_SECRET}" "${GITLAB_SIGNING_TOKEN}" "http://github-api-stub:${STUB_PORT}")"
+STUB_PROVIDERS="$(python3 "${HERE}/stub/providers.py" "${STUB_SECRET}" "${GITLAB_SIGNING_TOKEN}" "http://github-api-stub:${STUB_PORT}")"
+IFS=, read -ra RECEIVER_MOUNTS <<<"${RECEIVER_FILES}"
 container run --detach --name="git-webhook-test-${RUN}" --label="${LABEL}" --network="${NETWORK}" \
 	--log-driver=journald --log-opt="tag=${TAG}" --publish="127.0.0.1::${RECEIVER_PORT}" \
-	--volume="${RECEIVER_SCRIPT}:${RECEIVER_TARGET}:ro" --volume="${PACKAGE_HOST}:${PACKAGE_TARGET}:ro" \
+	"${RECEIVER_MOUNTS[@]/#/--volume=}" --volume="${PACKAGE_HOST}:${PACKAGE_TARGET}:ro" --tmpfs="$(dirname "${STATE_DB}")" \
 	--env=WEBHOOK_PROVIDERS="${STUB_PROVIDERS}" --env=WEBHOOK_PORT="${RECEIVER_PORT}" \
-	--env=WEBHOOK_MAX_BYTES="${MAX_BYTES}" --env=WEBHOOK_STATE_DB=/tmp/deliveries.sqlite --env=WEBHOOK_REPLAY_DAYS=1 \
+	--env=WEBHOOK_MAX_BYTES="${MAX_BYTES}" --env=WEBHOOK_STATE_DB="${STATE_DB}" --env=WEBHOOK_REPLAY_DAYS=1 \
+	--env=WEBHOOK_STATEMENTS="${RECEIVER_STATEMENTS_TARGET}" \
 	--env=WEBHOOK_API_TIMEOUT="${API_TIMEOUT}" \
 	--env=WEBHOOK_PR_ATTEMPTS=2 --env=WEBHOOK_PR_DELAY=1 --env=WEBHOOK_PR_QUEUE=8 --env=PYTHONUNBUFFERED=1 \
 	"${RECEIVER_IMAGE}" python3 "${RECEIVER_TARGET}" >/dev/null
-STUB_URL="http://$(container port "git-webhook-test-${RUN}" "${RECEIVER_PORT}/tcp" | head -1)${RECEIVER_PATH}"
-for ((attempt = 1; attempt <= RETRIES; attempt++)); do
-	curl -sf --connect-timeout 5 --max-time 10 -o /dev/null "${STUB_URL%"${RECEIVER_PATH}"}/healthz" && break
-	sleep "${SLEEP_SECONDS}"
-done
+RECEIVER_BASE="http://$(container port "git-webhook-test-${RUN}" "${RECEIVER_PORT}/tcp" | head -1)"
+STUB_URL="${RECEIVER_BASE}${RECEIVER_PATH}"
+wait_for "the throwaway receiver" curl -sf --connect-timeout 5 --max-time 10 -o /dev/null "${RECEIVER_BASE}/healthz"
 
 expect_status "$(post "${STUB_URL}" "${STUB_SECRET}" push "test-${RUN}-direct" "$(payload push-forced "${DIRECT_SHA}")")" 202 "direct push accepted"
 expect_status "$(post "${STUB_URL}" "${STUB_SECRET}" push "test-${RUN}-merged" "$(payload push-forced "${MERGED_SHA}")")" 202 "merged push accepted"
@@ -209,12 +207,11 @@ if [[ -n "${ALERTS}" ]]; then
 	wait_alert "test-${RUN}-direct" 101113
 fi
 
-# Param: $1 provider (gitea or gitlab); $2 base URL of the receiver; $3 delivery; $4 commit; $5 how to sign: valid, bad or none.
+# Param: $1 - the provider, gitea or gitlab; $2 is the receiver's base URL, $3 the delivery, $4 the commit and $5 how to sign: valid, bad or none.
 forge_post() {
 	SIGN_SECRET="${STUB_SECRET}" GITLAB_SIGNING_TOKEN="${GITLAB_SIGNING_TOKEN}" python3 "${HERE}/forge/post.py" "$@" "${DEFAULT_BRANCH}"
 }
 
-RECEIVER_BASE="${STUB_URL%"${RECEIVER_PATH}"}"
 for forge in gitea gitlab; do
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-direct" "${DIRECT_SHA}" valid)" 202 "${forge} direct push accepted"
 	expect_status "$(forge_post "${forge}" "${RECEIVER_BASE}" "test-${RUN}-${forge}-merged" "${MERGED_SHA}" valid)" 202 "${forge} merged push accepted"
@@ -229,13 +226,9 @@ if [[ -n "${ALERTS}" ]]; then
 	done
 fi
 
-python3 "${HERE}/settings/stub.py" "${SETTINGS_DIR}/port" "${DEFAULT_BRANCH}" &
+PYTHONPATH="${HERE}/stub" python3 "${HERE}/settings/stub.py" "${SETTINGS_DIR}/port" "${DEFAULT_BRANCH}" &
 echo $! >"${SETTINGS_DIR}/stub.pid"
-for ((attempt = 1; attempt <= RETRIES; attempt++)); do
-	[[ -s "${SETTINGS_DIR}/port" ]] && break
-	sleep "${SLEEP_SECONDS}"
-done
-[[ -s "${SETTINGS_DIR}/port" ]] || fail "the GitHub settings API stub did not start"
+wait_for "the GitHub settings API stub" test -s "${SETTINGS_DIR}/port"
 printf 'stub-token' >"${SETTINGS_DIR}/token"
 
 for mode in match drift fail; do
@@ -247,13 +240,9 @@ done
 
 python3 "${HERE}/settings/summary.py" "${SETTINGS_DIR}" "${RUN}" || fail "GitHub settings check output"
 
-python3 "${HERE}/forge/stub.py" "${SETTINGS_DIR}/forge-port" "${DEFAULT_BRANCH}" &
+PYTHONPATH="${HERE}/stub" python3 "${HERE}/forge/stub.py" "${SETTINGS_DIR}/forge-port" "${DEFAULT_BRANCH}" &
 echo $! >"${SETTINGS_DIR}/forge.pid"
-for ((attempt = 1; attempt <= RETRIES; attempt++)); do
-	[[ -s "${SETTINGS_DIR}/forge-port" ]] && break
-	sleep "${SLEEP_SECONDS}"
-done
-[[ -s "${SETTINGS_DIR}/forge-port" ]] || fail "the Gitea and GitLab settings API stub did not start"
+wait_for "the Gitea and GitLab settings API stub" test -s "${SETTINGS_DIR}/forge-port"
 for forge in gitea gitlab; do
 	python3 "${HERE}/expected_state.py" "${SETTINGS_DIR}/${forge}.json" "forge-${forge}-${RUN}" "${forge}"
 	python3 "${SETTINGS_SCRIPT}" --provider="${forge}" --api-url="http://127.0.0.1:$(cat "${SETTINGS_DIR}/forge-port")/${forge}" \

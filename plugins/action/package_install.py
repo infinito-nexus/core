@@ -43,6 +43,7 @@ from typing import Any
 
 from ansible.errors import AnsibleActionFail, AnsibleError
 from ansible.plugins.action import ActionBase
+from ansible.template import trust_as_template
 
 from utils.packages.calls import (
     GENERIC_PACKAGE,
@@ -71,7 +72,6 @@ from utils.packages.plan import (
 )
 from utils.packages.registry import build_registry, project_root_from_env, resolve
 from utils.packages.schema import ROLE_FILE_META_PACKAGES, PackagesShapeError
-from utils.templating.ansible import _trust_as_template
 
 
 class ActionModule(ActionBase):
@@ -242,7 +242,7 @@ class ActionModule(ActionBase):
     ) -> dict[str, Any]:
         version = None
         if pin is not None:
-            version = str(self._templar.template(_trust_as_template(pin))).strip()
+            version = str(self._templar.template(trust_as_template(pin))).strip()
             if not version:
                 raise AnsibleActionFail(
                     f"package_install: the version {pin!r} renders empty."

@@ -1,10 +1,12 @@
-"""Print the journald records the deployed receiver must log for this run.
-
+"""
 Args:
     argv[1]: the run ID.
     argv[2]: the number N of accepted cases.
     argv[3:3+N]: the accepted cases.
     rest: the rejected deliveries, then as many outcomes (``<reason>:<rule>``).
+
+Outputs:
+    stdout: the journald records the deployed receiver must log for this run, as a JSON list.
 """
 
 import json

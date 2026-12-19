@@ -1,18 +1,12 @@
-"""Send an app's secret probes and print every synthetic secret they carried.
-
-An app declares its probes in ``files/wazuh/secret_probes.yml``: requests
-through its own paths, each carrying one synthetic secret, so check I can
-prove the secret never reaches Wazuh. The deploy hands them over as JSON.
-Each probe is a mapping with:
-
-    secret: the probe's name; the secret is ``SYNTH<NAME>-<run>`` in capitals.
-    path: the request path, ``{secret}`` replaced by the secret.
-    data: optional form fields, ``{secret}`` replaced; the request is a POST.
-    headers: optional request headers, ``{secret}`` replaced.
-    referer: optional ``Referer`` path on the app, ``{secret}`` replaced.
-
+"""
 Args:
-    argv[1]: the probes, a JSON list.
+    argv[1]: the probes of ``files/wazuh/secret_probes.yml``, a JSON list;
+        each probe is a mapping with
+        ``secret`` (the probe's name; the secret is ``SYNTH<NAME>-<run>`` in capitals),
+        ``path`` (the request path, ``{secret}`` replaced by the secret),
+        ``data`` (optional form fields, ``{secret}`` replaced; the request is a POST),
+        ``headers`` (optional request headers, ``{secret}`` replaced) and
+        ``referer`` (optional ``Referer`` path on the app, ``{secret}`` replaced).
     argv[2]: the app's local base URL.
     argv[3]: the app's ``Host`` header.
     argv[4]: the run ID.

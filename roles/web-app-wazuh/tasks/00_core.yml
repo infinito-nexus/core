@@ -29,7 +29,7 @@
 
 - name: "📄 Render Wazuh config files bind-mounted into manager/indexer/dashboard"
   stack_host_template:
-    src: "{{ item }}.j2"
+    src: "config/{{ item }}.j2"
     dest: "{{ [ WAZUH_INSTANCE_DIR, item ] | path_join }}"
     mode: "0644"
   loop:
@@ -40,21 +40,6 @@
     - roles_mapping.yml
     - opensearch_dashboards.yml
     - wazuh.yml
-  notify: compose-up
-
-- name: "📄 Render the per-service env files of Wazuh"
-  stack_host_template:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
-    mode: "0640"
-    force: true
-  loop:
-    - { src: manager.env.j2, dest: "{{ WAZUH_MANAGER_ENV_FILE }}" }
-    - { src: dashboard.env.j2, dest: "{{ WAZUH_DASHBOARD_ENV_FILE }}" }
-    - { src: indexer.env.j2, dest: "{{ WAZUH_INDEXER_ENV_FILE }}" }
-    - { src: certs_generator.env.j2, dest: "{{ WAZUH_CERTS_GENERATOR_ENV_FILE }}" }
-  loop_control:
-    label: "{{ item.src }}"
   notify: compose-up
 
 - name: "🔐 Render the Wazuh enrollment password file"

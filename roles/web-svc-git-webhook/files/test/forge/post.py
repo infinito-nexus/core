@@ -1,4 +1,6 @@
-"""Post one Gitea or GitLab push delivery and print the HTTP status.
+"""
+Outputs:
+    stdout: the HTTP status of the one Gitea or GitLab push delivery posted.
 
 Args:
     argv[1]: the provider, ``gitea`` or ``gitlab``.

@@ -91,17 +91,18 @@ def manager_args(
     version: str | None,
     disable_excludes: str | None,
 ) -> dict[str, Any]:
-    """Return a GENERIC_PACKAGE call's arguments for the host's package manager.
-
-    The manager's fixed arguments (``MANAGER_ARGS``) always apply. An exact
-    version overrides the role's own hold (apt) for that one install; on the
-    dnf family, ``disable_excludes`` lifts the given repository's excludes only.
-
+    """
     Args:
         pkg_mgr: the host's ``ansible_facts.pkg_mgr``.
         args: the call's arguments, with ``name`` as a list.
-        version: rendered exact version, None for any version.
-        disable_excludes: repository id whose excludes the install may lift.
+        version: rendered exact version, None for any version; it overrides
+            the role's own hold (apt) for that one install.
+        disable_excludes: repository id whose excludes the install may lift,
+            on the dnf family only.
+
+    Returns:
+        A GENERIC_PACKAGE call's arguments for the host's package manager,
+        always including the manager's fixed ``MANAGER_ARGS``.
 
     Raises:
         ValueError: a version is pinned on a manager without a pin format.

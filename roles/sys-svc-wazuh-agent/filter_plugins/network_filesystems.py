@@ -19,13 +19,12 @@ NETWORK_FSTYPES = frozenset(
 
 
 def network_filesystems(results):
-    """Return the checkouts that live on a network filesystem.
-
+    """
     Args:
         results: the ``results`` of a looped ``findmnt --output FSTYPE --target <item>`` command.
 
     Returns:
-        One ``"<path> (<fstype>)"`` per result whose filesystem type is a network one; ``fuse.<type>`` counts as ``<type>``.
+        The checkouts on a network filesystem, one ``"<path> (<fstype>)"`` per result whose filesystem type is a network one; ``fuse.<type>`` counts as ``<type>``.
     """
     found = []
     for result in results:

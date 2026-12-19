@@ -3,7 +3,6 @@ import hashlib
 import hmac
 import http.client
 import json
-import sqlite3
 import tempfile
 import threading
 import time
@@ -13,15 +12,10 @@ import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from tests.utils import PROJECT_ROOT
 from tests.utils.git_forge import git_core as core
 from tests.utils.git_forge import git_github as github
-from tests.utils.git_forge import load_script
 
-receiver = load_script(
-    "git_webhook_receiver",
-    PROJECT_ROOT / "roles/web-svc-git-webhook/files/python/receiver.py",
-)
+from ._receiver import STATEMENTS_FILE, receiver
 
 SECRET = "test-secret"
 SIGNING = "whsec_" + base64.b64encode(SECRET.encode()).decode()
@@ -32,8 +26,8 @@ def sign(body):
     return "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
 
 
-def config(tmp, token=""):
-    providers = {
+def providers(token):
+    return {
         "/github": {
             "provider": "github",
             "secret": SECRET,
@@ -54,13 +48,17 @@ def config(tmp, token=""):
         },
         "/unset": {"provider": "gitea", "secret": "", "api_url": "", "token": ""},
     }
+
+
+def config(tmp, token=""):
     return {
         **receiver.load_config(
             {
-                "WEBHOOK_PROVIDERS": json.dumps(providers),
+                "WEBHOOK_PROVIDERS": json.dumps(providers(token)),
                 "WEBHOOK_PORT": "0",
                 "WEBHOOK_MAX_BYTES": "1024",
                 "WEBHOOK_STATE_DB": str(Path(tmp) / "state.sqlite"),
+                "WEBHOOK_STATEMENTS": str(STATEMENTS_FILE),
                 "WEBHOOK_REPLAY_DAYS": "1",
                 "WEBHOOK_API_TIMEOUT": "1",
                 "WEBHOOK_PR_ATTEMPTS": "2",
@@ -75,9 +73,10 @@ def config(tmp, token=""):
 class TestConfig(unittest.TestCase):
     def test_only_providers_with_a_secret_are_served(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(
-                sorted(config(tmp)["endpoints"]), ["/gitea", "/github", "/gitlab"]
+            served = sorted(
+                path for path, entry in providers("").items() if entry["secret"]
             )
+            self.assertEqual(sorted(config(tmp)["endpoints"]), served)
 
     def test_providers_that_do_not_decode_to_an_object_fail_at_start(self):
         double_encoded = json.dumps(json.dumps({"/github": {"secret": SECRET}}))
@@ -132,41 +131,6 @@ class TestLoggedPath(unittest.TestCase):
         )
 
 
-class TestDeliveryStore(unittest.TestCase):
-    def test_second_delivery_with_same_id_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
-            self.assertTrue(store.first_time("a", "x", 1000))
-            self.assertFalse(store.first_time("a", "y", 1001))
-
-    def test_same_body_under_a_new_id_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
-            self.assertTrue(store.first_time("a", "x", 1000))
-            self.assertFalse(store.first_time("b", "x", 1001))
-            self.assertTrue(store.first_time("b", "y", 1002))
-
-    def test_id_is_forgotten_after_the_keep_window(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = receiver.DeliveryStore(str(Path(tmp) / "s.sqlite"), 100)
-            self.assertTrue(store.first_time("a", "x", 1000))
-            self.assertTrue(store.first_time("a", "x", 1200))
-
-    def test_a_state_file_from_before_body_digests_is_upgraded(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = str(Path(tmp) / "s.sqlite")
-            old = sqlite3.connect(path)
-            old.execute(
-                "CREATE TABLE seen (delivery TEXT PRIMARY KEY, at INTEGER NOT NULL)"
-            )
-            old.execute("INSERT INTO seen VALUES ('a', 1000)")
-            old.commit()
-            old.close()
-            store = receiver.DeliveryStore(path, 100)
-            self.assertFalse(store.first_time("a", "x", 1001))
-            self.assertTrue(store.first_time("b", "x", 1002))
-
-
 class TestDirectPush(unittest.TestCase):
     def run_check(self, payload, merged, token="token"):  # noqa: S107 - a fake endpoint's placeholder token
         endpoint = types.SimpleNamespace(adapter=github, api=object(), token=token)
@@ -176,12 +140,11 @@ class TestDirectPush(unittest.TestCase):
             unittest.mock.patch.object(github, "merged_into", merged),
         ):
             receiver.check_direct_push(
-                {"pr_attempts": 2, "pr_delay": 0},
+                {"pr_attempts": 2, "pr_delay": 0, "sleep": lambda _: None},
                 endpoint,
                 "d",
                 "o/r",
                 payload,
-                sleep=lambda _: None,
             )
         self.assertEqual(len(lines), 1)
         return lines[0]
@@ -290,7 +253,9 @@ class TestHandler(unittest.TestCase):
         self.lines = []
         self.patch = unittest.mock.patch.object(receiver, "emit", self.lines.append)
         self.patch.start()
-        store = receiver.DeliveryStore(self.cfg["state_db"], self.cfg["keep_seconds"])
+        store = receiver.DeliveryStore(
+            self.cfg["state_db"], self.cfg["keep_seconds"], self.cfg["statements"]
+        )
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0), receiver.make_handler(self.cfg, store)
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
@@ -38,34 +38,163 @@ from utils.roles.applications.services.wazuh import (
     runs_containers,
     wazuh_dir,
 )
+from utils.roles.applications.services.wazuh.canary import http_canary
 from utils.roles.applications.services.wazuh.log_files import (
     HOST_LOG_FILES_KEY,
     log_file_sources,
 )
 from utils.roles.entity.name import entity_name
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    Reader = Callable[[str, str, Any], Any]
+
+
+def _scope_roles(
+    vars_: dict[str, Any], scope: Any, applications: dict[str, Any]
+) -> list[str]:
+    if scope == "deployment":
+        in_scope = [name for name, hosts in vars_["groups"].items() if hosts]
+    elif scope == "host":
+        in_scope = list(vars_["group_names"])
+    else:
+        raise AnsibleError(
+            f"wazuh_ruleset: scope must be 'host' or 'deployment', got {scope!r}."
+        )
+    return sorted(name for name in in_scope if name in applications)
+
+
+def _role_source(
+    role: str, read: Reader, collect_all: bool
+) -> tuple[dict[str, str], bool] | None:
+    entity = entity_name(role)
+    if entity == PROVIDER_ENTITY:
+        return None
+    if opted_out(read(role, "enabled", None)):
+        return None
+    opted_in = read(role, "rule_block", None) is not None
+    if not (opted_in or (collect_all and runs_containers(ROLES_DIR, role))):
+        return None
+    source = {
+        "entity": entity,
+        "role": role,
+        "program": role,
+        "decoder": decoder_name(entity),
+    }
+    return source, opted_in
+
+
+def _log_files(role: str, read: Reader) -> list[dict[str, Any]]:
+    host_files = read(role, HOST_LOG_FILES_KEY, []) or []
+    if any(not str(path).startswith("/") for path in host_files):
+        raise AnsibleError(
+            f"wazuh_ruleset: role '{role}' lists a services.{SERVICE_KEY}."
+            f"{HOST_LOG_FILES_KEY} entry that is not an absolute host path."
+        )
+    return log_file_sources(ROLES_DIR, role) + [
+        {"path": str(path), "rotate": False} for path in host_files
+    ]
+
+
+def _entity(
+    role: str, source: dict[str, str], read: Reader, application: dict[str, Any]
+) -> dict[str, Any]:
+    rule_block = int(read(role, "rule_block", None))
+    return {
+        **source,
+        "rule_block": rule_block,
+        "docker": docker_rule_ids(rule_block),
+        "canary": http_canary(
+            read(role, CANARY_KEY, None), application, source["entity"]
+        ),
+        "secret_probes": load_secret_probes(wazuh_dir(ROLES_DIR, role) / PROBES_FILE),
+    }
+
+
+def _ruleset_files(role: str, entity: str) -> list[dict[str, str]]:
+    return [
+        {"src": str(src), "kind": kind, "name": f"{entity}_{kind}.xml"}
+        for kind in RULESET_KINDS
+        if (src := ruleset_file(wazuh_dir(ROLES_DIR, role), kind)).is_file()
+    ]
+
+
+def _samples(
+    sources: list[tuple[str, dict[str, Any]]], by_program: dict[str, dict[str, str]]
+) -> list[dict[str, Any]]:
+    samples = []
+    for role, source in sources:
+        for sample in load_samples(wazuh_dir(ROLES_DIR, role) / SAMPLES_FILE):
+            program = sample.pop("program", None)
+            tagged = by_program[program] if program else source
+            samples.append(
+                {
+                    "role": role,
+                    "program": tagged["program"],
+                    "decoder": tagged["decoder"],
+                    **sample,
+                }
+            )
+    return samples
+
+
+def _ruleset(
+    applications: dict[str, Any],
+    owners: dict[str, str],
+    collected: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+    files: list[dict[str, str]],
+) -> dict[str, Any]:
+    own = {tag: {"program": tag, "decoder": tag} for tag in OWN_TAGS}
+    journald = {"program": JOURNALD_PROGRAM, "decoder": JOURNALD_DECODER}
+    sources = [
+        (role, own[SELFTEST_TAG])
+        for role in sorted(applications)
+        if entity_name(role) == PROVIDER_ENTITY
+    ] + [(owners[e["entity"]], e) for e in entities]
+    return {
+        "selftest": own[SELFTEST_TAG],
+        "deploy": own[DEPLOY_TAG],
+        "fim": own[FIM_TAG],
+        "watch": own[WATCH_TAG],
+        "git_settings": own[GIT_SETTINGS_TAG],
+        "deployed_code": own[DEPLOYED_CODE_TAG],
+        "rule_ids": {
+            "git_settings": dict(GIT_SETTINGS_RULE_IDS),
+            "deployed_code": dict(DEPLOYED_CODE_RULE_IDS),
+        },
+        "own": [own[tag] for tag in OWN_TAGS],
+        "journald": journald,
+        "system_tags": list(SYSTEM_TAGS),
+        "container_comm": CONTAINER_COMM,
+        "collected": sorted(collected, key=lambda e: e["entity"]),
+        "entities": entities,
+        "files": sorted(files, key=lambda f: (f["kind"], f["name"])),
+        "samples": _samples(sources, {**own, JOURNALD_PROGRAM: journald}),
+    }
+
 
 class LookupModule(LookupBase):
-    """Return the Wazuh ruleset of the inventory's roles.
-
-    Every role that renders a compose file is collected: its containers log
-    to journald with its ``application_id`` as tag
-    (``plugins/lookup/container_logging.py``). A role leaves collection only
-    with ``services.wazuh.enabled: false``; the operator caps collection to
-    the roles with rules through ``services.svc-wazuh-agent.collection.all_apps``.
-    A role ships rules by opting in with ``services.wazuh.enabled`` and a
-    ``services.wazuh.rule_block``. The Wazuh role itself is skipped, because
-    its ``wazuh`` entry is the provider, not an opt-in.
-
+    """
     Args:
         scope: ``deployment`` covers every role with hosts in ``groups``, which
             is what the manager loads rules for; ``host`` covers the roles in
             this host's ``group_names``, which is what its agent collects.
 
     Returns:
-        ``{selftest, deploy, fim, watch, git_settings, deployed_code,
-        rule_ids, own, journald, system_tags, container_comm, entities, files,
-        samples}``.
+        The Wazuh ruleset of the inventory's roles: ``{selftest, deploy, fim,
+        watch, git_settings, deployed_code, rule_ids, own, journald,
+        system_tags, container_comm, collected, entities, files, samples}``.
+        Every role that renders a compose file is collected: its containers
+        log to journald with its ``application_id`` as tag
+        (``plugins/lookup/container_logging.py``). A role leaves collection
+        only with ``services.wazuh.enabled: false``; the agent role's
+        ``services.svc-wazuh-agent.collection.all_apps`` caps collection to
+        the roles with rules. A role ships rules by opting in with a
+        ``services.wazuh.rule_block``. The
+        Wazuh role itself is skipped, because its ``wazuh`` entry is the
+        provider, not an opt-in.
         ``rule_ids`` is ``{git_settings, deployed_code}``, each mapping a
         check's event kind (``run``, a finding kind, ``failed``) to the Wazuh
         rule ID it raises, so the rules and the role tests share one source.
@@ -80,13 +209,16 @@ class LookupModule(LookupBase):
         rate-limit suppression. ``collected`` is
         ``[{entity, role, program, decoder, files}]`` sorted by ``entity``, one
         per collected role: ``program`` is the journald tag, the role id,
-        ``decoder`` its base parent decoder, and ``files`` the ``{volume,
-        pattern}`` log files it declares on its volumes. ``entities`` is
-        ``[{entity, role, program, decoder, rule_block, docker, canary}]``, the
-        collected roles that opt in with a rule block: ``docker`` holds the
+        ``decoder`` its base parent decoder, and ``files`` the log files it
+        declares, ``{volume, pattern, rotate}`` on its volumes and ``{path,
+        rotate}`` for its ``services.wazuh.host_log_files``. ``entities`` is
+        ``[{entity, role, program, decoder, rule_block, docker, canary,
+        secret_probes}]`` sorted by ``entity``, the collected roles that opt
+        in with a rule block: ``docker`` holds the
         ``{oom, healthcheck, swarm, compose}`` IDs of its central Docker
-        attribution rules, ``canary`` whether it declares
-        ``services.wazuh.canary``, an access log the HTTP canary can reach, and
+        attribution rules, ``canary`` whether the HTTP canary covers it, which
+        it does when it publishes ``services.<entity>.ports.local.http`` and
+        does not set ``services.wazuh.canary: false``, and
         ``secret_probes`` the requests of its ``files/wazuh/secret_probes.yml``
         that check I of the Wazuh CLI test sends.
         ``files`` is ``[{src, kind, name}]`` sorted by ``kind`` and ``name``:
@@ -99,9 +231,9 @@ class LookupModule(LookupBase):
         ``files/wazuh/samples.yml`` in entity order.
 
     Raises:
-        AnsibleError: two opted-in roles share an entity name, so their
-            files would overwrite each other, or an opted-in role sets no
-            ``services.wazuh.rule_block``.
+        AnsibleError: two collected roles share an entity name, so their
+            decoders would collide, or a ``host_log_files`` entry is not an
+            absolute path.
     """
 
     def run(
@@ -117,138 +249,33 @@ class LookupModule(LookupBase):
         ).run([], variables=vars_)[0]
         config = lookup_loader.get("config", loader=self._loader, templar=templar)
 
-        scope = kwargs.get("scope")
-        if scope == "deployment":
-            groups = vars_.get("groups") or {}
-            in_scope = [name for name, hosts in groups.items() if hosts]
-        elif scope == "host":
-            in_scope = list(vars_.get("group_names") or [])
-        else:
-            raise AnsibleError(
-                f"wazuh_ruleset: scope must be 'host' or 'deployment', got {scope!r}."
-            )
-        inventory_roles = sorted(name for name in in_scope if name in applications)
+        def read(role: str, key: str, absent: Any) -> Any:
+            return config.run(
+                [role, f"services.{SERVICE_KEY}.{key}", absent], variables=vars_
+            )[0]
 
         collect_all = bool(
-            config.run([AGENT_ROLE, AGENT_COLLECT_ALL_KEY, True], variables=vars_)[0]
+            config.run([AGENT_ROLE, AGENT_COLLECT_ALL_KEY], variables=vars_)[0]
         )
         owners: dict[str, str] = {}
         collected: list[dict[str, Any]] = []
         entities: list[dict[str, Any]] = []
         files: list[dict[str, str]] = []
-        for role in inventory_roles:
-            entity = entity_name(role)
-            if entity == PROVIDER_ENTITY:
+        for role in _scope_roles(vars_, kwargs.get("scope"), applications):
+            found = _role_source(role, read, collect_all)
+            if found is None:
                 continue
-            enabled = config.run(
-                [role, f"services.{SERVICE_KEY}.enabled", None], variables=vars_
-            )[0]
-            if opted_out(enabled):
-                continue
-            rule_block = config.run(
-                [role, f"services.{SERVICE_KEY}.rule_block", None], variables=vars_
-            )[0]
-            opted_in = enabled is not None and bool(enabled)
-            if not (opted_in or (collect_all and runs_containers(ROLES_DIR, role))):
-                continue
+            source, opted_in = found
+            entity = source["entity"]
             if entity in owners:
                 raise AnsibleError(
                     f"wazuh_ruleset: roles '{owners[entity]}' and '{role}' share "
                     f"the entity name '{entity}', so their Wazuh decoders collide."
                 )
             owners[entity] = role
-            source = {
-                "entity": entity,
-                "role": role,
-                "program": role,
-                "decoder": decoder_name(entity),
-            }
-            host_files = config.run(
-                [role, f"services.{SERVICE_KEY}.{HOST_LOG_FILES_KEY}", []], variables=vars_
-            )[0] or []
-            if any(not str(path).startswith("/") for path in host_files):
-                raise AnsibleError(
-                    f"wazuh_ruleset: role '{role}' lists a services.{SERVICE_KEY}."
-                    f"{HOST_LOG_FILES_KEY} entry that is not an absolute host path."
-                )
-            collected.append(
-                {
-                    **source,
-                    "files": log_file_sources(ROLES_DIR, role)
-                    + [{"path": str(path), "rotate": False} for path in host_files],
-                }
-            )
-            if not opted_in:
-                continue
-            if rule_block is None:
-                raise AnsibleError(
-                    f"wazuh_ruleset: role '{role}' opts in to Wazuh but sets no "
-                    "services.wazuh.rule_block."
-                )
-            canary = config.run(
-                [role, f"services.{SERVICE_KEY}.{CANARY_KEY}", False], variables=vars_
-            )[0]
-            entities.append(
-                {
-                    **source,
-                    "rule_block": int(rule_block),
-                    "docker": docker_rule_ids(int(rule_block)),
-                    "canary": bool(canary),
-                    "secret_probes": load_secret_probes(
-                        wazuh_dir(ROLES_DIR, role) / PROBES_FILE
-                    ),
-                }
-            )
-            for kind in RULESET_KINDS:
-                src = ruleset_file(wazuh_dir(ROLES_DIR, role), kind)
-                if src.is_file():
-                    files.append(
-                        {"src": str(src), "kind": kind, "name": f"{entity}_{kind}.xml"}
-                    )
-
-        collected.sort(key=lambda e: e["entity"])
+            collected.append({**source, "files": _log_files(role, read)})
+            if opted_in:
+                entities.append(_entity(role, source, read, applications[role]))
+                files.extend(_ruleset_files(role, entity))
         entities.sort(key=lambda e: e["entity"])
-        files.sort(key=lambda f: (f["kind"], f["name"]))
-        own = {tag: {"program": tag, "decoder": tag} for tag in OWN_TAGS}
-        journald = {"program": JOURNALD_PROGRAM, "decoder": JOURNALD_DECODER}
-        sample_sources = {**own, JOURNALD_PROGRAM: journald}
-        sources = [
-            (role, own[SELFTEST_TAG])
-            for role in sorted(applications)
-            if entity_name(role) == PROVIDER_ENTITY
-        ] + [(owners[e["entity"]], e) for e in entities]
-        samples = []
-        for role, source in sources:
-            for sample in load_samples(wazuh_dir(ROLES_DIR, role) / SAMPLES_FILE):
-                program = sample.pop("program", None)
-                tagged = sample_sources[program] if program else source
-                samples.append(
-                    {
-                        "role": role,
-                        "program": tagged["program"],
-                        "decoder": tagged["decoder"],
-                        **sample,
-                    }
-                )
-        return [
-            {
-                "selftest": own[SELFTEST_TAG],
-                "deploy": own[DEPLOY_TAG],
-                "fim": own[FIM_TAG],
-                "watch": own[WATCH_TAG],
-                "git_settings": own[GIT_SETTINGS_TAG],
-                "deployed_code": own[DEPLOYED_CODE_TAG],
-                "rule_ids": {
-                    "git_settings": dict(GIT_SETTINGS_RULE_IDS),
-                    "deployed_code": dict(DEPLOYED_CODE_RULE_IDS),
-                },
-                "own": [own[tag] for tag in OWN_TAGS],
-                "journald": journald,
-                "system_tags": list(SYSTEM_TAGS),
-                "container_comm": CONTAINER_COMM,
-                "collected": collected,
-                "entities": entities,
-                "files": files,
-                "samples": samples,
-            }
-        ]
+        return [_ruleset(applications, owners, collected, entities, files)]

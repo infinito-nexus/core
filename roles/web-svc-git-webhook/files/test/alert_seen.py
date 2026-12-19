@@ -1,5 +1,4 @@
-"""Check whether the manager raised a rule for one delivery.
-
+"""
 Args:
     argv[1]: the manager's alerts.json.
     argv[2]: the delivery ID.

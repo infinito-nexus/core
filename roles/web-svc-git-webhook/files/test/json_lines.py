@@ -1,7 +1,9 @@
-"""Print the JSON lines of several files as one JSON list.
-
+"""
 Args:
     argv[1:]: the files, each one JSON object per line.
+
+Outputs:
+    stdout: the JSON lines of every file as one JSON list.
 """
 
 import json

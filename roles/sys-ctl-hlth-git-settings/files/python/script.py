@@ -10,9 +10,15 @@ USER_AGENT = "infinito-git-settings"
 ABSENT = "absent"
 MAX_VALUE = 300
 CHECK_NAMES = {
+    "branch_protection": "branch_protection",
+    "collaborators": "collaborators",
+    "deploy_keys": "deploy_keys",
+    "actions": "actions",
+    "pull_request_target": "pull_request_target",
     "open_secret_scanning_alerts": "secret_scanning",
     "open_dependabot_alerts": "dependabot",
 }
+ALERT_KEYS = ("open_secret_scanning_alerts", "open_dependabot_alerts")
 EXTRA_FIELDS = ("collaborators", "deploy_keys", "pull_request_target")
 
 
@@ -25,14 +31,16 @@ def text(value):
 
 
 def drift(scope, check, expected, actual, extra=False):
-    """Return one drift event per field whose actual value differs from the expected one.
-
+    """
     Args:
         scope: ``org`` or ``org/repo`` the fields belong to.
         check: the check's name.
         expected: field to expected value.
         actual: field to actual value; a missing field is ``absent``.
         extra: also report fields that are only in ``actual``.
+
+    Returns:
+        One drift event per field whose actual value differs from the expected one.
     """
     fields = sorted(set(expected) | (set(actual) if extra else set()))
     events = []
@@ -72,11 +80,13 @@ def unsupported(adapter, scope, check, field):
 
 
 def fields(key, value):
-    """Return an expected-file value as the field to value mapping drift compares.
-
+    """
     Args:
         key: the expected-file key.
         value: its expected or current value.
+
+    Returns:
+        The value as the field to value mapping drift compares.
     """
     if key == "deploy_keys":
         return {
@@ -87,7 +97,7 @@ def fields(key, value):
         }
     if key == "pull_request_target":
         return dict.fromkeys(value, "present")
-    if key in CHECK_NAMES:
+    if key in ALERT_KEYS:
         return {"open_alerts": value}
     return value
 
@@ -102,37 +112,50 @@ def check_org(api, adapter, org, expected):
     )
 
 
+def check_key(adapter, scope, key, collect, expected):
+    """
+    Args:
+        adapter: the provider's adapter module.
+        scope: ``org/repo``.
+        key: the expected-file key.
+        collect: the adapter's function reading the current value, or UNSUPPORTED.
+        expected: the key's expected value.
+
+    Returns:
+        The drift, failure and unsupported events of the key.
+    """
+    check = CHECK_NAMES[key]
+    if collect is UNSUPPORTED:
+        return [unsupported(adapter, scope, check, "*")]
+    try:
+        current = collect()
+    except CheckError as failure:
+        return [error(scope, check, failure)]
+    want, have = fields(key, expected), fields(key, current)
+    gaps = sorted(name for name, value in have.items() if value is UNSUPPORTED)
+    want = {name: value for name, value in want.items() if name not in gaps}
+    have = {name: value for name, value in have.items() if name not in gaps}
+    return [unsupported(adapter, scope, check, field) for field in gaps] + drift(
+        scope, check, want, have, extra=key in EXTRA_FIELDS
+    )
+
+
 def check_repo(api, adapter, scope, expected, branch):
     events = []
     for key, collect in adapter.collectors(api, scope, branch).items():
-        check = CHECK_NAMES.get(key, key)
-        if collect is UNSUPPORTED:
-            events.append(unsupported(adapter, scope, check, "*"))
-            continue
-        try:
-            current = collect()
-        except CheckError as failure:
-            events.append(error(scope, check, failure))
-            continue
-        want, have = fields(key, expected[key]), fields(key, current)
-        if isinstance(have, dict):
-            for field in sorted(
-                name for name, value in have.items() if value is UNSUPPORTED
-            ):
-                events.append(unsupported(adapter, scope, check, field))
-                want = {name: value for name, value in want.items() if name != field}
-                have = {name: value for name, value in have.items() if name != field}
-        events += drift(scope, check, want, have, extra=key in EXTRA_FIELDS)
+        events += check_key(adapter, scope, key, collect, expected[key])
     return events
 
 
 def run(api, adapter, expected):
-    """Return every drift, failure and unsupported event of one check run, then the run summary.
-
+    """
     Args:
         api: the provider's API client.
         adapter: the provider's adapter module.
         expected: the parsed expected state.
+
+    Returns:
+        Every drift, failure and unsupported event of one check run, then the run summary.
     """
     org = expected["organization"]
     events = []
@@ -168,13 +191,44 @@ def run(api, adapter, expected):
     return events
 
 
-def current_state(api, adapter, expected):
-    """Return the current settings in the expected file's format, for the organization and repositories it lists.
+def supported(value):
+    if not isinstance(value, dict):
+        return value
+    return {field: item for field, item in value.items() if item is not UNSUPPORTED}
 
+
+def current_repo(api, adapter, scope, branch, failures):
+    """
+    Args:
+        api: the provider's API client.
+        adapter: the provider's adapter module.
+        scope: ``org/repo``.
+        branch: the repository's default branch.
+        failures: the failed reads so far; every read that fails here is appended.
+
+    Returns:
+        The repository's current settings the provider can report.
+    """
+    repo = {}
+    for key, collect in adapter.collectors(api, scope, branch).items():
+        if collect is UNSUPPORTED:
+            continue
+        try:
+            repo[key] = supported(collect())
+        except CheckError as failure:
+            failures.append(f"{scope} {key}: {failure}")
+    return repo
+
+
+def current_state(api, adapter, expected):
+    """
     Args:
         api: the provider's API client.
         adapter: the provider's adapter module.
         expected: the parsed expected state; only its organization and repository names are read.
+
+    Returns:
+        The current settings in the expected file's format, for the organization and repositories it lists.
 
     Raises:
         CheckError: any value could not be read, naming every failed check, so no partial state is printed.
@@ -195,24 +249,9 @@ def current_state(api, adapter, expected):
         except CheckError as failure:
             failures.append(f"{scope} repository: {failure}")
             continue
-        repo = state["repositories"][name] = {}
-        for key, collect in adapter.collectors(api, scope, branch).items():
-            if collect is UNSUPPORTED:
-                continue
-            try:
-                value = collect()
-            except CheckError as failure:
-                failures.append(f"{scope} {key}: {failure}")
-                continue
-            repo[key] = (
-                {
-                    field: item
-                    for field, item in value.items()
-                    if item is not UNSUPPORTED
-                }
-                if isinstance(value, dict)
-                else value
-            )
+        state["repositories"][name] = current_repo(
+            api, adapter, scope, branch, failures
+        )
     if failures:
         raise CheckError("; ".join(failures))
     return state
@@ -251,12 +290,14 @@ def yaml_scalar(value):
     )
 
 
-def to_yaml(value, indent=0):
-    """Return the lines of a block-style YAML rendering of nested dicts, lists and scalars.
-
+def to_yaml(value, indent):
+    """
     Args:
         value: a dict or list.
-        indent: the nesting level, two spaces each.
+        indent: the nesting level, two spaces each; 0 at the top.
+
+    Returns:
+        The lines of a block-style YAML rendering of nested dicts, lists and scalars.
     """
     pad = "  " * indent
     lines = []
@@ -332,7 +373,7 @@ def main():
             raise SystemExit(
                 f"cannot read the current {args.provider} settings: {failure}"
             ) from failure
-        print("\n".join(["---", *to_yaml(state)]))
+        print("\n".join(["---", *to_yaml(state, 0)]))
         return
     emit(args.tag, run(api, adapter, expected), "gs_kind")
 

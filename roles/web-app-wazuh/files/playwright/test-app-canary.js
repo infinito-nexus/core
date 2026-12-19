@@ -12,13 +12,15 @@ const alertsIndex = decodeDotenvQuotedValue(process.env.ALERTS_INDEX);
 const canaryWaitMs = Number(process.env.CANARY_WAIT_MS);
 const canaryPollMs = Number(process.env.CANARY_POLL_MS);
 const canaryApps = parseCanaryApps(process.env.CANARY_APPS);
+const savedObjectHeaders = { "osd-xsrf": "true", "content-type": "application/json" };
+const cleanupTimeoutMs = 30_000;
 const transientProxyError =
   /Proxy connection timed out|Socks5 proxy rejected connection|Socket closed|socket hang up|ECONNRESET|ETIMEDOUT|ECONNREFUSED/i;
 
 /**
  * @param {string | undefined} raw the dotenv value of CANARY_APPS.
  * @returns {Array<{entity: string, base_url: string, decoder: string, program: string}>}
- *   every opted-in app that declares services.wazuh.canary.
+ *   every opted-in app the HTTP canary covers.
  */
 function parseCanaryApps(raw) {
   if (raw === undefined) throw new Error("CANARY_APPS is not set");
@@ -55,26 +57,56 @@ async function searchAlerts(page, marker) {
   return (await response.json()).hits.hits;
 }
 
+/**
+ * @param {import("@playwright/test").Page} page the logged-in administrator page.
+ * @returns {Promise<{id: string, created: boolean}>} the alerts index pattern, and whether this call created it.
+ */
 async function ensureAlertsIndexPattern(page) {
-  const headers = { "osd-xsrf": "true", "content-type": "application/json" };
   const found = await page.request.get(
     `${shared.env.appBaseUrl}/api/saved_objects/_find?type=index-pattern&fields=title&per_page=1000`,
-    { headers },
+    { headers: savedObjectHeaders },
   );
   expect(found.status(), "saved objects find answered").toBe(200);
   const existing = (await found.json()).saved_objects.find((o) => o.attributes.title === alertsIndex);
-  if (existing) return existing.id;
+  if (existing) return { id: existing.id, created: false };
   const created = await page.request.post(
     `${shared.env.appBaseUrl}/api/saved_objects/index-pattern/${encodeURIComponent(alertsIndex)}`,
-    { headers, data: { attributes: { title: alertsIndex, timeFieldName: "timestamp" } } },
+    { headers: savedObjectHeaders, data: { attributes: { title: alertsIndex, timeFieldName: "timestamp" } } },
   );
   expect(created.status(), "index pattern created").toBe(200);
-  return (await created.json()).id;
+  return { id: (await created.json()).id, created: true };
+}
+
+/**
+ * @param {import("@playwright/test").Page} page the logged-in administrator page.
+ * @param {{id: string, created: boolean}} indexPattern the result of ensureAlertsIndexPattern.
+ */
+async function removeAlertsIndexPattern(page, indexPattern) {
+  if (!indexPattern.created) return;
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), cleanupTimeoutMs);
+  });
+  try {
+    const response = await Promise.race([
+      page.request.delete(
+        `${shared.env.appBaseUrl}/api/saved_objects/index-pattern/${encodeURIComponent(indexPattern.id)}`,
+        { headers: savedObjectHeaders },
+      ),
+      deadline,
+    ]);
+    if (![200, 404].includes(response.status())) {
+      console.warn(`deleting index pattern ${indexPattern.id} answered ${response.status()}`);
+    }
+  } catch (err) {
+    console.warn(`deleting index pattern ${indexPattern.id} failed: ${err.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 test("administrator: an app declares a Wazuh canary", () => {
-  test.skip(canaryApps.length === 0, "no deployed app declares services.wazuh.canary, so there is no canary to check");
-  expect(canaryApps.length).toBeGreaterThan(0);
+  test.skip(canaryApps.length === 0, "no deployed app is covered by the HTTP canary, so there is no canary to check");
 });
 
 for (const app of canaryApps) {
@@ -90,7 +122,11 @@ for (const app of canaryApps) {
 
         let hits = [];
         await expect
-          .poll(async () => (hits = (await searchAlerts(p, marker)) ?? hits).length, {
+          .poll(async () => {
+            const found = await searchAlerts(p, marker);
+            if (found !== null) hits = found;
+            return hits.length;
+          }, {
             timeout: resolveTimeout(canaryWaitMs),
             intervals: [canaryPollMs],
             message: `canary alert for ${marker} in ${alertsIndex}`,
@@ -99,14 +135,18 @@ for (const app of canaryApps) {
         expect(hits[0]._source.decoder.name).toBe(app.decoder);
         expect(hits[0]._source.predecoder.program_name).toBe(app.program);
 
-        const indexPatternId = await ensureAlertsIndexPattern(p);
+        const indexPattern = await ensureAlertsIndexPattern(p);
         const kuery = `rule.id:${httpCanaryRuleId} and full_log:"${marker}"`;
-        await gotoOnion(
-          p,
-          `${shared.env.appBaseUrl}/app/data-explorer/discover#?_a=(metadata:(indexPattern:'${encodeURIComponent(indexPatternId)}',view:discover))&_q=(query:(language:kuery,query:'${encodeURIComponent(kuery)}'))&_g=(time:(from:now-1h,to:now))`,
-          { waitUntil: "domcontentloaded" },
-        );
-        await expect(p.locator("body")).toContainText(marker, { timeout: resolveTimeout(60_000) });
+        try {
+          await gotoOnion(
+            p,
+            `${shared.env.appBaseUrl}/app/data-explorer/discover#?_a=(metadata:(indexPattern:'${encodeURIComponent(indexPattern.id)}',view:discover))&_q=(query:(language:kuery,query:'${encodeURIComponent(kuery)}'))&_g=(time:(from:now-1h,to:now))`,
+            { waitUntil: "domcontentloaded" },
+          );
+          await expect(p.locator("body")).toContainText(marker, { timeout: resolveTimeout(60_000) });
+        } finally {
+          await removeAlertsIndexPattern(p, indexPattern);
+        }
       },
     });
   });

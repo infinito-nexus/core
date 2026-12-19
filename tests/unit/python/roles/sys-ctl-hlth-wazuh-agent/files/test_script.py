@@ -1,13 +1,10 @@
 import importlib.util
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import TestCase, main
 
-import jinja2
-
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -19,29 +16,11 @@ SCRIPT = (
     / "python"
     / "script.py"
 )
-ROLE_VARS = PROJECT_ROOT / "roles" / "sys-ctl-hlth-wazuh-agent" / ROLE_FILE_VARS_MAIN
-AGENT_VARS = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / ROLE_FILE_VARS_MAIN
 NOW = datetime(2026, 10, 18, 12, 0, 0, tzinfo=UTC).astimezone()
 THRESHOLD = 180
 AGENTD_AGE = 3600
 SINCE_CHANGE = 3600
-
-
-def render(role_vars, name):
-    """
-    Args:
-        role_vars: the role's vars/main.yml.
-        name: the var to resolve.
-
-    Returns:
-        The var's value with every Jinja expression rendered.
-    """
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders file paths, not HTML
-    environment.filters["path_join"] = lambda parts: str(Path(*parts))
-    value = role_vars[name]
-    while isinstance(value, str) and "{{" in value:
-        value = environment.from_string(value).render(role_vars)
-    return value
+WAIT_ARGS = ["--wait-file", "/var/ossec/queue/sockets/.wait", "--collector-grace", "5"]
 
 
 LISTING = """Wazuh agent_control. List of available agents:
@@ -123,6 +102,18 @@ class TestEvaluateHost(TestCase):
         )
         self.assertIn("last manager ACK never", problems[0])
 
+    def test_missing_ack_counts_as_never(self):
+        problems = self.evaluate(
+            True, AGENTD_AGE, {"status": "pending", "msg_buffer": "0"}
+        )
+        self.assertIn("last manager ACK never", problems[0])
+
+    def test_state_without_status_or_buffer_fails_naming_the_keys(self):
+        self.assertEqual(
+            self.evaluate(True, AGENTD_AGE, {"last_ack": ""}),
+            ["wazuh-agentd.state lacks status, msg_buffer"],
+        )
+
 
 class TestEvaluateManager(TestCase):
     def setUp(self):
@@ -187,7 +178,7 @@ class TestEvaluateClock(TestCase):
         self.assertIn("NTPSynchronized=no", self.script.evaluate_clock("no")[0])
 
     def test_unreadable_clock_state_fails(self):
-        self.assertIn("NTPSynchronized=unreadable", self.script.evaluate_clock(None)[0])
+        self.assertIn("could not be read", self.script.evaluate_clock(None)[0])
 
 
 class TestEvaluateCollector(TestCase):
@@ -268,6 +259,7 @@ class TestManagerContainer(TestCase):
                 "wazuh",
                 "--resolver",
                 "/usr/bin/resolve-container-id",
+                *WAIT_ARGS,
             ]
         )
         self.assertEqual(
@@ -297,26 +289,28 @@ class TestParsing(TestCase):
             ("002", "web2.example", "Never connected"),
         )
 
-    def test_call_without_wait_file_and_grace_uses_the_role_values(self):
-        args = self.script.parse_args(
-            [
-                "--service",
-                "wazuh-agent.service",
-                "--run-dir",
-                "/var/ossec/var/run",
-                "--threshold",
-                "180",
-            ]
-        )
-        role_vars = load_yaml(str(ROLE_VARS))
-        agent_vars = load_yaml(str(AGENT_VARS))
-        self.assertEqual(
-            args.wait_file,
-            render(agent_vars, "WAZUH_AGENT_WAIT_FILE"),
-        )
-        self.assertEqual(
-            args.collector_grace, role_vars["HLTH_WAZUH_AGENT_COLLECTOR_GRACE"]
-        )
+    def test_call_without_wait_file_or_grace_fails(self):
+        base = [
+            "--service",
+            "wazuh-agent.service",
+            "--run-dir",
+            "/var/ossec/var/run",
+            "--threshold",
+            "180",
+        ]
+        for dropped in ("--wait-file", "--collector-grace"):
+            index = WAIT_ARGS.index(dropped)
+            args = WAIT_ARGS[:index] + WAIT_ARGS[index + 2 :]
+            with self.subTest(dropped=dropped), self.assertRaises(SystemExit):
+                self.script.parse_args(base + args)
+
+    def test_daemon_pids_read_only_the_named_daemon(self):
+        with tempfile.TemporaryDirectory() as run_dir:
+            for name in ("wazuh-agentd-41.pid", "wazuh-logcollector-42.pid"):
+                (Path(run_dir) / name).touch()
+            self.assertEqual(
+                self.script.daemon_pids(run_dir, "wazuh-logcollector"), ["42"]
+            )
 
     def test_script_never_reads_keys(self):
         self.assertNotIn("client.keys", read_text(str(SCRIPT)))

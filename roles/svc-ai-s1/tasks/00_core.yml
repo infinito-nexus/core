@@ -40,12 +40,12 @@
         dest: "{{ [S1_BUILD_DIR, 'entrypoint.sh'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
-      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements.txt') }}"
-        dest: "{{ [S1_BUILD_DIR, 'requirements.txt'] | path_join }}"
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements/base.txt') }}"
+        dest: "{{ [S1_BUILD_DIR, 'requirements', 'base.txt'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
-      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements-laya.txt') }}"
-        dest: "{{ [S1_BUILD_DIR, 'requirements-laya.txt'] | path_join }}"
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-s1/files/requirements/laya.txt') }}"
+        dest: "{{ [S1_BUILD_DIR, 'requirements', 'laya.txt'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
 

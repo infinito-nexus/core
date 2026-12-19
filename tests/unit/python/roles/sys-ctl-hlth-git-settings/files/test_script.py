@@ -14,6 +14,55 @@ from ._github_state import (
     script,
 )
 
+DRIFT_RESPONSES = {
+    "/orgs/o/members?role=admin&per_page=100": [
+        {"login": "alice"},
+        {"login": "mallory"},
+    ],
+    "/repos/o/r/rules/branches/main?per_page=100": RULES[:2],
+    "/repos/o/r/collaborators?affiliation=direct&per_page=100": [
+        {"login": "bob", "role_name": "admin"}
+    ],
+    "/repos/o/r/keys?per_page=100": [{"id": 8, "title": "deploy", "read_only": False}],
+    "/repos/o/r/actions/permissions/workflow": {
+        "default_workflow_permissions": "write"
+    },
+    "/repos/o/r/contents/.github/workflows?ref=main": [
+        {
+            "type": "file",
+            "name": "entry-cancel-superseded.yml",
+            "path": ".github/workflows/entry-cancel-superseded.yml",
+        },
+        {
+            "type": "file",
+            "name": "call-lint.yml",
+            "path": ".github/workflows/call-lint.yml",
+        },
+    ],
+    "/repos/o/r/contents/.github/workflows/call-lint.yml?ref=main": content(
+        "on: pull_request_target\n"
+    ),
+    "/repos/o/r/secret-scanning/alerts?state=open&per_page=100": [{"number": 1}],
+    "/repos/o/r/dependabot/alerts?state=open&per_page=100": [
+        {"number": 1},
+        {"number": 2},
+    ],
+}
+DRIFT_EXPECTED = [
+    ("owners", "mallory", "owner"),
+    ("branch_protection", "required_signatures", "false"),
+    ("branch_protection", "required_approving_review_count", "0"),
+    ("branch_protection", "require_code_owner_review", "false"),
+    ("branch_protection", "dismiss_stale_reviews", "false"),
+    ("collaborators", "bob", "admin"),
+    ("deploy_keys", "7", "absent"),
+    ("deploy_keys", "8", "deploy (read-write)"),
+    ("actions", "default_workflow_permissions", "write"),
+    ("pull_request_target", ".github/workflows/call-lint.yml", "present"),
+    ("secret_scanning", "open_alerts", "1"),
+    ("dependabot", "open_alerts", "2"),
+]
+
 
 class TestDrift(unittest.TestCase):
     def test_one_event_per_differing_field(self):
@@ -139,73 +188,13 @@ class TestRun(unittest.TestCase):
         )
 
     def test_every_drift_is_reported(self):
-        events = findings(
-            responses(
-                **{
-                    "/orgs/o/members?role=admin&per_page=100": [
-                        {"login": "alice"},
-                        {"login": "mallory"},
-                    ],
-                    "/repos/o/r/rules/branches/main?per_page=100": RULES[:2],
-                    "/repos/o/r/collaborators?affiliation=direct&per_page=100": [
-                        {"login": "bob", "role_name": "admin"}
-                    ],
-                    "/repos/o/r/keys?per_page=100": [
-                        {"id": 8, "title": "deploy", "read_only": False}
-                    ],
-                    "/repos/o/r/actions/permissions/workflow": {
-                        "default_workflow_permissions": "write"
-                    },
-                    "/repos/o/r/contents/.github/workflows?ref=main": [
-                        {
-                            "type": "file",
-                            "name": "entry-cancel-superseded.yml",
-                            "path": ".github/workflows/entry-cancel-superseded.yml",
-                        },
-                        {
-                            "type": "file",
-                            "name": "call-lint.yml",
-                            "path": ".github/workflows/call-lint.yml",
-                        },
-                    ],
-                    "/repos/o/r/contents/.github/workflows/call-lint.yml?ref=main": content(
-                        "on: pull_request_target\n"
-                    ),
-                    "/repos/o/r/secret-scanning/alerts?state=open&per_page=100": [
-                        {"number": 1}
-                    ],
-                    "/repos/o/r/dependabot/alerts?state=open&per_page=100": [
-                        {"number": 1},
-                        {"number": 2},
-                    ],
-                }
-            )
-        )
+        events = findings(responses(**DRIFT_RESPONSES))
         self.assertEqual(
             sorted(
                 (event["gs_check"], event["gs_field"], event["gs_actual"])
                 for event in events
             ),
-            sorted(
-                [
-                    ("owners", "mallory", "owner"),
-                    ("branch_protection", "required_signatures", "false"),
-                    ("branch_protection", "required_approving_review_count", "0"),
-                    ("branch_protection", "require_code_owner_review", "false"),
-                    ("branch_protection", "dismiss_stale_reviews", "false"),
-                    ("collaborators", "bob", "admin"),
-                    ("deploy_keys", "7", "absent"),
-                    ("deploy_keys", "8", "deploy (read-write)"),
-                    ("actions", "default_workflow_permissions", "write"),
-                    (
-                        "pull_request_target",
-                        ".github/workflows/call-lint.yml",
-                        "present",
-                    ),
-                    ("secret_scanning", "open_alerts", "1"),
-                    ("dependabot", "open_alerts", "2"),
-                ]
-            ),
+            sorted(DRIFT_EXPECTED),
         )
 
     def test_failed_check_is_an_error_not_no_drift(self):
@@ -336,7 +325,7 @@ class TestYaml(unittest.TestCase):
             "f": [{"id": 1, "title": "k: v"}],
             "1": "x",
         }
-        self.assertEqual(parse_yaml("\n".join(script.to_yaml(value))), value)
+        self.assertEqual(parse_yaml("\n".join(script.to_yaml(value, 0))), value)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,7 @@ AGENT_NOT_FOUND = 1701
 
 
 def wazuh_agent_changes(agents, key_results):
-    """Select the agents whose manager registration differs from the wanted one.
-
+    """
     Args:
         agents: wanted agents, each a dict with ``id``, ``name`` and ``key``.
         key_results: registered loop results of ``GET /agents/{id}/key``, each

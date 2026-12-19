@@ -4,19 +4,21 @@ import hashlib
 import hmac
 import urllib.parse
 
+from git_forge import core
 from git_forge.core import (
     UNSUPPORTED,
     Api,
-    push_record,
-    repository_path,
+    count,
+    payload_text,
     signature_matches,
 )
-from git_forge.core import pushed_commits as core_pushed_commits
 
 NAME = "gitlab"
 SIGNING_PREFIX = "whsec_"
 MAX_SKEW_SECONDS = 300
 WORKFLOW_PREFIXES = (".gitlab-ci.yml", ".gitlab/ci/")
+DELIVERY_HEADERS = ("webhook-id", "Idempotency-Key")
+EVENT_HEADER = "X-Gitlab-Event"
 EVENTS = {"Push Hook": "push", "Member Hook": "organization"}
 MEMBER_ACTIONS = {
     "user_add_to_group": "member_added",
@@ -60,22 +62,26 @@ def project(repo):
 
 
 def repository(remote, api_url):
-    """Return the ``group/name`` path of a remote on the GitLab host that serves the API, None for any other host.
-
+    """
     Args:
         remote: the checkout's origin URL.
         api_url: the API base URL, e.g. ``https://gitlab.example.org/api/v4``; its host is the git host.
+
+    Returns:
+        The ``group/name`` path of a remote on the GitLab host that serves the API, None for any other host.
     """
-    return repository_path(remote, urllib.parse.urlsplit(api_url).hostname or "")
+    return core.repository_path(remote, urllib.parse.urlsplit(api_url).hostname or "")
 
 
 def commit_verification(api, repo, sha):
-    """Return whether GitLab verified the commit's signature, and why not.
-
+    """
     Args:
         api: the client.
         repo: ``group/name``.
         sha: the commit.
+
+    Returns:
+        Whether GitLab verified the commit's signature, and the status it reports.
     """
     signature = api.get(
         f"/projects/{project(repo)}/repository/commits/{sha}/signature",
@@ -83,8 +89,8 @@ def commit_verification(api, repo, sha):
     )
     if signature is None:
         return False, "unsigned"
-    status = str(signature.get("verification_status") or "unknown")
-    return status == "verified", status
+    status = payload_text(signature, "verification_status")
+    return status == "verified", status or core.NO_VERIFICATION
 
 
 def default_branch(api, scope):
@@ -100,21 +106,24 @@ def owners(api, org):
 
 
 def protection(protected, approvals):
-    """Return the default branch's protection in the shared field names.
-
+    """
     Args:
         protected: the default branch's protected-branch entry, None when it is unprotected.
         approvals: the project's merge request approval settings, None where the edition has none.
+
+    Returns:
+        The default branch's protection in the shared field names.
     """
+    protected = protected or {}
     return {
         "required_signatures": UNSUPPORTED,
-        "required_approving_review_count": int(
-            approvals.get("approvals_before_merge") or 0
+        "required_approving_review_count": count(
+            approvals.get("approvals_before_merge")
         )
         if approvals
         else UNSUPPORTED,
         "require_code_owner_review": bool(
-            (protected or {}).get("code_owner_approval_required")
+            protected.get("code_owner_approval_required")
         ),
         "dismiss_stale_reviews": bool(approvals.get("reset_approvals_on_push"))
         if approvals
@@ -124,13 +133,19 @@ def protection(protected, approvals):
     }
 
 
-def collectors(api, scope, branch):
-    """Return the expected-file key to a function reading its current value, or UNSUPPORTED where GitLab has no such setting.
+def access_level(level):
+    return ACCESS_LEVELS[level] if level in ACCESS_LEVELS else str(level)
 
+
+def collectors(api, scope, branch):
+    """
     Args:
         api: the client.
         scope: ``group/project``.
         branch: the project's default branch.
+
+    Returns:
+        The expected-file key to a function reading its current value, or UNSUPPORTED where GitLab has no such setting.
     """
     project_id = project(scope)
     return {
@@ -142,9 +157,7 @@ def collectors(api, scope, branch):
             api.get(f"/projects/{project_id}/approvals", missing_ok=True),
         ),
         "collaborators": lambda: {
-            member["username"]: ACCESS_LEVELS.get(
-                member["access_level"], str(member["access_level"])
-            )
+            member["username"]: access_level(member["access_level"])
             for member in api.get_all(f"/projects/{project_id}/members?per_page=100")
         },
         "deploy_keys": lambda: [
@@ -162,20 +175,13 @@ def collectors(api, scope, branch):
     }
 
 
-def webhook_delivery(headers):
-    return headers.get("webhook-id") or headers.get("Idempotency-Key") or ""
-
-
-def webhook_event(headers, payload):
-    name = headers.get("X-Gitlab-Event") or ""
-    return EVENTS.get(name, name.lower().replace(" hook", "").replace(" ", "_"))
-
-
 def signing_key(secret):
-    """Return the HMAC key of a GitLab signing token, which is base64 behind the ``whsec_`` prefix.
-
+    """
     Args:
-        secret: the signing token as GitLab shows it.
+        secret: the signing token as GitLab shows it, base64 behind the ``whsec_`` prefix.
+
+    Returns:
+        The HMAC key of the signing token, empty when it does not decode.
     """
     try:
         return base64.b64decode(secret.removeprefix(SIGNING_PREFIX), validate=True)
@@ -183,28 +189,34 @@ def signing_key(secret):
         return b""
 
 
-def webhook_verify(headers, body, secret, now):
-    """Return why a delivery's webhook-signature does not hold, None when it does.
+def expected_signature(key, message_id, timestamp, body):
+    signed = f"{message_id}.{timestamp}.".encode() + body
+    return (
+        "v1,"
+        + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
+    )
 
+
+def webhook_verify(headers, body, secret, now):
+    """
     Args:
         headers: the request headers.
         body: the raw request body.
         secret: the webhook's signing token; a delivery with only the plain X-Gitlab-Token is refused.
         now: the current time, so a delivery signed too long ago counts as a replay.
+
+    Returns:
+        Why the delivery's webhook-signature does not hold, None when it does.
     """
-    header = headers.get("webhook-signature") or ""
-    message_id = headers.get("webhook-id") or ""
-    timestamp = headers.get("webhook-timestamp") or ""
+    header = core.first_header(headers, ("webhook-signature",))
+    message_id = core.first_header(headers, ("webhook-id",))
+    timestamp = core.first_header(headers, ("webhook-timestamp",))
     if not header:
         return "unsigned"
     key = signing_key(secret)
-    if not key or not message_id or not timestamp.isdigit():
+    if not (key and message_id and timestamp.isdigit()):
         return "signature"
-    signed = f"{message_id}.{timestamp}.".encode() + body
-    expected = (
-        "v1,"
-        + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
-    )
+    expected = expected_signature(key, message_id, timestamp, body)
     if not any(signature_matches(expected, part) for part in header.split()):
         return "signature"
     if abs(now - int(timestamp)) > MAX_SKEW_SECONDS:
@@ -213,62 +225,58 @@ def webhook_verify(headers, body, secret, now):
 
 
 def payload_default_branch(payload):
-    return str((payload.get("project") or {}).get("default_branch") or "")
+    return payload_text(payload, "project", "default_branch")
+
+
+def member_fields(payload):
+    action = payload_text(payload, "event_name")
+    if action in MEMBER_ACTIONS:
+        action = MEMBER_ACTIONS[action]
+    return {
+        "gh_action": action,
+        "gh_repo": payload_text(payload, "group_path"),
+        "gh_member": payload_text(payload, "user_username"),
+        "gh_permission": payload_text(payload, "group_access").lower(),
+    }
+
+
+EVENT_FIELDS = {
+    "push": lambda payload: core.push_record(
+        payload, payload_default_branch(payload), "unsupported", WORKFLOW_PREFIXES
+    ),
+    "organization": member_fields,
+}
 
 
 def webhook_record(event, payload):
-    """Reduce a GitLab webhook payload to the shared, allowlisted fields.
-
+    """
     Args:
         event: the shared event name derived from X-Gitlab-Event.
         payload: the decoded JSON body.
+
+    Returns:
+        The shared, allowlisted fields of the delivery.
     """
-    project = payload.get("project") or {}
-    record = {
+    base = {
         "gh_provider": NAME,
         "gh_event": event,
         "gh_action": "",
-        "gh_repo": str(project.get("path_with_namespace") or ""),
-        "gh_sender": str(payload.get("user_username") or ""),
+        "gh_repo": payload_text(payload, "project", "path_with_namespace"),
+        "gh_sender": payload_text(payload, "user_username"),
     }
-    if event == "push":
-        record.update(
-            push_record(
-                event,
-                str(payload.get("ref") or ""),
-                str(payload.get("before") or ""),
-                str(payload.get("after") or ""),
-                payload_default_branch(payload),
-                "unsupported",
-                payload.get("commits"),
-                WORKFLOW_PREFIXES,
-            )
-        )
-    elif event == "organization":
-        record.update(
-            gh_action=MEMBER_ACTIONS.get(
-                str(payload.get("event_name") or ""),
-                str(payload.get("event_name") or ""),
-            ),
-            gh_repo=str(payload.get("group_path") or ""),
-            gh_member=str(payload.get("user_username") or ""),
-            gh_permission=str(payload.get("group_access") or "").lower(),
-        )
-    return record
-
-
-def pushed_commits(payload):
-    return core_pushed_commits(payload.get("commits"), payload.get("after"))
+    return core.webhook_record(base, EVENT_FIELDS, event, payload)
 
 
 def merged_into(api, repo, sha, branch):
-    """Return whether a merged merge request into the branch contains the commit.
-
+    """
     Args:
         api: the client.
         repo: ``group/project``.
         sha: the commit.
         branch: the project's default branch.
+
+    Returns:
+        Whether a merged merge request into the branch contains the commit.
     """
     return any(
         request.get("state") == "merged" and request.get("target_branch") == branch

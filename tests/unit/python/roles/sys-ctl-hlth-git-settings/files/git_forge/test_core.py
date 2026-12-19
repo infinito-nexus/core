@@ -126,7 +126,7 @@ class TestProviders(unittest.TestCase):
             self.assertEqual(self.sent_headers(adapter)["User-agent"], "agent-x")
 
     def test_registry_knows_exactly_the_three_providers(self):
-        self.assertEqual(git_core.PROVIDERS, ("github", "gitea", "gitlab"))
+        self.assertEqual(git_core.PROVIDERS, ("gitea", "github", "gitlab"))
         for name in git_core.PROVIDERS:
             self.assertEqual(git_core.provider(name).NAME, name)
 

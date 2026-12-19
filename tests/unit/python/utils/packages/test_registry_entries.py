@@ -39,7 +39,7 @@ class TestRegistryEntryFields(unittest.TestCase):
 
     def test_an_empty_version_raises(self):
         self._versioned({"names": ["agent"], "version": " "})
-        with self.assertRaises(PackagesShapeError):
+        with self.assertRaisesRegex(PackagesShapeError, "must be a non-empty string"):
             resolve(self._declaration("agent"), "debian")
 
     def test_a_non_string_version_raises(self):
@@ -49,12 +49,12 @@ class TestRegistryEntryFields(unittest.TestCase):
 
     def test_a_version_for_several_names_raises(self):
         self._versioned({"names": ["agent", "helper"], "version": "1"})
-        with self.assertRaises(PackagesShapeError):
+        with self.assertRaisesRegex(PackagesShapeError, "pins exactly one name, got 2"):
             resolve(self._declaration("agent"), "debian")
 
     def test_a_version_outside_the_repo_source_raises(self):
         self._versioned({"names": ["agent"], "source": SOURCE_AUR, "version": "1"})
-        with self.assertRaises(PackagesShapeError):
+        with self.assertRaisesRegex(PackagesShapeError, "version needs source 'repo'"):
             resolve(self._declaration("agent"), "debian")
 
     def test_download_without_a_checksum_raises(self):

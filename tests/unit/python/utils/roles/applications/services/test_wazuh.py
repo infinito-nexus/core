@@ -65,11 +65,6 @@ class TestRuleBlockErrors(unittest.TestCase):
     def test_provider_role_without_samples_passes(self):
         self.assertEqual(self._errors({"web-app-wazuh": {"enabled": True}}), [])
 
-    def test_opt_in_without_block_fails(self):
-        self._assert_error(
-            self._errors({"web-app-pixelfed": {"enabled": True}}), "rule_block"
-        )
-
     def test_rules_without_block_fail(self):
         self._ship("web-app-pixelfed", "rules.xml", _SCOPED_RULE)
         self._assert_error(
@@ -197,6 +192,14 @@ class TestRuleBlockErrors(unittest.TestCase):
             '<decoder name="pixelfed-login"><parent>sshd</parent></decoder>',
         )
         self._assert_error(self._errors(_PIXELFED), "needs <parent>infinito-pixelfed")
+
+    def test_rule_without_id_fails(self):
+        self._ship(
+            "web-app-pixelfed",
+            "rules.xml",
+            '<rule level="5"><if_sid>101000</if_sid></rule>',
+        )
+        self._assert_error(self._errors(_PIXELFED), "a rule has no numeric id")
 
     def test_unparseable_rules_fail(self):
         self._ship("web-app-pixelfed", "rules.xml", "<rule id='101001'>")

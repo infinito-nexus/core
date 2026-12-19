@@ -3,5 +3,4 @@
 git-settings:
   lifecycle: beta
   schedule: "*-*-* *:30:00"
-  api_url: "https://api.github.com"
   timeout: 30

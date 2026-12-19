@@ -5,7 +5,7 @@ from utils import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent"
 _spec = importlib.util.spec_from_file_location(
-    "wazuh_agent_log_files", ROLE / "filter_plugins" / "wazuh_agent_log_files.py"
+    "log_sources", ROLE / "filter_plugins" / "log_sources.py"
 )
 module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(module)

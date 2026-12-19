@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck shell=bash
-#
-# web-app-wazuh role test, dev and CI only (criteria B, I, J):
-#   B  the same message text from the self-test tag and an app tag stays two alerts, one per tag
-#   J  only a collected tag is forwarded, also after its container is recreated; a tag no
-#      deployed app logs under and the Wazuh containers' own logs never are
-#   I  the synthetic credentials of the app's own secret probes appear nowhere in Wazuh
-#   G  the deployed code check and FIM report a throwaway checkout's findings (deployed_code.py)
-# Without an app that opts in with rules, B, I and J's app half skip, and I also skips for an
-# app without secret probes; in swarm every node runs an agent, so I covers the app wherever its tasks run; the self-test canary, J's exclusions and G still run, in compose
-# and in swarm.
-#
-# Env (all required; the role's test.env carries them):
-#   ALERTS_INDEX              the indexer's alert index pattern
+# Environment:
+#   ALERTS_INDEX             the indexer's alert index pattern
 #   APP_TAG, APP_DECODER      an opted-in app's journald tag and parent decoder; set only with one
 #   APP_SECRET_PROBES         that app's secret probes as a JSON list; [] skips I (secret_probes.py)
 #   APP_URL, APP_HOST         that app's local HTTP port and its Host header
@@ -73,8 +61,9 @@ emit() {
 		--log-driver=journald --log-opt="tag=$1" "${TEST_IMAGE}" echo "$3" >/dev/null
 }
 
-# Param: $1 container name of the service.
-# Returns: the 12-character ID of its running container; with WAZUH_STACK set, the one of the running swarm task.
+# Param: $1 - container name of the service.
+# Output:
+#   the 12-character ID of its running container; with WAZUH_STACK set, the one of the running swarm task.
 container_id() {
 	local id
 	if [[ -z "${WAZUH_STACK}" ]]; then
@@ -90,7 +79,9 @@ count_lines() {
 	awk -v a="$2" -v b="$3" 'index($0, a) && index($0, b) { n++ } END { print n + 0 }' "$1"
 }
 
-# Param: $1 index pattern; $2 query JSON. The credentials reach curl as a config on stdin, never in its argv.
+# Param: $1 - index pattern.
+# Param: $2 - query JSON.
+# Exception: the credentials reach curl as a config on stdin, never in its argv.
 indexer_count() {
 	local user="${INDEXER_USER}:${INDEXER_PASSWORD}"
 	user="${user//\\/\\\\}"
@@ -101,7 +92,7 @@ indexer_count() {
 		python3 "${HERE}/indexer_query.py" count
 }
 
-# Param: triples of query type, field and value, one bool filter clause each, e.g. term rule.id 100110.
+# Param: $@ - triples of query type, field and value, one bool filter clause each, e.g. term rule.id 100110.
 alert_query() {
 	python3 "${HERE}/indexer_query.py" filter "$@"
 }

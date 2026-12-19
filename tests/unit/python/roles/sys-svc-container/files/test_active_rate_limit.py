@@ -56,6 +56,11 @@ class TestActiveRateLimit(TestCase):
     def test_a_unit_without_its_own_limit_prints_dashes(self):
         self.assertEqual(self.output({}), "- -")
 
+    def test_an_unreadable_export_raises(self):
+        (self.export_dir / "log-rate-limit-interval:docker.service").write_text("")
+        with self.assertRaises(OSError):
+            self.output({})
+
     def test_the_export_dir_is_systemds(self):
         self.assertEqual(self.script.EXPORT_DIR, Path("/run/systemd/units"))
 

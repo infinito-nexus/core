@@ -31,7 +31,7 @@ All keys live under `services.deployed-code` in [meta/services.yml](meta/service
 | `schedule` | The check's own timer schedule. It lives with this role, not in `group_vars/all/07_schedule.yml`, because no other role runs it. |
 | `checkouts` | The Infinito.Nexus Git working copies this host deploys from, each a mapping of its absolute `path` and the `provider` its origin lives on (`github`, `gitea` or `gitlab`, a key of `providers`). This check and the Wazuh agent's FIM both read the list from here. Empty, the default: no timer and no FIM change. A development checkout that runs feature branches does not belong here, because every run would alert. |
 | `proof_checkout` | A throwaway checkout the Wazuh CLI test MAY wipe and rebuild to prove each rule; it MUST also be listed in `checkouts`. Empty outside dev and CI. |
-| `providers.<provider>.api_url` | Per Git provider, the REST API base URL the signature check asks. Gitea and GitLab default to this deployment's own `web-app-gitea` and `web-app-gitlab` when a host runs them, and are empty otherwise. |
+| `providers.<provider>.api_url` | Per Git provider, the REST API base URL the signature check asks; [sys-ctl-hlth-git-settings](../sys-ctl-hlth-git-settings/README.md) and [web-svc-git-webhook](../web-svc-git-webhook/README.md) read it from here too. Gitea and GitLab default to this deployment's own `web-app-gitea` and `web-app-gitlab` when a host runs them, and are empty otherwise. |
 
 ## Token
 

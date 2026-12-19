@@ -106,7 +106,11 @@ class TestHealthcheckPattern(unittest.TestCase):
 
 class TestDockerSamples(unittest.TestCase):
     def _samples(self, healthchecks):
-        return _module.wazuh_docker_samples([ENTITY], healthchecks, 5, 7, 87903, 3)
+        return _module.wazuh_docker_samples(
+            [ENTITY],
+            healthchecks,
+            {"app": 5, "oom": 7, "foreign_rule": 87903, "foreign_level": 3},
+        )
 
     def test_samples_cover_every_attribution_rule(self):
         samples = self._samples({"pixelfed": ["redis-cli ping"]})

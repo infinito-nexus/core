@@ -1,8 +1,7 @@
 def wazuh_agent_deps_problems(manifest_lines, pinned):
-    """Compare the per-library manifests of a ``make deps`` tree with their pins.
-
+    """
     Args:
-        manifest_lines: ``"<entry> <sha256>"`` lines, one per top-level entry of ``src/src/external``.
+        manifest_lines: ``"<entry> <sha256>"`` lines of a ``make deps`` tree, one per top-level entry of ``src/src/external``.
         pinned: mapping of entry name to its pinned SHA-256.
 
     Returns:

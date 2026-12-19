@@ -1,6 +1,6 @@
 import unittest
 
-from tests.utils.git_forge import git_gitlab
+from tests.utils.git_forge import git_core, git_gitlab
 
 API = "https://gitlab.example.org/api/v4"  # nocheck: url
 
@@ -122,7 +122,7 @@ class TestGitlabWebhook(unittest.TestCase):
 
     def test_events_and_push_record(self):
         self.assertEqual(
-            git_gitlab.webhook_event({"X-Gitlab-Event": "Push Hook"}, {}), "push"
+            git_core.webhook_event(git_gitlab, {"X-Gitlab-Event": "Push Hook"}), "push"
         )
         record = git_gitlab.webhook_record(
             "push",

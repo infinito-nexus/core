@@ -50,8 +50,7 @@ from utils.cache.applications import get_application_defaults, get_canonical_vol
 
 class LookupModule(LookupBase):
     def _rendered(self, value: Any) -> Any:
-        """Render the Jinja in a registry value.
-
+        """
         Args:
             value: a raw ``meta/volumes.yml`` value.
 

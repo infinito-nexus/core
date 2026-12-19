@@ -80,6 +80,7 @@ certs_generator:
 manager:
   image: wazuh/wazuh-manager
   version: "4.14.11"
+  on_bump: utils.roles.applications.services.wazuh.agent_pins:pin_manager_bump
   name: wazuh.manager
   # nocheck: min-storage-headroom  Reason: budgets room for wazuh-manager's own operational data (var-ossec logs, alerts, agent queue/state) to grow well beyond the base image over the service's lifetime, not just the image itself.
   min_storage: 10GB
@@ -146,6 +147,14 @@ console:
       http: 5601
     local:
       http: 8103
+# nocheck: image-healthcheck  one-shot log emitter of files/test/test.sh, no long-running process
+test_emitter:
+  image: alpine
+  version: "3.20"
+  cpus: "0.1"
+  mem_reservation: 16m
+  mem_limit: 24m
+  pids_limit: 64
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

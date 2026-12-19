@@ -1,9 +1,4 @@
-"""Wait until every settings finding of this run raised its rule.
-
-Drift raises SETTINGS_DRIFT_RULE, an enabled pull_request_target
-SETTINGS_PRT_RULE, a failed check SETTINGS_FAILED_RULE and an unsupported
-setting SETTINGS_UNSUPPORTED_RULE; the matching state must raise nothing.
-
+"""
 Args:
     argv[1]: the manager's alerts.json.
     argv[2]: the directory holding the check outputs.
@@ -11,7 +6,7 @@ Args:
     argv[4]: seconds to wait.
 
 Environment:
-    SETTINGS_DRIFT_RULE, SETTINGS_PRT_RULE, SETTINGS_FAILED_RULE, SETTINGS_UNSUPPORTED_RULE: the rule IDs.
+    SETTINGS_DRIFT_RULE, SETTINGS_PRT_RULE, SETTINGS_FAILED_RULE, SETTINGS_UNSUPPORTED_RULE: the rule IDs a drift, an enabled pull_request_target, a failed check and an unsupported setting raise.
     SLEEP_SECONDS: seconds between two reads.
 
 Exit codes:
@@ -88,5 +83,5 @@ if missing:
 for rule, event in wanted:
     print(
         f"PASS: rule {rule} for {event['gs_scope']} {event['gs_check']} "
-        f"{event.get('gs_field', event.get('gs_reason'))}"
+        f"{event['gs_field'] if 'gs_field' in event else event['gs_reason']}"
     )

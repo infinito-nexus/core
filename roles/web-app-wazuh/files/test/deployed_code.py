@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Deployed code check proof, dev and CI only.
-
-Resets the throwaway checkout DEPLOYED_CODE_PROOF in place to a local origin
-that pretends to be a GitHub repository, runs the deployed check against a
-local GitHub API stub, and waits for each finding as an alert: a clean,
-verified commit on main raises nothing; a modified tracked file raises its
-rule and a FIM alert; a commit not on main, an unverified commit and a
-failing API each raise their own rule. The Gitea and GitLab adapters are
-proven against the same stub on a scratch clone outside FIM.
-
+"""
 Environment:
     ALERTS: the manager's alerts.json.
     DEPLOYED_CODE_PROOF: the throwaway checkout, also in the deployed code
@@ -58,11 +49,13 @@ class ProofError(Exception):
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
-    """Run git with the proof identity and return its stdout.
-
+    """
     Args:
-        args: the git arguments.
+        args: the git arguments, run with the proof identity.
         cwd: the working copy to run in.
+
+    Returns:
+        git's stripped stdout.
     """
     return subprocess.run(
         ["git", *GIT_IDENTITY, *args],
@@ -74,10 +67,9 @@ def git(*args: str, cwd: Path | None = None) -> str:
 
 
 def stub_payload(path: str, unverified: str) -> tuple[int, dict]:
-    """Answer one GitHub, Gitea or GitLab API request of the deployed check.
-
+    """
     Args:
-        path: the request path.
+        path: the path of a GitHub, Gitea or GitLab API request of the deployed check.
         unverified: the commit the stub reports as unsigned.
 
     Returns:
@@ -103,13 +95,12 @@ def stub_payload(path: str, unverified: str) -> tuple[int, dict]:
 
 
 def start_stub(unverified: str) -> str:
-    """Serve the API stub on a free local port in a daemon thread.
-
+    """
     Args:
         unverified: the commit the stub reports as unsigned.
 
     Returns:
-        The stub's base URL.
+        The base URL of the API stub, served on a free local port in a daemon thread.
     """
 
     class Stub(BaseHTTPRequestHandler):
@@ -131,8 +122,7 @@ def start_stub(unverified: str) -> str:
 
 
 class Proof:
-    """One run of the proof against the throwaway checkout.
-
+    """
     Attributes:
         proof: the throwaway checkout FIM watches.
         work: the scratch directory, outside FIM.
@@ -278,7 +268,7 @@ class Proof:
                 if findings(self.outputs[name]) != expected:
                     raise ProofError(f"{provider} {case}: {self.outputs[name]}")
                 print(
-                    f"PASS: deployed code check {provider} {case}: {[k for k, _ in expected] or 'no finding'}"
+                    f"PASS: deployed code check {provider} {case}: {describe([k for k, _ in expected])}"
                 )
 
     def expected(self) -> dict[str, list[tuple[str, str, str]]]:
@@ -316,21 +306,24 @@ class Proof:
             if case == "failed" and events[0].get("dc_check") != "verification":
                 raise ProofError(f"failed: {events}")
             print(
-                f"PASS: deployed code check {case}: {[kind for kind, _, _ in kinds] or 'no finding'}"
+                f"PASS: deployed code check {case}: {describe([kind for kind, _, _ in kinds])}"
             )
             wanted += [
                 (rule, event) for (_, _, rule), event in zip(kinds, events, strict=True)
             ]
         return wanted
 
-    def wait_alerts(self, wanted: list[tuple[str, dict]]) -> None:
+    def poll_alerts(self, wanted: list[tuple[str, dict]]) -> tuple[list, list]:
         deadline = time.time() + self.timeout
         while True:
             found = check_alerts(self.env["ALERTS"], str(self.proof))
             missing = [item for item in wanted if item not in found]
             if not missing or time.time() > deadline:
-                break
+                return found, missing
             time.sleep(POLL_SECONDS)
+
+    def wait_alerts(self, wanted: list[tuple[str, dict]]) -> None:
+        found, missing = self.poll_alerts(wanted)
         stray = [
             event
             for _, event in found
@@ -359,40 +352,68 @@ class Proof:
         self.wait_alerts(self.wanted_alerts())
 
 
-def findings(events: list[dict]) -> list[tuple[str, str | None]]:
-    """Return the sorted (kind, commit) pairs of a check run, without its summary line.
+def describe(kinds: list[str]) -> str:
+    """
+    Args:
+        kinds: the finding kinds a case expects.
 
+    Returns:
+        The kinds as a list, or ``no finding`` when there is none.
+    """
+    if kinds:
+        return str(kinds)
+    return "no finding"
+
+
+def findings(events: list[dict]) -> list[tuple[str, str | None]]:
+    """
     Args:
         events: the JSON lines the deployed check printed; the last is its summary.
+
+    Returns:
+        The sorted (kind, commit) pairs of the run, without its summary line.
     """
     return sorted((event["dc_kind"], event.get("dc_commit")) for event in events[:-1])
 
 
 def read_alerts(alerts: str, needle: str) -> list[dict]:
-    """Return the parsed alerts whose raw line mentions needle.
-
+    """
     Args:
         alerts: the manager's alerts.json.
         needle: a substring the raw alert line must contain.
+
+    Returns:
+        The parsed alerts whose raw line mentions needle. A last line without
+        its newline is still being written by the manager and waits for the
+        next poll.
+
+    Raises:
+        ProofError: a complete line that mentions needle is not JSON.
     """
     parsed = []
     with Path(alerts).open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
-            if needle not in line:
+            if needle not in line or not line.endswith("\n"):
                 continue
             try:
                 parsed.append(json.loads(line))
-            except ValueError:
-                continue
+            except ValueError as error:
+                raise ProofError(
+                    f"{alerts} holds an unparsable alert line: {error}"
+                ) from error
     return parsed
 
 
 def check_alerts(alerts: str, proof: str) -> list[tuple[str, dict]]:
-    """Return (rule ID, deployed check event) for every alert about the proof checkout.
-
+    """
     Args:
         alerts: the manager's alerts.json.
         proof: the proof checkout's path.
+
+    Returns:
+        (rule ID, deployed check event) for every alert about the proof
+        checkout whose full_log carries a JSON event; any other alert about it
+        is reported on stderr.
     """
     found = []
     for alert in read_alerts(alerts, proof):
@@ -401,7 +422,11 @@ def check_alerts(alerts: str, proof: str) -> list[tuple[str, dict]]:
             continue
         try:
             event = json.loads(full_log[full_log.index("{") :])
-        except ValueError:
+        except ValueError as error:
+            print(
+                f"WARN: skipped alert {alert['rule']['id']} without a JSON event: {error}",
+                file=sys.stderr,
+            )
             continue
         found.append((alert["rule"]["id"], event))
     return found

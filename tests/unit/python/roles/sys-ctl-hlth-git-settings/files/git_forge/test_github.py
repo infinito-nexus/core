@@ -1,6 +1,6 @@
 import unittest
 
-from tests.utils.git_forge import git_github
+from tests.utils.git_forge import git_core, git_github
 
 
 class FakeApi:
@@ -158,14 +158,12 @@ class TestGithubWebhook(unittest.TestCase):
 
     def test_pushed_commits_and_merged_lookup(self):
         self.assertEqual(
-            git_github.pushed_commits(
+            git_core.pushed_commits(
                 {"commits": [{"id": "a", "distinct": False}, {"id": "b"}]}
             ),
             ["b"],
         )
-        self.assertEqual(
-            git_github.pushed_commits({"commits": [], "after": "c"}), ["c"]
-        )
+        self.assertEqual(git_core.pushed_commits({"commits": [], "after": "c"}), ["c"])
         api = FakeApi([{"merged_at": "t", "base": {"ref": "main"}}])
         self.assertTrue(git_github.merged_into(api, "o/r", "a", "main"))
         self.assertEqual(api.paths, ["/repos/o/r/commits/a/pulls"])

@@ -1,3 +1,5 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
 {% for name, value in WAZUH_CERTS_GENERATOR_ENV.items() %}
 {{ name }}={{ value }}
 {% endfor %}

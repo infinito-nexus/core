@@ -1,12 +1,3 @@
-"""Log files of apps that write their events to a volume instead of stdout.
-
-A volume entry in ``meta/volumes.yml`` lists them under ``log_files``, as glob
-patterns relative to the volume's root. The host's Wazuh agent reads each one
-from the volume's directory under Docker's root, labelled with the app's tag,
-while the app's stdout keeps reaching Wazuh through journald; a file therefore
-only holds events the app does not also write to stdout.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -31,15 +22,21 @@ def _volumes(roles_dir: Path, role: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def log_file_sources(roles_dir: Path, role: str) -> list[dict[str, str]]:
-    """Return the log files a role declares on its volumes.
+def _volume_name(role: str, key: str, entry: dict[str, Any]) -> str:
+    name = entry.get("name")
+    return str(name) if name else f"{entity_name(role)}_{key}"
 
+
+def log_file_sources(roles_dir: Path, role: str) -> list[dict[str, str]]:
+    """
     Args:
         roles_dir: the directory holding every role.
         role: the role id.
 
     Returns:
-        ``[{volume, pattern, rotate}]`` in file order: ``volume`` is the
+        ``[{volume, pattern, rotate}]`` in file order, one per log file the
+        role declares under ``log_files`` on a ``meta/volumes.yml`` entry, a
+        file the app writes to a volume instead of stdout: ``volume`` is the
         Docker volume's name (its ``name:``, else ``<entity>_<key>`` as
         compose names it), ``pattern`` a glob relative to the volume's root,
         ``rotate`` whether the host rotates the file (``log_rotate``)
@@ -47,19 +44,49 @@ def log_file_sources(roles_dir: Path, role: str) -> list[dict[str, str]]:
     """
     return [
         {
-            "volume": str(entry.get("name") or f"{entity_name(role)}_{key}"),
+            "volume": _volume_name(role, key, entry),
             "pattern": str(pattern),
             "rotate": entry.get(LOG_ROTATE_KEY) is True,
         }
         for key, entry in _volumes(roles_dir, role).items()
-        if isinstance(entry, dict)
-        for pattern in entry.get(LOG_FILES_KEY) or []
+        if isinstance(entry, dict) and LOG_FILES_KEY in entry
+        for pattern in entry[LOG_FILES_KEY] or []
+    ]
+
+
+def _inside_volume(pattern: Any) -> bool:
+    return (
+        isinstance(pattern, str)
+        and not pattern.startswith("/")
+        and posixpath.normpath(f"/volume/{pattern}").startswith("/volume/")
+    )
+
+
+def _entry_errors(where: str, entry: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if LOG_ROTATE_KEY in entry and (
+        LOG_FILES_KEY not in entry or not isinstance(entry[LOG_ROTATE_KEY], bool)
+    ):
+        errors.append(
+            f"{where}.{LOG_ROTATE_KEY} must be a boolean next to {LOG_FILES_KEY}"
+        )
+    if LOG_FILES_KEY not in entry:
+        return errors
+    where = f"{where}.{LOG_FILES_KEY}"
+    patterns = entry[LOG_FILES_KEY]
+    if entry.get("type") != "volume":
+        errors.append(f"{where} is only valid on a type: volume entry")
+    if not isinstance(patterns, list) or not patterns:
+        return [*errors, f"{where} must be a non-empty list of patterns"]
+    return errors + [
+        f"{where}: {pattern!r} must be a pattern inside the volume"
+        for pattern in patterns
+        if not _inside_volume(pattern)
     ]
 
 
 def log_file_errors(roles_dir: Path) -> list[str]:
-    """Check every declared log file.
-
+    """
     Args:
         roles_dir: the directory holding every role.
 
@@ -69,34 +96,10 @@ def log_file_errors(roles_dir: Path) -> list[str]:
         absolute and must not climb out of the volume. ``log_rotate`` must be
         a boolean next to ``log_files``.
     """
-    errors: list[str] = []
-    for path in sorted(roles_dir.iterdir()):
-        for key, entry in _volumes(roles_dir, path.name).items():
-            if not isinstance(entry, dict):
-                continue
-            if LOG_ROTATE_KEY in entry and (
-                LOG_FILES_KEY not in entry or not isinstance(entry[LOG_ROTATE_KEY], bool)
-            ):
-                errors.append(
-                    f"{path.name}: volumes.{key}.{LOG_ROTATE_KEY} must be a boolean next to {LOG_FILES_KEY}"
-                )
-            if LOG_FILES_KEY not in entry:
-                continue
-            where = f"{path.name}: volumes.{key}.{LOG_FILES_KEY}"
-            patterns = entry[LOG_FILES_KEY]
-            if entry.get("type") != "volume":
-                errors.append(f"{where} is only valid on a type: volume entry")
-            if not isinstance(patterns, list) or not patterns:
-                errors.append(f"{where} must be a non-empty list of patterns")
-                continue
-            for pattern in patterns:
-                inside = posixpath.normpath(f"/volume/{pattern}").startswith("/volume/")
-                if (
-                    not isinstance(pattern, str)
-                    or str(pattern).startswith("/")
-                    or not inside
-                ):
-                    errors.append(
-                        f"{where}: {pattern!r} must be a pattern inside the volume"
-                    )
-    return errors
+    return [
+        error
+        for path in sorted(roles_dir.iterdir())
+        for key, entry in _volumes(roles_dir, path.name).items()
+        if isinstance(entry, dict)
+        for error in _entry_errors(f"{path.name}: volumes.{key}", entry)
+    ]

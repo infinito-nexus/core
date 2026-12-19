@@ -1,12 +1,12 @@
-"""Grant the Wazuh API administrator role to the platform's administrator backend roles.
-
+"""
 Environment:
     API_USERNAME: Wazuh API account name, set in the wazuh.manager container.
     API_PASSWORD: Wazuh API account password, set in the wazuh.manager container.
     WAZUH_RBAC_RULE_NAME: Name of the security rule this script owns.
-    WAZUH_RBAC_BACKEND_ROLES: JSON list of backend roles that receive the administrator role.
+    WAZUH_RBAC_BACKEND_ROLES: JSON list of backend roles that receive the Wazuh API administrator role.
 
-Prints CHANGED when the rule or its link to the administrator role was written, OK otherwise.
+Outputs:
+    CHANGED when the rule or its link to the administrator role was written, OK otherwise.
 """
 
 import base64

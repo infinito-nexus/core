@@ -22,6 +22,7 @@ from utils.roles.applications.services.wazuh import (
     SYSTEM_TAGS,
     WATCH_TAG,
 )
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 _SELFTEST = {"program": SELFTEST_TAG, "decoder": SELFTEST_TAG}
@@ -57,40 +58,32 @@ _DEPLOYMENT_HOST = {
     "scope": "deployment",
     "group_names": [],
     "collect_all": True,
+    "http_ports": (),
 }
 
 
-def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
-    """Run the lookup against a temporary roles directory.
+_SHORTHAND = {
+    True: {"rule_block": 101000},
+    False: {"enabled": False, "rule_block": 101000},
+}
 
-    Args:
-        roles_dir: directory holding the role fixtures.
-        wazuh: ``{role: services.wazuh}``; every key is an application. A
-            ``bool`` is shorthand for ``{enabled: <bool>, rule_block: 101000}``.
-        host: overrides of ``_DEPLOYMENT_HOST``:
-            groups: inventory groups; None means one host per application.
-            scope: the lookup's ``scope`` kwarg; ``None`` omits it.
-            group_names: this host's groups for ``scope=host``.
-            collect_all: ``services.svc-wazuh-agent.collection.all_apps``.
-    """
-    unknown = set(host) - set(_DEPLOYMENT_HOST)
-    if unknown:
-        raise TypeError(f"unknown host settings: {sorted(unknown)}")
-    host = {**_DEPLOYMENT_HOST, **host}
-    groups = host["groups"]
-    if groups is None:
-        groups = {role: ["localhost"] for role in wazuh}
-    collect_all = host["collect_all"]
-    applications = {role: {} for role in wazuh}
+
+def _loader_get(wazuh: dict, host: dict):
+    applications = {
+        role: {"services": {entity_name(role): {"ports": {"local": {"http": 8040}}}}}
+        if role in host["http_ports"]
+        else {}
+        for role in wazuh
+    }
     blocks = {
-        role: {"enabled": cfg, "rule_block": 101000} if isinstance(cfg, bool) else cfg
+        role: _SHORTHAND[cfg] if isinstance(cfg, bool) else cfg
         for role, cfg in wazuh.items()
     }
 
     def _config(terms, **_k):
+        if terms[0] == "sys-svc-wazuh-agent":
+            return [host["collect_all"]]
         role, path, default = terms
-        if role == "sys-svc-wazuh-agent":
-            return [collect_all]
         return [blocks[role].get(path.rsplit(".", 1)[1], default)]
 
     def _get(name, *a, **k):
@@ -100,6 +93,31 @@ def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
             return mock.MagicMock(run=_config)
         raise AssertionError(name)
 
+    return _get
+
+
+def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
+    """Run the lookup against a temporary roles directory.
+
+    Args:
+        roles_dir: directory holding the role fixtures.
+        wazuh: ``{role: services.wazuh}``; every key is an application.
+            ``True`` is shorthand for ``{rule_block: 101000}``, ``False`` for
+            ``{enabled: false, rule_block: 101000}``.
+        host: overrides of ``_DEPLOYMENT_HOST``:
+            groups: inventory groups; None means one host per application.
+            scope: the lookup's ``scope`` kwarg; ``None`` omits it.
+            group_names: this host's groups for ``scope=host``.
+            collect_all: ``services.svc-wazuh-agent.collection.all_apps``.
+            http_ports: roles publishing ``services.<entity>.ports.local.http``.
+    """
+    unknown = set(host) - set(_DEPLOYMENT_HOST)
+    if unknown:
+        raise TypeError(f"unknown host settings: {sorted(unknown)}")
+    host = {**_DEPLOYMENT_HOST, **host}
+    groups = host["groups"]
+    if groups is None:
+        groups = {role: ["localhost"] for role in wazuh}
     lm = LookupModule()
     lm._loader = mock.MagicMock()
     lm._templar = mock.MagicMock()
@@ -107,7 +125,7 @@ def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
         mock.patch("plugins.lookup.wazuh_ruleset.ROLES_DIR", roles_dir),
         mock.patch("plugins.lookup.wazuh_ruleset.lookup_loader") as loader_mock,
     ):
-        loader_mock.get.side_effect = _get
+        loader_mock.get.side_effect = _loader_get(wazuh, host)
         scope_kwargs = {} if host["scope"] is None else {"scope": host["scope"]}
         return lm.run(
             [],
@@ -204,9 +222,11 @@ class TestWazuhRuleset(unittest.TestCase):
         self.assertEqual(result["files"], [])
         self.assertEqual([e["entity"] for e in result["entities"]], ["pixelfed"])
 
-    def test_opt_in_without_rule_block_fails(self):
-        with self.assertRaises(AnsibleError):
-            _run(self.roles_dir, {"web-app-pixelfed": {"enabled": True}})
+    def test_a_role_without_rule_block_is_collected_without_rules(self):
+        _compose(self.roles_dir, "web-app-pixelfed")
+        result = _run(self.roles_dir, {"web-app-pixelfed": {"enabled": True}})
+        self.assertEqual([c["role"] for c in result["collected"]], ["web-app-pixelfed"])
+        self.assertEqual(result["entities"], [])
 
     def test_disabled_role_is_skipped(self):
         _ship(self.roles_dir, "web-app-pixelfed", "decoders", "rules")
@@ -414,18 +434,21 @@ class TestWazuhRuleset(unittest.TestCase):
         (target / "secret_probes.yml").write_text("- secret: pw\n  path: /login\n")
         entity = _run(
             self.roles_dir,
-            {
-                "web-app-pixelfed": {
-                    "enabled": True,
-                    "rule_block": 101000,
-                    "canary": True,
-                }
-            },
+            {"web-app-pixelfed": True},
+            http_ports=("web-app-pixelfed",),
         )["entities"][0]
         self.assertEqual(
             (entity["canary"], entity["secret_probes"]),
             (True, [{"secret": "pw", "path": "/login"}]),
         )
+
+    def test_canary_false_switches_a_published_port_off(self):
+        entity = _run(
+            self.roles_dir,
+            {"web-app-pixelfed": {"rule_block": 101000, "canary": False}},
+            http_ports=("web-app-pixelfed",),
+        )["entities"][0]
+        self.assertFalse(entity["canary"])
 
 
 if __name__ == "__main__":

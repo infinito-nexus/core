@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Prageeth Panicker
-  description: Wazuh host agent that forwards the journald logs of opted-in roles to the Wazuh manager, pinned to the manager's version
+  description: Version-pinned Wazuh host agent forwarding journald logs of every role that does not opt out to the manager
   license: Infinito.Nexus Community License (Non-Commercial)
   company: |
     Kevin Veen-Birkenbach

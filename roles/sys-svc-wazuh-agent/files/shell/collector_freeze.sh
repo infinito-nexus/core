@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-#
-# Freezes wazuh-logcollector while wazuh-agentd holds its offline lock. Wazuh 4.14.9's journald reader keeps
-# reading while the agent is offline and drops every line its output queue cannot take, past its saved position;
-# a frozen collector reads nothing and continues from its in-memory journal position when it is resumed.
-#
-# Usage: collector_freeze.sh <sync|release> <wait-file> <run-dir> <tag>
-#   sync      SIGSTOP the collector while <wait-file> exists, SIGCONT it otherwise; repeats until the state holds
-#   release   before the agent stops: a frozen collector gets SIGTERM, then SIGCONT, so it handles the pending
-#             SIGTERM before it reads again and saves the position it was frozen at
-#   wait-file wazuh-agentd's offline lock (queue/sockets/.wait)
-#   run-dir   the agent's var/run directory with the daemons' PID files
-#   tag       journald tag of the transition messages
+# Exception: Wazuh 4.14.9's journald reader keeps reading while the agent is offline and drops every line its
+# output queue cannot take, past its saved position; a collector frozen while wazuh-agentd holds its offline lock
+# reads nothing and continues from its in-memory journal position when it is resumed.
+# Args:
+#   $1  mode: sync SIGSTOPs the collector while <wait-file> exists and SIGCONTs it otherwise, repeating until the
+#       state holds; release, before the agent stops, sends a frozen collector SIGTERM, then SIGCONT, so it handles
+#       the pending SIGTERM before it reads again and saves the position it was frozen at
+#   $2  wait-file: wazuh-agentd's offline lock (queue/sockets/.wait)
+#   $3  run-dir: the agent's var/run directory with the daemons' PID files
+#   $4  tag: journald tag of the transition messages
 
 set -euo pipefail
 

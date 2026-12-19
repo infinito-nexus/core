@@ -6,6 +6,8 @@ from ansible.errors import AnsibleActionFail, AnsibleConnectionFailure
 from ansible.plugins.action import ActionBase
 from ansible.plugins.loader import become_loader, shell_loader
 
+from utils.cache.files import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
 from utils.packages.calls import (
     GENERIC_PACKAGE,
     STATE_ABSENT,
@@ -18,7 +20,11 @@ from utils.packages.outcome import aggregate
 from utils.packages.plan import HOST_ARCHITECTURE_VAR
 from utils.packages.schema import PackageSpec
 
-from . import BY_KERNEL, QUERY, action_for, modules
+from . import QUERY, action_for, modules
+
+BY_KERNEL = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"))[
+    HOST_ARCHITECTURE_VAR
+]
 
 
 class TestBecomeEscalation(unittest.TestCase):

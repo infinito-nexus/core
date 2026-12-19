@@ -6,7 +6,7 @@ import unittest.mock as mock
 from . import DIR_VAR_LIB, ComposeVolumesCase, call
 
 
-class TestComposeVolumesStorage(ComposeVolumesCase):
+class TestComposeVolumesStorage(ComposeVolumesCase, unittest.TestCase):
     def test_swarm_nfs_opt_in_renders_driver_opts(self):
         apps = self._base_apps()
         rendered = call(

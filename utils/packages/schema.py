@@ -260,22 +260,18 @@ def _validate_architectures(
         )
 
 
-def _validate_version(
-    package_id: str, key: str, version: Any, names: list[str], source: str, path: Path
-) -> None:
+def _validate_version(where: str, version: Any, names: list[str], source: str) -> None:
     if not isinstance(version, str) or not version.strip():
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.version must be a non-empty string when set."
+            f"{where}.version must be a non-empty string when set."
         )
     if len(names) != 1:
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.version pins exactly one name, "
-            f"got {len(names)}."
+            f"{where}.version pins exactly one name, got {len(names)}."
         )
     if source != SOURCE_REPO:
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.version needs source '{SOURCE_REPO}', "
-            f"got {source!r}."
+            f"{where}.version needs source '{SOURCE_REPO}', got {source!r}."
         )
 
 
@@ -378,59 +374,59 @@ def _validate_flatpak(
         )
 
 
-def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> PackageSpec:
-    """Turn a bare list or a spec mapping into a :class:`PackageSpec`."""
+def _entry_mapping(where: str, value: Any) -> dict[str, Any]:
     if isinstance(value, list):
-        value = {"names": value}
+        return {"names": value}
     if not isinstance(value, dict):
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key} must be a list of names or a mapping, "
-            f"got {type(value).__name__}."
+            f"{where} must be a list of names or a mapping, got {type(value).__name__}."
         )
     unknown = sorted(set(value) - ENTRY_KEYS)
     if unknown:
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key} has unknown key(s) {unknown}; an entry "
+            f"{where} has unknown key(s) {unknown}; an entry "
             f"may carry {sorted(ENTRY_KEYS)}."
         )
+    return value
 
-    names = value.get("names")
+
+def _validate_core(where: str, names: Any, source: Any, virtual: Any) -> None:
     if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.names must be a list of strings."
-        )
-
-    source = value.get("source", SOURCE_REPO)
+        raise PackagesShapeError(f"{where}.names must be a list of strings.")
     if source not in SOURCES:
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.source {source!r} is not one of {SOURCES}."
-        )
+        raise PackagesShapeError(f"{where}.source {source!r} is not one of {SOURCES}.")
+    if not isinstance(virtual, bool):
+        raise PackagesShapeError(f"{where}.virtual must be a boolean when set.")
 
+
+def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> PackageSpec:
+    """
+    Args:
+        package_id: the logical package id.
+        key: the distribution key the entry sits under.
+        value: a bare list of names or a spec mapping.
+        path: the ``meta/packages.yml`` the entry comes from.
+    """
+    where = f"{path}: {package_id}.{key}"
+    value = _entry_mapping(where, value)
+    names = value.get("names")
+    source = value.get("source", SOURCE_REPO)
+    virtual = value.get("virtual", False)
+    _validate_core(where, names, source, virtual)
     repo = value.get("repo")
     if repo is not None:
         _validate_repo(package_id, key, repo, path)
-
-    virtual = value.get("virtual", False)
-    if not isinstance(virtual, bool):
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.virtual must be a boolean when set."
-        )
-
     build = value.get("build")
     _validate_build(package_id, key, source, build, path)
-
     download = value.get("download")
     _validate_download(package_id, key, source, download, path)
-
     flatpak = value.get("flatpak")
     _validate_flatpak(package_id, key, source, flatpak, path)
-
     architectures = value.get("architectures", list(ARCHITECTURES))
     _validate_architectures(package_id, key, architectures, path)
-
     version = value.get("version")
     if version is not None:
-        _validate_version(package_id, key, version, names, source, path)
+        _validate_version(where, version, names, source)
 
     return PackageSpec(
         tuple(names),

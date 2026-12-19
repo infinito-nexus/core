@@ -1,7 +1,6 @@
-"""Check the GitHub settings check's output for the match, drift and fail states.
-
+"""
 Args:
-    argv[1]: the directory holding ``<state>.out``.
+    argv[1]: the directory holding the GitHub settings check's ``<state>.out`` of the match, drift and fail states.
     argv[2]: the run ID.
 
 Exit codes:

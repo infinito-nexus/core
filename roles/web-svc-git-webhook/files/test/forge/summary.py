@@ -1,13 +1,9 @@
-"""Check the Gitea and GitLab settings checks' output.
-
-Each must report no drift, no failed check, and exactly the settings its
-provider cannot report as unsupported.
-
+"""
 Args:
     argv[1]: the directory holding ``gitea.out`` and ``gitlab.out``.
 
 Exit codes:
-    0: both outputs match.
+    0: both outputs report no drift, no failed check, and exactly the settings their provider cannot report as unsupported.
     1: one does not; its events are on stderr.
 """
 

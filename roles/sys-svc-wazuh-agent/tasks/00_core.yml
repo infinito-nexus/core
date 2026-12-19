@@ -61,7 +61,7 @@
       - procps
 
 - name: "📦 Install {{ WAZUH_AGENT_PACKAGE }} {{ WAZUH_AGENT_VERSION }}"
-  include_tasks: "01_install/{{ ansible_facts['os_family'] | lower }}.yml"
+  include_tasks: 01_install.yml
 
 - name: "🔍 Re-read the installed agent version"
   include_tasks: utils/installed_version.yml
@@ -83,7 +83,7 @@
     mode: "0755"
 
 - name: "🐳 Prepare the Docker listener"
-  include_tasks: 01_docker_listener.yml
+  include_tasks: 02_docker_listener.yml
 
 - name: "🔍 Read the kernel's active security modules"
   ansible.builtin.slurp:
@@ -178,7 +178,7 @@
   notify: wazuh-agent-restart
 
 - name: "🧊 Freeze the log collector while the agent is offline"
-  include_tasks: 02_collector_freeze.yml
+  include_tasks: 03_collector_freeze.yml
 
 - name: "🔄 Apply a changed agent key or configuration"
   meta: flush_handlers
@@ -197,14 +197,13 @@
       - "{{ WAZUH_AGENT_DOCKER_LISTENER_SCRIPT }}"
   register: wazuh_agent_docker_listener_process
   changed_when: false
-  retries: "{{ ((WAZUH_AGENT_DOCKER_LISTENER_INTERVAL * WAZUH_AGENT_DOCKER_LISTENER_WAIT_INTERVALS) / WAZUH_AGENT_DOCKER_LISTENER_WAIT_DELAY) | round(0, 'ceil') |
-    int }}"
+  retries: "{{ WAZUH_AGENT_DOCKER_LISTENER_WAIT_RETRIES }}"
   delay: "{{ WAZUH_AGENT_DOCKER_LISTENER_WAIT_DELAY }}"
   until: wazuh_agent_docker_listener_process.rc == 0
   when: WAZUH_AGENT_DOCKER_LISTENER_ENABLED | bool
 
 - name: "🔍 Report the FIM who-data state"
-  include_tasks: 03_whodata_state.yml
+  include_tasks: 04_whodata_state.yml
   when: WAZUH_AGENT_FIM_ENABLED | bool
 
 - name: "📂 Include dependency 'sys-ctl-hlth-wazuh-agent'"

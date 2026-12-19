@@ -2,17 +2,15 @@ import hashlib
 import hmac
 import urllib.parse
 
+from git_forge import core
 from git_forge.core import (
     UNSUPPORTED,
     Api,
     CheckError,
-    flag,
-    push_record,
-    repository_path,
+    count,
+    payload_default_branch,
     signature_matches,
-    workflows_on_pull_request_target,
 )
-from git_forge.core import pushed_commits as core_pushed_commits
 
 NAME = "gitea"
 OWNERS_TEAM = "Owners"
@@ -28,6 +26,19 @@ UNSUPPORTED_WEBHOOK_FIELDS = (
     "secret_scanning_alert",
     "dependabot_alert",
 )
+DELIVERY_HEADERS = ("X-Gitea-Delivery",)
+EVENT_HEADER = "X-Gitea-Event"
+EVENTS = {}
+UNPROTECTED = {
+    "required_signatures": False,
+    "required_approving_review_count": 0,
+    "require_code_owner_review": UNSUPPORTED,
+    "dismiss_stale_reviews": False,
+    "force_push_blocked": False,
+    "deletion_blocked": False,
+}
+
+default_branch = core.api_default_branch
 
 
 def client(api_url, token, timeout, user_agent, plain_http_host):
@@ -45,41 +56,32 @@ def client(api_url, token, timeout, user_agent, plain_http_host):
 
 
 def repository(remote, api_url):
-    """Return ``owner/name`` of a remote on the Gitea host that serves the API, None for any other host.
-
+    """
     Args:
         remote: the checkout's origin URL.
         api_url: the API base URL, e.g. ``https://git.example.org/api/v1``; its host is the git host.
+
+    Returns:
+        ``owner/name`` of a remote on the Gitea host that serves the API, None for any other host.
     """
-    return repository_path(remote, urllib.parse.urlsplit(api_url).hostname or "")
+    return core.repository_path(remote, urllib.parse.urlsplit(api_url).hostname or "")
 
 
 def commit_verification(api, repo, sha):
-    """Return whether Gitea verified the commit's signature, and why not.
-
-    Args:
-        api: the client.
-        repo: ``owner/name``.
-        sha: the commit.
-    """
-    verification = (api.get(f"/repos/{repo}/git/commits/{sha}") or {}).get(
-        "commit", {}
-    ).get("verification") or {}
-    return verification.get("verified") is True, verification.get(
-        "reason", "no verification data"
-    ) or "no verification data"
-
-
-def default_branch(api, scope):
-    return api.get(f"/repos/{scope}")["default_branch"]
+    return core.commit_signature(api.get(f"/repos/{repo}/git/commits/{sha}"))
 
 
 def owners(api, org):
-    """Return the members of the organization's Owners team, Gitea's equivalent of organization admins.
-
+    """
     Args:
         api: the client.
         org: the organization.
+
+    Returns:
+        The members of the organization's Owners team, Gitea's equivalent of organization admins.
+
+    Raises:
+        CheckError: the organization has no Owners team.
     """
     team = next(
         (
@@ -98,28 +100,23 @@ def owners(api, org):
 
 
 def protection(rules, branch):
-    """Return the default branch's protection in the shared field names.
-
+    """
     Args:
         rules: Gitea's branch protection rules of the repository.
         branch: the default branch.
+
+    Returns:
+        The default branch's protection in the shared field names.
     """
     rule = next(
         (r for r in rules if (r.get("rule_name") or r.get("branch_name")) == branch),
         None,
     )
     if rule is None:
-        return {
-            "required_signatures": False,
-            "required_approving_review_count": 0,
-            "require_code_owner_review": UNSUPPORTED,
-            "dismiss_stale_reviews": False,
-            "force_push_blocked": False,
-            "deletion_blocked": False,
-        }
+        return dict(UNPROTECTED)
     return {
         "required_signatures": bool(rule.get("require_signed_commits")),
-        "required_approving_review_count": int(rule.get("required_approvals") or 0),
+        "required_approving_review_count": count(rule.get("required_approvals")),
         "require_code_owner_review": UNSUPPORTED,
         "dismiss_stale_reviews": bool(rule.get("dismiss_stale_approvals")),
         "force_push_blocked": not rule.get("enable_force_push"),
@@ -137,24 +134,25 @@ def collaborators(api, scope):
 
 
 def collectors(api, scope, branch):
-    """Return the expected-file key to a function reading its current value, or UNSUPPORTED where Gitea has no such setting.
-
+    """
     Args:
         api: the client.
         scope: ``org/repo``.
         branch: the repository's default branch.
+
+    Returns:
+        The expected-file key to a function reading its current value, or UNSUPPORTED where Gitea has no such setting.
     """
     return {
         "branch_protection": lambda: protection(
             api.get_all(f"/repos/{scope}/branch_protections"), branch
         ),
         "collaborators": lambda: collaborators(api, scope),
-        "deploy_keys": lambda: [
-            {"id": key["id"], "title": key["title"], "read_only": key["read_only"]}
-            for key in api.get_all(f"/repos/{scope}/keys?limit=50")
-        ],
+        "deploy_keys": lambda: core.deploy_keys(
+            api.get_all(f"/repos/{scope}/keys?limit=50")
+        ),
         "actions": UNSUPPORTED,
-        "pull_request_target": lambda: workflows_on_pull_request_target(
+        "pull_request_target": lambda: core.workflows_on_pull_request_target(
             api, scope, branch, WORKFLOW_DIRS
         ),
         "open_secret_scanning_alerts": UNSUPPORTED,
@@ -162,22 +160,16 @@ def collectors(api, scope, branch):
     }
 
 
-def webhook_delivery(headers):
-    return headers.get("X-Gitea-Delivery") or ""
-
-
-def webhook_event(headers, payload):
-    return headers.get("X-Gitea-Event") or ""
-
-
 def webhook_verify(headers, body, secret, now):
-    """Return why a delivery's X-Gitea-Signature does not hold, None when it does.
-
+    """
     Args:
         headers: the request headers.
         body: the raw request body.
         secret: the shared webhook secret.
         now: the current time; unused, Gitea signs no timestamp.
+
+    Returns:
+        Why the delivery's X-Gitea-Signature does not hold, None when it does.
     """
     header = headers.get("X-Gitea-Signature") or ""
     if not header:
@@ -186,66 +178,38 @@ def webhook_verify(headers, body, secret, now):
     return None if signature_matches(expected, header) else "signature"
 
 
-def payload_default_branch(payload):
-    return str((payload.get("repository") or {}).get("default_branch") or "")
+EVENT_FIELDS = {
+    "push": lambda payload: core.push_record(
+        payload, payload_default_branch(payload), "unsupported", WORKFLOW_PREFIXES
+    ),
+    "delete": core.delete_record,
+}
 
 
 def webhook_record(event, payload):
-    """Reduce a Gitea webhook payload to the shared, allowlisted fields.
-
+    """
     Args:
         event: the X-Gitea-Event header.
         payload: the decoded JSON body.
+
+    Returns:
+        The shared, allowlisted fields of the delivery.
     """
-    branch = payload_default_branch(payload)
-    default_ref = "refs/heads/" + branch if branch else ""
-    record = {
-        "gh_provider": NAME,
-        "gh_event": event,
-        "gh_action": str(payload.get("action") or ""),
-        "gh_repo": str((payload.get("repository") or {}).get("full_name") or ""),
-        "gh_sender": str((payload.get("sender") or {}).get("login") or ""),
-    }
-    if event == "push":
-        record.update(
-            push_record(
-                event,
-                str(payload.get("ref") or ""),
-                str(payload.get("before") or ""),
-                str(payload.get("after") or ""),
-                branch,
-                "unsupported",
-                payload.get("commits"),
-                WORKFLOW_PREFIXES,
-            )
-        )
-    elif event == "delete":
-        ref = (
-            "refs/heads/" + str(payload.get("ref") or "")
-            if payload.get("ref_type") == "branch"
-            else ""
-        )
-        record.update(
-            gh_ref=ref,
-            gh_default_branch=branch,
-            gh_on_default_branch=flag(bool(default_ref) and ref == default_ref),
-            gh_deleted="true",
-        )
-    return record
-
-
-def pushed_commits(payload):
-    return core_pushed_commits(payload.get("commits"), payload.get("after"))
+    return core.webhook_record(
+        core.repository_record(NAME, event, payload), EVENT_FIELDS, event, payload
+    )
 
 
 def merged_into(api, repo, sha, branch):
-    """Return whether the pull request Gitea reports for the commit was merged into the branch.
-
+    """
     Args:
         api: the client.
         repo: ``owner/name``.
         sha: the commit.
         branch: the repository's default branch.
+
+    Returns:
+        Whether the pull request Gitea reports for the commit was merged into the branch.
     """
     pull = api.get(f"/repos/{repo}/commits/{sha}/pull", missing_ok=True) or {}
     return bool(pull.get("merged")) and (pull.get("base") or {}).get("ref") == branch

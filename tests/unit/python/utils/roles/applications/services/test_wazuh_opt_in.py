@@ -107,14 +107,7 @@ class TestOptOutErrors(unittest.TestCase):
         self.assertEqual(opt_out_errors(applications), [])
 
 
-GATE = "{{ 'web-app-wazuh' in group_names }}"
-GOOD = {
-    "bond": 1,
-    "enabled": GATE,
-    "shared": GATE,
-    "rule_block": 101000,
-    "canary": True,
-}
+GOOD = {"rule_block": 101000}
 PORTS = {"pixelfed": {"ports": {"local": {"http": 8040}}}}
 
 
@@ -137,7 +130,7 @@ class TestOptInShapeErrors(unittest.TestCase):
         }
         return opt_in_shape_errors(applications, self.roles_dir)
 
-    def test_the_shared_opt_in_passes(self):
+    def test_the_rule_block_opt_in_passes(self):
         self.assertEqual(
             self._errors(GOOD, probes="- secret: pw\n  path: /login\n"), []
         )
@@ -145,26 +138,26 @@ class TestOptInShapeErrors(unittest.TestCase):
     def test_an_opt_out_with_a_reason_passes(self):
         self.assertEqual(self._errors({"enabled": False, "reason": "no logs"}), [])
 
-    def test_a_hard_coded_opt_in_fails(self):
-        errors = self._errors({**GOOD, "enabled": True, "shared": True})
-        self.assertTrue(
-            any("must set enabled and shared" in error for error in errors), errors
-        )
-
-    def test_a_provider_may_opt_in_without_pulling_wazuh(self):
-        self.assertEqual(self._errors({**GOOD, "enabled": True, "shared": False}), [])
-        self.assertTrue(self._errors({**GOOD, "shared": False}))
-
-    def test_a_missing_bond_or_rule_block_fails(self):
-        for key in ("bond", "rule_block"):
+    def test_a_derived_key_fails(self):
+        for key, value in (("enabled", True), ("shared", False), ("bond", 1)):
             with self.subTest(key=key):
+                errors = self._errors({**GOOD, key: value})
                 self.assertTrue(
-                    self._errors({k: v for k, v in GOOD.items() if k != key})
+                    any("the rest is derived" in error for error in errors), errors
                 )
 
-    def test_a_canary_without_an_http_port_fails(self):
-        errors = self._errors(GOOD, services={"pixelfed": {}})
-        self.assertTrue(any("ports.local.http" in error for error in errors), errors)
+    def test_a_missing_rule_block_fails(self):
+        errors = self._errors({"canary": False})
+        self.assertTrue(any("integer" in error for error in errors), errors)
+
+    def test_a_canary_off_switch_passes_only_with_an_http_port(self):
+        self.assertEqual(self._errors({**GOOD, "canary": False}), [])
+        errors = self._errors({**GOOD, "canary": False}, services={"pixelfed": {}})
+        self.assertTrue(any("redundant" in error for error in errors), errors)
+
+    def test_a_canary_set_to_true_fails(self):
+        errors = self._errors({**GOOD, "canary": True})
+        self.assertTrue(any("may only be false" in error for error in errors), errors)
 
     def test_secret_probes_without_an_opt_in_fail(self):
         self.assertTrue(self._errors(None, probes="- secret: pw\n  path: /login\n"))
@@ -175,7 +168,7 @@ class TestOptInShapeErrors(unittest.TestCase):
 
     def test_an_unknown_key_fails(self):
         errors = self._errors({**GOOD, "tag": "pixelfed"})
-        self.assertTrue(any("unknown keys" in error for error in errors), errors)
+        self.assertTrue(any("sets ['tag']" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

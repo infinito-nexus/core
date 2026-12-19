@@ -1,5 +1,4 @@
-"""Build the indexer queries of the CLI test and read its count answers.
-
+"""
 Args:
     argv[1]: the command:
         ``filter``: argv[2:] are triples of query type, field and value; prints a

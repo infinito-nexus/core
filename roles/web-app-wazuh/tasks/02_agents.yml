@@ -4,10 +4,9 @@
 - name: "🔑 Authenticate to the Wazuh manager API"
   ansible.builtin.shell:
     cmd: >-
-      {{ WAZUH_MANAGER_EXEC }}
-      bash -c 'user="$API_USERNAME:$API_PASSWORD"; user="${user//\\/\\\\}";
-      {{ WAZUH_API_TIMEOUT | curl }} -k -K <(printf "user = \"%s\"\n" "${user//\"/\\\"}")
-      -X POST "{{ WAZUH_API_URL }}/security/user/authenticate?raw=true"'
+      container exec -i {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      bash -s -- {{ WAZUH_API_URL | quote }} {{ WAZUH_API_TIMEOUT | curl }}
+    stdin: "{{ lookup('file', 'shell/api-authenticate.sh') }}"
     chdir: "{{ WAZUH_INSTANCE_DIR }}"
   register: wazuh_api_token
   changed_when: false

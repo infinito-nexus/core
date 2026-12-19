@@ -31,14 +31,20 @@ class TestLogFiles(unittest.TestCase):
         self.assertEqual(
             log_file_sources(self.roles, "web-app-decidim"),
             [
-                {"volume": "decidim_logs", "pattern": "production.log", "rotate": False},
+                {
+                    "volume": "decidim_logs",
+                    "pattern": "production.log",
+                    "rotate": False,
+                },
                 {"volume": "decidim_logs", "pattern": "*.json", "rotate": False},
             ],
         )
         self.assertEqual(log_file_errors(self.roles), [])
 
     def test_log_rotate_marks_the_files_the_host_rotates(self):
-        self._volumes("logs:\n  type: volume\n  log_rotate: true\n  log_files: [access.log]\n")
+        self._volumes(
+            "logs:\n  type: volume\n  log_rotate: true\n  log_files: [access.log]\n"
+        )
         self.assertTrue(log_file_sources(self.roles, "web-app-decidim")[0]["rotate"])
         self.assertEqual(log_file_errors(self.roles), [])
 

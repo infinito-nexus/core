@@ -3,7 +3,7 @@ from __future__ import annotations
 import itertools
 import re
 import xml.etree.ElementTree as ET
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -68,24 +68,36 @@ DEPLOYED_CODE_RULE_IDS = {
     "modified": 100173,
     "failed": 100174,
 }
+_SAMPLE_KEYS = frozenset({"log", "rule", "level"})
+
+
+class _SampleScope(NamedTuple):
+    allowed: range
+    correlation: dict[int, bool]
+    programs: tuple[str, ...]
+    shared_rules: tuple[int, ...]
 
 
 def wazuh_dir(roles_dir: Path, role: str) -> Path:
-    """Return the directory of a role's Wazuh rule, decoder and sample files.
-
+    """
     Args:
         roles_dir: the directory holding every role.
         role: the role id.
+
+    Returns:
+        The directory of the role's Wazuh rule, decoder and sample files.
     """
     return roles_dir / role / "files" / SERVICE_KEY
 
 
 def ruleset_file(directory: Path, kind: str) -> Path:
-    """Return a role's rule or decoder file.
-
+    """
     Args:
         directory: the role's ``wazuh_dir``.
         kind: one of ``RULESET_KINDS``.
+
+    Returns:
+        The role's rule or decoder file.
     """
     return directory / f"{kind}.xml"
 
@@ -97,29 +109,36 @@ def _wazuh_config(application: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def decoder_name(entity: str) -> str:
-    """Return the base parent decoder name of an app.
-
+    """
     Args:
         entity: the role's entity name.
+
+    Returns:
+        The base parent decoder name of the app.
     """
     return f"infinito-{entity}"
 
 
 def runs_containers(roles_dir: Path, role: str) -> bool:
-    """Return whether a role renders a compose file, so its containers log to journald.
-
+    """
     Args:
         roles_dir: the directory holding every role.
         role: the role id, which is also its journald tag.
+
+    Returns:
+        Whether the role renders a compose file, so its containers log to
+        journald.
     """
     return (roles_dir / role / ROLE_FILE_TEMPL_COMPOSE).is_file()
 
 
 def opted_out(enabled: Any) -> bool:
-    """Return whether a ``services.wazuh.enabled`` value switches collection off.
-
+    """
     Args:
         enabled: the value as written or as rendered; absent means collected.
+
+    Returns:
+        Whether a ``services.wazuh.enabled`` value switches collection off.
     """
     return enabled is False or (
         isinstance(enabled, str) and enabled.strip().lower() == "false"
@@ -127,39 +146,38 @@ def opted_out(enabled: Any) -> bool:
 
 
 def docker_rule_ids(rule_block: int) -> dict[str, int]:
-    """Return the central Docker attribution rule IDs of an app block.
-
+    """
     Args:
         rule_block: the app's ``services.wazuh.rule_block``.
 
     Returns:
-        ``{oom, healthcheck, swarm, compose}`` rule IDs at the top of the block.
+        ``{oom, healthcheck, swarm, compose}`` rule IDs at the top of the block,
+        the central Docker attribution rules of the app.
     """
     return {kind: rule_block + offset for kind, offset in DOCKER_RULE_OFFSETS.items()}
 
 
 def load_secret_probes(path: Path) -> list[dict[str, Any]]:
-    """Return a role's secret probes for check I of the Wazuh CLI test.
-
+    """
     Args:
         path: the role's ``files/wazuh/secret_probes.yml``; absent means none.
 
     Returns:
-        The probes in file order, each ``{secret, path}`` and optionally
-        ``data``, ``headers`` and ``referer``.
+        The probes of check I of the Wazuh CLI test in file order, each
+        ``{secret, path}`` and optionally ``data``, ``headers`` and ``referer``.
     """
     return list(load_yaml_any(str(path), default_if_missing=[]) or [])
 
 
 def load_samples(path: Path) -> list[dict[str, Any]]:
-    """Return a role's samples with ``log`` normalised to a list of lines.
-
+    """
     Args:
         path: the role's ``files/wazuh/samples.yml``; absent means no samples.
 
     Returns:
-        ``[{lines, rule, level}]`` in file order, plus ``program`` where the
-        sample names one (only the Wazuh role's own-tag samples do).
+        ``[{lines, rule, level}]`` in file order with ``log`` normalised to a
+        list of lines, plus ``program`` where the sample names one (only the
+        Wazuh role's own-tag samples do).
     """
     samples = load_yaml_any(str(path), default_if_missing=[]) or []
     return [
@@ -183,6 +201,10 @@ def _ids(value: str | None) -> list[int]:
     return [int(part) for part in re.split(r"[,\s]+", value or "") if part]
 
 
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _is_correlation(rule: ET.Element) -> bool:
     return (
         rule.get("frequency") is not None
@@ -191,58 +213,81 @@ def _is_correlation(rule: ET.Element) -> bool:
     )
 
 
+def _rule_errors(
+    role: str, entity: str, start: int, rule_id: int, rule: ET.Element
+) -> list[str]:
+    errors: list[str] = []
+    block = range(start, start + RULE_BLOCK_SIZE)
+    if rule_id == start or rule_id not in block:
+        errors.append(
+            f"{role}: rule id {rule_id} is outside {start + 1}-{block[-1]}; "
+            f"{start} is the central parent rule"
+        )
+    elif rule_id >= start + APP_RULE_LIMIT:
+        errors.append(
+            f"{role}: rule id {rule_id} is reserved; {start + APP_RULE_LIMIT}-{block[-1]} "
+            "hold the central Docker attribution rules"
+        )
+    parents = _ids(rule.findtext("if_sid")) + _ids(rule.findtext("if_matched_sid"))
+    if not parents:
+        errors.append(
+            f"{role}: rule {rule_id} has no if_sid or if_matched_sid, "
+            f"so it is not scoped on the {entity} tag"
+        )
+    errors.extend(
+        f"{role}: rule {rule_id} chains to {parent} outside its block {start}-{block[-1]}"
+        for parent in parents
+        if parent not in block
+    )
+    return errors
+
+
+def _rules_errors(
+    role: str, entity: str, start: int, rules: list[ET.Element]
+) -> tuple[list[str], dict[int, bool]]:
+    errors: list[str] = []
+    correlation: dict[int, bool] = {}
+    for rule in rules:
+        raw_id = (rule.get("id") or "").strip()
+        if not raw_id.isdigit():
+            errors.append(f"{role}: a rule has no numeric id (id={raw_id!r})")
+            continue
+        rule_id = int(raw_id)
+        if rule_id in correlation:
+            errors.append(f"{role}: rule id {rule_id} is defined twice")
+        correlation[rule_id] = _is_correlation(rule)
+        errors.extend(_rule_errors(role, entity, start, rule_id, rule))
+    return errors, correlation
+
+
+def _decoder_errors(role: str, entity: str, directory: Path) -> list[str]:
+    decoders_path = ruleset_file(directory, "decoders")
+    if not decoders_path.is_file():
+        return []
+    try:
+        decoders = _parse(decoders_path).iter("decoder")
+    except ET.ParseError as exc:
+        return [f"{decoders_path}: not parseable: {exc}"]
+    return [
+        f"{role}: decoder '{decoder.get('name')}' needs <parent>{decoder_name(entity)}</parent>"
+        for decoder in decoders
+        if (decoder.findtext("parent") or "").strip() != decoder_name(entity)
+    ]
+
+
 def _file_errors(
     role: str, entity: str, start: int, directory: Path
 ) -> tuple[list[str], dict[int, bool]]:
     errors: list[str] = []
     correlation: dict[int, bool] = {}
-    block = range(start, start + RULE_BLOCK_SIZE)
     rules_path = ruleset_file(directory, "rules")
     if rules_path.is_file():
         try:
             rules = list(_parse(rules_path).iter("rule"))
         except ET.ParseError as exc:
             return [f"{rules_path}: not parseable: {exc}"], correlation
-        for rule in rules:
-            rule_id = int(rule.get("id", "0"))
-            if rule_id in correlation:
-                errors.append(f"{role}: rule id {rule_id} is defined twice")
-            correlation[rule_id] = _is_correlation(rule)
-            if rule_id == start or rule_id not in block:
-                errors.append(
-                    f"{role}: rule id {rule_id} is outside {start + 1}-{block[-1]}; "
-                    f"{start} is the central parent rule"
-                )
-            elif rule_id >= start + APP_RULE_LIMIT:
-                errors.append(
-                    f"{role}: rule id {rule_id} is reserved; {start + APP_RULE_LIMIT}-{block[-1]} "
-                    "hold the central Docker attribution rules"
-                )
-            parents = _ids(rule.findtext("if_sid")) + _ids(
-                rule.findtext("if_matched_sid")
-            )
-            if not parents:
-                errors.append(
-                    f"{role}: rule {rule_id} has no if_sid or if_matched_sid, "
-                    f"so it is not scoped on the {entity} tag"
-                )
-            errors.extend(
-                f"{role}: rule {rule_id} chains to {parent} outside its block {start}-{block[-1]}"
-                for parent in parents
-                if parent not in block
-            )
-    decoders_path = ruleset_file(directory, "decoders")
-    if decoders_path.is_file():
-        try:
-            decoders = _parse(decoders_path).iter("decoder")
-        except ET.ParseError as exc:
-            return [*errors, f"{decoders_path}: not parseable: {exc}"], correlation
-        errors.extend(
-            f"{role}: decoder '{decoder.get('name')}' needs <parent>{decoder_name(entity)}</parent>"
-            for decoder in decoders
-            if (decoder.findtext("parent") or "").strip() != decoder_name(entity)
-        )
-    return errors, correlation
+        errors, correlation = _rules_errors(role, entity, start, rules)
+    return [*errors, *_decoder_errors(role, entity, directory)], correlation
 
 
 def _single_line(value: Any) -> bool:
@@ -254,92 +299,89 @@ def _single_line(value: Any) -> bool:
     )
 
 
-def _sample_errors(
-    role: str,
-    directory: Path,
-    allowed: range,
-    correlation: dict[int, bool],
-    programs: tuple[str, ...] = (),
-    shared_rules: tuple[int, ...] = (),
-) -> list[str]:
+def _shape_error(where: str, sample: Any, programs: tuple[str, ...]) -> str | None:
+    keys = set(sample) if isinstance(sample, dict) else None
+    if keys == _SAMPLE_KEYS or (programs and keys == _SAMPLE_KEYS | {"program"}):
+        return None
+    return f"{where}: needs exactly the keys log, rule, level" + (
+        ", and optionally program" if programs else ""
+    )
+
+
+def _log_errors(where: str, log: Any, correlated: bool) -> list[str]:
+    if not isinstance(log, list):
+        if _single_line(log):
+            return []
+        return [f"{where}: log must be a single non-empty line or a list of them"]
+    errors: list[str] = []
+    if len(log) < 2:
+        errors.append(f"{where}: a log list needs at least 2 lines")
+    if not correlated:
+        errors.append(
+            f"{where}: a log list is only allowed for a correlation rule "
+            "(frequency, if_matched_sid, if_matched_group)"
+        )
+    if not all(_single_line(line) for line in log):
+        errors.append(f"{where}: every log line must be a single non-empty line")
+    return errors
+
+
+def _one_sample_errors(
+    where: str, sample: Any, scope: _SampleScope
+) -> tuple[list[str], int | None]:
+    shape = _shape_error(where, sample, scope.programs)
+    if shape is not None:
+        return [shape], None
+    errors: list[str] = []
+    if "program" in sample and sample["program"] not in scope.programs:
+        errors.append(f"{where}: program must be one of {', '.join(scope.programs)}")
+    if not _is_int(sample["level"]):
+        errors.append(f"{where}: level must be an integer")
+    rule = sample["rule"]
+    if not _is_int(rule) or (
+        rule not in scope.allowed and rule not in scope.shared_rules
+    ):
+        allowed = scope.allowed
+        errors.append(f"{where}: rule {rule} is outside {allowed[0]}-{allowed[-1]}")
+        return errors, None
+    correlated = scope.correlation.get(rule) is True
+    return [*errors, *_log_errors(where, sample["log"], correlated)], rule
+
+
+def _sample_errors(role: str, directory: Path, scope: _SampleScope) -> list[str]:
     path = directory / SAMPLES_FILE
     samples = load_yaml_any(str(path), default_if_missing=[]) or []
     if not isinstance(samples, list):
         return [f"{path}: must be a list of {{log, rule, level}}"]
     errors: list[str] = []
     covered: set[int] = set()
-    keys = {"log", "rule", "level"}
     for index, sample in enumerate(samples):
-        where = f"{role}: sample {index + 1}"
-        if not isinstance(sample, dict) or not (
-            set(sample) == keys or (programs and set(sample) == keys | {"program"})
-        ):
-            errors.append(
-                f"{where}: needs exactly the keys log, rule, level"
-                + (", and optionally program" if programs else "")
-            )
-            continue
-        if "program" in sample and sample["program"] not in programs:
-            errors.append(f"{where}: program must be one of {', '.join(programs)}")
-        rule, level, log = sample["rule"], sample["level"], sample["log"]
-        if not isinstance(level, int) or isinstance(level, bool):
-            errors.append(f"{where}: level must be an integer")
-        if (
-            not isinstance(rule, int)
-            or isinstance(rule, bool)
-            or (rule not in allowed and rule not in shared_rules)
-        ):
-            errors.append(f"{where}: rule {rule} is outside {allowed[0]}-{allowed[-1]}")
-            continue
-        covered.add(rule)
-        if isinstance(log, list):
-            if len(log) < 2:
-                errors.append(f"{where}: a log list needs at least 2 lines")
-            if not correlation.get(rule, False):
-                errors.append(
-                    f"{where}: a log list is only allowed for a correlation rule "
-                    "(frequency, if_matched_sid, if_matched_group)"
-                )
-            if not all(_single_line(line) for line in log):
-                errors.append(
-                    f"{where}: every log line must be a single non-empty line"
-                )
-        elif not _single_line(log):
-            errors.append(
-                f"{where}: log must be a single non-empty line or a list of them"
-            )
+        sample_errors, rule = _one_sample_errors(
+            f"{role}: sample {index + 1}", sample, scope
+        )
+        errors.extend(sample_errors)
+        if rule is not None:
+            covered.add(rule)
     errors.extend(
         f"{role}: rule {rule_id} has no sample"
-        for rule_id in sorted(set(correlation) - covered)
+        for rule_id in sorted(set(scope.correlation) - covered)
     )
     return errors
 
 
-def _opted_in(application: dict[str, Any]) -> bool:
-    config = _wazuh_config(application)
-    return (
-        config is not None
-        and "enabled" in config
-        and not opted_out(config.get("enabled"))
-    )
-
-
 def tag_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
-    """Check that every collected role's journald tag is usable and its own.
-
-    A role is collected when it renders a compose file and does not switch
-    Wazuh off with ``services.wazuh.enabled: false``. Its journald tag is its
-    ``application_id``, and its base decoder is named after its entity.
-
+    """
     Args:
         applications: role id to merged application defaults.
         roles_dir: the directory holding every role.
 
     Returns:
-        One message per collected role whose tag is one of the
-        ``RESERVED_TAGS`` or contains the name Wazuh's default ``systemd``
-        decoder claims, or whose entity, and so its decoder, it shares with
-        another collected role.
+        One message per collected role whose journald tag, its
+        ``application_id``, is one of the ``RESERVED_TAGS`` or contains the
+        name Wazuh's default ``systemd`` decoder claims, or whose entity, and
+        so its decoder, it shares with another collected role. A role is
+        collected when it renders a compose file and does not switch Wazuh
+        off with ``services.wazuh.enabled: false``.
     """
     owners: dict[str, list[str]] = {}
     errors: list[str] = []
@@ -369,9 +411,46 @@ def tag_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
     return errors
 
 
-def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
-    """Check every role's Wazuh rule block, rule files and samples.
+def _shared_rules(roles_dir: Path) -> tuple[int, ...]:
+    path = str(roles_dir / MANAGER_ROLE / ROLE_FILE_VARS_MAIN)
+    manager_vars = load_yaml_any(path, default_if_missing={}) or {}
+    rule = manager_vars.get(HTTP_CANARY_RULE_VAR)
+    return (rule,) if isinstance(rule, int) else ()
 
+
+def _block_start(
+    role: str, application: dict[str, Any], directory: Path
+) -> tuple[list[str], int | None]:
+    config = _wazuh_config(application)
+    start = config.get("rule_block") if config is not None else None
+    if start is None:
+        if ruleset_file(directory, "rules").is_file():
+            return [
+                f"{role}: declares Wazuh rules but sets no services.wazuh.rule_block"
+            ], None
+        return [], None
+    if not _is_int(start):
+        return [f"{role}: services.wazuh.rule_block must be an integer"], None
+    if start < RULE_BLOCK_MIN or start + RULE_BLOCK_SIZE - 1 > RULE_BLOCK_MAX:
+        return [
+            f"{role}: rule block {start}-{start + RULE_BLOCK_SIZE - 1} is outside "
+            f"{RULE_BLOCK_MIN}-{RULE_BLOCK_MAX}"
+        ], start
+    return [], start
+
+
+def _app_errors(
+    role: str, start: int, directory: Path, shared_rules: tuple[int, ...]
+) -> list[str]:
+    file_errors, correlation = _file_errors(role, entity_name(role), start, directory)
+    scope = _SampleScope(
+        range(start, start + APP_RULE_LIMIT), correlation, (), shared_rules
+    )
+    return [*file_errors, *_sample_errors(role, directory, scope)]
+
+
+def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str]:
+    """
     Args:
         applications: role id to merged application defaults.
         roles_dir: the directory holding ``<role>/files/wazuh`` and the manager
@@ -380,64 +459,26 @@ def rule_block_errors(applications: dict[str, Any], roles_dir: Path) -> list[str
             log fires the HTTP canary.
 
     Returns:
-        One message per violation, empty when everything is consistent.
+        One message per violation of a role's Wazuh rule block, rule files or
+        samples, empty when everything is consistent.
     """
     errors: list[str] = []
     blocks: list[tuple[int, str]] = []
-    manager_vars = (
-        load_yaml_any(
-            str(roles_dir / MANAGER_ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={}
-        )
-        or {}
-    )
-    shared_rules = tuple(
-        rule
-        for rule in (manager_vars.get(HTTP_CANARY_RULE_VAR),)
-        if isinstance(rule, int)
+    shared_rules = _shared_rules(roles_dir)
+    provider_scope = _SampleScope(
+        range(BASE_RULE_MIN, BASE_RULE_MAX + 1), {}, SAMPLE_PROGRAMS, ()
     )
     for role in sorted(applications):
-        entity = entity_name(role)
         directory = wazuh_dir(roles_dir, role)
-        if entity == PROVIDER_ENTITY:
-            errors.extend(
-                _sample_errors(
-                    role,
-                    directory,
-                    range(BASE_RULE_MIN, BASE_RULE_MAX + 1),
-                    {},
-                    SAMPLE_PROGRAMS,
-                )
-            )
+        if entity_name(role) == PROVIDER_ENTITY:
+            errors.extend(_sample_errors(role, directory, provider_scope))
             continue
-        config = _wazuh_config(applications[role])
-        opted_in = _opted_in(applications[role])
-        start = config.get("rule_block") if config is not None else None
+        start_errors, start = _block_start(role, applications[role], directory)
+        errors.extend(start_errors)
         if start is None:
-            if opted_in or ruleset_file(directory, "rules").is_file():
-                errors.append(
-                    f"{role}: declares Wazuh rules or opts in, but sets no services.wazuh.rule_block"
-                )
             continue
-        if not isinstance(start, int) or isinstance(start, bool):
-            errors.append(f"{role}: services.wazuh.rule_block must be an integer")
-            continue
-        if start < RULE_BLOCK_MIN or start + RULE_BLOCK_SIZE - 1 > RULE_BLOCK_MAX:
-            errors.append(
-                f"{role}: rule block {start}-{start + RULE_BLOCK_SIZE - 1} is outside "
-                f"{RULE_BLOCK_MIN}-{RULE_BLOCK_MAX}"
-            )
         blocks.append((start, role))
-        file_errors, correlation = _file_errors(role, entity, start, directory)
-        errors.extend(file_errors)
-        errors.extend(
-            _sample_errors(
-                role,
-                directory,
-                range(start, start + APP_RULE_LIMIT),
-                correlation,
-                shared_rules=shared_rules,
-            )
-        )
+        errors.extend(_app_errors(role, start, directory, shared_rules))
     blocks.sort()
     errors.extend(
         f"{role} and {next_role}: rule blocks {start} and {next_start} overlap"

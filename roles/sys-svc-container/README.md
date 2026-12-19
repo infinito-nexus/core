@@ -79,7 +79,7 @@ openbao:
 
 ## Logging contract
 
-Every container logs to journald, the one log store every reader of the host shares (Wazuh, the journal health check, a future full-log collector):
+Every container logs to journald, the one log store every reader of the host shares (Wazuh, the journal health check):
 
 - **Compose services** take their logging from `{{ lookup('container_logging') | indent(4) }}` ([plugins/lookup/container_logging.py](../../plugins/lookup/container_logging.py)), which [templates/base.yml.j2](templates/base.yml.j2) and the shared service templates include. The journald tag is the role's `application_id`, and the container carries the label `DOCKER_LOG_LABEL=<application_id>`, which the driver's `labels` option copies into every journal entry. A service of a shared provider, such as a role's Redis or MariaDB sidecar, carries the consuming role's `application_id`. The integration test `test_no_role_writes_its_own_logging_block` in [test_compose_templates.py](../../tests/integration/infrastructure/docker/test_compose_templates.py) fails a template that writes its own `logging:` block.
 - **Every other container** follows the daemon's default in [templates/daemon.json.j2](templates/daemon.json.j2): `log-driver` `journald` with the container name as tag and the same `labels` option (`lookup('container_logging', 'daemon')`).

@@ -1,14 +1,10 @@
-"""Git webhook receiver: verifies each delivery and prints one JSON line per request and per event.
-
-Every line goes to stdout, so it reaches journald and the Wazuh agent under the container's tag.
-Only an allowlist of fields is logged, never a raw payload. Each provider posts to its own path and
-is verified and reduced by its own adapter in the git_forge package; the logged fields are shared.
-
-Env (all required):
+"""
+Environment:
     WEBHOOK_PROVIDERS     JSON: path to {provider, secret, api_url, token}; a provider without a secret is not served
     WEBHOOK_PORT          port to listen on
     WEBHOOK_MAX_BYTES     largest body accepted; a larger one is refused unread
     WEBHOOK_STATE_DB      SQLite file of the delivery IDs and body digests already accepted
+    WEBHOOK_STATEMENTS    SQL file of the replay store's named statements
     WEBHOOK_REPLAY_DAYS   days a delivery ID and body digest are remembered
     WEBHOOK_API_TIMEOUT   seconds one API request of the direct-push check may take
     WEBHOOK_PR_ATTEMPTS   lookups per commit before a push counts as direct
@@ -21,7 +17,6 @@ import ipaddress
 import json
 import os
 import queue
-import sqlite3
 import sys
 import threading
 import time
@@ -29,10 +24,16 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from git_forge.core import CheckError, provider
+from git_forge.core import (
+    CheckError,
+    provider,
+    pushed_commits,
+    webhook_delivery,
+    webhook_event,
+)
+from replay_store import DeliveryStore, load_statements
 
 LOG_LOCK = threading.Lock()
-STATE_LOCK = threading.Lock()
 MAX_LOGGED_PATH = 200
 MAX_DISCARD = 16 * 1024 * 1024
 DISCARD_CHUNK = 64 * 1024
@@ -41,13 +42,25 @@ HEALTH_PATHS = ("/", "/healthz")
 USER_AGENT = "infinito-git-webhook"
 
 
+class RefusedError(Exception):
+    """
+    Args:
+        status: the HTTP status the delivery is refused with.
+        reason: the logged reason.
+    """
+
+    def __init__(self, status, reason):
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+
+
 def request_path(raw_path):
     return raw_path.split("?", 1)[0]
 
 
 def logged_path(raw_path, known):
-    """Return the part of a request path that may be logged.
-
+    """
     Args:
         raw_path: the request target, possibly with a query string.
         known: paths the receiver serves; they are logged whole.
@@ -71,10 +84,12 @@ def emit(record):
 
 
 def default_gateway(route_table):
-    """Return the IPv4 default gateway listed in /proc/net/route, None when there is none.
-
+    """
     Args:
         route_table: the content of /proc/net/route.
+
+    Returns:
+        The IPv4 default gateway, None when there is none.
     """
     for fields in (line.split() for line in route_table.splitlines()[1:]):
         if len(fields) > 2 and fields[1] == "00000000":
@@ -83,12 +98,14 @@ def default_gateway(route_table):
 
 
 def client_ip(peer, real_ip, trusted_proxy):
-    """Return the client address to log: X-Real-IP only from the front proxy, otherwise the direct peer.
-
+    """
     Args:
         peer: the direct peer address.
         real_ip: the X-Real-IP header, None when absent.
         trusted_proxy: the address the front proxy connects from, None when unknown.
+
+    Returns:
+        The client address to log: X-Real-IP only from the front proxy, otherwise the direct peer.
     """
     if trusted_proxy is None or peer != trusted_proxy or not real_ip:
         return peer
@@ -98,63 +115,12 @@ def client_ip(peer, real_ip, trusted_proxy):
         return peer
 
 
-class DeliveryStore:
-    """Delivery IDs and signed-body digests already accepted, so a replayed delivery is refused.
-
-    The delivery ID header is not covered by the signature, so a captured body re-posted under a
-    new ID is caught by its digest instead.
-
-    Args:
-        path: SQLite file; tables missing from an older file are added.
-        keep_seconds: how long an ID or digest is remembered.
-    """
-
-    def __init__(self, path, keep_seconds):
-        self.keep_seconds = keep_seconds
-        self.db = sqlite3.connect(path, check_same_thread=False)
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS seen (delivery TEXT PRIMARY KEY, at INTEGER NOT NULL)"
-        )
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS seen_body (digest TEXT PRIMARY KEY, at INTEGER NOT NULL)"
-        )
-        self.db.commit()
-
-    def first_time(self, delivery, digest, now):
-        """Record a delivery, returning False when its ID or its body digest was already accepted.
-
-        Args:
-            delivery: the provider-prefixed delivery ID.
-            digest: the provider-prefixed sha256 of the signed body.
-            now: the current time.
-        """
-        cutoff = int(now) - self.keep_seconds
-        with STATE_LOCK:
-            self.db.execute("DELETE FROM seen WHERE at < ?", (cutoff,))
-            self.db.execute("DELETE FROM seen_body WHERE at < ?", (cutoff,))
-            try:
-                self.db.execute(
-                    "INSERT INTO seen (delivery, at) VALUES (?, ?)",
-                    (delivery, int(now)),
-                )
-                self.db.execute(
-                    "INSERT INTO seen_body (digest, at) VALUES (?, ?)",
-                    (digest, int(now)),
-                )
-            except sqlite3.IntegrityError:
-                self.db.rollback()
-                return False
-            self.db.commit()
-            return True
-
-
 class Endpoint:
-    """One provider's webhook path: its adapter, secret and the API client of its direct-push check.
-
+    """
     Args:
         path: the request path the provider posts to.
         settings: ``provider``, ``secret``, ``api_url`` and ``token``; only a test sets ``plain_http_host``, its API stub's host, absent in production so only https is opened.
-        timeout: seconds per API request.
+        timeout: seconds per API request of the direct-push check.
     """
 
     def __init__(self, path, settings, timeout):
@@ -187,46 +153,60 @@ def direct_push_record(adapter, delivery, repo, payload):
     }
 
 
-def check_direct_push(config, endpoint, delivery, repo, payload, sleep=time.sleep):
-    """Log whether every commit of a push to the default branch came through a merged pull or merge request into it.
-
+def unmerged_commits(config, endpoint, repo, branch, shas):
+    """
     Args:
         config: the receiver settings (see ``load_config``).
         endpoint: the provider the push came from.
+        repo: the repository path.
+        branch: the default branch the commits must have been merged into.
+        shas: the pushed commits.
+
+    Returns:
+        The commits no merged pull or merge request into the branch lists, after every lookup attempt.
+
+    Raises:
+        CheckError: a lookup failed.
+    """
+    unmatched = []
+    for sha in shas:
+        for attempt in range(config["pr_attempts"]):
+            try:
+                if endpoint.adapter.merged_into(endpoint.api, repo, sha, branch):
+                    break
+            except (CheckError, OSError, ValueError, KeyError) as error:
+                raise CheckError(f"lookup failed: {type(error).__name__}") from error
+            if attempt + 1 < config["pr_attempts"]:
+                config["sleep"](config["pr_delay"])
+        else:
+            unmatched.append(sha)
+    return unmatched
+
+
+def check_direct_push(config, endpoint, delivery, repo, payload):
+    """
+    Args:
+        config: the receiver settings (see ``load_config``); its ``sleep`` waits between lookups.
+        endpoint: the provider the push came from.
         delivery: the delivery ID, logged for correlation.
         repo: the repository path.
-        payload: the push payload; it names the default branch.
-        sleep: waits between lookups; replaced in tests.
+        payload: the push payload; it names the default branch. Whether every commit came through a merged pull or merge request into it is logged.
     """
-    adapter = endpoint.adapter
-    record = direct_push_record(adapter, delivery, repo, payload)
-    branch = record["gh_default_branch"]
-    shas = adapter.pushed_commits(payload)
+    record = direct_push_record(endpoint.adapter, delivery, repo, payload)
+    shas = pushed_commits(payload)
     if endpoint.api is None or not endpoint.token:
         emit({**record, "gh_result": "error", "gh_reason": "no token configured"})
         return
     if shas is None:
         emit({**record, "gh_result": "error", "gh_reason": "too many commits"})
         return
-    unmatched = []
-    for sha in shas:
-        for attempt in range(config["pr_attempts"]):
-            try:
-                if adapter.merged_into(endpoint.api, repo, sha, branch):
-                    break
-            except (CheckError, OSError, ValueError, KeyError) as error:
-                emit(
-                    {
-                        **record,
-                        "gh_result": "error",
-                        "gh_reason": f"lookup failed: {type(error).__name__}",
-                    }
-                )
-                return
-            if attempt + 1 < config["pr_attempts"]:
-                sleep(config["pr_delay"])
-        else:
-            unmatched.append(sha)
+    try:
+        unmatched = unmerged_commits(
+            config, endpoint, repo, record["gh_default_branch"], shas
+        )
+    except CheckError as failure:
+        emit({**record, "gh_result": "error", "gh_reason": str(failure)})
+        return
     if unmatched:
         emit({**record, "gh_result": "no_pr", "gh_commits": ",".join(unmatched)})
     else:
@@ -234,10 +214,9 @@ def check_direct_push(config, endpoint, delivery, repo, payload, sleep=time.slee
 
 
 def schedule_check(checks, endpoint, delivery, repo, payload):
-    """Queue a push for the direct-push check; a full queue is logged as a failed check, never dropped silently.
-
+    """
     Args:
-        checks: the bounded queue the check worker consumes.
+        checks: the bounded queue the check worker consumes; a push beyond a full queue is logged as a failed check, never dropped silently.
         endpoint: the provider the push came from.
         delivery: the delivery ID.
         repo: the repository path.
@@ -251,11 +230,10 @@ def schedule_check(checks, endpoint, delivery, repo, payload):
 
 
 def run_checks(config, checks):
-    """Run the queued direct-push checks one after another, for the life of the process.
-
+    """
     Args:
         config: the receiver settings (see ``load_config``).
-        checks: the queue ``schedule_check`` fills.
+        checks: the queue ``schedule_check`` fills; its checks run one after another for the life of the process.
     """
     while True:
         endpoint, delivery, repo, payload = checks.get()
@@ -290,10 +268,12 @@ def load_config(env):
         "port": int(env["WEBHOOK_PORT"]),
         "max_bytes": int(env["WEBHOOK_MAX_BYTES"]),
         "state_db": env["WEBHOOK_STATE_DB"],
+        "statements": load_statements(Path(env["WEBHOOK_STATEMENTS"])),
         "keep_seconds": int(env["WEBHOOK_REPLAY_DAYS"]) * 86400,
         "pr_attempts": int(env["WEBHOOK_PR_ATTEMPTS"]),
         "pr_delay": float(env["WEBHOOK_PR_DELAY"]),
         "pr_queue": pr_queue_size(env["WEBHOOK_PR_QUEUE"]),
+        "sleep": time.sleep,
     }
 
 
@@ -307,10 +287,9 @@ def pr_queue_size(raw):
 
 
 def report_unsupported(endpoints):
-    """Log, once per start, every event field a served provider cannot deliver, so a gap is an alert and never silence.
-
+    """
     Args:
-        endpoints: the served endpoints.
+        endpoints: the served endpoints; every event field one of them cannot deliver is logged once per start, so a gap is an alert and never silence.
     """
     for endpoint in endpoints.values():
         for field in endpoint.adapter.UNSUPPORTED_WEBHOOK_FIELDS:
@@ -323,138 +302,177 @@ def report_unsupported(endpoints):
             )
 
 
+def decode(body):
+    """
+    Args:
+        body: the verified request body.
+
+    Returns:
+        The decoded JSON object.
+
+    Raises:
+        RefusedError: the body is not a JSON object.
+    """
+    try:
+        payload = json.loads(body)
+    except ValueError as error:
+        raise RefusedError(400, "malformed") from error
+    if not isinstance(payload, dict):
+        raise RefusedError(400, "malformed")
+    return payload
+
+
+def verify(endpoint, headers, body):
+    """
+    Args:
+        endpoint: the provider the delivery claims to come from.
+        headers: the request headers.
+        body: the raw request body.
+
+    Raises:
+        RefusedError: the signature does not hold, or was made too long ago.
+    """
+    failure = endpoint.adapter.webhook_verify(
+        headers, body, endpoint.secret, time.time()
+    )
+    if failure:
+        raise RefusedError(409 if failure == "replay" else 401, failure)
+
+
+def is_default_branch_push(event, record):
+    return (
+        event == "push"
+        and record["gh_on_default_branch"] == "true"
+        and record["gh_deleted"] == "false"
+    )
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "git-webhook"
+    sys_version = ""
+    config: dict
+    store: DeliveryStore
+    checks: queue.Queue
+
+    def log_message(self, format, *args):  # noqa: A002 - BaseHTTPRequestHandler's signature names it format
+        return
+
+    def client_ip(self):
+        return client_ip(
+            self.client_address[0],
+            self.headers.get("X-Real-IP"),
+            self.config["trusted_proxy"],
+        )
+
+    def respond(self, status, body=b""):
+        path = logged_path(self.path, (*HEALTH_PATHS, *self.config["endpoints"]))
+        emit(
+            {
+                "gh_kind": "access",
+                "gh_srcip": self.client_ip(),
+                "gh_request": f"{self.command} {path} {self.request_version}",
+                "gh_status": str(status),
+            }
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def discard(self, length):
+        remaining = min(length, MAX_DISCARD)
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, DISCARD_CHUNK))
+            if not chunk:
+                return
+            remaining -= len(chunk)
+
+    def reject(self, endpoint, status, reason, delivery=""):
+        emit(
+            {
+                "gh_kind": "rejected",
+                "gh_provider": endpoint.adapter.NAME,
+                "gh_reason": reason,
+                "gh_delivery": delivery,
+                "gh_srcip": self.client_ip(),
+            }
+        )
+        self.close_connection = True
+        self.respond(status)
+
+    def read_body(self):
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError as error:
+            raise RefusedError(411, "malformed") from error
+        if length < 0:
+            raise RefusedError(400, "malformed")
+        if length > self.config["max_bytes"]:
+            self.discard(length)
+            raise RefusedError(413, "oversized")
+        return self.rfile.read(length)
+
+    def receive(self, endpoint, delivery):
+        body = self.read_body()
+        verify(endpoint, self.headers, body)
+        payload = decode(body)
+        event = webhook_event(endpoint.adapter, self.headers)
+        if not delivery or not event:
+            raise RefusedError(400, "malformed")
+        name = endpoint.adapter.NAME
+        if not self.store.first_time(
+            f"{name}:{delivery}",
+            f"{name}:{hashlib.sha256(body).hexdigest()}",
+            time.time(),
+        ):
+            raise RefusedError(409, "replay")
+        return event, payload
+
+    def do_GET(self):
+        healthy = request_path(self.path) in HEALTH_PATHS
+        self.respond(200 if healthy else 404, b"ok\n" if healthy else b"")
+
+    def do_HEAD(self):
+        self.respond(200 if request_path(self.path) in HEALTH_PATHS else 404)
+
+    def do_POST(self):
+        endpoint = self.config["endpoints"].get(request_path(self.path))
+        if endpoint is None:
+            self.respond(404)
+            return
+        adapter = endpoint.adapter
+        delivery = webhook_delivery(adapter, self.headers)[:MAX_DELIVERY_ID]
+        try:
+            event, payload = self.receive(endpoint, delivery)
+        except RefusedError as refusal:
+            self.reject(endpoint, refusal.status, refusal.reason, delivery)
+            return
+        record = adapter.webhook_record(event, payload)
+        emit(
+            {
+                "gh_kind": "delivery",
+                "gh_delivery": delivery,
+                "gh_srcip": self.client_ip(),
+                **record,
+            }
+        )
+        self.respond(202)
+        if is_default_branch_push(event, record):
+            schedule_check(self.checks, endpoint, delivery, record["gh_repo"], payload)
+
+    do_PUT = do_PATCH = do_DELETE = lambda self: self.respond(405)  # noqa: N815 - http.server dispatches on these exact method names
+
+
 def make_handler(config, store):
-    endpoints = config["endpoints"]
     checks = queue.Queue(maxsize=config["pr_queue"])
     threading.Thread(target=run_checks, args=(config, checks), daemon=True).start()
-
-    class Handler(BaseHTTPRequestHandler):
-        server_version = "git-webhook"
-        sys_version = ""
-
-        def log_message(self, format, *args):  # noqa: A002 - BaseHTTPRequestHandler's signature names it format
-            return
-
-        def client_ip(self):
-            return client_ip(
-                self.client_address[0],
-                self.headers.get("X-Real-IP"),
-                config["trusted_proxy"],
-            )
-
-        def respond(self, status, body=b""):
-            path = logged_path(self.path, (*HEALTH_PATHS, *endpoints))
-            emit(
-                {
-                    "gh_kind": "access",
-                    "gh_srcip": self.client_ip(),
-                    "gh_request": f"{self.command} {path} {self.request_version}",
-                    "gh_status": str(status),
-                }
-            )
-            self.send_response(status)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            if body:
-                self.wfile.write(body)
-
-        def discard(self, length):
-            remaining = min(length, MAX_DISCARD)
-            while remaining > 0:
-                chunk = self.rfile.read(min(remaining, DISCARD_CHUNK))
-                if not chunk:
-                    return
-                remaining -= len(chunk)
-
-        def reject(self, endpoint, status, reason, delivery=""):
-            emit(
-                {
-                    "gh_kind": "rejected",
-                    "gh_provider": endpoint.adapter.NAME,
-                    "gh_reason": reason,
-                    "gh_delivery": delivery,
-                    "gh_srcip": self.client_ip(),
-                }
-            )
-            self.close_connection = True
-            self.respond(status)
-
-        def do_GET(self):
-            healthy = request_path(self.path) in HEALTH_PATHS
-            self.respond(200 if healthy else 404, b"ok\n" if healthy else b"")
-
-        def do_HEAD(self):
-            self.respond(200 if request_path(self.path) in HEALTH_PATHS else 404)
-
-        def do_POST(self):
-            endpoint = endpoints.get(request_path(self.path))
-            if endpoint is None:
-                self.respond(404)
-                return
-            adapter = endpoint.adapter
-            delivery = adapter.webhook_delivery(self.headers)[:MAX_DELIVERY_ID]
-            try:
-                length = int(self.headers.get("Content-Length") or "")
-            except ValueError:
-                self.reject(endpoint, 411, "malformed", delivery)
-                return
-            if length < 0:
-                self.reject(endpoint, 400, "malformed", delivery)
-                return
-            if length > config["max_bytes"]:
-                self.discard(length)
-                self.reject(endpoint, 413, "oversized", delivery)
-                return
-            body = self.rfile.read(length)
-            failure = adapter.webhook_verify(
-                self.headers, body, endpoint.secret, time.time()
-            )
-            if failure == "replay":
-                self.reject(endpoint, 409, failure, delivery)
-                return
-            if failure:
-                self.reject(endpoint, 401, failure, delivery)
-                return
-            try:
-                payload = json.loads(body)
-            except ValueError:
-                self.reject(endpoint, 400, "malformed", delivery)
-                return
-            if not isinstance(payload, dict):
-                self.reject(endpoint, 400, "malformed", delivery)
-                return
-            event = adapter.webhook_event(self.headers, payload)
-            if not delivery or not event:
-                self.reject(endpoint, 400, "malformed", delivery)
-                return
-            if not store.first_time(
-                f"{adapter.NAME}:{delivery}",
-                f"{adapter.NAME}:{hashlib.sha256(body).hexdigest()}",
-                time.time(),
-            ):
-                self.reject(endpoint, 409, "replay", delivery)
-                return
-            record = adapter.webhook_record(event, payload)
-            emit(
-                {
-                    "gh_kind": "delivery",
-                    "gh_delivery": delivery,
-                    "gh_srcip": self.client_ip(),
-                    **record,
-                }
-            )
-            self.respond(202)
-            if (
-                event == "push"
-                and record["gh_on_default_branch"] == "true"
-                and record["gh_deleted"] == "false"
-            ):
-                schedule_check(checks, endpoint, delivery, record["gh_repo"], payload)
-
-        do_PUT = do_PATCH = do_DELETE = lambda self: self.respond(405)  # noqa: N815 - http.server dispatches on these exact method names
-
-    return Handler
+    return type(
+        "BoundHandler",
+        (Handler,),
+        {"config": config, "store": store, "checks": checks},
+    )
 
 
 def main():
@@ -464,7 +482,9 @@ def main():
             Path("/proc/net/route").read_text(encoding="ascii")
         ),
     }
-    store = DeliveryStore(config["state_db"], config["keep_seconds"])
+    store = DeliveryStore(
+        config["state_db"], config["keep_seconds"], config["statements"]
+    )
     report_unsupported(config["endpoints"])
     bind = "0.0.0.0"  # noqa: S104 - binds inside its own container network namespace; the compose port mapping decides what the host exposes
     server = ThreadingHTTPServer((bind, config["port"]), make_handler(config, store))

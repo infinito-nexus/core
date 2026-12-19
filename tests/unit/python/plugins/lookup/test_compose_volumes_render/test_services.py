@@ -9,7 +9,7 @@ from ansible.errors import AnsibleError, AnsibleFilterError
 from . import ComposeVolumesCase, call
 
 
-class TestComposeVolumesServices(ComposeVolumesCase):
+class TestComposeVolumesServices(ComposeVolumesCase, unittest.TestCase):
     def test_none_applications_raises(self):
         with self.assertRaises(AnsibleFilterError):
             call(None, "app")  # type: ignore[arg-type]

@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-#
-# Prints one "<entry> <sha256>" line per top-level entry of external/ in the current directory (Wazuh's src/src after
-# make deps), sorted by entry; the hash covers every file under the entry. The role compares these lines to
-# WAZUH_AGENT_SOURCE_PINS, and the README's pinning steps run this script to compute them.
-#
-# Usage: deps_manifest.sh
+# Outputs:
+#   stdout  one "<entry> <sha256>" line per top-level entry of external/ in the current directory (Wazuh's src/src
+#           after make deps), sorted by entry; the hash covers every file under the entry
 
 set -euo pipefail
 
