@@ -34,12 +34,13 @@ failed=0
 for id in "${servers[@]}"; do
     attempt=0
     while :; do
+        command_rc=0
         if out="$(container exec -i "${MCP_CLIENT_CONTAINER}" hermes mcp test "${id//-/_}" 2>&1)"; then
             :
         else
             command_rc=$?
         fi
-        if [[ "${out}" == *"Tools discovered:"* && "${out}" != *"Connection failed"* ]]; then
+        if [[ ${command_rc} -eq 0 && "${out}" == *"Tools discovered:"* && "${out}" != *"Connection failed"* ]]; then
             echo "[OK] ${id}"
             break
         fi
