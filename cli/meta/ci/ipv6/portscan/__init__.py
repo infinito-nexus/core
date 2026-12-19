@@ -5,7 +5,10 @@ connects to every TCP port of its IPv4 and of its IPv6 address there. Every
 port open on IPv6 must be open on IPv4, and no port of the local band may be
 open on IPv6. On each address, a port that a socket of the infinito container
 holds on every address of that family must show open, which proves the scan
-reached it.
+reached it. With ``--edge`` the container is a Swarm manager whose edge
+publishes its ports in ``mode: host``, which no socket of the manager holds:
+every port the edge declares public must then be open on both addresses, and
+it proves the reach as such a socket does.
 
 UDP has no handshake, and the kernel rate-limits the port-unreachable replies
 that tell a closed UDP port from an open one, so the client probes only the
@@ -15,7 +18,7 @@ limit. A port refused on IPv4 must be refused on IPv6, and so must every port
 of the local band.
 
 CLI: ``python -m cli.meta.ci.ipv6.portscan --container <infinito container>
---client <image>``.
+--client <image> [--edge]``.
 """
 
 from __future__ import annotations
@@ -23,11 +26,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address, ip_address
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cli.meta.ci.ipv6.isolation import sockets, uplink_network
 from cli.meta.ci.ipv6.reachability import checked
+from utils import PROJECT_ROOT
+from utils.cache.yaml import load_yaml_any
 from utils.meta.port_bands import load_port_bands
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
     from cli.meta.ci.ipv6.reachability import Runner
@@ -92,6 +99,16 @@ UDP_PROBE = (
     "        time.sleep(max(started + 1.1 - time.monotonic(), 0))\n"
 )
 _RANK = {ANSWERED: 0, REFUSED: 1, SILENT: 2}
+EDGE_ROLE = "svc-prx-openresty"
+EDGE_SERVICE = "openresty"
+
+
+def edge_ports() -> frozenset[int]:
+    """The TCP ports the edge declares public, ``ports.public`` of its service."""
+    path = Path(PROJECT_ROOT) / "roles" / EDGE_ROLE / ROLE_FILE_META_SERVICES
+    services = load_yaml_any(str(path))
+    public = services[EDGE_SERVICE]["ports"]["public"]
+    return frozenset(int(port) for port in public.values())
 
 
 def local_band() -> frozenset[int]:
@@ -283,6 +300,8 @@ class Report:
             for the IPv6 address.
         udp: per probed UDP port, its state per address.
         local: what :func:`local_band` returned.
+        edge: what :func:`edge_ports` returned for a Swarm manager, empty
+            otherwise.
     """
 
     ipv4: IPv4Address
@@ -291,6 +310,7 @@ class Report:
     listening: dict[Address, frozenset[int]]
     udp: dict[int, dict[Address, str]]
     local: frozenset[int]
+    edge: frozenset[int]
 
     @property
     def failures(self) -> list[str]:
@@ -300,7 +320,13 @@ class Report:
             f"{address}'s family answered on {address}, so the scan did not "
             "reach it"
             for address in (self.ipv4, self.ipv6)
-            if not self.listening[address] & self.tcp[address]
+            if not (self.listening[address] | self.edge) & self.tcp[address]
+        ]
+        result += [
+            f"edge tcp {port} is not open on {address}"
+            for port in sorted(self.edge)
+            for address in (self.ipv4, self.ipv6)
+            if port not in self.tcp[address]
         ]
         result += [
             f"tcp {port} is open on IPv6 but not on IPv4"
@@ -321,13 +347,15 @@ class Report:
         return result
 
 
-def probe(runner: Runner, container: str, client: str) -> Report:
+def probe(runner: Runner, container: str, client: str, edge: frozenset[int]) -> Report:
     """Scan both addresses of the infinito container from its outer network.
 
     Args:
         runner: runs a command, :func:`reachability.run` outside tests.
         container: the infinito container that holds the inner Docker.
         client: the image of the client, a Python.
+        edge: what :func:`edge_ports` returned for a Swarm manager, empty
+            otherwise.
 
     Raises:
         RuntimeError: the container has no IPv4 address on the network that
@@ -358,4 +386,5 @@ def probe(runner: Runner, container: str, client: str) -> Report:
         listening,
         probe_udp(runner, network, (ipv4, ipv6), client, ports),
         local_band(),
+        edge,
     )
