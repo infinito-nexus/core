@@ -7,12 +7,15 @@
 ## Overview
 
 This role deploys the single-node Wazuh stack (`wazuh.manager`, `wazuh.indexer`, `wazuh.dashboard`) with Docker Compose or Docker Swarm.
-A one-shot `wazuh-certs-generator` job creates the internal TLS material before the manager and the indexer start.
+A one-shot `wazuh-certs-generator` job runs the release's `wazuh-certs-tool.sh` and creates the internal TLS material before the manager and the indexer start.
 The indexer is the stack's own datastore and holds the OpenSearch security configuration, so the role needs no shared database.
+Each image resolves its own accounts on its first start from the passwords in its env file; the role then loads the authentication config with `securityadmin.sh` and writes its RBAC roles and role mappings through the indexer's security API.
+The images keep those first passwords afterwards. After a credentials reset the role applies the new indexer passwords of `admin`, `kibanaserver` and `wazuh-manager` with the image's `password-tool.sh`, and the dashboard and manager entrypoints write them into their keystores on every start.
+The Wazuh API passwords (`manager_api_password`, `wazuh_wui_password`) live in the manager's Wazuh API user database; the role checks both against the inventory on every deploy and, where login fails, writes the inventory password into that database and revokes the account's tokens.
+Credential values longer than 48 characters are rejected by the secret schema, because the role uses only the first 48 characters plus a fixed policy suffix.
 Agent enrollment is not part of this role: the agent ports are declared in [services.yml](./meta/services.yml) but not published.
-The manager's vulnerability detection data (`/var/ossec/queue/vd`, volume `wazuh_manager_vd`) is deliberately not backed up.
-The manager downloads it again after a restore, which can take a long time.
-This matters once agents are enrolled.
+The manager's detection content (`/var/wazuh-manager/data`, volume `wazuh5_manager_data`) is deliberately not backed up.
+The manager downloads it again from the indexer after a restore, which takes a few minutes.
 
 ## Features
 
@@ -47,13 +50,13 @@ sequenceDiagram
     Note over I: subject_key=preferred_username<br/>roles_key=groups maps to backend_roles
     I->>L: enrich backend_roles via ldap_authz_domain<br/>CN lookup, skips admin and kibanaserver
     L-->>I: additional backend_roles, if matched
-    Note over I: roles_mapping.yml maps backend_roles<br/>to all_access, security_analyst, or readonly_auditor
+    Note over I: the role mappings map backend_roles<br/>to all_access, security_analyst, or readonly_auditor
     I-->>D: authorized response
     D-->>U: authenticated dashboard, RBAC-scoped
 ```
 
-The internal `admin` and `kibanaserver` service accounts authenticate with HTTP basic auth against `internal_users.yml` and bypass OIDC and LDAP.
-With `sso` disabled, these two accounts are the only way to sign in.
+The internal `admin`, `kibanaserver` and `wazuh-manager` service accounts authenticate with HTTP basic auth against the indexer's internal users and bypass OIDC and LDAP.
+With `sso` disabled, the platform administrator signs in with HTTP basic auth as an internal user the role creates.
 
 ## RBAC
 
@@ -61,12 +64,39 @@ With `sso` disabled, these two accounts are the only way to sign in.
 |---|---|---|---|
 | Administrator | `all_access` | `/roles/web-app-wazuh/administrator` | `web-app-wazuh-administrator` |
 | Security Analyst | `security_analyst` | `/roles/web-app-wazuh/security-analyst` | `web-app-wazuh-security-analyst` |
-| Read-only Auditor | `readonly_auditor`, `kibana_read_only` | `/roles/web-app-wazuh/readonly-auditor` | `web-app-wazuh-readonly-auditor` |
+| Read-only Auditor | `readonly_auditor` | `/roles/web-app-wazuh/readonly-auditor` | `web-app-wazuh-readonly-auditor` |
 
 - Grant a role by adding the user to the matching Keycloak group or LDAP group.
 - A group change applies on the user's next request, because the indexer's auth cache is disabled.
 - Only Administrators reach the OpenSearch Dashboards Security app.
-- Every role lands on `/app/home` after login.
+- Read-only Auditors stay read-only through their index and tenant permissions, not through the Security plugin's read-only mode: that mode makes every app outside its allowlist inaccessible, including `/app/wz-home`.
+- Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
+
+## Upgrading from Wazuh 4.x
+
+Wazuh 5 cannot be upgraded in place: the manager moved from `/var/ossec` to `/var/wazuh-manager` and `/etc/wazuh-manager`, reads a new configuration format and speaks a new agent protocol, and the 5.0 indexer does not read the 4.x indices.
+The role therefore deploys 5.0 on new volumes (`wazuh5_*`) and leaves the 4.x volumes (`wazuh_*`) untouched.
+On a host that runs the 4.x stack:
+
+1. To keep the 4.x alerts, take a snapshot of `wazuh-alerts-4.x-*` from the 4.x indexer before the upgrade, as the upstream [migration guide](https://github.com/wazuh/wazuh-docker/blob/v5.0.0/docs/ref/migration.md#historical-data) describes.
+2. Agents enrolled by hand against a 4.x manager keep their identity only through `wazuh-migrate-identity.py export`, which reads the stopped 4.x manager's volumes. Run it now, as the upstream guide describes; agents not carried over have to be enrolled again with a 5.0 enrollment token. This role enrolls no agents.
+3. The 5.0 certificate generator replaces the files in the instance's `certs` directory, which the 4.x stack mounts too. If you may have to roll back to 4.x, copy that directory (`<instance dir>/certs`) somewhere safe now and put it back before restarting the 4.x stack. In swarm mode, remove the 4.x stack first (`docker stack rm <stack>`): the deploy refuses to issue the 5.0 certificates under a running stack.
+4. Deploy. The 5.0 stack starts empty, and every account is created again from the inventory's credentials.
+5. Import the exported identities with `wazuh-migrate-identity.py import` and restore the alert snapshot (see below).
+6. Delete the 4.x volumes (`wazuh_manager_*`, `wazuh_indexer_data`, `wazuh_dashboard_*`) only after `wazuh-migrate-identity.py check` reports "The target matches the bundle." and the restored indices answer.
+
+### Restoring the alert snapshot
+
+In compose mode, follow the upstream guide. In swarm mode, the compose override does not reach the indexer service; add the snapshot folder and `path.repo` to the running service instead:
+
+```bash
+docker service update \
+  --mount-add type=bind,source=<snapshot dir>,target=/mnt/snapshots,readonly \
+  --env-add path.repo=/mnt/snapshots \
+  <stack>_indexer
+```
+
+The snapshot folder must exist on the node that runs the indexer. Then register the repository and restore `alerts-4x` with the upstream guide's `_snapshot` calls against the 5.0 indexer, and check that `GET _cat/indices/wazuh-alerts-4.x-*` lists the restored indices. The next deploy removes the mount and the setting again.
 
 ## Developer Notes
 

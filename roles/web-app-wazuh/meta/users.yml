@@ -5,21 +5,19 @@ kibanaserver:
   username: kibanaserver
   accounts: []
   description: Service account wazuh.dashboard uses for its backend calls to wazuh.indexer
-wazuh-wui:
-  username: wazuh-wui
+wazuh-manager:
+  username: wazuh-manager
   accounts: []
-  description: Wazuh API account the dashboard connects with; created by wazuh.manager
-wazuh-indexer:
-  username: wazuh-indexer
-  uid: 1000
-  gid: 1000
-  scope: container
-  accounts: []
-  description: "wazuh/wazuh-indexer and wazuh-dashboard images: wazuh-docker v4.14.11 build-docker-images/wazuh-indexer/Dockerfile useradd --uid 1000, groupadd -g 1000"
+  description: Account wazuh.manager writes events and states to wazuh.indexer with; fixed by the wazuh-indexer image
 wazuh:
   username: wazuh
-  uid: 999
-  gid: 999
+  accounts: []
+  description: Wazuh API superuser; created by wazuh.manager on its first start
+wazuh-indexer:
+  username: wazuh-indexer
+  uid: 101
+  gid: 101
   scope: container
   accounts: []
-  description: "wazuh/wazuh-manager image: wazuh-docker v4.14.11 indexer-certs-creator/config/entrypoint.sh chowns the manager certs to 999:999"
+  description: "wazuh/wazuh-indexer, wazuh-manager and wazuh-dashboard images: wazuh-docker v5.0.0 Dockerfiles create their service user with WAZUH_UID=101 and
+    WAZUH_GID=101, and read the mounted certificates through that group"

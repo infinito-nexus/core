@@ -14,8 +14,9 @@ SCRIPT_PATH = PROJECT_ROOT / "roles/web-app-wazuh/files/python/api_administrator
 ROLES = ["admin", "/roles/web-app-wazuh/administrator", "web-app-wazuh-administrator"]
 RULE = {"OR": [{"FIND": {"backend_roles": role}} for role in ROLES]}
 ENV = {
-    "API_USERNAME": "wazuh-wui",
+    "API_USERNAME": "wazuh",
     "API_PASSWORD": "s3cret",
+    "WAZUH_API_CA": "/etc/wazuh-manager/certs/root-ca.pem",
     "WAZUH_RBAC_RULE_NAME": "infinito_administrators",
     "WAZUH_RBAC_BACKEND_ROLES": json.dumps(ROLES),
 }
@@ -59,6 +60,7 @@ def _run(api: FakeApi) -> str:
     out = io.StringIO()
     with (
         patch("urllib.request.urlopen", api),
+        patch("ssl.create_default_context"),
         patch.dict("os.environ", ENV),
         redirect_stdout(out),
     ):
@@ -130,7 +132,7 @@ class TestApiAdministrators(unittest.TestCase):
         )
         _run(api)
         self.assertEqual(
-            api.basic, "Basic " + base64.b64encode(b"wazuh-wui:s3cret").decode()
+            api.basic, "Basic " + base64.b64encode(b"wazuh:s3cret").decode()
         )
 
 
