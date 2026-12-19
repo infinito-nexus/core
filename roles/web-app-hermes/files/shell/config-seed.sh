@@ -30,7 +30,16 @@ rewrite() {
         echo "[infinito] could not write $1 to $env_file; original preserved" >&2
         return 1
     fi
-    chmod --reference="$env_file" "$tmp" 2>/dev/null || true
+    if ! chown --reference="$env_file" "$tmp" 2>/dev/null; then
+        rm -f "$tmp"
+        echo "[infinito] could not preserve ownership of $env_file; original preserved" >&2
+        return 1
+    fi
+    chmod --reference="$env_file" "$tmp" 2>/dev/null || {
+        rm -f "$tmp"
+        echo "[infinito] could not preserve permissions of $env_file; original preserved" >&2
+        return 1
+    }
     if ! mv -f "$tmp" "$env_file"; then
         rm -f "$tmp"
         echo "[infinito] could not replace $env_file; original preserved" >&2
@@ -39,7 +48,7 @@ rewrite() {
 }
 
 set_managed() {
-    if printf %s "$2" | grep -q '[[:space:]]'; then
+    if printf %s "$2" | grep -Eq '[[:space:]]|\$\{'; then
         echo "[infinito] refusing to write $1: the value holds characters a dotenv line cannot carry" >&2
         return 1
     fi
@@ -64,7 +73,7 @@ truthy() {
 }
 
 legacy_encryption() {
-    persistent=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?MATRIX_ENCRYPTION[[:space:]]*=[[:space:]]*\([^ #]*\).*$/\2/p' "$env_file" | tail -n 1)
+    persistent=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?MATRIX_ENCRYPTION[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*$/\2/p' "$env_file" | tail -n 1)
     if grep -Eq '^[[:space:]]*(export[[:space:]]+)?MATRIX_ENCRYPTION[[:space:]]*=' "$env_file"; then
         truthy "$persistent"
         return $?
