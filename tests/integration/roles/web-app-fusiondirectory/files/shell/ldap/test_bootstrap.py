@@ -1,5 +1,6 @@
 import base64
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -89,19 +90,115 @@ def _b64(value):
     return base64.b64encode(value.encode()).decode()
 
 
+def _unb64(value):
+    return base64.b64decode(value).decode()
+
+
 def _acl(priority, role, *members):
     return f"{priority}:subtree:{_b64(role)}:{','.join(_b64(m) for m in members)}"
 
 
-CLEAN_ACL = [
-    _acl(1, ADMIN_ROLE, ADMIN_GROUP),
-    _acl(2, USER_MANAGER_ROLE, USER_MANAGER_GROUP),
-    _acl(3, SELF_SERVICE_ROLE, SELF_SERVICE_GROUP),
-    _acl(4, ADMIN_ROLE, NEW_ADMIN),
+USERS = f"ou=users,{BASE}"
+DIRECTORY = [
+    {"dn": BASE, "objectClass": ["dcObject", "organization"]},
+    {"dn": USERS, "objectClass": ["organizationalUnit"], "ou": ["users"]},
+    {
+        "dn": f"ou=groups,{BASE}",
+        "objectClass": ["organizationalUnit"],
+        "ou": ["groups"],
+    },
+    {"dn": NEW_ADMIN, "objectClass": ["inetOrgPerson"], "uid": ["platformadmin"]},
+    {"dn": BIBER, "objectClass": ["inetOrgPerson"], "uid": ["biber"]},
 ]
 
 
+def _decode_entry(entry):
+    fields = entry.split(":")
+    return {
+        "priority": int(fields[0]),
+        "type": fields[1],
+        "role": _unb64(fields[2]),
+        "members": [_unb64(member) for member in fields[3].split(",")],
+        "targetfilter": _unb64(fields[5]) if len(fields) > 5 else None,
+    }
+
+
+def _parse_filter(text, pos):
+    """Args:
+        text: filter string.
+        pos: index of the opening parenthesis.
+    Returns:
+        (node, index after the closing parenthesis); a node is (op, [nodes])
+        for & | !, or ("=", attribute, value).
+    """
+    assert text[pos] == "(", text
+    if text[pos + 1] in "&|!":
+        op, pos, children = text[pos + 1], pos + 2, []
+        while text[pos] == "(":
+            child, pos = _parse_filter(text, pos)
+            children.append(child)
+        assert text[pos] == ")", text
+        return (op, children), pos + 1
+    end = text.index(")", pos)
+    attribute, value = text[pos + 1 : end].split("=", 1)
+    unescaped = re.sub(r"\\([0-9a-fA-F]{2})", lambda m: chr(int(m[1], 16)), value)
+    return ("=", attribute.lower(), unescaped), end + 1
+
+
+def _matches(node, entry):
+    if node[0] == "&":
+        return all(_matches(child, entry) for child in node[1])
+    if node[0] == "|":
+        return any(_matches(child, entry) for child in node[1])
+    if node[0] == "!":
+        return not _matches(node[1][0], entry)
+    _, attribute, value = node
+    held = (
+        [entry["dn"]]
+        if attribute == "entrydn"
+        else entry.get(attribute if attribute != "objectclass" else "objectClass", [])
+    )
+    if value == "*":
+        return bool(held)
+    return value.lower() in [item.lower() for item in held]
+
+
+def _targets(entry):
+    if entry["targetfilter"] is None:
+        return [BASE]
+    node, _ = _parse_filter(entry["targetfilter"], 0)
+    return [e["dn"] for e in DIRECTORY if _matches(node, e)]
+
+
+def _covers(acl, role, member, dn):
+    """Args:
+        acl: raw gosaAclEntry values.
+        role: role DN.
+        member: member DN.
+        dn: entry the right is asked for.
+    Returns:
+        True when a subtree rule on dn or an ancestor, or a base rule on dn,
+        applies; a target filter narrows a rule to the entries it matches.
+    """
+    for value in acl:
+        entry = _decode_entry(value)
+        if entry["role"] != role or member not in entry["members"]:
+            continue
+        subtree = entry["type"] == "subtree"
+        if any(
+            dn == target or (subtree and dn.endswith(f",{target}"))
+            for target in _targets(entry)
+        ):
+            return True
+    return False
+
+
 class TestBootstrap(unittest.TestCase):
+    def _converged(self):
+        result, _ = self._run([], [])
+        self.assertEqual(0, result.returncode, result.stderr)
+        return list(self.acl)
+
     def _run(self, acl, fail):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -154,44 +251,90 @@ class TestBootstrap(unittest.TestCase):
             )  # nocheck: cache-read tempdir
 
     def test_an_acl_entry_whose_only_member_is_gone_is_deleted(self):
-        stale = _acl(0, ADMIN_ROLE, OLD_ADMIN)
-        result, log = self._run([stale, *CLEAN_ACL], [])
-        self.assertEqual(sorted(CLEAN_ACL), sorted(self.acl))
+        clean = self._converged()
+        stale = _acl(20, ADMIN_ROLE, OLD_ADMIN)
+        result, log = self._run([stale, *clean], [])
+        self.assertEqual(sorted(clean), sorted(self.acl))
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(f"delete: gosaAclEntry\ngosaAclEntry: {stale}\n", log)
         self.assertNotIn(f"gosaAclEntry: {stale}\n-\nadd:", log)
-        self.assertIn(f"revoked ACL entry 0 from {OLD_ADMIN}", result.stdout)
+        self.assertIn(f"revoked ACL entry 20 from {OLD_ADMIN}", result.stdout)
 
     def test_an_acl_entry_keeps_its_members_that_still_exist(self):
-        mixed = _acl(5, USER_MANAGER_ROLE, GONE, BIBER)
-        result, log = self._run([*CLEAN_ACL, mixed], [])
+        clean = self._converged()
+        mixed = _acl(20, USER_MANAGER_ROLE, GONE, BIBER)
+        result, log = self._run([*clean, mixed], [])
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(
             f"delete: gosaAclEntry\ngosaAclEntry: {mixed}\n-\n"
-            f"add: gosaAclEntry\ngosaAclEntry: {_acl(5, USER_MANAGER_ROLE, BIBER)}\n",
+            f"add: gosaAclEntry\ngosaAclEntry: {_acl(20, USER_MANAGER_ROLE, BIBER)}\n",
             log,
         )
 
     def test_entries_whose_members_all_exist_stay_untouched(self):
-        result, log = self._run(CLEAN_ACL, [])
+        clean = self._converged()
+        result, log = self._run(clean, [])
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(clean, self.acl)
         self.assertNotIn("delete:", log)
         self.assertNotIn("revoked", result.stdout)
         self.assertNotIn("granted", result.stdout)
 
     def test_a_grant_after_a_revoke_takes_the_priority_after_the_highest_left(self):
-        result, log = self._run([_acl(7, ADMIN_ROLE, OLD_ADMIN), *CLEAN_ACL[:3]], [])
+        clean = self._converged()
+        others = [
+            value for value in clean if NEW_ADMIN not in _decode_entry(value)["members"]
+        ]
+        result, _ = self._run([_acl(7, ADMIN_ROLE, OLD_ADMIN), *others], [])
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn(f"gosaAclEntry: {_acl(4, ADMIN_ROLE, NEW_ADMIN)}\n", log)
-        self.assertEqual(sorted(CLEAN_ACL), sorted(self.acl))
-        priorities = [value.split(":", 1)[0] for value in self.acl]
+        priorities = [_decode_entry(value)["priority"] for value in self.acl]
         self.assertEqual(len(priorities), len(set(priorities)))
+        regranted = [
+            _decode_entry(value)
+            for value in self.acl
+            if NEW_ADMIN in _decode_entry(value)["members"]
+        ]
+        self.assertEqual(
+            [max(_decode_entry(value)["priority"] for value in others) + 1],
+            [entry["priority"] for entry in regranted],
+        )
 
     def test_a_member_lookup_that_errors_fails_instead_of_revoking(self):
-        stale = _acl(0, ADMIN_ROLE, OLD_ADMIN)
-        result, log = self._run([stale, *CLEAN_ACL], [OLD_ADMIN])
+        clean = self._converged()
+        stale = _acl(20, ADMIN_ROLE, OLD_ADMIN)
+        result, log = self._run([stale, *clean], [OLD_ADMIN])
         self.assertNotEqual(0, result.returncode)
         self.assertNotIn("delete:", log)
+
+    def test_user_manager_manages_ordinary_users_but_not_the_platform_admin(self):
+        self._converged()
+        self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, BIBER))
+        self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, USERS))
+        self.assertFalse(
+            _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, NEW_ADMIN)
+        )
+        self.assertTrue(_covers(self.acl, ADMIN_ROLE, ADMIN_GROUP, NEW_ADMIN))
+        self.assertTrue(_covers(self.acl, ADMIN_ROLE, NEW_ADMIN, NEW_ADMIN))
+
+    def test_an_unfiltered_user_manager_grant_is_replaced_not_kept(self):
+        legacy = _acl(8, USER_MANAGER_ROLE, USER_MANAGER_GROUP)
+        result, _ = self._run([legacy], [])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn(legacy, self.acl)
+        self.assertFalse(
+            _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, NEW_ADMIN)
+        )
+        self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, BIBER))
+
+    def test_the_matcher_rejects_a_filter_that_would_cover_the_admin(self):
+        node, _ = _parse_filter("(objectClass=*)", 0)
+        broad = [e["dn"] for e in DIRECTORY if _matches(node, e)]
+        self.assertIn(NEW_ADMIN, broad)
+        node, _ = _parse_filter(
+            f"(&(objectClass=inetOrgPerson)(!(entryDN={NEW_ADMIN})))", 0
+        )
+        narrow = [e["dn"] for e in DIRECTORY if _matches(node, e)]
+        self.assertEqual([BIBER], narrow)
 
 
 if __name__ == "__main__":

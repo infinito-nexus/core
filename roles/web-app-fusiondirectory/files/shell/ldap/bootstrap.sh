@@ -79,12 +79,35 @@ gosaAclTemplate: ${template}
 LDIF
 }
 
+filter_escape() {
+  printf %s "$1" | sed -e 's/\\/\\5c/g' -e 's/\*/\\2a/g' -e 's/(/\\28/g' -e 's/)/\\29/g' -e 's/%/\\25/g'
+}
+
+# Args:
+#   $1 role DN, $2 member DN
+#   $3 ACL type (subtree or base)
+#   $4 optional target filter; limits the rule to the entries below the base DN that match it.
 grant() {
-  local role="$1" member="$2"
-  local acl base_entry
-  acl=":subtree:$(b64 "$role"):$(b64 "$member")"
+  local role="$1" member="$2" type="$3" targetfilter="${4-}"
+  local acl key base_entry state stale stale_lines
+  key=":${type}:$(b64 "$role"):$(b64 "$member")"
+  acl="$key"
+  if [ -n "$targetfilter" ]; then
+    acl="${key}:$(b64 '(objectClass=*)'):$(b64 "$targetfilter")"
+  fi
   base_entry="$(ldap ldapsearch -LLL -o ldif-wrap=no -b "$base" -s base "(objectClass=*)" objectClass gosaAclEntry)"
-  if grep -q -F "$acl" <<<"$base_entry"; then
+  state="$(awk -v acl="$acl" -v key="$key" '
+    /^gosaAclEntry: / {
+      entry = substr($0, 15)
+      rest = substr(entry, index(entry, ":"))
+      if (rest == acl) {
+        print "found"
+      } else if (index(rest, key) == 1 && (length(rest) == length(key) || substr(rest, length(key) + 1, 1) == ":")) {
+        print "stale " entry
+      }
+    }' <<<"$base_entry")"
+  stale="$(sed -n 's/^stale //p' <<<"$state")"
+  if grep -q -x found <<<"$state" && [ -z "$stale" ]; then
     return 0
   fi
   {
@@ -95,8 +118,18 @@ grant() {
       echo "objectClass: gosaAcl"
       echo "-"
     fi
-    echo "add: gosaAclEntry"
-    echo "gosaAclEntry: $(awk -F'[: ]+' '/^gosaAclEntry: / && $2 + 1 > next_priority { next_priority = $2 + 1 } END { print next_priority + 0 }' <<<"$base_entry")${acl}"
+    if [ -n "$stale" ]; then
+      echo "delete: gosaAclEntry"
+      mapfile -t stale_lines <<<"$stale"
+      printf 'gosaAclEntry: %s\n' "${stale_lines[@]}"
+    fi
+    if ! grep -q -x found <<<"$state"; then
+      if [ -n "$stale" ]; then
+        echo "-"
+      fi
+      echo "add: gosaAclEntry"
+      echo "gosaAclEntry: $(awk -F'[: ]+' '/^gosaAclEntry: / && $2 + 1 > next_priority { next_priority = $2 + 1 } END { print next_priority + 0 }' <<<"$base_entry")${acl}"
+    fi
   } | ldap ldapmodify >/dev/null
   echo "granted ${role} to ${member}"
 }
@@ -169,10 +202,16 @@ add_role "$user_manager_role_dn" user-manager "Gives all rights on users in the 
 add_role "$self_service_role_dn" self-service "Allows users to edit their own information" "0:user/user;srw,user/posixAccount;srw"
 
 revoke_stale
-grant "$admin_role_dn" "$FD_ADMIN_DN"
-grant "$admin_role_dn" "$FD_ADMINISTRATOR_GROUP_DN"
-grant "$user_manager_role_dn" "$FD_USER_MANAGER_GROUP_DN"
-grant "$self_service_role_dn" "$FD_SELF_SERVICE_GROUP_DN"
+user_rdn_attribute="${FD_USER_RDN%%=*}"
+user_rdn_value="${FD_USER_RDN#*=}"
+manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_ADMIN_DN"))))"
+users_container="(&(objectClass=organizationalUnit)(${user_rdn_attribute}=$(filter_escape "$user_rdn_value")))"
+
+grant "$admin_role_dn" "$FD_ADMIN_DN" subtree
+grant "$admin_role_dn" "$FD_ADMINISTRATOR_GROUP_DN" subtree
+grant "$user_manager_role_dn" "$FD_USER_MANAGER_GROUP_DN" subtree "$manageable_users"
+grant "$user_manager_role_dn" "$FD_USER_MANAGER_GROUP_DN" base "$users_container"
+grant "$self_service_role_dn" "$FD_SELF_SERVICE_GROUP_DN" subtree
 
 add_absent "ou=fusiondirectory,${base}" <<LDIF
 dn: ou=fusiondirectory,${base}
