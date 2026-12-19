@@ -1,4 +1,5 @@
 ---
+# nocheck: garbage-collector-required  database engine; the rows belong to the consuming applications, which expire their own data
 qdrant:
   modes:
     compose:
@@ -33,6 +34,7 @@ qdrant:
       # nocheck: onion-flag  the vector store is read by the svc-ai roles in this stack; its MCP sidecar is the surface meant for outside callers
       qdrant: false
   lifecycle: beta
+  telemetry: false
 # nocheck: playwright-service-flag  internal adapter sidecar, covered by the role's MCP integration test
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
 # nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment
@@ -40,8 +42,8 @@ qdrantmcp:
   enabled: "{{ lookup('config', 'svc-db-qdrant', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  # nocheck: docker-version  base of the self-built stdlib adapter, not the served application
-  version: "3.13.15-slim"
+  version: "3.13.18-slim"
+  follow: requires-python
   custom: true
   name: qdrantmcp
   cpus: "0.25"
@@ -51,11 +53,6 @@ qdrantmcp:
   ports:
     internal:
       http: 8080
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "3.13.15-slim"
-        until: 2026-12-31
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5
@@ -92,3 +89,11 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  shared provider other roles consume, so pausing it would take its consumers down with it
+  status: started

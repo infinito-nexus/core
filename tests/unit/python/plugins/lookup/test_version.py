@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/version.py
 import importlib
 import tempfile
 import unittest

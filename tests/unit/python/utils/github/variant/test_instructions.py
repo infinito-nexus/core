@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """The README replay rides on the variant that declares the guide host.
 
 Which row carries it is read out of ``meta/variants.yml``, not computed, so a
@@ -74,6 +75,17 @@ class TestInstructionsMode(unittest.TestCase):
     def test_a_redundant_row_carries_nothing(self) -> None:
         marked = _mark([_entry("web-app-x", "1", "compose", covered="7")])
         self.assertEqual("", marked[0]["instructions"])
+
+    def test_a_pinned_clone_is_not_redundant(self) -> None:
+        entry = _entry("web-app-x", "1", "compose", clone="true", pinned="true")
+        self.assertFalse(instructions.redundant(entry))
+
+    def test_a_coverer_outside_the_selection_does_not_make_a_row_redundant(
+        self,
+    ) -> None:
+        entry = _entry("web-app-x", "1", "compose", covered="7")
+        self.assertTrue(instructions.redundant(entry, {"7"}))
+        self.assertFalse(instructions.redundant(entry, {"8"}))
 
     def test_only_one_row_per_role_is_marked(self) -> None:
         marked = _mark(

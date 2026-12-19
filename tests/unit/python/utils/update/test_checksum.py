@@ -1,3 +1,4 @@
+# covers: utils/update/checksum.py
 from __future__ import annotations
 
 import unittest

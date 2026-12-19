@@ -17,6 +17,7 @@ runtime:
   mem_limit: 4g
   db_update: true
   cache_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability"
+  sbom_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/sbom"
   database_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/db"
   host_excludes: []
 # nocheck: image-healthcheck  scanner run as a one-shot, no long-running process

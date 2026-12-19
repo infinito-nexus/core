@@ -61,12 +61,13 @@ def databases_for(engine: str) -> list[str]:
     return [name for name in SCANNERS if name in {_known(engine), RUNTIME_ENGINE}]
 
 
-def deploy_overrides(engine: str, database_dir: str) -> dict:
+def deploy_overrides(engine: str, database_dir: str, sbom_dir: str) -> dict:
     """Return the ``applications`` override that pins the scan to *engine*.
 
     Args:
         engine: the engine of the deploy.
         database_dir: where the deploy target reads the databases.
+        sbom_dir: where every node of the deploy shares the container SBOMs.
 
     Returns:
         The override of ``sys-ctl-hlth-runtime``'s ``runtime`` service.
@@ -77,6 +78,7 @@ def deploy_overrides(engine: str, database_dir: str) -> dict:
                 "runtime": {
                     "engines": engines_for(engine),
                     "database_dir": database_dir,
+                    "sbom_dir": sbom_dir,
                     "db_update": False,
                 }
             }

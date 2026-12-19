@@ -1,0 +1,28 @@
+---
+- name: "📁 Create the multi-proxy config, mirror and CA directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ REGISTRY_CACHE_MULTI_PROXY_DIRS }}"
+
+- name: "🔎 Inspect the multi-proxy file destinations"
+  ansible.builtin.stat:
+    path: "{{ item.dest }}"
+  loop: "{{ REGISTRY_CACHE_MULTI_PROXY_FILES }}"
+  register: registry_cache_multi_proxy_dests
+
+- name: "🧹 Remove the directories dockerd created at a multi-proxy file destination"
+  ansible.builtin.file:
+    path: "{{ item.stat.path }}"
+    state: absent
+  loop: "{{ registry_cache_multi_proxy_dests.results }}"
+  when: item.stat.exists and item.stat.isdir
+
+- name: "📄 Copy the multi-proxy entrypoint and stale manifest config"
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ REGISTRY_CACHE_MULTI_PROXY_FILES }}"
+  notify: compose-up

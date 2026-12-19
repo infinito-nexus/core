@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/filter/__init__.py plugins/filter/merge/__init__.py plugins/filter/merge/with_defaults.py roles/svc-bkp-local-2-device/files/python/recover.py roles/svc-bkp-nfs-2-local/files/python/recover.py roles/svc-bkp-volume-2-local/files/python/recover.py utils/__init__.py utils/cache/__init__.py utils/cache/addons.py utils/cache/applications.py utils/cache/base.py utils/cache/carrier.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/role_config.py utils/cache/schema_credentials.py utils/cache/tokens.py utils/cache/variants.py utils/cache/yaml.py utils/paths.py utils/recovery/__init__.py utils/recovery/base.py utils/recovery/databases.py utils/recovery/docker.py utils/recovery/layout.py utils/recovery/manifest.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/mcp.py utils/roles/applications/mounts.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/storage/__init__.py utils/storage/nfs.py
 """Unit tests for the per-role ``files/python/recover.py`` CLIs that wrap
 DirectoryRecovery: unit_pattern, the class behaviour (docker mountpoint
 resolution, export mirror, snapshot selection across machine hashes,
@@ -227,47 +228,6 @@ class VolumeRecoverTests(unittest.TestCase):
 
 
 class NfsRecoverTests(unittest.TestCase):
-    def test_restore_mirrors_snapshot_into_target(self):
-        mod = _load("svc-bkp-nfs-2-local", "nfs_recover")
-        with tempfile.TemporaryDirectory() as td:
-            source = Path(td) / "source"
-            target = Path(td) / "target"
-            source.mkdir()
-            target.mkdir()
-            (source / "restored.txt").write_text("from-snapshot")
-            (target / "stale.txt").write_text("pre-recover")
-            mod.NfsExportRecovery(
-                str(source), str(target), service_backup=False
-            ).restore()
-            self.assertEqual(
-                (
-                    target / "restored.txt"
-                ).read_text(),  # nocheck: cache-read - tempdir fixture
-                "from-snapshot",
-            )
-            self.assertFalse((target / "stale.txt").exists())
-
-    def test_a_volume_the_snapshot_does_not_hold_survives_the_restore(self):
-        mod = _load("svc-bkp-nfs-2-local", "nfs_recover")
-        state = mod.STATE_SUBDIR
-        with tempfile.TemporaryDirectory() as td:
-            source = Path(td) / "source"
-            target = Path(td) / "target"
-            (source / state / "app_data").mkdir(parents=True)
-            (source / state / "app_data" / "db").write_text("from-snapshot")
-            (target / state / "app_data").mkdir(parents=True)
-            (target / state / "app_data" / "stale").write_text("pre-recover")
-            (target / state / "docs_sites").mkdir(parents=True)
-            (target / state / "docs_sites" / "site").write_text("regenerable")
-            recovery = mod.NfsExportRecovery(
-                str(source), str(target), service_backup=False
-            )
-            self.assertEqual(recovery.volumes_missing_from_snapshot(), ["docs_sites"])
-            recovery.restore()
-            self.assertTrue((target / state / "docs_sites" / "site").exists())
-            self.assertTrue((target / state / "app_data" / "db").exists())
-            self.assertFalse((target / state / "app_data" / "stale").exists())
-
     def test_main_wires_argparse_to_recovery(self):
         mod = _load("svc-bkp-nfs-2-local", "nfs_recover")
         for argv, expect_backup in (

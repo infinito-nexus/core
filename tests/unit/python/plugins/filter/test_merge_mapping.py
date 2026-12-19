@@ -1,3 +1,4 @@
+# covers: plugins/filter/merge/mapping.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

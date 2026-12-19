@@ -1,3 +1,4 @@
+# covers: utils/install/ruby.py
 """Unit tests for :mod:`utils.install.ruby`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: default.env
 import unittest
 
 from plugins.filter.cookie_scope import common_dns_suffix, domain_strings

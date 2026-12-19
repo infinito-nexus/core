@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env
 import unittest
 import unittest.mock as mock
 

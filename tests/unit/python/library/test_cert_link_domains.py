@@ -1,3 +1,4 @@
+# covers: library/cert_link_domains.py
 from __future__ import annotations
 
 import importlib.util

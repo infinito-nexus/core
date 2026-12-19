@@ -1,0 +1,106 @@
+name: "🧩 Role: Submission check"
+
+on:
+  pull_request:
+    paths:
+      - meta/official_roles.yml
+
+concurrency:
+  group: role-submission-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  entries:
+    name: "🔍 Submitted entries"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      rows: ${{ steps.changed.outputs.rows }}
+    steps:
+      - name: "⬇️ Checkout"
+        uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install update dependencies
+        run: bash scripts/github/update/install_python.sh
+
+      - name: "🧮 List added or changed entries"
+        id: changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/github/custom_roles/submission/submission_rows.sh
+
+  check:
+    name: "✅ ${{ matrix.role }}"
+    needs: entries
+    if: needs.entries.outputs.rows != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.entries.outputs.rows) }}
+    env:
+      ROLE: ${{ matrix.role }}
+      SLUG: ${{ matrix.slug }}
+      DIRECTORY: ${{ matrix.directory }}
+      RUN_ID: ${{ matrix.run_id }}
+    steps:
+      - name: "⬇️ Checkout core"
+        uses: actions/checkout@v7.0.0
+        with:
+          path: core
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "⬇️ Checkout the role repository at its tag"
+        uses: actions/checkout@v7.0.0
+        with:
+          repository: ${{ matrix.slug }}
+          ref: refs/tags/${{ matrix.version }}
+          path: ${{ matrix.directory }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "⬇️ Checkout core at the role's pinned release"
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: refs/tags/${{ matrix.core_version }}
+          path: pinned
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: core/pyproject.toml
+
+      - name: 📦 Install core (host venv)
+        working-directory: core
+        run: bash scripts/github/custom_roles/submission/install_core.sh
+
+      - name: "📥 Fetch the verify run and its job list"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash core/scripts/github/custom_roles/submission/fetch_verify_run.sh
+
+      - name: "🧾 Check tag, commit, licence, audit, verify run and hashes"
+        working-directory: core
+        run: python3 -m cli.contributing.role.submit check --role "${ROLE}" --repository "${GITHUB_WORKSPACE}/${DIRECTORY}" --run-json "${GITHUB_WORKSPACE}/run.json" --job-list "${GITHUB_WORKSPACE}/verify-run/job-list.json"
+
+      - name: "🧮 Recompute the job list at the pinned core"
+        working-directory: pinned
+        run: bash "${GITHUB_WORKSPACE}/core/scripts/github/custom_roles/submission/recompute_jobs.sh"

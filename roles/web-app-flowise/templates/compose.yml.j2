@@ -13,6 +13,8 @@
         FLOWISE_BASE_TAG: "{{ lookup('config', application_id, 'services.flowise.version') }}"
         FLOWISE_VERSION: "{{ FLOWISE_NPM_VERSION }}"
         FLOWISE_SQLITE_VERSION: "{{ FLOWISE_SQLITE_VERSION }}"
+        FLOWISE_HOME: "{{ FLOWISE_HOME }}"
+        FLOWISE_DATA_DIR: "{{ FLOWISE_DATA_DIR }}"
     {{ lookup('compose_only', 'container_name', FLOWISE_CONTAINER) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_ports', ['flowise', 'http', DOCKER_BIND_HOST]) | indent(4) }}

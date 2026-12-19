@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import re
 import unittest
+import unittest.mock
 
 from cli.meta.ci import slots
 from utils.cache.files import PROJECT_ROOT
@@ -24,8 +25,9 @@ class TestChunkBlocksCoverTheBudget(unittest.TestCase):
             "declares; a plan larger than the chain silently drops its tail",
         )
 
-    def test_a_short_priority_chunk_strands_no_budget(self) -> None:
-        filled = math.ceil(slots.available() / slots.chunk_size())
+    def test_a_short_priority_chunk_strands_no_budget_under_a_run_cap(self) -> None:
+        with unittest.mock.patch.dict("os.environ", {"INFINITO_CI_JOB_LIMIT": "256"}):
+            filled = math.ceil(slots.available() / slots.chunk_size())
         self.assertGreaterEqual(
             slots.chunk_blocks(),
             filled + 1,

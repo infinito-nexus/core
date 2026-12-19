@@ -1,0 +1,52 @@
+name: "📣 Role: Dispatch"
+run-name: "📣 Role: Dispatch core release ${{ inputs.tag || github.ref_name }}"
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "🏷️ Core release tag to announce (e.g. v17.0.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: role-dispatch-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    name: "📣 Notify every i8-role-* repository"
+    if: vars.CI_ENABLE_ROLE_DISPATCH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: updater
+    steps:
+      - name: "⬇️ Checkout"
+        uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install update dependencies
+        run: bash scripts/github/update/install_python.sh
+
+      - name: "📣 Send the release event"
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          ROLES_APP_CLIENT_ID: ${{ secrets.ROLES_APP_CLIENT_ID }}
+          ROLES_APP_PRIVATE_KEY: ${{ secrets.ROLES_APP_PRIVATE_KEY }}
+        run: bash scripts/github/custom_roles/submission/dispatch.sh

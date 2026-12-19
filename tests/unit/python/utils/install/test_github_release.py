@@ -1,3 +1,4 @@
+# covers: utils/install/github_release.py
 """Unit tests for :mod:`utils.install.github_release`."""
 
 from __future__ import annotations

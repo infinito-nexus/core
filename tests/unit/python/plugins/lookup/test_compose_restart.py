@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/compose_restart.py
 """Unit tests for the compose_restart lookup plugin.
 
 Pins the contract for the lookup that gates `restart:` emission in

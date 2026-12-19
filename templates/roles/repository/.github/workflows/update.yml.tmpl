@@ -1,0 +1,31 @@
+---
+name: "🔄 Update Infinito.Nexus core"
+
+on:
+  repository_dispatch:
+    types: [infinito-core-release]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-infinito-core
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: "🔄 Pin the newest core release"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v7.0.0
+        with:
+          token: ${{ secrets.INFINITO_ROLE_TOKEN }}
+
+      - name: "🔄 Open the update pull request"
+        env:
+          GH_TOKEN: ${{ secrets.INFINITO_ROLE_TOKEN }}
+        run: bash .github/scripts/update.sh

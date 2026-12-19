@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/lifecycle.yml roles/**
 import unittest
 
 from plugins.filter.update.check import FilterModule, update_check

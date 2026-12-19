@@ -1,3 +1,4 @@
+# covers: utils/preflight/ownership.py
 import unittest
 
 from utils.preflight.ownership import labelled_ownership_errors, parse_labelled

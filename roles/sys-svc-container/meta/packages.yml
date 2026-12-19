@@ -1,23 +1,35 @@
 ---
-docker-cli:
+container-runtime:
   Archlinux:
     - docker
+  Debian:
+    names:
+      - containerd.io
+      - docker-ce
+    repo:
+      managed_externally: sys-svc-container configures the download.docker.com repository per distro before installing
+  RedHat:
+    names:
+      - containerd.io
+      - docker-ce
+    repo:
+      managed_externally: sys-svc-container configures the download.docker.com repository per distro before installing
+  batch: false
+
+docker-cli:
+  Archlinux:
     - docker-buildx
     - docker-compose
   Debian:
     names:
-      - containerd.io
       - docker-buildx-plugin
-      - docker-ce
       - docker-ce-cli
       - docker-compose-plugin
     repo:
       managed_externally: sys-svc-container configures the download.docker.com repository per distro before installing
   RedHat:
     names:
-      - containerd.io
       - docker-buildx-plugin
-      - docker-ce
       - docker-ce-cli
       - docker-compose-plugin
       - iptables-nft

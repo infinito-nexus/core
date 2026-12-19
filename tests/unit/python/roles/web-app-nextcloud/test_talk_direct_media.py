@@ -1,6 +1,9 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
+import functools
 import itertools
+import json
 import unittest
 import unittest.mock as mock
 
@@ -16,13 +19,13 @@ from jinja2 import (
 import plugins.lookup.container_ports as container_ports_lookup
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
+from utils.tests.caches import reset_caches
 
 ROLE = "roles/web-app-nextcloud"
 TEMPLATE = f"{ROLE}/{ROLE_FILE_TEMPL_COMPOSE}"
@@ -166,6 +169,7 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.filters["to_json"] = json.dumps
     env.filters["path_join"] = lambda parts: "/".join(str(part) for part in parts)
     env.filters["dirname"] = lambda value: f"<dirname {value}>"
     variables = {
@@ -320,11 +324,18 @@ DIRECT_MEDIA_CHAIN = (
 )
 
 
+@functools.cache
+def _templar():
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    return Templar(loader=DataLoader())
+
+
 def _direct_media(
     group_names, *, mode="compose", ip4=PUBLIC_IP, applications=None, facts=True
 ):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar, trust_as_template
+    from ansible.template import trust_as_template
 
     variables = {
         "group_names": group_names,
@@ -338,15 +349,9 @@ def _direct_media(
     }
     if facts:
         variables["ansible_facts"] = {"all_ipv4_addresses": [PUBLIC_IP, "10.208.0.1"]}
-    templar = Templar(loader=DataLoader(), variables=dict(variables))
+    templar = _templar()
     templar.available_variables = dict(variables)
-    _reset_cache_for_tests()
-    try:
-        return templar.template(
-            trust_as_template(ROLE_VARS["NEXTCLOUD_HPB_MEDIA_DIRECT"])
-        )
-    finally:
-        _reset_cache_for_tests()
+    return templar.template(trust_as_template(ROLE_VARS["NEXTCLOUD_HPB_MEDIA_DIRECT"]))
 
 
 STANDALONE_TURN = ("web-app-nextcloud", "web-svc-coturn")
@@ -360,6 +365,14 @@ OPTED_IN = _talk(direct_media=True)
 
 
 class TestDirectMediaFlag(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        reset_caches(files_changed=False)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        reset_caches(files_changed=False)
+
     def test_by_default_every_stream_goes_through_turn(self):
         self.assertIs(_direct_media(list(STANDALONE_TURN)), False)
 

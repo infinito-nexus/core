@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/files/python/script.py roles/sys-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import contextlib
@@ -30,6 +31,7 @@ class TestInventoryOverrides(TestCase):
                 ENGINE_ENV: engine,
                 deploy.HOST_PATH_ENV: str(self.root),
                 deploy.TARGET_DIR_ENV: "/opt/vulnerability-db",
+                deploy.SBOM_PATH_ENV: str(self.root / "sbom"),
             },
         )
 
@@ -63,6 +65,11 @@ class TestInventoryOverrides(TestCase):
         self.assertEqual(
             (runtime["database_dir"], runtime["db_update"]),
             ("/opt/vulnerability-db", False),
+        )
+
+    def test_every_node_shares_the_sbom_directory_the_environment_names(self):
+        self.assertEqual(
+            self._runtime(self._overrides(""))["sbom_dir"], str(self.root / "sbom")
         )
 
     def test_a_failed_refresh_fails_the_deploy(self):

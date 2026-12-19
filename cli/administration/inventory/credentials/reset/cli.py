@@ -34,6 +34,7 @@ from cli.administration.inventory.ruamel_io import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+LEAK_FLAG = "CREDENTIALS_LEAKED"
 BACKUP_MODE = 0o600
 
 
@@ -95,6 +96,18 @@ def _backup(host_vars_file: Path) -> Path:
             raise
         sync_directory(copy.parent)
         return copy
+
+
+def _record_leak(host_vars_file: Path, leaked: bool) -> None:
+    """Record whether this rotation answers a leak, for the deploy that follows.
+
+    Args:
+        host_vars_file: the rotated inventory file.
+        leaked: the replaced secrets leaked, so no grace window may keep them.
+    """
+    document = load_document(host_vars_file)
+    document[LEAK_FLAG] = leaked
+    dump_document(host_vars_file, document)
 
 
 def _subtree(document: Any, path: str) -> Any:
@@ -227,6 +240,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Keep the pre-rotation host_vars as <file>.YYYYMMDDTHHMMSSZ.backup.",
     )
+    parser.add_argument(
+        "--leaked",
+        action="store_true",
+        help=(
+            "The replaced secrets leaked: the next deploy stops accepting them "
+            "at once instead of keeping them for a grace window until every "
+            "consumer redeployed."
+        ),
+    )
     args = parser.parse_args(argv)
 
     if not args.schema and not args.users:
@@ -285,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         app_variants=_parse_app_variants(args.app_variants),
     )
     print(f"[INFO] Rotated {rotated} value(s)")
+    _record_leak(host_vars_file, args.leaked)
 
     if args.mirror:
         mirrored = _mirror_host_vars(

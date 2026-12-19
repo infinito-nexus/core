@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/mcp_credential.py utils/__init__.py utils/roles/__init__.py utils/roles/rbac/__init__.py utils/roles/rbac/scoped.py
 """Unit tests for ``plugins/lookup/mcp_credential.py``.
 
 The sub-lookups are stubbed so the tests stay hermetic: what matters is that

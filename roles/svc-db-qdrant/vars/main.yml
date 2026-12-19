@@ -9,6 +9,7 @@ QDRANT_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity
 QDRANT_PORT: "{{ database_port | default(lookup('config', application_id, 'services.qdrant.ports.local.qdrant')) }}"
 QDRANT_EXPOSE_LOCAL: true
 QDRANT_DELAY: 2
+QDRANT_TELEMETRY_DISABLED: "{{ not (lookup('config', application_id, 'services.qdrant.telemetry') | bool) }}"
 QDRANT_EXEC_SHELL: "container exec {{ QDRANT_CONTAINER_ADDRESS }} bash -lc"
 QDRANT_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.api_key') }}"
 QDRANT_READ_ONLY_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.read_only_api_key') }}"
@@ -17,7 +18,6 @@ QDRANT_MCP_ENABLED: "{{ lookup('config', application_id, 'services.qdrantmcp.ena
 QDRANT_MCP_SERVICE_KEY: "qdrantmcp"
 QDRANT_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.qdrantmcp.name') }}"
 QDRANT_MCP_PORT: "{{ lookup('config', application_id, 'services.qdrantmcp.ports.internal.http') }}"
-QDRANT_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 QDRANT_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 QDRANT_MCP_UPSTREAM_URL: "http://{{ QDRANT_CONTAINER }}:{{ lookup('config', application_id, 'services.qdrant.ports.internal.qdrant') }}"
 QDRANT_MCP_CONTRACT:
@@ -28,4 +28,3 @@ QDRANT_MCP_CONTRACT:
   tools: "{{ lookup('file', 'mcp/tools.json') | from_json }}"
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
-QDRANT_MCP_UPSTREAM_KEY: "{{ QDRANT_READ_ONLY_API_KEY }}"

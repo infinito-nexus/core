@@ -17,6 +17,17 @@
     - (TLS_MODE | lower) == 'self_signed'
     - run_once_sys_ca_selfsigned is not defined
 
+- name: 🔎 Check whether the CSP checker image is already present
+  ansible.builtin.command:
+    argv:
+      - container
+      - image
+      - inspect
+      - "{{ HEALTH_CSP_IMAGE }}"
+  register: health_csp_image_present
+  changed_when: false
+  failed_when: false
+
 - name: ⬇️ Pull CSP checker image (with retries)
   ansible.builtin.command:
     argv:
@@ -28,6 +39,7 @@
   retries: 6
   delay: 20
   until: pull_result.rc == 0
+  when: (HEALTH_CSP_ALWAYS_PULL | bool) or health_csp_image_present.rc != 0
 
 - include_role:
     name: sys-service

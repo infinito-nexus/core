@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/** tests/unit/*/roles/sys-ctl-hlth-runtime/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json

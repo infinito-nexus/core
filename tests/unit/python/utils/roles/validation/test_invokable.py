@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/roles/categories.py utils/roles/mapping.py utils/roles/validation/invokable.py
 # tests/unit/python/utils/test_invokable.py
 from __future__ import annotations
 

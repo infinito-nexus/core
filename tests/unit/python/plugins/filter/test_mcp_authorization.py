@@ -1,3 +1,4 @@
+# covers: plugins/__init__.py plugins/filter/__init__.py plugins/filter/mcp/authorization.py
 import base64
 import importlib
 import unittest
