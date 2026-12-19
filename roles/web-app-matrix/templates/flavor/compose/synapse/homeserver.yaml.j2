@@ -1,6 +1,6 @@
 server_name: "{{ MATRIX_SERVER_NAME }}"
 pid_file: /data/homeserver.pid
-max_upload_size: {{ webserver_client_max_body_size | default(lookup('config', application_id, 'server.client_max_body_size', '100m')) }}
+max_upload_size: {{ MATRIX_SYNAPSE_UPLOAD_MAX_SIZE }}
 listeners:
   - port: {{ MATRIX_SYNAPSE_CONTAINER_PORT }}
     tls: false
@@ -21,12 +21,12 @@ database:
     password: "{{ MATRIX_POSTGRES_PASSWORD }}"
     database: "{{ MATRIX_POSTGRES_DATABASE }}"
     host: "{{ MATRIX_POSTGRES_HOST }}"
-    cp_min: 5
+    cp_min: {{ MATRIX_SYNAPSE_DB_CP_MIN }}
     cp_max: {{ POSTGRES_ALLOWED_AVG_CONNECTIONS }}
 log_config:                     "{{ MATRIX_SYNAPSE_LOG_PATH_CONTAINER }}"
 media_store_path:               "/data/media_store"
 registration_shared_secret:     "{{ MATRIX_REGISTRATION_SHARED_SECRET }}"
-report_stats:                   true
+report_stats:                   {{ (MATRIX_SYNAPSE_REPORT_STATS == 'yes') | lower }}
 enable_metrics:                 {{ lookup('config', application_id, 'services.prometheus.native_metrics.enabled', False) | bool | lower }}
 macaroon_secret_key:            "{{ lookup('config', application_id, 'secrets.credentials.macaroon_secret_key') }}"
 form_secret:                    "{{ lookup('config', application_id, 'secrets.credentials.form_secret') }}"

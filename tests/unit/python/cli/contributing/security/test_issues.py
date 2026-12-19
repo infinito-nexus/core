@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from unittest import TestCase, main
+from unittest import TestCase, main, mock
 
 import cli.contributing.security.issues.__main__ as issues_main
 
@@ -381,6 +381,26 @@ class TestContent(TestCase):
             issues_main.content(stamped(text, "1")),
             issues_main.content(stamped(text, "2")),
         )
+
+
+class TestRunGhTimeout(TestCase):
+    def timeout_of(self, args):
+        with mock.patch.object(
+            issues_main.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess([], 0, stdout=""),
+        ) as run:
+            issues_main.run_gh(args)
+        return run.call_args.kwargs["timeout"]
+
+    def test_bulk_download_gets_the_larger_budget(self):
+        budget = self.timeout_of(["run", "download", "1", "--pattern", "x"])
+        self.assertEqual(budget, issues_main.GH_DOWNLOAD_TIMEOUT_SECONDS)
+        self.assertGreater(budget, issues_main.GH_TIMEOUT_SECONDS)
+
+    def test_other_calls_keep_the_api_budget(self):
+        for args in (["api", "repos/o/r"], ["issue", "list"], ["run", "view", "1"]):
+            self.assertEqual(self.timeout_of(args), issues_main.GH_TIMEOUT_SECONDS)
 
 
 if __name__ == "__main__":

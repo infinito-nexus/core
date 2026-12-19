@@ -2,8 +2,6 @@
 - name: "🧩 load docker, db and proxy for {{ application_id }}"
   include_role:
     name: sys-stk-full
-  vars:
-    webserver_extra_configuration: "client_max_body_size 512M;"
 
 - name: "🪣 Serve the object store from the origin of {{ application_id }}"
   when: FUNKWHALE_OBJSTORE_ENABLED | bool

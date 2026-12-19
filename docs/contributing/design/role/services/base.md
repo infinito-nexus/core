@@ -143,6 +143,7 @@ Loading decides whether the provider role is deployed at all.
 [main.yml](../../../../../roles/sys-service-loader/tasks/main.yml):
 
 - queries the ordered discovered service list
+- narrows it to the services at least one host of the play batch preloads, so no include is created only to be skipped
 - checks `lookup('service', service_key).required`
 - skips roles already protected by `run_once_*`
 - loads services through [load/app.yml](../../../../../tasks/utils/load/app.yml)

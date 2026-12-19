@@ -45,6 +45,15 @@ if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
 		echo "Open PR exists for branch '${branch_name}' -> CI will be skipped; pull_request workflow handles this push."
 		exit 0
 	fi
+	if [[ "${CI_RUN_ON_BRANCH_PUSH:-}" != "true" ]]; then
+		{
+			echo "should_run=false"
+			echo "skip_reason=branch-push-gated-by-ci-run-on-branch-push"
+			echo "commit_in_main=false"
+		} >>"${GITHUB_OUTPUT}"
+		echo "Push to branch '${branch_name}' without an open PR and repository variable CI_RUN_ON_BRANCH_PUSH is not 'true' -> CI will be skipped."
+		exit 0
+	fi
 fi
 
 if [[ "${GITHUB_EVENT_CREATED}" != "true" ]]; then

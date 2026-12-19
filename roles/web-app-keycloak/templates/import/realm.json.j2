@@ -28,7 +28,7 @@
   "oauth2DevicePollingInterval": 5,
   "enabled": true,
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": {{ KEYCLOAK_REGISTRATION_OPEN | bool | to_json }},
   "registrationEmailAsUsername": false,
   "rememberMe": true,
   "verifyEmail": false,

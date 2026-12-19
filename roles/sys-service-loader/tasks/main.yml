@@ -44,13 +44,24 @@
   ansible.builtin.set_fact:
     _preload_closure: "{{ lookup('application_closure', lookup('deployment').whitelist) }}"
 
+- name: "🔍 Narrow the ordered services to those a play host preloads"
+  ansible.builtin.set_fact:
+    _service_loader_candidates: >-
+      {{
+        _ordered_services | service_loader_candidates(
+          ansible_play_batch | map('extract', hostvars, '_required_service_ids') | list,
+          ansible_play_batch | map('extract', hostvars, 'group_names') | list,
+          ansible_play_batch | map('extract', hostvars, '_preload_closure') | list
+        )
+      }}
+
 - name: "🔌 Load shared service"
   include_tasks: load_service.yml
   vars:
     service_key: "{{ service_item.id }}"
     service_role: "{{ service_item.role }}"
     service_run_once_var: "{{ 'run_once_' ~ (service_item.role | replace('-', '_')) }}"
-  loop: "{{ _ordered_services }}"
+  loop: "{{ _service_loader_candidates }}"
   loop_control:
     loop_var: service_item
     label: "{{ service_item.id }}"

@@ -5,7 +5,7 @@ server {
     listen {{ target }};
 {% endfor %}
     server_name {{ SEAWEEDFS_FILER_DOMAIN }};
-    client_max_body_size 0;
+    client_max_body_size {{ SEAWEEDFS_UPLOAD_MAX_SIZE }};
 
     location / {
         proxy_pass http://{{ SEAWEEDFS_ENGINE_HOST }}:{{ SEAWEEDFS_ENGINE_FILER_PORT }};

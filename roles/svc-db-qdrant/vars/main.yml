@@ -9,6 +9,7 @@ QDRANT_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity
 QDRANT_PORT: "{{ database_port | default(lookup('config', application_id, 'services.qdrant.ports.local.qdrant')) }}"
 QDRANT_EXPOSE_LOCAL: true
 QDRANT_DELAY: 2
+QDRANT_TELEMETRY_DISABLED: "{{ not (lookup('config', application_id, 'services.qdrant.telemetry') | bool) }}"
 QDRANT_EXEC_SHELL: "container exec {{ QDRANT_CONTAINER_ADDRESS }} bash -lc"
 QDRANT_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.api_key') }}"
 QDRANT_READ_ONLY_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.read_only_api_key') }}"

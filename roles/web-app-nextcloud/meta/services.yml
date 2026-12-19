@@ -85,7 +85,6 @@ nextcloud:
     enabled: "{{ not (lookup('config', 'web-app-nextcloud', 'services.sso.enabled') | bool) }}"
   performance:
     php:
-      upload_limit: 5G
       fpm:
         max_children: 16
         start_servers: 4
@@ -93,6 +92,11 @@ nextcloud:
         max_spare_servers: 8
         request_terminate_timeout: 900s
   plugins_enabled: true
+  log_level: warn
+  timeouts:
+    keepalive: 65
+    fastcgi: 900s
+    websocket_read: 3600
   proxy:
     service_key: proxy
   ports:
@@ -115,13 +119,15 @@ nextcloud:
       - image_tag: "34-fpm-alpine"
         until: 2026-12-31
 proxy:
+  upload:
+    max_size: 10G
   name: nextcloud-proxy
   healthcheck:
     flavor: curl
     # nocheck: healthcheck-timing-override  a sidecar of a stack whose main service alone takes minutes; the value predates this default and has not been measured against it
     start_period: 20m
   image: nginx
-  version: 1.31.10-alpine
+  version: 1.31.11-alpine
   backup:
     stop_required: false
   cpus: "0.5"
@@ -140,7 +146,7 @@ context_agent:
   shared: "{{ lookup('config', 'web-app-nextcloud', 'mcp.enabled') | bool }}"
   name: nextcloud-context-agent
   image: ghcr.io/nextcloud/context_agent
-  version: 2.12.0
+  version: 2.13.0
   backup:
     stop_required: false
   # nocheck: single-replica
@@ -206,10 +212,10 @@ talk:
   shared: "{{ 'web-svc-coturn' in group_names }}"
   name: nextcloud-talk-janus
   image: alpine
-  version: 3.25.0
+  version: 3.25.1
   custom: nextcloud-talk-janus
   repository: https://github.com/meetecho/janus-gateway.git
-  ref: v1.4.5
+  ref: v1.4.7
   # nocheck: single-replica  the signaling server addresses exactly one Janus by URL and keeps every media session on it
   replicas: 1
   turn_server:
@@ -238,7 +244,7 @@ talk_signaling:
   shared: false
   name: nextcloud-talk-signaling
   image: strukturag/nextcloud-spreed-signaling
-  version: 2.2.0
+  version: 2.2.1
   # nocheck: single-replica  sessions live in this process; a second replica behind the VIP would split one call across servers
   replicas: 1
   max_stream_bitrate: 1048576
@@ -262,7 +268,7 @@ talk_nats:
   shared: false
   name: nextcloud-talk-nats
   image: nats
-  version: 2.15.3-alpine
+  version: 2.15.4-alpine
   # nocheck: single-replica  an unclustered NATS server; the signaling server connects to exactly one
   replicas: 1
   cpus: "0.5"

@@ -165,7 +165,9 @@ MOODLE_FPM_PORT: "{{ lookup('config', application_id, 'services.moodle.ports.int
 MOODLE_NGINX_PORT: "{{ lookup('config', application_id, 'services.moodle.ports.internal.http') }}"
 
 MOODLE_PHP_MEMORY_LIMIT: "{{ lookup('service_memory_mb', application_id, 'moodle', 0.25) }}M"
-MOODLE_PHP_UPLOAD_MAX_FILESIZE: "{{ lookup('config', application_id, 'services.moodle.performance.php.upload_max_filesize') }}"
-MOODLE_PHP_POST_MAX_SIZE: "{{ lookup('config', application_id, 'services.moodle.performance.php.post_max_size') }}"
-MOODLE_PHP_MAX_EXECUTION_TIME: "300"
+MOODLE_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.nginx.upload.max_size') }}"
+MOODLE_PHP_UPLOAD_MAX_FILESIZE: "{{ MOODLE_UPLOAD_MAX_SIZE }}"
+MOODLE_PHP_POST_MAX_SIZE: "{{ MOODLE_UPLOAD_MAX_SIZE }}"
+MOODLE_PHP_MAX_EXECUTION_TIME: "{{ lookup('config', application_id, 'services.moodle.timeouts.max_execution_seconds') }}"
+MOODLE_FASTCGI_READ_TIMEOUT: "{{ lookup('config', application_id, 'services.nginx.timeouts.fastcgi_read_seconds') }}"
 MOODLE_PHP_MAX_INPUT_VARS: "5000"

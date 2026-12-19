@@ -2,8 +2,9 @@
 order and invoice for it.
 
 The site skips the setup wizard, so nothing else installs the warehouse type,
-territory, unit, opportunity type, standard price lists and default address
-template the wizard would create; the price lists take the Company's currency
+territory, unit, opportunity type, sales stages, standard price lists and
+default address template the wizard would create; the sales stages are the ones
+ERPNext's wizard data lists, and the price lists take the Company's currency
 and the address template its country. An existing
 Company keeps its abbreviation, country and currency and only gains the records
 it lacks; the global default company is set only while none is.
@@ -24,6 +25,7 @@ import os
 
 import frappe
 from erpnext.regional.address_template.setup import get_address_templates
+from erpnext.setup.setup_wizard.operations.install_fixtures import read_lines
 from frappe.contacts.doctype.address_template.address_template import (
     get_default_address_template,
 )
@@ -122,8 +124,12 @@ def insert(doctype, fields):
 
 
 def ensure_fixtures():
+    stages = [
+        ("Sales Stage", stage, {"stage_name": stage})
+        for stage in read_lines("sales_stage.txt")
+    ]
     created = []
-    for doctype, name, fields in FIXTURES:
+    for doctype, name, fields in (*FIXTURES, *stages):
         if not frappe.db.exists(doctype, name):
             insert(doctype, fields)
             created.append(f"{doctype}: {name}")

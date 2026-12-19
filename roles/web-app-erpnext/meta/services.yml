@@ -68,7 +68,7 @@ erpnext:
   enabled: true
   shared: true
   image: frappe/erpnext
-  version: "v16.63.0"
+  version: "v16.64.0"
   name: erpnext
   min_storage: 1017MB
   ports:
@@ -85,6 +85,12 @@ erpnext:
   server_scripts: false
   api_bot:
     extra_roles: []
+  workers:
+    web: 2
+    web_threads: 4
+  timeouts:
+    backend_seconds: 120
+    proxy_read_seconds: 120
   run_after:
     - web-app-keycloak
     - web-app-stalwart
@@ -107,6 +113,8 @@ backend:
   pids_limit: 2048
 frontend:
   name: erpnext-frontend
+  upload:
+    max_size: 100M
   cpus: "0.5"
   mem_reservation: 64m
   mem_limit: 512m

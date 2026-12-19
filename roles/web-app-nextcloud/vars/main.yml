@@ -25,6 +25,11 @@ NEXTCLOUD_PINNED_PLUGINS: >-
      | selectattr('value.enabled', 'true')
      | map(attribute='key') | list }}
 NEXTCLOUD_PLUGINS_PINNED: "{{ NEXTCLOUD_PINNED_PLUGINS | length > 0 }}"
+NEXTCLOUD_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.proxy.upload.max_size') }}"
+NEXTCLOUD_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.nextcloud.log_level') }}"
+NEXTCLOUD_KEEPALIVE_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.keepalive') }}"
+NEXTCLOUD_FASTCGI_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.fastcgi') }}"
+NEXTCLOUD_WEBSOCKET_READ_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.websocket_read') }}"
 NEXTCLOUD_PLUGINS_ENABLED: "{{ lookup('config', application_id, 'services.nextcloud.plugins_enabled') }}"
 NEXTCLOUD_PLUGIN_BACKGROUND_ASYNC_TIME: "{{ lookup('timeout', 604800) | int }}"
 NEXTCLOUD_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"

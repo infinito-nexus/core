@@ -14,6 +14,7 @@
 
   {% if LISTMONK_MCP_ENABLED | bool %}
   {% set service_name = LISTMONK_MCP_SERVICE_KEY %}
+  {% set docker_compose_env = [LISTMONK_MCP_INSTANCE_DIR, 'adapter.env'] | path_join %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'listmonkmcp') }}
@@ -32,12 +33,10 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file listmonkmcp-only keys; this role sets no docker_compose_env, so its single templates/env.j2 is also the env_file of the primary listmonk container, which must not receive ADAPTER_BEARER or ADAPTER_UPSTREAM_KEY
+    environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ LISTMONK_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ LISTMONK_MCP_BEARER | to_json }}
       ADAPTER_PORT: "{{ LISTMONK_MCP_PORT }}"
       ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
-      ADAPTER_UPSTREAM_KEY: {{ LISTMONK_MCP_UPSTREAM_KEY | to_json }}
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ LISTMONK_MCP_UPSTREAM_AUTH_HEADER | to_json }}
       ADAPTER_UPSTREAM_AUTH_FORMAT: {{ LISTMONK_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
     expose:

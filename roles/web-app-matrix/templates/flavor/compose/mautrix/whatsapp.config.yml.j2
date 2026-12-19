@@ -119,8 +119,8 @@ bridge:
 database:
     type: postgres
     uri: postgres://mautrix_whatsapp_bridge:{{ lookup('config', application_id, 'secrets.credentials.mautrix_whatsapp_bridge_database_password') | regex_replace('/', '%2F') | regex_replace('@', '%40') | regex_replace(':', '%3A') }}@{{ MATRIX_POSTGRES_HOST }}/mautrix_whatsapp_bridge?sslmode=disable
-    max_open_conns: 20
-    max_idle_conns: 2
+    max_open_conns: {{ MATRIX_BRIDGE_DB_MAX_OPEN }}
+    max_idle_conns: {{ MATRIX_BRIDGE_DB_MAX_IDLE }}
     max_conn_idle_time: null
     max_conn_lifetime: null
 
@@ -165,7 +165,7 @@ matrix:
     message_error_notices: true
     sync_direct_chat_list: false
     federate_rooms: true
-    upload_file_threshold: 5242880
+    upload_file_threshold: {{ MATRIX_BRIDGE_UPLOAD_FILE_THRESHOLD }}
     ghost_extra_profile_info: false
 
 analytics:
@@ -250,7 +250,7 @@ encryption:
 env_config_prefix: null
 
 logging:
-    min_level: debug
+    min_level: {{ MATRIX_BRIDGE_LOG_LEVEL }}
     writers:
         - type: stdout
           format: pretty-colored

@@ -51,7 +51,7 @@ keycloak:
   shared: true
   provides: sso
   image: quay.io/keycloak/keycloak
-  version: "26.8.2"
+  version: "26.8.3"
   name: keycloak
   min_storage: 468MB
   cpus: "2.0"
@@ -81,6 +81,8 @@ keycloak:
       management: 9000
   proxy:
     service_key: keycloak
+  log_level: info
+  registration_open: false
   run_after:
     - web-app-matomo
     - web-app-stalwart

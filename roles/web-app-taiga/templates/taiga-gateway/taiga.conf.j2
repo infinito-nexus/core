@@ -10,7 +10,7 @@ server {
     set $upstream_taiga_protected http://{{ TAIGA_PROTECTED_SERVICE }}:8003;
     set $upstream_taiga_events    http://{{ TAIGA_EVENTS_SERVICE }}:8888;
 
-    client_max_body_size 100M;
+    client_max_body_size {{ TAIGA_UPLOAD_MAX_SIZE }};
     charset utf-8;
 
     location / {
@@ -91,8 +91,8 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
-        proxy_connect_timeout 7d;
-        proxy_send_timeout 7d;
-        proxy_read_timeout 7d;
+        proxy_connect_timeout {{ TAIGA_EVENTS_PROXY_TIMEOUT }};
+        proxy_send_timeout {{ TAIGA_EVENTS_PROXY_TIMEOUT }};
+        proxy_read_timeout {{ TAIGA_EVENTS_PROXY_TIMEOUT }};
     }
 }

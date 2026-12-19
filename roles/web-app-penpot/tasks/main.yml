@@ -3,7 +3,6 @@
   include_role:
     name: sys-stk-full
   vars:
-    webserver_client_max_body_size: "100m"
     compose_handlers_flush: false
 
 - name: "🚀 Deploy the shared JVM CA trust wrapper for the backend"

@@ -79,6 +79,14 @@ administrator.
 
 Remove the MCP client roles, or pin `mcp.enabled: false` for this role. The Agents plugin's MCP server is then left switched off and no personal access token is issued.
 
+## High availability
+
+Mattermost Team Edition has no cluster support: gossip clustering on port 8074 and the Redis cache both refuse to start without an Enterprise licence. Every server process therefore keeps its own channel-member, post and session caches and only sends websocket events to the clients connected to it. Two replicas behind the Swarm load balancer answer `403` on posts into a direct channel created on the other replica, so [meta/services.yml](meta/services.yml) pins the service to one replica (`replicas: 1`) regardless of how many hosts the application group has.
+
+High availability under Swarm is active-passive and requires shared storage: set `storage.backend: nfs` with an NFS server in the inventory (see [deployment modes](../../docs/contributing/design/deployment-modes.md)), so the config, data and logs volumes live on NFS. The default `storage.backend: local` keeps them node-local, so a task rescheduled onto another node starts with empty volumes. With NFS, the service has no node placement pin and the restart policy reschedules the single task on another node when its node fails. The service updates stop-first (`update_order: stop-first` in [meta/services.yml](meta/services.yml)), so a rolling update never runs the old and the new task side by side.
+
+Active-active (more than one replica) needs a Mattermost Enterprise licence, the enterprise build and the cluster settings with port 8074 open between the replicas.
+
 ## Configuration
 
 Key settings in `meta/services.yml` and `meta/server.yml`:
