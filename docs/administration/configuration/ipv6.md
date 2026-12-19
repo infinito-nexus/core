@@ -15,11 +15,26 @@ Infinito.Nexus serves IPv6 next to IPv4 and never instead of it. This page cover
 
 A host in `standard` MUST have:
 
-- a global IPv6 address assigned to one of its interfaces, set as `networks.internet.ip6`;
+- a global IPv6 address set as `networks.internet.ip6`, assigned to one of its interfaces when the host runs the edge, as every compose host and the Swarm manager do;
 - an IPv6 default route;
 - a valid `NETWORK_ULA_PREFIX` (see below).
 
-The deploy's pre-flight refuses `standard` when one of them is missing, and it refuses `standard` in Swarm mode. A site whose routers speak IPv4 only MUST set `NETWORK_IP_FAMILIES: [ipv4]`. To change the flavor of a running host, set the new value in its `host_vars` and deploy every application.
+The deploy's pre-flight refuses `standard` when one of them is missing. A site whose routers speak IPv4 only MUST set `NETWORK_IP_FAMILIES: [ipv4]`.
+
+To change the flavor of a running host, set the new value in its `host_vars` and deploy every application once with `--migrate`. A role network holds the IPv6 /64 of its flavor or none, so after a switch every such network has drifted, and the pre-flight refuses a deploy without `--migrate`. The migration stops the stacks on those networks, keeps their volumes and removes the networks, and the deploy recreates them with the families of the new flavor, see [Address Migration](../deploy.md#address-migration-).
+
+## Swarm 🐝
+
+Every node of a swarm in `standard` creates `docker_gwbridge` with an IPv6 /64 of `NETWORK_ULA_PREFIX` before it joins, so the edge's published ports accept IPv6 clients. In `legacy` a node keeps the IPv4-only bridge Docker creates, because Docker hands every container on an overlay network an IPv6 address on a dual-stack `docker_gwbridge`. The deploy stops on a node whose bridge holds the families of the other flavor, such as a node that joined in `legacy` before the swarm moved to `standard`.
+
+To switch a running swarm, set the flavor on every node and deploy every application with `--migrate`, every node of the swarm in the play. Next to the role networks, the migration then:
+
+1. removes the services of every stack, because a container on an overlay network holds an endpoint on `docker_gwbridge`;
+2. removes the routing-mesh network `ingress`, whose sandbox holds the last endpoint on the bridge;
+3. replaces `docker_gwbridge` on every node whose bridge holds the families of the other flavor, without the node leaving the swarm;
+4. creates `ingress` again.
+
+The deploy then starts every stack again; named volumes keep their data. The migration refuses a swarm service outside every stack and a stack the deploy does not start again.
 
 AAAA records are published only for a global `ip6`. In `standard` the deploy first requests every domain of the host over IPv6, and one domain that does not answer withholds every AAAA record of the host.
 
