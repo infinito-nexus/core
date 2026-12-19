@@ -97,7 +97,9 @@ class TestRunnerComposeProject(unittest.TestCase):
             "IPAM": {"Config": [{"Subnet": subnet}]},
         }
         self.assertEqual(
-            ownership_errors([network], {self.entity: [(self.application_id, subnet)]}),
+            ownership_errors(
+                [network], {self.entity: [(self.application_id, subnet, "")]}
+            ),
             [],
         )
 
