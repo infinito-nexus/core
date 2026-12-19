@@ -23,7 +23,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 PROBE_MARKER = "INFINITO-RUNTIME-PROBE"
@@ -224,6 +224,8 @@ class Finding:
         fixed: fixed version(s), empty when there is none.
         ids: vulnerability ids, CVE ids first.
         severity: one of :data:`SEVERITIES`.
+        location: the path the engine found the package at, empty when it
+            names none; excluded from equality and hashing.
     """
 
     engine: str
@@ -233,6 +235,7 @@ class Finding:
     fixed: str
     ids: tuple[str, ...]
     severity: str
+    location: str = field(default="", compare=False)
 
     @property
     def id(self) -> str:
@@ -891,6 +894,7 @@ def parse_trivy(report: Mapping, target: str) -> list[Finding]:
                 [vuln["VulnerabilityID"], *(vuln.get("VendorIDs") or [])]
             ),
             severity=vuln["Severity"].upper(),
+            location=vuln.get("PkgPath") or result.get("Target") or "",
         )
         for result in report.get("Results") or []
         for vuln in result.get("Vulnerabilities") or []
@@ -914,6 +918,14 @@ def parse_grype(report: Mapping, target: str) -> list[Finding]:
                 fixed=", ".join(fix["versions"]) if fix["state"] == "fixed" else "",
                 ids=vulnerability_ids([vuln["id"], *related]),
                 severity=vuln["severity"].upper(),
+                location=next(
+                    (
+                        item["path"]
+                        for item in artifact.get("locations") or []
+                        if item.get("path")
+                    ),
+                    "",
+                ),
             )
         )
     return findings
@@ -966,6 +978,7 @@ def parse_osv(report: Mapping, target_of: Callable[[str], str]) -> list[Finding]
                         fixed=_osv_fixed(members, package),
                         ids=vulnerability_ids(ids),
                         severity=cvss_severity(group.get("max_severity") or ""),
+                        location=result["source"]["path"],
                     )
                 )
     return findings
@@ -1171,7 +1184,8 @@ class Verdict:
     def detail(self) -> str:
         finding = self.finding
         fixed = f"fixed in {finding.fixed}" if finding.fixed else "no fix"
-        return f"{finding.id} {finding.severity} {finding.package} {finding.installed} ({fixed})"
+        line = f"{finding.id} {finding.severity} {finding.package} {finding.installed} ({fixed})"
+        return f"{line} at {finding.location}" if finding.location else line
 
 
 def verdicts(
