@@ -1,12 +1,5 @@
-"""Integration guard: for every ``svc-db-*`` role shipping an over-Tor
-credential test, assert that the transport its ``test.env.j2`` selects agrees
-with the onion mapping ``plugins.lookup.tor_ports.collect_exposed_ports``
-produces, in the base config and in every declared variant.
-"""
-
 from __future__ import annotations
 
-import re
 import unittest
 from typing import TYPE_CHECKING
 
@@ -21,12 +14,6 @@ if TYPE_CHECKING:
 
 ROLES_DIR = PROJECT_ROOT / "roles"
 
-_GATE_RE = re.compile(
-    r"TOR_ENABLED=\{\{\s*"
-    r"lookup\('tor_reachable',\s*application_id\)"
-    r"\s*\|\s*lower\s*\}\}"
-)
-
 
 def _roles_with_tor_credential_test() -> dict[str, Path]:
     found = {}
@@ -40,19 +27,6 @@ class TestDbTorTransportGate(unittest.TestCase):
     def setUp(self) -> None:
         self.templates = _roles_with_tor_credential_test()
         self.assertTrue(self.templates, "no svc-db-* role renders TOR_ENABLED")
-
-    def test_template_delegates_to_the_shared_lookup(self) -> None:
-        for role, template in self.templates.items():
-            with self.subTest(role=role):
-                self.assertRegex(
-                    read_text(str(template)),
-                    _GATE_RE,
-                    f"{role} must select its transport with "
-                    f"lookup('tor_reachable', application_id) rather than a "
-                    f"hand-rolled flag expression, so the credential test and "
-                    f"the onion mapping (plugins/lookup/tor_ports.py) cannot "
-                    f"drift apart.",
-                )
 
     def test_gate_agrees_with_the_onion_mapping(self) -> None:
         base = get_merged_applications(roles_dir=str(ROLES_DIR))

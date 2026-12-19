@@ -61,6 +61,14 @@ gitea:
   pids_limit: 1024
   healthcheck:
     flavor: curl
+  registration_open: true
+  log_level: info
+  database_pool:
+    max_open: 50
+    max_idle: 25
+    max_lifetime: 1h
+  timeouts:
+    session_idle_seconds: 180
   configuration:
     oauth2_client:
       enable_auto_registration: true

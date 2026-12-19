@@ -15,7 +15,7 @@
             "Params": {
                 "async": 0,
                 "port": {{ KIX_LDAP_PORT }},
-                "timeout": 10,
+                "timeout": {{ KIX_LDAP_TIMEOUT_SECONDS }},
                 "version": 3
             },
             "BaseDN": "{{ KIX_LDAP_BASE_DN }}",
@@ -71,7 +71,7 @@
             "Params": {
                 "async": 0,
                 "port": {{ KIX_LDAP_PORT }},
-                "timeout": 10,
+                "timeout": {{ KIX_LDAP_TIMEOUT_SECONDS }},
                 "version": 3
             },
             "BaseDN": "{{ KIX_LDAP_BASE_DN }}",

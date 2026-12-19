@@ -2,7 +2,7 @@
 # Verify time by time, that this rules are valid:
 # https://docs.nextcloud.com/server/latest/admin_manual/installation/nginx.html
 worker_processes {{ WEBSERVER_WORKER_PROCESSES }};
-error_log   /proc/self/fd/2 {% if MODE_DEBUG | bool %}debug{% else %}warn{% endif %};
+error_log   /proc/self/fd/2 {{ NEXTCLOUD_LOG_LEVEL }};
 pid        /var/run/nginx.pid;
 events {
     worker_connections {{ WEBSERVER_WORKER_CONNECTIONS }};
@@ -21,9 +21,9 @@ http {
                       '"$http_user_agent" "$http_x_forwarded_for"';
     access_log /proc/self/fd/1 main;
     sendfile        on;
-    keepalive_timeout     65;
-    fastcgi_send_timeout  900s;
-    fastcgi_read_timeout  900s;
+    keepalive_timeout     {{ NEXTCLOUD_KEEPALIVE_TIMEOUT }};
+    fastcgi_send_timeout  {{ NEXTCLOUD_FASTCGI_TIMEOUT }};
+    fastcgi_read_timeout  {{ NEXTCLOUD_FASTCGI_TIMEOUT }};
     proxy_buffering       off;
     map $http_x_forwarded_proto $nextcloud_forwarded_https {
         https   on;
@@ -34,7 +34,7 @@ http {
         {% if lookup('tls', application_id, 'enabled') | bool %}
         add_header Strict-Transport-Security "max-age=15768000; includeSubDomains; preload;" always;
         {% endif %}
-        client_max_body_size 512M;
+        client_max_body_size {{ NEXTCLOUD_UPLOAD_MAX_SIZE }};
         fastcgi_buffers 64 4K;
         gzip on;
         gzip_vary on;
@@ -115,7 +115,7 @@ http {
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        "upgrade";
-            proxy_read_timeout 3600;
+            proxy_read_timeout {{ NEXTCLOUD_WEBSOCKET_READ_TIMEOUT }};
         }
 {% if NEXTCLOUD_HPB_SIGNALING_ENABLED | bool %}
         location {{ NEXTCLOUD_HPB_SIGNALING_LOCATION }} {
@@ -126,7 +126,7 @@ http {
             proxy_set_header    Host              $host;
             proxy_set_header    Upgrade           $http_upgrade;
             proxy_set_header    Connection        "upgrade";
-            proxy_read_timeout  3600;
+            proxy_read_timeout  {{ NEXTCLOUD_WEBSOCKET_READ_TIMEOUT }};
             proxy_buffering     off;
             proxy_set_header    X-Forwarded-For $proxy_add_x_forwarded_for;
         }

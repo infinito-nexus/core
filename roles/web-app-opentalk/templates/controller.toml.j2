@@ -10,7 +10,7 @@ service_api_keys = [{ "id" = "{{ OPENTALK_CTRL_SERVICE_API_KEY_ID }}", "secret" 
 
 [database]
 url = "postgres://{{ lookup('database', application_id, 'username') }}:{{ lookup('database', application_id, 'password') }}@{{ lookup('database', application_id, 'host') }}:{{ lookup('database', application_id, 'port') }}/{{ lookup('database', application_id, 'name') }}"
-max_connections = 100
+max_connections = {{ OPENTALK_DB_MAX_CONNECTIONS }}
 
 [oidc]
 authority = "{{ OIDC.CLIENT.ISSUER_URL }}"

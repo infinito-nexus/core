@@ -62,6 +62,10 @@ stalwart:
   forwards: []
   alias_domains: []
   ban_period_seconds: 3600
+  upload:
+    max_size: 31M
+  database_pool:
+    max_open: 10
   # nocheck: min-storage-headroom  Reason: the mail store (maildir blobs, FTS index, queue) lives in this service's volumes and dwarfs the image transfer size
   min_storage: 20GB
   domain: "{{ lookup('email').domain }}"
@@ -139,6 +143,10 @@ clamav:
   ports:
     internal:
       milter: 7357
+  timeouts:
+    connect_ms: 5000
+    command_ms: 5000
+    data_ms: 15000
   cpus: "1.0"
   mem_reservation: 1g
   mem_limit: 3g

@@ -26,7 +26,6 @@
   vars:
     compose_handlers_flush: false
     application_id: web-app-nextcloud
-    webserver_client_max_body_size: 10G
 
 - name: "📄 Deploy '{{ NEXTCLOUD_INIT_GATE_HOST }}'"
   copy:

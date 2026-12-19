@@ -71,6 +71,10 @@ The adapter presents `ADAPTER_UPSTREAM_KEY` to the provider in the header named 
 
 An empty `ADAPTER_UPSTREAM_KEY` sends no header at all.
 
+## Secrets
+
+A provider passes the adapter's secrets (`ADAPTER_BEARER`, `ADAPTER_UPSTREAM_KEY`, `ADAPTER_UPSTREAM_PATH_KEY`) as `mcp_adapter_env` when it includes `tasks/instance.yml`, which writes them to `adapter.env` in the instance directory with mode `0600`. The adapter service lists that file in its `env_file`, so the rendered compose file carries only non-secret keys such as `ADAPTER_CONTRACT` and `ADAPTER_PORT`.
+
 ## Image
 
 Self-built and stdlib-only: the served surface is three JSON-RPC methods, and a dependency-free image has no transitive supply chain to audit per release. The container runs as a non-root user with a read-only root filesystem and all Linux capabilities dropped.

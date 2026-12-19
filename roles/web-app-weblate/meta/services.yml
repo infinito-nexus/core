@@ -70,7 +70,8 @@ weblate:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
-  registration_open: false
+  registration_open: true
+  log_level: info
   site_title: Infinito.Nexus Translations
 # nocheck: playwright-service-flag — no browser surface; it runs Django's migrate and the beat scheduler
 beat:
