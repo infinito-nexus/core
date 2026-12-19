@@ -56,6 +56,11 @@ _WIFI_SPEC = importlib.util.spec_from_file_location(
 )
 WIFI_FILTERS = importlib.util.module_from_spec(_WIFI_SPEC)
 _WIFI_SPEC.loader.exec_module(WIFI_FILTERS)
+_HOTPLUG_SPEC = importlib.util.spec_from_file_location(
+    "incus_hotplug_filters", ROLE / "filter_plugins" / "hotplug.py"
+)
+HOTPLUG_FILTERS = importlib.util.module_from_spec(_HOTPLUG_SPEC)
+_HOTPLUG_SPEC.loader.exec_module(HOTPLUG_FILTERS)
 LISTENER = api_listener
 SOURCES_SETTING = "services.incus.api.allowed_sources"
 LISTEN_SETTING = "services.incus.api.listen"
@@ -70,6 +75,7 @@ def environment() -> Environment:
     env.filters.update(INSTANCE_FILTERS.FilterModule().filters())
     env.filters.update(PROXY_FILTERS.FilterModule().filters())
     env.filters.update(WIFI_FILTERS.FilterModule().filters())
+    env.filters.update(HOTPLUG_FILTERS.FilterModule().filters())
     env.filters.update(LISTENER.FilterModule().filters())
     env.filters["combine"] = combine
     env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements
