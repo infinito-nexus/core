@@ -76,6 +76,12 @@ class AddressPlanLookupTests(unittest.TestCase):
             },
         )
 
+    def test_the_swarm_gwbridge_takes_the_first_64_of_the_swarm_block(self):
+        self.assertEqual(self._run(["swarm_gwbridge"]), ["fd3c:9a51:7e02:2000::/64"])
+
+    def test_legacy_without_a_ula_has_no_swarm_gwbridge(self):
+        self.assertEqual(self._run(["swarm_gwbridge"], ula=""), [""])
+
     def test_bad_input_fails_loudly(self):
         for terms, ula in (
             (["role", 4096, 24], ULA),
@@ -83,6 +89,8 @@ class AddressPlanLookupTests(unittest.TestCase):
             (["role", 5, 23], ULA),
             (["role", 5, 24], "fd00::/48"),
             (["blocks"], "fd3c:9a51::/32"),
+            (["swarm_gwbridge"], "fd00::/48"),
+            (["swarm_gwbridge", 1], ULA),
             (["role"], ULA),
             (["role", 5, 24, 1], ULA),
             (["subnets"], ULA),
