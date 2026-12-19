@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.lookup.proxy_excluded_hosts import merge_excluded

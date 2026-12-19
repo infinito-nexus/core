@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/ruamel_io.py
 import os
 import stat
 import tempfile

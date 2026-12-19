@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/merge/__main__.py cli/contributing/update/merge/github.py cli/contributing/update/merge/rules.py utils/roles/mapping.py
 from __future__ import annotations
 
 import io

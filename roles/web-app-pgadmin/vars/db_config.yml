@@ -10,4 +10,4 @@ pgadmin_servers:
     port: "{{ lookup('database', application_id, 'port') }}"
     username: "postgres"
     maintenance_db: "postgres"
-    password: "{{ lookup('applications', 'svc-db-postgres').secrets.credentials.POSTGRES_PASSWORD }}"
+    password: "{{ lookup('config', 'svc-db-postgres', 'secrets.credentials.POSTGRES_PASSWORD') }}"

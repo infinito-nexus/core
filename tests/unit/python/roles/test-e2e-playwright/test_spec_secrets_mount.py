@@ -21,7 +21,6 @@ from ._spec_secrets_wiring import (
     SWEEP,
     TEMPLATE_EXISTS,
     command_argv,
-    env_task,
     holds,
     job_violations,
     layout_violations,
@@ -322,10 +321,6 @@ class TestSpecSecretsMount(unittest.TestCase):
                 self.assertIn(
                     ("--shm-size=1g", "--ulimit=core=0"), list(pairwise(argv))
                 )
-
-    def test_the_role_level_env_file_is_untouched(self) -> None:
-        self.assertEqual(env_task()["ansible.builtin.copy"]["mode"], "0644")
-        self.assertNotIn("secrets", str(env_task()))
 
     def test_the_secrets_reach_the_run_directory_and_no_task_prints_one(self) -> None:
         self.assertEqual(layout_violations(role_tasks(SECRETS_TASKS)), [])

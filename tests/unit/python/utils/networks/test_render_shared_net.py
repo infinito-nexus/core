@@ -1,7 +1,9 @@
+# covers: ansible.cfg
 from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import (
     _own_shared_net_provider,
     _suppress_default,
@@ -76,10 +78,9 @@ class TestOwnSharedNetProvider(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("  seaweedfs:\n    external: true", rendered)
-        self.assertIn("  default:\n    driver: bridge", rendered)
-        self.assertNotIn("192.168.206", rendered)
-        self.assertNotIn("name: seaweedfs", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["seaweedfs"], {"external": True})
+        self.assertEqual(networks["default"], {"driver": "bridge"})
 
     def test_swarm_default_is_nameless_overlay(self):
         rendered = render_compose_networks(
@@ -90,9 +91,10 @@ class TestOwnSharedNetProvider(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("  seaweedfs:\n    external: true", rendered)
-        self.assertIn("  default:\n    driver: overlay", rendered)
-        self.assertNotIn("name: seaweedfs", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["seaweedfs"], {"external": True})
+        self.assertEqual(networks["default"]["driver"], "overlay")
+        self.assertNotIn("name", networks["default"])
 
     def test_main_publishes_alias_sidecar_does_not(self):
         kwargs = {

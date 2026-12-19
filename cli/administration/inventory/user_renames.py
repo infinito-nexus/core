@@ -8,7 +8,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 RENAMED_USER_KEYS: dict[str, str] = {
+    "web-app-grafana-breakglass": "grafana-breakglass",
+    "web-app-mobilizon-atmo-bridge": "atmo-bridge",
     "web-app-openpost-breakglass": "openpost-breakglass",
+    "web-app-pretix-breakglass": "pretix-breakglass",
     "web-app-semaphore-breakglass": "breakglass-admin",
     "web-app-wazuh-dashboard": "kibanaserver",
     "web-app-wazuh-api": "wazuh-wui",

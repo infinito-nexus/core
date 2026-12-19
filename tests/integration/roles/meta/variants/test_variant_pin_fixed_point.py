@@ -34,7 +34,7 @@ from unittest.mock import patch
 
 from cli.meta.roles.applications.resolution.combined import repo_paths
 from utils.cache.applications import get_variants
-from utils.roles.applications.variant_pins import VariantPinError, pin_lines
+from utils.roles.applications.variant.pins import VariantPinError, pin_lines
 from utils.roles.applications.variants import clamped_assignment, resolve_round
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,

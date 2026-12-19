@@ -1,5 +1,5 @@
 name: "🧩 Private custom roles"
-description: "Pull the private custom roles (web-app-cst-*) the custom-roles environment declares into roles/, printing role names only."
+description: "Pull the private custom roles the custom-roles environment declares into roles/, printing role names only."
 
 inputs:
   declaration:

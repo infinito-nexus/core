@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/timeout.py
 """Unit tests for the timeout lookup plugin.
 
 Pins the scaling contract:

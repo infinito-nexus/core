@@ -1,0 +1,20 @@
+---
+- name: "🛑 Refuse a Caddy access log path without a directory"
+  ansible.builtin.assert:
+    that:
+      - PIXELFED_CADDY_ACCESS_LOG_HOST is abs
+      - PIXELFED_CADDY_ACCESS_LOG_HOST | dirname | length > 0
+    fail_msg: >-
+      PIXELFED_CADDY_ACCESS_LOG_HOST must be an absolute host path with a directory,
+      got '{{ PIXELFED_CADDY_ACCESS_LOG_HOST }}'
+    quiet: true
+
+- name: "🧹 Stage the Caddy access log filter that drops tokens and the Referer"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-pixelfed/files/caddy/access-log.caddyfile') }}"
+        dest: "{{ PIXELFED_CADDY_ACCESS_LOG_HOST }}"
+        mode: "0644"
+        notify: []

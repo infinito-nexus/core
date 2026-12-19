@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/svc-db-postgres/vars/main.yml roles/web-app-nextcloud/vars/main.yml
 from __future__ import annotations
 
 import unittest

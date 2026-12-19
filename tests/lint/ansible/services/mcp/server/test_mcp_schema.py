@@ -35,6 +35,9 @@ It is a hard lint. It rejects:
 * an adapter or public surface without a complete ``limits`` block,
 * ``implementation: adapter`` without a pinned, hash-checked adapter contract
   and an exact tool allowlist,
+* an ``adapter.environment`` naming a variable other than the sidecar's
+  further secrets, a credential the role's ``meta/secrets.yml`` does not
+  declare, or an ``ADAPTER_UPSTREAM_KEY`` beside ``upstream_credential``,
 * a generic URL, runtime specification, free-form query, raw SQL, filesystem
   root, shell command, container socket or unrestricted bucket in an adapter.
 
@@ -55,10 +58,8 @@ from functools import partial
 from utils.annotations.suppress import is_suppressed_at, is_suppressed_in_head
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.manager.credential_key import CREDENTIALS_KEY
 from utils.roles.applications.mcp import (
-    MCP_ADAPTER_KEYS,
-    MCP_ADAPTER_REQUIRED_KEYS,
-    MCP_ADAPTER_TYPES,
     MCP_AUTH_SUBJECTS,
     MCP_AUTHS,
     MCP_CLASSIFICATIONS,
@@ -77,20 +78,31 @@ from utils.roles.applications.mcp import (
     MCP_PRIVILEGED_AUTH_SUBJECTS,
     MCP_READ_PROBE_KEYS,
     MCP_REQUIRED_ENDPOINT_KEYS,
-    MCP_SCOPED_ADAPTER_TYPES,
     MCP_SERVER_DIRECTIONS,
     MCP_SHA256_PREFIX,
-    MCP_SPECIFICATION_ADAPTER_TYPES,
     MCP_TOOLS_BOOLEAN_KEYS,
     MCP_TOOLS_KEYS,
     MCP_TRANSPORTS,
-    MCP_UPSTREAM_MCP_ADAPTER_TYPES,
     declares_delegation,
     delegation_is_proven,
     derive_allowed_consumers,
     value_is_templated,
 )
-from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_META_SERVICES
+from utils.roles.applications.mcp_adapter import (
+    MCP_ADAPTER_ENVIRONMENT_NAMES,
+    MCP_ADAPTER_KEYS,
+    MCP_ADAPTER_REQUIRED_KEYS,
+    MCP_ADAPTER_TYPES,
+    MCP_ADAPTER_UPSTREAM_KEY_ENV,
+    MCP_SCOPED_ADAPTER_TYPES,
+    MCP_SPECIFICATION_ADAPTER_TYPES,
+    MCP_UPSTREAM_MCP_ADAPTER_TYPES,
+)
+from utils.roles.mapping import (
+    ROLE_FILE_META_MCP,
+    ROLE_FILE_META_SECRETS,
+    ROLE_FILE_META_SERVICES,
+)
 
 from . import PROJECT_ROOT
 
@@ -713,6 +725,8 @@ class TestMcpSchema(unittest.TestCase):
                     f"assumes when nothing says otherwise",
                 )
 
+        self._check_adapter_secrets(adapter, prefix, flag, role)
+
         adapter_type = adapter.get("type")
         if adapter_type not in MCP_ADAPTER_TYPES:
             flag(
@@ -787,6 +801,64 @@ class TestMcpSchema(unittest.TestCase):
                 "schema_sha256",
                 f"{prefix}.tools.schema_sha256 MUST pin the reviewed tool schema "
                 f"so upstream drift fails closed",
+            )
+
+    def _check_adapter_secrets(self, adapter, prefix, flag, role) -> None:
+        if (
+            "upstream_credential" in adapter
+            and adapter["upstream_credential"] is not True
+        ):
+            flag(
+                "upstream_credential",
+                f"{prefix}.adapter.upstream_credential must be literal true; omit "
+                f"it where the sidecar reads no captured credential",
+            )
+        if "environment" in adapter:
+            self._check_adapter_environment(adapter, prefix, flag, role)
+
+    def _check_adapter_environment(self, adapter, prefix, flag, role) -> None:
+        environment = adapter["environment"]
+        if not isinstance(environment, Mapping) or not environment:
+            flag(
+                "environment",
+                f"{prefix}.adapter.environment must map each sidecar variable to "
+                f"a credential key; omit it where the sidecar needs no secret "
+                f"beyond its bearer",
+            )
+            return
+        unknown = set(environment) - MCP_ADAPTER_ENVIRONMENT_NAMES
+        if unknown:
+            flag(
+                "environment",
+                f"{prefix}.adapter.environment names {sorted(unknown)}; allowed: "
+                f"{sorted(MCP_ADAPTER_ENVIRONMENT_NAMES)}. ADAPTER_BEARER always "
+                f"comes from credential.key",
+            )
+        secrets = load_yaml_any(
+            str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SECRETS),
+            default_if_missing={},
+        )
+        credentials = (
+            secrets.get(CREDENTIALS_KEY) if isinstance(secrets, Mapping) else None
+        )
+        declared = set(credentials) if isinstance(credentials, Mapping) else set()
+        for name, key in environment.items():
+            if key not in declared:
+                flag(
+                    "environment",
+                    f"{prefix}.adapter.environment.{name} reads {key!r}, which "
+                    f"roles/{role}/{ROLE_FILE_META_SECRETS} declares under no "
+                    f"credentials key",
+                )
+        if (
+            MCP_ADAPTER_UPSTREAM_KEY_ENV in environment
+            and adapter.get("upstream_credential") is True
+        ):
+            flag(
+                "environment",
+                f"{prefix}.adapter declares both upstream_credential and "
+                f"environment.{MCP_ADAPTER_UPSTREAM_KEY_ENV}; adapter.env is read "
+                f"after upstream.env and would replace the captured credential",
             )
 
 

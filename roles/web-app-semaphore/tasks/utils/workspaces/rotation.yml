@@ -1,0 +1,38 @@
+---
+# Param: semaphore_project_token - an admin API token that stays valid while this file runs
+# Param: SEMAPHORE_LOCAL_CID     - the Semaphore container, from resolve_host_cid.yml
+# Param: SEMAPHORE_HOST_NODE     - the node that runs it, from resolve_host_cid.yml
+# Sets: semaphore_store_rotation_run - the run of project.py; its stdout holds project_id, template_id, task_id and status
+- name: "🌱 Start rotate store credentials once and wait until it finishes"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ SEMAPHORE_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - python3
+      - -c
+      - "{{ lookup('file', 'python/project.py') }}"
+      - store-rotation-run
+    stdin: "{{ semaphore_store_rotation_spec | to_json }}"
+  vars:
+    semaphore_store_rotation_spec:
+      url: "{{ SEMAPHORE_API_URL }}"
+      token: "{{ semaphore_project_token }}"
+      workspaces:
+        project: "{{ SEMAPHORE_WORKSPACES_PROJECT_NAME }}"
+        timeout: "{{ lookup('timeout', SEMAPHORE_STORE_ROTATION_TIMEOUT) | int }}"
+  register: semaphore_store_rotation_run
+  changed_when: semaphore_store_rotation_run.rc == 0
+  failed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ SEMAPHORE_HOST_NODE }}"
+
+- name: "🛑 Fail with the task id and status of rotate store credentials"
+  ansible.builtin.fail:
+    msg: "{{ semaphore_store_rotation_run.stderr | trim }}"
+  when: semaphore_store_rotation_run.rc != 0
+
+- name: "🧾 Show the task of rotate store credentials"
+  ansible.builtin.debug:
+    msg: "{{ semaphore_store_rotation_run.stdout | from_json }}"

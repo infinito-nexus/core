@@ -1,3 +1,4 @@
+# covers: utils/templating/expr.py
 # Ensure repo root is importable so `utils.*` resolves in all runners
 import sys
 import unittest

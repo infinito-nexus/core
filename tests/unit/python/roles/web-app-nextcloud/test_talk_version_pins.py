@@ -1,5 +1,7 @@
+# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
+import functools
 import os
 import re
 import unittest
@@ -17,6 +19,16 @@ JANUS = "https://github.com/meetecho/janus-gateway.git"
 RECORDING = "https://github.com/nextcloud/nextcloud-talk-recording.git"
 NEWER_HEAD = "f" * 40
 FOREIGN_VARIANT_TAG = "1000.0.0-foreign"
+
+
+@functools.cache
+def _docker_entries() -> tuple:
+    return tuple(docker.collect_entries(PROJECT_ROOT))
+
+
+@functools.cache
+def _repository_entries() -> tuple:
+    return tuple(repository.collect_entries(PROJECT_ROOT))
 
 
 def _pinned(service: str, key: str) -> str:
@@ -57,7 +69,7 @@ class TestTalkPinsAreWatched(unittest.TestCase):
     def test_the_docker_updater_watches_every_talk_image(self):
         entries = {
             (entry.service, entry.image): entry.version
-            for entry in docker.collect_entries(PROJECT_ROOT)
+            for entry in _docker_entries()
             if entry.role == ROLE
         }
         for service, image in self.IMAGES.items():
@@ -69,7 +81,7 @@ class TestTalkPinsAreWatched(unittest.TestCase):
     def test_the_repository_updater_watches_both_built_sources(self):
         entries = {
             entry.entity_path: (entry.repository, entry.ref)
-            for entry in repository.collect_entries(PROJECT_ROOT)
+            for entry in _repository_entries()
             if entry.role == ROLE
         }
         for service, url in self.REFS.items():
@@ -91,7 +103,7 @@ class TestTalkPinsAreWatched(unittest.TestCase):
 
     def test_a_newer_upstream_release_is_reported_for_every_pin(self):
         newer: dict[str, list[str]] = {}
-        for entry in docker.collect_entries(PROJECT_ROOT):
+        for entry in _docker_entries():
             if entry.role == ROLE:
                 newer.setdefault(entry.image, [FOREIGN_VARIANT_TAG]).extend(
                     [entry.version, _outranking(entry.version)]

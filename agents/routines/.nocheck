@@ -1,0 +1,1 @@
+# nocheck: clean.folder-items -- a routine's name is built from its path (debug/ci.py is debug_ci), so moving routines into subfolders renames them in skill frontmatter, agents/roles/*/cron.yml and the orchestrator scheduler

@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/cache/gitignore.py utils/roles/mapping.py
 """Unit tests for `utils.cache.files`.
 
 Covers the project-tree walk cache, the file-content cache, and the
@@ -15,14 +16,45 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from passledger.patterns import glob_regex as passledger_glob_regex
+
 from utils.cache import files as files_module
+from utils.cache import gitignore as gitignore_module
 from utils.cache.files import (
     _reset,
+    glob_regex,
+    is_translation_catalog,
+    iter_non_ignored_files,
     iter_project_files,
     iter_project_files_with_content,
     read_text,
 )
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TASKS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_HANDLERS_MAIN,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_TASKS_MAIN,
+)
+
+GLOB_PATTERNS = ["**", "*", "roles/**", "roles/*/tasks/*.yml"]
+GLOB_PATTERNS += ["roles/**/templates/*.j2", "**/README.md", "docs/**/**"]
+GLOB_PATTERNS += ["file?.txt", "data/[abc]/*.yml", "a.b+c(d)/$x^"]
+GLOB_PATHS = ["README.md", "docs/README.md", f"roles/a/{ROLE_FILE_TASKS_MAIN}"]
+GLOB_PATHS += ["roles", "docs"]
+GLOB_PATHS += ["roles/a/tasks/b/main.yml", "roles/a/templates/x/y.j2", "docs/a/b"]
+GLOB_PATHS += ["file1.txt", "file12.txt", "data/[abc]/a.yml", "data/a/a.yml"]
+GLOB_PATHS += ["a.b+c(d)/$x^", "ROLES/x"]
+
+
+class TestGlobRegex(unittest.TestCase):
+    def test_every_pattern_selects_what_passledger_selects(self) -> None:
+        for pattern in GLOB_PATTERNS:
+            ours, theirs = glob_regex(pattern), passledger_glob_regex(pattern)
+            for path in GLOB_PATHS:
+                with self.subTest(pattern=pattern, path=path):
+                    self.assertEqual(bool(ours.search(path)), bool(theirs.search(path)))
+
+    def test_matching_is_case_sensitive(self) -> None:
+        self.assertIsNone(glob_regex("roles/**").search("ROLES/x"))
 
 
 def _touch(path: Path, content: str = "") -> Path:
@@ -165,6 +197,35 @@ class TestIterProjectFiles(_ProjectRootFixture, unittest.TestCase):
         kept = list(iter_project_files(exclude_dirs=("docs",)))
         self.assertFalse(any(p.endswith("readme.md") for p in kept))
 
+    def test_globs_select_case_sensitively_before_the_other_filters(self) -> None:
+        templates = list(iter_project_files(globs=("roles/*/templates/**",)))
+        self.assertEqual(
+            templates, [str(self.root / "roles/web-app-foo/templates/x.j2")]
+        )
+        self.assertEqual(list(iter_project_files(globs=("ROLES/**",))), [])
+        narrowed = list(iter_project_files(globs=("roles/**",), extensions=(".yml",)))
+        self.assertEqual(
+            narrowed, [str(self.root / f"roles/web-app-foo/{ROLE_FILE_META_SERVICES}")]
+        )
+
+    def test_the_walk_is_announced_and_ended_even_when_left_early(self) -> None:
+        events: list[tuple[object, ...]] = []
+        audit = SimpleNamespace(audit=lambda *args: events.append(args))
+        with patch.object(files_module, "sys", audit):
+            walk = iter_project_files(globs=("roles/**", "docs/*.md"))
+            next(walk)
+            walk.close()
+            list(iter_non_ignored_files())
+        self.assertEqual(
+            events,
+            [
+                ("passledger.glob", ("roles/**", "docs/*.md")),
+                ("passledger.glob.end",),
+                ("passledger.glob", ("**",)),
+                ("passledger.glob.end",),
+            ],
+        )
+
     def test_walk_is_cached_across_calls(self) -> None:
         first = set(iter_project_files())
         _touch(self.root / "after.txt", "late")
@@ -214,6 +275,98 @@ class TestReset(_ProjectRootFixture, unittest.TestCase):
         self.assertEqual(read_text(str(self.root / "x.txt")), "v1-changed")
 
 
+class TestNonIgnoredIndex(_ProjectRootFixture, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(gitignore_module._reset)
+        _touch(self.root / ".gitignore", "ignored/\n*.log\n")
+        for rel in ("kept.txt", "ignored/x.txt", "a.log", "tests/t.py", "docs/d.md"):
+            _touch(self.root / rel)
+
+    def _rels(self, **kwargs) -> set[str]:
+        return {
+            Path(path).relative_to(self.root).as_posix()
+            for path in iter_non_ignored_files(**kwargs)
+        }
+
+    def test_gitignored_paths_are_left_out_and_the_filters_apply(self) -> None:
+        self.assertEqual(
+            self._rels(), {".gitignore", "kept.txt", "tests/t.py", "docs/d.md"}
+        )
+        self.assertEqual(
+            self._rels(exclude_tests=True, exclude_dirs=("docs",)),
+            {".gitignore", "kept.txt"},
+        )
+        self.assertEqual(self._rels(extensions=(".py",)), {"tests/t.py"})
+
+    def test_the_gitignore_match_runs_once_for_every_caller(self) -> None:
+        with patch.object(
+            files_module,
+            "is_path_gitignored",
+            wraps=files_module.is_path_gitignored,
+        ) as matcher:
+            self._rels()
+            self._rels(exclude_tests=True)
+            self._rels(extensions=(".md",))
+        self.assertEqual(matcher.call_count, len(list(iter_project_files())))
+
+    def test_the_index_holds_paths_only(self) -> None:
+        yielded = tuple(iter_non_ignored_files())
+        self.assertEqual(files_module._non_ignored_files.cache_info().currsize, 1)
+        cached = files_module._non_ignored_files(
+            str(self.root),
+            str(self.root),
+            gitignore_module.load_gitignore_patterns(str(self.root)),
+        )
+        self.assertEqual(cached, yielded)
+        self.assertTrue(all(isinstance(path, str) for path in cached))
+
+    def test_a_reloaded_gitignore_is_matched_afresh(self) -> None:
+        self.assertIn("kept.txt", self._rels())
+        _touch(self.root / ".gitignore", "ignored/\n*.log\nkept.txt\n")
+        gitignore_module._reset()
+        self.assertNotIn("kept.txt", self._rels())
+
+
+class TestTranslationCatalogs(_ProjectRootFixture, unittest.TestCase):
+    CATALOG = "locale/de/LC_MESSAGES/docs.po"
+
+    def setUp(self) -> None:
+        super().setUp()
+        _touch(self.root / self.CATALOG, 'msgid "x"\n')
+        _touch(self.root / "docs/a.md", "doc")
+
+    def test_only_po_files_of_the_locale_tree_are_catalogs(self) -> None:
+        self.assertTrue(is_translation_catalog(self.CATALOG))
+        for rel in (
+            "docs/locale.po",
+            "roles/web-app-x/locale/de.po",
+            "locale/de/LC_MESSAGES/docs.mo",
+            "locales/de/docs.po",
+        ):
+            with self.subTest(rel=rel):
+                self.assertFalse(is_translation_catalog(rel))
+
+    def test_a_content_scan_leaves_the_catalogs_unread(self) -> None:
+        with patch.object(
+            files_module, "read_text", wraps=files_module.read_text
+        ) as reader:
+            found = [path for path, _ in iter_project_files_with_content()]
+        self.assertEqual(found, [str(self.root / "docs/a.md")])
+        self.assertNotIn(
+            str(self.root / self.CATALOG), [c.args[0] for c in reader.call_args_list]
+        )
+
+    def test_a_scan_that_opts_in_reads_the_catalogs(self) -> None:
+        found = dict(iter_project_files_with_content(include_catalogs=True))
+        self.assertEqual(found[str(self.root / self.CATALOG)], 'msgid "x"\n')
+        self.assertIn(str(self.root / "docs/a.md"), found)
+
+    def test_the_path_walks_keep_listing_the_catalogs(self) -> None:
+        self.assertIn(str(self.root / self.CATALOG), set(iter_project_files()))
+        self.assertIn(str(self.root / self.CATALOG), set(iter_non_ignored_files()))
+
+
 class TestRepositoryFiles(_ProjectRootFixture, unittest.TestCase):
     TRACKED = f"roles/web-app-nextcloud/{ROLE_FILE_TASKS_MAIN}"
     CUSTOM = f"roles/web-app-cst-demo/{ROLE_FILE_TASKS_MAIN}"
@@ -229,7 +382,7 @@ class TestRepositoryFiles(_ProjectRootFixture, unittest.TestCase):
         _touch(self.root / self.TRACKED, "- y")
         _touch(self.root / self.CUSTOM, "- x")
         _touch(self.root / "roles/web-app-cst-demo/__pycache__/x.pyc", "")
-        with self._git(f"{self.TRACKED}\0".encode(), b""):
+        with self._git(f"{self.TRACKED}\0".encode(), b"", b""):
             self.assertEqual(
                 (self.CUSTOM, self.TRACKED),
                 files_module.repository_files(),
@@ -238,27 +391,34 @@ class TestRepositoryFiles(_ProjectRootFixture, unittest.TestCase):
     def test_lists_only_the_tracked_files_without_placed_custom_roles(self) -> None:
         _touch(self.root / self.TRACKED, "- y")
         _touch(self.root / "build/install.stamp", "")
-        with self._git(f"{self.TRACKED}\0".encode(), b""):
+        with self._git(f"{self.TRACKED}\0".encode(), b"", b""):
             self.assertEqual((self.TRACKED,), files_module.repository_files())
 
     def test_leaves_out_a_tracked_file_deleted_in_the_worktree(self) -> None:
         gone = "roles/web-app-nextcloud/filter_plugins/gone.py"
         with self._git(
-            f"{self.TRACKED}\0{gone}\0".encode(), f"{gone}\0".encode()
+            f"{self.TRACKED}\0{gone}\0".encode(), f"{gone}\0".encode(), b""
         ) as run:
             self.assertEqual((self.TRACKED,), files_module.repository_files())
         self.assertEqual(["--deleted"], run.call_args_list[1].args[0][-1:])
 
-    def test_untracked_adds_the_files_gitignore_does_not_exclude(self) -> None:
+    def test_default_adds_the_files_gitignore_does_not_exclude(self) -> None:
         with self._git(f"{self.TRACKED}\0".encode(), b"", b"new.py\0") as run:
             self.assertEqual(
                 ("new.py", self.TRACKED),
-                files_module.repository_files(untracked=True),
+                files_module.repository_files(),
             )
         self.assertEqual(
             ["--others", "--exclude-standard"],
             run.call_args_list[2].args[0][-2:],
         )
+
+    def test_negative_control_tracked_only_leaves_a_new_file_out(self) -> None:
+        with self._git(f"{self.TRACKED}\0".encode(), b"") as run:
+            self.assertEqual(
+                (self.TRACKED,), files_module.repository_files(untracked=False)
+            )
+        self.assertEqual(len(run.call_args_list), 2)
 
     def test_a_git_failure_propagates(self) -> None:
         with (
@@ -270,6 +430,36 @@ class TestRepositoryFiles(_ProjectRootFixture, unittest.TestCase):
             self.assertRaises(subprocess.CalledProcessError),
         ):
             files_module.repository_files()
+
+
+class TestLintScope(unittest.TestCase):
+    def _scope(self, value: str):
+        return patch.dict(files_module.os.environ, {files_module.LINT_SCOPE_ENV: value})
+
+    def test_unset_scope_keeps_every_path(self) -> None:
+        with patch.dict(files_module.os.environ, clear=True):
+            self.assertTrue(
+                files_module.in_lint_scope(f"roles/a/{ROLE_FILE_TASKS_MAIN}")
+            )
+
+    def test_a_role_scope_keeps_its_files_only(self) -> None:
+        with self._scope("roles/web-app-a/"):
+            self.assertEqual(
+                [
+                    files_module.in_lint_scope(rel)
+                    for rel in (
+                        f"roles/web-app-a/{ROLE_FILE_HANDLERS_MAIN}",
+                        f"roles/web-app-ab/{ROLE_FILE_HANDLERS_MAIN}",
+                        "default.env",
+                    )
+                ],
+                [True, False, False],
+            )
+
+    def test_a_file_scope_keeps_that_file(self) -> None:
+        with self._scope("default.env Makefile"):
+            self.assertEqual(files_module.lint_scope(), ("default.env", "Makefile"))
+            self.assertTrue(files_module.in_lint_scope("Makefile"))
 
 
 class TestWalkIsKeyedOnTheRoot(_ProjectRootFixture, unittest.TestCase):

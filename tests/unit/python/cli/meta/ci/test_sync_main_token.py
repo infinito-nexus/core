@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/sync_main_token.py
 from __future__ import annotations
 
 import contextlib

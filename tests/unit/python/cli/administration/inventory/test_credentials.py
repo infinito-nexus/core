@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """End-to-end integration tests for ``cli.administration.inventory.credentials.main``.
 
 Per-module unit tests for the helper concerns live next to their

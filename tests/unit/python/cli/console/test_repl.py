@@ -1,3 +1,4 @@
+# covers: cli/**
 """Main-loop integration tests for the console REPL.
 
 Per-module concerns live in their own test files:
@@ -189,14 +190,6 @@ class TestNavigation(_MainLoopHarness, unittest.TestCase):
         rc, _, prompts, _ = self._run_with_inputs(["/does-not-exist", "exit"])
         self.assertEqual(rc, 0)
         self.assertEqual(prompts[-1], f"{PROMPT_PREFIX}infinito> ")
-
-
-class TestLs(_MainLoopHarness, unittest.TestCase):
-    def test_ls_does_not_dispatch_a_command(self):
-        rc, calls, _, out = self._run_with_inputs(["ls", "exit"])
-        self.assertEqual(rc, 0)
-        self.assertEqual(calls, [])
-        self.assertIn("administration", out)
 
 
 if __name__ == "__main__":

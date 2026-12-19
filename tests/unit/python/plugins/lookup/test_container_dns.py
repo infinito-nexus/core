@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import sys
 import unittest
 from typing import ClassVar

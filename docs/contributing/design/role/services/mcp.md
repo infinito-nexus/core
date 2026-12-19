@@ -32,6 +32,8 @@ mcp:
 
 `exposure: public` additionally requires a complete `limits` block.
 
+The owner stays non-login. When the provider's LDAP realm must find it to accept its token, declare it in `meta/users.yml` with `accounts: [directory]`: a password-less LDAP entry without Keycloak account, see [users.md](../../../artefact/files/plugins/lookup/users.md).
+
 ## Client shape
 
 A client declares what it can present instead of what it serves:
@@ -113,6 +115,8 @@ MCP_REJECTED_SERVERS: "{{ MCP_DISCOVERY.rejected }}"
 ```
 
 Every rejected entry carries a stable `reason`: `consumer_not_allowed`, `transport_unsupported`, `auth_unsupported`, `credential_missing` or `endpoint_unreachable`.
+
+A computed key in the role's meta, such as the source of an enforced `meta/forms.yml` field, calls `lookup('mcp_servers', credentials=false)` instead. It resolves no credential, and each selected entry keeps only `id`, `url`, `auth`, `transport`, `tools` and `mutating`, so no token reaches the applications payload, `lookup('form_values', ...)` or the drift report. The task that writes the servers into the client joins each token from the task-time `lookup('mcp_servers')` under `no_log`; the [`mcp_with_credentials`](../../../../../plugins/filter/mcp/credentials.py) filter does that join, and `mcp_held` turns what a client holds back into the shape of the form for the drift report.
 
 ## RBAC
 

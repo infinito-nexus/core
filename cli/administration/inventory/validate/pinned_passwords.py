@@ -89,13 +89,15 @@ def _effective_users(
     return users if isinstance(users, dict) else {}
 
 
-def validate_pinned_passwords(inv_dir, roles_dir) -> list[str]:
+def validate_pinned_passwords(inv_dir, roles_dir, inventory_file=None) -> list[str]:
     """Report every host whose roles need a user the inventory pins no password for.
 
     Args:
         inv_dir: the inventory directory; every top-level ``*.yml`` with an
             ``all`` mapping counts as an inventory file.
         roles_dir: directory the roles live in.
+        inventory_file: the one inventory file of ``inv_dir`` a deploy reads,
+            the only one counted then; ``None`` counts every inventory file.
 
     Returns:
         One message per host naming every required user without a password
@@ -104,7 +106,8 @@ def validate_pinned_passwords(inv_dir, roles_dir) -> list[str]:
     root = Path(inv_dir)
     hosts: dict[str, dict[str, Any]] = {}
     group_vars: dict[str, dict] = {}
-    for path in sorted(root.glob("*.yml")):
+    files = [Path(inventory_file)] if inventory_file else sorted(root.glob("*.yml"))
+    for path in files:
         data = load_yaml_file(path)
         tree = data.get("all") if isinstance(data, dict) else None
         if isinstance(tree, dict):
