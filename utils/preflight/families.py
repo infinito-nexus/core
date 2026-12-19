@@ -58,7 +58,7 @@ def family_errors(
     host_ipv6_addresses: Sequence[str],
     ipv6_default_routes: str,
     ula_prefix: str,
-    swarm: bool,
+    edge: bool,
     nested: bool,
 ) -> list[str]:
     """Every reason the host cannot run the flavor ``families`` selects.
@@ -74,16 +74,19 @@ def family_errors(
             it from ``ip -6 route get`` towards one public address, which any
             more specific route covering that address also answers.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
-        swarm: whether the deploy runs in Swarm mode.
+        edge: ``IS_STACK_HOST``, whether the host can run the edge that
+            serves ``ip6``: every compose host and every Swarm manager. A
+            Swarm worker names the edge with ``ip6`` as it does with ``ip4``,
+            so only an edge host must hold it.
         nested: ``DOCKER_IN_CONTAINER``. A nested host may hold a ULA
             ``ip6`` outside ``ula_prefix`` instead of a global one, because
             the development and CI stack has no IPv6 uplink.
 
     Returns:
         One message per defect; empty for ``legacy`` and for a ``standard``
-        host that has a global ``ip6`` (or, nested, a ULA one) among its own
-        addresses, an IPv6 default route and a valid ULA prefix, outside
-        Swarm mode.
+        host that has a global ``ip6`` (or, nested, a ULA one), among its own
+        addresses when it is an edge host, an IPv6 default route and a valid
+        ULA prefix.
     """
     try:
         if flavor(families) == "legacy":
@@ -94,7 +97,7 @@ def family_errors(
     ip6_error = _ip6_error(ip6, nested)
     if ip6_error:
         errors.append(ip6_error)
-    elif not any(_same_address(ip6, own) for own in host_ipv6_addresses):
+    elif edge and not any(_same_address(ip6, own) for own in host_ipv6_addresses):
         errors.append(f"ip6 {ip6} is not an address of this host")
     if not any(
         line.split()[:1] == ["default"] for line in ipv6_default_routes.splitlines()
@@ -107,9 +110,5 @@ def family_errors(
         errors.append(
             f"ip6 {ip6} lies inside NETWORK_ULA_PREFIX {ula_prefix}, "
             "which the role networks are carved from"
-        )
-    if swarm:
-        errors.append(
-            "standard is refused in Swarm mode until the Swarm edge serves IPv6"
         )
     return errors
