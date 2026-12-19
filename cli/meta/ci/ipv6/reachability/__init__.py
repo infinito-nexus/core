@@ -14,6 +14,7 @@ CLI: ``python -m cli.meta.ci.ipv6.reachability --container <infinito container>`
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
@@ -51,6 +52,8 @@ IPV4_SWEEP = (
 )
 SWEEP_CLIENT = "ipv4"
 SWEEP_OK = "ok"
+CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
+SWARM_GATEWAY = "docker_gwbridge"
 
 
 @dataclass(frozen=True)
@@ -167,7 +170,10 @@ def targets(runner: Runner, container: str) -> list[Target]:
 
     Returns:
         One target per container with a TCP port on IPv6, sorted by network
-        and container; a container without one is left out.
+        and container; a container without one is left out. A Swarm node
+        lists load-balancer and ingress endpoints next to its containers,
+        which are left out too, and so is :data:`SWARM_GATEWAY`, whose
+        members cannot reach each other.
     """
     docker = ["docker", "exec", container, "docker", "network"]
     ids = checked(runner, [*docker, "ls", "--quiet"]).split()
@@ -175,10 +181,12 @@ def targets(runner: Runner, container: str) -> list[Target]:
         return []
     found = []
     for network in json.loads(checked(runner, [*docker, "inspect", *ids])):
-        if not network.get("EnableIPv6"):
+        if not network.get("EnableIPv6") or network["Name"] == SWARM_GATEWAY:
             continue
         subnet4, subnet6 = _subnet(network, 4), _subnet(network, 6)
-        for member in (network.get("Containers") or {}).values():
+        for key, member in (network.get("Containers") or {}).items():
+            if not CONTAINER_ID.fullmatch(key):
+                continue
             ports = _ports_on_ipv6(runner, container, member["Name"])
             if ports:
                 found.append(
