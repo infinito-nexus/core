@@ -5,6 +5,9 @@
 - log: '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 502 153 "-" "curl/8.14.1" "web-app-pixelfed"'
   rule: 101301
   level: 5
+- log: 'pixelfed.example - 203.0.113.5 [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 502 153 "User-Agent: curl/8.14.1" "ReqTime: 0.012" "UpstreamTime: 0.011" "ReqLength: 78" "BytesSent: 312" "ConnRequests: 1" "X-Forwarded-For: -" "Scheme: https" "Protocol: HTTP/1.1" "ServerName: pixelfed.example" "web-app-pixelfed"'
+  rule: 101301
+  level: 5
 - log: '203.0.113.5 - - [14/Dec/2026:10:00:00 +0000] "GET /api/v1/me HTTP/1.1" 401 153 "-" "curl/8.14.1" "web-app-pixelfed"'
   rule: 101302
   level: 1

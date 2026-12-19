@@ -81,10 +81,13 @@ STUB_PORT=8080
 
 SETTINGS_DIR="$(mktemp -d)"
 cleanup() {
+	local pid_file
 	rm -f "${BODY_FILE}"
-	if [[ -f "${SETTINGS_DIR}/stub.pid" ]]; then
-		kill "$(cat "${SETTINGS_DIR}/stub.pid")" 2>/dev/null || [[ $? -eq 1 ]]
-	fi
+	for pid_file in "${SETTINGS_DIR}/stub.pid" "${SETTINGS_DIR}/forge.pid"; do
+		if [[ -f "${pid_file}" ]]; then
+			kill "$(cat "${pid_file}")" 2>/dev/null || [[ $? -eq 1 ]]
+		fi
+	done
 	rm -rf "${SETTINGS_DIR}"
 	container ps -aq --filter "label=${LABEL}" | xargs -r container rm -f >/dev/null
 	if container network inspect "${NETWORK}" >/dev/null 2>&1; then
@@ -188,7 +191,7 @@ container run --detach --name="git-webhook-test-${RUN}" --label="${LABEL}" --net
 	--env=WEBHOOK_PROVIDERS="${STUB_PROVIDERS}" --env=WEBHOOK_PORT="${RECEIVER_PORT}" \
 	--env=WEBHOOK_MAX_BYTES="${MAX_BYTES}" --env=WEBHOOK_STATE_DB=/tmp/deliveries.sqlite --env=WEBHOOK_REPLAY_DAYS=1 \
 	--env=WEBHOOK_API_TIMEOUT="${API_TIMEOUT}" \
-	--env=WEBHOOK_PR_ATTEMPTS=2 --env=WEBHOOK_PR_DELAY=1 --env=PYTHONUNBUFFERED=1 \
+	--env=WEBHOOK_PR_ATTEMPTS=2 --env=WEBHOOK_PR_DELAY=1 --env=WEBHOOK_PR_QUEUE=8 --env=PYTHONUNBUFFERED=1 \
 	"${RECEIVER_IMAGE}" python3 "${RECEIVER_TARGET}" >/dev/null
 STUB_URL="http://$(container port "git-webhook-test-${RUN}" "${RECEIVER_PORT}/tcp" | head -1)${RECEIVER_PATH}"
 for ((attempt = 1; attempt <= RETRIES; attempt++)); do

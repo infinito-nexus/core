@@ -71,6 +71,7 @@ def config(tmp, token=""):
                 "WEBHOOK_API_TIMEOUT": "1",
                 "WEBHOOK_PR_ATTEMPTS": "2",
                 "WEBHOOK_PR_DELAY": "0",
+                "WEBHOOK_PR_QUEUE": "1",
             }
         ),
         "trusted_proxy": None,
@@ -218,6 +219,53 @@ class TestDirectPush(unittest.TestCase):
         self.assertEqual(
             self.run_check({"commits": commits}, lambda *a: True)["gh_result"], "error"
         )
+
+
+class TestCheckQueue(unittest.TestCase):
+    ENDPOINT = types.SimpleNamespace(adapter=github)
+    PAYLOAD = types.MappingProxyType({"after": "a", "repository": REPO})
+
+    def test_a_push_beyond_a_full_queue_is_logged_as_a_failed_check(self):
+        checks = receiver.queue.Queue(maxsize=1)
+        lines = []
+        with unittest.mock.patch.object(receiver, "emit", lines.append):
+            receiver.schedule_check(checks, self.ENDPOINT, "d1", "o/r", self.PAYLOAD)
+            receiver.schedule_check(checks, self.ENDPOINT, "d2", "o/r", self.PAYLOAD)
+        self.assertEqual(checks.qsize(), 1)
+        self.assertEqual(
+            [
+                (line["gh_kind"], line["gh_delivery"], line["gh_result"])
+                for line in lines
+            ],
+            [("direct_push", "d2", "error")],
+        )
+        self.assertEqual(lines[0]["gh_reason"], "check queue full")
+
+    def test_a_crashing_check_is_logged_and_the_worker_keeps_running(self):
+        checks = receiver.queue.Queue(maxsize=2)
+        lines = []
+        done = threading.Event()
+
+        def check(config, endpoint, delivery, repo, payload):
+            if delivery == "d1":
+                raise AttributeError("boom")
+            done.set()
+
+        with (
+            unittest.mock.patch.object(receiver, "emit", lines.append),
+            unittest.mock.patch.object(receiver, "check_direct_push", check),
+        ):
+            receiver.schedule_check(checks, self.ENDPOINT, "d1", "o/r", self.PAYLOAD)
+            receiver.schedule_check(checks, self.ENDPOINT, "d2", "o/r", self.PAYLOAD)
+            threading.Thread(
+                target=receiver.run_checks, args=({}, checks), daemon=True
+            ).start()
+            self.assertTrue(done.wait(5))
+        self.assertEqual(lines[0]["gh_reason"], "check failed: AttributeError")
+
+    def test_an_unbounded_queue_fails_at_start(self):
+        with self.assertRaisesRegex(ValueError, "at least 1"):
+            receiver.pr_queue_size("0")
 
 
 class TestHandler(unittest.TestCase):

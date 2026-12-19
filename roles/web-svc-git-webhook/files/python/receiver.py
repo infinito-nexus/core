@@ -13,11 +13,13 @@ Env (all required):
     WEBHOOK_API_TIMEOUT   seconds one API request of the direct-push check may take
     WEBHOOK_PR_ATTEMPTS   lookups per commit before a push counts as direct
     WEBHOOK_PR_DELAY      seconds between two lookups
+    WEBHOOK_PR_QUEUE      pushes waiting for the direct-push check; one beyond it is logged as an error, not checked
 """
 
 import ipaddress
 import json
 import os
+import queue
 import sqlite3
 import sys
 import threading
@@ -150,6 +152,17 @@ class Endpoint:
         )
 
 
+def direct_push_record(adapter, delivery, repo, payload):
+    return {
+        "gh_kind": "direct_push",
+        "gh_provider": adapter.NAME,
+        "gh_delivery": delivery,
+        "gh_repo": repo,
+        "gh_default_branch": adapter.payload_default_branch(payload),
+        "gh_after": str(payload.get("after") or ""),
+    }
+
+
 def check_direct_push(config, endpoint, delivery, repo, payload, sleep=time.sleep):
     """Log whether every commit of a push to the default branch came through a merged pull or merge request into it.
 
@@ -162,15 +175,8 @@ def check_direct_push(config, endpoint, delivery, repo, payload, sleep=time.slee
         sleep: waits between lookups; replaced in tests.
     """
     adapter = endpoint.adapter
-    branch = adapter.payload_default_branch(payload)
-    record = {
-        "gh_kind": "direct_push",
-        "gh_provider": adapter.NAME,
-        "gh_delivery": delivery,
-        "gh_repo": repo,
-        "gh_default_branch": branch,
-        "gh_after": str(payload.get("after") or ""),
-    }
+    record = direct_push_record(adapter, delivery, repo, payload)
+    branch = record["gh_default_branch"]
     shas = adapter.pushed_commits(payload)
     if endpoint.api is None or not endpoint.token:
         emit({**record, "gh_result": "error", "gh_reason": "no token configured"})
@@ -203,6 +209,45 @@ def check_direct_push(config, endpoint, delivery, repo, payload, sleep=time.slee
         emit({**record, "gh_result": "ok", "gh_commits": ",".join(shas)})
 
 
+def schedule_check(checks, endpoint, delivery, repo, payload):
+    """Queue a push for the direct-push check; a full queue is logged as a failed check, never dropped silently.
+
+    Args:
+        checks: the bounded queue the check worker consumes.
+        endpoint: the provider the push came from.
+        delivery: the delivery ID.
+        repo: the repository path.
+        payload: the push payload.
+    """
+    try:
+        checks.put_nowait((endpoint, delivery, repo, payload))
+    except queue.Full:
+        record = direct_push_record(endpoint.adapter, delivery, repo, payload)
+        emit({**record, "gh_result": "error", "gh_reason": "check queue full"})
+
+
+def run_checks(config, checks):
+    """Run the queued direct-push checks one after another, for the life of the process.
+
+    Args:
+        config: the receiver settings (see ``load_config``).
+        checks: the queue ``schedule_check`` fills.
+    """
+    while True:
+        endpoint, delivery, repo, payload = checks.get()
+        try:
+            check_direct_push(config, endpoint, delivery, repo, payload)
+        except Exception as error:  # broad on purpose: an escaping error would end the only worker and every later check
+            record = direct_push_record(endpoint.adapter, delivery, repo, payload)
+            emit(
+                {
+                    **record,
+                    "gh_result": "error",
+                    "gh_reason": f"check failed: {type(error).__name__}",
+                }
+            )
+
+
 def load_config(env):
     timeout = float(env["WEBHOOK_API_TIMEOUT"])
     providers = json.loads(env["WEBHOOK_PROVIDERS"])
@@ -224,7 +269,17 @@ def load_config(env):
         "keep_seconds": int(env["WEBHOOK_REPLAY_DAYS"]) * 86400,
         "pr_attempts": int(env["WEBHOOK_PR_ATTEMPTS"]),
         "pr_delay": float(env["WEBHOOK_PR_DELAY"]),
+        "pr_queue": pr_queue_size(env["WEBHOOK_PR_QUEUE"]),
     }
+
+
+def pr_queue_size(raw):
+    size = int(raw)
+    if size < 1:
+        raise ValueError(
+            f"WEBHOOK_PR_QUEUE must be at least 1, got {size}; queue.Queue treats 0 as unbounded"
+        )
+    return size
 
 
 def report_unsupported(endpoints):
@@ -246,6 +301,8 @@ def report_unsupported(endpoints):
 
 def make_handler(config, store):
     endpoints = config["endpoints"]
+    checks = queue.Queue(maxsize=config["pr_queue"])
+    threading.Thread(target=run_checks, args=(config, checks), daemon=True).start()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "git-webhook"
@@ -365,11 +422,7 @@ def make_handler(config, store):
                 and record["gh_on_default_branch"] == "true"
                 and record["gh_deleted"] == "false"
             ):
-                threading.Thread(
-                    target=check_direct_push,
-                    args=(config, endpoint, delivery, record["gh_repo"], payload),
-                    daemon=True,
-                ).start()
+                schedule_check(checks, endpoint, delivery, record["gh_repo"], payload)
 
         do_PUT = do_PATCH = do_DELETE = lambda self: self.respond(405)  # noqa: N815 - http.server dispatches on these exact method names
 

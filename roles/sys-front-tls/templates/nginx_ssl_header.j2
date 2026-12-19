@@ -1,3 +1,4 @@
+set $infinito_app "{{ application_id }}";
 {% if lookup('tls', domain, 'enabled') | bool %}
 listen {{ lookup('tls', domain, 'ports.web') }} ssl;
 listen [::]:{{ lookup('tls', domain, 'ports.web') }} ssl;

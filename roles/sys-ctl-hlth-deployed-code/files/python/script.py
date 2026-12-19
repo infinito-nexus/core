@@ -241,6 +241,25 @@ def check_record(record, forge):
                 status="M",
             )
         )
+    try:
+        events += check_record_forge(record, forge, label)
+    except CheckError as failure:
+        events.append(
+            finding("error", label, check="deployed", commit=commit, reason=failure)
+        )
+    return events
+
+
+def check_record_forge(record, forge, label):
+    """Return the unmerged and unverified findings of one deployed commit from its provider's API.
+
+    Args:
+        record: ``{repository, commit, provider, modified}`` from the deploy.
+        forge: the provider the repository lives on.
+        label: the record's ``dc_checkout`` label.
+    """
+    commit = record["commit"]
+    events = []
     if forge.api is None:
         raise CheckError(f"no {forge.name} API URL is configured")
     if not forge.api.token:

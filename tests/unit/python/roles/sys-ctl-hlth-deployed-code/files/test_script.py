@@ -319,6 +319,24 @@ class TestDeployedRecord(unittest.TestCase):
         self.assertEqual(kinds(events[:-1]), [("error", "deployed")])
         self.assertEqual(events[-1]["dc_deployed"], "1")
 
+    def test_a_modified_finding_survives_a_missing_api_url(self):
+        config = {
+            "checkouts": [],
+            "deployed": [{**RECORD, "modified": 3}],
+            "providers": {"github": {}},
+        }
+        with unittest.mock.patch.object(
+            script, "Forge", lambda name, settings, timeout: FakeForge(None)
+        ):
+            events = script.run(config, 30)
+        self.assertEqual(
+            kinds(events[:-1]), [("modified", None), ("error", "deployed")]
+        )
+        self.assertEqual(events[1]["dc_reason"], "no github API URL is configured")
+        self.assertEqual(
+            (events[-1]["dc_findings"], events[-1]["dc_errors"]), ("1", "1")
+        )
+
 
 class TestHelpers(unittest.TestCase):
     def test_parse_porcelain(self):
