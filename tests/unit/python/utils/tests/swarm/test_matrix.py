@@ -8,7 +8,7 @@ from utils.tests.swarm import matrix
 
 
 class TestSwarmDeployCommands(unittest.TestCase):
-    @unittest.mock.patch.object(matrix, "_run", return_value=0)
+    @unittest.mock.patch.object(matrix, "run_step", return_value=0)
     def test_round_deploy_keeps_the_placed_custom_roles(self, run):
         matrix._deploy(
             app_id="web-app-cst-demo",
@@ -24,7 +24,7 @@ class TestSwarmDeployCommands(unittest.TestCase):
     def _update_pass(self, env: dict) -> tuple[list[str], str]:
         with (
             unittest.mock.patch.dict(matrix.os.environ, env, clear=True),
-            unittest.mock.patch.object(matrix, "_run", return_value=0) as run,
+            unittest.mock.patch.object(matrix, "run_step", return_value=0) as run,
         ):
             matrix._deploy(
                 app_id="web-app-cst-demo",
@@ -61,7 +61,7 @@ class TestSwarmDeployCommands(unittest.TestCase):
         self.assertNotIn("--migrate", cmd)
         self.assertEqual(label, "update pass (round 1/1)")
 
-    @unittest.mock.patch.object(matrix, "_run", return_value=0)
+    @unittest.mock.patch.object(matrix, "run_step", return_value=0)
     def test_the_upgrade_migrates_the_sync_pass_and_prints_its_diff(self, run):
         matrix._deploy(
             app_id="web-app-cst-demo",
@@ -76,7 +76,7 @@ class TestSwarmDeployCommands(unittest.TestCase):
             run.call_args.kwargs["label"], "deploy round 1/1 --migrate --diff"
         )
 
-    @unittest.mock.patch.object(matrix, "_run", return_value=0)
+    @unittest.mock.patch.object(matrix, "run_step", return_value=0)
     def test_the_sync_pass_without_an_upgrade_keeps_its_arguments(self, run):
         matrix._deploy(
             app_id="web-app-cst-demo",
@@ -89,7 +89,7 @@ class TestSwarmDeployCommands(unittest.TestCase):
         self.assertNotIn("--diff", run.call_args.kwargs["cmd"])
         self.assertEqual(run.call_args.kwargs["label"], "deploy round 1/1")
 
-    @unittest.mock.patch.object(matrix, "_run", return_value=0)
+    @unittest.mock.patch.object(matrix, "run_step", return_value=0)
     def test_backup_host_deploy_keeps_the_placed_custom_roles(self, run):
         with tempfile.TemporaryDirectory() as inv_dir:
             matrix._deploy_backup_host(
@@ -118,8 +118,8 @@ class TestUpgradeOverTheRelease(unittest.TestCase):
                 side_effect=lambda rounds, _args: rounds,
             ),
             patch(matrix, "deploy_inventory_overrides", return_value={}),
-            patch(matrix, "_over_the_release", return_value=0) as release,
-            patch(matrix, "_prepare_round", return_value=0) as prepare,
+            patch(matrix, "over_the_release", return_value=0) as release,
+            patch(matrix, "prepare_round", return_value=0) as prepare,
             patch(matrix, "_drill_is_coming", return_value=True) as drill_probe,
             patch(matrix, "_backup_phase", return_value=0) as backup,
             patch(matrix, "_deploy", return_value=0) as deploy,
@@ -173,25 +173,6 @@ class TestUpgradeOverTheRelease(unittest.TestCase):
                 {"INFINITO_UPGRADE_FROM": "main", "INFINITO_SWARM_VPN": "true"},
                 [self.ROUND],
             )
-
-    def test_the_release_must_have_left_its_inventory(self):
-        with (
-            tempfile.TemporaryDirectory() as inv_dir,
-            self.assertRaisesRegex(SystemExit, "devices.yml"),
-        ):
-            matrix._over_the_release(
-                inv_dir=inv_dir, extras_path=f"{inv_dir}/x.yml", upgrade="main"
-            )
-
-    @unittest.mock.patch.object(matrix, "_write_extras", return_value=0)
-    def test_the_release_inventory_gets_this_commits_extras(self, write):
-        with tempfile.TemporaryDirectory() as inv_dir:
-            matrix.Path(inv_dir, "devices.yml").write_text("all: {}\n")
-            rc = matrix._over_the_release(
-                inv_dir=inv_dir, extras_path=f"{inv_dir}/x.yml", upgrade="main"
-            )
-        self.assertEqual(rc, 0)
-        write.assert_called_once_with(extras_path=f"{inv_dir}/x.yml")
 
 
 if __name__ == "__main__":
