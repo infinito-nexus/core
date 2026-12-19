@@ -99,7 +99,15 @@ Enterprise) fills every chunk to the 256-row matrix cap. See
 
 ### How many chunks a sweep spends
 
-`INFINITO_CI_JOB_LIMIT` optionally caps the jobs of a whole run; `0` (the
+`INFINITO_CI_JOB_LIMIT` is a deploy-planning budget: the planner subtracts the
+jobs every run reserves from it and spends the rest on deploy rows. It does not
+admit or stop other jobs, so lint, test and image jobs run regardless, and a run
+that never reaches deploy planning (the pull request fast lane with deploy
+disabled) never reads it. A positive value must exceed the reserved jobs
+(`python -m cli.meta.ci.slots --matrix`), else planning aborts naming the
+minimum. The same planner serves a standalone dispatch of `call-test-deploy.yml`,
+which therefore needs the same minimum; clear the variable or set `0` before
+such a dispatch. `0` (the
 default) sets no cap. Then `available`, the most rows one sweep may deploy
 across all its chunks, is every declared chunk block filled to the chunk size;
 a priority chunk shorter than a block leaves part of that ceiling unused. A set
