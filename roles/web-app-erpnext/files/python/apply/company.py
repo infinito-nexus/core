@@ -6,9 +6,7 @@ would create: its preset records (tree roots, party types, opportunity types and
 the rest of ``get_preset_records``) and its data lists such as the sales stages,
 written the way the wizard writes them, plus the unit, standard price lists and
 default address template; the price lists take the Company's currency and the
-address template its country. The wizard's settings changes are not applied, so
-an operator's Selling, Buying and Item Variant settings stay. An existing
-Company keeps its abbreviation, country and currency and only gains the records
+address template its country. An existing Company keeps its abbreviation, country and currency and only gains the records
 it lacks; the global default company is set only while none is.
 
 Runs on the stdin of the bench Python inside the ERPNext backend container and
