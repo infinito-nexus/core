@@ -14,7 +14,9 @@ const PIXELFED = {
   node: "",
 };
 
-function load(names, { fetch = async () => undefined, canaryApps = [] } = {}) {
+const NO_FETCH = async () => undefined;
+
+function load(names, fetch, canaryApps) {
   const titles = [];
   const skips = [];
   const playwrightTest = Object.assign((title) => titles.push(title), {
@@ -43,34 +45,40 @@ function load(names, { fetch = async () => undefined, canaryApps = [] } = {}) {
 }
 
 test("a transient proxy error answers null so the poll tries again", async () => {
-  const { searchAlerts } = load(["searchAlerts"], {
-    fetch: async () => {
+  const { searchAlerts } = load(
+    ["searchAlerts"],
+    async () => {
       throw new Error("apiRequestContext.fetch: Socks5 proxy rejected connection - Failure");
     },
-  });
+    [],
+  );
   assert.equal(await searchAlerts({ request: {} }, "pixelfed-pw-1"), null);
 });
 
 test("any other request error still fails the poll", async () => {
-  const { searchAlerts } = load(["searchAlerts"], {
-    fetch: async () => {
+  const { searchAlerts } = load(
+    ["searchAlerts"],
+    async () => {
       throw new Error("apiRequestContext.fetch: Invalid URL");
     },
-  });
+    [],
+  );
   await assert.rejects(searchAlerts({ request: {} }, "pixelfed-pw-1"), /Invalid URL/);
 });
 
 test("the hits of a 200 answer are returned", async () => {
   const hits = [{ _source: { full_log: "pixelfed-pw-1" } }];
-  const { searchAlerts } = load(["searchAlerts"], {
-    fetch: async () => ({ status: () => 200, json: async () => ({ hits: { hits } }) }),
-  });
+  const { searchAlerts } = load(
+    ["searchAlerts"],
+    async () => ({ status: () => 200, json: async () => ({ hits: { hits } }) }),
+    [],
+  );
   assert.deepEqual(await searchAlerts({ request: {} }, "pixelfed-pw-1"), hits);
 });
 
 test("every app that declares a canary gets its own dashboard test", () => {
   const webhook = { ...PIXELFED, entity: "git-webhook", program: "web-svc-git-webhook" };
-  const { titles } = load([], { canaryApps: [PIXELFED, webhook] });
+  const { titles } = load([], NO_FETCH, [PIXELFED, webhook]);
   assert.deepEqual(titles.slice(1), [
     "administrator: a pixelfed request shows up as its canary alert in the dashboard",
     "administrator: a git-webhook request shows up as its canary alert in the dashboard",
@@ -78,7 +86,7 @@ test("every app that declares a canary gets its own dashboard test", () => {
 });
 
 test("without a canary app the spec says so instead of passing silently", () => {
-  const { titles } = load([], { canaryApps: [] });
+  const { titles } = load([], NO_FETCH, []);
   assert.deepEqual(titles, ["administrator: an app declares a Wazuh canary"]);
 });
 

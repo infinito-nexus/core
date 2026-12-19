@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from git.core import UNSUPPORTED, CheckError, emit, provider, read_token
+from git_forge.core import UNSUPPORTED, CheckError, emit, provider, read_token
 
 USER_AGENT = "infinito-git-settings"
 ABSENT = "absent"

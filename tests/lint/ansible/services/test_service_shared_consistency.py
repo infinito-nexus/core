@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 
+from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
@@ -13,13 +14,15 @@ from . import PROJECT_ROOT
 def service_errors(
     role_name: str, services: dict, exceptions: set, file_path: str
 ) -> list[str]:
-    """Return the shared/enabled violations of one role's services.
-
+    """
     Args:
         role_name: the role the services belong to.
         services: the parsed meta/services.yml mapping.
         exceptions: service keys marked with a ``# nocheck: shared`` comment.
         file_path: the services file, for the messages.
+
+    Returns:
+        The shared/enabled violations of the role's services.
     """
     errors = []
     for svc_name, svc_cfg in services.items():
@@ -134,28 +137,12 @@ class TestServiceSharedConsistency(unittest.TestCase):
             )
 
 
-class TestHostAgentExemption(unittest.TestCase):
-    def test_a_wazuh_opt_in_without_shared_passes(self):
-        services = {"wazuh": {"enabled": True, "rule_block": 101000}}
-        self.assertEqual(service_errors("web-app-pixelfed", services, set(), "x"), [])
-
-    def test_another_service_without_shared_still_fails(self):
-        services = {"matomo": {"enabled": True}}
-        self.assertEqual(
-            len(service_errors("web-app-pixelfed", services, set(), "x")), 1
-        )
-
-    def test_a_key_outside_the_list_cannot_use_the_exemption(self):
-        services = {"wazuh-agent": {"enabled": True}}
-        self.assertEqual(
-            len(service_errors("web-app-pixelfed", services, set(), "x")), 1
-        )
+class TestHostAgentExemption(HostAgentExemptionCases, unittest.TestCase):
+    def findings(self, services: dict) -> list[str]:
+        return service_errors("web-app-pixelfed", services, set(), "x")
 
     def test_shared_without_enabled_still_fails_for_wazuh(self):
-        services = {"wazuh": {"shared": True}}
-        self.assertEqual(
-            len(service_errors("web-app-pixelfed", services, set(), "x")), 1
-        )
+        self.assertEqual(len(self.findings({"wazuh": {"shared": True}})), 1)
 
 
 if __name__ == "__main__":

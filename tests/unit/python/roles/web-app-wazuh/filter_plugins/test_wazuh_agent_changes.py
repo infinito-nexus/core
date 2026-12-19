@@ -37,7 +37,7 @@ def registered(agent_id, name, key):
     return json.dumps(body)
 
 
-def missing(agent_id, code=1701):
+def missing(agent_id, code):
     body = {
         "data": {
             "affected_items": [],
@@ -56,7 +56,7 @@ def result(agent, stdout):
 
 class TestWazuhAgentChanges(unittest.TestCase):
     def test_unknown_agent_is_inserted(self):
-        changes = wazuh_agent_changes([AGENT], [result(AGENT, missing("001"))])
+        changes = wazuh_agent_changes([AGENT], [result(AGENT, missing("001", 1701))])
         self.assertEqual(changes, [{**AGENT, "action": "insert"}])
 
     def test_matching_agent_needs_no_change(self):
@@ -83,7 +83,7 @@ class TestWazuhAgentChanges(unittest.TestCase):
             [AGENT, other],
             [
                 result(AGENT, registered("001", "host.example", KEY)),
-                result(other, missing("002")),
+                result(other, missing("002", 1701)),
             ],
         )
         self.assertEqual(changes, [{**other, "action": "insert"}])
@@ -95,11 +95,11 @@ class TestWazuhAgentChanges(unittest.TestCase):
 
     def test_other_lookup_error_fails(self):
         with self.assertRaises(AnsibleFilterError):
-            wazuh_agent_changes([AGENT], [result(AGENT, missing("001", code=1000))])
+            wazuh_agent_changes([AGENT], [result(AGENT, missing("001", 1000))])
 
     def test_error_message_does_not_carry_the_key(self):
         with self.assertRaises(AnsibleFilterError) as ctx:
-            wazuh_agent_changes([AGENT], [result(AGENT, missing("001", code=1000))])
+            wazuh_agent_changes([AGENT], [result(AGENT, missing("001", 1000))])
         self.assertNotIn(KEY, str(ctx.exception))
 
 

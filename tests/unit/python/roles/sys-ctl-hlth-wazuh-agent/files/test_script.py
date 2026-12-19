@@ -23,14 +23,18 @@ ROLE_VARS = PROJECT_ROOT / "roles" / "sys-ctl-hlth-wazuh-agent" / ROLE_FILE_VARS
 AGENT_VARS = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / ROLE_FILE_VARS_MAIN
 NOW = datetime(2026, 10, 18, 12, 0, 0, tzinfo=UTC).astimezone()
 THRESHOLD = 180
+AGENTD_AGE = 3600
+SINCE_CHANGE = 3600
 
 
 def render(role_vars, name):
-    """Return a role var with its path_join references resolved.
-
+    """
     Args:
         role_vars: the role's vars/main.yml.
         name: the var to resolve.
+
+    Returns:
+        The var's value with every Jinja expression rendered.
     """
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders file paths, not HTML
     environment.filters["path_join"] = lambda parts: str(Path(*parts))
@@ -55,7 +59,7 @@ def load_script():
     return module
 
 
-def state(status, ack_seconds_ago, buffered="0"):
+def state(status, ack_seconds_ago, buffered):
     return {
         "status": status,
         "last_ack": (NOW - timedelta(seconds=ack_seconds_ago)).strftime(
@@ -69,30 +73,32 @@ class TestEvaluateHost(TestCase):
     def setUp(self):
         self.script = load_script()
 
-    def evaluate(self, service_active=True, agentd_age=3600, agent_state=None):
+    def evaluate(self, service_active, agentd_age, agent_state):
         return self.script.evaluate_host(
             service_active, agentd_age, agent_state, NOW, THRESHOLD
         )
 
     def test_connected_agent_is_healthy(self):
-        self.assertEqual(self.evaluate(agent_state=state("connected", 5)), [])
+        self.assertEqual(
+            self.evaluate(True, AGENTD_AGE, state("connected", 5, "0")), []
+        )
 
     def test_inactive_service_fails(self):
         self.assertEqual(
-            self.evaluate(service_active=False), ["the agent service is not active"]
+            self.evaluate(False, AGENTD_AGE, None), ["the agent service is not active"]
         )
 
     def test_active_unit_without_agentd_fails(self):
-        problems = self.evaluate(agentd_age=None, agent_state=state("connected", 5))
+        problems = self.evaluate(True, None, state("connected", 5, "0"))
         self.assertIn("wazuh-agentd is not running", problems[0])
 
     def test_short_disconnect_is_tolerated(self):
-        self.assertEqual(self.evaluate(agent_state=state("disconnected", 30)), [])
+        self.assertEqual(
+            self.evaluate(True, AGENTD_AGE, state("disconnected", 30, "0")), []
+        )
 
     def test_long_disconnect_fails_with_ack_age_and_buffer(self):
-        problems = self.evaluate(
-            agent_state=state("disconnected", 600, buffered="4870")
-        )
+        problems = self.evaluate(True, AGENTD_AGE, state("disconnected", 600, "4870"))
         self.assertEqual(
             problems,
             [
@@ -101,18 +107,19 @@ class TestEvaluateHost(TestCase):
         )
 
     def test_fresh_agentd_is_in_grace(self):
-        self.assertEqual(
-            self.evaluate(agentd_age=20, agent_state=state("pending", 900)), []
-        )
+        self.assertEqual(self.evaluate(True, 20, state("pending", 900, "0")), [])
 
     def test_missing_state_after_grace_fails(self):
         self.assertEqual(
-            self.evaluate(agent_state=None), ["wazuh-agentd has written no state file"]
+            self.evaluate(True, AGENTD_AGE, None),
+            ["wazuh-agentd has written no state file"],
         )
 
     def test_unparsable_ack_counts_as_never(self):
         problems = self.evaluate(
-            agent_state={"status": "pending", "last_ack": "", "msg_buffer": "0"}
+            True,
+            AGENTD_AGE,
+            {"status": "pending", "last_ack": "", "msg_buffer": "0"},
         )
         self.assertIn("last manager ACK never", problems[0])
 
@@ -122,27 +129,29 @@ class TestEvaluateManager(TestCase):
         self.script = load_script()
         self.now_epoch = 1_800_000_000
 
-    def evaluate(self, listing=LISTING, keepalives=None, since_change=3600):
+    def evaluate(self, listing, keepalives, since_change):
         return self.script.evaluate_manager(
-            listing, keepalives or {}, since_change, self.now_epoch, THRESHOLD
+            listing, keepalives, since_change, self.now_epoch, THRESHOLD
         )
 
     def test_unreachable_manager_fails(self):
         self.assertEqual(
-            self.evaluate(listing=None), ["the Wazuh manager is unreachable"]
+            self.evaluate(None, {}, SINCE_CHANGE), ["the Wazuh manager is unreachable"]
         )
 
     def test_unknown_manager_container_fails(self):
         self.assertEqual(
-            self.evaluate(listing=None, since_change=None),
+            self.evaluate(None, {}, None),
             ["the Wazuh manager is unreachable"],
         )
 
     def test_recently_stopped_manager_is_in_grace(self):
-        self.assertEqual(self.evaluate(listing=None, since_change=60), [])
+        self.assertEqual(self.evaluate(None, {}, 60), [])
 
     def test_never_connected_and_long_disconnected_agents_fail(self):
-        problems = self.evaluate(keepalives={"002": None, "003": self.now_epoch - 900})
+        problems = self.evaluate(
+            LISTING, {"002": None, "003": self.now_epoch - 900}, SINCE_CHANGE
+        )
         self.assertEqual(
             problems,
             [
@@ -153,16 +162,18 @@ class TestEvaluateManager(TestCase):
 
     def test_recent_keepalive_is_tolerated(self):
         problems = self.evaluate(
-            keepalives={"002": self.now_epoch - 10, "003": self.now_epoch - 10}
+            LISTING,
+            {"002": self.now_epoch - 10, "003": self.now_epoch - 10},
+            SINCE_CHANGE,
         )
         self.assertEqual(problems, [])
 
     def test_recently_started_manager_is_in_grace(self):
-        self.assertEqual(self.evaluate(keepalives={"002": None}, since_change=30), [])
+        self.assertEqual(self.evaluate(LISTING, {"002": None}, 30), [])
 
     def test_all_active_is_healthy(self):
         listing = "   ID: 000, Name: m (server), IP: 127.0.0.1, Active/Local\n   ID: 001, Name: a, IP: any, Active\n"
-        self.assertEqual(self.evaluate(listing=listing), [])
+        self.assertEqual(self.evaluate(listing, {}, SINCE_CHANGE), [])
 
 
 class TestEvaluateClock(TestCase):

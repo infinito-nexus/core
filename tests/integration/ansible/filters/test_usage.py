@@ -195,26 +195,8 @@ def _scan_filter_usage(
     def_file_by_name: dict[str, str] = {
         d["filter"]: os.path.realpath(d["file"]) for d in definitions
     }
-
-    callable_to_filter: dict[str, str] = {}
-    for d in definitions:
-        c = d.get("callable")
-        if c:
-            callable_to_filter[c] = d["filter"]
-
-    escaped_names = [re.escape(d["filter"]) for d in definitions]
-    name_alt = "(" + "|".join(escaped_names) + ")"
-    bare_pat = re.compile(r"\|\s*" + name_alt + r"\b")
-    block_pat = re.compile(r"\{%\s*filter\s+" + name_alt + r"\b")
-    map_pat = re.compile(r"""\bmap\(\s*['"]""" + name_alt + r"""['"]""")
-
-    if callable_to_filter:
-        escaped_callables = [re.escape(c) for c in callable_to_filter]
-        call_alt = "(" + "|".join(escaped_callables) + ")"
-        call_pat: re.Pattern | None = re.compile(r"\b" + call_alt + r"\s*\(")
-    else:
-        call_pat = None
-
+    callable_to_filter = _callable_to_filter(definitions)
+    jinja_pats, call_pat = _usage_patterns(definitions, callable_to_filter)
     state: dict[str, dict[str, bool]] = {
         d["filter"]: {"used_any": False, "used_outside": False} for d in definitions
     }
@@ -223,38 +205,73 @@ def _scan_filter_usage(
         content = _read(path)
         if not content:
             continue
-
         path_real = os.path.realpath(path)
         is_test_path = "/tests/" in path or path.endswith("tests")
-
-        # Bind loop variables via default args so each iteration gets its
-        # own snapshot — without this, all closures share the LAST values
-        # of `path_real` / `is_test_path` (B023).
-        def _record(
-            name: str,
-            *,
-            _path_real: str = path_real,
-            _is_test_path: bool = is_test_path,
-        ) -> None:
-            if _path_real == def_file_by_name.get(name):
-                return
-            s = state[name]
-            s["used_any"] = True
-            if not _is_test_path:
-                s["used_outside"] = True
-
-        for m in bare_pat.finditer(content):
-            _record(m.group(1))
-        for m in block_pat.finditer(content):
-            _record(m.group(1))
-        for m in map_pat.finditer(content):
-            _record(m.group(1))
-
-        if call_pat is not None and path.endswith(".py"):
-            for m in call_pat.finditer(content):
-                _record(callable_to_filter[m.group(1)])
+        for name in _matched_filters(
+            path, content, jinja_pats, call_pat, callable_to_filter
+        ):
+            if path_real == def_file_by_name.get(name):
+                continue
+            state[name]["used_any"] = True
+            if not is_test_path:
+                state[name]["used_outside"] = True
 
     return state
+
+
+def _callable_to_filter(definitions: list[dict[str, str]]) -> dict[str, str]:
+    callable_to_filter: dict[str, str] = {}
+    for d in definitions:
+        c = d.get("callable")
+        if c:
+            callable_to_filter[c] = d["filter"]
+    return callable_to_filter
+
+
+def _usage_patterns(
+    definitions: list[dict[str, str]], callable_to_filter: dict[str, str]
+) -> tuple[list[re.Pattern], re.Pattern | None]:
+    """Compile the master regexes over every filter and callable name.
+
+    Args:
+        definitions: the collected filter definitions.
+        callable_to_filter: callable name to the filter it implements.
+
+    Returns:
+        The Jinja patterns, and the Python call pattern or None without callables.
+    """
+    name_alt = "(" + "|".join(re.escape(d["filter"]) for d in definitions) + ")"
+    jinja_pats = [
+        re.compile(r"\|\s*" + name_alt + r"\b"),
+        re.compile(r"\{%\s*filter\s+" + name_alt + r"\b"),
+        re.compile(r"""\bmap\(\s*['"]""" + name_alt + r"""['"]"""),
+    ]
+    if not callable_to_filter:
+        return jinja_pats, None
+    call_alt = "(" + "|".join(re.escape(c) for c in callable_to_filter) + ")"
+    return jinja_pats, re.compile(r"\b" + call_alt + r"\s*\(")
+
+
+def _matched_filters(
+    path: str,
+    content: str,
+    jinja_pats: list[re.Pattern],
+    call_pat: re.Pattern | None,
+    callable_to_filter: dict[str, str],
+) -> list[str]:
+    """Name every filter one file uses, once per occurrence.
+
+    Args:
+        path: the file's path.
+        content: the file's text.
+        jinja_pats: the Jinja master regexes.
+        call_pat: the Python call regex, None without callables.
+        callable_to_filter: callable name to the filter it implements.
+    """
+    names = [m.group(1) for pat in jinja_pats for m in pat.finditer(content)]
+    if call_pat is not None and path.endswith(".py"):
+        names += [callable_to_filter[m.group(1)] for m in call_pat.finditer(content)]
+    return names
 
 
 class TestFilterDefinitionsAreUsed(unittest.TestCase):

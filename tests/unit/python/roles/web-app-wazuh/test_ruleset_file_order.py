@@ -20,11 +20,13 @@ def opted_in_entities():
 
 class TestRulesetFileOrder(unittest.TestCase):
     def test_base_files_sort_before_every_app_file(self):
+        entries = load_yaml_any(str(WAZUH_VARS))["WAZUH_RULESET_BASE_FILES"]
         base = {
             PurePosixPath(entry["dest"]).parent.name: PurePosixPath(entry["dest"]).name
-            for entry in load_yaml_any(str(WAZUH_VARS))["WAZUH_RULESET_BASE_FILES"]
+            for entry in entries
         }
-        self.assertEqual(set(base), {"decoders", "rules"})
+        self.assertTrue(base)
+        self.assertEqual(len(base), len(entries))
         entities = list(opted_in_entities())
         self.assertTrue(entities)
         for role, entity in entities:

@@ -1,15 +1,12 @@
-import importlib
-import sys
 import unittest
 
+from tests.utils.git_forge import git_core
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "sys-ctl-hlth-git-settings"
-sys.path.insert(0, str(ROLE_DIR / "files" / "python"))
-git_core = importlib.import_module("git.core")
 
 EXPECTED = load_yaml_any(str(ROLE_DIR / "files" / "expected.yml"))
 LOCAL_REPOSITORY = "core"

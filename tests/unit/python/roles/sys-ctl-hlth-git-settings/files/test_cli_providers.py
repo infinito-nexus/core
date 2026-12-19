@@ -1,8 +1,6 @@
 import contextlib
-import importlib.util
 import io
 import json
-import sys
 import tempfile
 import threading
 import unittest
@@ -11,16 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from utils import PROJECT_ROOT
+from tests.utils import PROJECT_ROOT
+from tests.utils.git_forge import git_core, load_script
 
-SCRIPT_DIR = PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"
-sys.path.insert(0, str(SCRIPT_DIR))
-_spec = importlib.util.spec_from_file_location(
-    "git_settings_cli", SCRIPT_DIR / "script.py"
+script = load_script(
+    "git_settings_cli",
+    PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python/script.py",
 )
-script = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(script)
-git_core = importlib.import_module("git.core")
 
 ORG = "o"
 BRANCH = "main"

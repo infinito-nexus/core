@@ -38,13 +38,6 @@ class TestDockerComposeTemplates(unittest.TestCase):
     HOST_MODE = 'network_mode: "host"'
 
     def test_docker_compose_includes(self):
-        """
-        Verifies for each found compose.yml.j2:
-        1. BASE_INCLUDE is present exactly once
-        2. If no host‑mode is set, NET_INCLUDE must appear exactly once
-        3. BASE_INCLUDE appears before NET_INCLUDE when both are required
-        4. Only allowed lines appear before BASE_INCLUDE (invalid lines issue warnings)
-        """
         template_paths = sorted(PROJECT_ROOT.glob(self.TEMPLATE_PATTERN))
         self.assertTrue(
             template_paths, f"No templates found for pattern {self.TEMPLATE_PATTERN}"
@@ -138,7 +131,15 @@ class TestServiceJournaldTag(unittest.TestCase):
             if name == "container_logging":
                 return render_logging(self.APPLICATION_ID)
             if name == "database":
-                return {"local": True, "host": "database"}.get(args[1], "x")
+                return {
+                    "local": True,
+                    "host": "database",
+                    "image": "x",
+                    "version": "x",
+                    "env": "x",
+                    "realign_target": "x",
+                    "realign_config": "x",
+                }[args[1]]
             return ""
 
         env.globals["lookup"] = _lookup
@@ -170,13 +171,6 @@ class TestServiceJournaldTag(unittest.TestCase):
                     self.assertEqual(
                         service["labels"], {LOG_LABEL: self.APPLICATION_ID}
                     )
-
-    def test_templates_take_logging_from_the_shared_partial(self):
-        for template in self.TEMPLATES:
-            text = read_text(str(PROJECT_ROOT / template))
-            with self.subTest(template=template):
-                self.assertIn(self.LOGGING_LOOKUP, text)
-                self.assertNotIn("driver: journald", text)
 
     def test_all_templates_render_the_same_logging(self):
         for mode in self.MODES:

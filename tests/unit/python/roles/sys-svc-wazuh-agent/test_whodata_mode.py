@@ -7,6 +7,8 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
+from . import ansible_bool
+
 ROLE = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent"
 NAMES = (
     "WAZUH_AGENT_FIM_WHODATA_MODE",
@@ -15,18 +17,10 @@ NAMES = (
 )
 
 
-def _bool(value):
-    return (
-        value
-        if isinstance(value, bool)
-        else str(value).strip().lower() in ("true", "yes", "1")
-    )
-
-
 class TestWhodataMode(unittest.TestCase):
     def active(self, enabled, lsm):
         env = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders Ansible expressions from YAML, never HTML
-        env.filters["bool"] = _bool
+        env.filters["bool"] = ansible_bool
         env.filters["b64decode"] = lambda value: base64.b64decode(value).decode()
         role_vars = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))
         values = {
@@ -37,7 +31,7 @@ class TestWhodataMode(unittest.TestCase):
         }
         for name in NAMES:
             values[name] = env.from_string(role_vars[name]).render(values)
-        return _bool(values["WAZUH_AGENT_FIM_WHODATA_ACTIVE"])
+        return ansible_bool(values["WAZUH_AGENT_FIM_WHODATA_ACTIVE"])
 
     def test_auto_follows_bpf_lsm(self):
         self.assertTrue(self.active("auto", "lockdown,capability,bpf,landlock\n"))

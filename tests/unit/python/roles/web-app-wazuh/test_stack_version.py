@@ -11,8 +11,11 @@ STACK = ("manager", "indexer", "console")
 class TestStackVersion(unittest.TestCase):
     def test_manager_indexer_and_dashboard_share_one_version(self):
         services = load_yaml_any(str(SERVICES))
-        versions = {name: services[name]["version"] for name in STACK}
-        self.assertEqual(len(set(versions.values())), 1, versions)
+        for name in STACK:
+            with self.subTest(service=name):
+                self.assertEqual(
+                    services[name]["version"], services[STACK[0]]["version"]
+                )
 
 
 if __name__ == "__main__":

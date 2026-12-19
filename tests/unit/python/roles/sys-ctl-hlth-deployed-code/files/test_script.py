@@ -1,25 +1,22 @@
-import importlib.util
 import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
 
-from utils import PROJECT_ROOT
+from tests.utils import PROJECT_ROOT
+from tests.utils.git_forge import (
+    git_core,
+    git_gitea,
+    git_github,
+    git_gitlab,
+    load_script,
+)
 
-sys.path.insert(0, str(PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"))
-from git import core as git_core
-from git import gitea as git_gitea
-from git import github as git_github
-from git import gitlab as git_gitlab
-
-_spec = importlib.util.spec_from_file_location(
+script = load_script(
     "deployed_code_check",
     PROJECT_ROOT / "roles/sys-ctl-hlth-deployed-code/files/python/script.py",
 )
-script = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(script)
 
 URL = "https://github.com/o/r.git"  # nocheck: url
 

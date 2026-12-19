@@ -6,9 +6,6 @@ from ansible.errors import AnsibleActionFail, AnsibleConnectionFailure
 from ansible.plugins.action import ActionBase
 from ansible.plugins.loader import become_loader, shell_loader
 
-from plugins.action.package_install import ActionModule
-from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
 from utils.packages.calls import (
     GENERIC_PACKAGE,
     STATE_ABSENT,
@@ -21,200 +18,7 @@ from utils.packages.outcome import aggregate
 from utils.packages.plan import HOST_ARCHITECTURE_VAR
 from utils.packages.schema import PackageSpec
 
-QUERY = "ansible.builtin.command"
-_BY_KERNEL = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"))[
-    HOST_ARCHITECTURE_VAR
-]
-
-
-def _modules(execute) -> list[str]:
-    return [call.kwargs["module_name"] for call in execute.call_args_list]
-
-
-def _action(args) -> ActionModule:
-    action = ActionModule.__new__(ActionModule)
-    action._task = mock.Mock(args=args)
-    return action
-
-
-class TestPackageIds(unittest.TestCase):
-    def test_single_id(self):
-        self.assertEqual(_action({"id": "git"})._package_ids(), ["git"])
-
-    def test_list_of_ids(self):
-        self.assertEqual(
-            _action({"id": ["git", "curl"]})._package_ids(), ["git", "curl"]
-        )
-
-    def test_whitespace_is_trimmed_and_blanks_dropped(self):
-        self.assertEqual(_action({"id": [" git ", "", "  "]})._package_ids(), ["git"])
-
-    def test_missing_id_fails(self):
-        with self.assertRaises(AnsibleActionFail):
-            _action({})._package_ids()
-
-    def test_empty_list_fails(self):
-        with self.assertRaises(AnsibleActionFail):
-            _action({"id": []})._package_ids()
-
-
-class TestState(unittest.TestCase):
-    def test_defaults_to_present(self):
-        self.assertEqual(_action({"id": "git"})._state(), "present")
-
-    def test_absent_is_accepted(self):
-        self.assertEqual(_action({"id": "git", "state": "absent"})._state(), "absent")
-
-    def test_unknown_state_fails(self):
-        with self.assertRaises(AnsibleActionFail):
-            _action({"id": "git", "state": "latest"})._state()
-
-
-class TestOwningRole(unittest.TestCase):
-    def setUp(self):
-        self.registry = {
-            "nfs-ganesha": mock.Mock(role="svc-storage-nfs-server", shared=False),
-            "git": mock.Mock(role=None, shared=True),
-        }
-
-    def _spec_for(self, package_id, role):
-        return _action({"id": package_id})._spec_for(
-            self.registry, package_id, "debian", "Debian", role
-        )
-
-    def test_foreign_role_id_fails(self):
-        with self.assertRaises(AnsibleActionFail) as caught:
-            self._spec_for("nfs-ganesha", "dsk-micro")
-        self.assertIn("svc-storage-nfs-server", str(caught.exception))
-
-    def test_unknown_id_fails(self):
-        with self.assertRaises(AnsibleActionFail):
-            self._spec_for("nope", "dsk-micro")
-
-    def test_own_id_resolves(self):
-        with mock.patch(
-            "plugins.action.package_install.resolve", return_value="spec"
-        ) as resolver:
-            spec = self._spec_for("nfs-ganesha", "svc-storage-nfs-server")
-        self.assertEqual(spec, "spec")
-        resolver.assert_called_once()
-
-    def test_shared_id_resolves_for_any_role(self):
-        with mock.patch("plugins.action.package_install.resolve", return_value="spec"):
-            spec = self._spec_for("git", "dsk-micro")
-        self.assertEqual(spec, "spec")
-
-    def test_no_role_context_skips_the_check(self):
-        with mock.patch("plugins.action.package_install.resolve", return_value="spec"):
-            spec = self._spec_for("nfs-ganesha", None)
-        self.assertEqual(spec, "spec")
-
-
-class TestModuleName(unittest.TestCase):
-    def _module_name(self, module, facts):
-        return _action({})._module_name(ModuleCall(module, {}), facts)
-
-    def test_generic_package_becomes_the_hosts_package_manager(self):
-        self.assertEqual(
-            self._module_name(GENERIC_PACKAGE, {"pkg_mgr": "pacman"}), "pacman"
-        )
-
-    def test_concrete_modules_pass_through(self):
-        self.assertEqual(
-            self._module_name("community.general.copr", {"pkg_mgr": "dnf"}),
-            "community.general.copr",
-        )
-
-    def test_missing_pkg_mgr_fails(self):
-        with self.assertRaises(AnsibleActionFail):
-            self._module_name(GENERIC_PACKAGE, {})
-
-
-class TestVersionPin(unittest.TestCase):
-    def _action(self, task_args, variables):
-        from ansible.parsing.dataloader import DataLoader
-        from ansible.template import Templar
-
-        action = _action(task_args)
-        action._templar = Templar(loader=DataLoader(), variables=variables)
-        return action
-
-    def _wazuh_agent_call(self, distro):
-        from utils.cache import PROJECT_ROOT
-        from utils.packages.plan import build_plan
-        from utils.packages.registry import build_registry, resolve
-
-        spec = resolve(build_registry(PROJECT_ROOT)["wazuh-agent"], distro)
-        return build_plan(spec, "present")[0]
-
-    def test_the_wazuh_agent_entry_pins_the_manager_version_on_both_families(self):
-        expected = (
-            "{{ lookup('config', 'web-app-wazuh', 'services.manager.version') }}-1"
-        )
-        for distro in ("debian", "fedora"):
-            with self.subTest(distro=distro):
-                call = self._wazuh_agent_call(distro)
-                self.assertEqual(
-                    (call.args["name"], call.pin), (["wazuh-agent"], expected)
-                )
-
-    def test_a_rendered_pin_installs_the_exact_version_on_apt(self):
-        action = self._action({"id": "wazuh-agent"}, {"MANAGER_VERSION": "4.14.6"})
-        args = action._manager_args(
-            "apt", {"name": ["wazuh-agent"]}, "{{ MANAGER_VERSION }}-1"
-        )
-        self.assertEqual(args["name"], ["wazuh-agent=4.14.6-1"])
-        self.assertTrue(args["allow_change_held_packages"])
-
-    def test_a_rendered_pin_lifts_only_the_given_repo_on_dnf(self):
-        action = self._action(
-            {"id": "wazuh-agent", "disable_excludes": "wazuh"},
-            {"MANAGER_VERSION": "4.14.6"},
-        )
-        args = action._manager_args(
-            "dnf5", {"name": ["wazuh-agent"]}, "{{ MANAGER_VERSION }}-1"
-        )
-        self.assertEqual(args["name"], ["wazuh-agent-4.14.6-1"])
-        self.assertEqual(args["disable_excludes"], "wazuh")
-
-    def test_an_unpinned_call_gets_only_the_managers_fixed_arguments(self):
-        action = self._action({"id": "git"}, {})
-        args = {"name": ["git"], "state": "present"}
-        self.assertEqual(
-            action._manager_args("apt", args, None),
-            {**args, "install_recommends": False},
-        )
-
-    def test_a_version_rendering_empty_fails(self):
-        action = self._action({"id": "x"}, {"V": ""})
-        with self.assertRaises(AnsibleActionFail):
-            action._manager_args("apt", {"name": ["x"]}, "{{ V }}")
-
-    def test_a_pin_on_pacman_fails(self):
-        action = self._action({"id": "x"}, {})
-        with self.assertRaises(AnsibleActionFail):
-            action._manager_args("pacman", {"name": ["x"]}, "1.0-1")
-
-
-class TestManagerArguments(unittest.TestCase):
-    def _args(self, module, facts):
-        action = _action({})
-        action._connection = mock.Mock(become=None, transport="local")
-        action._execute_module = mock.Mock(return_value={})
-        action._execute(ModuleCall(module, {"name": ["wireguard-tools"]}), {}, facts)
-        return action._execute_module.call_args.kwargs["module_args"]
-
-    def test_apt_installs_without_recommends(self):
-        args = self._args(GENERIC_PACKAGE, {"pkg_mgr": "apt"})
-        self.assertFalse(args["install_recommends"])
-
-    def test_other_managers_keep_their_defaults(self):
-        args = self._args(GENERIC_PACKAGE, {"pkg_mgr": "dnf"})
-        self.assertNotIn("install_recommends", args)
-
-    def test_a_concrete_module_is_left_alone(self):
-        args = self._args("ansible.builtin.apt", {"pkg_mgr": "apt"})
-        self.assertNotIn("install_recommends", args)
+from . import BY_KERNEL, QUERY, action_for, modules
 
 
 class TestBecomeEscalation(unittest.TestCase):
@@ -225,7 +29,7 @@ class TestBecomeEscalation(unittest.TestCase):
         self.commands = []
 
     def _action(self, become):
-        action = _action({})
+        action = action_for({})
         action._connection = mock.Mock(become=become, transport="local")
         action._execute_module = mock.Mock(side_effect=self._record)
         return action
@@ -281,7 +85,7 @@ class TestTargetFacts(unittest.TestCase):
     """
 
     def _action(self, delegate_to, setup_result=None):
-        action = _action({"id": "nfs-client"})
+        action = action_for({"id": "nfs-client"})
         action._task.delegate_to = delegate_to
         action._execute_module = mock.Mock(return_value=setup_result or {})
         return action
@@ -334,8 +138,9 @@ class TestRunMergesPlainPlans(unittest.TestCase):
         "pkg_mgr": "apt",
     }
 
-    def _run(self, package_ids, specs, query=None, facts=None, by_kernel=None):
-        action = _action({"id": package_ids})
+    def _run(self, specs, query=None, facts=None, by_kernel=None):
+        package_ids = list(specs)
+        action = action_for({"id": package_ids})
         self.action = action
         action._task._role = None
         action._task.delegate_to = None
@@ -362,7 +167,7 @@ class TestRunMergesPlainPlans(unittest.TestCase):
             result = action.run(
                 task_vars={
                     "ansible_facts": facts or self.FACTS,
-                    HOST_ARCHITECTURE_VAR: _BY_KERNEL
+                    HOST_ARCHITECTURE_VAR: BY_KERNEL
                     if by_kernel is None
                     else by_kernel,
                 }
@@ -381,7 +186,6 @@ class TestRunMergesPlainPlans(unittest.TestCase):
         }
         with self.assertRaises(AnsibleActionFail) as caught:
             self._run(
-                ["git", "blender"],
                 {"git": PackageSpec(("git",)), "blender": flathub_only},
                 facts=facts,
                 by_kernel=by_kernel,
@@ -402,21 +206,19 @@ class TestRunMergesPlainPlans(unittest.TestCase):
 
     def test_two_repository_ids_cost_one_package_manager_call(self):
         execute, _result = self._run(
-            ["git", "curl"],
             {"git": PackageSpec(("git",)), "curl": PackageSpec(("curl",))},
         )
-        self.assertEqual(_modules(execute), [QUERY, "apt"])
+        self.assertEqual(modules(execute), [QUERY, "apt"])
         self.assertEqual(
             execute.call_args.kwargs["module_args"]["name"], ["git", "curl"]
         )
 
     def test_one_query_covers_the_merged_names_and_skips_the_call(self):
         execute, result = self._run(
-            ["git", "curl"],
             {"git": PackageSpec(("git",)), "curl": PackageSpec(("curl",))},
             {"rc": 0, "stdout": "git\tii \ncurl\tii ", "stderr": ""},
         )
-        self.assertEqual(_modules(execute), [QUERY])
+        self.assertEqual(modules(execute), [QUERY])
         self.assertEqual(
             execute.call_args.kwargs["module_args"]["argv"][-2:], ["git", "curl"]
         )
@@ -425,7 +227,7 @@ class TestRunMergesPlainPlans(unittest.TestCase):
 
     def test_an_id_without_names_is_reported_skipped(self):
         _execute, result = self._run(
-            ["git", "mhwd"], {"git": PackageSpec(("git",)), "mhwd": PackageSpec(())}
+            {"git": PackageSpec(("git",)), "mhwd": PackageSpec(())}
         )
         self.assertEqual(result["skipped_ids"], ["mhwd"])
 
@@ -439,7 +241,7 @@ class TestStateAlreadyHeld(unittest.TestCase):
                 raise query
             return query
 
-        action = _action({})
+        action = action_for({})
         action._connection = mock.Mock(become=None, transport="local")
         action._execute_module = mock.Mock(side_effect=execute)
         result = action._attempt(package_call(names, state), {}, {"pkg_mgr": pkg_mgr})
@@ -451,7 +253,7 @@ class TestStateAlreadyHeld(unittest.TestCase):
             STATE_PRESENT,
             {"rc": 0, "stdout": "git\tii \ncurl\tii ", "stderr": ""},
         )
-        self.assertEqual(_modules(execute), [QUERY])
+        self.assertEqual(modules(execute), [QUERY])
         self.assertFalse(result["changed"])
         self.assertEqual(result["module"], GENERIC_PACKAGE)
         self.assertFalse(aggregate([result], [], "debian")["changed"])
@@ -474,7 +276,7 @@ class TestStateAlreadyHeld(unittest.TestCase):
                 "stderr": "dpkg-query: no packages found matching curl",
             },
         )
-        self.assertEqual(_modules(execute), [QUERY, "apt"])
+        self.assertEqual(modules(execute), [QUERY, "apt"])
         self.assertTrue(result["changed"])
 
     def test_a_failing_query_runs_the_package_manager(self):
@@ -483,23 +285,23 @@ class TestStateAlreadyHeld(unittest.TestCase):
             STATE_PRESENT,
             {"rc": 2, "stdout": "", "stderr": "dpkg-query: error", "failed": True},
         )
-        self.assertEqual(_modules(execute), [QUERY, "apt"])
+        self.assertEqual(modules(execute), [QUERY, "apt"])
 
     def test_an_unexpected_answer_runs_the_package_manager(self):
         execute, _result = self._attempt(
             ["git"], STATE_PRESENT, {"rc": 0, "stdout": "garbage", "stderr": ""}
         )
-        self.assertEqual(_modules(execute), [QUERY, "apt"])
+        self.assertEqual(modules(execute), [QUERY, "apt"])
 
     def test_a_raising_query_runs_the_package_manager(self):
         execute, _result = self._attempt(
             ["git"], STATE_PRESENT, AnsibleConnectionFailure("gone")
         )
-        self.assertEqual(_modules(execute), [QUERY, "apt"])
+        self.assertEqual(modules(execute), [QUERY, "apt"])
 
     def test_a_name_that_is_not_plain_is_never_queried(self):
         execute, _result = self._attempt(["nginx=1.24"], STATE_PRESENT, {})
-        self.assertEqual(_modules(execute), ["apt"])
+        self.assertEqual(modules(execute), ["apt"])
 
     def test_absent_with_no_name_installed_skips_the_package_manager(self):
         execute, result = self._attempt(
@@ -513,7 +315,7 @@ class TestStateAlreadyHeld(unittest.TestCase):
             },
             pkg_mgr="pacman",
         )
-        self.assertEqual(_modules(execute), [QUERY])
+        self.assertEqual(modules(execute), [QUERY])
         self.assertFalse(result["changed"])
 
     def test_absent_with_one_name_installed_runs_the_package_manager(self):
@@ -527,12 +329,12 @@ class TestStateAlreadyHeld(unittest.TestCase):
             },
             pkg_mgr="dnf",
         )
-        self.assertEqual(_modules(execute), [QUERY, "dnf"])
+        self.assertEqual(modules(execute), [QUERY, "dnf"])
 
 
 class TestAttempt(unittest.TestCase):
     def _action_with(self, results):
-        action = _action({})
+        action = action_for({})
         action._execute = mock.Mock(side_effect=list(results))
         return action
 

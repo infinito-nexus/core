@@ -33,7 +33,7 @@ def provider(name):
     """
     if name not in PROVIDERS:
         raise CheckError(f"unknown git provider {name!r}")
-    return importlib.import_module(f"git.{name}")
+    return importlib.import_module(f"git_forge.{name}")
 
 
 def allowed_url(url, plain_http_host):

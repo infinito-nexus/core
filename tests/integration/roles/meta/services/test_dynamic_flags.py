@@ -59,13 +59,6 @@ Two suppression placements are accepted, each with its own scope:
        mariadb:
          enabled: true  # nocheck: dynamic-flag
          shared: "{{ 'svc-db-mariadb' in group_names }}"
-
-Host-agent flags (``HOST_AGENT_SERVICES`` in
-``utils/roles/applications/services/host_agent.py``, today ``wazuh``)
-may set ``enabled`` to a literal boolean: the flag means "this host's
-agent collects the role's logs", and a ``group_names`` expression would
-be false on an app host without the manager. Their ``shared`` is still
-checked.
 """
 
 from __future__ import annotations
@@ -73,6 +66,7 @@ from __future__ import annotations
 import unittest
 from typing import TYPE_CHECKING
 
+from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -176,51 +170,93 @@ def flag_offenders(
     offenders: list[str] = []
     own_entity = entity_name(role_name)
     for service_key, entry in data.items():
-        if not isinstance(entry, dict):
+        if (
+            not isinstance(entry, dict)
+            or service_key in block_exempt
+            or service_key == own_entity
+        ):
             continue
-        if service_key in block_exempt:
-            continue
-        if service_key == own_entity:
-            continue
-
-        expected_role = key_to_role.get(service_key)
-
         for flag in ("enabled", "shared"):
-            if flag not in entry:
+            if flag not in entry or (service_key, flag) in inline_exempt:
                 continue
-            if (service_key, flag) in inline_exempt:
-                continue
-            value = entry[flag]
-            if (
-                flag == "enabled"
-                and isinstance(value, bool)
-                and is_host_agent_service(service_key)
-            ):
-                continue
-            if not (isinstance(value, str) and is_explicit_truth(value)):
-                offenders.append(
-                    f"{role_name}: services.{service_key}.{flag}={value!r} "
-                    f"is literal; replace with a Jinja "
-                    f"\"{{{{ '<role>' in group_names }}}}\" expression "
-                    f"(or add a `# nocheck: {_RULE}` comment above "
-                    f"`{service_key}:` for legitimate exceptions like "
-                    f"databases)."
-                )
-                continue
-            if (
-                service_key == "email"
-                and isinstance(value, str)
-                and _MAIL_PROVIDER_INDIRECTION in value
-            ):
-                continue
-            if expected_role and not _references_role_in_group_names(
-                value, expected_role
-            ):
-                offenders.append(
-                    f"{role_name}: services.{service_key}.{flag}={value!r} "
-                    f"must reference `'{expected_role}' in group_names`."
-                )
+            offense = _flag_offense(
+                role_name, service_key, flag, entry[flag], key_to_role.get(service_key)
+            )
+            if offense:
+                offenders.append(offense)
     return offenders
+
+
+def _is_host_agent_opt_in(service_key: str, flag: str, value) -> bool:
+    return (
+        flag == "enabled"
+        and isinstance(value, bool)
+        and is_host_agent_service(service_key)
+    )
+
+
+def _flag_offense(
+    role_name: str, service_key: str, flag: str, value, expected_role: str | None
+) -> str | None:
+    """
+    Args:
+        role_name: the role the service belongs to.
+        service_key: the service the flag sits under.
+        flag: ``enabled`` or ``shared``.
+        value: the flag's value.
+        expected_role: the role that provides the service, None when unknown.
+
+    Returns:
+        Why the enabled/shared flag is literal or mis-referenced, or None when
+        the flag is fine.
+    """
+    if _is_host_agent_opt_in(service_key, flag, value):
+        return None
+    if not (isinstance(value, str) and is_explicit_truth(value)):
+        return (
+            f"{role_name}: services.{service_key}.{flag}={value!r} "
+            f"is literal; replace with a Jinja "
+            f"\"{{{{ '<role>' in group_names }}}}\" expression "
+            f"(or add a `# nocheck: {_RULE}` comment above "
+            f"`{service_key}:` for legitimate exceptions like "
+            f"databases)."
+        )
+    if service_key == "email" and _MAIL_PROVIDER_INDIRECTION in value:
+        return None
+    if expected_role and not _references_role_in_group_names(value, expected_role):
+        return (
+            f"{role_name}: services.{service_key}.{flag}={value!r} "
+            f"must reference `'{expected_role}' in group_names`."
+        )
+    return None
+
+
+def _role_offenders(role_dir: Path, key_to_role: dict[str, str]) -> list[str]:
+    """
+    Args:
+        role_dir: the role's directory.
+        key_to_role: service key to the role that provides it.
+
+    Returns:
+        The flag offenders of the role directory.
+    """
+    role_name = role_dir.name
+    services_file = role_dir / ROLE_FILE_META_SERVICES
+    if not services_file.is_file():
+        return []
+    try:
+        data = load_yaml_any(services_file, default_if_missing={}) or {}
+    except Exception as exc:
+        return [f"{role_name}: YAML parse error: {exc}"]
+    if not isinstance(data, dict):
+        return []
+    return flag_offenders(
+        role_name,
+        data,
+        _suppressed_top_level_keys(services_file),
+        _suppressed_inline_flags(services_file),
+        key_to_role,
+    )
 
 
 class TestServicesDynamicFlags(unittest.TestCase):
@@ -232,27 +268,7 @@ class TestServicesDynamicFlags(unittest.TestCase):
 
         offenders: list[str] = []
         for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir()):
-            role_name = role_dir.name
-            services_file = role_dir / ROLE_FILE_META_SERVICES
-            if not services_file.is_file():
-                continue
-            try:
-                data = load_yaml_any(services_file, default_if_missing={}) or {}
-            except Exception as exc:
-                offenders.append(f"{role_name}: YAML parse error: {exc}")
-                continue
-            if not isinstance(data, dict):
-                continue
-
-            offenders.extend(
-                flag_offenders(
-                    role_name,
-                    data,
-                    _suppressed_top_level_keys(services_file),
-                    _suppressed_inline_flags(services_file),
-                    key_to_role,
-                )
-            )
+            offenders.extend(_role_offenders(role_dir, key_to_role))
 
         if offenders:
             self.fail(
@@ -261,26 +277,15 @@ class TestServicesDynamicFlags(unittest.TestCase):
             )
 
 
-class TestHostAgentExemption(unittest.TestCase):
-    def offenders(self, services: dict) -> list[str]:
+class TestHostAgentExemption(HostAgentExemptionCases, unittest.TestCase):
+    def findings(self, services: dict) -> list[str]:
         return flag_offenders(
             "web-app-pixelfed", services, set(), set(), {"wazuh": "web-app-wazuh"}
         )
 
-    def test_a_literal_wazuh_opt_in_passes(self):
-        self.assertEqual(
-            self.offenders({"wazuh": {"enabled": True, "rule_block": 101000}}), []
-        )
-
-    def test_another_literal_service_flag_still_fails(self):
-        self.assertEqual(len(self.offenders({"matomo": {"enabled": True}})), 1)
-
-    def test_a_key_outside_the_list_cannot_use_the_exemption(self):
-        self.assertEqual(len(self.offenders({"wazuh-agent": {"enabled": True}})), 1)
-
     def test_a_literal_shared_on_wazuh_still_fails(self):
         self.assertEqual(
-            len(self.offenders({"wazuh": {"enabled": True, "shared": True}})), 1
+            len(self.findings({"wazuh": {"enabled": True, "shared": True}})), 1
         )
 
 

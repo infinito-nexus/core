@@ -19,9 +19,7 @@ The round is read from ``get_variants``, the merged view: a service the base
 Reading the override file alone would miss those and under-report.
 
 Backends are out of scope: they publish no surface, so the onion means nothing
-to them even though they carry the same consumer flag. So is a host-agent flag
-that does not share its provider (``wazuh`` with ``shared`` not ``true``): it
-only turns on the app's rules in the agent and enables no Wazuh frontend.
+to them even though they carry the same consumer flag.
 """
 
 from __future__ import annotations
@@ -68,12 +66,33 @@ def _collateral(
     return sorted(
         key
         for key, entry in services.items()
-        if isinstance(entry, dict)
-        and entry.get("enabled") is True
-        and not (is_host_agent_service(key) and entry.get("shared") is not True)
-        and (registry.get(key) or {}).get("service_type") == "frontend"
-        and (registry.get(key) or {}).get("role") not in incapable
-        and (registry.get(key) or {}).get("role") != role
+        if _is_collateral(key, entry, role, registry, incapable)
+    )
+
+
+def _is_collateral(
+    key: str, entry, role: str, registry: dict, incapable: set[str]
+) -> bool:
+    """
+    Args:
+        key: the service key.
+        entry: the service's merged entry.
+        role: the role the variant belongs to.
+        registry: service key to registry entry.
+        incapable: roles that refuse the onion outright.
+
+    Returns:
+        Whether the enabled service is an onion-capable frontend partner.
+    """
+    if not isinstance(entry, dict) or entry.get("enabled") is not True:
+        return False
+    if is_host_agent_service(key) and entry.get("shared") is not True:
+        return False
+    provider = registry.get(key) or {}
+    return (
+        provider.get("service_type") == "frontend"
+        and provider.get("role") not in incapable
+        and provider.get("role") != role
     )
 
 

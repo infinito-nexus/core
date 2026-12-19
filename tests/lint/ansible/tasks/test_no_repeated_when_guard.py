@@ -1,10 +1,3 @@
-"""Lint: tasks that share a condition sit in one block guarded once.
-
-Two neighbouring tasks with the same ``when`` repeat a guard that a block
-states once, as ``sys-svc-wazuh-agent``'s ``tasks/main.yml`` does. Every task
-file in every role is checked, blocks, rescues and always sections included.
-"""
-
 from __future__ import annotations
 
 import unittest
@@ -31,7 +24,7 @@ def _repeats(tasks, where, found):
         condition = _condition(task)
         if condition and condition == previous:
             found.append(
-                f"{where}: {task.get('name', '<unnamed>')} repeats the guard {list(condition)}"
+                f"{where}: {task.get('name')} repeats the guard {list(condition)}"
             )
         previous = condition
         for section in ("block", "rescue", "always"):

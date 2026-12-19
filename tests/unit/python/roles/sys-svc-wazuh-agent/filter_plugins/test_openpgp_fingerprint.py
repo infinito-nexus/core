@@ -25,7 +25,7 @@ def expected(body):
     return digest.hexdigest().upper()
 
 
-def armor(packet, header=True):
+def armor(packet, header):
     lines = ["-----BEGIN PGP PUBLIC KEY BLOCK-----"]
     if header:
         lines += ["Version: test", ""]
@@ -38,7 +38,9 @@ def armor(packet, header=True):
 class TestOpenpgpFingerprint(unittest.TestCase):
     def test_old_format_packet_with_armor_header(self):
         packet = bytes([0x98, len(BODY)]) + BODY
-        self.assertEqual(openpgp.openpgp_fingerprint(armor(packet)), expected(BODY))
+        self.assertEqual(
+            openpgp.openpgp_fingerprint(armor(packet, header=True)), expected(BODY)
+        )
 
     def test_old_format_two_byte_length_without_header(self):
         body = bytes([4]) + bytes(300)
@@ -50,23 +52,29 @@ class TestOpenpgpFingerprint(unittest.TestCase):
     def test_new_format_packet(self):
         body = BODY[:150]
         packet = bytes([0xC6, len(body)]) + body
-        self.assertEqual(openpgp.openpgp_fingerprint(armor(packet)), expected(body))
+        self.assertEqual(
+            openpgp.openpgp_fingerprint(armor(packet, header=True)), expected(body)
+        )
 
     def test_new_format_two_octet_length(self):
         body = bytes([4]) + bytes(400)
         first, second = divmod(len(body) - 192, 256)
         packet = bytes([0xC6, first + 192, second]) + body
-        self.assertEqual(openpgp.openpgp_fingerprint(armor(packet)), expected(body))
+        self.assertEqual(
+            openpgp.openpgp_fingerprint(armor(packet, header=True)), expected(body)
+        )
 
     def test_only_the_primary_key_counts(self):
         subkey = bytes([0xB8, 3, 4, 9, 9])
         packet = bytes([0x98, len(BODY)]) + BODY + subkey
-        self.assertEqual(openpgp.openpgp_fingerprint(armor(packet)), expected(BODY))
+        self.assertEqual(
+            openpgp.openpgp_fingerprint(armor(packet, header=True)), expected(BODY)
+        )
 
     def test_rejects_other_versions_and_packets(self):
         for packet in (bytes([0x98, 3, 5, 1, 2]), bytes([0xB4, 3, 4, 1, 2])):
             with self.assertRaises(AnsibleFilterError):
-                openpgp.openpgp_fingerprint(armor(packet))
+                openpgp.openpgp_fingerprint(armor(packet, header=True))
         with self.assertRaises(AnsibleFilterError):
             openpgp.openpgp_fingerprint("not a key")
 
@@ -74,7 +82,13 @@ class TestOpenpgpFingerprint(unittest.TestCase):
         pinned = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))[
             "WAZUH_AGENT_GPG_KEY_FINGERPRINT"
         ]
-        self.assertRegex(pinned, r"^[0-9A-F]{40}$")
+        computed = openpgp.openpgp_fingerprint(
+            armor(bytes([0x98, len(BODY)]) + BODY, header=True)
+        )
+        self.assertEqual(len(pinned), len(computed))
+        self.assertEqual(
+            int(pinned, 16).to_bytes(len(computed) // 2, "big").hex().upper(), pinned
+        )
 
 
 if __name__ == "__main__":

@@ -1,12 +1,3 @@
-"""Lint: task files hold no Jinja statements; logic lives in a filter or a lookup.
-
-A ``{% if %}``, ``{% for %}`` or ``{% set %}`` inside a task value is code no
-test can call. Move it into a filter or lookup plugin, as
-``sys-svc-wazuh-agent`` reads its who-data state through
-``lookup('wazuh_agent_whodata_state', ...)``. The task files that still carry
-one are frozen in ``jinja_statements_baseline.yml``, which may only shrink.
-"""
-
 from __future__ import annotations
 
 import re

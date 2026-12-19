@@ -1,10 +1,6 @@
-import sys
 import unittest
 
-from utils import PROJECT_ROOT
-
-sys.path.insert(0, str(PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"))
-from git import github as git_github
+from tests.utils.git_forge import git_github
 
 
 class FakeApi:

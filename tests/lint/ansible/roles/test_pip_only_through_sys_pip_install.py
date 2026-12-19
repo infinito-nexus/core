@@ -1,10 +1,3 @@
-"""Lint: Python packages reach a host only through sys-pip-install and requirements files.
-
-``sys-pip-install`` is the one role that calls the ``pip`` module, and a pinned
-package list lives in a ``files/requirements*.txt`` Dependabot tracks, as the
-Wazuh agent's Docker listener does, never inline in a task or a var.
-"""
-
 from __future__ import annotations
 
 import re

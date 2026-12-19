@@ -52,27 +52,35 @@ _EMPTY = {
 }
 
 
-def _run(
-    roles_dir: Path,
-    wazuh: dict,
-    groups: dict | None = None,
-    scope: str | None = "deployment",
-    group_names: list | None = None,
-    collect_all: bool = True,
-) -> dict:
+_DEPLOYMENT_HOST = {
+    "groups": None,
+    "scope": "deployment",
+    "group_names": [],
+    "collect_all": True,
+}
+
+
+def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
     """Run the lookup against a temporary roles directory.
 
     Args:
         roles_dir: directory holding the role fixtures.
         wazuh: ``{role: services.wazuh}``; every key is an application. A
             ``bool`` is shorthand for ``{enabled: <bool>, rule_block: 101000}``.
-        groups: inventory groups; defaults to one host per application.
-        scope: the lookup's ``scope`` kwarg; ``None`` omits it.
-        group_names: this host's groups for ``scope=host``.
-        collect_all: ``services.svc-wazuh-agent.collection.all_apps``.
+        host: overrides of ``_DEPLOYMENT_HOST``:
+            groups: inventory groups; None means one host per application.
+            scope: the lookup's ``scope`` kwarg; ``None`` omits it.
+            group_names: this host's groups for ``scope=host``.
+            collect_all: ``services.svc-wazuh-agent.collection.all_apps``.
     """
+    unknown = set(host) - set(_DEPLOYMENT_HOST)
+    if unknown:
+        raise TypeError(f"unknown host settings: {sorted(unknown)}")
+    host = {**_DEPLOYMENT_HOST, **host}
+    groups = host["groups"]
     if groups is None:
         groups = {role: ["localhost"] for role in wazuh}
+    collect_all = host["collect_all"]
     applications = {role: {} for role in wazuh}
     blocks = {
         role: {"enabled": cfg, "rule_block": 101000} if isinstance(cfg, bool) else cfg
@@ -100,10 +108,10 @@ def _run(
         mock.patch("plugins.lookup.wazuh_ruleset.lookup_loader") as loader_mock,
     ):
         loader_mock.get.side_effect = _get
-        scope_kwargs = {} if scope is None else {"scope": scope}
+        scope_kwargs = {} if host["scope"] is None else {"scope": host["scope"]}
         return lm.run(
             [],
-            variables={"groups": groups, "group_names": group_names or []},
+            variables={"groups": groups, "group_names": host["group_names"]},
             **scope_kwargs,
         )[0]
 

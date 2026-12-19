@@ -2,11 +2,8 @@ import base64
 import hashlib
 import hmac
 import http.client
-import importlib
-import importlib.util
 import json
 import sqlite3
-import sys
 import tempfile
 import threading
 import time
@@ -16,19 +13,15 @@ import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from utils import PROJECT_ROOT
+from tests.utils import PROJECT_ROOT
+from tests.utils.git_forge import git_core as core
+from tests.utils.git_forge import git_github as github
+from tests.utils.git_forge import load_script
 
-SCRIPT_DIR = PROJECT_ROOT / "roles/web-svc-git-webhook/files/python"
-PACKAGE_DIR = PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"
-sys.path.insert(0, str(PACKAGE_DIR))
-sys.path.insert(0, str(SCRIPT_DIR))
-_spec = importlib.util.spec_from_file_location(
-    "git_webhook_receiver", SCRIPT_DIR / "receiver.py"
+receiver = load_script(
+    "git_webhook_receiver",
+    PROJECT_ROOT / "roles/web-svc-git-webhook/files/python/receiver.py",
 )
-receiver = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(receiver)
-github = importlib.import_module("git.github")
-core = importlib.import_module("git.core")
 
 SECRET = "test-secret"
 SIGNING = "whsec_" + base64.b64encode(SECRET.encode()).decode()

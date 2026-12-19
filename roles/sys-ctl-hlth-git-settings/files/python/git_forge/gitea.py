@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import urllib.parse
 
-from git.core import (
+from git_forge.core import (
     UNSUPPORTED,
     Api,
     CheckError,
@@ -12,7 +12,7 @@ from git.core import (
     signature_matches,
     workflows_on_pull_request_target,
 )
-from git.core import pushed_commits as core_pushed_commits
+from git_forge.core import pushed_commits as core_pushed_commits
 
 NAME = "gitea"
 OWNERS_TEAM = "Owners"

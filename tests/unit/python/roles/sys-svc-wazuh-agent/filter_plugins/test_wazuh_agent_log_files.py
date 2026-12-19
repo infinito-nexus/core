@@ -35,13 +35,24 @@ class TestWazuhAgentLogFiles(unittest.TestCase):
         collected = [
             {
                 "program": "web-app-discourse",
-                "files": [{"path": "/var/discourse/log/nginx/access.log", "rotate": False}],
+                "files": [
+                    {"path": "/var/discourse/log/nginx/access.log", "rotate": False}
+                ],
             },
-            {"program": "web-app-pretix", "files": [{"volume": "p", "pattern": "access.log", "rotate": True}]},
+            {
+                "program": "web-app-pretix",
+                "files": [{"volume": "p", "pattern": "access.log", "rotate": True}],
+            },
         ]
         self.assertEqual(
-            [(s["location"], s["rotate"]) for s in module.wazuh_agent_log_files(collected, "/d")],
-            [("/var/discourse/log/nginx/access.log", False), ("/d/volumes/p/_data/access.log", True)],
+            [
+                (s["location"], s["rotate"])
+                for s in module.wazuh_agent_log_files(collected, "/d")
+            ],
+            [
+                ("/var/discourse/log/nginx/access.log", False),
+                ("/d/volumes/p/_data/access.log", True),
+            ],
         )
 
     def test_a_moved_data_root_is_followed(self):

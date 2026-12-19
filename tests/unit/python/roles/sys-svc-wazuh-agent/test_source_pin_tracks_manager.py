@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 
 from utils import PROJECT_ROOT
@@ -6,6 +7,7 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 MANAGER_SERVICES = PROJECT_ROOT / "roles" / "web-app-wazuh" / ROLE_FILE_META_SERVICES
 AGENT_VARS = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / ROLE_FILE_VARS_MAIN
+SHA256_SIZE = hashlib.sha256().digest_size
 
 
 class TestSourcePinTracksManager(unittest.TestCase):
@@ -24,10 +26,10 @@ class TestSourcePinTracksManager(unittest.TestCase):
         pins = load_yaml_any(str(AGENT_VARS))["WAZUH_AGENT_SOURCE_PINS"]
         for version, pin in pins.items():
             with self.subTest(version=version):
-                self.assertRegex(pin["source"], r"^[0-9a-f]{64}$")
                 self.assertTrue(pin["deps"])
-                for digest in pin["deps"].values():
-                    self.assertRegex(digest, r"^[0-9a-f]{64}$")
+                for digest in [pin["source"], *pin["deps"].values()]:
+                    self.assertEqual(bytes.fromhex(digest).hex(), digest)
+                    self.assertEqual(len(bytes.fromhex(digest)), SHA256_SIZE)
 
 
 if __name__ == "__main__":

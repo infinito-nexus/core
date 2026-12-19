@@ -17,11 +17,9 @@ class TestLogrotate(unittest.TestCase):
         )
 
     def test_every_file_shares_one_bounded_copytruncate_block(self):
-        rendered = self.render(["/d/volumes/a/_data/access.log", "/d/volumes/b/_data/access.log"])
-        head, body = rendered.split("{", 1)
-        self.assertEqual(
-            head.split(), ["/d/volumes/a/_data/access.log", "/d/volumes/b/_data/access.log"]
-        )
+        files = [f"/d/volumes/{volume}/_data/access.log" for volume in ("a", "b")]
+        head, body = self.render(files).split("{", 1)
+        self.assertEqual(head.split(), files)
         for line in ("daily", "rotate 7", "maxsize 100M", "copytruncate", "missingok"):
             self.assertIn(line, [row.strip() for row in body.splitlines()])
 

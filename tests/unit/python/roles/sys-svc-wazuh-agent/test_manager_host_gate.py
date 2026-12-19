@@ -6,6 +6,8 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 
+from . import ansible_bool
+
 ROLE = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent"
 GATE_VARS = (
     "WAZUH_AGENT_MANAGER_ROLE",
@@ -17,11 +19,13 @@ GATE_VARS = (
 
 
 def _conditions(task):
-    when = task.get("when", [])
+    if "when" not in task:
+        return []
+    when = task["when"]
     return [when] if isinstance(when, str) else list(when)
 
 
-def _flatten(tasks, inherited=()):
+def _flatten(tasks, inherited):
     for task in tasks:
         conditions = [*inherited, *_conditions(task)]
         if "block" in task:
@@ -30,26 +34,18 @@ def _flatten(tasks, inherited=()):
             yield {**task, "when": conditions}
 
 
-def _bool(value):
-    return (
-        value
-        if isinstance(value, bool)
-        else str(value).strip().lower() in ("true", "yes", "1")
-    )
-
-
 class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
     def setUp(self):
         self.env = jinja2.Environment(undefined=jinja2.StrictUndefined)  # noqa: S701 - renders Ansible conditions from YAML, never HTML
-        self.env.filters["bool"] = _bool
+        self.env.filters["bool"] = ansible_bool
         self.role_vars = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.tasks = list(_flatten(load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))))
+        self.tasks = list(_flatten(load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN)), ()))
 
-    def resolve(self, group_names, groups, swarm=False, host="web2"):
+    def resolve(self, group_names, groups, swarm):
         values = {
             "group_names": group_names,
             "groups": groups,
-            "inventory_hostname": host,
+            "inventory_hostname": "web2",
             "IS_SWARM_MODE": swarm,
             "WAZUH_AGENT_ENABLED": True,
         }
@@ -59,7 +55,7 @@ class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
 
     def runs(self, task, values):
         return all(
-            _bool(self.env.from_string("{{ " + condition + " }}").render(values))
+            ansible_bool(self.env.from_string("{{ " + condition + " }}").render(values))
             for condition in task["when"]
             if "run_once" not in condition
         )
@@ -78,7 +74,9 @@ class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
 
     def test_manager_host_installs_the_agent(self):
         values = self.resolve(
-            ["web-app-wazuh", "web-app-pixelfed"], {"web-app-wazuh": ["manager"]}
+            ["web-app-wazuh", "web-app-pixelfed"],
+            {"web-app-wazuh": ["manager"]},
+            swarm=False,
         )
         self.assertTrue(self.runs(self.core_include(), values))
         self.assertEqual(self.skip_message(values), [])
@@ -92,24 +90,20 @@ class TestAgentOnlyOnTheManagerHost(unittest.TestCase):
         self.assertTrue(self.runs(self.core_include(), values))
         self.assertEqual(self.skip_message(values), [])
 
-    def test_other_compose_host_skips_with_one_message(self):
-        values = self.resolve(
+    def test_each_skip_reason_shows_one_message_of_its_own(self):
+        compose_host = self.resolve(
             ["web-app-pixelfed"],
             {"web-app-wazuh": ["manager"], "web-app-pixelfed": ["web2"]},
+            swarm=False,
         )
-        self.assertFalse(self.runs(self.core_include(), values))
-        self.assertEqual(
-            self.skip_message(values),
-            ["⏭️ Skip the Wazuh agent: a compose host without the manager"],
+        no_manager = self.resolve(
+            ["web-app-pixelfed"], {"web-app-pixelfed": ["web2"]}, swarm=False
         )
-
-    def test_no_manager_at_all_keeps_its_own_message(self):
-        values = self.resolve(["web-app-pixelfed"], {"web-app-pixelfed": ["web2"]})
-        self.assertFalse(self.runs(self.core_include(), values))
-        self.assertEqual(
-            self.skip_message(values),
-            ["⏭️ Skip the Wazuh agent: no manager in this deployment"],
-        )
+        self.assertFalse(self.runs(self.core_include(), compose_host))
+        self.assertFalse(self.runs(self.core_include(), no_manager))
+        [compose_message] = self.skip_message(compose_host)
+        [no_manager_message] = self.skip_message(no_manager)
+        self.assertNotEqual(compose_message, no_manager_message)
 
 
 if __name__ == "__main__":

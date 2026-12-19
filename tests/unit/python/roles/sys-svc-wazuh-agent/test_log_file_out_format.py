@@ -6,7 +6,9 @@ import jinja2
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 
-TEMPLATE = PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / "templates" / "ossec.conf.j2"
+TEMPLATE = (
+    PROJECT_ROOT / "roles" / "sys-svc-wazuh-agent" / "templates" / "ossec.conf.j2"
+)
 
 
 class TestLogFileOutFormat(unittest.TestCase):
@@ -33,12 +35,19 @@ class TestLogFileOutFormat(unittest.TestCase):
     def test_a_file_line_reaches_the_manager_under_the_app_tag(self):
         block = self.localfile(
             self.render(
-                [{"location": "/var/lib/docker/volumes/x_logs/_data/access.log", "program": "web-app-x"}]
+                [
+                    {
+                        "location": "/var/lib/docker/volumes/x_logs/_data/access.log",
+                        "program": "web-app-x",
+                    }
+                ]
             ),
             "/var/lib/docker/volumes/x_logs/_data/access.log",
         )
         self.assertIn("<log_format>syslog</log_format>", block)
-        self.assertIn("<out_format>$(timestamp) $(hostname) web-app-x: $(log)</out_format>", block)
+        self.assertIn(
+            "<out_format>$(timestamp) $(hostname) web-app-x: $(log)</out_format>", block
+        )
         self.assertIn('<label key="infinito.app">web-app-x</label>', block)
 
     def test_without_log_files_no_file_source_is_rendered(self):

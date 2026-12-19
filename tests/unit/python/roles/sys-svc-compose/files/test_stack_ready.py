@@ -28,58 +28,13 @@ counts the tasks carrying desired-state=running rather than reading that column.
 
 from __future__ import annotations
 
-import os
-import subprocess
-import tempfile
-import time
 import unittest
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from ._stack_ready_stub import run_gate
 
-GATE = (
-    PROJECT_ROOT
-    / "roles"
-    / "sys-svc-compose"
-    / "files"
-    / "shell"
-    / "swarm"
-    / "stack_ready.sh"
-)
-STUB = """#!/usr/bin/env bash
-case "$1 $2" in
-"stack services") printf '%s' "${STACK_SERVICES}" ;;
-"service inspect")
-	case "$4" in
-	*UpdatedAt*) printf '%s' "${SERVICE_UPDATED_AT}" ;;
-	*StartedAt*)
-		[ -n "${INSPECT_STARTEDAT_FAILS}" ] && exit 1
-		printf '%s' "${SERVICE_INSPECT}"
-		;;
-	*) printf '%s' "${SERVICE_INSPECT_PLAIN:-${SERVICE_INSPECT}}" ;;
-	esac
-	;;
-"service logs")
-	[ -n "${SERVICE_LOGS_FAILS}" ] && { echo "logs unavailable"; exit 1; }
-	printf '%s' "${SERVICE_LOGS}"
-	;;
-"service ps")
-	case "$*" in
-	*'{{.Name}}.{{.ID}}'*) printf '%s' "${TASK_CONTAINERS}" ;;
-	*'desired-state=running'*)
-		printf '%s' "${SERVICE_RUNNING}" | awk -F'|' -v s="$3" '$1 == s { print $2 }'
-		;;
-	*'{{.Name}}|{{.CurrentState}}|{{.Error}}'*) printf '%s' "${SERVICE_ERRORS}" ;;
-	*) printf '%s' "${SERVICE_PS}" ;;
-	esac
-	;;
-esac
-exit 0
-"""
-DIAGNOSE = (
-    PROJECT_ROOT / "roles" / "sys-svc-compose" / "files" / "shell" / "diagnose.sh"
-)
-
+if TYPE_CHECKING:
+    import subprocess
 
 WEB_THREE_RUNNING = (
     "demo_web|Running 2 minutes ago\n"
@@ -89,94 +44,7 @@ WEB_THREE_RUNNING = (
 
 
 class TestStackReady(unittest.TestCase):
-    def _run(
-        self,
-        services: str,
-        service_ps: str = "",
-        service_errors: str = "",
-        service_inspect: str = "",
-        service_running: str = "",
-        churning: int = 0,
-        updated_at: str | None = None,
-        deploy_since: str = "",
-        deployed_services: str = "",
-        inspect_startedat_fails: bool = False,
-        service_inspect_plain: str = "",
-        service_logs: str = "",
-        service_logs_fails: bool = False,
-        task_containers: str = "",
-        journal: str = "",
-    ) -> subprocess.CompletedProcess:
-        """Poll the gate once, ``churning`` seconds into a non-converged deploy.
-
-        Args:
-            services: ``docker stack services`` table the stub returns.
-            service_ps: verbose ``docker service ps`` table for the report.
-            service_errors: ``name|current state|error`` rows, newest first.
-            service_inspect: ``name update-state`` rows for the latched check.
-            service_running: ``service|current state`` rows carrying
-                desired-state=running, one per task of the current spec.
-            churning: seconds since the deploy bumped the service ``UpdatedAt``.
-            updated_at: raw ``UpdatedAt`` epoch, overriding ``churning``.
-            deploy_since: epoch seconds the deploy stamped before it ran.
-            deployed_services: space-separated services the deploy reported
-                creating or updating.
-            inspect_startedat_fails: reject the StartedAt format, as an older
-                docker would.
-            service_inspect_plain: rows the fallback format returns.
-            service_logs: output ``docker service logs`` returns.
-            service_logs_fails: make ``docker service logs`` fail.
-            task_containers: ``<service>.<slot>.<task id>`` rows, one per task container.
-            journal: what ``journalctl`` prints for those containers.
-        """
-        if updated_at is None:
-            updated_at = str(int(time.time()) - churning)
-        with tempfile.TemporaryDirectory() as tmp:
-            stub_bin = Path(tmp) / "bin"
-            stub_bin.mkdir()
-            docker = stub_bin / "docker"
-            docker.write_text(STUB)
-            docker.chmod(0o755)
-            timeout = stub_bin / "timeout"
-            timeout.write_text('#!/usr/bin/env bash\nshift\nexec "$@"\n')
-            timeout.chmod(0o755)
-            journalctl = stub_bin / "journalctl"
-            journalctl.write_text('#!/usr/bin/env bash\nprintf "%s" "${JOURNAL}"\n')
-            journalctl.chmod(0o755)
-            diagnose = stub_bin / "diagnose"
-            diagnose.write_text(read_text(str(DIAGNOSE)))
-            diagnose.chmod(0o755)
-            (stub_bin / "diagnose.env").write_text("LOG_LINES=50\n")
-
-            env = dict(os.environ)
-            env.update(
-                STACK="demo",
-                FATAL_GRACE="180",
-                STACK_SERVICES=services,
-                SERVICE_PS=service_ps,
-                SERVICE_ERRORS=service_errors,
-                SERVICE_INSPECT=service_inspect,
-                SERVICE_RUNNING=service_running,
-                SERVICE_UPDATED_AT=updated_at,
-                DEPLOY_SINCE=deploy_since,
-                DEPLOYED_SERVICES=deployed_services,
-                INSPECT_STARTEDAT_FAILS="1" if inspect_startedat_fails else "",
-                SERVICE_INSPECT_PLAIN=service_inspect_plain,
-                DIAGNOSE=str(diagnose),
-                TASK_CONTAINERS=task_containers,
-                JOURNAL=journal,
-                SERVICE_LOGS=service_logs,
-                SERVICE_LOGS_FAILS="1" if service_logs_fails else "",
-                PATH=f"{stub_bin}:{env['PATH']}",
-                BASH_ENV="",
-            )
-            return subprocess.run(
-                ["bash", str(GATE)],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+    _run = staticmethod(run_gate)
 
     def test_a_service_with_no_update_in_flight_converges(self) -> None:
         proc = self._run(

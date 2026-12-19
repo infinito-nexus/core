@@ -1,19 +1,12 @@
 import contextlib
 import io
 import json
-import sys
 import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
 
-from utils import PROJECT_ROOT
-
-sys.path.insert(0, str(PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"))
-from git import core as git_core
-from git import gitea as git_gitea
-from git import github as git_github
-from git import gitlab as git_gitlab
+from tests.utils.git_forge import git_core, git_gitea, git_github, git_gitlab
 
 
 class TestFailureReason(unittest.TestCase):

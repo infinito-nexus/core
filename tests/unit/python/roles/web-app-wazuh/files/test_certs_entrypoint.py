@@ -28,12 +28,11 @@ def openssl(*args):
 
 
 def issue(out, name, ca, days):
-    """Write <name>.pem and <name>-key.pem signed by the CA at <ca>.pem/<ca>.key.
-
+    """
     Args:
         out: directory the certificates live in.
-        name: file stem of the issued certificate.
-        ca: file stem of the signing CA.
+        name: file stem of the issued <name>.pem and <name>-key.pem.
+        ca: file stem of the signing CA's <ca>.pem and <ca>.key.
         days: validity of the issued certificate.
     """
     key = out / f"{name}-key.pem"

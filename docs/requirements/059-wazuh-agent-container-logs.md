@@ -12,7 +12,7 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 
 - [ ] Under normal load, 1,000 of 1,000 numbered events from an opted-in app arrive in the Wazuh archive, none missing and none duplicated.
 - [ ] Every deploy sends an HTTP canary through each opted-in app's real log path, and the deploy fails if the matching alert does not reach the alert index in time.
-- [ ] The manager host's agent collects the container logs of every app that renders a compose file by default; an app leaves only through `services.wazuh.enabled: false` with a documented `reason`. Pointer: `collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py), [test_wazuh_ruleset.py](../../tests/unit/python/plugins/lookup/test_wazuh_ruleset.py), [test_wazuh_opt_out.py](../../tests/lint/ansible/services/test_wazuh_opt_out.py), [web-app-wazuh README](../../roles/web-app-wazuh/README.md#log-collection).
+- [ ] The manager host's agent collects the container logs of every app that renders a compose file by default; an app leaves only through `services.wazuh.enabled: false` with a documented `reason`. Pointer: `collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py), [test_wazuh_ruleset.py](../../tests/unit/python/plugins/lookup/test_wazuh_ruleset.py), [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py), [web-app-wazuh README](../../roles/web-app-wazuh/README.md#log-collection).
 - [ ] Each app with an HTTP access log on stdout declares `services.wazuh.canary`.
 - [ ] The deploy's per-app canary covers each app that declares `services.wazuh.canary`.
 - [ ] Canary coverage in the [web-app-wazuh README](../../roles/web-app-wazuh/README.md) lists every role with a published local HTTP port, where its logs reach Wazuh (stdout, a file on a volume, a host path) and whether the canary covers it, with the reason when not; [canary-evidence.md](../../roles/web-app-wazuh/docs/canary-evidence.md) holds the image and source checks.
@@ -21,7 +21,7 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 
 - [ ] Every container logs to journald with its `application_id` as tag and the `DOCKER_LOG_LABEL` label. Pointer: [container_logging.py](../../plugins/lookup/container_logging.py).
 - [ ] Every event carries its app tag as a decoded field, and identical message text from two tags stays two separate alerts.
-- [ ] CI rejects a collected role whose tag is reserved or contains `systemd`, or whose entity, and so its decoder, another collected role shares. Pointer: `tag_errors` in [wazuh.py](../../utils/roles/applications/services/wazuh/__init__.py), [test_wazuh_tags.py](../../tests/lint/ansible/services/test_wazuh_tags.py).
+- [ ] CI rejects a collected role whose tag is reserved or contains `systemd`, or whose entity, and so its decoder, another collected role shares. Pointer: `tag_errors` in [wazuh.py](../../utils/roles/applications/services/wazuh/__init__.py), [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py).
 - [ ] Docker lifecycle events (start, stop, die, exec) are attributed to their app through the compose project or swarm stack label, and health-check execs raise no alert.
 - [ ] A live OOM kill is attributed to its app on a real host.
   - Open: proven by logtest only (block + 96 samples); the dev stack's nested Docker emits no `oom` event, so a real host must run it.
@@ -32,7 +32,7 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
 - [ ] Keycloak's and the front proxy's container logs reach Wazuh, attributed to their own role's tag. Pointer: every role with a compose file is collected (`collected` in [wazuh_ruleset.py](../../plugins/lookup/wazuh_ruleset.py)), and both log through [container_logging.py](../../plugins/lookup/container_logging.py).
 - [ ] Keycloak auth events and the front proxy's access lines raise their own rules, and a proxy line is attributed to the app of its vhost. Pointer: [keycloak rules.xml](../../roles/web-app-keycloak/files/wazuh/rules.xml), [openresty rules.xml](../../roles/svc-prx-openresty/files/wazuh/rules.xml), `$infinito_app` in [nginx_ssl_header.j2](../../roles/sys-front-tls/templates/nginx_ssl_header.j2) and [nginx.conf.j2](../../roles/sys-svc-webserver-core/templates/nginx.conf.j2), their samples.
   - Open: every vhost setting `$infinito_app` is not yet proven by a deploy.
-- [ ] File-only apps log to a host path the agent reads. Pointer: `log_files` on a volume in `meta/volumes.yml`, [log_files.py](../../utils/roles/applications/services/wazuh/log_files.py), [wazuh_agent_log_files.py](../../roles/sys-svc-wazuh-agent/filter_plugins/wazuh_agent_log_files.py), [test_wazuh_log_files.py](../../tests/lint/ansible/services/test_wazuh_log_files.py).
+- [ ] File-only apps log to a host path the agent reads. Pointer: `log_files` on a volume in `meta/volumes.yml`, [log_files.py](../../utils/roles/applications/services/wazuh/log_files.py), [wazuh_agent_log_files.py](../../roles/sys-svc-wazuh-agent/filter_plugins/wazuh_agent_log_files.py), [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py).
   - Note: Decidim's `production.log` was dropped because Rails logs only to STDOUT there and never writes the file. The file users are the apps whose access log is a file (Nexus, Checkmk, Confluence, Jira, XWiki, Hermes, Pretix, Snipe-IT, FusionDirectory, OnlyOffice, Stalwart) and Discourse through `services.wazuh.host_log_files`. See [canary-evidence.md](../../roles/web-app-wazuh/docs/canary-evidence.md).
 - [ ] No app's events reach Wazuh through both journald and a host log file.
 - [ ] A log file the app does not rotate sets `log_rotate: true` and gets the agent's logrotate drop-in.
@@ -91,11 +91,11 @@ Implementing PR: [infinito-nexus/core#1231](https://github.com/infinito-nexus/co
   - Open: the adapters and the unsupported alert are proven against a stub (run `20261105T085911Z`, rule 100164). An inventory cannot yet configure a Gitea or GitLab expected state for the timer, and the live proof is CI only.
 - [ ] The deployed code check verifies checkouts whose origin is Gitea or GitLab through that provider's commit-signature API.
   - Open: proven against a stub (run `20261105T080622Z`); the live proof is CI only.
-- [ ] The provider is chosen per checkout and per webhook path in config; adding a provider takes one adapter and its tests, with no change to the shared core, the rules or the logged fields. Pointer: `provider()` registry in [git/core.py](../../roles/sys-ctl-hlth-git-settings/files/python/git/core.py), one adapter each with its test, e.g. [test_gitea.py](../../tests/unit/python/roles/sys-ctl-hlth-git-settings/files/git/test_gitea.py).
+- [ ] The provider is chosen per checkout and per webhook path in config; adding a provider takes one adapter and its tests, with no change to the shared core, the rules or the logged fields. Pointer: `provider()` registry in [git_forge/core.py](../../roles/sys-ctl-hlth-git-settings/files/python/git_forge/core.py), one adapter each with its test, e.g. [test_gitea.py](../../tests/unit/python/roles/sys-ctl-hlth-git-settings/files/git_forge/test_gitea.py).
 
 ### H. OWASP coverage
 
-- [ ] Each OWASP Top 10:2025 category with a detectable signal maps to a rule or module, with a logtest sample and an owasp group tag. Pointer: [owasp.yml](../../roles/web-app-wazuh/files/wazuh/owasp.yml), [owasp.py](../../utils/roles/applications/services/wazuh/owasp.py), [test_wazuh_owasp.py](../../tests/lint/ansible/services/test_wazuh_owasp.py).
+- [ ] Each OWASP Top 10:2025 category with a detectable signal maps to a rule or module, with a logtest sample and an owasp group tag. Pointer: [owasp.yml](../../roles/web-app-wazuh/files/wazuh/owasp.yml), [owasp.py](../../utils/roles/applications/services/wazuh/owasp.py), [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py).
 
 ### I. Secrets
 

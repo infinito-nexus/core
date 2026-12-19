@@ -34,7 +34,7 @@ GIT_WEBHOOK_PROVIDERS:
     token: "{{ lookup('config', application_id, 'secrets.credentials.gitlab_token', '') }}"
 GIT_WEBHOOK_RECEIVER_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'receiver.py'] | path_join }}"
 GIT_WEBHOOK_RECEIVER_TARGET: "{{ lookup('volume', application_id, 'receiver').target }}"
-GIT_WEBHOOK_PACKAGE_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'git'] | path_join }}"
+GIT_WEBHOOK_PACKAGE_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'git_forge'] | path_join }}"
 GIT_WEBHOOK_PACKAGE_TARGET: "{{ lookup('volume', application_id, 'git_core').target | dirname }}"
 GIT_WEBHOOK_TEST_WAZUH: "{{ 'web-app-wazuh' in group_names }}"
 GIT_WEBHOOK_SETTINGS_RULE_IDS: "{{ lookup('wazuh_ruleset', scope='host').rule_ids.git_settings }}"

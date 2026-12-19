@@ -1,10 +1,6 @@
-import sys
 import unittest
 
-from utils import PROJECT_ROOT
-
-sys.path.insert(0, str(PROJECT_ROOT / "roles/sys-ctl-hlth-git-settings/files/python"))
-from git import gitlab as git_gitlab
+from tests.utils.git_forge import git_gitlab
 
 API = "https://gitlab.example.org/api/v4"  # nocheck: url
 
@@ -86,7 +82,7 @@ class TestGitlabSettings(unittest.TestCase):
 
 
 class TestGitlabWebhook(unittest.TestCase):
-    def signed(self, body, stamp, key=b"key"):
+    def signed(self, body, stamp, key):
         import base64
         import hashlib
         import hmac
@@ -103,7 +99,9 @@ class TestGitlabWebhook(unittest.TestCase):
 
         secret = "whsec_" + base64.b64encode(b"key").decode()
         self.assertIsNone(
-            git_gitlab.webhook_verify(self.signed(b"{}", 1000), b"{}", secret, 1000)
+            git_gitlab.webhook_verify(
+                self.signed(b"{}", 1000, b"key"), b"{}", secret, 1000
+            )
         )
         self.assertEqual(
             git_gitlab.webhook_verify(
@@ -113,7 +111,7 @@ class TestGitlabWebhook(unittest.TestCase):
         )
         self.assertEqual(
             git_gitlab.webhook_verify(
-                self.signed(b"{}", 1000), b"{}", secret, 1000 + 301
+                self.signed(b"{}", 1000, b"key"), b"{}", secret, 1000 + 301
             ),
             "replay",
         )

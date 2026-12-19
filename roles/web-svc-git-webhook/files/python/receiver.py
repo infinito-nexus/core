@@ -2,7 +2,7 @@
 
 Every line goes to stdout, so it reaches journald and the Wazuh agent under the container's tag.
 Only an allowlist of fields is logged, never a raw payload. Each provider posts to its own path and
-is verified and reduced by its own adapter in the git package; the logged fields are shared.
+is verified and reduced by its own adapter in the git_forge package; the logged fields are shared.
 
 Env (all required):
     WEBHOOK_PROVIDERS     JSON: path to {provider, secret, api_url, token}; a provider without a secret is not served
@@ -29,7 +29,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from git.core import CheckError, provider
+from git_forge.core import CheckError, provider
 
 LOG_LOCK = threading.Lock()
 STATE_LOCK = threading.Lock()

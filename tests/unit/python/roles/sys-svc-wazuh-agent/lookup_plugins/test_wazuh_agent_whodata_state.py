@@ -35,7 +35,7 @@ class TestWhodataState(unittest.TestCase):
         cls.started = role_vars["WAZUH_AGENT_SYSCHECK_STARTED"]
         cls.codes = role_vars["WAZUH_AGENT_WHODATA_CODES"]
 
-    def state(self, log, mode="auto", active=True):
+    def state(self, log, mode, active):
         return self.mod.whodata_state(log, mode, active, self.started, self.codes)
 
     def test_inactive_reports_why(self):
@@ -48,20 +48,27 @@ class TestWhodataState(unittest.TestCase):
 
     def test_no_start_line_is_unknown(self):
         self.assertEqual(
-            self.state("(6048)"), "whodata=unknown reason=no-syscheckd-start-in-log"
+            self.state("(6048)", "auto", True),
+            "whodata=unknown reason=no-syscheckd-start-in-log",
         )
 
     def test_verdict_comes_from_the_code_in_the_log(self):
         log = f"x (6048) y\n{self.started} (pid: 1)\n"
-        self.assertEqual(self.state(log), "whodata=ebpf reason=healthcheck-passed")
+        self.assertEqual(
+            self.state(log, "auto", True), "whodata=ebpf reason=healthcheck-passed"
+        )
 
     def test_codes_order_decides_between_two_verdicts(self):
         log = f"(6913) (6019)\n{self.started} (pid: 1)\n"
-        self.assertEqual(self.state(log), "whodata=audit reason=engine-started")
+        self.assertEqual(
+            self.state(log, "auto", True), "whodata=audit reason=engine-started"
+        )
 
     def test_start_without_verdict_is_unknown(self):
         log = f"(9203)\n{self.started} (pid: 1)\n"
-        self.assertEqual(self.state(log), "whodata=unknown reason=no-verdict-in-log")
+        self.assertEqual(
+            self.state(log, "auto", True), "whodata=unknown reason=no-verdict-in-log"
+        )
 
     def test_lookup_reads_the_role_vars(self):
         lookup = self.mod.LookupModule()

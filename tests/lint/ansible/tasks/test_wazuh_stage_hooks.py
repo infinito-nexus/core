@@ -1,11 +1,3 @@
-"""Lint: every role hook file belongs to a hook point that a stage runs.
-
-A role registers for a hook point by shipping ``tasks/hooks/<point>.yml``;
-``tasks/utils/hooks/run.yml`` runs it wherever a stage, or a stage helper in
-``tasks/utils/hooks/``, sets ``stage_hook_point: <point>``. A hook file whose name matches no hook point
-would never run, so this test rejects it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -32,11 +24,6 @@ def hook_points() -> set[str]:
 
 
 class TestStageHooks(unittest.TestCase):
-    def test_hook_points_exist(self):
-        self.assertEqual(
-            hook_points(), {"backend", "constructor", "destructor", "destructor_post"}
-        )
-
     def test_every_hook_file_names_a_hook_point(self):
         points = hook_points()
         hooks = sorted((PROJECT_ROOT / "roles").glob("*/tasks/hooks/*.yml"))

@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from git.core import CheckError, emit, provider, read_token
+from git_forge.core import CheckError, emit, provider, read_token
 
 USER_AGENT = "infinito-deployed-code"
 MAX_VALUE = 300
@@ -148,7 +148,7 @@ class Forge:
     """One provider's adapter and API client, as a checkout's signature check uses them.
 
     Args:
-        name: the provider, one of git_core.PROVIDERS.
+        name: the provider, one of git_forge.core.PROVIDERS.
         settings: its ``api_url`` and ``token_file``; an empty API URL means the provider is not configured on this host. Only a test sets ``plain_http_host``, its API stub's host, absent in production so only https is opened.
         timeout: seconds per API request.
     """

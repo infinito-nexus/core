@@ -1,12 +1,3 @@
-"""Lint: role configuration lives in meta/services.yml, never in defaults/main.yml.
-
-A role reads its settings from ``services.<entity>`` in ``meta/services.yml``
-through ``vars/main.yml``, so the inventory and the configuration UI see every
-setting in one place. The roles that still carry a ``defaults/main.yml`` are
-frozen in ``defaults_main_baseline.yml``: no other role may add one, and a
-baseline entry whose file is gone fails too, so the list only ever shrinks.
-"""
-
 from __future__ import annotations
 
 import unittest
