@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import subprocess
@@ -44,13 +45,17 @@ def _table(*sockets: tuple[str, int]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _id(name: str) -> str:
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
 def _network(name: str, ipv6: bool, members: list[str]) -> dict:
     config = [{"Subnet": SUBNET4}] + ([{"Subnet": SUBNET6}] if ipv6 else [])
     return {
         "Name": name,
         "EnableIPv6": ipv6,
         "IPAM": {"Config": config},
-        "Containers": {f"id-{m}": {"Name": m} for m in members},
+        "Containers": {_id(m): {"Name": m} for m in members},
     }
 
 
@@ -117,6 +122,18 @@ class TestTargets(unittest.TestCase):
 
     def test_no_network_means_no_target(self):
         self.assertEqual([], targets(FakeDocker([], {}, SWEEP_OK), INFINITO))
+
+    def test_swarm_endpoints_that_are_no_container_are_left_out(self):
+        network = _network("matomo", True, ["matomo"])
+        network["Containers"]["lb-matomo"] = {"Name": "matomo-endpoint"}
+        network["Containers"]["ingress-sbox"] = {"Name": "ingress-endpoint"}
+        self.assertEqual(
+            [TARGET], targets(FakeDocker([network], {}, SWEEP_OK), INFINITO)
+        )
+
+    def test_the_swarm_gateway_bridge_is_left_out(self):
+        gateway = _network(reachability.SWARM_GATEWAY, True, ["matomo"])
+        self.assertEqual([], targets(FakeDocker([gateway], {}, SWEEP_OK), INFINITO))
 
     def test_a_dual_stack_network_without_ipv4_is_refused(self):
         network = _network("matomo", True, ["matomo"])
