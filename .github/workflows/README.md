@@ -332,16 +332,23 @@ Under act these steps are skipped: the deploy draws its engine and refreshes the
 
 ### Upgrade
 
-`upgrade` names a commit or branch of the repository a compose row deploys
-first. The row checks it out, initialises the inventory and deploys with that
-code, then returns to the commit under test, which deploys over it with
-`--migrate` on the same host and inventory, so its backup runs after the
-migration stopped the stacks. The row prints the inner networks
-before and after, and fails when a named volume of the release is gone or
-carries another creation time afterwards. A row needs exactly one pinned
-variant, because a later round purges the entities of the first, and it skips
-the recover drill, whose restore recreates the volumes the check compares. A
-swarm or host row fails at once.
+`upgrade` names a commit or branch of the repository a compose or swarm row
+deploys first. A compose row checks it out, initialises the inventory and
+deploys with that code, then returns to the commit under test, which deploys
+over it with `--migrate` on the same host and inventory, so its backup runs
+after the migration stopped the stacks. A swarm row runs the whole matrix of
+that code, backup drill included, then the sync pass of the commit under test
+over the release's inventory with `--migrate`, and its update pass. The row
+prints the networks of the inner Docker, or of every swarm node, before and
+after, and fails when a named volume of the release is gone or carries another
+creation time afterwards, or when the sync pass of the commit under test
+changes a rendered file beyond the subnet moves and
+[allow.yml](../../cli/meta/ci/upgrade/parity/allow.yml). A row needs exactly
+one pinned variant, because a later round purges the entities of the first,
+and it skips the recover drill, on a swarm row the backup drill of the commit
+under test, whose restore recreates the volumes the check compares. A swarm
+row also needs `ip_flavor=legacy` and the direct transport, and a host row
+fails at once.
 
 Only [call-test-deploy.yml](call-test-deploy.yml) takes the input, so an upgrade
 is dispatched on it directly, once a run on the same commit has built its
@@ -357,7 +364,7 @@ gh workflow run call-test-deploy.yml --ref <branch> \
 
 ### IP flavor
 
-`ip_flavor` selects the address families of every compose row. `legacy`, the
+`ip_flavor` selects the address families of every compose and swarm row. `legacy`, the
 default, keeps the repository's `NETWORK_IP_FAMILIES` and an IPv4-only stack
 bridge; `standard` bakes `[ipv6, ipv4]` into the row's host_vars next to the
 `NETWORK_ULA_PREFIX` provisioning pins there. It also layers
@@ -376,14 +383,32 @@ its IPv6 /64 or an Alpine client not over its IPv4 subnet
 and when a container on the stack bridge that routes those /64s via the
 infinito container reaches a port without an IPv6 publish
 ([cli/meta/ci/ipv6/isolation](../../cli/meta/ci/ipv6/isolation/__init__.py)).
-A swarm or host row fails at once, because
-Swarm does not carry IPv6 yet. Like `upgrade`, only
+On a swarm row the lab network and every node get an IPv6 address, and the
+same probes run on the manager and both workers, followed by a port scan of
+the edge ([00_one.sh](../../scripts/tests/deploy/swarm/routine/00_one.sh)).
+A host row fails at once. Like `upgrade`, only
 [call-test-deploy.yml](call-test-deploy.yml) takes the input:
 
 ```bash
 gh workflow run call-test-deploy.yml --ref <branch> \
   -f priority='web-app-matomo#0@compose+clearnet%debian/ext4:amd64&direct' \
   -f ip_flavor=standard
+```
+
+`ip_flavor_from` switches a compose or swarm row between the flavors: the row
+deploys the flavor it names first, on a dual-stack stack or lab, and the
+following full cycle or update pass deploys `ip_flavor` with `--migrate`. The
+row runs the probes of `ip_flavor`; a switch to `legacy` fails when a network
+or a container of an inner Docker keeps IPv6, and a compose row also when a
+named volume or the IPv4 subnet of a network does not survive. Like `upgrade`,
+a switch needs one pinned variant and skips the recover drill on a compose
+row; it does not combine with `upgrade`, and a host row, an unknown flavor or
+`ip_flavor_from` equal to `ip_flavor` fails at once:
+
+```bash
+gh workflow run call-test-deploy.yml --ref <branch> \
+  -f priority='web-app-matomo#0@swarm+clearnet%debian/ext4:amd64&direct' \
+  -f ip_flavor_from=legacy -f ip_flavor=standard
 ```
 
 ### Stopping on failure
