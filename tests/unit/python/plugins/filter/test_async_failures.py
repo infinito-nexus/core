@@ -1,3 +1,4 @@
+# covers: plugins/filter/async_failures.py
 import unittest
 
 from plugins.filter.async_failures import async_failures

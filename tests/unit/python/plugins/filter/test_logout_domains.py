@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.filter.logout_domains import FilterModule

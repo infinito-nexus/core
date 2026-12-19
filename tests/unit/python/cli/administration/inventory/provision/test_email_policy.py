@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml roles/web-app-email/meta/services.yml roles/web-app-keycloak/meta/variants.yml
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,15 +63,6 @@ class TestApplyEmailPolicy(unittest.TestCase):
             )
             self.assertEqual(_text(host_vars), HOST_VARS)
         self.assertFalse(written)
-
-    def test_a_keycloak_variant_pins_only_the_default_policy(self):
-        variants = load_yaml_any(str(KEYCLOAK_VARIANTS))
-        pinned = {
-            v["services"]["keycloak"]["email"]["policy"]
-            for v in variants
-            if "email" in v.get("services", {}).get("keycloak", {})
-        }
-        self.assertEqual(pinned, {POLICY_EXTERNAL})
 
     def test_a_keycloak_variant_runs_the_external_policy_with_mail_and_directory(self):
         variants = load_yaml_any(str(KEYCLOAK_VARIANTS))

@@ -1,3 +1,4 @@
+# covers: agents/firewall/roles.yml agents/roles/maintainer/agent.yml agents/roles/maintainer/cron.yml ansible.cfg
 from __future__ import annotations
 
 import unittest

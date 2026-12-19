@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 from __future__ import annotations
 
 import unittest
@@ -35,8 +36,24 @@ def compose(mode, **kwargs):
     )
 
 
-def attachment(**kwargs):
+MAIL_REGISTRY = {
+    "email": {
+        "role": "web-app-stalwart",
+        "entity_name": "stalwart",
+        "overlay": {
+            "modes": ["compose", "swarm"],
+            "topology": "shared_net",
+            "consumer": {"key": "email"},
+        },
+    },
+}
+MAIL_CONSUMER = {"services.email.enabled": True, "services.email.shared": True}
+
+
+def attachment(registry=None, consumer=None, **kwargs):
     """Args:
+    registry: the service registry; empty when None.
+    consumer: config paths the role answers besides its subnet.
     kwargs: the internal network arguments of ``container_networks``.
 
     Returns:
@@ -45,9 +62,11 @@ def attachment(**kwargs):
     rendered = render_container_networks(
         application_id=APP,
         deployment_mode="compose",
-        registry={},
+        registry=registry or {},
         entity_name=_entity_name,
-        lookup_config=_const_lookup_config(**{"networks.local.subnet": SUBNET}),
+        lookup_config=_const_lookup_config(
+            **{"networks.local.subnet": SUBNET, **(consumer or {})}
+        ),
         lookup_database=_const_lookup_database(),
         **kwargs,
     )
@@ -114,6 +133,44 @@ class TestInternalNetworks(unittest.TestCase):
     def test_the_egress_member_also_joins_default_without_an_alias(self):
         self.assertEqual(
             attachment(internal="export", egress=True), {"export": {}, "default": {}}
+        )
+
+    def test_the_egress_joins_the_role_network_a_reached_host_names(self):
+        self.assertEqual(
+            attachment(
+                MAIL_REGISTRY,
+                MAIL_CONSUMER,
+                internal="export",
+                egress=True,
+                reach=("auth.example.onion", "stalwart", "stalwart"),
+            ),
+            {"export": {}, "default": {}, "stalwart": {}},
+        )
+
+    def test_negative_control_a_reached_host_outside_the_role_networks_adds_none(self):
+        self.assertEqual(
+            attachment(
+                MAIL_REGISTRY,
+                MAIL_CONSUMER,
+                internal="export",
+                egress=True,
+                reach=("mail.example.com",),
+            ),
+            {"export": {}, "default": {}},
+        )
+        self.assertEqual(
+            attachment(
+                MAIL_REGISTRY, internal="export", egress=True, reach=("stalwart",)
+            ),
+            {"export": {}, "default": {}},
+        )
+
+    def test_negative_control_a_member_without_egress_ignores_reach(self):
+        self.assertEqual(
+            attachment(
+                MAIL_REGISTRY, MAIL_CONSUMER, internal="export", reach=("stalwart",)
+            ),
+            {"export": {}},
         )
 
     def test_a_served_internal_network_is_joined_next_to_the_role_networks(self):

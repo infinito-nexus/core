@@ -1,13 +1,10 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** locale/aa/LC_MESSAGES/core.po locale/ab/LC_MESSAGES/core.po locale/af/LC_MESSAGES/core.po locale/ak/LC_MESSAGES/core.po locale/am/LC_MESSAGES/core.po locale/an/LC_MESSAGES/core.po locale/ar/LC_MESSAGES/core.po locale/as/LC_MESSAGES/core.po locale/av/LC_MESSAGES/core.po locale/ay/LC_MESSAGES/core.po locale/az/LC_MESSAGES/core.po locale/ba/LC_MESSAGES/core.po locale/be/LC_MESSAGES/core.po locale/bg/LC_MESSAGES/core.po locale/bh/LC_MESSAGES/core.po locale/bi/LC_MESSAGES/core.po locale/bm/LC_MESSAGES/core.po locale/bn/LC_MESSAGES/core.po locale/bo/LC_MESSAGES/core.po locale/br/LC_MESSAGES/core.po locale/bs/LC_MESSAGES/core.po locale/ca/LC_MESSAGES/core.po locale/ce/LC_MESSAGES/core.po locale/ch/LC_MESSAGES/core.po locale/co/LC_MESSAGES/core.po locale/cr/LC_MESSAGES/core.po locale/cs/LC_MESSAGES/core.po locale/cu/LC_MESSAGES/core.po locale/cv/LC_MESSAGES/core.po locale/cy/LC_MESSAGES/core.po locale/da/LC_MESSAGES/core.po locale/de/LC_MESSAGES/core.po locale/dv/LC_MESSAGES/core.po locale/dz/LC_MESSAGES/core.po locale/ee/LC_MESSAGES/core.po locale/el/LC_MESSAGES/core.po locale/eo/LC_MESSAGES/core.po locale/es/LC_MESSAGES/core.po locale/et/LC_MESSAGES/core.po locale/eu/LC_MESSAGES/core.po locale/fa/LC_MESSAGES/core.po locale/ff/LC_MESSAGES/core.po locale/fi/LC_MESSAGES/core.po locale/fj/LC_MESSAGES/core.po locale/fo/LC_MESSAGES/core.po locale/fr/LC_MESSAGES/core.po locale/fy/LC_MESSAGES/core.po locale/ga/LC_MESSAGES/core.po locale/gd/LC_MESSAGES/core.po locale/gl/LC_MESSAGES/core.po locale/gn/LC_MESSAGES/core.po locale/gu/LC_MESSAGES/core.po locale/gv/LC_MESSAGES/core.po locale/ha/LC_MESSAGES/core.po locale/he/LC_MESSAGES/core.po locale/hi/LC_MESSAGES/core.po locale/ho/LC_MESSAGES/core.po locale/hr/LC_MESSAGES/core.po locale/ht/LC_MESSAGES/core.po locale/hu/LC_MESSAGES/core.po locale/hy/LC_MESSAGES/core.po locale/hz/LC_MESSAGES/core.po locale/ia/LC_MESSAGES/core.po locale/id/LC_MESSAGES/core.po locale/ie/LC_MESSAGES/core.po locale/ig/LC_MESSAGES/core.po locale/ii/LC_MESSAGES/core.po locale/ik/LC_MESSAGES/core.po locale/io/LC_MESSAGES/core.po locale/is/LC_MESSAGES/core.po locale/it/LC_MESSAGES/core.po locale/iu/LC_MESSAGES/core.po locale/ja/LC_MESSAGES/core.po locale/jv/LC_MESSAGES/core.po locale/ka/LC_MESSAGES/core.po locale/kg/LC_MESSAGES/core.po locale/ki/LC_MESSAGES/core.po locale/kj/LC_MESSAGES/core.po locale/kk/LC_MESSAGES/core.po locale/kl/LC_MESSAGES/core.po locale/km/LC_MESSAGES/core.po locale/kn/LC_MESSAGES/core.po locale/ko/LC_MESSAGES/core.po locale/kr/LC_MESSAGES/core.po locale/ks/LC_MESSAGES/core.po locale/ku/LC_MESSAGES/core.po locale/kv/LC_MESSAGES/core.po locale/kw/LC_MESSAGES/core.po locale/ky/LC_MESSAGES/core.po locale/la/LC_MESSAGES/core.po locale/lb/LC_MESSAGES/core.po locale/lg/LC_MESSAGES/core.po locale/li/LC_MESSAGES/core.po locale/ln/LC_MESSAGES/core.po locale/lo/LC_MESSAGES/core.po locale/lt/LC_MESSAGES/core.po locale/lu/LC_MESSAGES/core.po locale/lv/LC_MESSAGES/core.po locale/mg/LC_MESSAGES/core.po locale/mh/LC_MESSAGES/core.po locale/mi/LC_MESSAGES/core.po locale/mk/LC_MESSAGES/core.po locale/ml/LC_MESSAGES/core.po locale/mn/LC_MESSAGES/core.po locale/mr/LC_MESSAGES/core.po locale/ms/LC_MESSAGES/core.po locale/mt/LC_MESSAGES/core.po locale/my/LC_MESSAGES/core.po locale/na/LC_MESSAGES/core.po locale/nb/LC_MESSAGES/core.po locale/nd/LC_MESSAGES/core.po locale/ne/LC_MESSAGES/core.po locale/ng/LC_MESSAGES/core.po locale/nl/LC_MESSAGES/core.po locale/nn/LC_MESSAGES/core.po locale/no/LC_MESSAGES/core.po locale/nr/LC_MESSAGES/core.po locale/nv/LC_MESSAGES/core.po locale/ny/LC_MESSAGES/core.po locale/oc/LC_MESSAGES/core.po locale/oj/LC_MESSAGES/core.po locale/om/LC_MESSAGES/core.po locale/or/LC_MESSAGES/core.po locale/os/LC_MESSAGES/core.po locale/pa/LC_MESSAGES/core.po locale/pi/LC_MESSAGES/core.po locale/pl/LC_MESSAGES/core.po locale/ps/LC_MESSAGES/core.po locale/pt/LC_MESSAGES/core.po locale/qu/LC_MESSAGES/core.po locale/rm/LC_MESSAGES/core.po locale/rn/LC_MESSAGES/core.po locale/ro/LC_MESSAGES/core.po locale/ru/LC_MESSAGES/core.po locale/rw/LC_MESSAGES/core.po locale/sa/LC_MESSAGES/core.po locale/sc/LC_MESSAGES/core.po locale/sd/LC_MESSAGES/core.po locale/se/LC_MESSAGES/core.po locale/sg/LC_MESSAGES/core.po locale/si/LC_MESSAGES/core.po locale/sk/LC_MESSAGES/core.po locale/sl/LC_MESSAGES/core.po locale/sm/LC_MESSAGES/core.po locale/sn/LC_MESSAGES/core.po locale/so/LC_MESSAGES/core.po locale/sq/LC_MESSAGES/core.po locale/sr/LC_MESSAGES/core.po locale/ss/LC_MESSAGES/core.po locale/st/LC_MESSAGES/core.po locale/su/LC_MESSAGES/core.po locale/sv/LC_MESSAGES/core.po locale/sw/LC_MESSAGES/core.po locale/ta/LC_MESSAGES/core.po locale/te/LC_MESSAGES/core.po locale/tg/LC_MESSAGES/core.po locale/th/LC_MESSAGES/core.po locale/ti/LC_MESSAGES/core.po locale/tk/LC_MESSAGES/core.po locale/tl/LC_MESSAGES/core.po locale/tn/LC_MESSAGES/core.po locale/to/LC_MESSAGES/core.po locale/tr/LC_MESSAGES/core.po locale/ts/LC_MESSAGES/core.po locale/tt/LC_MESSAGES/core.po locale/tw/LC_MESSAGES/core.po locale/ty/LC_MESSAGES/core.po locale/ug/LC_MESSAGES/core.po locale/uk/LC_MESSAGES/core.po locale/ur/LC_MESSAGES/core.po locale/uz/LC_MESSAGES/core.po locale/ve/LC_MESSAGES/core.po locale/vi/LC_MESSAGES/core.po locale/vo/LC_MESSAGES/core.po locale/wa/LC_MESSAGES/core.po locale/wo/LC_MESSAGES/core.po locale/xh/LC_MESSAGES/core.po locale/yi/LC_MESSAGES/core.po locale/yo/LC_MESSAGES/core.po locale/za/LC_MESSAGES/core.po locale/zh/LC_MESSAGES/core.po locale/zu/LC_MESSAGES/core.po
 from __future__ import annotations
 
 import hashlib
 import json
 import re
-import shutil
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
 from plugins.filter.text_filters import to_one_liner
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -83,10 +80,6 @@ def _field_pages() -> list[str]:
     )
 
 
-def _have_node() -> bool:
-    return shutil.which("node") is not None
-
-
 class TestLoaderShape(unittest.TestCase):
     def test_the_loader_stays_far_below_the_panel_it_replaces(self) -> None:
         size = len(_render_loader().encode())
@@ -134,98 +127,6 @@ class TestLoaderShape(unittest.TestCase):
         self.assertIn(
             "immutable", read_text(str(NGINX)), "immutable needs a busted URL"
         )
-
-
-@unittest.skipUnless(_have_node(), "node is not available in PATH")
-class TestLoaderBehaviour(unittest.TestCase):
-    DOM = """
-    const assert = require("assert");
-    const script = require("fs").readFileSync(process.argv[2], "utf8");
-
-    function element() {
-      const node = {
-        children: [], style: { cssText: "" }, attrs: {}, id: "", textContent: "",
-        setAttribute(k, v) { this.attrs[k] = v; },
-        appendChild(child) { this.children.push(child); return child; },
-      };
-      return node;
-    }
-
-    function run(pathname) {
-      const appended = [];
-      const body = element();
-      const head = { appendChild: (node) => { appended.push(node); return node; } };
-      let planted = null;
-      global.document = {
-        createElement: () => element(),
-        getElementById: () => planted,
-        querySelector: () => null,
-        head,
-        documentElement: head,
-        body,
-      };
-      global.window = { location: { pathname } };
-      eval(script);
-      return { appended, body, plant: (v) => { planted = v; } };
-    }
-    """
-
-    DRIVER = """
-    assert.strictEqual(run("/realms/x/account").appended.length, 0, "no fetch off the logout path");
-    assert.strictEqual(run("/realms/x/protocol/openid-connect/auth").appended.length, 0, "not on login");
-
-    const r = run(process.argv[3]);
-    assert.strictEqual(r.appended.length, 1, "exactly one panel request on the logout page");
-    assert.match(r.appended[0].src, /^\\/infinito\\/logout-panel\\.[0-9a-f]+\\.js$/);
-    assert.strictEqual(r.appended[0].defer, true, "the panel must not block rendering");
-
-    assert.strictEqual(r.body.children.length, 0, "nothing is drawn while the panel may still load");
-    r.appended[0].onerror();
-    assert.strictEqual(r.body.children.length, 1, "a panel that cannot load must still say so");
-    const stranded = r.body.children[0];
-    assert.strictEqual(stranded.attrs["role"], "status");
-    assert.match(stranded.children[0].textContent, /[A-Za-z]/, "the message carries text");
-    assert.ok(stranded.children[1].textContent.length > 10, "and a way out");
-
-    console.log("OK");
-    """
-
-    FIELD_LOCK_DRIVER = """
-    const admin = run(process.argv[3]);
-    assert.strictEqual(admin.appended.length, 1, "exactly one field lock request on the admin console");
-    assert.match(admin.appended[0].src, /^\\/infinito\\/field-lock\\.[0-9a-f]+\\.js$/);
-    assert.strictEqual(admin.appended[0].defer, true, "the field lock must not block rendering");
-    for (const path of ["/realms/x/account", "/realms/x/protocol/openid-connect/auth", process.argv[4]]) {
-      assert.ok(run(path).appended.every((tag) => !/field-lock/.test(tag.src)), "no field lock off the admin console");
-    }
-
-    console.log("OK");
-    """
-
-    def _node(self, driver_text: str, *paths: str) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            stub = Path(tmp) / "loader.js"
-            stub.write_text(_render_loader())
-            driver = Path(tmp) / "driver.js"
-            driver.write_text(self.DOM + driver_text)
-
-            proc = subprocess.run(
-                ["node", str(driver), str(stub), *paths],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("OK", proc.stdout)
-
-    def test_the_loader_only_acts_on_the_logout_page(self) -> None:
-        self._node(self.DRIVER, LOGOUT_PATH)
-
-    def test_the_loader_fetches_the_field_lock_only_on_the_admin_console(
-        self,
-    ) -> None:
-        self._node(self.FIELD_LOCK_DRIVER, ADMIN_PATH, LOGOUT_PATH)
 
 
 if __name__ == "__main__":

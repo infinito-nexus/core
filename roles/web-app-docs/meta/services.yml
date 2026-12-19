@@ -34,9 +34,9 @@ docs:
   custom: true
   source_repository: "{{ SOFTWARE_REPOSITORY }}"
   builder_image: node
-  builder_version: 26.15.0-slim
-  mermaid_version: 12.4.1
-  mermaid_sha256: 451500a73f3f24f6c973ba489dd12cdefa393511d14c3425037b5ba022a34dd6
+  builder_version: 26.15.1-slim
+  mermaid_version: 13.0.0
+  mermaid_sha256: b53f1c4cf2da9c6c17fc1f09c47e5468a53df95b946bf971de53fcd675e0400f
   update:
     - key: builder_version
       type: registry_tags

@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/variant/pins.py
 """Unit tests for ``# variant-pin:`` parsing and resolution."""
 
 from __future__ import annotations
@@ -97,6 +98,24 @@ class VariantPinTestCase(unittest.TestCase):
             pins_of("web-app-openproject", roles_dir=self.roles_dir),
             {1: {"web-app-nextcloud": "reciprocal"}},
         )
+
+    def test_a_malformed_target_raises_with_file_and_line(self) -> None:
+        for line in (
+            "# variant-pin: web-app-nextcloud#recip",
+            "# variant-pin: web-app-nextcloud#without_prometheus",
+            "# variant-pin: web-app-nextcloud 1",
+        ):
+            with self.subTest(line=line):
+                pins_of.cache_clear()
+                self.write(
+                    "web-app-openproject",
+                    "variants.yml",
+                    OPENPROJECT_VARIANTS.replace(
+                        "# variant-pin: web-app-nextcloud#{target}", line
+                    ),
+                )
+                with self.assertRaisesRegex(VariantPinError, r"variants\.yml:6:"):
+                    pins_of("web-app-openproject", roles_dir=self.roles_dir)
 
     def test_a_role_without_variants_contributes_nothing(self) -> None:
         self.assertEqual(pins_of("web-app-absent", roles_dir=self.roles_dir), {})

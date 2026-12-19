@@ -14,12 +14,11 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
-from .. import (
-    PROJECT_ROOT,  # noqa: TID252  the hyphenated role dir admits no absolute import
+from .. import (  # noqa: TID252  the hyphenated role dir admits no absolute import
+    PROJECT_ROOT,
 )
 
 ROLE = PROJECT_ROOT / "roles/web-app-wordpress"
-ADDON_TASKS_ENTRY = ROLE / "tasks/addons/daggerhart-openid-connect-generic.yml"
 ADDON_TASKS = ROLE / "tasks/addons/daggerhart-openid-connect-generic-stack-host.yml"
 ROLE_VARS = ROLE / ROLE_FILE_VARS_MAIN
 REALM = PROJECT_ROOT / "roles/web-app-keycloak/templates/import/realm.json.j2"
@@ -52,7 +51,6 @@ ADMIN_KEYS = "{{ WORDPRESS_ADMIN_USER | quote }} --fields=meta_key --format"
 ADMIN_IDENTITY_KEYS = "wordpress_oidc_admin_identity_keys"
 ADMIN_IDENTITY_READ = "--keys={{ " + ADMIN_IDENTITY_KEYS + " | join(',') | quote }}"
 SUBJECT_TASKS = "roles/web-app-keycloak/tasks/utils/subject.yml"
-SETTINGS_CLEAR = "wp eval-file"
 STORE = "wp user meta update"
 HOLDERS = "--fields=ID,user_login"
 STRAY_KEYS = "{{ item.ID | quote }} --fields=meta_key --format"

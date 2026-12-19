@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/files/python/script.py
 from __future__ import annotations
 
 import random
@@ -39,6 +40,7 @@ class TestEnginesFor(TestCase):
                         "mem_limit": "4g",
                         "db_update": False,
                         "trivy_unmatched_os": [],
+                        "osv_db_max_age_hours": 6,
                     }
                 )
                 self.assertEqual(list(config.databases()), engine.databases_for(name))

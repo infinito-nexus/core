@@ -65,9 +65,10 @@ STALWART_MIGRATE_ASYNC_POLL: 60
 STALWART_ANTIVIRUS_ENABLED: "{{ lookup('config', application_id, 'services.clamav.enabled') | bool }}"
 STALWART_CLAMAV_HOST: "clamav"
 STALWART_CLAMAV_MILTER_PORT: "{{ lookup('config', application_id, 'services.clamav.ports.internal.milter') }}"
-STALWART_CLAMAV_MILTER_TIMEOUT_CONNECT_MS: 5000
-STALWART_CLAMAV_MILTER_TIMEOUT_COMMAND_MS: 5000
-STALWART_CLAMAV_MILTER_TIMEOUT_DATA_MS: 15000
+STALWART_CLAMAV_MILTER_TIMEOUT_CONNECT_MS: "{{ lookup('config', application_id, 'services.clamav.timeouts.connect_ms') }}"
+STALWART_CLAMAV_MILTER_TIMEOUT_COMMAND_MS: "{{ lookup('config', application_id, 'services.clamav.timeouts.command_ms') }}"
+STALWART_CLAMAV_MILTER_TIMEOUT_DATA_MS: "{{ lookup('config', application_id, 'services.clamav.timeouts.data_ms') }}"
+STALWART_DATABASE_POOL_MAX_OPEN: "{{ lookup('config', application_id, 'services.stalwart.database_pool.max_open') }}"
 STALWART_CLAMAV_MILTER_CONF: "{{ [ STALWART_CONFIG_DIR, 'clamav-milter.conf' ] | path_join }}"
 STALWART_WEBMAIL_BASE_URL: "{{ lookup('canonical_url', application_id, 'webmail') }}"
 STALWART_WEBMAIL_DOMAIN: "{{ STALWART_WEBMAIL_BASE_URL | regex_replace('^https?://', '') }}"
@@ -110,6 +111,7 @@ STALWART_SUBMISSION_PORT: "{{ lookup('config', application_id, 'services.stalwar
 STALWART_SUBMISSION_LISTENER:
   name: "submission"
   protocol: "smtp"
+  useTls: "{{ lookup('tls', application_id, 'enabled') | bool }}"
 STALWART_SUBMISSION_BIND: "[::]:{{ STALWART_SUBMISSION_PORT }}"
 
 STALWART_BAN_PERIODS: "{{ lookup('form_values', application_id, 'security') }}"

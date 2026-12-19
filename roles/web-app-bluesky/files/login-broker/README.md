@@ -40,7 +40,7 @@ synthesised app-password.
 | `PDS_INTERNAL_URL`                | In-stack PDS URL for server-side XRPC calls (`http://pds:3000`); defaults to `PDS_URL` when unset.       |
 | `PDS_HANDLE_DOMAIN`               | Suffix for synthesised handles (`<DOMAIN_PRIMARY>`).                      |
 | `BROKER_STORE_PATH`               | JSON file in the broker volume that maps usernames to their PDS account.  |
-| `PDS_INVITE_CODE`                 | Optional invite code for gated PDS deployments.                           |
+| `PDS_ADMIN_PASSWORD`              | PDS admin password: mints a one-use invite before every `createAccount` and resets lost passwords. |
 | `KC_ADMIN_BASE_URL`               | Keycloak base URL (`https://auth.<domain>`).                              |
 | `KC_ADMIN_REALM`                  | Realm of the broker's service account (typically the same as user realm).|
 | `KC_ADMIN_CLIENT_ID`              | Service-account client ID.                                                |

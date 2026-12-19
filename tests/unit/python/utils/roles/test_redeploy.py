@@ -1,3 +1,4 @@
+# covers: utils/roles/mapping.py utils/roles/redeploy.py
 from __future__ import annotations
 
 import unittest

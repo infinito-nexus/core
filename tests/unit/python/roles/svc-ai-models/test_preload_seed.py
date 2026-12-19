@@ -1,7 +1,10 @@
+# covers: roles/svc-ai-models/** tests/unit/*/roles/svc-ai-models/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
+import functools
 import importlib
 import unittest
+import unittest.mock
 
 from plugins.filter.litellm.ai_models import declared_local_models
 from plugins.lookup.cache_artefacts import LookupModule
@@ -37,6 +40,18 @@ NAME_ONLY_SEED = (
     " | selectattr('key', 'in', models_seeded | map(attribute='name') | list)"
     " | map(attribute='value') | list }}"
 )
+
+
+@functools.cache
+def _records(base: str) -> dict[str, dict]:
+    """
+    Args:
+        base: the artefact base the records are rewritten under.
+
+    Returns:
+        ``records(base)``, validated against the manifest contract once.
+    """
+    return records(base)
 
 
 def _expression() -> str:
@@ -102,6 +117,14 @@ def _unseeded(core: str, variable: str, expression: str, preload: list) -> list:
 
 
 class TestPreloadSeed(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        patcher = unittest.mock.patch(
+            "plugins.lookup.cache_artefacts.records", _records
+        )
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+
     def test_every_preload_model_a_consumer_requires_is_seeded_first(self) -> None:
         preload = [*_declared_preload(), ADDED]
         for role, variable in CONSUMERS.items():
@@ -118,7 +141,7 @@ class TestPreloadSeed(unittest.TestCase):
 
     def test_declared_records_seed_exactly_as_before(self) -> None:
         for base in ("", route.FRONTEND):
-            for seeded in (list(records("").values()), _declared_preload()):
+            for seeded in (list(_records("").values()), _declared_preload()):
                 with self.subTest(base=base, records=len(seeded)):
                     self.assertEqual(
                         route._seeded(_expression(), base, seeded),

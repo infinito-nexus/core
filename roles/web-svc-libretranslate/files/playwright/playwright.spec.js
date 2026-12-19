@@ -9,6 +9,7 @@ const GUNICORN_MAX_REQUESTS = 250;
 
 require("./test-mcp-guest").register();
 require("./test-design").register();
+require("./test-design-docs").register();
 
 const baseUrl = normalizeBaseUrl(process.env.LIBRETRANSLATE_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -24,11 +25,6 @@ test.beforeEach(async ({ page }) => {
 
 test("libretranslate /languages API stays reachable without auth", async ({ request }) => {
   skipUnlessServiceEnabled("libretranslate_engine");
-  // The /languages endpoint is part of the API surface that
-  // LibreTranslate authenticates with API keys; per requirement
-  // 013 it MUST stay reachable even when the UI is OIDC-gated by
-  // the oauth2-proxy sidecar. The role's `services.sso.oauth2.acl.whitelist`
-  // includes /languages, /translate, /detect for exactly this reason.
   const response = await request.get(`${baseUrl}/languages`, { timeout: resolveTimeout(30_000) });
   expect(response.status(), "Expected libretranslate /languages status < 400 without auth").toBeLessThan(400);
   const contentType = response.headers()["content-type"] || "";
@@ -52,9 +48,6 @@ test("administrator: oauth2-proxy gates the LibreTranslate UI through Keycloak",
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
-  // The whole `/` (UI) path is gated by oauth2-proxy; navigating to
-  // it triggers a redirect chain to oauth2-proxy and then to
-  // Keycloak's authorization endpoint.
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
   await gotoOnion(page, `${baseUrl}/`);
 
@@ -74,13 +67,8 @@ test("administrator: oauth2-proxy gates the LibreTranslate UI through Keycloak",
     })
     .toContain(canonicalDomain);
 
-  // After OIDC the UI MUST render. LibreTranslate's frontend exposes
-  // the source/target language selectors and the translate button on
-  // the landing page.
   await expect(page.locator("body")).toContainText(/translate|source|target|language/i, { timeout: resolveTimeout(60_000) });
 
-  // Logout via oauth2-proxy's sign-out endpoint and confirm the gate
-  // re-engages.
   await gotoOnion(page, `${baseUrl}/oauth2/sign_out`, { waitUntil: "commit" }).catch(() => {});
   await page.context().clearCookies();
   await gotoOnion(page, `${baseUrl}/`);
@@ -91,10 +79,6 @@ test("administrator: oauth2-proxy gates the LibreTranslate UI through Keycloak",
     })
     .toContain(expectedOidcAuthUrl);
 });
-
-// Persona scenarios.
-// Bodies live in the shared helper roles/test-e2e-playwright/files/personas.js
-// so every role's persona flow stays consistent.
 
 test("guest: public-landing → auth chain → never authenticated", async ({ page }) => {
   await runGuestFlow(page);

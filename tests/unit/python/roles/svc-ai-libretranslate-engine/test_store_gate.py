@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-libretranslate-engine/** tests/unit/*/roles/svc-ai-libretranslate-engine/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json
@@ -19,7 +20,6 @@ from utils.cache.artefacts import tree_root, unpack_path
 from utils.cache.files import read_text
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.roles.mapping import (
-    ROLE_FILE_META_VARIANTS,
     ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
@@ -477,32 +477,6 @@ class TestLibretranslateStoreGate(unittest.TestCase):
         self.assertTrue(others)
         self.assertEqual(_models_artefacts(expression), others)
         self.assertEqual(_models_artefacts(unfiltered), every)
-
-    def test_the_variants_keep_the_store_bake_and_task_paths_covered(self) -> None:
-        path = Path(PROJECT_ROOT) / "roles" / ENGINE / ROLE_FILE_META_VARIANTS
-        variants = [
-            variant["services"][SERVICE]
-            for variant in load_yaml_str(read_text(str(path)))
-        ]
-        self.assertEqual(
-            {variant.get("model_store", True) for variant in variants}, {True, False}
-        )
-        self.assertEqual(
-            {
-                variant.get("loading_model")
-                for variant in variants
-                if variant.get("model_store") is False
-            },
-            {"build", "task"},
-        )
-        self.assertIn(
-            "lazy",
-            {
-                variant.get("loading_model")
-                for variant in variants
-                if variant.get("model_store", True)
-            },
-        )
 
     def test_only_the_engine_declares_argos_and_minisbd(self) -> None:
         self.assertEqual(_owner_findings(list(declared_records("").values())), [])

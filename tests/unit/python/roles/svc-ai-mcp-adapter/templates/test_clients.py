@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-mcp-adapter/** tests/unit/*/roles/svc-ai-mcp-adapter/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json

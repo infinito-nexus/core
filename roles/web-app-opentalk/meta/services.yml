@@ -80,6 +80,13 @@ opentalk:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 512
+  upload:
+    api_max_size: 0
+  log_level: info
+  database_pool:
+    max_open: 100
+  timeouts:
+    websocket_read_seconds: 86400
   ports:
     local:
       http: 8073
@@ -121,7 +128,7 @@ controller:
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
-  version: v1.14.0
+  version: v1.14.1
   min_storage: 238MB
   cpus: "2.0"
   mem_reservation: 512m
@@ -161,7 +168,7 @@ rabbit:
     retries: 5
   name: opentalk-rabbit
   image: rabbitmq
-  version: 4.4.1
+  version: 4.4.2
   min_storage: 314MB
   cpus: "0.5"
   mem_reservation: 256m

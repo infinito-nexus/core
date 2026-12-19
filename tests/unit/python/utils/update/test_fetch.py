@@ -1,3 +1,4 @@
+# covers: utils/update/fetch.py
 from __future__ import annotations
 
 import unittest

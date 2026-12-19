@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml
 """The oracle's report names the file every failing entry was extracted from.
 
 Runs the suite's own helpers with the extraction lookup mocked, so no model,

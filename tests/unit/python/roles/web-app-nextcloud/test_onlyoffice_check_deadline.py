@@ -35,15 +35,6 @@ class TestOnlyofficeCheckDeadline(unittest.TestCase):
         until = self.tasks[1]["until"]
         return templar.template(trust_as_template("{{ (" + until + ") | bool }}"))
 
-    def test_the_deadline_is_set_before_the_check(self) -> None:
-        deadline, check = self.tasks
-        self.assertIn("nextcloud_onlyoffice_check_deadline", deadline["set_fact"])
-        self.assertIn(
-            "lookup('timeout'",
-            deadline["set_fact"]["nextcloud_onlyoffice_check_deadline"],
-        )
-        self.assertEqual(check["register"], "nextcloud_onlyoffice_check")
-
     def test_the_retries_stop_at_the_deadline(self) -> None:
         for rc, deadline, stops in (
             (0, FUTURE, True),

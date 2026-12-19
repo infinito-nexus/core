@@ -51,8 +51,14 @@ mattermost:
   version: 13.8-slim
   custom: true
   repository: https://github.com/mattermost/mattermost.git
-  ref: v12.2.0
+  ref: v12.2.1
   min_storage: 659MB
+  log_level: info
+  database_pool:
+    max_open: 20
+    max_idle: 10
+  timeouts:
+    database_connect_seconds: 10
   backup:
     stop_required: false
   name: mattermost
@@ -84,7 +90,7 @@ mattermost:
     site_name: "{{ lookup('design', 'web-app-mattermost').label[:30] }}"
     plugin_uploads: "{{ lookup('config', 'web-app-mattermost', 'addons') | dict2items | selectattr('value.enabled', 'true') | map(attribute='value') | selectattr('config.archive',
       'defined') | list | length > 0 }}"
-    console_level: "{{ 'DEBUG' if lookup('debug', 'web-app-mattermost') | bool else 'INFO' }}"
+    console_level: "{{ 'DEBUG' if lookup('debug', 'web-app-mattermost') | bool else lookup('config', 'web-app-mattermost', 'services.mattermost.log_level') | upper }}"
     metrics_listen_address: ":{{ lookup('config', 'web-app-mattermost', 'services.prometheus.native_metrics.port') }}"
     smtp:
       enabled: "{{ lookup('email', 'web-app-mattermost').enabled | bool }}"

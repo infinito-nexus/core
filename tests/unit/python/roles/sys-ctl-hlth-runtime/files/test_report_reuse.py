@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 from __future__ import annotations
 
 import contextlib
@@ -5,9 +6,11 @@ import dataclasses
 import datetime as dt
 import functools
 import io
+import os
 import re
 import sqlite3
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main, mock
@@ -60,6 +63,19 @@ def grype_database(path: Path, built: dt.datetime) -> None:
         db.execute("CREATE TABLE db_metadata (build_timestamp TEXT)")
         db.execute("INSERT INTO db_metadata VALUES (?)", (str(built),))
         db.commit()
+
+
+class MissingEcosystemEngines(FakeEngines):
+    def __call__(self, argv):
+        if "--offline-vulnerabilities" in argv and SCRIPT.OSV_DOWNLOAD not in argv:
+            with self.lock:
+                self.calls.append(list(argv))
+            return SimpleNamespace(
+                returncode=128,
+                stdout="",
+                stderr="could not load db for PyPI ecosystem: no offline",
+            )
+        return super().__call__(argv)
 
 
 class TestReportReuse(TestCase):
@@ -235,8 +251,73 @@ class TestReportReuse(TestCase):
                 _findings, runner, _out = self._scan(engines, CENTOS_TARGET, VERDICT)
                 self.assertEqual(self._runs(runner, marker), 1)
 
+    def _age_osv_database(self, hours):
+        stamp = time.time() - hours * 3600
+        database = self.layout.databases / "osv" / SCRIPT.OSV_DB_LAYOUT / "npm.zip"
+        os.utime(database, (stamp, stamp))
+
+    def test_a_fresh_osv_database_is_kept_and_its_report_reused(self):
+        engines, _engine, marker = CASES["osv"]
+        self._age_osv_database(1)
+        config = _config(targets=["container"], engines=engines, db_update=True)
+        self.assertEqual(
+            SCRIPT.database_stamp(self.layout.databases, "osv", config),
+            SCRIPT.database_version(self.layout.databases, "osv"),
+        )
+        _findings, first, _out = self._scan(
+            engines, CENTOS_TARGET, VERDICT, db_update=True
+        )
+        _findings, second, _out = self._scan(
+            engines, CENTOS_TARGET, VERDICT, db_update=True
+        )
+        self.assertEqual(
+            (self._runs(first, marker), self._runs(second, marker)), (1, 0)
+        )
+        self.assertEqual(self._runs(first, "--download-offline-databases"), 0)
+
+    def test_a_fresh_osv_database_without_an_ecosystem_downloads_on_a_rerun(self):
+        engines, _engine, marker = CASES["osv"]
+        self._age_osv_database(1)
+        runner = MissingEcosystemEngines(self.layout, REPORTS, image_ids=self.image_ids)
+        with (
+            mock.patch.object(SCRIPT, "pause"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            _findings, errors = SCRIPT.scan(
+                [CENTOS_TARGET],
+                _config(targets=["container"], engines=engines, db_update=True),
+                SCRIPT.Engines(self.images, runner),
+                self.layout,
+                VERDICT,
+            )
+        self.assertEqual(
+            (
+                [
+                    SCRIPT.OSV_DOWNLOAD in call
+                    for call in runner.calls
+                    if marker in call
+                ],
+                errors,
+            ),
+            ([False, True], []),
+        )
+        self.assertFalse(
+            SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "osv").exists()
+        )
+
+    def test_a_stale_osv_database_is_refreshed_inside_the_scan(self):
+        engines, _engine, _marker = CASES["osv"]
+        self._age_osv_database(7)
+        config = _config(targets=["container"], engines=engines, db_update=True)
+        self.assertIsNone(SCRIPT.database_stamp(self.layout.databases, "osv", config))
+        _findings, runner, _out = self._scan(
+            engines, CENTOS_TARGET, VERDICT, db_update=True
+        )
+        self.assertEqual(self._runs(runner, "--download-offline-databases"), 1)
+
     def test_osv_refreshing_its_database_inside_the_scan_reuses_nothing(self):
         engines, _engine, marker = CASES["osv"]
+        self._age_osv_database(7)
         self._scan(engines, CENTOS_TARGET, VERDICT, db_update=True)
         _findings, runner, _out = self._scan(
             engines, CENTOS_TARGET, VERDICT, db_update=True

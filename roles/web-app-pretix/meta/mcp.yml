@@ -20,6 +20,8 @@ adapter:
   upstream_api_version: v1
   specification_path: roles/web-app-pretix/files/mcp/tools.json
   specification_sha256: sha256:7d4044f034d4ee5aa9b427a25dd028ca8eb922d8776ae9ac571512e40abf90f9
+  environment:
+    ADAPTER_UPSTREAM_KEY: mcp_upstream_token
 limits:
   request_bytes: 65536
   response_bytes: 1048576

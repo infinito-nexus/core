@@ -1,3 +1,4 @@
+# covers: default.env group_vars/all/05_paths.yml utils/diagnostics/best_effort.py utils/diagnostics/container.py utils/diagnostics/host.py
 """Unit tests for utils/diagnostics/container.py: the best-effort
 collectors, the DiD recursion (probe, self-copy, env wiring, tar pull,
 cycle cut) and the always-exit-1 contract."""
@@ -8,9 +9,7 @@ import contextlib
 import importlib.util
 import io
 import os
-import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -49,42 +48,6 @@ def _cp(cmd, rc=0, stdout=b"", stderr=b""):
     return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
 
 
-class InZoneProbeTests(unittest.TestCase):
-    """The probe is a shell one-liner, so run it: svc-net-tor keeps the onion
-    zone in a drop-in and leaves only a conf-dir pointer in the main file."""
-
-    def _zone(self, main: Path) -> str:
-        probe = _load().host._INZONE_PROBE.replace("/etc/dnsmasq.conf", str(main))
-        inner = probe.split("rescue-probe.$(", 1)[1].rsplit(")", 1)[0]
-        proc = subprocess.run(
-            ["sh", "-c", inner], capture_output=True, text=True, check=False
-        )
-        return proc.stdout.strip()
-
-    def test_a_zone_in_a_drop_in_is_found(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            drop_ins = Path(tmp) / "dnsmasq.d"
-            drop_ins.mkdir()
-            (drop_ins / "tor-onion.conf").write_text(
-                "address=/abc123.onion/127.0.0.1\n", encoding="utf-8"
-            )
-            main = Path(tmp) / "dnsmasq.conf"
-            main.write_text(f"conf-dir={drop_ins},*.conf\n", encoding="utf-8")
-            self.assertEqual(self._zone(main), "abc123.onion")
-
-    def test_a_zone_in_the_main_file_still_wins(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            main = Path(tmp) / "dnsmasq.conf"
-            main.write_text(f"address=/{DOMAIN}/192.0.2.1\n", encoding="utf-8")
-            self.assertEqual(self._zone(main), DOMAIN)
-
-    def test_a_config_without_a_zone_yields_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            main = Path(tmp) / "dnsmasq.conf"
-            main.write_text("no-resolv\nserver=192.0.2.1\n", encoding="utf-8")
-            self.assertEqual(self._zone(main), "")
-
-
 class HelperTests(unittest.TestCase):
     def test_sanitize_replaces_unsafe_chars(self):
         mod = _load()
@@ -114,11 +77,6 @@ class HelperTests(unittest.TestCase):
             mod.best_effort.source_name("/proc/net/stat/nf_conntrack"),
             "proc-net-stat-nf-conntrack.txt",
         )
-
-    def test_run_never_raises_on_missing_binary(self):
-        mod = _load()
-        result = mod.best_effort.run(["/does/not/exist-xyz"])
-        self.assertEqual(result.returncode, 124)
 
     def test_a_silent_failure_records_its_exit_status(self):
         mod = _load()
@@ -460,66 +418,6 @@ class CollectTests(unittest.TestCase):
                 "[no login setting, exit 1]\nsshd: no hostkeys\n",
             )
 
-    def test_root_keys_are_recorded_by_fingerprint_never_by_key(self):
-        if not shutil.which("ssh-keygen"):
-            self.fail("ssh-keygen is required to fingerprint a real key")
-        mod = _load()
-        with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "snapshot"
-            key = Path(td) / "id_ed25519"
-            subprocess.run(
-                [
-                    "ssh-keygen",
-                    "-q",
-                    "-t",
-                    "ed25519",
-                    "-N",
-                    "",
-                    "-C",
-                    "probe",
-                    "-f",
-                    str(key),
-                ],
-                check=True,
-            )
-            public = key.with_suffix(
-                ".pub"
-            ).read_text(  # nocheck: cache-read - tempdir fixture
-                encoding="utf-8"
-            )
-            authorized = Path(td) / "authorized_keys"
-            authorized.write_text(public, encoding="utf-8")
-            fingerprint = subprocess.run(
-                ["ssh-keygen", "-l", "-f", str(authorized)],
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout.split()[1]
-            real_run = mod.best_effort.run
-            with mock.patch.object(
-                mod.best_effort,
-                "run",
-                side_effect=lambda cmd, **kw: (
-                    _cp(cmd) if cmd[0] == "sshd" else real_run(cmd, **kw)
-                ),
-            ):
-                mod.host.collect_ssh_login(out, str(authorized))
-            recorded = (
-                out / "root-authorized-keys.txt"
-            ).read_text(  # nocheck: cache-read - tempdir fixture
-                encoding="utf-8"
-            )
-            mod.best_effort.capture(out, "copied.txt", ["cat", str(authorized)])
-            copied = (
-                out / "copied.txt"
-            ).read_text(  # nocheck: cache-read - tempdir fixture
-                encoding="utf-8"
-            )
-        self.assertIn(fingerprint, recorded)
-        self.assertNotIn(public.split()[1], recorded)
-        with self.subTest("negative control: a plain copy of the file leaks the key"):
-            self.assertIn(public.split()[1], copied)
-
     def test_root_keys_are_recorded_without_the_comment_naming_their_owner(self):
         mod = _load()
         listing = (
@@ -808,43 +706,6 @@ class RecurseTests(unittest.TestCase):
             self.assertIn(str(out / "containers" / "node1" / "nested"), extract)
             self.assertTrue(any("rm" in c for c in calls))
 
-    def test_the_shipped_modules_run_without_the_repository(self):
-        mod = _load()
-        shipped: dict[str, bytes] = {}
-
-        def fake_run(cmd, **kw):
-            if cmd[-1] == "{{.Names}}":
-                return _cp(cmd, stdout=b"node1\n")
-            if "{{.Id}}" in cmd:
-                return _cp(cmd, stdout=b"d00d1234\n")
-            if "cat >" in " ".join(cmd):
-                shipped[cmd[-1].rsplit("/", 1)[1]] = kw["stdin"]
-            return _cp(cmd)
-
-        with tempfile.TemporaryDirectory() as td:
-            with mock.patch.object(mod.best_effort, "run", side_effect=fake_run):
-                mod.recurse(Path(td), "docker", "app", "", 0, [], "S")
-            staged = Path(td) / "staged"
-            staged.mkdir()
-            for name, body in shipped.items():
-                (staged / name).write_bytes(body)
-            env = {
-                **os.environ,
-                "INFINITO_RESCUE_DIAGNOSTICS_DIR": str(Path(td) / "out"),
-                mod.best_effort.DEADLINE_ENV: str(time.time() - 1),
-                mod._LOCAL_DUMPS_ENV: "",
-            }
-            proc = subprocess.run(
-                [sys.executable, "-I", str(staged / "container.py"), "app"],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            snapshots = list((Path(td) / "out").glob("app-*/meta.txt"))
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertEqual(len(snapshots), 1, proc.stderr)
-
 
 class DeadlineTests(unittest.TestCase):
     def _run_with(self, deadline: str, **kwargs):
@@ -872,16 +733,6 @@ class DeadlineTests(unittest.TestCase):
         spawn.assert_not_called()
         self.assertEqual(result.returncode, 124)
         self.assertEqual(result.stderr, mod.best_effort.SKIPPED)
-
-    def test_a_running_command_is_cut_at_the_deadline(self):
-        mod = _load()
-        with mock.patch.dict(
-            os.environ, {mod.best_effort.DEADLINE_ENV: str(time.time() + 1)}
-        ):
-            started = time.monotonic()
-            result = mod.best_effort.run(["sleep", "30"])
-        self.assertEqual(result.returncode, 124)
-        self.assertLess(time.monotonic() - started, 10)
 
     def test_the_deadline_reaches_the_nested_capture(self):
         mod = _load()

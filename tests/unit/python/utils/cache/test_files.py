@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/cache/gitignore.py utils/roles/mapping.py
 """Unit tests for `utils.cache.files`.
 
 Covers the project-tree walk cache, the file-content cache, and the

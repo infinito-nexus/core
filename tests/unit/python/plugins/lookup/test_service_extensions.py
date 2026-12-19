@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/service_extensions.py
 """Unit tests for ``plugins/lookup/service_extensions.py``.
 
 The lookup walks ``group_names`` and returns a

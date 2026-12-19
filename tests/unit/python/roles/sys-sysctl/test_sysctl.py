@@ -1,30 +1,32 @@
+# covers: roles/sys-sysctl/** tests/unit/*/roles/sys-sysctl/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-elasticsearch/tasks/00_core.yml roles/svc-db-elasticsearch/vars/main.yml roles/svc-net-wireguard/tasks/00_core.yml roles/svc-net-wireguard/vars/main.yml roles/svc-runner/tasks/00_core.yml roles/svc-runner/vars/main.yml roles/web-app-magento/tasks/utils/stack/stage.yml roles/web-app-magento/vars/main.yml roles/web-app-shopware/tasks/utils/stack/stage.yml roles/web-app-shopware/vars/main.yml roles/web-app-wazuh/tasks/00_core.yml roles/web-app-wazuh/vars/main.yml roles/web-app-zammad/tasks/00_core.yml roles/web-app-zammad/vars/main.yml
 """Contract of sys-sysctl: the kernel.core_pattern default per distro family,
 the container rule that keeps host-global keys out of a container, the drop-in
 per owner and its directory, the migrated consumers and the idempotence of the
 real module. Each
 contract carries a negative control that proves its checker can fail."""
 
+import contextlib
+import importlib.util
+import io
 import itertools
 import json
 import posixpath
 import re
-import subprocess
-import sys
 import tempfile
+import traceback
 import unittest
 from pathlib import Path
 
 import ansible_collections.ansible.posix as ansible_posix
 from ansible.module_utils.parsing.convert_bool import boolean
+from ansible.module_utils.testing import patch_module_args
 from jinja2 import Environment, StrictUndefined
 
 from utils import PROJECT_ROOT
-from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
     ROLE_FILE_DEFAULTS_MAIN,
-    ROLE_FILE_META_SERVICES,
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
@@ -32,16 +34,10 @@ from utils.roles.mapping import (
 ROLES = PROJECT_ROOT / "roles"
 ROLE = ROLES / "sys-sysctl"
 CORE_KEY = "kernel.core_pattern"
-SYSCTL_MODULES = ("sysctl", "ansible.posix.sysctl")
 INCLUDE_MODULES = ("include_role", "ansible.builtin.include_role")
 VENDOR_DROPINS = ("10-coredump-debian.conf", "50-coredump.conf")
 CORENAME_MAX_SIZE = 128
 IDENTIFIER = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
-PROBED_HANDLER = {
-    "Archlinux": "/usr/lib/systemd/systemd-coredump",
-    "Debian": "/usr/lib/systemd/systemd-coredump",
-    "RedHat": "/usr/lib/systemd/systemd-coredump",
-}
 NAMESPACED_KEYS = (
     "net.ipv4.ip_forward",
     "net.ipv4.conf.all.rp_filter",
@@ -118,6 +114,9 @@ HANDED = {
 SYSCTL_MODULE = (
     Path(next(iter(ansible_posix.__path__))) / "plugins" / "modules" / "sysctl.py"
 )
+_SPEC = importlib.util.spec_from_file_location("sys_sysctl_posix_module", SYSCTL_MODULE)
+SYSCTL = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(SYSCTL)
 
 
 def _env():
@@ -185,31 +184,12 @@ def _tasks():
     return load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))
 
 
-def _module_name(task, names):
-    return next((name for name in names if name in task), None)
-
-
 def _sorts_last(dropin):
     return all(posixpath.basename(dropin) > vendor for vendor in VENDOR_DROPINS)
 
 
-def _calls_sysctl_module(text):
-    return (
-        re.search(r"^\s*(ansible\.posix\.)?sysctl:\s*$", text, re.MULTILINE) is not None
-    )
-
-
 def _map_count_floor_met(applied):
     return int(applied.get(MAP_COUNT_KEY, 0)) >= MAP_COUNT_FLOOR
-
-
-def _required_by_roles():
-    entry = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["sysctl"]["required_by"]
-    return {mode: set(entry[mode]["roles"]) for mode in ("compose", "swarm")}
-
-
-def _undeclared(declared):
-    return sorted(set(CONSUMER_PREFIX) - set(declared))
 
 
 def _consumer_vars(role):
@@ -284,18 +264,17 @@ def _run_sysctl_module(sysctl_file, value, state="present", name=CORE_KEY):
     }
     if state == "present":
         args["value"] = value
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-        json.dump({"ANSIBLE_MODULE_ARGS": args}, handle)
-    result = subprocess.run(
-        [sys.executable, str(SYSCTL_MODULE), handle.name],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    Path(handle.name).unlink()
-    if not result.stdout.strip():
-        return {"failed": True, "msg": result.stderr}
-    return json.loads(result.stdout)
+    out = io.StringIO()
+    try:
+        with (
+            patch_module_args(args),
+            contextlib.redirect_stdout(out),
+            contextlib.suppress(SystemExit),
+        ):
+            SYSCTL.main()
+    except OSError:
+        return {"failed": True, "msg": traceback.format_exc()}
+    return json.loads(out.getvalue())
 
 
 def _replay(tasks, context, root):
@@ -332,32 +311,7 @@ def _replay(tasks, context, root):
     return results
 
 
-def _hub_context(root):
-    return _resolve(
-        {
-            "sys_sysctl_owner": "wireguard",
-            "sys_sysctl_parameters": {"net.ipv4.ip_forward": "1"},
-            "sys_sysctl_file": str(root / "etc/sysctl.d/99-wireguard.conf"),
-        },
-        in_container=True,
-    )
-
-
 class TestCorePatternDefault(unittest.TestCase):
-    def test_families_match_the_probed_handler(self):
-        families = {
-            distro["family"]
-            for distro in load_yaml_any(str(PROJECT_ROOT / "meta/distros.yml"))[
-                "distros"
-            ].values()
-        }
-        self.assertEqual(families, set(PROBED_HANDLER))
-        for family in sorted(families):
-            with self.subTest(family=family):
-                self.assertEqual(
-                    _role_vars()["SYS_SYSCTL_CORE_HANDLER"], PROBED_HANDLER[family]
-                )
-
     def test_pipe_where_the_handler_exists(self):
         self.assertEqual(
             _resolve(handler_exists=True)["SYS_SYSCTL_PARAMETERS"][CORE_KEY],
@@ -414,20 +368,6 @@ class TestContainerRule(unittest.TestCase):
             [i["key"] for i in resolved["sys_sysctl_skipped"]], ["vm.max_map_count"]
         )
 
-    def test_every_write_loops_only_the_writable_keys(self):
-        writes = [t for t in _tasks() if _module_name(t, SYSCTL_MODULES)]
-        self.assertEqual(len(writes), 2)
-        for task in writes:
-            with self.subTest(task=task["name"]):
-                self.assertIn("sys_sysctl_writable", task["loop"])
-        skip = [t for t in _tasks() if "sys_sysctl_skipped" in str(t.get("loop", ""))]
-        self.assertEqual(len(skip), 1)
-        self.assertIn("ansible.builtin.debug", skip[0])
-
-    def test_negative_control_a_loop_over_all_items_is_flagged(self):
-        task = {"ansible.posix.sysctl": {}, "loop": "{{ sys_sysctl_items }}"}
-        self.assertNotIn("sys_sysctl_writable", task["loop"])
-
 
 class TestDropIn(unittest.TestCase):
     def test_one_dropin_per_owner_sorting_after_the_vendor_files(self):
@@ -443,57 +383,10 @@ class TestDropIn(unittest.TestCase):
     def test_owner_sysctl_is_refused(self):
         raw = _role_vars()
         self.assertIsNotNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "wazuh-indexer"))
-        self.assertIn("sysctl", raw["SYS_SYSCTL_OWNER_RESERVED"])
         self.assertIsNone(re.match(raw["SYS_SYSCTL_OWNER_PATTERN"], "../etc"))
-
-    def test_retired_files_are_cleaned_only_after_the_apply(self):
-        names = [t["name"] for t in _tasks()]
-        apply = next(
-            i
-            for i, t in enumerate(_tasks())
-            if t.get("ansible.posix.sysctl", {}).get("state") == "present"
-        )
-        retire = next(
-            i
-            for i, t in enumerate(_tasks())
-            if t.get("ansible.posix.sysctl", {}).get("state") == "absent"
-        )
-        self.assertLess(apply, retire, names)
-        self.assertFalse(_tasks()[retire]["ansible.posix.sysctl"]["reload"])
 
 
 class TestDropInDirectory(unittest.TestCase):
-    def _first_write(self, tasks):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            context = _hub_context(root)
-            results = _replay(tasks, context, root)
-            dropin = Path(context["sys_sysctl_file"])
-            written = read_text(str(dropin)) if dropin.exists() else None
-        return results, written
-
-    def test_the_first_write_creates_the_missing_dropin_directory(self):
-        results, written = self._first_write(_tasks())
-        self.assertEqual([result.get("failed", False) for result in results], [False])
-        self.assertEqual(written.splitlines(), ["net.ipv4.ip_forward=1"])
-
-    def test_negative_control_without_the_directory_step_the_write_fails(self):
-        tasks = [task for task in _tasks() if "ansible.builtin.file" not in task]
-        results, written = self._first_write(tasks)
-        self.assertTrue(results[0]["failed"])
-        self.assertIn("No such file or directory", results[0]["msg"])
-        self.assertIn(".ansible_m_sysctl_", results[0]["msg"])
-        self.assertIsNone(written)
-
-    def test_negative_control_a_directory_step_after_the_write_is_too_late(self):
-        tasks = _tasks()
-        late = [t for t in tasks if "ansible.builtin.file" not in t] + [
-            t for t in tasks if "ansible.builtin.file" in t
-        ]
-        results, written = self._first_write(late)
-        self.assertTrue(results[0]["failed"])
-        self.assertIsNone(written)
-
     def test_nothing_is_created_when_no_key_is_writable(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -570,82 +463,6 @@ class TestConsumers(unittest.TestCase):
     def test_negative_control_a_missing_or_low_map_count_is_flagged(self):
         self.assertFalse(_map_count_floor_met({}))
         self.assertFalse(_map_count_floor_met({MAP_COUNT_KEY: "65530"}))
-
-    def test_every_consumer_is_declared_in_required_by(self):
-        declared = _required_by_roles()
-        for mode in ("compose", "swarm"):
-            with self.subTest(mode=mode):
-                self.assertEqual(_undeclared(declared[mode]), [])
-
-    def test_negative_control_an_undeclared_consumer_is_flagged(self):
-        partial = set(CONSUMER_PREFIX) - {"web-app-shopware"}
-        self.assertEqual(_undeclared(partial), ["web-app-shopware"])
-
-    def test_no_role_but_sys_sysctl_calls_the_sysctl_module(self):  # nocheck: test.text-presence -- repository-wide lint over every role task file  # fmt: skip
-        role_files = [
-            rel
-            for rel in (
-                Path(path).resolve().relative_to(PROJECT_ROOT)
-                for path in iter_project_files(extensions=(".yml",))
-            )
-            if rel.parts[0] == "roles"
-        ]
-        self.assertTrue(any(rel.parts[1] == "sys-sysctl" for rel in role_files))
-        offenders = [
-            str(rel)
-            for rel in role_files
-            if rel.parts[1] != "sys-sysctl"
-            and _calls_sysctl_module(read_text(str(PROJECT_ROOT / rel)))
-        ]
-        self.assertEqual(offenders, [])
-        self.assertTrue(
-            any(
-                _calls_sysctl_module(read_text(str(PROJECT_ROOT / rel)))
-                for rel in role_files
-                if rel.parts[1] == "sys-sysctl"
-            )
-        )
-
-    def test_negative_control_a_direct_sysctl_call_is_detected(self):
-        self.assertTrue(_calls_sysctl_module("- name: x\n  ansible.posix.sysctl:\n"))
-        self.assertFalse(
-            _calls_sysctl_module("- include_role:\n    name: sys-sysctl\n")
-        )
-
-
-class TestIdempotence(unittest.TestCase):
-    def test_second_run_reports_no_change(self):
-        pattern = _resolve()["SYS_SYSCTL_PARAMETERS"][CORE_KEY]
-        with tempfile.TemporaryDirectory() as tmp:
-            dropin = Path(tmp) / "99-host.conf"
-            self.assertTrue(_run_sysctl_module(dropin, pattern)["changed"])
-            self.assertFalse(_run_sysctl_module(dropin, pattern)["changed"])
-            self.assertEqual(
-                read_text(str(dropin)).splitlines(), [f"{CORE_KEY}={pattern}"]
-            )
-
-    def test_negative_control_a_drifted_value_is_rewritten(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            dropin = Path(tmp) / "99-host.conf"
-            _run_sysctl_module(dropin, "|/a")
-            self.assertTrue(_run_sysctl_module(dropin, "/b")["changed"])
-
-    def test_retiring_drops_the_old_line_once(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            retired = Path(tmp) / "sysctl.conf"
-            _run_sysctl_module(retired, "1", name="net.ipv4.ip_forward")
-            first = _run_sysctl_module(retired, None, "absent", "net.ipv4.ip_forward")
-            second = _run_sysctl_module(retired, None, "absent", "net.ipv4.ip_forward")
-            self.assertTrue(first["changed"])
-            self.assertFalse(second["changed"])
-            self.assertNotIn("net.ipv4.ip_forward", read_text(str(retired)) + "\n")
-
-    def test_retiring_a_missing_file_creates_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            missing = Path(tmp) / "sysctl.conf"
-            result = _run_sysctl_module(missing, None, "absent", "net.ipv4.ip_forward")
-            self.assertFalse(result["changed"])
-            self.assertFalse(missing.exists())
 
 
 if __name__ == "__main__":

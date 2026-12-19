@@ -58,12 +58,12 @@ gitea:
   shared: true
   provides: gitea
   image: gitea/gitea
-  version: 28.2.0
+  version: 28.5.0
   custom: true
   builder_image: golang
   builder_version: 1.27.3-alpine
   source_url: &gitea_source_url "https://dl.gitea.com/gitea/{version}/gitea-src-{version}.tar.gz"
-  source_sha256: b8ad80f8a79ea42fa5cf52bdc3d5fd3457bb6abd6bd57cfcfab6a5ad4f31c3dc
+  source_sha256: a607b4d3d08913d5e2000e646b0310edc1d62934a181d5443907aac4164cab9a
   update:
     - type: registry_tags
       image: gitea/gitea
@@ -83,6 +83,13 @@ gitea:
   pids_limit: 1024
   healthcheck:
     flavor: curl
+  log_level: info
+  database_pool:
+    max_open: 50
+    max_idle: 25
+    max_lifetime: 1h
+  timeouts:
+    session_idle_seconds: 180
   configuration:
     oauth2_client:
       enable_auto_registration: true
@@ -204,7 +211,7 @@ giteamcpupstream:
   enabled: "{{ lookup('config', 'web-app-gitea', 'mcp.enabled') | bool }}"
   shared: false
   image: docker.gitea.com/gitea-mcp-server
-  version: "1.13.0"
+  version: "1.14.0"
   update:
     type: registry_tags
     image: docker.gitea.com/gitea-mcp-server

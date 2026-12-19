@@ -1,3 +1,4 @@
+# covers: ** reason: it loads a library through ctypes, which observe cannot record
 from __future__ import annotations
 
 import datetime as dt
@@ -9,6 +10,7 @@ from . import PROJECT_ROOT
 from ._fake_frappe import (
     DEFAULT_ADDRESS_TEMPLATE,
     REGIONAL_ADDRESS_TEMPLATES,
+    WIZARD_DATA,
     FakeFrappe,
     LinkValidationError,
     run_script,
@@ -85,6 +87,24 @@ class TestCompany(unittest.TestCase):
         self.assertEqual(records["Territory"]["All Territories"]["is_group"], 1)
         self.assertIn("Unit", records["UOM"])
         self.assertIn("Sales", records["Opportunity Type"])
+
+    def test_creates_every_sales_stage_the_wizard_data_lists(self) -> None:
+        result = self._run()
+
+        stages = WIZARD_DATA["sales_stage.txt"]
+        self.assertEqual(sorted(self.frappe.records["Sales Stage"]), sorted(stages))
+        for stage in stages:
+            self.assertIn(f"Sales Stage: {stage}", result["created"])
+
+    def test_keeps_a_sales_stage_the_site_already_has(self) -> None:
+        self.frappe.seed(
+            "Sales Stage", "Prospecting", stage_name="Prospecting", custom=1
+        )
+
+        result = self._run()
+
+        self.assertEqual(self.frappe.records["Sales Stage"]["Prospecting"]["custom"], 1)
+        self.assertNotIn("Sales Stage: Prospecting", result["created"])
 
     def test_creates_the_tree_roots_the_skipped_setup_wizard_would(self) -> None:
         self._run()

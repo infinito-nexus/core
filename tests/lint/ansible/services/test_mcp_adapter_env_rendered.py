@@ -20,6 +20,10 @@ from jinja2 import (
 from plugins.filter.network_of import network_suffix
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.roles.applications.mcp_adapter import (
+    MCP_ADAPTER_BEARER_ENV,
+    MCP_ADAPTER_ENVIRONMENT_NAMES,
+)
 from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
@@ -39,15 +43,13 @@ CONFIG = {
 STATIC_CLIENTS = ["web-app-flowise", "web-app-openwebui"]
 PROVIDER_VALUES = {
     "ADAPTER_CONTRACT": {"provider": "web-app-example", "tools": {}},
-    "ADAPTER_BEARER": "base-bearer",
     "ADAPTER_PORT": 8080,
-    "ADAPTER_UPSTREAM_KEY": "upstream-key",
     "ADAPTER_UPSTREAM_AUTH_HEADER": "Authorization",
     "ADAPTER_UPSTREAM_AUTH_FORMAT": "Bearer {key}",
-    "ADAPTER_UPSTREAM_PATH_KEY": "path-key",
     "ADAPTER_UPSTREAM_PATH_SUFFIX": "sse",
     "ADAPTER_AGENT_TOKENS": {},
 }
+ENV_FILE_SECRETS = frozenset({MCP_ADAPTER_BEARER_ENV} | MCP_ADAPTER_ENVIRONMENT_NAMES)
 AGENT_POLICIES = {"mant": {"allow": [], "ask": [], "deny": []}}
 RBAC = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"))[
     "RBAC"
@@ -241,9 +243,10 @@ def unrendered(source: str) -> list[str]:
         source: the include's text.
 
     Returns:
-        The variables the server reads that neither mode of ``source`` renders.
+        The variables the server reads that neither mode of ``source`` renders
+        nor ``adapter.env`` carries.
     """
-    rendered = set(render(source, "oidc", PROVIDER_VALUES))
+    rendered = set(render(source, "oidc", PROVIDER_VALUES)) | ENV_FILE_SECRETS
     rendered |= set(render(source, "bearer", PROVIDER_VALUES))
     return sorted(read_variables(read_text(str(SERVER))) - rendered)
 

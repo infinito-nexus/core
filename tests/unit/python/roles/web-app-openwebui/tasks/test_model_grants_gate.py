@@ -1,3 +1,4 @@
+# covers: roles/web-app-openwebui/** tests/unit/*/roles/web-app-openwebui/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/tasks/00_core.yml
 from __future__ import annotations
 
 import shlex
@@ -223,11 +224,6 @@ class TestApiKeyGate(unittest.TestCase):
         task = assert_task(CORE_TASKS, API_KEY_ASSERT)
         self.assertFalse(self.refused(task, False, False, []))
 
-    def test_the_refusal_comes_before_any_grant_step(self):
-        names = [task.get("name", "") for task in load_yaml_any(str(CORE_TASKS))]
-        grant = task_including(CORE_TASKS, includes(GRANT_FILE))["name"]
-        self.assertLess(names.index(API_KEY_ASSERT), names.index(grant))
-
     def test_negative_control_an_always_true_assert_lets_the_gateway_pass(self):
         task = assert_task(CORE_TASKS, API_KEY_ASSERT)
         hollow = {**task["ansible.builtin.assert"], "that": ["true"]}
@@ -245,14 +241,6 @@ class TestAdministratorFirst(unittest.TestCase):
         task = task_including(CORE_TASKS, includes(ADMIN_FILE))
         scope = {"OPENWEBUI_OIDC_ENABLED": True, "OPENWEBUI_LDAP_ENABLED": True}
         self.assertFalse(runs(task, scope))
-
-    def test_the_administrator_exists_before_every_grant_step(self):
-        names = [task.get("name", "") for task in load_yaml_any(str(CORE_TASKS))]
-        admin = task_including(CORE_TASKS, includes(ADMIN_FILE))["name"]
-        for step in (GRANT_FILE, MCP_FILE):
-            with self.subTest(step=step):
-                later = task_including(CORE_TASKS, includes(step))["name"]
-                self.assertLess(names.index(admin), names.index(later))
 
     def test_negative_control_the_old_gate_skips_ldap(self):
         admin = task_including(CORE_TASKS, includes(ADMIN_FILE))

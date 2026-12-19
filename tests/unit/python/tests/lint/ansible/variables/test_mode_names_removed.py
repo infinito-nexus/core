@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/variables/test_removed_names.py
 """Negative controls for the self-expiring mode-rename guard."""
 
 from __future__ import annotations

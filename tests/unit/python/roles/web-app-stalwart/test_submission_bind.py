@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -14,6 +15,17 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-stalwart"
 TASKS = load_yaml_any(str(ROLE / "tasks" / "submission.yml"), default_if_missing=[])
 RESTART = "submission_restart.yml"
 PENDING = "stalwart_oidc_restart_pending"
+PORT = 587
+TLS_LISTENER = [{"id": "sub", "bind": {f"[::]:{PORT}": True}, "useTls": True}]
+
+
+def _tls_update(live: list[dict], wanted: bool) -> dict:
+    path = ROLE / "filter_plugins" / "stalwart_submission_tls.py"
+    spec = importlib.util.spec_from_file_location("stalwart_submission_tls", str(path))
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module.stalwart_submission_tls(live, PORT, wanted)
 
 
 def _conditions(task: dict) -> list[str]:
@@ -51,16 +63,29 @@ class TestSubmissionListenerBindsInItsOwnLoad(unittest.TestCase):
                 self.assertTrue(
                     _restarts(
                         stalwart_submission_listener_missing=True,
+                        stalwart_submission_tls={},
                         STALWART_SSO_ENABLED=sso,
                     )
                 )
 
-    def test_a_bound_listener_never_restarts_stalwart(self):
+    def test_tls_on_never_restarts_stalwart_for_a_bound_tls_listener(self):
         for sso in (True, False):
             with self.subTest(sso=sso):
                 self.assertFalse(
                     _restarts(
                         stalwart_submission_listener_missing=False,
+                        stalwart_submission_tls=_tls_update(TLS_LISTENER, True),
+                        STALWART_SSO_ENABLED=sso,
+                    )
+                )
+
+    def test_tls_off_restarts_stalwart_for_a_bound_tls_listener(self):
+        for sso in (True, False):
+            with self.subTest(sso=sso):
+                self.assertTrue(
+                    _restarts(
+                        stalwart_submission_listener_missing=False,
+                        stalwart_submission_tls=_tls_update(TLS_LISTENER, False),
                         STALWART_SSO_ENABLED=sso,
                     )
                 )

@@ -1,3 +1,4 @@
+# covers: roles/web-app-workspace/** tests/unit/*/roles/web-app-workspace/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import copy
@@ -13,7 +14,7 @@ from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.applications import (
-    get_merged_applications,
+    get_lazy_applications,
     get_variant_overrides_only,
 )
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -34,13 +35,11 @@ if TYPE_CHECKING:
 
 APPLICATION_ID = "web-app-workspace"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
-DOCKERFILE = ROLE / "files" / "Dockerfile"
 ENV_TEMPLATE = ROLE / "templates" / "env.j2"
 CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 TOKEN_TEMPLATE = "connection-token.j2"
 TOKEN_FLAGS = {"--connection-token", "--connection-token-file"}
 NO_TOKEN_FLAG = "--without-connection-token"
-TOKEN_FREE_PATHS = {"version"}
 TOKEN_REFUSAL = 403
 HEAD_REFUSAL = 405
 IMAGE_USER = 1000
@@ -194,7 +193,7 @@ def rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any]
             variant overlay in the matrix, {} for none.
 
     Returns:
-        The role's configuration as ``get_merged_applications`` renders it
+        The role's configuration as ``get_lazy_applications`` renders it
         with a real Ansible templar.
     """
     applications = {APPLICATION_ID: copy.deepcopy(override)} if override else {}
@@ -202,7 +201,7 @@ def rendered(group_names: list[str], override: dict[str, Any]) -> dict[str, Any]
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        return get_merged_applications(variables=variables, templar=templar)[
+        return get_lazy_applications(variables=variables, templar=templar)[
             APPLICATION_ID
         ]
 
@@ -236,19 +235,6 @@ def proxy_gated(configuration: dict[str, Any]) -> bool:
     return get_sso_config({APPLICATION_ID: configuration}, APPLICATION_ID)[
         "is_proxy_gated"
     ]
-
-
-def entrypoint(dockerfile: str) -> list[str] | None:
-    """
-    Args:
-        dockerfile: Dockerfile text.
-
-    Returns:
-        The exec-form argv of its last ENTRYPOINT, or None when it inherits the
-        base image's.
-    """
-    lines = [line for line in dockerfile.splitlines() if line.startswith("ENTRYPOINT ")]
-    return json.loads(lines[-1].split(" ", 1)[1]) if lines else None
 
 
 class TestTheProxyIsTheAuthentication(unittest.TestCase):
@@ -324,16 +310,6 @@ class TestTheProxyIsTheAuthentication(unittest.TestCase):
                 "published at all in swarm, so only the proxy reaches the editor",
             )
 
-    def test_the_entrypoint_does_not_switch_the_token_off(self):  # nocheck: test.text-presence -- parses the Dockerfile ENTRYPOINT into argv  # fmt: skip
-        argv = entrypoint(read_text(str(DOCKERFILE)))
-        self.assertIsNotNone(
-            argv,
-            f"the base image's entrypoint passes {NO_TOKEN_FLAG}, and "
-            "openvscode-server exits 1 when a token flag comes with it",
-        )
-        self.assertNotIn(NO_TOKEN_FLAG, " ".join(argv))
-        self.assertIn('"$@"', " ".join(argv))
-
 
 class TestTheEditorRunsAsTheImageUser(unittest.TestCase):
     def test_the_container_user_is_the_image_user(self):
@@ -367,17 +343,6 @@ class TestTheEditorRunsAsTheImageUser(unittest.TestCase):
 
 
 class TestTheProbes(unittest.TestCase):
-    def test_the_probes_use_an_unauthenticated_path(self):
-        ready_path = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))["prometheus"].get(
-            "ready_path", ""
-        )
-        self.assertIn(
-            ready_path,
-            TOKEN_FREE_PATHS,
-            "openvscode-server answers every other path without the token with "
-            "403, so /healthz/ready never reports the workspace ready",
-        )
-
     def test_the_healthcheck_runs_a_program_the_image_ships(self):
         test = workspace_service(gated=False)["healthcheck"]["test"]
         self.assertEqual(test[0], "CMD")

@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """The stdlib block reader agrees with PyYAML on its subset and rejects the rest."""
 
 from __future__ import annotations

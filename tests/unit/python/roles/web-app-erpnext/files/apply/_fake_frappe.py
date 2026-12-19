@@ -49,6 +49,7 @@ DIRECTORY_FIELDS = {
 }
 CHILD_TABLES = {"Fiscal Year": ("companies",), "User": ("roles", "social_logins")}
 REGIONAL_ADDRESS_TEMPLATES = {"Germany": "{{ address_line1 }} (de)"}
+WIZARD_DATA = {"sales_stage.txt": ["Prospecting", "Qualification"]}
 DEFAULT_ADDRESS_TEMPLATE = "{{ address_line1 }} (frappe)"
 NAME_FIELDS = {
     "Address Template": "country",
@@ -59,6 +60,7 @@ NAME_FIELDS = {
     "Item Group": "item_group_name",
     "Price List": "price_list_name",
     "Role": "role_name",
+    "Sales Stage": "stage_name",
     "Supplier Group": "supplier_group_name",
     "Territory": "territory_name",
     "UOM": "uom_name",
@@ -471,6 +473,10 @@ class FakeFrappe:
         regional_setup.get_address_templates = lambda: list(
             REGIONAL_ADDRESS_TEMPLATES.items()
         )
+        install_fixtures = ModuleType(
+            "erpnext.setup.setup_wizard.operations.install_fixtures"
+        )
+        install_fixtures.read_lines = lambda filename: list(WIZARD_DATA[filename])
         packages = {
             name: ModuleType(name)
             for name in (
@@ -480,6 +486,9 @@ class FakeFrappe:
                 "erpnext",
                 "erpnext.regional",
                 "erpnext.regional.address_template",
+                "erpnext.setup",
+                "erpnext.setup.setup_wizard",
+                "erpnext.setup.setup_wizard.operations",
             )
         }
         return {
@@ -494,6 +503,9 @@ class FakeFrappe:
                 address_template
             ),
             "erpnext.regional.address_template.setup": regional_setup,
+            "erpnext.setup.setup_wizard.operations.install_fixtures": (
+                install_fixtures
+            ),
             **app_modules(self),
         }
 

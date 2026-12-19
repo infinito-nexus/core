@@ -1,3 +1,4 @@
+# covers: utils/orchestrator/locks.py
 """Unit test: the gate and stack locks exclude a second holder and are read
 without taking them, and the CI slot serves two concurrent requests for one
 repository one after the other, in request order."""

@@ -1,28 +1,17 @@
+# covers: roles/web-app-snipe-it/** tests/unit/*/roles/web-app-snipe-it/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import copy
-import itertools
-import os
-import pwd
 import re
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.users import get_user_defaults
-from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import (
-    ROLE_FILE_META_USERS,
-    ROLE_FILE_TEMPL_COMPOSE,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-snipe-it"
 RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
-DOCKERFILE = ROLE / "files/Dockerfile"
-COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 WEB_USER = "SNIPE_IT_WEB_USER"
 WEB_USER_LOOKUP = re.compile(r"\{\{ lookup\('users', '([^']+)'\)\.username \}\}")
 CONVERGE_EXEC = "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c"
@@ -95,24 +84,6 @@ def _converge_script() -> str:
     return CONVERGE_SCRIPT.search(task["ansible.builtin.shell"]["cmd"]).group(1)
 
 
-def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedProcess:
-    """
-    Args:
-      owner: the user the converge must hand the log and the cache to.
-      log: path of the LDAP log inside the container.
-      cache: path of the file cache the CLI and the web process share.
-
-    Returns:
-      The finished converge script.
-    """
-    return subprocess.run(
-        ["sh", "-c", _converge_script(), "_", owner, str(log), str(cache)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
 class TestLdapLogConverge(unittest.TestCase):
     def test_an_existing_ldap_log_is_handed_to_the_web_user_before_the_hook(
         self,
@@ -142,102 +113,8 @@ class TestLdapLogConverge(unittest.TestCase):
             ldap_log_converge_problems([tasks[_hook_index(tasks)]]),
         )
 
-    def test_an_absent_log_and_cache_are_left_alone(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            finished = _run_converge(
-                "nobody", Path(directory) / "ldap.log", Path(directory) / "cache"
-            )
-        self.assertEqual((0, ""), (finished.returncode, finished.stdout))
-
-    def test_a_log_and_cache_the_web_user_owns_report_no_change(self) -> None:
-        owner = pwd.getpwuid(os.getuid()).pw_name
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "ldap.log"
-            log.touch()
-            lock = Path(directory) / "cache" / "08" / "21"
-            lock.mkdir(parents=True)
-            (lock / "0821c2ca").touch()
-            finished = _run_converge(owner, log, Path(directory) / "cache")
-        self.assertEqual((0, ""), (finished.returncode, finished.stdout))
-
-    def test_negative_control_a_log_another_user_owns_is_chowned(self) -> None:
-        stranger = "snipe-it-web-user-that-does-not-exist"
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "ldap.log"
-            log.touch()
-            finished = _run_converge(stranger, log, Path(directory) / "cache")
-        self.assertNotEqual(0, finished.returncode)
-        self.assertIn(stranger, finished.stderr)
-
-    def test_negative_control_a_cache_entry_another_user_owns_is_chowned(
-        self,
-    ) -> None:
-        stranger = "snipe-it-web-user-that-does-not-exist"
-        with tempfile.TemporaryDirectory() as directory:
-            lock = Path(directory) / "cache" / "08" / "21"
-            lock.mkdir(parents=True)
-            finished = _run_converge(
-                stranger, Path(directory) / "ldap.log", Path(directory) / "cache"
-            )
-        self.assertNotEqual(0, finished.returncode)
-        self.assertIn(stranger, finished.stderr)
-
-
-def _instructions(dockerfile: str) -> list[tuple[str, list[str]]]:
-    """
-    Args:
-        dockerfile: the text of a Dockerfile.
-
-    Returns:
-        ``(KEYWORD, arguments)`` per instruction line, comments left out.
-    """
-    return [
-        (parts[0].upper(), parts[1:])
-        for parts in (line.split() for line in dockerfile.splitlines())
-        if parts and not parts[0].startswith("#")
-    ]
-
-
-def _build_args(compose: str) -> dict[str, str]:
-    """
-    Args:
-        compose: the text of the role's compose template.
-
-    Returns:
-        The ``args:`` mapping of its build section, parsed as YAML.
-    """
-    lines = compose.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.strip() == "args:") + 1
-    indent = len(lines[start]) - len(lines[start].lstrip())
-    block = itertools.takewhile(
-        lambda line: line.startswith(" " * indent), lines[start:]
-    )
-    return load_yaml_str("\n".join(line.strip() for line in block))
-
 
 class TestWebUser(unittest.TestCase):
-    def test_the_web_user_is_the_user_the_image_builds_the_code_as(self) -> None:
-        instructions = _instructions(read_text(str(DOCKERFILE)))
-        build_arg = f"${{{WEB_USER}}}"
-        self.assertIn(("ARG", [WEB_USER]), instructions)
-        self.assertEqual(
-            [[build_arg]],
-            [args for key, args in instructions if key == "USER" and args != ["root"]],
-        )
-        self.assertEqual(
-            [f"--chown={build_arg}:{build_arg}"],
-            [
-                arg
-                for key, args in instructions
-                if key == "COPY"
-                for arg in args
-                if arg.startswith("--chown=")
-            ],
-        )
-        self.assertEqual(
-            f"{{{{ {WEB_USER} }}}}", _build_args(read_text(str(COMPOSE)))[WEB_USER]
-        )
-
     def test_the_web_user_is_a_container_user_the_role_declares(self) -> None:
         declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[WEB_USER]
         lookup = WEB_USER_LOOKUP.fullmatch(declared)

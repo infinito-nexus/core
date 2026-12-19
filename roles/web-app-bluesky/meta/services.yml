@@ -87,6 +87,9 @@ pds:
   image: ghcr.io/bluesky-social/pds
   version: 0.4.66
   min_storage: 290MB
+  upload:
+    max_size: 100M
+  registration_open: true
   cpus: "1.0"
   mem_reservation: 1g
   mem_limit: 2g
@@ -160,6 +163,8 @@ bluesky:
   placement: manager
   proxy:
     service_key: pds
+  timeouts:
+    front_proxy: 5s
   ports:
     local:
       sso: 16497

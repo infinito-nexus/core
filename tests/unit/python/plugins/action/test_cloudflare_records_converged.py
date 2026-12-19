@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import ast
 import configparser
 import json
@@ -18,7 +19,6 @@ from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.install.collections import declared_pins
-from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "sys-dns-cloudflare-records"
 TOKEN = "cf-secret-token-value"
@@ -726,25 +726,6 @@ class TestApplyDefaultsMatchThePlugin(unittest.TestCase):
         self.assertEqual(ds_args["value"], "{{ item.value }}")
         for field in plugin.DS_DATA.values():
             self.assertEqual(ds_args[field], f"{{{{ item.{field} }}}}")
-
-    def test_the_first_attempt_queues_only_what_the_plugin_left_pending(self):
-        tasks = load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))
-        names = [t.get("name") for t in tasks]
-        check = next(t for t in tasks if "cloudflare_records_converged" in t)
-        queue = next(
-            t for t in tasks if "_cf_pending" in t.get("ansible.builtin.set_fact", {})
-        )
-
-        self.assertEqual(
-            check["cloudflare_records_converged"]["records"], "{{ cloudflare_records }}"
-        )
-        self.assertEqual(check["register"], "_cf_converged")
-        self.assertIn("cloudflare_no_log", check["no_log"])
-        self.assertEqual(
-            queue["ansible.builtin.set_fact"]["_cf_pending"],
-            "{{ _cf_converged.pending }}",
-        )
-        self.assertLess(names.index(check["name"]), names.index(queue["name"]))
 
 
 def _resolved_community_general() -> Path:

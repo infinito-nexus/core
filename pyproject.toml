@@ -13,7 +13,7 @@ license = { file = "LICENSE.md" }
 dependencies = [
   # Pinned: utils/recovery reads the generation layout from baudolo's own
   # BackupPaths, so the version here and in svc-bkp-volume-2-local must match.
-  "backup-docker-to-local==8.0.3",
+  "backup-docker-to-local==8.0.4",
   "Babel",
   "bcrypt",
   "cryptography",
@@ -23,6 +23,7 @@ dependencies = [
   "psycopg2-binary",
   "ldap3",
   "PyYAML",
+  "requests",
   "ruamel.yaml",
 ]
 
@@ -33,14 +34,13 @@ deploy = [
   "Pillow>=10.1",
   "tld",
   "passlib",
-  "requests",
 ]
 dev = [
-  "ruff==0.17.6",
+  "ruff==0.17.7",
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
-  "passledger==0.1.2",
+  "passledger==0.3.0",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
@@ -296,15 +296,28 @@ global = [
   "tests/utils/**",
   "utils/tests/**",
   "scripts/tests/**",
+  "ansible.cfg",
+  "default.env",
+  "meta/**",
 ]
 python-roots = ["."]
 base = "origin/main"
 base-proof = "python3 -m utils.tests.base_green infinito-nexus/core {sha}"
 exempt = 'nocheck:\s*mirrored-unit-test\b[ \t\-:]*\S.{19,}'
+self-exempt = 'nocheck:\s*self-covers\b[ \t\-:]*\S.{19,}'
+baseline = "tests/unit/mirror-baseline.txt"
+salt-env = ["lint_scope"]
 
 [[tool.passledger.suite]]
 name = "unit"
 tests = ["tests/unit/**/test*.py"]
+runner-args = [
+    "--import-mode=importlib",
+    "-o", "consider_namespace_packages=true",
+    "-o", "python_functions=",
+    "-o", "python_files=test*.py",
+]
+require-covers = true
 
 [[tool.passledger.suite]]
 name = "integration"
@@ -335,6 +348,7 @@ test = '^tests/unit/[^/]+/roles/(?P<role>[^/]+)/'
 inputs = [
     "roles/{role}/**",
     "tests/unit/*/roles/{role}/**",
+    "utils/**",
     "group_vars/**",
     "plugins/**",
     "library/**",
@@ -342,7 +356,7 @@ inputs = [
 ]
 
 [[tool.passledger.default]]
-test = '^tests/(?!unit/[^/]+/roles/)'
+test = '^tests/(?!unit/[^/]+/roles/[^/]+/)'
 inputs = ["**"]
 
 [[tool.passledger.mirror]]

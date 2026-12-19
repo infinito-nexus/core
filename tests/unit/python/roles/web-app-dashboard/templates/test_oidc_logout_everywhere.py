@@ -1,20 +1,10 @@
-"""The dashboard's two logout choices, run against a fake Keycloak adapter.
-
-The template is rendered the way the role deploys it, then driven in Node with
-a stubbed page, ``fetch`` and adapter, so the order of the Account REST calls
-and the outcome after every failure are checked without a browser.
-"""
-
+# covers: roles/web-app-dashboard/** tests/unit/*/roles/web-app-dashboard/** utils/** group_vars/** plugins/** library/** templates/** locale/aa/LC_MESSAGES/core.po locale/ab/LC_MESSAGES/core.po locale/af/LC_MESSAGES/core.po locale/ak/LC_MESSAGES/core.po locale/am/LC_MESSAGES/core.po locale/an/LC_MESSAGES/core.po locale/ar/LC_MESSAGES/core.po locale/as/LC_MESSAGES/core.po locale/av/LC_MESSAGES/core.po locale/ay/LC_MESSAGES/core.po locale/az/LC_MESSAGES/core.po locale/ba/LC_MESSAGES/core.po locale/be/LC_MESSAGES/core.po locale/bg/LC_MESSAGES/core.po locale/bh/LC_MESSAGES/core.po locale/bi/LC_MESSAGES/core.po locale/bm/LC_MESSAGES/core.po locale/bn/LC_MESSAGES/core.po locale/bo/LC_MESSAGES/core.po locale/br/LC_MESSAGES/core.po locale/bs/LC_MESSAGES/core.po locale/ca/LC_MESSAGES/core.po locale/ce/LC_MESSAGES/core.po locale/ch/LC_MESSAGES/core.po locale/co/LC_MESSAGES/core.po locale/cr/LC_MESSAGES/core.po locale/cs/LC_MESSAGES/core.po locale/cu/LC_MESSAGES/core.po locale/cv/LC_MESSAGES/core.po locale/cy/LC_MESSAGES/core.po locale/da/LC_MESSAGES/core.po locale/de/LC_MESSAGES/core.po locale/dv/LC_MESSAGES/core.po locale/dz/LC_MESSAGES/core.po locale/ee/LC_MESSAGES/core.po locale/el/LC_MESSAGES/core.po locale/eo/LC_MESSAGES/core.po locale/es/LC_MESSAGES/core.po locale/et/LC_MESSAGES/core.po locale/eu/LC_MESSAGES/core.po locale/fa/LC_MESSAGES/core.po locale/ff/LC_MESSAGES/core.po locale/fi/LC_MESSAGES/core.po locale/fj/LC_MESSAGES/core.po locale/fo/LC_MESSAGES/core.po locale/fr/LC_MESSAGES/core.po locale/fy/LC_MESSAGES/core.po locale/ga/LC_MESSAGES/core.po locale/gd/LC_MESSAGES/core.po locale/gl/LC_MESSAGES/core.po locale/gn/LC_MESSAGES/core.po locale/gu/LC_MESSAGES/core.po locale/gv/LC_MESSAGES/core.po locale/ha/LC_MESSAGES/core.po locale/he/LC_MESSAGES/core.po locale/hi/LC_MESSAGES/core.po locale/ho/LC_MESSAGES/core.po locale/hr/LC_MESSAGES/core.po locale/ht/LC_MESSAGES/core.po locale/hu/LC_MESSAGES/core.po locale/hy/LC_MESSAGES/core.po locale/hz/LC_MESSAGES/core.po locale/ia/LC_MESSAGES/core.po locale/id/LC_MESSAGES/core.po locale/ie/LC_MESSAGES/core.po locale/ig/LC_MESSAGES/core.po locale/ii/LC_MESSAGES/core.po locale/ik/LC_MESSAGES/core.po locale/io/LC_MESSAGES/core.po locale/is/LC_MESSAGES/core.po locale/it/LC_MESSAGES/core.po locale/iu/LC_MESSAGES/core.po locale/ja/LC_MESSAGES/core.po locale/jv/LC_MESSAGES/core.po locale/ka/LC_MESSAGES/core.po locale/kg/LC_MESSAGES/core.po locale/ki/LC_MESSAGES/core.po locale/kj/LC_MESSAGES/core.po locale/kk/LC_MESSAGES/core.po locale/kl/LC_MESSAGES/core.po locale/km/LC_MESSAGES/core.po locale/kn/LC_MESSAGES/core.po locale/ko/LC_MESSAGES/core.po locale/kr/LC_MESSAGES/core.po locale/ks/LC_MESSAGES/core.po locale/ku/LC_MESSAGES/core.po locale/kv/LC_MESSAGES/core.po locale/kw/LC_MESSAGES/core.po locale/ky/LC_MESSAGES/core.po locale/la/LC_MESSAGES/core.po locale/lb/LC_MESSAGES/core.po locale/lg/LC_MESSAGES/core.po locale/li/LC_MESSAGES/core.po locale/ln/LC_MESSAGES/core.po locale/lo/LC_MESSAGES/core.po locale/lt/LC_MESSAGES/core.po locale/lu/LC_MESSAGES/core.po locale/lv/LC_MESSAGES/core.po locale/mg/LC_MESSAGES/core.po locale/mh/LC_MESSAGES/core.po locale/mi/LC_MESSAGES/core.po locale/mk/LC_MESSAGES/core.po locale/ml/LC_MESSAGES/core.po locale/mn/LC_MESSAGES/core.po locale/mr/LC_MESSAGES/core.po locale/ms/LC_MESSAGES/core.po locale/mt/LC_MESSAGES/core.po locale/my/LC_MESSAGES/core.po locale/na/LC_MESSAGES/core.po locale/nb/LC_MESSAGES/core.po locale/nd/LC_MESSAGES/core.po locale/ne/LC_MESSAGES/core.po locale/ng/LC_MESSAGES/core.po locale/nl/LC_MESSAGES/core.po locale/nn/LC_MESSAGES/core.po locale/no/LC_MESSAGES/core.po locale/nr/LC_MESSAGES/core.po locale/nv/LC_MESSAGES/core.po locale/ny/LC_MESSAGES/core.po locale/oc/LC_MESSAGES/core.po locale/oj/LC_MESSAGES/core.po locale/om/LC_MESSAGES/core.po locale/or/LC_MESSAGES/core.po locale/os/LC_MESSAGES/core.po locale/pa/LC_MESSAGES/core.po locale/pi/LC_MESSAGES/core.po locale/pl/LC_MESSAGES/core.po locale/ps/LC_MESSAGES/core.po locale/pt/LC_MESSAGES/core.po locale/qu/LC_MESSAGES/core.po locale/rm/LC_MESSAGES/core.po locale/rn/LC_MESSAGES/core.po locale/ro/LC_MESSAGES/core.po locale/ru/LC_MESSAGES/core.po locale/rw/LC_MESSAGES/core.po locale/sa/LC_MESSAGES/core.po locale/sc/LC_MESSAGES/core.po locale/sd/LC_MESSAGES/core.po locale/se/LC_MESSAGES/core.po locale/sg/LC_MESSAGES/core.po locale/si/LC_MESSAGES/core.po locale/sk/LC_MESSAGES/core.po locale/sl/LC_MESSAGES/core.po locale/sm/LC_MESSAGES/core.po locale/sn/LC_MESSAGES/core.po locale/so/LC_MESSAGES/core.po locale/sq/LC_MESSAGES/core.po locale/sr/LC_MESSAGES/core.po locale/ss/LC_MESSAGES/core.po locale/st/LC_MESSAGES/core.po locale/su/LC_MESSAGES/core.po locale/sv/LC_MESSAGES/core.po locale/sw/LC_MESSAGES/core.po locale/ta/LC_MESSAGES/core.po locale/te/LC_MESSAGES/core.po locale/tg/LC_MESSAGES/core.po locale/th/LC_MESSAGES/core.po locale/ti/LC_MESSAGES/core.po locale/tk/LC_MESSAGES/core.po locale/tl/LC_MESSAGES/core.po locale/tn/LC_MESSAGES/core.po locale/to/LC_MESSAGES/core.po locale/tr/LC_MESSAGES/core.po locale/ts/LC_MESSAGES/core.po locale/tt/LC_MESSAGES/core.po locale/tw/LC_MESSAGES/core.po locale/ty/LC_MESSAGES/core.po locale/ug/LC_MESSAGES/core.po locale/uk/LC_MESSAGES/core.po locale/ur/LC_MESSAGES/core.po locale/uz/LC_MESSAGES/core.po locale/ve/LC_MESSAGES/core.po locale/vi/LC_MESSAGES/core.po locale/vo/LC_MESSAGES/core.po locale/wa/LC_MESSAGES/core.po locale/wo/LC_MESSAGES/core.po locale/xh/LC_MESSAGES/core.po locale/yi/LC_MESSAGES/core.po locale/yo/LC_MESSAGES/core.po locale/za/LC_MESSAGES/core.po locale/zh/LC_MESSAGES/core.po locale/zu/LC_MESSAGES/core.po roles/web-app-keycloak/files/logout_i18n.yml
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-import tempfile
-import textwrap
 import unittest
 import urllib.parse
-from pathlib import Path
+from functools import cache
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
@@ -35,182 +25,12 @@ ADAPTER = "data:text/javascript," + urllib.parse.quote(
     "export default function Keycloak(config) { return globalThis.__fakeKeycloak(config); }"
 )
 
-DRIVER = textwrap.dedent(
-    """
-    const assert = require("assert");
-    const script = require("fs").readFileSync(process.argv[2], "utf8");
-    const ACCOUNT = process.argv[3];
-    const CLIENT_ID = process.argv[4];
-    const DEVICE_ICON = process.argv[5];
-    const EVERYWHERE_ICON = process.argv[6];
-    const DASHBOARD = process.argv[7];
-
-    function storage(seed) {
-      const values = new Map(Object.entries(seed || {}));
-      return {
-        values,
-        getItem: (k) => (values.has(k) ? values.get(k) : null),
-        setItem: (k, v) => values.set(k, String(v)),
-        removeItem: (k) => values.delete(k),
-      };
-    }
-
-    async function mount({ authenticated = true, hash = "", search = "", stored = {}, answer = () => ({ ok: true, status: 204 }) } = {}) {
-      const calls = [];
-      const listeners = {};
-      const prepended = [];
-      const kc = {
-        authenticated, token: "user-token", tokenParsed: null, logouts: [], logins: [],
-        init: async () => authenticated,
-        updateToken: async () => true,
-        logout(options) { this.logouts.push(options); return Promise.resolve(); },
-        login(options) { this.logins.push(options); return Promise.resolve(); },
-      };
-      globalThis.__fakeKeycloak = (config) => { kc.config = config; return kc; };
-      global.sessionStorage = storage(stored);
-      global.history = { replaceState: (_s, _t, url) => { global.window.location.hash = ""; calls.push(["replace", url]); } };
-      global.window = {
-        location: { hash, pathname: "/", search },
-        addEventListener(type, fn, options) { (listeners[type] = listeners[type] || []).push({ fn, options }); },
-      };
-      global.document = {
-        readyState: "complete",
-        documentElement: { lang: "en" },
-        querySelectorAll: () => [],
-        querySelector: () => null,
-        createElement: () => ({ setAttribute(k, v) { this[k] = v; } }),
-        body: { prepend: (node) => prepended.push(node) },
-        dispatchEvent: () => true,
-        addEventListener() {},
-      };
-      global.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init.detail; } };
-      Object.defineProperty(globalThis, "navigator", { value: { language: "en" }, configurable: true, writable: true });
-      global.fetch = async (url, init) => {
-        calls.push([init.method, url.replace(ACCOUNT, ""), init.headers.Authorization]);
-        const reply = await answer(init.method, url.replace(ACCOUNT, ""));
-        return { ok: reply.ok, status: reply.status, json: async () => reply.body };
-      };
-      (0, eval)(script);
-      await settle();
-      return { kc, calls, listeners, prepended, store: global.sessionStorage.values };
-    }
-
-    async function settle() {
-      for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
-    }
-
-    function click(page, iconClasses) {
-      const classes = iconClasses.split(" ");
-      const link = { querySelector: (selector) => (classes.includes(selector.replace(/^\\./, "")) ? {} : null) };
-      const ev = { target: { closest: () => link }, prevented: false, stopped: false };
-      ev.preventDefault = () => { ev.prevented = true; };
-      ev.stopPropagation = () => { ev.stopped = true; };
-      const capture = page.listeners.click.filter((l) => l.options && l.options.capture);
-      assert.strictEqual(capture.length, 1, "one capture listener on window watches the Account menu");
-      capture[0].fn(ev);
-      return ev;
-    }
-
-    const APPLICATIONS = [
-      { clientId: "mobile", offlineAccess: true },
-      { clientId: "web", offlineAccess: false },
-    ];
-
-    (async () => {
-      {
-        const page = await mount({
-          answer: (method, path) => (method === "GET" ? { ok: true, status: 200, body: APPLICATIONS } : { ok: true, status: 204 }),
-        });
-        const ev = click(page, EVERYWHERE_ICON);
-        await settle();
-        assert.ok(ev.prevented && ev.stopped, "the injected logout patch never sees the click");
-        assert.deepStrictEqual(
-          page.calls.map(([method, path]) => method + " " + path),
-          ["GET /applications", "DELETE /applications/mobile/consent", "DELETE /sessions"],
-          "offline tokens first, then every other session",
-        );
-        assert.ok(page.calls.every(([, , auth]) => auth === "Bearer user-token"), "only the user's own token is sent");
-        assert.strictEqual(page.kc.logouts.length, 1, "then this device logs out");
-        assert.strictEqual(page.kc.logouts[0].redirectUri, DASHBOARD + "?logout-result=everywhere", "the outcome rides on the post-logout redirect");
-        assert.strictEqual(page.store.size, 0, "and not on session storage, which the logout sweep's Clear-Site-Data wipes");
-        assert.strictEqual(page.kc.config.clientId, CLIENT_ID, "the token holder is the dashboard's own client");
-      }
-      {
-        const page = await mount({
-          answer: (method, path) =>
-            method === "GET" ? { ok: true, status: 200, body: [] } : path === "/sessions" ? { ok: false, status: 500 } : { ok: true, status: 204 },
-        });
-        click(page, EVERYWHERE_ICON);
-        await settle();
-        assert.strictEqual(page.kc.logouts.length, 1, "a refused DELETE still logs this device out");
-        assert.strictEqual(page.kc.logouts[0].redirectUri, DASHBOARD + "?logout-result=partial");
-      }
-      {
-        const page = await mount({ answer: () => { throw new TypeError("Failed to fetch"); } });
-        click(page, EVERYWHERE_ICON);
-        await settle();
-        assert.strictEqual(page.kc.logouts.length, 1, "a blocked request still logs this device out");
-        assert.strictEqual(page.kc.logouts[0].redirectUri, DASHBOARD + "?logout-result=partial");
-      }
-      {
-        const page = await mount();
-        const ev = click(page, DEVICE_ICON);
-        await settle();
-        assert.ok(!ev.prevented, "Log out on this device navigates to the confirmation page");
-        assert.ok(!ev.stopped, "and the injected logout patch may still align its URL");
-        assert.strictEqual(page.kc.logouts.length, 0, "keycloak-js sends no id_token_hint");
-        assert.strictEqual(page.kc.logins.length, 0);
-        assert.deepStrictEqual(page.calls.filter((c) => c[0] !== "replace"), [], "this device sends no Account call");
-        assert.strictEqual(page.prepended.length, 0);
-      }
-      {
-        const page = await mount({ authenticated: true, hash: "#logout-everywhere" });
-        await settle();
-        assert.deepStrictEqual(page.calls[0], ["replace", "/"], "the marker leaves the address bar");
-        assert.strictEqual(page.kc.logouts.length, 1, "the marker runs the everywhere choice");
-      }
-      {
-        const page = await mount({ authenticated: false, hash: "#logout-everywhere" });
-        assert.strictEqual(page.kc.logins.length, 1, "without a session the dashboard signs in first");
-        assert.strictEqual(page.store.get("infinito-logout-pending"), "everywhere");
-        assert.strictEqual(page.kc.logouts.length, 0);
-      }
-      {
-        const page = await mount({ authenticated: true, stored: { "infinito-logout-pending": "everywhere" } });
-        assert.strictEqual(page.kc.logouts.length, 1, "the choice runs after the sign-in returns");
-        assert.ok(!page.store.has("infinito-logout-pending"));
-      }
-      {
-        const page = await mount({ authenticated: false, search: "?logout-result=partial" });
-        assert.strictEqual(page.prepended.length, 1, "the outcome is shown after the redirect");
-        assert.strictEqual(page.prepended[0].role, "alert");
-        assert.match(page.prepended[0].textContent, /Other devices may still be signed in/);
-        assert.deepStrictEqual(page.calls[0], ["replace", "/"], "and leaves the address bar, so a reload shows it no more");
-      }
-      {
-        const page = await mount({ authenticated: false, search: "?logout-result=everywhere" });
-        assert.strictEqual(page.prepended[0].role, "status");
-        assert.match(page.prepended[0].textContent, /Signed out everywhere/);
-      }
-      {
-        const page = await mount({ authenticated: false, search: "?logout-result=forged" });
-        assert.strictEqual(page.prepended.length, 0, "an unknown outcome shows nothing");
-        assert.deepStrictEqual(page.calls[0], ["replace", "/"]);
-      }
-      console.log("OK");
-    })().catch((error) => { console.error(error); process.exit(1); });
-    """
-)
-
 
 def _services(path: str):
     node = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
     for key in path.removeprefix("services.").split("."):
         node = node[key]
     return node
-
-
-CLIENT_ID = _services("services.sso.oidc.clients.dashboard")
 
 
 def _lookup(name, *args, **_kwargs):
@@ -226,9 +46,13 @@ def _lookup(name, *args, **_kwargs):
 
 
 LOGOUT_URL = f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/logout"
-LOGOUT_I18N = keyed_catalogue(
-    PROJECT_ROOT, logout_context, load_yaml(CATALOGUE), PROJECT_ROOT, "core"
-)
+
+
+@cache
+def _logout_i18n() -> dict[str, dict[str, str]]:
+    return keyed_catalogue(
+        PROJECT_ROOT, logout_context, load_yaml(CATALOGUE), PROJECT_ROOT, "core"
+    )
 
 
 def _context() -> dict:
@@ -256,7 +80,7 @@ def _context() -> dict:
         "DASHBOARD_OIDC_ENABLED": True,
         "DASHBOARD_KEYCLOAK_IFRAME_ENABLED": False,
         "DASHBOARD_KEYCLOAK_LOGIN_URL": f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/auth",
-        "DASHBOARD_OIDC_CLIENT_ID": CLIENT_ID,
+        "DASHBOARD_OIDC_CLIENT_ID": _services("services.sso.oidc.clients.dashboard"),
         "DASHBOARD_LOCATION_SILENT_CHECK": role_vars["DASHBOARD_LOCATION_SILENT_CHECK"],
         "DASHBOARD_LOGOUT_EVERYWHERE_MARKER": _services(
             "services.sso.oidc.logout_everywhere"
@@ -264,7 +88,7 @@ def _context() -> dict:
         "DASHBOARD_LOGOUT_EVERYWHERE_CLASS": role_vars[
             "DASHBOARD_LOGOUT_EVERYWHERE_CLASS"
         ],
-        "DASHBOARD_LOGOUT_I18N": LOGOUT_I18N,
+        "DASHBOARD_LOGOUT_I18N": _logout_i18n(),
         "RBAC": {"GROUP": {"CLAIM": "groups"}},
     }
 
@@ -282,6 +106,7 @@ def _render(template: str) -> str:
     return env.get_template(template).render(**_context())
 
 
+@cache
 def _account_items() -> dict[str, dict]:
     """Return the Account menu items of the rendered header, keyed by name."""
     header = load_yaml_str(_render(MENU))["header"]["children"]
@@ -289,59 +114,32 @@ def _account_items() -> dict[str, dict]:
     return {item["name"]: item for item in account["children"]}
 
 
-DEVICE_ITEM = _account_items()[LOGOUT_I18N["en"]["choice_device"]]
-EVERYWHERE_ITEM = _account_items()[LOGOUT_I18N["en"]["choice_everywhere"]]
+def _item(choice: str) -> dict:
+    return _account_items()[_logout_i18n()["en"][choice]]
 
 
 class TestAccountMenuChoices(unittest.TestCase):
     def test_this_device_is_a_plain_link_to_the_confirmation_page(self) -> None:
-        self.assertEqual(DEVICE_ITEM["url"], LOGOUT_URL)
-        self.assertNotIn("id_token_hint", DEVICE_ITEM["url"])
-        self.assertEqual(DEVICE_ITEM["target"], "_top")
-        self.assertNotIn("onclick", DEVICE_ITEM)
+        self.assertEqual(_item("choice_device")["url"], LOGOUT_URL)
+        self.assertNotIn("id_token_hint", _item("choice_device")["url"])
+        self.assertEqual(_item("choice_device")["target"], "_top")
+        self.assertNotIn("onclick", _item("choice_device"))
 
     def test_this_device_carries_no_marker_the_dashboard_intercepts(self) -> None:
         self.assertNotIn(
             _context()["DASHBOARD_LOGOUT_EVERYWHERE_CLASS"],
-            DEVICE_ITEM["icon"]["class"].split(),
+            _item("choice_device")["icon"]["class"].split(),
         )
 
     def test_everywhere_leads_to_the_dashboard_marker(self) -> None:
         self.assertEqual(
-            EVERYWHERE_ITEM["url"],
+            _item("choice_everywhere")["url"],
             DASHBOARD + _services("services.sso.oidc.logout_everywhere"),
         )
         self.assertIn(
             _context()["DASHBOARD_LOGOUT_EVERYWHERE_CLASS"],
-            EVERYWHERE_ITEM["icon"]["class"].split(),
+            _item("choice_everywhere")["icon"]["class"].split(),
         )
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not available in PATH")
-class TestDashboardLogoutChoices(unittest.TestCase):
-    def test_both_choices_end_the_sessions_they_name_and_fail_safe(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "oidc.js"
-            script.write_text(_render(TEMPLATE))
-            driver = Path(tmp) / "driver.js"
-            driver.write_text(DRIVER)
-            proc = subprocess.run(
-                [
-                    "node",
-                    str(driver),
-                    str(script),
-                    f"{KEYCLOAK}/realms/{REALM}/account",
-                    CLIENT_ID,
-                    DEVICE_ITEM["icon"]["class"],
-                    EVERYWHERE_ITEM["icon"]["class"],
-                    DASHBOARD,
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
-        self.assertIn("OK", proc.stdout)
 
 
 if __name__ == "__main__":

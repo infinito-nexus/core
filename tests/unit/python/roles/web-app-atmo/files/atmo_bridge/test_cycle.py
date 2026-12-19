@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 import tempfile
 import unittest
 from pathlib import Path

@@ -27,8 +27,9 @@ from cli.administration.inventory.provision.services.disabler import (
 from utils.roles.applications.variants import (
     services_overrides_for_round as build_services_overrides_for_round,
 )
+from utils.roles.devices import required_devices
 
-from .devices import decline, missing_devices, required_devices
+from .devices import decline, missing_devices
 from .drill import _maybe_recover_drill
 from .purge import _purge_app_entities
 from .rotate import _rotate_credentials

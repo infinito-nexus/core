@@ -1,3 +1,4 @@
+# covers: utils/env/context.py utils/env/handlers/nix_config.py
 from __future__ import annotations
 
 import os

@@ -154,6 +154,8 @@ def nginx_root(webroot: str) -> str:
         MOODLE_CONTAINER="moodle",
         MOODLE_FPM_PORT=9000,
         MOODLE_WEBROOT_DIR=webroot,
+        MOODLE_UPLOAD_MAX_SIZE="100m",
+        MOODLE_FASTCGI_READ_TIMEOUT=300,
     )
     return re.search(r"^\s*root\s+(\S+);", rendered, re.MULTILINE).group(1)
 

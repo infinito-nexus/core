@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/categories.yml roles/**
 import unittest
 
 from ansible.errors import AnsibleFilterError

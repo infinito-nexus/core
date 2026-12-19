@@ -12,6 +12,7 @@ from tests.lint.ansible.services.test_mcp_adapter_env_rendered import (
     AI_VARS,
     AUDIENCE_PREFIX,
     BROKER_CLIENT,
+    ENV_FILE_SECRETS,
     OIDC,
     PROVIDER_VALUES,
     STATIC_CLIENTS,
@@ -134,14 +135,18 @@ class TestEnvironmentTemplate(unittest.TestCase):
                 self.assertEqual(
                     STATIC_CLIENTS, json.loads(rendered["ADAPTER_CLIENTS"])
                 )
-                self.assertEqual(
-                    PROVIDER_VALUES["ADAPTER_BEARER"], rendered["ADAPTER_BEARER"]
-                )
 
-    def test_bearer_mode_carries_the_provider_bearer_and_no_issuer(self) -> None:
+    def test_bearer_mode_renders_no_issuer(self) -> None:
         rendered = render(read_text(str(TEMPLATE)), "bearer", PROVIDER_VALUES)
-        self.assertEqual(PROVIDER_VALUES["ADAPTER_BEARER"], rendered["ADAPTER_BEARER"])
         self.assertNotIn("ADAPTER_OIDC_ISSUER", rendered)
+
+    def test_no_mode_renders_an_adapter_env_secret(self) -> None:
+        source = read_text(str(TEMPLATE))
+        for mode in ("oidc", "bearer"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    set(), ENV_FILE_SECRETS & set(render(source, mode, PROVIDER_VALUES))
+                )
 
     def test_oidc_mode_admits_the_broker_and_the_contract_client_only_when_enabled(
         self,

@@ -241,7 +241,9 @@
       become: true
 
     - name: "📇 Store the fingerprint the provision runner pins"
-      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-openbao/tasks/utils/kv.yml') }}"
+      ansible.builtin.include_role:
+        name: web-app-openbao
+        tasks_from: utils/kv_handoff.yml
       vars:
         openbao_kv_state: present
         openbao_kv_mount: "{{ INCUS_PROVISION_MOUNT }}"

@@ -55,7 +55,7 @@
     front_proxy_client_max_body_size: >-
       {{
         front_proxy_vhost.client_max_body_size
-        | default(lookup('config', front_proxy_application_id, 'server.client_max_body_size', '100m'))
+        | default(lookup('config', front_proxy_application_id, 'services.' ~ front_proxy_service_key ~ '.upload.max_size', '100m'))
       }}
     front_proxy_extra_configuration: "{{ front_proxy_vhost.extra_configuration | default('') }}"
     front_proxy_extra_template: >-

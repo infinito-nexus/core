@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """Every vhost links the role stylesheet rendered for its own network.
 
 ``sys-front-inj-all`` runs ``sys-front-inj-design`` once per vhost, and a role

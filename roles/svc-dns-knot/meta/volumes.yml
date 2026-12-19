@@ -18,12 +18,12 @@ rundir:
     - service: knot
       target: /rundir
 conf:
-  type: secret
-  source: "{{ [ lookup('container', 'svc-dns-knot', 'directories.volumes'), 'knot.conf' ] | path_join }}"
-  mode: "0400"
+  type: bind
+  source: "{{ lookup('container', 'svc-dns-knot', 'directories.volumes') }}"
+  read_only: true
   mounts:
     - service: knot
-      target: /config/knot.conf
+      target: /etc/knot
 zone:
   type: config
   source: "{{ [ lookup('container', 'svc-dns-knot', 'directories.volumes'), 'subzone.zone' ] | path_join }}"

@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/container.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/docker/__init__.py utils/docker/paths_utils.py utils/roles/__init__.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 import importlib.util
 import unittest
 from unittest.mock import patch

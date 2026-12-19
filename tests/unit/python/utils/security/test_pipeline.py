@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/files/python/script.py roles/sys-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import os
@@ -40,6 +41,7 @@ class TestPipeline(TestCase):
                 **{key: runtime[key] for key in keys},
                 "cpus": float(resolve_cpus(runtime["cpus"], os.cpu_count())),
                 "trivy_unmatched_os": services["trivy"]["unmatched_os"],
+                "osv_db_max_age_hours": services["osv"]["db_max_age_hours"],
             }
         )
         self.assertLessEqual(

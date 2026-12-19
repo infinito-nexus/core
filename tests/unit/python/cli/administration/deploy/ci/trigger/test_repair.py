@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: cli/__main__.py
 import unittest
 from unittest.mock import patch
 

@@ -146,7 +146,7 @@ semaphore_export_runner_home:
   type: tmpfs
   mounts:
     - service: export-runner
-      target: "/home/{{ lookup('config', 'web-app-semaphore', 'services.task-runner.name') }}"
+      target: /tmp/home
       mode: "1777"
       when: "{{ lookup('config', 'web-app-semaphore', 'services.export-runner.enabled') | bool }}"
 

@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/trace.py
 """Unit test: the trace reader returns the navigation chain in order and reads a
 Set-Cookie header into its attributes without ever exposing the cookie name or
 value."""

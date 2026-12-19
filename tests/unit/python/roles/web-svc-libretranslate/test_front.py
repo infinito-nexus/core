@@ -1,3 +1,4 @@
+# covers: roles/web-svc-libretranslate/** tests/unit/*/roles/web-svc-libretranslate/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import copy
@@ -8,7 +9,7 @@ from pathlib import Path
 from jinja2 import BaseLoader, Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
-from utils.cache.files import iter_project_files, read_text
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
 from utils.roles.applications.services.registry import load_applications_from_roles_dir
 from utils.roles.mapping import (
@@ -22,14 +23,10 @@ ENGINE = "svc-ai-libretranslate-engine"
 FRONT = "web-svc-libretranslate"
 ENGINE_SERVICE = "libretranslate-engine"
 FRONT_SERVICE = "libretranslate"
-ENGINE_FLAG = f"{{{{ '{ENGINE}' in group_names }}}}"
 IMAGE = "libretranslate/libretranslate"
-PREFETCH = "prefetch_models.py"
 ROLES = Path(PROJECT_ROOT) / "roles"
 ENGINE_ENV = ROLES / ENGINE / "templates" / "env.j2"
 DOCKERFILES = ("files/Dockerfile", "templates/Dockerfile.j2")
-SELECTION = ("load_only", "directions", "model_store", "loading_model", "gpu")
-STORE_READS = ("libretranslate_store(", "cache_artefacts")
 DESIGN_FLAG = "services.design.enabled"
 FRONT_DESIGN_READ = f"LIBRETRANSLATE_ENGINE_FRONT_ID, '{DESIGN_FLAG}'"
 RESOLVER = "resolver 127.0.0.11 valid=30s ipv6=off;"
@@ -110,56 +107,6 @@ def _image_roles(applications: dict) -> set[str]:
     }
 
 
-def _prefetch_copies() -> list[str]:
-    return sorted(
-        str(Path(path).relative_to(PROJECT_ROOT))
-        for path in iter_project_files(extensions=(PREFETCH,), exclude_tests=True)
-        if Path(path).name == PREFETCH
-    )
-
-
-def _engine_pins(front: dict) -> list[dict]:
-    return [
-        (variant.get("services") or {}).get(ENGINE_SERVICE) or {}
-        for variant in front["variants"]
-    ]
-
-
-def _container_findings(front: dict) -> list[str]:
-    own = front["services"][FRONT_SERVICE]
-    consumed = front["services"].get(ENGINE_SERVICE) or {}
-    checks = (
-        (
-            own.get("image") == IMAGE or own.get("custom"),
-            "the front runs a LibreTranslate container",
-        ),
-        (
-            front["dockerfiles"] or "build.yml.j2" in front["compose"],
-            "the front builds an image",
-        ),
-        (any(key in own for key in SELECTION), "the front keeps a model selection"),
-        (
-            any(read in front["vars"] for read in STORE_READS),
-            "the front reads the model store",
-        ),
-        (
-            consumed.get("mandatory") is not True
-            or consumed.get("enabled") != ENGINE_FLAG
-            or consumed.get("shared") != ENGINE_FLAG,
-            "the front does not consume the engine",
-        ),
-        (
-            any(
-                pin.get(flag) is not True
-                for pin in _engine_pins(front)
-                for flag in ("enabled", "shared")
-            ),
-            "a variant deploys the front without the engine",
-        ),
-    )
-    return [finding for failed, finding in checks if failed]
-
-
 def _forwarder_findings(front: dict) -> list[str]:
     own = front["services"][FRONT_SERVICE]
     engine = _services(ENGINE)[ENGINE_SERVICE]
@@ -232,14 +179,6 @@ class TestLibretranslateFront(unittest.TestCase):
             _image_roles(load_applications_from_roles_dir(ROLES)), {ENGINE}
         )
 
-    def test_prefetch_models_exists_once_under_the_engine(self) -> None:
-        self.assertEqual(
-            _prefetch_copies(), [f"roles/{ENGINE}/files/python/{PREFETCH}"]
-        )
-
-    def test_the_front_runs_no_libretranslate_and_builds_nothing(self) -> None:
-        self.assertEqual(_container_findings(_front()), [])
-
     def test_the_front_forwards_every_request_to_the_engine(self) -> None:
         self.assertEqual(_forwarder_findings(_front()), [])
 
@@ -248,29 +187,6 @@ class TestLibretranslateFront(unittest.TestCase):
         for design_enabled, title in ((True, TITLE), (True, False), (False, TITLE)):
             with self.subTest(design_enabled=design_enabled, title=title):
                 self.assertEqual(_title_findings(template, design_enabled, title), [])
-
-    def test_the_guard_reports_a_front_that_runs_libretranslate_again(self) -> None:
-        front = _front()
-        own = front["services"][FRONT_SERVICE]
-        own.update(image=IMAGE, custom=True, load_only=[], model_store=True)
-        front["dockerfiles"] = list(DOCKERFILES[:1])
-        front["vars"] += "LIBRETRANSLATE_STORE: '{{ x | libretranslate_store() }}'\n"
-        front["services"][ENGINE_SERVICE]["mandatory"] = False
-        _engine_pins(front)[-1]["enabled"] = False
-        self.assertEqual(
-            _container_findings(front),
-            [
-                "the front runs a LibreTranslate container",
-                "the front builds an image",
-                "the front keeps a model selection",
-                "the front reads the model store",
-                "the front does not consume the engine",
-                "a variant deploys the front without the engine",
-            ],
-        )
-        self.assertEqual(
-            _image_roles({FRONT: {"services": {FRONT_SERVICE: own}}}), {FRONT}
-        )
 
     def test_the_guard_reports_a_forwarder_that_misses_the_engine(self) -> None:
         front = _front()

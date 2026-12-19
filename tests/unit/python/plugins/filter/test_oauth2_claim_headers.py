@@ -1,3 +1,4 @@
+# covers: plugins/filter/oauth2_claim_headers.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

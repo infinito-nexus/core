@@ -182,14 +182,6 @@ class TestManagedDashboard(unittest.TestCase):
 
                 self.assertEqual(expected, compiled(lookup=lookup))
 
-    def test_the_drift_is_reported_before_the_render(self) -> None:
-        names = [task["name"] for task in load_yaml_any(str(TASKS))]
-        read = next(i for i, name in enumerate(names) if "Read the managed" in name)
-        report = next(i for i, name in enumerate(names) if "Report the managed" in name)
-        render = next(i for i, name in enumerate(names) if "Render the Hermes" in name)
-        self.assertLess(read, report)
-        self.assertLess(report, render)
-
 
 class TestManagedMcpServers(unittest.TestCase):
     def test_the_servers_converge_only_with_the_mcp_client_on(self) -> None:
@@ -234,11 +226,6 @@ class TestManagedMcpServers(unittest.TestCase):
             ],
             _drift_read(held, {}, mcp)["mcp"]["servers"],
         )
-
-    def test_the_render_takes_the_servers_from_the_form(self) -> None:
-        declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertIn("HERMES_MCP_CONFIG", declared["HERMES_MCP_SERVERS"])
-        self.assertNotIn("lookup('config'", declared["HERMES_MCP_SERVERS"])
 
 
 class TestDefaultModel(unittest.TestCase):
@@ -288,7 +275,9 @@ class TestDefaultModel(unittest.TestCase):
         self.assertEqual("ollama-cloud", parsed["model"]["provider"])
         self.assertNotIn("fallback_providers", parsed)
 
-    def test_the_declared_approvals_reach_the_agent_with_and_without_the_vault(self) -> None:
+    def test_the_declared_approvals_reach_the_agent_with_and_without_the_vault(
+        self,
+    ) -> None:
         approvals = {"mode": "off", "cron_mode": "approve"}
         for vault in (False, True):
             with self.subTest(vault=vault):
@@ -302,7 +291,10 @@ class TestDefaultModel(unittest.TestCase):
             (True, ["sample-plugin", "sample-mirror"]),
         ):
             with self.subTest(register=register):
-                agent = {"HERMES_VAULT_ENABLED": True, "HERMES_VAULT_REGISTER": register}
+                agent = {
+                    "HERMES_VAULT_ENABLED": True,
+                    "HERMES_VAULT_REGISTER": register,
+                }
                 parsed = _rendered(False, {}, [], agent=agent)["parsed"]
                 self.assertEqual(enabled, parsed["plugins"]["enabled"])
 

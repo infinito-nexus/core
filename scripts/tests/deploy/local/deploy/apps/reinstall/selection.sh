@@ -29,8 +29,12 @@ cd "${REPO_ROOT}"
 # shellcheck source=scripts/meta/env/load.sh
 source "scripts/meta/env/load.sh"
 
+# shellcheck source=scripts/tests/deploy/local/utils/lib.sh
+source "${SCRIPT_DIR}/../../../utils/lib.sh"
 # shellcheck source=scripts/tests/deploy/local/utils/cache-retry.sh
 source "${SCRIPT_DIR}/../../../utils/cache-retry.sh"
+
+INVENTORY_VARS="$(inventory_vars)"
 
 echo "=== LOCAL: distro=${INFINITO_DISTRO} app=${apps} full_cycle=${full_cycle:-false} ==="
 echo "limit_host=${INFINITO_LIMIT_HOST}"
@@ -62,11 +66,10 @@ deploy_args=(
 )
 
 echo ">>> init inventory (RUNTIME=dev baked)"
-INIT_VARS_BASE='"RUNTIME": "dev"'
 if [[ -n "${INIT_VARS_EXTRA:-}" ]]; then
-	INIT_VARS="{${INIT_VARS_BASE}, ${INIT_VARS_EXTRA}}"
+	INIT_VARS="${INVENTORY_VARS%\}}, ${INIT_VARS_EXTRA}}"
 else
-	INIT_VARS="{${INIT_VARS_BASE}}"
+	INIT_VARS="${INVENTORY_VARS}"
 fi
 init_args=(
 	--apps "${apps}"

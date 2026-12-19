@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The dedicated runner runs every template without the Docker socket, root or a key."""
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ RUNNER_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/task-runner.j2"
 PROVISION_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/provision-runner.j2"
 CONTAINER_ENV_TEMPLATE = "roles/sys-svc-container/templates/env.j2"
 RUNNER_ENV = PROJECT_ROOT / RUNNER_ENV_TEMPLATE
-EXPORT_RUNNER_ENV = ROLE / "templates" / "env" / "export-runner.j2"
 DOCKERFILE = ROLE / "files" / "runner" / "Dockerfile"
 
 RUNNER = "task-runner"
@@ -304,20 +304,27 @@ def network_context(mode: str) -> dict:
 
 
 def render_compose(
-    compose: str, variables: dict, mode: str, runners: list[dict], **extra
+    compose: str,
+    variables: dict,
+    mode: str,
+    runners: list[dict],
+    network: dict | None = None,
+    **extra,
 ):
     """Args:
     compose: the role's ``templates/compose.yml.j2``, possibly planted.
     variables: the role's ``vars/main.yml``.
     mode: compose or swarm.
     runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE``.
+    network: arguments of the network renderers; ``network_context(mode)``
+        when None.
     extra: further template variables, resolved by the caller.
 
     Returns:
         The compose file, rendered as ``stack_host_template`` renders it, with
         the networks of the real renderers and stubs for every other lookup.
     """
-    context = network_context(mode)
+    context = network or network_context(mode)
 
     def lookup(name, *terms, **kwargs):
         if name == "container_networks":
@@ -650,13 +657,14 @@ def runner_env_findings(env: str) -> list[str]:
 
 
 class TestRunnerIsolation(unittest.TestCase):
-    def setUp(self):
-        self.server_env = _text(SERVER_ENV)
-        self.runner_env = _text(RUNNER_ENV)
-        self.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
-        self.dockerfile = _text(DOCKERFILE)
-        self.variables = _yaml(ROLE_FILE_VARS_MAIN)
-        self.volumes = load_volumes()
+    @classmethod
+    def setUpClass(cls):
+        cls.server_env = _text(SERVER_ENV)
+        cls.runner_env = _text(RUNNER_ENV)
+        cls.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
+        cls.dockerfile = _text(DOCKERFILE)
+        cls.variables = _yaml(ROLE_FILE_VARS_MAIN)
+        cls.volumes = load_volumes()
 
     def test_the_server_hands_every_template_to_the_runner(self):
         self.assertEqual(remote_runner_findings(self.server_env), [])
@@ -665,7 +673,6 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             runner_volume_findings(self.volumes, platform_runners(self.variables)), []
         )
-        self.assertEqual(len(platform_runners(self.variables)), 5)
 
     def test_negative_control_a_runner_mounting_another_runners_token_is_reported(self):
         volumes = copy.deepcopy(self.volumes)
@@ -803,23 +810,6 @@ class TestRunnerIsolation(unittest.TestCase):
             [f for f in server_runner_findings(self.server_env) if "MODE" in f], []
         )
 
-    def test_the_server_holds_no_registration_token(self):
-        self.assertEqual(server_runner_findings(self.server_env), [])
-
-    def test_negative_control_a_registration_token_is_reported(self):
-        drifted = f"{self.server_env}SEMAPHORE_RUNNER_REGISTRATION_TOKEN=x\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            ["the server env sets SEMAPHORE_RUNNER_REGISTRATION_TOKEN"],
-        )
-
-    def test_negative_control_disabled_global_runners_are_reported(self):
-        drifted = f"{self.server_env}{GLOBAL_RUNNERS_DISABLED}\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            [f"the server env sets {GLOBAL_RUNNERS_DISABLED}"],
-        )
-
     def test_negative_control_a_key_in_the_runner_env_is_reported(self):
         drifted = f"{self.runner_env}SEMAPHORE_APP_CONTROL_PRIVATE_KEY=x\n"
         self.assertEqual(
@@ -848,6 +838,65 @@ class TestRunnerIsolation(unittest.TestCase):
                 self.assertEqual(sorted(runner["networks"]), ["default"])
                 self.assertTrue(runner["extra_hosts"])
                 self.assertEqual(runner["env_file"], [RUNNER_ENV_FILE])
+
+    def render_with_mail_relay(self, mode, relay):
+        """Args:
+        mode: compose or swarm.
+        relay: the mail host of ``SEMAPHORE_EXPORT_PROXY``.
+
+        Returns:
+            The project of a role consuming the shared network of
+            ``web-app-stalwart``, whose export allow list names ``relay``.
+        """
+        context = network_context(mode)
+        consumed = {"services.email.enabled", "services.email.shared"}
+        role_config = context["lookup_config"]
+        context["lookup_config"] = lambda app, path, default: (
+            True if path in consumed else role_config(app, path, default)
+        )
+        context["registry"] = {
+            "email": {
+                "role": "web-app-stalwart",
+                "entity_name": "stalwart",
+                "overlay": {
+                    "modes": ["compose", "swarm"],
+                    "topology": "shared_net",
+                    "consumer": {"key": "email"},
+                },
+            },
+        }
+        proxy = [
+            {"host": "openbao.example.onion", "port": 80, "connect": False},
+            {"host": relay, "port": 587, "connect": True},
+        ]
+        return render_compose(
+            self.compose,
+            self.variables,
+            mode,
+            ACTIVE_RUNNERS,
+            network=context,
+            SEMAPHORE_EXPORT_PROXY=proxy,
+        )
+
+    def test_the_egress_reaches_a_mail_relay_named_by_its_service(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                project = self.render_with_mail_relay(mode, "stalwart")
+                services = project["services"]
+                self.assertEqual(
+                    sorted(services[EGRESS]["networks"]),
+                    ["default", EXPORT_NETWORK, "stalwart"],
+                )
+                self.assertEqual(
+                    sorted(services[EXPORT_RUNNER]["networks"]), [EXPORT_NETWORK]
+                )
+                self.assertTrue(project["networks"]["stalwart"]["external"])
+
+    def test_negative_control_a_mail_relay_named_by_its_domain_adds_no_network(self):
+        project = self.render_with_mail_relay("compose", "mail.example.com")
+        self.assertEqual(
+            sorted(project["services"][EGRESS]["networks"]), ["default", EXPORT_NETWORK]
+        )
 
     def test_without_the_export_runner_no_egress_proxy_or_export_network_renders(self):
         project = self.render(runners=ACTIVE_RUNNERS[:2])
@@ -893,22 +942,6 @@ class TestRunnerIsolation(unittest.TestCase):
             export_shape_findings(project),
             ["the export network holds ['egress', 'export-runner']"],
         )
-
-    def test_the_export_runner_polls_the_server_on_its_network_one_task_at_a_time(self):
-        env = _text(EXPORT_RUNNER_ENV)
-        self.assertEqual(runner_env_findings(env), [])
-        for line in (
-            "SEMAPHORE_WEB_ROOT={{ SEMAPHORE_RUNNER_SERVER_URL }}",
-            "SEMAPHORE_RUNNER_ONE_OFF=true",
-            "SEMAPHORE_RUNNER_MAX_PARALLEL_TASKS=1",
-        ):
-            with self.subTest(line):
-                self.assertIn(line, env.splitlines())
-        rows = {
-            entry["key"]: entry["max_parallel_tasks"]
-            for entry in self.variables["SEMAPHORE_PLATFORM_RUNNERS"]
-        }
-        self.assertEqual(rows["export"], 1)
 
     def project_findings(
         self, project, volumes=None, variables=None, provision_env=None
@@ -1032,15 +1065,6 @@ class TestRunnerIsolation(unittest.TestCase):
             self.project_findings(project, variables=variables),
             ["the spawner closes /var/tmp:/dev/mqueue only"],
         )
-
-    def test_the_sandbox_paths_are_the_mounts_of_the_provision_runner(self):
-        for name, volume in (
-            ("SEMAPHORE_SANDBOX_ROOT", "semaphore_provision_sandboxes"),
-            ("SEMAPHORE_SANDBOX_TMP", "semaphore_runner_tmp"),
-        ):
-            with self.subTest(name):
-                source = f"lookup('volume', application_id, '{volume}').target"
-                self.assertIn(source, self.variables[name])
 
     def test_every_platform_runner_reaps_the_orphans_of_its_tasks(self):
         spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]

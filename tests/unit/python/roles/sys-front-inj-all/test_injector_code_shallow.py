@@ -1,3 +1,4 @@
+# covers: roles/sys-front-inj-all/** tests/unit/*/roles/sys-front-inj-all/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-dashboard/tasks/main.yml roles/sys-front-inj-dashboard/templates/iframe/init_one_liner.js.j2 roles/sys-front-inj-logout/tasks/main.yml roles/sys-front-inj-logout/templates/logout_one_liner.js.j2 roles/sys-front-inj-logout/vars/main.yml roles/sys-front-inj-matomo/tasks/inject.yml roles/sys-front-inj-matomo/tasks/main.yml roles/sys-front-inj-matomo/templates/matomo-tracking.js.j2 roles/sys-front-inj-matomo/vars/main.yml
 from __future__ import annotations
 
 import unittest
@@ -190,17 +191,11 @@ BROKEN = {
 
 
 class TestInjectorCodeRendersShallow(unittest.TestCase):
-    def test_every_code_loading_task_uses_the_shallow_lookup(self) -> None:  # nocheck: test.text-presence -- non-vacuity guard: the render-equivalence test below swaps this lookup in the parsed expression  # fmt: skip
-        for injector in INJECTORS:
-            with self.subTest(injector=injector):
-                expression = load_expression(injector)
-                self.assertIn(SHALLOW, expression)
-                self.assertNotIn(BUILTIN, expression)
-
     def test_every_variant_renders_byte_identical_code(self) -> None:
         for injector in INJECTORS:
             shallow = load_expression(injector)
             builtin = shallow.replace(SHALLOW, BUILTIN)
+            self.assertNotEqual(builtin, shallow, injector)
             for variables in _variants(injector):
                 with self.subTest(injector=injector, variables=variables):
                     outcome = render(injector, shallow, variables)

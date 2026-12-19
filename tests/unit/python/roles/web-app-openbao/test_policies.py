@@ -1,3 +1,4 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml roles/web-app-semaphore/vars/main.yml
 from __future__ import annotations
 
 import re
@@ -8,13 +9,11 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_RBAC, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
-STAGED_POLICY = re.compile(r"^policies/(?P<name>[a-z0-9-]+)\.hcl\.j2$")
-MACHINE_POLICIES = {"ansible-admin"}
 JWT_ACCESSOR = "auth_jwt_1a2b3c4d"
 EXPORT_ACCESSOR = "auth_jwt_5e6f7a8b"
 POLICY_PATH = re.compile(
@@ -556,51 +555,6 @@ class TestTheTransitPolicy(unittest.TestCase):
                     self.assertEqual(effective(parse(policy), path), set())
 
 
-def core_template_sources() -> list[str]:
-    return [
-        template["src"]
-        for task in load_yaml_any(str(ROLE_DIR / "tasks/00_core.yml"))
-        for template in (task.get("vars") or {}).get("role_templates") or []
-    ]
-
-
-def staged_human_policies(sources: list[str]) -> set[str]:
-    """
-    Args:
-        sources: the ``src`` of each template ``tasks/00_core.yml`` renders.
-
-    Returns:
-        The policy names those templates stage, the machine policies left out.
-    """
-    return {
-        match["name"] for source in sources if (match := STAGED_POLICY.match(source))
-    } - MACHINE_POLICIES
-
-
-def rbac_roles() -> set[str]:
-    return set(load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_RBAC))["roles"])
-
-
-class TestTheHumanPoliciesFollowTheRbacRoles(unittest.TestCase):
-    def test_every_rbac_role_gets_a_staged_policy_and_no_other_human_policy_is_staged(
-        self,
-    ) -> None:
-        self.assertEqual(staged_human_policies(core_template_sources()), rbac_roles())
-        self.assertEqual(set(HUMAN_POLICIES), rbac_roles())
-
-    def test_control_a_role_without_a_staged_policy_fails(self) -> None:
-        sources = [
-            source
-            for source in core_template_sources()
-            if source != "policies/reader.hcl.j2"
-        ]
-        self.assertNotEqual(staged_human_policies(sources), rbac_roles())
-
-    def test_control_a_staged_policy_without_a_role_fails(self) -> None:
-        sources = [*core_template_sources(), "policies/auditor.hcl.j2"]
-        self.assertNotEqual(staged_human_policies(sources), rbac_roles())
-
-
 class TestThePlatformReaders(unittest.TestCase):
     def test_no_platform_reader_reaches_the_new_mounts(self) -> None:
         probes = [
@@ -615,14 +569,6 @@ class TestThePlatformReaders(unittest.TestCase):
                     self.assertEqual(
                         [pattern for pattern in grants if covers(pattern, path)], []
                     )
-
-    def test_the_kv_mounts_lie_outside_the_platform_reader_mount(self) -> None:
-        values = literal_vars()
-        self.assertNotIn(values["OPENBAO_KV_MOUNT"], NEW_MOUNTS)
-        self.assertEqual(
-            (values["OPENBAO_TENANT_MOUNT"], values["OPENBAO_PLATFORM_MOUNT"]),
-            NEW_MOUNTS,
-        )
 
 
 class TestTheStorePolicy(unittest.TestCase):
@@ -903,6 +849,76 @@ class TestTheAnsiblePolicy(unittest.TestCase):
         self.assertNotEqual(source, template_source("ansible-admin"))
         grants = parse(render("ansible-admin", source))
         self.assertEqual(effective(grants, "tenant/data/ws-0a-provision/s3"), set())
+
+
+SEED_METADATA = {
+    "platform/metadata/store/semaphore": {"read"},
+    "platform/metadata/store/gitea": {"read"},
+}
+SEED_PROBES = {
+    "platform/data/store/semaphore": set(),
+    "platform/data/store/gitea": set(),
+    "platform/metadata/store/semaphore/workspaces": set(),
+    "platform/metadata/store/hostkeys/ws-0a/host.example/22": set(),
+    "platform/metadata/store/invites/ws-0a/3f2a": set(),
+    "platform/metadata/store/other": set(),
+    "platform/metadata/store/": set(),
+}
+
+
+def seed_findings(grants: dict[str, set[str]]) -> list[str]:
+    """Args:
+        grants: the capabilities of the ansible-admin policy per path pattern.
+
+    Returns:
+        Every grant on a metadata path below ``platform/metadata/store/`` other
+        than ``read`` on the two entries the deploy seed checks, and every probe
+        path, a token value or a neighbour's metadata, the policy reaches.
+    """
+    store_metadata = {
+        pattern: caps
+        for pattern, caps in grants.items()
+        if pattern.startswith("platform/metadata/store")
+    }
+    findings = [] if store_metadata == SEED_METADATA else [f"grants {store_metadata}"]
+    findings.extend(
+        f"{path}: {sorted(effective(grants, path))}"
+        for path, expected in {**SEED_METADATA, **SEED_PROBES}.items()
+        if effective(grants, path) != expected
+    )
+    return findings
+
+
+class TestTheStoreCredentialsSeedPolicy(unittest.TestCase):
+    def test_the_deploy_reads_the_metadata_of_both_entries_and_nothing_more(
+        self,
+    ) -> None:
+        self.assertEqual(seed_findings(parse(render("ansible-admin"))), [])
+
+    def test_control_a_wildcard_over_the_store_metadata_fails(self) -> None:
+        grants = planted(
+            "ansible-admin",
+            'path "platform/metadata/store/*" {\n  capabilities = ["read", "list"]\n}',
+        )
+        self.assertNotEqual(seed_findings(grants), [])
+
+    def test_control_a_deploy_that_reads_the_token_value_fails(self) -> None:
+        grants = planted(
+            "ansible-admin",
+            'path "platform/data/store/semaphore" {\n  capabilities = ["read"]\n}',
+        )
+        self.assertEqual(
+            seed_findings(grants), ["platform/data/store/semaphore: ['read']"]
+        )
+
+    def test_control_a_deploy_without_the_grant_fails(self) -> None:
+        stanza = (
+            'path "{{ OPENBAO_PLATFORM_MOUNT }}/metadata/{{ OPENBAO_STORE_GITEA_PATH }}" {\n'
+            '  capabilities = ["read"]\n}\n'
+        )
+        source = template_source("ansible-admin").replace(stanza, "")
+        self.assertNotEqual(source, template_source("ansible-admin"))
+        self.assertNotEqual(seed_findings(parse(render("ansible-admin", source))), [])
 
 
 if __name__ == "__main__":

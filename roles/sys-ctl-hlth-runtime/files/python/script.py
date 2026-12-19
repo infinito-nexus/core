@@ -67,9 +67,14 @@ REPORT = "report.json"
 CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$")
 OSV_DB_LAYOUT = "osv-scalibr"
 OSV_MISSING_DB = re.compile(r"could not load db for (.+?) ecosystem")
+OSV_NO_DATABASE = "no OSV database for"
+OSV_DOWNLOAD = "--download-offline-databases"
 SUCCESS = frozenset({0})
 OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
+OS_PACKAGE_TYPES = frozenset({"deb", "rpm", "apk"})
+OWNERSHIP_RELATION = "ownership-by-file-overlap"
+SYFT_ID_QUALIFIER = "package-id"
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
 MAJOR_VERSION = re.compile(r"[0-9]+")
 MEM_LIMIT = re.compile(r"(?=[0-9.]*[1-9])[0-9]+(\.[0-9]+)?[bkmg]", re.IGNORECASE)
@@ -155,6 +160,8 @@ class ScanConfig:
             databases that were provided and fails when one is missing.
         trivy_unmatched_os: the OS releases whose OS packages Trivy leaves
             to Grype.
+        osv_db_max_age: with ``db_update``, the age below which OSV's
+            database is used as it is instead of downloaded inside the scan.
     """
 
     targets: tuple[str, ...]
@@ -166,6 +173,7 @@ class ScanConfig:
     mem_limit: str | None
     db_update: bool
     trivy_unmatched_os: tuple[OsRelease, ...]
+    osv_db_max_age: dt.timedelta
 
     def scanners(self) -> tuple[str, ...]:
         return tuple(engine for engine in SCANNERS if engine in self.engines)
@@ -739,6 +747,19 @@ def os_releases(raw) -> tuple[OsRelease, ...]:
     return releases
 
 
+def osv_db_max_age(hours: object) -> dt.timedelta:
+    """
+    Args:
+        hours: ``osv_db_max_age_hours``, a positive number of hours.
+
+    Raises:
+        ConfigError: *hours* is no positive number.
+    """
+    if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
+        raise ConfigError("osv_db_max_age_hours must be a positive number")
+    return dt.timedelta(hours=hours)
+
+
 def _below_root(path: str) -> bool:
     parts = [part for part in path.split("/") if part]
     return (
@@ -770,8 +791,8 @@ def scan_config(raw: Mapping) -> ScanConfig:
 
     Args:
         raw: ``targets``, ``engines``, ``severity``, ``fixed_only``,
-            ``workers``, ``cpus``, ``mem_limit``, ``db_update`` and
-            ``trivy_unmatched_os``.
+            ``workers``, ``cpus``, ``mem_limit``, ``db_update``,
+            ``trivy_unmatched_os`` and ``osv_db_max_age_hours``.
 
     Raises:
         ConfigError: a value is missing, unknown or contradictory.
@@ -786,10 +807,13 @@ def scan_config(raw: Mapping) -> ScanConfig:
         "mem_limit",
         "db_update",
         "trivy_unmatched_os",
+        "osv_db_max_age_hours",
     }
     missing = sorted(required - set(raw))
     if missing:
-        raise ConfigError(f"scan config lacks {', '.join(missing)}")
+        raise ConfigError(
+            f"scan config lacks {', '.join(missing)}; set it in the --scan JSON"
+        )
     for key, known in (
         ("targets", TARGET_KINDS),
         ("engines", ENGINES),
@@ -828,6 +852,7 @@ def scan_config(raw: Mapping) -> ScanConfig:
         mem_limit=mem_limit,
         db_update=raw["db_update"],
         trivy_unmatched_os=os_releases(raw["trivy_unmatched_os"]),
+        osv_db_max_age=osv_db_max_age(raw["osv_db_max_age_hours"]),
     )
     if not config.scanners():
         raise ConfigError(
@@ -1010,20 +1035,83 @@ def osv_matchable(components: Sequence[dict]) -> list[dict]:
     return kept
 
 
-def osv_sbom(cyclonedx: Mapping) -> dict:
+def os_owned_ids(syft: Mapping) -> frozenset[str]:
+    """
+    Args:
+        syft: a Syft ``syft-json`` document.
+
+    Returns:
+        The ids of every artifact whose files a ``deb``, ``rpm`` or ``apk``
+        package of the same version owns, as Grype drops them; a copy
+        vendored at its own version (``wheel`` inside ``python3-setuptools``)
+        stays.
+    """
+    artifacts = {artifact["id"]: artifact for artifact in syft.get("artifacts") or []}
+    return frozenset(
+        relation["child"]
+        for relation in syft.get("artifactRelationships") or []
+        if relation["type"] == OWNERSHIP_RELATION
+        and same_version_os_owner(
+            artifacts[relation["parent"]], artifacts[relation["child"]]
+        )
+    )
+
+
+def same_version_os_owner(parent: Mapping, child: Mapping) -> bool:
+    """
+    Args:
+        parent: the owning Syft artifact of an ownership relation.
+        child: the owned Syft artifact.
+
+    Returns:
+        Whether ``parent`` is a distro package whose version starts with the
+        non-empty version of ``child``.
+    """
+    return (
+        parent["type"] in OS_PACKAGE_TYPES
+        and bool(child["version"])
+        and parent["version"].startswith(child["version"])
+    )
+
+
+def syft_id(component: Mapping) -> str | None:
+    """
+    Returns:
+        The Syft artifact id of a CycloneDX component: the ``package-id``
+        qualifier of its ``bom-ref``, the bare ``bom-ref`` when it carries
+        none, ``None`` without a ``bom-ref``.
+    """
+    bom_ref = component.get("bom-ref")
+    if bom_ref is None:
+        return None
+    for key, value in urllib.parse.parse_qsl(bom_ref.partition("?")[2]):
+        if key == SYFT_ID_QUALIFIER:
+            return value
+    return bom_ref
+
+
+def osv_sbom(cyclonedx: Mapping, syft: Mapping) -> dict:
     """Return a CycloneDX copy whose distro purls name the source package.
 
     OSV keys Debian, Ubuntu and Alpine advisories by source package, while
     Syft names the binary package and carries the source in the ``upstream``
     qualifier (``libssl3`` from ``openssl``). The copy holds only the
-    components :func:`osv_matchable` keeps.
+    components :func:`osv_matchable` keeps, minus those an OS package owns:
+    the CycloneDX format loses that ownership, so OSV would report a
+    dpkg-installed ``python3-pil`` as the PyPI package ``pillow``.
 
     Args:
         cyclonedx: a Syft ``cyclonedx-json`` document.
+        syft: the ``syft-json`` document of the same scan.
     """
     document = json.loads(json.dumps(cyclonedx))
+    owned = os_owned_ids(syft)
     if "components" in document:
-        document["components"] = osv_matchable(document["components"] or [])
+        document["components"] = [
+            component
+            for component in osv_matchable(document["components"] or [])
+            if syft_id(component) not in owned
+        ]
     for component in document.get("components") or []:
         purl = component.get("purl") or ""
         kind = purl.removeprefix("pkg:").partition("/")[0]
@@ -1999,6 +2087,28 @@ def grype_database_current(databases: Path) -> bool:
     return age <= GRYPE_MAX_BUILT_AGE
 
 
+def osv_downloads(databases: Path, config: ScanConfig) -> bool:
+    """
+    Args:
+        databases: the database root, one directory per engine.
+        config: the scan configuration.
+
+    Returns:
+        Whether OSV downloads its database inside the scan: with
+        ``db_update``, unless the newest file of its database is younger
+        than :attr:`ScanConfig.osv_db_max_age`.
+    """
+    if not config.db_update:
+        return False
+    root = databases / "osv" / OSV_DB_LAYOUT
+    files = root.rglob("*") if root.is_dir() else ()
+    mtimes = [path.stat().st_mtime for path in files if path.is_file()]
+    if not mtimes:
+        return True
+    newest = dt.datetime.fromtimestamp(max(mtimes), tz=dt.UTC)
+    return dt.datetime.now(tz=dt.UTC) - newest >= config.osv_db_max_age
+
+
 def database_stamp(
     databases: Path, engine: str, config: ScanConfig
 ) -> list[str] | None:
@@ -2011,9 +2121,10 @@ def database_stamp(
     Returns:
         The :func:`database_version` a reused report must match; ``None``
         when no report may be reused: OSV refreshes its database inside the
-        scan, or Grype's database is past the age its own check refuses.
+        scan (see :func:`osv_downloads`), or Grype's database is past the
+        age its own check refuses.
     """
-    if engine == "osv" and config.db_update:
+    if engine == "osv" and osv_downloads(databases, config):
         return None
     if engine == "grype" and not grype_database_current(databases):
         return None
@@ -2222,18 +2333,28 @@ def grype_step(layout: Layout, image: str, target: Target, config: ScanConfig) -
     )
 
 
-def osv_args(config: ScanConfig, output: str) -> list[str]:
+def osv_args(download: bool, output: str) -> list[str]:
+    """
+    Args:
+        download: download the database inside the scan, see
+            :func:`osv_downloads`.
+        output: the report path inside the engine container.
+    """
     args = ["--offline-vulnerabilities", "--format", "json", "--output-file", output]
-    if config.db_update:
-        args.append("--download-offline-databases")
+    if download:
+        args.append(OSV_DOWNLOAD)
     return args
 
 
 def osv_sbom_step(
-    layout: Layout, image: str, targets: Sequence[Target], config: ScanConfig
+    layout: Layout, image: str, targets: Sequence[Target], download: bool
 ) -> Step:
-    """Scan every target's rewritten CycloneDX in one OSV run."""
-    args = ["scan", "source", *osv_args(config, f"{WORK}/osv.json")]
+    """Scan every target's rewritten CycloneDX in one OSV run.
+
+    Args:
+        download: see :func:`osv_args`.
+    """
+    args = ["scan", "source", *osv_args(download, f"{WORK}/osv.json")]
     for target in targets:
         args += ["-L", f"{WORK}/{target.key}.osv.cdx.json"]
     scratch = scratch_of("osv", "sbom")
@@ -2249,9 +2370,13 @@ def osv_sbom_step(
 
 
 def osv_image_steps(
-    layout: Layout, image: str, target: Target, config: ScanConfig
+    layout: Layout, image: str, target: Target, download: bool
 ) -> list[Step]:
-    """Export one image and scan the archive; OSV reads no docker socket."""
+    """Export one image and scan the archive; OSV reads no docker socket.
+
+    Args:
+        download: see :func:`osv_args`.
+    """
     scratch = scratch_of("osv", target.key)
     return [
         Step(
@@ -2278,7 +2403,7 @@ def osv_image_steps(
                     "image",
                     "--archive",
                     f"{WORK}/{scratch}/image.tar",
-                    *osv_args(config, f"{WORK}/{target.key}.osv.json"),
+                    *osv_args(download, f"{WORK}/{target.key}.osv.json"),
                 ],
                 target=None,
                 extra_env={},
@@ -2345,7 +2470,7 @@ def _run_step(step: Step, runner: Runner) -> list[str]:
         print(f"⏱️ {step.label}: {time.monotonic() - started:.1f}s", flush=True)
     missing = OSV_MISSING_DB.findall(f"{result.stdout}\n{result.stderr}")
     if missing:
-        return [f"{step.label}: no OSV database for {', '.join(sorted(set(missing)))}"]
+        return [f"{step.label}: {OSV_NO_DATABASE} {', '.join(sorted(set(missing)))}"]
     if result.returncode not in step.accept:
         output = _tail(result.stderr) or _tail(result.stdout)
         return [f"{step.label}: exited {result.returncode}: {output}"]
@@ -2825,12 +2950,13 @@ def osv_sbom_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
     """
     batch = []
     stores = []
+    download = osv_downloads(planner.layout.databases, planner.config)
+    args = osv_args(download, f"{WORK}/osv.json")
     for target in sbom_ready:
-        cdx = sbom_paths(planner.layout, target)[1]
+        syft, cdx = (_read_json(path) for path in sbom_paths(planner.layout, target))
         rewritten = planner.layout.work / f"{target.key}.osv.cdx.json"
-        rewritten.write_text(json.dumps(osv_sbom(_read_json(cdx))), encoding="utf-8")
+        rewritten.write_text(json.dumps(osv_sbom(cdx, syft)), encoding="utf-8")
         subject = [target.ref, file_digest(rewritten)]
-        args = osv_args(planner.config, f"{WORK}/osv.json")
         hit, fingerprint = planner.restore(target, "osv", subject, args)
         if hit:
             continue
@@ -2838,7 +2964,7 @@ def osv_sbom_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
         stores.append((target, "osv", fingerprint))
     if not batch:
         return []
-    step = osv_sbom_step(planner.layout, planner.images["osv"], batch, planner.config)
+    step = osv_sbom_step(planner.layout, planner.images["osv"], batch, download)
     return [([step], stores)]
 
 
@@ -2850,16 +2976,88 @@ def osv_image_plan(planner: Planner, targets: Sequence[Target]) -> Planned:
     """
     steps = []
     stores = []
+    download = osv_downloads(planner.layout.databases, planner.config)
     for target in targets:
-        args = osv_args(planner.config, f"{WORK}/{target.key}.osv.json")
+        args = osv_args(download, f"{WORK}/{target.key}.osv.json")
         hit, fingerprint = planner.restore(target, "osv", image_subject(target), args)
         if hit:
             continue
         stores.append((target, "osv", fingerprint))
         steps += osv_image_steps(
-            planner.layout, planner.images["osv"], target, planner.config
+            planner.layout, planner.images["osv"], target, download
         )
     return [(steps, stores)] if steps else []
+
+
+def osv_download_lane(planner: Planner, stores: Sequence[Store]) -> list[Step]:
+    """
+    Returns:
+        The OSV lane that scans the targets of *stores* again and downloads
+        the database inside the scan.
+    """
+    image = planner.images["osv"]
+    targets = [target for target, _name, _fingerprint in stores]
+    if planner.config.reads_sbom("osv"):
+        return [osv_sbom_step(planner.layout, image, targets, True)]
+    return [
+        step
+        for target in targets
+        for step in osv_image_steps(planner.layout, image, target, True)
+    ]
+
+
+def _osv_missed_database(
+    config: ScanConfig, steps: Sequence[Step], errors: Sequence[str]
+) -> bool:
+    """
+    Returns:
+        Whether an OSV lane that skipped the download under ``db_update``
+        found no local database for an ecosystem.
+    """
+    return (
+        config.db_update
+        and not any(OSV_DOWNLOAD in step.argv for step in steps)
+        and any(OSV_NO_DATABASE in line for line in errors)
+    )
+
+
+def retry_osv(
+    planner: Planner,
+    planned: Planned,
+    results: Sequence[Sequence[str]],
+    runner: Runner,
+) -> tuple[Planned, list[Sequence[str]]]:
+    """Run every lane of :func:`_osv_missed_database` again with the download.
+
+    Args:
+        planner: plans the reruns.
+        planned: the lanes and the reports each one writes.
+        results: the error lines of each lane, in lane order.
+        runner: runs one command.
+
+    Returns:
+        ``(planned, results)`` where a rerun lane stores its reports under no
+        fingerprint and its error lines replace those of the first run.
+    """
+    retried = [
+        index
+        for index, ((steps, _stores), errors) in enumerate(
+            zip(planned, results, strict=True)
+        )
+        if _osv_missed_database(planner.config, steps, errors)
+    ]
+    reruns = run_lanes(
+        [osv_download_lane(planner, planned[index][1]) for index in retried],
+        runner,
+        planner.config.workers,
+        planner.layout,
+    )
+    planned, results = list(planned), list(results)
+    for index, errors in zip(retried, reruns, strict=True):
+        steps, stores = planned[index]
+        planned[index] = (steps, [(target, name, None) for target, name, _ in stores])
+        results[index] = errors
+    return planned, results
 
 
 def store_fresh(
@@ -2968,9 +3166,10 @@ def scan(
         )
     lanes = [steps for steps, _stores in (*planned, *batched)]
     results = run_lanes(lanes, engines.runner, config.workers, layout)
+    ran, results = retry_osv(planner, [*planned, *batched], results, engines.runner)
     errors += _flat(results)
-    store_fresh(layout, planned, results[: len(planned)])
-    store_batched(layout, batched, results[len(planned) :])
+    store_fresh(layout, ran[: len(planned)], results[: len(planned)])
+    store_batched(layout, ran[len(planned) :], results[len(planned) :])
     return collect_findings(layout, targets, sbom_ready), errors
 
 

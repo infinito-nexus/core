@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/development/profile.py utils/env/handlers/infinito/cache/paths.py utils/infra.py
 """Unit tests for Profile."""
 
 from __future__ import annotations

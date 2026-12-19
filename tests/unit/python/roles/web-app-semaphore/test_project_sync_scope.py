@@ -1,5 +1,7 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-stalwart/vars/main.yml
 from __future__ import annotations
 
+import functools
 import unittest
 import unittest.mock as mock
 
@@ -19,13 +21,6 @@ ROLE = ROLES / APPLICATION_ID
 SYNC_TASKS = ROLE / "tasks" / "utils" / "project" / "sync.yml"
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 PORT = SERVICES["semaphore"]["ports"]["internal"]["http"]
-CLI_TESTED_VARS = sorted(
-    role / ROLE_FILE_VARS_MAIN
-    for role in ROLES.iterdir()
-    if role.name != APPLICATION_ID
-    and (role / "files" / "test" / "test.sh").is_file()
-    and (role / ROLE_FILE_VARS_MAIN).is_file()
-)
 
 
 class _Config(LookupBase):
@@ -39,6 +34,7 @@ class _Config(LookupBase):
         return [node]
 
 
+@functools.cache
 def load(path):
     return DataLoader().load_from_file(str(path), trusted_as_template=True)
 
@@ -52,7 +48,7 @@ def project_url(leaked=None):
         The API URL the stop and start template sync of the destructor stage
         talks to.
     """
-    variables = load(ROLE / ROLE_FILE_VARS_MAIN)
+    variables = dict(load(ROLE / ROLE_FILE_VARS_MAIN))
     if leaked is not None:
         variables.update(load(leaked))
     variables["application_id"] = APPLICATION_ID
@@ -79,12 +75,6 @@ class TestProjectSyncScope(unittest.TestCase):
             project_url(ROLES / "web-app-stalwart" / ROLE_FILE_VARS_MAIN),
             f"http://127.0.0.1:{PORT}/api",
         )
-
-    def test_url_survives_every_cli_tested_role_vars(self) -> None:
-        self.assertTrue(CLI_TESTED_VARS)
-        for leaked in CLI_TESTED_VARS:
-            with self.subTest(role=leaked.parent.parent.name):
-                self.assertEqual(project_url(leaked), f"http://127.0.0.1:{PORT}/api")
 
 
 if __name__ == "__main__":

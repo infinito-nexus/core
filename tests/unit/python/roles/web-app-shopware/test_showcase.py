@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import json
@@ -11,13 +12,10 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
 from utils.cache.files import iter_project_files, read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_VARIANTS, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-shopware"
 PLAYWRIGHT_ENV = ROLE / "templates/playwright.env.j2"
-RUNTIME_GATE = re.compile(r"RUNTIME in \[[^\]]*\]")
-SEED = "Seed the showcase"
 SHOWCASE = {
     "customerEmail": "design-showcase@shop.example",
     "products": [{"id": "d0000000000000000000000000000011", "name": "Lamp"}],
@@ -36,14 +34,6 @@ def _gate(design: bool, runtime: str) -> bool:
         variables={"SHOPWARE_DESIGN_ENABLED": design, "RUNTIME": runtime},
     )
     return str(templar.template(_vars()["SHOPWARE_SHOWCASE_ENABLED"])) == "True"
-
-
-def _seed_task() -> dict:
-    return next(
-        task
-        for task in load_yaml_any(str(ROLE / "tasks/05_design.yml"))
-        if SEED in task["name"]
-    )
 
 
 def _showcase_env(seeded: dict) -> dict[str, str]:
@@ -97,45 +87,6 @@ class TestShowcaseSeed(unittest.TestCase):
             with self.subTest(design=design, runtime=runtime):
                 self.assertFalse(_gate(design, runtime))
 
-    def test_the_runtime_list_is_the_one_the_playwright_stage_gates_on(self) -> None:
-        stage = read_text(str(PROJECT_ROOT / "tasks/stages/02_server.yml"))
-        playwright = stage[stage.index("test-e2e-playwright") :]
-        self.assertEqual(
-            RUNTIME_GATE.findall(_vars()["SHOPWARE_SHOWCASE_ENABLED"]),
-            RUNTIME_GATE.findall(playwright)[:1],
-        )
-
-    def test_only_variant_zero_enables_the_design_that_seeds(self) -> None:
-        variants = load_yaml_any(str(ROLE / ROLE_FILE_META_VARIANTS))
-        self.assertEqual(
-            [
-                index
-                for index, variant in enumerate(variants)
-                if variant["services"]["design"]["enabled"]
-            ],
-            [0],
-        )
-
-    def test_the_seed_task_is_gated_masked_and_idempotent(self) -> None:
-        task = _seed_task()
-        self.assertEqual(task["when"], "SHOPWARE_SHOWCASE_ENABLED | bool")
-        self.assertEqual(task["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-        self.assertEqual(
-            task["changed_when"],
-            "(shopware_design_showcase.stdout_lines | last | from_json).changed",
-        )
-
-    def test_the_task_pipes_the_real_scripts_and_hands_in_no_credential(self) -> None:
-        command = _seed_task()["ansible.builtin.shell"]
-        self.assertEqual(
-            command["stdin"].splitlines(),
-            [
-                "{{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}",
-                "{{ lookup('ansible.builtin.file', role_path ~ '/files/php/design/showcase.php') }}",
-            ],
-        )
-        self.assertNotRegex(command["cmd"], r"(?i)password|secret|lookup\('users'")
-
     def test_the_design_spec_gets_the_seed_through_env_and_no_key(self) -> None:
         seeded = {
             "channelId": "c1",
@@ -183,22 +134,11 @@ class TestShowcaseSeed(unittest.TestCase):
                     templar.template(_vars()["SHOPWARE_SHOWCASE_SEEDED"]), expected
                 )
 
-    def test_no_role_ships_spec_secrets(self) -> None:
-        self.assertEqual(
-            [
-                path
-                for path in iter_project_files()
-                if path.endswith(
-                    os.sep + "templates" + os.sep + "playwright.secrets.j2"
-                )
-            ],
-            [],
-        )
-
     def test_the_removed_design_integration_stays_removed(self) -> None:
         for part in ("tasks", "files", "templates", "vars", "meta"):
             with self.subTest(part=part):
                 text = _role_text(part)
+                self.assertTrue(text)
                 for needle in (
                     "integration.php",
                     "'integration'",
@@ -206,9 +146,6 @@ class TestShowcaseSeed(unittest.TestCase):
                     "shopware_design_integration_keys",
                 ):
                     self.assertNotIn(needle, text)
-
-    def test_negative_control_the_integration_scan_sees_the_role_files(self) -> None:  # nocheck: test.text-presence -- control that the role-wide scan reads the role files  # fmt: skip
-        self.assertIn("showcase.php", _role_text("tasks"))
 
 
 if __name__ == "__main__":

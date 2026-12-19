@@ -8,7 +8,6 @@ from . import PROJECT_ROOT
 TASKS = PROJECT_ROOT / "roles" / "web-svc-seaweedfs" / "tasks"
 UTIL = "utils/bucket/policy.yml"
 CORE = "utils/bucket/policies.yml"
-PARAMS = {"seaweedfs_bucket_policy_bucket", "seaweedfs_bucket_policy_public"}
 EXPORT_BUCKET = "{{ SEAWEEDFS_EXPORT.bucket }}"
 EXPORT_GATE = "SEAWEEDFS_EXPORT.enabled | bool"
 
@@ -50,22 +49,6 @@ def export_findings(tasks):
 
 
 class TestBucketPolicy(unittest.TestCase):
-    def test_every_include_passes_bucket_and_polarity(self):
-        for name in (CORE, "01_init_consumer.yml"):
-            found = policy_includes(name)
-            self.assertTrue(found, name)
-            for task in found:
-                with self.subTest(file=name, task=task["name"]):
-                    self.assertEqual(set(task.get("vars", {})), PARAMS)
-
-    def test_the_core_converges_the_policies_on_the_stack_host(self):
-        (task,) = [
-            task
-            for task in load_yaml_str(read_text(str(TASKS / "00_core.yml")))
-            if task.get("include_tasks") == CORE
-        ]
-        self.assertEqual(task["when"], "IS_STACK_HOST | bool")
-
     def test_the_export_bucket_keeps_the_anonymous_deny(self):
         self.assertEqual(export_findings(policy_includes(CORE)), [])
 

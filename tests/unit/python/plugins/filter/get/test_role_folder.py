@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import shutil
 import tempfile
 import unittest

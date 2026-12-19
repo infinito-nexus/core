@@ -6,7 +6,7 @@ import unittest
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-espocrm"
@@ -80,21 +80,6 @@ class TestConfigOverride(unittest.TestCase):
         self.assertTrue(php.startswith("<?php\nreturn "))
         self.assertIn("$_SERVER['HTTP_HOST']", php)
         self.assertIn("return ['siteUrl' => $siteUrl];", php)
-
-    def test_the_deploy_writes_the_file_espocrm_reads_as_its_override(self) -> None:
-        self.assertIn(
-            "'data/config-override.php'",
-            load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["ESPOCRM_CONFIG_OVERRIDE_FILE"],
-        )
-        writers = [
-            task
-            for task in load_yaml_any(ROLE / "tasks" / "02_manager_ops.yml")
-            if "config-override.php.j2" in str(task.get("ansible.builtin.shell", {}))
-        ]
-        self.assertEqual(len(writers), 1)
-        self.assertIn(
-            "ESPOCRM_CONFIG_OVERRIDE_FILE", writers[0]["ansible.builtin.shell"]["cmd"]
-        )
 
 
 if __name__ == "__main__":

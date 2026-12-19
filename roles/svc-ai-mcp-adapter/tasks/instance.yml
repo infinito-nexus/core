@@ -2,25 +2,38 @@
 # Param: mcp_adapter_instance_dir  build context to stage into.
 # Param: mcp_adapter_upstream_key  whether the sidecar reads a captured
 #                                  credential from an env file.
-- name: "🔑 Prepare the upstream credential of {{ application_id }}"
-  when: mcp_adapter_upstream_key | default(false) | bool
-  block:
-    - name: "📁 Create the MCP build context of {{ application_id }}"
-      ansible.builtin.file:
-        path: "{{ mcp_adapter_instance_dir }}"
-        state: directory
-        mode: "0755"
-      delegate_to: "{{ STACK_HOST }}"
-      become: true
+# Param: mcp_adapter_env           secret environment of the sidecar, NAME:
+#                                  value; written to adapter.env so the
+#                                  rendered compose file never carries it.
+- name: "📁 Create the MCP build context of {{ application_id }}"
+  ansible.builtin.file:
+    path: "{{ mcp_adapter_instance_dir }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ STACK_HOST }}"
+  become: true
 
-    - name: "📄 Create the upstream credential file of {{ application_id }}"
-      ansible.builtin.copy:
-        content: ""
-        dest: "{{ [mcp_adapter_instance_dir, 'upstream.env'] | path_join }}"
-        mode: "0600"
-        force: false
-      delegate_to: "{{ STACK_HOST }}"
-      become: true
+- name: "📄 Create the upstream credential file of {{ application_id }}"
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ [mcp_adapter_instance_dir, 'upstream.env'] | path_join }}"
+    mode: "0600"
+    force: false
+  delegate_to: "{{ STACK_HOST }}"
+  become: true
+  when: mcp_adapter_upstream_key | default(false) | bool
+
+- name: "🔑 Write the adapter credentials of {{ application_id }}"
+  ansible.builtin.copy:
+    content: |
+      {% for name, value in mcp_adapter_env | dictsort %}
+      {{ name }}={{ value }}
+      {% endfor %}
+    dest: "{{ [mcp_adapter_instance_dir, 'adapter.env'] | path_join }}"
+    mode: "0600"
+  delegate_to: "{{ STACK_HOST }}"
+  become: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📦 Stage the MCP adapter build context for {{ application_id }}"
   ansible.builtin.include_tasks:

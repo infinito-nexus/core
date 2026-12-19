@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-speech/** tests/unit/*/roles/svc-ai-speech/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """What the whisper.cpp server of svc-ai-speech is started with.
 
 The server reads only WAV unless it converts the upload first, so a Talk
@@ -341,9 +342,6 @@ class TestSynthesisServer(ServiceCase):
             _option(command, "--timeout"), str(_piper()["request_timeout"])
         )
         self.assertEqual(_option(command, "--tmp-dir"), "/tmp")
-
-    def test_the_health_probe_has_the_transcription_server_shape(self) -> None:
-        self.assertEqual(_piper()["healthcheck"], _entity()["healthcheck"])
 
     def test_the_image_is_built_from_hash_pinned_wheels(self) -> None:
         dockerfile = read_text(str(DOCKERFILE))

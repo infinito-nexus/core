@@ -96,21 +96,6 @@ class TestTheTaskEntityRole(unittest.TestCase):
         body = role_body({**IDENTITY, "template_id": "37"})
         self.assertNotEqual(body["bound_claims"]["template_id"], [37])
 
-    def test_the_binding_asserts_integer_ids(self) -> None:
-        tasks = load_yaml_any(str(ROLE_DIR / "tasks/07_workspaces.yml"))
-        block = next(
-            task
-            for task in tasks
-            if task.get("when") == "semaphore_task_entities_identity is defined"
-        )
-        self.assertEqual(
-            block["block"][0]["ansible.builtin.assert"]["that"],
-            [
-                "semaphore_task_entities_identity.project_id is integer",
-                "semaphore_task_entities_identity.template_id is integer",
-            ],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 import unittest
 from unittest.mock import MagicMock, patch
 

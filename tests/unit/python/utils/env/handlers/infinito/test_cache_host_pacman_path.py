@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """Unit tests for :mod:`utils.env.handlers.infinito.cache.host.pacman_path`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: plugins/filter/text_filters.py
 import json
 import unittest
 

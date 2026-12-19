@@ -13,7 +13,7 @@ qdrant:
   bond: 1
   image: qdrant/qdrant
   name: qdrant
-  version: v1.20.3
+  version: v1.20.4
   min_storage: 270MB
   backup:
     database_routine: true
@@ -34,6 +34,7 @@ qdrant:
       # nocheck: onion-flag  the vector store is read by the svc-ai roles in this stack; its MCP sidecar is the surface meant for outside callers
       qdrant: false
   lifecycle: beta
+  telemetry: false
 # nocheck: playwright-service-flag  internal adapter sidecar, covered by the role's MCP integration test
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
 # nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment

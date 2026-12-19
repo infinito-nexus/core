@@ -6,7 +6,7 @@
   "enabled": true,
   "alwaysDisplayInConsole": false,
   "clientAuthenticatorType": "client-secret",
-  "secret": {{ KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET | to_json }},
+  "secret": {{ KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET | to_json }}, {# nocheck: mcp-secret-not-in-rendered-config -- a realm import must carry the client secret #}
   "redirectUris": [],
   "webOrigins": [],
   "notBefore": 0,

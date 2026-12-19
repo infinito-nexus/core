@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/negative_control.py
 """Unit test: the negative control passes only when the guarded input turned the
 spec red and restoring it turned the spec green."""
 

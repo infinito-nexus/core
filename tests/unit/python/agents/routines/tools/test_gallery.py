@@ -1,3 +1,4 @@
+# covers: agents/routines/design.py agents/routines/tools/gallery.py
 from __future__ import annotations
 
 import tempfile

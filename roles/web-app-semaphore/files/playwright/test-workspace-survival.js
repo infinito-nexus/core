@@ -15,12 +15,12 @@ const LABEL = "workspace-survival";
 const MARKER_ENVIRONMENT = "playwright workspace survival";
 const VERDICT = "SURVIVAL_VERDICT";
 const TENANT_MOUNT = "tenant";
-const SECRET_PATH = "survival/planted";
+const SURVIVAL_KV_PATH = "survival/planted";
 const SECRET_FIELD = "value";
 const OWNER_GROUP = "Owner";
 const OWNER_TAG = "survivor";
 const MEMBERS_TEMPLATE = "members";
-const ROTATION_TEMPLATE = "rotate store credentials";
+const { ROTATION_TEMPLATE } = workspaces;
 const EXPORT_TEMPLATE_PREFIX = "export";
 const WEEKLY_CRON = /^\d{1,2} \d{1,2} \* \* [0-6]$/;
 const PRESIGNED_LINK = /^https:\/\/\S+$/;
@@ -193,7 +193,7 @@ exports.register = function (shared) {
       workspace: recorded.SURVIVAL_WORKSPACE,
       applying: recorded.SURVIVAL_PROJECT_ID !== undefined,
       repository: recorded.SURVIVAL_PROJECT_ID !== undefined,
-      staged: [`ws-${recorded.SURVIVAL_WORKSPACE}/${SECRET_PATH}`],
+      staged: [`ws-${recorded.SURVIVAL_WORKSPACE}/${SURVIVAL_KV_PATH}`],
     };
     const owner = { id: recorded.SURVIVAL_OWNER_ID, username: recorded.SURVIVAL_OWNER_USERNAME };
     const failures = [];
@@ -286,7 +286,7 @@ exports.register = function (shared) {
     try {
       await workspaces.openWorkspace(shared, browser, fixture, "", LABEL);
       await rewriteMarker(fixture.page, project.id, marker, { ...planting, SURVIVAL_PROJECT_ID: String(fixture.result.project_id) });
-      const path = `${fixture.result.alias}/${SECRET_PATH}`;
+      const path = `${fixture.result.alias}/${SURVIVAL_KV_PATH}`;
       fixture.staged.push(path);
       const token = await workspaces.storeVaultToken(fixture.context);
       await workspaces.vaultWrite(fixture.context, token, TENANT_MOUNT, path, { [SECRET_FIELD]: secret });
@@ -425,7 +425,7 @@ exports.register = function (shared) {
     expect(
       workspaces
         .readKdbx(member("secrets.kdbx"), passphrase)
-        .filter((entry) => entry.Title === `${SECRET_PATH}#${SECRET_FIELD}`)
+        .filter((entry) => entry.Title === `${SURVIVAL_KV_PATH}#${SECRET_FIELD}`)
         .map((entry) => digest(entry.Password)),
       `${exportWhat}: the archive must carry the tenant secret written before the update`,
     ).toEqual([recorded.SURVIVAL_SECRET_DIGEST]);

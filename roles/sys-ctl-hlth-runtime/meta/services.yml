@@ -61,6 +61,7 @@ grype:
 osv:
   image: ghcr.io/google/osv-scanner
   version: v2.7.0
+  db_max_age_hours: 6
   ecosystems:
     - AlmaLinux
     - Alpine

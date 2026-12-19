@@ -64,8 +64,9 @@ def _fix_hint(finding: LeakyVarFinding) -> str:
     return (
         f"role var '{finding.var}' in roles/{finding.role}/vars/main.yml leaks into "
         "the central front-proxy pass (it stays in play scope and is re-evaluated "
-        "while other roles' vhosts render). Declare it per vhost under "
-        f"server.vhosts in roles/{finding.role}/meta/server.yml instead, or add "
+        "while other roles' vhosts render). Declare upload.max_size of the proxied "
+        f"entity in roles/{finding.role}/meta/services.yml, or the vhost under "
+        f"server.vhosts in roles/{finding.role}/meta/server.yml, instead, or add "
         "'# nocheck: leaky-proxy-var' if it must be play-wide."
     )
 

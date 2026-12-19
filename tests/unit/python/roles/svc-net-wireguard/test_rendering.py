@@ -9,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = Path(PROJECT_ROOT) / "roles" / "svc-net-wireguard"
@@ -455,16 +455,10 @@ class TestTheHubForwards(unittest.TestCase):
     """Only the hub forwards, so a spoke reaches the other spokes through it."""
 
     VARS: ClassVar[dict]
-    TASK: ClassVar[dict]
 
     @classmethod
     def setUpClass(cls):
         cls.VARS = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)
-        cls.TASK = next(
-            task
-            for task in load_yaml_any(ROLE / "tasks" / "00_core.yml")
-            if task.get("ansible.builtin.include_role", {}).get("name") == "sys-sysctl"
-        )
 
     def _is_hub(self, meshes: dict) -> bool:
         env = NativeEnvironment(undefined=StrictUndefined)
@@ -480,17 +474,22 @@ class TestTheHubForwards(unittest.TestCase):
             with self.subTest(meshes=sorted(meshes)):
                 self.assertIs(False, self._is_hub(meshes))
 
-    def test_the_hub_turns_ip_forwarding_on(self):
-        self.assertEqual(
-            "{{ WIREGUARD_SYSCTL_PARAMETERS }}",
-            self.TASK["vars"]["sys_sysctl_parameters"],
-        )
+    def _sysctl(self, is_hub: bool, scoped: bool) -> dict:
         env = NativeEnvironment(undefined=StrictUndefined)
         env.filters["bool"] = _as_bool
-        parameters = env.from_string(self.VARS["WIREGUARD_SYSCTL_PARAMETERS"]).render(
-            WIREGUARD_IS_HUB=True, WIREGUARD_PROVIDER_SCOPED=False
+        return env.from_string(self.VARS["WIREGUARD_SYSCTL_PARAMETERS"]).render(
+            WIREGUARD_IS_HUB=is_hub, WIREGUARD_PROVIDER_SCOPED=scoped
         )
-        self.assertEqual({"net.ipv4.ip_forward": "1"}, parameters)
+
+    def test_the_hub_or_a_scoped_provider_turns_ip_forwarding_on(self):
+        for is_hub, scoped in ((True, False), (False, True)):
+            with self.subTest(is_hub=is_hub, scoped=scoped):
+                self.assertEqual(
+                    {"net.ipv4.ip_forward": "1"}, self._sysctl(is_hub, scoped)
+                )
+
+    def test_negative_control_a_plain_spoke_keeps_forwarding_off(self):
+        self.assertEqual({}, self._sysctl(False, False))
 
     def test_a_spoke_sends_the_whole_subnet_to_the_hub(self):
         hub = _peer_blocks(render_interface(ROAMER, PINS))["key-galaxy"]

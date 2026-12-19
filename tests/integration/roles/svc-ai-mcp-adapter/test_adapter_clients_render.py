@@ -17,12 +17,15 @@ from utils.roles.applications.mcp import (
     MCP_IMPLEMENTATION_ADAPTER,
     declared_mcp_consumers,
 )
-from utils.roles.applications.mcp_bearer import adapter_auth, adapter_providers
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.roles.applications.mcp_bearer import (
+    adapter_auth,
+    adapter_environment,
+    adapter_providers,
+)
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _DOMAIN = default_domain_primary()
 _INCLUDE = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/templates/environment.yml.j2"
-_BEARER = re.compile(r"^\s*'ADAPTER_BEARER':\s*(.+?),?\s*$", re.MULTILINE)
 _MODE = re.compile(r"^\{% set mcp_adapter_oidc = .+? %\}$", re.MULTILINE)
 _CLIENTS = re.compile(
     r"^\s*ADAPTER_CLIENTS: \{\{ (.+?) \| to_json \| to_json", re.MULTILINE
@@ -69,7 +72,8 @@ def _with_base_bearers(applications: Mapping, providers: Mapping) -> dict:
         providers: adapter role name to its ``meta/mcp.yml`` block.
 
     Returns:
-        ``applications`` with each provider's declared bearer key set to its stub.
+        ``applications`` with each provider's declared bearer key set to its
+        stub and every further adapter secret to a stub of its own.
     """
     stubbed = dict(applications)
     for provider, mcp in providers.items():
@@ -77,6 +81,7 @@ def _with_base_bearers(applications: Mapping, providers: Mapping) -> dict:
         secrets = dict(config.get(SECRETS_KEY) or {})
         secrets[CREDENTIALS_KEY] = {
             **(secrets.get(CREDENTIALS_KEY) or {}),
+            **{key: f"{provider}-{key}" for key in adapter_environment(mcp).values()},
             mcp["credential"]["key"]: _base(provider),
         }
         stubbed[provider] = {**config, SECRETS_KEY: secrets}
@@ -131,22 +136,28 @@ class TestAdapterClientsRender(unittest.TestCase):
             provider: an adapter-fronted role.
 
         Returns:
-            The ``ADAPTER_BEARER`` the provider's own compose hands the shared
-            include, the ``ADAPTER_CLIENTS`` that include renders for it, and
-            whether it runs in ``oidc`` mode, its ``vars/main.yml`` in scope.
+            ``ADAPTER_BEARER`` as ``mcp_adapter_env`` hands it to the adapter's
+            ``adapter.env``, the ``ADAPTER_CLIENTS`` the shared include renders
+            for it, and whether it runs in ``oidc`` mode, its ``vars/main.yml``
+            in scope.
         """
         role = PROJECT_ROOT / "roles" / provider
-        (bearer,) = _BEARER.findall(read_text(str(role / ROLE_FILE_TEMPL_COMPOSE)))
         include = read_text(str(_INCLUDE))
         (mode,) = _MODE.findall(include)
         (clients,) = _CLIENTS.findall(include)
         source = (
-            f"{mode}{{{{ {{'base': {bearer}, 'clients': {clients}, "
+            f"{mode}{{{{ {{'clients': {clients}, "
             f"'oidc': mcp_adapter_oidc}} | to_json }}}}"
         )
-        return json.loads(
-            cls._render(source, provider, _loaded(role / ROLE_FILE_VARS_MAIN))
-        )
+        return {
+            "base": cls._render(
+                "{{ lookup('mcp_adapter_env', application_id).ADAPTER_BEARER }}",
+                provider,
+            ),
+            **json.loads(
+                cls._render(source, provider, _loaded(role / ROLE_FILE_VARS_MAIN))
+            ),
+        }
 
     def _handed(self, consumer: str) -> dict[str, str]:
         discovery = json.loads(

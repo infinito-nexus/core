@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-agent-orchestrator/meta/services.yml roles/svc-ai-agent-orchestrator/templates/env.j2
 """Unit test: the orchestrator creates a requirement work package as
 ``Proposed`` under the acting agent's token on the board ``BOARD_URL`` names,
 and an agent starts only an ``Approved`` work package of its role's group."""

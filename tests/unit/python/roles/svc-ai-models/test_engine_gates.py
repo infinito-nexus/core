@@ -1,12 +1,9 @@
+# covers: roles/svc-ai-models/** tests/unit/*/roles/svc-ai-models/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
-import json
-import os
 import shlex
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from jinja2 import (
     ChainableUndefined,
@@ -17,7 +14,6 @@ from jinja2 import (
 )
 from jinja2.nativetypes import NativeEnvironment
 
-from tests.lint.repository import dockerfile_instructions
 from utils import PROJECT_ROOT
 from utils.cache.artefacts import records
 from utils.cache.files import read_text
@@ -32,7 +28,6 @@ ROUTINE = ("tasks", "roles/sys-svc-compose/tasks/utils/network/routine.yml")
 OFFLINE = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
 INCLUDE_ROLE = ("include_role", "ansible.builtin.include_role")
 INCLUDE_TASKS = ("include_tasks", "ansible.builtin.include_tasks")
-ARGV_STUB = Path(__file__).parent / "fixtures" / "argv.sh"
 ENGINES = {
     "svc-ai-s1": {
         "prefix": "S1",
@@ -256,44 +251,16 @@ def env_entries(env: str, values: dict) -> dict[str, str]:
     return dict(line.split("=", 1) for line in rendered.splitlines() if "=" in line)
 
 
-def command_argv(dockerfile: str, program: str, env: dict[str, str]) -> list[str]:
-    """Args:
-        dockerfile: text of the Dockerfile.
-        program: the binary the CMD execs.
-        env: the container environment.
-
-    Returns:
-        The arguments the CMD hands to the program.
-    """
-    (command,) = [
-        json.loads(arguments)
-        for keyword, arguments in dockerfile_instructions(dockerfile)
-        if keyword == "CMD"
-    ]
-    with tempfile.TemporaryDirectory() as tmp:
-        bin_dir, log = Path(tmp) / "bin", Path(tmp) / "argv"
-        bin_dir.mkdir()
-        (bin_dir / program).symlink_to(ARGV_STUB)
-        subprocess.run(
-            command,
-            env={
-                **env,
-                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                "STUB_LOG": str(log),
-            },
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        written = log.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
-    return written.splitlines()
-
-
-def engine_findings(role: str, spec: dict, texts: dict[str, str]) -> list[str]:
+def engine_findings(
+    role: str, spec: dict, texts: dict[str, str], command_argv=None
+) -> list[str]:
     """Args:
         role: the engine role.
         spec: its entry in ``ENGINES``.
         texts: its sources, see ``sources``.
+        command_argv: runs the image CMD of an engine with a ``program`` and
+            returns the arguments it handed to it, ``(dockerfile, program,
+            env) -> list``; the program check is skipped without it.
 
     Returns:
         One line per broken promise, prefixed by the manifest state.
@@ -328,7 +295,7 @@ def engine_findings(role: str, spec: dict, texts: dict[str, str]) -> list[str]:
         model = str(PurePosixPath(STORE, ENTRY[field]))
         if values[source] != model or env.get(spec["env"]) != model:
             found.append(f"stored: {spec['env']} is {env.get(spec['env'])!r}")
-        if "program" in spec:
+        if "program" in spec and command_argv is not None:
             argv = command_argv(texts["dockerfile"], spec["program"], env)
             handed = (
                 argv[argv.index("--model-file") + 1] if "--model-file" in argv else ""

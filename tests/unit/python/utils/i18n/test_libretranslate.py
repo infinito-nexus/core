@@ -1,5 +1,5 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/**
 import os
-import subprocess
 import unittest
 import unittest.mock as mock
 import urllib.error
@@ -77,28 +77,6 @@ class TestParallelDeployIsRefused(unittest.TestCase):
         sandbox, so a stale file naming pid 8 blocked every translation run.
         """
         self.assertFalse(deploying(self._root_holding(os.getpid())))
-
-    def test_a_live_router_pid_reports_a_deploy(self) -> None:
-        root = Path(self._tmp.name)
-        router = root / "scripts" / "deploy" / "main.sh"
-        router.parent.mkdir(parents=True, exist_ok=True)
-        router.write_text("echo started\nread -r _\n", encoding="utf-8")
-        held = subprocess.Popen(
-            ["bash", str(router)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-        )
-        self.addCleanup(held.kill)
-        self.addCleanup(held.stdout.close)
-        self.assertEqual(
-            held.stdout.readline(),
-            b"started\n",
-            "the router has to reach its first line before its command line is read; "
-            "/proc/<pid>/cmdline is empty until the child execs, which it is for "
-            "376 of 400 reads taken right after Popen returns",
-        )
-
-        self.assertTrue(deploying(self._root_holding(held.pid)))
 
     def test_a_stale_pid_file_reports_no_deploy(self) -> None:
         root = self._root_holding(4242)

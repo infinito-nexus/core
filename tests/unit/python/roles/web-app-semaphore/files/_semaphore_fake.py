@@ -17,7 +17,7 @@ COLLECTION = re.compile(r"^/project/(\d+)/([a-z]+)(?:/(\d+))?$")
 PERMS = re.compile(r"^/project/(\d+)/templates/(\d+)/perms(?:/(\d+))?$")
 TEMPLATE_TASKS = re.compile(r"^/project/(\d+)/templates/(\d+)/tasks$")
 TASK_STOP = re.compile(r"^/project/(\d+)/tasks/(\d+)/stop$")
-FINISHED = ("success", "error", "stopped")
+FINISHED = ("success", "error", "stopped", "rejected")
 KEY_IN_USE = '{"error":"Access Key is in use by one or more templates","inUse":true}'
 STORE = {"username": "store", "name": "Store", "email": "store@semaphore.invalid"}
 WORKSPACE_ID = "0b6f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4"
@@ -134,7 +134,9 @@ class FakeSemaphore:
         """Args:
         project_id: the project of the task.
         template_id: the template it runs.
-        status: its Semaphore status, e.g. ``waiting`` or ``running``.
+        status: its Semaphore status, e.g. ``waiting`` or ``running``; only a
+            ``running`` task carries ``start``, which Semaphore sets on that
+            status and omits before it.
 
         Returns:
             The stored task.
@@ -145,6 +147,8 @@ class FakeSemaphore:
             "template_id": template_id,
             "status": status,
         }
+        if status == "running":
+            task["start"] = "2026-12-14T00:00:00Z"
         self.tasks.append(task)
         return task
 

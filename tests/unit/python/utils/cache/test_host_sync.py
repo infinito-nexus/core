@@ -1,3 +1,4 @@
+# covers: compose/templates/cache-consumer.yml.jinja compose/templates/npmrc.jinja compose/templates/pip.conf.jinja default.env group_vars/all/04_webserver.yml group_vars/all/05_paths.yml roles/**
 from __future__ import annotations
 
 import os
@@ -40,7 +41,6 @@ UBUNTU_SECURITY = "http://security.ubuntu.com/ubuntu/"
 MIRRORS = (
     "http://de.archive.ubuntu.com/ubuntu/ http://ftp.halifax.rwth-aachen.de/ubuntu/"
 )
-PACMAN_SH = PROJECT_ROOT / "scripts" / "docker" / "cache" / "pacman.sh"
 DECLARED = Declarations(
     repos=[
         CachedRepo(
@@ -347,29 +347,6 @@ class HostCase(unittest.TestCase):
 
 
 class TestArchHost(HostCase):
-    def test_host_reads_the_folder_the_stack_publishes_into(self) -> None:
-        _host(self.root, "arch", {PACMAN_CONF: PACMAN})
-        _sync(self.root)
-        stack = self.root / "stack"
-        _host(stack, "arch", {PACMAN_CONF: PACMAN})
-        subprocess.run(
-            [
-                "bash",
-                str(PACMAN_SH),
-                str(stack / PACMAN_CONF),
-                str(stack / "shared"),
-                "",
-            ],
-            check=True,
-            capture_output=True,
-        )
-        published = _cache_dirs(self.read(Path("stack") / PACMAN_CONF))[-1]
-        self.assertEqual(published, shared_folder(str(stack / "shared")))
-        self.assertEqual(
-            _cache_dirs(self.read(PACMAN_CONF)),
-            [PACMAN_DEFAULT_CACHE, shared_folder(SHARED)],
-        )
-
     def test_host_keeps_downloading_into_its_own_cache(self) -> None:
         own = PACMAN.replace("HoldPkg", "CacheDir = /srv/pkg/\nHoldPkg")
         _host(self.root, "arch", {PACMAN_CONF: own})

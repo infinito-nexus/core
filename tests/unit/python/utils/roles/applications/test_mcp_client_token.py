@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-mcp-adapter/files/python/auth.py
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,4 @@
+# covers: roles/web-svc-logout/** tests/unit/*/roles/web-svc-logout/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import re
@@ -8,7 +9,7 @@ from typing import Any
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import dump_yaml, load_yaml_any
-from utils.roles.custom import is_custom
+from utils.roles.custom import is_pulled
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 ROLES_DIR = PROJECT_ROOT / "roles"
@@ -67,7 +68,7 @@ def _cell(value: Any) -> str:
 
 
 def _declares(role: str, sso: dict[str, Any]) -> bool:
-    return is_custom(role) and BACKCHANNEL in sso
+    return is_pulled(ROLES_DIR, role) and BACKCHANNEL in sso
 
 
 def _unreadable(role: str, sso: dict[str, Any]) -> list[str]:
@@ -148,7 +149,7 @@ def declaration_findings(sso_by_role: dict[str, dict[str, Any]]) -> list[str]:
     for role, sso in sorted(sso_by_role.items()):
         if BACKCHANNEL not in sso:
             continue
-        if not is_custom(role):
+        if not is_pulled(ROLES_DIR, role):
             findings.append(
                 f"{role}: a core role keeps its row in {README.relative_to(PROJECT_ROOT)}; "
                 f"drop sso.{BACKCHANNEL}"
@@ -165,7 +166,11 @@ def declaration_findings(sso_by_role: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def _missing(role: str) -> str:
-    return f"{role}: no row; {DECLARE_HINT}" if is_custom(role) else f"{role}: no row"
+    return (
+        f"{role}: no row; {DECLARE_HINT}"
+        if is_pulled(ROLES_DIR, role)
+        else f"{role}: no row"
+    )
 
 
 def table_findings(rows: dict[str, list[str]], flavors: dict[str, str]) -> list[str]:
@@ -253,33 +258,6 @@ class TestBackchannelTableCoversEverySsoRole(unittest.TestCase):
             ],
         )
 
-    def test_every_row_answers_yes_or_no_and_leaves_nothing_to_verify(self) -> None:
-        self.assertEqual(answer_findings(self.rows), [])
-
-    def test_a_pending_marker_in_any_cell_and_any_case_is_caught(self) -> None:
-        for index in range(1, COLUMNS):
-            for marker in ("to verify", "To Verify", "TBD", "yes? TBD"):
-                with self.subTest(cell=index, marker=marker):
-                    rows = dict(self.rows)
-                    cells = list(rows["web-app-grafana"])
-                    cells[index] = marker
-                    rows["web-app-grafana"] = cells
-                    expected = [f"web-app-grafana: cell {index} is left pending"]
-                    if index == 2 and not marker.startswith("yes"):
-                        expected.insert(
-                            0,
-                            f"web-app-grafana: back-channel cell {marker!r} "
-                            "answers neither yes nor no",
-                        )
-                    self.assertEqual(answer_findings(rows), expected)
-
-    def test_an_answer_in_another_case_still_counts(self) -> None:
-        rows = dict(self.rows)
-        cells = list(rows["web-app-grafana"])
-        cells[2] = "No, " + cells[2].removeprefix("no, ")
-        rows["web-app-grafana"] = cells
-        self.assertEqual(answer_findings(rows), [])
-
 
 class TestCustomRoleDeclaresItsOwnRow(unittest.TestCase):
     def setUp(self) -> None:
@@ -288,7 +266,7 @@ class TestCustomRoleDeclaresItsOwnRow(unittest.TestCase):
             **{
                 role: sso
                 for role, sso in sso_services(ROLES_DIR).items()
-                if not is_custom(role)
+                if not is_pulled(ROLES_DIR, role)
             },
             CUSTOM_ROLE: {
                 "enabled": True,

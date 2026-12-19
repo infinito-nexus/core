@@ -1,7 +1,10 @@
+import contextlib
+import importlib.util
+import io
 import re
-import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from utils.cache.files import read_text
 
@@ -10,6 +13,9 @@ from . import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles" / "sys-ctl-hlth-csp"
 TASKS = ROLE / "tasks" / "00_core.yml"
 SCRIPT = ROLE / "files" / "python" / "script.py"
+_SPEC = importlib.util.spec_from_file_location("sys_ctl_hlth_csp_script", SCRIPT)
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
 
 _FLAG = re.compile(r"'\s*(--[a-z][a-z0-9-]*)")
 _VALUE = {
@@ -34,10 +40,16 @@ def _flags_the_unit_passes() -> set[str]:
     return set(_FLAG.findall(read_text(str(TASKS))))
 
 
-def _invoke(flag: str) -> subprocess.CompletedProcess:
+def _invoke(flag: str) -> str:
+    """
+    Args:
+        flag: the flag handed to ``script.py`` on top of the required ones.
+
+    Returns:
+        What ``script.main()`` wrote to stderr.
+    """
     argv = [
-        sys.executable,
-        str(SCRIPT),
+        "script.py",
         "--nginx-config-dir",
         "/nonexistent",
         "--proxy-suffix",
@@ -55,32 +67,32 @@ def _invoke(flag: str) -> subprocess.CompletedProcess:
         argv.extend([flag, _VALUE[flag]])
     elif flag not in _VALUE:
         argv.append(flag)
-    return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    err = io.StringIO()
+    with (
+        patch.object(sys, "argv", argv),
+        contextlib.redirect_stderr(err),
+        contextlib.redirect_stdout(io.StringIO()),
+        contextlib.suppress(SystemExit),
+    ):
+        script.main()
+    return err.getvalue()
 
 
 class TestUnitFlagsAreParsable(unittest.TestCase):
-    def test_the_unit_passes_at_least_the_known_flags(self):  # nocheck: test.text-presence -- non-vacuity guard of the extractor whose flags the next test runs against script.py  # fmt: skip
-        found = _flags_the_unit_passes()
-
-        self.assertIn("--accept-status", found)
-        self.assertIn("--onion-timeout", found)
-        self.assertIn("--concurrency", found)
-
     def test_every_flag_the_unit_passes_is_accepted_by_the_script(self):
-        for flag in sorted(_flags_the_unit_passes()):
+        flags = _flags_the_unit_passes()
+        self.assertTrue(flags)
+        for flag in sorted(flags):
             with self.subTest(flag=flag):
-                completed = _invoke(flag)
                 self.assertNotIn(
                     "unrecognized arguments",
-                    completed.stderr,
+                    _invoke(flag),
                     f"the systemd unit passes {flag} but script.py rejects it, "
                     f"which fails the service with status=2/INVALIDARGUMENT",
                 )
 
     def test_an_undeclared_flag_is_still_rejected(self):
-        completed = _invoke("--definitely-not-a-flag")
-
-        self.assertIn("unrecognized arguments", completed.stderr)
+        self.assertIn("unrecognized arguments", _invoke("--definitely-not-a-flag"))
 
 
 if __name__ == "__main__":

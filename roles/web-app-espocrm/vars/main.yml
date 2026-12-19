@@ -30,6 +30,7 @@ ESPOCRM_SCRIPT_SIDECAR_DOCKER: "{{ [ ESPOCRM_BIN_DIR, ESPOCRM_SCRIPT_SIDECAR_FIL
 
 ESPOCRM_CONFIG_FILE_PRIVATE: "{{ [ ESPOCRM_APP_DIR, 'data/config-internal.php' ] | path_join }}"
 ESPOCRM_CONFIG_OVERRIDE_FILE: "{{ [ ESPOCRM_APP_DIR, 'data/config-override.php' ] | path_join }}"
+ESPOCRM_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.' ~ entity_name ~ '.log_level') }}"
 ESPOCRM_LOG_DIR_RELATIVE: "data/logs"
 ESPOCRM_LOG_PATH_RELATIVE: "{{ [ ESPOCRM_LOG_DIR_RELATIVE, 'espo.log' ] | path_join }}"
 ESPOCRM_URL: "{{ lookup('tls', application_id, 'url.base') }}"

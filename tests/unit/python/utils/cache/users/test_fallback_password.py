@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml plugins/filter/value_generator.py roles/**
 from __future__ import annotations
 
 import importlib.util

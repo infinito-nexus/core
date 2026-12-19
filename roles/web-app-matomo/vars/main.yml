@@ -23,7 +23,13 @@ MATOMO_BOOTSTRAP_TIMEOUT: "{{ lookup('config', application_id, 'services.' ~ MAT
 MATOMO_BOOTSTRAP_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), MATOMO_BOOTSTRAP_SERVICE ~ '.env'] | path_join }}"
 MATOMO_BOOTSTRAP_ATTEMPTS: 3
 
-MATOMO_INSTALLER_STEP_DEADLINE_S: 420
+MATOMO_NAV_TIMEOUT_MS: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.nav_ms') }}"
+MATOMO_INSTALLER_READY_TIMEOUT_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_ready_seconds') }}"
+MATOMO_INSTALLER_STEP_TIMEOUT_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_step_seconds') }}"
+MATOMO_INSTALLER_STEP_DEADLINE_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_step_deadline_seconds') }}"
+MATOMO_INSTALLER_TABLES_CREATION_TIMEOUT_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_tables_creation_seconds') }}"
+MATOMO_INSTALLER_TABLES_ERASE_TIMEOUT_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_tables_erase_seconds') }}"
+MATOMO_INSTALLER_SUPERUSER_RELOAD_INTERVAL_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_superuser_reload_interval_seconds') }}"
 MATOMO_BOOTSTRAP_SWARM_POLL_DELAY_S: 15
 
 MATOMO_ADMIN_USER_NAME: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).username }}"

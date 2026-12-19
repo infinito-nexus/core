@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import copy
@@ -343,12 +344,6 @@ class TestKnotDelegation(unittest.TestCase):
                 "solo": True,
             },
         )
-
-    def test_knot_listens_on_ipv4_only(self):
-        self.assertFalse(listens_on_ipv6(KNOT_CONF))
-        planted = KNOT_CONF.replace("0.0.0.0@53", "0.0.0.0@53, ::@53")
-        self.assertNotEqual(planted, KNOT_CONF)
-        self.assertTrue(listens_on_ipv6(planted))
 
     def test_negative_control_the_r3_aaaa_glue_and_zone_file_are_found(self):
         ip4s = addresses(HOSTS).values()

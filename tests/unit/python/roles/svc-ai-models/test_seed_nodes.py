@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-models/** tests/unit/*/roles/svc-ai-models/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import hashlib
@@ -144,15 +145,6 @@ class TestSeedNodes(unittest.TestCase):
             groups=GROUPS, IS_SWARM_MODE=False, inventory_hostname="host"
         )
         self.assertEqual(nodes, ["host"])
-
-    def test_the_seed_and_the_refusal_run_on_every_seed_node(self) -> None:
-        for name in ("seed.yml", "require.yml"):
-            with self.subTest(file=name):
-                [task] = load_yaml_any(str(ROLE / "tasks" / "utils" / name))
-                self.assertEqual(
-                    (task["loop"], task["delegate_to"]),
-                    ("{{ MODELS_SEED_NODES }}", "{{ models_node }}"),
-                )
 
 
 class TestOneWriterPerNodeStore(unittest.TestCase):

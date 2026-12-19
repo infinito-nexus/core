@@ -17,7 +17,7 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.i18n.catalog import LOCALE_DIR, read_catalog
 from utils.i18n.spans import matches
-from utils.roles.custom import is_custom
+from utils.roles.custom import is_pulled
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_META_RBAC
 
 UNTRANSLATABLE_SUPPRESSION = "untranslatable"
@@ -187,7 +187,7 @@ def role_messages(root: Path) -> list[tuple[str, str]]:
     roles = root / "roles"
     for main in sorted(roles.glob(f"*/{ROLE_FILE_META_MAIN}")):
         role = main.relative_to(roles).parts[0]
-        if is_custom(role):
+        if is_pulled(roles, role):
             continue
         galaxy_info = (_load(main) or {}).get("galaxy_info") or {}
         description = _text(galaxy_info.get("description"))
@@ -269,7 +269,7 @@ def rbac_messages(root: Path) -> list[tuple[str, str]]:
     roles = root / "roles"
     for declaration in sorted(roles.glob(f"*/{ROLE_FILE_META_RBAC}")):
         application_id = declaration.relative_to(roles).parts[0]
-        if is_custom(application_id):
+        if is_pulled(roles, application_id):
             continue
         for role, spec in ((_load(declaration) or {}).get("roles") or {}).items():
             description = _text((spec or {}).get("description"))

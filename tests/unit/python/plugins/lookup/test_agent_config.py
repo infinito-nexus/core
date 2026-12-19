@@ -1,3 +1,4 @@
+# covers: agents/roles/** ansible.cfg
 """Unit test: lookup('agent_config', role, path) reads a role's agent.yml and its
 cron.yml list, folds the inventory's agents.<role> override on top, and is
 strict about a missing role or path unless a default is given."""

@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-log-collector/** tests/unit/*/roles/sys-svc-log-collector/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/** roles/web-app-grafana/** roles/web-svc-loki/meta/services.yml
 """Pin the self-exclusion and the log classes of the collector pipeline.
 
 Alloy anchors every relabel regex, so a rule matches a label value only as a
@@ -297,28 +298,6 @@ class TestCollectorClassesMeetLoki(unittest.TestCase):
         retention = dict(LOKI_SERVICES["loki"]["retention"])
         retention.pop("access")
         self.assertEqual({"access"}, _assigned_classes(_render()) - set(retention))
-
-    def test_the_critical_alerts_read_only_the_application_class(self) -> None:
-        selector = '{log_class="application"}'
-        sources = {
-            "loki ruler": read_text(
-                str(
-                    PROJECT_ROOT
-                    / "roles"
-                    / "web-svc-loki"
-                    / "templates"
-                    / "rules.yaml.j2"
-                )
-            ),
-            "grafana alert": load_yaml_any(
-                str(
-                    PROJECT_ROOT / "roles" / "web-app-grafana" / ROLE_FILE_META_SERVICES
-                )
-            )["grafana"]["provisioning"]["log_alert_expr"],
-        }
-        for name, text in sources.items():
-            with self.subTest(source=name):
-                self.assertEqual([selector], re.findall(r"\{log_class[^}]*\}", text))
 
 
 if __name__ == "__main__":

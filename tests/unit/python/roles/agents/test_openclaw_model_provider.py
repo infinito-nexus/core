@@ -1,3 +1,4 @@
+# covers: tests/unit/*/roles/agents/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openclaw/templates/openclaw.json.j2
 """OpenClaw refuses to boot on a model entry that misses a key.
 
 The gateway validates its whole configuration before it serves anything, and

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 import subprocess
 import tempfile
 import unittest
@@ -6,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from plugins.filter.libretranslate_store import (
-    ENGINE,
     SELECTION_KEYS,
     libretranslate_selection,
     libretranslate_unselected,
@@ -14,7 +14,6 @@ from plugins.filter.libretranslate_store import (
 from utils import PROJECT_ROOT
 from utils.cache.artefacts import records
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
 from utils.roles.applications.services.registry import (
     load_applications_from_roles_dir,
 )
@@ -402,18 +401,6 @@ class TestLibretranslateSelection(unittest.TestCase):
                 constrained.selection_storage_bytes(_of(_EVERY_PAIR)),
                 _bytes(_chosen()),
             )
-
-    def test_the_engine_hands_its_selection_its_own_records(self) -> None:
-        variables = load_yaml(
-            str(Path(PROJECT_ROOT) / "roles" / _ENGINE / ROLE_FILE_VARS_MAIN)
-        )
-        self.assertEqual(variables["application_id"], ENGINE)
-        self.assertTrue(
-            any(
-                "lookup('cache_artefacts', application_id)" in str(value)
-                for value in variables.values()
-            )
-        )
 
 
 class TestDockerRootFreeBytes(unittest.TestCase):

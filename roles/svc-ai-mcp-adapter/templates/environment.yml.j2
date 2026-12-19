@@ -1,10 +1,12 @@
 {# nocheck: compose-environment-from-env-file  the adapter is a sidecar in its provider's compose project; the role's env.j2 belongs to the provider container, and sharing it would hand the provider's secrets to the adapter and the adapter's bearer to the provider #}
 {#
   Param: mcp_adapter (mapping) - the provider's values, keyed by the variable they render:
-    ADAPTER_CONTRACT (mapping, required), ADAPTER_PORT (required), ADAPTER_BEARER (required),
-    ADAPTER_UPSTREAM_KEY, ADAPTER_UPSTREAM_AUTH_HEADER, ADAPTER_UPSTREAM_AUTH_FORMAT,
-    ADAPTER_UPSTREAM_PATH_KEY, ADAPTER_UPSTREAM_PATH_SUFFIX, ADAPTER_AGENT_TOKENS (mapping), each optional;
-    an upstream key that is present MUST NOT be None.
+    ADAPTER_CONTRACT (mapping, required), ADAPTER_PORT (required),
+    ADAPTER_UPSTREAM_AUTH_HEADER, ADAPTER_UPSTREAM_AUTH_FORMAT,
+    ADAPTER_UPSTREAM_PATH_SUFFIX, ADAPTER_AGENT_TOKENS (mapping), each optional;
+    an upstream key that is present MUST NOT be None. The secrets ADAPTER_BEARER,
+    ADAPTER_UPSTREAM_KEY and ADAPTER_UPSTREAM_PATH_KEY are no parameter: they reach
+    the sidecar through adapter.env, written from lookup('mcp_adapter_env').
   Param: application_id - the provider the adapter fronts.
   Param: MCP_ADAPTER_AUTH_MODE - ``oidc`` or ``bearer``, from group_vars/all/16_ai.yml.
   Param: MCP_ADAPTER_AUDIENCE_PREFIX - prefix of every adapter's own token audience, from group_vars/all/16_ai.yml.
@@ -16,7 +18,6 @@
       ADAPTER_CONTRACT: {{ mcp_adapter.ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
       ADAPTER_PORT: "{{ mcp_adapter.ADAPTER_PORT }}"
       ADAPTER_AUTH_MODE: "{{ MCP_ADAPTER_AUTH_MODE }}"
-      ADAPTER_BEARER: {{ mcp_adapter.ADAPTER_BEARER | to_json | replace('$', '$$') }}
       ADAPTER_CLIENTS: {{ lookup('mcp_adapter_clients', application_id, oidc=mcp_adapter_oidc) | to_json | to_json | replace('$', '$$') }}
 {% if mcp_adapter_oidc %}
       ADAPTER_OIDC_ISSUER: {{ OIDC.CLIENT.ISSUER_URL | to_json }}
@@ -31,7 +32,7 @@
       ADAPTER_AGENT_TOKENS: {{ (mcp_adapter.ADAPTER_AGENT_TOKENS if 'ADAPTER_AGENT_TOKENS' in mcp_adapter else {}) | to_json | to_json | replace('$', '$$') }}
 {% endif %}
       ADAPTER_AGENT_POLICIES: {{ lookup('mcp_agent_policies', application_id) | to_json | to_json | replace('$', '$$') }}
-{% for mcp_adapter_upstream in ['ADAPTER_UPSTREAM_KEY', 'ADAPTER_UPSTREAM_AUTH_HEADER', 'ADAPTER_UPSTREAM_AUTH_FORMAT', 'ADAPTER_UPSTREAM_PATH_KEY', 'ADAPTER_UPSTREAM_PATH_SUFFIX'] if mcp_adapter_upstream in mcp_adapter %}
+{% for mcp_adapter_upstream in ['ADAPTER_UPSTREAM_AUTH_HEADER', 'ADAPTER_UPSTREAM_AUTH_FORMAT', 'ADAPTER_UPSTREAM_PATH_SUFFIX'] if mcp_adapter_upstream in mcp_adapter %}
       {{ mcp_adapter_upstream }}: {{ (mcp_adapter[mcp_adapter_upstream] if mcp_adapter[mcp_adapter_upstream] is not none else undef()) | mandatory(msg='mcp_adapter.' ~ mcp_adapter_upstream ~ ' is None; leave the key out instead') | string | to_json | replace('$', '$$') }}
 {% endfor %}
 {% if mcp_adapter_oidc %}

@@ -69,11 +69,11 @@ semaphore:
   pids_limit: 1024
   min_storage: 530MB
   image: semaphoreui/semaphore
-  version: "v2.20.24"
+  version: "v2.20.26"
   builder_image: golang
   builder_version: 1.27.3-alpine
   source_url: &semaphore_source_url "https://github.com/semaphoreui/semaphore/archive/refs/tags/{version}.tar.gz"
-  source_sha256: f408e9410f316385fe624c994cb9a398b0eac2ece1bc5cb728c553205d9da928
+  source_sha256: c0670ca007486a2105f242edc270090cb7fae87d6dcac936fc98b48eb263b334
   update:
     - type: registry_tags
       image: semaphoreui/semaphore
@@ -116,6 +116,8 @@ semaphore:
       - workspace-runners-2
       - workspace-runners-3
       - workspace-runners-4
+      - workspace-runners-5
+      - workspace-runners-6
       - provision
       - provision-1
       - provision-2
@@ -379,6 +381,7 @@ export-runner:
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
+  ca_client: true
   name: semaphore-runner-export
   min_storage: 1GB
   cpus: 0.5

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/lookup/** roles/svc-db-openldap/meta/volumes.yml roles/svc-db-openldap/vars/main.yml roles/web-app-gitea/meta/volumes.yml roles/web-app-gitea/vars/main.yml roles/web-app-hugo/meta/** roles/web-app-hugo/vars/main.yml roles/web-svc-coturn/meta/volumes.yml roles/web-svc-coturn/vars/main.yml
 from __future__ import annotations
 
 import tempfile

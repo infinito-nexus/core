@@ -1,3 +1,4 @@
+# covers: meta/licenses.yml roles/dsk-virtualbox/meta/info.yml roles/dsk-virtualbox/meta/license.yml
 from __future__ import annotations
 
 import os

@@ -1,9 +1,9 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """``init --bundles`` seeds the inventory with the bundles' own vars."""
 
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from cli.administration.deploy.development.init import seed_extra_vars
 from cli.administration.inventory.validate.api import legacy_api_keys
@@ -11,7 +11,6 @@ from cli.administration.inventory.validate.variables import (
     DERIVED_VARIABLES,
     read_variables,
 )
-from utils.cache.files import iter_project_files
 from utils.inventory.bundle_apps import CATALOG_KEY, SEARCH_DIRS
 
 FLAG = "AGENT_FIXTURE_BUNDLE"
@@ -21,8 +20,9 @@ def bundle_names() -> list[str]:
     """Return the name of every bundle inventory under ``SEARCH_DIRS``."""
     return sorted(
         path.parent.name
-        for path in map(Path, iter_project_files(extensions=(".yml",)))
-        if path.name == "inventory.yml" and path.parent.parent in SEARCH_DIRS
+        for base in SEARCH_DIRS
+        if base.is_dir()
+        for path in base.glob("*/inventory.yml")
     )
 
 
