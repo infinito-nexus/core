@@ -9,6 +9,7 @@ security_analyst:
         - "wazuh-findings-v5-*"
         - "wazuh-states-*"
         - "wazuh-metrics-*"
+        - "wazuh-alerts-4.x-*"
       allowed_actions:
         - "read"
         - "indices:admin/mappings/get"

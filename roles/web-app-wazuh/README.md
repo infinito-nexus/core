@@ -11,7 +11,8 @@ A one-shot `wazuh-certs-generator` job runs the release's `wazuh-certs-tool.sh` 
 The indexer is the stack's own datastore and holds the OpenSearch security configuration, so the role needs no shared database.
 Each image resolves its own accounts on its first start from the passwords in its env file; the role then loads the authentication config with `securityadmin.sh` and writes its RBAC roles and role mappings through the indexer's security API.
 The images keep those first passwords afterwards. After a credentials reset the role applies the new indexer passwords of `admin`, `kibanaserver` and `wazuh-manager` with the image's `password-tool.sh`, and the dashboard and manager entrypoints write them into their keystores on every start.
-The Wazuh API passwords (`manager_api_password`, `wazuh_wui_password`) are not reconciled: the manager keeps them in its Wazuh API user database.
+The Wazuh API passwords (`manager_api_password`, `wazuh_wui_password`) live in the manager's Wazuh API user database; the role checks both against the inventory on every deploy and, where login fails, writes the inventory password into that database and revokes the account's tokens.
+Credential values longer than 48 characters are rejected by the secret schema, because the role uses only the first 48 characters plus a fixed policy suffix.
 Agent enrollment is not part of this role: the agent ports are declared in [services.yml](./meta/services.yml) but not published.
 The manager's detection content (`/var/wazuh-manager/data`, volume `wazuh5_manager_data`) is deliberately not backed up.
 The manager downloads it again from the indexer after a restore, which takes a few minutes.
@@ -79,7 +80,7 @@ On a host that runs the 4.x stack:
 
 1. To keep the 4.x alerts, take a snapshot of `wazuh-alerts-4.x-*` from the 4.x indexer before the upgrade, as the upstream [migration guide](https://github.com/wazuh/wazuh-docker/blob/v5.0.0/docs/ref/migration.md#historical-data) describes.
 2. Agents enrolled by hand against a 4.x manager keep their identity only through `wazuh-migrate-identity.py export`, which reads the stopped 4.x manager's volumes. Run it now, as the upstream guide describes; agents not carried over have to be enrolled again with a 5.0 enrollment token. This role enrolls no agents.
-3. In swarm mode, remove the 4.x stack first (`docker stack rm <stack>`): the deploy refuses to issue the 5.0 certificates under a running stack.
+3. The 5.0 certificate generator replaces the files in the instance's `certs` directory, which the 4.x stack mounts too. If you may have to roll back to 4.x, copy that directory (`<instance dir>/certs`) somewhere safe now and put it back before restarting the 4.x stack. In swarm mode, remove the 4.x stack first (`docker stack rm <stack>`): the deploy refuses to issue the 5.0 certificates under a running stack.
 4. Deploy. The 5.0 stack starts empty, and every account is created again from the inventory's credentials.
 5. Import the exported identities with `wazuh-migrate-identity.py import` and restore the alert snapshot (see below).
 6. Delete the 4.x volumes (`wazuh_manager_*`, `wazuh_indexer_data`, `wazuh_dashboard_*`) only after `wazuh-migrate-identity.py check` reports "The target matches the bundle." and the restored indices answer.

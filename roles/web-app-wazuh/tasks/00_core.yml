@@ -155,6 +155,20 @@
   delay: 5
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "👤 Remove the platform admin's basic-auth login before SSO takes over (SSO on)"
+  uri_retry:
+    url: "{{ WAZUH_INDEXER_SECURITY_API_URL }}/internalusers/{{ WAZUH_PLATFORM_ADMIN_USERNAME }}"
+    method: DELETE
+    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
+    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: [200, 404]
+  register: wazuh_platform_admin_removed
+  changed_when: wazuh_platform_admin_removed.status == 200
+  when: WAZUH_OIDC_ENABLED | bool
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "🔄 Apply the Wazuh indexer authentication config via securityadmin.sh"
   include_tasks: 01_securityadmin.yml
 

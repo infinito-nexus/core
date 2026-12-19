@@ -25,6 +25,7 @@ class FakeManager:
         self.revocations_fail = 0
         self.updates: list[tuple[int, str]] = []
         self.revoked: list[set[int]] = []
+        self.events: list[str] = []
 
     def urlopen(self, request, context=None):
         username, password = (
@@ -60,6 +61,7 @@ class FakeManager:
                 if not manager.accepts:
                     return False
                 manager.updates.append((user_id, password))
+                manager.events.append("update")
                 if manager.applies:
                     name = next(n for n, i in manager.ids.items() if i == user_id)
                     manager.stored[name] = password
@@ -71,6 +73,7 @@ class FakeManager:
                     manager.revocations_fail -= 1
                     raise RuntimeError("blacklist write failed")
                 manager.revoked.append(users)
+                manager.events.append("revoke")
 
         module = types.ModuleType("wazuh.rbac.orm")
         module.AuthenticationManager = AuthenticationManager
@@ -119,8 +122,17 @@ class TestApiPasswords(unittest.TestCase):
         )
         self.assertEqual(_run(manager), "CHANGED")
         self.assertEqual(manager.updates, [(7, INVENTORY["wazuh-internal-client"])])
-        self.assertEqual(manager.revoked, [{7}])
+        self.assertEqual(manager.revoked, [{7}, {7}])
         self.assertEqual(manager.stored, INVENTORY)
+
+    def test_tokens_minted_with_the_old_password_are_revoked_after_the_update(self):
+        manager = FakeManager(
+            {"wazuh": INVENTORY["wazuh"], "wazuh-internal-client": "old"},
+            {"wazuh": 1, "wazuh-internal-client": 7},
+            True,
+        )
+        _run(manager)
+        self.assertEqual(manager.events, ["revoke", "update", "revoke"])
 
     def test_both_rotated_users_are_reconciled(self):
         manager = FakeManager(
@@ -167,7 +179,7 @@ class TestApiPasswords(unittest.TestCase):
             _run(manager)
         self.assertEqual(manager.revoked, [])
         self.assertEqual(_run(manager), "CHANGED")
-        self.assertEqual(manager.revoked, [{1}])
+        self.assertEqual(manager.revoked, [{1}, {1}])
         self.assertEqual(manager.stored, INVENTORY)
 
     def test_a_password_the_api_still_refuses_exits_non_zero(self):

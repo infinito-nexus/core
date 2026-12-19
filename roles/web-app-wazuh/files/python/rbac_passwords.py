@@ -30,16 +30,21 @@ def authenticates(username, password):
         ) from error
 
 
+def revoke(user_id):
+    with TokenManager() as tokens:
+        tokens.add_user_roles_rules(users={user_id})
+
+
 def store(username, password):
     with AuthenticationManager() as auth:
         user = auth.get_user(username)
     if not user:
         raise RuntimeError(f"Wazuh API user {username} is missing from rbac.db")
-    with TokenManager() as tokens:
-        tokens.add_user_roles_rules(users={user["id"]})
+    revoke(user["id"])
     with AuthenticationManager() as auth:
         if not auth.update_user(user["id"], password):
             raise RuntimeError(f"rbac.db refused the new password of {username}")
+    revoke(user["id"])
 
 
 def main():
