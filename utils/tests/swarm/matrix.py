@@ -8,14 +8,20 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
 from utils.security.deploy import deploy_inventory_overrides
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.derive_includes import derive_includes, variant_scope
-from utils.tests.swarm.extend_inventory import drop_backup_network_mode, mesh_enabled
-from utils.tests.swarm.extra_vars import with_extra_vars
+from utils.tests.swarm.extend_inventory import drop_backup_manager_vars, mesh_enabled
+from utils.tests.swarm.extra_vars import (
+    ip_flavor_switch,
+    ip_flavor_switch_args,
+    with_extra_vars,
+    with_ip_flavor,
+)
 from utils.tests.swarm.mesh import (
     bootstrap_mesh,
     converge_mesh,
@@ -144,11 +150,14 @@ def _deploy(
     round_index: int,
     total: int,
     update_pass: bool = False,
+    upgrade: bool = False,
 ) -> int:
     """Run one deploy of the round.
 
     Args:
         update_pass: run it as the async update pass.
+        upgrade: run the sync pass over the release's deploy with ``--migrate``
+            and print Ansible's diff, which the parity check reads.
     """
     env = os.environ.copy()
     env["APP_ID"] = app_id
@@ -177,17 +186,20 @@ def _deploy(
         f"variants=[{round_index}] apps=['{app_id}']"
     )
     if update_pass:
-        cmd += ["-e", "ASYNC_ENABLED=true"]
-        label = f"update pass (round {round_index + 1}/{total})"
+        switch = ip_flavor_switch_args()
+        cmd += ["-e", "ASYNC_ENABLED=true", *switch]
+        label = " ".join([f"update pass (round {round_index + 1}/{total})", *switch])
         print(f"=== {pass_label} PASS 2 (async) ===", flush=True)
     else:
-        label = f"deploy round {round_index + 1}/{total}"
+        upgrade_args = ["--migrate", "--diff"] if upgrade else []
+        cmd += upgrade_args
+        label = " ".join([f"deploy round {round_index + 1}/{total}", *upgrade_args])
         print(f"=== {pass_label} PASS 1 (sync) ===", flush=True)
     return _run(env=env, cmd=cmd, label=label)
 
 
 def _deploy_backup_host(*, app_id: str, inv_dir: str, extras_path: str) -> int:
-    drop_backup_network_mode(inv_dir)
+    drop_backup_manager_vars(inv_dir)
     env = os.environ.copy()
     env["APP_ID"] = app_id
     cmd = [
@@ -319,6 +331,111 @@ def _purge(*, purge_set: tuple[str, ...]) -> int:
     )
 
 
+def _prepare_round(
+    *,
+    app_id: str,
+    inv_dir: str,
+    round_index: int,
+    round_variants: dict[str, int],
+    extras_path: str,
+    meshed: bool,
+    scan_pin: dict,
+) -> int:
+    """Provision the round's inventory and write its runtime extras.
+
+    Args:
+        app_id: primary application of the round.
+        inv_dir: inventory directory of the round.
+        round_index: variant index of the round.
+        round_variants: the round's ``{app_id: variant_index}`` map.
+        extras_path: where the runtime extras land.
+        meshed: the round deploys the WireGuard mesh.
+        scan_pin: inventory overrides of the deploy's vulnerability scan.
+
+    Returns:
+        The exit code of the first step that failed, else 0.
+    """
+    from cli.administration.deploy.development.inventory import (
+        _bake_overrides,
+        _resolve_variant_payloads,
+    )
+    from utils.tests.swarm.backup_repos import backup_provider_ips
+    from utils.tests.swarm.write.extras import backup_applications_overrides
+
+    variant_payloads = _resolve_variant_payloads(
+        roles_dir=_ROLES_DIR,
+        include=variant_scope(app_id, variants=round_variants),
+        active_variants=round_variants,
+    )
+    providers = backup_provider_ips(
+        app_id=app_id,
+        variants=round_variants,
+        manager=os.environ["MGR_IP"],
+        nfs_server=os.environ["NFS_IP"],
+    )
+    print(
+        f"=== swarm-matrix: remote-2-local backup providers "
+        f"(round {round_index}): {', '.join(providers)} ===",
+        flush=True,
+    )
+    pubkeys = ensure_swarm_keypairs()
+    applications = backup_applications_overrides(providers)
+    if meshed:
+        applications = merge_with_defaults(applications, layout_applications())
+    applications = merge_with_defaults(applications, scan_pin)
+    base_overrides = {
+        "applications": applications,
+        "users": {name: {"authorized_keys": [key]} for name, key in pubkeys.items()},
+        "STORAGE_CONSTRAINED": host_storage_constrained(
+            [app_id], round_variants, local_vantage="/"
+        ),
+    }
+    vars_payload = _bake_overrides(
+        base_overrides=with_extra_vars(with_ip_flavor(base_overrides)),
+        variant_payloads=variant_payloads,
+    )
+
+    rc = _provision(
+        app_id=app_id,
+        inv_dir=inv_dir,
+        round_variants=round_variants,
+        vars_payload=vars_payload,
+    )
+    if rc == 0:
+        rc = _force_shared_db(inv_dir=inv_dir)
+    if rc == 0:
+        rc = _extend_inventory(
+            app_id=app_id, inv_dir=inv_dir, round_variants=round_variants
+        )
+    if rc == 0:
+        rc = write_mesh(inv_dir=inv_dir)
+    if rc == 0:
+        rc = _write_extras(extras_path=extras_path)
+    return rc
+
+
+def _over_the_release(*, inv_dir: str, extras_path: str, upgrade: str) -> int:
+    """Keep the inventory the release provisioned and write this commit's extras.
+
+    Args:
+        inv_dir: inventory directory of the round.
+        extras_path: where the runtime extras land.
+        upgrade: the commit or branch the release deployed from.
+
+    Returns:
+        The extras writer's exit code.
+
+    Raises:
+        SystemExit: the release left no inventory in ``inv_dir``.
+    """
+    if not Path(inv_dir, "devices.yml").is_file():
+        raise SystemExit(
+            f"swarm-matrix: the upgrade from {upgrade} found no inventory of the "
+            f"release at {inv_dir}/devices.yml"
+        )
+    return _write_extras(extras_path=extras_path)
+
+
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     from cli.administration.deploy.development.variant_select import add_variant_args
 
@@ -358,8 +475,6 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("swarm-matrix: no application id (set $APP_ID or pass --id)")
 
     from cli.administration.deploy.development.inventory import (
-        _bake_overrides,
-        _resolve_variant_payloads,
         plan_dev_inventory_matrix,
     )
     from cli.administration.deploy.development.variant_select import (
@@ -377,8 +492,24 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"--variant: {exc}") from exc
 
     total = len(plan)
+    if total != 1 and ip_flavor_switch()[1]:
+        raise SystemExit(
+            f"swarm-matrix: a flavor switch deploys one pinned variant, "
+            f"not {total} rounds; set variant=<index>"
+        )
+    upgrade = os.environ.get("INFINITO_UPGRADE_FROM")
+    if upgrade and total != 1:
+        raise SystemExit(
+            f"swarm-matrix: an upgrade from {upgrade} deploys one pinned variant, "
+            f"not {total} rounds; set variant=<index>"
+        )
     rc = 0
     meshed = mesh_enabled()
+    if upgrade and meshed:
+        raise SystemExit(
+            f"swarm-matrix: an upgrade from {upgrade} runs on the direct transport; "
+            f"the drill does not rebuild the release's mesh"
+        )
     scan_pin = deploy_inventory_overrides()
     for plan_index, (
         round_index,
@@ -394,62 +525,22 @@ def main(argv: list[str] | None = None) -> int:
             if rc != 0:
                 return rc
 
-        variant_payloads = _resolve_variant_payloads(
-            roles_dir=_ROLES_DIR,
-            include=variant_scope(app_id, variants=round_variants),
-            active_variants=round_variants,
-        )
-        from utils.tests.swarm.backup_repos import backup_provider_ips
-        from utils.tests.swarm.write.extras import backup_applications_overrides
-
-        providers = backup_provider_ips(
-            app_id=app_id,
-            variants=round_variants,
-            manager=os.environ["MGR_IP"],
-            nfs_server=os.environ["NFS_IP"],
-        )
-        print(
-            f"=== swarm-matrix: remote-2-local backup providers "
-            f"(round {round_index}): {', '.join(providers)} ===",
-            flush=True,
-        )
-        pubkeys = ensure_swarm_keypairs()
-        applications = backup_applications_overrides(providers)
-        if meshed:
-            applications = merge_with_defaults(applications, layout_applications())
-        applications = merge_with_defaults(applications, scan_pin)
-        base_overrides = {
-            "applications": applications,
-            "users": {
-                name: {"authorized_keys": [key]} for name, key in pubkeys.items()
-            },
-            "STORAGE_CONSTRAINED": host_storage_constrained(
-                [app_id], round_variants, local_vantage="/"
-            ),
-        }
-        vars_payload = _bake_overrides(
-            base_overrides=with_extra_vars(base_overrides),
-            variant_payloads=variant_payloads,
-        )
         extras_path = f"{inv_root}/swarm-nfs-extras.yml"
         deploy_extras = f"{inv_root}/swarm-nfs-extras.deploy.yml"
-
-        rc = _provision(
-            app_id=app_id,
-            inv_dir=inv_root,
-            round_variants=round_variants,
-            vars_payload=vars_payload,
-        )
-        if rc == 0:
-            rc = _force_shared_db(inv_dir=inv_root)
-        if rc == 0:
-            rc = _extend_inventory(
-                app_id=app_id, inv_dir=inv_root, round_variants=round_variants
+        if upgrade:
+            rc = _over_the_release(
+                inv_dir=inv_root, extras_path=extras_path, upgrade=upgrade
             )
-        if rc == 0:
-            rc = write_mesh(inv_dir=inv_root)
-        if rc == 0:
-            rc = _write_extras(extras_path=extras_path)
+        else:
+            rc = _prepare_round(
+                app_id=app_id,
+                inv_dir=inv_root,
+                round_index=round_index,
+                round_variants=round_variants,
+                extras_path=extras_path,
+                meshed=meshed,
+                scan_pin=scan_pin,
+            )
 
         deploy_args = {
             "app_id": app_id,
@@ -460,6 +551,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         drills = (
             rc == 0
+            and not upgrade
             and round_index == 0
             and _drill_is_coming(
                 app_id=app_id, inv_dir=inv_root, extras_path=extras_path
@@ -470,7 +562,7 @@ def main(argv: list[str] | None = None) -> int:
                 app_id=app_id, inv_dir=inv_root, round_variants=round_variants
             )
         if rc == 0:
-            rc = _deploy(**deploy_args)
+            rc = _deploy(**deploy_args, upgrade=bool(upgrade))
         if rc == 0:
             rc = _converge_and_verify(app_id=app_id)
         if rc == 0 and drills:
