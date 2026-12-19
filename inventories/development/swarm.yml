@@ -11,7 +11,7 @@ TLS_MODE: "self_signed"
 networks:
   internet:
     ip4: "{{ lookup('env', 'INFINITO_SWARM_MGR_IP') }}"
-    ip6: "::1"
+    ip6: "{{ lookup('env', 'INFINITO_IP6') }}"
     dns: "{{ NETWORK_PUBLIC_DNS_RESOLVERS | first }}"
 
 NETWORK_CONTAINER_BRIDGE_RESOLVER: true
