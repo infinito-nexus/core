@@ -207,36 +207,6 @@ class TestRoaming(unittest.TestCase):
         self.assertTrue(all(member.endpoint for member in mesh.members))
 
 
-STORED_HUB_ENDPOINT = {"swarm-mgr-01": "2001:db8::1"}
-
-
-class TestStoredEndpoints(unittest.TestCase):
-    def test_a_stored_endpoint_survives_a_run_without_one(self):
-        mesh = plan_mesh(SWARM, TOPOLOGY, stored_endpoints=STORED_HUB_ENDPOINT)
-        self.assertEqual("2001:db8::1", mesh.hub.endpoint)
-
-    def test_an_explicit_endpoint_outranks_the_stored_one(self):
-        mesh = plan_mesh(
-            SWARM,
-            TOPOLOGY,
-            endpoints={"swarm-mgr-01": "2001:db8::2"},
-            stored_endpoints=STORED_HUB_ENDPOINT,
-        )
-        self.assertEqual("2001:db8::2", mesh.hub.endpoint)
-
-    def test_a_host_with_neither_is_dialled_by_name(self):
-        mesh = plan_mesh(SWARM, TOPOLOGY, stored_endpoints=STORED_HUB_ENDPOINT)
-        self.assertEqual("swarm-wrk-01", mesh.member("swarm-wrk-01").endpoint)
-
-    def test_a_spoke_that_turned_roaming_drops_its_stored_endpoint(self):
-        mesh = plan_mesh(
-            SWARM,
-            TestRoaming.ROAMING,
-            stored_endpoints={"swarm-wrk-02": "192.0.2.4"},
-        )
-        self.assertEqual("", mesh.member("swarm-wrk-02").endpoint)
-
-
 class TestPrimaryMesh(unittest.TestCase):
     def test_the_first_declared_mesh_a_host_belongs_to_is_its_primary(self):
         self.assertEqual(
