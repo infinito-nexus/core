@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Upgrade leg of a compose deploy: the release deploys first, the commit migrates over it.
+# Upgrade leg of a deploy: the release deploys first, the commit migrates over it.
 #
 # Reads:
 #   INFINITO_UPGRADE_FROM  commit or branch of origin that holds the release
-#   INFINITO_CONTAINER     infinito container whose inner docker holds the stacks
+#   INFINITO_CONTAINER     container whose inner docker holds the stacks: the infinito
+#                          container, or a swarm node in the swarm printers
+#   MGR, WRK1, WRK2        swarm nodes, read by the swarm printers only
 
 # Param: $@ command run with the release checked out; the commit returns afterwards, also when it fails
 upgrade_run() {
@@ -36,4 +38,20 @@ upgrade_volumes() {
 upgrade_networks() {
 	docker exec "${INFINITO_CONTAINER}" sh -c \
 		'docker network ls --quiet | xargs -r docker network inspect --format "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}"'
+}
+
+# Prints: one sorted "<node> <name> <created>" line per named volume of every swarm node
+upgrade_swarm_volumes() {
+	local node
+	for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+		INFINITO_CONTAINER="${node}" upgrade_volumes | sed "s|^|${node} |"
+	done | sort
+}
+
+# Prints: one "<name> <subnet>..." line per network of every swarm node
+upgrade_swarm_networks() {
+	local node
+	for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+		INFINITO_CONTAINER="${node}" upgrade_networks
+	done
 }
