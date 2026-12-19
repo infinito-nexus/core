@@ -147,6 +147,7 @@ def _report(**overrides: object) -> Report:
         "listening": {IP4: frozenset({22}), IP6: frozenset({22})},
         "udp": {},
         "local": frozenset({53, 3306}),
+        "edge": frozenset(),
     }
     fields.update(overrides)
     return Report(**fields)
@@ -323,9 +324,42 @@ class TestFailures(unittest.TestCase):
         )
 
 
+EDGE = frozenset({80, 443})
+
+
+def _no_socket() -> dict:
+    return {IP4: frozenset(), IP6: frozenset()}
+
+
+class TestEdgeFailures(unittest.TestCase):
+    def test_an_edge_open_on_both_addresses_proves_the_reach_without_a_socket(self):
+        tcp = {IP4: frozenset({80, 443, 2377}), IP6: frozenset({80, 443})}
+        report = _report(tcp=tcp, listening=_no_socket(), edge=EDGE)
+        self.assertEqual([], report.failures)
+
+    def test_an_edge_port_closed_on_ipv6_fails(self):
+        tcp = {IP4: frozenset({80, 443}), IP6: frozenset({80})}
+        report = _report(tcp=tcp, listening=_no_socket(), edge=EDGE)
+        self.assertEqual([f"edge tcp 443 is not open on {V6}"], report.failures)
+
+    def test_an_edge_closed_on_ipv6_leaves_the_scan_unproven_there(self):
+        tcp = {IP4: frozenset({80, 443}), IP6: frozenset()}
+        failures = _report(tcp=tcp, listening=_no_socket(), edge=EDGE).failures
+        self.assertIn(f"answered on {V6}, so the scan did not reach it", failures[0])
+        self.assertEqual(
+            [f"edge tcp 80 is not open on {V6}", f"edge tcp 443 is not open on {V6}"],
+            failures[1:],
+        )
+
+
+class TestEdgePorts(unittest.TestCase):
+    def test_the_edge_publishes_http_and_https(self):
+        self.assertEqual(frozenset({80, 443}), portscan.edge_ports())
+
+
 class TestProbe(unittest.TestCase):
     def test_the_report_holds_both_addresses_their_scans_and_wildcard_listeners(self):
-        report = probe(FakeDocker(), INFINITO, CLIENT)
+        report = probe(FakeDocker(), INFINITO, CLIENT, frozenset())
         self.assertEqual((IP4, IP6), (report.ipv4, report.ipv6))
         self.assertEqual({IP4: frozenset({22, 3306}), IP6: frozenset({22})}, report.tcp)
         self.assertEqual(
@@ -333,19 +367,35 @@ class TestProbe(unittest.TestCase):
         )
         self.assertEqual([3478, 10000], sorted(report.udp))
         self.assertEqual(local_band(), report.local)
+        self.assertEqual(frozenset(), report.edge)
+
+    def test_the_report_carries_the_edge_it_was_given(self):
+        report = probe(FakeDocker(), INFINITO, CLIENT, frozenset({80, 443}))
+        self.assertEqual(frozenset({80, 443}), report.edge)
 
     def test_an_uplink_without_an_ipv4_address_fails(self):
         outer = {OUTER: {"GlobalIPv6Address": V6, "IPAddress": ""}}
         with self.assertRaisesRegex(RuntimeError, f"no IPv4 address on {OUTER}"):
-            probe(_docker(outer=outer), INFINITO, CLIENT)
+            probe(_docker(outer=outer), INFINITO, CLIENT, frozenset())
 
 
 class TestMain(unittest.TestCase):
-    def _main(self, docker: FakeDocker) -> tuple[int, str]:
+    def _main(self, docker: FakeDocker, *extra: str) -> tuple[int, str]:
         out = io.StringIO()
         with mock.patch.object(portscan.__main__, "run", docker), redirect_stdout(out):
-            code = main(["--container", INFINITO, "--client", CLIENT])
+            code = main(["--container", INFINITO, "--client", CLIENT, *extra])
         return code, out.getvalue()
+
+    def test_edge_requires_the_edge_ports_on_both_addresses(self):
+        code, out = self._main(FakeDocker(), "--edge")
+        self.assertEqual(1, code)
+        self.assertIn(f"[portscan] FAILED edge tcp 80 is not open on {V4}", out)
+        self.assertIn(f"[portscan] FAILED edge tcp 443 is not open on {V6}", out)
+
+    def test_edge_passes_when_the_edge_answers_on_both_addresses(self):
+        tcp = f"{V4} 22\n{V4} 80\n{V4} 443\n{V6} 22\n{V6} 80\n{V6} 443"
+        code, out = self._main(_docker(tcp=tcp), "--edge")
+        self.assertEqual(0, code, out)
 
     def test_the_client_is_required(self):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
