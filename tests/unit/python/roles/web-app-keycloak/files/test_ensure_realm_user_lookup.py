@@ -1,0 +1,108 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from utils import PROJECT_ROOT
+
+SCRIPT = PROJECT_ROOT / "roles/web-app-keycloak/files/shell/ensure_realm_user.sh"
+BIBER_ID = "11111111-1111-1111-1111-111111111111"
+ABIBER_ID = "00000000-0000-0000-0000-000000000000"
+NEW_ID = "22222222-2222-2222-2222-222222222222"
+
+STUB = f"""#!{sys.executable}
+import json, os, sys
+
+state_path = os.environ["STUB_STATE"]
+state = json.load(open(state_path))
+args = sys.argv[1:]
+state["calls"].append(args)
+if args[:2] == ["get", "users"]:
+    exact = "exact=true" in args
+    name = next(a.split("=", 1)[1] for a in args if a.startswith("username="))
+    for user in state["users"]:
+        if (user["username"] == name) if exact else (name in user["username"]):
+            print(",".join([user["id"], user["username"], user["email"]]))
+elif args[:2] == ["create", "users"]:
+    fields = dict(a.split("=", 1) for a in args if "=" in a and a != "-r")
+    state["users"].append(
+        {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"]}}
+    )
+json.dump(state, open(state_path, "w"))
+"""
+
+
+class TestEnsureRealmUserLookup(unittest.TestCase):
+    def _run(self, users: list):
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "kcadm"
+            stub.write_text(STUB)
+            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+            state = Path(tmp) / "state.json"
+            state.write_text(json.dumps({"users": users, "calls": []}))
+            env = {
+                **os.environ,
+                "STUB_STATE": str(state),
+                "KEYCLOAK_EXEC_CONTAINER": "env",
+                "KEYCLOAK_KCADM": str(stub),
+                "KEYCLOAK_REALM": "r",
+                "KEYCLOAK_USERNAME": "biber",
+                "KEYCLOAK_EMAIL": "b@x.org",
+            }
+            result = subprocess.run(
+                ["bash", str(SCRIPT)],
+                input='{"type":"password","value":"pw"}\n',
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return result, json.loads(state.read_text())["calls"]
+
+    @staticmethod
+    def _touched(calls: list) -> list:
+        return [c[1] for c in calls if c[0] == "update"]
+
+    def test_substring_match_is_never_adopted(self) -> None:
+        other = {"id": ABIBER_ID, "username": "abiber", "email": "b@x.org"}
+        result, calls = self._run([other])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        touched = self._touched(calls)
+        self.assertTrue(touched)
+        self.assertTrue(all(ABIBER_ID not in path for path in touched))
+        self.assertTrue(any(c[:2] == ["create", "users"] for c in calls))
+        self.assertTrue(all(NEW_ID in path for path in touched))
+
+    def test_exact_match_with_inventory_email_is_updated_case_insensitively(
+        self,
+    ) -> None:
+        users = [
+            {"id": ABIBER_ID, "username": "abiber", "email": "a@x.org"},
+            {"id": BIBER_ID, "username": "biber", "email": "B@X.org"},
+        ]
+        result, calls = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
+        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+
+    def test_squatted_account_with_foreign_email_is_refused(self) -> None:
+        users = [{"id": BIBER_ID, "username": "biber", "email": "evil@x.org"}]
+        result, calls = self._run(users)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to adopt", result.stderr)
+        self.assertEqual(self._touched(calls), [])
+        self.assertFalse(any("reset-password" in " ".join(c) for c in calls))
+
+    def test_account_without_email_is_refused(self) -> None:
+        users = [{"id": BIBER_ID, "username": "biber", "email": ""}]
+        result, calls = self._run(users)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self._touched(calls), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
