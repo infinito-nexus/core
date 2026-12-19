@@ -22,6 +22,9 @@ COMMENT = "Dynamic IPAM pool of INFINITO_SUBNET (its upper half); every static I
 KEY6 = "INFINITO_IP_RANGE6"
 SUBNET6_KEY = "INFINITO_SUBNET6"
 COMMENT6 = "Dynamic IPv6 IPAM pool of INFINITO_SUBNET6 (its upper half); every static IPv6 of the stack sits below it."
+LAB_KEY6 = "INFINITO_SWARM_LAB_IP_RANGE6"
+LAB_SUBNET6_KEY = "INFINITO_SWARM_LAB_SUBNET6"
+LAB_COMMENT6 = "Dynamic IPv6 IPAM pool of INFINITO_SWARM_LAB_SUBNET6 (its upper half); every node's static IPv6 sits below it."
 
 
 def upper_half(subnet: str) -> str:
@@ -41,6 +44,7 @@ def finalize(eb: EnvBuilder) -> None:
     for key, subnet_key, comment in (
         (KEY, SUBNET_KEY, COMMENT),
         (KEY6, SUBNET6_KEY, COMMENT6),
+        (LAB_KEY6, LAB_SUBNET6_KEY, LAB_COMMENT6),
     ):
         subnet = eb.get(subnet_key)
         if subnet:
