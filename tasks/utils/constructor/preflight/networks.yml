@@ -2,7 +2,15 @@
 # include-gated: when: preflight_container_cli.stat.exists
 - name: "🚚 Move the docker networks that left their subnet in migrate mode"
   ansible.builtin.include_tasks: networks/migrate.yml
-  when: MODE_MIGRATE | bool
+  when:
+    - MODE_MIGRATE | bool
+    - not (IS_SWARM_MODE | bool)
+
+- name: "🚚 Move the swarm networks that left their subnet in migrate mode"
+  ansible.builtin.include_tasks: networks/migrate_swarm.yml
+  when:
+    - MODE_MIGRATE | bool
+    - IS_SWARM_MODE | bool
 
 - name: "🔍 Probe the docker networks"
   ansible.builtin.include_tasks: networks/probe.yml
