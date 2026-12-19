@@ -23,10 +23,31 @@ set -euo pipefail
 #   network                             optional node NETWORK_MODE of the row
 #   INFINITO_SWARM_VPN                  'true' deploys the WireGuard mesh with the
 #                                       cluster; anything else leaves it out entirely
+#   INFINITO_IP_FLAVOR                  legacy or standard; standard gives the lab
+#                                       network and every node an IPv6 address, bakes
+#                                       [ipv6, ipv4] into the swarm hosts and probes
+#                                       the IPv6 edge after the matrix deploy
+#   INFINITO_IP_FLAVOR_FROM             empty, or the flavor the first deploy bakes in
+#                                       before the update pass switches to
+#                                       INFINITO_IP_FLAVOR_TO with --migrate; needs
+#                                       INFINITO_IP_FLAVOR=standard and one pinned variant
+#   INFINITO_IP_FLAVOR_TO               empty, or the flavor of the update pass, which the
+#                                       probes after the matrix deploy check: the IPv6
+#                                       edge for standard, no IPv6 left for legacy
+#   INFINITO_UPGRADE_FROM               empty, or a commit or branch of origin whose
+#                                       matrix deploys first; this commit then deploys
+#                                       over its inventory with --migrate and fails when
+#                                       a named volume of a node does not survive or a
+#                                       rendered file changes beyond the subnet moves and
+#                                       cli/meta/ci/upgrade/parity/allow.yml; needs
+#                                       legacy, the direct transport and one pinned
+#                                       variant, and skips the backup drill of this commit
 #
 # Exports:
 #   MGR/WRK1/WRK2/NFS_SERVER/BACKUP_NODE and their *_IP peers, from the topology SPOT
 #   SWARM_DRILL_ENV                     handover file for the routine steps
+#   INFINITO_IP6                        standard only: the manager's lab IPv6 address,
+#                                       the swarm inventory's networks.internet.ip6
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
@@ -150,39 +171,142 @@ make setup
 # shellcheck source=scripts/meta/env/load.sh
 source scripts/meta/env/load.sh
 
-step_timeout="$((INFINITO_SWARM_STEP_TIMEOUT_MINUTES * 60))"
-if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then                                                         # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
-	under_governor="$((INFINITO_CI_DISTRO_DEADLINE_EPOCH - $(date +%s) - INFINITO_SWARM_TEARDOWN_RESERVE_SECONDS))" # nocheck: run-time state, not a configurable default
-	if [ "${under_governor}" -le 0 ]; then
-		echo "[ERROR] no budget left under the sweep governor for the matrix deploy" >&2
-		exit 2
-	fi
-	if [ "${under_governor}" -lt "${step_timeout}" ]; then
-		echo "==> matrix: capping the deploy at ${under_governor}s of ${step_timeout}s to hold the sweep deadline"
-		step_timeout="${under_governor}"
-	fi
+if [ "${INFINITO_IP_FLAVOR}" = "standard" ]; then
+	export INFINITO_IP6="${INFINITO_SWARM_MGR_IP6:?}"
+	echo "==> standard flavor: the swarm inventory's ip6 is the manager's lab address ${INFINITO_IP6}"
 fi
 
-matrix_cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
-if [ "$(id -u)" -ne 0 ]; then
-	matrix_cmd=(
-		sudo --preserve-env="$(compgen -e | paste -sd, -)" env
-		"PATH=$PATH"
-		"HOME=$HOME"
-		"SWARM_NAME=${SWARM_NAME:-}"
-		"INFINITO_DISTRO=${INFINITO_DISTRO}"
-		"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
-		"MGR=${MGR}"
-		"MGR_IP=${MGR_IP}"
-		"NFS_IP=${NFS_IP}"
-		"variant=${variant:-}"
-		"disable=${disable:-}"
-		"network=${network:-}"
-		"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
-		"${matrix_cmd[@]}"
-	)
+: "${INFINITO_IP_FLAVOR_FROM?INFINITO_IP_FLAVOR_FROM must be set, empty for a drill without a flavor switch}"
+: "${INFINITO_IP_FLAVOR_TO?INFINITO_IP_FLAVOR_TO must be set, empty for a drill without a flavor switch}"
+_final_flavor="${INFINITO_IP_FLAVOR}"
+if [ -n "${INFINITO_IP_FLAVOR_TO}" ]; then
+	_final_flavor="${INFINITO_IP_FLAVOR_TO}"
+	echo "==> flavor switch: ${INFINITO_IP_FLAVOR_FROM} first, then ${INFINITO_IP_FLAVOR_TO} with --migrate"
 fi
-"${matrix_cmd[@]}"
+
+: "${INFINITO_UPGRADE_FROM?INFINITO_UPGRADE_FROM must be set, empty for a drill without an upgrade}"
+if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
+	if [ "${INFINITO_IP_FLAVOR}" != "legacy" ] || [ -n "${INFINITO_IP_FLAVOR_TO}" ]; then
+		echo "[ERROR] An upgrade from ${INFINITO_UPGRADE_FROM} compares the legacy render of the release; set INFINITO_IP_FLAVOR=legacy without a flavor switch" >&2
+		exit 2
+	fi
+	if [ "${INFINITO_SWARM_VPN:-}" = "true" ]; then
+		echo "[ERROR] An upgrade from ${INFINITO_UPGRADE_FROM} runs on the direct transport; the drill does not rebuild the release's mesh" >&2
+		exit 2
+	fi
+	case "${variant:-}" in
+	'' | *[!0-9]*)
+		echo "[ERROR] An upgrade deploys one pinned variant, not '${variant:-}'; set variant=<index>" >&2
+		exit 2
+		;;
+	esac
+fi
+
+# Prints: the seconds the next matrix run may take, capped to hold the sweep deadline
+matrix_timeout() {
+	local seconds="$((INFINITO_SWARM_STEP_TIMEOUT_MINUTES * 60))" under_governor
+	if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then # nocheck: distros.sh computes this epoch from the sweep budget at run time; a static default would be a stale timestamp
+		under_governor="$((INFINITO_CI_DISTRO_DEADLINE_EPOCH - $(date +%s) - INFINITO_SWARM_TEARDOWN_RESERVE_SECONDS))" # nocheck: run-time state, not a configurable default
+		if [ "${under_governor}" -le 0 ]; then
+			echo "[ERROR] no budget left under the sweep governor for the matrix deploy" >&2
+			return 2
+		fi
+		if [ "${under_governor}" -lt "${seconds}" ]; then
+			echo "==> matrix: capping the deploy at ${under_governor}s of ${seconds}s to hold the sweep deadline" >&2
+			seconds="${under_governor}"
+		fi
+	fi
+	echo "${seconds}"
+}
+
+# Param: $1 INFINITO_UPGRADE_FROM of the matrix run: empty for the release and for a drill without an upgrade
+matrix_run() {
+	local seconds matrix_cmd
+	seconds="$(matrix_timeout)" || return
+	matrix_cmd=(env "INFINITO_UPGRADE_FROM=${1}" timeout "${seconds}" python3 -m utils.tests.swarm.matrix)
+	if [ "$(id -u)" -ne 0 ]; then
+		matrix_cmd=(
+			sudo --preserve-env="$(compgen -e | paste -sd, -)" env
+			"PATH=$PATH"
+			"HOME=$HOME"
+			"SWARM_NAME=${SWARM_NAME:-}"
+			"INFINITO_DISTRO=${INFINITO_DISTRO}"
+			"INFINITO_IMAGE=${INFINITO_IMAGE:-}"
+			"MGR=${MGR}"
+			"MGR_IP=${MGR_IP}"
+			"NFS_IP=${NFS_IP}"
+			"variant=${variant:-}"
+			"disable=${disable:-}"
+			"network=${network:-}"
+			"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
+			"INFINITO_IP_FLAVOR_FROM=${INFINITO_IP_FLAVOR_FROM}"
+			"INFINITO_IP_FLAVOR_TO=${INFINITO_IP_FLAVOR_TO}"
+			"${matrix_cmd[@]}"
+		)
+	fi
+	"${matrix_cmd[@]}"
+}
+
+if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
+	# shellcheck source=scripts/tests/deploy/utils/upgrade.sh
+	. "${REPO_ROOT}/scripts/tests/deploy/utils/upgrade.sh"
+	echo "==> upgrade: the matrix of ${INFINITO_UPGRADE_FROM}, the release this commit upgrades"
+	upgrade_run matrix_run ""
+	_parity_dir="$(mktemp -d)"
+	echo "==> upgrade: networks of ${INFINITO_UPGRADE_FROM} on every node"
+	upgrade_swarm_networks | tee "${_parity_dir}/networks-before"
+	_volumes_before="$(upgrade_swarm_volumes)"
+	if [ -z "${_volumes_before}" ]; then
+		echo "[ERROR] ${INFINITO_UPGRADE_FROM} left no named volume on the nodes for the upgrade to keep" >&2
+		exit 1
+	fi
+	echo "==> upgrade: this commit over the inventory of ${INFINITO_UPGRADE_FROM}"
+	matrix_run "${INFINITO_UPGRADE_FROM}" | tee "${_parity_dir}/deploy.log"
+	echo "==> upgrade: networks after the migration from ${INFINITO_UPGRADE_FROM}"
+	upgrade_swarm_networks | tee "${_parity_dir}/networks-after"
+	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_swarm_volumes))"
+	if [ -n "${_volumes_lost}" ]; then
+		echo "[ERROR] The upgrade from ${INFINITO_UPGRADE_FROM} lost or recreated these named volumes:" >&2
+		echo "${_volumes_lost}" >&2
+		exit 1
+	fi
+	echo "==> upgrade: the upgrade from ${INFINITO_UPGRADE_FROM} kept all $(wc -l <<<"${_volumes_before}") named volumes of the nodes"
+	echo "==> upgrade: rendered files of this commit against ${INFINITO_UPGRADE_FROM}"
+	python3 -m cli.meta.ci.upgrade.parity \
+		--log "${_parity_dir}/deploy.log" \
+		--networks-before "${_parity_dir}/networks-before" \
+		--networks-after "${_parity_dir}/networks-after" \
+		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml"
+else
+	matrix_run ""
+fi
+
+# shellcheck source=scripts/tests/deploy/utils/ipv6.sh
+. "${REPO_ROOT}/scripts/tests/deploy/utils/ipv6.sh"
+if [ "${_final_flavor}" = "legacy" ] && [ -n "${INFINITO_IP_FLAVOR_FROM}" ]; then
+	for _node in "${MGR}" "${WRK1}" "${WRK2}"; do
+		echo "==> switch to legacy: no network or container of ${_node} keeps IPv6"
+		ipv6_absent "${_node}"
+	done
+fi
+if [ "${_final_flavor}" = "standard" ]; then
+	_glibc_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-glibc-client mirror)"
+	_musl_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-musl-client mirror)"
+	for _node in "${MGR}" "${WRK1}" "${WRK2}"; do
+		echo "==> standard flavor: networks and IPv6 firewall of ${_node}"
+		ipv6_networks "${_node}"
+		ipv6_firewall "${_node}"
+		echo "==> standard flavor: listeners of the dual-stack containers on ${_node}"
+		ipv6_listeners "${_node}" | python3 -m cli.meta.ci.ipv6.listeners
+		echo "==> standard flavor: glibc and musl clients of the dual-stack containers on ${_node}"
+		python3 -m cli.meta.ci.ipv6.reachability --container "${_node}" \
+			--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
+	done
+	echo "==> standard flavor: what the overlay DNS returns for each service name"
+	ipv6_service_dns "${MGR}" "${_glibc_client}"
+	echo "==> standard flavor: a port scan of both lab addresses of the edge ${MGR}"
+	python3 -m cli.meta.ci.ipv6.portscan --container "${MGR}" --client "${_musl_client}" --edge
+fi
 
 bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
