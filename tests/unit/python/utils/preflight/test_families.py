@@ -20,7 +20,7 @@ def _errors(**overrides):
         "host_ipv6_addresses": ["fe80::5054:ff:fe12:3456", GLOBAL_IP6],
         "ipv6_default_routes": ROUTE,
         "ula_prefix": ULA,
-        "swarm": False,
+        "edge": True,
         "nested": False,
     }
     arguments.update(overrides)
@@ -47,7 +47,7 @@ class TestFamilyErrors(unittest.TestCase):
                 host_ipv6_addresses=[],
                 ipv6_default_routes="",
                 ula_prefix="",
-                swarm=True,
+                edge=False,
                 nested=True,
             ),
             [],
@@ -113,10 +113,15 @@ class TestFamilyErrors(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 self.assertEqual(len(_errors(ula_prefix=prefix)), 1)
 
-    def test_swarm_is_refused(self):
+    def test_a_host_off_the_edge_need_not_hold_ip6(self):
         self.assertEqual(
-            _errors(swarm=True),
-            ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+            _errors(host_ipv6_addresses=["fe80::5054:ff:fe12:3456"], edge=False), []
+        )
+
+    def test_a_host_off_the_edge_still_needs_a_global_ip6(self):
+        self.assertEqual(
+            _errors(ip6="::1", host_ipv6_addresses=[], edge=False),
+            ["standard needs a global ip6, got '::1'"],
         )
 
     def test_a_nested_host_may_hold_a_ula_ip6(self):
@@ -181,22 +186,22 @@ class TestFamilyErrors(unittest.TestCase):
             ],
         )
 
-    def test_a_nested_host_is_still_refused_in_swarm_mode(self):
+    def test_a_nested_swarm_worker_names_the_managers_ula(self):
         self.assertEqual(
             _errors(
-                ip6=STACK_IP6,
-                host_ipv6_addresses=[STACK_IP6],
-                ipv6_default_routes=STACK_ROUTE,
+                ip6="fd53:73a7:1db1::10",
+                host_ipv6_addresses=["fe80::42:acff:fe1e:b", "fd53:73a7:1db1::11"],
+                ipv6_default_routes="default via fd53:73a7:1db1::1 dev eth0 metric 1024 pref medium\n",
                 nested=True,
-                swarm=True,
+                edge=False,
             ),
-            ["standard is refused in Swarm mode until the Swarm edge serves IPv6"],
+            [],
         )
 
     def test_every_defect_is_reported_at_once(self):
         self.assertEqual(
-            len(_errors(ip6="::1", ipv6_default_routes="", ula_prefix="", swarm=True)),
-            4,
+            len(_errors(ip6="::1", ipv6_default_routes="", ula_prefix="")),
+            3,
         )
 
 
