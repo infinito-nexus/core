@@ -4,7 +4,10 @@ entity_name: "{{ application_id | entity_name }}"
 
 container_port: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 
-MATTERMOST_DATABASE_DSN: "{{ lookup('database', application_id, 'url_full') }}?sslmode=disable&connect_timeout=10"
+MATTERMOST_DATABASE_DSN: "{{ lookup('database', application_id, 'url_full') }}?sslmode=disable&connect_timeout={{ lookup('config', application_id, 'services.mattermost.timeouts.database_connect_seconds') }}"
+MATTERMOST_LOG_LEVEL: "{{ 'DEBUG' if MODE_DEBUG | bool else lookup('config', application_id, 'services.mattermost.log_level') | upper }}"
+MATTERMOST_DB_MAX_OPEN: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_open') }}"
+MATTERMOST_DB_MAX_IDLE: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_idle') }}"
 
 MATTERMOST_CONTAINER: "{{ lookup('config', application_id, 'services.mattermost.name') }}"
 MATTERMOST_BASE_IMAGE: "{{ lookup('config', application_id, 'services.mattermost.image') }}"

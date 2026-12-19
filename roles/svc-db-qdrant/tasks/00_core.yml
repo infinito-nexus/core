@@ -14,6 +14,9 @@
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
       vars:
         mcp_adapter_instance_dir: "{{ QDRANT_MCP_INSTANCE_DIR }}"
+        mcp_adapter_env:
+          ADAPTER_BEARER: "{{ QDRANT_MCP_BEARER }}"
+          ADAPTER_UPSTREAM_KEY: "{{ QDRANT_MCP_UPSTREAM_KEY }}"
 
     - name: "🧱 Rebuild the MCP adapter of {{ application_id }}"
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/rebuild.yml') }}"

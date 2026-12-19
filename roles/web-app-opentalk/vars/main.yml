@@ -9,6 +9,10 @@
 application_id: "web-app-opentalk"
 entity_name: "{{ application_id | entity_name }}"
 
+OPENTALK_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.opentalk.log_level') }}"
+OPENTALK_API_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.opentalk.upload.api_max_size') }}"
+OPENTALK_DB_MAX_CONNECTIONS: "{{ lookup('config', application_id, 'services.opentalk.database_pool.max_open') }}"
+OPENTALK_WEBSOCKET_READ_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.opentalk.timeouts.websocket_read_seconds') }}"
 OPENTALK_CTRL_CONTAINER: "{{ lookup('config', application_id, 'services.controller.name') }}"
 OPENTALK_CTRL_HTTP_PORT: "{{ lookup('config', application_id, 'services.controller.ports.local.http') }}"
 OPENTALK_CTRL_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.controller.ports.internal.http') }}"

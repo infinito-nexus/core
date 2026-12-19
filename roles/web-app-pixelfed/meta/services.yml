@@ -66,6 +66,13 @@ pixelfed:
     - web-app-keycloak
   lifecycle: beta
   pids_limit: 512
+  registration_open: true
+  upload:
+    max_size: 512M
+    photo_max_size: 15000K
+    avatar_max_size: 2000K
+  quota:
+    account_size: 1000000K
 worker:
   # nocheck: single-replica
   replicas: 1

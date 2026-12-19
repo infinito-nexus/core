@@ -72,13 +72,7 @@ const CONFIG = {
   // nocheck: env-default  falls through to a required lookup, not to a literal
   pdsInternalUrl: process.env.PDS_INTERNAL_URL || requireEnv("PDS_URL"),
   pdsHandleDomain: requireEnv("PDS_HANDLE_DOMAIN"),
-  pdsInviteCode: process.env.PDS_INVITE_CODE || "",
-  // Optional: enables the broker to recover from `Handle already
-  // taken` (cross-variant deploys / broker restart with persistent
-  // PDS volume) by resetting the existing account's password via
-  // the PDS admin API. When unset, the broker still works for the
-  // first-deploy path but a recovery is impossible.
-  pdsAdminPassword: process.env.PDS_ADMIN_PASSWORD || "",
+  pdsAdminPassword: requireEnv("PDS_ADMIN_PASSWORD"),
   encryptionKey: decodeKey(requireEnv("BLUESKY_BRIDGE_ENCRYPTION_KEY")),
   // nocheck: env-default  the broker owns its own cookie, no role renders it
   handoffCookieName: process.env.HANDOFF_COOKIE_NAME || "bsky_handoff_done",
@@ -202,11 +196,8 @@ function fetchJson(method, urlString, opts = {}) {
 
 async function pdsCreateAccount({ handle, email, password }) {
   const url = `${CONFIG.pdsInternalUrl}/xrpc/com.atproto.server.createAccount`;
-  const body = { handle, email, password };
-  if (CONFIG.pdsInviteCode) {
-    body.inviteCode = CONFIG.pdsInviteCode;
-  }
-  const res = await fetchJson("POST", url, { body });
+  const inviteCode = await pdsAdminMintInviteCode();
+  const res = await fetchJson("POST", url, { body: { handle, email, password, inviteCode } });
   if (res.status < 200 || res.status >= 300) {
     const err = new Error(`PDS createAccount failed: status=${res.status} body=${res.raw}`);
     err.pdsStatus = res.status;
@@ -237,25 +228,25 @@ async function pdsResolveHandle(handle) {
   return res.body.did;
 }
 
-// PDS admin API uses HTTP Basic auth with `admin:<PDS_ADMIN_PASSWORD>`.
-// Used to recover from `Handle already taken` when the broker's
-// in-process cache has been lost (broker container restart, or
-// cross-variant deploy that shares the PDS data volume) but PDS
-// still has the account from a previous broker session. Resetting
-// the password lets us mint a fresh one we control.
-async function pdsAdminUpdatePassword(did, newPassword) {
-  if (!CONFIG.pdsAdminPassword) {
-    throw new Error("PDS_ADMIN_PASSWORD not configured — cannot recover from Handle already taken");
-  }
-  const url = `${CONFIG.pdsInternalUrl}/xrpc/com.atproto.admin.updateAccountPassword`;
+async function pdsAdminPost(nsid, body) {
   const auth = Buffer.from(`admin:${CONFIG.pdsAdminPassword}`).toString("base64");
-  const res = await fetchJson("POST", url, {
+  const res = await fetchJson("POST", `${CONFIG.pdsInternalUrl}/xrpc/${nsid}`, {
     headers: { Authorization: `Basic ${auth}` },
-    body: { did, password: newPassword }
+    body
   });
   if (res.status < 200 || res.status >= 300) {
-    throw new Error(`PDS admin updateAccountPassword failed: status=${res.status} body=${res.raw}`);
+    throw new Error(`PDS admin ${nsid} failed: status=${res.status} body=${res.raw}`);
   }
+  return res.body;
+}
+
+async function pdsAdminUpdatePassword(did, newPassword) {
+  await pdsAdminPost("com.atproto.admin.updateAccountPassword", { did, password: newPassword });
+}
+
+async function pdsAdminMintInviteCode() {
+  const { code } = await pdsAdminPost("com.atproto.server.createInviteCode", { useCount: 1 });
+  return code;
 }
 
 // --- High-level orchestration --------------------------------------

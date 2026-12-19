@@ -19,6 +19,12 @@ KIX_FRONTEND_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ KIX_F
 KIX_BACKEND_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.' ~ KIX_BACKEND_SERVICE ~ '.ports.internal.http') }}"
 KIX_FRONTEND_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.' ~ KIX_FRONTEND_SERVICE ~ '.ports.internal.http') }}"
 
+KIX_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.' ~ KIX_PROXY_SERVICE ~ '.upload.max_size') }}"
+KIX_PROXY_READ_TIMEOUT: "{{ lookup('config', application_id, 'services.' ~ KIX_PROXY_SERVICE ~ '.timeouts.read') }}"
+KIX_PROXY_SEND_TIMEOUT: "{{ lookup('config', application_id, 'services.' ~ KIX_PROXY_SERVICE ~ '.timeouts.send') }}"
+KIX_LDAP_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.' ~ KIX_BACKEND_SERVICE ~ '.timeouts.ldap_seconds') }}"
+KIX_LOG_LEVEL: "{{ 3 if MODE_DEBUG | bool else {'info': 2}[lookup('config', application_id, 'services.kix.log_level')] }}"
+
 KIX_HOME: "/opt/kix"
 KIX_PERL_INCLUDE_ARGS: "-I{{ KIX_HOME }} -I{{ KIX_HOME }}/Kernel/cpan-lib -I{{ KIX_HOME }}/Custom"
 

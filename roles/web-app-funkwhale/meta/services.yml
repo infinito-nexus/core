@@ -24,6 +24,10 @@ funkwhale:
       http: 8012
   proxy:
     service_key: front
+  workers:
+    web: 4
+    celery: 1
+  log_level: error
   run_after:
     - web-app-matomo
     - web-app-keycloak
@@ -34,6 +38,9 @@ funkwhale:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+front:
+  upload:
+    max_size: 512M
 api:
   backup:
     stop_required: false

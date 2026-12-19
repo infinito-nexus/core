@@ -68,6 +68,12 @@ gitlab:
       ssh: false
   proxy:
     service_key: workhorse
+  log_level: info
+  timeouts:
+    wait_for_seconds: 60
+    sleep_seconds: 30
+    sidekiq_seconds: 25
+    workhorse_shutdown: 10s
   run_after:
     - web-app-matomo
     - web-app-keycloak
@@ -116,6 +122,9 @@ workhorse:
   name: gitlab-workhorse
   healthcheck:
     test: ["CMD", "/scripts/healthcheck"]
+  upload:
+    max_size: 100M
+    image_resizer_max_size: "250000"
   cpus: "0.5"
   mem_reservation: 256m
   mem_limit: 512m

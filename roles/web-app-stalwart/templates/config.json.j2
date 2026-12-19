@@ -5,5 +5,5 @@
   "database": "{{ lookup('database', application_id, 'name') }}",
   "authUsername": "{{ lookup('database', application_id, 'username') }}",
   "authSecret": { "@type": "Value", "secret": "{{ lookup('database', application_id, 'password') }}" },
-  "poolMaxConnections": 10
+  "poolMaxConnections": {{ STALWART_DATABASE_POOL_MAX_OPEN | int }}
 }

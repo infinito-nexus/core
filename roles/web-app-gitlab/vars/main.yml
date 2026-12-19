@@ -20,6 +20,13 @@ GITLAB_GITALY_PORT: "{{ lookup('config', application_id, 'services.gitaly.ports.
 GITLAB_SIDEKIQ_HEALTH_PORT: "{{ lookup('config', application_id, 'services.sidekiq.ports.internal.http') }}"
 GITLAB_SHELL_METRICS_PORT: "{{ lookup('config', application_id, 'services.shell.ports.internal.metrics') }}"
 
+GITLAB_IMAGE_RESIZER_MAX_FILESIZE: "{{ lookup('config', application_id, 'services.workhorse.upload.image_resizer_max_size') | human_to_bytes }}"
+GITLAB_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
+GITLAB_WAIT_FOR_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.wait_for_seconds') }}"
+GITLAB_SLEEP_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sleep_seconds') }}"
+GITLAB_SIDEKIQ_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sidekiq_seconds') }}"
+GITLAB_WORKHORSE_SHUTDOWN_TIMEOUT: "{{ lookup('config', application_id, 'services.gitlab.timeouts.workhorse_shutdown') }}"
+
 GITLAB_EMAIL: "{{ lookup('email', application_id) }}"
 GITLAB_EMAIL_ENABLED: "{{ GITLAB_EMAIL.enabled | bool }}"
 GITLAB_EMAIL_CA_FILE: "{{ CA_TRUST.inject_cert_container if lookup('ca_injected', application_id) else '' }}"
