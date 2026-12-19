@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the scope of ``# variant-pin:`` in a round's assignment.
 
 The include resolver is stubbed so each case states the round's include
@@ -13,7 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from utils.roles.applications.variant_pins import VariantPinError
+from utils.roles.applications.variant.pins import VariantPinError
 from utils.roles.applications.variants import active_variants_for_round
 
 CARRIER = "web-app-carrier"

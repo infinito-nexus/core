@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/18_api.yml
 import unittest
 
 from utils.cache.api import declared_api, provider_enabled, resolve_api

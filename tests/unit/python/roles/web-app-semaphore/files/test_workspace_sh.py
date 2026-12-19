@@ -1,0 +1,787 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** docs/requirements/102-one-semaphore-runner-per-workspace.md
+from __future__ import annotations
+
+import io
+import json
+import re
+import tempfile
+import unittest
+import unittest.mock as mock
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from utils.cache.files import PROJECT_ROOT, read_text
+
+from ._semaphore_fake import (
+    ALIAS,
+    FINISHED,
+    SCRIPTS,
+    WORKSPACE_ID,
+    FakeSemaphore,
+    load_project,
+    load_workspace,
+    platform_spec,
+    workspace_spec,
+)
+
+REQUIREMENT = (
+    PROJECT_ROOT / "docs" / "requirements" / "102-one-semaphore-runner-per-workspace.md"
+)
+FIXTURE = re.compile(
+    r"reads from here as its fixture:\n\n\s*```json\n\s*(\{[^\n]*\})\n"
+)
+IDS = (
+    "project_id",
+    "template_id",
+    "ssh_key_id",
+    "repository_id",
+    "inventory_id",
+    "environment_id",
+)
+PROVIDERS = json.loads(
+    read_text(
+        str(PROJECT_ROOT / "roles/web-app-semaphore/files/opentofu/credentials.json")
+    )
+)["providers"]
+OWN_TAG = "ci-0123abcd"
+OWN_BUILD = f"registry.local:5000/infinito-nexus/core:{OWN_TAG}"
+WORKSPACES = "Infinito.Nexus Workspaces"
+SECOND_READ_KEY = {
+    "private": "-----BEGIN OPENSSH PRIVATE KEY-----\nread2\n-----END OPENSSH PRIVATE KEY-----",
+    "public": "ssh-ed25519 AAAAread2",
+}
+KEYCLOAK_REFUSAL = (
+    f"the alias {ALIAS} belongs to an organization without the workspace marker"
+)
+
+
+def example_line():
+    """Returns:
+    The example line of 102 decision 3, the fixture store and core share.
+    """
+    match = FIXTURE.search(read_text(str(REQUIREMENT)))
+    assert match is not None, "102 decision 3 lost its example line"
+    return match.group(1)
+
+
+def without_ids(entry):
+    return {k: v for k, v in entry.items() if k not in IDS}
+
+
+def shape(entry):
+    return {k: type(v).__name__ for k, v in entry.items()}
+
+
+def apply(mod, api, hint=None):
+    """Args:
+    mod: the converger module.
+    api: the fake.
+    hint: the project id of the workspace's runner row.
+
+    Returns:
+        The ``result`` of a workspace apply after a platform converge.
+    """
+    if not api.projects:
+        mod.converge(api, platform_spec(), lambda seconds: None)
+    return mod.run_workspace(api, workspace_spec(hint=hint), lambda seconds: None)[1][
+        "result"
+    ]
+
+
+def checked_result(module, directory, written):
+    """Args:
+    module: :func:`load_workspace`.
+    directory: a scratch directory.
+    written: the text the playbook wrote as result.
+
+    Returns:
+        The line ``workspace.py result`` prints for it.
+    """
+    operation = Path(directory) / "operation.json"
+    result = Path(directory) / "result.json"
+    operation.write_text(
+        json.dumps(
+            {
+                "WORKSPACE": WORKSPACE_ID,
+                "WORKSPACE_ACTION": "apply",
+                "WORKSPACE_RESULT_FILE": str(result),
+            }
+        ),
+        encoding="utf-8",
+    )
+    result.write_text(written, encoding="utf-8")
+    return module.result(operation, result)
+
+
+def erase_order_findings(api, tasks):
+    """Args:
+    api: the fake after a destroy.
+    tasks: the tasks of the workspace that were unfinished before it.
+
+    Returns:
+        One finding per task that got no stop before the first erase, then
+        one per task that had not finished by the first erase.
+    """
+    erases = [i for i, (method, _) in enumerate(api.writes) if method == "DELETE"]
+    stops = [path for method, path in api.writes[: erases[0]] if method == "POST"]
+    findings = [
+        f"task {task['id']} got no stop before the first erase"
+        for task in tasks
+        if f"/project/{task['project_id']}/tasks/{task['id']}/stop" not in stops
+    ]
+    findings += [
+        f"task {task['id']} was {api.at_first_erase[task['id']]} at the first erase"
+        for task in tasks
+        if api.at_first_erase[task["id"]] not in FINISHED
+    ]
+    return findings
+
+
+class ApplyResultTests(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_project()
+        self.api = FakeSemaphore(self.mod.ApiError)
+
+    def test_apply_reports_project_and_template_identity(self):
+        fixture = json.loads(example_line())
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(
+                checked_result(load_workspace(), directory, example_line()),
+                example_line(),
+            )
+        result = apply(self.mod, self.api)
+        self.assertEqual(sorted(result), sorted(fixture))
+        self.assertEqual(result["workspace"], fixture["workspace"])
+        self.assertEqual(result["alias"], fixture["alias"])
+        self.assertEqual(result["project_id"], self.api.project_id(ALIAS))
+        self.assertEqual(sorted(result["templates"]), sorted(fixture["templates"]))
+        for name, entry in result["templates"].items():
+            expected = fixture["templates"][name]
+            self.assertEqual(without_ids(entry), without_ids(expected), name)
+            self.assertEqual(shape(entry), shape(expected), name)
+            template = self.api.call(
+                "GET",
+                f"/project/{entry['project_id']}/templates/{entry['template_id']}",
+            )
+            self.assertEqual(template["name"], name)
+            self.assertEqual(template["runner_tag"], entry["runner_tag"])
+            repository = self.api.call(
+                "GET",
+                f"/project/{entry['project_id']}/repositories/{template['repository_id']}",
+            )
+            self.assertEqual(repository["ssh_key_id"], entry["ssh_key_id"], name)
+        with tempfile.TemporaryDirectory() as directory:
+            checked_result(load_workspace(), directory, json.dumps(result))
+
+    def test_negative_control_a_renamed_project_keeps_its_id(self):
+        original = apply(self.mod, self.api)["project_id"]
+        self.api.call("PUT", f"/project/{original}", {"name": "renamed by hand"})
+        impostor = self.api.add_project(ALIAS)["id"]
+        result = apply(self.mod, self.api, hint=original)
+        self.assertEqual(result["project_id"], original)
+        self.assertNotEqual(result["project_id"], impostor)
+        self.assertEqual(self.api._project(original)["name"], ALIAS)
+
+    def test_without_the_runner_hint_the_impostor_would_win(self):
+        original = apply(self.mod, self.api)["project_id"]
+        self.api.call("PUT", f"/project/{original}", {"name": "renamed by hand"})
+        impostor = self.api.add_project(ALIAS)["id"]
+        self.assertEqual(apply(self.mod, self.api)["project_id"], impostor)
+
+    def test_every_template_name_is_unique_across_the_projects(self):
+        names = [e["name"] for e in self.mod.WORKSPACES_TEMPLATES]
+        names += [e["name"] for e in self.mod.WORKSPACES_SCHEDULED_TEMPLATES]
+        names += [e["name"] for e in self.mod.EXPORT_SCHEDULED_TEMPLATES]
+        names += [e["name"] for e in self.mod.WORKSPACE_TEMPLATES]
+        names += [
+            f"{e['name']} {ALIAS}"
+            for entries in self.mod.PLATFORM_TEMPLATES.values()
+            for e in entries
+        ]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_apply_refuses_a_template_name_held_twice(self):
+        planted = {**self.mod.WORKSPACE_TEMPLATES[0], "name": "members"}
+        with (
+            mock.patch.object(
+                self.mod,
+                "WORKSPACE_TEMPLATES",
+                (*self.mod.WORKSPACE_TEMPLATES, planted),
+            ),
+            self.assertRaisesRegex(self.mod.ApiError, "members is not unique"),
+        ):
+            apply(self.mod, self.api)
+
+    def test_every_handed_template_names_its_inventory(self):
+        handed = apply(self.mod, self.api)["templates"]
+        self.assertTrue(handed)
+        for name, identity in handed.items():
+            with self.subTest(name):
+                self.assertIsInstance(identity["inventory_id"], int)
+
+    def test_the_identities_refuse_a_template_without_an_inventory(self):
+        replies = {
+            "templates": {
+                "name": "deploy",
+                "repository_id": 1,
+                "environment_id": 2,
+                "inventory_id": None,
+            },
+            "repositories": {"git_url": "u", "git_branch": "main", "ssh_key_id": 3},
+            "environment": {"env": "{}"},
+        }
+        api = mock.Mock()
+        api.call.side_effect = lambda method, path: replies[path.split("/")[3]]
+        with self.assertRaisesRegex(self.mod.ApiError, "deploy has no inventory"):
+            self.mod.identities(api, [(1, 4)], {})
+
+    def test_apply_hands_the_semaphore_ids_to_the_roles_after_it(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        semaphore = self.mod.run_workspace(
+            self.api, workspace_spec(), lambda seconds: None
+        )[1]["semaphore"]
+        workspaces = self.api.project_id("Infinito.Nexus Workspaces")
+        provision = self.api.templates(self.api.project_id("Infinito.Nexus Provision"))
+        export = self.api.templates(self.api.project_id("Infinito.Nexus Export"))
+        self.assertEqual(
+            semaphore,
+            {
+                "project_id": self.api.project_id(ALIAS),
+                "workspaces_project_id": workspaces,
+                "members_template_id": self.api.templates(workspaces)["members"]["id"],
+                "provision_project_id": self.api.project_id("Infinito.Nexus Provision"),
+                "provider_templates": {
+                    provider: {
+                        action: provision[f"{action}-{provider} {ALIAS}"]["id"]
+                        for action in ("provision", "destroy")
+                    }
+                    for provider in PROVIDERS
+                },
+                "unlock_template_id": provision[f"unlock {ALIAS}"]["id"],
+                "dns_template_id": provision[f"dns {ALIAS}"]["id"],
+                "zone_template_id": provision[f"zone {ALIAS}"]["id"],
+                "export_project_id": self.api.project_id("Infinito.Nexus Export"),
+                "export_template_id": export[f"export {ALIAS}"]["id"],
+            },
+        )
+        self.assertTrue(
+            all(
+                isinstance(v, int)
+                for v in semaphore.values()
+                if not isinstance(v, dict)
+            )
+        )
+
+    def identity_command(self, argv):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        spec = {
+            "url": "http://semaphore",
+            "token": "t",
+            "workspaces": {"project": WORKSPACES},
+        }
+        with (
+            mock.patch.object(self.mod, "Api", lambda url, token, opener: self.api),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = self.mod.main(
+                argv, io.StringIO(json.dumps(spec)), None, lambda s: None
+            )
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_the_workspaces_identity_equals_the_entries_apply_reports(self):
+        result = apply(self.mod, self.api)
+        code, stdout, stderr = self.identity_command([self.mod.IDENTITY_COMMAND])
+        self.assertEqual(code, 0, stderr)
+        identity = json.loads(stdout)
+        names = [e["name"] for e in self.mod.WORKSPACES_TEMPLATES]
+        self.assertEqual(names, ["workspace", "members", "user"])
+        self.assertEqual(identity["project_id"], self.api.project_id(WORKSPACES))
+        self.assertEqual(
+            identity["templates"], {n: result["templates"][n] for n in names}
+        )
+        self.assertEqual(
+            self.mod.run_workspace(self.api, workspace_spec(), lambda s: None)[1][
+                "semaphore"
+            ]["members_template_id"],
+            identity["templates"]["members"]["template_id"],
+        )
+
+    def test_negative_control_a_hand_changed_template_differs_from_apply(self):
+        result = apply(self.mod, self.api)
+        members = result["templates"]["members"]
+        path = f"/project/{members['project_id']}/templates/{members['template_id']}"
+        self.api.call(
+            "PUT", path, {**self.api.call("GET", path), "runner_tag": "deploy"}
+        )
+        identity = json.loads(self.identity_command([self.mod.IDENTITY_COMMAND])[1])
+        self.assertNotEqual(identity["templates"]["members"], members)
+
+    def test_negative_control_an_unknown_command_is_refused(self):
+        code, stdout, stderr = self.identity_command(["workspace-identity"])
+        self.assertEqual((code, stdout), (2, ""))
+        self.assertIn("expects no argument or workspaces-identity", stderr)
+
+    def test_the_read_key_is_the_public_half_the_workspace_project_holds(self):
+        result = apply(self.mod, self.api)
+        keys = [
+            k["name"]
+            for k in self.api.objects[(result["project_id"], "keys")]
+            if k["name"].startswith("read ")
+        ]
+        self.assertEqual(keys, [f"read {result['read_key']}"])
+
+    def reapply_with_a_fresh_candidate(self):
+        """Returns:
+        The result of a second apply whose candidate pair differs from the
+        first, and every body that apply wrote.
+        """
+        spec = workspace_spec(public=SECOND_READ_KEY["public"])
+        spec["read_key"] = dict(SECOND_READ_KEY)
+        written = len(self.api.bodies)
+        result = self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]
+        return result["result"], self.api.bodies[written:]
+
+    def read_keys(self, project_id):
+        return [
+            k["name"]
+            for k in self.api.objects[(project_id, "keys")]
+            if k["name"].startswith("read ")
+        ]
+
+    def test_apply_keeps_the_read_key(self):
+        first = apply(self.mod, self.api)
+        second, written = self.reapply_with_a_fresh_candidate()
+        self.assertEqual(second["read_key"], first["read_key"])
+        self.assertEqual(
+            {name: e["ssh_key_id"] for name, e in second["templates"].items()},
+            {name: e["ssh_key_id"] for name, e in first["templates"].items()},
+        )
+        self.assertEqual([path for _, path, _ in written if "/keys" in path], [])
+        self.assertNotIn(SECOND_READ_KEY["private"], json.dumps(written))
+        self.assertEqual(
+            self.read_keys(second["project_id"]), [f"read {first['read_key']}"]
+        )
+
+    def test_negative_control_a_lost_read_key_takes_the_candidate(self):
+        first = apply(self.mod, self.api)
+        keys = self.api.objects[(first["project_id"], "keys")]
+        keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
+        second, _ = self.reapply_with_a_fresh_candidate()
+        self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
+        self.assertNotEqual(second["read_key"], first["read_key"])
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(self.read_keys(provision), [f"read {second['read_key']}"])
+
+    def apply_another_workspace(self):
+        """Returns:
+        The result of an apply of a second workspace beside the first, with
+        a candidate pair of its own.
+        """
+        other = "1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5"
+        spec = json.loads(
+            json.dumps(workspace_spec(public=SECOND_READ_KEY["public"])).replace(
+                WORKSPACE_ID, other
+            )
+        )
+        spec["read_key"] = dict(SECOND_READ_KEY)
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def test_a_second_workspace_leaves_the_read_key_of_the_first(self):
+        first = apply(self.mod, self.api)
+        other = self.apply_another_workspace()
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.assertEqual(
+            sorted(self.read_keys(provision)),
+            sorted([f"read {first['read_key']}", f"read {other['read_key']}"]),
+        )
+        again = apply(self.mod, self.api)
+        self.assertEqual(again["read_key"], first["read_key"])
+        self.assertEqual(
+            self.read_keys(first["project_id"]), [f"read {first['read_key']}"]
+        )
+
+    def test_a_parallel_apply_keeps_the_key_the_first_has_not_bound_yet(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        call = self.api.call
+        interleaved = []
+
+        def parallel(method, path, body=None):
+            answer = call(method, path, body)
+            if not interleaved and (method, path) == (
+                "POST",
+                f"/project/{provision}/keys",
+            ):
+                interleaved.append(None)
+                interleaved[0] = self.apply_another_workspace()
+            return answer
+
+        with mock.patch.object(self.api, "call", parallel):
+            first = apply(self.mod, self.api)
+        held = {k["id"] for k in self.api.objects[(provision, "keys")]}
+        bound = {
+            r["name"]: r["ssh_key_id"]
+            for r in self.api.objects[(provision, "repositories")]
+        }
+        self.assertIn(bound[ALIAS], held, f"read {first['read_key']} was removed")
+        self.assertIn(bound[interleaved[0]["alias"]], held)
+
+    def test_a_name_planted_in_the_workspace_project_spares_a_foreign_read_key(self):
+        first = apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        other = self.api.add_project("ws-1c7f2d3e-4e5b-4c6d-9e7f-8091a2b3c4d5")["id"]
+        foreign = "read ssh-ed25519 AAAAforeign"
+        stale = "read ssh-ed25519 AAAAstale"
+        for project_id, name in (
+            (other, foreign),
+            (provision, foreign),
+            (provision, stale),
+            (first["project_id"], foreign),
+            (first["project_id"], stale),
+        ):
+            self.api.call(
+                "POST",
+                f"/project/{project_id}/keys",
+                {"name": name, "type": "ssh", "project_id": project_id},
+            )
+        apply(self.mod, self.api)
+        held = self.read_keys(provision)
+        self.assertIn(foreign, held)
+        self.assertNotIn(stale, held)
+
+    def apply_with(self, number):
+        """Args:
+        number: tells the candidate pair of this apply apart from the others.
+
+        Returns:
+            The result of an apply whose candidate pair is ``number``'s own.
+        """
+        public = f"ssh-ed25519 AAAAread{number}"
+        spec = workspace_spec(public=public)
+        spec["read_key"] = {
+            "private": f"-----BEGIN OPENSSH PRIVATE KEY-----\nread{number}\n-----END OPENSSH PRIVATE KEY-----",
+            "public": public,
+        }
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]["result"]
+
+    def apply_cut_off(self, number, method, path):
+        """Args:
+        number: as for :meth:`apply_with`.
+        method: the HTTP method of the request that fails.
+        path: the start of the path of the request that fails.
+        """
+        call = self.api.call
+
+        def cut(verb, target, body=None):
+            if verb == method and target.startswith(path):
+                raise self.mod.ApiError(f"{verb} {target}: HTTP 502 the apply died")
+            return call(verb, target, body)
+
+        with (
+            mock.patch.object(self.api, "call", cut),
+            self.assertRaises(self.mod.ApiError),
+        ):
+            self.apply_with(number)
+
+    def held_read_keys(self):
+        return {
+            name: self.read_keys(self.api.project_id(name))
+            for name in (ALIAS, "Infinito.Nexus Provision", "Infinito.Nexus Export")
+        }
+
+    def assert_converged_on(self, number):
+        results = [self.apply_with(n) for n in (number, number + 1, number + 2)]
+        public = f"ssh-ed25519 AAAAread{number}"
+        self.assertEqual([r["read_key"] for r in results], [public] * 3)
+        key = f"read {public}"
+        self.assertEqual(
+            self.held_read_keys(),
+            {
+                ALIAS: [key],
+                "Infinito.Nexus Provision": [key],
+                "Infinito.Nexus Export": [],
+            },
+        )
+
+    def test_an_apply_cut_off_while_storing_its_key_converges_to_one_read_key(self):
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        self.apply_cut_off(1, "POST", f"/project/{provision}/keys")
+        self.assertEqual(
+            self.read_keys(self.api.project_id(ALIAS)), ["read ssh-ed25519 AAAAread1"]
+        )
+        self.assert_converged_on(2)
+
+    def test_an_apply_cut_off_before_binding_its_key_converges_to_one_read_key(self):
+        apply(self.mod, self.api)
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        keys = self.api.objects[(provision, "keys")]
+        keys[:] = [k for k in keys if not k["name"].startswith("read ")]
+        own = self.api.project_id(ALIAS)
+        self.apply_cut_off(2, "PUT", f"/project/{own}/repositories")
+        self.assertEqual(len(self.read_keys(own)), 2)
+        self.assert_converged_on(3)
+
+
+def export_source_findings(api, result):
+    """Args:
+    api: the fake after an apply.
+    result: what the apply printed.
+
+    Returns:
+        One finding per way ``export ws-<id>`` reaches past the export
+        runner's egress: a repository that is no local path of the runner
+        image, a repository key other than the project's empty key, and a
+        workspace read key left in the export project.
+    """
+    entry = result["templates"][f"export {ALIAS}"]
+    project_id = entry["project_id"]
+    keys = {k["id"]: k["name"] for k in api.objects[(project_id, "keys")]}
+    findings = []
+    if entry["git_url"] != SCRIPTS["path"] or entry["git_branch"] != "":
+        findings.append(f"the export clones {entry['git_url']}")
+    if keys.get(entry["ssh_key_id"]) != "None":
+        findings.append(f"the export reads with {keys.get(entry['ssh_key_id'])}")
+    findings += [
+        f"the export project holds {name}"
+        for name in keys.values()
+        if name.startswith("read ")
+    ]
+    return findings
+
+
+class ExportSourceTests(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_project()
+        self.api = FakeSemaphore(self.mod.ApiError)
+
+    def test_the_export_runs_from_the_runner_image_like_its_scheduled_siblings(self):
+        result = apply(self.mod, self.api)
+        self.assertEqual(export_source_findings(self.api, result), [])
+        provision = result["templates"][f"provision-incus {ALIAS}"]
+        self.assertTrue(provision["git_url"].startswith("ssh://"))
+
+    def test_a_reapply_moves_an_export_off_the_workspace_repository(self):
+        with mock.patch.object(self.mod, "CHECKOUT_KINDS", self.mod.PLATFORM_KINDS):
+            apply(self.mod, self.api)
+        result = apply(self.mod, self.api)
+        self.assertEqual(export_source_findings(self.api, result), [])
+
+    def test_negative_control_an_export_that_clones_the_workspace_is_reported(self):
+        with mock.patch.object(self.mod, "CHECKOUT_KINDS", self.mod.PLATFORM_KINDS):
+            result = apply(self.mod, self.api)
+        public = result["read_key"]
+        self.assertEqual(
+            export_source_findings(self.api, result),
+            [
+                f"the export clones ssh://git@git.example.org:2201/workspaces/{ALIAS}.git",
+                f"the export reads with read {public}",
+                f"the export project holds read {public}",
+            ],
+        )
+
+
+class DestroyTests(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_project()
+        self.api = FakeSemaphore(self.mod.ApiError)
+        self.applied = apply(self.mod, self.api)
+
+    def destroy(self):
+        spec = workspace_spec(action="destroy")
+        return self.mod.run_workspace(self.api, spec, lambda seconds: None)[0]
+
+    def leftovers(self):
+        found = [p["name"] for p in self.api.projects if p["name"] == ALIAS]
+        for (project_id, collection), items in self.api.objects.items():
+            found += [
+                f"{project_id}/{collection}/{item['name']}"
+                for item in items
+                if item["name"] == ALIAS
+                or item["name"].endswith(f" {ALIAS}")
+                or (collection == "keys" and item["name"].startswith("read "))
+            ]
+        return found
+
+    def test_each_destroy_step_counts_a_missing_resource_as_removed(self):
+        provision = self.api.project_id("Infinito.Nexus Provision")
+        dropped = self.applied["templates"][f"unlock {ALIAS}"]["template_id"]
+        self.api.call("DELETE", f"/project/{provision}/templates/{dropped}")
+        self.api.call("DELETE", f"/project/{self.applied['project_id']}")
+        self.assertTrue(self.destroy())
+        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(self.destroy(), [])
+
+    def test_a_delete_that_finds_the_object_gone_counts_as_removed(self):
+        call = self.api.call
+
+        def racing(method, path, body=None):
+            if method == "DELETE" and "/templates/" in path:
+                raise self.mod.ApiError(f"DELETE {path}: HTTP 404 not found")
+            return call(method, path, body)
+
+        with mock.patch.object(self.api, "call", racing):
+            changes = self.destroy()
+        self.assertEqual([c for c in changes if c.startswith("template ")], [])
+        self.assertIn(f"project {ALIAS} removed", changes)
+
+    def test_negative_control_any_other_error_stops_destroy(self):
+        call = self.api.call
+
+        def failing(method, path, body=None):
+            if method == "DELETE" and "/templates/" in path:
+                raise self.mod.ApiError(f"DELETE {path}: HTTP 500 internal error")
+            return call(method, path, body)
+
+        with (
+            mock.patch.object(self.api, "call", failing),
+            self.assertRaisesRegex(self.mod.ApiError, "HTTP 500"),
+        ):
+            self.destroy()
+
+    def test_destroy_of_a_workspace_that_never_existed_changes_nothing(self):
+        self.api = FakeSemaphore(self.mod.ApiError)
+        self.mod.converge(self.api, platform_spec(), lambda seconds: None)
+        self.assertEqual(self.destroy(), [])
+
+    def run_destroy(self, sleeps):
+        spec = workspace_spec(action="destroy")
+        return self.mod.run_workspace(self.api, spec, sleeps.append)
+
+    def plant(self):
+        """Returns:
+        ``(active, kept)``: a queued ``provision-incus ws-<id>`` and a running
+        ``deploy`` task of the workspace, and a finished task of it, a running
+        task of another workspace and the running ``workspace`` task of the
+        destroy itself.
+        """
+        templates = self.applied["templates"]
+        provision = templates[f"provision-incus {ALIAS}"]
+        deploy = templates["deploy"]
+        workspace = templates["workspace"]
+        foreign = self.api.call(
+            "POST",
+            f"/project/{provision['project_id']}/templates",
+            {"name": "provision-incus ws-other"},
+        )
+        kept = [
+            self.api.add_task(deploy["project_id"], deploy["template_id"], "success"),
+            self.api.add_task(provision["project_id"], foreign["id"], "running"),
+            self.api.add_task(
+                workspace["project_id"], workspace["template_id"], "running"
+            ),
+        ]
+        active = [
+            self.api.add_task(
+                provision["project_id"], provision["template_id"], "waiting"
+            ),
+            self.api.add_task(deploy["project_id"], deploy["template_id"], "running"),
+        ]
+        self.api.writes.clear()
+        self.api.at_first_erase = None
+        return active, kept
+
+    def stops(self):
+        return [path for method, path in self.api.writes if path.endswith("/stop")]
+
+    def test_destroy_stops_queued_and_running_tasks_before_the_first_erase(self):
+        active, kept = self.plant()
+        changes, output = self.run_destroy([])
+        self.assertEqual(erase_order_findings(self.api, active), [])
+        self.assertEqual(
+            self.stops(),
+            [f"/project/{t['project_id']}/tasks/{t['id']}/stop" for t in active],
+        )
+        self.assertEqual(
+            output["result"], {"workspace": WORKSPACE_ID, "stopped_tasks": 2}
+        )
+        for task in active:
+            self.assertIn(
+                f"task {task['id']} of project {task['project_id']} stopped", changes
+            )
+        self.assertEqual(
+            [t["status"] for t in self.api.tasks if t["id"] in {k["id"] for k in kept}],
+            ["running", "running"],
+        )
+        self.assertEqual(self.leftovers(), [])
+
+    def test_negative_control_a_destroy_without_the_stop_fails_the_order(self):
+        active, _ = self.plant()
+        queued, running = active
+        with mock.patch.object(
+            self.mod, "stop_tasks", lambda api, templates, changes, sleep: 0
+        ):
+            self.run_destroy([])
+        self.assertEqual(
+            erase_order_findings(self.api, active),
+            [
+                f"task {queued['id']} got no stop before the first erase",
+                f"task {running['id']} got no stop before the first erase",
+                f"task {queued['id']} was waiting at the first erase",
+                f"task {running['id']} was running at the first erase",
+            ],
+        )
+
+    def test_destroy_without_an_unfinished_task_reports_none_stopped(self):
+        deploy = self.applied["templates"]["deploy"]
+        self.api.add_task(deploy["project_id"], deploy["template_id"], "success")
+        self.api.writes.clear()
+        stdout, stderr = io.StringIO(), io.StringIO()
+        spec = workspace_spec(action="destroy")
+        with (
+            mock.patch.object(self.mod, "Api", lambda url, token, opener: self.api),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = self.mod.main([], io.StringIO(json.dumps(spec)), None, lambda s: 0)
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertEqual(self.stops(), [])
+        last = stdout.getvalue().splitlines()[-1]
+        self.assertTrue(last.startswith("RESULT "), last)
+        written = json.loads(last[len("RESULT ") :])["result"]
+        self.assertEqual(written, {"workspace": WORKSPACE_ID, "stopped_tasks": 0})
+        with tempfile.TemporaryDirectory() as directory:
+            operation = Path(directory) / "operation.json"
+            result = Path(directory) / "result.json"
+            operation.write_text(
+                json.dumps({"WORKSPACE": WORKSPACE_ID, "WORKSPACE_ACTION": "destroy"}),
+                encoding="utf-8",
+            )
+            result.write_text(json.dumps(written), encoding="utf-8")
+            self.assertEqual(
+                load_workspace().result(operation, result),
+                f'{{"destroyed": true, "stopped_tasks": 0, "workspace": "{WORKSPACE_ID}"}}',
+            )
+
+    def test_a_task_that_never_stops_fails_destroy_naming_it(self):
+        active, _ = self.plant()
+        running = active[1]
+        self.api.stuck.add(running["id"])
+        sleeps = []
+        message = (
+            f"the tasks {running['id']} are still unfinished "
+            f"{self.mod.STOP_TIMEOUT} seconds after their stop"
+        )
+        with self.assertRaisesRegex(self.mod.ApiError, re.escape(message)):
+            self.run_destroy(sleeps)
+        self.assertEqual([m for m, _ in self.api.writes if m == "DELETE"], [])
+        self.assertEqual(
+            sleeps,
+            [self.mod.STOP_DELAY] * (self.mod.STOP_TIMEOUT // self.mod.STOP_DELAY),
+        )
+        self.assertIn(self.applied["project_id"], [p["id"] for p in self.api.projects])
+
+    def test_a_destroy_after_a_stop_timeout_finishes_once_the_task_stopped(self):
+        active, _ = self.plant()
+        self.api.stuck.add(active[1]["id"])
+        with self.assertRaises(self.mod.ApiError):
+            self.run_destroy([])
+        self.api.stuck.clear()
+        _, output = self.run_destroy([])
+        self.assertEqual(output["result"]["stopped_tasks"], 1)
+        self.assertEqual(self.leftovers(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

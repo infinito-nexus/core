@@ -1,0 +1,6 @@
+---
+- name: "⚙️ Install the systemd unit of '{{ system_service_id }}'"
+  include_role:
+    name: sys-service
+
+- include_tasks: utils/once/flag.yml

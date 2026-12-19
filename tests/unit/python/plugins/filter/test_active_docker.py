@@ -1,3 +1,4 @@
+# covers: plugins/filter/active_docker.py
 import unittest
 
 from plugins.filter.active_docker import (

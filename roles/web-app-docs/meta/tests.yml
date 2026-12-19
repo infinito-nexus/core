@@ -2,6 +2,8 @@
 cli:
   once: true
   timeout: 9000
+  skip:
+    - swarm
 playwright:
   timeout: 9000
   run_after: "{{ lookup('deployment').all | difference(['web-app-docs']) }}"

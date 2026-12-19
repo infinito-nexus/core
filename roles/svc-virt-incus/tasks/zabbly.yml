@@ -1,0 +1,31 @@
+---
+- name: "🔑 Install the Zabbly signing key once its fingerprint matches the pin"
+  ansible.builtin.script:
+    cmd: >-
+      {{ [role_path, 'files/python/pinned_key.py'] | path_join }}
+      --url {{ INCUS_ZABBLY.key_url | quote }}
+      --fingerprint {{ INCUS_ZABBLY.fingerprint | quote }}
+      --dest {{ INCUS_ZABBLY.keyring | quote }}
+  register: svc_virt_incus_zabbly_key
+  changed_when: "'changed=1' in svc_virt_incus_zabbly_key.stdout"
+  retries: 3
+  delay: 10
+  until: svc_virt_incus_zabbly_key is succeeded
+
+- name: "🔧 Point apt at the Zabbly Incus LTS 6.0 repository"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host apt source in /etc/apt/sources.list.d)
+    src: zabbly.sources.j2
+    dest: "{{ INCUS_ZABBLY.sources_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: svc_virt_incus_zabbly_source
+
+- name: "🔄 Update the apt cache after the Zabbly repository changed"
+  ansible.builtin.apt: # nocheck: dynamic-package - apt repository and cache setup, not a package install
+    update_cache: true
+  when: (svc_virt_incus_zabbly_key is changed) or (svc_virt_incus_zabbly_source is changed)
+  register: svc_virt_incus_zabbly_cache
+  retries: 5
+  delay: 15
+  until: svc_virt_incus_zabbly_cache is succeeded

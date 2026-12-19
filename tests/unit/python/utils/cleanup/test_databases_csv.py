@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/**
 """Unit tests for `utils.cleanup.databases_csv` (databases.csv wipe helper)."""
 
 from __future__ import annotations

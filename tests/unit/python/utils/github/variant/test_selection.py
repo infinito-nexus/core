@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml
 from __future__ import annotations
 
 import io
@@ -138,6 +139,21 @@ class TestParseLabel(unittest.TestCase):
             selection.parse(pasted),
             selection.Pin(
                 "web-app-a", (2,), "swarm", "tor", "fedora", "btrfs", "arm64"
+            ),
+        )
+
+    def test_a_full_label_with_mesh_and_engine_glyphs_reads_every_axis(
+        self,
+    ) -> None:
+        pasted = (
+            f"{to_emoji('host')}{to_emoji('test_host')}{to_emoji('direct')}"
+            f"{to_emoji('ubuntu')}{to_emoji('zfs')}{to_emoji('amd64')}"
+            f"{to_emoji('trivy')}web-app-a#0"
+        )
+        self.assertEqual(
+            selection.parse(pasted),
+            selection.Pin(
+                "web-app-a", (0,), "host", None, "ubuntu", "zfs", "amd64", False
             ),
         )
 

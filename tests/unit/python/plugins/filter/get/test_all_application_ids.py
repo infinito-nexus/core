@@ -1,3 +1,4 @@
+# covers: plugins/filter/get/all/application_ids.py utils/cache/yaml.py
 import tempfile
 import unittest
 from pathlib import Path

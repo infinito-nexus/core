@@ -1,3 +1,4 @@
+# covers: cli/contributing/network/diagnose/format.py
 """Unit tests for cli.contributing.network.diagnose.format."""
 
 from __future__ import annotations

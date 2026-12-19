@@ -3,17 +3,23 @@ from __future__ import annotations
 import ast
 import re
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from tests.lint.repository import PROJECT_ROOT
 from utils.cache.files import iter_project_files, read_text
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = [
     "ACCEPTABLE_UNUSED",
     "PROJECT_ROOT",
     "declared_all",
     "module_level",
+    "modules_under",
     "python_modules",
     "read_names",
+    "write_fixture_tree",
 ]
 
 ACCEPTABLE_UNUSED = re.compile(r"_+|__.*|.*unused.*|.*dummy.*|empty")
@@ -117,3 +123,30 @@ def read_names(tree: ast.Module, content: str) -> set[str]:
         if "# type:" in line:
             names.update(_IDENTIFIER.findall(line.split("# type:", 1)[1]))
     return names
+
+
+def write_fixture_tree(root: Path, files: dict[str, str]) -> None:
+    """
+    Args:
+        root: the directory that stands in for the project root.
+        files: file contents keyed by path relative to ``root``.
+    """
+    for rel, content in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(content, encoding="utf-8")
+
+
+def modules_under(root: Path) -> tuple[tuple[str, str, ast.Module], ...]:
+    """
+    Args:
+        root: the directory that stands in for the project root.
+
+    Returns:
+        ``(path relative to root, text, tree)`` per Python file below
+        ``root``, the shape ``python_modules`` returns.
+    """
+    found: list[tuple[str, str, ast.Module]] = []
+    for path in sorted(root.rglob("*.py")):  # nocheck: project-walk
+        content = path.read_text(encoding="utf-8")  # nocheck: cache-read
+        found.append((str(path.relative_to(root)), content, ast.parse(content)))
+    return tuple(found)

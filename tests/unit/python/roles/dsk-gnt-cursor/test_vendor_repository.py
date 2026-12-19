@@ -1,3 +1,4 @@
+# covers: roles/dsk-gnt-cursor/** tests/unit/*/roles/dsk-gnt-cursor/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

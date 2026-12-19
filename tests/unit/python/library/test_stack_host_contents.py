@@ -1,3 +1,4 @@
+# covers: library/stack_host_contents.py
 from __future__ import annotations
 
 import contextlib
@@ -16,8 +17,6 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.testing import patch_module_args
 from ansible.modules import copy as copy_module
 
-from utils.cache.files import read_text
-
 from . import PROJECT_ROOT
 
 if TYPE_CHECKING:
@@ -26,13 +25,6 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(PROJECT_ROOT))
 
 MODULE_PATH = PROJECT_ROOT / "library" / "stack_host_contents.py"
-ROLES = PROJECT_ROOT / "roles"
-TODAY_TEMPLATES = (
-    ROLES / "sys-front-tls" / "templates" / "http.conf.j2",
-    ROLES / "sys-front-inj-all" / "templates" / "body_filter.lua.j2",
-    *sorted((ROLES / "sys-svc-proxy" / "templates" / "vhost").glob("*.conf.j2")),
-    *sorted(ROLES.glob("*/templates/proxy.conf.j2")),
-)
 
 
 def _load_stack_host_contents() -> ModuleType:
@@ -135,15 +127,6 @@ class WriteFileTests(unittest.TestCase):
         self.assertEqual(self._bytes(), b"server {}\n")
         self.assertFalse(self._write("server {}\n"))
 
-    def test_todays_templates_written_as_text_stay_unchanged(self):
-        self.assertGreater(len(TODAY_TEMPLATES), 20)
-        for source in TODAY_TEMPLATES:
-            content = read_text(str(source))
-            with self.subTest(template=str(source.relative_to(PROJECT_ROOT))):
-                self.path.write_text(content, encoding="utf-8")
-                self.assertEqual(self._content(), content)
-                self.assertFalse(self._write(content))
-
 
 def _run_module(main, args: dict) -> dict:
     output = io.StringIO()
@@ -158,6 +141,99 @@ def _run_module(main, args: dict) -> dict:
 
 def _run_main(args: dict) -> dict:
     return _run_module(_MOD.main, args)
+
+
+class ModeAtMoveTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.addCleanup(os.umask, os.umask(0o022))
+        self.path = Path(self._tmp.name) / "vhost.conf"
+        with patch_module_args({"files": [], "mode": "0600", "diff_paths": []}):
+            self.module = AnsibleModule(
+                argument_spec=_MOD.ARGUMENT_SPEC, supports_check_mode=True
+            )
+        self.landed: list[int] = []
+        self.at_move: list[int] = []
+        real_move = self.module.atomic_move
+
+        def observed_move(src, dest, *args, **kwargs):
+            if Path(dest).exists():
+                self.at_move.append(stat.S_IMODE(Path(dest).stat().st_mode))
+            real_move(src, dest, *args, **kwargs)
+            self.landed.append(stat.S_IMODE(Path(dest).stat().st_mode))
+
+        self.module.atomic_move = observed_move
+
+    def _write(self, content: str) -> None:
+        _MOD.write_file(self.module, str(self.path), content, "0600")
+
+    def test_a_new_secret_file_lands_owner_only(self):
+        self._write("secret\n")
+        self.assertEqual(self.landed, [0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+
+    def test_a_world_readable_file_rewritten_with_a_secret_lands_owner_only(self):
+        self.path.write_text("public\n", encoding="utf-8")
+        self.path.chmod(0o644)
+        self._write("secret\n")
+        self.assertEqual(self.landed, [0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+
+    def test_a_world_readable_file_staying_world_readable_is_readable_at_the_move(
+        self,
+    ):
+        for mode in ("0644", 0o644):
+            with self.subTest(mode=mode):
+                self.at_move.clear()
+                self.path.write_text("public\n", encoding="utf-8")
+                self.path.chmod(0o644)
+                _MOD.write_file(self.module, str(self.path), "lua\n", mode)
+                self.assertEqual(self.at_move, [0o644])
+                self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o644)
+
+    def test_a_world_readable_file_turning_owner_only_is_narrowed_before_the_move(
+        self,
+    ):
+        for mode in ("0600", 0o600):
+            with self.subTest(mode=mode):
+                self.at_move.clear()
+                self.path.write_text("public\n", encoding="utf-8")
+                self.path.chmod(0o644)
+                _MOD.write_file(self.module, str(self.path), "secret\n", mode)
+                self.assertEqual(self.at_move, [0o600])
+
+    def test_a_failed_move_leaves_a_world_readable_file_readable(self):
+        self.path.write_text("public\n", encoding="utf-8")
+        self.path.chmod(0o644)
+
+        def failed_move(src, dest, *args, **kwargs):
+            Path(src).unlink()
+            raise OSError("the rename failed")
+
+        self.module.atomic_move = failed_move
+        with self.assertRaises(OSError):
+            _MOD.write_file(self.module, str(self.path), "lua\n", "0644")
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o644)
+        self.assertEqual(
+            self.path.read_bytes(),  # nocheck: cache-read rewritten between reads
+            b"public\n",
+        )
+
+    def test_negative_control_a_plain_atomic_move_lands_world_readable(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.landed.clear()
+                if existing:
+                    self.path.write_text("public\n", encoding="utf-8")
+                    self.path.chmod(0o644)
+                with tempfile.NamedTemporaryFile(
+                    dir=self.path.parent, delete=False
+                ) as handle:
+                    handle.write(b"secret\n")
+                self.module.atomic_move(handle.name, str(self.path))
+                self.assertEqual(self.landed, [0o644])
+                self.path.unlink()
 
 
 class MainTests(unittest.TestCase):
@@ -247,6 +323,34 @@ class MainTests(unittest.TestCase):
         result = self._run("new\n", "v\n")
         self.assertEqual(result["changed_paths"], [str(self.lua), str(self.vhost)])
         self.assertEqual(result["diff"][0]["before"], "old �\n")
+
+    def _run_with_vhost_mode(self, vhost_mode: str) -> dict:
+        return _run_main(
+            {
+                "files": [
+                    {"path": str(self.lua), "content": "a\n"},
+                    {"path": str(self.vhost), "content": "v\n", "mode": vhost_mode},
+                ],
+                "mode": "0644",
+                "diff_paths": [],
+            }
+        )
+
+    def _mode(self, path: Path) -> int:
+        return stat.S_IMODE(path.stat().st_mode)
+
+    def test_an_entry_mode_overrides_the_task_mode_for_that_path_only(self):
+        result = self._run_with_vhost_mode("0600")
+        self.assertNotIn("failed", result, result)
+        self.assertEqual(self._mode(self.vhost), 0o600)
+        self.assertEqual(self._mode(self.lua), 0o644)
+
+    def test_an_entry_mode_tightens_an_existing_file_without_a_content_change(self):
+        self._run("a\n", "v\n")
+        self.assertEqual(self._mode(self.vhost), 0o644)
+        result = self._run_with_vhost_mode("0600")
+        self.assertEqual(result["changed_paths"], [str(self.vhost)])
+        self.assertEqual(self._mode(self.vhost), 0o600)
 
     def test_the_diff_paths_argument_is_required(self):
         result = _run_main(

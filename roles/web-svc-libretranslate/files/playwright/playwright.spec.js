@@ -24,6 +24,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("libretranslate /languages API stays reachable without auth", async ({ request }) => {
+  skipUnlessServiceEnabled("libretranslate_engine");
   const response = await request.get(`${baseUrl}/languages`, { timeout: resolveTimeout(30_000) });
   expect(response.status(), "Expected libretranslate /languages status < 400 without auth").toBeLessThan(400);
   const contentType = response.headers()["content-type"] || "";

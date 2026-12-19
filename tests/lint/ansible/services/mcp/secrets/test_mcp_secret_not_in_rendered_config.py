@@ -15,7 +15,7 @@ _RULE = "mcp-secret-not-in-rendered-config"
 _MCP_SECRET = re.compile(
     r"lookup\(\s*['\"]mcp_credential['\"]"
     r"|secrets\.credentials\.mcp_"
-    r"|mcp\.credential\b"
+    r"|mcp\.credential\b(?!\.owner\b)"
     r"|key_credential",
 )
 _VAR_DEFINITION = re.compile(r"^([A-Z][A-Z0-9_]*):\s*(.*)$")
@@ -136,6 +136,14 @@ class TestMcpSecretNotInRenderedConfig(unittest.TestCase):
             [f"roles/app/{ROLE_FILE_TEMPL_COMPOSE}:1: {compose_line}"],
             found,
         )
+
+    def test_the_credential_owner_is_no_credential(self) -> None:
+        names = credential_variables(
+            {
+                "APP_MCP_USERNAME": "{{ lookup('users', lookup('config', application_id, 'mcp.credential.owner')).username }}",
+            }
+        )
+        self.assertEqual(set(), names)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/filter/__init__.py plugins/filter/matrix.py plugins/lookup/__init__.py plugins/lookup/matrix_server_name.py plugins/lookup/mxid.py utils/__init__.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/networks/__init__.py utils/networks/reachability.py utils/tls/__init__.py utils/tls/common.py
 """Unit tests for the mxid lookup plugin.
 
 The filter pins the user-id shape and matrix_server_name pins which network's

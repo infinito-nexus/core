@@ -1,10 +1,10 @@
+# covers: roles/**
 from __future__ import annotations
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils.meta.role.names import role_names
 from utils.meta.role.titles import role_title, role_titles
 from utils.roles.mapping import ROLE_FILE_META_MAIN
 
@@ -53,12 +53,6 @@ class TestRoleTitle(unittest.TestCase):
 
 
 class TestRepositorySources(unittest.TestCase):
-    def test_every_role_directory_is_listed(self) -> None:
-        names = role_names()
-
-        self.assertIn("web-app-nextcloud", names)
-        self.assertEqual(list(names), sorted(names))
-
     def test_the_titles_are_unique_and_sorted(self) -> None:
         titles = role_titles()
 

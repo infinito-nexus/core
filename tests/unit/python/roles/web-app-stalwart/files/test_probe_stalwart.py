@@ -3,14 +3,27 @@ import imaplib
 import importlib.util
 import io
 import json
-import os
+import shlex
 import smtplib
 import ssl
+import subprocess
 import unittest
 import unittest.mock as mock
 import urllib.error
 
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
+from utils.cache.files import read_text
+
 from . import PROJECT_ROOT
+
+_ROLE = PROJECT_ROOT / "roles/web-app-stalwart"
+_ENV = {
+    "STALWART_ADMIN_USER": "admin",
+    "STALWART_ADMIN_PASSWORD": 'pa ss"word',
+    "STALWART_CONTAINER": "stalwart-cid",
+    "STALWART_JMAP_URL": "http://localhost:8080/jmap/",
+}
 
 
 def _load_module():
@@ -99,36 +112,15 @@ class TestSend(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _send(self, smtp, smtps=None, password=""):
+    def _send(self, smtp):
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(_M.smtplib, "SMTP", smtp),
-            mock.patch.object(_M.smtplib, "SMTP_SSL", smtps or mock.Mock()),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            _M.send("a@example.org", "b@example.org", "subject", password)
+            _M.send("a@example.org", "b@example.org", "subject")
         return out.getvalue(), err.getvalue()
-
-    def test_send_without_password_stays_unauthenticated_on_25(self):
-        smtp, smtps = mock.MagicMock(), mock.MagicMock()
-        self._send(smtp, smtps)
-        smtp.assert_called_once_with(_M.HOST, _M.SMTP_PORT, timeout=_M.TIMEOUT)
-        smtps.assert_not_called()
-        smtp.return_value.__enter__.return_value.login.assert_not_called()
-
-    def test_send_with_password_submits_authenticated_on_465(self):
-        smtp, smtps = mock.MagicMock(), mock.MagicMock()
-        self._send(smtp, smtps, password="secret")
-        smtp.assert_not_called()
-        self.assertEqual(smtps.call_args.args, (_M.HOST, _M.SMTPS_PORT))
-        client = smtps.return_value.__enter__.return_value
-        client.login.assert_called_once_with("a@example.org", "secret")
-        client.send_message.assert_called_once()
-        self.assertEqual(
-            client.send_message.call_args.kwargs,
-            {"from_addr": "a@example.org", "to_addrs": ["b@example.org"]},
-        )
 
     def test_send_retries_after_a_transport_error(self):
         session = mock.MagicMock()
@@ -146,72 +138,170 @@ class TestSend(unittest.TestCase):
         self.assertEqual(smtp.call_count, _M.POLL_ATTEMPTS)
 
 
+_DOMAIN = "main.example.org"
 _ROUTING_ENV = {
-    "MAIL_DOMAIN": "example.org",
-    "ADMIN_EMAIL": "platformadmin@example.org",
-    "NO_REPLY_EMAIL": "no-reply@example.org",
-    "NO_REPLY_SMTP_PASSWORD": "bot-secret",
+    "MAIL_DOMAIN": _DOMAIN,
+    "ADMIN_EMAIL": f"platformadmin@{_DOMAIN}",
+    "NO_REPLY_EMAIL": f"no-reply@{_DOMAIN}",
+    "NO_REPLY_SMTP_PASSWORD": "no reply pa ss",
     "STALWART_ALIASES_JSON": json.dumps(
         [
             {
-                "address": "postmaster@example.org",
+                "address": f"team@{_DOMAIN}",
                 "local": True,
-                "destinations": ["administrator@example.org"],
+                "destinations": [f"biber@{_DOMAIN}"],
             }
         ]
     ),
     "STALWART_FORWARDS_JSON": json.dumps(
         [
             {
-                "address": "platformadmin@example.org",
-                "destinations": ["administrator@example.org"],
+                "address": f"platformadmin@{_DOMAIN}",
+                "destinations": [f"administrator@{_DOMAIN}"],
             }
         ]
     ),
 }
 
 
-class TestRouting(unittest.TestCase):
+class _Stalwart122:
+    def __init__(self):
+        self.aliases = {
+            a["address"]: a["destinations"]
+            for a in json.loads(_ROUTING_ENV["STALWART_ALIASES_JSON"])
+        }
+        self.forwards = {
+            f["address"]: f["destinations"]
+            for f in json.loads(_ROUTING_ENV["STALWART_FORWARDS_JSON"])
+        }
+        self.inbox: dict[str, set[str]] = {}
+        self.sessions: list[tuple[int, str, str]] = []
+        stalwart = self
+
+        class Session:
+            def __init__(self, *args, **_kwargs):
+                self.port, self.user = args[1], ""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def login(self, user, *_args):
+                self.user = user
+
+            def send_message(self, mail, *_args, **kwargs):
+                stalwart.sessions.append((self.port, self.user, mail["From"]))
+                stalwart.deliver(mail, bool(self.user), kwargs["to_addrs"])
+
+        self.session = Session
+
+    def deliver(self, mail, authenticated, recipients):
+        subject = mail["Subject"]
+        aligned = mail["From"].rpartition("@")[2] == _DOMAIN
+        for recipient in recipients:
+            targets = self.aliases.get(recipient, [recipient])
+            if recipient in self.forwards and (authenticated or not aligned):
+                targets = [*targets, *self.forwards[recipient]]
+            for target in targets:
+                self.inbox.setdefault(target, set()).add(subject)
+
+    def received(self, address, subject):
+        return subject in self.inbox.get(address, set())
+
+
+class TestRoutingForward(unittest.TestCase):
+    def setUp(self):
+        self.stalwart = _Stalwart122()
+        for patcher in (
+            mock.patch.dict(_M.os.environ, _ROUTING_ENV),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M.smtplib, "SMTP", self.stalwart.session),
+            mock.patch.object(_M.smtplib, "SMTP_SSL", self.stalwart.session),
+            mock.patch.object(_M, "received", self.stalwart.received),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def _routing(self):
-        send = mock.Mock()
-        with (
-            mock.patch.dict(os.environ, _ROUTING_ENV, clear=True),
-            mock.patch.object(_M, "send", send),
-            mock.patch.object(_M, "wait_for", return_value=True),
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             result = _M.routing()
-        return result, send
+        return result, err.getvalue()
 
-    def test_alias_cases_send_unauthenticated_as_the_admin(self):
-        result, send = self._routing()
+    def test_the_forward_copy_survives_stalwarts_aligned_from_redirect_guard(self):
+        result, err = self._routing()
+        self.assertEqual(err, "")
         self.assertEqual(result, 0)
-        alias = [c for c in send.call_args_list if "infinito-alias-" in c.args[2]]
-        self.assertEqual(len(alias), 1)
         self.assertEqual(
-            alias[0].args[:2],
-            ("platformadmin@example.org", "postmaster@example.org"),
+            self.stalwart.inbox[f"administrator@{_DOMAIN}"],
+            self.stalwart.inbox[f"platformadmin@{_DOMAIN}"],
         )
-        self.assertEqual(alias[0].args[3], "")
 
-    def test_forward_cases_submit_authenticated_as_no_reply(self):
-        _, send = self._routing()
-        forward = [c for c in send.call_args_list if "infinito-forward-" in c.args[2]]
-        self.assertEqual(len(forward), 1)
+    def test_the_forward_probe_submits_authenticated_and_aliases_stay_anonymous(self):
+        self._routing()
         self.assertEqual(
-            forward[0].args[:2],
-            ("no-reply@example.org", "platformadmin@example.org"),
+            sorted(self.stalwart.sessions),
+            [
+                (_M.SMTP_PORT, "", f"platformadmin@{_DOMAIN}"),
+                (_M.SMTPS_PORT, f"no-reply@{_DOMAIN}", f"no-reply@{_DOMAIN}"),
+            ],
         )
-        self.assertEqual(forward[0].args[3], "bot-secret")
 
-    def test_forward_without_submission_credentials_fails_loudly(self):
-        env = {k: v for k, v in _ROUTING_ENV.items() if k != "NO_REPLY_SMTP_PASSWORD"}
-        with (
-            mock.patch.dict(os.environ, env, clear=True),
-            mock.patch.object(_M, "send", mock.Mock()),
-            self.assertRaisesRegex(SystemExit, "missing NO_REPLY_SMTP_PASSWORD"),
-        ):
-            _M.routing()
+
+class TestHttp(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.dict(_M.os.environ, _ENV)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _run(self, completed):
+        run = mock.Mock(return_value=completed)
+        with mock.patch.object(_M.subprocess, "run", run):
+            return run, _M.http("session", {"k": "v"}, "biber@example.org")
+
+    def test_jmap_runs_inside_the_stalwart_container(self):
+        done = subprocess.CompletedProcess([], 0, stdout='{"ok": 1}', stderr="")
+        run, body = self._run(done)
+        self.assertEqual(body, {"ok": 1})
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[:5], ["container", "exec", "-i", "stalwart-cid", "curl"])
+        self.assertEqual(argv[-1], "http://localhost:8080/jmap/session")
+        self.assertNotIn('pa ss"word', " ".join(argv))
+
+    def test_credentials_and_payload_travel_as_curl_config_on_stdin(self):
+        done = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+        run, _ = self._run(done)
+        config = run.call_args.kwargs["input"].splitlines()
+        self.assertEqual(
+            config[0], "user = " + json.dumps('biber@example.org%admin:pa ss"word')
+        )
+        self.assertEqual(config[1], "data-binary = " + json.dumps('{"k": "v"}'))
+
+    def test_a_failed_call_is_a_transport_error_the_poll_retries(self):
+        done = subprocess.CompletedProcess([], 7, stdout="", stderr="refused")
+        with self.assertRaises(_M.TRANSIENT_ERRORS) as caught:
+            self._run(done)
+        self.assertIn("curl exited 7", str(caught.exception))
+
+    def test_a_hung_exec_is_a_transport_error_the_poll_retries(self):
+        self.assertTrue(issubclass(subprocess.TimeoutExpired, _M.TRANSIENT_ERRORS))
+
+
+class TestCliPlacement(unittest.TestCase):
+    def test_the_probe_gets_the_resolved_container_and_its_inner_jmap_url(self):
+        keys = ("STALWART_CONTAINER", "STALWART_JMAP_URL")
+        source = read_text(str(_ROLE / "templates/test.env.j2"))
+        lines = [line for line in source.splitlines() if line.startswith(keys)]
+        env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
+        env.filters["quote"] = shlex.quote
+        rendered = env.from_string("\n".join(lines)).render(
+            CLI_LOCAL_CID=_ENV["STALWART_CONTAINER"],
+            STALWART_JMAP_URL=_ENV["STALWART_JMAP_URL"],
+        )
+        values = dict(line.split("=", 1) for line in rendered.splitlines())
+        self.assertEqual(values, {key: _ENV[key] for key in keys})
 
 
 if __name__ == "__main__":

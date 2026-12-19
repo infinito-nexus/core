@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """Unit tests for the whitelist-scoped dependency closure."""
 
 from __future__ import annotations

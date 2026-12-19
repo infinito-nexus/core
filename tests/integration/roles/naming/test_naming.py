@@ -1,9 +1,8 @@
-import re
 import unittest
 
-from . import PROJECT_ROOT
+from utils.roles.categories import ROLE_NAME_PATTERN
 
-ROLE_NAME_PATTERN = re.compile(r"^[a-z0-9-]+(?:_[a-z0-9-]+)?$")
+from . import PROJECT_ROOT
 
 
 class TestRoleNames(unittest.TestCase):

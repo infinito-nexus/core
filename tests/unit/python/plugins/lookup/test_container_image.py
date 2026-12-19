@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for the container_image lookup plugin.
 
 container_image is a thin wrapper around the `image` lookup: it forwards

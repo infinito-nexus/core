@@ -10,7 +10,7 @@ Values an operator tunes per application live in the entity's entry of `roles/<r
 | `upload.<name>_max_size` | size string | An application-specific size limit (photo, avatar, account quota, single file). MUST NOT exceed `upload.max_size` unless that is `0`. |
 | `quota.<name>_size` | size string | A cumulative storage quota (all uploads of one account), which may exceed `upload.max_size`. |
 | `registration_open` | boolean | Whether anyone may create a local account. Roles ship `true`; the constant in `vars/main.yml` ANDs it with `not services.sso.enabled`, so with single sign-on every account is created through it and local sign-up stays closed. `false` closes local sign-up without single sign-on too. Flags that let single sign-on create the account on first login stay outside this key. |
-| `log_level` | string | Log level in normal operation, usually `info`. The constant in `vars/main.yml` switches to `debug` when `MODE_DEBUG` is on, and maps the value to the application's own vocabulary (case, numeric levels). |
+| `log_level` | string | Log level in normal operation, usually `info`. The constant in `vars/main.yml` switches to `debug` when `lookup('debug')` is on, and maps the value to the application's own vocabulary (case, numeric levels). |
 | `telemetry` | boolean | Whether the application may send usage data to its vendor. Every role ships `false`. |
 | `workers.<pool>` | integer | Processes or threads of one worker pool (`web`, `backend`, ...). |
 | `timeouts.<name>` | duration or seconds | A wait or timeout the application or its bootstrap uses; the key name carries the unit when the consumer needs one (`install_seconds`). |
@@ -27,4 +27,4 @@ PIXELFED_PHOTO_MAX_KB: "{{ (lookup('config', application_id, 'services.pixelfed.
 
 ## Proxy 🌐
 
-[sys-stk-front-proxy](../../../../../roles/sys-stk-front-proxy/tasks/vhost.yml) reads `upload.max_size` of the service it fronts (`proxy_service_key`, else the role's entity) and passes it to the shared location templates of [sys-svc-proxy](../../../../../roles/sys-svc-proxy/templates/location/html.conf.j2). A role sets no `webserver_client_max_body_size` of its own; see [test_no_leaky_proxy_role_vars.py](../../../../../tests/lint/ansible/roles/test_no_leaky_proxy_role_vars.py) for why a play-wide override breaks other roles.
+[svc-stack](../../../../../roles/svc-stack/tasks/proxy/domain.yml) reads `upload.max_size` of the service it fronts (`proxy_service_key`, else the role's entity) and passes it to the shared location templates of [sys-svc-proxy](../../../../../roles/sys-svc-proxy/templates/location/html.conf.j2). A role sets no `webserver_client_max_body_size` of its own; see [test_no_leaky_proxy_role_vars.py](../../../../../tests/lint/ansible/roles/test_no_leaky_proxy_role_vars.py) for why a play-wide override breaks other roles.

@@ -1,0 +1,43 @@
+# [[ title ]]
+
+## Description
+
+[[ title ]]: [[ description ]].
+
+## Overview
+
+[% if type == "system-service" %]
+This role installs `[[ role ]]` as a systemd service through core's `sys-service` role: the unit runs `files/shell/script.sh` on the target host.
+[% elif type == "user" %]
+This role creates the host account `[[ entity ]]`, declared in `meta/users.yml` and read back through core's `users` lookup.
+[% else %]
+This role is a tooling role: it carries tasks other roles or the playbook include, without a deployable service of its own.
+[% endif %]
+
+## Features
+
+[% if type == "system-service" %]
+- **Systemd unit:** One oneshot unit named after the role, rendered and reloaded by `sys-service`.
+[% elif type == "user" %]
+- **Host account:** The account and its home directory, named by the `users` lookup so an inventory can override the username.
+[% else %]
+- **Tasks:** `tasks/00_core.yml` holds the role's work.
+[% endif %]
+- **Run once:** The role's tasks run once per play.
+
+## Review
+
+The skeleton is a starting point. Before the role goes live, review these parts:
+
+[% if type == "system-service" %]
+- **Script:** `files/shell/script.sh` only prints a line; replace it with the work the service does.
+- **Schedule:** The unit starts on demand; pass `system_service_timer_enabled` and `system_service_on_calendar` to `sys-service` in `tasks/00_core.yml` for a timer.
+[% elif type == "user" %]
+- **Account:** `meta/users.yml` grants a host account without keys; add the authorized keys, groups and further accounts the user needs.
+[% else %]
+- **Tasks:** `tasks/00_core.yml` only sets the run-once flag; add the role's tasks before it.
+[% endif %]
+
+## Licence
+
+Copyright [[ year ]] [[ maintainer ]]. This role is published under [[ license ]].

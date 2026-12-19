@@ -66,7 +66,7 @@ An inventory MAY deploy application roles that live in their own, possibly priva
 
 ### Declare 📝
 
-A custom role is an inventory group named `web-app-cst-<name>`; a host joins it like any `web-app-*` group. Its application values mark it and name its source:
+A custom role is an inventory group with a normal role name of any category, such as `web-app-security-check`; a host joins it like any other group. The former `web-app-cst-<name>` prefix still works but is deprecated, and every pull prints one warning per such role. Its application values mark it and name its source:
 
 ```yaml
 applications:
@@ -82,10 +82,43 @@ applications:
 - `version` is a tag or a full commit SHA. A branch is refused.
 - `path` is the role directory inside the repository. Its name and the `application_id` in its `vars/main.yml` MUST equal the group.
 - Values MUST be literal strings; Jinja is not rendered.
+- The name MUST NOT be held by an in-tree role or by an entry of the registry below, entity name included; the pull stops naming the role and the fix.
+
+### Registry 📌
+
+[official_roles.yml](../../meta/official_roles.yml) lists the official roles. One entry has this shape:
+
+```yaml
+web-app-example:
+  url: https://github.com/example/i8-role-example.git
+  version: v1.0.0
+  commit: 0123456789abcdef0123456789abcdef01234567
+  path: roles/web-app-example
+  description: Example application.
+  infinito:
+    version: v17.0.0
+    commit: 89abcdef0123456789abcdef0123456789abcdef
+  license: MIT
+  maintainer: example
+  status: verified
+  verified:
+    run: https://github.com/example/i8-role-example/actions/runs/1 # nocheck: url -- example run, submit requires the github.com host of url
+    at: 2026-12-16
+    jobs_sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  bundled: true
+```
+
+- `url`, `version` and `path` follow the inventory `source` above, with two limits: `url` MUST be the `https` URL of a public repository without credentials, and `version` MUST be a release tag `vX.Y.Z` or `X.Y.Z`. A moving tag such as `latest`, a prerelease, a branch and a commit are refused. A private role, and every role that needs SSH, stays in the inventory.
+- `commit` is the full 40-hex commit the tag resolves to; an annotated tag counts by the commit it peels to. A tag that resolves to another commit stops the pull with a message naming the role and both commits, like `pip --hash`.
+- `infinito` names the core release tag and commit the role was verified against, `license` an SPDX id of [licenses.yml](../../meta/licenses.yml), `status` one of `verified`, `incompatible` and `deprecated`, and `verified` the verify run, its date and the sha256 of its job list.
+- `bundled: true` makes every core checkout pull the role, so its tests and service providers are always loaded. `bundled: false` lists it without pulling it; an inventory opts in by naming the role as a group a host joins, without `applications.<role>.custom` and `source`, and the pull then fetches exactly the registry's repository and commit, verified like a bundled role.
+- Every field is required; an entry with the deprecated `web-app-cst-` prefix needs only `url`, `version`, `commit` and `path` and is always pulled.
+- A listed role needs neither `custom: true` nor a `source` in the inventory. `custom: true` or a `source` on a listed name stops the pull, because the registry wins over an inventory role; declare the plain name to use the pinned official role. Only a deprecated `web-app-cst-` entry still accepts an inventory `source` as an override of its pin.
+- The `update-custom-roles` job of [cron-update.yml](../../.github/workflows/cron-update.yml) runs `python -m cli.contributing.update.custom_roles` and opens a PR that moves each pin to the newest release tag of its repository and its commit.
 
 ### Pull 🔄
 
-`infinito administration deploy dedicated` and `infinito administration deploy swarm` pull the declared roles into `roles/` of the controller's checkout before they read any role. Pass `--skip-pull` to deploy the roles already placed. The same steps run on their own:
+`infinito administration deploy dedicated` and `infinito administration deploy swarm` pull the pinned and the declared roles into `roles/` of the controller's checkout before they read any role. Pass `--skip-pull` to deploy the roles already placed. The same steps run on their own:
 
 ```bash
 make roles-pull inventory=/etc/infinito.nexus/inventories/production/devices.yml
@@ -93,7 +126,9 @@ infinito administration roles list
 make roles-clean
 ```
 
-A pull stages every role outside `roles/` and changes `roles/` only when all of them passed, so a refused pull leaves it as it was. It replaces or removes only the directories it placed itself, whose marker names them, and refuses a declared name that meets a symbolic link, a hand-placed directory or a copy of a placed role. `make roles-clean` removes every `roles/web-app-cst-*` directory the pull placed and reports every other one it leaves in place. Git ignores `roles/web-app-cst-*`, so a pulled role never enters a core commit.
+`make roles-pull` without `inventory` places only the pinned roles that are missing or were placed from another pin, and removes nothing; a role an inventory placed stays. `make test`, `make lint` and `make compose-up` run it that way first, so the first run of a checkout needs network access to the pinned repositories and every later one none.
+
+A pull stages every role outside `roles/` and changes `roles/` only when all of them passed, so a refused pull leaves it as it was. It replaces or removes only the directories it placed itself, whose marker names them, and refuses a declared name that meets a symbolic link, a hand-placed directory or a copy of a placed role. `make roles-clean` removes every role directory the pull placed and reports every other `roles/web-app-cst-*` entry it leaves in place. The pull writes each placed path into `.git/info/exclude` of the checkout and `make roles-clean` removes it again, so a pulled role never enters a core commit; the tracked `.gitignore` is never changed. A committed role directory that carries the pull marker fails a lint.
 
 The pull also records the version the source repository declares at the pinned commit, or in a local checkout: `Cargo.toml`, else `pyproject.toml`, else `package.json`. A role pins the images its own repository publishes with it, so no release has to bump them by hand:
 
@@ -104,6 +139,8 @@ security-check:
 ```
 
 For a pinned `version` the pull also records the full commit SHA it resolved. A role that builds its application from its own repository checks out `{{ lookup('role_commit', '<group>') }}` instead of a tag, so the build runs exactly the pinned code even if a tag moves. A local source records no commit, and the lookup fails for it.
+
+A role with an `sso` service declares its row of the back-channel logout table in [web-svc-logout's README](../../roles/web-svc-logout/README.md) in its own repository's `meta/services.yml`, as `sso.backchannel` with the string values `logout` (starting with `yes` or `no`), `endpoint`, `documentation` and `session`, while its `sso.flavor` fills the flavor cell. Quote every value, because YAML reads a bare `yes` or `no` as a boolean, a bare number as an integer, and an unquoted `-` does not parse; an empty cell, `to verify` or `TBD` in any cell and an unknown key are refused, and `sso.backchannel` on a core role is a finding, since a core role keeps its row in the README.
 
 For the local compose stack, `INFINITO_EXTRA_MOUNTS=<dir>[,<dir>]` mounts each directory read-only at the same path into the `infinito` container, so a local `url` resolves inside it.
 

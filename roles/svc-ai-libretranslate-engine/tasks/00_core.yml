@@ -47,7 +47,7 @@
   vars:
     compose_handlers_flush: false
 
-- name: "📦 Stage the model prefetch of {{ application_id }}"
+- name: "📦 Stage the prefetch of {{ application_id }}"
   stack_host_copy:
     src: python/prefetch_models.py
     dest: "{{ [lookup('container', application_id, 'directories.instance'), 'prefetch_models.py'] | path_join }}"
@@ -73,6 +73,24 @@
   notify:
     - compose-build
     - compose-up
+
+# nocheck: ansible-repeated-when-run  a block guard would be evaluated inside svc-ai-models, whose vars bind its own application_id
+- name: "📦 Seed the model store before {{ application_id }} starts"
+  ansible.builtin.include_role:
+    name: svc-ai-models
+    tasks_from: utils/seed.yml
+  vars:
+    models_seeded: "{{ LIBRETRANSLATE_ENGINE_STORE.artefacts }}"
+  when: LIBRETRANSLATE_ENGINE_STORED | bool
+
+- name: "🛑 Refuse to start {{ application_id }} without its artefacts in the store"
+  ansible.builtin.include_role:
+    name: svc-ai-models
+    tasks_from: utils/require.yml
+  vars:
+    models_consumer: "{{ application_id }}"
+    models_required: "{{ LIBRETRANSLATE_ENGINE_STORE.artefacts }}"
+  when: LIBRETRANSLATE_ENGINE_STORED | bool
 
 - name: "🚿 Flush compose handlers for {{ application_id }}"
   ansible.builtin.meta: flush_handlers

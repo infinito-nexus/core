@@ -1,0 +1,6 @@
+---
+vhosts:
+  default:
+    domains:
+      - canonical
+      - served

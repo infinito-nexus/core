@@ -1,6 +1,7 @@
+# covers: plugins/filter/service/loader_candidates.py
 import unittest
 
-from plugins.filter.service_loader_candidates import FilterModule
+from plugins.filter.service.loader_candidates import FilterModule
 
 ORDERED = [
     {"id": "email", "role": "web-app-mailu"},

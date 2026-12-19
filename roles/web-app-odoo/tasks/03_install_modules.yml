@@ -23,7 +23,7 @@
       changed_when: true
 
 - name: "🪣 Configure the object store as attachment storage before the `-u all` boot"
-  include_tasks: 07_objstore.yml
+  include_tasks: 03_install_modules/objstore.yml
   when: ODOO_OBJSTORE_ENABLED | bool
 
 - name: "📝 Flag Odoo for an offline `-u all` on the next boot"
@@ -59,3 +59,6 @@
   retries: 60
   delay: 10
   until: odoo_health_after_update.rc == 0
+
+- name: "🌐 Activate the platform language"
+  include_tasks: 03_install_modules/language.yml

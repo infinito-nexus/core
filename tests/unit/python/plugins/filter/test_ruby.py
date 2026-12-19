@@ -1,3 +1,4 @@
+# covers: plugins/filter/ruby.py
 import unittest
 
 from plugins.filter.ruby import FilterModule

@@ -1,3 +1,4 @@
+# covers: default.env
 """The application-scoped role boundary.
 
 ``mcp`` grants reach whatever the deployment issued the provider's credentials

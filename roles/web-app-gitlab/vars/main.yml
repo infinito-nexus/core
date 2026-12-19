@@ -21,7 +21,7 @@ GITLAB_SIDEKIQ_HEALTH_PORT: "{{ lookup('config', application_id, 'services.sidek
 GITLAB_SHELL_METRICS_PORT: "{{ lookup('config', application_id, 'services.shell.ports.internal.metrics') }}"
 
 GITLAB_IMAGE_RESIZER_MAX_FILESIZE: "{{ lookup('config', application_id, 'services.workhorse.upload.image_resizer_max_size') | human_to_bytes }}"
-GITLAB_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
+GITLAB_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
 GITLAB_WAIT_FOR_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.wait_for_seconds') }}"
 GITLAB_SLEEP_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sleep_seconds') }}"
 GITLAB_SIDEKIQ_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sidekiq_seconds') }}"
@@ -38,6 +38,16 @@ GITLAB_OIDC_CLIENT_ID: "{{ OIDC.CLIENT.ID }}"
 GITLAB_OIDC_CLIENT_SECRET: "{{ OIDC.CLIENT.SECRET }}"
 GITLAB_OIDC_ISSUER: "{{ OIDC.CLIENT.ISSUER_URL }}"
 GITLAB_OIDC_REDIRECT_URI: "{{ lookup('tls', application_id, 'url.origin') ~ '/users/auth/openid_connect/callback' }}"
+
+GITLAB_LOGIN_SSO: "{{ lookup('config', application_id, 'services.gitlab.login.method.sso.enabled') | bool }}"
+GITLAB_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.gitlab.login.method.native.enabled') | bool }}"
+GITLAB_LOGIN_2FA: "{{ lookup('config', application_id, 'services.gitlab.login.method.2fa.enabled') | bool }}"
+GITLAB_LOGIN_2FA_ENFORCED: "{{ GITLAB_LOGIN_2FA | bool and lookup('config', application_id, 'services.gitlab.login.method.2fa.enforced') | bool }}"
+GITLAB_LOGIN_PASSKEY: "{{ lookup('config', application_id, 'services.gitlab.login.method.passkey.enabled') | bool }}"
+GITLAB_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.gitlab.login.method.registration.enabled') | bool }}"
+GITLAB_APPLICATION_SETTINGS: "{{ lookup('form_values', application_id, 'general') }}"
+GITLAB_LOGIN_PASSKEY_ENTRY: "[data-testid='passkey-form']"
+GITLAB_LOGIN_HIDDEN_ENTRIES: "{{ [] if GITLAB_LOGIN_PASSKEY | bool else [GITLAB_LOGIN_PASSKEY_ENTRY] }}"
 GITLAB_NETWORK_BASE_URLS: "{{ lookup('network_urls', lookup('tls', application_id, 'url.base')) }}"
 
 GITLAB_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
@@ -103,7 +113,6 @@ GITLAB_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.i
 GITLAB_MCP_UPSTREAM_HOST: "{{ GITLAB_WORKHORSE_SERVICE_NAME }}"
 GITLAB_MCP_UPSTREAM_PATH: "{{ lookup('config', application_id, 'mcp.adapter.upstream_path') }}"
 GITLAB_MCP_UPSTREAM_URL: "http://{{ GITLAB_MCP_UPSTREAM_HOST }}:{{ GITLAB_WORKHORSE_PORT }}{{ GITLAB_MCP_UPSTREAM_PATH }}"
-GITLAB_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 GITLAB_MCP_CONTRACT:
   upstream_kind: mcp
   provider: "{{ application_id }}"

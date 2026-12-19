@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for ``cli.administration.inventory.validate.keys``."""
 
 from __future__ import annotations

@@ -1,0 +1,37 @@
+---
+# Param: usage_result_dir - directory the count of this host is written to as <inventory_hostname>.json
+# Param: usage_workspace_domain - ws-<id>.<zone> of the workspace, which the staged DOMAIN_PRIMARY of the host has to lie under
+# Param: WORKSPACE_TARGET_CA - host variable the store stages in the workspace inventory: PEM of the target's root CA, required while TLS_MODE is self_signed
+- name: "📏 Usage | Count the active people of realm '{{ KEYCLOAK_REALM }}'"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/python/usage.py"
+    stdin: "{{ kc_usage_request | to_json }}"
+  vars:
+    kc_usage_request:
+      enabled: "{{ KEYCLOAK_USAGE_CLIENT_ENABLED | bool }}"
+      host: "{{ inventory_hostname }}"
+      url: "{{ KEYCLOAK_URL }}"
+      domain: "{{ DOMAIN_PRIMARY }}"
+      workspace_domain: "{{ usage_workspace_domain }}"
+      realm: "{{ KEYCLOAK_REALM }}"
+      client_id: "{{ KEYCLOAK_USAGE_CLIENT_ID }}"
+      secret: "{{ KEYCLOAK_USAGE_CLIENT_SECRET if KEYCLOAK_USAGE_CLIENT_ENABLED | bool else '' }}"
+      admin: "{{ KEYCLOAK_PERMANENT_ADMIN_USERNAME }}"
+      self_signed: "{{ (TLS_MODE | lower) == 'self_signed' }}"
+      ca: "{{ (WORKSPACE_TARGET_CA | default('')) if (TLS_MODE | lower) == 'self_signed' else '' }}"
+      result_dir: "{{ usage_result_dir }}"
+  register: kc_usage_run
+  changed_when: false
+  failed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📣 Usage | Report the count of {{ inventory_hostname }}"
+  ansible.builtin.debug:
+    msg: "{{ kc_usage_run.stdout_lines }}"
+
+- name: "⚠️ Usage | Fail on a failed count of {{ inventory_hostname }}"
+  ansible.builtin.fail:
+    msg: "{{ kc_usage_run.stderr_lines }}"
+  when: kc_usage_run.rc != 0
