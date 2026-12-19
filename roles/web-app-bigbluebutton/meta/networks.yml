@@ -5,4 +5,6 @@ local:
   index: 83
   outside_pool: true
 ipv6:
-  state: pending
+  state: unsupported
+  issue: https://github.com/bigbluebutton/docker/issues/410
+  pr: https://github.com/bigbluebutton/docker/pull/411
