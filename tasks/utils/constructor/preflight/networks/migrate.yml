@@ -1,13 +1,5 @@
 ---
-# include-gated: when: MODE_MIGRATE | bool
-- name: "🛑 Fail when the migration runs in swarm mode"
-  ansible.builtin.assert:
-    that: not (IS_SWARM_MODE | bool)
-    quiet: true
-    fail_msg: >-
-      Pre-flight: --migrate moves the bridge networks of a compose host, and a
-      swarm keeps its overlay networks; deploy the swarm without --migrate.
-
+# include-gated: when: not IS_SWARM_MODE
 - name: "🔍 Probe the docker networks before the migration"
   ansible.builtin.include_tasks: probe.yml
 
