@@ -1,4 +1,4 @@
-"""The upgrade leg of the compose deploy: release checkout and volume snapshot."""
+"""The upgrade leg of a deploy: release checkout, volume and network snapshots."""
 
 from __future__ import annotations
 
@@ -18,6 +18,18 @@ case "$1 $2" in
 "exec "*) shift 2; exec "$@" ;;
 "volume ls") printf '%s\\n' matomo_data @ANONYMOUS@ mariadb_data ;;
 "volume inspect") shift 4; printf '%s 2026-12-07\\n' "$@" ;;
+*) exit 9 ;;
+esac
+"""
+
+SWARM_DOCKER = """\
+#!/bin/sh
+case "$1 $2" in
+"exec "*) NODE="$2"; export NODE; shift 2; exec "$@" ;;
+"volume ls") printf '%s\\n' "data_${NODE}" @ANONYMOUS@ ;;
+"volume inspect") shift 4; printf '%s 2026-12-07\\n' "$@" ;;
+"network ls") printf '%s\\n' 1a2b ;;
+"network inspect") printf 'ingress 10.0.0.0/24 \\nlocal_%s 172.18.0.0/16 \\n' "${NODE}" ;;
 *) exit 9 ;;
 esac
 """
@@ -164,6 +176,42 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(
             result.stdout.splitlines(),
             ["mariadb_data 2026-12-07", "matomo_data 2026-12-07"],
+        )
+
+    def _swarm(self, printer: str) -> list[str]:
+        (self.root / "bin").mkdir()
+        docker = self.root / "bin" / "docker"
+        docker.write_text(SWARM_DOCKER.replace("@ANONYMOUS@", ANONYMOUS))
+        docker.chmod(0o755)
+        return subprocess.run(
+            ["bash", "-c", f'set -euo pipefail; . "$1"; {printer}', "_", str(HELPER)],
+            env={**self.env, "MGR": "node-c", "WRK1": "node-a", "WRK2": "node-b"},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+
+    def test_the_swarm_volume_snapshot_names_the_node_of_every_volume(self) -> None:
+        self.assertEqual(
+            self._swarm("upgrade_swarm_volumes"),
+            [
+                "node-a data_node-a 2026-12-07",
+                "node-b data_node-b 2026-12-07",
+                "node-c data_node-c 2026-12-07",
+            ],
+        )
+
+    def test_the_swarm_network_listing_holds_every_node_in_order(self) -> None:
+        self.assertEqual(
+            self._swarm("upgrade_swarm_networks"),
+            [
+                "ingress 10.0.0.0/24 ",
+                "local_node-c 172.18.0.0/16 ",
+                "ingress 10.0.0.0/24 ",
+                "local_node-a 172.18.0.0/16 ",
+                "ingress 10.0.0.0/24 ",
+                "local_node-b 172.18.0.0/16 ",
+            ],
         )
 
 
