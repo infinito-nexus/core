@@ -8,7 +8,7 @@
 
 ## Overview
 
-Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way. How far the agent is isolated from the rest of the device follows the isolation flavor below.
+Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way. A directory entry such as `/dev/snd` passes every node in it when the container is created, so a sound card whose number moves (`controlC2` today, `controlC3` after a replug) needs no inventory change; Docker still refuses to start the agent while a listed path is missing. How far the agent is isolated from the rest of the device follows the isolation flavor below.
 
 ## Isolation Flavors
 

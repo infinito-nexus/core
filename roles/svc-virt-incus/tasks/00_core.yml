@@ -41,9 +41,9 @@
 - name: "🛑 Refuse an invalid persistent instance"
   ansible.builtin.assert:
     that:
-      - ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors)) | length == 0
+      - ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors) + (INCUS_INSTANCES | incus_hotplug_errors)) | length == 0
     fail_msg: >-
-      {{ ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors)) | join('; ') }}
+      {{ ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors) + (INCUS_INSTANCES | incus_hotplug_errors)) | join('; ') }}
     quiet: true
 
 - name: "🔍 Look for the shared directories of the persistent instances"
