@@ -5,6 +5,9 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
   vars:
     mcp_adapter_instance_dir: "{{ LIBRETRANSLATE_MCP_INSTANCE_DIR }}"
+    mcp_adapter_env:
+      ADAPTER_BEARER: "{{ LIBRETRANSLATE_MCP_BEARER }}"
+      ADAPTER_UPSTREAM_KEY: "{{ LIBRETRANSLATE_MCP_UPSTREAM_KEY }}"
   when: LIBRETRANSLATE_MCP_ENABLED | bool
 - name: "🧩 load docker, db and proxy for {{ application_id }}"
   include_role:

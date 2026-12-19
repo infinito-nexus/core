@@ -71,6 +71,8 @@ Read the password from the inventory at `applications.web-app-hermes.secrets.cre
 
 The same hook then reconciles the role's Matrix settings in `/opt/data/.env`, which the gateway loads over the container environment. It runs after the image's `01-hermes-setup`, which creates that file on the first start, so the first start already gets the role's `MATRIX_E2EE_MODE`. Lines it writes end in `# role-managed` and are removed again once the role stops setting them. In `auto` mode a hand-set `MATRIX_E2EE_MODE` line wins; an explicit role mode replaces it.
 
+`services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow its terminal backend; when that backend is a remote host without a desktop stack (Xvnc, Xfce), the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal backend. Any other value fails the deploy naming the three.
+
 ### Corporate design
 
 | Carrier | Content |

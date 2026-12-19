@@ -31,7 +31,7 @@ tasks_from: utils/mcp.yml
 `tasks/utils/` is the repository's home for unnumbered, includable task files, so the entrypoint carries no step number.
 
 That file brings the client to its desired MCP state from scratch, so the same file serves the role's own run and this
-one. `tests/lint/ansible/services/test_mcp_client_entrypoint.py` fails when a client role lacks it.
+one. `tests/lint/ansible/services/mcp/consumer/test_mcp_client_entrypoint.py` fails when a client role lacks it.
 
 ## Further Resources
 

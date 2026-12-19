@@ -3,12 +3,17 @@ import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
 
 ROLE = PROJECT_ROOT / "roles/web-app-openproject"
 COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 ENV = ROLE / "templates/env.j2"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
+SERVICES = ROLE / ROLE_FILE_META_SERVICES
 MANAGER_OPS = ROLE / "tasks/01_manager_ops.yml"
 SEEDER_WAIT_TASK = "⏳ Wait until the seeder has committed the seed (swarm)"
 KERNEL_DEFAULT_KEEPALIVE_TIME = 7200
@@ -109,9 +114,10 @@ class TestDatabaseKeepalive(unittest.TestCase):
         self.assertIn("<<: *app", seeder[1].split("{% set service_name", 1)[0])
 
     def test_a_dead_peer_is_detected_before_the_seeder_wait_ends(self):
-        idle, interval, count = (
-            int(self.variables[self.sysctls[sysctl]]) for sysctl in KEEPALIVE
-        )
+        timeouts = load_yaml_any(SERVICES)["openproject"]["timeouts"]
+        idle = int(timeouts["db_keepalive_idle_seconds"])
+        interval = int(timeouts["db_keepalive_interval_seconds"])
+        count = int(self.variables[self.sysctls["net.ipv4.tcp_keepalive_probes"]])
         self.assertLess(
             _detection_seconds(idle, interval, count), _seeder_wait_seconds()
         )

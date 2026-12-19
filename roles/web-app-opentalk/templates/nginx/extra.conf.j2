@@ -7,7 +7,7 @@ location /v1/ {
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
     proxy_buffering off;
     proxy_request_buffering off;
-    client_max_body_size 0;
+    client_max_body_size {{ OPENTALK_API_UPLOAD_MAX_SIZE }};
 }
 
 location /v1/signaling/ {
@@ -17,7 +17,7 @@ location /v1/signaling/ {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
-    proxy_read_timeout 86400;
+    proxy_read_timeout {{ OPENTALK_WEBSOCKET_READ_TIMEOUT_SECONDS }};
     proxy_buffering off;
 }
 
@@ -28,6 +28,6 @@ location ~ ^/livekit/(?<opentalk_livekit_path>.*)$ {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
-    proxy_read_timeout 86400;
+    proxy_read_timeout {{ OPENTALK_WEBSOCKET_READ_TIMEOUT_SECONDS }};
     proxy_buffering off;
 }

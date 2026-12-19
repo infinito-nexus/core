@@ -10,7 +10,7 @@
     {{ lookup('compose_restart') }}
     env_file:
       - {{ lookup('database', application_id, 'env') }}
-    command: "--transaction-isolation=READ-COMMITTED --binlog-format=ROW --init-file={{ lookup('database', application_id, 'realign_target') }}"
+    command: "--transaction-isolation=READ-COMMITTED --binlog-format=ROW --innodb-print-all-deadlocks=ON --init-file={{ lookup('database', application_id, 'realign_target') }}"
     configs:
       - source: {{ lookup('database', application_id, 'realign_config') }}
         target: {{ lookup('database', application_id, 'realign_target') }}

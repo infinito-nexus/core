@@ -15,6 +15,8 @@ mcp_servers:{{ ' {}' if renderable | length == 0 else '' }}
 {% set callable_tools = server.tools | reject('in', server.mutating | default([])) | list %}
       include: {{ callable_tools | to_json }}
 {% endfor %}
+bot_desktop:
+  placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if HERMES_DESIGN_THEME_ENABLED | bool %}

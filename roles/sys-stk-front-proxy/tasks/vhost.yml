@@ -76,7 +76,7 @@
     proxy_internal_port: "{{ front_proxy_internal_port }}"
     webserver_extra_configuration: ""
     webserver_websocket_location: ""
-    webserver_client_max_body_size: "{{ lookup('config', front_proxy_application_id, 'server.client_max_body_size', '100m') }}"
+    webserver_client_max_body_size: "{{ lookup('config', front_proxy_application_id, 'services.' ~ front_proxy_service_key ~ '.upload.max_size', '100m') }}"
   register: nginx_conf
   notify: reload-openresty
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

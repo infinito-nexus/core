@@ -53,6 +53,8 @@ web:
   mem_limit: 6g
   pids_limit: 2048
   min_storage: 1076MB
+  upload:
+    max_size: 30M
 seeder:
   name: openproject-seeder
   cpus: "0.3"
@@ -149,6 +151,16 @@ openproject:
       users: false
   admin:
     force: false
+  database_pool:
+    max_open: 20
+  workers:
+    threads_min: 4
+  timeouts:
+    migration_wait_seconds: 600
+    migration_poll_seconds: 10
+    db_keepalive_idle_seconds: 60
+    db_keepalive_interval_seconds: 10
+    db_tcp_user_ms: 120000
   ports:
     local:
       sso: 16483

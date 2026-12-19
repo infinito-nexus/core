@@ -5,6 +5,9 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
   vars:
     mcp_adapter_instance_dir: "{{ FIDER_MCP_INSTANCE_DIR }}"
+    mcp_adapter_env:
+      ADAPTER_BEARER: "{{ FIDER_MCP_BEARER }}"
+      ADAPTER_UPSTREAM_KEY: "{{ FIDER_MCP_UPSTREAM_KEY }}"
   when: FIDER_MCP_ENABLED | bool
 
 - name: "🧩 load docker, db and proxy for {{ application_id }}"

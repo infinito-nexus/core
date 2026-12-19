@@ -5,6 +5,9 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
   vars:
     mcp_adapter_instance_dir: "{{ PROMETHEUS_MCP_INSTANCE_DIR }}"
+    mcp_adapter_env:
+      ADAPTER_BEARER: "{{ PROMETHEUS_MCP_BEARER }}"
+      ADAPTER_UPSTREAM_KEY: "{{ PROMETHEUS_MCP_UPSTREAM_KEY }}"
   when: PROMETHEUS_MCP_ENABLED | bool
 
 - name: "🧩 Load the container CLI the data root probe calls"

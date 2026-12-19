@@ -5,6 +5,9 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-mcp-adapter/tasks/instance.yml') }}"
   vars:
     mcp_adapter_instance_dir: "{{ PRETIX_MCP_INSTANCE_DIR }}"
+    mcp_adapter_env:
+      ADAPTER_BEARER: "{{ PRETIX_MCP_BEARER }}"
+      ADAPTER_UPSTREAM_KEY: "{{ PRETIX_MCP_UPSTREAM_KEY }}"
   when: PRETIX_MCP_ENABLED | bool
 
 - name: "⬇️ Stage the pretix sources for '{{ application_id }}'"
