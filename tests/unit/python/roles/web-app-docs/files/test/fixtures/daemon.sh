@@ -6,6 +6,7 @@
 #   STUB_REPLAY_RC  exit status of the replayed block
 # Param STUB_LEFTOVER: id of a container the project label still lists after `down`, empty for none.
 # Param STUB_STICKY: 1 when `rm -f` does not remove STUB_LEFTOVER, else 0.
+# Param STUB_PS_RC: exit status of the project-label `ps -aq`.
 #   STUB_LOG        file every call appends its arguments to
 
 printf '%s\n' "$*" >>"${STUB_LOG:?}"
@@ -15,6 +16,7 @@ case " $* " in
 	if [ -n "${STUB_LEFTOVER?}" ] && { [ "${STUB_STICKY:?}" = 1 ] || ! grep -q '^rm -f' "${STUB_LOG}"; }; then
 		echo "${STUB_LEFTOVER}"
 	fi
+	exit "${STUB_PS_RC:?}"
 	;;
 *" down -v --rmi local "*) exit "${STUB_DOWN_RC:?}" ;;
 *" down "*) exit "${STUB_RESET_RC:?}" ;;

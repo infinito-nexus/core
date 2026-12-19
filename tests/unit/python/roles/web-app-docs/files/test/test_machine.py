@@ -53,6 +53,7 @@ def _replay(
                 "STUB_LOG": str(log),
                 "STUB_LEFTOVER": "",
                 "STUB_STICKY": "0",
+                "STUB_PS_RC": "0",
                 **(stub_env or {}),
             },
         )
@@ -105,6 +106,16 @@ class TestMachineCleanup(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("rm -f -v ghost", calls)
         self.assertEqual(result.stderr, "")
+
+    def test_a_leftover_check_the_daemon_cannot_answer_warns(self) -> None:
+        result, _calls = _replay(
+            reset_rc=0,
+            down_rc=1,
+            replay_rc=0,
+            stub_env={"STUB_PS_RC": "1"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("docs-guide-svc-stub", result.stderr)
 
     def test_a_successful_down_force_removes_nothing(self) -> None:
         _result, calls = _replay(
