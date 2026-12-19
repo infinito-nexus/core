@@ -16,7 +16,10 @@ BLOCK = "git clone https://example.invalid/core.git\ncd core\nmake install\n"
 
 
 def _replay(
-    reset_rc: int, down_rc: int, replay_rc: int
+    reset_rc: int,
+    down_rc: int,
+    replay_rc: int,
+    stub_env: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -48,6 +51,9 @@ def _replay(
                 "STUB_DOWN_RC": str(down_rc),
                 "STUB_REPLAY_RC": str(replay_rc),
                 "STUB_LOG": str(log),
+                "STUB_LEFTOVER": "",
+                "STUB_STICKY": "0",
+                **(stub_env or {}),
             },
         )
         return result, read_text(str(log)).splitlines()
@@ -78,9 +84,36 @@ class TestMachineCleanup(unittest.TestCase):
     def test_a_target_the_daemon_cannot_stop_keeps_a_green_replay_green(
         self,
     ) -> None:
-        result, _calls = _replay(reset_rc=0, down_rc=1, replay_rc=0)
+        result, _calls = _replay(
+            reset_rc=0,
+            down_rc=1,
+            replay_rc=0,
+            stub_env={"STUB_LEFTOVER": "ghost", "STUB_STICKY": "1"},
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(result.stderr.strip(), "a failed teardown stays silent")
+        self.assertIn("docs-guide-svc-stub", result.stderr)
+
+    def test_a_failed_down_force_removes_the_project_labelled_leftovers(
+        self,
+    ) -> None:
+        result, calls = _replay(
+            reset_rc=0,
+            down_rc=1,
+            replay_rc=0,
+            stub_env={"STUB_LEFTOVER": "ghost"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("rm -f -v ghost", calls)
+        self.assertEqual(result.stderr, "")
+
+    def test_a_successful_down_force_removes_nothing(self) -> None:
+        _result, calls = _replay(
+            reset_rc=0,
+            down_rc=0,
+            replay_rc=0,
+            stub_env={"STUB_LEFTOVER": "ghost"},
+        )
+        self.assertFalse(any(call.startswith("rm -f") for call in calls), calls)
 
     def test_a_target_the_daemon_cannot_stop_keeps_a_red_replay_red(
         self,

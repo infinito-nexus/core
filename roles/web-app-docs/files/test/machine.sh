@@ -43,9 +43,19 @@ cleanup_warn() {
 	echo "WARNING: cleanup of the ${DOCS_TEST_ROLE} target could not $1; the replay verdict stands" >&2
 }
 
+force_remove_project() {
+	local filter="label=com.docker.compose.project=${PROJECT}"
+	container ps -aq --filter "${filter}" | xargs -r container rm -f -v >/dev/null 2>&1
+	container network ls -q --filter "${filter}" | xargs -r container network rm >/dev/null 2>&1
+	container volume ls -q --filter "${filter}" | xargs -r container volume rm -f >/dev/null 2>&1
+	[ -z "$(container ps -aq --filter "${filter}" 2>/dev/null)" ]
+}
+
 cleanup() {
-	machine down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
-		cleanup_warn "take down compose project ${PROJECT}"
+	local down_error
+	down_error="$(machine down -v --rmi local --remove-orphans 2>&1 >/dev/null)" ||
+		force_remove_project ||
+		cleanup_warn "take down compose project ${PROJECT} (${down_error})"
 	rm -f "${REPLAY_KEY}" "${REPLAY_KEY}.pub" "${COREFILE}" ||
 		cleanup_warn "remove the replay key pair and Corefile"
 	if [ "${RECIPE_WORKDIR_PREEXISTED}" = "0" ]; then
