@@ -120,6 +120,23 @@ class TestPriorityChunks(unittest.TestCase):
     def test_the_declared_blocks_cap_the_count(self) -> None:
         self.assertEqual(self._count(self._sweep(5, 0), size=1, blocks=3), 3)
 
+    def _count_under_cap(self, rows: int) -> int:
+        with (
+            mock.patch.object(matrix.slots, "chunk_size", return_value=2),
+            mock.patch.object(matrix.slots, "chunk_blocks", return_value=4),
+            mock.patch.object(matrix.slots, "deploy_rows", return_value=rows),
+            mock.patch.object(
+                matrix.slots, "available", side_effect=SystemExit("limit too low")
+            ),
+        ):
+            return matrix.priority_chunks(self._sweep(3, 5))
+
+    def test_a_job_limit_that_leaves_no_deploy_row_stars_no_batch(self) -> None:
+        self.assertEqual(self._count_under_cap(-5), 0)
+
+    def test_a_job_limit_counts_only_the_priority_rows_it_deploys(self) -> None:
+        self.assertEqual(self._count_under_cap(2), 1)
+
     def test_the_count_splits_the_sweep_at_its_priority_seam(self) -> None:
         entries = self._sweep(3, 5)
         chunk_size, chunk_blocks, available = self._patched(size=2)
