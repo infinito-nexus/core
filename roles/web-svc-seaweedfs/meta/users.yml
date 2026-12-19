@@ -1,3 +1,10 @@
 ---
 platform_administrator: {}
 breakglass-admin: {}
+seaweed:
+  username: seaweed
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "Runtime user of the chrislusf/seaweedfs image: docker/Dockerfile.go_build adds group seaweed -g 1000 and user -u 1000, docker/entrypoint.sh (4.58) drops root with su-exec seaweed for every command but mount"
