@@ -11,6 +11,7 @@ from utils.networks.plan import (
     role_ipv4_network,
     role_ipv6_network,
     slot_count,
+    swarm_gwbridge_ipv6_network,
     ula_blocks,
 )
 
@@ -162,6 +163,22 @@ class TestUlaBlocks(unittest.TestCase):
                 self.assertTrue(
                     ipaddress.ip_network(network).subnet_of(ipaddress.ip_network(ULA))
                 )
+
+
+class TestSwarmGwbridgeIpv6Network(unittest.TestCase):
+    def test_the_first_64_of_the_swarm_block(self):
+        self.assertEqual(swarm_gwbridge_ipv6_network(ULA), "fd3c:9a51:7e02:2000::/64")
+
+    def test_it_lies_in_the_swarm_block(self):
+        self.assertTrue(
+            ipaddress.ip_network(swarm_gwbridge_ipv6_network(ULA)).subnet_of(
+                ipaddress.ip_network(ula_blocks(ULA)["swarm"])
+            )
+        )
+
+    def test_an_unusable_ula_is_refused(self):
+        with self.assertRaises(ValueError):
+            swarm_gwbridge_ipv6_network("fd00::/48")
 
 
 class TestNextFreeIndex(unittest.TestCase):
