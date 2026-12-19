@@ -190,6 +190,15 @@ class TestChunkArithmetic(unittest.TestCase):
         ):
             slots.available(Path(tmp))
 
+    def test_deploy_rows_reports_a_cap_below_the_reservations_without_aborting(
+        self,
+    ) -> None:
+        with (
+            _tree() as tmp,
+            mock.patch.dict("os.environ", {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "1"}),
+        ):
+            self.assertLessEqual(slots.deploy_rows(Path(tmp)), 0)
+
     def test_rows_per_sweep_never_exceeds_the_run_job_cap(self) -> None:
         with _tree() as tmp, mock.patch.dict("os.environ", _SETTINGS):
             root = Path(tmp)

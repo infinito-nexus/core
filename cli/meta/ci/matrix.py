@@ -263,13 +263,14 @@ def priority_chunks(entries: list[dict[str, str]]) -> int:
     Returns:
         the count ``n``; chunks ``0`` to ``n - 1`` are the priority chunks,
         which :func:`cli.meta.ci.chunks.plan` puts first and never mixes. The
-        count ignores the run job cap, so the shared selection validation
-        never aborts on it; the deploy planner still enforces the cap.
+        count spends the rows the run job cap leaves, as the deploy planner
+        does, but counts none instead of aborting when the cap leaves none, so
+        the shared selection validation never fails on it.
     """
     return len(
         chunks_of(
             [entry for entry in entries if entry["priority"] == "true"],
-            budget=slots.chunk_blocks() * slots.chunk_size(),
+            budget=max(slots.deploy_rows(), 0),
         )
     )
 

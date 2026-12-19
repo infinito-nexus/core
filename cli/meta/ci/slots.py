@@ -200,20 +200,37 @@ def entry_overhead(repo_root: Path | None = None) -> int:
     return max(totals)
 
 
-def available(repo_root: Path | None = None) -> int:
-    """Deploy rows one run may spend across all its chunks: every declared
-    block full without a run job cap, else what the cap leaves."""
+def deploy_rows(repo_root: Path | None = None) -> int:
+    """
+    Returns:
+        The deploy rows the run job cap leaves: every declared block full
+        without a cap, else the cap minus the jobs every run reserves, zero
+        or less when the cap does not cover them.
+    """
     limit = setting("INFINITO_CI_JOB_LIMIT")
     if limit == 0:
         return chunk_blocks() * chunk_size(repo_root)
-    reserved = reserved_slots(repo_root) + entry_overhead(repo_root)
-    if limit <= reserved:
-        raise SystemExit(
-            f"INFINITO_CI_JOB_LIMIT={limit} leaves no deploy row after the "
-            f"{reserved} jobs every run reserves; set the repository variable "
-            f"CI_JOB_LIMIT above {reserved}, or to 0 for no cap."
-        )
-    return limit - reserved
+    return limit - reserved_slots(repo_root) - entry_overhead(repo_root)
+
+
+def available(repo_root: Path | None = None) -> int:
+    """
+    Returns:
+        The deploy rows one run may spend across all its chunks.
+
+    Raises:
+        SystemExit: The run job cap leaves no deploy row.
+    """
+    rows = deploy_rows(repo_root)
+    if rows > 0:
+        return rows
+    limit = setting("INFINITO_CI_JOB_LIMIT")
+    reserved = limit - rows
+    raise SystemExit(
+        f"INFINITO_CI_JOB_LIMIT={limit} leaves no deploy row after the "
+        f"{reserved} jobs every run reserves; set the repository variable "
+        f"CI_JOB_LIMIT above {reserved}, or to 0 for no cap."
+    )
 
 
 def chunk_blocks() -> int:
