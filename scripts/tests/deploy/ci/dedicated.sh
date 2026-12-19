@@ -19,6 +19,13 @@ set -euo pipefail
 #                    prints the inner docker's IPv6 NAT, and fails when a dual-stack container
 #                    listens on IPv4 without an IPv6 twin or a glibc client does not reach it
 #                    over IPv6 or a musl client not over IPv4
+#   INFINITO_IP_FLAVOR_FROM="legacy|standard|"  the flavor the first deploy bakes in before
+#                    the full cycle switches to INFINITO_IP_FLAVOR_TO with --migrate, keeping
+#                    every named volume and the IPv4 subnet of every network; needs
+#                    INFINITO_IP_FLAVOR=standard, one pinned variant and no upgrade, and
+#                    skips the recover drill; empty = none
+#   INFINITO_IP_FLAVOR_TO="legacy|standard|"  the flavor of the full cycle, which the probes
+#                    check: the IPv6 probes for standard, no IPv6 left for legacy; empty = none
 #
 # Optional env:
 #   PYTHON="python3"
@@ -30,12 +37,49 @@ set -euo pipefail
 : "${INFINITO_DOCKER_VOLUME:?INFINITO_DOCKER_VOLUME must be set}"
 : "${INFINITO_UPGRADE_FROM?INFINITO_UPGRADE_FROM must be set, empty for a deploy without upgrade}"
 : "${INFINITO_IP_FLAVOR:?INFINITO_IP_FLAVOR must be set (legacy or standard)}"
+: "${INFINITO_IP_FLAVOR_FROM?INFINITO_IP_FLAVOR_FROM must be set, empty for a deploy without a flavor switch}"
+: "${INFINITO_IP_FLAVOR_TO?INFINITO_IP_FLAVOR_TO must be set, empty for a deploy without a flavor switch}"
 
 case "${INFINITO_IP_FLAVOR}" in
+legacy | standard) ;;
+*)
+	echo "[ERROR] INFINITO_IP_FLAVOR must be legacy or standard, not '${INFINITO_IP_FLAVOR}'" >&2
+	exit 2
+	;;
+esac
+
+_first_flavor="${INFINITO_IP_FLAVOR}"
+_final_flavor="${INFINITO_IP_FLAVOR}"
+if [[ -n "${INFINITO_IP_FLAVOR_FROM}${INFINITO_IP_FLAVOR_TO}" ]]; then
+	if [[ "${INFINITO_IP_FLAVOR_FROM}" == "${INFINITO_IP_FLAVOR_TO}" ]]; then
+		echo "[ERROR] INFINITO_IP_FLAVOR_FROM and INFINITO_IP_FLAVOR_TO both name '${INFINITO_IP_FLAVOR_TO}'; a switch needs two flavors" >&2
+		exit 2
+	fi
+	if [[ "${INFINITO_IP_FLAVOR}" != "standard" ]]; then
+		echo "[ERROR] A flavor switch needs the dual-stack stack of INFINITO_IP_FLAVOR=standard" >&2
+		exit 2
+	fi
+	if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
+		echo "[ERROR] A flavor switch and an upgrade from ${INFINITO_UPGRADE_FROM} do not combine" >&2
+		exit 2
+	fi
+	_first_flavor="${INFINITO_IP_FLAVOR_FROM}"
+	_final_flavor="${INFINITO_IP_FLAVOR_TO}"
+fi
+
+case "${_first_flavor}" in
 legacy) _init_vars='{"ASYNC_ENABLED": false}' ;;
 standard) _init_vars='{"ASYNC_ENABLED": false, "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"]}' ;;
 *)
-	echo "[ERROR] INFINITO_IP_FLAVOR must be legacy or standard, not '${INFINITO_IP_FLAVOR}'" >&2
+	echo "[ERROR] INFINITO_IP_FLAVOR_FROM must be legacy or standard, not '${_first_flavor}'" >&2
+	exit 2
+	;;
+esac
+case "${_final_flavor}" in
+legacy) _final_families='["ipv4"]' ;;
+standard) _final_families='["ipv6", "ipv4"]' ;;
+*)
+	echo "[ERROR] INFINITO_IP_FLAVOR_TO must be legacy or standard, not '${_final_flavor}'" >&2
 	exit 2
 	;;
 esac
@@ -288,6 +332,28 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 	export INFINITO_RECOVER_DRILL=false
 	_deploy_passthrough=(-- --migrate)
 fi
+if [[ -n "${INFINITO_IP_FLAVOR_TO}" ]]; then
+	: "${variant:?A flavor switch deploys one pinned variant; set variant=<index>}"
+	if [[ ! "${variant}" =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] A flavor switch deploys one pinned variant, not '${variant}'" >&2
+		exit 2
+	fi
+	echo ">>> init and deploy the ${_first_flavor} flavor, which the full cycle switches to ${_final_flavor}"
+	"${PYTHON}" -m cli.administration.deploy.development init \
+		"${_init_args[@]}" \
+		--vars "${_init_vars}"
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}"
+	_switch_dir="$(mktemp -d)"
+	echo ">>> networks of the ${_first_flavor} flavor"
+	upgrade_networks | tee "${_switch_dir}/networks-before"
+	_volumes_before="$(upgrade_volumes)"
+	if [[ -z "${_volumes_before}" ]]; then
+		echo "[ERROR] The ${_first_flavor} flavor left no named volume for the switch to keep" >&2
+		exit 1
+	fi
+	export INFINITO_RECOVER_DRILL=false
+	_deploy_passthrough=(-- --migrate -e "{\"NETWORK_IP_FAMILIES\": ${_final_families}}")
+fi
 
 if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 	echo ">>> Scaling Ansible retries by ${INFINITO_TIMEOUT_MULTIPLIER}x (slow hardware detected)"
@@ -298,7 +364,7 @@ if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 		bash /opt/src/infinito/scripts/tests/deploy/ci/multiply-timeouts.sh
 fi
 
-if [[ -z "${INFINITO_UPGRADE_FROM}" ]]; then
+if [[ -z "${INFINITO_UPGRADE_FROM}" && -z "${INFINITO_IP_FLAVOR_TO}" ]]; then
 	echo ">>> init inventory (${_init_vars} baked into host_vars)"
 	"${PYTHON}" -m cli.administration.deploy.development init \
 		"${_init_args[@]}" \
@@ -310,16 +376,20 @@ if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}" |
 		tee "${_parity_dir}/deploy.log"
 else
-	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle
+	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}"
 fi
 
-if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
+if [[ "${_final_flavor}" == "legacy" && -n "${INFINITO_IP_FLAVOR_FROM}" ]]; then
+	echo ">>> switch to legacy: no network or container of the inner docker keeps IPv6"
+	ipv6_absent "${INFINITO_CONTAINER}"
+fi
+if [[ "${_final_flavor}" == "standard" ]]; then
 	echo ">>> networks of the standard flavor"
 	upgrade_networks
 	echo ">>> IPv6 firewall of the inner docker"
-	ipv6_firewall
+	ipv6_firewall "${INFINITO_CONTAINER}"
 	echo ">>> listeners of the dual-stack containers"
-	ipv6_listeners | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
+	ipv6_listeners "${INFINITO_CONTAINER}" | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
 	_glibc_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-glibc-client mirror)"
 	_musl_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-musl-client mirror)"
 	echo ">>> glibc and musl clients of the dual-stack containers"
@@ -332,6 +402,25 @@ if [[ "${INFINITO_IP_FLAVOR}" == "standard" ]]; then
 		--recipient relay-probe@infinito.nexus
 	echo ">>> a port scan of both addresses of the infinito container from the outer network"
 	"${PYTHON}" -m cli.meta.ci.ipv6.portscan --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
+fi
+
+if [[ -n "${INFINITO_IP_FLAVOR_TO}" ]]; then
+	echo ">>> networks after the switch to ${_final_flavor}"
+	upgrade_networks | tee "${_switch_dir}/networks-after"
+	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_volumes))"
+	if [[ -n "${_volumes_lost}" ]]; then
+		echo "[ERROR] The switch to ${_final_flavor} lost or recreated these named volumes:" >&2
+		echo "${_volumes_lost}" >&2
+		exit 1
+	fi
+	echo ">>> The switch to ${_final_flavor} kept all $(wc -l <<<"${_volumes_before}") named volumes"
+	_ipv4_moved="$(comm -23 <(ipv4_subnets <"${_switch_dir}/networks-before") <(ipv4_subnets <"${_switch_dir}/networks-after"))"
+	if [[ -n "${_ipv4_moved}" ]]; then
+		echo "[ERROR] The switch to ${_final_flavor} removed these networks or moved their IPv4 subnets:" >&2
+		echo "${_ipv4_moved}" >&2
+		exit 1
+	fi
+	echo ">>> The switch to ${_final_flavor} kept the IPv4 subnets of all $(wc -l <"${_switch_dir}/networks-before") networks"
 fi
 
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
