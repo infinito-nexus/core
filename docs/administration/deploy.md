@@ -45,11 +45,13 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 
 Before the network check of the pre-flight, the migration runs `compose down` on every compose stack in `/opt/compose/` that has a container on a moved network, which keeps named volumes and bind mounts, and removes the moved networks. The deploy's backup copies the volumes of those stacks and leaves the stacks down. The deploy then recreates each network on its new subnet and starts the stacks again. On a host whose networks match their subnets, `--migrate` changes nothing.
 
+In Swarm mode every node of the swarm MUST be in the play. The manager removes the services of every stack with a service on a moved overlay network, every node stops its compose stacks on moved networks, and the manager then removes the moved overlay networks. When `NETWORK_IP_FAMILIES` changed, the migration also gives every node a `docker_gwbridge` of the new flavor, see [IPv6](configuration/ipv6.md#swarm-).
+
 The migration refuses:
 
 - a stack on a moved network that the deploy does not start again, such as the stack of an application `--id` leaves out. Add the application to `--id` or deploy without it;
-- a swarm host;
-- a container on a moved network that no compose stack in `/opt/compose/` holds. Stop and remove it, then deploy with `--migrate` again.
+- a container on a moved network that no compose stack in `/opt/compose/` and no swarm stack holds. Stop and remove it, then deploy with `--migrate` again;
+- a swarm service outside every stack that the migration would have to stop. Remove it with `docker service rm`, then deploy with `--migrate` again.
 
 An anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
 
