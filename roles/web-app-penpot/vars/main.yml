@@ -28,7 +28,9 @@ PENPOT_DATABASE_HOST: "{{ lookup('database', application_id, 'host') }}"
 PENPOT_DATABASE_PORT: "{{ lookup('database', application_id, 'port') }}"
 PENPOT_DATABASE_PASSWORD: "{{ lookup('database', application_id, 'password') }}"
 PENPOT_DATABASE_URI: "postgresql://{{ PENPOT_DATABASE_HOST }}:{{ PENPOT_DATABASE_PORT }}/{{ PENPOT_DATABASE_NAME }}"
-PENPOT_DATABASE_MAX_POOL_SIZE: "{{ [60, [5, (((POSTGRES_MAX_CONNECTIONS | int) - 30) // ([groups[application_id] | default([]) | length, 1] | max))] | max] | min
+PENPOT_TELEMETRY: "{{ lookup('config', application_id, 'services.penpot.telemetry') }}"
+PENPOT_DATABASE_POOL_MAX_OPEN: "{{ lookup('config', application_id, 'services.penpot.database_pool.max_open') }}"
+PENPOT_DATABASE_MAX_POOL_SIZE: "{{ [PENPOT_DATABASE_POOL_MAX_OPEN | int, [5, (((POSTGRES_MAX_CONNECTIONS | int) - 30) // ([groups[application_id] | default([]) | length, 1] | max))] | max] | min
   }}"
 
 PENPOT_REDIS_URI: "{{ lookup('engine', 'redis', application_id, 'url') }}/0"
@@ -47,7 +49,7 @@ PENPOT_FLAGS: >-
   {{ 'enable-registration' if PENPOT_LOGIN_REGISTRATION | bool else 'disable-registration' }}
   {{ 'enable-login-with-password' if PENPOT_LOGIN_NATIVE | bool else 'disable-login-with-password' }}
   enable-prepl-server
-  disable-telemetry
+  {{ 'enable-telemetry' if PENPOT_TELEMETRY | bool else 'disable-telemetry' }}
   disable-onboarding
   disable-admin-console
   {{ 'enable-login-with-oidc enable-oidc-registration' if PENPOT_LOGIN_SSO | bool else '' }}

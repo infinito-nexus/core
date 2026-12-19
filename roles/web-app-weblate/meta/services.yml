@@ -88,6 +88,7 @@ weblate:
         enforced: true
       registration:
         enabled: "{{ lookup('login_method', 'web-app-weblate', 'registration') }}"
+  log_level: info
   site_title: Infinito.Nexus Translations
 # nocheck: playwright-service-flag — no browser surface; it runs Django's migrate and the beat scheduler
 beat:

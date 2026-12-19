@@ -33,7 +33,6 @@ PROMETHEUS_MCP_ENABLED: "{{ lookup('config', application_id, 'services.prometheu
 PROMETHEUS_MCP_SERVICE_KEY: "prometheusmcp"
 PROMETHEUS_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.prometheusmcp.name') }}"
 PROMETHEUS_MCP_PORT: "{{ lookup('config', application_id, 'services.prometheusmcp.ports.internal.http') }}"
-PROMETHEUS_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 PROMETHEUS_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 PROMETHEUS_MCP_UPSTREAM_HOST: "{{ lookup('config', application_id, 'services.prometheus.name') }}"
 PROMETHEUS_MCP_UPSTREAM_PORT: "{{ lookup('config', application_id, 'services.prometheus.ports.internal.http') }}"
@@ -46,4 +45,3 @@ PROMETHEUS_MCP_CONTRACT:
   tools: "{{ lookup('file', 'mcp/tools.json') | from_json }}"
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
-PROMETHEUS_MCP_UPSTREAM_KEY: ""

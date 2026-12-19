@@ -29,6 +29,8 @@ seaweedfs:
   version: "4.58"
   name: seaweedfs
   api_port: 8333
+  upload:
+    max_size: 0
   region: us-east-1
   workspaces:
     max: 50

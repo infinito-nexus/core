@@ -67,6 +67,9 @@ espocrm:
         enabled: "{{ lookup('login_method', 'web-app-espocrm', '2fa') }}"
         enforced: true
   maintenance_mode: false
+  upload:
+    max_size: 100M
+  log_level: info
   ports:
     internal:
       http: 80

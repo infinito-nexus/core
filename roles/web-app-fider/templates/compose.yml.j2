@@ -15,6 +15,7 @@
 
   {% if FIDER_MCP_ENABLED | bool %}
   {% set service_name = FIDER_MCP_SERVICE_KEY %}
+  {% set docker_compose_env = [FIDER_MCP_INSTANCE_DIR, 'adapter.env'] | path_join %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'fidermcp') }}
@@ -33,12 +34,10 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file fidermcp-only keys; the role sets no docker_compose_env, so its single env.j2 is also the env_file of the primary fider container, which must not receive ADAPTER_BEARER
+    environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ FIDER_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      ADAPTER_BEARER: {{ FIDER_MCP_BEARER | to_json }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ FIDER_MCP_PORT }}"
-      ADAPTER_UPSTREAM_KEY: {{ FIDER_MCP_UPSTREAM_KEY | to_json }}
     expose:
       - "{{ FIDER_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}

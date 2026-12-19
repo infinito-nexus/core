@@ -20,6 +20,8 @@ adapter:
   upstream_api_version: v1
   specification_path: roles/web-app-checkmk/files/mcp/tools.json
   specification_sha256: sha256:931508fa0fb4f7d96d39f54862ed05007cab26b177955d32a2ddafb7d9a4d67a
+  environment:
+    ADAPTER_UPSTREAM_KEY: mcp_upstream_token
 limits:
   request_bytes: 65536
   response_bytes: 1048576

@@ -36,6 +36,10 @@ PIXELFED_ADMIN_OIDC_ID: "{{ PIXELFED_ADMIN_USERNAME }}"
 PIXELFED_RBAC_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
 PIXELFED_RBAC_OIDC_LOGIN_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'InfinitoRbacOidcLogin.php'] | path_join }}"
 PIXELFED_RBAC_USERINFO_CLIENT_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'InfinitoRbacUserinfoClient.php'] | path_join }}"
+PIXELFED_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.pixelfed.upload.max_size') }}"
+PIXELFED_PHOTO_MAX_KB: "{{ (lookup('config', application_id, 'services.pixelfed.upload.photo_max_size') | human_to_bytes) // 1024 }}"
+PIXELFED_AVATAR_MAX_KB: "{{ (lookup('config', application_id, 'services.pixelfed.upload.avatar_max_size') | human_to_bytes) // 1024 }}"
+PIXELFED_ACCOUNT_QUOTA_KB: "{{ (lookup('config', application_id, 'services.pixelfed.quota.account_size') | human_to_bytes) // 1024 }}"
 
 design_css_urls:
   landing-bg: "{{ PIXELFED_URL }}/_landing/bg.jpg"

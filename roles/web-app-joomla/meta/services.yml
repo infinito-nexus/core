@@ -66,7 +66,9 @@ joomla:
   backup:
     stop_required: false
   upload:
-    size_mb: 100
+    max_size: 120M
+  timeouts:
+    init_lock_stale_seconds: 180
   autocreate_users: true
   login:
     method:

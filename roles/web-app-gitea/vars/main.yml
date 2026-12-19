@@ -55,6 +55,11 @@ GITEA_PATCH_FILES:
   - "oauth2/account-linking-by-name.patch"
 GITEA_PATCH_DIR_HOST_ABS: "{{ [lookup('container', application_id, 'directories.instance'), GITEA_PATCH_DIR] | path_join }}"
 
+GITEA_LOG_LEVEL: "{{ 'debug' if MODE_DEBUG | bool else lookup('config', application_id, 'services.gitea.log_level') }}"
+GITEA_DB_MAX_OPEN_CONNS: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_open') }}"
+GITEA_DB_MAX_IDLE_CONNS: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_idle') }}"
+GITEA_DB_CONN_MAX_LIFETIME: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_lifetime') }}"
+GITEA_SESSION_IDLE_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitea.timeouts.session_idle_seconds') }}"
 GITEA_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 GITEA_DESIGN_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'design'] | path_join }}"
 GITEA_THEME_DIR: "/data/gitea/public/assets/css"
@@ -102,7 +107,6 @@ GITEA_MCP_SIDECAR_CONTAINER: "{{ lookup('config', application_id, 'services.gite
 GITEA_MCP_SIDECAR_PORT: "{{ lookup('config', application_id, 'services.giteamcpupstream.ports.internal.http') }}"
 GITEA_MCP_SIDECAR_URL: "http://{{ GITEA_MCP_SIDECAR_SERVICE_KEY }}:{{ GITEA_MCP_SIDECAR_PORT }}/mcp"
 GITEA_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
-GITEA_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 GITEA_MCP_CONTRACT:
   upstream_kind: mcp
   provider: "{{ application_id }}"

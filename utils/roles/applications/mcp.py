@@ -37,7 +37,10 @@ own ``meta/services.yml``. ``derive_allowed_consumers`` resolves the pair.
   application's own vhost, so the proxy can hide it: reaching it directly walks
   past the allowlist the adapter exists to enforce. A provider whose upstream is
   a separate sidecar declares ``upstream_network`` instead and has nothing to
-  hide there.
+  hide there. ``environment`` maps each further secret of the sidecar
+  (``ADAPTER_UPSTREAM_KEY``, ``ADAPTER_UPSTREAM_PATH_KEY``) to the key of the
+  role's ``secrets.credentials`` it is read from; ``ADAPTER_BEARER`` always
+  comes from ``credential.key``.
 * ``limits``:          the request, response, timeout, concurrency, pagination
   and stream ceilings the surface enforces.
 * ``tools``:           ``allowlist`` is what a reader may reach and
@@ -215,10 +218,17 @@ MCP_ADAPTER_KEYS = frozenset(
         "upstream_transport",
         "upstream_path",
         "upstream_credential",
+        "environment",
     }
 )
 
 MCP_ADAPTER_REQUIRED_KEYS = frozenset({"type"})
+
+MCP_ADAPTER_BEARER_ENV = "ADAPTER_BEARER"
+MCP_ADAPTER_UPSTREAM_KEY_ENV = "ADAPTER_UPSTREAM_KEY"
+MCP_ADAPTER_ENVIRONMENT_NAMES = frozenset(
+    {MCP_ADAPTER_UPSTREAM_KEY_ENV, "ADAPTER_UPSTREAM_PATH_KEY"}
+)
 
 MCP_LIMITS_KEYS = frozenset(
     {

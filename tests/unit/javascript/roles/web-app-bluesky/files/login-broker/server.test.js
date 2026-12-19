@@ -20,8 +20,9 @@ const ROTATED_KEY = Buffer.alloc(32, 9);
 
 function startPds() {
   const accounts = new Map();
-  const calls = { createAccount: 0, createAccountDelayMs: 0, adminUpdatePassword: [] };
+  const calls = { createAccount: 0, createAccountDelayMs: 0, adminUpdatePassword: [], invitesMinted: 0 };
   const reserved = new Set(["administrator", "admin"]);
+  const invites = new Set();
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -33,8 +34,18 @@ function startPds() {
         res.end(JSON.stringify(payload));
       };
       const fail = (error, message) => send(400, { error, message });
+      const admin = `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`;
+      if (url.pathname === "/xrpc/com.atproto.server.createInviteCode") {
+        if (req.headers.authorization !== admin) return send(401, { error: "AuthMissing" });
+        if (body.useCount !== 1) return fail("InvalidRequest", "the broker mints one-use codes only");
+        calls.invitesMinted += 1;
+        const code = `invite-${calls.invitesMinted}`;
+        invites.add(code);
+        return send(200, { code });
+      }
       if (url.pathname === "/xrpc/com.atproto.server.createAccount") {
         calls.createAccount += 1;
+        if (!invites.has(body.inviteCode)) return fail("InvalidInviteCode", "No invite code provided");
         const front = body.handle.slice(0, -(DOMAIN.length + 1));
         if (front.length > 18) return fail("InvalidHandle", "Handle too long");
         if (reserved.has(front)) return fail("HandleNotAvailable", "Reserved handle");
@@ -43,6 +54,7 @@ function startPds() {
           if (account.email === body.email) return fail("InvalidRequest", "Email already taken");
         }
         const did = `did:plc:${front}`;
+        invites.delete(body.inviteCode);
         accounts.set(did, { handle: body.handle, email: body.email, password: body.password });
         return setTimeout(() => send(200, { did, handle: body.handle }), calls.createAccountDelayMs);
       }
@@ -62,8 +74,7 @@ function startPds() {
         return fail("InvalidRequest", "Unable to resolve handle");
       }
       if (url.pathname === "/xrpc/com.atproto.admin.updateAccountPassword") {
-        const expected = `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`;
-        if (req.headers.authorization !== expected) return send(401, { error: "AuthMissing" });
+        if (req.headers.authorization !== admin) return send(401, { error: "AuthMissing" });
         calls.adminUpdatePassword.push(body.did);
         if (accounts.has(body.did)) accounts.get(body.did).password = body.password;
         return send(200, {});

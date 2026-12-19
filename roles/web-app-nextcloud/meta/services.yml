@@ -102,7 +102,6 @@ nextcloud:
         enabled: "{{ lookup('login_method', 'web-app-nextcloud', 'passkey') }}"
   performance:
     php:
-      upload_limit: 5G
       fpm:
         max_children: 16
         start_servers: 4
@@ -110,6 +109,11 @@ nextcloud:
         max_spare_servers: 8
         request_terminate_timeout: 900s
   plugins_enabled: true
+  log_level: warn
+  timeouts:
+    keepalive: 65
+    fastcgi: 900s
+    websocket_read: 3600
   proxy:
     service_key: proxy
   ports:
@@ -136,6 +140,8 @@ nextcloud:
       - image_tag: "34-fpm-alpine"
         until: 2026-12-31
 proxy:
+  upload:
+    max_size: 10G
   name: nextcloud-proxy
   healthcheck:
     flavor: curl

@@ -45,6 +45,8 @@ mailu:
   backup:
     project_hard_restart: true
   min_storage: 20GB
+  log_level: warning
+  telemetry: false
   domain: "{{ lookup('email').domain }}"
   dmarc:
     rua_user: platform_administrator
@@ -223,6 +225,8 @@ webmail:
 # nocheck: playwright-service-flag — internal sub-component
 front:
   name: mailu-front
+  upload:
+    max_size: 50M
   enabled: true # nocheck: dynamic-flag
   shared: false
   cpus: "0.3"
