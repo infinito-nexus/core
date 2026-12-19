@@ -43,6 +43,7 @@ def _sfu_environment(ip6_enabled: bool) -> dict:
         BBB_RECORDING_ENABLED=False,
         BBB_COTURN_LOCAL_ENABLED=False,
         BBB_IP6_ENABLED=ip6_enabled,
+        BBB_WORKERS_WEBRTC_SFU=1,
     )
     return load_yaml_str(rendered)["services"]["webrtc-sfu"]["environment"]
 
