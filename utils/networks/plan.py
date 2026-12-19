@@ -25,10 +25,11 @@ POOL_VARIABLE = "NETWORK_ROLE_INDEX_POOL"
 IPV4_SLOT_PREFIX = 24
 IPV6_SLOT_PREFIX = 64
 ROLE_BLOCK = "role"
+SWARM_BLOCK = "swarm"
 ULA_BLOCKS: dict[str, tuple[int, int]] = {
     ROLE_BLOCK: (0x0000, 52),
     "docker": (0x1000, 52),
-    "swarm": (0x2000, 56),
+    SWARM_BLOCK: (0x2000, 56),
     "wireguard": (0x2100, 56),
     "nested_docker": (0x2200, 56),
 }
@@ -190,6 +191,24 @@ def role_ipv6_network(ula_prefix: str, index: int) -> str:
     slot = _checked_index(index, 2 ** (IPV6_SLOT_PREFIX - block.prefixlen))
     start = int(block.network_address) + (slot << (128 - IPV6_SLOT_PREFIX))
     return str(ipaddress.IPv6Network((start, IPV6_SLOT_PREFIX)))
+
+
+def swarm_gwbridge_ipv6_network(ula_prefix: str) -> str:
+    """The IPv6 network of ``docker_gwbridge`` on every Swarm node.
+
+    Args:
+        ula_prefix: the deployment's ``NETWORK_ULA_PREFIX``.
+
+    Returns:
+        The first /64 of the ``swarm`` /56, e.g. ``fd3c:9a51:7e02:2000::/64``.
+        The bridge is local to its node and masquerades what leaves it, so
+        every node takes the same one.
+
+    Raises:
+        ValueError: ``ula_prefix`` is no usable deployment ULA.
+    """
+    block = ipaddress.IPv6Network(ula_blocks(ula_prefix)[SWARM_BLOCK])
+    return str(next(block.subnets(new_prefix=IPV6_SLOT_PREFIX)))
 
 
 def next_free_index(used: Iterable[int], slots: int) -> int:
