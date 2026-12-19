@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleFilterError
 
 from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
-from utils.preflight.migration import migration_stacks
+from utils.preflight.migration import (
+    migration_stacks,
+    swarm_gateway_plan,
+    swarm_migration_stacks,
+    swarm_networks,
+)
 from utils.preflight.plan import address_plan_errors, plan_disagreements
 from utils.preflight.ports import (
     containerised_pids,
@@ -93,7 +99,7 @@ def preflight_ip_families(
     host_ipv6_addresses: Sequence[str],
     ipv6_default_routes: str,
     ula_prefix: str,
-    swarm: bool,
+    edge: bool,
     nested: bool,
 ) -> list[str]:
     """Every reason the host cannot run the flavor ``NETWORK_IP_FAMILIES`` selects.
@@ -104,7 +110,7 @@ def preflight_ip_families(
         host_ipv6_addresses: ``ansible_facts['all_ipv6_addresses']``.
         ipv6_default_routes: the stdout of ``ip -6 route show default table all``.
         ula_prefix: ``NETWORK_ULA_PREFIX``.
-        swarm: ``IS_SWARM_MODE | bool``.
+        edge: ``IS_STACK_HOST | bool``.
         nested: ``DOCKER_IN_CONTAINER | bool``.
     """
     return family_errors(
@@ -113,7 +119,7 @@ def preflight_ip_families(
         list(host_ipv6_addresses),
         str(ipv6_default_routes),
         str(ula_prefix),
-        bool(swarm),
+        bool(edge),
         bool(nested),
     )
 
@@ -199,14 +205,127 @@ def preflight_migration_stacks(
     )
 
 
+def _network_inspect(probe: Mapping[str, Any], caller: str) -> list[dict[str, Any]]:
+    try:
+        return json.loads(str(probe["stdout"]))
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise AnsibleFilterError(
+            f"{caller}: unreadable network inspect: {exc}"
+        ) from exc
+
+
+def preflight_swarm_networks(
+    networks: Mapping[str, Any], relocatable: Sequence[str], replace_gateway: Any
+) -> dict[str, list[str]]:
+    """The networks a swarm migration empties on a host, and who removes them.
+
+    Args:
+        networks: the registered ``container network inspect`` of the host's
+            networks.
+        relocatable: ``lookup('network_ownership', ...).relocatable``.
+        replace_gateway: whether the host's ``docker_gwbridge`` is removed.
+    """
+    return swarm_networks(
+        _network_inspect(networks, "preflight_swarm_networks"),
+        [str(name) for name in relocatable],
+        bool(replace_gateway),
+    )
+
+
+def preflight_swarm_migration_stacks(
+    results: Sequence[Mapping[str, Any]],
+    networks: Mapping[str, Any],
+    moved: Sequence[str],
+    every_stack: Any,
+    entities: Sequence[str],
+) -> dict[str, list[str]]:
+    """The swarm stacks a migration removes, and the services it cannot.
+
+    Args:
+        results: the registered loop results of ``container service inspect
+            --format '{{json .}}'`` per service of the swarm.
+        networks: the registered ``container network inspect`` of the
+            manager's networks.
+        moved: the names of the swarm networks the migration removes.
+        every_stack: whether ``docker_gwbridge`` is removed on some node.
+        entities: the entities every host of the play deploys.
+    """
+    try:
+        services = [json.loads(str(result["stdout"])) for result in results]
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise AnsibleFilterError(
+            f"preflight_swarm_migration_stacks: unreadable service inspect: {exc}"
+        ) from exc
+    return swarm_migration_stacks(
+        services,
+        _network_inspect(networks, "preflight_swarm_migration_stacks"),
+        [str(name) for name in moved],
+        bool(every_stack),
+        [str(entity) for entity in entities],
+    )
+
+
+def preflight_swarm_gateway_plan(
+    nodes: Sequence[str],
+    hostvars: Mapping[str, Any],
+    ipv6_active: Any,
+) -> dict[str, list[str]]:
+    """Which swarm nodes get a ``docker_gwbridge`` of the selected flavor.
+
+    Args:
+        nodes: ``groups['svc-swarm-node']``.
+        hostvars: ``hostvars``; each node holds the registered
+            ``preflight_swarm_gateway`` probe.
+        ipv6_active: ``NETWORK_IPV6_ACTIVE``.
+    """
+    if not isinstance(ipv6_active, bool):
+        raise AnsibleFilterError(
+            "preflight_swarm_gateway_plan: ipv6_active must be a boolean, "
+            f"got {ipv6_active!r}"
+        )
+    probes: dict[str, str | None] = {}
+    for node in nodes:
+        probe = (hostvars.get(node) or {}).get("preflight_swarm_gateway")
+        probes[str(node)] = (
+            str(probe["stdout"]).strip() if probe and "stdout" in probe else None
+        )
+    try:
+        return swarm_gateway_plan(probes, ipv6_active)
+    except ValueError as exc:
+        raise AnsibleFilterError(f"preflight_swarm_gateway_plan: {exc}") from exc
+
+
+def preflight_hosts_union(
+    hosts: Sequence[str], hostvars: Mapping[str, Any], name: str
+) -> list[str]:
+    """The sorted union of one list fact over several hosts.
+
+    Args:
+        hosts: the hosts to read.
+        hostvars: ``hostvars``.
+        name: the fact every host holds as a list.
+    """
+    union: set[str] = set()
+    for host in hosts:
+        facts = hostvars.get(host) or {}
+        if name not in facts:
+            raise AnsibleFilterError(f"preflight_hosts_union: {host} lacks {name}")
+        union.update(str(entry) for entry in facts[name])
+    return sorted(union)
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_address_plan": preflight_address_plan,
             "preflight_disk_usage": preflight_disk_usage,
+            "preflight_hosts_union": preflight_hosts_union,
             "preflight_ip_families": preflight_ip_families,
             "preflight_migration_stacks": preflight_migration_stacks,
             "preflight_plan_agreement": preflight_plan_agreement,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
+            "preflight_swarm_gateway_plan": preflight_swarm_gateway_plan,
+            "preflight_swarm_migration_stacks": preflight_swarm_migration_stacks,
+            "preflight_swarm_networks": preflight_swarm_networks,
         }
