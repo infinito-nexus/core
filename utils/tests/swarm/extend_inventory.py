@@ -55,6 +55,7 @@ _WORKERS = (
 )
 _NFS_SERVER = f"{_PREFIX}{_NAMES['INFINITO_SWARM_NFS_NAME']}"
 _BACKUP = f"{_PREFIX}{_NAMES['INFINITO_SWARM_BACKUP_NAME']}"
+_MANAGER_ONLY_VARS = ("NETWORK_MODE", "NETWORK_IP_FAMILIES")
 
 
 def _host_topology(app_id: str) -> list[tuple[str, str]]:
@@ -154,18 +155,22 @@ def main() -> int:
     dump_yaml(str(backup_path), backup_inv)
     print(backup_path.read_text())  # nocheck: cache-read
 
-    drop_backup_network_mode(inv_path.parent)
+    drop_backup_manager_vars(inv_path.parent)
     return 0
 
 
-def drop_backup_network_mode(inv_dir: str | Path) -> None:
-    """
+def drop_backup_manager_vars(inv_dir: str | Path) -> None:
+    """Drop the manager's ``_MANAGER_ONLY_VARS`` from the backup host's copy.
+
     Args:
         inv_dir: the inventory directory holding ``host_vars``.
     """
     path = Path(inv_dir) / "host_vars" / f"{_BACKUP}.yml"
     variables = load_yaml_any(str(path), default_if_missing={})
-    if variables.pop("NETWORK_MODE", None) is not None:
+    present = [name for name in _MANAGER_ONLY_VARS if name in variables]
+    for name in present:
+        del variables[name]
+    if present:
         dump_yaml(str(path), variables)
 
 
