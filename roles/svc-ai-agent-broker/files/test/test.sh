@@ -150,7 +150,7 @@ fi
 proxy_output="$(proxy_probe)"
 echo "${proxy_output}"
 for expected in "exec 403" "binds 403" "mounts 403" "service_mounts 403" "delete 405"; do
-	printf '%s\n' "${proxy_output}" | grep -qx "${expected}" ||
+	grep -qx "${expected}" <<<"${proxy_output}" ||
 		fail "the socket proxy answered '$(printf '%s\n' "${proxy_output}" | grep "^${expected%% *} ")', expected '${expected}'"
 done
 

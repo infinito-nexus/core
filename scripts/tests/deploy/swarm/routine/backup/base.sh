@@ -218,7 +218,7 @@ if ! docker exec "${BACKUP_NODE}" bash "${TRIGGER_UNITS}" 'svc-bkp-local-2-devic
 	echo "FAILURE: local-2-device unit missing or failed on ${BACKUP_NODE} (role not deployed?)"
 	exit 1
 fi
-if ! docker exec "${BACKUP_NODE}" find "${DEV_DEST}" -name "${DR_MARKER}" 2>/dev/null | grep -q .; then
+if ! docker exec "${BACKUP_NODE}" sh -c "find '${DEV_DEST}' -name '${DR_MARKER}' -print -quit 2>/dev/null | grep -q ."; then
 	echo "FAILURE: marker missing on the encrypted USB after the unit sync (expected under ${DEV_DEST})"
 	docker exec "${BACKUP_NODE}" find "${DEV_MOUNT}" -maxdepth 5 2>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	exit 1
