@@ -50,7 +50,7 @@ atmo:
   custom: true
   name: atmo
   repository: https://github.com/flo-bit/atmo-events.git
-  ref: 83e3d1067a5c13de2e850ad290f62de82a727923
+  ref: 3fa71d4e910b2fcab12124ded3ff47402efd1517
   ports:
     local:
       http: 7990
