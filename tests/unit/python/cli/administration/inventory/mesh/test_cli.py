@@ -143,6 +143,34 @@ class TestMeshCli(unittest.TestCase):
         self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
         self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
 
+    def _diverge_one_copy(self, replacement: str) -> None:
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        path = self.host_vars / "swarm-wrk-02.yml"
+        path.write_text(
+            self._text("swarm-wrk-02").replace("2001:db8::1", replacement),
+            encoding="utf-8",
+        )
+
+    def test_conflicting_stored_endpoints_are_refused_without_an_override(self):
+        self._diverge_one_copy("2001:db8::9")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(main(self._argv()), 1)
+        self.assertIn("swarm-mgr-01", stderr.getvalue())
+        self.assertIn("swarm", stderr.getvalue())
+
+    def test_a_half_finished_reset_to_the_hostname_is_refused(self):
+        self._diverge_one_copy("swarm-mgr-01")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(self._argv()), 1)
+
+    def test_an_explicit_endpoint_settles_conflicting_stored_copies(self):
+        self._diverge_one_copy("2001:db8::9")
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
+            with self.subTest(spoke=spoke):
+                self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by(spoke))
+
     def test_a_former_members_snapshot_does_not_restore_an_old_endpoint(self):
         self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
         snapshot = self._text("swarm-wrk-01")

@@ -156,18 +156,27 @@ def existing_addresses(
 
 
 def existing_endpoints(
-    host_vars_dir: Path, hosts: list[str], mesh_name: str
+    host_vars_dir: Path,
+    hosts: list[str],
+    mesh_name: str,
+    overridden: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """
     Args:
         host_vars_dir: directory holding one ``<host>.yml`` per member.
         hosts: every host whose own entry lists peers to read.
         mesh_name: the mesh whose peer entries are read.
+        overridden: hosts whose endpoint the operator sets explicitly, so
+            their stored copies are not read.
 
     Returns:
         hostname to its stored endpoint, absent where peers dial the hostname.
+
+    Raises:
+        ValueError: the members hold differing endpoints for one host, as an
+            interrupted update leaves them, naming the mesh and the host.
     """
-    found: dict[str, str] = {}
+    seen: dict[str, dict[str, list[str]]] = {}
     for host in sorted(hosts):
         path = host_vars_path(host_vars_dir, host)
         if not path.exists():
@@ -175,13 +184,41 @@ def existing_endpoints(
         entry = owned_interface(
             load_document(path).get("applications", {}), host, mesh_name
         )
-        for peer in (entry or {}).get("peers") or []:
-            if not isinstance(peer, dict):
-                continue
-            peer_host = peer.get("host")
-            endpoint = peer.get("endpoint")
-            if isinstance(endpoint, str) and endpoint.strip() not in ("", peer_host):
-                found.setdefault(peer_host, endpoint.strip())
+        for peer_host, endpoint in _stored_peer_endpoints(entry, overridden):
+            seen.setdefault(peer_host, {}).setdefault(endpoint, []).append(host)
+    return _settled_endpoints(mesh_name, seen)
+
+
+def _stored_peer_endpoints(entry, overridden: frozenset[str]):
+    for peer in (entry or {}).get("peers") or []:
+        if not isinstance(peer, dict):
+            continue
+        peer_host = peer.get("host")
+        endpoint = peer.get("endpoint")
+        if peer_host in overridden or not isinstance(endpoint, str):
+            continue
+        if endpoint.strip():
+            yield peer_host, endpoint.strip()
+
+
+def _settled_endpoints(
+    mesh_name: str, seen: dict[str, dict[str, list[str]]]
+) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for peer_host, holders in seen.items():
+        if len(holders) > 1:
+            listing = "; ".join(
+                f"{endpoint} on {', '.join(sorted(on))}"
+                for endpoint, on in sorted(holders.items())
+            )
+            raise ValueError(
+                f"mesh '{mesh_name}': the members disagree on the endpoint of "
+                f"{peer_host} ({listing}); rerun with --endpoint "
+                f"{peer_host}=ADDRESS to settle it"
+            )
+        endpoint = next(iter(holders))
+        if endpoint != peer_host:
+            found[peer_host] = endpoint
     return found
 
 

@@ -165,7 +165,9 @@ def _plan_meshes(
             controller=controller,
             endpoints=endpoints,
             addresses=existing_addresses(host_vars_dir, all_hosts, spec.name),
-            stored_endpoints=existing_endpoints(host_vars_dir, current, spec.name),
+            stored_endpoints=existing_endpoints(
+                host_vars_dir, current, spec.name, frozenset(endpoints)
+            ),
         )
         keyed_here.update({member.host: member.public_key for member in mesh.members})
         meshes.append(mesh)
