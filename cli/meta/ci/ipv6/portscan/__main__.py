@@ -4,7 +4,7 @@ import argparse
 
 from cli.meta.ci.ipv6.reachability import run
 
-from . import probe
+from . import edge_ports, probe
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -26,12 +26,22 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="The image of the client, a Python.",
     )
+    p.add_argument(
+        "--edge",
+        action="store_true",
+        help=(
+            "The container is a Swarm manager whose edge publishes its public "
+            "ports in mode: host; each must be open on both addresses."
+        ),
+    )
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    report = probe(run, args.container, args.client)
+    report = probe(
+        run, args.container, args.client, edge_ports() if args.edge else frozenset()
+    )
     for address in (report.ipv4, report.ipv6):
         ports = " ".join(map(str, sorted(report.tcp[address]))) or "none"
         print(f"[portscan] tcp open on {address}: {ports}")
