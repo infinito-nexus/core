@@ -31,13 +31,13 @@ class _Stub:
         return [self.payload]
 
 
-def _run(lookup, domains, applications, variables):
+def _run(lookup, domains, applications, variables, **kwargs):
     payloads = {"domains": _Stub(domains), "applications": _Stub(applications)}
     with mock.patch(
         "plugins.lookup.redirect_uris.lookup_loader.get",
-        side_effect=lambda name, **kwargs: payloads[name],
+        side_effect=lambda name, **_: payloads[name],
     ):
-        return lookup.run([], variables=variables)
+        return lookup.run([], variables=variables, **kwargs)
 
 
 class TestBuildRedirectUris(unittest.TestCase):
@@ -249,14 +249,20 @@ class TestRedirectUrisLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             self.lookup.run([], variables={"TLS_ENABLED": True})
 
-    def test_group_names_scope_the_registered_consumers(self):
-        result = _run(
+    def _scoped(self, **kwargs):
+        return _run(
             self.lookup,
             {"deployed": "a.example.org", "parked": "b.example.org"},
             {"deployed": SSO, "parked": SSO},
             {"TLS_ENABLED": True, "group_names": ["deployed"]},
+            **kwargs,
         )
-        self.assertEqual(result, [["https://a.example.org/*"]])
+
+    def test_group_names_scope_the_registered_consumers(self):
+        self.assertEqual(self._scoped(), [["https://a.example.org/*"]])
+
+    def test_an_empty_wildcard_yields_bare_origins(self):
+        self.assertEqual(self._scoped(wildcard=""), [["https://a.example.org"]])
 
     def test_a_templated_flag_that_renders_false_registers_nothing(self):
         self.lookup._templar = Templar(loader=DataLoader())
