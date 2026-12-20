@@ -18,13 +18,18 @@ function argumentsFor(schema) {
   return Object.fromEntries(names.map((name) => [name, valueFor(properties[name] || {})]));
 }
 
+function needsNoArguments(tool) {
+  return Object.keys(argumentsFor(tool.function.parameters)).length === 0;
+}
+
 function toolCall(body) {
   const tools = Array.isArray(body.tools) ? body.tools.filter((tool) => tool && tool.function) : [];
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const last = messages[messages.length - 1];
   if (tools.length === 0 || body.tool_choice === "none" || (last && last.role === "tool")) return null;
   const pinned = body.tool_choice && body.tool_choice.function && body.tool_choice.function.name;
-  const tool = tools.find((candidate) => candidate.function.name === pinned) || tools[0];
+  const tool =
+    tools.find((candidate) => candidate.function.name === pinned) || tools.find(needsNoArguments) || tools[0];
   return {
     id: CALL_ID,
     type: "function",
