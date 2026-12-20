@@ -19,7 +19,7 @@ As a contributor changing one role, I want every test that concerns only that ro
 3. **Unit-test duty for `py`, `php`, `js`, `rb`, `sh` and script templates `*.<ext>.j2`, existing gaps on a shrink-only baseline.** Shell is tested through pytest with a subprocess. Rejected: excluding templates, a hard fail without baseline, bats for shell.
 4. **E2E moves to `tests/e2e/playwright/` and `tests/e2e/cli/`.** Rejected: keeping them under `files/`, which splits a role's tests across two places.
 5. **Selector first, then `git mv` per kind.** The move lands after [141](141-fingerprint-test-selection-with-passledger.md) is integrated. Rejected: moving first, role by role, big bang in one commit.
-6. **Hard cut without a freeze, guarded by permanent layout tests written first.** The move lands and the lints are active at once; open branches resolve their conflicts at their next merge. A test another branch adds at an old location after the move raises no git conflict, so permanent lints catch it and name the new path (operator pick on decision 8f3690e7, 2026-12-20). The lints cover every rule that stays fast: old locations, the kind and language grammar below `roles/<role>/tests/`, references to old paths, and `covers:` lines naming another role. Rejected: a transition period collecting both locations, a freeze window, transition lints removed after a deadline.
+6. **Hard cut without a freeze, guarded by permanent layout tests written first.** The move lands and the lints are active at once; open branches resolve their conflicts at their next merge. A test another branch adds at an old location after the move raises no git conflict, so permanent lints catch it and name the new path (operator pick on decision 8f3690e7, 2026-12-20). The lints cover every rule that stays fast: old locations, also in the Python package spelling of a role (`web_app_keycloak`), the kind and language grammar below `roles/<role>/tests/`, and references to old paths, also as a glob over every language (`tests/unit/*/roles/<role>/**`). A `covers:` line naming another role is no finding, since decision 2 counts it as a dependency on that role's interface. Only the relocate tool, which carries open branches across the move, is removed by 2027-03-20 ([#4424](https://github.com/infinito-nexus/core/issues/4424)). Rejected: a transition period collecting both locations, a freeze window, transition lints removed after a deadline.
 7. **Delivery as one collective pull request against `main`.** Work happens in the side clone `feature/tests-role-local` on `main`; one commit per step (layout tests, move, runners, lints) keeps the review and `git log --follow` readable (operator pick on decision fd738b2a, 2026-12-20). Rejected: patches to Stage 2.0 on the IAM head, which reached `main`; one pull request per kind.
 
 ## Approach
@@ -62,38 +62,38 @@ flowchart TD
 
 ### Layout
 
-- [ ] `find tests -path '*/roles/<role>/*'` matches no file for any directory name that exists under `roles/`.
-- [ ] Every file formerly under `tests/unit/<lang>/roles/<role>/<rel>` exists at `roles/<role>/tests/unit/<lang>/<rel>`, and `git log --follow` on a sample of three moved files shows their history before the move.
-- [ ] Every role-named folder of `tests/integration/roles/` exists at `roles/<role>/tests/integration/python/`; `tests/integration/roles/` keeps only cross-role folders.
-- [ ] `roles/<role>/files/playwright/` and `roles/<role>/files/test/` no longer exist for any role; their content lives at `roles/<role>/tests/e2e/playwright/` and `roles/<role>/tests/e2e/cli/`.
-- [ ] The move script is a tracked file, classifies a test by the role segment of its path, and a unit test proves it leaves a cross-role folder such as `tests/integration/roles/meta/` in place.
+- [x] `find tests -path '*/roles/<role>/*'` matches no file for any directory name that exists under `roles/`, nor for its Python package spelling.
+- [x] Every file formerly under `tests/unit/<lang>/roles/<role>/<rel>` exists at `roles/<role>/tests/unit/<lang>/<rel>`, and `git log --follow` on a sample of three moved files shows their history before the move.
+- [x] Every role-named folder of `tests/integration/roles/` exists at `roles/<role>/tests/integration/python/`; `tests/integration/roles/` keeps only cross-role folders.
+- [x] `roles/<role>/files/playwright/` and `roles/<role>/files/test/` no longer exist for any role; their content lives at `roles/<role>/tests/e2e/playwright/` and `roles/<role>/tests/e2e/cli/`.
+- [x] The move script is a tracked file, classifies a test by the role segment of its path, and a unit test proves it leaves a cross-role folder such as `tests/integration/roles/meta/` in place.
 
 ### Runners
 
 - [ ] `scripts/tests/code/run.sh` collects `tests/<kind>` and every `roles/*/tests/<kind>/python` for the suite it runs; `make test-unit-python` reports the same number of collected items before and after the move.
 - [ ] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` collect from `roles/*/tests/unit/<lang>` as well; each suite reports the same test count before and after the move.
-- [ ] `roles/test-e2e-playwright` and `roles/test-e2e-cli` read the specs from `tests/e2e/playwright/` and `tests/e2e/cli/`, and `scripts/tests/e2e/rerun-spec.sh` resolves the new path.
-- [ ] No tracked file outside `docs/architecture/decisions/` and this requirement references `files/playwright` or `files/test/`: `git grep -nE 'files/(playwright|test/)'` returns only those.
+- [x] `roles/test-e2e-playwright` and `roles/test-e2e-cli` read the specs from `tests/e2e/playwright/` and `tests/e2e/cli/`, and `scripts/tests/e2e/rerun-spec.sh` resolves the new path.
+- [x] No tracked file outside the history (`docs/requirements/`, `docs/architecture/decisions/`, `CHANGELOG`) and the generated translation catalogs (`locale/`) references an old e2e directory: `git grep -nE 'files/(playwright|test)/'` returns only those and the fixtures of the relocate tool's tests, which carry `nocheck: test-layout`.
 
 ### Lints
 
-- [ ] `tests/lint/filesystem/test_mirrored_unit_tests.py` maps `roles/<role>/files/<rel>` to `roles/<role>/tests/unit/<lang>/files/<rel>`, keeps the `nocheck: mirrored-unit-test` exemption, and still fails a file that carries both a test and an exemption.
-- [ ] The unit-test duty covers `*.py`, `*.php`, `*.js`, `*.rb`, `*.sh` and `*.<ext>.j2` script templates; existing gaps are listed in a baseline file the lint fails on when an entry is added or when a listed file gained a test.
-- [ ] A layout lint fails a test under `tests/` whose path names a single existing role and names its role-local path, a path under `roles/<role>/tests/` outside the kind and language grammar, and a reference to an old test location outside the requirement history.
+- [x] `tests/lint/filesystem/test_mirrored_unit_tests.py` maps `roles/<role>/files/<rel>` to `roles/<role>/tests/unit/<lang>/files/<rel>`, keeps the `nocheck: mirrored-unit-test` exemption, and still fails a file that carries both a test and an exemption.
+- [x] The unit-test duty covers `*.py`, `*.php`, `*.js`, `*.rb`, `*.sh` and `*.<ext>.j2` script templates through the mirror rules of `[tool.passledger]`; a shell script or shell template is tested by pytest with a subprocess below `tests/integration/python/`. Existing gaps are listed in `tests/unit/mirror-baseline.txt`; `tests/lint/repository/test_passledger_lint.py` runs `passledger lint` and fails when the baseline grows past its ceiling or when a listed file gained a test.
+- [x] A layout lint fails a test under `tests/` whose path names a single existing role and names its role-local path, a path under `roles/<role>/tests/` outside the kind and language grammar, and a reference to an old test location outside the requirement history.
 - [ ] `tests/lint/filesystem/test_init_files.py` and `tests/lint/repository/structure/test_prefix_grouped_files.py` pass on the new layout.
 
 ### Hand-over
 
-- [ ] `make quality-high` is green on the exact sidetree head, run through `queue.py hold`.
+- [ ] `make quality-high` is green on the exact branch head, run through `queue.py hold`.
 - [ ] One pull request against `main` carries the whole move, and its CI is green.
 - [ ] A radio newsletter told every agent the old paths and the new ones on the day the move landed.
 
 ### Tests
 
 - **Unit**
-  - [ ] The move script's classifier has a test with one single-role path, one cross-role path and one path whose segment names no existing role.
-  - [ ] The layout lint has a test with a fixture tree holding one misplaced single-role test and one misplaced cross-role test, and fails on each.
+  - [x] The move script's classifier has a test with one single-role path, one cross-role path and one path whose segment names no existing role.
+  - [x] The layout lint has a test with a fixture holding one single-role test at an old location and one cross-role test, and reports only the single-role one, since the folder decides the role (decision 2).
 - **Integration**
-  - [ ] `make test` on the sidetree head is green with the moved tree, and the per-suite collected counts equal those of the base `7403fdf3fec1b9270537e87cb657e35145a88d8a`, the `main` commit the move starts from.
+  - [ ] The test jobs of the collective pull request are green, and each suite's collected count equals that of the `main` commit last merged into the branch plus the tests the branch adds.
 - **E2E**
-  - [ ] The fork CI run of the delivered IAM head shows a Playwright spec of one moved role with a `✓` line, read from `tests/e2e/playwright/`.
+  - [ ] The CI run of the collective pull request shows a Playwright spec of one moved role with a `✓` line, read from `tests/e2e/playwright/`.
