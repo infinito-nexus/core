@@ -56,8 +56,28 @@
   reason: The Sidekiq health server listens on loopback only, where its one client, the container's healthcheck, connects.
 - kind: bind
   path: /opt/compose/*/.env/env
-  line: '^\+(API_HOST|BROKER_HOST|TRANSLATE_HOST)=0\.0\.0\.0$'
+  line: '^\+(API_HOST|BROKER_HOST|TRANSLATE_HOST|TOR_SMTP_LISTEN_HOST)=0\.0\.0\.0$'
   reason: The listener reads its address from the render instead of its code, which held the same 0.0.0.0.
+- kind: bind
+  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
+  line: '^-(LISTEN_HOST = os\.environ\.get\("TOR_SMTP_LISTEN_HOST", "0\.0\.0\.0"\)  # noqa: S104 .*|# nocheck: environ-get-default .*)$'
+  reason: The gateway's own 0.0.0.0 default goes, since the render now supplies TOR_SMTP_LISTEN_HOST.
+- kind: bind
+  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
+  line: '^\+LISTEN_HOST = os\.environ\["TOR_SMTP_LISTEN_HOST"\]$'
+  reason: The gateway requires the bind address from the render, which holds the 0.0.0.0 its default held.
+- kind: bind
+  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
+  line: '^[-+](Environment \(compose supplies the first (four|five) from the role config; the last( two)?|carr(y|ies) (operational defaults|an operational default)\):|\s+TOR_SMTP_LISTEN_HOST\s+bind address .*|\s+both families)$'
+  reason: The gateway's docstring lists TOR_SMTP_LISTEN_HOST among the variables compose supplies.
+- kind: redeploy
+  path: /run/svc-storage-nfs-client/probe/.svc-storage-nfs-client-probe.*
+  line: '^[-+]probed-at=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
+  reason: Every deploy stamps the NFS probe file with the time it probed.
+- kind: redeploy
+  path: /opt/compose/*/compose.yml
+  line: '^[-+]\s+infinito\.image-id: sha256:[0-9a-f]{64}$'
+  reason: A swarm stack pins the ID of every image it builds, and a rebuild from this commit's checkout may yield a new one.
 - kind: bind
   path: /opt/compose/*/.env/env
   line: '^\+BRIDGY_BIND=0\.0\.0\.0:\d+$'
