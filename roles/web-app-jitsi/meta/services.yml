@@ -157,7 +157,7 @@ keycloak_adapter:
   shared: false
   name: jitsi-keycloak-adapter
   image: denoland/deno
-  version: "2.8.3"
+  version: "2.9.9"
   custom: true
   repository: https://github.com/nordeck/jitsi-keycloak-adapter.git
   ref: v20260623
