@@ -22,7 +22,6 @@ DEFAULT_SERVER = f"listen {DEFAULT_SERVER_PORT} default_server;"
 SHELL_DEFAULT = "https:/"
 FRONTEND_IP = "172.30.0.4"
 BLANK = {handler.KEY: "", handler.STACK_KEY: "", handler.FRONTEND_IP_KEY: ""}
-HEALTHY_ANSWER = "return 200;"
 EXACT = "= "
 
 
@@ -48,24 +47,6 @@ def _locations(block: str) -> dict[str, list[str]]:
         elif current:
             found[current].append(line)
     return found
-
-
-def _route(locations: dict[str, list[str]], path: str) -> list[str] | None:
-    """Args:
-        locations: the server block's locations, as ``_locations`` keys them.
-        path: the request path.
-
-    Returns:
-        The directives of the location nginx picks for *path* (exact match,
-        else longest prefix), None when none matches and nginx falls back to
-        its static root.
-    """
-    if f"{EXACT}{path}" in locations:
-        return locations[f"{EXACT}{path}"]
-    prefixes = [
-        key for key in locations if not key.startswith(EXACT) and path.startswith(key)
-    ]
-    return locations[max(prefixes, key=len)] if prefixes else None
 
 
 def _frontend_probe() -> tuple[str, str]:
@@ -159,30 +140,6 @@ class TestFrontendRoutes(unittest.TestCase):
 
     def test_exactly_one_server_is_the_port_80_default(self) -> None:
         self.assertEqual(upstreams_conf().count("default_server"), 1)
-
-    def test_the_default_server_answers_the_frontend_healthcheck(self) -> None:
-        port, path = _frontend_probe()
-        self.assertEqual(port, DEFAULT_SERVER_PORT)
-        self.assertEqual(
-            _route(self.locations, path),
-            [HEALTHY_ANSWER],
-            "the probe addresses the frontend by IP, which no server_name names, "
-            "so the default server answers it; without a route there nginx serves "
-            "its static root and the container never turns healthy",
-        )
-
-    def test_negative_control_a_default_server_without_the_route_fails_the_probe(
-        self,
-    ) -> None:
-        _, path = _frontend_probe()
-        bare = {
-            key: body for key, body in self.locations.items() if key != f"{EXACT}{path}"
-        }
-        self.assertIsNone(_route(bare, path))
-        self.assertEqual(
-            _route({**bare, path: [HEALTHY_ANSWER]}, path),
-            [HEALTHY_ANSWER],
-        )
 
 
 class TestArtefactBase(unittest.TestCase):

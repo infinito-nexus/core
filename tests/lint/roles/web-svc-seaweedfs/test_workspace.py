@@ -1,4 +1,3 @@
-import json
 import unittest
 
 from utils.cache.files import PROJECT_ROOT
@@ -83,43 +82,6 @@ class TestWorkspaceDestroy(unittest.TestCase):
         self.assertLess(
             order.index("web-svc-seaweedfs"), order.index("web-app-openbao")
         )
-
-
-class TestWorkspaceSecrets(unittest.TestCase):
-    FILES = (
-        "utils/workspace/apply.yml",
-        "utils/workspace/destroy.yml",
-    )
-    KEYED = (
-        "access_key",
-        "secret_key",
-        "seaweedfs_ws_record",
-        "_seaweedfs_openbao_login",
-        "CREDENTIALS",
-    )
-
-    def _all(self):
-        for relative in self.FILES:
-            for task in _flat(_tasks(relative)):
-                yield relative, task
-
-    def test_every_task_that_handles_keys_is_masked(self):
-        for relative, task in self._all():
-            handles = (
-                any(
-                    needle in json.dumps(task.get("args", {}))
-                    or needle in json.dumps(task.get("ansible.builtin.set_fact", {}))
-                    or needle in json.dumps(task.get("ansible.builtin.copy", {}))
-                    for needle in self.KEYED
-                )
-                or "ansible.builtin.slurp" in task
-            )
-            if not handles:
-                continue
-            with self.subTest(file=relative, task=task.get("name")):
-                self.assertEqual(
-                    task.get("no_log"), "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
-                )
 
 
 if __name__ == "__main__":

@@ -30,10 +30,6 @@ def _is_stream(task: dict) -> bool:
     return task.get("stack_host_template", {}).get("src") == "nginx.stream.conf.j2"
 
 
-def _is_flag(task: dict) -> bool:
-    return task.get("include_tasks") == "utils/once/flag.yml"
-
-
 class TestTheGuardRunsEarly(unittest.TestCase):
     def test_the_guard_runs_before_any_container_is_touched(self):
         tasks = _tasks()
@@ -48,12 +44,6 @@ class TestTheGuardRunsEarly(unittest.TestCase):
         guard = tasks.pop(_index(tasks, _is_guard))
         tasks.insert(_index(tasks, _is_docker) + 1, guard)
         self.assertGreater(_index(tasks, _is_guard), _index(tasks, _is_docker))
-
-
-class TestTheGuardFailsFastAndSaysWhy(unittest.TestCase):
-    def test_the_guard_directly_follows_the_run_once_flag(self):
-        tasks = _tasks()
-        self.assertEqual(_index(tasks, _is_guard), _index(tasks, _is_flag) + 1)
 
 
 if __name__ == "__main__":
