@@ -4,11 +4,12 @@ import argparse
 import ipaddress
 import sys
 from collections import Counter
+from pathlib import Path
 
 from utils.networks.plan import role_index_pool
 
 from .allow import allowance_for, read_allowances
-from .diffs import FileChange, read_changes
+from .diffs import FileChange, read_changes, with_stack_files
 from .scheme import declared_moves, into_pool, moves, read_networks, translate
 
 SHOWN = 10
@@ -20,7 +21,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "Fail when this commit's deploy over the release rewrote a rendered "
             "file beyond the subnet moves and the allowlisted changes. Prints "
-            "paths, counts and log line numbers, never a line's content."
+            "paths, counts and line numbers, never a line's content."
         ),
     )
     p.add_argument("--log", required=True, help="Output of this commit's deploy.")
@@ -35,6 +36,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Network listing after this commit's deploy.",
     )
     p.add_argument("--allow", required=True, help="Allowlist YAML.")
+    p.add_argument(
+        "--stacks-before",
+        help=(
+            "Swarm only: one directory per node holding its stack files under "
+            "their absolute paths after the release deploy."
+        ),
+    )
+    p.add_argument(
+        "--stacks-after",
+        help="Swarm only: the same after this commit's deploy.",
+    )
     return p
 
 
@@ -45,11 +57,18 @@ def _size(change: FileChange) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if bool(args.stacks_before) != bool(args.stacks_after):
+        parser.error("--stacks-before and --stacks-after go together")
     changes = read_changes(args.log)
     if changes is None:
         print(f"[parity] {args.log} holds no sync pass to compare", file=sys.stderr)
         return 1
+    if args.stacks_before:
+        changes = with_stack_files(
+            changes, Path(args.stacks_before), Path(args.stacks_after)
+        )
     along = into_pool(
         moves(read_networks(args.networks_before), read_networks(args.networks_after))
         + declared_moves(changes),
@@ -89,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
                     f" and {len(numbers) - SHOWN} more" if len(numbers) > SHOWN else ""
                 )
                 print(
-                    f"[parity]   unexplained {side} at log lines "
+                    f"[parity]   unexplained {side} at {change.where} "
                     f"{', '.join(numbers[:SHOWN])}{more}"
                 )
 
