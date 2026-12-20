@@ -255,6 +255,7 @@ if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
 	_parity_dir="$(mktemp -d)"
 	echo "==> upgrade: networks of ${INFINITO_UPGRADE_FROM} on every node"
 	upgrade_swarm_networks | tee "${_parity_dir}/networks-before"
+	upgrade_swarm_stack_files "${_parity_dir}/stacks-before"
 	_volumes_before="$(upgrade_swarm_volumes)"
 	if [ -z "${_volumes_before}" ]; then
 		echo "[ERROR] ${INFINITO_UPGRADE_FROM} left no named volume on the nodes for the upgrade to keep" >&2
@@ -264,6 +265,7 @@ if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
 	matrix_run "${INFINITO_UPGRADE_FROM}" | tee "${_parity_dir}/deploy.log"
 	echo "==> upgrade: networks after the migration from ${INFINITO_UPGRADE_FROM}"
 	upgrade_swarm_networks | tee "${_parity_dir}/networks-after"
+	upgrade_swarm_stack_files "${_parity_dir}/stacks-after"
 	_volumes_lost="$(comm -23 <(printf '%s\n' "${_volumes_before}") <(upgrade_swarm_volumes))"
 	if [ -n "${_volumes_lost}" ]; then
 		echo "[ERROR] The upgrade from ${INFINITO_UPGRADE_FROM} lost or recreated these named volumes:" >&2
@@ -276,7 +278,9 @@ if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
 		--log "${_parity_dir}/deploy.log" \
 		--networks-before "${_parity_dir}/networks-before" \
 		--networks-after "${_parity_dir}/networks-after" \
-		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml"
+		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml" \
+		--stacks-before "${_parity_dir}/stacks-before" \
+		--stacks-after "${_parity_dir}/stacks-after"
 else
 	matrix_run ""
 fi
