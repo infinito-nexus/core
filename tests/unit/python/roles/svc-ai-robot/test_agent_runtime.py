@@ -97,7 +97,7 @@ class TestAgentRuntime(unittest.TestCase):
             self.assertNotIn("devices", hotplug, role)
             self.assertEqual(
                 hotplug.get("x-infinito-hotplug"),
-                [{"glob": "/dev/video*", "major": 81, "bus": "usb"}],
+                [HOTPLUG_CLASSES["video4linux"]],
                 role,
             )
             static = _service(template, role, "incus-container")
