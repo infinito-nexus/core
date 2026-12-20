@@ -2,5 +2,3 @@
 meshes: []
 local:
   index: 50
-ipv6:
-  state: verified
