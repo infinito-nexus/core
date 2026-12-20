@@ -204,7 +204,7 @@ add_role "$self_service_role_dn" self-service "Allows users to edit their own in
 revoke_stale
 user_rdn_attribute="${FD_USER_RDN%%=*}"
 user_rdn_value="${FD_USER_RDN#*=}"
-manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_ADMIN_DN"))))"
+manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_ADMIN_DN")))(!(memberOf=$(filter_escape "$FD_ADMINISTRATOR_GROUP_DN"))))"
 users_container="(&(objectClass=organizationalUnit)(${user_rdn_attribute}=$(filter_escape "$user_rdn_value")))"
 
 grant "$admin_role_dn" "$FD_ADMIN_DN" subtree

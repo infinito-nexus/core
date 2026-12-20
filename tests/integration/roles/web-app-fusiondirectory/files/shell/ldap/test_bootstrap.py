@@ -17,6 +17,7 @@ SELF_SERVICE_ROLE = f"cn=self-service,{ACLROLES}"
 OLD_ADMIN = f"uid=platform_administrator,ou=users,{BASE}"
 NEW_ADMIN = f"uid=platformadmin,ou=users,{BASE}"
 BIBER = f"uid=biber,ou=users,{BASE}"
+ADMIN_MEMBER = f"uid=adminmember,ou=users,{BASE}"
 GONE = f"uid=gone,ou=users,{BASE}"
 ADMIN_GROUP = f"cn=web-app-fusiondirectory-administrator,ou=roles,{BASE}"
 USER_MANAGER_GROUP = f"cn=web-app-fusiondirectory-user-manager,ou=roles,{BASE}"
@@ -109,6 +110,12 @@ DIRECTORY = [
     },
     {"dn": NEW_ADMIN, "objectClass": ["inetOrgPerson"], "uid": ["platformadmin"]},
     {"dn": BIBER, "objectClass": ["inetOrgPerson"], "uid": ["biber"]},
+    {
+        "dn": ADMIN_MEMBER,
+        "objectClass": ["inetOrgPerson"],
+        "uid": ["adminmember"],
+        "memberof": [ADMIN_GROUP],
+    },
 ]
 
 
@@ -313,6 +320,9 @@ class TestBootstrap(unittest.TestCase):
         self.assertFalse(
             _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, NEW_ADMIN)
         )
+        self.assertFalse(
+            _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, ADMIN_MEMBER)
+        )
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, ADMIN_GROUP, NEW_ADMIN))
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, NEW_ADMIN, NEW_ADMIN))
 
@@ -331,7 +341,9 @@ class TestBootstrap(unittest.TestCase):
         broad = [e["dn"] for e in DIRECTORY if _matches(node, e)]
         self.assertIn(NEW_ADMIN, broad)
         node, _ = _parse_filter(
-            f"(&(objectClass=inetOrgPerson)(!(entryDN={NEW_ADMIN})))", 0
+            f"(&(objectClass=inetOrgPerson)(!(entryDN={NEW_ADMIN}))"
+            f"(!(memberOf={ADMIN_GROUP})))",
+            0,
         )
         narrow = [e["dn"] for e in DIRECTORY if _matches(node, e)]
         self.assertEqual([BIBER], narrow)
