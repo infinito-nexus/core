@@ -72,13 +72,38 @@ class TestAuditVerdict(unittest.TestCase):
         self.assertEqual(self.module.OK, self.marker("[1, 2]", "{broken", "", record()))
 
 
+UI = "web-app-openwebui"
+
+
+class TestConsumerVerdict(unittest.TestCase):
+    def setUp(self):
+        self.module = load()
+
+    def marker(self, *lines):
+        return self.module.consumer_verdict(list(lines), UI)[0]
+
+    def test_any_outcome_of_a_ui_call_passes(self):
+        self.assertEqual(self.module.OK, self.marker(record(consumer=UI)))
+        self.assertEqual(
+            self.module.OK,
+            self.marker(record(consumer=UI, status="upstream_error", tool="a_get")),
+        )
+
+    def test_records_of_other_consumers_keep_waiting(self):
+        self.assertEqual(
+            self.module.PENDING,
+            self.marker(record(), record(consumer="shared-bearer"), "{broken"),
+        )
+
+
 class TestAuditMain(unittest.TestCase):
-    def run_main(self, log):
+    def run_main(self, log, env_overrides=None):
         module = load()
         env = {
             "MCP_AUDIT_CONSUMER": CONSUMER,
             "MCP_CORRELATION_ID": PROBE,
             "MCP_READ_TOOL": TOOL,
+            **(env_overrides or {}),
         }
         with (
             patch.dict("os.environ", env, clear=False),
@@ -98,6 +123,16 @@ class TestAuditMain(unittest.TestCase):
         code, out = self.run_main(record(consumer="unknown") + "\n")
         self.assertEqual(1, code)
         self.assertTrue(out.startswith("REJECTED"))
+
+    def test_an_empty_correlation_id_reads_any_record_of_the_consumer(self):
+        ui_only = {"MCP_AUDIT_CONSUMER": UI, "MCP_CORRELATION_ID": ""}
+        code, _out = self.run_main(
+            record(consumer=UI, correlation_id="x") + "\n", ui_only
+        )
+        self.assertEqual(0, code)
+        code, out = self.run_main(record() + "\n", ui_only)
+        self.assertEqual(1, code)
+        self.assertTrue(out.startswith("PENDING"))
 
 
 if __name__ == "__main__":

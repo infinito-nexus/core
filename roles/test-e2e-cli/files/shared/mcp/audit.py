@@ -5,7 +5,8 @@ Reads the sidecar's log on stdin and prints one line starting with ``OK``,
 
 Environment:
     MCP_AUDIT_CONSUMER: the consumer the probe's derived bearer resolves to.
-    MCP_CORRELATION_ID: the ``X-Correlation-Id`` the probe sent.
+    MCP_CORRELATION_ID: the ``X-Correlation-Id`` the probe sent, or "" to
+        accept any record naming ``MCP_AUDIT_CONSUMER``.
     MCP_READ_TOOL:      the tool the probe called.
 """
 
@@ -67,12 +68,32 @@ def verdict(lines, consumer, correlation_id, tool):
     return PENDING, f"no ok audit record of {tool} carries {correlation_id} yet"
 
 
+def consumer_verdict(lines, consumer):
+    """Return ``(marker, message)`` for a client that sends no correlation id.
+
+    Args:
+        lines: the sidecar's log lines.
+        consumer: the consumer some record must name.
+
+    Returns:
+        ``OK`` once any tool call, in any outcome, is audited as ``consumer``,
+        else ``PENDING``: other consumers' records are no evidence against it.
+    """
+    tools = sorted(
+        {str(r.get("tool")) for r in records(lines) if r.get("consumer") == consumer}
+    )
+    if tools:
+        return OK, f"{consumer} is audited for {tools}"
+    return PENDING, f"no audit record names {consumer} yet"
+
+
 def main():
-    marker, message = verdict(
-        sys.stdin,
-        os.environ["MCP_AUDIT_CONSUMER"],
-        os.environ["MCP_CORRELATION_ID"],
-        os.environ["MCP_READ_TOOL"],
+    consumer = os.environ["MCP_AUDIT_CONSUMER"]
+    correlation_id = os.environ["MCP_CORRELATION_ID"]
+    marker, message = (
+        verdict(sys.stdin, consumer, correlation_id, os.environ["MCP_READ_TOOL"])
+        if correlation_id
+        else consumer_verdict(sys.stdin, consumer)
     )
     print(f"{marker} {message}")
     sys.exit(0 if marker == OK else 1)
