@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/resolution/priority/__main__.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile
