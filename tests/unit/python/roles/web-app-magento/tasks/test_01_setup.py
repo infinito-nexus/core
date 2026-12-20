@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import re
 import shlex
-import unittest
+import unittest.mock
 from typing import Any, ClassVar
-from unittest import mock
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
@@ -240,7 +239,9 @@ class TestLaminasFilterPin(unittest.TestCase):
         )
 
     def test_the_updater_tracks_the_laminas_filter_pin(self) -> None:
-        with mock.patch("utils.update.source.is_maintained", return_value=True):
+        with unittest.mock.patch(
+            "utils.update.source.is_maintained", return_value=True
+        ):
             tracked = {
                 entry.key
                 for entry in collect_entries(PROJECT_ROOT)

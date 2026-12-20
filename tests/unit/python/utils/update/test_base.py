@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from utils.roles import lifecycle
 from utils.roles.lifecycle import VERSION_UPDATE
@@ -71,7 +70,7 @@ class TestIsMaintained(unittest.TestCase):
         return roles_root
 
     def test_only_a_stage_with_the_version_update_action_is_maintained(self) -> None:
-        stages = mock.Mock()
+        stages = unittest.mock.Mock()
         stages.without_action.side_effect = lambda action: (
             frozenset({"frozen"}) if action == VERSION_UPDATE else frozenset()
         )
@@ -79,7 +78,7 @@ class TestIsMaintained(unittest.TestCase):
             with (
                 self.subTest(stage=stage),
                 tempfile.TemporaryDirectory() as tmp,
-                mock.patch.object(lifecycle, "load", return_value=stages),
+                unittest.mock.patch.object(lifecycle, "load", return_value=stages),
             ):
                 roles_root = self._roles(tmp, f"demo:\n  lifecycle: {stage}\n")
 
