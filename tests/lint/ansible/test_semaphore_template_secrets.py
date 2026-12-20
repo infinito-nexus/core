@@ -153,14 +153,15 @@ def surveys():
 
 def credentials():
     """Returns:
-    ``{credential name: role}`` of every ``roles/*/meta/secrets.yml``, the
-    custom roles a ``make roles-pull`` placed in ``roles/`` included.
+    ``{credential name: sorted roles declaring it}`` of every
+    ``roles/*/meta/secrets.yml``, the custom roles a ``make roles-pull``
+    placed in ``roles/`` included.
     """
     found = {}
     for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SECRETS}")):
         declared = load_yaml_any(str(path)) or {}
         for name in declared.get("credentials") or {}:
-            found.setdefault(str(name).lower(), path.parent.parent.name)
+            found.setdefault(str(name).lower(), []).append(path.parent.parent.name)
     return found
 
 
@@ -170,12 +171,13 @@ def credential_of(name, declared):
     declared: as ``credentials`` returns it.
 
     Returns:
-        ``role:credential`` the name is, or ends in, None for none.
+        ``roles:credential`` the name is, or ends in, every declaring role
+        comma-separated, None for none.
     """
     lowered = name.lower()
-    for credential, role in sorted(declared.items()):
+    for credential, roles in sorted(declared.items()):
         if lowered == credential or lowered.endswith("_" + credential):
-            return f"{role}:{credential}"
+            return f"{','.join(roles)}:{credential}"
     return None
 
 
@@ -218,7 +220,8 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
     def test_the_check_catches_a_planted_credential(self):
         spec, scope = workspace_scope()
         declared = credentials()
-        self.assertIn("api_key_secret", declared)
+        self.assertIn("web-app-erpnext", declared["api_key_secret"])
+        owners = ",".join(declared["api_key_secret"])
         envs = environments(spec, scope)
         planted_scope = {
             **scope,
@@ -239,8 +242,17 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
             findings(planted_envs, planted_surveys, declared, planted_scope),
             [
                 "ws environment: WORKSPACE_PLANTED reads secrets.credentials",
-                "export survey: API_KEY_SECRET is the credential web-app-erpnext:api_key_secret",
+                f"export survey: API_KEY_SECRET is the credential {owners}:api_key_secret",
             ],
+        )
+
+    def test_a_credential_name_two_roles_declare_names_both_owners(self):
+        self.assertEqual(
+            credential_of(
+                "API_KEY_SECRET",
+                {"api_key_secret": ["web-app-cst-security-check", "web-app-erpnext"]},
+            ),
+            "web-app-cst-security-check,web-app-erpnext:api_key_secret",
         )
 
     def test_the_check_reads_the_environment_of_the_scheduled_export_templates(
@@ -286,7 +298,7 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
         self.assertIn("web-app-erpnext", roles)
         self.assertEqual(
             credential_of(
-                "STORE_SECRET_KEY_BASE", {"secret_key_base": "web-app-cst-store"}
+                "STORE_SECRET_KEY_BASE", {"secret_key_base": ["web-app-cst-store"]}
             ),
             "web-app-cst-store:secret_key_base",
         )
