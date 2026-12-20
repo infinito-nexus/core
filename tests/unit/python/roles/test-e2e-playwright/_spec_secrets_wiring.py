@@ -244,7 +244,8 @@ def prune_violations(orchestrate: list[dict]) -> list[str]:
 
 @functools.cache
 def environment(native: bool = False, strict: bool = False) -> jinja2.Environment:
-    """
+    """Build a Jinja environment with Ansible's filters and tests, once per flavor.
+
     Args:
         native: whether templates render to Python values instead of text.
         strict: whether using an undefined value raises, as Ansible does.

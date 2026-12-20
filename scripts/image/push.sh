@@ -77,6 +77,7 @@ while true; do
 
 	echo "Attempt ${attempt} failed. Retrying in ${retry_delay_seconds}s..."
 	sleep "${retry_delay_seconds}"
+	retry_delay_seconds=$((retry_delay_seconds * 2))
 	attempt=$((attempt + 1))
 done
 
