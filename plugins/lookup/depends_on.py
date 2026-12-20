@@ -5,6 +5,8 @@ Compose accepts the long form ``<svc>: { condition: service_X }`` and
 is not allowed*. The two modes therefore need different YAML shapes:
 
 * compose -> map form with explicit ``condition:`` per entry
+* kubernetes -> the compose form; the render backend orders one-shot
+  services by the conditions
 * swarm   -> list form (just service names; swarm ignores depends_on
   ordering semantically but accepts the syntax)
 
@@ -81,6 +83,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
 from utils.cache.yaml import dump_yaml_str
+from utils.modes import SWARM, require_stack_mode
 
 _DEFAULT_CONDITION = "service_started"
 _VALID_CONDITIONS = frozenset(
@@ -150,19 +153,19 @@ def _validate_conditions(entries: dict[str, str]) -> None:
 
 def _resolve_mode(variables: dict[str, Any], templar: Any, override: str | None) -> str:
     if override is not None:
-        return str(override).strip()
+        return require_stack_mode(override)
     raw = variables.get("DEPLOYMENT_MODE", "compose")
     if templar is not None:
         with contextlib.suppress(Exception):
             raw = templar.template(raw)
-    return str(raw).strip()
+    return require_stack_mode(raw)
 
 
 def _render(entries: dict[str, str], mode: str, indent: int) -> str:
     if not entries:
         return ""
 
-    if mode == "swarm":
+    if mode == SWARM:
         payload: dict[str, object] = {"depends_on": list(entries.keys())}
     else:
         payload = {

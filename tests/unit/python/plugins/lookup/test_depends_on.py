@@ -147,12 +147,16 @@ class TestModeBehaviour(unittest.TestCase):
         self.assertIn("db:", out)
         self.assertIn("condition: service_healthy", out)
 
-    def test_unknown_mode_falls_back_to_compose(self):
+    def test_kubernetes_keeps_the_conditions(self):
         out = _run(
             {"db": "service_healthy"},
             variables={"DEPLOYMENT_MODE": "kubernetes"},
         )
         self.assertIn("condition: service_healthy", out)
+
+    def test_unknown_mode_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "swram"):
+            _run({"db": "service_healthy"}, variables={"DEPLOYMENT_MODE": "swram"})
 
     def test_missing_deployment_mode_defaults_to_compose(self):
         out = _run({"db": "service_healthy"}, variables={})

@@ -42,6 +42,8 @@ jira:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: atlassian/jira-software
   version: 11.3.12
   custom: true

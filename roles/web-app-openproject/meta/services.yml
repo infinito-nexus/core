@@ -147,6 +147,8 @@ openproject:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true

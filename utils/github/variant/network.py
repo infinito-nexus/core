@@ -271,6 +271,7 @@ def disabled_services(
     for name in services:
         networks = _partner_networks(name)
         if (networks is not None and not set(NODE_MODES[state]) & set(networks)) or (
+            # nocheck: deployment-mode-exhaustive  a CI row runs one of CI_MODES
             mode == "swarm" and _compose_only(name)
         ):
             tokens.append(name)

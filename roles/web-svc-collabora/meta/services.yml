@@ -20,6 +20,8 @@ collabora:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: single-replica
   replicas: 1
   bond: 1

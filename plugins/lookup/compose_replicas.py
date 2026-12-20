@@ -28,6 +28,8 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
+
 GLOBAL = "global"
 
 
@@ -51,7 +53,7 @@ class LookupModule(LookupBase):
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
 
-        if str(raw_mode).strip() != "swarm":
+        if require_arm(raw_mode, (COMPOSE, SWARM), "compose_replicas") != SWARM:
             return [""]
 
         if terms:

@@ -33,6 +33,8 @@ navigator:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   ports:
     local:
       http: 8039

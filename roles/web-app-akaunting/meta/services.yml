@@ -46,6 +46,8 @@ akaunting:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   backup:
     stop_required: false
   image: docker.io/akaunting/akaunting

@@ -69,6 +69,8 @@ openpost:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: ghcr.io/getopenpost/openpost
   version: "v7.42.2"
   update:

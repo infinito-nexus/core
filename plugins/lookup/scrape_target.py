@@ -12,6 +12,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.applications.config import get
 from utils.roles.entity.name import entity_name
 
@@ -60,7 +61,7 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
-        deployment_mode = str(raw_mode).strip()
+        deployment_mode = require_arm(raw_mode, (COMPOSE, SWARM), "scrape_target")
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)

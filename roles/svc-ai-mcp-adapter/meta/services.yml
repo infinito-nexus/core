@@ -6,6 +6,8 @@ mcp-adapter:
       enabled: false
     swarm:
       enabled: false
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true

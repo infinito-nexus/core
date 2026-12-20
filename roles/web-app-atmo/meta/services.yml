@@ -45,6 +45,8 @@ atmo:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: node
   version: 26-slim
   custom: true

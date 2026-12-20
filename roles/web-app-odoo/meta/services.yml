@@ -39,6 +39,8 @@ odoo:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: odoo
   version: "19.0"
   custom: true

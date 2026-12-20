@@ -59,6 +59,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.db.instances import DbInstancesError, instance_service
 from utils.roles.db.primary import resolver_subshell
 from utils.roles.entity.name import entity_name
@@ -147,7 +148,11 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode_force = templar.template(mode_force)
-        deployment_mode = _as_str(mode_force) or deployment_mode
+        deployment_mode = require_arm(
+            _as_str(mode_force) or deployment_mode,
+            (COMPOSE, SWARM),
+            "container_address",
+        )
 
         instance = kwargs.get("instance")
         if instance and deployment_mode == "swarm":

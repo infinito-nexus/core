@@ -57,6 +57,8 @@ prometheus:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   # nocheck: default-placement-manager  TSDB on-disk data; node-local in swarm
   placement: manager

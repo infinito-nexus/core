@@ -8,6 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.cache import ROLES_DIR
 from utils.cache.yaml import load_yaml_any
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.applications.config import get as get_app_conf
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
@@ -70,7 +71,12 @@ class LookupModule(LookupBase):
 
         group_names: list[str] = vars_.get("group_names", [])
         is_swarm = (
-            str(self._templar.template(vars_["DEPLOYMENT_MODE"])).strip() == "swarm"
+            require_arm(
+                self._templar.template(vars_["DEPLOYMENT_MODE"]),
+                (COMPOSE, SWARM),
+                "native_metrics_apps",
+            )
+            == SWARM
         )
 
         result: list[str] = []

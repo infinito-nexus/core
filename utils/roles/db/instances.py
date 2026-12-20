@@ -6,6 +6,7 @@ import hashlib
 import re
 from typing import TYPE_CHECKING
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.entity.name import entity_name
 from utils.roles.ha_lookup import (
     get_role_ha,
@@ -177,6 +178,7 @@ def build_instances(
         "ha": ha_spec(application_id)}`` where each instance has ``host``,
         ``host_id``, ``service``, ``volume``.
     """
+    require_arm(deployment_mode, (COMPOSE, SWARM), "db_instances")
     engine = entity_name(application_id)
     legacy_volume = f"{engine}_data"
     hosts = list(hosts)

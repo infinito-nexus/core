@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from utils.modes import CI_STACK_MODES
 from utils.roles.meta_lookup import get_role_declared_modes, get_role_mode_enabled
 
 
@@ -36,7 +37,7 @@ def role_deploy_modes(role_dir: Path, role_name: str | None = None) -> dict[str,
     """
     role_dir = Path(role_dir)
     modes = get_role_declared_modes(role_dir, role_name=role_name) or (
-        ("compose", "swarm") if role_has_stack(role_dir) else ("host",)
+        CI_STACK_MODES if role_has_stack(role_dir) else ("host",)
     )
     return {
         mode: get_role_mode_enabled(role_dir, mode=mode, role_name=role_name)

@@ -17,6 +17,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.db.backup import (
     BACKUP_ROLE,
     ha_instance_hosts,
@@ -45,7 +46,7 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode = templar.template(mode)
-        mode = str(mode).strip()
+        mode = require_arm(mode, (COMPOSE, SWARM), "db_backup")
         groups = vars_.get("groups", {}) or {}
         try:
             if terms[0] == "hosts":

@@ -8,6 +8,8 @@ loki:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  without the object store the chunk store and the TSDB index live on the node-local data volume, which cannot move to NFS
   placement: manager
   # nocheck: single-replica

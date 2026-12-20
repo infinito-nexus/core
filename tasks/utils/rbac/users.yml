@@ -41,7 +41,7 @@
   ansible.builtin.set_fact:
     rbac_users: >-
       {{
-        ((rbac_users_ldap_search if (IS_COMPOSE_MODE | bool) else rbac_users_ldap_socket_search).results
+        ((rbac_users_ldap_socket_search if (IS_CLUSTER_MODE | bool) else rbac_users_ldap_search).results
           | rbac_ldap_members(LDAP.USER.ATTRIBUTES.ID, LDAP.USER.ATTRIBUTES.MAIL, LDAP.USER.ATTRIBUTES.FULLNAME, LDAP.USER.ATTRIBUTES.UUID,
                               rbac_users_attributes))
         if ('svc-db-openldap' in group_names)

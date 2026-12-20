@@ -34,12 +34,13 @@ from pathlib import Path
 from cli.administration.deploy.development.common import DEV_INVENTORY_VARS_FILE
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
+from utils.modes import CI_STACK_MODES
 
 SCENARIOS_DIR = PROJECT_ROOT / "agents" / "scenarios"
 EXEC_SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "local" / "exec"
 REQUIRED_FIELDS = ("id", "criterion", "mode", "given", "when", "then")
 STEP_FIELDS = ("run", "expect", "exit")
-DEPLOY_MODES = ("compose", "swarm")
+DEPLOY_MODES = CI_STACK_MODES
 VALID_MODES = (*DEPLOY_MODES, "both")
 STEP_TIMEOUT_SECONDS = 900
 TIMEOUT_EXIT = 124

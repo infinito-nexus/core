@@ -56,6 +56,8 @@ wazuh:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  certs_generator writes the TLS material into a host bind directory that manager, indexer and dashboard mount, so all of them have to run on that node.
   placement: manager
   min_storage: 1GB

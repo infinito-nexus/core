@@ -13,7 +13,7 @@
 # Param: resolve_cid_filters      - extra `container ps` filters for the cid lookup (default '')
 - name: "🔧 resolve_host_cid | resolve swarm service name for '{{ resolve_service_key }}'"
   ansible.builtin.set_fact:
-    _resolve_service_name: "{{ (resolve_service_name | default('')) or (lookup('container_service', application_id, resolve_service_key) if IS_SWARM_MODE else '')
+    _resolve_service_name: "{{ (resolve_service_name | default('')) or (lookup('container_service', application_id, resolve_service_key) if IS_CLUSTER_MODE else '')
       }}"
 
 - name: "⏳ resolve_host_cid | wait for '{{ resolve_service_key }}' to converge"
@@ -39,7 +39,7 @@
 
 - name: "🔧 resolve_host_cid | set {{ resolve_output_prefix }}_HOST_NODE"
   ansible.builtin.set_fact:
-    "{{ resolve_output_prefix }}_HOST_NODE": "{{ (_resolve_node.stdout | trim) if IS_SWARM_MODE else inventory_hostname }}"
+    "{{ resolve_output_prefix }}_HOST_NODE": "{{ (_resolve_node.stdout | trim) if IS_CLUSTER_MODE else inventory_hostname }}"
 
 - name: "🔍 resolve_host_cid | resolve local container id for '{{ resolve_service_key }}'"
   ansible.builtin.shell: |
@@ -57,4 +57,4 @@
 
 - name: "🔧 resolve_host_cid | set {{ resolve_output_prefix }}_LOCAL_CID"
   ansible.builtin.set_fact:
-    "{{ resolve_output_prefix }}_LOCAL_CID": "{{ (_resolve_cid.stdout | trim) if IS_SWARM_MODE else (resolve_compose_cid | trim) }}"
+    "{{ resolve_output_prefix }}_LOCAL_CID": "{{ (_resolve_cid.stdout | trim) if IS_CLUSTER_MODE else (resolve_compose_cid | trim) }}"

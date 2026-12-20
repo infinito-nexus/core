@@ -6,6 +6,8 @@ qdrant:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  central vector engine, on-disk state node-local in swarm (cannot live on NFS)
   placement: manager
   enabled: true

@@ -32,6 +32,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.entity.name import entity_name
 
 
@@ -108,7 +109,7 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
-        deployment_mode = str(raw_mode).strip()
+        deployment_mode = require_arm(raw_mode, (COMPOSE, SWARM), "container_service")
 
         if deployment_mode != "swarm":
             return [bare_name]

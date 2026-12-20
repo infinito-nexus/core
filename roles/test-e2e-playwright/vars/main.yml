@@ -77,7 +77,7 @@ TEST_E2E_PLAYWRIGHT_PARALLEL_BUDGET: >-
   {{ ns.total }}
 
 TEST_E2E_PLAYWRIGHT_IS_ONION: "{{ (_playwright_pass_domain | network_of) == 'tor' }}"
-TEST_E2E_PLAYWRIGHT_PROXY: "{{ ('socks5://' ~ lookup('tor_socks', '127.0.0.1' if IS_SWARM_MODE else 'host.docker.internal')) if (TEST_E2E_PLAYWRIGHT_IS_ONION | bool)
+TEST_E2E_PLAYWRIGHT_PROXY: "{{ ('socks5://' ~ lookup('tor_socks', '127.0.0.1' if IS_CLUSTER_MODE else 'host.docker.internal')) if (TEST_E2E_PLAYWRIGHT_IS_ONION | bool)
   else '' }}"
 
 TEST_E2E_PLAYWRIGHT_ONION_RUN_TIMEOUT: 5400

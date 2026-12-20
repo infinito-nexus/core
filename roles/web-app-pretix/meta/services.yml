@@ -53,6 +53,8 @@ pretix:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: python
   # nocheck: docker-version  runtime base of the source build, not the served application
   version: "3.13"

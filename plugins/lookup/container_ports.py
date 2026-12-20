@@ -88,6 +88,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.networks.lookup_context import resolve_var
 from utils.roles.applications.config import get
 
@@ -294,6 +295,7 @@ class LookupModule(LookupBase):
             resolve_var(templar, variables.get("compose_mode_force", ""))
             or resolve_var(templar, variables.get("DEPLOYMENT_MODE", "compose"))
         )
+        require_arm(effective_mode, (COMPOSE, SWARM), "container_ports")
         routing_mesh = block_key == "ports" and effective_mode == "swarm"
         onion_backends = (
             resolve_var(templar, variables.get("SWARM_ONION_HOST_BACKENDS"))

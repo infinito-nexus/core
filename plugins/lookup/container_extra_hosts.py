@@ -8,6 +8,7 @@ from ansible.module_utils.parsing.convert_bool import boolean as _to_bool
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.networks.lookup_context import resolve_var
 from utils.networks.reachability import TOR, is_network
 
@@ -302,7 +303,7 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         mode = str(resolve_var(templar, self._vars.get("DEPLOYMENT_MODE", "compose")))
         forced = resolve_var(templar, self._vars.get("compose_mode_force", ""))
-        return str(forced or mode).strip()
+        return require_arm(forced or mode, (COMPOSE, SWARM), "container_extra_hosts")
 
     def _render(self, value: Any) -> Any:
         """Template a value read straight out of the play vars.

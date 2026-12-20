@@ -49,6 +49,8 @@ grafana:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  the SQLite database lives on the node-local data volume, which cannot move to NFS
   placement: manager
   update_order: stop-first

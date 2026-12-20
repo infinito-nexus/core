@@ -77,6 +77,8 @@ n8n:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   backup:
     stop_required: true
   image: n8nio/n8n

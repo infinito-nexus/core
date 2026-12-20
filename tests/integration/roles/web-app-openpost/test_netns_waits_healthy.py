@@ -54,6 +54,7 @@ def _run(root: Path, producer: Path, run: str) -> dict:
         "producer": str(producer),
         "out": str(out),
         "IS_SWARM_MODE": False,
+        "IS_CLUSTER_MODE": False,
         "STACK_HOST": "localhost",
         "application_id": "web-app-openpost",
         "OPENPOST_NAME": "openpost",

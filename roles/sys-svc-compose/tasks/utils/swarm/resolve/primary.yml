@@ -44,7 +44,7 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ lookup('vars', primary_output_prefix ~ '_PRIMARY_INSTANCE') }}"
-    resolve_service_name: "{{ (_primary_engine ~ '_' ~ lookup('vars', primary_output_prefix ~ '_PRIMARY_INSTANCE')) if IS_SWARM_MODE | bool else '' }}"
+    resolve_service_name: "{{ (_primary_engine ~ '_' ~ lookup('vars', primary_output_prefix ~ '_PRIMARY_INSTANCE')) if IS_CLUSTER_MODE | bool else '' }}"
     resolve_output_prefix: "_{{ primary_output_prefix }}_PRIMARY_RESOLVED"
     resolve_compose_cid: "{{ _primary_engine }}"
 

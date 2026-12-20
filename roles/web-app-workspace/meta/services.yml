@@ -7,6 +7,8 @@ workspace:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   replicas: 1 # nocheck: single-replica  per-instance IDE state is single-writer; concurrent swarm replicas corrupt the workspace directory
   bond: 1
   enabled: true

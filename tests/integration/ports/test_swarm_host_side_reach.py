@@ -38,8 +38,12 @@ _ENV.filters.update(
 )
 _ENV.tests["search"] = search
 MODES = {
-    "compose": {"IS_COMPOSE_MODE": True, "IS_SWARM_MODE": False},
-    "swarm": {"IS_COMPOSE_MODE": False, "IS_SWARM_MODE": True},
+    "compose": {
+        "IS_COMPOSE_MODE": True,
+        "IS_SWARM_MODE": False,
+        "IS_CLUSTER_MODE": False,
+    },
+    "swarm": {"IS_COMPOSE_MODE": False, "IS_SWARM_MODE": True, "IS_CLUSTER_MODE": True},
 }
 LDAP_VARS = {
     "LDAP": {

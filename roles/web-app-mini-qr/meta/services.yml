@@ -8,6 +8,8 @@ mini-qr:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: ghcr.io/lyqht/mini-qr
   version: v0.26.3
   ports:

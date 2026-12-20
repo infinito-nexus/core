@@ -46,6 +46,8 @@ pixelfed:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   shared: true
   enabled: true # nocheck: dynamic-flag

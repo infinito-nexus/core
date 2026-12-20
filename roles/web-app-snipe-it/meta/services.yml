@@ -60,6 +60,8 @@ snipe-it:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   version: v8.8.6-alpine
   custom: true
   name: snipe-it

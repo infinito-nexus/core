@@ -6,6 +6,8 @@ memcached:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  central cache engine: single shared in-memory instance pinned to one node, reached cross-stack over the shared overlay
   placement: manager
   bond: 1

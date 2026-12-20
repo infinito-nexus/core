@@ -7,6 +7,8 @@ worldmonitor:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   custom: true
   repository: https://github.com/koala73/worldmonitor.git
   ref: 29da6a31bd235d37a90bccfa396665ced36c96e0

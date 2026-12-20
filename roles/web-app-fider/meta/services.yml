@@ -36,6 +36,8 @@ fider:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: getfider/fider
   version: v0.42.0
   name: fider

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.networks.address import subnet_gateway
 from utils.roles.applications.config import get
 from utils.roles.entity.name import entity_name
@@ -91,6 +92,7 @@ def resolve_upstream(
     ``host.docker.internal:<local>`` via the host gateway (the caller sets
     this off the real DEPLOYMENT_MODE, since such apps force a compose-style
     render). Missing swarm internal port hard-fails."""
+    require_arm(deployment_mode, (COMPOSE, SWARM), "resolve_upstream")
     entity = entity_name(application_id)
     if not entity:
         raise ValueError(
@@ -176,6 +178,7 @@ def render_proxy_pass(
     container network, never a public route."""
     if not authority:
         raise ValueError("render_proxy_pass: authority must be non-empty")
+    require_arm(deployment_mode, (COMPOSE, SWARM), "render_proxy_pass")
     if scheme not in UPSTREAM_SCHEMES:
         raise ValueError(
             f"render_proxy_pass: scheme {scheme!r} not in {UPSTREAM_SCHEMES}"
@@ -206,6 +209,7 @@ def render_stream_proxy_pass(
     """
     if not authority:
         raise ValueError("render_stream_proxy_pass: authority must be non-empty")
+    require_arm(deployment_mode, (COMPOSE, SWARM), "render_stream_proxy_pass")
     if deployment_mode == "swarm" and not host_gateway:
         return f'set ${_UPSTREAM_VAR} "{authority}";\n    proxy_pass ${_UPSTREAM_VAR};'
     return f"proxy_pass {authority};"
@@ -237,6 +241,7 @@ def proxy_hops(
         ValueError: under swarm the application shares no overlay with the
             proxy.
     """
+    require_arm(deployment_mode, (COMPOSE, SWARM), "proxy_hops")
     if deployment_mode != "swarm":
         roles = list(dict.fromkeys([application_id, *network_roles(application_id)]))
         return list(dict.fromkeys(subnet_gateway(subnet) for subnet in subnets(roles)))

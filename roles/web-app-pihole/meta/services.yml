@@ -68,6 +68,8 @@ pihole:
       enabled: true
     swarm:
       enabled: false
+    kubernetes:
+      enabled: false
   image: pihole/pihole
   version: "2026.11.0"
   webserver:

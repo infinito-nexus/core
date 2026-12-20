@@ -11,12 +11,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from utils.distros import distro_names
+from utils.modes import CI_MODES
 from utils.security.engine import SCANNERS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-MODES = ("compose", "swarm", "host")
+MODES = CI_MODES
 
 DISTROS = distro_names()
 

@@ -54,6 +54,8 @@ jellyfin:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   cpus: 2.0
   mem_reservation: 1g
   mem_limit: 3g

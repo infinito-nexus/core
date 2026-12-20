@@ -8,6 +8,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.database import (
     REALIGN_CONFIG_KEY,
@@ -247,7 +248,11 @@ class LookupModule(LookupBase):
 
         cluster_mode = _templated(vars_.get("DEPLOYMENT_MODE", "compose"))
         forced = _templated(vars_.get("compose_mode_force", ""))
-        deployment_mode = cluster_mode if central_enabled else (forced or cluster_mode)
+        deployment_mode = require_arm(
+            cluster_mode if central_enabled else (forced or cluster_mode),
+            (COMPOSE, SWARM),
+            "database",
+        )
 
         db_stack = dbtype if central_enabled else consumer_entity
         db_service_key = dbtype if central_enabled else "database"

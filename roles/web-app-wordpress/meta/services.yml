@@ -74,6 +74,8 @@ wordpress:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   version: 7.2.0
   image: wordpress
   custom: true

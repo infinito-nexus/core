@@ -30,6 +30,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.engines import (
     ENGINES,
@@ -282,7 +283,11 @@ class LookupModule(LookupBase):
                     value = templar.template(value)
             return str(value or "").strip()
 
-        deployment_mode = _templated(vars_.get("DEPLOYMENT_MODE", "compose"))
+        deployment_mode = require_arm(
+            _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
+            (COMPOSE, SWARM),
+            "engine",
+        )
         stack = entity_name(svc_id) if shared else entity
         address = container
         if deployment_mode == "swarm":

@@ -49,6 +49,8 @@ taiga:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  embedded rabbitmq engine state; node-local in swarm
   placement: manager
   repository: https://github.com/taigaio/taiga-docker

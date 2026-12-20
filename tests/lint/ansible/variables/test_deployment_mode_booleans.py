@@ -1,15 +1,15 @@
 """The deployment mode is asked by name, not compared to a string.
 
-``IS_COMPOSE_MODE`` and ``IS_SWARM_MODE`` say what the comparison meant, and
-they say it once. Spelling the mode out against a quoted literal writes the
-same predicate in a hundred places: a third mode, a renamed value or an
+``IS_COMPOSE_MODE``, ``IS_SWARM_MODE`` and ``IS_KUBERNETES_MODE`` say what the
+comparison meant, and they say it once. Spelling the mode out against a quoted literal writes the
+same predicate in a hundred places: a new mode, a renamed value or an
 inverted default then has to be chased through all of them.
 
-Both are real booleans under this Ansible, so a template writes
+All are real booleans under this Ansible, so a template writes
 ``{% if IS_SWARM_MODE %}`` without a ``| bool``.
 
-Only ``group_vars/all/18_swarm.yml`` may compare, because that is where the
-two are defined.
+Only ``group_vars/all/18_swarm.yml`` may compare, because that is where
+they are defined.
 """
 
 from __future__ import annotations
@@ -23,19 +23,16 @@ from ansible.template import Templar, trust_as_template
 
 from utils.cache.files import iter_non_ignored_files, read_text
 from utils.cache.yaml import load_yaml
+from utils.modes import STACK_MODES
 
 from . import PROJECT_ROOT
 
 DEFINITION = Path("group_vars/all/18_swarm.yml")
 SUFFIXES = {".yml", ".yaml", ".j2", ".py", ".sh", ".tmpl"}
-COMPARISON = re.compile(r"DEPLOYMENT_MODE\s*[!=]=\s*['\"](?P<mode>compose|swarm)['\"]")
-REPLACEMENT = {
-    ("==", "compose"): "IS_COMPOSE_MODE",
-    ("==", "swarm"): "IS_SWARM_MODE",
-    ("!=", "compose"): "not IS_COMPOSE_MODE",
-    ("!=", "swarm"): "not IS_SWARM_MODE",
-}
-BOOLEANS = ("IS_COMPOSE_MODE", "IS_SWARM_MODE")
+COMPARISON = re.compile(
+    rf"DEPLOYMENT_MODE\s*[!=]=\s*['\"](?P<mode>{'|'.join(STACK_MODES)})['\"]"
+)
+BOOLEANS = {mode: f"IS_{mode.upper()}_MODE" for mode in STACK_MODES}
 
 
 def mode_booleans(mode: str) -> dict[str, object]:
@@ -50,7 +47,7 @@ def mode_booleans(mode: str) -> dict[str, object]:
     templar = Templar(loader=DataLoader(), variables={"DEPLOYMENT_MODE": mode})
     return {
         name: templar.template(trust_as_template(str(definition.get(name, ""))))
-        for name in BOOLEANS
+        for name in BOOLEANS.values()
     }
 
 
@@ -83,22 +80,19 @@ class TestDeploymentModeBooleans(unittest.TestCase):
             [],
             f"{len(offenders)} comparison(s) spell out the deployment mode. Use "
             f"the named boolean instead:\n"
-            + "\n".join(f"    {k[0]} '{k[1]}'  ->  {v}" for k, v in REPLACEMENT.items())
+            + "\n".join(f"    == '{k}'  ->  {v}" for k, v in BOOLEANS.items())
             + "\n\n"
             + "\n".join(offenders[:20]),
         )
 
-    def test_the_definition_still_declares_both(self) -> None:
-        self.assertEqual(
-            {"IS_COMPOSE_MODE": True, "IS_SWARM_MODE": False},
-            mode_booleans("compose"),
-            f"{DEFINITION} no longer answers the compose mode with real booleans",
-        )
-        self.assertEqual(
-            {"IS_COMPOSE_MODE": False, "IS_SWARM_MODE": True},
-            mode_booleans("swarm"),
-            f"{DEFINITION} no longer answers the swarm mode with real booleans",
-        )
+    def test_the_definition_still_declares_every_mode(self) -> None:
+        for mode in STACK_MODES:
+            with self.subTest(mode):
+                self.assertEqual(
+                    {name: key == mode for key, name in BOOLEANS.items()},
+                    mode_booleans(mode),
+                    f"{DEFINITION} no longer answers the {mode} mode with real booleans",
+                )
 
 
 if __name__ == "__main__":

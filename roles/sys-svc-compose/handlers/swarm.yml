@@ -133,6 +133,7 @@
     apply:
       run_once: true
       delegate_to: "{{ STACK_HOST }}"
+  # nocheck: deployment-mode-exhaustive  only swarm has an overlay to create
   loop: "{{ lookup('stream_relay_networks') if IS_SWARM_MODE | bool else [] }}"
   loop_control:
     loop_var: stream_relay

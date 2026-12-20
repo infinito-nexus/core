@@ -120,7 +120,7 @@ class TestMailNetworkTopology(unittest.TestCase):
         tasks = load_yaml_any(str(NETWORK_CREATE))
         bridge = next(task for task in tasks if "bridge" in task["name"])
         self.assertIn("create/bridge.yml", str(bridge["ansible.builtin.include_tasks"]))
-        self.assertIn("not (IS_SWARM_MODE | bool)", bridge["when"])
+        self.assertIn("(IS_COMPOSE_MODE | bool)", bridge["when"])
         self.assertIsNone(_lookup_config(PROVIDER, "networks.local.force_bridge", None))
         block = render_compose_networks(
             entity_name=entity_name, **_kwargs(PROVIDER, "compose")

@@ -40,6 +40,8 @@ mobilizon:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: docker.io/kaihuri/mobilizon
   name: mobilizon
   version: 5.3.0

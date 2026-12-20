@@ -27,6 +27,7 @@ from ansible.plugins.lookup import LookupBase
 from ansible.utils.display import Display
 
 from plugins.lookup.tor_reachable import is_reachable
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.db.instances import (
     DbInstancesError,
     coordination_store,
@@ -62,7 +63,11 @@ class LookupModule(LookupBase):
             return value
 
         app_id = str(_templated(terms[0] if terms else vars_.get("application_id")))
-        mode = str(_templated(vars_.get("DEPLOYMENT_MODE", "compose"))).strip()
+        mode = require_arm(
+            _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
+            (COMPOSE, SWARM),
+            "db_instances",
+        )
         groups = vars_.get("groups", {}) or {}
         try:
             if kwargs.get("coordination_store_needed"):

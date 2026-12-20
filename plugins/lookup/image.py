@@ -61,6 +61,7 @@ from ansible.plugins.lookup import LookupBase
 from plugins.lookup.registry_vendors import routable
 from utils.docker.image.custom import custom_image_name
 from utils.docker.image.pin import pull_reference
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.entity.name import entity_name
 
 try:
@@ -108,7 +109,7 @@ def _swarm_prefix(variables: dict[str, Any], templar: Any) -> str:
     if templar is not None:
         with contextlib.suppress(Exception):
             mode_force = templar.template(mode_force)
-    deployment_mode = str(mode_force or raw_mode).strip()
+    deployment_mode = require_arm(mode_force or raw_mode, (COMPOSE, SWARM), "image")
     if deployment_mode != "swarm":
         return ""
 

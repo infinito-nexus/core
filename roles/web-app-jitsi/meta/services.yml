@@ -64,6 +64,8 @@ jitsi:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: jitsi/web
   version: "stable-11031"
   min_storage: 315MB

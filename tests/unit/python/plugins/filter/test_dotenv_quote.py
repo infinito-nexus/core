@@ -109,8 +109,8 @@ class TestDotenvQuoteModeAware(unittest.TestCase):
         self.assertEqual(self._render("abc", mode="compose"), '"abc"')
         self.assertEqual(self._render("$ecret", mode="compose"), '"$$ecret"')
 
-    def test_unknown_mode_falls_back_to_compose_quoting(self):
-        self.assertEqual(self._render("abc", mode="kubernetes"), '"abc"')
+    def test_kubernetes_passes_the_value_through_like_swarm(self):
+        self.assertEqual(self._render("abc", mode="kubernetes"), "abc")
 
     def test_missing_deployment_mode_falls_back_to_compose_quoting(self):
         self.assertEqual(self._render("abc"), '"abc"')

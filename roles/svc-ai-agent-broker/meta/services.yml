@@ -8,6 +8,8 @@ agent-broker:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  joins each agent's attachable overlay through the manager engine the socket proxy fronts
   placement: manager
   bond: 1

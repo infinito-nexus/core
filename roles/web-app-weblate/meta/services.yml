@@ -62,6 +62,8 @@ weblate:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
     host:
       enabled: false
   image: weblate/weblate

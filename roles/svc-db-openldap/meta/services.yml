@@ -8,6 +8,8 @@ openldap:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  the manager placement applies to the standalone form only; HA instances pin per host via the instance model
   placement: manager
   bond: 1

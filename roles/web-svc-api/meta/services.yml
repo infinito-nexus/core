@@ -36,6 +36,8 @@ api:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true

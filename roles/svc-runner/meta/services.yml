@@ -8,6 +8,8 @@ runner:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   lifecycle: beta
   proxy:
     service_key: runner-1

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from ansible.plugins.loader import lookup_loader
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
@@ -58,6 +59,8 @@ def build_context(
     if honour_mode_force:
         mode_force = resolve_var(templar, vars_.get("compose_mode_force", ""))
         deployment_mode = str(mode_force or deployment_mode).strip()
+
+    require_arm(deployment_mode, (COMPOSE, SWARM), "network lookups")
 
     applications = lookup_loader.get(
         "applications", loader=lookup._loader, templar=templar

@@ -19,6 +19,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.networks.proxy import (
     render_proxy_pass,
     render_stream_proxy_pass,
@@ -81,7 +82,9 @@ class LookupModule(LookupBase):
         scope_application_id = _as_str(scope_application_id)
         if scope_application_id and scope_application_id != application_id:
             mode_force = ""
-        deployment_mode = _as_str(mode_force) or real_deployment_mode
+        deployment_mode = require_arm(
+            _as_str(mode_force) or real_deployment_mode, (COMPOSE, SWARM), "proxy_pass"
+        )
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)

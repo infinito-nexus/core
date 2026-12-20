@@ -49,6 +49,8 @@ bridgy-fed:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: python
   # nocheck: docker-version  upstream's requirements.pinned.txt pins cbor2 6.1.4, which ships wheels up to cp314 and needs Rust >= 1.88 to build from source. TODO: return to 3.15-slim once the pinned upstream ref carries cbor2 >= 6.1.5 (cp315 wheels)
   version: 3.14-slim

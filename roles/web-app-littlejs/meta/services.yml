@@ -48,6 +48,8 @@ littlejs:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   repository: https://github.com/KilledByAPixel/LittleJS.git
   ref: main
   ref_kind: branch

@@ -61,6 +61,8 @@ bookwyrm:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   name: bookwyrm
   image: python
   # TODO: bump when upstream Bookwyrm declares support for Python >= 3.12 in requirements.txt

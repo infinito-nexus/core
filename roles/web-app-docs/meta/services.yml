@@ -28,6 +28,8 @@ docs:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: python
   version: 3.14-slim
   follow: requires-python

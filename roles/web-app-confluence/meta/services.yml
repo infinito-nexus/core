@@ -42,6 +42,8 @@ confluence:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: atlassian/confluence
   version: 10.2.18
   custom: true

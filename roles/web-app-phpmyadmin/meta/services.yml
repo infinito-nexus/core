@@ -34,6 +34,8 @@ phpmyadmin:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   version: 5.2.3
   name: phpmyadmin
   image: phpmyadmin

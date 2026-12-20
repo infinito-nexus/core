@@ -36,6 +36,8 @@ meta:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: ghcr.io/infinito-nexus/meta
   version: 2.3.0
   name: meta

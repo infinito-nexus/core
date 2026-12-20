@@ -64,6 +64,8 @@ opentalk:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  role-wide, not frontend-specific: rabbit's mnesia store and the embedded seaweedfs/database/redis engines are NFS-hostile, and 01_manager_ops.yml bootstraps the bucket through `container exec` from the stack host
   placement: manager
   name: opentalk

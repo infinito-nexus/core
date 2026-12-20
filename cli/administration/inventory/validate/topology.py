@@ -1,19 +1,25 @@
-"""Swarm topology validation: manager quorum size and engine-group eligibility."""
+"""Cluster topology validation: one mode per inventory, quorum sizes and group membership."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from utils.modes import KUBERNETES
 from utils.roles.db.instances import (
     SWARM_NODE_GROUP,
     coordination_store,
     ha_engines,
     is_valid_quorum_size,
 )
+from utils.roles.deploy import role_has_stack
+from utils.roles.meta_lookup import get_role_mode_enabled
 
 from .loaders import load_yaml_file
 
 MANAGER_GROUP = "svc-swarm-manager"
+K3S_NODE_GROUP = "svc-k3s-node"
+K3S_SERVER_GROUP = "svc-k3s-server"
+K8S_API_GROUP = "svc-k8s-api"
 
 
 def _collect_groups(inv_dir) -> dict[str, list[str]]:
@@ -32,6 +38,68 @@ def _collect_groups(inv_dir) -> dict[str, list[str]]:
                 if host not in members:
                     members.append(host)
     return groups
+
+
+def validate_kubernetes_topology(inv_dir) -> list[str]:
+    """Return topology errors of the Kubernetes groups in ``inv_dir``.
+
+    Args:
+        inv_dir: inventory directory whose ``*.yml`` files are merged.
+    """
+    groups = _collect_groups(inv_dir)
+    nodes = groups.get(K3S_NODE_GROUP, [])
+    servers = groups.get(K3S_SERVER_GROUP, [])
+    api = groups.get(K8S_API_GROUP, [])
+    if not (nodes or servers or api):
+        return []
+    errs = [
+        f"Group '{swarm_group}' has hosts next to Kubernetes groups; "
+        "one inventory runs exactly one deployment mode"
+        for swarm_group in (SWARM_NODE_GROUP, MANAGER_GROUP)
+        if groups.get(swarm_group)
+    ]
+    if api and (nodes or servers):
+        errs.append(
+            f"Group '{K8S_API_GROUP}' names an existing cluster, but "
+            f"'{K3S_NODE_GROUP}' or '{K3S_SERVER_GROUP}' asks for one to be set up"
+        )
+    if len(api) > 1:
+        errs.append(f"Group '{K8S_API_GROUP}' has {len(api)} hosts; it must hold 1")
+    if nodes and not servers:
+        errs.append(
+            f"Group '{K3S_NODE_GROUP}' has hosts but '{K3S_SERVER_GROUP}' is empty"
+        )
+    elif not is_valid_quorum_size(len(servers)):
+        errs.append(
+            f"Group '{K3S_SERVER_GROUP}' has {len(servers)} hosts; "
+            "it must hold 1 host or an odd number of at least 3"
+        )
+    errs.extend(
+        f"Group '{K3S_SERVER_GROUP}' lists host '{host}', which is not in '{K3S_NODE_GROUP}'"
+        for host in servers
+        if host not in nodes
+    )
+    return errs
+
+
+def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
+    """Return an error per deployed role that is not enabled in kubernetes mode.
+
+    Args:
+        inv_dir: inventory directory whose ``*.yml`` files are merged.
+        roles_dir: the repository's roles directory.
+    """
+    groups = _collect_groups(inv_dir)
+    if not (groups.get(K3S_NODE_GROUP) or groups.get(K8S_API_GROUP)):
+        return []
+    return [
+        f"Group '{group}' has hosts, but the role does not run in kubernetes mode: "
+        "its meta/services.yml does not set modes.kubernetes.enabled to true"
+        for group, hosts in sorted(groups.items())
+        if hosts
+        and role_has_stack(Path(roles_dir) / group)
+        and not get_role_mode_enabled(Path(roles_dir) / group, mode=KUBERNETES)
+    ]
 
 
 def validate_swarm_topology(inv_dir) -> list[str]:

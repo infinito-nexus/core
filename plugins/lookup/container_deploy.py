@@ -21,6 +21,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from plugins.filter.swarm.placement import swarm_placement_rules
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.roles.meta_lookup import get_role_placement
 
 
@@ -48,7 +49,7 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode = templar.template(mode)
-        if str(mode).strip() != "swarm":
+        if require_arm(mode, (COMPOSE, SWARM), "container_deploy") != SWARM:
             return [""]
 
         application_id = vars_.get("application_id")

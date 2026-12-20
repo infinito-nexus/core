@@ -26,6 +26,8 @@ phpldapadmin:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: phpldapadmin/phpldapadmin
   version: 2.3.12
   min_storage: 276MB

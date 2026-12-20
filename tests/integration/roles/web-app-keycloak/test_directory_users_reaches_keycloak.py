@@ -128,6 +128,7 @@ PLAYBOOK = """---
     DEPLOYMENT_MODE: {mode}
     IS_COMPOSE_MODE: {compose}
     IS_SWARM_MODE: {swarm}
+    IS_CLUSTER_MODE: {swarm}
     IS_STACK_HOST: true
     STACK_HOST: localhost
     MASK_CREDENTIALS_IN_LOGS: false

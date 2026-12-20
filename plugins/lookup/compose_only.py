@@ -28,6 +28,8 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
+
 
 class LookupModule(LookupBase):
     def run(
@@ -56,7 +58,9 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode_force = templar.template(mode_force)
-        effective_mode = str(mode_force or raw_mode).strip()
+        effective_mode = require_arm(
+            mode_force or raw_mode, (COMPOSE, SWARM), "compose_only"
+        )
 
         if effective_mode == "swarm" and not bool(kwargs.get("node_local", False)):
             return [""]

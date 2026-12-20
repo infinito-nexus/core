@@ -1,8 +1,15 @@
 ---
-DEPLOYMENT_MODE: "{{ 'swarm' if (groups['svc-swarm-node'] | default([]) | length) > 1 else 'compose' }}"
+DEPLOYMENT_MODE: >-
+  {{
+    'kubernetes' if ((groups['svc-k3s-node'] | default([])) + (groups['svc-k8s-api'] | default([])))
+    else 'swarm' if (groups['svc-swarm-node'] | default([]) | length) > 1
+    else 'compose'
+  }}
 
 IS_COMPOSE_MODE: "{{ DEPLOYMENT_MODE == 'compose' }}"
 IS_SWARM_MODE: "{{ DEPLOYMENT_MODE == 'swarm' }}"
+IS_KUBERNETES_MODE: "{{ DEPLOYMENT_MODE == 'kubernetes' }}"
+IS_CLUSTER_MODE: "{{ IS_SWARM_MODE or IS_KUBERNETES_MODE }}"
 
 swarm_stack_converge_retries: 600
 
@@ -16,7 +23,13 @@ IS_BACKUP_HOST: >-
   {{ group_names | select('match', '^svc-bkp-') | list | length > 0 }}
 
 STACK_HOST: >-
-  {{ (groups['svc-swarm-manager'] | default([]))[0] | default(inventory_hostname) }}
+  {{
+    (
+      (groups['svc-k8s-api'] | default([]))
+      + (groups['svc-k3s-server'] | default([]))
+      + (groups['svc-swarm-manager'] | default([]))
+    )[0] | default(inventory_hostname)
+  }}
 
 IS_SHARED_STATE_WRITER: "{{ inventory_hostname == STACK_HOST or 'svc-storage-nfs-client' not in group_names }}"
 

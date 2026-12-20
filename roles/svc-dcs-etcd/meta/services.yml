@@ -6,6 +6,8 @@ etcd:
       enabled: false
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  coordination store members are pinned per host by the instance model; the managers are the default member group
   placement: manager
   bond: 1

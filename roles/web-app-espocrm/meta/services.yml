@@ -38,6 +38,8 @@ espocrm:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: espocrm/espocrm
   version: "10.1.7"
   custom: true

@@ -47,6 +47,8 @@ shopware:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: composer
   version: "2.11"
   custom: true

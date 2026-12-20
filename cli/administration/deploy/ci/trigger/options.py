@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 
+from utils.modes import CI_MODES
+
 _FAILED_ONLY = {
     "strict": "--strict",
     "roles_only": "--roles-only",
@@ -205,7 +207,7 @@ _ARGUMENTS = (
     ),
     _arg(
         "--mode",
-        choices=("auto", "host", "compose", "swarm"),
+        choices=("auto", *CI_MODES),
         default=None,
         help="Override the carried deploy mode pool.",
     ),

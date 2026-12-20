@@ -11,6 +11,7 @@ from pathlib import Path
 from plugins.filter.invokable_paths import get_invokable_paths
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.modes import STACK_MODES
 from utils.roles.categories import categories_file
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.validation.invokable import _is_role_invokable
@@ -55,8 +56,8 @@ def role_has_required_by(role_id: str, roles_dir: str | Path | None = None) -> b
         if not isinstance(rb, dict):
             continue
         blocks = (
-            [rb[m] for m in ("compose", "swarm") if isinstance(rb.get(m), dict)]
-            if ("compose" in rb or "swarm" in rb)
+            [rb[m] for m in STACK_MODES if isinstance(rb.get(m), dict)]
+            if set(STACK_MODES) & set(rb)
             else [rb]
         )
         if any(b.get("categories") or b.get("roles") for b in blocks):

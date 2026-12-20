@@ -21,12 +21,13 @@ from __future__ import annotations
 import unittest
 
 from utils.cache.yaml import load_yaml_any
+from utils.modes import STACK_MODES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
 ROLES_DIR = PROJECT_ROOT / "roles"
-_MODE_KEYS = {"compose", "swarm"}
+_MODE_KEYS = set(STACK_MODES)
 _SCOPE_KEYS = _MODE_KEYS | {"runtimes"}
 _SPEC_KEYS = {"categories", "roles"}
 

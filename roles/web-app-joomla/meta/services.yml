@@ -51,6 +51,8 @@ joomla:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: joomla
   version: 6.2.2-php8.3-apache
   upgrade:

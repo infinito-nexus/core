@@ -47,6 +47,7 @@ from pathlib import Path
 
 from utils.ansible_log import LOG_PREFIX_RE
 from utils.cache.yaml import load_yaml_any
+from utils.modes import COMPOSE, KUBERNETES, STACK_MODES, SWARM
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -73,16 +74,22 @@ def categories_of(role_id: str) -> set[str]:
     return out
 
 
-_SWARM_MARKER_ROLES = frozenset({"svc-swarm-node", "svc-swarm-manager"})
+_MARKER_ROLES = {
+    SWARM: frozenset({"svc-swarm-node", "svc-swarm-manager"}),
+    KUBERNETES: frozenset({"svc-k3s-node", "svc-k3s-server", "svc-k8s-api"}),
+}
 
 
 def _deploy_mode(deployed_role_ids: list[str]) -> str:
     """Deploy mode inferred from the role set.
 
-    ``DEPLOYMENT_MODE`` is out of scope post-deploy, but a swarm deploy
-    always pulls in the swarm-node/manager infra and compose never does.
+    ``DEPLOYMENT_MODE`` is out of scope post-deploy, but a cluster deploy
+    always pulls in the infra roles of its mode and compose never does.
     """
-    return "swarm" if _SWARM_MARKER_ROLES.intersection(deployed_role_ids) else "compose"
+    for mode, markers in _MARKER_ROLES.items():
+        if markers.intersection(deployed_role_ids):
+            return mode
+    return COMPOSE
 
 
 def required_role_ids(
@@ -134,7 +141,7 @@ def required_role_ids(
             rb_runtimes = set(rb.get("runtimes") or [])
             if rb_runtimes and runtime and runtime not in rb_runtimes:
                 continue
-            if "compose" in rb or "swarm" in rb:
+            if set(STACK_MODES) & set(rb):
                 rb = rb.get(deploy_mode) or {}
                 if not isinstance(rb, dict):
                     continue

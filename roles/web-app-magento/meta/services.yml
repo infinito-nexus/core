@@ -157,6 +157,8 @@ magento:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   ports:
     local:
       sso: 16504

@@ -75,6 +75,8 @@ kix:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: docker-registry.kixdesk.com/public/proxy
   version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
   min_storage: 227MB

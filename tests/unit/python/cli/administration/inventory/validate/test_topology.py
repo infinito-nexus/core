@@ -3,8 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cli.administration.inventory.validate.topology import validate_swarm_topology
+from cli.administration.inventory.validate.topology import (
+    validate_kubernetes_roles,
+    validate_kubernetes_topology,
+    validate_swarm_topology,
+)
 from utils.cache.yaml import dump_yaml
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
 
 
 class TestValidateSwarmTopology(unittest.TestCase):
@@ -108,6 +113,76 @@ class TestValidateSwarmTopology(unittest.TestCase):
     def test_engine_group_ignored_without_swarm(self):
         self.write({"svc-db-postgres": ["h1", "h2"]})
         self.assertEqual(validate_swarm_topology(self.test_dir), [])
+
+    def kubernetes(self, groups):
+        self.fresh_dir()
+        self.write(groups)
+        return validate_kubernetes_topology(self.test_dir)
+
+    def test_kubernetes_accepts_a_reference_or_an_existing_cluster(self):
+        for groups in (
+            {"svc-k3s-node": ["n1"], "svc-k3s-server": ["n1"]},
+            {"svc-k3s-node": ["a", "b", "c", "d"], "svc-k3s-server": ["a", "b", "c"]},
+            {"svc-k8s-api": ["localhost"]},
+            {"svc-swarm-node": ["n1", "n2"]},
+        ):
+            with self.subTest(groups=groups):
+                self.assertEqual(self.kubernetes(groups), [])
+
+    def test_kubernetes_refuses_a_second_mode_in_one_inventory(self):
+        errors = self.kubernetes({"svc-k8s-api": ["a"], "svc-swarm-node": ["a", "b"]})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("exactly one deployment mode", errors[0])
+
+    def test_kubernetes_refuses_a_role_that_is_not_enabled(self):
+        roles = Path(self.test_dir) / "roles"
+        for name, modes in {
+            "web-app-on": {"kubernetes": {"enabled": True}},
+            "web-app-off": {"kubernetes": {"enabled": False}},
+            "web-app-external": {"swarm": {"enabled": True}},
+        }.items():
+            (roles / name / "meta").mkdir(parents=True)
+            (roles / name / "templates").mkdir()
+            (roles / name / ROLE_FILE_TEMPL_COMPOSE).write_text("")
+            dump_yaml(
+                str(roles / name / ROLE_FILE_META_SERVICES),
+                {name.removeprefix("web-app-"): {"modes": modes}},
+            )
+        deployed = {
+            name: ["a"] for name in ("web-app-on", "web-app-off", "web-app-external")
+        }
+        self.write({**deployed, "svc-k8s-api": ["a"], "svc-unknown": ["a"]})
+        errors = validate_kubernetes_roles(self.test_dir, roles)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("web-app-external", errors[0])
+        self.assertIn("web-app-off", errors[1])
+
+        self.fresh_dir()
+        self.write(deployed)
+        self.assertEqual(validate_kubernetes_roles(self.test_dir, roles), [])
+
+    def test_kubernetes_refuses_broken_groups(self):
+        for expected, groups in {
+            "is empty": {"svc-k3s-node": ["a"]},
+            "has 2 hosts; it must hold 1 host": {
+                "svc-k3s-node": ["a", "b"],
+                "svc-k3s-server": ["a", "b"],
+            },
+            "has 2 hosts; it must hold 1": {"svc-k8s-api": ["a", "b"]},
+            "names an existing cluster": {
+                "svc-k8s-api": ["a"],
+                "svc-k3s-node": ["a"],
+                "svc-k3s-server": ["a"],
+            },
+            "which is not in 'svc-k3s-node'": {
+                "svc-k3s-node": ["a"],
+                "svc-k3s-server": ["b"],
+            },
+        }.items():
+            with self.subTest(expected=expected):
+                errors = self.kubernetes(groups)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(expected, errors[0])
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ import yaml
 
 from utils.cache.yaml import load_yaml_any
 from utils.github.variant.pools import ARCHITECTURES
+from utils.modes import CI_STACK_MODES, MODES, OPT_IN_MODES
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_TESTS
 
@@ -222,15 +223,6 @@ def get_role_provides(role: PathLike, *, role_name: str | None = None) -> str | 
     return raw.strip() if isinstance(raw, str) and raw.strip() else None
 
 
-MODES: tuple[str, ...] = ("compose", "swarm", "host")
-"""Every deploy mode a role's primary entity may toggle. ``compose``/``swarm``
-target stack roles (own container stack); ``host`` targets invokable roles that
-configure the host instead of shipping a stack."""
-
-DEPLOY_MODES: tuple[str, ...] = ("compose", "swarm")
-"""The stack deploy modes the CI test-deploy matrix (get_role_skip) covers."""
-
-
 def get_role_declared_modes(
     role: PathLike, *, role_name: str | None = None
 ) -> tuple[str, ...]:
@@ -260,23 +252,23 @@ def get_role_declared_modes(
 def get_role_mode_enabled(
     role: PathLike, *, mode: str, role_name: str | None = None
 ) -> bool:
-    """Return whether the role opts into deploy ``mode`` (``compose`` |
-    ``swarm`` | ``host``).
+    """Return whether the role opts into deploy ``mode``, one of ``MODES``.
 
     The SPOT is ``meta/services.yml.<primary_entity>.modes.<mode>.enabled``.
     A missing ``modes`` block, a missing ``<mode>`` entry, or a missing
-    ``enabled`` key all mean the role participates in that mode (default
-    ``True``)."""
+    ``enabled`` key all mean the role participates in that mode, except for
+    ``OPT_IN_MODES``, where each of them means it does not."""
     if mode not in MODES:
         raise ValueError(f"Unknown deploy mode {mode!r}; expected one of {MODES}.")
+    undeclared = mode not in OPT_IN_MODES
     role_dir, name = _resolve_role(role, role_name)
     services = _read_meta_services(role_dir)
     primary = _primary_entry(name, services)
     if primary is None:
-        return True
+        return undeclared
     modes = primary.get("modes")
     if modes is None:
-        return True
+        return undeclared
     if not isinstance(modes, dict):
         raise MetaServicesShapeError(
             f"Invalid modes type in meta/services.yml for role '{name}': "
@@ -284,7 +276,7 @@ def get_role_mode_enabled(
         )
     entry = modes.get(mode)
     if entry is None:
-        return True
+        return undeclared
     if not isinstance(entry, dict):
         raise MetaServicesShapeError(
             f"Invalid modes.{mode} type in meta/services.yml for role '{name}': "
@@ -292,7 +284,7 @@ def get_role_mode_enabled(
         )
     enabled = entry.get("enabled")
     if enabled is None:
-        return True
+        return undeclared
     if not isinstance(enabled, bool):
         raise MetaServicesShapeError(
             f"Invalid modes.{mode}.enabled in meta/services.yml for role "
@@ -311,7 +303,7 @@ def get_role_skip(role: PathLike, *, role_name: str | None = None) -> list[str]:
     role_dir, name = _resolve_role(role, role_name)
     return [
         mode
-        for mode in DEPLOY_MODES
+        for mode in CI_STACK_MODES
         if not get_role_mode_enabled(role_dir, mode=mode, role_name=name)
     ]
 
@@ -325,7 +317,7 @@ def get_role_test_skips(
         role_name: canonical name when ``role`` is a path with another basename.
         kind: a test kind block of ``meta/tests.yml`` (e.g. ``cli``) whose own
             ``skip`` names the outer deploy modes that kind of test does not
-            run in, each drawn from ``DEPLOY_MODES``; ``None`` reads the
+            run in, each drawn from ``CI_STACK_MODES``; ``None`` reads the
             role-level ``skip``, each drawn from ``MODES``.
 
     Returns:
@@ -336,7 +328,7 @@ def get_role_test_skips(
     if tests is None:
         return []
     where = "skip" if kind is None else f"{kind}.skip"
-    allowed = MODES if kind is None else DEPLOY_MODES
+    allowed = MODES if kind is None else CI_STACK_MODES
     section = tests if kind is None else tests.get(kind)
     if section is None:
         return []

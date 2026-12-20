@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+from utils.modes import COMPOSE, SWARM, require_arm
 from utils.networks.attachments import (
     STREAM_RELAY,
     _coerce_bool,
@@ -114,6 +115,7 @@ def shared_network_compose_key(
     """
     if node_local:
         deployment_mode = "compose"
+    require_arm(deployment_mode, (COMPOSE, SWARM), "shared_network_compose_key")
     attachments, _ = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -250,6 +252,7 @@ def render_compose_networks(
     """
     if node_local:
         deployment_mode = "compose"
+    require_arm(deployment_mode, (COMPOSE, SWARM), "render_compose_networks")
     if internal_only:
         lines = ["networks:"]
         if deployment_mode != "swarm" and bridge_mtu is not None:
@@ -424,6 +427,7 @@ def render_container_networks(
     """
     if node_local:
         deployment_mode = "compose"
+    require_arm(deployment_mode, (COMPOSE, SWARM), "render_container_networks")
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]

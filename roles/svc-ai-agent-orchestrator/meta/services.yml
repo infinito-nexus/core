@@ -6,6 +6,8 @@ agent-orchestrator:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  the socket proxy and the orchestrator share its unix socket through a node-local volume, so both must run on the one node whose engine the proxy fronts
   placement: manager
   bond: 1

@@ -41,6 +41,8 @@ decidim:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: ghcr.io/decidim/decidim
   ca_client: true
   version: 0.31.6

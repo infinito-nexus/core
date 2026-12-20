@@ -34,6 +34,8 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, SWARM, require_arm
+
 _DEFAULT_POLICY = "unless-stopped"
 
 
@@ -56,9 +58,9 @@ class LookupModule(LookupBase):
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
 
-        if str(raw_mode).strip() == "swarm" and not bool(
-            kwargs.get("node_local", False)
-        ):
+        if require_arm(
+            raw_mode, (COMPOSE, SWARM), "compose_restart"
+        ) == SWARM and not bool(kwargs.get("node_local", False)):
             return [""]
 
         if terms:
