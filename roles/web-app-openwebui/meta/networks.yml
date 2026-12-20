@@ -5,4 +5,6 @@ local:
 reachability:
   handover: true # nocheck: network-reachability  Open WebUI takes its OIDC callback from one OPENID_REDIRECT_URI, so an onion login returns on the clearnet URL
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/open-webui/open-webui/issues/10221
+  pr: https://github.com/open-webui/open-webui/pull/29755
