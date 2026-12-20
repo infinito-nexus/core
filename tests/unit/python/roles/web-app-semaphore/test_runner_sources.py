@@ -1,6 +1,4 @@
 # covers: roles/web-app-semaphore/** utils/**
-"""The runner image carries the whole web-app-semaphore role of the deploy."""
-
 from __future__ import annotations
 
 import posixpath
@@ -113,6 +111,11 @@ class TestRunnerSources(unittest.TestCase):
 
     def test_every_build_stage_mount_is_a_role_directory_at_its_own_path(self) -> None:
         self.assertEqual(mount_findings(self.dockerfile), [])
+        sources = [source for source, _ in MOUNT.findall(self.dockerfile)]
+        files = packed(role_files(), self.skip)
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertTrue(any(path.startswith(f"{source}/") for path in files))
 
     def test_every_script_a_build_stage_runs_comes_from_a_mounted_directory(
         self,

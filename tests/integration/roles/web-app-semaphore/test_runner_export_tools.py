@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import importlib
-import unittest
+import unittest.mock
 from pathlib import Path
+
+from ansible.errors import AnsibleError
 
 from utils.cache.files import read_text
 
@@ -84,6 +86,18 @@ class TestExportTools(unittest.TestCase):
         result = self.build.run("install", str(archive), "0" * 64, str(binary))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(binary.is_file())
+
+    def test_negative_control_a_missing_sum_fails_the_build_arguments(self) -> None:
+        for key in (
+            "age_sha256_amd64",
+            "keepassxc_sha256_amd64",
+            "age_url_amd64",
+            "keepassxc_version",
+        ):
+            with self.subTest(key=key), unittest.mock.patch.dict(RUNNER):
+                del RUNNER[key]
+                with self.assertRaises(AnsibleError):
+                    resolve(primary=[ROLE], tag=OLD)
 
 
 if __name__ == "__main__":
