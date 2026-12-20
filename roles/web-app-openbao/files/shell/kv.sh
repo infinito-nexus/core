@@ -4,7 +4,7 @@
 # Param $3: key below the mount.
 # Param stdin: the AppRole login JSON, then for write the fields as JSON, one line each.
 set -eu
-IFS= read -r login || :  # nocheck: shell-or-true -- :? below judges an empty login
+IFS= read -r login
 : "${login:?arrived empty on stdin}"
 BAO_TOKEN="$(printf "%s" "$login" | bao write -field=token auth/approle/login -)"
 export BAO_TOKEN
@@ -21,7 +21,7 @@ read)
   esac
   ;;
 write)
-  IFS= read -r data || :  # nocheck: shell-or-true -- :? below judges an empty data
+  IFS= read -r data
   : "${data:?arrived empty on stdin}"
   printf "%s" "$data" | bao kv put -mount="$2" "$3" - >/dev/null
   ;;

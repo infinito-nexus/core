@@ -5,17 +5,13 @@
 # Param $4...: the command that runs files/shell/kv.sh in the OpenBao container.
 # Param stdin: the AppRole login JSON, then the wanted fields as JSON, one line each.
 set -eu
-# shellcheck disable=SC3040
-set -o pipefail
 compare="$1"
 mount="$2"
 path="$3"
 shift 3
-IFS= read -r login || :  # nocheck: shell-or-true -- :? below judges an empty login
+IFS= read -r login
 : "${login:?arrived empty on stdin}"
-IFS= read -r data || :  # nocheck: shell-or-true -- :? below judges an empty data
+IFS= read -r data
 : "${data:?arrived empty on stdin}"
-{
-  printf '%s\n' "$data"
-  printf '%s\n' "$login" | "$@" read "$mount" "$path"
-} | python3 -c "$compare"
+held="$(printf '%s\n' "$login" | "$@" read "$mount" "$path")"
+printf '%s\n%s\n' "$data" "$held" | python3 -c "$compare"

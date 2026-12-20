@@ -141,6 +141,25 @@ def _inventory(groups: dict[str, list[str]]) -> dict:
     }
 
 
+def _stage(workdir: Path, groups: dict[str, list[str]], stubs: dict[str, Path]) -> Path:
+    """
+    Args:
+        workdir: an empty directory to stage in.
+        groups: the inventory groups and their hosts.
+        stubs: the commands to stub, mapped to the fixture each one runs.
+
+    Returns:
+        The directory holding the stubs, to put on PATH.
+    """
+    stub_bin = workdir / "bin"
+    stub_bin.mkdir()
+    for name, fixture in stubs.items():
+        (stub_bin / name).symlink_to(fixture)
+    (workdir / "roles").symlink_to(PROJECT_ROOT / "roles")
+    dump_yaml(workdir / "inventory.yml", _inventory(groups))
+    return stub_bin
+
+
 def _run(
     workdir: Path,
     tasks: list[dict],
@@ -163,12 +182,7 @@ def _run(
     Returns:
         The finished ansible-playbook process.
     """
-    stub_bin = workdir / "bin"
-    stub_bin.mkdir()
-    for name, fixture in STUBS.items():
-        (stub_bin / name).symlink_to(fixture)
-    (workdir / "roles").symlink_to(PROJECT_ROOT / "roles")
-    dump_yaml(workdir / "inventory.yml", _inventory(groups))
+    stub_bin = _stage(workdir, groups, STUBS)
     mode = {
         "DEPLOYMENT_MODE": "swarm" if swarm else "compose",
         "BIN_RESOLVE_CONTAINER_ID": str(stub_bin / "resolve-container-id"),
