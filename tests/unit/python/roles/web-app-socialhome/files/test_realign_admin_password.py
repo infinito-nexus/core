@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 from __future__ import annotations
 
 import importlib.util

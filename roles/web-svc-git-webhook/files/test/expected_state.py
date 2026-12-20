@@ -10,7 +10,19 @@ import sys
 from pathlib import Path
 
 path, organization, provider = sys.argv[1:4]
-github = provider == "github"
+forge_specific = {
+    "github": {
+        "actions": {
+            "enabled": True,
+            "allowed_actions": "all",
+            "default_workflow_permissions": "read",
+            "can_approve_pull_request_reviews": False,
+        },
+        "pull_request_target": [".github/workflows/entry-cancel-superseded.yml"],
+    },
+    "gitea": {"actions": {"enabled": True}, "pull_request_target": []},
+    "gitlab": {"actions": {"enabled": True}, "pull_request_target": []},
+}[provider]
 state = {
     "organization": organization,
     "owners": ["owner"],
@@ -26,17 +38,7 @@ state = {
             },
             "collaborators": {"bob": "developer" if provider == "gitlab" else "write"},
             "deploy_keys": [{"id": 7, "title": "deploy", "read_only": True}],
-            "actions": {
-                "enabled": True,
-                "allowed_actions": "all",
-                "default_workflow_permissions": "read",
-                "can_approve_pull_request_reviews": False,
-            }
-            if github
-            else {"enabled": True},
-            "pull_request_target": [".github/workflows/entry-cancel-superseded.yml"]
-            if github
-            else [],
+            **forge_specific,
             "open_secret_scanning_alerts": 0,
             "open_dependabot_alerts": 0,
         }

@@ -5,3 +5,7 @@ SYS_SVC_JOURNALCTL_SYSTEM_KEEP_FREE: "{{ lookup('config', 'sys-svc-journalctl', 
 SYS_SVC_JOURNALCTL_MAX_RETENTION_SEC: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.max_retention_sec') }}"
 SYS_SVC_JOURNALCTL_RATE_LIMIT_INTERVAL_SEC: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.rate_limit.interval_sec') }}"
 SYS_SVC_JOURNALCTL_RATE_LIMIT_BURST: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.rate_limit.burst') }}"
+SYS_SVC_JOURNALCTL_DOCKER_DROPIN_DIR: "{{ [DIR_SYSTEM_SERVICE, 'docker.service.d'] | path_join }}"
+SYS_SVC_JOURNALCTL_DOCKER_DROPIN: "{{ [SYS_SVC_JOURNALCTL_DOCKER_DROPIN_DIR, 'journald-rate-limit.conf'] | path_join }}"
+SYS_SVC_JOURNALCTL_DOCKER_RATE_LIMIT_INTERVAL_SEC: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.docker_rate_limit.interval_sec') }}"
+SYS_SVC_JOURNALCTL_DOCKER_RATE_LIMIT_BURST: "{{ lookup('config', 'sys-svc-journalctl', 'services.svc-journalctl.docker_rate_limit.burst') }}"

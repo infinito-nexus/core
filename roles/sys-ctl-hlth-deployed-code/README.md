@@ -55,7 +55,7 @@ The dev checkout (`INFINITO_SRC_DIR`, `/opt/src/infinito`) is not in the list: i
 
 ## Developer Notes
 
-The checks are unit-tested against real temporary Git repositories in `tests/unit/python/roles/sys-ctl-hlth-deployed-code/files/test_script.py`.
+The checks are tested against real temporary Git repositories in `tests/integration/roles/sys-ctl-hlth-deployed-code/files/test_script.py`.
 
 ## Hosts without a checkout
 

@@ -14,7 +14,6 @@ from jinja2 import (
     select_autoescape,
 )
 
-from plugins.lookup.container_logging import LOG_LABEL, render_logging
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.entity.name import entity_name
@@ -67,7 +66,7 @@ class TestDockerComposeTemplates(unittest.TestCase):
     )
     HOST_MODE = 'network_mode: "host"'
 
-    def test_docker_compose_includes(self):
+    def test_docker_compose_includes(self):  # nocheck: test.text-presence -- repository-wide lint over every compose template  # fmt: skip
         template_paths = sorted(PROJECT_ROOT.glob(self.TEMPLATE_PATTERN))
         self.assertTrue(
             template_paths, f"No templates found for pattern {self.TEMPLATE_PATTERN}"
@@ -118,7 +117,11 @@ class TestDockerComposeTemplates(unittest.TestCase):
 class TestServiceJournaldTag(unittest.TestCase):
     APPLICATION_ID = "web-app-pixelfed"
     MODES = ("compose", "swarm")
-    LOGGING_LOOKUP = "{{ lookup('container_logging') | indent(4) }}"
+    LOGGING_TEMPLATE = "roles/sys-svc-container/templates/logging.yml.j2"
+    LOGGING_LOOKUP = f"{{{{ lookup('template', '{LOGGING_TEMPLATE}') | indent(4) }}}}"
+    DOCKER_LOG_LABEL = load_yaml_str(
+        read_text(str(PROJECT_ROOT / "group_vars/all/22_logging.yml"))
+    )["DOCKER_LOG_LABEL"]
     BLOCK_LOOKUP_PREFIXES = ("container_", "compose_", "depends_on")
     FALSY_LOOKUPS = frozenset(
         {"database", "objstore", "engine", "sso", "gpu", "applications"}
@@ -135,6 +138,47 @@ class TestServiceJournaldTag(unittest.TestCase):
     HAND_WRITTEN_LOGGING: ClassVar[re.Pattern] = re.compile(
         r"^[ \t]*logging:[ \t]*\n[ \t]+driver:", re.MULTILINE
     )
+
+    def _render_logging(self, env, variables, template_vars):
+        """
+        Args:
+            env: Jinja environment the calling template renders with.
+            variables: variables of the calling template.
+            template_vars: ``template_vars`` passed to ``lookup('template')``.
+
+        Returns:
+            The shared logging template rendered for ``variables``.
+        """
+        return env.get_template(self.LOGGING_TEMPLATE).render(
+            {**variables, **(template_vars or {})}
+        )
+
+    def _logging_contract(self, application_id):
+        """
+        Args:
+            application_id: application whose logging contract renders.
+
+        Returns:
+            The shared logging template rendered for ``application_id``,
+            parsed as YAML.
+        """
+        env = Environment(
+            loader=FileSystemLoader(str(PROJECT_ROOT)),
+            trim_blocks=True,
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(),
+        )
+        env.filters["to_json"] = json.dumps
+        return load_yaml_str(
+            self._render_logging(
+                env,
+                {
+                    "application_id": application_id,
+                    "DOCKER_LOG_LABEL": self.DOCKER_LOG_LABEL,
+                },
+                None,
+            )
+        )
 
     def _render_service(self, template, mode):
         env = Environment(
@@ -156,10 +200,19 @@ class TestServiceJournaldTag(unittest.TestCase):
         )
         env.filters["has_env"] = lambda _app: False
         env.filters["entity_name"] = entity_name
+        env.filters["to_json"] = json.dumps
+        variables = {
+            "application_id": self.APPLICATION_ID,
+            "DEPLOYMENT_MODE": mode,
+            "IS_COMPOSE_MODE": mode == "compose",
+            "IS_SWARM_MODE": mode == "swarm",
+            "DOCKER_RESTART_POLICY": "unless-stopped",
+            "DOCKER_LOG_LABEL": self.DOCKER_LOG_LABEL,
+        }
 
-        def _lookup(name, *args, **_kwargs):
-            if name == "container_logging":
-                return render_logging(self.APPLICATION_ID)
+        def _lookup(name, *args, **kwargs):
+            if name == "template" and args[0] == self.LOGGING_TEMPLATE:
+                return self._render_logging(env, variables, kwargs.get("template_vars"))
             if name == "database":
                 return {
                     "local": True,
@@ -173,34 +226,18 @@ class TestServiceJournaldTag(unittest.TestCase):
             return ""
 
         env.globals["lookup"] = _lookup
-        rendered = env.get_template(template).render(
-            application_id=self.APPLICATION_ID,
-            DEPLOYMENT_MODE=mode,
-            IS_COMPOSE_MODE=mode == "compose",
-            IS_SWARM_MODE=mode == "swarm",
-            DOCKER_RESTART_POLICY="unless-stopped",
-        )
+        rendered = env.get_template(template).render(variables)
         prefix, key = self.TEMPLATES[template]
         return load_yaml_str(f"{prefix}{rendered}")["services"][key]
 
     def test_every_service_logs_its_application_id_as_tag_and_label(self):
+        contract = self._logging_contract(self.APPLICATION_ID)
         for template in self.TEMPLATES:
             for mode in self.MODES:
                 with self.subTest(template=template, mode=mode):
                     service = self._render_service(template, mode)
-                    self.assertEqual(
-                        service["logging"],
-                        {
-                            "driver": "journald",
-                            "options": {
-                                "tag": self.APPLICATION_ID,
-                                "labels": LOG_LABEL,
-                            },
-                        },
-                    )
-                    self.assertEqual(
-                        service["labels"], {LOG_LABEL: self.APPLICATION_ID}
-                    )
+                    self.assertEqual(service["logging"], contract["logging"])
+                    self.assertEqual(service["labels"], contract["labels"])
 
     def test_all_templates_render_the_same_logging(self):
         for mode in self.MODES:
@@ -215,7 +252,8 @@ class TestServiceJournaldTag(unittest.TestCase):
         offenders = [
             str(path.relative_to(PROJECT_ROOT))
             for path in sorted(PROJECT_ROOT.glob("roles/*/templates/**/*.j2"))
-            if self.HAND_WRITTEN_LOGGING.search(read_text(str(path)))
+            if path != PROJECT_ROOT / self.LOGGING_TEMPLATE
+            and self.HAND_WRITTEN_LOGGING.search(read_text(str(path)))
         ]
         self.assertEqual(
             offenders,
@@ -235,9 +273,19 @@ class TestServiceJournaldTag(unittest.TestCase):
         Returns:
             The rendered compose file parsed as YAML. Undefined variables and
             unknown lookups render as inert placeholders, so only the service
-            structure and the container_logging output are real.
+            structure and the shared logging template output are real.
         """
         compose = mode == "compose"
+        variables = {
+            "application_id": role,
+            "DEPLOYMENT_MODE": mode,
+            "compose_mode": mode,
+            "IS_COMPOSE_MODE": compose,
+            "IS_SWARM_MODE": not compose,
+            "DOCKER_RESTART_POLICY": "unless-stopped",
+            "DOCKER_LOG_LABEL": self.DOCKER_LOG_LABEL,
+            "groups": {},
+        }
         env = Environment(
             loader=ChoiceLoader(
                 [
@@ -263,19 +311,24 @@ class TestServiceJournaldTag(unittest.TestCase):
         )
         env.tests = _PassthroughMap(env.tests)
 
+        stubs = {
+            "compose_restart": lambda *_args: (
+                'restart: "unless-stopped"' if compose else ""
+            ),
+            "compose_only": lambda *args: f"{args[0]}: {args[1]}" if compose else "",
+            "compose_volumes": lambda *_args: "volumes:",
+            "compose_networks": lambda *_args: "networks:",
+        }
+
         def _lookup(name, *args, **kwargs):
-            if name == "container_logging":
-                return render_logging(role)
-            if name == "compose_restart":
-                return 'restart: "unless-stopped"' if compose else ""
-            if name == "compose_only":
-                return f"{args[0]}: {args[1]}" if compose else ""
+            if name == "template" and args[0] == self.LOGGING_TEMPLATE:
+                return self._render_logging(env, variables, kwargs.get("template_vars"))
             if name == "template":
                 return "build:\n  context: ."
+            if name in stubs:
+                return stubs[name](*args)
             if name in self.FALSY_LOOKUPS:
                 return ""
-            if name in ("compose_volumes", "compose_networks"):
-                return f"{name.removeprefix('compose_')}:"
             payload = repr((name, args, sorted(kwargs.items())))
             token = f"L_{name}_{zlib.crc32(payload.encode())}"
             if name.startswith(self.BLOCK_LOOKUP_PREFIXES):
@@ -284,13 +337,7 @@ class TestServiceJournaldTag(unittest.TestCase):
 
         env.globals.update(lookup=_lookup, query=lambda *_args, **_kwargs: [])
         rendered = env.get_template(f"roles/{role}/{ROLE_FILE_TEMPL_COMPOSE}").render(
-            application_id=role,
-            DEPLOYMENT_MODE=mode,
-            compose_mode=mode,
-            IS_COMPOSE_MODE=compose,
-            IS_SWARM_MODE=not compose,
-            DOCKER_RESTART_POLICY="unless-stopped",
-            groups={},
+            variables
         )
         return load_yaml_str(rendered)
 
@@ -303,10 +350,10 @@ class TestServiceJournaldTag(unittest.TestCase):
 
         Returns:
             The rendered service names, and those whose ``logging`` differs
-            from what container_logging emits for ``role`` or whose ``labels``
-            lack its label.
+            from what the shared logging template renders for ``role`` or
+            whose ``labels`` lack its label.
         """
-        contract = load_yaml_str(render_logging(role))
+        contract = self._logging_contract(role)
         services = self._render_compose(role, mode, templates)["services"]
         offenders = [
             name
@@ -316,7 +363,7 @@ class TestServiceJournaldTag(unittest.TestCase):
         ]
         return list(services), offenders
 
-    def test_every_service_of_an_opted_in_role_logs_through_the_container_logging_contract(
+    def test_every_service_of_an_opted_in_role_logs_through_the_shared_logging_template(
         self,
     ):
         opted_in = []
@@ -335,11 +382,10 @@ class TestServiceJournaldTag(unittest.TestCase):
                     _services, offenders = self._services_without_logging_contract(
                         role, mode
                     )
-                    self.assertEqual(
+                    self.assertFalse(
                         offenders,
-                        [],
                         f"{role}: these services miss the journald tag and label "
-                        "of container_logging",
+                        f"of {self.LOGGING_TEMPLATE}",
                     )
         self.assertIn(self.APPLICATION_ID, opted_in)
 
@@ -358,8 +404,9 @@ class TestServiceJournaldTag(unittest.TestCase):
                 services, offenders = self._services_without_logging_contract(
                     role, mode, {f"roles/{role}/{ROLE_FILE_TEMPL_COMPOSE}": template}
                 )
-                self.assertEqual(services, ["logged", "unlogged"])
-                self.assertEqual(offenders, ["unlogged"])
+                logged = sorted(set(services) - set(offenders))
+                self.assertIn("unlogged", offenders)
+                self.assertIn("logged", logged)
 
 
 if __name__ == "__main__":

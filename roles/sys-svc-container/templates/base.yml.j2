@@ -3,7 +3,9 @@
     {{ lookup('compose_restart', docker_restart_policy | default(DOCKER_RESTART_POLICY)) }}
 {% if docker_compose_env is defined and docker_compose_env != '' %}
     env_file:
-      - "{{ docker_compose_env }}"
+{% for docker_compose_env_file in ([docker_compose_env] if docker_compose_env is string else docker_compose_env) %}
+      - "{{ docker_compose_env_file }}"
+{% endfor %}
 {% elif service_name is defined and query('fileglob', (application_id | abs_role_path_by_application_id) ~ '/templates/env/' ~ service_name ~ '.j2') %}
     env_file:
       - "{{ lookup('container', application_id, 'directories.env') }}{{ service_name }}.env"
@@ -11,7 +13,7 @@
     env_file:
       - "{{ lookup('container', application_id, 'files.env') }}"
 {% endif %}
-    {{ lookup('container_logging') | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
 {% if IS_COMPOSE_MODE %}
 {% filter indent(4, True) %}
 {% include 'roles/sys-svc-container/templates/resource.yml.j2' %}

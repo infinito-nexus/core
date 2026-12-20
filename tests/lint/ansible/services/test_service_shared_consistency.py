@@ -5,7 +5,7 @@ from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.applications.services.host_agent import is_host_agent_service
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT

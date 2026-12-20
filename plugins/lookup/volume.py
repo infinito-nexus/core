@@ -13,7 +13,8 @@ Two call forms:
     - ``path``           the legacy ``path:`` field, ``''`` if absent
     - ``type``           one of ``volume`` | ``bind`` | ``config`` | ``secret``
                          | ``tmpfs``, defaults to ``volume``
-    - ``source``         for binds / configs / secrets, ``''`` if absent
+    - ``source``         for binds / configs / secrets, ``''`` if absent,
+                         rendered in the caller's templating context
     - ``nfs``            NFS opt-in (bool or dict), ``None`` if absent
     - ``mounts``         the raw mounts list, ``[]`` if absent
     - ``targets``        ``{service: container path}`` built from ``mounts``
@@ -21,6 +22,8 @@ Two call forms:
                          only when every mount agrees. An entry that lands at
                          different paths per service omits the key rather than
                          picking one; read ``targets[service]`` there.
+    - ``uid``, ``gid``   the owner a config or secret file is rendered for,
+                         present only when the entry declares them.
 
   ``target`` is what lets ``meta/volumes.yml`` stay the single source of a
   container path: a role defines its constant from the registry
@@ -42,27 +45,13 @@ from typing import Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
-from ansible.template import trust_as_template
 
 # nocheck: lookup-cache-import
 from utils.cache.applications import get_application_defaults, get_canonical_volumes
+from utils.templating.ansible import _trust_as_template
 
 
 class LookupModule(LookupBase):
-    def _rendered(self, value: Any) -> Any:
-        """
-        Args:
-            value: a raw ``meta/volumes.yml`` value.
-
-        Returns:
-            The value with its Jinja rendered, because Ansible never re-templates a
-            lookup's return value and a Jinja source would otherwise reach the caller
-            as the raw string; any other value unchanged.
-        """
-        if isinstance(value, str) and "{{" in value and self._templar is not None:
-            return self._templar.template(trust_as_template(value))
-        return value
-
     def run(
         self,
         terms: list[Any] | None,
@@ -105,14 +94,13 @@ class LookupModule(LookupBase):
 
         docker_name = entry.get("name", "")
         mounts = entry.get("mounts", [])
-        source = self._rendered(entry.get("source", ""))
         resolved = {
             "name": entry.get("name") or name,
             "semantic_name": name,
             "docker_name": docker_name,
             "path": entry.get("path", ""),
             "type": entry.get("type", "volume"),
-            "source": source,
+            "source": self._render(application_id, name, entry, "source"),
             "nfs": entry.get("nfs", None),
             "mounts": mounts,
             "targets": _targets(mounts),
@@ -120,7 +108,38 @@ class LookupModule(LookupBase):
         distinct = {t for t in resolved["targets"].values() if t}
         if len(distinct) == 1:
             resolved["target"] = next(iter(distinct))
+        for key in ("uid", "gid"):
+            if key in entry:
+                owner = self._render(application_id, name, entry, key)
+                resolved[key] = int(owner) if str(owner).isdigit() else owner
         return [resolved]
+
+    def _render(
+        self, application_id: str, name: str, entry: dict[str, Any], key: str
+    ) -> Any:
+        """Args:
+            application_id: the role the entry belongs to.
+            name: the entry's semantic name.
+            entry: the raw ``meta/volumes.yml`` entry.
+            key: the field to render: ``source``, ``uid`` or ``gid``.
+
+        Returns:
+            The field, rendered with the caller's templar when it holds Jinja,
+            since Ansible never renders the Jinja inside a lookup result; the
+            raw value otherwise.
+        """
+        value = entry.get(key, "")
+        text = str(value)
+        templar = getattr(self, "_templar", None)
+        if templar is None or not ("{{" in text or "{%" in text):
+            return text if key == "source" else value
+        try:
+            return str(templar.template(_trust_as_template(text)))
+        except AnsibleError as exc:
+            raise AnsibleError(
+                f"volume lookup: cannot render the {key} of {name!r} of "
+                f"{application_id!r}: {exc}"
+            ) from exc
 
 
 def _targets(mounts: Any) -> dict[str, str]:

@@ -70,13 +70,13 @@ from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.applications.services.host_agent import is_host_agent_service
 from utils.roles.applications.services.registry import (
     build_covered_key_to_role,
     build_role_to_primary_service_key,
     build_service_registry_from_roles_dir,
     is_explicit_truth,
 )
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -140,7 +140,8 @@ def _suppressed_inline_flags(file_path: Path) -> set[tuple[str, str]]:
     return result
 
 
-_MAIL_PROVIDER_INDIRECTION = "MAIL_PROVIDER in group_names"
+_OFFICE_SUITE_KEYS = ("collabora", "onlyoffice")
+_OFFICE_SUITE_INDIRECTION = "OFFICE_SUITE =="
 
 
 def _references_role_in_group_names(value, role_name: str) -> bool:
@@ -158,14 +159,16 @@ def flag_offenders(
     inline_exempt: set[tuple[str, str]],
     key_to_role: dict[str, str],
 ) -> list[str]:
-    """Return the literal or mis-referenced enabled/shared flags of one role.
-
+    """
     Args:
         role_name: the role the services belong to.
         data: the parsed meta/services.yml mapping.
         block_exempt: service keys marked ``# nocheck: dynamic-flag`` above the key.
         inline_exempt: ``(service_key, flag)`` pairs marked on the flag's own line.
         key_to_role: service key to the role that provides it.
+
+    Returns:
+        The literal or mis-referenced enabled/shared flags of the role.
     """
     offenders: list[str] = []
     own_entity = entity_name(role_name)
@@ -221,7 +224,7 @@ def _flag_offense(
             f"`{service_key}:` for legitimate exceptions like "
             f"databases)."
         )
-    if service_key == "email" and _MAIL_PROVIDER_INDIRECTION in value:
+    if service_key in _OFFICE_SUITE_KEYS and _OFFICE_SUITE_INDIRECTION in value:
         return None
     if expected_role and not _references_role_in_group_names(value, expected_role):
         return (
@@ -264,7 +267,7 @@ class TestServicesDynamicFlags(unittest.TestCase):
         registry = build_service_registry_from_roles_dir(ROLES_DIR)
         role_to_primary_key = build_role_to_primary_service_key(registry)
         primary_key_to_role = {key: role for role, key in role_to_primary_key.items()}
-        key_to_role = {**primary_key_to_role, **build_covered_key_to_role(registry)}
+        key_to_role = {**build_covered_key_to_role(registry), **primary_key_to_role}
 
         offenders: list[str] = []
         for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir()):

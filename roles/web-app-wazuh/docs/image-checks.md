@@ -73,7 +73,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
   - `production.rb:57-61`: `if ENV["RAILS_LOG_TO_STDOUT"].present?` sets `config.logger = ActiveSupport::Logger.new(STDOUT)` (tagged); `:79: config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")`
   - Rails `7.2.2.2`; working directory `/code`; `/code/log` holds only `.keep` and an empty `development.log`; no initializer sets a logger, and `config/puma.rb` has no `stdout_redirect`
   - `ls: cannot access '/app': No such file or directory`
-- Repo: `templates/env.j2` line 4 sets `RAILS_LOG_TO_STDOUT=true`, as the role's first commit `73e74d0caf` did. `1055b41d1a` had changed it to `{{ MODE_DEBUG | lower }}`, which renders the non-empty `false` and so had the same effect through `.present?`. `templates/compose.yml.j2` line 16 runs puma.
+- Repo: `templates/env.j2` line 4 sets `RAILS_LOG_TO_STDOUT=true`, as the role's first commit `73e74d0caf` did. `1055b41d1a` had changed it to the debug mode flag rendered lower-case, which renders the non-empty `false` and so had the same effect through `.present?`. `templates/compose.yml.j2` line 16 runs puma.
 - Verdict: canary declared. Rails logs `Started GET "/INFINITO_WAZUH_CANARY-…"` to stdout.
 - Log files: none. With `config.logger` set, Rails writes no `log/production.log`; without it, Rails 7.2 would write `/code/log/production.log`. The role's `logs` volume mounts at `/app/log` (`meta/volumes.yml`), a path the image does not have, so it would hold no file either way. The `log_files: [production.log]` entry on that volume is therefore dropped.
 
@@ -183,7 +183,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
   - `/conf/nginx.conf:50: access_log /dev/stdout combined if=$loggable;`
   - `map $request_uri $loggable` sets only `/health` and `/auth/email` to `0`, `default 1`
   - no `LOG_LEVEL` in `/conf` or `/start.py`
-- Repo: `templates/env.j2` line 35 `LOG_DRIVER=syslog` is only an environment variable; the compose service logs to journald (`plugins/lookup/container_logging.py` line 33).
+- Repo: `templates/env.j2` line 35 `LOG_DRIVER=syslog` is only an environment variable; the compose service logs to journald (`roles/sys-svc-container/templates/logging.yml.j2`).
 - Verdict: canary declared.
 
 ### web-app-meta
@@ -242,7 +242,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
 - Commands:
   - `docker run --rm --entrypoint sh <image> -c 'ls -la /var/log/nginx; cat -n /etc/nginx/nginx.conf; sed -n 1,35p /etc/nginx/templates/default.conf.template'`
 - Output:
-  - `default.conf.template:14: access_log /dev/stdout main;` (format `main` carries `"$request"`), included through `nginx.conf:15`
+  - `default.conf.template:14: access_log /dev/stdout main;` (format `main` carries `"$request"`), included through `nginx.conf`
   - `access.log -> /dev/stdout`
 - Repo: no nginx mounts.
 - Verdict: canary declared.
@@ -254,7 +254,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
   - `docker image inspect <image>`
   - `docker run --rm --entrypoint sh <image> -c 'grep -nE "access_log|log_format" /tmp/nginx.conf.template; sed -n 90,230p /tmp/nginx.conf.template | grep ...'`
 - Output:
-  - Entrypoint `/bin/bash /entrypoint.sh` (ends in `exec "$@"`); `entrypoint.sh:98-99` renders `/tmp/nginx.conf.template` to `/etc/nginx/nginx.conf`
+  - Entrypoint `/bin/bash /entrypoint.sh` (ends in `exec "$@"`); `entrypoint.sh` renders `/tmp/nginx.conf.template` to `/etc/nginx/nginx.conf`
   - template line 44: `access_log /dev/stdout penpot_upstream;` (format carries `"$request"`); `access_log off` only for `/readyz` and the 8082 status server
 - Repo: `templates/compose.yml.j2` lines 8-11 only wait on DNS and run `exec nginx`, so the entrypoint still renders the config.
 - Verdict: canary declared.
@@ -384,7 +384,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
   - `docker run --rm --entrypoint sed <image> -n "125,140p;155,178p" /app/app.py`
 - Output:
   - `"Cmd":["/bin/sh","-c","exec gunicorn --bind 0.0.0.0:${LOGOUT_PORT} --worker-class gthread --threads 8 app:app"]`, without `--access-logfile`; no `gunicorn.conf.py` in `/app`
-  - `app.py:127` `after_request` only sets headers; request logging is `logger.debug` only
+  - `app.py` `after_request` only sets headers; request logging is `logger.debug` only
 - Repo: compose and env set only `LOGOUT_PORT` and `LOGOUT_DOMAINS`.
 - Verdict: superseded, see the later checks below.
 

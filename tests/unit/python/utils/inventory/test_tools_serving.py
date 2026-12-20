@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml
 """Unit tests for utils.inventory.tools.serving."""
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ ENGINE_LANGUAGES = b'[{"code": "de"}, {"code": "en"}]'
 class TestServing(unittest.TestCase):
     def _run(self, answers: dict[str, bytes | None], roles: tuple[str, ...]) -> bool:
         with (
-            patch.object(tools, "host_url", lambda root, role, key: f"http://{role}"),
+            patch.object(tools, "lane_url", lambda root, role, key: f"http://{role}"),
             patch.object(tools, "_answers", answers.get),
         ):
             return serving(ROOT, ["de"], roles)

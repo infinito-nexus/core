@@ -1,6 +1,6 @@
 # MCP Service Block 🔌
 
-A role declares `meta/mcp.yml` when it actually serves or consumes MCP. The file is a capability descriptor, not a service entry: no single role provides MCP, so the service registry cannot pair provider and consumer, and the `mcp_consumer` flag in `meta/services.yml` does it instead. Vocabulary lives in [`utils/roles/applications/mcp.py`](../../../../../utils/roles/applications/mcp.py); the hard lint is [`test_mcp_schema.py`](../../../../../tests/lint/ansible/services/test_mcp_schema.py).
+A role declares `meta/mcp.yml` when it actually serves or consumes MCP. The file is a capability descriptor, not a service entry: no single role provides MCP, so the service registry cannot pair provider and consumer, and the `mcp_consumer` flag in `meta/services.yml` does it instead. Vocabulary lives in [`utils/roles/applications/mcp.py`](../../../../../utils/roles/applications/mcp.py); the hard lint is [`test_mcp_schema.py`](../../../../../tests/lint/ansible/services/mcp/server/test_mcp_schema.py).
 
 `classification` is required and is one of `native_server`, `native_client`, `native_both`, `plugin_server`, `sidecar_server`, `adapter_server`. A role that cannot serve declares no `mcp` block at all.
 
@@ -31,6 +31,8 @@ mcp:
 ```
 
 `exposure: public` additionally requires a complete `limits` block.
+
+The owner stays non-login. When the provider's LDAP realm must find it to accept its token, declare it in `meta/users.yml` with `accounts: [directory]`: a password-less LDAP entry without Keycloak account, see [users.md](../../../artefact/files/plugins/lookup/users.md).
 
 ## Client shape
 
@@ -82,7 +84,7 @@ A client-only block MUST NOT declare an `endpoint`.
 - `classification` is required and MUST be deployable; all MCP-specific fields MUST be literals (only `enabled`/`shared` may carry Jinja).
 - `enabled`/`shared` are omitted. [`utils/cache/applications.py`](../../../../../utils/cache/applications.py) derives both from the admitted clients as `"{{ '<client>' in group_names or … }}"`, and `false` when no client is admitted, so a surface is reachable exactly while a peer that uses it is deployed. Write either key to override that: a value in `meta/variants.yml` wins over one in `meta/mcp.yml`, and both win over the derivation. Do not hand-write a `group_names` gate: it is a second source for the derived fact and drifts when an edge changes.
 - `direction: server | both` requires `auth`, `credential`, a complete `endpoint`, and at least one admitted client.
-- Admission lives in `meta/services.yml`, not here. A client sets `services.<own-entity>.mcp_consumer: true` in its own role; a provider refuses one by setting `mcp_consumer: false` on that client's entry. [`test_mcp_consumer_services_entry.py`](../../../../../tests/lint/ansible/services/test_mcp_consumer_services_entry.py) requires every provider to carry a `"{{ '<client>' in group_names }}"`-gated entry for every declared client, so a round plans provider and client together.
+- Admission lives in `meta/services.yml`, not here. A client sets `services.<own-entity>.mcp_consumer: true` in its own role; a provider refuses one by setting `mcp_consumer: false` on that client's entry. [`test_mcp_consumer_services_entry.py`](../../../../../tests/lint/ansible/services/mcp/consumer/test_mcp_consumer_services_entry.py) requires every provider to carry a `"{{ '<client>' in group_names }}"`-gated entry for every declared client, so a round plans provider and client together.
 - `credential.owner` MUST NOT be `administrator`. Two providers resolving to the same owner and secret abort discovery.
 - `auth: none` requires `exposure: internal`.
 - `auth_subject: service_account | administrator` requires an explicit `tools.mutating_tools_enabled: false`.
@@ -92,7 +94,7 @@ A client-only block MUST NOT declare an `endpoint`.
 
 ## Public exposure
 
-`exposure: public` puts the endpoint on the role's own vhost, so it inherits what that vhost already provides: routing through the shared proxy, TLS from the platform certificate, `client_max_body_size` from `server.client_max_body_size`, and the proxy read timeout of the location it is mounted in.
+`exposure: public` puts the endpoint on the role's own vhost, so it inherits what that vhost already provides: routing through the shared proxy, TLS from the platform certificate, `client_max_body_size` from `upload.max_size` (see [settings.md](settings.md)), and the proxy read timeout of the location it is mounted in.
 
 Rate limiting is not among them. The proxy ships no `limit_req` or `limit_conn` anywhere, so a public MCP endpoint is only as protected as its own authentication and its declared `limits`. An operator exposing one to the open internet has to put a rate limiter in front of the vhost; the platform will not supply one.
 
@@ -113,6 +115,8 @@ MCP_REJECTED_SERVERS: "{{ MCP_DISCOVERY.rejected }}"
 ```
 
 Every rejected entry carries a stable `reason`: `consumer_not_allowed`, `transport_unsupported`, `auth_unsupported`, `credential_missing` or `endpoint_unreachable`.
+
+A computed key in the role's meta, such as the source of an enforced `meta/forms.yml` field, calls `lookup('mcp_servers', credentials=false)` instead. It resolves no credential, and each selected entry keeps only `id`, `url`, `auth`, `transport`, `tools` and `mutating`, so no token reaches the applications payload, `lookup('form_values', ...)` or the drift report. The task that writes the servers into the client joins each token from the task-time `lookup('mcp_servers')` under `no_log`; the [`mcp_with_credentials`](../../../../../plugins/filter/mcp/credentials.py) filter does that join, and `mcp_held` turns what a client holds back into the shape of the form for the drift report.
 
 ## RBAC
 

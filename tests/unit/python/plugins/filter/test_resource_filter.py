@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/filter/__init__.py plugins/filter/resource_filter.py utils/__init__.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/networks/__init__.py utils/networks/reachability.py utils/openbao_client.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/cpus.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/tls/__init__.py utils/tls/client.py
 import importlib
 import unittest
 from unittest.mock import patch

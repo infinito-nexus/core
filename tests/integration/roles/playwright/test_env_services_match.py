@@ -41,13 +41,12 @@ The catalog entry lives in
 Globally-exempt services
 ------------------------
 
-Services whose verification is owned by their own provider's
-parameterised spec (``dashboard``, ``prometheus``)
-are globally exempt: every consumer role declares them in
-``meta/services.yml`` for inventory completeness, but the per-role
-env templates intentionally do NOT render the
-``<NAME>_SERVICE_ENABLED=`` flag because the persona scenarios no
-longer gate on them. The provider specs
+Services whose verification is owned by their own provider's spec
+(``dashboard``, ``prometheus``, ``semaphore``) are globally exempt: every
+consumer role declares them in ``meta/services.yml`` for inventory
+completeness, but the per-role env templates intentionally do NOT render
+the ``<NAME>_SERVICE_ENABLED=`` flag because the persona scenarios no
+longer gate on them. The dashboard and prometheus specs
 (``roles/web-app-{dashboard,prometheus}/files/playwright/playwright.spec.js``)
 parameterise one assertion per consumer using the
 ``DASHBOARD_TARGET_ROLES_JSON`` / ``PROMETHEUS_TARGET_ROLES_JSON``
@@ -64,7 +63,7 @@ from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.applications.services.host_agent import is_host_agent_service
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.guide import GUIDE_SERVICE_KEY
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -80,7 +79,9 @@ _RULE = "playwright-service-flag"
 _ENV_TEMPLATE_REL = "templates/playwright.env.j2"  # nocheck: role-file-spot
 _ENV_KEY_LHS_RE = re.compile(r"^([A-Z_][A-Z0-9_]*)\s*=", re.MULTILINE)
 
-_SPOT_OWNED_SERVICES: frozenset[str] = frozenset({"dashboard", "prometheus"})
+_SPOT_OWNED_SERVICES: frozenset[str] = frozenset(
+    {"dashboard", "prometheus", "semaphore"}
+)
 
 
 def _service_to_env_key(name: str) -> str:
@@ -170,13 +171,15 @@ def _role_missing_flags(role_dir: Path) -> list[str]:
 def missing_flags(
     role_name: str, services: dict, exempt: set[str], declared_keys: set[str]
 ) -> list[str]:
-    """Return one message per gateable service without its env flag.
-
+    """
     Args:
         role_name: the role the services belong to.
         services: the parsed meta/services.yml mapping.
         exempt: service keys marked ``# nocheck: playwright-service-flag``.
         declared_keys: the ``KEY=`` names in the role's playwright.env.j2.
+
+    Returns:
+        One message per gateable service without its env flag.
     """
     offenders = []
     for service_key, entry in services.items():

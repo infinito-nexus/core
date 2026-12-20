@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/sufficient_storage/__main__.py
 from __future__ import annotations
 
 import io

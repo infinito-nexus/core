@@ -6,12 +6,12 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.roles.applications.services.wazuh import (
+from utils.roles.applications.wazuh import (
     AGENT_ACTIVE_RECONNECTS,
     AGENT_TIME_RECONNECT,
     MANAGER_ROLE,
 )
-from utils.roles.applications.services.wazuh.agents import agent_ids, agent_key
+from utils.roles.applications.wazuh.agents import agent_ids, agent_key
 
 SWARM_NODES_GROUP = "svc-swarm-node"
 
@@ -37,7 +37,7 @@ class LookupModule(LookupBase):
         One ``{id, name, key, time_reconnect, active_window}`` per host, the
         Wazuh agent entry the manager pre-registers and the host's agent
         writes to its ``client.keys``, so both sides read it from here.
-        ``id`` and ``key`` come from :mod:`utils.roles.applications.services.wazuh.agents`:
+        ``id`` and ``key`` come from :mod:`utils.roles.applications.wazuh.agents`:
         the manager's host keeps ``001`` and the vault key, every swarm node
         derives its own. ``name`` is
         ``DOMAIN_PRIMARY`` when the inventory host is local (dev and CI name

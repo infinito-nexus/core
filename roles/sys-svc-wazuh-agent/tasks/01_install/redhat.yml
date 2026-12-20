@@ -7,7 +7,7 @@
 - name: "🔑 Import the verified Wazuh signing key into rpm"
   ansible.builtin.rpm_key:
     key: "{{ WAZUH_AGENT_RPM_KEY }}"
-    fingerprint: "{{ WAZUH_AGENT_GPG_KEY_FINGERPRINT }}"
+    fingerprint: "{{ WAZUH_AGENT_SIGNING_FINGERPRINT }}"
 
 - name: "🔧 Configure the Wazuh repository with the agent excluded"
   ansible.builtin.yum_repository:

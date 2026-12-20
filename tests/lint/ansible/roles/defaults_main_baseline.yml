@@ -15,6 +15,7 @@ roles:
   - svc-db-typesense
   - svc-dns-unbound
   - svc-runner
+  - svc-stack
   - svc-storage-nfs-server
   - sys-ctl-alm-telegram
   - sys-ctl-cln-bkps
@@ -29,10 +30,10 @@ roles:
   - sys-pip-install
   - sys-service
   - sys-service-terminator
-  - sys-stk-front-proxy
   - sys-svc-compose
   - sys-svc-container
   - sys-svc-sshd
+  - sys-sysctl
   - sys-token-store
   - sys-util-git-pull
   - test-e2e-cli

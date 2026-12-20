@@ -5,13 +5,12 @@ import unittest
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 HOOK_POINT_RE = re.compile(r"^\s*stage_hook_point:\s*([a-z_]+)\s*$", re.MULTILINE)
 CALLERS = [
     *sorted((PROJECT_ROOT / "tasks" / "stages").glob("*.yml")),
     *sorted((PROJECT_ROOT / "tasks" / "utils" / "hooks").glob("*.yml")),
-    PROJECT_ROOT / "roles" / "sys-stk-backend" / ROLE_FILE_TASKS_MAIN,
+    PROJECT_ROOT / "roles" / "svc-stack" / "tasks" / "backend.yml",
 ]
 
 

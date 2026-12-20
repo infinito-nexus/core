@@ -23,6 +23,13 @@ logs:
   mounts:
     - service: fusiondirectory
       target: /logs/nginx
+sso_proxy:
+  type: secret
+  source: "{{ [lookup('container', 'web-app-fusiondirectory', 'directories.config'), 'sso-proxy.conf'] | path_join }}"
+  mode: "0400"
+  mounts:
+    - service: fusiondirectory
+      target: /container/data/nginx/sites.available/fusiondirectory/server-begin/90-infinito-sso-proxy.conf
 design_css:
   type: config
   source: "{{ [lookup('container', 'web-app-fusiondirectory', 'directories.volumes'), 'theme.css'] | path_join }}"

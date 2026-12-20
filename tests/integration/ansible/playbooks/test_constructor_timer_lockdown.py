@@ -39,6 +39,22 @@ def _deploy_work(task: dict) -> bool:
     return "block" in task
 
 
+def _flattened(tasks: list[dict]) -> list[dict]:
+    flat: list[dict] = []
+    for task in tasks:
+        flat.append(task)
+        for section in ("block", "rescue", "always"):
+            flat += _flattened(task.get(section, []))
+    return flat
+
+
+def _destructor_always() -> list[dict]:
+    destructor = load_yaml_any(str(DESTRUCTOR))
+    return [
+        inner for task in destructor for inner in _flattened(task.get("always", []))
+    ]
+
+
 class TestConstructorLocksTimersFirst(unittest.TestCase):
     def setUp(self) -> None:
         self.tasks = load_yaml_any(str(CONSTRUCTOR))
@@ -80,19 +96,16 @@ class TestConstructorLocksTimersFirst(unittest.TestCase):
         )
 
     def test_the_destructor_unlocks_the_timers_in_always(self):
-        destructor = load_yaml_any(str(DESTRUCTOR))
         unlocks = [
             inner
-            for task in destructor
-            for inner in task.get("always", [])
+            for inner in _destructor_always()
             if (inner.get("include_role") or {}).get("tasks_from") == "02_unlock.yml"
         ]
 
         self.assertEqual(len(unlocks), 1)
 
     def test_the_destructor_marks_its_unlock_so_no_rescue_repeats_it(self):
-        destructor = load_yaml_any(str(DESTRUCTOR))
-        always = next(task["always"] for task in destructor if "always" in task)
+        always = _destructor_always()
         unlock = next(
             index
             for index, inner in enumerate(always)

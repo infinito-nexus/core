@@ -8,7 +8,7 @@ from pathlib import Path
 from ansible.errors import AnsibleError
 
 from plugins.lookup.wazuh_ruleset import LookupModule
-from utils.roles.applications.services.wazuh import (
+from utils.roles.applications.wazuh import (
     CONTAINER_COMM,
     DEPLOY_TAG,
     DEPLOYED_CODE_RULE_IDS,
@@ -83,8 +83,11 @@ def _loader_get(wazuh: dict, host: dict):
     def _config(terms, **_k):
         if terms[0] == "sys-svc-wazuh-agent":
             return [host["collect_all"]]
-        role, path, default = terms
-        return [blocks[role].get(path.rsplit(".", 1)[1], default)]
+        role, path, absent = terms
+        key = path.rsplit(".", 1)[1]
+        if key in blocks[role]:
+            return [blocks[role][key]]
+        return [absent]
 
     def _get(name, *a, **k):
         if name == "applications":
@@ -97,8 +100,7 @@ def _loader_get(wazuh: dict, host: dict):
 
 
 def _run(roles_dir: Path, wazuh: dict, **host) -> dict:
-    """Run the lookup against a temporary roles directory.
-
+    """
     Args:
         roles_dir: directory holding the role fixtures.
         wazuh: ``{role: services.wazuh}``; every key is an application.

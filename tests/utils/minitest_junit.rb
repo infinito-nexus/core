@@ -33,7 +33,7 @@ module Minitest
     def testcase(result)
       seconds = format("%.6f", result.time)
       head = "<testcase name=#{escape(result.name)} " \
-             "classname=#{escape(result.klass)} time=\"#{seconds}\""
+             "classname=#{escape(result.klass)} file=#{escape(result.source_location.first)} time=\"#{seconds}\""
       body = outcome(result)
       body.empty? ? "#{head}/>" : "#{head}>#{body}</testcase>"
     end

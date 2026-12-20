@@ -12,14 +12,14 @@ The checks ran read-only: `docker image inspect`, or `docker run --rm --entrypoi
 
 ### svc-ai-s1
 
-- Source: the PyPI package `laya[serve]`, unpinned in [build.sh](../../svc-ai-s1/files/shell/build.sh) line 35 (resolves to 0.6.0); started by `exec laya-serve` ([entrypoint.sh](../../svc-ai-s1/files/shell/entrypoint.sh) line 7).
+- Source: the PyPI package `laya[serve]==0.5.12`, pinned in [build.sh](../../svc-ai-s1/files/shell/build.sh); started by `exec laya-serve` ([entrypoint.sh](../../svc-ai-s1/files/shell/entrypoint.sh)).
 - Commands:
-  - `pip download --no-deps laya==0.6.0` (first attempt: `Tunnel connection failed: 502 Bad Gateway` from the development host's proxy; the retry downloaded `laya-0.6.0-py3-none-any.whl`)
-  - `unzip -p laya-0.6.0-py3-none-any.whl laya-0.6.0.dist-info/entry_points.txt`, `unzip -p laya-0.6.0-py3-none-any.whl laya/serve.py`
+  - `pip download --no-deps laya==0.5.12`
+  - `unzip -p laya-0.5.12-py3-none-any.whl laya-0.5.12.dist-info/entry_points.txt`, `unzip -p laya-0.5.12-py3-none-any.whl laya/serve.py`
 - Output:
   - `laya-serve = laya.serve:main`
-  - `serve.py:1901-1906`: `uvicorn.run(create_app(), host=host, port=_resolve_port(), log_level=_resolve_log_level(), http=NoDelayHTTPProtocol)`, without `access_log=False`; `serve.py:49` and `:941`: `LAYA_LOG_LEVEL` unset means uvicorn's default `info`
-- Repo: `templates/env.j2` sets no `LAYA_LOG_LEVEL`; laya is pinned to the verified `0.6.0` in [requirements/laya.txt](../../svc-ai-s1/files/requirements/laya.txt).
+  - `serve.py`: `uvicorn.run(create_app(), host=host, port=_resolve_port(), log_level=_resolve_log_level(), http=NoDelayHTTPProtocol)`, without `access_log=False`; `DEFAULT_LOG_LEVEL = "info"`, so an unset `LAYA_LOG_LEVEL` keeps uvicorn's default `info`
+- Repo: `templates/env.j2` sets no `LAYA_LOG_LEVEL`. The same check on `0.6.0` gave the same result.
 - Verdict: canary declared. uvicorn's access log writes `"GET /INFINITO_WAZUH_CANARY-… HTTP/1.1" 404` to stdout.
 
 ### web-app-bookwyrm

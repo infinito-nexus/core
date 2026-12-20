@@ -1,3 +1,4 @@
+# covers: utils/requires_python.py
 from __future__ import annotations
 
 import tempfile

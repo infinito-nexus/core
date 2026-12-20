@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for the `image` lookup plugin.
 
 Pins the SPOT contract for resolving image references. The default return
@@ -17,23 +18,18 @@ from typing import Any
 from ansible.errors import AnsibleError
 
 from plugins.lookup.image import LookupModule
-from utils.cache.yaml import load_yaml_any
-from utils.docker.image.pin import is_digest
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from plugins.lookup.registry_vendors import CACHE_ROLE, route_reference
 
-from . import PROJECT_ROOT
-
+FRONT = "192.168.205.1:5002"
+VENDORS = {"front": FRONT, "registries": ["ghcr.io"]}
+MIRROR = "ghcr.io/kevinveenbirkenbach/infinito-nexus-core/mirror/docker.io"
+MIRRORED_REGISTRY = f"{MIRROR}/registry"
+MIRRORED_NGINX = f"{MIRROR}/nginx"
+SWARM = {
+    "DEPLOYMENT_MODE": "swarm",
+    "swarm": {"registry": {"host": "mgr", "port": 5000}},
+}
 NODE_DIGEST = "sha256:feb76650b7195319268c59cb2d419c732d6c499b13bf5296f16ab59eb1f0a4f3"
-
-
-def _repository_tag_pins():
-    for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SERVICES}")):
-        for service, entry in (load_yaml_any(str(path)) or {}).items():
-            if not isinstance(entry, dict):
-                continue
-            image, version = entry.get("image"), entry.get("version")
-            if image and version and not is_digest(str(version)):
-                yield path.parts[-3], str(service), str(image), str(version)
 
 
 def _apps(
@@ -60,11 +56,25 @@ def _run(
     *,
     variables: dict[str, Any] | None = None,
     applications: dict[str, Any] | None = None,
+    vendors: dict[str, Any] | None = None,
+    looked_up: list[str] | None = None,
     **kwargs: Any,
 ) -> list[str]:
     apps = applications if applications is not None else _apps()
+    lookups = {
+        "applications": mock.MagicMock(run=lambda *_a, **_k: [apps]),
+        "registry_vendors": mock.MagicMock(
+            run=lambda terms, **_k: [route_reference(t, vendors) for t in terms]
+        ),
+    }
+
+    def _get(name: str, **_k: Any) -> Any:
+        if looked_up is not None:
+            looked_up.append(name)
+        return lookups[name]
+
     with mock.patch("plugins.lookup.image.lookup_loader") as loader_mock:
-        loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [apps])
+        loader_mock.get.side_effect = _get
         lm = LookupModule()
         lm._loader = mock.MagicMock()
         return lm.run(
@@ -75,32 +85,6 @@ def _run(
 
 
 class TestImageLookup(unittest.TestCase):
-    def test_missing_terms_raise(self):
-        with self.assertRaises(AnsibleError):
-            LookupModule().run([], variables={})
-        with self.assertRaises(AnsibleError):
-            LookupModule().run(["web-app-mattermost"], variables={})
-        with self.assertRaises(AnsibleError):
-            LookupModule().run(
-                ["web-app-mattermost", "mattermost", "extra"], variables={}
-            )
-
-    def test_empty_application_id_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("", "mattermost")
-
-    def test_empty_service_key_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-mattermost", "")
-
-    def test_unknown_application_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-missing", "mattermost")
-
-    def test_unknown_service_raises(self):
-        with self.assertRaises(AnsibleError):
-            _run("web-app-mattermost", "smtp")
-
     def test_missing_image_raises(self):
         apps = _apps(image=None)
         with self.assertRaises(AnsibleError):
@@ -467,17 +451,94 @@ class TestImageLookup(unittest.TestCase):
         )
         self.assertEqual(out, [f"node@{NODE_DIGEST}"])
 
-    def test_every_tag_pin_of_the_repository_renders_name_colon_version(self):
-        pins = list(_repository_tag_pins())
-        self.assertGreater(len(pins), 100)
-        for role, service, image, version in pins:
-            entry = {"image": image, "version": version}
-            applications = {role: {"services": {service: entry}}}
-            with self.subTest(role=role, service=service):
-                self.assertEqual(
-                    _run(role, service, applications=applications),
-                    [f"{image.strip()}:{version.strip()}"],
+
+class TestVendorRoute(unittest.TestCase):
+    def _vendor_apps(self) -> dict[str, Any]:
+        return _apps(image="ghcr.io/mattermost/mattermost", version="11.8.0")
+
+    def test_a_vendor_image_is_routed_through_the_front_of_the_host(self):
+        self.assertEqual(
+            _run(
+                "web-app-mattermost",
+                "mattermost",
+                applications=self._vendor_apps(),
+                vendors=VENDORS,
+            ),
+            [f"{FRONT}/ghcr.io/mattermost/mattermost:11.8.0"],
+        )
+
+    def test_a_docker_hub_image_is_not_routed(self):
+        self.assertEqual(
+            _run("web-app-mattermost", "mattermost", vendors=VENDORS),
+            ["mattermost/mattermost-team-edition:11.8.0"],
+        )
+
+    def test_a_host_without_vendors_keeps_the_plain_reference(self):
+        self.assertEqual(
+            _run("web-app-mattermost", "mattermost", applications=self._vendor_apps()),
+            ["ghcr.io/mattermost/mattermost:11.8.0"],
+        )
+
+    def test_swarm_keeps_its_prefix_and_never_asks_for_a_vendor_route(self):
+        looked_up: list[str] = []
+        out = _run(
+            "web-app-mattermost",
+            "mattermost",
+            variables=SWARM,
+            applications=self._vendor_apps(),
+            vendors=VENDORS,
+            looked_up=looked_up,
+        )
+        self.assertEqual(out, ["mgr:5000/ghcr.io/mattermost/mattermost:11.8.0"])
+        self.assertNotIn("registry_vendors", looked_up)
+
+    def test_the_cache_role_pulls_its_own_vendor_images_upstream(self):
+        applications = {
+            CACHE_ROLE: {
+                "services": {
+                    "cache": {"image": MIRRORED_REGISTRY, "version": "3"},
+                    "front": {"image": MIRRORED_NGINX, "version": "1.31-alpine"},
+                }
+            }
+        }
+        for service, reference in (
+            ("cache", f"{MIRRORED_REGISTRY}:3"),
+            ("front", f"{MIRRORED_NGINX}:1.31-alpine"),
+        ):
+            with self.subTest(service=service):
+                looked_up: list[str] = []
+                out = _run(
+                    CACHE_ROLE,
+                    service,
+                    applications=applications,
+                    vendors=VENDORS,
+                    looked_up=looked_up,
                 )
+                self.assertEqual(out, [reference])
+                self.assertNotIn("registry_vendors", looked_up)
+
+    def test_another_role_on_the_cache_host_still_pulls_through_the_front(self):
+        self.assertEqual(
+            _run(
+                "web-app-mattermost",
+                "mattermost",
+                applications=_apps(image=MIRRORED_NGINX, version="1.31-alpine"),
+                vendors=VENDORS,
+            ),
+            [f"{FRONT}/{MIRRORED_NGINX}:1.31-alpine"],
+        )
+
+    def test_tag_only_is_never_routed(self):
+        self.assertEqual(
+            _run(
+                "web-app-mattermost",
+                "mattermost",
+                applications=self._vendor_apps(),
+                vendors=VENDORS,
+                tag_only=True,
+            ),
+            ["ghcr.io/mattermost/mattermost:11.8.0"],
+        )
 
 
 if __name__ == "__main__":

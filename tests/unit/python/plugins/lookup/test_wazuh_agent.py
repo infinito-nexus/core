@@ -6,7 +6,7 @@ import unittest.mock as mock
 from ansible.errors import AnsibleError
 
 from plugins.lookup.wazuh_agent import LookupModule
-from utils.roles.applications.services.wazuh import (
+from utils.roles.applications.wazuh import (
     AGENT_ACTIVE_RECONNECTS,
     AGENT_ID,
     AGENT_TIME_RECONNECT,

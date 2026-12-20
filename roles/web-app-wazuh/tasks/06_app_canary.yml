@@ -3,6 +3,7 @@
   ansible.builtin.set_fact:
     wazuh_app_canary_run: "{{ now(utc=true, fmt=WAZUH_RUN_ID_FORMAT) }}"
 
+# nocheck: swarm-loopback-port open  the canary reaches every opted-in app on its published local port from the app's host, which swarm drops; 074 :27 tracks it
 - name: "🐤 Send the HTTP canary to every opted-in app on its local port"
   uri_retry:
     url: >-

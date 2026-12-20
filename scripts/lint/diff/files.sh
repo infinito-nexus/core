@@ -2,10 +2,10 @@
 # Param lint_diff_write <type>: on the host, writes build/lint-diff-<type>.txt with every file changed since the merge-base of HEAD and INFINITO_LINT_DIFF_BASE (untracked files and pulled custom roles included) and prints its path; prints nothing when every file must be linted.
 # Param lint_diff_active <ansible|javascript|markdown|mermaid|shellcheck|sql>: succeeds when LINT_DIFF_FILES names a list and none of its files is configuration of that tool or a shared lint script.
 # Param lint_diff_files <regex>: prints the listed files matching <regex> that still exist, one per line.
-# Param lint_custom_roles: prints every pulled custom role directory (roles/web-app-cst-*), one per line; Git ignores them, so tools that honour .gitignore get them passed explicitly.
+# Param lint_custom_roles: run from the checkout root, prints every external role directory (roles/web-app-cst-* and every role carrying a pull marker), one per line; Git ignores them, so tools that honour .gitignore get them passed explicitly.
 
 lint_custom_roles() {
-	find roles -mindepth 1 -maxdepth 1 -type d -name 'web-app-cst-*' -print | LC_ALL=C sort
+	python3 -m cli.administration.roles.list --paths
 }
 
 lint_diff_write() {

@@ -20,6 +20,7 @@ from ._receiver import STATEMENTS_FILE, receiver
 SECRET = "test-secret"
 SIGNING = "whsec_" + base64.b64encode(SECRET.encode()).decode()
 REPO = {"full_name": "o/r", "default_branch": "main"}
+TOKEN = "token"
 
 
 def sign(body):
@@ -132,7 +133,7 @@ class TestLoggedPath(unittest.TestCase):
 
 
 class TestDirectPush(unittest.TestCase):
-    def run_check(self, payload, merged, token="token"):  # noqa: S107 - a fake endpoint's placeholder token
+    def run_check(self, payload, merged, token):
         endpoint = types.SimpleNamespace(adapter=github, api=object(), token=token)
         lines = []
         with (
@@ -150,13 +151,15 @@ class TestDirectPush(unittest.TestCase):
         return lines[0]
 
     def test_commits_from_a_merged_pull_request_are_ok(self):
-        line = self.run_check({"commits": [{"id": "a"}], "after": "a"}, lambda *a: True)
+        line = self.run_check(
+            {"commits": [{"id": "a"}], "after": "a"}, lambda *a: True, TOKEN
+        )
         self.assertEqual((line["gh_result"], line["gh_provider"]), ("ok", "github"))
 
     def test_commit_without_pull_request_is_a_direct_push(self):
         merged = unittest.mock.Mock(return_value=False)
         line = self.run_check(
-            {"commits": [{"id": "a"}], "after": "a", "repository": REPO}, merged
+            {"commits": [{"id": "a"}], "after": "a", "repository": REPO}, merged, TOKEN
         )
         self.assertEqual(
             (line["gh_result"], line["gh_commits"], line["gh_repo"]),
@@ -167,7 +170,9 @@ class TestDirectPush(unittest.TestCase):
     def test_lookup_asks_for_the_repositorys_own_default_branch(self):
         merged = unittest.mock.Mock(return_value=True)
         repo = {"full_name": "o/legacy", "default_branch": "trunk"}
-        line = self.run_check({"commits": [{"id": "a"}], "repository": repo}, merged)
+        line = self.run_check(
+            {"commits": [{"id": "a"}], "repository": repo}, merged, TOKEN
+        )
         self.assertEqual(merged.call_args.args[-1], "trunk")
         self.assertEqual(line["gh_default_branch"], "trunk")
 
@@ -175,11 +180,12 @@ class TestDirectPush(unittest.TestCase):
         line = self.run_check(
             {"commits": [{"id": "a"}], "after": "a"},
             unittest.mock.Mock(side_effect=[False, True]),
+            TOKEN,
         )
         self.assertEqual(line["gh_result"], "ok")
 
     def test_missing_token_is_an_error_not_a_pass(self):
-        line = self.run_check({"commits": [{"id": "a"}]}, lambda *a: True, token="")
+        line = self.run_check({"commits": [{"id": "a"}]}, lambda *a: True, "")
         self.assertEqual(
             (line["gh_result"], line["gh_reason"]), ("error", "no token configured")
         )
@@ -189,13 +195,15 @@ class TestDirectPush(unittest.TestCase):
             raise core.CheckError("HTTP 502")
 
         self.assertEqual(
-            self.run_check({"commits": [{"id": "a"}]}, broken)["gh_result"], "error"
+            self.run_check({"commits": [{"id": "a"}]}, broken, TOKEN)["gh_result"],
+            "error",
         )
 
     def test_too_many_commits_is_an_error(self):
         commits = [{"id": str(n)} for n in range(core.MAX_COMMITS + 1)]
         self.assertEqual(
-            self.run_check({"commits": commits}, lambda *a: True)["gh_result"], "error"
+            self.run_check({"commits": commits}, lambda *a: True, TOKEN)["gh_result"],
+            "error",
         )
 
 
@@ -276,7 +284,7 @@ class TestHandler(unittest.TestCase):
         connection.close()
         return status
 
-    def post(self, body, delivery="d1", signature=None, event="ping"):
+    def post(self, body, delivery, event, signature=None):
         headers = {
             "X-GitHub-Delivery": delivery,
             "X-GitHub-Event": event,
@@ -291,29 +299,29 @@ class TestHandler(unittest.TestCase):
 
     def test_signed_delivery_is_accepted_once(self):
         body = json.dumps({"zen": "z"}).encode()
-        self.assertEqual(self.post(body), 202)
-        self.assertEqual(self.post(body), 409)
+        self.assertEqual(self.post(body, "d1", "ping"), 202)
+        self.assertEqual(self.post(body, "d1", "ping"), 409)
         self.assertEqual(self.kinds("delivery")[0]["gh_event"], "ping")
         self.assertEqual(self.kinds("rejected")[0]["gh_reason"], "replay")
 
     def test_signed_body_under_a_new_delivery_id_is_a_replay(self):
         body = json.dumps({"zen": "z"}).encode()
-        self.assertEqual(self.post(body, delivery="d1"), 202)
-        self.assertEqual(self.post(body, delivery="d2"), 409)
+        self.assertEqual(self.post(body, "d1", "ping"), 202)
+        self.assertEqual(self.post(body, "d2", "ping"), 409)
         self.assertEqual(
             [(r["gh_reason"], r["gh_delivery"]) for r in self.kinds("rejected")],
             [("replay", "d2")],
         )
 
     def test_unsigned_and_wrong_signature_are_refused(self):
-        self.assertEqual(self.post(b"{}", signature=False), 401)
-        self.assertEqual(self.post(b"{}", delivery="d2", signature="sha256=00"), 401)
+        self.assertEqual(self.post(b"{}", "d1", "ping", signature=False), 401)
+        self.assertEqual(self.post(b"{}", "d2", "ping", signature="sha256=00"), 401)
         self.assertEqual(
             [r["gh_reason"] for r in self.kinds("rejected")], ["unsigned", "signature"]
         )
 
     def test_oversized_body_is_refused(self):
-        self.assertEqual(self.post(b"x" * 200000), 413)
+        self.assertEqual(self.post(b"x" * 200000, "d1", "ping"), 413)
         self.assertEqual(self.kinds("rejected")[0]["gh_reason"], "oversized")
 
     def test_head_and_get_answer_on_the_root(self):

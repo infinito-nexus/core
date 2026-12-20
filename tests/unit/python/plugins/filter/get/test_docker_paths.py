@@ -1,3 +1,4 @@
+# covers: plugins/filter/get/docker_paths.py
 import unittest
 from unittest.mock import patch
 

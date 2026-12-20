@@ -3,7 +3,6 @@
   {% set service_name = 'dashboard' | labelled(dashboard_instance.label, '-') %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/deploy.yml.j2' %}
-    {{ lookup('container_logging') | indent(4) }}
     {% if loop.first %}
     {{ lookup('template', 'roles/sys-svc-container/templates/build.yml.j2') | indent(4) }}
       args:
@@ -17,6 +16,7 @@
     {{ lookup('container_ports', ['dashboard', 'http' | labelled(dashboard_instance.label, '_'), DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('compose_restart') }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_healthcheck', 'dashboard') | indent(4) }}
 

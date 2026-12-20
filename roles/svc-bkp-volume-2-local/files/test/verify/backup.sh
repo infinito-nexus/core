@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Verify the newest backup generation is stored, non-empty, and dumped where a
 # dump was owed: a volume counts as payload with a files/ tree or a sql dump
-# that holds data once decompressed, and a volume the run recorded as a
-# database must carry the dump unless its provider has no consumer on this host.
+# that holds data once decompressed (baudolo 8 gzips them, older ones did not;
+# an empty gzip is not 0 bytes), and a volume the run recorded as a database
+# must carry the dump unless its provider has no consumer on this host.
 # The generation's own manifest is the authority; a generation written before
 # baudolo wrote one is judged by the engine's on-disk footprint instead.
 # Requires REPO_DIR/NEWEST_GENERATION/BKP_TEST_REPO_ROOT from test.sh.
@@ -70,12 +71,24 @@ owe_dump() {
 
 MANIFEST_LINES=""
 if MANIFEST_LINES="$(PYTHONPATH="${BKP_TEST_REPO_ROOT}" "${BKP_TEST_PYTHON}" -m utils.recovery.manifest "${GEN_DIR}")"; then
-    FROM_MANIFEST=true
-    echo "OK: generation ${NEWEST_GENERATION} carries a manifest; reading its verdict"
+    MANIFEST_RC=0
 else
-    FROM_MANIFEST=false
-    echo "NOTE: generation ${NEWEST_GENERATION} predates the manifest; judging by the engine footprint"
+    MANIFEST_RC=$?
 fi
+case "${MANIFEST_RC}" in
+    0)
+        FROM_MANIFEST=true
+        echo "OK: generation ${NEWEST_GENERATION} carries a manifest; reading its verdict"
+        ;;
+    2)
+        FROM_MANIFEST=false
+        echo "NOTE: generation ${NEWEST_GENERATION} predates the manifest; judging by the engine footprint"
+        ;;
+    *)
+        echo "FAIL: utils.recovery.manifest from ${BKP_TEST_REPO_ROOT} exited ${MANIFEST_RC} on ${GEN_DIR}, so the manifest's verdict is unreadable; BKP_TEST_REPO_ROOT must be a repository checkout on this host"
+        exit 1
+        ;;
+esac
 
 EMPTY=0
 UNDUMPED=()

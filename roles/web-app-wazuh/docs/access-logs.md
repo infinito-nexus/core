@@ -16,7 +16,7 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
 
 - Images: `…/libretranslate/libretranslate:v1.10.0` (gunicorn 23.0.0), `…/kevinveenbirkenbach/universal-logout:v1.6.0` (gunicorn 27.0.1); Bridgy Fed's pinned `requirements.pinned.txt:46` `gunicorn==26.2.0`
 - Commands: `docker run --rm --entrypoint sh <image> -c '… grep -n "PATH_INFO\|RAW_URI" …/gunicorn/glogging.py'`
-- Output: gunicorn `config.py` reads `GUNICORN_CMD_ARGS` (23.0.0 `:80-81`, 27.0.1 `:110-111`, 26.2.0 `:87-88`); `glogging.py` `'U': environ.get('PATH_INFO')` (23.0.0 `:306`, 27.0.1 `:318`) next to `RAW_URI` for `%(r)s`; the LibreTranslate entrypoint's `LT_POWERCYCLE` run exits (`app.py:1402-1404`) before gunicorn serves (`entrypoint.sh:57`)
+- Output: gunicorn `config.py` reads `GUNICORN_CMD_ARGS` (23.0.0 `:80-81`, 27.0.1 `:110-111`, 26.2.0 `:87-88`); `glogging.py` `'U': environ.get('PATH_INFO')` (23.0.0 `:306`, 27.0.1 `:318`) next to `RAW_URI` for `%(r)s`; the LibreTranslate entrypoint's `LT_POWERCYCLE` run exits (`app.py`) before gunicorn serves (`entrypoint.sh`)
 - Repo: `GUNICORN_CMD_ARGS` from `GUNICORN_ACCESS_LOG_ARGS` (`group_vars/all/04_webserver.yml`): `--access-logfile - --access-logformat '%(h)s %(t)s "%(m)s %(U)s" %(s)s %(b)s'`, path only, so `id_token_hint` and OAuth `code=` never reach the log.
 - Verdict: canary declared for all four.
 
@@ -39,9 +39,9 @@ Part of the [canary evidence](canary-evidence.md); the method and the image reso
 ### Skipped with an option
 
 - web-app-pihole: `FTLCONF_debug_webserver=true` logs only paths to the tailed `FTL.log` (`lua_web.c:61,77,120`), but the same switch turns on civetweb's `DEBUG_TRACE` (`civetweb.c:248`, about 130 sites including the Host header and the remote IP) into `/var/log/pihole/webserver.log`, which nothing rotates.
-- web-svc-simpleicons: `DEBUG=router` prints `req.url` with its query (`router` 2.3.0 `index.js:155`), and `express` is unpinned (`"*"`, no lockfile).
-- web-app-homeassistant: aiohttp's format is fixed in code (`web_log.py:61`, `%r` with the query); the logger component can only drop records (`logger/__init__.py:112`), not trim them.
+- web-svc-simpleicons: `DEBUG=router` prints `req.url` with its query (`router` 2.3.0 `index.js`), and `express` is unpinned (`"*"`, no lockfile).
+- web-app-homeassistant: aiohttp's format is fixed in code (`web_log.py:61`, `%r` with the query); the logger component can only drop records (`logger/__init__.py`), not trim them.
 - web-app-jellyfin: the ASP.NET request line carries `{Path}{QueryString}` (`HostingRequestStartingLog.cs:12`); a path-only line needs a Serilog `ExpressionTemplate` in `logging.json`, which ships (`jellyfin.deps.json:27`) but whose binding through configuration is not verified.
-- web-app-chess: only `DEBUG=koa-router` (`@koa/router` 15.6.0 `index.js:991,1472`), path-only but about 14 debug lines per request.
+- web-app-chess: only `DEBUG=koa-router` (`@koa/router` 15.6.0 `index.js`), path-only but about 14 debug lines per request.
 - web-app-phpldapadmin: `CADDY_SERVER_EXTRA_DIRECTIVES=log` (`Caddyfile:46`) logs the URI with its query.
 - web-svc-xmpp, web-app-mattermost, web-svc-seaweedfs, web-app-openproject, web-app-roulette-wheel: global debug logging, multi-line parameter dumps or changed behaviour, see the coverage table.

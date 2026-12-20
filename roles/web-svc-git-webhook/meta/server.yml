@@ -1,0 +1,4 @@
+---
+vhosts:
+  default:
+    client_max_body_size: "{{ ((lookup('config', 'web-svc-git-webhook', 'services.git-webhook.max_bytes') | int) // 1048576 + 1) ~ 'M' }}"

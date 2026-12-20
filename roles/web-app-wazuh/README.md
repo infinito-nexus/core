@@ -13,13 +13,14 @@ The indexer is the stack's own datastore and holds the OpenSearch security confi
 The manager's agent event port is published on `DOCKER_BIND_HOST` only. The enrollment service (`1515`) is on, because the manager API registers agents through it, but it requires the vault password `authd_password` and is reachable only inside the stack; agents are pre-registered through the manager API.
 Each deploy registers the host's agent (id `001`) with its vault key `agent_key` and replaces the registration when the name or key differs, so rotating `agent_key` and redeploying revokes the old key.
 The manager writes raw events to `archives.json` (`logall_json`) in development and CI only; archive indexing into `wazuh-archives-*` stays at the Wazuh default (off) everywhere.
-The manager's vulnerability detection data (`/var/ossec/queue/vd`, volume `wazuh_manager_vd`) is deliberately not backed up.
-The manager downloads it again after a restore, which can take a long time.
+The manager's vulnerability detection data is deliberately not backed up: the feed (`/var/ossec/queue/vd`, volume `wazuh_manager_vd`) and its updater's downloads and offset (`/var/ossec/queue/vd_updater`, volume `wazuh_manager_vd_updater`).
+They stay out of backups together, since a restored offset without its feed would stop the download.
+The manager downloads the feed again after a restore, which can take a long time.
 This matters once agents are enrolled.
 
 ## Log collection
 
-Every container logs to journald under one contract, set by [sys-svc-container](../sys-svc-container/README.md#logging-contract): its role's `application_id` is the journald tag and the value of the container label `DOCKER_LOG_LABEL`. On the manager's host the agent collects every deployed role that renders a compose file, so every app's container logs reach Wazuh by default; Wazuh's own containers are never collected.
+Every container logs to journald under one contract, set by requirement 060 in [logging.yml.j2](../sys-svc-container/templates/logging.yml.j2): its role's `application_id` is the journald tag and the value of the container label `DOCKER_LOG_LABEL`. On the manager's host the agent collects every deployed role that renders a compose file, so every app's container logs reach Wazuh by default; Wazuh's own containers are never collected.
 
 - **Opt out** with `services.wazuh.enabled: false` and a `services.wazuh.reason` in the role's `meta/services.yml`. The lint [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py) fails an opt-out without a reason.
 - **File-only apps** declare their log files on the volume that holds them: `log_files` in `meta/volumes.yml`, glob patterns relative to the volume. The agent reads each from the volume's directory under Docker's root dir, labelled `infinito.app=<application_id>`, and sends every line as `<timestamp> <host> <application_id>: <line>` (`out_format`), so it decodes under the app's own parent decoder and the per-app canary can cover a file as well, while the app's stdout keeps reaching Wazuh through journald, so a declared file only holds events the app does not also print. The lint [test_wazuh.py](../../tests/lint/ansible/services/test_wazuh.py) keeps every pattern inside its volume.
@@ -28,7 +29,7 @@ Every container logs to journald under one contract, set by [sys-svc-container](
 
 Risks of collecting everything:
 
-- **Rate-limit budget.** Collection reads what journald already stores; it adds no journald load. All containers share `docker.service`'s journald budget (30 s, 50000 lines by default, see [sys-svc-container](../sys-svc-container/README.md#dockers-log-rate-limit)), and a suppression raises rule `100140`. The agent forwards at most `services.svc-wazuh-agent.buffer.events_per_second` (1000) with a queue of `queue_size` (100000); a host whose container log volume stays above that rate loses events at the agent, so measure a busy host's volume (`journalctl --since -1h _COMM=dockerd | wc -l`) before relying on complete delivery.
+- **Rate-limit budget.** Collection reads what journald already stores; it adds no journald load. All containers share `docker.service`'s journald budget (`docker_rate_limit` in [sys-svc-journalctl](../sys-svc-journalctl/meta/services.yml), 30 s and 1000000 lines by default), and a suppression raises rule `100140`. The agent forwards at most `services.svc-wazuh-agent.buffer.events_per_second` (1000) with a queue of `queue_size` (100000); a host whose container log volume stays above that rate loses events at the agent, so measure a busy host's volume (`journalctl --since -1h _COMM=dockerd | wc -l`) before relying on complete delivery.
 - **Indexer volume.** Outside dev and CI the manager archives nothing (`logall_json` off), so only alerts reach `wazuh-alerts-*`. Wazuh's default rules match generic words such as "error" or "failed", so a chatty app can add many alerts; tune it with a rule in its own block or opt it out.
 - **Personal data.** An alert carries the whole log line in `full_log`. Apps that log IP addresses, e-mail addresses, user names or tokens put them into the alert index, and in dev and CI every collected line also lands in `archives.json`. An app whose logs carry such data either redacts them at the source, as Pixelfed's access log filter does, or opts out with that reason.
 
@@ -69,16 +70,16 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 |---|---|---|---|
 | svc-ai-libretranslate-engine | stdout | yes | Image: gunicorn serves after the `LT_POWERCYCLE` run exits; `GUNICORN_CMD_ARGS` path-only |
 | svc-ai-litellm | stdout | yes | The stock proxy runs uvicorn, whose access log is on by default |
-| svc-ai-s1 | stdout | yes | Source: `laya-serve` of `laya` `0.6.0` (pinned) runs `uvicorn.run` without `access_log=False` at `info` (`serve.py:1901-1906`) |
+| svc-ai-s1 | stdout | yes | Source: `laya-serve` of `laya` `0.6.0` (pinned) runs `uvicorn.run` without `access_log=False` at `info` (`serve.py`) |
 | svc-cache-package | stdout, file `/nexus-data/log/request.log` (`package_cache_data`) | yes | Image: `jetty-requestlog.xml` format `"%r"`; logback rolls daily, keeps 90 |
 | web-app-akaunting | stdout | yes | Image: `/var/log/apache2/access.log -> /dev/stdout`, `000-default.conf:21` `CustomLog ${APACHE_LOG_DIR}/access.log combined` |
 | web-app-baserow | stdout | no | Image: the Caddyfile has no `log`, and the Nuxt server has no request logger |
 | web-app-bookwyrm | stdout | yes | gunicorn has no access log (`gunicorn.conf.py` of `bookwyrm-social/bookwyrm` `v0.10.2` sets no `accesslog`), but `bookwyrm/settings.py` lines 179-228 send the `django` logger at `INFO` to a console `StreamHandler`, so `django.request` writes `Not Found: <path>` for the canary's 404 to stderr |
 | web-app-bridgy-fed | stdout | yes | Source: gunicorn 26.2.0 reads `GUNICORN_CMD_ARGS`; path-only format keeps OAuth `code=` out |
 | web-app-checkmk | stdout, file `cmk/var/log/apache/access_log` (`checkmk_checkmk_data`) | yes | Image: site Apache `CustomLog … combined` with `"%r"`; site logrotate keeps 52 |
-| web-app-chess | stdout | no | Only `DEBUG=koa-router`, about 14 debug lines per request (`@koa/router` `index.js:991,1472`) |
+| web-app-chess | stdout | no | Only `DEBUG=koa-router`, about 14 debug lines per request (`@koa/router` `index.js`) |
 | web-app-confluence | stdout, file `confluence_access.*.log` (`confluence_logs`) | yes | Image: AccessLogValve `"%r"`, daily files; the role sets `maxDays` 14 and the pattern `"%m %U %H"` (no query, no Referer) |
-| web-app-dashboard | stdout | yes | Image: `app.py:211` Flask `app.run`, werkzeug logs each request to stderr |
+| web-app-dashboard | stdout | yes | Image: `app.py` Flask `app.run`, werkzeug logs each request to stderr |
 | web-app-decidim | stdout | yes | Image: `production.rb:57-58` logs to STDOUT when `RAILS_LOG_TO_STDOUT` is present; the role sets `true` |
 | web-app-discourse | stdout, host path `<log_dir>/nginx/access.log` | yes | Source: `nginx.sample.conf:44` `access_log /var/log/nginx/access.log log_discourse` (`"$request"`); `web.template.yml:330-343` rotates daily, keeps 7 |
 | web-app-docs | stdout | yes | `SimpleHTTPRequestHandler` without a `log_message` override logs each request to stderr |
@@ -93,25 +94,25 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-gitea | stdout | yes | `GITEA__log__MODE=console` at Info; the router logs each request |
 | web-app-gitlab | stdout | yes | Image: `/scripts/start-workhorse` `GITLAB_WORKHORSE_LOG_FILE=${GITLAB_WORKHORSE_LOG_FILE:-stdout}` with the labkit access logger |
 | web-app-hermes | stdout, file `logs/agent.log` (`hermes_hermes_data`) | yes | Image: aiohttp `"%r"` into `agent.log` at INFO; RotatingFileHandler 5 MB x 3 |
-| web-app-homeassistant | stdout | no | aiohttp's fixed format logs `%r` with the query; filters can only drop lines (`logger/__init__.py:112`) |
+| web-app-homeassistant | stdout | no | aiohttp's fixed format logs `%r` with the query; filters can only drop lines (`logger/__init__.py`) |
 | web-app-hugo | stdout | yes | Final stage is the official nginx image |
 | web-app-jellyfin | stdout | no | Path-only needs a Serilog ExpressionTemplate in `logging.json`, not verified live; the default template logs `{QueryString}` |
 | web-app-jenkins | stdout | yes | Image `jenkins.sh:50-55` passes `JENKINS_OPTS`; winstone `SimpleAccessLogger` logs the path without the query to `/dev/stdout`; the role uses the `common` format, so no Referer or User-Agent |
 | web-app-jira | stdout, file `access_log.*` (`jira_logs`) | yes | Image: AccessLogValve `"%m %U%q %H"`, daily files; the role sets `maxDays` 14 and the pattern `"%m %U %H"` (no query, no Referer) |
-| web-app-jitsi | stdout | yes | Image: `/defaults/nginx.conf:59` `access_log /dev/stdout jitsi_log;`, rendered on every start |
+| web-app-jitsi | stdout | yes | Image: `/defaults/nginx.conf` `access_log /dev/stdout jitsi_log;`, rendered on every start |
 | web-app-joomla | stdout | yes | Apache image on php:apache |
 | web-app-keycloak | stdout | yes | Image: `KC_HTTP_ACCESS_LOG_ENABLED`, pattern `%h %t "%m %R %H" %s %b`; `%R` is the path without the query |
-| web-app-kix | stdout | yes | Image: `nginx.conf:22` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-kix | stdout | yes | Image: `nginx.conf` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
 | web-app-lam | stdout | yes | Image: `other-vhosts-access-log.conf:2` `CustomLog ... other_vhosts_access.log vhost_combined`, linked to `/dev/stdout` |
 | web-app-listmonk | stdout | no | No HTTP request log |
 | web-app-littlejs | stdout | yes | Official nginx image, static files only |
-| web-app-magento | stdout | yes | Image: `nginx.conf:24` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
-| web-app-mailu | stdout | yes | Image: `/conf/nginx.conf:50` `access_log /dev/stdout combined if=$loggable;` |
+| web-app-magento | stdout | yes | Image: `nginx.conf` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-mailu | stdout | yes | Image: `/conf/nginx.conf` `access_log /dev/stdout combined if=$loggable;` |
 | web-app-mastodon | stdout | yes | `rails s` with `RAILS_LOG_LEVEL=debug` logs each request path |
 | web-app-matomo | stdout | yes | Apache image on php:apache |
 | web-app-mattermost | stdout | no | No per-request log |
 | web-app-mediawiki | stdout | yes | Apache image on php:apache |
-| web-app-meta | stdout | yes | Image: `nginx.conf:22` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
+| web-app-meta | stdout | yes | Image: `nginx.conf` `access_log /var/log/nginx/access.log main;`, `access.log -> /dev/stdout` |
 | web-app-mini-qr | stdout | yes | `serve` without `--no-request-logging` |
 | web-app-mobilizon | stdout | yes | Image: Endpoint calls `Plug.Logger` at `:info` (`GET <request_path>`, `Sent <status>`); the role logs at `info` |
 | web-app-moodle | stdout | yes | The nginx sidecar owns the port; its `conf.d` sets no `access_log` |
@@ -134,17 +135,17 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-app-pihole | stdout | no | `debug.webserver` also traces Host header and IP into an unrotated `webserver.log` (`civetweb.c:248`) |
 | web-app-pixelfed | stdout | yes | Caddy JSON access log on stdout |
 | web-app-postmarks | stdout | yes | `server.js` line 117 of `ckolderup/postmarks` `main` mounts `simpleLogger`, which `console.log`s `<method>:<url> <status>` for every request (`src/util.js` line 138) |
-| web-app-pretix | stdout, file `access.log` (`pretix_logs`), host-rotated | yes | Source v2026.10.0: `nginx.conf:20,29` `"$request"`; nothing rotates in the image |
+| web-app-pretix | stdout, file `access.log` (`pretix_logs`), host-rotated | yes | Source v2026.10.0: `nginx.conf` `"$request"`; nothing rotates in the image |
 | web-app-prometheus | stdout | no | No HTTP request log |
 | web-app-roulette-wheel | stdout | no | Source: `start` is `webpack-dev-server`, which logs no requests |
 | web-app-semaphore | stdout | no | Image: no request logger compiled in, no access-log option |
 | web-app-shopware | stdout | yes | Image: `Caddyfile:3` `log` in site `:8000`; supervisord sends Caddy to stderr |
 | web-app-snipe-it | stdout, file `access.log` (`snipe-it_logs`), host-rotated | yes | Image: `default.conf:16` `CustomLog … combined`; no cron runs the image's logrotate |
-| web-app-socialhome | stdout | no | Image: `app.py:3704` raises `aiohttp.access` to `WARNING` |
+| web-app-socialhome | stdout | no | Image: `app.py` raises `aiohttp.access` to `WARNING` |
 | web-app-stalwart | stdout, file `stalwart.log` (`stalwart_data`), host-rotated | no | `http.request-url` is a debug event (`trc` `enums_impl.rs:4248`); the tracer logs at info |
 | web-app-suitecrm | stdout | yes | php:apache with `apache2-foreground` |
 | web-app-taiga | stdout | yes | The nginx gateway owns the port; its config sets no `access_log` |
-| web-app-weblate | stdout | yes | Image: `nginx.conf:46` `access_log /var/log/nginx/access.log;`, `access.log -> /dev/stdout` |
+| web-app-weblate | stdout | yes | Image: `nginx.conf` `access_log /var/log/nginx/access.log;`, `access.log -> /dev/stdout` |
 | web-app-wordpress | stdout | yes | Apache image on php:apache |
 | web-app-xwiki | stdout, file `localhost_access_log.*.txt` (`xwiki_logs`) | yes | Image: `server.xml:155-157` AccessLogValve `"%r"`; the role's Dockerfile adds `maxDays` 14 and sets the pattern `"%m %U %H"` (no query) |
 | web-app-yourls | stdout | yes | Apache image on php:apache |
@@ -157,7 +158,7 @@ Every role whose main service publishes `ports.local.http`, with where its logs 
 | web-svc-logout | stdout | yes | Image: gunicorn 27.0.1 reads `GUNICORN_CMD_ARGS`; path-only format keeps `id_token_hint` out |
 | web-svc-onlyoffice | stdout, file `documentserver/nginx.access.log` (`onlyoffice_logs`) | yes | Image: `ds-common.conf:26` JSON `"uri":"$uri"`, on by default (`NGINX_ACCESS_LOG=true`); image logrotate keeps 30 |
 | web-svc-seaweedfs | stdout | no | No `-s3.auditLogConfig` and no `-v` |
-| web-svc-simpleicons | stdout | no | `DEBUG=router` logs `req.url` with the query (`router` `index.js:155`), and express is unpinned |
+| web-svc-simpleicons | stdout | no | `DEBUG=router` logs `req.url` with the query (`router` `index.js`), and express is unpinned |
 | web-svc-translate | stdout | yes | uvicorn without `--no-access-log` |
 | web-svc-xmpp | stdout | no | `ejabberd_http` logs requests only at debug |
 
@@ -201,7 +202,7 @@ The rest is derived, so it is not written: the agent collects the role on every 
 
 The lint `tests/lint/ansible/services/test_wazuh.py` fails on a missing block, a block outside 101000-118999, overlapping blocks, a rule ID outside its own block, on its parent ID or on one of the four reserved Docker IDs, a rule without a chain into its own block, and a decoder with a foreign parent.
 
-The lint `tests/lint/ansible/services/test_wazuh.py` checks the tag of every collected role, which is its `application_id`. The tag must not be one of the tags the agent or the ruleset reserves (`RESERVED_TAGS` in `utils/roles/applications/services/wazuh/__init__.py`: the self-test, deploy-marker and FIM tags, `systemd-journald`, `sshd`, `sshd-session`, `sudo` and `dockerd`), must not contain `systemd`, which Wazuh's default decoder claims, and no two collected roles may share an entity, which names their base decoder; the Docker attribution rules still match the compose project, the entity. The agent reads its system tags and the container `_COMM` from the same helper through the `wazuh_ruleset` lookup. A tag that one of Wazuh's other default decoders claims cannot be linted, because the default ruleset is not in this repository; the per-tag logtest canary then fails the deploy, since it requires the tag's own parent decoder.
+The lint `tests/lint/ansible/services/test_wazuh.py` checks the tag of every collected role, which is its `application_id`. The tag must not be one of the tags the agent or the ruleset reserves (`RESERVED_TAGS` in `utils/roles/applications/wazuh/__init__.py`: the self-test, deploy-marker and FIM tags, `systemd-journald`, `sshd`, `sshd-session`, `sudo` and `dockerd`), must not contain `systemd`, which Wazuh's default decoder claims, and no two collected roles may share an entity, which names their base decoder; the Docker attribution rules still match the compose project, the entity. The agent reads its system tags and the container `_COMM` from the same helper through the `wazuh_ruleset` lookup. A tag that one of Wazuh's other default decoders claims cannot be linted, because the default ruleset is not in this repository; the per-tag logtest canary then fails the deploy, since it requires the tag's own parent decoder.
 
 ### OWASP Top 10:2025
 
@@ -261,6 +262,7 @@ The same lint checks that every sample's rule lies in the role's own block (the 
 - **Native OIDC login:** The dashboard signs users in against Keycloak's discovery endpoint, without an oauth2-proxy sidecar.
 - **LDAP authorization:** LDAP group membership adds `backend_roles` to an already authenticated user and is never used to verify a password.
 - **Three-tier RBAC:** Administrator, Security Analyst, and Read-only Auditor, declared in [rbac.yml](./meta/rbac.yml) and mapped onto OpenSearch security roles.
+- **Wazuh API roles:** Security rules map the Administrator groups onto the Wazuh API `administrator` role and the Security Analyst and Read-only Auditor groups onto the API `readonly` role, so the dashboard's run_as requests carry the matching API permissions.
 - **Generated credentials:** Every service account password and the manager cluster key come from [secrets.yml](./meta/secrets.yml).
 
 ## Auth flow
@@ -294,8 +296,18 @@ sequenceDiagram
 ```
 
 The internal `admin` and `kibanaserver` service accounts authenticate with HTTP basic auth against `internal_users.yml` and bypass OIDC and LDAP.
-With `sso` disabled, these two accounts are the only way to sign in.
+With `sso` disabled, these two accounts and the platform administrator (`internal_users.yml.j2` adds it only then) sign in at the dashboard's basic-auth form.
 Besides `kibana_server`, the dashboard service account maps to `wazuh_dashboard_jobs`, which lets the dashboard's monitoring and statistics jobs check, create and write only `wazuh-monitoring-*` and `wazuh-statistics-*`.
+
+## Login methods
+
+Each mode offers exactly one sign-in entry, so [services.yml](./meta/services.yml) marks the `sso` key with `# nocheck: login-methods` (see [Login Methods](../../docs/contributing/design/iam/login.md)) instead of declaring `services.wazuh.login.method`:
+
+- With `sso` on, `opensearch_security.auth.type: "openid"` in [opensearch_dashboards.yml.j2](./templates/config/opensearch_dashboards.yml.j2) sends every visitor to Keycloak; the dashboard renders no form.
+- With `sso` off, the dashboard keeps its default basic-auth form for the internal accounts.
+- The `ldap` service only adds `backend_roles` (`ldap_authz_domain`) and never verifies a password, so the stack has no LDAP sign-in.
+
+Break-glass access while `sso` is on runs over HTTP basic auth against the indexer's `basic_internal_auth_domain` (order 0, `challenge: false`) with the internal `admin` account, for example `curl -k -u admin:<indexer_admin_password> https://<host>:<services.indexer.ports.local.http>/_plugins/_security/authinfo`; the indexer port is published on `DOCKER_BIND_HOST` only, so this path runs from the host, not from a browser.
 
 ## RBAC
 
@@ -312,8 +324,8 @@ Besides `kibana_server`, the dashboard service account maps to `wazuh_dashboard_
 
 ## Disaster recovery
 
-[svc-bkp-volume-2-local](../svc-bkp-volume-2-local/) backs up 13 of the 15 Wazuh volumes.
-`wazuh_manager_vd` and `wazuh_manager_var_multigroups` are `backup: false` in [volumes.yml](./meta/volumes.yml).
+[svc-bkp-volume-2-local](../svc-bkp-volume-2-local/) backs up 13 of the 16 Wazuh volumes.
+`wazuh_manager_vd`, `wazuh_manager_vd_updater` and `wazuh_manager_var_multigroups` are `backup: false` in [volumes.yml](./meta/volumes.yml).
 
 ### Restore order
 
@@ -382,6 +394,9 @@ This leaves the feed, the indexer mirror in `queue/indexer` and every volume in 
 The manager unpacks the feed again, then indexes the findings again within a few minutes.
 
 The manager does not scan itself: `vulnerability-detection.disable_scan_manager=1` is Wazuh's default, so agent `000` never has findings.
+## LDAP coverage
+
+No Playwright scenario gates on `ldap`, and [services.yml](./meta/services.yml) exempts the flag from the Playwright service-flag check. The indexer configures LDAP only as `ldap_authz_domain`, which adds `backend_roles` to a user Keycloak or `internal_users.yml` already authenticated, so the stack has no LDAP-bind login to drive: with `sso` on every directory account signs in through Keycloak, which [files/playwright/test-rbac-roles.js](./files/playwright/test-rbac-roles.js) covers, and with `sso` off only the internal `admin` and `kibanaserver` accounts can sign in.
 
 ## Developer Notes
 
@@ -399,6 +414,9 @@ Why some values in [vars/main.yml](./vars/main.yml) and the tasks look the way t
 - **Canary host.** The canary goes to the app's published port on the host itself (`WAZUH_APP_CANARY_HOST`), because a host may not reach its own public domain. `0.0.0.0` is a bind address, not a target, so it becomes `127.0.0.1`.
 - **Destructor scope.** The Playwright stage before the destructor hook loads each tested app's `vars/main.yml`, which outranks this role's vars for the rest of the play. The hook therefore pins `application_id: web-app-wazuh`, or every `WAZUH_*` variable would resolve against the last tested app.
 - **Alert levels.** An unsupported provider setting raises level 3 (`WAZUH_GIT_SETTINGS_UNSUPPORTED_LEVEL`): low, but above 0, so it shows in the dashboard instead of looking checked. A commit that never reached the default branch raises level 12, above the other deployed-code findings, because it skipped review. journald's "Suppressed N messages" raises level 7: above the level-5 app errors, because one flooding container can get other apps' lines dropped (log-flood evasion), and below 8, because most suppressions are chatty containers. `87903` is Wazuh's own "Docker: Container started" rule; the Docker samples use it to prove that a foreign project is not attributed.
+## Biber coverage
+
+No `biber:` assertion pins the application role that [`meta/rbac.yml`](./meta/rbac.yml) offers biber: none checks a role-scoped element or the absence of an admin-scoped one, so the scenarios prove the non-admin sign-in but not the role it maps to. A follow-up tightens them.
 
 ## Further Resources
 

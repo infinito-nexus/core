@@ -30,6 +30,13 @@ manager_vd:
   mounts:
     - service: manager
       target: /var/ossec/queue/vd
+manager_vd_updater:
+  type: volume
+  name: wazuh_manager_vd_updater
+  backup: false
+  mounts:
+    - service: manager
+      target: /var/ossec/queue/vd_updater
 manager_var_multigroups:
   type: volume
   name: wazuh_manager_var_multigroups

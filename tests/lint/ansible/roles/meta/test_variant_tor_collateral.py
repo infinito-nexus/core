@@ -29,10 +29,10 @@ import unittest
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.applications import get_variants
 from utils.cache.files import read_text
-from utils.roles.applications.services.host_agent import is_host_agent_service
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 from . import ROLES_DIR, load_role_meta, pin_line, role_dirs, variant_spans

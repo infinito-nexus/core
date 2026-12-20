@@ -7,7 +7,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.cache import ROLES_DIR
-from utils.roles.applications.services.wazuh import (
+from utils.roles.applications.wazuh import (
     AGENT_COLLECT_ALL_KEY,
     AGENT_ROLE,
     CANARY_KEY,
@@ -38,8 +38,8 @@ from utils.roles.applications.services.wazuh import (
     runs_containers,
     wazuh_dir,
 )
-from utils.roles.applications.services.wazuh.canary import http_canary
-from utils.roles.applications.services.wazuh.log_files import (
+from utils.roles.applications.wazuh.canary import http_canary
+from utils.roles.applications.wazuh.log_files import (
     HOST_LOG_FILES_KEY,
     log_file_sources,
 )
@@ -188,7 +188,7 @@ class LookupModule(LookupBase):
         system_tags, container_comm, collected, entities, files, samples}``.
         Every role that renders a compose file is collected: its containers
         log to journald with its ``application_id`` as tag
-        (``plugins/lookup/container_logging.py``). A role leaves collection
+        (``roles/sys-svc-container/templates/logging.yml.j2``). A role leaves collection
         only with ``services.wazuh.enabled: false``; the agent role's
         ``services.svc-wazuh-agent.collection.all_apps`` caps collection to
         the roles with rules. A role ships rules by opting in with a

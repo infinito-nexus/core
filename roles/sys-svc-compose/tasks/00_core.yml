@@ -20,9 +20,12 @@
     path: "{{ DIR_COMPOSE_PULL_LOCK }}"
     state: absent
 
+- name: "🧹 Retire the removed container hard repair"
+  include_tasks: retire.yml
+
 - name: "♻️ reset (if enabled) for {{ role_name}}"
   include_tasks: 01_reset.yml
-  when: MODE_RESET | bool
+  when: RESET | bool
 
 - name: "📁 create {{ DIR_COMPOSITIONS }}"
   file:
@@ -58,6 +61,7 @@
     mode: "0644"
     owner: root
     group: root
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🛡️ Assert the NFS client mount is active on this swarm node"
   ansible.builtin.command: "mountpoint -q {{ DIR_VAR_LIB }}"

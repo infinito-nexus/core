@@ -11,7 +11,6 @@ GIT_WEBHOOK_PR_DELAY: "{{ lookup('config', application_id, 'services.' ~ entity_
 GIT_WEBHOOK_PR_QUEUE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.pr_queue') }}"
 GIT_WEBHOOK_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 GIT_WEBHOOK_PATH: "{{ GIT_WEBHOOK_PROVIDERS | dict2items | selectattr('value.provider', 'equalto', 'github') | map(attribute='key') | first }}"
-GIT_WEBHOOK_PROXY_MAX_BODY: "{{ ((GIT_WEBHOOK_MAX_BYTES | int) // 1048576 + 1) ~ 'M' }}"
 GIT_WEBHOOK_STATE_DB: "{{ [lookup('volume', application_id, 'state').target, 'deliveries.sqlite'] | path_join }}"
 GIT_WEBHOOK_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.webhook_secret') }}"
 GIT_WEBHOOK_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.github_webhook_token') }}"

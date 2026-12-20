@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """``MCP_EXPECTED_TOOLS`` names the read probe each registered server declares.
 
 The bridge spec asserts that a server serves the tool its ``meta/mcp.yml``
@@ -12,6 +13,7 @@ to the template is a change to what this test renders.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import unittest
@@ -20,6 +22,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 from utils.cache.applications import get_application_defaults
+from utils.cache.base import _fingerprint_scope
 from utils.cache.files import PROJECT_ROOT, read_text
 
 _TEMPLATE = PROJECT_ROOT / "roles/web-app-openwebui/templates/playwright.env.j2"
@@ -30,12 +33,17 @@ _BLOCK = re.compile(
 _SERVERS = ("web-app-gitea", "svc-db-qdrant", "web-svc-libretranslate")
 
 
+@functools.cache
+def _defaults() -> dict:
+    return get_application_defaults(roles_dir=PROJECT_ROOT / "roles")
+
+
 def _render(server_ids: tuple[str, ...]) -> str:
     """Render the template's own read-probe block for the given servers."""
     block = _BLOCK.search(read_text(str(_TEMPLATE)))
     assert block, f"{_TEMPLATE} no longer carries the read-probe block"
     variables = {
-        "applications": get_application_defaults(roles_dir=PROJECT_ROOT / "roles"),
+        "applications": _defaults(),
         "OPENWEBUI_MCP_SERVERS": [
             {
                 "id": server_id,
@@ -47,7 +55,8 @@ def _render(server_ids: tuple[str, ...]) -> str:
         ],
     }
     templar = Templar(loader=DataLoader(), variables=variables)
-    return templar.template(trust_as_template(block.group(0)))
+    with _fingerprint_scope():
+        return templar.template(trust_as_template(block.group(0)))
 
 
 def _rendered_map(server_ids: tuple[str, ...]) -> dict:
@@ -71,7 +80,7 @@ class TestPlaywrightReadProbes(unittest.TestCase):
         rendered = _rendered_map(_SERVERS)
         expected = {
             server: (
-                get_application_defaults(roles_dir=PROJECT_ROOT / "roles")[server]
+                _defaults()[server]
                 .get("mcp", {})
                 .get("tools", {})
                 .get("read_probe", {})

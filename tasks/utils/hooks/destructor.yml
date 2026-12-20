@@ -7,7 +7,7 @@
 - name: 🧪 Run CLI tests for deployed roles
   include_role:
     name: test-e2e-cli
-  when: RUNTIME in ['dev', 'act', 'github']
+  when: lookup('e2e_cli').runs
 
 - name: "🪝 Run the destructor_post hooks"
   include_tasks: ./tasks/utils/hooks/run.yml

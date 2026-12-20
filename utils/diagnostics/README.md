@@ -31,7 +31,7 @@ flowchart TB
     subgraph recursion["🔁 Recursion (RESCUE_MAX_DEPTH, default 3)"]
         direction TB
         probe["🔍 For every RUNNING container:<br/>has python3 + docker/container runtime?"]:::step
-        copy["📤 Copy itself in<br/>(stdin → /tmp/rescue-self.py)"]:::step
+        copy["📤 Copy itself + best_effort.py + host.py in<br/>(stdin → /tmp/rescue-self/)"]:::step
         nested["🩺 Run nested capture<br/>RESCUE_DEPTH+1, own staging dir"]:::step
         pull["📥 tar the nested snapshot back to<br/>containers/&lt;name&gt;/nested/ + clean up"]:::step
         probe -->|yes| copy --> nested --> pull

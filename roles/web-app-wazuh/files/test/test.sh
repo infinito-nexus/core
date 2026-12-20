@@ -9,8 +9,9 @@
 #   COLLECTED_TAGS            every collected tag, comma separated
 #   FOREIGN_TAG               a role's tag the agent does not collect
 #   INDEXER_URL, INDEXER_USER, INDEXER_PASSWORD  the indexer API
-#   INDEXER_CA, INDEXER_RESOLVE  the root CA the indexer cert verifies against, and curl's --resolve
-#                             entry mapping the cert's host name onto the published port
+#   INDEXER_CA, INDEXER_RESOLVE  the in-container root CA the indexer cert verifies against, and curl's
+#                             --resolve entry mapping the cert's host name onto the container's loopback
+#   INDEXER_CONTAINER         the indexer container's name, or its service key with WAZUH_STACK
 #   MANAGER_LOGS_VOLUME       the Docker volume holding the manager's logs
 #   RESOLVE_CONTAINER_ID      the resolve-container-id helper; empty in compose mode
 #   SELFTEST_TAG, SELFTEST_DECODER  the reserved self-test tag and its decoder
@@ -24,7 +25,7 @@ set -euo pipefail
 HERE="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 
 : "${ALERTS_INDEX:?}" "${CANARY_MARKER:?}" "${CANARY_RULE:?}" "${FOREIGN_TAG:?}" "${COLLECTED_TAGS?}"
-: "${INDEXER_URL:?}" "${INDEXER_CA:?}" "${INDEXER_RESOLVE:?}" "${INDEXER_USER:?}" "${INDEXER_PASSWORD:?}" "${MANAGER_LOGS_VOLUME:?}"
+: "${INDEXER_URL:?}" "${INDEXER_CA:?}" "${INDEXER_RESOLVE:?}" "${INDEXER_CONTAINER:?}" "${INDEXER_USER:?}" "${INDEXER_PASSWORD:?}" "${MANAGER_LOGS_VOLUME:?}"
 : "${SELFTEST_TAG:?}" "${SELFTEST_DECODER:?}" "${RETRIES:?}" "${SLEEP_SECONDS:?}"
 : "${TEST_IMAGE:?}" "${WAZUH_CONTAINERS:?}"
 : "${RESOLVE_CONTAINER_ID?}" "${WAZUH_STACK?}"
@@ -86,7 +87,8 @@ indexer_count() {
 	local user="${INDEXER_USER}:${INDEXER_PASSWORD}"
 	user="${user//\\/\\\\}"
 	printf 'user = "%s"\n' "${user//\"/\\\"}" |
-		curl -s --connect-timeout 10 --max-time 30 --cacert "${INDEXER_CA}" --resolve "${INDEXER_RESOLVE}" \
+		container exec -i "$(container_id "${INDEXER_CONTAINER}")" \
+			curl -s --connect-timeout 10 --max-time 30 --cacert "${INDEXER_CA}" --resolve "${INDEXER_RESOLVE}" \
 			-K - -H 'Content-Type: application/json' \
 			"${INDEXER_URL}/$1/_count" -d "$2" |
 		python3 "${HERE}/indexer_query.py" count

@@ -4,11 +4,11 @@ Repository-side version maintenance: scan role configuration files for declared 
 
 ## Scope
 
-Every role-scoped updater (`docker`, `source`, `pip`, `repository`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
+Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
 
 ## Docker images
 
-`python -m cli.contributing.update.docker` bumps the semver `version:` of every `image` in `roles/*/meta/services.yml`; with `--compose` it bumps the tag of every `image:` literal in the compose files instead, under the same version policy (same depth and flavor, release groups held per file, `# nocheck: docker-version` above `image:` freezes a pin). An entry that declares `on_bump: <module>:<function>` has that function called with its `meta/services.yml` and the new version before any version is written, and the files it returns join the change; `web-app-wazuh`'s `manager` declares one that writes the Arch agent source pins of the new version ([agent_pins.py](../../../utils/roles/applications/services/wazuh/agent_pins.py)), and when they cannot be computed reproducibly, the update fails before it writes anything.
+`python -m cli.contributing.update.docker` bumps the semver `version:` of every `image` in `roles/*/meta/services.yml`; with `--compose` it bumps the tag of every `image:` literal in the compose files instead, under the same version policy (same depth and flavor, release groups held per file, `# nocheck: docker-version` above `image:` freezes a pin). An entry that declares `on_bump: <module>:<function>` has that function called with its `meta/services.yml` and the new version before any version is written, and the files it returns join the change; `web-app-wazuh`'s `manager` declares one that writes the Arch agent source pins of the new version ([agent_pins.py](../../../utils/roles/applications/wazuh/agent_pins.py)), and when they cannot be computed reproducibly, the update fails before it writes anything.
 
 A compose file is recognized by its content, not its name: a tracked `.yml` or `.yaml` file whose top level holds a `services` mapping with at least one `image` string. An `image:` that interpolates a variable, carries no tag or is pinned by digest is left alone. Three kinds of file never reach the compose updater:
 
@@ -31,6 +31,18 @@ A compose file is recognized by its content, not its name: a tracked `.yml` or `
 A branch name and a short SHA stay as they are. `# nocheck: repository-version` on the line above `ref:` freezes a pin. Each repository is queried once per run and lookup, and a failed query leaves its pins untouched. The `update-repository-refs` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and `tests/external/update/repository/` warns about pending bumps and fails on a commit SHA that a release tag already contains. A pin newer than the newest release keeps following the tip, so no pin moves back to an older release.
 
 Every update PR carries the label `⬆️ update` and one of `🔴 major`, `🟡 minor` or `🟢 patch`: the highest step among its changed versions, read by [level.py](../../../utils/update/level.py). A change that is no number step (a commit SHA, a SHA moving to a tag) counts as `🔴 major`. A sha256 digest swapped in the same hunk as a version step takes that step's level; a digest changed or dropped on its own counts as `🔴 major`.
+
+## OpenTofu provider pins
+
+`python -m cli.contributing.update.opentofu` reads every `versions.tf.json` under `roles/*/files/opentofu/`. Each provider there is pinned to an exact version. The updater asks the OpenTofu registry for the newest release that is no pre-release and sets that version in every file that pins the provider, so all roots of a tag share one version per provider. `--dry-run` lists the bumps and writes nothing.
+
+The lock files then follow the pins. For every root whose pins changed, the updater downloads the OpenTofu that the role's `meta/services.yml` pins for the architecture of the machine it runs on (`opentofu_version`, fetched from `opentofu_url_<arch>` and checked against `opentofu_sha256_<arch>`) and runs `tofu providers lock` once, with one `-platform` per entry of `opentofu_platforms`. It goes through `files/shell/opentofu/build.sh lock`, which stages a root the same way the runner image build does.
+
+`scripts/github/update/opentofu_pins.sh` runs it, and the `update-opentofu-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role. The runner image build of that PR inits and validates every root offline, so a bump that breaks a root fails there. `tests/external/update/opentofu/` warns about pending bumps.
+
+## Official roles
+
+`python -m cli.contributing.update.custom_roles` bumps every role [official_roles.yml](../../../meta/official_roles.yml) lists: its top-level `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the registry itself is described in [deploy.md](../../../docs/administration/deploy.md).
 
 ## Declared version sources
 

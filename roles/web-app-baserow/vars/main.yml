@@ -10,6 +10,7 @@ BASEROW_CONTAINER: "{{ lookup('config', application_id, 'services.baserow.name')
 
 BASEROW_SSO_PROXY_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
 BASEROW_SSO_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+BASEROW_SSO_USER_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
 BASEROW_SSO_FALLBACK_EMAIL_DOMAIN: "{{ lookup('domain', application_id) }}"
 
 BASEROW_SECRET_KEY: "{{ lookup('config', application_id, 'secrets.credentials.secret_key') }}"
@@ -41,7 +42,6 @@ BASEROW_MCP_ENDPOINT_PATH: "{{ lookup('config', application_id, 'mcp.endpoint.pa
 BASEROW_MCP_ENDPOINT_NAME: "Infinito.Nexus"
 BASEROW_MCP_WORKSPACE_NAME: "Infinito.Nexus MCP"
 BASEROW_MCP_OWNER_EMAIL: "mcp@{{ lookup('domain', application_id) }}"
-BASEROW_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 BASEROW_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.baserowmcp.name') }}"
 BASEROW_MCP_PORT: "{{ lookup('config', application_id, 'services.baserowmcp.ports.internal.http') }}"
 BASEROW_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"

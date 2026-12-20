@@ -80,7 +80,7 @@ class TestOpenpgpFingerprint(unittest.TestCase):
 
     def test_pinned_fingerprint_has_the_form_the_filter_returns(self):
         pinned = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "WAZUH_AGENT_GPG_KEY_FINGERPRINT"
+            "WAZUH_AGENT_SIGNING_FINGERPRINT"
         ]
         computed = openpgp.openpgp_fingerprint(
             armor(bytes([0x98, len(BODY)]) + BODY, header=True)

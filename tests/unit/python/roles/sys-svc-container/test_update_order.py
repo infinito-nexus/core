@@ -1,6 +1,8 @@
+# covers: roles/sys-svc-container/** tests/unit/*/roles/sys-svc-container/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/vars/main.yml
 import unittest
 from pathlib import Path
 
+from ansible.module_utils.parsing.convert_bool import boolean
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.resource_filter import resource_filter
@@ -35,6 +37,7 @@ class TestUpdateOrder(unittest.TestCase):
             undefined=StrictUndefined,
             autoescape=select_autoescape(),
         )
+        env.filters["bool"] = boolean
         env.filters["resource_filter"] = resource_filter
         env.filters["swarm_restart_condition"] = lambda value: value
 

@@ -1,14 +1,14 @@
-"""lookup('role_commit', 'web-app-cst-<name>')
+"""lookup('role_commit', '<application_id>')
 
 Args:
-    application_id: a custom role the pull placed under ``roles/``.
+    application_id: a role the pull placed under ``roles/``.
 
 Returns:
     The full commit SHA the pull resolved the source's pinned
     ``source.version`` to, as recorded in the role's pull marker.
 """
 
-# nocheck: lookup-external-consumer -- called by pulled web-app-cst-* roles
+# nocheck: lookup-external-consumer -- called by pulled external roles
 
 from __future__ import annotations
 

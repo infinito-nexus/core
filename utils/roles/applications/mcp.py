@@ -37,7 +37,10 @@ own ``meta/services.yml``. ``derive_allowed_consumers`` resolves the pair.
   application's own vhost, so the proxy can hide it: reaching it directly walks
   past the allowlist the adapter exists to enforce. A provider whose upstream is
   a separate sidecar declares ``upstream_network`` instead and has nothing to
-  hide there.
+  hide there. ``environment`` maps each further secret of the sidecar
+  (``ADAPTER_UPSTREAM_KEY``, ``ADAPTER_UPSTREAM_PATH_KEY``) to the key of the
+  role's ``secrets.credentials`` it is read from; ``ADAPTER_BEARER`` always
+  comes from ``credential.key``.
 * ``limits``:          the request, response, timeout, concurrency, pagination
   and stream ceilings the surface enforces.
 * ``tools``:           ``allowlist`` is what a reader may reach and
@@ -75,7 +78,10 @@ MCP_AUTHS = frozenset(
     {"oidc", "app_password", "basic_auth", "bearer_token", "upstream_session", "none"}
 )
 MCP_AUTH_SUBJECTS = frozenset({"user", "service_account", "administrator", "none"})
-MCP_IMPLEMENTATIONS = frozenset({"native", "plugin", "sidecar", "adapter", "external"})
+MCP_IMPLEMENTATION_ADAPTER = "adapter"
+MCP_IMPLEMENTATIONS = frozenset(
+    {"native", "plugin", "sidecar", MCP_IMPLEMENTATION_ADAPTER, "external"}
+)
 
 MCP_CLASSIFICATIONS = frozenset(
     {
@@ -125,28 +131,6 @@ MCP_REASONS = frozenset(
         "missing_dependency",
     }
 )
-
-MCP_ADAPTER_TYPES = frozenset(
-    {
-        "openapi_allowlist",
-        "graphql_allowlist",
-        "named_query",
-        "s3_prefix",
-        "prometheus_readonly",
-        "n8n_workflow",
-        "resource_readonly",
-        "category_allowlist",
-        "mcp_passthrough",
-    }
-)
-
-MCP_UPSTREAM_MCP_ADAPTER_TYPES = frozenset({"mcp_passthrough"})
-
-MCP_SCOPED_ADAPTER_TYPES = frozenset(
-    {"graphql_allowlist", "named_query", "s3_prefix", "resource_readonly"}
-)
-
-MCP_SPECIFICATION_ADAPTER_TYPES = frozenset({"openapi_allowlist", "graphql_allowlist"})
 
 MCP_CREDENTIAL_SOURCES = frozenset({"token_store", "credentials"})
 MCP_SOURCE_TOKEN_STORE = "token_store"  # noqa: S105 - a source name, not a secret
@@ -200,21 +184,6 @@ MCP_DELEGATION_KEYS = frozenset(
 )
 
 MCP_DELEGATION_PROOF_KEYS = frozenset({"refresh", "revocation", "audience_binding"})
-
-MCP_ADAPTER_KEYS = frozenset(
-    {
-        "type",
-        "upstream_api_version",
-        "upstream_network",
-        "specification_path",
-        "specification_sha256",
-        "scope",
-        "upstream_transport",
-        "upstream_path",
-    }
-)
-
-MCP_ADAPTER_REQUIRED_KEYS = frozenset({"type"})
 
 MCP_LIMITS_KEYS = frozenset(
     {
@@ -308,22 +277,39 @@ def admits_mcp_consumer(provider_services: object, consumer_id: str) -> bool:
     return True
 
 
+def declared_mcp_consumers(services_by_role: dict[str, object]) -> list[str]:
+    """Return the role ids that mark themselves MCP clients, in mapping order.
+
+    Args:
+        services_by_role: every role's ``services`` mapping, keyed by role id.
+    """
+    return [
+        role_id
+        for role_id, services in services_by_role.items()
+        if declares_mcp_consumer(role_id, services)
+    ]
+
+
 def derive_allowed_consumers(
-    provider_id: str, services_by_role: dict[str, object]
+    provider_id: str,
+    services_by_role: dict[str, object],
+    consumers: list[str] | None = None,
 ) -> list[str]:
     """Return the client application ids a provider admits, sorted.
 
     Args:
         provider_id: the provider's ``application_id``.
         services_by_role: every role's ``services`` mapping, keyed by role id.
+        consumers: ``declared_mcp_consumers(services_by_role)``, passed by a
+            caller that resolves every provider against the same mapping.
     """
     provider_services = services_by_role.get(provider_id)
+    if consumers is None:
+        consumers = declared_mcp_consumers(services_by_role)
     return sorted(
         role_id
-        for role_id, services in services_by_role.items()
-        if role_id != provider_id
-        and declares_mcp_consumer(role_id, services)
-        and admits_mcp_consumer(provider_services, role_id)
+        for role_id in consumers
+        if role_id != provider_id and admits_mcp_consumer(provider_services, role_id)
     )
 
 
@@ -358,14 +344,13 @@ def derive_mcp_presence(applications: dict[str, Any]) -> dict[str, Any]:
         for role_id, config in applications.items()
         if isinstance(config, dict)
     }
+    consumers = declared_mcp_consumers(services_by_role)
     for role_id, block in blocks.items():
         direction = str(block.get("direction") or "").lower()
         peers: set[str] = set()
         if direction in ("server", "both"):
-            peers |= set(derive_allowed_consumers(role_id, services_by_role))
-        if direction in ("client", "both") and declares_mcp_consumer(
-            role_id, services_by_role.get(role_id)
-        ):
+            peers |= set(derive_allowed_consumers(role_id, services_by_role, consumers))
+        if direction in ("client", "both") and role_id in consumers:
             peers |= {
                 peer
                 for peer, peer_block in blocks.items()
@@ -439,7 +424,10 @@ def resolve_credential(
         server: a discovered ``direction=server`` entry.
         users: the merged users mapping, carrying each principal's tokens.
         role_credentials: the provider role's own ``secrets.credentials``
-            mapping, which is where every other consumer addresses them.
+            mapping, which is where every other consumer addresses them. Its
+            ``get`` runs only for a complete ``credentials`` declaration whose
+            owner may hold a secret, so a mapping that reads OpenBao on
+            ``get`` reads nothing for any other provider.
 
     The owner is the users-dict key the token store writes under; the login is
     the name the principal answers to on the wire. They diverge as soon as the

@@ -3,10 +3,8 @@
 
 - name: "🧩 Load docker and proxy for '{{ application_id }}'"
   include_role:
-    name: sys-stk-full
-  vars:
-    webserver_vhost_flavour: "basic"
-    webserver_client_max_body_size: "{{ GIT_WEBHOOK_PROXY_MAX_BODY }}"
+    name: svc-stack
+    tasks_from: consumer.yml
 
 - name: "📋 Put the receiver and its git provider package on the stack host"
   when: IS_STACK_HOST | bool

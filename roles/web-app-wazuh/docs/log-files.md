@@ -43,7 +43,7 @@ The agent reads each file below through `log_files` on the volume (or `services.
 
 ### web-app-pretix
 
-- Source: `pretix/pretix` `v2026.10.0` (`deployment/docker/nginx.conf:20,29`, `log_format private '[$time_local] $host "$request" …'`, `access_log /var/log/nginx/access.log private;`)
+- Source: `pretix/pretix` `v2026.10.0` (`deployment/docker/nginx.conf`, `log_format private '[$time_local] $host "$request" …'`, `access_log /var/log/nginx/access.log private;`)
 - Commands: `grep -rnE "ln -s|/dev/stdout|logrotate|cron" roles/web-app-pretix/files/Dockerfile <clone>/Dockerfile <clone>/deployment/docker/supervisord/ <clone>/deployment/docker/pretix.bash`
 - Output: no link to `/dev/stdout`, no logrotate; `cron` only as `pretix cron`
 - Collected: `access.log` on the new `pretix_logs` (`/var/log/nginx` only). Canary: yes. Rotation: the host (`log_rotate: true`).

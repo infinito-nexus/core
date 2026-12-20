@@ -1,3 +1,4 @@
+# covers: utils/preflight/pools.py
 import unittest
 
 from utils.preflight.pools import address_pool_errors

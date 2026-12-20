@@ -359,7 +359,7 @@ bridge:
 
 # Logging config. See https://github.com/tulir/zeroconfig for details.
 logging:
-    min_level: debug
+    min_level: {{ MATRIX_BRIDGE_LOG_LEVEL }}
     writers:
     - type: stdout
       format: pretty-colored

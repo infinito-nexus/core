@@ -1,0 +1,30 @@
+---
+- name: "📬 Write the OpenBao keys the roles before OpenBao handed off"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/kv.yml"
+  vars:
+    openbao_kv_state: "{{ openbao_kv_handoff_entry.state }}"
+    openbao_kv_mount: "{{ openbao_kv_handoff_entry.mount }}"
+    openbao_kv_path: "{{ openbao_kv_handoff_entry.path }}"
+    openbao_kv_data: "{{ openbao_kv_handoff_entry.data }}"
+  loop: >-
+    {{ ansible_play_hosts_all | map('extract', hostvars)
+       | selectattr('openbao_kv_handoff', 'defined')
+       | map(attribute='openbao_kv_handoff') | flatten(levels=1) | unique }}
+  loop_control:
+    loop_var: openbao_kv_handoff_entry
+    label: "{{ openbao_kv_handoff_entry.mount }}/{{ openbao_kv_handoff_entry.path }}"
+
+- name: "🧹 Clear the handed-off OpenBao keys of every host once written"
+  ansible.builtin.set_fact:
+    openbao_kv_handoff: []
+  delegate_to: "{{ openbao_kv_handoff_host }}"
+  delegate_facts: true
+  loop: "{{ ansible_play_hosts_all }}"
+  loop_control:
+    loop_var: openbao_kv_handoff_host
+
+- name: "✅ Let every later OpenBao key call of this play write right away"
+  ansible.builtin.set_fact:
+    openbao_kv_flushed: true
+  delegate_to: "{{ OPENBAO_KV_HANDOFF_HOST }}"
+  delegate_facts: true

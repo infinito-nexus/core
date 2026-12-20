@@ -1,0 +1,8 @@
+---
+nexus:
+  username: nexus
+  uid: 200
+  gid: 200
+  scope: container
+  accounts: []
+  description: User of the sonatype/nexus3 image, groupadd --gid 200 and useradd --uid 200 nexus in sonatype/docker-nexus3 Dockerfile

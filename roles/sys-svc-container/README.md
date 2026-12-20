@@ -8,8 +8,8 @@ It is part of the [Infinito.Nexus Project](https://s.infinito.nexus/code), maint
 ## Overview
 
 The role ensures that Docker and Docker Compose are present, integrates essential backup, repair, and health check roles, and supports cleanup or full reset modes for a fresh Docker environment.  
-When enabled via `MODE_CLEANUP` or `MODE_RESET`, it will automatically prune unused Docker resources.  
-`MODE_RESET` additionally restarts the Docker service after cleanup.
+When enabled via `CLEANUP` or `RESET`, it will automatically prune unused Docker resources.  
+`RESET` additionally restarts the Docker service after cleanup.
 
 ## Features
 
@@ -20,15 +20,15 @@ When enabled via `MODE_CLEANUP` or `MODE_RESET`, it will automatically prune unu
   Includes backup, repair, and health check sub-roles
   
 - **Cleanup & Reset Modes**  
-  - `MODE_CLEANUP`: Removes unused Docker containers, networks, images, and volumes.  
-  - `MODE_RESET`: Performs cleanup and restarts the Docker service.
+  - `CLEANUP`: Removes unused Docker containers, networks, images, and volumes.  
+  - `RESET`: Performs cleanup and restarts the Docker service.
 
 - **Handler Integration**  
   Restart handler ensures the Docker daemon is reloaded when necessary.
 
 - **Image Pre-Pull**  
   [start.yml](tasks/utils/prepull/start.yml) pulls the images the deploy of the host runs, as listed by the `update_pull_images` filter, that the host does not hold yet under the pinned reference ([pull.yml](tasks/utils/prepull/pull.yml)), three at a time in a background job right before the shared services load; with nothing missing no job starts.
-  It runs whatever `ASYNC_ENABLED` says, when `STORAGE_CONSTRAINED` and `MODE_RESET` are false and the host is a stack host, so never on a swarm worker.
+  It runs when `STORAGE_CONSTRAINED` and `RESET` are false and the host is a stack host, so never on a swarm worker.
   [reap.yml](tasks/utils/prepull/reap.yml) collects the job before the E2E run, or at the start of the destructor on a host without a server stage, and prints the pulls that failed.
   A failed pull or the time limit of `SYS_SVC_CONTAINER_PREPULL_ASYNC_TIME` does not fail the deploy, and each app still pulls its images itself.
 
@@ -76,23 +76,6 @@ Two limits:
 openbao:
   update_order: stop-first
 ```
-
-## Logging contract
-
-Every container logs to journald, the one log store every reader of the host shares (Wazuh, the journal health check):
-
-- **Compose services** take their logging from `{{ lookup('container_logging') | indent(4) }}` ([plugins/lookup/container_logging.py](../../plugins/lookup/container_logging.py)), which [templates/base.yml.j2](templates/base.yml.j2) and the shared service templates include. The journald tag is the role's `application_id`, and the container carries the label `DOCKER_LOG_LABEL=<application_id>`, which the driver's `labels` option copies into every journal entry. A service of a shared provider, such as a role's Redis or MariaDB sidecar, carries the consuming role's `application_id`. The integration test `test_no_role_writes_its_own_logging_block` in [test_compose_templates.py](../../tests/integration/infrastructure/docker/test_compose_templates.py) fails a template that writes its own `logging:` block.
-- **Every other container** follows the daemon's default in [templates/daemon.json.j2](templates/daemon.json.j2): `log-driver` `journald` with the container name as tag and the same `labels` option (`lookup('container_logging', 'daemon')`).
-
-Nested Docker daemons inside a container (Matrix's bridge daemon) keep their own `json-file` default, because a container has no journald.
-
-## Docker's log rate limit
-
-Every container's log line belongs to `docker.service`, so all containers share one journald rate limit; at journald's default that is 10000 lines per 30 s, about 333 lines/s for the whole host. A drop-in `/etc/systemd/system/docker.service.d/log-rate-limit.conf` gives `docker.service` its own `LogRateLimitIntervalSec` and `LogRateLimitBurst`, `services.svc-container.log_rate_limit` in [meta/services.yml](meta/services.yml): 30 s and 50000 lines (about 1,667 lines/s), an engineering value to be re-measured during rollout. systemd needs version 240 or later for it, which the current releases of all five distributions have.
-
-systemd hands this limit to journald only when `docker.service` starts, and restarting Docker restarts every container, so the role never restarts Docker. It writes the drop-in before the Docker package is installed, so on a fresh host the limit is active from Docker's first start. On an existing host it becomes active at the next Docker restart or reboot; until then every deploy prints a warning with the active and the configured value. The active value is what systemd exported for the running unit in `/run/systemd/units/log-rate-limit-{interval,burst}:docker.service` ([files/python/active_rate_limit.py](files/python/active_rate_limit.py)).
-
-**Risk: shared budget.** One noisy or compromised container can use up `docker.service`'s budget and get other apps' lines suppressed in the same interval, which can hide an attack (log-flood evasion). journald logs every suppression as `Suppressed N messages from <unit>`; the Wazuh agent forwards exactly those lines (root-only, from journald's own driver transport) and rule `100140` alerts on them at level 7.
 
 ## GPU
 

@@ -14,3 +14,4 @@ and consumers MUST follow.
 | [email.md](email.md)   | `email` lookup plugin contract. |
 | [mcp.md](mcp.md)       | `mcp` service block: fields, allowed values, endpoint metadata, client discovery. |
 | [lifecycle.md](lifecycle.md) | Role lifecycle stages and what each one promises. |
+| [settings.md](settings.md) | Operator-tunable application values (upload sizes, registration, log level, telemetry, workers, timeouts, database pool) and how templates read them. |

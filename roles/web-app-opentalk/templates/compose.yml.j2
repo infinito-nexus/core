@@ -35,7 +35,7 @@
       - --config
       - {{ lookup('volume', 'web-app-opentalk', 'livekit_yaml').target }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_logging') | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
 
   {% set service_name = 'rabbit' %}
   {{ service_name }}:
@@ -48,7 +48,7 @@
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
-    {{ lookup('container_logging') | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
 
   {% set service_name = 'recorder' %}
   {{ service_name }}:
@@ -59,7 +59,7 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('depends_on', {'controller': 'service_started'}) }}
-    {{ lookup('container_logging') | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
 
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}

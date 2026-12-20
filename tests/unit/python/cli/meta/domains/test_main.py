@@ -1,3 +1,4 @@
+# covers: ** reason: outside the test runner ansible warns on the captured stdout, so observe could not record it
 from __future__ import annotations
 
 import io

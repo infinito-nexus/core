@@ -4,13 +4,13 @@ import unittest
 
 from utils.cache import ROLES_DIR
 from utils.cache.applications import get_application_defaults
-from utils.roles.applications.services.wazuh import rule_block_errors, tag_errors
-from utils.roles.applications.services.wazuh.log_files import log_file_errors
-from utils.roles.applications.services.wazuh.opt_in import (
+from utils.roles.applications.wazuh import rule_block_errors, tag_errors
+from utils.roles.applications.wazuh.log_files import log_file_errors
+from utils.roles.applications.wazuh.opt_in import (
     opt_in_shape_errors,
     opt_out_errors,
 )
-from utils.roles.applications.services.wazuh.owasp import owasp_errors
+from utils.roles.applications.wazuh.owasp import owasp_errors
 
 
 class TestWazuh(unittest.TestCase):
