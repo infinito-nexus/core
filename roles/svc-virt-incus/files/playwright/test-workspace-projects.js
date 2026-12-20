@@ -243,7 +243,7 @@ async function cleanEveryWorkspace(workspaces, steps) {
     }
   }
   if (failures.length > 0) {
-    throw new AggregateError(failures, `${failures.length} cleanup step(s) failed:\n${failures.map((failure) => failure.message).join("\n---\n")}`);
+    throw new AggregateError(failures, `${failures.length} cleanup step(s) failed:\n${failures.map((failure) => (failure instanceof Error ? failure.message : String(failure))).join("\n---\n")}`);
   }
 }
 

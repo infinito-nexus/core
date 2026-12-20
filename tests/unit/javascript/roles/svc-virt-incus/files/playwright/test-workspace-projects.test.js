@@ -332,6 +332,15 @@ test("a failed destroy does not stop the cleanup of the next workspace, and ever
   assert.match(outcome.message, /deleting playwright-1 must succeed/);
 });
 
+test("a cleanup step that throws a non-Error is reported by its value", async () => {
+  const outcome = await cleanEveryWorkspace(["first"], () => [async () => {
+    throw "incus answered 503";
+  }]).catch((error) => error);
+  assert.equal(outcome.name, "AggregateError");
+  assert.match(outcome.message, /incus answered 503/);
+  assert.doesNotMatch(outcome.message, /undefined/);
+});
+
 test("a cleanup without a failure throws nothing", async () => {
   const ran = [];
   await cleanEveryWorkspace(["first"], (workspace) => [async () => ran.push(workspace)]);
