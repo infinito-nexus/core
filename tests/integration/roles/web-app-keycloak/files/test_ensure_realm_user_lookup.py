@@ -23,6 +23,9 @@ state = json.load(open(state_path))
 args = sys.argv[1:]
 state["calls"].append(args)
 fields = dict(a.split("=", 1) for a in args if "=" in a)
+if os.environ.get("STUB_FAIL_QUERY") and args[:2] == ["get", "users"] and "q" in fields:
+    json.dump(state, open(state_path, "w"))
+    sys.exit(1)
 marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 path = args[1].split("/")
 owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
@@ -56,7 +59,7 @@ json.dump(state, open(state_path, "w"))
 
 
 class TestEnsureRealmUserLookup(unittest.TestCase):
-    def _run(self, users: list):
+    def _run(self, users: list, **extra: str):
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / "kcadm"
             stub.write_text(STUB)
@@ -72,6 +75,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "KEYCLOAK_USERNAME": "biber",
                 "KEYCLOAK_EMAIL": "b@x.org",
                 "KEYCLOAK_MANAGED_ATTRIBUTE": MARK,
+                **extra,
             }
             result = subprocess.run(
                 ["bash", str(SCRIPT)],
@@ -164,6 +168,23 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.users[0]["sessions"], 2)
         self.assertEqual(self.users[0]["links"], ["github"])
+
+    def test_a_failing_marker_lookup_aborts_before_touching_the_account(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "attributes": {MARK: "true"},
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, calls = self._run(users, STUB_FAIL_QUERY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.users[0]["sessions"], 2)
+        self.assertEqual(self.users[0]["links"], ["github"])
+        self.assertEqual(self._touched(calls), [])
 
     def test_squatted_account_with_foreign_email_is_refused(self) -> None:
         users = [{"id": BIBER_ID, "username": "biber", "email": "evil@x.org"}]

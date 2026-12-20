@@ -63,7 +63,11 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
 
   CREATED=false
   ADOPTED=false
-  if [ -n "$USER_ID" ] && [ "$(find_user -q "q=$MANAGED:true" | cut -d, -f1)" != "$USER_ID" ]; then
+  MARKED_ID=""
+  if [ -n "$USER_ID" ]; then
+    MARKED_ID="$(find_user -q "q=$MANAGED:true" | cut -d, -f1)"
+  fi
+  if [ -n "$USER_ID" ] && [ "$MARKED_ID" != "$USER_ID" ]; then
     EXISTING_EMAIL="$(printf "%s" "$ROW" | cut -d, -f3)"
     if [ "$(printf "%s" "$EXISTING_EMAIL" | tr "[:upper:]" "[:lower:]")" != "$(printf "%s" "$EMAIL" | tr "[:upper:]" "[:lower:]")" ]; then
       echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: it lacks the $MANAGED marker and its email does not match the inventory email" >&2
