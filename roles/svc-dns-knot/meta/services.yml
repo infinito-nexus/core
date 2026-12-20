@@ -15,7 +15,7 @@ knot:
     stop_required: true
   image: cznic/knot
   name: knot
-  version: "v3.6.2"
+  version: "v3.6.3"
   healthcheck:
     test: ["CMD", "knotc", "status"]
   min_storage: 200MB
