@@ -90,7 +90,8 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            final = json.loads(state.read_text())  # nocheck: cache-read -- stub output
+            with state.open(encoding="utf-8") as fh:
+                final = json.load(fh)
             self.users = final["users"]
             return result, final["calls"]
 
@@ -101,6 +102,12 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
     @staticmethod
     def _touched(calls: list) -> list:
         return [c[1] for c in calls if c[0] == "update"]
+
+    def _assert_biber_updated_in_place(self, users: list) -> None:
+        result, calls = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
+        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
 
     def test_substring_match_is_never_adopted(self) -> None:
         other = {"id": ABIBER_ID, "username": "abiber", "email": "b@x.org"}
@@ -121,10 +128,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
             {"id": ABIBER_ID, "username": "abiber", "email": "a@x.org"},
             {"id": BIBER_ID, "username": "biber", "email": "B@X.org"},
         ]
-        result, calls = self._run(users)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
-        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+        self._assert_biber_updated_in_place(users)
         self.assertTrue(self._marked(BIBER_ID))
 
     def test_marked_account_keeps_a_confirmed_new_email(self) -> None:
@@ -136,10 +140,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "attributes": {MARK: "true"},
             }
         ]
-        result, calls = self._run(users)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
-        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+        self._assert_biber_updated_in_place(users)
         self.assertEqual(self.users[0]["email"], "new@x.org")
 
     def test_adopting_an_unmarked_account_ends_its_sessions_and_links(self) -> None:

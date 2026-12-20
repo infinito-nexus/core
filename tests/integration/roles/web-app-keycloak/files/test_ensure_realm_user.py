@@ -47,17 +47,20 @@ class TestEnsureRealmUser(unittest.TestCase):
         )
 
     def _read(self, name: str) -> str:
-        path = self.root / name
-        return path.read_text()  # nocheck: cache-read  the stubs just wrote it
+        with (self.root / name).open(encoding="utf-8") as fh:
+            return fh.read()
+
+    def _run_password(self, password: str) -> subprocess.CompletedProcess:
+        (self.root / "argv").unlink(missing_ok=True)
+        credential = json.dumps(
+            {"type": "password", "value": password, "temporary": False}
+        )
+        return self._run(credential + "\n")
 
     def test_the_credential_reaches_kcadm_on_stdin_unchanged(self) -> None:
         for password in PASSWORDS:
             with self.subTest(password=password):
-                (self.root / "argv").unlink(missing_ok=True)
-                credential = json.dumps(
-                    {"type": "password", "value": password, "temporary": False}
-                )
-                proc = self._run(credential + "\n")
+                proc = self._run_password(password)
                 self.assertEqual(0, proc.returncode, proc.stderr)
                 self.assertEqual(
                     json.loads(self._read("credential"))["value"], password
@@ -66,11 +69,7 @@ class TestEnsureRealmUser(unittest.TestCase):
     def test_no_argv_carries_the_password(self) -> None:
         for password in PASSWORDS:
             with self.subTest(password=password):
-                (self.root / "argv").unlink(missing_ok=True)
-                credential = json.dumps(
-                    {"type": "password", "value": password, "temporary": False}
-                )
-                self.assertEqual(0, self._run(credential + "\n").returncode)
+                self.assertEqual(0, self._run_password(password).returncode)
                 argv = self._read("argv")
                 self.assertIn("reset-password", argv)
                 self.assertNotIn("S3cr3t", argv)
