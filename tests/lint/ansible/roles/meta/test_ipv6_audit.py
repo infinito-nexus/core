@@ -5,23 +5,20 @@ from utils.networks.audit import (
     STATE_VERIFIED,
     UNDECLARED,
     audit_roles,
-    ipv6_block,
-    schema_errors,
 )
 
 
 class TestIpv6Audit(unittest.TestCase):
     def test_every_networks_file_declares_a_valid_ipv6_block(self):
         offenders = [
-            f"{role_dir.name}: {error}"
-            for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir())
-            for declared, block in [ipv6_block(role_dir)]
-            if declared
-            for error in schema_errors(block)
+            f"{row.role}: {error}"
+            for row in audit_roles(ROLES_DIR)
+            for error in row.schema
         ]
         if offenders:
             self.fail(
-                "meta/networks.yml MUST carry a valid ipv6 block "
+                "meta/networks.yml of a role that is not retired MUST carry a "
+                "valid ipv6 block "
                 "(see docs/contributing/design/role/services/layout.md):\n"
                 + "\n".join(f"  - {o}" for o in offenders)
             )
