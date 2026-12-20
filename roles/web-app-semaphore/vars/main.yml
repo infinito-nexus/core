@@ -570,6 +570,7 @@ SEMAPHORE_EGRESS_BUILD_ARGS:
        lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.version') }}
   SEMAPHORE_EGRESS_TLS_CERT: "{{ SEMAPHORE_EGRESS_TLS_CERT }}"
   SEMAPHORE_EGRESS_TLS_KEY: "{{ SEMAPHORE_EGRESS_TLS_KEY }}"
+  SEMAPHORE_EGRESS_KEY_GROUP: "{{ lookup('users', 'proxy').username }}"
   SEMAPHORE_EGRESS_SOURCES_DIGEST: "{{ query('file', *(SEMAPHORE_EGRESS_SOURCES | dictsort | map('last') | list)) | to_json | hash('sha256') }}"
 SEMAPHORE_WORKSPACE_EGRESS: "{{ SEMAPHORE_EGRESS_SERVICE }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_EGRESS_SERVICE ~ '.ports.internal.http') }}"
 SEMAPHORE_RUNNER_PROXY_ENV:

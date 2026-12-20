@@ -1,12 +1,14 @@
 # covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
-import subprocess
-import sys
+import runpy
 import unittest
+import unittest.mock
 
 import jinja2
 from ansible.errors import AnsibleFilterError
@@ -59,6 +61,7 @@ KV_UTIL = load_yaml_str(
         str(PROJECT_ROOT / "roles" / "web-app-openbao" / "tasks" / "utils" / "kv.yml")
     )
 )
+KV_COMPARE = str(PROJECT_ROOT / "roles/web-app-openbao/files/python/kv_compare.py")
 DNS_WRITES = load_yaml_str(
     read_text(str(ROLE_DIR / "tasks" / "utils" / "dns_credentials.yml"))
 )
@@ -575,20 +578,13 @@ def kv_compared(want, record):
     Returns:
         What kv.yml registers as openbao_kv_held, from its own compare script.
     """
-    script = next(
-        t["vars"]["openbao_kv_compare"]
-        for t in KV_UTIL
-        if "openbao_kv_compare" in (t.get("vars") or {})
+    stdin = io.StringIO(
+        f"{json.dumps(want)}\n{json.dumps({'data': {'data': record}})}\n"
     )
-    compared = subprocess.run(
-        [sys.executable, "-c", script],
-        input=f"{json.dumps(want)}\n{json.dumps({'data': {'data': record}})}\n",
-        capture_output=True,
-        check=True,
-        text=True,
-        timeout=30,
-    )
-    return {"stdout": compared.stdout}
+    stdout = io.StringIO()
+    with unittest.mock.patch("sys.stdin", stdin), contextlib.redirect_stdout(stdout):
+        runpy.run_path(KV_COMPARE, run_name="kv_compare")
+    return {"stdout": stdout.getvalue()}
 
 
 def runs(task, context):

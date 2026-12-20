@@ -43,7 +43,7 @@
              if openbao_kv_read.stdout | trim | length > 0 else {} }}
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-- name: "⚖️ Compare {{ openbao_kv_mount }}/{{ openbao_kv_path }} with its wanted fields on the OpenBao node"
+- name: "⚖️ Compare {{ openbao_kv_mount }}/{{ openbao_kv_path }} with its wanted fields"
   ansible.builtin.shell:
     cmd: >-
       sh -c {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/shell/kv-compare.sh')) | quote }} openbao-kv-compare
