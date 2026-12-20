@@ -59,6 +59,7 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 - Update `--include` whenever the target app set changes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
 - `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password. The renames live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
+- `infinito administration inventory provision` runs every inventory migration of [migrations](../../cli/administration/inventory/migrations/__init__.py) once per host, ordered by the release that introduced it, and records its id and release in the host's `_INFINITO_MIGRATIONS`. A recorded migration never runs again, so a change you make afterwards stays. `optional-system-services` (17.1.0) adds the host to the group of every optional system role (health checks, alarms, cleanups, repairs, maintenance); remove the host from a group to switch that role off.
 
 ## Custom Roles 🧩
 

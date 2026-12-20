@@ -99,7 +99,7 @@ The slot [access/vhost.conf.j2](templates/access/vhost.conf.j2) is part of every
 - `418` turns into `403` with the IP-refusal page `/.infinito/access-refused.html`, rendered per language from the `core` catalogs without any access-request link.
 - The RBAC `403` of an SSO-gated location keeps its redirect to the access-request page.
 
-While `public` lacks `any`, the deferred vhost probe and `sys-ctl-hlth-webserver` also accept `403`.
+While `public` lacks `any`, the deferred vhost probe and `svc-ctl-hlth-webserver` also accept `403`.
 
 ### Onion listener
 

@@ -8,7 +8,7 @@
 - Listmonk v6.2.0 maps no OIDC claim to a role (the `OIDCclaim` struct reads
   only `email`, `sub`, `name`, `preferred_username` and `picture`), so
   `files/sql/rbac_reconcile.sql` provisions and disables accounts at a deploy
-  or on the `sys-ctl-mtn-rbac-sync` timer; the admission of a `manager` or
+  or on the `svc-ctl-mtn-rbac-sync` timer; the admission of a `manager` or
   `viewer` member is not covered by Playwright because a spec can trigger
   neither, nor by a unit test, because the repository has no SQL test harness.
   Options: a claim-to-role mapping upstream in `OIDCFinish`.

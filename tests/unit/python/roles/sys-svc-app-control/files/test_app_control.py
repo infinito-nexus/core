@@ -20,7 +20,7 @@ SCRIPT = (
 )
 STATE_FILE = ".app-control-state"
 REGISTRY_FILE = ".app-control.json"
-HEALTH_SERVICE = "sys-ctl-hlth-webserver.infinito.nexus.service"
+HEALTH_SERVICE = "svc-ctl-hlth-webserver.infinito.nexus.service"
 HEALTH_DELAY_SECONDS = 60
 HEALTH_CANCEL = ["systemctl", "stop", "app-control-health-refresh.timer"]
 HEALTH_START = [

@@ -9,7 +9,7 @@ into the conf.d of its image. FPM keeps ``-1`` only while nothing later sets
 ``php_admin_value`` (``nfrastack/fusiondirectory`` does).
 
 Each mount MUST share the directory of the same service's ``php_hardening`` mount,
-the scan dir ``sys-ctl-hlth-runtime`` verifies on the live container, and MUST sort
+the scan dir ``svc-ctl-hlth-runtime`` verifies on the live container, and MUST sort
 after every other ini the role mounts there. No file under the role's
 ``templates/`` or ``files/`` may set a ``memory_limit`` other than ``-1`` through
 the pool or FastCGI, and ``templates/env.j2`` and ``templates/compose.yml.j2`` may

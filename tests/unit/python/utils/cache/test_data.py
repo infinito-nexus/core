@@ -73,7 +73,7 @@ class TestComputeReservedUsernames(unittest.TestCase):
             roles = Path(tmp)
             (roles / "web-app-mailu").mkdir()
             (roles / "svc-db-postgres").mkdir()
-            (roles / "sys-ctl-alm-email").mkdir()
+            (roles / "svc-ctl-alm-email").mkdir()
             (roles / "not-a-dir.txt").write_text("", encoding="utf-8")
 
             self.assertEqual(
@@ -425,7 +425,7 @@ class TestGetUserDefaults(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             roles = Path(tmp)
             (roles / "svc-db-postgres").mkdir()
-            (roles / "sys-ctl-alm-email").mkdir()
+            (roles / "svc-ctl-alm-email").mkdir()
             users = get_user_defaults(roles_dir=roles)
             self.assertIn("postgres", users)
             self.assertEqual(users["postgres"]["accounts"], [])

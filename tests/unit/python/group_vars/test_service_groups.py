@@ -42,6 +42,8 @@ def _query(name, *terms, **kwargs):
 
 
 def _lookup(name, *terms, **kwargs):
+    if name == "service":
+        return {"required": True}
     return ",".join(_query(name, *terms, **kwargs))
 
 
@@ -83,19 +85,19 @@ class TestServiceGroupsMatchUnitNames(unittest.TestCase):
     def test_backup_group_names_the_installed_backup_units(self):
         self.assertEqual(
             self._render("SYS_SERVICE_GROUP_BACKUPS"),
-            self._expected("sys-ctl-bkp-", "svc-bkp-"),
+            self._expected("svc-ctl-bkp-", "svc-bkp-"),
         )
 
     def test_cleanup_group_names_the_installed_cleanup_units(self):
         self.assertEqual(
             self._render("SYS_SERVICE_GROUP_CLEANUP"),
-            self._expected("sys-ctl-cln-"),
+            self._expected("svc-ctl-cln-"),
         )
 
     def test_repair_group_names_the_installed_repair_units(self):
         self.assertEqual(
             self._render("SYS_SERVICE_GROUP_REPAIR"),
-            self._expected("sys-ctl-rpr-"),
+            self._expected("svc-ctl-rpr-"),
         )
 
     def test_optimization_group_names_the_installed_optimizer_units(self):
@@ -111,9 +113,9 @@ class TestServiceGroupsMatchUnitNames(unittest.TestCase):
         self.assertEqual(
             self._render("SYS_SERVICE_GROUP_MANIPULATION"),
             sorted(
-                self._expected("sys-ctl-bkp-", "svc-bkp-")
-                + self._expected("sys-ctl-cln-")
-                + self._expected("sys-ctl-rpr-")
+                self._expected("svc-ctl-bkp-", "svc-bkp-")
+                + self._expected("svc-ctl-cln-")
+                + self._expected("svc-ctl-rpr-")
                 + self._expected("svc-opt-")
             ),
         )

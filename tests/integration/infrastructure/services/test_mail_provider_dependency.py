@@ -99,8 +99,8 @@ class TestMailProviderServiceDependency(unittest.TestCase):
             if role_name in _PROVIDER_ROLES:
                 continue
             if role_name.startswith("sys-svc-mail") or role_name in {
-                "sys-ctl-alm-email",
-                "sys-ctl-hlth-msmtp",
+                "svc-ctl-alm-email",
+                "svc-ctl-hlth-msmtp",
             }:
                 continue
 

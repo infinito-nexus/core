@@ -2,7 +2,7 @@
 
 An unmounted ``VOLUME`` does not fail: docker silently creates an anonymous
 volume for it. The container then works, and the gap only shows up later, as a
-volume nobody can attribute. ``sys-ctl-hlth-volumes`` reports exactly that and
+volume nobody can attribute. ``svc-ctl-hlth-volumes`` reports exactly that and
 fails the deploy over it, and its whitelist keys on volume ids, which are new
 on every deploy, so the gap cannot be suppressed there either.
 
@@ -180,7 +180,7 @@ class TestImageVolumesMounted(unittest.TestCase):
             [],
             "these images declare a VOLUME their role mounts nothing at, so "
             "docker creates an anonymous volume there and "
-            "sys-ctl-hlth-volumes fails the deploy over it. Declare the path "
+            "svc-ctl-hlth-volumes fails the deploy over it. Declare the path "
             f"in meta/volumes.yml, or mark the entry '# nocheck: {RULE}' where "
             "the anonymous volume is intended:\n  " + "\n  ".join(unmounted),
         )

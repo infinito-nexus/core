@@ -1,8 +1,0 @@
----
-bkps:
-  lifecycle: beta
-  required_by:
-    compose:
-      categories: [svc-bkp]
-    swarm:
-      categories: [svc-bkp]

@@ -1,0 +1,18 @@
+---
+application_id: "svc-ctl-alm-compose"
+system_service_id: svc-ctl-alm-compose@
+
+SYSTEMCTL_ALARM_COMPOSER_SUBSERVICES: >-
+  {{
+    ['svc-ctl-alm-email']
+    +
+    (
+      ['svc-ctl-alm-telegram']
+      if (TELEGRAM_BOT_TOKEN | default('') | trim != '')
+         and (TELEGRAM_CHAT_ID  | default('') | trim != '')
+      else []
+    )
+  }}
+
+SYSTEMCTL_ALARM_COMPOSER_DUMMY_MESSAGE: "[Info] Dummy Message: No Failure; Ansible is initializing {{ SOFTWARE_NAME }} on {{ inventory_hostname }}."
+SYSTEMCTL_ALARM_COMPOSER_START_TIMEOUT_SECONDS: 45

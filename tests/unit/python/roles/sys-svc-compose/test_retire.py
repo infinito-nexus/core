@@ -15,7 +15,7 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLES = PROJECT_ROOT / "roles"
 ROLE = ROLES / "sys-svc-compose"
-RETIRED_ID = "sys-ctl-rpr-container-hard"
+RETIRED_ID = "svc-ctl-rpr-container-hard"
 VERSION_SUFFIX = ".1.2.3.infinito.nexus"
 
 
@@ -73,7 +73,7 @@ class TestRetiredTargets(unittest.TestCase):
 
     def test_the_retired_script_dir_is_the_one_sys_service_wrote(self) -> None:
         self.assertEqual(
-            "/opt/scripts/systemctl/sys-ctl-rpr-container-hard",
+            "/opt/scripts/systemctl/svc-ctl-rpr-container-hard",
             self._render("COMPOSE_RETIRED_SCRIPT_DIR"),
         )
         self.assertEqual(

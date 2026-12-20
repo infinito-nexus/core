@@ -20,7 +20,7 @@ SCRIPT_PATH = PROJECT_ROOT / "roles/svc-ai-litellm/files/python/script.py"
 NOW = 1_800_000_000.0
 TODAY = "2026-12-16"
 HOUR = 3600
-ALARM_PREFIX = "sys-ctl-alm-compose@"
+ALARM_PREFIX = "svc-ctl-alm-compose@"
 QUOTAS = {
     "anthropic": [
         {"label": "ultra-1", "expires": "*-*-20"},

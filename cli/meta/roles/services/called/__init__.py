@@ -62,7 +62,7 @@ def categories_of(role_id: str) -> set[str]:
     Examples:
         web-app-yourls   -> {"web", "web-app"}
         svc-db-postgres  -> {"svc", "svc-db"}
-        sys-ctl-hlth-csp -> {"sys", "sys-ctl"}
+        svc-ctl-hlth-csp -> {"svc", "svc-ctl"}
     """
     parts = role_id.split("-")
     if not parts or not parts[0]:

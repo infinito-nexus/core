@@ -73,7 +73,7 @@ LITELLM_KEY_WATCH_SETTINGS:
   stale_after: "{{ LITELLM_KEY_WATCH.stale_after | int }}"
   dead_probe_interval: "{{ LITELLM_KEY_WATCH.dead_probe_interval | int }}"
   timeout: "{{ LITELLM_KEY_WATCH.timeout | int }}"
-  alarm_unit_prefix: "{{ lookup('unit_name', 'sys-ctl-alm-compose@', suffix=False) }}"
+  alarm_unit_prefix: "{{ lookup('unit_name', 'svc-ctl-alm-compose@', suffix=False) }}"
   probes: "{{ LITELLM_KEY_WATCH.probes }}"
   quotas: "{{ LITELLM_QUOTAS }}"
   key_counts: "{{ LITELLM_PROVIDER_KEY_COUNTS | dict2items | selectattr('key', 'in', LITELLM_KEY_WATCH_PROVIDERS) | items2dict }}"

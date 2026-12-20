@@ -6,8 +6,8 @@
     name: "{{ svc_bkp_secrets_2_local_dependency }}"
   loop:
     - sys-lock
-    - sys-ctl-alm-compose
-    - sys-ctl-cln-bkps
+    - svc-ctl-alm-compose
+    - svc-ctl-cln-bkps
     - user-backup
   loop_control:
     loop_var: svc_bkp_secrets_2_local_dependency

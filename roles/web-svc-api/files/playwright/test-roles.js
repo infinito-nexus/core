@@ -15,7 +15,7 @@ exports.register = function (shared) {
     expect(role.description).toBeTruthy();
     expect(role.categories).toEqual(["web", "web.svc"]);
     expect(role.invokable).toBe(true);
-    expect(body.roles.find((entry) => entry.id === "sys-ctl-cln-bkps")?.invokable).toBe(false);
+    expect(body.roles.find((entry) => entry.id === "svc-ctl-cln-bkps")?.invokable).toBe(false);
   });
 
   test("role detail returns every meta file, vars and the README title", async ({ request }) => {

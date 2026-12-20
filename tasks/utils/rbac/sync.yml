@@ -1,6 +1,6 @@
 ---
 # Param rbac_sync_application_id: application whose role mapping the hook reconciles; include on every host of its group, the deploy-time run happens once.
-# Param rbac_sync_enabled: whether the hook is registered; false removes it, on svc-storage-nfs-client nodes only on STACK_HOST.
+# Param rbac_sync_enabled: whether the hook is registered; false, or the application switching mtn_rbac_sync off for itself, removes it, on svc-storage-nfs-client nodes only on STACK_HOST.
 # Param rbac_sync_roles: role names whose members the hook receives; "@users" stands for every account of the directory, "@users:<attribute>" for every account that holds the attribute, and a group path "/<root>/<application>/<role>" names a role of any application.
 # Param rbac_sync_mode: "swarm" or "compose", the mode the container runs in; a compose container of a swarm cluster runs on the stack host.
 # Param rbac_sync_service_key: compose/swarm service key of the container the hook acts on.
@@ -17,14 +17,22 @@
 # Param rbac_sync_skip_unchanged: whether the timer skips the hook while its definition and members are unchanged and its last run is recent.
 # Output rbac_sync_run: the deploy-time run; its stdout carries CHANGED when the hook wrote something.
 
-- name: "🧹 Unregister the RBAC hook of {{ rbac_sync_application_id }}"
-  ansible.builtin.file:
-    path: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id ] | path_join }}"
-    state: absent
-  when:
-    - not (rbac_sync_enabled | bool)
-    - IS_SHARED_STATE_WRITER | bool
+- name: "🛂 Reconcile the RBAC hook of {{ rbac_sync_application_id }}"
+  vars:
+    rbac_sync_registered: >-
+      {{
+        (rbac_sync_enabled | bool)
+        and not (lookup('applications') | service_opt_outs('mtn_rbac_sync', [rbac_sync_application_id]))
+      }}
+  block:
+    - name: "🧹 Unregister the RBAC hook of {{ rbac_sync_application_id }}"
+      ansible.builtin.file:
+        path: "{{ [ DIR_RBAC_SYNC, 'hooks', rbac_sync_application_id ] | path_join }}"
+        state: absent
+      when:
+        - not (rbac_sync_registered | bool)
+        - IS_SHARED_STATE_WRITER | bool
 
-- name: "🛂 Register and run the RBAC hook of {{ rbac_sync_application_id }}"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/rbac/sync/register.yml') }}"
-  when: rbac_sync_enabled | bool
+    - name: "🛂 Register and run the RBAC hook of {{ rbac_sync_application_id }}"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/rbac/sync/register.yml') }}"
+      when: rbac_sync_registered | bool

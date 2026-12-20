@@ -14,7 +14,7 @@
     http_port: "{{ NEXTCLOUD_PORT }}"
 
 - name: "🧹 Register the garbage collector of {{ application_id }}"
-  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/install.yml') }}"
   vars:
     garbage_collector_service_key: "{{ NEXTCLOUD_SERVICE }}"
     garbage_collector_environment:

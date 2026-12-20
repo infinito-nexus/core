@@ -1,0 +1,6 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_hlth_webserver is not defined
+    - lookup('service', 'svc-ctl-hlth-webserver').required
+    - IS_STACK_HOST | bool
