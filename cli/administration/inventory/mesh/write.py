@@ -164,10 +164,11 @@ def existing_endpoints(
     """
     Args:
         host_vars_dir: directory holding one ``<host>.yml`` per member.
-        hosts: every host whose own entry lists peers to read.
+        hosts: the mesh's current members; their own entries are read, and
+            only endpoints stored for these hosts count.
         mesh_name: the mesh whose peer entries are read.
-        overridden: hosts whose endpoint the operator sets explicitly, so
-            their stored copies are not read.
+        overridden: hosts whose stored copies are not read: the operator
+            sets their endpoint explicitly, or no peer dials them.
 
     Returns:
         hostname to its stored endpoint, absent where peers dial the hostname.
@@ -185,6 +186,8 @@ def existing_endpoints(
             load_document(path).get("applications", {}), host, mesh_name
         )
         for peer_host, endpoint in _stored_peer_endpoints(entry, overridden):
+            if peer_host not in hosts:
+                continue
             seen.setdefault(peer_host, {}).setdefault(endpoint, []).append(host)
     return _settled_endpoints(mesh_name, seen)
 
