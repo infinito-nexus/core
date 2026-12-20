@@ -70,6 +70,41 @@ class TestPullRequestScope(unittest.TestCase):
         self.assertEqual(outputs["scope"], "documentation")
         self.assertEqual(outputs["run_ci_orchestrator"], "false")
 
+    def test_static_test_change_runs_ci_without_deploy(self):
+        files_json = """\
+[
+  {"filename":"tests/unit/python/roles/test-e2e-playwright/test_spec_secrets_masking.py"},
+  {"filename":"tests/lint/README.md"}
+]
+"""
+        _, outputs = self._run_script(files_json=files_json)
+        self.assertEqual(outputs["scope"], "full")
+        self.assertEqual(outputs["run_ci_orchestrator"], "true")
+        self.assertEqual(outputs["deploy"], "false")
+
+    def test_a_role_change_beside_a_test_change_keeps_the_deploy(self):
+        files_json = """\
+[
+  {"filename":"tests/unit/python/roles/web-app-foo/test_x.py"},
+  {"filename":"roles/web-app-foo/tasks/main.yml"}
+]
+"""
+        _, outputs = self._run_script(files_json=files_json)
+        self.assertEqual(outputs["deploy"], "true")
+
+    def test_a_test_moved_out_of_a_role_keeps_the_deploy(self):
+        files_json = """\
+[
+  {
+    "status": "renamed",
+    "filename": "tests/unit/python/roles/web-app-foo/test_x.py",
+    "previous_filename": "roles/web-app-foo/files/test_x.py"
+  }
+]
+"""
+        _, outputs = self._run_script(files_json=files_json)
+        self.assertEqual(outputs["deploy"], "true")
+
     def test_renamed_agent_file_falls_back_to_full_ci(self):
         files_json = """\
 [

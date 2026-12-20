@@ -211,7 +211,8 @@ env:
   INFINITO_ARCHITECTURES: ${{ inputs.architectures }}
   INFINITO_LIFECYCLES: ${{ inputs.lifecycles }}
   INFINITO_DISCOVERY_SEED: ${{ github.run_id }}
-  INFINITO_CI_CONCURRENCY: ${{ vars.INFINITO_CI_CONCURRENCY }}
+  INFINITO_CI_CONCURRENCY: ${{ vars.CI_CONCURRENCY }}
+  INFINITO_CI_JOB_LIMIT: ${{ vars.CI_JOB_LIMIT }}
 
 jobs:
   discover:

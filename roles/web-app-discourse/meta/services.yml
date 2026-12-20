@@ -67,7 +67,7 @@ discourse:
   shared: true
   enabled: true # nocheck: dynamic-flag
   name: discourse
-  ref: 344398905fb87b34a48935453ffb2e681fa35d18
+  ref: 5c4749e27c6ad64e848a115085ffa3810e9ca62e
   min_storage: 15GB
   repository: https://github.com/discourse/discourse_docker.git
   application:

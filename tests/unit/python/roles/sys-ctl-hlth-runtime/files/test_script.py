@@ -511,7 +511,7 @@ class TestNegativeControl(TestCase):
         self.assertEqual(
             failures,
             [
-                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4)"
+                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4) at Node.js"
             ],
         )
 
@@ -855,6 +855,73 @@ class TestParsers(TestCase):
         seen = []
         SCRIPT.parse_osv(OSV_HOST, lambda path: seen.append(path) or "host")
         self.assertEqual(seen, [OSV_SOURCE])
+
+    def _detail(self, finding):
+        return SCRIPT.Verdict(
+            finding,
+            SCRIPT.host_target("node"),
+            (None, None),
+            None,
+            False,
+            "fail",
+        ).detail()
+
+    def test_trivy_location_is_the_pkg_path_before_the_result_target(self):
+        report = {
+            "Results": [
+                {
+                    "Target": "Go",
+                    "Vulnerabilities": [
+                        {
+                            "VulnerabilityID": "CVE-2026-1",
+                            "PkgName": "stdlib",
+                            "InstalledVersion": "1.23.0",
+                            "Severity": "HIGH",
+                            "PkgPath": "usr/bin/echo",
+                        },
+                        {
+                            "VulnerabilityID": "CVE-2026-2",
+                            "PkgName": "grpc",
+                            "InstalledVersion": "1.59.0",
+                            "Severity": "HIGH",
+                        },
+                    ],
+                }
+            ]
+        }
+        with_path, without_path = SCRIPT.parse_trivy(report, "host")
+        self.assertTrue(self._detail(with_path).endswith(" at usr/bin/echo"))
+        self.assertTrue(self._detail(without_path).endswith(" at Go"))
+
+    def test_grype_location_is_the_first_artifact_location(self):
+        report = json.loads(json.dumps(GRYPE_HOST))
+        report["matches"][0]["artifact"]["locations"] = [
+            {"path": "/usr/lib64/libssl.so.3"},
+            {"path": "/other"},
+        ]
+        finding = SCRIPT.parse_grype(report, "host")[0]
+        self.assertTrue(self._detail(finding).endswith(" at /usr/lib64/libssl.so.3"))
+
+    def test_osv_location_is_the_source_path(self):
+        finding = SCRIPT.parse_osv(OSV_HOST, lambda _path: "host")[0]
+        self.assertTrue(self._detail(finding).endswith(f" at {OSV_SOURCE}"))
+
+    def test_a_finding_without_a_location_has_no_at_suffix(self):
+        self.assertNotIn(" at ", self._detail(_finding()))
+
+    def test_findings_differing_only_in_location_dedupe_to_one(self):
+        first = _finding(location="/usr/bin/a")
+        second = _finding(location="/usr/bin/b")
+        self.assertEqual(first, second)
+        self.assertEqual(len({first, second}), 1)
+        judged = SCRIPT.verdicts(
+            [first, second],
+            {"host": SCRIPT.host_target("node")},
+            _config(),
+            _suppressions(),
+            TODAY,
+        )
+        self.assertEqual(len(judged), 1)
 
 
 class TestCvssSeverity(TestCase):

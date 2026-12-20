@@ -59,6 +59,8 @@ def render_env(ca_injected: bool, debug: bool) -> dict[str, str]:
         KEYCLOAK_PERMANENT_ADMIN_USERNAME="administrator",
         KEYCLOAK_PERMANENT_ADMIN_PASSWORD="administrator-value",
         KEYCLOAK_DEBUG_ENABLED=debug,
+        KEYCLOAK_LOG_LEVEL="info",
+        KEYCLOAK_LOG_LEVEL_LDAP="debug" if debug else "info",
     )
     return dict(line.split("=", 1) for line in rendered.splitlines() if "=" in line)
 

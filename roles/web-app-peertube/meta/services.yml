@@ -76,6 +76,16 @@ peertube:
   mem_reservation: 4g
   mem_limit: 8g
   pids_limit: 2048
+  upload:
+    video_max_size: 12G
+    resumable_max_size: 0
+    api_max_size: 6M
+    video_file_max_size: 8G
+    api_file_max_size: 4M
+  workers:
+    transcoding_max: 8
+  timeouts:
+    tracker_read: 15m
   ports:
     local:
       http: 8011

@@ -16,6 +16,12 @@ ERPNEXT_CONFIGURATOR_CONTAINER: "{{ lookup('config', application_id, 'services.c
 ERPNEXT_BACKEND_PORT: "{{ lookup('config', application_id, 'services.backend.ports.internal.http') }}"
 ERPNEXT_WEBSOCKET_PORT: "{{ lookup('config', application_id, 'services.websocket.ports.internal.socketio') }}"
 
+ERPNEXT_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.frontend.upload.max_size') }}"
+ERPNEXT_WORKERS_WEB: "{{ lookup('config', application_id, 'services.erpnext.workers.web') }}"
+ERPNEXT_WORKERS_WEB_THREADS: "{{ lookup('config', application_id, 'services.erpnext.workers.web_threads') }}"
+ERPNEXT_TIMEOUT_BACKEND_SECONDS: "{{ lookup('config', application_id, 'services.erpnext.timeouts.backend_seconds') }}"
+ERPNEXT_TIMEOUT_PROXY_READ_SECONDS: "{{ lookup('config', application_id, 'services.erpnext.timeouts.proxy_read_seconds') }}"
+
 ERPNEXT_HOSTNAME: "{{ lookup('domain', application_id) }}"
 ERPNEXT_SITE_NAME: "{{ ERPNEXT_HOSTNAME }}"
 ERPNEXT_TRUSTED_PROXIES: "{{ lookup('proxy_hops', application_id) }}"

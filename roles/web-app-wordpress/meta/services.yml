@@ -85,7 +85,6 @@ wordpress:
   mem_reservation: 0.5g
   mem_limit: 1.5g
   pids_limit: 512
-  max_upload_size: 256M
   login:
     method:
       sso:
@@ -94,6 +93,10 @@ wordpress:
         enabled: "{{ lookup('login_method', 'web-app-wordpress', 'native') }}"
       registration:
         enabled: "{{ lookup('login_method', 'web-app-wordpress', 'registration') }}"
+  upload:
+    max_size: 256M
+  timeouts:
+    execution_seconds: 300
   multisite:
     enabled: false
   address: "{{ lookup('tls', 'web-app-wordpress', 'url.origin') }}"

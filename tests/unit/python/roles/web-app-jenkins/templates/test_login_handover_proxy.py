@@ -24,7 +24,7 @@ METRICS_PATH = "/prometheus"
 HANDOVER = "return 302 /securityRealm/commenceLogin$is_args$args;"
 CONFIG = {
     "addons.prometheus.config.metrics_path": METRICS_PATH,
-    "server.client_max_body_size": "100m",
+    "services.jenkins.upload.max_size": "100m",
 }
 STUBBED_INCLUDES = {
     "roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2": "IDENTITY_STRIPS;\n",

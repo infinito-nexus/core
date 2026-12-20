@@ -234,14 +234,24 @@ def offset_index(raw: int | str | None, regular: list[dict[str, str]]) -> int:
 
 
 def chunks_of(
-    entries: list[dict[str, str]], offset: int | str | None = 0
+    entries: list[dict[str, str]],
+    offset: int | str | None = 0,
+    budget: int | None = None,
 ) -> list[list[dict[str, str]]]:
     """Cut the sweep's entries into its chunks, priority blocks first.
 
     Chunk 0 holds the head of the ranking unless *offset* moves it; the order
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
-    rather than by rank."""
+    rather than by rank.
+
+    Args:
+        entries: the sweep's entries, axes assigned.
+        offset: where the regular chunks start reading.
+        budget: rows the plan may hold in total; ``None`` reads
+            :func:`cli.meta.ci.slots.available`, which aborts when the run job
+            cap leaves no deploy row."""
+    rows = slots.available() if budget is None else budget
     present = {entry["id"] for entry in entries if entry["priority"] != "true"}
     regular = [
         entry
@@ -255,7 +265,7 @@ def chunks_of(
             regular,
             size=slots.chunk_size(),
             blocks=slots.chunk_blocks(),
-            budget=slots.available(),
+            budget=rows,
             offset=offset_index(offset, regular),
         )
     ]
@@ -269,9 +279,16 @@ def priority_chunks(entries: list[dict[str, str]]) -> int:
 
     Returns:
         the count ``n``; chunks ``0`` to ``n - 1`` are the priority chunks,
-        which :func:`cli.meta.ci.chunks.plan` puts first and never mixes.
+        which :func:`cli.meta.ci.chunks.plan` puts first and never mixes,
+        counted within the deploy rows the run job cap leaves; ``0`` when the
+        cap leaves none.
     """
-    return len(chunks_of([entry for entry in entries if entry["priority"] == "true"]))
+    return len(
+        chunks_of(
+            [entry for entry in entries if entry["priority"] == "true"],
+            budget=max(slots.deploy_rows(), 0),
+        )
+    )
 
 
 def build_sweep(

@@ -28,6 +28,14 @@ class ConfigEntryNotSetError(AppConfigKeyError):
 _MISSING = object()
 
 
+def _shape(obj):
+    if isinstance(obj, Mapping):
+        return f"keys {sorted(str(key) for key in obj)}"
+    if isinstance(obj, list):
+        return f"list of {len(obj)} items"
+    return type(obj).__name__
+
+
 def get(
     applications,
     application_id,
@@ -71,8 +79,6 @@ def get(
             raise AppConfigKeyError(
                 f"Key '{k}' is undefined at '{'.'.join(path_trace)}'\n"
                 f"  actual type: {type(obj).__name__}\n"
-                f"  repr(obj): {obj!r}\n"
-                f"  repr(applications): {applications!r}\n"
                 f"application_id: {application_id}\n"
                 f"config_path: {config_path}"
             )
@@ -90,7 +96,7 @@ def get(
                 raise AppConfigKeyError(
                     f"Key '{k}' not found in dict at '{key}'\n"
                     f"Full path so far: {'.'.join(path_trace)}\n"
-                    f"Current object: {obj!r}\n"
+                    f"Current object: {_shape(obj)}\n"
                     f"application_id: {application_id}\n"
                     f"config_path: {config_path}"
                 )
@@ -101,7 +107,7 @@ def get(
             raise AppConfigKeyError(
                 f"Expected dict for '{k}', got {type(obj).__name__} at '{key}'\n"
                 f"Full path so far: {'.'.join(path_trace)}\n"
-                f"Current object: {obj!r}\n"
+                f"Current object: {_shape(obj)}\n"
                 f"application_id: {application_id}\n"
                 f"config_path: {config_path}"
             )
@@ -113,7 +119,7 @@ def get(
                 raise AppConfigKeyError(
                     f"Expected list for '{k}[{idx}]', got {type(obj).__name__}\n"
                     f"Full path so far: {'.'.join(path_trace)}\n"
-                    f"Current object: {obj!r}\n"
+                    f"Current object: {_shape(obj)}\n"
                     f"application_id: {application_id}\n"
                     f"config_path: {config_path}"
                 )
@@ -124,7 +130,7 @@ def get(
                 raise AppConfigKeyError(
                     f"Index {i} out of range for list at '{k}'\n"
                     f"Full path so far: {'.'.join(path_trace)}\n"
-                    f"Current object: {obj!r}\n"
+                    f"Current object: {_shape(obj)}\n"
                     f"application_id: {application_id}\n"
                     f"config_path: {config_path}"
                 )
