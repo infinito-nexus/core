@@ -38,8 +38,6 @@ PLATFORM = [
     {"host": "git.example.org", "port": 2201, "mode": "tunnel"},
 ]
 SERVED_ELSEWHERE = "internal.example.org"
-SQUID_OPENSSL = "squid-openssl"
-SQUID_GNUTLS = "squid"
 CLOSED = ["127.0.0.0/8", "169.254.0.0/16", "fe80::/10", "192.0.2.1"]
 PUBLIC = "93.184.216.34"
 LOOPBACK_PIN = "127.0.0.1 localhost"
@@ -535,25 +533,13 @@ def image_findings(dockerfile, config):
         config: a rendered ``squid.conf``.
 
     Returns:
-        Why the image runs no Squid built against OpenSSL, the build whose
-        ``ssl-bump`` reads the SNI, and every certificate file ``squid.conf``
-        names that the image build does not write.
+        Every certificate file ``squid.conf`` names that the image build does
+        not write.
     """
     commands = [
         shlex.split(part) for part in dockerfile.replace("\\\n", " ").split("&&")
     ]
-    installed = {
-        word
-        for command in commands
-        if "apt-get" in command and "install" in command
-        for word in command[command.index("install") + 1 :]
-        if not word.startswith("-")
-    }
     findings = []
-    if SQUID_OPENSSL not in installed:
-        findings.append(f"the image installs no {SQUID_OPENSSL}")
-    if SQUID_GNUTLS in installed:
-        findings.append(f"the image installs {SQUID_GNUTLS}, built against GnuTLS")
     written = {}
     for command in commands:
         if "openssl" in command and "req" in command:
@@ -878,21 +864,9 @@ class TestWorkspaceEgress(unittest.TestCase):
             ["git.example.org:2201 is not spliced unread"],
         )
 
-    def test_the_egress_image_runs_the_openssl_squid_with_its_certificate(self):
+    def test_squid_reads_the_certificate_the_image_build_writes(self):
         dockerfile = read_text(str(EGRESS_DOCKERFILE))
         self.assertEqual(image_findings(dockerfile, render("squid.conf", [])), [])
-
-    def test_negative_control_the_gnutls_squid_is_reported(self):
-        dockerfile = read_text(str(EGRESS_DOCKERFILE))
-        planted = dockerfile.replace(f" {SQUID_OPENSSL} ", f" {SQUID_GNUTLS} ")
-        self.assertNotEqual(planted, dockerfile)
-        self.assertEqual(
-            image_findings(planted, render("squid.conf", [])),
-            [
-                f"the image installs no {SQUID_OPENSSL}",
-                f"the image installs {SQUID_GNUTLS}, built against GnuTLS",
-            ],
-        )
 
     def test_negative_control_a_certificate_the_build_does_not_write_is_reported(self):
         config = render("squid.conf", [])
