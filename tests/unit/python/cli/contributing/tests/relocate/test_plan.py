@@ -67,18 +67,19 @@ class TestDeepen(unittest.TestCase):
             'path.resolve(__dirname, "../../../roles")',
         )
 
+    def test_markdown_parent_link_grows(self):
+        self.assertEqual(
+            deepen("[cli](../../../test-e2e-cli/README.md) [x](./x.sh)", ".md", 1),
+            "[cli](../../../../test-e2e-cli/README.md) [x](./x.sh)",
+        )
+
     def test_no_move_down_keeps_the_text(self):
         self.assertEqual(deepen("parents[4]", ".py", 0), "parents[4]")
 
 
 class TestRetarget(unittest.TestCase):
     def setUp(self):
-        self.rewrite = retargeter(
-            {
-                "tests/integration/roles/svc-net-tor/sub/test_a.py": "roles/svc-net-tor/tests/integration/python/sub/test_a.py",
-                "roles/web-app-keycloak/files/playwright/spec.js": "roles/web-app-keycloak/tests/e2e/playwright/spec.js",
-            }
-        )
+        self.rewrite = retargeter(ROLES)
 
     def test_rewrites_a_directory_reference(self):
         self.assertEqual(
@@ -88,18 +89,55 @@ class TestRetarget(unittest.TestCase):
             "make test test_paths=roles/svc-net-tor/tests/integration/python/sub",
         )
 
+    def test_rewrites_a_language_tree(self):
+        self.assertEqual(
+            self.rewrite("tests/unit/javascript/roles/web-app-keycloak/a.test.js"),
+            "roles/web-app-keycloak/tests/unit/javascript/a.test.js",
+        )
+
     def test_rewrites_a_file_reference(self):
         self.assertEqual(
             self.rewrite("see roles/web-app-keycloak/files/playwright/spec.js"),
             "see roles/web-app-keycloak/tests/e2e/playwright/spec.js",
         )
 
+    def test_leaves_the_role_files_dir_alone(self):
+        text = "sys.path.insert(0, 'roles/web-app-keycloak/files/python')"
+        self.assertEqual(self.rewrite(text), text)
+
     def test_leaves_a_longer_role_name_alone(self):
         text = "tests/integration/roles/svc-net-tor-bridge/sub/test_b.py"
         self.assertEqual(self.rewrite(text), text)
 
-    def test_an_empty_plan_keeps_the_text(self):
-        self.assertEqual(retargeter({})("tests/lint/roles/x"), "tests/lint/roles/x")
+    def test_leaves_a_cross_role_dir_alone(self):
+        text = "tests/lint/roles/meta/test_naming.py"
+        self.assertEqual(self.rewrite(text), text)
+
+    def test_rewrites_role_relative_e2e_dirs(self):
+        self.assertEqual(
+            self.rewrite(
+                "[spec](./files/playwright/a.js) find roles -path '*/files/test/*'"
+            ),
+            "[spec](./tests/e2e/playwright/a.js) find roles -path '*/tests/e2e/cli/*'",
+        )
+
+    def test_rewrites_a_dotted_module_name(self):
+        self.assertEqual(
+            self.rewrite(
+                'import_module("tests.unit.python.roles.svc-net-tor.files.test_a")'
+            ),
+            'import_module("roles.svc-net-tor.tests.unit.python.files.test_a")',
+        )
+
+    def test_rewrites_e2e_dirs_spelled_as_segments(self):
+        self.assertEqual(
+            self.rewrite('ROOT / "files" / "test" / "probe.py", ("files", "playwright")'),
+            'ROOT / "tests" / "e2e" / "cli" / "probe.py", ("tests", "e2e", "playwright")',
+        )
+
+    def test_leaves_a_file_named_like_the_dir_alone(self):
+        text = "roles/test-e2e-playwright/files/playwright.config.js"
+        self.assertEqual(self.rewrite(text), text)
 
 
 if __name__ == "__main__":

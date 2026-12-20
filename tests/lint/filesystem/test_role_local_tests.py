@@ -1,11 +1,16 @@
 # nocheck: test-layout -- the reference pattern spells the old test locations
 from __future__ import annotations
 
-import re
 import unittest
 
 from utils.cache.files import read_text, repository_files
-from utils.tests.layout import KEEP_MARKER, layout_error, misplaced
+from utils.tests.layout import (
+    HISTORY,
+    KEEP_MARKER,
+    layout_error,
+    misplaced,
+    old_reference,
+)
 
 from . import PROJECT_ROOT
 
@@ -25,16 +30,12 @@ REFERENCE_SUFFIXES = (
     ".cfg",
     ".ini",
     ".md",
+    ".php",
+    ".rb",
+    ".xml",
 )
 REFERENCE_NAMES = frozenset({"Makefile"})
-HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG")
-_ROLE_ALTERNATION = "|".join(
-    sorted((re.escape(role) for role in ROLES), key=len, reverse=True)
-)
-_OLD_REFERENCE = re.compile(
-    rf"tests/(?:unit/(?:python|php|javascript|ruby)/|integration/|lint/)roles/(?:{_ROLE_ALTERNATION})\b"
-    r"|files/playwright\b|files/test/"
-)
+_OLD_REFERENCE = old_reference(ROLES)
 
 
 def _references(rel: str) -> bool:
@@ -74,7 +75,7 @@ class TestRoleLocalTests(unittest.TestCase):
             if rel.startswith(HISTORY) or not _references(rel):
                 continue
             text = read_text(str(PROJECT_ROOT / rel))
-            if ("roles/" not in text and "files/" not in text) or KEEP_MARKER in text:
+            if ("roles" not in text and "files" not in text) or KEEP_MARKER in text:
                 continue
             hits.extend(
                 f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"

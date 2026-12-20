@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 KEEP_MARKER = "nocheck: test-layout"
+HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG")
 KINDS = ("unit", "integration", "lint", "external", "e2e")
 LANGUAGES = {
     "python": (".py",),
@@ -15,6 +17,8 @@ LANGUAGES = {
     "shell": (".sh",),
 }
 E2E_RUNNERS = {"playwright": "playwright", "test": "cli"}
+_SEGMENT_SEPARATORS = ('" / "', '", "')
+_END = r"(?=[/\s'\"`)\]:,.]|$)"
 TEST_NAMES = {
     "python": ("test_", ".py"),
     "php": ("", "Test.php"),
@@ -73,6 +77,55 @@ def _e2e_relocation(parts: list[str], roles: frozenset[str]) -> str | None:
     if runner is None:
         return None
     return "/".join(("roles", parts[1], "tests", "e2e", runner, *parts[4:]))
+
+
+def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
+    """
+    Args:
+        roles: the directory names under ``roles/``.
+
+    Returns:
+        a pattern matching every spelling of an old test directory: a path or
+        dotted module prefix ``tests/<kind>/[<language>/]roles/<role>``, a
+        role-relative ``files/{playwright,test}``, and that directory spelled
+        as quoted path segments such as ``"files" / "test"``.
+        :func:`role_local` turns a match into its role-local spelling.
+    """
+    role = "|".join(sorted(map(re.escape, roles), key=len, reverse=True))
+    tree = (
+        rf"tests(?P<sep>[/.])(?P<kind>{'|'.join(KINDS)})(?P=sep)"
+        rf"(?:(?P<language>{'|'.join(LANGUAGES)})(?P=sep))?"
+        rf"roles(?P=sep)(?P<role>{role}){_END}"
+    )
+    runners = "|".join(E2E_RUNNERS)
+    segments = "|".join(
+        re.escape(f'"files{separator}') + rf"(?P<segment{index}>{runners})\""
+        for index, separator in enumerate(_SEGMENT_SEPARATORS)
+    )
+    return re.compile(
+        rf"{tree}|files/(?P<runner>{runners})(?=[/\s'\"`)\]:,]|$)|{segments}"
+    )
+
+
+def role_local(match: re.Match[str]) -> str:
+    """
+    Args:
+        match: a match of :func:`old_reference`.
+
+    Returns:
+        the role-local spelling of the matched old test directory.
+    """
+    if match["role"]:
+        sep = match["sep"]
+        return sep.join(
+            ("roles", match["role"], "tests", match["kind"], match["language"] or "python")
+        )
+    if match["runner"]:
+        return f"tests/e2e/{E2E_RUNNERS[match['runner']]}"
+    for index, separator in enumerate(_SEGMENT_SEPARATORS):
+        if runner := match[f"segment{index}"]:
+            return '"' + separator.join(("tests", "e2e", E2E_RUNNERS[runner])) + '"'
+    raise ValueError(match[0])
 
 
 def misplaced(rels: Iterable[str], roles: frozenset[str]) -> dict[str, str]:

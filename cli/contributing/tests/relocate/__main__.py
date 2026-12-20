@@ -6,12 +6,10 @@ from typing import TYPE_CHECKING
 from cli.contributing.tests.relocate.plan import deepen, depth, moves, retargeter
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import repository_files
-from utils.tests.layout import KEEP_MARKER
+from utils.tests.layout import HISTORY, KEEP_MARKER
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG")
 
 
 def _text(path: Path) -> str | None:
@@ -19,6 +17,12 @@ def _text(path: Path) -> str | None:
         return path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, IsADirectoryError):
         return None
+
+
+def _prune(directory: Path) -> None:
+    while directory != PROJECT_ROOT and not any(directory.iterdir()):
+        directory.rmdir()
+        directory = directory.parent
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,14 +55,15 @@ def main(argv: list[str] | None = None) -> int:
         source, target = PROJECT_ROOT / old, PROJECT_ROOT / new
         target.parent.mkdir(parents=True, exist_ok=True)
         source.rename(target)
+        _prune(source.parent)
         text = _text(target)
         if text is not None:
             deeper = deepen(text, target.suffix, depth(old, new))
             if deeper != text:
                 target.write_text(deeper, encoding="utf-8")
     moved = set(plan.values())
-    rewrite = retargeter(plan)
-    for rel in sorted({plan.get(rel, rel) for rel in rels}):
+    rewrite = retargeter(roles)
+    for rel in repository_files():
         if rel.startswith(HISTORY):
             continue
         path = PROJECT_ROOT / rel

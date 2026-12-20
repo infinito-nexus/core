@@ -3,14 +3,15 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from utils.tests.layout import LANGUAGES, misplaced
+from utils.tests.layout import LANGUAGES, misplaced, old_reference, role_local
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable
 
 _PARENTS = re.compile(r"(Path\(__file__\)(?:\.resolve\(\))?\.parents\[)(\d+)(\])")
 _PHP_DIRNAME = re.compile(r"(dirname\(__DIR__,\s*)(\d+)(\))")
 _JS_DIRNAME = re.compile(r"""(__dirname,\s*["'])((?:\.\./)+|\.\.)""")
+_MD_LINK = re.compile(r"(\]\()((?:\.\./)+)")
 
 
 class CollisionError(ValueError):
@@ -77,34 +78,21 @@ def deepen(text: str, suffix: str, delta: int) -> str:
         return _PHP_DIRNAME.sub(lambda m: f"{m[1]}{int(m[2]) + delta}{m[3]}", text)
     if suffix in LANGUAGES["javascript"]:
         return _JS_DIRNAME.sub(lambda m: m[1] + "../" * delta + m[2], text)
+    if suffix == ".md":
+        return _MD_LINK.sub(lambda m: m[1] + "../" * delta + m[2], text)
     return text
 
 
-def retargeter(plan: Mapping[str, str]) -> Callable[[str], str]:
+def retargeter(roles: frozenset[str]) -> Callable[[str], str]:
     """
     Args:
-        plan: the moves of :func:`moves`.
+        roles: the directory names under ``roles/``.
 
     Returns:
-        a function that rewrites every directory prefix of a moved test in a
-        text to its role-local directory, longest prefix first.
+        a function that rewrites every spelling of an old test directory in a
+        text to its role-local one, by :func:`utils.tests.layout.old_reference`.
     """
-    pairs = dict(_prefixes(plan))
-    if not pairs:
-        return lambda text: text
-    pattern = re.compile(
-        "(" + "|".join(re.escape(old) for old in pairs) + r")(?=[/\s'\"`)\]:,]|$)",
-        re.MULTILINE,
-    )
-    return lambda text: pattern.sub(lambda match: pairs[match[1]], text)
+    pattern = old_reference(roles)
+    return lambda text: pattern.sub(role_local, text)
 
 
-def _prefixes(plan: Mapping[str, str]) -> list[tuple[str, str]]:
-    pairs: dict[str, str] = {}
-    for old, new in plan.items():
-        old_dirs, new_dirs = old.split("/"), new.split("/")
-        while old_dirs and new_dirs and old_dirs[-1] == new_dirs[-1]:
-            old_dirs.pop()
-            new_dirs.pop()
-        pairs["/".join(old_dirs)] = "/".join(new_dirs)
-    return sorted(pairs.items(), key=lambda pair: len(pair[0]), reverse=True)
