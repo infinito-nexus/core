@@ -63,7 +63,6 @@ if wanted != current or mark != marker:
     parameters.set_str(KEY, wanted)
     parameters.set_str(OWNER, mark)
     env.cr.commit()
-    env.registry.signal_changes()
     print("TWO_FACTOR_POLICY_CHANGED")
 else:
     print("TWO_FACTOR_POLICY_UNCHANGED")

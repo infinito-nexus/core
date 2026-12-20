@@ -87,7 +87,6 @@ class TestTwoFactorPolicy(unittest.TestCase):
         mail_server._connect__.return_value.close.assert_called_once_with()
         self.assertEqual({KEY: POLICY, OWNER: NONE}, store)
         env.cr.commit.assert_called_once_with()
-        env.registry.signal_changes.assert_called_once_with()
         self.assertIn("MAIL=ok", lines)
         self.assertIn("TWO_FACTOR_POLICY_CHANGED", lines)
 
@@ -100,7 +99,7 @@ class TestTwoFactorPolicy(unittest.TestCase):
             with self.subTest(marker=marker):
                 lines, store, _mail, env = self._run("enforce", POLICY, marker)
                 self.assertEqual({KEY: POLICY, OWNER: marker}, store)
-                env.registry.signal_changes.assert_not_called()
+                env.cr.commit.assert_not_called()
                 self.assertIn("TWO_FACTOR_POLICY_UNCHANGED", lines)
 
     def test_an_admins_equal_policy_is_not_claimed(self) -> None:
@@ -145,7 +144,7 @@ class TestTwoFactorPolicy(unittest.TestCase):
                     lines, store, mail_server, env = self._run(state, POLICY, marker)
                     self.assertEqual({KEY: restored, OWNER: False}, store)
                     mail_server._connect__.assert_not_called()
-                    env.registry.signal_changes.assert_called_once_with()
+                    env.cr.commit.assert_called_once_with()
                     self.assertIn("TWO_FACTOR_POLICY_CHANGED", lines)
 
     def test_a_policy_without_the_marker_stays(self) -> None:
