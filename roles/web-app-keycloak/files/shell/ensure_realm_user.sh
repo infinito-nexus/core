@@ -63,12 +63,14 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   USER_ID="$(printf "%s" "$ROW" | cut -d, -f1)"
 
   CREATED=false
+  ADOPTED=false
   if [ -n "$USER_ID" ] && [ "$(find_user -q "q=$MANAGED:true" | cut -d, -f1)" != "$USER_ID" ]; then
     EXISTING_EMAIL="$(printf "%s" "$ROW" | cut -d, -f3)"
     if [ "$(printf "%s" "$EXISTING_EMAIL" | tr "[:upper:]" "[:lower:]")" != "$(printf "%s" "$EMAIL" | tr "[:upper:]" "[:lower:]")" ]; then
       echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: it lacks the $MANAGED marker and its email does not match the inventory email" >&2
       exit 1
     fi
+    ADOPTED=true
   fi
   if [ -z "${USER_ID:-}" ]; then
     $KCADM create users -r "$REALM" \
@@ -87,6 +89,14 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   if [ -z "${USER_ID:-}" ]; then
     echo "[keycloak][user] failed to resolve user id for $USERNAME in realm $REALM" >&2
     exit 1
+  fi
+
+  if [ "$ADOPTED" = true ]; then
+    $KCADM create "users/$USER_ID/logout" -r "$REALM"
+    for PROVIDER in $($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes); do
+      $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
+    done
+    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): sessions ended, linked identity providers removed"
   fi
 
   $KCADM update users/$USER_ID -r "$REALM" \

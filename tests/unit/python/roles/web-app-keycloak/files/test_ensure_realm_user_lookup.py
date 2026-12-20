@@ -24,7 +24,15 @@ args = sys.argv[1:]
 state["calls"].append(args)
 fields = dict(a.split("=", 1) for a in args if "=" in a)
 marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
-if args[:2] == ["get", "users"]:
+path = args[1].split("/")
+owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
+if owner is not None and path[2] == "logout":
+    owner["sessions"] = 0
+elif owner is not None and path[2] == "federated-identity" and args[0] == "get":
+    print("\\n".join(owner.get("links", [])))
+elif owner is not None and path[2] == "federated-identity" and args[0] == "delete":
+    owner["links"].remove(path[3])
+elif args[:2] == ["get", "users"]:
     exact = "exact=true" in args
     name = fields["username"]
     wanted = dict([fields["q"].split(":", 1)]) if "q" in fields else {{}}
@@ -124,6 +132,38 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
         self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
         self.assertEqual(self.users[0]["email"], "new@x.org")
+
+    def test_adopting_an_unmarked_account_ends_its_sessions_and_links(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "sessions": 2,
+                "links": ["github", "google"],
+            }
+        ]
+        result, _ = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.users[0]["sessions"], 0)
+        self.assertEqual(self.users[0]["links"], [])
+        self.assertTrue(self._marked(BIBER_ID))
+
+    def test_a_marked_account_keeps_its_sessions_and_links(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "attributes": {MARK: "true"},
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, _ = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.users[0]["sessions"], 2)
+        self.assertEqual(self.users[0]["links"], ["github"])
 
     def test_squatted_account_with_foreign_email_is_refused(self) -> None:
         users = [{"id": BIBER_ID, "username": "biber", "email": "evil@x.org"}]
