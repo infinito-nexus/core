@@ -1,4 +1,4 @@
-# covers: roles/web-app-jenkins/** tests/unit/*/roles/web-app-jenkins/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-jenkins/** roles/web-app-jenkins/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The Jenkins ldap realm finds every granted user; the MCP owner stays non-login.
 
 Jenkins impersonates an API token holder through the active security realm

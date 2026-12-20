@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-log-collector/** tests/unit/*/roles/sys-svc-log-collector/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/** roles/web-app-grafana/** roles/web-svc-loki/meta/services.yml
+# covers: roles/sys-svc-log-collector/** roles/sys-svc-log-collector/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/** roles/web-app-grafana/** roles/web-svc-loki/meta/services.yml
 """Pin the self-exclusion and the log classes of the collector pipeline.
 
 Alloy anchors every relabel regex, so a rule matches a label value only as a

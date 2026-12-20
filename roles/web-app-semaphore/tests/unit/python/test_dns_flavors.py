@@ -1,4 +1,4 @@
-# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml
 from __future__ import annotations
 
 import copy

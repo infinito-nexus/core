@@ -1,4 +1,4 @@
-# covers: roles/web-app-openclaw/** tests/unit/*/roles/web-app-openclaw/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-openclaw/** roles/web-app-openclaw/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import ipaddress

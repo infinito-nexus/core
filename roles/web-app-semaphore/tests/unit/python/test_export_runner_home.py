@@ -1,4 +1,4 @@
-# covers: group_vars/** library/** plugins/** roles/** templates/** tests/unit/*/roles/web-app-semaphore/** utils/**
+# covers: group_vars/** library/** plugins/** roles/** templates/** roles/web-app-semaphore/tests/unit/*/** utils/**
 from __future__ import annotations
 
 import copy

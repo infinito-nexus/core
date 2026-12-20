@@ -1,4 +1,4 @@
-# covers: roles/web-app-wordpress/** tests/unit/*/roles/web-app-wordpress/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-wordpress/** roles/web-app-wordpress/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Multisite declares site-owner, serves its members' hosts and maps its group."""
 
 from __future__ import annotations

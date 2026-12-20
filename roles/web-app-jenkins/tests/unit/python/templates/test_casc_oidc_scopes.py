@@ -1,4 +1,4 @@
-# covers: roles/web-app-jenkins/** tests/unit/*/roles/web-app-jenkins/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/templates/import/clients/default.json.j2
+# covers: roles/web-app-jenkins/** roles/web-app-jenkins/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/templates/import/clients/default.json.j2
 from __future__ import annotations
 
 import json

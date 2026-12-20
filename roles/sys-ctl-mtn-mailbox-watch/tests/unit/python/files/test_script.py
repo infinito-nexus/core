@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-mtn-mailbox-watch/** tests/unit/*/roles/sys-ctl-mtn-mailbox-watch/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py roles/svc-db-openldap/files/python/ldap/mailbox.py roles/sys-ctl-mtn-rbac-sync/files/python/mailbox_seed.py
+# covers: roles/sys-ctl-mtn-mailbox-watch/** roles/sys-ctl-mtn-mailbox-watch/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py roles/svc-db-openldap/files/python/ldap/mailbox.py roles/sys-ctl-mtn-rbac-sync/files/python/mailbox_seed.py
 import contextlib
 import io
 import json

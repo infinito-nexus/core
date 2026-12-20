@@ -1,4 +1,4 @@
-# covers: roles/web-app-openproject/** tests/unit/*/roles/web-app-openproject/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2
+# covers: roles/web-app-openproject/** roles/web-app-openproject/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2
 from __future__ import annotations
 
 import json

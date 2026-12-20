@@ -1,4 +1,4 @@
-# covers: roles/web-app-prometheus/** tests/unit/*/roles/web-app-prometheus/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
+# covers: roles/web-app-prometheus/** roles/web-app-prometheus/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 from __future__ import annotations
 
 import json

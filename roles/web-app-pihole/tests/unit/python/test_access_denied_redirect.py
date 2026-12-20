@@ -1,4 +1,4 @@
-# covers: roles/web-app-pihole/** tests/unit/*/roles/web-app-pihole/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-pihole/** roles/web-app-pihole/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest.mock

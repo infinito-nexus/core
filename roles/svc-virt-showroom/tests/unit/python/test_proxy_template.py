@@ -1,4 +1,4 @@
-# covers: roles/svc-virt-showroom/** tests/unit/*/roles/svc-virt-showroom/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/filter_plugins/stack_vhosts.py roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2 roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2
+# covers: roles/svc-virt-showroom/** roles/svc-virt-showroom/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/filter_plugins/stack_vhosts.py roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2 roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2
 from __future__ import annotations
 
 import re

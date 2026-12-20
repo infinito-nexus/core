@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-mtn-rbac-sync/** tests/unit/*/roles/sys-ctl-mtn-rbac-sync/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-bkp-volume-2-local/files/python/baudolo/maintenance.py roles/svc-db-openldap/files/python/ldap/client.py roles/svc-db-openldap/files/python/ldap/mailbox.py
+# covers: roles/sys-ctl-mtn-rbac-sync/** roles/sys-ctl-mtn-rbac-sync/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-bkp-volume-2-local/files/python/baudolo/maintenance.py roles/svc-db-openldap/files/python/ldap/client.py roles/svc-db-openldap/files/python/ldap/mailbox.py
 import sys
 import unittest
 

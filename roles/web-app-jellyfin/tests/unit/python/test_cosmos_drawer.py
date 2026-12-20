@@ -1,4 +1,4 @@
-# covers: roles/web-app-jellyfin/** tests/unit/*/roles/web-app-jellyfin/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
+# covers: roles/web-app-jellyfin/** roles/web-app-jellyfin/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
 from __future__ import annotations
 
 import unittest

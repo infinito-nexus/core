@@ -1,4 +1,4 @@
-# covers: roles/web-app-funkwhale/** tests/unit/*/roles/web-app-funkwhale/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
+# covers: roles/web-app-funkwhale/** roles/web-app-funkwhale/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import importlib.util

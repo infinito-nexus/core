@@ -1,4 +1,4 @@
-# covers: roles/web-svc-translate/** tests/unit/*/roles/web-svc-translate/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
+# covers: roles/web-svc-translate/** roles/web-svc-translate/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
 """A reviewed human translation outranks every engine, and a mangled term loses."""
 
 from __future__ import annotations

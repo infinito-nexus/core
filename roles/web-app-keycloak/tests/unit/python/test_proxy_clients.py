@@ -1,4 +1,4 @@
-# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-gitea/templates/keycloak/clients.json.j2 roles/web-svc-access-request/meta/services.yml
+# covers: roles/web-app-keycloak/** roles/web-app-keycloak/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-gitea/templates/keycloak/clients.json.j2 roles/web-svc-access-request/meta/services.yml
 from __future__ import annotations
 
 import copy

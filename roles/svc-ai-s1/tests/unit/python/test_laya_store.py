@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-s1/** tests/unit/*/roles/svc-ai-s1/** utils/** group_vars/** plugins/** library/** templates/** roles/** roles/svc-ai-models/tests/unit/python/__init__.py roles/svc-ai-models/tests/unit/python/test_engine_gates.py
+# covers: roles/svc-ai-s1/** roles/svc-ai-s1/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/** roles/svc-ai-models/tests/unit/python/__init__.py roles/svc-ai-models/tests/unit/python/test_engine_gates.py
 from __future__ import annotations
 
 import hashlib

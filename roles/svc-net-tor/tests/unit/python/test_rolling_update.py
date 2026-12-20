@@ -1,4 +1,4 @@
-# covers: roles/svc-net-tor/** tests/unit/*/roles/svc-net-tor/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/templates/base.yml.j2 roles/sys-svc-container/defaults/main.yml roles/sys-svc-container/templates/base.yml.j2 roles/sys-svc-container/templates/deploy.yml.j2 roles/sys-svc-container/templates/resource.yml.j2
+# covers: roles/svc-net-tor/** roles/svc-net-tor/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/templates/base.yml.j2 roles/sys-svc-container/defaults/main.yml roles/sys-svc-container/templates/base.yml.j2 roles/sys-svc-container/templates/deploy.yml.j2 roles/sys-svc-container/templates/resource.yml.j2
 from __future__ import annotations
 
 import unittest

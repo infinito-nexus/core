@@ -1,4 +1,4 @@
-# covers: roles/svc-cache-package/** tests/unit/*/roles/svc-cache-package/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/infra.yml.j2 roles/**
+# covers: roles/svc-cache-package/** roles/svc-cache-package/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/infra.yml.j2 roles/**
 from __future__ import annotations
 
 import importlib

@@ -1,4 +1,4 @@
-# covers: roles/sys-front-tls-selfsigned/** tests/unit/*/roles/sys-front-tls-selfsigned/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-tls/vars/main.yml
+# covers: roles/sys-front-tls-selfsigned/** roles/sys-front-tls-selfsigned/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-tls/vars/main.yml
 from __future__ import annotations
 
 import re

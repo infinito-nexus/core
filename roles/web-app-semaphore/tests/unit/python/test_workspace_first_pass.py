@@ -1,4 +1,4 @@
-# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-gitea/templates/playwright.env.j2 roles/web-app-keycloak/templates/playwright.env.j2 roles/web-app-openbao/templates/playwright.env.j2 roles/web-svc-seaweedfs/templates/playwright.env.j2
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-gitea/templates/playwright.env.j2 roles/web-app-keycloak/templates/playwright.env.j2 roles/web-app-openbao/templates/playwright.env.j2 roles/web-svc-seaweedfs/templates/playwright.env.j2
 from __future__ import annotations
 
 import re

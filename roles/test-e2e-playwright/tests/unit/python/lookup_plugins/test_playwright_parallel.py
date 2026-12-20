@@ -1,4 +1,4 @@
-# covers: roles/test-e2e-playwright/** tests/unit/*/roles/test-e2e-playwright/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-nextcloud/meta/tests.yml roles/web-app-wordpress/meta/tests.yml
+# covers: roles/test-e2e-playwright/** roles/test-e2e-playwright/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-nextcloud/meta/tests.yml roles/web-app-wordpress/meta/tests.yml
 import importlib.util
 import sys
 import tempfile

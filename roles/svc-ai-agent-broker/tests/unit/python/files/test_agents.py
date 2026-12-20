@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-agent-broker/** tests/unit/*/roles/svc-ai-agent-broker/** utils/** group_vars/** plugins/** library/** templates/** agents/roles/**
+# covers: roles/svc-ai-agent-broker/** roles/svc-ai-agent-broker/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** agents/roles/**
 from __future__ import annotations
 
 import importlib.util

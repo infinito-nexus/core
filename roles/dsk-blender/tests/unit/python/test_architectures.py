@@ -1,4 +1,4 @@
-# covers: roles/dsk-blender/** tests/unit/*/roles/dsk-blender/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/dsk-blender/** roles/dsk-blender/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

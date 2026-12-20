@@ -1,4 +1,4 @@
-# covers: roles/web-app-magento/** tests/unit/*/roles/web-app-magento/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-magento/** roles/web-app-magento/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import re

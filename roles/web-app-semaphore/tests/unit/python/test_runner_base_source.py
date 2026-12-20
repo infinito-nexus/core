@@ -1,4 +1,4 @@
-# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** Dockerfile
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** Dockerfile
 from __future__ import annotations
 
 import unittest

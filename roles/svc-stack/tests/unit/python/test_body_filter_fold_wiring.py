@@ -1,4 +1,4 @@
-# covers: roles/svc-stack/** tests/unit/*/roles/svc-stack/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/handlers/main.yml
+# covers: roles/svc-stack/** roles/svc-stack/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/handlers/main.yml
 from __future__ import annotations
 
 import unittest

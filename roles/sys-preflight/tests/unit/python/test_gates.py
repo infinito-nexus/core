@@ -1,4 +1,4 @@
-# covers: roles/sys-preflight/** tests/unit/*/roles/sys-preflight/** utils/** group_vars/** plugins/** library/** templates/** tasks/stages/01_constructor.yml
+# covers: roles/sys-preflight/** roles/sys-preflight/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** tasks/stages/01_constructor.yml
 import copy
 import unittest
 from typing import Any, ClassVar

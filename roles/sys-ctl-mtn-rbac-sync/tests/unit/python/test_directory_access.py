@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-mtn-rbac-sync/** tests/unit/*/roles/sys-ctl-mtn-rbac-sync/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py
+# covers: roles/sys-ctl-mtn-rbac-sync/** roles/sys-ctl-mtn-rbac-sync/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py
 from __future__ import annotations
 
 import socket

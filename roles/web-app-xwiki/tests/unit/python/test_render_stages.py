@@ -1,4 +1,4 @@
-# covers: roles/web-app-xwiki/** tests/unit/*/roles/web-app-xwiki/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/defaults/main.yml roles/svc-stack/tasks/batch/back.yml roles/svc-stack/tasks/consumer/back.yml roles/svc-stack/vars/main.yml roles/sys-svc-compose/defaults/main.yml roles/sys-svc-compose/tasks/** roles/sys-svc-compose/vars/main.yml
+# covers: roles/web-app-xwiki/** roles/web-app-xwiki/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/defaults/main.yml roles/svc-stack/tasks/batch/back.yml roles/svc-stack/tasks/consumer/back.yml roles/svc-stack/vars/main.yml roles/sys-svc-compose/defaults/main.yml roles/sys-svc-compose/tasks/** roles/sys-svc-compose/vars/main.yml
 from __future__ import annotations
 
 import functools

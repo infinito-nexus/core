@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
+# covers: roles/svc-ai-litellm/** roles/svc-ai-litellm/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
 import json
 import unittest
 

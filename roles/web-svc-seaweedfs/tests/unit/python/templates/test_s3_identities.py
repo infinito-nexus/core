@@ -1,4 +1,4 @@
-# covers: roles/web-svc-seaweedfs/** tests/unit/*/roles/web-svc-seaweedfs/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/export.py roles/web-app-semaphore/files/python/export_task.py
+# covers: roles/web-svc-seaweedfs/** roles/web-svc-seaweedfs/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/export.py roles/web-app-semaphore/files/python/export_task.py
 import json
 import unittest
 

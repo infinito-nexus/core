@@ -1,11 +1,11 @@
-# covers: tests/unit/*/roles/web_app_keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/filter_plugins/kcadm.py
+# covers: roles/web-app-keycloak/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/filter_plugins/kcadm.py
 from __future__ import annotations
 
 import importlib.util
 import unittest
 from pathlib import Path
 
-from . import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-keycloak"
 FILTER_PATH = ROLE_DIR / "filter_plugins" / "kcadm.py"

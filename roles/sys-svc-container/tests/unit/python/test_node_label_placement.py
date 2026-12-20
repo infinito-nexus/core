@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-container/** tests/unit/*/roles/sys-svc-container/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/sys-svc-container/** roles/sys-svc-container/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import unittest
 
 from ansible.module_utils.parsing.convert_bool import boolean

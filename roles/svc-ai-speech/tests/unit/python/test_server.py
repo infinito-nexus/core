@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-speech/** tests/unit/*/roles/svc-ai-speech/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/svc-ai-speech/** roles/svc-ai-speech/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """What the whisper.cpp server of svc-ai-speech is started with.
 
 The server reads only WAV unless it converts the upload first, so a Talk

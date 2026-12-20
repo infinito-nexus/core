@@ -1,4 +1,4 @@
-# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** docs/requirements/102-one-semaphore-runner-per-workspace.md
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** docs/requirements/102-one-semaphore-runner-per-workspace.md
 from __future__ import annotations
 
 import io

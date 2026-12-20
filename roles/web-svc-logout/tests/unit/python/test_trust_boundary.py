@@ -1,4 +1,4 @@
-# covers: roles/web-svc-logout/** tests/unit/*/roles/web-svc-logout/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/filter_plugins/oidc_clients.py roles/web-app-keycloak/meta/services.yml
+# covers: roles/web-svc-logout/** roles/web-svc-logout/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/filter_plugins/oidc_clients.py roles/web-app-keycloak/meta/services.yml
 from __future__ import annotations
 
 import importlib.util

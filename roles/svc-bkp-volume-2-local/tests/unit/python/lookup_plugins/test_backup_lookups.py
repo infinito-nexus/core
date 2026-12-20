@@ -1,4 +1,4 @@
-# covers: roles/svc-bkp-volume-2-local/** tests/unit/*/roles/svc-bkp-volume-2-local/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
+# covers: roles/svc-bkp-volume-2-local/** roles/svc-bkp-volume-2-local/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
 import importlib.util
 import unittest
 import unittest.mock as mock

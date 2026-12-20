@@ -1,4 +1,4 @@
-# covers: roles/web-app-wordpress/** tests/unit/*/roles/web-app-wordpress/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-wordpress/** roles/web-app-wordpress/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Every WordPress variant that runs Multisite hands its child domains to the domains topic the role reads."""
 
 from __future__ import annotations

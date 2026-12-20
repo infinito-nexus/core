@@ -1,4 +1,4 @@
-# covers: roles/web-app-openclaw/** tests/unit/*/roles/web-app-openclaw/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/buffers.conf.j2 roles/sys-svc-webserver-core/templates/nginx.conf.j2
+# covers: roles/web-app-openclaw/** roles/web-app-openclaw/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/buffers.conf.j2 roles/sys-svc-webserver-core/templates/nginx.conf.j2
 """OpenClaw's trusted-proxy header fits the front proxy's header hash.
 
 The OpenClaw vhost sets a header whose name carries the 64 hex character

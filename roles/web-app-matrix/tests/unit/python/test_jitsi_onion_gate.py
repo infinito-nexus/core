@@ -1,4 +1,4 @@
-# covers: roles/web-app-matrix/** tests/unit/*/roles/web-app-matrix/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/filter_plugins/stack_vhosts.py
+# covers: roles/web-app-matrix/** roles/web-app-matrix/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/filter_plugins/stack_vhosts.py
 from __future__ import annotations
 
 import runpy

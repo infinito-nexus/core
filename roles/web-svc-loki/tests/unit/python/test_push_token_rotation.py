@@ -1,4 +1,4 @@
-# covers: roles/web-svc-loki/** tests/unit/*/roles/web-svc-loki/** utils/** group_vars/** plugins/** library/** templates/** tasks/stages/02_server.yml
+# covers: roles/web-svc-loki/** roles/web-svc-loki/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** tasks/stages/02_server.yml
 """A push token rotation never answers a host collector 401, and stays bounded."""
 
 from __future__ import annotations

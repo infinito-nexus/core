@@ -1,4 +1,4 @@
-# covers: roles/web-app-taiga/** tests/unit/*/roles/web-app-taiga/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
+# covers: roles/web-app-taiga/** roles/web-app-taiga/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
 from __future__ import annotations
 
 import unittest

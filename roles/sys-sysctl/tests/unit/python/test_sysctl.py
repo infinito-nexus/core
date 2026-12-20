@@ -1,4 +1,4 @@
-# covers: roles/sys-sysctl/** tests/unit/*/roles/sys-sysctl/** utils/** group_vars/** plugins/** library/** templates/**
+# covers: roles/sys-sysctl/** roles/sys-sysctl/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/**
 """Contract of sys-sysctl: the kernel.core_pattern default per distro family,
 the container rule that keeps host-global keys out of a container, the drop-in
 per owner and its directory and the idempotence of the real module. Each

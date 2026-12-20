@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-webserver-core/** tests/unit/*/roles/sys-svc-webserver-core/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/buffers.conf.j2
+# covers: roles/sys-svc-webserver-core/** roles/sys-svc-webserver-core/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/buffers.conf.j2
 """The stream block of the front proxy resolves upstream names in swarm.
 
 A stream server that proxies to a variable looks the name up per connection

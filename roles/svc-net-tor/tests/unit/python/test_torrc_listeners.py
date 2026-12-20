@@ -1,4 +1,4 @@
-# covers: roles/svc-net-tor/** tests/unit/*/roles/svc-net-tor/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-bigbluebutton/meta/networks.yml
+# covers: roles/svc-net-tor/** roles/svc-net-tor/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-bigbluebutton/meta/networks.yml
 from __future__ import annotations
 
 import itertools

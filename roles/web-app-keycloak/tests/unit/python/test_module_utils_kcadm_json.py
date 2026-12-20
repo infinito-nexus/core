@@ -4,7 +4,7 @@ import importlib.util
 import unittest
 from typing import TYPE_CHECKING
 
-from . import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT
 
 if TYPE_CHECKING:
     from pathlib import Path

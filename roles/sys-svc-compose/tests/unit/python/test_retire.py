@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-compose/** tests/unit/*/roles/sys-svc-compose/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/sys-svc-compose/** roles/sys-svc-compose/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The compose retirement deletes exactly what the container hard repair installed."""
 
 from __future__ import annotations

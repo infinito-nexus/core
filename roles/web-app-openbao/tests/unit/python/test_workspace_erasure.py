@@ -1,4 +1,4 @@
-# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-svc-seaweedfs/tasks/utils/workspace/destroy.yml
+# covers: roles/web-app-openbao/** roles/web-app-openbao/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-svc-seaweedfs/tasks/utils/workspace/destroy.yml
 from __future__ import annotations
 
 import shlex

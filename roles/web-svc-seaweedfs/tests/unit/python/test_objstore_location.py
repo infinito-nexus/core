@@ -1,4 +1,4 @@
-# covers: roles/web-svc-seaweedfs/** tests/unit/*/roles/web-svc-seaweedfs/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/vhost/basic.conf.j2 roles/sys-svc-proxy/templates/vhost/ws_generic.conf.j2
+# covers: roles/web-svc-seaweedfs/** roles/web-svc-seaweedfs/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/vhost/basic.conf.j2 roles/sys-svc-proxy/templates/vhost/ws_generic.conf.j2
 from __future__ import annotations
 
 import re

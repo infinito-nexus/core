@@ -1,4 +1,4 @@
-# covers: roles/web-app-matomo/** tests/unit/*/roles/web-app-matomo/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
+# covers: roles/web-app-matomo/** roles/web-app-matomo/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import unittest

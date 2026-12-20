@@ -1,4 +1,4 @@
-# covers: roles/svc-swarm-node/** tests/unit/*/roles/svc-swarm-node/** utils/** group_vars/** plugins/** library/** templates/** playbook-sync.yml playbook.yml tasks/stages/01_constructor.yml tasks/stages/03_destructor.yml tasks/utils/constructor/onion_backends.yml tasks/utils/constructor/placement.yml tasks/utils/constructor/variables.yml
+# covers: roles/svc-swarm-node/** roles/svc-swarm-node/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** playbook-sync.yml playbook.yml tasks/stages/01_constructor.yml tasks/stages/03_destructor.yml tasks/utils/constructor/onion_backends.yml tasks/utils/constructor/placement.yml tasks/utils/constructor/variables.yml
 """The onion backend drop in every play that deploys a stack, and over the life of a port.
 
 ``SWARM_ONION_HOST_BACKENDS`` reads a fact the stack host sets right after the

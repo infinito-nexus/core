@@ -1,4 +1,5 @@
 # nocheck: test-layout -- fixtures spell old test locations on purpose
+# covers: cli/contributing/tests/relocate/plan.py utils/tests/layout.py
 import unittest
 
 from cli.contributing.tests.relocate.plan import (
@@ -93,6 +94,18 @@ class TestRetarget(unittest.TestCase):
         self.assertEqual(
             self.rewrite("tests/unit/javascript/roles/web-app-keycloak/a.test.js"),
             "roles/web-app-keycloak/tests/unit/javascript/a.test.js",
+        )
+
+    def test_rewrites_a_glob_over_every_language(self):
+        self.assertEqual(
+            self.rewrite("# covers: tests/unit/*/roles/svc-net-tor/**"),
+            "# covers: roles/svc-net-tor/tests/unit/*/**",
+        )
+
+    def test_rewrites_a_python_package_spelling(self):
+        self.assertEqual(
+            self.rewrite("tests/unit/python/roles/web_app_keycloak/test_x.py"),
+            "roles/web-app-keycloak/tests/unit/python/test_x.py",
         )
 
     def test_rewrites_a_file_reference(self):

@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-hlth-runtime/** tests/unit/*/roles/sys-ctl-hlth-runtime/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml
+# covers: roles/sys-ctl-hlth-runtime/** roles/sys-ctl-hlth-runtime/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml
 from __future__ import annotations
 
 import contextlib

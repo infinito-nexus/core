@@ -1,4 +1,4 @@
-# covers: roles/web-svc-logout/** tests/unit/*/roles/web-svc-logout/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-all/templates/server.conf.j2 roles/sys-svc-container/templates/env.j2
+# covers: roles/web-svc-logout/** roles/web-svc-logout/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-all/templates/server.conf.j2 roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import hashlib

@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-compose/** tests/unit/*/roles/sys-svc-compose/** utils/** group_vars/** plugins/** library/** templates/** Dockerfile
+# covers: roles/sys-svc-compose/** roles/sys-svc-compose/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** Dockerfile
 import os
 import tempfile
 import unittest

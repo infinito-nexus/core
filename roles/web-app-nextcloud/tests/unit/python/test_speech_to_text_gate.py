@@ -1,4 +1,4 @@
-# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-speech/meta/services.yml roles/svc-ai-speech/vars/main.yml
+# covers: roles/web-app-nextcloud/** roles/web-app-nextcloud/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-speech/meta/services.yml roles/svc-ai-speech/vars/main.yml
 """Talk transcribes recordings exactly while a speech-to-text backend is deployed.
 
 An enabled ``integration_openai`` is no speech-to-text provider: its backend is

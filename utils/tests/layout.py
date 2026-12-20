@@ -65,9 +65,26 @@ def relocation(rel: str, roles: frozenset[str]) -> str | None:
         role, rest, language = parts[3], parts[4:], "python"
     else:
         return None
-    if role not in roles or not rest:
+    role = role_name(role, roles)
+    if role is None or not rest:
         return None
     return "/".join(("roles", role, "tests", kind, language, *rest))
+
+
+def role_name(folder: str, roles: frozenset[str]) -> str | None:
+    """
+    Args:
+        folder: a folder name below an old ``tests/<kind>/[<language>/]roles/``.
+        roles: the directory names under ``roles/``.
+
+    Returns:
+        the role ``folder`` names, also in its Python package spelling with
+        ``_`` for ``-``, or ``None`` when it names no role.
+    """
+    if folder in roles:
+        return folder
+    hyphenated = folder.replace("_", "-")
+    return hyphenated if hyphenated in roles else None
 
 
 def _e2e_relocation(parts: list[str], roles: frozenset[str]) -> str | None:
@@ -86,15 +103,18 @@ def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
 
     Returns:
         a pattern matching every spelling of an old test directory: a path or
-        dotted module prefix ``tests/<kind>/[<language>/]roles/<role>``, a
+        dotted module prefix ``tests/<kind>/[<language>/]roles/<role>``, whose
+        language may be a ``*`` or ``**`` glob and whose role may be spelled
+        with ``_`` for ``-``, a
         role-relative ``files/{playwright,test}``, and that directory spelled
         as quoted path segments such as ``"files" / "test"``.
         :func:`role_local` turns a match into its role-local spelling.
     """
-    role = "|".join(sorted(map(re.escape, roles), key=len, reverse=True))
+    spellings = roles | {name.replace("-", "_") for name in roles}
+    role = "|".join(sorted(map(re.escape, spellings), key=len, reverse=True))
     tree = (
         rf"tests(?P<sep>[/.])(?P<kind>{'|'.join(KINDS)})(?P=sep)"
-        rf"(?:(?P<language>{'|'.join(LANGUAGES)})(?P=sep))?"
+        rf"(?:(?P<language>{'|'.join(LANGUAGES)}|\*{{1,2}})(?P=sep))?"
         rf"roles(?P=sep)(?P<role>{role}){_END}"
     )
     runners = "|".join(E2E_RUNNERS)
@@ -120,7 +140,7 @@ def role_local(match: re.Match[str]) -> str:
         return sep.join(
             (
                 "roles",
-                match["role"],
+                match["role"].replace("_", "-"),
                 "tests",
                 match["kind"],
                 match["language"] or "python",

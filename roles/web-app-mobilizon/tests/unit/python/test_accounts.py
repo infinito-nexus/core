@@ -1,4 +1,4 @@
-# covers: roles/web-app-mobilizon/** tests/unit/*/roles/web-app-mobilizon/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-mobilizon/** roles/web-app-mobilizon/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Mobilizon provisions the atmo bridge its own account exactly while the bridge runs."""
 
 from __future__ import annotations

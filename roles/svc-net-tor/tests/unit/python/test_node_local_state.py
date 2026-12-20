@@ -1,4 +1,4 @@
-# covers: roles/svc-net-tor/** tests/unit/*/roles/svc-net-tor/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-storage-nfs-client/tasks/main.yml
+# covers: roles/svc-net-tor/** roles/svc-net-tor/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-storage-nfs-client/tasks/main.yml
 """Every node keeps its own torrc and Tor data directory.
 
 Tor runs on every node (a global service in swarm), and swarm nodes mount

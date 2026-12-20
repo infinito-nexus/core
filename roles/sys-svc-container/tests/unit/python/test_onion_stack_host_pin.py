@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-container/** tests/unit/*/roles/sys-svc-container/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-hostname/tasks/00_core.yml
+# covers: roles/sys-svc-container/** roles/sys-svc-container/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-hostname/tasks/00_core.yml
 """A service published in host mode for the node onion runs on the stack host.
 
 Only the stack host publishes the hidden service, and a host-mode publish binds

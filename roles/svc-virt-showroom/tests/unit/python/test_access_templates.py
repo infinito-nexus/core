@@ -1,4 +1,4 @@
-# covers: roles/svc-virt-showroom/** tests/unit/*/roles/svc-virt-showroom/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-sshd/templates/sshd_config.j2
+# covers: roles/svc-virt-showroom/** roles/svc-virt-showroom/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-sshd/templates/sshd_config.j2
 from __future__ import annotations
 
 import unittest

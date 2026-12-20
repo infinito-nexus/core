@@ -1,4 +1,4 @@
-# covers: roles/web-app-atmo/** tests/unit/*/roles/web-app-atmo/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-atmo/** roles/web-app-atmo/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import unittest
 
 from jinja2 import DictLoader, Environment, StrictUndefined

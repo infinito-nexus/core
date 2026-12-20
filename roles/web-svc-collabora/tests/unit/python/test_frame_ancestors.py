@@ -1,4 +1,4 @@
-# covers: roles/web-svc-collabora/** tests/unit/*/roles/web-svc-collabora/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-svc-collabora/** roles/web-svc-collabora/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json

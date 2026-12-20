@@ -1,4 +1,4 @@
-# covers: roles/web-app-checkmk/** tests/unit/*/roles/web-app-checkmk/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/filter_plugins/build_ldap_role_entries.py
+# covers: roles/web-app-checkmk/** roles/web-app-checkmk/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/filter_plugins/build_ldap_role_entries.py
 import ast
 import importlib.util
 import re

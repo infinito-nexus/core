@@ -1,4 +1,4 @@
-# covers: roles/svc-registry-cache/** tests/unit/*/roles/svc-registry-cache/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/svc-registry-cache/** roles/svc-registry-cache/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import importlib

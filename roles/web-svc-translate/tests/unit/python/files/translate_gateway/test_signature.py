@@ -1,4 +1,4 @@
-# covers: roles/web-svc-translate/** tests/unit/*/roles/web-svc-translate/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
+# covers: roles/web-svc-translate/** roles/web-svc-translate/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
 """Two requests share a signature when a verdict on one applies to the other."""
 
 from __future__ import annotations

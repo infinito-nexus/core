@@ -1,4 +1,4 @@
-# covers: roles/svc-bkp-volume-2-local/** tests/unit/*/roles/svc-bkp-volume-2-local/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/project.py
+# covers: roles/svc-bkp-volume-2-local/** roles/svc-bkp-volume-2-local/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/project.py
 from __future__ import annotations
 
 import re

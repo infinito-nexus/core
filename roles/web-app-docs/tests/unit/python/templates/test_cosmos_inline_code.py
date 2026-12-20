@@ -1,4 +1,4 @@
-# covers: roles/web-app-docs/** tests/unit/*/roles/web-app-docs/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
+# covers: roles/web-app-docs/** roles/web-app-docs/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/vars/main.yml
 from __future__ import annotations
 
 import unittest

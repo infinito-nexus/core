@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-s1/** tests/unit/*/roles/svc-ai-s1/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/meta/services.yml
+# covers: roles/svc-ai-s1/** roles/svc-ai-s1/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/meta/services.yml
 from __future__ import annotations
 
 import importlib.util

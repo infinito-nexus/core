@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
+# covers: roles/svc-ai-litellm/** roles/svc-ai-litellm/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import posixpath

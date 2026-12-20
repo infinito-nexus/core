@@ -1,4 +1,4 @@
-# covers: roles/svc-bkp-nfs-2-local/** tests/unit/*/roles/svc-bkp-nfs-2-local/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-docs/meta/services.yml roles/web-app-docs/vars/main.yml roles/web-app-nextcloud/meta/services.yml roles/web-app-nextcloud/vars/main.yml roles/web-svc-seaweedfs/meta/services.yml roles/web-svc-seaweedfs/vars/main.yml
+# covers: roles/svc-bkp-nfs-2-local/** roles/svc-bkp-nfs-2-local/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-docs/meta/services.yml roles/web-app-docs/vars/main.yml roles/web-app-nextcloud/meta/services.yml roles/web-app-nextcloud/vars/main.yml roles/web-svc-seaweedfs/meta/services.yml roles/web-svc-seaweedfs/vars/main.yml
 import importlib.util
 import unittest
 import unittest.mock as mock

@@ -1,4 +1,4 @@
-# covers: roles/dev-nix/** tests/unit/*/roles/dev-nix/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml roles/**
+# covers: roles/dev-nix/** roles/dev-nix/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml roles/**
 from __future__ import annotations
 
 import unittest

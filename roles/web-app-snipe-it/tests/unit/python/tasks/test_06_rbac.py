@@ -1,4 +1,4 @@
-# covers: roles/web-app-snipe-it/** tests/unit/*/roles/web-app-snipe-it/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-snipe-it/** roles/web-app-snipe-it/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import copy

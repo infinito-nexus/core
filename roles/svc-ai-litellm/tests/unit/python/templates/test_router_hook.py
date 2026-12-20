@@ -1,4 +1,4 @@
-# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py roles/svc-ai-s1/meta/services.yml
+# covers: roles/svc-ai-litellm/** roles/svc-ai-litellm/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py roles/svc-ai-s1/meta/services.yml
 """The router picks a model that can serve the request, or nothing at all.
 
 The hook ships as a template because the alias it answers to has to match the

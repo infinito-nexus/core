@@ -1,4 +1,4 @@
-# covers: roles/web-app-openpost/** tests/unit/*/roles/web-app-openpost/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/forwarded.conf.j2 roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/location/html.conf.j2
+# covers: roles/web-app-openpost/** roles/web-app-openpost/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/forwarded.conf.j2 roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/location/html.conf.j2
 from __future__ import annotations
 
 import re

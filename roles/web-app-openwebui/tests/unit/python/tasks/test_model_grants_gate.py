@@ -1,4 +1,4 @@
-# covers: roles/web-app-openwebui/** tests/unit/*/roles/web-app-openwebui/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/tasks/00_core.yml
+# covers: roles/web-app-openwebui/** roles/web-app-openwebui/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/tasks/00_core.yml
 from __future__ import annotations
 
 import shlex

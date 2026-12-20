@@ -1,4 +1,4 @@
-# covers: tests/unit/*/roles/web_app_keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml
+# covers: roles/web-app-keycloak/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml
 import json
 import unittest
 import unittest.mock as mock
@@ -7,10 +7,9 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 from jinja2 import Environment
 
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
-
-from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-keycloak"
 VARS = ROLE / ROLE_FILE_VARS_MAIN

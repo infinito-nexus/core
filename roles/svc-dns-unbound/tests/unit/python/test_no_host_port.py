@@ -1,4 +1,4 @@
-# covers: roles/svc-dns-unbound/** tests/unit/*/roles/svc-dns-unbound/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
+# covers: roles/svc-dns-unbound/** roles/svc-dns-unbound/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
 from __future__ import annotations
 
 import unittest

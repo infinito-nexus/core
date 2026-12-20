@@ -1,4 +1,5 @@
 # nocheck: test-layout -- fixtures spell old test locations on purpose
+# covers: utils/tests/layout.py
 import unittest
 
 from utils.tests.layout import layout_error, misplaced, relocation
@@ -20,6 +21,12 @@ class TestRelocation(unittest.TestCase):
         self.assertEqual(
             relocation("tests/integration/roles/svc-net-tor/test_torrc.py", ROLES),
             "roles/svc-net-tor/tests/integration/python/test_torrc.py",
+        )
+
+    def test_a_python_package_spelling_names_its_role(self):
+        self.assertEqual(
+            relocation("tests/unit/python/roles/web_app_keycloak/test_kcadm.py", ROLES),
+            "roles/web-app-keycloak/tests/unit/python/test_kcadm.py",
         )
 
     def test_a_cross_role_folder_stays(self):

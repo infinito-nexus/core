@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-app-control/** tests/unit/*/roles/sys-svc-app-control/** utils/** group_vars/** plugins/** library/** templates/** roles/user-root/tasks/00_core.yml
+# covers: roles/sys-svc-app-control/** roles/sys-svc-app-control/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/user-root/tasks/00_core.yml
 from __future__ import annotations
 
 import stat

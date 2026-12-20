@@ -1,4 +1,4 @@
-# covers: roles/web-app-dashboard/** tests/unit/*/roles/web-app-dashboard/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2
+# covers: roles/web-app-dashboard/** roles/web-app-dashboard/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2
 from __future__ import annotations
 
 import json

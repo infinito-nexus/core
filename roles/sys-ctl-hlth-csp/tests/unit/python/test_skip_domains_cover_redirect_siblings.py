@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-hlth-csp/** tests/unit/*/roles/sys-ctl-hlth-csp/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/meta/domains.yml roles/svc-prx-openresty/meta/networks.yml roles/svc-prx-openresty/meta/services.yml roles/web-app-dashboard/meta/domains.yml roles/web-app-dashboard/meta/networks.yml roles/web-app-dashboard/meta/services.yml roles/web-svc-html/meta/**
+# covers: roles/sys-ctl-hlth-csp/** roles/sys-ctl-hlth-csp/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-prx-openresty/meta/domains.yml roles/svc-prx-openresty/meta/networks.yml roles/svc-prx-openresty/meta/services.yml roles/web-app-dashboard/meta/domains.yml roles/web-app-dashboard/meta/networks.yml roles/web-app-dashboard/meta/services.yml roles/web-svc-html/meta/**
 from __future__ import annotations
 
 import functools

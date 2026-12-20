@@ -1,4 +1,4 @@
-# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+# covers: roles/web-app-nextcloud/** roles/web-app-nextcloud/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import unittest
 
 from utils.cache import PROJECT_ROOT
