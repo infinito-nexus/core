@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 from __future__ import annotations
 
 import contextlib
@@ -28,6 +29,14 @@ FEDORA = {
 }
 
 
+HERMES = {
+    "stable": "sha256:semver",
+    "v1.0.6": "sha256:semver",
+    "v1.0.7": "sha256:semver",
+    "v2026.9.24": "sha256:calver",
+}
+
+
 def _digests(table: dict[str, str]):
     return lambda _image, tag: table[tag]
 
@@ -42,6 +51,16 @@ class TestFollowedTags(unittest.TestCase):
         with unittest.mock.patch("utils.update.follow.tag_digest", _digests(FEDORA)):
             found = followed_tags("fedora", list(FEDORA), {"follow": "latest"}, "44")
         self.assertEqual(found, ["45"])
+
+    def test_a_semver_pin_ignores_a_date_versioned_tag_of_another_line(self) -> None:
+        with unittest.mock.patch("utils.update.follow.tag_digest", _digests(HERMES)):
+            found = followed_tags(
+                "nousresearch/hermes-agent",
+                list(HERMES),
+                {"follow": "stable"},
+                "v1.0.6",
+            )
+        self.assertEqual(found, ["v1.0.7"])
 
     def test_an_entity_without_follow_keeps_every_tag(self) -> None:
         tags = list(FEDORA)

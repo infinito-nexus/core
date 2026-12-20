@@ -1,3 +1,4 @@
+# covers: default.env
 """Contract of the per-network instance naming."""
 
 from __future__ import annotations

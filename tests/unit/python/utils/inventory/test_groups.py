@@ -1,3 +1,4 @@
+# covers: utils/inventory/groups.py
 """Unit tests for utils.inventory.groups."""
 
 from __future__ import annotations

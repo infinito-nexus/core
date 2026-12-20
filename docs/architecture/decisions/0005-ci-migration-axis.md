@@ -9,7 +9,7 @@ role upgrade its dependencies across major versions automatically. Every CI
 deploy so far installed the tree under test on an empty stack, so a broken
 migration path (a database dump format, a renamed volume, a schema step that
 only runs from the previous major) stayed invisible until an operator upgraded
-a live host. The existing `--full-cycle` second pass (`ASYNC_ENABLED=true`)
+a live host. The existing `--full-cycle` second pass (`DEPLOY_IS_UPDATE=true`)
 re-runs the deploy on the stack the first pass produced, but both passes come
 from the same tree, so it proves idempotency, not an upgrade from an older
 release.

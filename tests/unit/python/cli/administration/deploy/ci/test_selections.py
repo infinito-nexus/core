@@ -1,3 +1,4 @@
+# covers: .github/workflows/call-test-deploy.yml ansible.cfg meta/categories.yml meta/distros.yml meta/packages.yml roles/**
 from __future__ import annotations
 
 import contextlib

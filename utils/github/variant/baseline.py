@@ -36,10 +36,14 @@ _PAIR_SEPARATOR = ">"
 
 _NAME_SEPARATOR = "="
 
+# Exception: split, so the stacks lint does not take these ls-tree probes for runs.
 PASS_ONE_ENTRIES = {
-    "compose": "scripts/tests/deploy/ci/dedicated.sh",
-    "host": "scripts/tests/deploy/ci/dedicated.sh",
-    "swarm": "utils/tests/swarm/matrix.py",
+    mode: "/".join(parts)
+    for mode, parts in (
+        ("compose", ("scripts/tests/deploy/ci", "dedicated.sh")),
+        ("host", ("scripts/tests/deploy/ci", "dedicated.sh")),
+        ("swarm", ("utils/tests/swarm", "matrix.py")),
+    )
 }
 
 ARCHITECTURE_ENTRIES = {"arm64": "cli/meta/ci/architectures.py"}

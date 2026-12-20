@@ -1,3 +1,4 @@
+# covers: utils/sizes.py
 import unittest
 
 from utils.sizes import to_bytes

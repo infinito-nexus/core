@@ -1,3 +1,4 @@
+# covers: plugins/filter/get/category_entries.py
 # Unit tests for the get_category_entries Ansible filter plugin (unittest version).
 
 import tempfile

@@ -1,3 +1,4 @@
+# covers: utils/env/context.py utils/env/handlers/infinito/ghcr_mirror.py
 from __future__ import annotations
 
 import os

@@ -1,21 +1,18 @@
 #!/bin/bash
-# Install the Catalyst tool_objectfs plugin. All values come from env vars
-# exported by the Dockerfile (single source of truth:
-# roles/web-app-moodle/vars/main.yml).
 set -euxo pipefail
 
-: "${MOODLE_SOURCE_DIR:?required}"
+: "${MOODLE_CODE_DIR:?required}"
 : "${MOODLE_OBJECTFS_PLUGIN_RELPATH:?required}"
 : "${MOODLE_OBJECTFS_PLUGIN_ARCHIVE_URL:?required}"
 : "${MOODLE_ADMIN_TOOL_SUBDIR:?required}"
 : "${MOODLE_OBJECTFS_PATCH_PATH:?required}"
 
-PLUGIN_DIR="${MOODLE_SOURCE_DIR}/${MOODLE_OBJECTFS_PLUGIN_RELPATH}"
+PLUGIN_DIR="${MOODLE_CODE_DIR}/${MOODLE_OBJECTFS_PLUGIN_RELPATH}"
 ZIP_PATH="$(mktemp -t tool-objectfs.XXXXXX.zip)"
 EXTRACT_DIR="$(mktemp -d -t tool-objectfs-extract.XXXXXX)"
 trap 'rm -rf "${ZIP_PATH}" "${EXTRACT_DIR}"' EXIT
 
-test -d "${MOODLE_SOURCE_DIR}/${MOODLE_ADMIN_TOOL_SUBDIR}"
+test -d "${MOODLE_CODE_DIR}/${MOODLE_ADMIN_TOOL_SUBDIR}"
 
 curl --connect-timeout 5 --max-time 300 --retry 3 --retry-all-errors --retry-delay 2 -fSL -o "${ZIP_PATH}" "${MOODLE_OBJECTFS_PLUGIN_ARCHIVE_URL}"
 unzip -q "${ZIP_PATH}" -d "${EXTRACT_DIR}"

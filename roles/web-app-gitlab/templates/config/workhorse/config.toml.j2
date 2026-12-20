@@ -1,4 +1,4 @@
-shutdown_timeout = "10s"
+shutdown_timeout = "{{ GITLAB_WORKHORSE_SHUTDOWN_TIMEOUT }}"
 
 [redis]
 URL = "tcp://{{ GITLAB_REDIS_HOST }}:{{ GITLAB_REDIS_PORT }}"
@@ -8,7 +8,7 @@ Password = {{ GITLAB_REDIS_PASSWORD | to_json }}
 
 [image_resizer]
   max_scaler_procs = 100
-  max_filesize = 250000
+  max_filesize = {{ GITLAB_IMAGE_RESIZER_MAX_FILESIZE }}
 
 [[listeners]]
 network = "tcp"

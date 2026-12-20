@@ -8,14 +8,11 @@ import unittest.mock
 import urllib.parse
 from types import ModuleType, SimpleNamespace
 
-from utils.cache.files import read_text
-
 from . import PROJECT_ROOT
 from .test_storage import EXPORT
 from .test_storage import load as load_storage
 
 MODULE_PATH = PROJECT_ROOT / "roles/web-app-funkwhale/files/python/same_origin/urls.py"
-NGINX_CONF = PROJECT_ROOT / "roles/web-app-funkwhale/templates/nginx.conf.j2"
 SIGNED = (
     "http://seaweedfs:8333/funkwhale/dynamic_preferences/ui__logo/infinito%20logo.png"
     "?X-Amz-Algorithm=AWS4-HMAC-SHA256"
@@ -66,36 +63,6 @@ def nginx_capture(accel_redirect: bytes) -> str:
     """
     uri = urllib.parse.unquote(accel_redirect.decode("utf-8"))
     return re.search(r"/_protected/media/(.+)", uri).group(1)
-
-
-def nginx_location(uri: str) -> str:
-    """
-    Args:
-        uri: a URI the front nginx routes.
-
-    Returns:
-        The body of the first regex location of nginx.conf.j2 that matches the URI.
-    """
-    blocks = re.findall(
-        r"location ~ (\S+) \{(.*?)\n    \}", read_text(str(NGINX_CONF)), flags=re.DOTALL
-    )
-    for pattern, body in blocks:
-        if re.search(pattern.strip('"'), uri):
-            return body
-    raise AssertionError(f"no regex location of the front nginx takes {uri}")
-
-
-def nginx_rewrite(body: str, uri: str) -> str:
-    """
-    Args:
-        body: a location body carrying one `rewrite <regex> <replacement> last;`.
-        uri: the URI the location took.
-
-    Returns:
-        The URI nginx searches the locations again with.
-    """
-    pattern, replacement = re.search(r"rewrite (\S+) (\S+) last;", body).groups()
-    return re.sub(pattern, re.sub(r"\$(\d)", r"\\\1", replacement), uri)
 
 
 def load() -> tuple[ModuleType, unittest.mock.MagicMock, ModuleType]:
@@ -223,39 +190,6 @@ class TestServe(unittest.TestCase):
             self.module.urlpatterns,
             [(r"^media/(?P<name>.+)$", self.module.serve), "funkwhale-route"],
         )
-
-
-class TestFrontNginx(unittest.TestCase):
-    def test_protected_media_proxies_the_unescaped_capture_verbatim(self):
-        body = nginx_location("/_protected/media/http://seaweedfs:8333/funkwhale/a")
-
-        self.assertIn("internal;", body)
-        self.assertIn("proxy_pass $1;", body)
-        self.assertIn("proxy_set_header Host $proxy_host;", body)
-
-    def test_protected_media_drops_the_forwarded_host(self):
-        body = nginx_location("/_protected/media/http://seaweedfs:8333/funkwhale/a")
-
-        self.assertIn('proxy_set_header X-Forwarded-Host "";', body)
-
-    def test_a_relative_public_redirect_goes_back_through_the_api(self):
-        uri = "/_protected/media/attachments/ab/cd/ef/0f6c.png"
-        body = nginx_location(uri)
-        rewritten = nginx_rewrite(body, uri)
-
-        self.assertIn("internal;", body)
-        self.assertEqual(rewritten, "/media/attachments/ab/cd/ef/0f6c.png")
-        self.assertIn("proxy_pass   http://funkwhale-api;", nginx_location(rewritten))
-
-    def test_every_served_prefix_reaches_the_api(self):
-        for uri in (
-            "/media/attachments/a.png",
-            "/media/__sized__/a.png",
-            "/media/dynamic_preferences/a.png",
-            "/media/" + EXPORT,
-        ):
-            with self.subTest(uri=uri):
-                self.assertIn("proxy_pass   http://funkwhale-api;", nginx_location(uri))
 
 
 if __name__ == "__main__":

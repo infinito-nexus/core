@@ -1,0 +1,23 @@
+---
+galaxy_info:
+  author: [[ (owner.maintainer if owner else title ~ " role maintainers") | yaml ]]
+  description: [[ description | yaml ]]
+  license: [[ (owner.license if owner else license) | yaml ]]
+[% if not owner %]
+  company: |
+    Kevin Veen-Birkenbach
+    https://www.veen.world
+[% endif %]
+  galaxy_tags:
+    - infinito
+    - custom
+  min_ansible_version: "2.9"
+  platforms:
+[% for platform in platforms %]
+    - name: [[ platform.name ]]
+      versions:
+[% for version in platform.versions %]
+        - [[ version ]]
+[% endfor %]
+[% endfor %]
+dependencies: []

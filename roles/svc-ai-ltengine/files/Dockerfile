@@ -65,4 +65,4 @@ RUN groupadd --system --gid "${LTENGINE_GID}" "${LTENGINE_USER}" \
 COPY --from=build /out/ltengine /usr/local/bin/ltengine
 
 USER ${LTENGINE_UID}:${LTENGINE_GID}
-CMD ["sh", "-c", "exec ltengine --host \"${LTENGINE_HOST}\" --port \"${LTENGINE_PORT}\" --model \"${LTENGINE_MODEL}\" --char-limit \"${LTENGINE_CHAR_LIMIT}\""]
+CMD ["sh", "-c", "exec ltengine --host \"${LTENGINE_HOST}\" --port \"${LTENGINE_PORT}\" --model \"${LTENGINE_MODEL}\" --model-file \"${LTENGINE_MODEL_FILE}\" --char-limit \"${LTENGINE_CHAR_LIMIT}\""]

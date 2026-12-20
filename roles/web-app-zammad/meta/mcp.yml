@@ -20,6 +20,8 @@ adapter:
   upstream_api_version: v1
   specification_path: roles/web-app-zammad/files/mcp/tools.json
   specification_sha256: sha256:093becf8fef9d391372ff2bec2bc9a9b9c9ec57796ef6b5502c7bbaee6af82cf
+  environment:
+    ADAPTER_UPSTREAM_KEY: api_token
 limits:
   request_bytes: 65536
   response_bytes: 1048576

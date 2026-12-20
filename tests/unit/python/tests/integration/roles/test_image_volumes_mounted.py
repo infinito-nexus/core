@@ -1,3 +1,4 @@
+# covers: meta/distros.yml roles/svc-db-mariadb/meta/volumes.yml roles/svc-db-postgres/meta/volumes.yml roles/web-app-erpnext/meta/services.yml roles/web-app-erpnext/meta/volumes.yml roles/web-app-jitsi/meta/services.yml roles/web-app-jitsi/meta/volumes.yml roles/web-app-magento/meta/services.yml roles/web-app-magento/meta/volumes.yml roles/web-app-stalwart/meta/services.yml roles/web-app-stalwart/meta/volumes.yml roles/web-svc-xmpp/meta/services.yml roles/web-svc-xmpp/meta/volumes.yml
 """The volume sweep is only as good as the service key it attributes a mount to.
 
 ``meta/services.yml`` declares an image under a key that is not always the

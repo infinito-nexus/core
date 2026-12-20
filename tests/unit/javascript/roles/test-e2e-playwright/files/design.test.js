@@ -17,6 +17,30 @@ const { measure } = loadInternals(
 );
 const page = { evaluate: async (callback, argument) => callback(argument) };
 
+const freezeGlobals = {};
+const { freezeTransitions, FREEZE_CSS } = loadInternals(
+  path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/design.js"),
+  ["freezeTransitions", "FREEZE_CSS"],
+  { "@playwright/test": { expect: (value, message) => ({ toBe: (expected) => assert.equal(value, expected, message) }) } },
+  freezeGlobals,
+);
+
+function documentWithStyleSrc(allowed) {
+  const head = [];
+  head.append = (element) => {
+    element.sheet = allowed ? { cssRules: [element.textContent] } : null;
+    head.push(element);
+  };
+  return { head, createElement: (tag) => ({ tag, textContent: "", sheet: null }) };
+}
+
+const cspNoisyPage = {
+  evaluate: async (callback, argument) => callback(argument),
+  addStyleTag: async () => {
+    throw new Error("Connecting to 'https://api.iconify.design/bi.json?icons=plus' violates the following Content Security Policy directive");
+  },
+};
+
 function sample(css, parentCss) {
   const parent = parentCss ? styledElement(parentCss, null) : null;
   Object.assign(globals, browserGlobals({}, { "#target": styledElement(css, parent) }));
@@ -35,4 +59,18 @@ test("measure samples a colour canvas cannot parse as black, not as the backgrou
     background: [255, 255, 255],
     color: [0, 0, 0],
   });
+});
+
+test("freezeTransitions applies the freeze while the page logs an unrelated CSP violation", async () => {
+  freezeGlobals.document = documentWithStyleSrc(true);
+  await freezeTransitions(cspNoisyPage);
+  assert.deepEqual(
+    freezeGlobals.document.head.map((element) => [element.tag, element.textContent]),
+    [["style", FREEZE_CSS]],
+  );
+});
+
+test("freezeTransitions fails when the page's style-src blocks the freeze", async () => {
+  freezeGlobals.document = documentWithStyleSrc(false);
+  await assert.rejects(freezeTransitions(cspNoisyPage), /blocked by the page's style-src/);
 });

@@ -148,7 +148,7 @@ def cells(
         positions.setdefault(entry.get("id", ""), str(counter))
     for counter, entry in enumerate(entries, start=1):
         chunk = _chunk_of(entry, plan)
-        if instructions.redundant(entry):
+        if instructions.redundant(entry, positions):
             status, where = _CUT, ""
         elif chunk is None:
             status = f"{_STAR}{_OFF}" if entry["priority"] == "true" else _OFF

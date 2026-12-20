@@ -2,32 +2,35 @@
 {% set opentalk_livekit_backend = lookup('proxy_pass', application_id, 'livekit', 'http', tail='/$opentalk_livekit_path$is_args$args', local_port=OPENTALK_LIVEKIT_HTTP_PORT, internal_port=OPENTALK_LIVEKIT_HTTP_PORT) %}
 location /v1/ {
     {{ opentalk_controller_backend }}
+    {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
     {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
     proxy_http_version 1.1;
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
     proxy_buffering off;
     proxy_request_buffering off;
-    client_max_body_size 0;
+    client_max_body_size {{ OPENTALK_API_UPLOAD_MAX_SIZE }};
 }
 
 location /v1/signaling/ {
     {{ opentalk_controller_backend }}
+    {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
     {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
-    proxy_read_timeout 86400;
+    proxy_read_timeout {{ OPENTALK_WEBSOCKET_READ_TIMEOUT_SECONDS }};
     proxy_buffering off;
 }
 
 location ~ ^/livekit/(?<opentalk_livekit_path>.*)$ {
     {{ opentalk_livekit_backend }}
+    {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
     {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
-    proxy_read_timeout 86400;
+    proxy_read_timeout {{ OPENTALK_WEBSOCKET_READ_TIMEOUT_SECONDS }};
     proxy_buffering off;
 }

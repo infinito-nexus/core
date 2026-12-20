@@ -17,7 +17,8 @@
 # #2 drop the onion, so neither of those rounds may carry it.
 #
 # nocheck: variant-limit: variant 3 carries translate, litellm, hermes and openclaw
-# so the Single-Site round of variant 0 stays under the deploy cap.
+# so the Single-Site round of variant 0 stays under the deploy cap, and variant 4
+# carries docs, whose README replay alone pushed variant 2 past the deploy cap.
 
 # variant 0: canonical Single-Site deploy.
 
@@ -117,8 +118,8 @@
     litellm:
       enabled: false
     sso:
-      enabled: false
-      shared: false # nocheck: variants-static-override backup shared stays literally true
+      enabled: true
+      shared: true
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -144,11 +145,43 @@
       - blog.{{ DOMAIN_PRIMARY }}
       - biberblog.{{ DOMAIN_PRIMARY }}
       - biber.blog.{{ DOMAIN_PRIMARY }}
+    served:
+      - parent: user.blog.{{ DOMAIN_PRIMARY }}
+        role: site-owner
+  rbac:
+    tenancy:
+      axis: domain
+      source: domains.canonical
+    roles:
+      network-administrator:
+        description: Holds super-admin rights across every site of the Multisite network
+        scope: global
+      global-administrator:
+        description: Holds the Administrator role on every site of the Multisite network
+        scope: global
+      global-editor:
+        description: Holds the Editor role on every site of the Multisite network
+        scope: global
+      global-author:
+        description: Holds the Author role on every site of the Multisite network
+        scope: global
+      global-contributor:
+        description: Holds the Contributor role on every site of the Multisite network
+        scope: global
+      global-subscriber:
+        description: Holds the Subscriber role on every site of the Multisite network
+        scope: global
+      site-owner:
+        description: Administers an own site <username>.<domains.served parent>, created on the first SSO login and archived when the membership ends; a deploy
+          or the next sign-in applies a membership change
+        scope: global
+      mcp:
+        scope: global
 
 - services:
     docs:
-      enabled: true
-      shared: true
+      enabled: false
+      shared: false
     container_backup:
       enabled: false
       shared: false # nocheck: variants-static-override base shared is a static literal and this round joins no backup host
@@ -195,7 +228,7 @@
     translate:
       enabled: false
       shared: false
-    # nocheck: variant-tor-collateral docs rides the smallest round of each role because the README replay is the costliest partner in the matrix; the guide serves over the onion in both web-app-docs variants, which is where that is proven
+    # nocheck: variant-tor-collateral javascript is a literal base service of every wordpress round, not a partner this clearnet round picks; web-svc-cdn serves over the onion in every round that keeps it
     tor:
       enabled: false
     hermes:
@@ -263,4 +296,64 @@
     openclaw:
       enabled: true
       shared: true
+  addons: *wordpress_addons_off
+
+- services:
+    docs:
+      enabled: true
+      shared: true
+    container_backup:
+      enabled: false
+      shared: false # nocheck: variants-static-override base shared is a static literal and this round joins no backup host
+    design:
+      enabled: false
+      shared: false
+    discourse:
+      enabled: false
+      shared: false
+    bigbluebutton:
+      enabled: false
+      shared: false
+    listmonk:
+      enabled: false
+      shared: false
+    peertube:
+      enabled: false
+      shared: false
+    dashboard:
+      enabled: false
+      shared: false
+    email:
+      enabled: false
+      shared: false
+    logout:
+      enabled: false
+      shared: false
+    mariadb:
+      shared: true
+    matomo:
+      enabled: false
+      shared: false
+    litellm:
+      enabled: false
+    sso:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false
+    seaweedfs:
+      enabled: false
+      shared: false
+    translate:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
+    hermes:
+      enabled: false
+      shared: false
+    openclaw:
+      enabled: false
+      shared: false
   addons: *wordpress_addons_off

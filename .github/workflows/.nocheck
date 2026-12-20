@@ -1,0 +1,2 @@
+# nocheck: clean.folder-items -- GitHub Actions loads workflows only from the flat .github/workflows folder; a workflow in a subfolder never runs
+# nocheck: clean.prefix-groups -- GitHub Actions loads workflows only from the flat .github/workflows folder, so the call-, cron- and entry- groups cannot move into subfolders

@@ -28,7 +28,7 @@ jobs:
     steps:
       - name: 🧹 Free disk space
         if: ${{ !env.ACT }}
-        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
           tool-cache: true
           android: true
@@ -40,6 +40,11 @@ jobs:
 
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
+
+      - name: 🎚️ Raise host kernel limits to the self-hosted runner floors
+        if: ${{ !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/raise_sysctl_floors.sh roles/svc-runner/vars/main.yml
 
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}

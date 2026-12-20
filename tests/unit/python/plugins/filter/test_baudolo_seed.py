@@ -1,3 +1,4 @@
+# covers: ** reason: it loads a library through ctypes, which observe cannot record
 from __future__ import annotations
 
 import base64
@@ -8,7 +9,6 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from baudolo.databases import DatabasesCsvError, validate_database
-from baudolo.seed.__main__ import check_and_add_entry
 
 from plugins.filter.baudolo_seed import (
     FilterModule,
@@ -62,6 +62,8 @@ def _b64_of(path: Path) -> str:
 
 
 def _seed(path: Path, argv) -> None:
+    from baudolo.seed.__main__ import check_and_add_entry
+
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         check_and_add_entry(str(path), *argv)
 

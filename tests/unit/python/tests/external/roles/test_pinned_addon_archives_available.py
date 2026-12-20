@@ -1,3 +1,4 @@
+# covers: tests/external/roles/test_pinned_addon_archives_available.py
 from __future__ import annotations
 
 import unittest

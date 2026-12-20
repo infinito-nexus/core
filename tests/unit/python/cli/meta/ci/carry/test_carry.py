@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cli.administration.inventory.ruamel_io import load_document
 from cli.administration.inventory.validate.applications import (
+    RoleContract,
     compare_application_keys,
 )
 from cli.administration.inventory.validate.users import compare_user_keys
@@ -42,6 +43,7 @@ users:
     password: gone
 """
 APPLICATIONS = {"web-app-kept": {}, "web-app-plain": {}}
+CONTRACT = RoleContract(defaults=APPLICATIONS, variants={}, open_paths={}, pulled=())
 USERS = {"administrator": {"username": "administrator"}}
 MESH_NODE = f"""\
 ansible_host: 10.100.0.2
@@ -151,9 +153,7 @@ class TestCarry(unittest.TestCase):
     def test_the_carried_inventory_meets_the_key_contract(self) -> None:
         document = _carried()[0]
         self.assertEqual(
-            compare_application_keys(
-                document["applications"], APPLICATIONS, "carried", open_paths={}
-            ),
+            compare_application_keys(document["applications"], "carried", CONTRACT),
             [],
         )
         self.assertEqual(compare_user_keys(document["users"], USERS, "carried"), [])
@@ -161,9 +161,7 @@ class TestCarry(unittest.TestCase):
     def test_negative_control_the_raw_baseline_breaks_the_key_contract(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             document = load_document(_tree(Path(raw)))
-        errors = compare_application_keys(
-            document["applications"], APPLICATIONS, "raw", open_paths={}
-        )
+        errors = compare_application_keys(document["applications"], "raw", CONTRACT)
         self.assertIn("raw: Unknown application 'web-svc-css'", errors)
         self.assertIn("raw: Missing default for web-app-kept: services.css", errors)
 

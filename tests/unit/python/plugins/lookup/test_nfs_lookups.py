@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/nfs_client_src.py plugins/lookup/nfs_flavor.py plugins/lookup/nfs_fstype.py plugins/lookup/nfs_mount_opts.py plugins/lookup/nfs_state_path.py plugins/lookup/nfs_tmpfs_mountpoints.py roles/svc-storage-nfs-client/meta/services.yml roles/svc-storage-nfs-server/meta/services.yml
 import importlib.util
 import unittest
 import unittest.mock as mock

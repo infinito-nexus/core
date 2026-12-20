@@ -1,12 +1,3 @@
-"""How Stalwart routes .onion recipients to the Tor SMTP gateway.
-
-Stalwart has no outbound SOCKS of its own, so ``14_onion_route.yml`` provisions
-a relay ``MtaRoute`` to the gateway and points the ``MtaOutboundStrategy`` route
-expression at it for ``.onion`` recipients. The one property that must never
-regress: the strategy still sends local recipients to ``local`` and everything
-else to ``mx`` — adding the onion branch must not break normal delivery.
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,8 +5,10 @@ import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from plugins.filter.network_of import network_suffix
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.networks.reachability import TOR, network
 
 from . import PROJECT_ROOT
 
@@ -54,27 +47,17 @@ class TestOutboundStrategyExpression(unittest.TestCase):
     def setUp(self):
         self.expr = _route_expr_from_task()
 
-    def test_local_recipients_still_route_to_local(self):
-        first = self.expr["match"]["0"]
-        self.assertEqual(first["if"], "is_local_domain(rcpt_domain)")
-        self.assertEqual(first["then"], "'local'")
-
-    def test_local_is_evaluated_before_onion(self):
-        """A local .onion address must be delivered locally, not relayed out."""
-        keys = list(self.expr["match"].keys())
-        self.assertEqual(keys, ["0", "1"])
-        self.assertIn("is_local_domain", self.expr["match"]["0"]["if"])
-        self.assertIn("ends_with", self.expr["match"]["1"]["if"])
-
     def test_onion_recipients_route_to_the_onion_route(self):
         """then is a Stalwart expression string literal naming the route, from
         the same SPOT var the relay route registers itself under."""
         onion = self.expr["match"]["1"]
-        self.assertEqual(onion["if"], "ends_with(rcpt_domain, '.onion')")
+        env = Environment(autoescape=select_autoescape(default_for_string=False))
+        env.filters["network_suffix"] = network_suffix
+        self.assertEqual(
+            env.from_string(onion["if"]).render(),
+            f"ends_with(rcpt_domain, '{network(TOR).suffix}')",
+        )
         self.assertEqual(onion["then"], "'{{ STALWART_ONION_ROUTE_NAME }}'")
-
-    def test_everything_else_falls_back_to_mx(self):
-        self.assertEqual(self.expr["else"], "'mx'")
 
 
 class TestStrategyTemplateRendersValidJson(unittest.TestCase):

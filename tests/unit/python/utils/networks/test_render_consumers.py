@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/svc-db-qdrant/vars/main.yml roles/web-app-hermes/vars/main.yml roles/web-app-openwebui/vars/main.yml
 from __future__ import annotations
 
 import unittest

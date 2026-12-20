@@ -42,6 +42,7 @@ import re
 import unittest
 from pathlib import Path
 
+from utils.annotations.covers import lines_without_covers
 from utils.cache.files import iter_project_files, read_text
 
 from . import PROJECT_ROOT
@@ -103,7 +104,7 @@ class TestNoStaleRequirementRefs(unittest.TestCase):
             if "requirements/" not in text:
                 continue
 
-            for line_no, line in enumerate(text.splitlines(), start=1):
+            for line_no, line in lines_without_covers(text):
                 m = _REQ_REF_RE.search(line)
                 if not m:
                     continue

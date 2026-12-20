@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import unittest
+
+from ansible.errors import AnsibleFilterError
+
+from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+
+from ._render import PROXMOX, ROLE
+
+_SPEC = importlib.util.spec_from_file_location(
+    "proxmox_workspace_filters", ROLE / "filter_plugins" / "proxmox_workspace.py"
+)
+_FILTERS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_FILTERS)
+proxmox_workspace_acls = _FILTERS.proxmox_workspace_acls
+
+VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
+ROLES = VARS["PROXMOX_WORKSPACE_ROLES"]
+README = read_text(str(ROLE / "README.md"))
+SCRIPT = read_text(str(ROLE / "files" / "perl" / "workspace.pl"))
+WORKSPACE = "0c6f7a52-3d1e-4b8a-9f00-2a7b1c9d4e5f"
+POOL = f"ws-{WORKSPACE}"
+USER = f"{POOL}@pve"
+TOKEN = f"{USER}!provision"
+SECRET = "5ee1e4b2-token-secret"
+FORBIDDEN_PREFIXES = ("Sys.", "Permissions.", "Realm.", "User.", "Group.", "Mapping.")
+
+
+def _readme_privileges(role: str) -> set[str]:
+    match = re.search(rf"^- `{role}`[^:]*: (.+)$", README, re.MULTILINE)
+    return (
+        set(re.findall(r"`([A-Za-z]+\.[A-Za-z.]+)`", match.group(1)))
+        if match
+        else set()
+    )
+
+
+def role_findings(roles: dict) -> list[str]:
+    """Args:
+        roles: role name to privilege list, as ``PROXMOX_WORKSPACE_ROLES``.
+
+    Returns:
+        Every privilege that differs from the README or reaches outside the workspace.
+    """
+    findings = []
+    for role, privileges in roles.items():
+        if set(privileges) != _readme_privileges(role):
+            findings.append(
+                f"{role} holds {sorted(privileges)}, the README lists {sorted(_readme_privileges(role))}"
+            )
+        findings.extend(
+            f"{role} holds {privilege}"
+            for privilege in privileges
+            if privilege.startswith(FORBIDDEN_PREFIXES)
+        )
+    return findings
+
+
+def acl_findings(acls: list[dict], roles: dict) -> list[str]:
+    """Args:
+        acls: the ACLs apply writes for one workspace.
+        roles: role name to privilege list.
+
+    Returns:
+        Every ACL outside the pool, its storage and bridge and the two templates,
+        and every clone right beyond ``VM.Clone``.
+    """
+    templates = PROXMOX["workspaces"]["templates"]
+    outside = [acl for acl in acls if not acl["path"].startswith(f"/pool/{POOL}")]
+    clone = [acl for acl in outside if acl["path"].startswith("/vms/")]
+    findings = []
+    if sorted(acl["path"] for acl in clone) != sorted(
+        f"/vms/{templates[k]}" for k in ("kvm", "emulated")
+    ):
+        findings.append(f"clone ACLs on {[acl['path'] for acl in clone]}")
+    if {acl["role"] for acl in clone} != {"InfinitoTemplateClone"}:
+        findings.append(f"clone roles {[acl['role'] for acl in clone]}")
+    if roles["InfinitoTemplateClone"] != ["VM.Clone"]:
+        findings.append(f"InfinitoTemplateClone holds {roles['InfinitoTemplateClone']}")
+    for acl in outside:
+        if acl["path"].startswith("/vms/"):
+            continue
+        if (
+            acl["path"] == f"/storage/{PROXMOX['workspaces']['storage']}"
+            and acl["role"] == "InfinitoWorkspaceStorage"
+        ):
+            continue
+        if (
+            acl["path"] == f"/sdn/zones/localnetwork/{PROXMOX['workspaces']['bridge']}"
+            and acl["role"] == "InfinitoWorkspaceBridge"
+        ):
+            continue
+        findings.append(f"{acl['role']} on {acl['path']}")
+    if any(acl["propagate"] for acl in outside):
+        findings.append("an ACL outside the pool propagates")
+    return findings
+
+
+def _env(action: str = "apply", stored: str = "1") -> dict[str, str]:
+    return {
+        "PROXMOX_WORKSPACE_ACTION": action,
+        "PROXMOX_WORKSPACE_ID": WORKSPACE,
+        "PROXMOX_WORKSPACE_TOKEN_NAME": VARS["PROXMOX_WORKSPACE_TOKEN_NAME"],
+        "PROXMOX_WORKSPACE_ROLES": json.dumps(ROLES),
+        "PROXMOX_WORKSPACE_ACLS": json.dumps(
+            proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])
+        ),
+        "PROXMOX_WORKSPACE_ISSUED": stored,
+    }
+
+
+def _acl_tree(entries: list[tuple[str, str, str, str]]) -> dict:
+    root: dict = {}
+    for path, kind, who, role in entries:
+        node = root
+        for part in [p for p in path.split("/") if p]:
+            node = node.setdefault("children", {}).setdefault(part, {})
+        node.setdefault(kind, {}).setdefault(who, {})[role] = 1
+    return root
+
+
+def _converged(vms: dict | None = None) -> dict:
+    entries = [
+        (acl["path"], kind, who, acl["role"])
+        for acl in proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])
+        for kind, who in (("users", USER), ("tokens", TOKEN))
+    ]
+    return {
+        "user.cfg": {
+            "roles": {
+                role: dict.fromkeys(privileges, 1) for role, privileges in ROLES.items()
+            },
+            "pools": {POOL: {"vms": vms or {}}},
+            "users": {USER: {"enable": 1, "tokens": {"provision": {"privsep": 1}}}},
+            "acl_root": _acl_tree(entries),
+        }
+    }
+
+
+def _empty() -> dict:
+    return {"user.cfg": {"roles": {}, "pools": {}, "users": {}, "acl_root": {}}}
+
+
+def _result(run) -> dict:
+    return json.loads(run.stdout.strip().splitlines()[-1])
+
+
+def _methods(run) -> list[str]:
+    return [call["method"].split("::")[-1] for call in run.calls]
+
+
+class TestWorkspaceRoles(unittest.TestCase):
+    def test_the_workspace_role_holds_exactly_its_privileges(self):
+        self.assertEqual(role_findings(ROLES), [])
+
+    def test_negative_control_an_added_sys_modify_fails(self):
+        planted = {
+            **ROLES,
+            "InfinitoWorkspace": [*ROLES["InfinitoWorkspace"], "Sys.Modify"],
+        }
+        self.assertTrue(
+            any("Sys.Modify" in finding for finding in role_findings(planted))
+        )
+
+    def test_the_workspace_may_only_clone_the_templates(self):
+        acls = proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])
+        self.assertEqual(acl_findings(acls, ROLES), [])
+        self.assertEqual(ROLES["InfinitoTemplateClone"], ["VM.Clone"])
+        self.assertEqual(
+            [acl["path"] for acl in acls if acl["role"] == "InfinitoTemplateClone"],
+            ["/vms/9000", "/vms/9001"],
+        )
+        self.assertEqual(
+            {acl["role"] for acl in acls} - set(ROLES),
+            set(),
+            "every granted role is converged",
+        )
+
+    def test_negative_control_an_added_disk_right_on_the_templates_fails(self):
+        planted = {**ROLES, "InfinitoTemplateClone": ["VM.Clone", "VM.Config.Disk"]}
+        acls = proxmox_workspace_acls(WORKSPACE, PROXMOX["workspaces"])
+        self.assertNotEqual(acl_findings(acls, planted), [])
+        extra = [
+            *acls,
+            {"path": "/vms/100", "role": "InfinitoTemplateClone", "propagate": 0},
+        ]
+        self.assertNotEqual(acl_findings(extra, ROLES), [])
+
+    def test_a_malformed_workspace_id_is_refused(self):
+        for bad in (
+            "ws-1",
+            "0C6F7A52-3D1E-4B8A-9F00-2A7B1C9D4E5F",
+            f"{WORKSPACE}/../x",
+        ):
+            with self.assertRaises(AnsibleFilterError, msg=bad):
+                proxmox_workspace_acls(bad, PROXMOX["workspaces"])
+
+
+if __name__ == "__main__":
+    unittest.main()

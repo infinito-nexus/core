@@ -17,7 +17,7 @@ broken:
       - web-app-nextcloud
       - web-app-opencloud
       - web-app-openproject
-    task: "sys-stk-front-proxy : 🛑 Fail on vhosts OpenResty still does not serve"
+    task: "🛑 Fail on vhosts OpenResty still does not serve"
     reason: >-
       OpenResty never served the vhosts in pass 1 on arch (CI run 49139969527:
       six rows across compose and swarm). The same tag passed pass 1 on

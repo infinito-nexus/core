@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-compose/** tests/unit/*/roles/sys-svc-compose/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import re
 import tempfile

@@ -47,4 +47,4 @@ fi
 python3 -m cli.administration.inventory.provision "${INV_DIR}" "${provision_args[@]}"
 
 python3 -m utils.tests.swarm.write.node_vars "${INV_DIR}/host_vars" "${MGR}" \
-	"${WRK1}" "${WRK2}" "${NFS_SERVER:?}" "${BACKUP_NODE:?}"
+	"${WRK1}" "${WRK2}" "${NFS_SERVER:?}" "${BACKUP_NODE:?}" "${PROXMOX_NODE:?}"

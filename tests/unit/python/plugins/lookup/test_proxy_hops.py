@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for plugins/lookup/proxy_hops.py."""
 
 from __future__ import annotations
