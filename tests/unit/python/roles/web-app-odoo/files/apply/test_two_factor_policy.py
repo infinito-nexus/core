@@ -50,8 +50,8 @@ class TestTwoFactorPolicy(unittest.TestCase):
         store = {KEY: current, OWNER: marker}
         parameters = mock.MagicMock(name="ir.config_parameter")
         parameters.sudo.return_value = parameters
-        parameters.get_param.side_effect = lambda key: store.get(key, False)
-        parameters.set_param.side_effect = store.__setitem__
+        parameters.get_str.side_effect = lambda key: store.get(key, False)
+        parameters.set_str.side_effect = store.__setitem__
         mail_server = mock.MagicMock(name="ir.mail_server")
         if smtp_error is not None:
             mail_server._connect__.side_effect = smtp_error
