@@ -1,0 +1,170 @@
+::error file=tests/test-workspaces.js,title=tests/test-workspaces.js%3A280%3A5 › gitea workspaces › gitea workspaces%3A the store token carries exactly three scopes,line=292,col=108::  1) tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes %0A    Error: rotate store credentials task 14 must succeed; its output is in Semaphore%0A%0A    expect(received).toBe(expected) // Object.is equality%0A%0A    Expected: "success"%0A    Received: "error"%0A%0A      290 |         const sem = await semaphore(request, ROTATION_TEMPLATE);%0A      291 |         const run = await runTemplateTask(sem, null, ROTATION_RUN_MS, SEMAPHORE_POLL_MS, ROTATION_TEMPLATE);%0A    > 292 |         expect(run.status, `${ROTATION_TEMPLATE} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");%0A          |                                                                                                            ^%0A      293 |         rotated = await storeTokens();%0A      294 |       }%0A      295 |       expect(rotated.length, `${ROTATION_TEMPLATE} must have minted a store token`).toBeGreaterThan(0);%0A        at /e2e/tests/test-workspaces.js:292:108
+  ✓  32 tests/test-workspaces.js:301:5 › gitea workspaces › gitea workspaces: the store token reaches only the workspace organization (3.1s)
+
+  ✓  33 tests/test-workspaces.js:336:5 › gitea workspaces › gitea workspaces: write and read deploy keys do what they say (3.1s)
+  ✓  34 tests/test-workspaces.js:370:5 › gitea workspaces › gitea workspaces: members read and billing sees nothing (6.2s)
+  ✘  35 tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only (5.3m)
+  ✘  36 tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only (retry #1) (5.3m)
+  ✘  37 tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only (retry #2) (5.1m)
+
+::error file=tests/test-workspaces.js,title=tests/test-workspaces.js%3A436%3A5 › gitea workspaces › gitea workspaces%3A the read key is core's and the store holds its public half only,line=235,col=101::  2) tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only %0A    Error: workspace apply task 15 must succeed; its output is in Semaphore%0A%0A    expect(received).toBe(expected) // Object.is equality%0A%0A    Expected: "success"%0A    Received: "error"%0A%0A      233 |%0A      234 | function workspaceResult(run, action) {%0A    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");%0A          |                                                                                                     ^%0A      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));%0A      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();%0A      238 |   return JSON.parse(line.trim());%0A        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)%0A        at /e2e/tests/test-workspaces.js:451:25%0A        at withCleanup (/e2e/tests/test-workspaces.js:185:24)%0A        at /e2e/tests/test-workspaces.js:443:7
+::error file=tests/test-workspaces.js,title=tests/test-workspaces.js%3A436%3A5 › gitea workspaces › gitea workspaces%3A the read key is core's and the store holds its public half only,line=235,col=101::  2) tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only %0A%0A    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────%0A    Error: workspace apply task 18 must succeed; its output is in Semaphore%0A%0A    expect(received).toBe(expected) // Object.is equality%0A%0A    Expected: "success"%0A    Received: "error"%0A%0A      233 |%0A      234 | function workspaceResult(run, action) {%0A    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");%0A          |                                                                                                     ^%0A      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));%0A      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();%0A      238 |   return JSON.parse(line.trim());%0A        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)%0A        at /e2e/tests/test-workspaces.js:451:25%0A        at withCleanup (/e2e/tests/test-workspaces.js:185:24)%0A        at /e2e/tests/test-workspaces.js:443:7
+::error file=tests/test-workspaces.js,title=tests/test-workspaces.js%3A436%3A5 › gitea workspaces › gitea workspaces%3A the read key is core's and the store holds its public half only,line=235,col=101::  2) tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only %0A%0A    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────%0A    Error: workspace apply task 20 must succeed; its output is in Semaphore%0A%0A    expect(received).toBe(expected) // Object.is equality%0A%0A    Expected: "success"%0A    Received: "error"%0A%0A      233 |%0A      234 | function workspaceResult(run, action) {%0A    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");%0A          |                                                                                                     ^%0A      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));%0A      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();%0A      238 |   return JSON.parse(line.trim());%0A        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)%0A        at /e2e/tests/test-workspaces.js:451:25%0A        at withCleanup (/e2e/tests/test-workspaces.js:185:24)%0A        at /e2e/tests/test-workspaces.js:443:7
+
+  ✓  38 tests/test-workspaces.js:494:5 › gitea workspaces › gitea workspaces: only the store writes main (2.8s)
+
+
+  1) tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only
+
+    Error: workspace apply task 15 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: workspace apply task 18 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: workspace apply task 20 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      233 |
+      234 | function workspaceResult(run, action) {
+    > 235 |   expect(run.status, `workspace ${action} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                     ^
+      236 |   const line = [...run.lines].reverse().find((candidate) => WORKSPACE_RESULT_LINE.test(candidate.trim()));
+      237 |   expect(line, `workspace ${action} task ${run.id} must print its result as the last JSON line`).toBeTruthy();
+      238 |   return JSON.parse(line.trim());
+        at workspaceResult (/e2e/tests/test-workspaces.js:235:101)
+        at /e2e/tests/test-workspaces.js:451:25
+        at withCleanup (/e2e/tests/test-workspaces.js:185:24)
+        at /e2e/tests/test-workspaces.js:443:7
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-c5f1b--holds-its-public-half-only-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes
+
+    Error: rotate store credentials task 14 must succeed; its output is in Semaphore
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "success"
+    Received: "error"
+
+      290 |         const sem = await semaphore(request, ROTATION_TEMPLATE);
+      291 |         const run = await runTemplateTask(sem, null, ROTATION_RUN_MS, SEMAPHORE_POLL_MS, ROTATION_TEMPLATE);
+    > 292 |         expect(run.status, `${ROTATION_TEMPLATE} task ${run.id} must succeed; its output is in Semaphore`).toBe("success");
+          |                                                                                                            ^
+      293 |         rotated = await storeTokens();
+      294 |       }
+      295 |       expect(rotated.length, `${ROTATION_TEMPLATE} must have minted a store token`).toBeGreaterThan(0);
+        at /e2e/tests/test-workspaces.js:292:108
+
+    Error Context: ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/test-results/playwright-gitea-workspace-15093-arries-exactly-three-scopes/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only
+  1 flaky
+    tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes
+  6 skipped
+  27 passed (19.7m)
+::notice title=🎭 Playwright Run Summary::  1 failed%0A    tests/test-workspaces.js:436:5 › gitea workspaces › gitea workspaces: the read key is core's and the store holds its public half only %0A  1 flaky%0A    tests/test-workspaces.js:280:5 › gitea workspaces › gitea workspaces: the store token carries exactly three scopes %0A  6 skipped%0A  27 passed (19.7m)
+
+stderr:
+[container][WARN] Image has no ENTRYPOINT and none was provided. Injecting CA env vars without entrypoint wrapper.
+cleanup after the failure also failed: workspace destroy task 17 of ws-a1edb1eb-9de6-467f-9a7d-174473f219b4 must succeed
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: "success"
+Received: "error"
+cleanup after the failure also failed: workspace destroy task 19 of ws-c9c578a0-7c7a-4b33-9b53-877701e88e1e must succeed
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: "success"
+Received: "error"
+cleanup after the failure also failed: workspace destroy task 21 of ws-ef0fc57a-d2b3-442b-afd9-1b62373b9f8d must succeed
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: "success"
+Received: "error"
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

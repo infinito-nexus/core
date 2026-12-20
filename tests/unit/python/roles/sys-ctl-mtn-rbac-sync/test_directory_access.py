@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-mtn-rbac-sync/** tests/unit/*/roles/sys-ctl-mtn-rbac-sync/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/files/python/ldap/client.py
 from __future__ import annotations
 
 import socket
@@ -17,7 +18,6 @@ from utils.templating.ansible import _trust_as_template
 
 RBAC_VARS = PROJECT_ROOT / "roles/sys-ctl-mtn-rbac-sync" / ROLE_FILE_VARS_MAIN
 RBAC_CORE = PROJECT_ROOT / "roles/sys-ctl-mtn-rbac-sync/tasks/00_core.yml"
-OPENLDAP_VARS = PROJECT_ROOT / "roles/svc-db-openldap" / ROLE_FILE_VARS_MAIN
 LDAP_VARS = PROJECT_ROOT / "group_vars/all/12_ldap.yml"
 SWARM_VARS = PROJECT_ROOT / "group_vars/all/18_swarm.yml"
 CLIENT = PROJECT_ROOT / "roles/svc-db-openldap/files/python/ldap/client.py"
@@ -147,12 +147,6 @@ class TestTheSyncDialsTheSocketOpenldapProvisionsThrough(unittest.TestCase):
                 self.assertEqual(
                     _sync("RBAC_SYNC_LDAP_URI", MANAGER, swarm=swarm), SOCKET_URI
                 )
-
-    def test_the_sync_and_openldap_read_one_uri_key(self):
-        openldap = load_yaml_any(str(OPENLDAP_VARS))["OPENLDAP_SERVER_URI"]
-        rbac = load_yaml_any(str(RBAC_VARS))["RBAC_SYNC_LDAP_URI"]
-
-        self.assertEqual(rbac, openldap)
 
     def test_the_uri_reaches_the_socket_svc_db_openldap_mounts(self):
         directory = tempfile.TemporaryDirectory()

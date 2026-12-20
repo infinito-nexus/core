@@ -1,3 +1,4 @@
+# covers: group_vars/all/12_ldap.yml
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape

@@ -21,7 +21,7 @@ on:
 concurrency:
   group: >-
     ${{ github.event.action == 'labeled'
-        && !contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Run all"]'), github.event.label.name)
+        && !contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)
         && format('pr-label-{0}', github.run_id)
         || format('pr-ci-{0}-{1}-pr-{2}', github.repository, github.event_name, github.event.pull_request.number) }}
   cancel-in-progress: true
@@ -35,11 +35,13 @@ jobs:
     if: >-
       ${{ github.event.pull_request.draft == false
           && (github.event_name == 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-          && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Run all"]'), github.event.label.name)) }}
+          && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)) }}
     runs-on: ubuntu-26.04
     outputs:
       scope: ${{ steps.resolve.outputs.scope }}
       run_ci_orchestrator: ${{ steps.resolve.outputs.run_ci_orchestrator }}
+      fast_lane: ${{ steps.lane.outputs.fast_lane }}
+      deploy: ${{ steps.resolve.outputs.deploy }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -51,6 +53,19 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: ./scripts/meta/resolve/pr/scope.sh
+
+      - name: 🚀 Resolve the auto-merge fast lane
+        id: lane
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          AUTO_MERGE_RULES: ${{ vars.CI_ENABLE_AUTO_UPDATES == 'true' && vars.CI_AUTO_MERGE_RULES || '' }}
+        run: >-
+          python3 -m cli.contributing.update.lane
+          --repo "$REPOSITORY" --pr "$PR_NUMBER" --base "$BASE_BRANCH"
+          --rules "$AUTO_MERGE_RULES" --output "$GITHUB_OUTPUT"
 
   validation:
     name: 🧭 PR scope
@@ -108,12 +123,20 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: bash scripts/github/resolve/pr_affected_roles.sh
 
+  resolve-priority:
+    needs:
+      - detect-pr-scope
+      - validation
+    if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
+    uses: ./.github/workflows/call-resolve-priority.yml
+
   ci-orchestrator:
     needs:
       - detect-pr-scope
       - validation
       - detect-affected-roles
       - detect-role-skeleton-scope
+      - resolve-priority
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     permissions:
       actions: read
@@ -125,8 +148,11 @@ jobs:
     with:
       distros: "arch debian ubuntu fedora centos"
       whitelist: ${{ needs.detect-affected-roles.outputs.whitelist }}
+      priority: ${{ needs.resolve-priority.outputs.priority }}
       role_skeleton: ${{ needs.detect-role-skeleton-scope.outputs.affected == 'true' }}
-      chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Run all') }}
+      chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
+      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
+      workspace: ${{ (needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
 
   detect-agents-scope:
     name: 🤖 Detect agent changes

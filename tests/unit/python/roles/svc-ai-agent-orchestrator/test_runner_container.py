@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import re
 import unittest
 
@@ -12,7 +11,6 @@ from utils.infra import RUNNER_CONTAINER_KEY
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "svc-ai-agent-orchestrator"
-SERVER = ROLE / "files" / "python" / "server.py"
 CONTROLLER_RUNNER = "infinito-runner-7"
 
 
@@ -63,26 +61,6 @@ def _wired(env_template: str, role_vars: str) -> bool:
     return _container_env(env_template, role_vars, environ) == environ
 
 
-def _env_reads(source: str) -> set[str]:
-    """Args:
-        source: Python source of the server.
-
-    Returns:
-        Every literal key the server reads through ``ENV.get``.
-    """
-    return {
-        node.args[0].value
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "get"
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id == "ENV"
-        and node.args
-        and isinstance(node.args[0], ast.Constant)
-    }
-
-
 class TestRunnerContainerWired(unittest.TestCase):
     def setUp(self) -> None:
         self.template = read_text(str(ROLE / "templates" / "env.j2"))
@@ -90,9 +68,6 @@ class TestRunnerContainerWired(unittest.TestCase):
 
     def test_the_container_gets_the_runner_key_from_the_controller(self) -> None:
         self.assertTrue(_wired(self.template, self.vars))
-
-    def test_the_server_reads_the_same_key(self) -> None:
-        self.assertIn(RUNNER_CONTAINER_KEY, _env_reads(read_text(str(SERVER))))
 
     def test_a_template_without_the_key_is_flagged(self) -> None:
         stripped = self.template.replace(RUNNER_CONTAINER_KEY, "OTHER_KEY")

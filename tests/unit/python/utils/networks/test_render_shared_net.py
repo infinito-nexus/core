@@ -1,7 +1,9 @@
+# covers: ansible.cfg
 from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import (
     _own_shared_net_provider,
     _suppress_default,
@@ -65,7 +67,7 @@ class TestOwnSharedNetProvider(unittest.TestCase):
         self.assertFalse(_own_shared_net_provider(consumer, "baserow", _entity_name))
         self.assertFalse(_own_shared_net_provider([], "seaweedfs", _entity_name))
 
-    def test_compose_default_drops_name_and_subnet(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_compose_default_drops_name_and_subnet(self):
         rendered = render_compose_networks(
             application_id="web-svc-seaweedfs",
             deployment_mode="compose",
@@ -76,12 +78,11 @@ class TestOwnSharedNetProvider(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("  seaweedfs:\n    external: true", rendered)
-        self.assertIn("  default:\n    driver: bridge", rendered)
-        self.assertNotIn("192.168.206", rendered)
-        self.assertNotIn("name: seaweedfs", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["seaweedfs"], {"external": True})
+        self.assertEqual(networks["default"], {"driver": "bridge"})
 
-    def test_swarm_default_is_nameless_overlay(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_swarm_default_is_nameless_overlay(self):
         rendered = render_compose_networks(
             application_id="web-svc-seaweedfs",
             deployment_mode="swarm",
@@ -90,9 +91,10 @@ class TestOwnSharedNetProvider(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("  seaweedfs:\n    external: true", rendered)
-        self.assertIn("  default:\n    driver: overlay", rendered)
-        self.assertNotIn("name: seaweedfs", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["seaweedfs"], {"external": True})
+        self.assertEqual(networks["default"]["driver"], "overlay")
+        self.assertNotIn("name", networks["default"])
 
     def test_main_publishes_alias_sidecar_does_not(self):
         kwargs = {

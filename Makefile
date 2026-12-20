@@ -17,6 +17,10 @@ ifdef job
 export INFINITO_POOL_JOB := $(job)
 endif
 
+ifeq ($(ledger),off)
+export INFINITO_TEST_LEDGER := false
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: act-debug
@@ -182,6 +186,14 @@ cache-status:
 cheat:
 	@bash scripts/make/cheatsheet.sh
 
+.PHONY: ci-custom-roles-setup
+# Walk through the read-only GitHub App and the protected custom-roles environment whose private custom roles a manual CI run pulls.
+# Usage: make ci-custom-roles-setup [repo=infinito-nexus/core] [app=<slug>]
+# Param repo: owner/repo the CI runs in; its custom-roles environment is written.
+# Param app: slug of the read-only GitHub App installed on the private repositories only. Empty: asked.
+ci-custom-roles-setup:
+	@"$${PYTHON}" -m cli.meta.ci.custom_roles.wizard --repo '$(or $(repo),infinito-nexus/core)' --app '$(app)'
+
 .PHONY: ci-retrigger
 # Retrigger the hard-failed selections of the branch's runs axis-exact as the priority line: print it, or dispatch it and append the run to the ledger.
 # Usage: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]
@@ -191,6 +203,14 @@ cheat:
 ci-retrigger:
 	@test -n '$(ledger)' || { echo 'ledger must be set: make ci-retrigger ledger=<path> [runs="<url|id> ..."] [dispatch=true]' >&2; exit 2; }
 	@"$${PYTHON}" -m cli.administration.deploy.ci.trigger --failed --strict --ledger '$(ledger)' $(foreach run,$(runs),--run '$(run)') $(if $(filter true,$(dispatch)),,--print)
+
+.PHONY: ci-sync-main-token-setup
+# Walk through the fine-grained token the Sync main job of a fork pushes with and store it as the fork's CI_SYNC_MAIN_TOKEN secret.
+# Usage: make ci-sync-main-token-setup repo=<owner>/<fork>
+# Param repo: owner/repo of the fork whose main is synced.
+ci-sync-main-token-setup:
+	@test -n '$(repo)' || { echo 'repo must be set: make ci-sync-main-token-setup repo=<owner>/<fork>' >&2; exit 2; }
+	@"$${PYTHON}" -m cli.meta.ci.sync_main_token --repo '$(repo)'
 
 .PHONY: ci-wait
 # Wait for an external CI state (a job log, a run end or a check) with a fixed poll interval and timeout, so no routine needs its own shell loop.
@@ -712,6 +732,17 @@ install-venv: install-system-python
 iterate-plan:
 	@"$${PYTHON}" -m cli.meta.ci.iterate $(if $(base),--base "$(base)") $(if $(head),--head "$(head)") $(if $(loop),--loop "$(loop)") $(if $(disable),--disable "$(disable)") $(if $(timings),--timings "$(timings)") $(if $(format),--format "$(format)")
 
+.PHONY: kernel-devices-load
+# Load the kernel modules behind the device nodes the roles of a deploy require, before its stack starts.
+# Param APPS: space-separated role ids whose meta/services.yml requires_devices name the devices
+kernel-devices-load:
+	@devices="$$("$${PYTHON}" -m utils.roles.devices roles $(APPS))" || exit 1; \
+	if [ -z "$${devices}" ]; then \
+		echo "kernel-devices-load: $(APPS) require no device node, nothing to load"; \
+	else \
+		sudo bash scripts/system/kernel/devices/load.sh / $${devices}; \
+	fi
+
 .PHONY: kernel-loop-load
 # Load the kernel loop driver the swarm backup DR drill needs.
 # Note: run this on the host; container environments have no modprobe.
@@ -963,12 +994,12 @@ role-skeleton-samples: install
 	@"$${PYTHON}" -m cli.contributing.role.skeleton.samples
 
 .PHONY: roles-clean
-# Remove every custom role (roles/web-app-cst-*) a pull placed in this checkout and nothing else.
+# Remove every external role a pull placed in this checkout, and its .git/info/exclude line, and nothing else.
 roles-clean:
 	@"$${PYTHON}" -m cli.administration.roles.clean
 
 .PHONY: roles-pull
-# Pull the custom roles (web-app-cst-*) meta/custom_roles.yml pins and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
+# Pull the external roles meta/official_roles.yml bundles and an inventory declares into roles/ without deploying, removing the ones neither declares any more.
 # Usage: make roles-pull [inventory=<path>]
 # Example: make roles-pull inventory=inventories/production/devices.yml
 # Note: without inventory only the pinned roles that are missing or pinned differently are placed and nothing is removed; test, lint and compose-up run it that way.
@@ -983,8 +1014,9 @@ roles-pull: install
 # Param keep: true keeps the last entry's swarm cluster, green or failed, because every swarm-zombie run first reclaims the lab subnet and the act outer container an earlier entry kept; empty or false lets swarm-zombie release it once its rescue bundle is on the host.
 # Param disable: optional comma-separated provider keys removed from the test inventory (e.g. matomo,dashboard,prometheus,email,design).
 # Param preflight: false skips the disk pre-flight of every swarm-zombie run the roundtrip starts.
+# Param log_dir: optional directory for the per-step logs (default TMPDIR, else /tmp).
 roundtrip:
-	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' preflight='$(preflight)' bash scripts/tests/deploy/roundtrip.sh
+	@apps='$(apps)' modes='$(modes)' keep='$(keep)' disable='$(disable)' preflight='$(preflight)' log_dir='$(log_dir)' bash scripts/tests/deploy/roundtrip.sh
 
 .PHONY: runner-ci-deploy
 # Provision self-hosted CI runner instances on a remote host.
@@ -1248,6 +1280,16 @@ test-main-merged:
 # Verify every commit an in-progress merge brings in (HEAD..MERGE_HEAD) is signed (commit-msg gate).
 test-merge-signed:
 	@bash scripts/git/assert/merge_signed.sh
+
+.PHONY: test-observe-unit
+# Record what each Python unit test file reads and propose its covers: line.
+# Param observe: empty prints proposals, check fails on an undeclared read, write writes them
+# Param test_paths: space-separated files or directories limiting the suite
+test-observe-unit: install
+	@INFINITO_TEST_TYPE="unit" \
+	passledger_observe="$(observe)" \
+	test_paths="$(test_paths)" \
+	bash scripts/tests/code/wrapper.sh scripts/tests/unit/observe.sh
 
 .PHONY: test-oracle
 # Run the suite whose verdict comes from a model (not part of the `test` fan-out).

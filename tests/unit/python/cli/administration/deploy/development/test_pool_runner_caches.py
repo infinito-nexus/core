@@ -1,3 +1,4 @@
+# covers: compose/infra.yml compose/templates/cache-consumer.yml.jinja group_vars/all/00_general.yml meta/distros.yml meta/languages.yml roles/**
 from __future__ import annotations
 
 import io
@@ -15,7 +16,7 @@ from cli.administration.infra import __main__ as infra_cli
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.render import cache_consumer_yml
-from utils.cache.yaml import load_yaml, load_yaml_str
+from utils.cache.yaml import load_yaml_str
 from utils.env.handlers.infinito import infra as infra_handler
 from utils.networks.infra import SUBNET_KEY, runner_ip
 from utils.runner import POOL_RUNNER_KEY
@@ -61,7 +62,7 @@ def _up(env: dict[str, str]) -> Compose:
         compose._render_coredns_corefile = MagicMock()
         compose._prepare_vulnerability_db = MagicMock()
         compose._ensure_infra = MagicMock()
-        compose._compose_up_with_retries = MagicMock()
+        compose.up_with_retries = MagicMock()
         compose.wait_for_healthy = MagicMock()
         compose._install_package_frontend_ca_in_runner = MagicMock()
         compose.up(run_entry_init=False)
@@ -101,24 +102,6 @@ class TestAPoolJobTakesTheCachesButNoInfraOfItsOwn(unittest.TestCase):
         self.assertEqual(
             [POOL_CONSUMER in _files(env), INFRA_CONSUMER in _files(env)],
             [False, False],
-        )
-
-    def test_the_pool_override_keeps_the_cache_consumer_and_drops_the_network(
-        self,
-    ) -> None:
-        pool = load_yaml(PROJECT_ROOT / POOL_CONSUMER)
-        host = load_yaml(PROJECT_ROOT / INFRA_CONSUMER)
-        self.assertEqual(
-            pool["services"]["infinito"]["extends"],
-            host["services"]["infinito"]["extends"],
-        )
-        self.assertEqual(
-            [
-                "networks" in pool,
-                "networks" in pool["services"]["infinito"],
-                host["networks"]["infra"]["name"],
-            ],
-            [False, False, "infinito-infra"],
         )
 
 

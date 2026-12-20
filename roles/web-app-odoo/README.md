@@ -1,36 +1,10 @@
 # Odoo ERP
 
-> **Deprecated.** Infinito.Nexus no longer supports Odoo and no longer tests this role; the default `INFINITO_LIFECYCLES` envelope keeps it out of every CI round. Its successor is [ERPNext](../web-app-erpnext/README.md). New deployments MUST NOT adopt Odoo and existing ones MUST migrate; [Migration to ERPNext](#migration-to-erpnext) maps every Odoo surface of this role to its replacement. The reason is [OCA/storage#703](https://github.com/OCA/storage/pull/703): the [OCA AI policy](https://github.com/OCA/.github/blob/master/AI_POLICY.md) forbids naming an AI tool in `Co-authored-by:` and makes its disclosure an optional trailer, so the authorship record of AI-assisted code names a human alone. Infinito.Nexus records AI co-authorship openly and cannot contribute upstream under that rule.
+> **Prefer [ERPNext](../web-app-erpnext/README.md).** Infinito.Nexus supports Odoo only temporarily and gives no guarantee for its security. The [OCA AI policy](https://github.com/OCA/.github/blob/master/AI_POLICY.md) blocks this project from contributing AI-assisted fixes to the OCA modules this role needs ([OCA/storage#703](https://github.com/OCA/storage/pull/703)), so security fixes depend on the OCA maintainers alone. [alternatives.md](alternatives.md) explains the decision, compares both roles and maps every Odoo surface to ERPNext.
 
 ## Description
 
 Deploy and manage [Odoo](https://www.odoo.com/), a comprehensive open-source enterprise resource planning (ERP) solution within the Infinito.Nexus ecosystem. Odoo provides a fully integrated suite of business applications including CRM, sales, inventory, accounting, HR, marketing, and website tools.
-
-## Migration to ERPNext
-
-ERPNext covers the ERP core of this role on its own; the other Infinito.Nexus apps cover what Odoo bundles beyond it. Every row names the Odoo surface this role actually ships, its replacement, and the gap that remains.
-
-| Odoo surface in this role | Replacement | How it replaces it | Gap |
-|---|---|---|---|
-| `crm` | [ERPNext](../web-app-erpnext/README.md) CRM | Lead, Opportunity, Customer and Prospect doctypes with pipeline and conversion into quotations | none for the ERP pipeline; [EspoCRM](../web-app-espocrm/README.md) or [SuiteCRM](../web-app-suitecrm/README.md) when a standalone sales CRM is wanted |
-| `contacts` | [ERPNext](../web-app-erpnext/README.md) | Contact, Address, Customer and Supplier records shared by every ERPNext module | none |
-| `sale_management` | [ERPNext](../web-app-erpnext/README.md) Selling | Quotation, Sales Order, Delivery Note and Sales Invoice in one chain | none |
-| `account` | [ERPNext](../web-app-erpnext/README.md) Accounting | chart of accounts, journal and payment entries, bank reconciliation, multi-currency, multi-company; every deploy seeds the Company, the fiscal year, the VAT 19 %, 7 %, 20 %, Reverse Charge and Export accounts and a cash account | none; this role seeds no company or taxes at all |
-| `stock` | [ERPNext](../web-app-erpnext/README.md) Stock | warehouses, stock entries, batch and serial numbers, pick lists, barcodes, reorder levels | none; [Snipe-IT](../web-app-snipe-it/README.md) for IT asset tracking |
-| `project` | [ERPNext](../web-app-erpnext/README.md) Projects | Project, Task and Timesheet with billing of timesheets into Sales Invoices | Gantt and agile boards: [OpenProject](../web-app-openproject/README.md) or [Taiga](../web-app-taiga/README.md) |
-| `website` | [WordPress](../web-app-wordpress/README.md), [Joomla](../web-app-joomla/README.md) or [Hugo](../web-app-hugo/README.md) | dedicated CMS with SSO; ERPNext itself still serves web pages and web forms | none |
-| website shop (README feature, no module installed) | [Shopware](../web-app-shopware/README.md); [Pretix](../web-app-pretix/README.md) for tickets | dedicated storefront with OIDC admin login | none; this role installs no e-commerce module |
-| `mail` | [ERPNext](../web-app-erpnext/README.md) `email_account` addon | outbound Email Account against the platform SMTP endpoint | inbound IMAP into Communication is a deferred follow-up |
-| `auth_oauth` (Keycloak SSO) | [ERPNext](../web-app-erpnext/README.md) `social_login_key` addon | Frappe Social Login Key against the shared Keycloak client, Keycloak groups mapped onto ERPNext roles on every login | none; ERPNext also maps roles, which this role does not |
-| LDAP login (`res_company_ldap`) | [ERPNext](../web-app-erpnext/README.md) LDAP Settings | LDAP Settings doctype configured when `svc-db-openldap` is present | login with user auto-creation is a deferred follow-up; until then sign in through Keycloak, which federates the same directory |
-| S3 attachments (`fs_attachment_s3`) | [Nextcloud](../web-app-nextcloud/README.md) or [OpenCloud](../web-app-opencloud/README.md) for documents | ERPNext keeps attachments in its own volume, backed up like every other volume | no S3 offload for ERPNext attachments yet |
-| `nextcloud_odoo_integration` (disabled, paid Odoo Apps store) | [Nextcloud](../web-app-nextcloud/README.md) | files and documents live in Nextcloud directly | none; the bridge was never enabled |
-| Discuss and live chat (README feature) | [Matrix](../web-app-matrix/README.md), [Mattermost](../web-app-mattermost/README.md) | dedicated chat with SSO | none |
-| Marketing (README feature, no module installed) | [Listmonk](../web-app-listmonk/README.md), [OpenPost](../web-app-openpost/README.md), [Matomo](../web-app-matomo/README.md) | newsletters, social publishing and analytics | none |
-| HR (README feature, no module installed) | none yet | Frappe HRMS ships as a separate app outside the `frappe/erpnext` image | leave, payroll and recruiting need HRMS added to the image |
-| Automation rules | [n8n](../web-app-n8n/README.md); ERPNext Server Scripts behind `services.erpnext.server_scripts` | workflow automation across apps | none |
-
-The data itself moves by export and import: export customers, suppliers, items, the chart of accounts and open documents from Odoo as CSV and load them through ERPNext's Data Import tool; closed fiscal years stay readable in the Odoo backup.
 
 ## Overview
 

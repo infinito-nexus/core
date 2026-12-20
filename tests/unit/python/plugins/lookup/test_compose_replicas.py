@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/compose_replicas.py
 """Unit tests for the compose_replicas lookup plugin.
 
 Pins the SPOT contract for swarm replica calculation:

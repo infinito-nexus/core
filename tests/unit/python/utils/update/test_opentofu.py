@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 from __future__ import annotations
 
 import contextlib

@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/__init__.py tests/lint/ansible/roles/__init__.py tests/lint/ansible/roles/web-app/playwright/__init__.py tests/lint/ansible/roles/web-app/playwright/persona/__init__.py
 from __future__ import annotations
 
 import unittest

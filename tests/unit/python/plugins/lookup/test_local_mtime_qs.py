@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import os
 import tempfile
 import time

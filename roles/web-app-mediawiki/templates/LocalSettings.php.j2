@@ -111,7 +111,7 @@ $wgDBTableOptions = "ENGINE=InnoDB, DEFAULT CHARSET=binary";
 $wgSharedTables[] = "actor";
 
 ## Shared memory settings
-$wgMainCacheType = CACHE_ACCEL;
+$wgMainCacheType = {{ 'CACHE_DB' if IS_SWARM_MODE | bool else 'CACHE_ACCEL' }};
 $wgSessionCacheType = CACHE_DB;
 $wgMemCachedServers = [];
 

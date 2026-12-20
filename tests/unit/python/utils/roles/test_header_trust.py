@@ -1,3 +1,4 @@
+# covers: utils/roles/header_trust.py utils/roles/mapping.py
 """Unit tests for ``utils.roles.header_trust``."""
 
 from __future__ import annotations

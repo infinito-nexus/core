@@ -1,3 +1,4 @@
+# covers: utils/tests/pytest/longest_first.py
 """``utils.tests.pytest.longest_first`` hands the slowest loadscope scopes out first."""
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from utils.tests.pytest.longest_first import (
     junit_classname,
     longest_first,
     pytest_collection_modifyitems,
+    remembered_durations,
     scope_durations,
 )
 
@@ -83,6 +85,35 @@ class TestLongestFirst(unittest.TestCase):
             ],
         )
         self.assertEqual(item_counts(ITEMS)["tests.a.test_slow.TestSlow"], 2)
+
+    def test_a_selected_run_keeps_the_durations_of_scopes_it_did_not_run(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "unit.xml"
+            report.write_text(REPORT)
+            remembered_durations(report)
+            report.write_text(
+                "<testsuites><testsuite>"
+                '<testcase classname="tests.a.test_fast.TestFast" name="test_one" time="90"/>'
+                "</testsuite></testsuites>"
+            )
+            durations = remembered_durations(report)
+        self.assertEqual(
+            durations,
+            {
+                "tests.a.test_fast.TestFast": 90.0,
+                "tests.a.test_slow.TestSlow": 60.0,
+                "tests.a.test_many.TestMany": 5.0,
+            },
+        )
+
+    def test_a_corrupt_duration_store_falls_back_to_the_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "unit.xml"
+            report.write_text(REPORT)
+            Path(tmp, "unit.xml.durations.json").write_text("[1, 2")
+            self.assertEqual(remembered_durations(report), scope_durations(report))
 
     def test_an_unreadable_report_yields_no_durations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

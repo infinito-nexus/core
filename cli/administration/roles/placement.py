@@ -25,17 +25,23 @@ from typing import TYPE_CHECKING
 from yaml import YAMLError
 
 from utils.cache.yaml import load_yaml_tagged
-from utils.roles.custom import MANIFEST_FILE, CustomRoleError
+from utils.roles.custom import (
+    MANIFEST_FILE,
+    CustomRoleError,
+    deprecation_warning,
+    is_custom,
+)
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_VARS_MAIN
 
-from .declaration import PINNED_BY, read_declarations
+from .checkout.exclude import update_exclude
+from .declaration import PINNED_BY_ANY_REGISTRY, read_declarations
 from .inventory import is_host_list
 from .manifest import read_manifest
 from .marker import MARKER_FILE, custom_entries, is_placed, provenance, write_marker
 from .source import check, stage
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from .declaration import Source
 
@@ -44,53 +50,65 @@ _LEFT = "left in place, the pull did not place it"
 
 
 def pull(inventory: Path | None, roles_dir: Path, work_dir: Path) -> list[str]:
-    """Place the custom roles the manifest pins and *inventory* declares.
+    """Place the external roles the registry bundles, the unbundled registry
+    roles *inventory* names, and the private roles it declares.
+
+    Every placed path is written into ``.git/info/exclude``; each
+    ``web-app-cst-*`` role prints one deprecation warning on stderr.
 
     Args:
         inventory: the inventory file or directory, whose ``source`` of a
-            role overrides the manifest's and whose dropped roles are
+            role overrides the registry's and whose dropped roles are
             removed; ``None`` or an inline host list such as ``localhost,``
-            only places the manifest's roles that are missing or pinned
+            only places the registry's roles that are missing or pinned
             differently and removes nothing.
         roles_dir: the ``roles/`` of the core checkout that runs the deploy;
-            the manifest is the ``meta/custom_roles.yml`` beside it.
+            the registry is the ``meta/official_roles.yml`` beside it.
         work_dir: staging directory outside ``roles_dir`` on its filesystem.
 
     Returns:
         One line per placed, kept or removed role, naming its source and
-        resolved commit, and one per ``roles/web-app-cst-*`` entry the
-        pull left alone.
+        resolved commit, and one per external-role entry the pull left
+        alone.
 
     Raises:
         CustomRoleError: naming the group, or the file, that stops the run.
     """
-    pinned, errors = read_manifest(roles_dir.parent / MANIFEST_FILE, roles_dir)
+    registry, errors = read_manifest(roles_dir.parent / MANIFEST_FILE, roles_dir)
+    pinned = registry.pinned
     if inventory is None or is_host_list(inventory):
         _refuse(errors)
-        return _sync(pinned, roles_dir, work_dir)
+        _warn_deprecated(pinned)
+        return _excluded(roles_dir, _sync(pinned, roles_dir, work_dir))
     if not inventory.exists():
         raise CustomRoleError(
             f"inventory {inventory} is neither a file nor a directory"
         )
-    declared, inventory_errors = read_declarations(inventory, roles_dir, pinned)
+    declared, inventory_errors = read_declarations(
+        inventory, roles_dir, pinned, registry.listed, registry.unbundled
+    )
     _refuse([*errors, *inventory_errors])
     declared = {**pinned, **declared}
+    _warn_deprecated(declared)
     if not declared and not custom_entries(roles_dir):
         return []
+    unchanged = _unchanged(declared, roles_dir)
+    if unchanged is not None:
+        return _excluded(roles_dir, unchanged)
     with _locked(work_dir):
-        return _place(declared, roles_dir, work_dir, prune=True)
+        return _excluded(roles_dir, _place(declared, roles_dir, work_dir, prune=True))
 
 
 def clean(roles_dir: Path, work_dir: Path) -> list[str]:
-    """Remove every ``roles/web-app-cst-*`` directory the pull placed and nothing else.
+    """Remove every external role the pull placed, and its exclude line, and nothing else.
 
     Args:
         roles_dir: the role search directory.
         work_dir: staging directory outside ``roles_dir`` on its filesystem.
 
     Returns:
-        One line per ``roles/web-app-cst-*`` entry: removed, or left in
-        place because the pull did not place it.
+        One line per external-role entry: removed, or left in place because
+        the pull did not place it.
     """
     with _locked(work_dir):
         entries = custom_entries(roles_dir)
@@ -100,6 +118,7 @@ def clean(roles_dir: Path, work_dir: Path) -> list[str]:
             _rename_all(
                 [(entry, _retired(entry, work_dir, holders)) for entry in placed]
             )
+            _exclude(roles_dir, (), [entry.name for entry in placed])
         finally:
             _discard(holders)
     return [
@@ -113,72 +132,140 @@ def _refuse(errors: list[str]) -> None:
         raise CustomRoleError("\n".join(dict.fromkeys(errors)))
 
 
+def _excluded(roles_dir: Path, lines: list[str]) -> list[str]:
+    placed = [entry.name for entry in custom_entries(roles_dir) if is_placed(entry)]
+    _exclude(roles_dir, placed, ())
+    return lines
+
+
+def _exclude(roles_dir: Path, added: Iterable[str], removed: Iterable[str]) -> None:
+    try:
+        update_exclude(roles_dir, added, removed)
+    except OSError as exc:
+        print(
+            f"[WARN] cannot update the placed roles in the Git exclude file ({exc}); "
+            "git status is off for them until a pull can write it",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
+def _warn_deprecated(groups: Iterable[str]) -> None:
+    for group in sorted(filter(is_custom, groups)):
+        print(deprecation_warning(group), file=sys.stderr, flush=True)
+
+
 def _sync(pinned: dict[str, Source], roles_dir: Path, work_dir: Path) -> list[str]:
-    if not pinned:
-        return []
+    if not any(_due(roles_dir / group, source) for group, source in pinned.items()):
+        return _kept(pinned, roles_dir)
     with _locked(work_dir):
         due = {
             group: source
             for group, source in pinned.items()
             if _due(roles_dir / group, source)
         }
-        kept = [
-            f"{group}: kept as placed, {provenance(roles_dir / group)}"
-            for group in sorted(pinned)
-            if group not in due
-        ]
+        kept = _kept([group for group in pinned if group not in due], roles_dir)
         placed = _place(due, roles_dir, work_dir, prune=False) if due else []
     return sorted([*kept, *placed])
+
+
+def _kept(groups: Iterable[str], roles_dir: Path) -> list[str]:
+    return [
+        f"{group}: kept as placed, {provenance(roles_dir / group)}"
+        for group in sorted(groups)
+    ]
+
+
+def _unchanged(declared: dict[str, Source], roles_dir: Path) -> list[str] | None:
+    current = all(
+        source.pinned_commit is not None
+        and is_placed(roles_dir / group)
+        and provenance(roles_dir / group) == source.provenance(source.pinned_commit)
+        for group, source in declared.items()
+    )
+    undeclared = [
+        entry for entry in custom_entries(roles_dir) if entry.name not in declared
+    ]
+    if not current or any(is_placed(entry) for entry in undeclared):
+        return None
+    return sorted(
+        [
+            *_kept(declared, roles_dir),
+            *(f"{entry.name}: {_LEFT}" for entry in undeclared),
+        ]
+    )
 
 
 def _due(entry: Path, source: Source) -> bool:
     if not is_placed(entry):
         return True
     recorded = provenance(entry)
-    return recorded.endswith(PINNED_BY) and recorded != source.provenance(
-        str(source.pinned_commit)
-    )
+    return bool(
+        PINNED_BY_ANY_REGISTRY.search(recorded)
+    ) and recorded != source.provenance(str(source.pinned_commit))
 
 
 def _place(
     declared: dict[str, Source], roles_dir: Path, work_dir: Path, prune: bool
 ) -> list[str]:
-    entries = custom_entries(roles_dir)
-    for group, source in sorted(declared.items()):
-        check(group, source, entries, roles_dir)
-        _check_target(roles_dir / group)
-    undeclared = (
-        [entry for entry in entries if entry.name not in declared] if prune else []
-    )
+    undeclared = _checked(declared, roles_dir, prune)
     lines: list[str] = []
     staged: list[tuple[Path, Path]] = []
     holders: list[Path] = []
     try:
         for group, source in sorted(declared.items()):
             staging = _holder(work_dir, group, holders) / group
-            origin = stage(group, source, staging)
-            _check_role(group, staging)
-            write_marker(staging, group, origin.provenance, origin.version)
+            lines.append(_staged(group, source, staging))
             staged.append((staging, roles_dir / group))
-            lines.append(f"{group}: {origin.provenance}")
         for _staging, target in staged:
             _check_target(target)
         dropped = [entry for entry in undeclared if is_placed(entry)]
-        moves = [(entry, _retired(entry, work_dir, holders)) for entry in dropped]
-        for staging, target in staged:
-            if os.path.lexists(target):
-                moves.append((target, _retired(target, work_dir, holders)))
-            moves.append((staging, target))
-        _rename_all(moves)
+        _exclude(roles_dir, sorted(declared), ())
+        _rename_all(_moves(dropped, staged, work_dir, holders))
+        _exclude(roles_dir, (), [entry.name for entry in dropped])
     finally:
         _discard(holders)
-    lines.extend(
+    return sorted([*lines, *_outcomes(undeclared, dropped)])
+
+
+def _checked(declared: dict[str, Source], roles_dir: Path, prune: bool) -> list[Path]:
+    entries = custom_entries(roles_dir)
+    for group, source in sorted(declared.items()):
+        check(group, source, entries, roles_dir)
+        _check_target(roles_dir / group)
+    if not prune:
+        return []
+    return [entry for entry in entries if entry.name not in declared]
+
+
+def _outcomes(undeclared: list[Path], dropped: list[Path]) -> list[str]:
+    return [
         f"{entry.name}: removed, the inventory no longer declares it"
         if entry in dropped
         else f"{entry.name}: {_LEFT}"
         for entry in undeclared
-    )
-    return sorted(lines)
+    ]
+
+
+def _staged(group: str, source: Source, staging: Path) -> str:
+    origin = stage(group, source, staging)
+    _check_role(group, staging)
+    write_marker(staging, group, origin.provenance, origin.version, origin.commit)
+    return f"{group}: {origin.provenance}"
+
+
+def _moves(
+    dropped: list[Path],
+    staged: list[tuple[Path, Path]],
+    work_dir: Path,
+    holders: list[Path],
+) -> list[tuple[Path, Path]]:
+    moves = [(entry, _retired(entry, work_dir, holders)) for entry in dropped]
+    for staging, target in staged:
+        if os.path.lexists(target):
+            moves.append((target, _retired(target, work_dir, holders)))
+        moves.append((staging, target))
+    return moves
 
 
 def _check_target(target: Path) -> None:

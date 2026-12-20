@@ -1,3 +1,4 @@
+# covers: tests/utils/unprivileged.py utils/env/runtime.py
 """Unit tests for :mod:`utils.env.runtime`.
 
 Each helper resolves a single piece of host context. Tests mock the

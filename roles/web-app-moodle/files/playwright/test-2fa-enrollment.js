@@ -93,7 +93,7 @@ async function configure(page, base, section, values, restore) {
  * @param {import('@playwright/test').Page} page page of a signed-in administrator
  * @param {string} base Moodle base URL
  * @param {string} username login name of the new account
- * @param {string} label words its last name carries, the search key of the cohort form included
+ * @param {string} label its last name, starting with the search key of the cohort form because Moodle's user selector matches from the start of a name
  * @returns {Promise<{id: number, username: string, password: string}>} the created account
  */
 async function createAccount(page, base, username, label) {
@@ -116,6 +116,34 @@ async function createAccount(page, base, username, label) {
   const users = await ajax(page, "core_user_get_users_by_field", { field: "username", values: [username] });
   expect(users, `the administrator must create ${username}`).toHaveLength(1);
   return { id: users[0].id, username, password };
+}
+
+/**
+ * @param {import('@playwright/test').Page} page page of a signed-in administrator
+ * @param {string} base Moodle base URL
+ * @param {number} cohortId cohort that receives the accounts
+ * @param {string} key search key that starts the last name of every account and of no other one
+ * @param {Array<{id: number, username: string}>} accounts accounts to add
+ */
+async function addToCohort(page, base, cohortId, key, accounts) {
+  await gotoOnion(page, `${base}/cohort/assign.php?id=${cohortId}`, { waitUntil: "domcontentloaded" });
+  const searched = page.waitForResponse(
+    (response) => response.url().endsWith("/user/selector/search.php") && new URLSearchParams(response.request().postData() ?? "").get("search") === key,
+    ACTION,
+  );
+  await page.locator("#addselect_searchtext").pressSequentially(key);
+  const { results } = await (await searched).json();
+  const ascending = (left, right) => left - right;
+  expect(
+    results.flatMap((group) => group.users.map((user) => Number(user.id))).sort(ascending),
+    `the potential users matching ${key} must be the probe accounts`,
+  ).toEqual(accounts.map((account) => account.id).sort(ascending));
+  await expect(page.locator("#addselect option"), `the potential users must show the search for ${key}`).toHaveCount(accounts.length, ACTION);
+  await page.locator("#addselect").selectOption(accounts.map((account) => String(account.id)), ACTION);
+  await page.locator("#add").click(ACTION);
+  for (const account of accounts) {
+    await expect(page.locator(`#removeselect option[value='${account.id}']`), `${account.username} must join the cohort`).toBeAttached(ACTION);
+  }
 }
 
 /**
@@ -183,7 +211,7 @@ exports.register = function (shared) {
     };
     try {
       for (const role of ["fresh", "existing", "administrator", "late"]) {
-        accounts.push(await createAccount(page, base, `infinito-2fa-${role}-${suffix}`, `2FA ${role} probe ${suffix}`));
+        accounts.push(await createAccount(page, base, `infinito-2fa-${role}-${suffix}`, `${suffix} 2FA ${role} probe`));
       }
       const [fresh, existing, administrator, late] = accounts;
 
@@ -197,16 +225,7 @@ exports.register = function (shared) {
       expect(cohort, "the administrator must create the probe cohort").toBeTruthy();
       cohortId = cohort.id;
 
-      await gotoOnion(page, `${base}/cohort/assign.php?id=${cohortId}`, { waitUntil: "domcontentloaded" });
-      await page.locator("#addselect_searchtext").pressSequentially(suffix);
-      for (const account of accounts) {
-        await expect(page.locator(`#addselect option[value='${account.id}']`), `the cohort must offer ${account.username}`).toBeAttached(ACTION);
-      }
-      await page.locator("#addselect").selectOption(accounts.map((account) => String(account.id)), ACTION);
-      await page.locator("#add").click(ACTION);
-      for (const account of accounts) {
-        await expect(page.locator(`#removeselect option[value='${account.id}']`), `${account.username} must join the cohort`).toBeAttached(ACTION);
-      }
+      await addToCohort(page, base, cohortId, suffix, accounts);
 
       const sesskey = await page.evaluate(() => window.M.cfg.sesskey);
       await gotoOnion(page, `${base}/admin/roles/admins.php?addusers=${administrator.id}&sesskey=${sesskey}`, { waitUntil: "domcontentloaded" });

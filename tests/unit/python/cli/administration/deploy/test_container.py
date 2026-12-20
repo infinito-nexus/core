@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/container/command.py
 import os
 import subprocess
 import sys

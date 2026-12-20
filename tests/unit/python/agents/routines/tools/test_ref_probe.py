@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/ref_probe.py
 """Unit test: the ref probe confirms a printed __file__ lies under the reference
 worktree, proving the negative control imported the ref's module."""
 

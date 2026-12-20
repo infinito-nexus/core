@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 # nocheck: workflow-references  fixture workflow names, not real files
 from __future__ import annotations
 

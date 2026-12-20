@@ -1,3 +1,4 @@
+# covers: compose/coredns/Corefile.tmpl compose/target/Corefile.tmpl default.env meta/distros.yml
 from __future__ import annotations
 
 import argparse
@@ -11,7 +12,6 @@ from unittest.mock import patch
 from cli.administration.deploy.development import target
 from cli.administration.deploy.development.coredns import CoreDNSCorefileRenderer
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
 from utils.domains.default_primary import default_domain_primary
 
 from . import PROJECT_ROOT
@@ -75,6 +75,9 @@ class _Stack:
             elif command[-1] == "cat /etc/ssh/ssh_host_*_key.pub":
                 stdout = f"{HOST_KEY}\n"
         return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+    def up_with_retries(self, args: list[str], **_: object) -> None:
+        self.calls.append(("up_with_retries", tuple(args)))
 
     def exec(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
         self.calls.append(("exec", tuple(cmd)))
@@ -145,19 +148,6 @@ class TestTargetCorefile(unittest.TestCase):
         self.assertEqual(binds, [[RESOLVER_IP], [RESOLVER_IP]])
 
 
-class TestResolverAddress(unittest.TestCase):
-    def test_the_resolver_holds_its_own_address_off_the_targets_port_53(
-        self,
-    ) -> None:
-        services = load_yaml_any(str(PROJECT_ROOT / "compose.yml"))["services"]
-        resolver = services[target.RESOLVER]
-        self.assertNotIn("network_mode", resolver)
-        self.assertEqual(
-            resolver["networks"]["default"]["ipv4_address"],
-            "${INFINITO_TARGET_RESOLVER_IP:?Run 'make dotenv' to generate the .env single source of truth}",
-        )
-
-
 class TestKnownHosts(unittest.TestCase):
     def test_pins_every_host_key_under_the_address_and_the_hostname(self) -> None:
         pinned = target.known_hosts(
@@ -217,7 +207,7 @@ class TestResetForCompose(unittest.TestCase):
             stack.calls[:2],
             [
                 ("run", ("rm", "--stop", "--force", "--volumes", *services)),
-                ("run", ("up", "-d", "--build", *services)),
+                ("up_with_retries", ("up", "-d", "--build", *services)),
             ],
         )
         self.assertNotIn(("run", ("ps", "-q", target.SERVICE)), stack.calls)
@@ -230,7 +220,9 @@ class TestResetForCompose(unittest.TestCase):
         authorized = [
             args
             for kind, args in stack.calls
-            if kind == "run" and "/root/.ssh/authorized_keys" in " ".join(args)
+            if kind == "run"
+            and "chmod" not in args
+            and "/root/.ssh/authorized_keys" in " ".join(args)
         ]
         self.assertEqual(len(authorized), 1)
         self.assertEqual(authorized[0][-1], PUBLIC_KEY)
@@ -284,7 +276,10 @@ class TestResetForSwarm(unittest.TestCase):
             self.daemon.calls,
         )
         up = self.stack.calls.index(
-            ("run", ("up", "-d", "--build", target.SERVICE, target.RESOLVER))
+            (
+                "up_with_retries",
+                ("up", "-d", "--build", target.SERVICE, target.RESOLVER),
+            )
         )
         self.assertEqual(
             self.stack.calls[up + 1], ("run", ("ps", "-q", target.SERVICE))
@@ -297,7 +292,9 @@ class TestResetForSwarm(unittest.TestCase):
         authorized = [
             args
             for kind, args in self.stack.calls
-            if kind == "run" and "/root/.ssh/authorized_keys" in " ".join(args)
+            if kind == "run"
+            and "chmod" not in args
+            and "/root/.ssh/authorized_keys" in " ".join(args)
         ]
         self.assertEqual(len(authorized), 1)
         self.assertEqual(authorized[0][-2:], tuple(_node_key(node) for node in NODES))

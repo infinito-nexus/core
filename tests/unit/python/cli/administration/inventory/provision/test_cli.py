@@ -1,3 +1,4 @@
+# covers: ansible.cfg cli/** group_vars/** meta/distros.yml roles/**
 from __future__ import annotations
 
 import contextlib

@@ -1,3 +1,4 @@
+# covers: roles/test-e2e-playwright/** tests/unit/*/roles/test-e2e-playwright/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import tempfile
 import unittest

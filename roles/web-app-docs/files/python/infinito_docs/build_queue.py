@@ -303,8 +303,10 @@ class Queue:
                     try:
                         self.fetch()
                     except (OSError, subprocess.SubprocessError) as exc:
+                        detail = (getattr(exc, "stderr", None) or "").strip()
                         print(
-                            f"fetch of {self.repository} failed: {exc}", file=sys.stderr
+                            f"fetch of {self.repository} failed: {exc} {detail}",
+                            file=sys.stderr,
                         )
                     next_fetch = time.monotonic() + interval
                 marker = self.next_free() if self._slot_free(slots) else None

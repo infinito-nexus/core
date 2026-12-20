@@ -53,6 +53,9 @@
           hint: check xwiki.cfg in image / password / Dockerfile build
   when: _super_check_ext.status != 200
 
+- name: "⏳ XWIKI | Let the distribution job finish before any content write"
+  include_tasks: utils/distribution_ready.yml
+
 - name: 📂 Load setup procedures for admin
   include_tasks: 03_administrator.yml
   when: not (XWIKI_SSO_ENABLED | bool)

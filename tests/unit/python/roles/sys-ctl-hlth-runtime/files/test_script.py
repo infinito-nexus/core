@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 from __future__ import annotations
 
 import contextlib
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main, mock
@@ -396,8 +398,11 @@ def _config(**overrides):
         "severity": SEVERITY,
         "fixed_only": True,
         "workers": 2,
+        "cpus": 2.0,
+        "mem_limit": "4g",
         "db_update": True,
         "trivy_unmatched_os": [],
+        "osv_db_max_age_hours": 6,
     }
     raw.update(overrides)
     return SCRIPT.scan_config(raw)
@@ -504,7 +509,7 @@ class TestNegativeControl(TestCase):
         self.assertEqual(
             failures,
             [
-                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4)"
+                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4) at Node.js"
             ],
         )
 
@@ -638,6 +643,62 @@ class TestScanConfig(TestCase):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "workers"):
             _config(workers=0)
 
+    def test_a_cpus_cap_that_is_no_positive_number_is_rejected(self):
+        for cpus in (0, 0.0, -1.0, True, "2.0"):
+            with (
+                self.subTest(cpus=cpus),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "cpus"),
+            ):
+                _config(cpus=cpus)
+
+    def test_a_missing_key_is_named_with_where_to_set_it(self):
+        for key in ("cpus", "mem_limit", "osv_db_max_age_hours"):
+            raw = {
+                "targets": ["host"],
+                "engines": ["grype"],
+                "severity": {"HIGH": "fail"},
+                "fixed_only": True,
+                "workers": 1,
+                "cpus": 1.0,
+                "mem_limit": "1g",
+                "db_update": True,
+                "trivy_unmatched_os": [],
+                "osv_db_max_age_hours": 6,
+            }
+            del raw[key]
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(
+                    SCRIPT.ConfigError, f"lacks {key}; set it in the --scan JSON"
+                ),
+            ):
+                SCRIPT.scan_config(raw)
+
+    def test_an_osv_database_age_that_is_no_positive_number_is_rejected(self):
+        for hours in (0, -6, True, "6", None):
+            with (
+                self.subTest(hours=hours),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "osv_db_max_age_hours"),
+            ):
+                _config(osv_db_max_age_hours=hours)
+
+    def test_a_memory_cap_that_is_no_positive_size_is_rejected(self):
+        for mem_limit in ("0g", "0", "4", "4gb", "-1g", "", 4, True):
+            with (
+                self.subTest(mem_limit=mem_limit),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "mem_limit"),
+            ):
+                _config(mem_limit=mem_limit)
+
+    def test_a_cap_of_none_leaves_the_engines_uncapped(self):
+        config = _config(cpus=None, mem_limit=None)
+        self.assertEqual((config.cpus, config.mem_limit), (None, None))
+
+    def test_a_memory_cap_with_a_unit_is_kept(self):
+        for mem_limit in ("4g", "1.5G", "512m"):
+            with self.subTest(mem_limit=mem_limit):
+                self.assertEqual(_config(mem_limit=mem_limit).mem_limit, mem_limit)
+
     def test_an_unmatched_os_entry_without_until_is_rejected(self):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "until"):
             _config(trivy_unmatched_os=[{"name": "centos", "version": "10"}])
@@ -684,6 +745,8 @@ class TestTrivyOsArgs(TestCase):
         root = Path(self.tmp.name)
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root,
             sbom=root,
             work=root,
@@ -791,6 +854,73 @@ class TestParsers(TestCase):
         SCRIPT.parse_osv(OSV_HOST, lambda path: seen.append(path) or "host")
         self.assertEqual(seen, [OSV_SOURCE])
 
+    def _detail(self, finding):
+        return SCRIPT.Verdict(
+            finding,
+            SCRIPT.host_target("node"),
+            (None, None),
+            None,
+            False,
+            "fail",
+        ).detail()
+
+    def test_trivy_location_is_the_pkg_path_before_the_result_target(self):
+        report = {
+            "Results": [
+                {
+                    "Target": "Go",
+                    "Vulnerabilities": [
+                        {
+                            "VulnerabilityID": "CVE-2026-1",
+                            "PkgName": "stdlib",
+                            "InstalledVersion": "1.23.0",
+                            "Severity": "HIGH",
+                            "PkgPath": "usr/bin/echo",
+                        },
+                        {
+                            "VulnerabilityID": "CVE-2026-2",
+                            "PkgName": "grpc",
+                            "InstalledVersion": "1.59.0",
+                            "Severity": "HIGH",
+                        },
+                    ],
+                }
+            ]
+        }
+        with_path, without_path = SCRIPT.parse_trivy(report, "host")
+        self.assertTrue(self._detail(with_path).endswith(" at usr/bin/echo"))
+        self.assertTrue(self._detail(without_path).endswith(" at Go"))
+
+    def test_grype_location_is_the_first_artifact_location(self):
+        report = json.loads(json.dumps(GRYPE_HOST))
+        report["matches"][0]["artifact"]["locations"] = [
+            {"path": "/usr/lib64/libssl.so.3"},
+            {"path": "/other"},
+        ]
+        finding = SCRIPT.parse_grype(report, "host")[0]
+        self.assertTrue(self._detail(finding).endswith(" at /usr/lib64/libssl.so.3"))
+
+    def test_osv_location_is_the_source_path(self):
+        finding = SCRIPT.parse_osv(OSV_HOST, lambda _path: "host")[0]
+        self.assertTrue(self._detail(finding).endswith(f" at {OSV_SOURCE}"))
+
+    def test_a_finding_without_a_location_has_no_at_suffix(self):
+        self.assertNotIn(" at ", self._detail(_finding()))
+
+    def test_findings_differing_only_in_location_dedupe_to_one(self):
+        first = _finding(location="/usr/bin/a")
+        second = _finding(location="/usr/bin/b")
+        self.assertEqual(first, second)
+        self.assertEqual(len({first, second}), 1)
+        judged = SCRIPT.verdicts(
+            [first, second],
+            {"host": SCRIPT.host_target("node")},
+            _config(),
+            _suppressions(),
+            TODAY,
+        )
+        self.assertEqual(len(judged), 1)
+
 
 class TestCvssSeverity(TestCase):
     def test_boundaries(self):
@@ -809,9 +939,83 @@ class TestCvssSeverity(TestCase):
                 self.assertEqual(SCRIPT.cvss_severity(score), severity)
 
 
+def _python_component(name, syft_id):
+    purl = f"pkg:pypi/{name}@1.0"
+    return {
+        "type": "library",
+        "name": name,
+        "purl": purl,
+        "bom-ref": f"{purl}?package-id={syft_id}",
+    }
+
+
+DISTRO_BUILD = "1.0-5+deb13u4"
+
+
+def _owned_by(parent_type, parent_version):
+    return {
+        "artifacts": [
+            {"id": "parent", "type": parent_type, "version": parent_version},
+            {"id": "pil", "type": "python", "version": "1.0"},
+            {"id": "wheel", "type": "python", "version": "1.0"},
+        ],
+        "artifactRelationships": [
+            {"parent": "parent", "child": "pil", "type": "ownership-by-file-overlap"},
+            {"parent": "parent", "child": "wheel", "type": "dependency-of"},
+        ],
+    }
+
+
+PYTHON_CYCLONEDX = {
+    "components": [
+        _python_component("pillow", "pil"),
+        _python_component("wheel", "wheel"),
+    ]
+}
+
+
+class TestOsvSbomOwnership(TestCase):
+    def _names(self, syft):
+        return [
+            c["name"] for c in SCRIPT.osv_sbom(PYTHON_CYCLONEDX, syft)["components"]
+        ]
+
+    def test_a_package_a_distro_package_owns_is_dropped(self):
+        for parent_type in ("deb", "rpm", "apk"):
+            with self.subTest(parent_type):
+                self.assertEqual(
+                    self._names(_owned_by(parent_type, DISTRO_BUILD)), ["wheel"]
+                )
+
+    def test_ownership_by_a_language_package_keeps_it(self):
+        self.assertEqual(
+            self._names(_owned_by("python", DISTRO_BUILD)), ["pillow", "wheel"]
+        )
+
+    def test_a_copy_vendored_at_its_own_version_is_kept(self):
+        self.assertEqual(
+            self._names(_owned_by("deb", "78.1.1-0.1")), ["pillow", "wheel"]
+        )
+
+    def test_a_bare_bom_ref_is_the_syft_id(self):
+        cdx = {
+            "components": [
+                {"name": "pillow", "purl": "pkg:pypi/pillow@1.0", "bom-ref": "pil"}
+            ]
+        }
+        self.assertEqual(
+            SCRIPT.osv_sbom(cdx, _owned_by("deb", DISTRO_BUILD))["components"], []
+        )
+
+    def test_an_owned_package_without_a_version_is_kept(self):
+        syft = _owned_by("deb", DISTRO_BUILD)
+        syft["artifacts"][1]["version"] = ""
+        self.assertEqual(self._names(syft), ["pillow", "wheel"])
+
+
 class TestOsvSbom(TestCase):
     def _purls(self):
-        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX)["components"]]
+        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX, {})["components"]]
 
     def test_a_deb_purl_names_the_source_package(self):
         self.assertTrue(
@@ -830,8 +1034,55 @@ class TestOsvSbom(TestCase):
         self.assertEqual(self._purls()[0], "pkg:npm/lodash@4.17.15")
 
     def test_the_input_is_not_changed(self):
-        SCRIPT.osv_sbom(CYCLONEDX)
+        SCRIPT.osv_sbom(CYCLONEDX, {})
         self.assertIn("libssl3@", CYCLONEDX["components"][1]["purl"])
+
+    def test_only_components_osv_can_match_are_kept(self):
+        files = [
+            {"type": "file", "name": f"/usr/lib/f{index}", "bom-ref": f"f{index}"}
+            for index in range(3)
+        ]
+        cpe_only = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        document = {**CYCLONEDX, "components": [*CYCLONEDX["components"], *files]}
+        document["components"].append(cpe_only)
+        kept = SCRIPT.osv_sbom(document, {})["components"]
+        self.assertEqual(
+            [c["name"] for c in kept],
+            [c["name"] for c in document["components"] if "purl" in c or "cpe" in c],
+        )
+        self.assertIn(cpe_only, kept)
+
+    def test_a_nested_unmatchable_component_is_dropped(self):
+        parent = {
+            "type": "library",
+            "name": "app",
+            "purl": "pkg:npm/app@1.0.0",
+            "components": [{"type": "file", "name": "/srv/app/index.js"}],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
+        self.assertEqual([c["name"] for c in kept], ["app"])
+        self.assertNotIn("components", kept[0])
+
+    def test_a_matchable_child_of_an_unmatchable_parent_is_kept(self):
+        child = {
+            "type": "library",
+            "name": "left-pad",
+            "purl": "pkg:npm/left-pad@1.3.0",
+        }
+        grandchild = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
+        parent = {
+            "type": "file",
+            "name": "/srv/app",
+            "components": [
+                child,
+                {"type": "file", "name": "/srv/app/lib", "components": [grandchild]},
+            ],
+        }
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
+        self.assertEqual(kept, [child, grandchild])
+
+    def test_a_document_without_components_stays_without(self):
+        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}, {}))
 
 
 class TestThreshold(TestCase):
@@ -1171,6 +1422,11 @@ class FakeEngines:
                 self.active -= 1
 
     def _write(self, argv):
+        mounts = {
+            argv[index + 1].split(":")[1]: Path(argv[index + 1].split(":")[0])
+            for index, arg in enumerate(argv)
+            if arg == "-v"
+        }
         for index, arg in enumerate(argv):
             if arg in ("--output", "--file", "--output-file"):
                 name = Path(argv[index + 1]).name
@@ -1179,9 +1435,9 @@ class FakeEngines:
                     json.dumps(report), encoding="utf-8"
                 )
             if arg.startswith(("syft-json=", "cyclonedx-json=")):
-                name = Path(arg.split("=", 1)[1]).name
-                document = SYFT_PHP_IMAGE if name.endswith("syft.json") else CYCLONEDX
-                (self.layout.sbom / name).write_text(
+                written = Path(arg.split("=", 1)[1])
+                document = SYFT_PHP_IMAGE if arg.startswith("syft") else CYCLONEDX
+                (mounts[str(written.parent)] / written.name).write_text(
                     json.dumps(document), encoding="utf-8"
                 )
 
@@ -1194,6 +1450,8 @@ class TestScan(TestCase):
             (root / name).mkdir()
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root / "db",
             sbom=root / "sbom",
             work=root / "work",
@@ -1210,7 +1468,11 @@ class TestScan(TestCase):
         runner = FakeEngines(self.layout, reports, fail=fail, image_ids=image_ids)
         with mock.patch.object(SCRIPT, "pause") as self.pauses:
             findings, errors = SCRIPT.scan(
-                self.targets, config, self.images, self.layout, runner
+                self.targets,
+                config,
+                SCRIPT.Engines(self.images, runner),
+                self.layout,
+                "",
             )
         return findings, errors, runner
 
@@ -1241,7 +1503,11 @@ class TestScan(TestCase):
 
         with mock.patch.object(SCRIPT, "pause"):
             _findings, errors = SCRIPT.scan(
-                self.targets, _config(targets=["host"]), self.images, self.layout, flaky
+                self.targets,
+                _config(targets=["host"]),
+                SCRIPT.Engines(self.images, flaky),
+                self.layout,
+                "",
             )
         self.assertEqual((len(attempts), errors), (2, []))
 
@@ -1375,7 +1641,9 @@ class TestScan(TestCase):
         self._pinned_container_scan(trivy_id="")
         _findings, errors, runner = self._pinned_container_scan(trivy_id="")
         self.assertEqual((len(self._trivy_calls(runner)), errors), (1, []))
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        self.assertFalse(
+            SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy").exists()
+        )
 
     def test_a_failed_trivy_run_leaves_no_report_to_reuse(self):
         self.targets = [CENTOS_TARGET]
@@ -1384,7 +1652,9 @@ class TestScan(TestCase):
             trivy_id="sha256:trivy-1", fail=("--image-src",)
         )
         self.assertTrue(errors)
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        self.assertFalse(
+            SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy").exists()
+        )
         _findings, _errors, runner = self._pinned_container_scan(
             trivy_id="sha256:trivy-1"
         )
@@ -1403,14 +1673,18 @@ class TestScan(TestCase):
                 len([call for call in runner.calls if "rootfs" in call]), 1
             )
 
-    def test_the_reused_trivy_report_survives_the_sbom_prune(self):
+    def test_a_reused_trivy_report_survives_the_prune_until_it_ages_out(self):
         self.targets = [CENTOS_TARGET]
         self._provide_trivy_database()
         self._pinned_container_scan(trivy_id="sha256:trivy-1")
-        SCRIPT.prune_sboms(self.layout, [CENTOS_TARGET])
-        self.assertTrue(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).is_file())
-        SCRIPT.prune_sboms(self.layout, [])
-        self.assertFalse(SCRIPT.trivy_cache_path(self.layout, CENTOS_TARGET).exists())
+        report = SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, "trivy")
+        _age(report)
+        self._pinned_container_scan(trivy_id="sha256:trivy-1")
+        SCRIPT.prune_sboms(self.layout)
+        self.assertTrue(report.is_file())
+        _age(report)
+        SCRIPT.prune_sboms(self.layout)
+        self.assertFalse(report.exists())
 
     def test_the_provided_trivy_database_is_read_from_memory_cache(self):
         step = SCRIPT.trivy_step(
@@ -1424,8 +1698,12 @@ class TestScan(TestCase):
 
     def test_a_centos_10_image_runs_trivy_on_its_library_packages_only(self):
         self.targets = [CENTOS_TARGET]
+        syft_id = "sha256:syft-1"
+        published = dataclasses.replace(
+            self.layout, sbom_tag=SCRIPT.sbom_fingerprint(self.layout, syft_id)
+        )
         for path, document in zip(
-            SCRIPT.sbom_paths(self.layout, CENTOS_TARGET),
+            SCRIPT.sbom_paths(published, CENTOS_TARGET),
             (SYFT_PHP_IMAGE, CENTOS_10),
             strict=True,
         ):
@@ -1435,7 +1713,9 @@ class TestScan(TestCase):
         ]
         with contextlib.redirect_stdout(io.StringIO()):
             _findings, errors, runner = self._scan(
-                _config(targets=["container"], trivy_unmatched_os=unmatched), {}
+                _config(targets=["container"], trivy_unmatched_os=unmatched),
+                {},
+                image_ids={self.images["syft"]: syft_id},
             )
         (trivy,) = [call for call in runner.calls if "--image-src" in call]
         self.assertEqual(
@@ -1530,6 +1810,12 @@ class TestScan(TestCase):
         self.assertEqual(errors, ["trivy host node: no result within 5s"])
 
 
+def _age(*paths):
+    unused = Path(paths[0]).stat().st_mtime - SCRIPT.SBOM_RETENTION_SECONDS - 60
+    for path in paths:
+        os.utime(path, (unused, unused))
+
+
 def _step(label, *, accept=SCRIPT.SUCCESS, scratch="tmp-x", reads_image=False):
     return SCRIPT.Step(label, ("x",), accept, scratch, reads_image)
 
@@ -1588,6 +1874,8 @@ class TestScratch(TestCase):
             (root / name).mkdir()
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=root / "db",
             sbom=root / "sbom",
             work=root / "work",
@@ -1607,7 +1895,7 @@ class TestScratch(TestCase):
         runner = ExportingEngines(self.layout, reports or {}, fail=fail)
         with mock.patch.object(SCRIPT, "pause"):
             _findings, errors = SCRIPT.scan(
-                targets, config, self.images, self.layout, runner
+                targets, config, SCRIPT.Engines(self.images, runner), self.layout, ""
             )
         return runner, errors
 
@@ -1638,9 +1926,11 @@ class TestScratch(TestCase):
                 )
                 self.assertEqual(errors, [])
                 self.assertEqual(runner.exports, 0)
-                self.assertEqual(
-                    sorted(path.name for path in self.layout.sbom.glob("*.cdx.json")),
-                    ["a.cdx.json", "b.cdx.json", "c.cdx.json", "host.cdx.json"],
+                self.assertTrue(
+                    all(
+                        (self.layout.work / f"{key}.cdx.json").is_file()
+                        for key in ("a", "b", "c", "host")
+                    )
                 )
                 self.assertEqual(self._left_on_disk(), [])
 
@@ -1648,9 +1938,9 @@ class TestScratch(TestCase):
         runner = ExportingEngines(None, {})
         real_scan = SCRIPT.scan
 
-        def scan(targets, config, images, layout, engines):
-            engines.layout = layout
-            return real_scan(targets, config, images, layout, engines)
+        def scan(targets, config, engines, layout, verdict):
+            engines.runner.layout = layout
+            return real_scan(targets, config, engines, layout, verdict)
 
         cache = Path(tempfile.mkdtemp(dir=self.tmp.name))
         with (
@@ -1667,6 +1957,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -1771,6 +2062,7 @@ class TestScratch(TestCase):
                 self.images,
                 _suppressions(),
                 cache,
+                cache / "sbom",
                 cache / "db",
                 [],
                 [],
@@ -1802,6 +2094,8 @@ class TestImageReadsAcrossNodes(TestCase):
             (self.root / node / part).mkdir(parents=True)
         return SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=databases,
             sbom=self.root / node / "sbom",
             work=self.root / node / "work",
@@ -1814,9 +2108,11 @@ class TestImageReadsAcrossNodes(TestCase):
         _findings, errors = SCRIPT.scan(
             SCRIPT.container_targets([_container(node, image=f"sha256:{node}")]),
             _config(targets=["container"], engines=["syft", "grype"]),
-            {engine: f"{engine}:1" for engine in SCRIPT.ENGINES},
+            SCRIPT.Engines(
+                {engine: f"{engine}:1" for engine in SCRIPT.ENGINES}, runner
+            ),
             self._layout(node, databases),
-            runner,
+            "",
         )
         return errors
 
@@ -1949,9 +2245,9 @@ class TestSandboxNode(TestCase):
         runner = SandboxNodeEngines(None, {})
         real_scan = SCRIPT.scan
 
-        def scan(targets, config, images, layout, engines):
-            engines.layout = layout
-            return real_scan(targets, config, images, layout, engines)
+        def scan(targets, config, engines, layout, verdict):
+            engines.runner.layout = layout
+            return real_scan(targets, config, engines, layout, verdict)
 
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "cache"
@@ -1970,6 +2266,7 @@ class TestSandboxNode(TestCase):
                     {engine: f"{engine}:1" for engine in SCRIPT.ENGINES},
                     _suppressions(),
                     cache,
+                    cache / "sbom",
                     cache / "db",
                     [],
                     [],
@@ -1999,7 +2296,11 @@ class TestSandboxNode(TestCase):
         self.assertIn(SandboxNodeEngines.SOCKET, syft)
         self.assertEqual(syft[syft.index("--runtime") + 1], "runc")
         self.assertEqual(
-            output,
+            "".join(
+                line
+                for line in output.splitlines(keepends=True)
+                if not line.startswith("⏱️")
+            ),
             "ℹ️ syft exports container images instead of mounting them: Docker "
             "29.1.3 names an image mount's layer beyond 255 characters, fixed in "
             "29.1.4\n",
@@ -2186,6 +2487,8 @@ class TestCommands(TestCase):
     def setUp(self):
         self.layout = SCRIPT.Layout(
             runtime=("container", "run"),
+            cpus=2.0,
+            mem_limit="4g",
             databases=Path("/var/cache/v/db"),
             sbom=Path("/var/cache/v/sbom"),
             work=Path("/var/cache/v/run"),
@@ -2222,6 +2525,51 @@ class TestCommands(TestCase):
                 self.assertIn("TMPDIR=/work/tmp-x", argv)
                 self.assertIn("/var/cache/v/run:/work", argv)
 
+    def _option(self, engine, option, available):
+        with mock.patch.object(
+            SCRIPT.os, "sched_getaffinity", return_value=set(range(available))
+        ):
+            argv = SCRIPT.run_argv(
+                self.layout,
+                engine,
+                f"{engine}:1",
+                [],
+                target=self.host,
+                extra_env={},
+                scratch="tmp-x",
+            )
+        return argv[argv.index(option) + 1]
+
+    def test_every_engine_container_runs_under_the_cpu_and_memory_caps(self):
+        for engine in ("trivy", "grype", "osv", "syft"):
+            with self.subTest(engine=engine):
+                self.assertEqual(self._option(engine, "--cpus", 20), "2.0")
+                self.assertEqual(self._option(engine, "--memory", 20), "4g")
+
+    def test_the_cpu_cap_never_exceeds_the_cpus_of_the_node(self):
+        self.assertEqual(self._option("syft", "--cpus", 1), "1")
+
+    def test_a_cap_of_none_adds_no_flag(self):
+        for cpus, mem_limit, absent in (
+            (None, None, {"--cpus", "--memory"}),
+            (None, "4g", {"--cpus"}),
+            (2.0, None, {"--memory"}),
+        ):
+            layout = dataclasses.replace(self.layout, cpus=cpus, mem_limit=mem_limit)
+            for engine in ("trivy", "grype", "osv", "syft"):
+                with self.subTest(engine=engine, cpus=cpus, mem_limit=mem_limit):
+                    argv = SCRIPT.run_argv(
+                        layout,
+                        engine,
+                        f"{engine}:1",
+                        [],
+                        target=self.host,
+                        extra_env={},
+                        scratch="tmp-x",
+                    )
+                    self.assertFalse(absent & set(argv))
+                    self.assertLessEqual({"--cpus", "--memory"} - absent, set(argv))
+
     def test_the_grype_database_update_writes_its_listing_to_its_scratch(self):
         (step,) = SCRIPT.db_steps("grype", self.layout, "grype:1")
         self.assertIn(f"TMPDIR=/work/{step.scratch}", step.argv)
@@ -2232,7 +2580,7 @@ class TestCommands(TestCase):
             SCRIPT.trivy_step(self.layout, "trivy:1", self.container, _config(), []),
             SCRIPT.grype_step(self.layout, "grype:1", self.container, _config()),
             SCRIPT.runtime_step(self.layout, "grype:1", self.container),
-            SCRIPT.osv_sbom_step(self.layout, "osv:1", [self.container], _config()),
+            SCRIPT.osv_sbom_step(self.layout, "osv:1", [self.container], True),
             *SCRIPT.db_steps("grype", self.layout, "grype:1"),
         ]
         scratches = [step.scratch for step in steps]
@@ -2256,10 +2604,10 @@ class TestCommands(TestCase):
                 self.layout, "grype:1", self.container, without_syft
             ),
             "osv export": SCRIPT.osv_image_steps(
-                self.layout, "osv:1", self.container, without_syft
+                self.layout, "osv:1", self.container, True
             )[0],
             "osv archive": SCRIPT.osv_image_steps(
-                self.layout, "osv:1", self.container, without_syft
+                self.layout, "osv:1", self.container, True
             )[1],
         }
         self.assertEqual(
@@ -2303,10 +2651,7 @@ class TestCommands(TestCase):
 
     def test_osv_exports_into_the_scratch_its_scan_reads(self):
         export, scan = SCRIPT.osv_image_steps(
-            self.layout,
-            "osv:1",
-            self.container,
-            _config(engines=["osv", "grype"], targets=["container"]),
+            self.layout, "osv:1", self.container, True
         )
         self.assertEqual(export.scratch, scan.scratch)
         self.assertIn(str(self.layout.work / export.scratch / "image.tar"), export.argv)
@@ -2427,24 +2772,35 @@ class TestCommands(TestCase):
         self.assertIn("docker:sha256:abc", step.argv)
 
     def test_osv_without_syft_exports_the_image(self):
-        steps = SCRIPT.osv_image_steps(
-            self.layout,
-            "osv:1",
-            self.container,
-            _config(engines=["osv", "grype"], targets=["container"]),
-        )
+        steps = SCRIPT.osv_image_steps(self.layout, "osv:1", self.container, False)
         self.assertEqual(steps[0].argv[:2], ("container", "save"))
 
-    def test_osv_downloads_its_databases_only_when_asked(self):
-        self.assertIn(
-            "--download-offline-databases", SCRIPT.osv_args(_config(), "/work/osv.json")
-        )
-        self.assertNotIn(
-            "--download-offline-databases",
-            SCRIPT.osv_args(
-                _config(db_update=False, engines=["syft", "osv"]), "/work/osv.json"
-            ),
-        )
+    def _osv_downloads(self, config, age_hours):
+        with tempfile.TemporaryDirectory() as tmp:
+            databases = Path(tmp)
+            if age_hours is not None:
+                path = databases / "osv" / SCRIPT.OSV_DB_LAYOUT / "npm.zip"
+                path.parent.mkdir(parents=True)
+                path.write_text("db", encoding="utf-8")
+                stamp = time.time() - age_hours * 3600
+                os.utime(path, (stamp, stamp))
+            return SCRIPT.OSV_DOWNLOAD in SCRIPT.osv_args(
+                SCRIPT.osv_downloads(databases, config), "/work/osv.json"
+            )
+
+    def test_osv_downloads_a_missing_or_stale_database_when_asked(self):
+        for age_hours in (None, 7):
+            with self.subTest(age_hours=age_hours):
+                self.assertTrue(self._osv_downloads(_config(), age_hours))
+
+    def test_osv_keeps_a_database_younger_than_its_max_age(self):
+        self.assertFalse(self._osv_downloads(_config(), 1))
+
+    def test_osv_never_downloads_without_db_update(self):
+        config = _config(db_update=False, engines=["syft", "osv"])
+        for age_hours in (None, 1, 7):
+            with self.subTest(age_hours=age_hours):
+                self.assertFalse(self._osv_downloads(config, age_hours))
 
 
 class TestParseProbe(TestCase):
@@ -3070,8 +3426,11 @@ MAIN_SCAN = {
     "severity": SEVERITY,
     "fixed_only": True,
     "workers": 1,
+    "cpus": 1.0,
+    "mem_limit": "1g",
     "db_update": True,
     "trivy_unmatched_os": [],
+    "osv_db_max_age_hours": 6,
 }
 SHIPPED_SCAN = {
     **MAIN_SCAN,
@@ -3104,8 +3463,10 @@ class TestMain(TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _args(self, scan, suppressions, metrics):
+    def _args(self, scan, suppressions, metrics, phase):
         return [
+            "--phase",
+            phase,
             "--scan",
             json.dumps(scan),
             "--hardened",
@@ -3116,6 +3477,8 @@ class TestMain(TestCase):
             json.dumps(suppressions),
             "--cache-dir",
             str(self.root / "cache"),
+            "--sbom-dir",
+            str(self.root / "cache" / "sbom"),
             "--database-dir",
             str(self.root / "cache" / "db"),
             "--host-excludes",
@@ -3138,8 +3501,22 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT.subprocess, "run", side_effect=side_effect),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, []))
+            code = SCRIPT.main(self._args(scan, NO_SUPPRESSIONS, [], "probe"))
         return code, out.getvalue()
+
+    def _run(self, argv):
+        """
+        Args:
+            argv: the arguments of :meth:`_args` for the scan phase.
+
+        Returns:
+            The exit code of the scan phase, after the probe phase kept the
+            containers for it.
+        """
+        probe = list(argv)
+        probe[probe.index("--phase") + 1] = "probe"
+        self.assertEqual(SCRIPT.main(probe), 0)
+        return SCRIPT.main(argv)
 
     def _main(
         self,
@@ -3161,17 +3538,17 @@ class TestMain(TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = SCRIPT.main(self._args(scan, suppressions, flags))
+            code = self._run(self._args(scan, suppressions, flags, "scan"))
         return code, out.getvalue()
 
     def test_the_host_scan_gets_the_named_directories_of_the_role(self):
-        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
         argv[argv.index("--host-exclude-names") + 1] = json.dumps(
             ["node_modules", ".git", "node_modules"]
         )
         layouts = []
 
-        def scan(targets, config, images, layout, runner):
+        def scan(targets, config, engines, layout, verdict):
             layouts.append(layout)
             return [], []
 
@@ -3183,7 +3560,7 @@ class TestMain(TestCase):
             mock.patch.object(SCRIPT, "scan", side_effect=scan),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            SCRIPT.main(argv)
+            self._run(argv)
         self.assertEqual(
             [layout.exclude_names for layout in layouts], [(".git", "node_modules")]
         )
@@ -3206,6 +3583,71 @@ class TestMain(TestCase):
         )
         self.assertEqual((code, len(output.splitlines())), (1, 1))
         self.assertIn("timed out after 60 seconds", output)
+
+    def _phase(self, argv, containers, verdict, scanned):
+        """
+        Args:
+            argv: the arguments of one phase.
+            containers: what ``container ps`` lists, or an exception it raises.
+            verdict: what the PHP probe finds, or an exception it raises.
+            scanned: collects the image of every container target the
+                engines get.
+
+        Returns:
+            The phase's exit code and output.
+        """
+
+        def scan(targets, *_engine_context):
+            scanned.extend(t.ref for t in targets if t.kind == "container")
+            return [], []
+
+        with (
+            mock.patch.object(SCRIPT, "running_containers", side_effect=containers),
+            mock.patch.object(SCRIPT, "check", side_effect=verdict),
+            mock.patch.object(SCRIPT, "docker_root", return_value="/var/lib/docker"),
+            mock.patch.object(SCRIPT, "host_network_mounts", return_value=[]),
+            mock.patch.object(SCRIPT, "syft_image_mount", return_value=False),
+            mock.patch.object(SCRIPT, "scan", side_effect=scan),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = SCRIPT.main(argv)
+        return code, out.getvalue()
+
+    def test_a_container_stopped_after_the_probe_is_still_judged(self):
+        scan = {**MAIN_SCAN, "targets": ["container"]}
+        listed = [
+            _container("web", "app", "web", "sha256:web"),
+            _container("db", "app", "db", "sha256:db"),
+        ]
+        scanned: list[str] = []
+        unexpected = AssertionError("the scan phase lists and probes nothing")
+
+        probed = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "probe"),
+            [listed],
+            [(["web: expose_php is on"], ["db: no php"])],
+            scanned,
+        )
+        code, output = self._phase(
+            self._args(scan, NO_SUPPRESSIONS, [], "scan"),
+            unexpected,
+            unexpected,
+            scanned,
+        )
+
+        self.assertEqual(probed, (0, ""))
+        self.assertEqual((code, sorted(scanned)), (1, ["sha256:db", "sha256:web"]))
+        self.assertIn("❌ web: expose_php is on", output)
+        self.assertIn("ℹ️ db: no php", output)
+
+    def test_a_scan_without_the_probe_of_its_run_fails(self):
+        first, _ = self._main([])
+        argv = self._args(MAIN_SCAN, NO_SUPPRESSIONS, [], "scan")
+
+        code, output = self._phase(argv, [[]], [([], [])], [])
+
+        self.assertEqual((first, code), (0, 1))
+        self.assertIn("no probe of this run to scan", output)
 
     def test_a_finding_mapped_to_fail_fails_the_run(self):
         code, output = self._main([CRITICAL_FINDING])

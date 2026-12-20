@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env inventories/development/swarm.yml meta/distros.yml
 from __future__ import annotations
 
 import itertools

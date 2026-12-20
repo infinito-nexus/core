@@ -16,7 +16,7 @@ LITTLEJS_RUN_TITLE: "{{ lookup('design', application_id).title if LITTLEJS_DESIG
 
 LITTLEJS_REPOSITORY: "{{ lookup('config', 'web-app-littlejs', 'services.littlejs.repository') }}"
 # Human-readable upstream link for nav_bottom.html (strip .git suffix)
-LITTLEJS_REPOSITORY_BASE: "{{ LITTLEJS_REPOSITORY | regex_replace('\\.git$', '') }}"
+LITTLEJS_REPOSITORY_BASE: "{{ LITTLEJS_REPOSITORY | regex_replace('[.]git$', '') }}"
 
 LITTLEJS_APP_REL: "services/repository"
 LITTLEJS_INDEX_HOST_ABS: "{{ [ lookup('container', application_id, 'directories.volumes'), 'index.html' ] | path_join }}"

@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/env_key.py
 """Unit test: the environment-key plan runs the key once true and once false,
 and a test that does not clear the key fails one of the two runs."""
 

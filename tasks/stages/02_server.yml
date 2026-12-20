@@ -16,6 +16,16 @@
   loop_control:
     loop_var: server_role
 
+- name: "🔑 Retire the replaced Loki push tokens once every collector redeployed"
+  ansible.builtin.include_role:
+    name: web-svc-loki
+    tasks_from: utils/rotation/retire.yml
+  vars:
+    application_id: web-svc-loki
+  when:
+    - loki_retired_push_digests is defined
+    - loki_retired_push_digests | length > 0
+
 - name: "🥾 Bootstrap swarm cluster + NFS clients (must precede web-app render)"
   ansible.builtin.include_role:
     name: "{{ swarm_bootstrap_role }}"

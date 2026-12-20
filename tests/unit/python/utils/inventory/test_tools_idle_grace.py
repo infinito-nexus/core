@@ -1,3 +1,4 @@
+# covers: utils/inventory/tools_idle.py
 from __future__ import annotations
 
 import fcntl

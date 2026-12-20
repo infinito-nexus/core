@@ -64,6 +64,33 @@ You MUST add new user defaults in the owning role:
 
 The lookup discovers the entry automatically on the next run. No generator step is required.
 
+## Container Users 🐳
+
+Every user a role's container runs as or chowns to MUST come from the role's `meta/users.yml`: the user its Dockerfile creates and the user its upstream base image ships (`www-data`, `node`, ...). Dockerfiles, compose templates, shell files and tasks MUST NOT write a username or uid out; [test_users_from_meta.py](../../../../../../tests/lint/repository/test_users_from_meta.py) enforces it. `root` and uid `0` are exempt.
+
+Such a user carries `scope: container`:
+
+```yaml
+# roles/web-app-wordpress/meta/users.yml
+www-data:
+  username: www-data
+  uid: 33
+  gid: 33
+  scope: container
+  accounts: []
+```
+
+- The key MUST be the username. Every role whose image ships the same username, uid and gid declares that one user under that one key, with identical content.
+- When the username is already the key of another user, such as the platform account `hermes` or the Alpine `www-data` with uid 82, the key MUST be `<username>-<variant>`, where the variant names what sets the user apart (`www-data-alpine`, `hermes-container`), never the role. A container user whose username, uid and gid equal an operating system account in [roles/user/meta/users.yml](../../../../../../roles/user/meta/users.yml), such as `nobody` 65534, uses that key and declares nothing.
+- `accounts` MUST be `[]` and `roles` MUST be unset: the entry is never provisioned in any directory, mail provider or inventory. It is a system account, like the operating system accounts (`daemon`, `nobody`, `sshd`, ...) in [roles/user/meta/users.yml](../../../../../../roles/user/meta/users.yml); its uid is whatever the image uses, also inside the regular range.
+- `uid` MUST be set, and `gid` when it differs, to the value the image uses. Take it from the image's own Dockerfile or source, never from a guess.
+- The entry is exempt from the global username, email and uid uniqueness. Within its role, container users MUST NOT share a username or a uid.
+- `scope` accepts no other value; the lookup raises for an unknown one and for any breach above.
+- A role-suffix reservation whose name a container user takes as its key stays reserved under `reserved_<name>`.
+- The role reads the values through `lookup('users', '<key>').username|uid|gid` in `vars/main.yml` and hands them to the Dockerfile as build arguments, as [svc-runner](../../../../../../roles/svc-runner/vars/main.yml) does.
+
+No key in a role's `meta/users.yml` MAY be the role id or start with `<role>-`: a user carries its general name, which other roles reuse. [test_users_from_meta.py](../../../../../../tests/lint/repository/test_users_from_meta.py) enforces it; `# nocheck: users-key-role-prefix` on the key line accepts a name that only coincides with the role id.
+
 ## Overriding a User Entry 🛠️
 
 You MUST override user values through the normal Ansible variable `users`:
@@ -78,6 +105,10 @@ users:
 - Overrides MUST use the canonical user key.
 - Overrides merge recursively on top of role-local defaults.
 - Overrides MUST NOT be written back into `roles/*/meta/users.yml`; that file is for defaults only.
+
+## Renaming a User Key 🔀
+
+An inventory pins values, a generated password among them, under the canonical key. Renaming a key MUST add the old and the new key to `RENAMED_USER_KEYS` in [user_renames.py](../../../../../../cli/administration/inventory/user_renames.py), so `infinito administration inventory provision` moves the pinned entry instead of generating a new password, and the inventory validator rejects an inventory that still carries the old key.
 
 ## Forwards 📨
 
@@ -118,7 +149,7 @@ platform_administrator:
 | File | Purpose |
 |---|---|
 | [users.py](../../../../../../plugins/lookup/users.py) | Runtime entry point for the `users` lookup. |
-| `utils/cache/users/` | Shared aggregation helper package that builds and caches defaults, handles reserved users, UID/GID allocation, and uniqueness validation. Placeholder substitution (DOMAIN_PRIMARY / ORGANIZATION / SOFTWARE_NAME) lives in [users/placeholders.py](../../../../../../utils/cache/users/placeholders.py), the validation of every `forward` in [users/forwards.py](../../../../../../utils/cache/users/forwards.py). |
+| `utils/cache/users/` | Shared aggregation helper package that builds and caches defaults, handles reserved users, UID/GID allocation, and uniqueness validation. Placeholder substitution (DOMAIN_PRIMARY / ORGANIZATION / SOFTWARE_NAME) lives in [users/placeholders.py](../../../../../../utils/cache/users/placeholders.py), the validation of every `forward` in [users/forwards.py](../../../../../../utils/cache/users/forwards.py), the `scope` rules in [users/scope.py](../../../../../../utils/cache/users/scope.py). |
 | [carrier.py](../../../../../../utils/cache/carrier.py) | The play-scoped carrier: fact name, `merged_users_cache_key`, and the reader that serves the carried payload. |
 | [tokens.py](../../../../../../utils/cache/tokens.py) | The token store the users are hydrated from: the tokens file, the `sys_token_store_users` fact and the digest both cache keys share. |
 | [test_users.py](../../../../../../tests/unit/python/plugins/lookup/test_users.py) | Unit tests covering the full-dict, single-entry, override, strict missing, and non-strict missing cases. |

@@ -18,9 +18,10 @@ from . import PROJECT_ROOT
 
 TASKS = PROJECT_ROOT / "roles" / "test-e2e-playwright" / "tasks" / "03_run_pass.yml"
 BUDGET = 10
+SPEAK = str(Path(__file__).parent / "fixtures" / "speak.sh")
 COMMANDS = {
-    "pass": ["sh", "-c", "echo out; echo err >&2"],
-    "fail": ["sh", "-c", "echo out; echo err >&2; exit 1"],
+    "pass": ["sh", SPEAK, "0"],
+    "fail": ["sh", SPEAK, "1"],
     "kill": ["sleep", "15"],
 }
 SYNC = "sync-"

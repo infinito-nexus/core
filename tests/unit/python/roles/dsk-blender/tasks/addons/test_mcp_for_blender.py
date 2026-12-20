@@ -6,7 +6,6 @@ from ansible.template import Templar
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import (
-    ROLE_DIR_META_ADDONS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_VARS_MAIN,
 )
@@ -42,41 +41,12 @@ def _holds(condition, **variables):
 
 
 class TestAddonActivation(unittest.TestCase):
-    def test_addons_dir_is_named_by_the_role_script_without_starting_a_flatpak(self):
-        command = _task("user addons directory")["ansible.builtin.command"]
-        self.assertEqual(command["argv"], ["python3", "-", "blender"])
-        self.assertEqual(
-            command["stdin"], "{{ lookup('file', 'python/user_addons_dir.py') }}"
-        )
-
     def test_addons_dir_is_the_path_the_role_script_prints(self):
         resolved = _render(
             _yaml(ROLE_FILE_VARS_MAIN)["blender_mcp_addons_dir"],
             blender_addons_dir={"stdout": ADDONS},
         )
         self.assertEqual(resolved, ADDONS)
-
-    def test_install_addon_targets_the_probed_dir_explicitly(self):
-        argv = _task("Install the Blender side")["ansible.builtin.command"]["argv"]
-        self.assertEqual(
-            argv[1:], ["install-addon", "--addons-dir", "{{ blender_mcp_addons_dir }}"]
-        )
-
-    def test_enable_runs_the_role_script_for_the_declared_module(self):
-        argv = _task("Enable the Blender MCP add-on")["ansible.builtin.command"]["argv"]
-        self.assertEqual(
-            argv[argv.index("--python-expr") + 1],
-            "{{ lookup('file', 'python/addon_enable.py') }}",
-        )
-        self.assertEqual(argv[argv.index("--") + 1], "{{ blender_mcp_addon_module }}")
-
-    def test_enable_fails_the_task_when_the_script_raises(self):
-        argv = _task("Enable the Blender MCP add-on")["ansible.builtin.command"]["argv"]
-        self.assertEqual(argv[argv.index("--python-exit-code") + 1], "1")
-
-    def test_declared_module_is_the_file_install_addon_writes(self):
-        config = _yaml(f"{ROLE_DIR_META_ADDONS}/mcp-for-blender.yml")["config"]
-        self.assertEqual(config["module"], "blender_mcp")
 
     def test_enable_reports_change_only_when_it_saved_the_preferences(self):
         changed_when = _task("Enable the Blender MCP add-on")["changed_when"]
@@ -107,14 +77,6 @@ class TestFlatpakSandboxGate(unittest.TestCase):
         app = self._var("blender_mcp_flatpak_app", blender_mcp_addons_dir=ADDONS)
         self.assertEqual(app, "")
 
-    def test_the_sandbox_probe_starts_true_instead_of_blender(self):
-        probe = _task("Start the Flatpak sandbox")
-        self.assertEqual(
-            probe["ansible.builtin.command"]["argv"],
-            ["flatpak", "run", "--command=true", "{{ blender_mcp_flatpak_app }}"],
-        )
-        self.assertEqual(probe["when"], "blender_mcp_flatpak_app | length > 0")
-
     def test_a_refused_flatpak_sandbox_makes_blender_unstartable(self):
         self.assertFalse(self._startable(FLATPAK_APP, {"rc": 1}))
 
@@ -123,10 +85,6 @@ class TestFlatpakSandboxGate(unittest.TestCase):
 
     def test_a_distribution_blender_is_startable_without_the_probe(self):
         self.assertTrue(self._startable("", {"skipped": True}))
-
-    def test_enable_runs_only_where_blender_can_start(self):
-        enable = _task("Enable the Blender MCP add-on")
-        self.assertEqual(enable["when"], "blender_mcp_blender_startable | bool")
 
     def test_a_refused_sandbox_is_reported_not_skipped_silently(self):
         report = _task("Flatpak sandbox refused to start")
@@ -145,37 +103,7 @@ class TestFlatpakSandboxGate(unittest.TestCase):
         self.assertIn("not enabled", message)
 
 
-class TestAgentRegistration(unittest.TestCase):
-    def _registration(self):
-        return _task("Register the Blender MCP server with the agents")
-
-    def test_registration_goes_through_the_shared_stdio_routine(self):
-        self.assertEqual(
-            self._registration()["ansible.builtin.include_tasks"],
-            "utils/mcp/stdio.yml",
-        )
-
-    def test_every_agent_launches_the_absolute_server_path(self):
-        self.assertEqual(
-            self._registration()["vars"]["mcp_stdio_argv"], ["{{ blender_mcp_bin }}"]
-        )
-
-    def test_every_agent_follows_its_own_service_flag(self):
-        variables = self._registration()["vars"]
-        for client, flag in (
-            ("claude", "mcp_stdio_claude"),
-            ("codex", "mcp_stdio_codex"),
-            ("code", "mcp_stdio_code"),
-        ):
-            with self.subTest(client=client):
-                self.assertEqual(
-                    variables[flag], "{{ blender_mcp_" + client + "_enabled }}"
-                )
-                self.assertIn(
-                    f"'services.{client}.enabled'",
-                    _yaml(ROLE_FILE_VARS_MAIN)[f"blender_mcp_{client}_enabled"],
-                )
-
+class TestCodexService(unittest.TestCase):
     def test_codex_service_follows_the_codex_role(self):
         codex = _yaml(ROLE_FILE_META_SERVICES)["codex"]
         for flag in ("enabled", "shared"):

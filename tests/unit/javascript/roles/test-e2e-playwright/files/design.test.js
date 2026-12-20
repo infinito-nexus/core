@@ -17,6 +17,30 @@ const { measure } = loadInternals(
 );
 const page = { evaluate: async (callback, argument) => callback(argument) };
 
+const freezeGlobals = {};
+const { freezeTransitions, FREEZE_CSS } = loadInternals(
+  path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/design.js"),
+  ["freezeTransitions", "FREEZE_CSS"],
+  { "@playwright/test": { expect: (value, message) => ({ toBe: (expected) => assert.equal(value, expected, message) }) } },
+  freezeGlobals,
+);
+
+function documentWithStyleSrc(allowed) {
+  const head = [];
+  head.append = (element) => {
+    element.sheet = allowed ? { cssRules: [element.textContent] } : null;
+    head.push(element);
+  };
+  return { head, createElement: (tag) => ({ tag, textContent: "", sheet: null }) };
+}
+
+const cspNoisyPage = {
+  evaluate: async (callback, argument) => callback(argument),
+  addStyleTag: async () => {
+    throw new Error("Connecting to 'https://api.iconify.design/bi.json?icons=plus' violates the following Content Security Policy directive");
+  },
+};
+
 function sample(css, parentCss) {
   const parent = parentCss ? styledElement(parentCss, null) : null;
   Object.assign(globals, browserGlobals({}, { "#target": styledElement(css, parent) }));
@@ -37,78 +61,16 @@ test("measure samples a colour canvas cannot parse as black, not as the backgrou
   });
 });
 
-const BLOCKED_FETCH =
-  "Connecting to 'https://api.iconify.design/bi.json?icons=plus' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked.";
-
-function expect(actual, message) {
-  return {
-    toBe: (expected) => assert.equal(actual, expected, message),
-    toBeGreaterThan: (limit) => assert.ok(actual > limit, message),
-    toBeGreaterThanOrEqual: (limit) => assert.ok(actual >= limit, message),
-    toBeLessThan: (limit) => assert.ok(actual < limit, message),
-  };
-}
-expect.poll = (read, { message }) => ({ not: { toBeNull: async () => assert.notEqual(await read(), null, message) } });
-
-const shellGlobals = {};
-const shell = loadInternals(
-  path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/design.js"),
-  ["assertLightAndDark", "assertReadable"],
-  { "@playwright/test": { expect } },
-  shellGlobals,
-);
-
-/**
- * Args:
- *   backgrounds: computed background per color scheme of the element `#shell` resolves to.
- *
- * Returns:
- *   A page double whose `addStyleTag` fails like Playwright's does while the page logs a blocked fetch, and the sheets its document adopted.
- */
-function pageLoggingBlockedFetches(backgrounds) {
-  const element = styledElement({ color: "rgb(0, 0, 0)", "background-color": backgrounds.light }, null);
-  const adopted = [];
-  Object.assign(shellGlobals, browserGlobals({}, { "#shell": element }), {
-    CSSStyleSheet: class {
-      replaceSync(text) {
-        this.text = text;
-      }
-    },
-    requestAnimationFrame: (callback) => callback(),
-  });
-  Object.defineProperty(shellGlobals.document, "adoptedStyleSheets", {
-    get: () => adopted,
-    set: (sheets) => adopted.splice(0, adopted.length, ...sheets),
-  });
-  const page = {
-    addStyleTag: async () => {
-      throw new Error(BLOCKED_FETCH);
-    },
-    emulateMedia: async ({ colorScheme }) => {
-      element.css["background-color"] = backgrounds[colorScheme ?? "light"];
-    },
-    evaluate: async (callback, argument) => callback(argument),
-    waitForFunction: async () => undefined,
-  };
-  return { adopted, page };
-}
-
-const FROZEN = ["*, *::before, *::after { transition: none !important; }"];
-
-test("assertLightAndDark freezes transitions on a page whose own fetches its CSP blocks", async () => {
-  const { adopted, page } = pageLoggingBlockedFetches({ light: "rgb(255, 255, 255)", dark: "rgb(0, 0, 0)" });
-  await shell.assertLightAndDark(page, "#shell", "shell");
+test("freezeTransitions applies the freeze while the page logs an unrelated CSP violation", async () => {
+  freezeGlobals.document = documentWithStyleSrc(true);
+  await freezeTransitions(cspNoisyPage);
   assert.deepEqual(
-    adopted.map((sheet) => sheet.text),
-    FROZEN,
+    freezeGlobals.document.head.map((element) => [element.tag, element.textContent]),
+    [["style", FREEZE_CSS]],
   );
 });
 
-test("assertReadable freezes transitions on a page whose own fetches its CSP blocks", async () => {
-  const { adopted, page } = pageLoggingBlockedFetches({ light: "rgb(255, 255, 255)", dark: "rgb(255, 255, 255)" });
-  await shell.assertReadable(page, ["#shell"], "shell");
-  assert.deepEqual(
-    adopted.map((sheet) => sheet.text),
-    FROZEN,
-  );
+test("freezeTransitions fails when the page's style-src blocks the freeze", async () => {
+  freezeGlobals.document = documentWithStyleSrc(false);
+  await assert.rejects(freezeTransitions(cspNoisyPage), /blocked by the page's style-src/);
 });

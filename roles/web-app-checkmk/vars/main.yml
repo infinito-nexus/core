@@ -50,7 +50,6 @@ CHECKMK_MCP_ENABLED: "{{ lookup('config', application_id, 'services.checkmkmcp.e
 CHECKMK_MCP_SERVICE_KEY: "checkmkmcp"
 CHECKMK_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.checkmkmcp.name') }}"
 CHECKMK_MCP_PORT: "{{ lookup('config', application_id, 'services.checkmkmcp.ports.internal.http') }}"
-CHECKMK_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 CHECKMK_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 CHECKMK_MCP_UPSTREAM_HOST: "{{ lookup('config', application_id, 'services.checkmk.name') }}"
 CHECKMK_MCP_UPSTREAM_PORT: "{{ lookup('config', application_id, 'services.checkmk.ports.internal.http') }}"
@@ -64,6 +63,7 @@ CHECKMK_MCP_CONTRACT:
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
 CHECKMK_MCP_UPSTREAM_KEY: "{{ lookup('config', application_id, 'secrets.credentials.mcp_upstream_token') }}"
+# nocheck: users-from-meta Checkmk automation account the MCP token belongs to, no system or container user
 CHECKMK_MCP_UPSTREAM_USER: "mcpreader"
 CHECKMK_MCP_UPSTREAM_AUTH_HEADER: "Authorization"
 CHECKMK_MCP_UPSTREAM_AUTH_FORMAT: "Bearer {{ CHECKMK_MCP_UPSTREAM_USER }} {key}"

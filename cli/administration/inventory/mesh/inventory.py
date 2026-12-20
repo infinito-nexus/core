@@ -18,6 +18,7 @@ from utils.networks.mesh import (
     declared_meshes,
     is_roaming,
     joined_meshes,
+    underlay_of,
 )
 
 from .model import MeshSpec, Topology
@@ -174,6 +175,7 @@ def specs_of(applications: Any, inventory_files: list[Path]) -> list[MeshSpec]:
             subnet=str(entry["subnet"]),
             listen_port=int(entry["listen_port"]),
             routed_range=str(entry.get("routed_range") or pool),
+            underlay=underlay_of(entry),
         )
         for entry in declared
     ]

@@ -1,3 +1,4 @@
+# covers: utils/tor_onion.py
 import base64
 import hashlib
 import unittest

@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/type/__main__.py
 from __future__ import annotations
 
 import io

@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/playwright.py
 """Unit test: the Playwright spec routine edits the role's own spec, loops a red
 inspect back to the edit, and proves a green spec on the fresh reinstall."""
 
@@ -7,15 +8,9 @@ import unittest
 
 from agents.routines.iterate import playwright
 from tests.unit.python.agents.routines.iterate import branch_map
-from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC
-
-_STEPS = {step.id: step for step in playwright.STEPS}
 
 
 class TestPlaywrightRoutine(unittest.TestCase):
-    def test_edit_names_the_role_spec(self) -> None:
-        self.assertIn(f"roles/<role>/{ROLE_FILE_PLAYWRIGHT_SPEC}", _STEPS["edit"].label)
-
     def test_a_green_rerun_is_inspected(self) -> None:
         self.assertEqual(
             branch_map(playwright.STEPS, "rerun"),

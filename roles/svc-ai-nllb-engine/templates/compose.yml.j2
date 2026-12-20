@@ -12,6 +12,9 @@
         NLLB_GPU: "{{ NLLB_GPU | bool | lower }}"
         NLLB_MODELS_DIR: "{{ NLLB_MODELS_TARGET }}"
         TORCH_VERSION: "{{ AI_TORCH_VERSION }}"
+        NLLB_USER: "{{ NLLB_USER }}"
+        NLLB_UID: "{{ NLLB_UID }}"
+        NLLB_GID: "{{ NLLB_GID }}"
     {{ lookup('container_image', application_id, 'nllb-engine', version=NLLB_IMAGE_VERSION) }}
     {{ lookup('compose_only', 'container_name', NLLB_CONTAINER) }}
     expose:

@@ -65,7 +65,7 @@ prometheus:
   provides:
     - prometheus
   image: prom/prometheus # nocheck: volumes-path-single-spot: the repository path of an image name, not a mount target
-  version: v3.16.0
+  version: v3.17.0
   name: prometheus
   cpus: "0.5"
   mem_reservation: 512m
@@ -107,7 +107,7 @@ blackbox-exporter:
     flavor: wget
     path: -/healthy
   image: prom/blackbox-exporter
-  version: v0.29.1
+  version: v0.30.0
   name: prometheus-blackbox
   cpus: "0.1"
   mem_reservation: 16m
@@ -167,7 +167,7 @@ prometheusmcp:
   enabled: "{{ lookup('config', 'web-app-prometheus', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   name: prometheusmcp

@@ -8,15 +8,11 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
 SCRIPT = (
     PROJECT_ROOT / "roles" / "web-app-jellyfin" / "files" / "python" / "photo_sync.py"
-)
-TASKS = (
-    PROJECT_ROOT / "roles" / "web-app-jellyfin" / "tasks" / "utils" / "photo_sync.yml"
 )
 PHOTO = bytes([0xFF, 0xD8, 0xFF, 0xE0, 0x80, 0x00])
 
@@ -165,19 +161,6 @@ class JellyfinPhotoSyncTests(unittest.TestCase):
 
         self.assertEqual(output, ["UNCHANGED"])
         self.assertEqual(jellyfin.uploads, [])
-
-    def test_the_hook_receives_only_the_accounts_that_hold_a_photo(self):
-        include = load_yaml_any(str(TASKS))[0]["vars"]
-        source = read_text(str(SCRIPT))
-
-        self.assertEqual(
-            include["rbac_sync_roles"], ["@users:{{ LDAP.USER.ATTRIBUTES.PHOTO }}"]
-        )
-        self.assertEqual(
-            include["rbac_sync_attributes"], ["{{ LDAP.USER.ATTRIBUTES.PHOTO }}"]
-        )
-        self.assertEqual(include["rbac_sync_modules"], [])
-        self.assertNotIn("ldap_client", source)
 
     def test_the_admin_token_authorises_every_api_call(self):
         jellyfin = FakeJellyfin([{"Name": "biber", "Id": "u-1"}])

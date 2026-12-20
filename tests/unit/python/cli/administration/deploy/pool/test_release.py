@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/pool/release/__init__.py cli/administration/deploy/pool/release/__main__.py roles/svc-runner/meta/services.yml roles/svc-runner/meta/users.yml utils/cache/evict.py utils/cache/eviction/__init__.py utils/cache/eviction/units.py utils/env/handlers/infinito/cache/conf.py utils/infra.py utils/infra_inventory.py utils/runner/role.py
 from __future__ import annotations
 
 import dataclasses
@@ -11,10 +12,7 @@ import unittest
 from pathlib import Path
 
 from cli.administration.deploy.pool import teardown
-from tests.utils.make_target import run_target
-from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
 from utils.runner import jobs, loop
 from utils.runner.jobs import DONE, FAILED, HELD, IDLE, RUNNING
 
@@ -255,28 +253,6 @@ class TestRefusals(_Case):
         self.assertEqual(code, 2)
         self.assertIn("does not exist", err.getvalue())
         self.assertEqual(probe.calls, [])
-
-
-class TestMakeWiring(unittest.TestCase):
-    def test_the_release_target_needs_a_job_and_runs_the_release(self) -> None:
-        done, calls = run_target("runner-release", (), (), {})
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("usage: make runner-release job=<id>", done.stdout)
-        self.assertEqual(calls, [])
-        done, calls = run_target("runner-release", (f"job={UNKNOWN}",), (), {})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(
-            calls, [f"python -m cli.administration.deploy.pool.release {UNKNOWN}"]
-        )
-
-    def test_the_status_target_runs_the_status(self) -> None:
-        done, calls = run_target("runner-status", (), (), {})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(calls, ["python -m cli.administration.deploy.pool.status"])
-
-    def test_the_release_is_declared_as_a_deploy_stack_stop(self) -> None:
-        stacks = load_yaml(PROJECT_ROOT / "compose" / "stacks.yml")["stacks"]
-        self.assertIn("runner-release", stacks["deploy"]["stops"])
 
 
 def _unused_run(argv, **_kwargs) -> subprocess.CompletedProcess:

@@ -10,13 +10,19 @@ AGENT_ORCHESTRATOR_CHECKPOINT_KEY: "{{ lookup('config', application_id, 'secrets
 AGENT_ORCHESTRATOR_LITELLM_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 AGENT_ORCHESTRATOR_BASE_IMAGE: "{{ lookup('config', application_id, 'services.agent-orchestrator.image') }}"
 AGENT_ORCHESTRATOR_BASE_VERSION: "{{ lookup('config', application_id, 'services.agent-orchestrator.version') }}"
+AGENT_ORCHESTRATOR_USER: "{{ lookup('users', 'orchestrator').username }}"
+AGENT_ORCHESTRATOR_UID: "{{ lookup('users', 'orchestrator').uid }}"
+AGENT_ORCHESTRATOR_GID: "{{ lookup('users', 'orchestrator').gid }}"
 AGENT_ORCHESTRATOR_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 AGENT_ORCHESTRATOR_STATE_DIR: "{{ lookup('volume', application_id, 'state').target }}"
 AGENT_ORCHESTRATOR_LOCK_DIR: "{{ [AGENT_ORCHESTRATOR_STATE_DIR, 'locks'] | path_join }}"
 AGENT_ORCHESTRATOR_BOARD_URL: "{{ lookup('config', application_id, 'services.agent-orchestrator.board_url') }}"
 AGENT_ORCHESTRATOR_REQUEST_TIMEOUT: "{{ lookup('config', application_id, 'services.agent-orchestrator.request_timeout') }}"
 AGENT_ORCHESTRATOR_LANE_CONTAINER: "{{ lookup('env', 'INFINITO_INFRA_RUNNER_CONTAINER') }}"
+AGENT_ORCHESTRATOR_SOCKET_PROXY_NAME: "{{ lookup('config', application_id, 'services.socket-proxy.name') }}"
+AGENT_ORCHESTRATOR_ENGINE_SOCKET: "{{ [lookup('volume', application_id, 'engine_socket').target, 'engine.sock'] | path_join }}"
 AGENT_ORCHESTRATOR_POLL_INTERVAL: "{{ lookup('config', application_id, 'services.agent-orchestrator.poll_interval') }}"
+AGENT_ORCHESTRATOR_PROBE_TIMEOUT: "{{ lookup('config', application_id, 'services.agent-orchestrator.probe_timeout') }}"
 AGENT_ORCHESTRATOR_PUBLICLY_REACHABLE: "{{ lookup('config', application_id, 'services.agent-orchestrator.publicly_reachable') }}"
 AGENT_ORCHESTRATOR_RETENTION_DAYS: "{{ lookup('config', application_id, 'services.agent-orchestrator.checkpoint_retention_days') }}"
 AGENT_ORCHESTRATOR_CRON_ENTRIES: "{{ lookup('config', application_id, 'services.agent-orchestrator.cron_entries') }}"
@@ -32,6 +38,7 @@ AGENT_ORCHESTRATOR_STAGED_DIRS:
   - utils/agents
   - utils/cache
   - utils/design
+  - utils/docker
   - utils/roles
   - agents/routines
   - roles/test-e2e-playwright/vars
@@ -65,6 +72,8 @@ AGENT_ORCHESTRATOR_LIBS:
   - utils/design/gallery.py
   - utils/design/proposal.py
   - utils/design/spec.py
+  - utils/docker/__init__.py
+  - utils/docker/engine.py
   - utils/roles/__init__.py
   - utils/roles/categories.py
   - utils/roles/custom.py

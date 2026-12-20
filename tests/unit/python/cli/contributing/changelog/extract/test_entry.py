@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/extract/entry.py
 import shutil
 import tempfile
 import unittest

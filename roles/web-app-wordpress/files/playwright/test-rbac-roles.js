@@ -45,6 +45,26 @@ exports.register = function (shared) {
               message: "Expected to land in the Keycloak admin console",
             })
             .toContain("/admin/master/console/");
+          const otherRoleGroups = shared.rbacRoleGroupPaths().filter((path) => path !== groupPath);
+          const biberOtherRoleGroups = (
+            await shared.keycloakUserGroupPaths(
+              adminKc.page.context().request,
+              shared.env.keycloakBaseUrl,
+              shared.env.realmName,
+              shared.env.biberUsername
+            )
+          ).filter((path) => otherRoleGroups.includes(path));
+          for (const otherGroup of biberOtherRoleGroups) {
+            await shared.keycloakRemoveUserFromGroupViaRest(
+              adminKc.page.context().request,
+              shared.env.keycloakBaseUrl,
+              shared.env.realmName,
+              shared.env.superAdminUsername,
+              shared.env.superAdminPassword,
+              otherGroup,
+              shared.env.biberUsername
+            );
+          }
           biberAddedToGroup = await shared.keycloakAdminAddUserToGroup(
             adminKc.page,
             shared.env.keycloakBaseUrl,

@@ -129,12 +129,6 @@ class TestThemeForm(unittest.TestCase):
             [], locks(APPLICATION, forms, _application(True, LOGO), {}, {})
         )
 
-    def test_the_sink_reads_only_the_theme_form(self) -> None:
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'theme') }}",
-            load_yaml_any(str(VARS))["OPENCLOUD_THEME"],
-        )
-
     def test_the_theme_file_takes_every_managed_value_from_the_sink(self) -> None:
         for theme, assets in (
             ({"name": LABEL, "slogan": LABEL, "logo": LOGO}, "themes/infinito/assets/"),

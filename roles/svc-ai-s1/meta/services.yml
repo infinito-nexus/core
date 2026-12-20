@@ -22,11 +22,12 @@ s1:
   gpu: true
   flavor: laya
   laya:
+    repo: convaiinnovations/laya
     checkpoints:
       - name: english
-        repo: convaiinnovations/laya
+        subfolder: ""
       - name: multilingual
-        repo: convaiinnovations/laya-multilingual
+        subfolder: multilingual
   jeff:
     repository: https://github.com/logan-markewich/jeff.git
     ref: 34b32f99a727c47b679adde33f4702a001e02979
@@ -34,7 +35,7 @@ s1:
   healthcheck:
     flavor: http_status
     path: health
-  # nocheck: min-storage-headroom  Reason: the declared image is the Dockerfile base; the built image adds the runtime and the checkpoints the flavor bakes
+  # nocheck: min-storage-headroom  Reason: the declared image is the Dockerfile base; the built image adds the runtime; the checkpoints count toward the store's floor in svc-ai-models
   min_storage: 4GB
   cpus: "2.0"
   mem_reservation: 3g

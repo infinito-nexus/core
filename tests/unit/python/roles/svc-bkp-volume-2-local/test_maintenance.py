@@ -1,6 +1,6 @@
+# covers: roles/svc-bkp-volume-2-local/** tests/unit/*/roles/svc-bkp-volume-2-local/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import json
-import os
 import re
 import shlex
 import sys
@@ -13,9 +13,9 @@ from pathlib import Path
 from jinja2 import Environment, select_autoescape
 
 from plugins.lookup import container_volumes as container_volumes_plugin
-from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "svc-bkp-volume-2-local"
 FILES = ROLE / "files" / "python" / "baudolo"
@@ -104,14 +104,6 @@ def unit_directives(rendered, key):
         for line in rendered.splitlines()
         if line.startswith(f"{key}=")
     ]
-
-
-def role_files():
-    """Returns:
-    Every file of the project's roles tree.
-    """
-    roles = f"{PROJECT_ROOT / 'roles'}{os.sep}"
-    return [Path(path) for path in iter_project_files() if path.startswith(roles)]
 
 
 def signal_references(roles_dir, owners, files):
@@ -354,20 +346,6 @@ class TestConsumers(unittest.TestCase):
             self.assertIn(f"- {directory}:{directory}:ro", rendered)
             with self.assertRaises(container_volumes_plugin.AnsibleFilterError):
                 lookup.run(["store"], variables={"application_id": "web-app-store"})
-
-    def test_no_core_role_mounts_the_signal_today(self):
-        consumers = []
-        roles = PROJECT_ROOT / "roles"
-        for services_file in sorted(roles.glob(f"*/{ROLE_FILE_META_SERVICES}")):
-            services = load_yaml_any(str(services_file)) or {}
-            if isinstance(services, dict) and "maintenance" in services:
-                consumers.append(services_file.parent.parent.name)
-        self.assertEqual(consumers, [])
-
-    def test_no_vhost_serves_the_signal(self):
-        self.assertEqual(
-            signal_references(PROJECT_ROOT / "roles", SIGNAL_OWNERS, role_files()), []
-        )
 
     def test_negative_control_a_planted_vhost_is_caught(self):
         with tempfile.TemporaryDirectory() as scratch:

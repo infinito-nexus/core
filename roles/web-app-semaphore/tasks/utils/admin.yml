@@ -1,5 +1,5 @@
 ---
-# Param: semaphore_admin_before  task file that runs once the Semaphore containers are resolved, before the token exists
+# Param: semaphore_admin_before  optional task file that runs once the Semaphore containers are resolved, before the token exists
 # Param: semaphore_admin_tasks   task file that runs with the admin API token in semaphore_project_token;
 #                                the token is revoked after it, also when it fails
 - name: "🔍 Resolve the node and container of the Semaphore database"
@@ -19,6 +19,7 @@
 
 - name: "🧾 Run the steps before the admin API token"
   ansible.builtin.include_tasks: "{{ semaphore_admin_before }}"
+  when: semaphore_admin_before is defined
 
 - name: "🎟️ Mint the admin API token"
   ansible.builtin.command:

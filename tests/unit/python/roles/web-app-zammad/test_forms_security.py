@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import subprocess
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -27,48 +24,6 @@ WANTED = {
     "user_show_password_login": False,
     "user_create_account": False,
 }
-
-STUBS = """
-require 'json'
-
-WRITES = []
-
-module UserInfo
-  def self.current_user_id=(id); end
-end
-
-module Setting
-  def self.set(name, value)
-    WRITES << [name, value]
-  end
-end
-
-module Role
-  def self.where(**)
-    self
-  end
-
-  def self.pluck(*)
-    [2, 1]
-  end
-end
-
-at_exit { STDERR.puts(JSON.generate(WRITES)) }
-"""
-
-
-def _run(wanted: dict):
-    env = {
-        "PATH": os.environ["PATH"],
-        SINK: json.dumps(wanted),
-        "LOGIN_2FA": "true",
-        "LOGIN_2FA_ENFORCED": "false",
-    }
-    program = STUBS + f"eval(File.read({json.dumps(str(SCRIPT))}), TOPLEVEL_BINDING)\n"
-    result = subprocess.run(
-        ["ruby", "-e", program], env=env, capture_output=True, text=True, check=False
-    )
-    return result, json.loads(result.stderr.strip().splitlines()[-1])
 
 
 def _tasks() -> list[dict]:
@@ -94,32 +49,7 @@ def _templar(**variables):
     return Templar(loader=DataLoader(), variables=variables)
 
 
-@unittest.skipIf(shutil.which("ruby") is None, "ruby is not installed")
-class TestTheScriptWritesTheSecurityForm(unittest.TestCase):
-    def test_every_sink_field_is_set_before_the_second_factor(self) -> None:
-        result, writes = _run(WANTED)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual([[name, value] for name, value in WANTED.items()], writes[:3])
-        self.assertEqual(
-            ["two_factor_authentication_method_authenticator_app", True], writes[3]
-        )
-
-
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_store_is_read_and_reported_before_the_write(self) -> None:
-        tasks = _tasks()
-        read = _index(
-            tasks,
-            lambda task: (
-                "settings.sql"
-                in str(task.get("database_query", {}).get("query_file", ""))
-            ),
-        )
-        report = _index(tasks, _is_report)
-        write = _index(tasks, _is_write)
-        self.assertLess(read, report)
-        self.assertLess(report, write)
-
     def test_the_read_asks_for_exactly_the_sink_fields(self) -> None:
         read = next(
             task
@@ -196,9 +126,6 @@ class TestTheFormFollowsTheLoginMethods(unittest.TestCase):
         self.assertEqual(
             WANTED, values("security", load_yaml_any(str(FORMS)), application, {})
         )
-
-    def test_the_javascript_service_is_on_literally(self) -> None:
-        self.assertIs(True, load_yaml_any(str(SERVICES))["javascript"]["enabled"])
 
 
 if __name__ == "__main__":

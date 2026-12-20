@@ -17,8 +17,11 @@ _SPAN = {
 APIDOC_EXCLUDED = ("tests", "roles", "library")
 LIFECYCLE_MODULE = "cli.build.docs.lifecycle"
 LIFECYCLE_SPOT = ("meta", "lifecycle.yml")
+LIFECYCLE_DOC = ("docs", "contributing", "design", "role", "services", "lifecycle.md")
 HEADER_TRUST_MODULE = "cli.build.docs.header_trust"
 HEADER_TRUST_DOC = ("docs", "contributing", "design", "iam", "rbac.md")
+OFFICIAL_MODULE = "cli.build.docs.readme.official"
+OFFICIAL_FILE = "official_roles.json"
 
 
 def _module(name, *args):
@@ -30,30 +33,27 @@ def _generator(name, *args):
 
 
 def _lifecycle_commands(src):
-    """The lifecycle diagram step, empty for a checkout older than its SPOT.
-
-    Args:
+    """Args:
         src: checkout of the version to document.
 
     Returns:
-        One argv list when ``src`` ships both ``meta/lifecycle.yml`` and the
-        generator package, else none.
+        One argv list rendering the lifecycle diagram when ``src`` ships both
+        ``meta/lifecycle.yml`` and the generator package, else none.
     """
     package = src.joinpath(*LIFECYCLE_MODULE.split("."), "__main__.py")
     if not src.joinpath(*LIFECYCLE_SPOT).is_file() or not package.is_file():
         return []
-    return [_module(LIFECYCLE_MODULE)]
+    return [_module(LIFECYCLE_MODULE, "--doc", src.joinpath(*LIFECYCLE_DOC))]
 
 
 def _header_trust_commands(src):
-    """The header-trust table step, empty for a checkout older than its generator.
-
-    Args:
+    """Args:
         src: checkout of the version to document.
 
     Returns:
-        One argv list when ``src`` ships the generator package, whose commit
-        also put the markers into ``rbac.md``, else none.
+        One argv list rendering the header-trust table when ``src`` ships the
+        generator package, whose commit also put the markers into
+        ``rbac.md``, else none.
     """
     package = src.joinpath(*HEADER_TRUST_MODULE.split("."), "__main__.py")
     if not package.is_file():
@@ -69,6 +69,28 @@ def _header_trust_commands(src):
     ]
 
 
+def _official_commands(src):
+    """Args:
+        src: checkout of the version to document.
+
+    Returns:
+        One argv list writing the official roles the roles overview lists
+        when ``src`` ships the generator module, else none.
+    """
+    module = src.joinpath(*OFFICIAL_MODULE.split(".")).with_suffix(".py")
+    if not module.is_file():
+        return []
+    return [
+        _module(
+            OFFICIAL_MODULE,
+            "--roles-dir",
+            src / "roles",
+            "--output-file",
+            src / "generated" / OFFICIAL_FILE,
+        )
+    ]
+
+
 def generate_commands(src):
     """Return the commands that prepare ``src`` for ``sphinx-build``.
 
@@ -80,16 +102,31 @@ def generate_commands(src):
     """
     generated = src / "generated"
     return [
-        [
-            sys.executable,
-            "-m",
-            "sphinx.ext.apidoc",
-            "-f",
-            "-o",
-            str(generated / "modules"),
-            str(src),
-            *(str(src / name) for name in APIDOC_EXCLUDED),
-        ],
+        _apidoc_command(src, generated),
+        *_index_commands(src, generated),
+        *_reference_commands(src, generated),
+        *_readme_commands(src),
+        *_official_commands(src),
+        *_lifecycle_commands(src),
+        *_header_trust_commands(src),
+    ]
+
+
+def _apidoc_command(src, generated):
+    return [
+        sys.executable,
+        "-m",
+        "sphinx.ext.apidoc",
+        "-f",
+        "-o",
+        str(generated / "modules"),
+        str(src),
+        *(str(src / name) for name in APIDOC_EXCLUDED),
+    ]
+
+
+def _index_commands(src, generated):
+    return [
         _generator(
             "yaml_index",
             "--source-dir",
@@ -120,6 +157,11 @@ def generate_commands(src):
             "--output-file",
             generated / "roles_overview.json",
         ),
+    ]
+
+
+def _reference_commands(src, generated):
+    return [
         _generator(
             "make_targets",
             "--makefile",
@@ -156,6 +198,11 @@ def generate_commands(src):
             generated / "licensing.rst",
         ),
         _generator("readmes", "--generated-dir", generated),
+    ]
+
+
+def _readme_commands(src):
+    return [
         _module(
             "cli.build.docs.readme",
             "--override",
@@ -169,8 +216,6 @@ def generate_commands(src):
             "--roles-dir",
             src / "roles",
         ),
-        *_lifecycle_commands(src),
-        *_header_trust_commands(src),
     ]
 
 

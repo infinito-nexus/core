@@ -13,7 +13,7 @@ from . import PROJECT_ROOT
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            f"Bump every custom role {MANIFEST_FILE} pins to the newest release "
+            f"Bump every role {MANIFEST_FILE} lists to the newest release "
             "tag of its repository and the commit that tag resolves to."
         )
     )

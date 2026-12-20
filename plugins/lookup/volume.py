@@ -100,7 +100,7 @@ class LookupModule(LookupBase):
             "docker_name": docker_name,
             "path": entry.get("path", ""),
             "type": entry.get("type", "volume"),
-            "source": self._render_source(application_id, name, entry),
+            "source": self._render(application_id, name, entry, "source"),
             "nfs": entry.get("nfs", None),
             "mounts": mounts,
             "targets": _targets(mounts),
@@ -108,31 +108,36 @@ class LookupModule(LookupBase):
         distinct = {t for t in resolved["targets"].values() if t}
         if len(distinct) == 1:
             resolved["target"] = next(iter(distinct))
-        resolved.update({key: entry[key] for key in ("uid", "gid") if key in entry})
+        for key in ("uid", "gid"):
+            if key in entry:
+                owner = self._render(application_id, name, entry, key)
+                resolved[key] = int(owner) if str(owner).isdigit() else owner
         return [resolved]
 
-    def _render_source(
-        self, application_id: str, name: str, entry: dict[str, Any]
-    ) -> str:
+    def _render(
+        self, application_id: str, name: str, entry: dict[str, Any], key: str
+    ) -> Any:
         """Args:
             application_id: the role the entry belongs to.
             name: the entry's semantic name.
             entry: the raw ``meta/volumes.yml`` entry.
+            key: the field to render: ``source``, ``uid`` or ``gid``.
 
         Returns:
-            The entry's ``source``, rendered with the caller's templar when it
-            holds Jinja, since Ansible never renders the Jinja inside a lookup
-            result.
+            The field, rendered with the caller's templar when it holds Jinja,
+            since Ansible never renders the Jinja inside a lookup result; the
+            raw value otherwise.
         """
-        source = str(entry.get("source", ""))
+        value = entry.get(key, "")
+        text = str(value)
         templar = getattr(self, "_templar", None)
-        if templar is None or not ("{{" in source or "{%" in source):
-            return source
+        if templar is None or not ("{{" in text or "{%" in text):
+            return text if key == "source" else value
         try:
-            return str(templar.template(_trust_as_template(source)))
+            return str(templar.template(_trust_as_template(text)))
         except AnsibleError as exc:
             raise AnsibleError(
-                f"volume lookup: cannot render the source of {name!r} of "
+                f"volume lookup: cannot render the {key} of {name!r} of "
                 f"{application_id!r}: {exc}"
             ) from exc
 

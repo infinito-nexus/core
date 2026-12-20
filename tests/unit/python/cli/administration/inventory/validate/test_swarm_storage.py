@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/15_storage.yml group_vars/all/18_swarm.yml meta/distros.yml
 import shutil
 import tempfile
 import unittest

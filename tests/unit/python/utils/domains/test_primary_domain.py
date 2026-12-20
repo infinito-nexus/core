@@ -1,3 +1,4 @@
+# covers: utils/domains/primary_domain.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

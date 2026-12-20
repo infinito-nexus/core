@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/lookup/** roles/svc-db-mariadb/meta/volumes.yml roles/svc-db-mariadb/vars/main.yml roles/svc-db-postgres/meta/volumes.yml roles/svc-db-postgres/vars/main.yml
 from __future__ import annotations
 
 import tempfile

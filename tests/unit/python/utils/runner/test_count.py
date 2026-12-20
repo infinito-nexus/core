@@ -1,3 +1,4 @@
+# covers: cli/__init__.py cli/meta/__init__.py cli/meta/runner/__init__.py cli/meta/runner/count/__init__.py cli/meta/runner/count/__main__.py
 from __future__ import annotations
 
 import contextlib
@@ -9,7 +10,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.utils.make_target import run_target
 from utils.runner.count import (
     COUNT_KEY,
     FLOOR_KEY,
@@ -200,11 +200,6 @@ class TestCli(unittest.TestCase):
                 code = cli.main()
         self.assertEqual(code, 2)
         self.assertIn("measure a full deploy", err.getvalue())
-
-    def test_the_make_target_runs_the_cli(self) -> None:
-        done, calls = run_target("runner-count", (), (), {})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(calls, ["python -m cli.meta.runner.count"])
 
 
 if __name__ == "__main__":

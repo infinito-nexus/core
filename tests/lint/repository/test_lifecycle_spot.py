@@ -1,5 +1,3 @@
-"""Lint: ``meta/lifecycle.yml`` is a valid, self-consistent lifecycle SPOT."""
-
 from __future__ import annotations
 
 import unittest

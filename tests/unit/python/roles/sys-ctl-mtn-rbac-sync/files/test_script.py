@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-mtn-rbac-sync/** tests/unit/*/roles/sys-ctl-mtn-rbac-sync/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-bkp-volume-2-local/files/python/baudolo/maintenance.py roles/svc-db-openldap/files/python/ldap/client.py roles/svc-db-openldap/files/python/ldap/mailbox.py
 import base64
 import contextlib
 import io
@@ -545,7 +546,10 @@ class MainTests(unittest.TestCase):
             if argv[1] == "ps":
                 return subprocess.CompletedProcess(argv, 0, stdout="c4\n", stderr="")
             seen.append(kwargs["env"])
-            return subprocess.run(argv, check=kwargs.pop("check"), **kwargs)
+            printed = json.loads(kwargs["env"]["RBAC_SYNC_LDAP"])["uri"] + "\n"
+            return subprocess.CompletedProcess(
+                argv, 0, stdout=printed.encode(), stderr=b""
+            )
 
         try:
             code, stdout, stderr = self.run_main(

@@ -1,3 +1,4 @@
+# covers: roles/**
 """Unit tests for `utils.roles.entity.apps.apps_for_entity`."""
 
 from __future__ import annotations

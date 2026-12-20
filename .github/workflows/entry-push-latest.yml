@@ -72,6 +72,7 @@ jobs:
         env:
           GITHUB_EVENT_CREATED: ${{ github.event.created }}
           CI_RUN_ON_MAIN: ${{ vars.CI_RUN_ON_MAIN }}
+          CI_RUN_ON_BRANCH_PUSH: ${{ vars.CI_RUN_ON_BRANCH_PUSH }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: bash scripts/meta/resolve/push_ci_policy.sh
@@ -110,22 +111,8 @@ jobs:
 
   resolve-priority:
     if: needs.run-policy.outputs.should_run == 'true'
-    name: ⭐ Resolve new-role priority
     needs: run-policy
-    runs-on: ubuntu-26.04
-    outputs:
-      priority: ${{ steps.resolve.outputs.priority }}
-    steps:
-      - name: ⬇️ Checkout (full history)
-        uses: actions/checkout@v7.0.0
-        with:
-          fetch-depth: 0
-
-      - id: resolve
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "priority=$(bash scripts/meta/resolve/diff/new_roles.sh)" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/call-resolve-priority.yml
 
   ci-orchestrator:
     if: needs.run-policy.outputs.should_run == 'true'

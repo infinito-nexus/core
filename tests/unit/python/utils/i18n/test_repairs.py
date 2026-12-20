@@ -1,3 +1,4 @@
+# covers: meta/languages.yml roles/**
 """Unit tests for the repairs a restored translation goes through.
 
 Every case is a shape measured in the catalogs: a bracket that moved in front of

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import http.client
 import io
 import json
 import os
@@ -8,10 +9,14 @@ import sys
 import tempfile
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python/workspace"))
@@ -36,6 +41,8 @@ KEY2 = "88888888-8888-4888-8888-888888888888"
 STORE_CLIENT = "store-web"
 SECRET = "f" * 64
 INVITEE = "newcomer@example.com"
+MAILBOX = "mailbox"
+BOB_MAILBOX = "bob@platform.example"
 USERS = {
     ALICE: {
         "id": ALICE,
@@ -116,6 +123,7 @@ class Harness:
             "BAO_ADDR": "https://openbao.example.com",
             "BAO_TOKEN_FILE": str(self.secret),
             "MEMBERS_ROSTER_FILE": str(self.roster),
+            "KC_EMAIL_CLAIM_SOURCE": "email",
             "WORKSPACE": workspace,
             "MEMBERS_ACTION": action,
             **values,
@@ -631,6 +639,169 @@ class TestOutput(unittest.TestCase):
             ("bob", "bob@example.com", ["Admin"]),
         )
         self.assertEqual(self.h.roster.stat().st_mode & 0o777, 0o600)
+
+    def claims(self, claim_source: str) -> dict[str, tuple]:
+        """
+        Args:
+            claim_source: KC_EMAIL_CLAIM_SOURCE of the sync.
+
+        Returns:
+            ``{member id: (email, emailVerified)}`` of the roster the sync wrote.
+        """
+        self.h.kc.users[BOB]["attributes"] = {MAILBOX: [BOB_MAILBOX]}
+        self.h.task("sync", KC_EMAIL_CLAIM_SOURCE=claim_source)
+        roster = json.loads(
+            self.h.roster.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+        )
+        return {e["id"]: (e["email"], e["emailVerified"]) for e in roster["members"]}
+
+    def test_the_roster_carries_the_address_of_the_email_claim(self) -> None:
+        self.assertEqual(
+            self.claims(MAILBOX), {ALICE: (None, False), BOB: (BOB_MAILBOX, True)}
+        )
+        self.assertEqual(self.claims("email")[BOB], ("bob@example.com", False))
+
+    def test_negative_control_a_roster_of_the_email_field_misses_the_mailbox(
+        self,
+    ) -> None:
+        field = workspaces.email_claim
+        with mock.patch.object(
+            workspaces, "email_claim", lambda member, _source: field(member, "email")
+        ):
+            self.assertNotEqual(self.claims(MAILBOX)[BOB], (BOB_MAILBOX, True))
+
+    def test_negative_control_a_brief_listing_hides_the_mailbox(self) -> None:
+        with mock.patch.object(
+            workspaces, "paged", lambda kc, path: kc.call("GET", path)[0]
+        ):
+            self.assertEqual(self.claims(MAILBOX)[BOB], (None, False))
+
+    def late_seed(
+        self, seeded_after: int | None, claim_source: str
+    ) -> tuple[tuple, int, str]:
+        """
+        Args:
+            seeded_after: how many pauses of settle pass before the directory
+                seeds the mailbox of BOB, a directory member; None for never.
+            claim_source: KC_EMAIL_CLAIM_SOURCE of the sync.
+
+        Returns:
+            BOB's ``(email, emailVerified)`` in the roster of a sync, the pauses
+            settle took and its stderr.
+        """
+
+        def seed(paused: int) -> None:
+            if paused == seeded_after:
+                self.h.kc.users[BOB]["attributes"] = {MAILBOX: [BOB_MAILBOX]}
+
+        status, pauses, err = self.waited_sync(claim_source, seed)
+        self.assertEqual(status, 0)
+        return self.bob_claim(), pauses, err
+
+    def waited_sync(
+        self, claim_source: str, on_pause: Callable[[int], None]
+    ) -> tuple[int, int, str]:
+        """
+        Args:
+            claim_source: KC_EMAIL_CLAIM_SOURCE of the sync.
+            on_pause: called after each pause of settle with the pauses so far.
+
+        Returns:
+            The status of a sync with BOB a directory member, the pauses settle
+            took and its stderr.
+        """
+        self.h.kc.users[BOB]["federationLink"] = "ldap"
+        pauses: list[float] = []
+
+        def pause(seconds: float) -> None:
+            pauses.append(seconds)
+            on_pause(len(pauses))
+
+        err = io.StringIO()
+        with (
+            mock.patch.object(workspaces, "sleep", pause),
+            mock.patch.object(workspaces, "monotonic", lambda: sum(pauses)),
+            redirect_stderr(err),
+        ):
+            status, _ = self.h.task("sync", KC_EMAIL_CLAIM_SOURCE=claim_source)
+        return status, len(pauses), err.getvalue()
+
+    def failed_reload(self, error: Exception) -> tuple[int, int, str]:
+        """
+        Args:
+            error: what every reload of settle's wait raises.
+
+        Returns:
+            What :meth:`waited_sync` returns for a mailbox sync.
+        """
+        load = workspaces.Workspace.load
+        paused: list[int] = []
+
+        def reload(kc, workspace: str, action: str) -> workspaces.Workspace | None:
+            if paused:
+                raise error
+            return load(kc, workspace, action)
+
+        with mock.patch.object(workspaces.Workspace, "load", reload):
+            return self.waited_sync(MAILBOX, paused.append)
+
+    def bob_claim(self) -> tuple:
+        """
+        Returns:
+            BOB's ``(email, emailVerified)`` in the roster the last sync wrote.
+        """
+        roster = json.loads(
+            self.h.roster.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+        )
+        bob = next(e for e in roster["members"] if e["id"] == BOB)
+        return bob["email"], bob["emailVerified"]
+
+    def test_settle_waits_until_the_directory_seeds_the_mailbox(self) -> None:
+        self.assertEqual(self.late_seed(3, MAILBOX), ((BOB_MAILBOX, True), 3, ""))
+
+    def test_negative_control_without_the_wait_a_late_mailbox_is_missed(
+        self,
+    ) -> None:
+        with mock.patch.object(workspaces, "CLAIM_WAIT_SECONDS", 0):
+            self.assertEqual(self.late_seed(1, MAILBOX)[:2], ((None, False), 0))
+
+    def test_settle_writes_the_roster_when_the_wait_ends_unseeded(self) -> None:
+        claim, pauses, err = self.late_seed(None, MAILBOX)
+        polls = workspaces.CLAIM_WAIT_SECONDS // workspaces.CLAIM_POLL_SECONDS
+        self.assertEqual((claim, pauses), ((None, False), polls))
+        self.assertIn(BOB, err)
+        self.assertNotIn(ALICE, err)
+
+    def test_settle_never_waits_on_the_email_field(self) -> None:
+        del self.h.kc.users[BOB]["email"]
+        self.assertEqual(self.late_seed(None, "email"), ((None, False), 0, ""))
+
+    def test_a_failed_reload_ends_the_wait_with_the_roster_loaded(self) -> None:
+        for error in (
+            workspaces.KeycloakHTTPError("GET", "organizations", 503),
+            ConnectionResetError("503"),
+            http.client.BadStatusLine("\x15\x03\x01 not-http\r\n"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                self.h.roster.unlink(missing_ok=True)
+                status, pauses, err = self.failed_reload(error)
+                self.assertEqual((status, pauses), (0, 1))
+                self.assertEqual(self.bob_claim(), (None, False))
+                self.assertEqual(err.count("\n"), 1)
+                self.assertIn(type(error).__name__, err)
+                self.assertIn(BOB, err)
+
+    def test_a_workspace_broken_during_the_wait_aborts_the_task(self) -> None:
+        def break_workspace(paused: int) -> None:
+            org_id = next(iter(self.h.kc.org_groups))
+            groups = self.h.kc.org_groups[org_id]
+            groups.pop(next(iter(groups)))
+
+        self.h.roster.unlink(missing_ok=True)
+        status, pauses, _ = self.waited_sync(MAILBOX, break_workspace)
+        self.assertNotEqual(status, 0)
+        self.assertEqual(pauses, 1)
+        self.assertFalse(self.h.roster.exists())
 
     def test_members_prints_each_change(self) -> None:
         status, lines = self.h.task(

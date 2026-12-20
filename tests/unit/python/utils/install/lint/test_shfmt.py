@@ -1,3 +1,4 @@
+# covers: roles/sys-lint/meta/services.yml
 from __future__ import annotations
 
 import subprocess

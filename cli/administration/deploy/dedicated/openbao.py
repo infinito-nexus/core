@@ -17,11 +17,56 @@ from utils.openbao_client import (
 )
 
 INVENTORY_SUFFIXES = (".yml", ".yaml")
-VARS_DIRS = ("group_vars", "host_vars")
+HOST_VARS = "host_vars"
+VARS_DIRS = ("group_vars", HOST_VARS)
+HOST_PATTERN_MARKS = ("[", ":")
 
 
 class OpenBaoPreflightError(Exception):
     pass
+
+
+def _declare(node: Any, hosts: set[str]) -> bool:
+    if node is None:
+        return True
+    if not isinstance(node, Mapping):
+        return False
+    declared = node.get("hosts") or {}
+    children = node.get("children") or {}
+    if not (isinstance(declared, Mapping) and isinstance(children, Mapping)):
+        return False
+    for host in declared:
+        if not isinstance(host, str) or any(
+            mark in host for mark in HOST_PATTERN_MARKS
+        ):
+            return False
+        hosts.add(host)
+    return all(_declare(child, hosts) for child in children.values())
+
+
+def declared_hosts(path: Path) -> set[str] | None:
+    """
+    Args:
+        path: the inventory the deploy is handed.
+
+    Returns:
+        The hosts a YAML inventory file declares by plain name. None for a
+        directory, an inventory plugin config, a host key holding a range, a
+        port or a tag, or any other source, whose every ``host_vars`` file
+        counts.
+    """
+    if not (path.is_file() and path.suffix in INVENTORY_SUFFIXES):
+        return None
+    document = load_yaml_tagged(path)
+    if isinstance(document, Mapping) and "plugin" in document:
+        return None
+    hosts: set[str] = set()
+    return hosts if _declare({"children": document}, hosts) else None
+
+
+def _owner(directory: Path, candidate: Path) -> str:
+    parts = candidate.relative_to(directory).parts
+    return parts[0] if len(parts) > 1 else candidate.stem
 
 
 def inventory_files(inventory: str) -> list[Path]:
@@ -31,11 +76,13 @@ def inventory_files(inventory: str) -> list[Path]:
 
     Returns:
         The inventory file and every YAML file of its ``group_vars`` and
-        ``host_vars``.
+        ``host_vars`` that Ansible loads for it: of a YAML inventory file only
+        the ``host_vars`` of the hosts it declares.
     """
     path = Path(inventory)
     root = path if path.is_dir() else path.parent
     files = [path] if path.is_file() and path.suffix in INVENTORY_SUFFIXES else []
+    hosts = declared_hosts(path)
     for name in VARS_DIRS:
         directory = root / name
         if directory.is_dir():
@@ -43,7 +90,15 @@ def inventory_files(inventory: str) -> list[Path]:
                 sorted(
                     candidate
                     for candidate in directory.rglob("*")
-                    if candidate.is_file() and candidate.suffix in INVENTORY_SUFFIXES
+                    if candidate.is_file()
+                    and candidate.suffix in INVENTORY_SUFFIXES
+                    and (
+                        hosts is None
+                        or name != HOST_VARS
+                        or not hosts.isdisjoint(
+                            (_owner(directory, candidate), candidate.name)
+                        )
+                    )
                 )
             )
     return files

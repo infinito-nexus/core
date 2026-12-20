@@ -51,8 +51,9 @@ grafana:
       enabled: true
   # nocheck: default-placement-manager  the SQLite database lives on the node-local data volume, which cannot move to NFS
   placement: manager
+  update_order: stop-first
   image: grafana/grafana
-  version: "13.3.0"
+  version: "13.4.0"
   name: grafana
   min_storage: 1GB
   cpus: "1.0"

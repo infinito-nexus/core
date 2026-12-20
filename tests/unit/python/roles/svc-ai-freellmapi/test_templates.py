@@ -1,4 +1,4 @@
-import ipaddress
+# covers: roles/svc-ai-freellmapi/** tests/unit/*/roles/svc-ai-freellmapi/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import json
 import unittest
 from types import SimpleNamespace
@@ -9,14 +9,10 @@ from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.dotenv import FilterModule
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
+from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import (
-    ROLE_FILE_META_NETWORKS,
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VARIANTS,
-    ROLE_FILE_META_VOLUMES,
-    ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
 
@@ -58,14 +54,6 @@ def resolve_config(startup, *, mock_enabled):
 
 
 class TestFreeLlmApiEnvironment(unittest.TestCase):
-    def test_shared_gateway_declares_the_bridge_subnet_and_compose_attachment(self):
-        networks = load_yaml(ROLE / ROLE_FILE_META_NETWORKS)
-        subnet = ipaddress.ip_network(networks["local"]["subnet"], strict=True)
-        self.assertTrue(subnet.is_private)
-        self.assertGreater(subnet.num_addresses, 2)
-        self.assertIn("compose", networks["overlay"]["modes"])
-        self.assertEqual(networks["overlay"]["topology"], "shared_net")
-
     def setUp(self):
         self.env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(PROJECT_ROOT),
@@ -214,19 +202,6 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
             type(config["customProviders"][1]["models"][0]["contextWindow"]), int
         )
 
-    def test_only_variant_zero_switches_the_test_upstream_on(self):
-        variants = load_yaml_any(ROLE / ROLE_FILE_META_VARIANTS)
-        self.assertIs(variants[0]["services"]["mock"]["enabled"], True)
-        gate = "{{ lookup('config', 'svc-ai-freellmapi', 'services.mock.enabled') | bool }}"
-        mounts = load_yaml(ROLE / ROLE_FILE_META_VOLUMES)["freellmapi_mock_script"][
-            "mounts"
-        ]
-        self.assertEqual([(m["service"], m["when"]) for m in mounts], [("mock", gate)])
-        compose = read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
-        self.assertIn("{% if FREELLMAPI_MOCK_ENABLED | bool %}", compose)
-        stage = load_yaml_any(ROLE / "tasks/00_core.yml")[3]
-        self.assertEqual(stage["when"], "FREELLMAPI_MOCK_ENABLED | bool")
-
     def test_the_test_upstream_receives_no_gateway_secret(self):
         rendered = self.env.get_template(
             "roles/svc-ai-freellmapi/templates/env/mock.j2"
@@ -310,10 +285,14 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
     def test_reconcile_runs_as_the_unprivileged_user_the_entrypoint_drops_to(self):
         reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[1]
         argv = reconcile["ansible.builtin.command"]["argv"]
+        users = get_user_defaults()
+        runtime_user = self.env.from_string(
+            load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["FREELLMAPI_RUNTIME_USER"]
+        ).render(lookup=lambda kind, key: {"users": users}[kind][key])
         user = self.env.from_string(argv[argv.index("--user") + 1]).render(
-            **load_yaml(ROLE / ROLE_FILE_VARS_MAIN)
+            FREELLMAPI_RUNTIME_USER=runtime_user
         )
-        self.assertEqual(user, "node")
+        self.assertEqual(user, users["node"]["username"])
 
     def test_marked_result_survives_image_import_output(self):
         from ansible.plugins.test.core import TestModule

@@ -3,8 +3,8 @@ kix_config:
   type: volume
   name: kix_kix_config
   nfs:
-    uid: "110010100"
-    gid: "110010100"
+    uid: "{{ lookup('users', 'kix').uid }}"
+    gid: "{{ lookup('users', 'kix').gid }}"
     mode: "0770"
   mounts:
     - service: backend
@@ -14,8 +14,8 @@ kix_shared:
   type: volume
   name: kix_kix_shared
   nfs:
-    uid: "110010100"
-    gid: "110010100"
+    uid: "{{ lookup('users', 'kix').uid }}"
+    gid: "{{ lookup('users', 'kix').gid }}"
     mode: "0770"
   mounts:
     - service: backend
@@ -27,8 +27,8 @@ kix_backend:
   type: volume
   name: kix_kix_backend
   nfs:
-    uid: "110010100"
-    gid: "110010100"
+    uid: "{{ lookup('users', 'kix').uid }}"
+    gid: "{{ lookup('users', 'kix').gid }}"
     mode: "0770"
   mounts:
     - service: backend
@@ -38,8 +38,8 @@ kix_frontend:
   type: volume
   name: kix_kix_frontend
   nfs:
-    uid: "110010100"
-    gid: "110010100"
+    uid: "{{ lookup('users', 'kix').uid }}"
+    gid: "{{ lookup('users', 'kix').gid }}"
     mode: "0770"
   mounts:
     - service: frontend

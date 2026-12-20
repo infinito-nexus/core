@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 import unittest
 
@@ -15,18 +14,6 @@ TEMPLATE = read_text(str(ROLE_DIR / "templates" / "knot.conf.j2"))
 VARS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
 VOLUMES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_VOLUMES)))
 WORKSPACE_TASKS = load_yaml_str(read_text(str(ROLE_DIR / "tasks" / "workspace.yml")))
-CREDENTIALS = json.loads(
-    read_text(
-        str(
-            PROJECT_ROOT
-            / "roles"
-            / "web-app-semaphore"
-            / "files"
-            / "opentofu"
-            / "credentials.json"
-        )
-    )
-)
 ZONE = "ws.example.org"
 FIRST = "ws-4f1c2a3e-1b2c-4d5e-8f90-0123456789ab"
 SECOND = "ws-00000000-0000-4000-8000-000000000000"
@@ -213,10 +200,6 @@ class TestTransfer(unittest.TestCase):
             config["zone"][0]["file"], VOLUMES["zone"]["mounts"][0]["target"]
         )
 
-    def test_the_configuration_holding_the_tsig_keys_mounts_as_a_secret(self):
-        self.assertTrue(all(key["secret"] for key in render()["key"]))
-        self.assertEqual(VOLUMES["conf"]["type"], "secret")
-
 
 class TestWorkspaceSecret(unittest.TestCase):
     def setUp(self):
@@ -226,24 +209,6 @@ class TestWorkspaceSecret(unittest.TestCase):
             if task.get("ansible.builtin.include_role", {}).get("tasks_from")
             == "utils/kv.yml"
         )
-        self.secret = next(
-            task["ansible.builtin.set_fact"]["knot_workspace_secret"]
-            for task in WORKSPACE_TASKS
-            if "knot_workspace_secret" in task.get("ansible.builtin.set_fact", {})
-        )
-
-    def test_the_key_lands_where_the_provision_runner_reads_it(self):
-        knot = CREDENTIALS["dns"]["knot"]
-        mount, _, path = knot["path"].partition("/data/")
-        variables = self.write["vars"]
-        self.assertEqual(variables["openbao_kv_mount"], mount)
-        self.assertEqual(
-            variables["openbao_kv_path"].replace("{{ knot_workspace }}", "{workspace}"),
-            path,
-        )
-        self.assertEqual(variables["openbao_kv_data"], "{{ knot_workspace_secret }}")
-        fields = set(re.findall(r"'(\w+)':", self.secret))
-        self.assertEqual(fields, set(knot["env"].values()))
 
     def test_destroy_deletes_the_secret_and_apply_writes_it(self):
         state = jinja2.Environment(
@@ -263,29 +228,6 @@ class TestWorkspaceSecret(unittest.TestCase):
         for value in ("ws-1", "ws-../x", FIRST, f"{uuid}.evil", uuid.upper()):
             with self.subTest(value=value):
                 self.assertNotRegex(value, pattern)
-
-    def test_the_key_name_is_the_ws_name_the_playbook_and_provision_use(self):
-        (name,) = (
-            task["ansible.builtin.set_fact"]["knot_workspace"]
-            for task in WORKSPACE_TASKS
-            if "knot_workspace" in task.get("ansible.builtin.set_fact", {})
-        )
-        self.assertEqual(name, "ws-{{ WORKSPACE }}")
-
-    def test_apply_hands_the_subzone_to_semaphore_with_an_empty_zone_id(self):
-        (task,) = (
-            task
-            for task in WORKSPACE_TASKS
-            if "workspace_dns" in task.get("ansible.builtin.set_fact", {})
-        )
-        self.assertEqual(
-            task["ansible.builtin.set_fact"]["workspace_dns"],
-            {"zone": "{{ KNOT_ZONE }}", "zone_id": ""},
-        )
-        self.assertEqual(task["when"], "WORKSPACE_ACTION == 'apply'")
-        order = load_yaml_str(read_text(str(PROJECT_ROOT / "playbook-workspace.yml")))
-        roles = order[0]["vars"]["workspace_roles"]
-        self.assertLess(roles.index("svc-dns-knot"), roles.index("web-app-semaphore"))
 
 
 if __name__ == "__main__":

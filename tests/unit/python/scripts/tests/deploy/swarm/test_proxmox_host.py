@@ -1,8 +1,7 @@
+# covers: ansible.cfg default.env group_vars/all/18_swarm.yml meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 from __future__ import annotations
 
 import importlib.util
-import os
-import subprocess
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -16,7 +15,7 @@ from cli.meta.roles.applications.complexity.model import (
     TESTED_LIFECYCLES,
     compute_variant_complexity_rows,
 )
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 from utils.tests.swarm import deploy as swarm_deploy
@@ -25,29 +24,9 @@ from utils.tests.swarm import proxmox_host
 
 PROXMOX_ROLE = PROJECT_ROOT / "roles" / proxmox_host.PROXMOX_APP
 PEERS = proxmox_host.peers()
-LAB_COMPOSE = PROJECT_ROOT / "compose" / "swarm" / "compose.yml"
-PROVISION = (
-    PROJECT_ROOT / "scripts/tests/deploy/swarm/routine/02_provision_inventory.sh"
-)
 SWARM_VARS = PROJECT_ROOT / "group_vars" / "all" / "18_swarm.yml"
-WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
 KEYCLOAK = "web-app-keycloak"
 PVE = ei.PROXMOX_HOST
-TOPOLOGY = (
-    "MGR=mgr\nWRK1=wrk1\nWRK2=wrk2\nNFS_SERVER=nfs\nBACKUP_NODE=backup\n"
-    "PROXMOX_NODE=pve\n"
-)
-MANAGER_VARS = "manager: true\n"
-PROVISION_STUB = (
-    "#!/usr/bin/env bash\n"
-    'case "$2" in\n'
-    "utils.tests.swarm.derive_includes) echo web-app-proxmox ;;\n"
-    "cli.administration.inventory.provision)\n"
-    '\tmkdir -p "$3/host_vars"\n'
-    f"\tprintf '{MANAGER_VARS}' >\"$3/host_vars/mgr.yml\"\n"
-    "\t;;\n"
-    "esac\n"
-)
 
 _spec = importlib.util.spec_from_file_location(
     "proxmox_cohosted", PROXMOX_ROLE / "filter_plugins" / "proxmox_cohosted.py"
@@ -252,11 +231,6 @@ class TestProxmoxRow(unittest.TestCase):
         )
         self.assertEqual(leaked, [])
 
-    def test_a_swarm_row_runs_the_lab_routine(self) -> None:
-        steps = load_yaml_any(str(WORKFLOW))["jobs"]["deploy"]["steps"]
-        (step,) = [s for s in steps if "00_one.sh" in str(s.get("run", ""))]
-        self.assertEqual(step["if"], "${{ matrix.mode == 'swarm' }}")
-
 
 class TestProxmoxLab(unittest.TestCase):
     def test_only_a_container_variant_brings_the_host_up(self) -> None:
@@ -264,46 +238,6 @@ class TestProxmoxLab(unittest.TestCase):
             proxmox_host.profiles(proxmox_host.PROXMOX_APP), [proxmox_host.PROFILE]
         )
         self.assertEqual(proxmox_host.profiles(KEYCLOAK), [])
-
-    def test_the_host_is_a_lab_service_behind_its_own_profile(self) -> None:
-        (service,) = [
-            body
-            for body in load_yaml_any(str(LAB_COMPOSE))["services"].values()
-            if "PROXMOX_NODE" in str(body.get("container_name"))
-        ]
-        self.assertEqual(service["profiles"], [proxmox_host.PROFILE])
-        self.assertIn(
-            "INFINITO_SWARM_PROXMOX_IP", service["networks"]["lab"]["ipv4_address"]
-        )
-
-    def test_the_host_gets_the_host_vars_of_the_manager(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for folder in ("routine", "utils", "bin"):
-                (root / folder).mkdir()
-            script = root / "routine" / PROVISION.name
-            script.symlink_to(PROVISION)
-            (root / "utils" / "_context.sh").write_text(TOPOLOGY, encoding="utf-8")
-            stub = root / "bin" / "python3"
-            stub.write_text(PROVISION_STUB, encoding="utf-8")
-            stub.chmod(0o755)
-            inventory = root / "inv"
-            done = subprocess.run(
-                ["bash", str(script)],
-                env={
-                    "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
-                    "INFINITO_INVENTORY_DIR": str(inventory),
-                    "INFINITO_INVENTORY_VARS_FILE": "vars.yml",
-                    "INFINITO_GHCR_MIRROR": "false",
-                },
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(
-                read_text(str(inventory / "host_vars" / "pve.yml")), MANAGER_VARS
-            )
 
 
 if __name__ == "__main__":

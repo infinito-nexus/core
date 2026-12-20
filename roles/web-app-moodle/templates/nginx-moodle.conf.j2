@@ -10,7 +10,7 @@ server {
     root {{ MOODLE_WEBROOT_DIR }};
     index index.php;
 
-    client_max_body_size 256M;
+    client_max_body_size {{ MOODLE_UPLOAD_MAX_SIZE }};
 
     {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
     set $moodle_upstream {{ MOODLE_CONTAINER }};
@@ -30,7 +30,7 @@ server {
         fastcgi_param DOCUMENT_ROOT     $realpath_root;
         fastcgi_param PATH_INFO         $path_info;
         fastcgi_param HTTP_PROXY        "";
-        fastcgi_read_timeout            300;
+        fastcgi_read_timeout            {{ MOODLE_FASTCGI_READ_TIMEOUT }};
     }
 
     location ^~ /moodledata/ {

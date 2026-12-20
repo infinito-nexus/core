@@ -1,3 +1,4 @@
+# covers: roles/web-app-prometheus/** tests/unit/*/roles/web-app-prometheus/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 from __future__ import annotations
 
 import json
@@ -7,7 +8,14 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from ansible.plugins.filter.core import to_bool
-from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
+from jinja2 import (
+    ChoiceLoader,
+    DictLoader,
+    Environment,
+    FileSystemLoader,
+    StrictUndefined,
+    select_autoescape,
+)
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
@@ -68,7 +76,9 @@ def cadvisor_command(*, compose: bool) -> list[str]:
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
-        loader=DictLoader(INCLUDES),
+        loader=ChoiceLoader(
+            [DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]
+        ),
     )
     env.filters["bool"] = to_bool
     env.filters["to_json"] = json.dumps

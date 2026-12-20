@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
 import json
 import unittest
 import unittest.mock as mock
@@ -160,6 +162,35 @@ class TestExportTask(unittest.TestCase):
                     export_task(opener).organization("ws-1")
 
 
+class TestMailLine(unittest.TestCase):
+    def test_the_line_names_the_count_and_domains_but_no_local_part(self) -> None:
+        env = {
+            "EXPORT_MAIL_FROM": "export@example.org",
+            "EXPORT_MAIL_HOST": "mail.example.org",
+            "EXPORT_MAIL_PORT": "587",
+            "EXPORT_MAIL_TLS": "false",
+            "EXPORT_MAIL_AUTH": "false",
+        }
+        exporter = task.ExportTask(env, (), Opener([]), mock.Mock())
+        members = [
+            {"email": "alice@b.example.invalid"},
+            {"email": "bob@a.example.invalid"},
+            {"email": "carol@a.example.invalid"},
+            {"id": "no-mail"},
+        ]
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(task.smtplib, "SMTP"),
+            contextlib.redirect_stderr(stderr),
+        ):
+            exporter.mail(members, "subject", "text")
+        line = stderr.getvalue()
+        self.assertIn("3 recipient(s)", line)
+        self.assertIn("a.example.invalid, b.example.invalid", line)
+        for local in ("alice", "bob", "carol"):
+            self.assertNotIn(local, line)
+
+
 class TestHttpsOpener(unittest.TestCase):
     def test_a_plain_http_url_is_refused_without_a_connection(self) -> None:
         connect = mock.Mock()
@@ -168,6 +199,35 @@ class TestHttpsOpener(unittest.TestCase):
             with self.assertRaisesRegex(task.ExportRefusedError, "no https"):
                 send("GET", "http://s3.example.org/exports", None, {})
         connect.assert_not_called()
+
+    def test_an_onion_origin_goes_out_as_plain_http_through_the_proxy(self) -> None:
+        tls = mock.Mock()
+        plain = mock.Mock()
+        plain.return_value.getresponse.return_value.status = 200
+        plain.return_value.getresponse.return_value.read.return_value = b"{}"
+        with (
+            mock.patch.object(task, "https_connection", tls),
+            mock.patch.object(task, "http_connection", plain),
+        ):
+            send = task.https_opener(mock.Mock(), "egress:3128")
+            self.assertEqual(
+                send("GET", "http://s3.node.onion/exports?a=1", None, {}),
+                (200, b"{}"),
+            )
+            for url in (
+                "http://s3.node.onion.example.org/x",
+                "http://s3.example.org/x",
+            ):
+                with (
+                    self.subTest(url=url),
+                    self.assertRaisesRegex(task.ExportRefusedError, "no https"),
+                ):
+                    send("GET", url, None, {})
+        tls.assert_not_called()
+        plain.assert_called_once_with("s3.node.onion", None, 30, "egress:3128")
+        plain.return_value.request.assert_called_once_with(
+            "GET", "/exports?a=1", body=None, headers={}
+        )
 
 
 if __name__ == "__main__":

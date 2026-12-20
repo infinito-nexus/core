@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """Several images of one role at one version move together or not at all.
 
 Upstream does not push a release group atomically. Measured on Docker Hub:

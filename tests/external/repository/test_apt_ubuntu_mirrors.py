@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import email.utils
+import http.client
 import json
 import statistics
 import time
@@ -94,7 +95,7 @@ def _measure(mirror: str) -> Measurement:
             seconds, body = _get(url)
             timings.append(seconds)
             released = released or _released(body)
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         return Measurement(mirror, None, released, f"{type(exc).__name__}: {exc}")
     return Measurement(mirror, statistics.median(timings), released, url)
 
@@ -113,7 +114,7 @@ def _official_hosts() -> set[str] | None:
                         if entry.get(key)
                     )
             url = page.get("next_collection_link")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         warnings.warn(
             f"Launchpad mirror registry unreadable, officiality unverified: {exc}",
             MirrorCheckWarning,

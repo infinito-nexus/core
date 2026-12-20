@@ -1,3 +1,4 @@
+# covers: tests/lint/filesystem/playwright/test_persona_specs.py
 """Fixtures and negative controls for the LDAP scenario lint."""
 
 from __future__ import annotations

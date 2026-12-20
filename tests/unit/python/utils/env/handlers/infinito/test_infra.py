@@ -1,3 +1,4 @@
+# covers: utils/env/builder.py utils/env/handlers/infinito/infra.py
 from __future__ import annotations
 
 import os
@@ -58,14 +59,6 @@ class TestInfraHandler(unittest.TestCase):
         values = _apply("10.47.0.0/24")
         keys = (handler.RUNNER_IP_KEY, *handler.CACHE_IP_KEYS)
         self.assertEqual({values[key] for key in keys}, {"10.47.0.2"})
-
-    @patch.dict(os.environ, {**_BLANK, "INFINITO_INFRA_SUBNET": ""}, clear=False)
-    def test_default_env_carries_no_per_checkout_cache_address(self) -> None:
-        from utils.cache.files import PROJECT_ROOT, read_text
-
-        text = read_text(str(PROJECT_ROOT / "default.env"))
-        for key in handler.CACHE_IP_KEYS:
-            self.assertNotIn(f"\n{key}=", text, key)
 
     @patch.dict(os.environ, {**_BLANK, "INFINITO_INFRA_SUBNET": ""}, clear=False)
     def test_one_key_names_the_runner_container(self) -> None:

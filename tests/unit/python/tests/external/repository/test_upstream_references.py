@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """The external upstream check skips a rate-limited item and fails everything else.
 
 Runs the external suite's own test method with ``requests.get`` mocked, so no

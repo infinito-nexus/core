@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for plugins/lookup/field_locks.py.
 
 The ``applications`` and ``users`` SPOT lookups are stubbed; the role's

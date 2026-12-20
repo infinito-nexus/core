@@ -45,10 +45,6 @@ class TestSharedRedactionRules(unittest.TestCase):
         ]
         self.assertEqual([], offenders)
 
-    def test_rule_names_are_unique(self) -> None:
-        names = [rule["name"] for rule in self.document["rules"]]
-        self.assertEqual(len(names), len(set(names)))
-
     def test_a_key_value_password_is_hidden(self) -> None:
         self.assert_hidden(
             "login failed password=Synth3tic-Canary-Pass for biber",

@@ -62,6 +62,10 @@ function requiredTimeout(name) {
 
 const globalTimeout = parseInt(process.env.INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS || 0, 10);
 
+if (process.env.TEST_WORKER_INDEX === undefined && process.env.INFINITO_PLAYWRIGHT_RUN_START_MS === undefined) {
+  process.env.INFINITO_PLAYWRIGHT_RUN_START_MS = String(Date.now());
+}
+
 module.exports = defineConfig({
   testDir: "./tests",
   testMatch: "**/*.@(spec|test).js",
@@ -83,7 +87,10 @@ module.exports = defineConfig({
     // failures inline on the workflow run page.
     ["github"],
     ["junit", { outputFile: "/reports/playwright-junit.xml" }],
-    ...(captureOff ? [] : [["html", { outputFolder: "/reports/playwright-report", open: "never" }]])
+    ...(captureOff ? [] : [
+      ["html", { outputFolder: "/reports/playwright-report", open: "never" }],
+      ["./tests/last-failed-reporter.js", { outputFile: "/reports/last-failed.json" }]
+    ])
   ],
   use: {
     baseURL,

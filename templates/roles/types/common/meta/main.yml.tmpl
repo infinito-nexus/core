@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  author: [[ maintainer | yaml ]]
+  description: [[ description | yaml ]]
+  license: [[ license | yaml ]]
+  galaxy_tags:
+    - infinito
+    - [[ type ]]
+  min_ansible_version: "2.9"
+  platforms:
+[% for platform in platforms %]
+    - name: [[ platform.name ]]
+      versions:
+[% for version in platform.versions %]
+        - [[ version ]]
+[% endfor %]
+[% endfor %]
+dependencies: []

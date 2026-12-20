@@ -12,6 +12,26 @@
       web-app-proxmox.
     quiet: true
 
+- name: "🛑 Refuse an Incus source the role does not know"
+  ansible.builtin.assert:
+    that:
+      - INCUS_SOURCE in INCUS_SOURCES
+    fail_msg: >-
+      services.incus.source is '{{ INCUS_SOURCE }}'. Set it to one of
+      {{ INCUS_SOURCES | join(', ') }}.
+    quiet: true
+
+- name: "🛑 Refuse the Zabbly source on a distribution it is not added on"
+  ansible.builtin.assert:
+    that:
+      - INCUS_SOURCE != 'zabbly' or ansible_facts['distribution'] in INCUS_ZABBLY.distributions
+    fail_msg: >-
+      services.incus.source is 'zabbly', and {{ inventory_hostname }} runs
+      {{ ansible_facts['distribution'] }}. svc-virt-incus adds the Zabbly Incus
+      LTS 6.0 repository on {{ INCUS_ZABBLY.distributions | join(', ') }} only.
+      Set services.incus.source to distribution on this host.
+    quiet: true
+
 - name: "🛡️ Prove hardware virtualization for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-virt-kata/tasks/utils/assert/kvm.yml') }}"
   vars:
@@ -38,6 +58,17 @@
       Every workspace bridge routes its own slice of both, without NAT. Name the
       IPv4 and the IPv6 subnet the provider routes to {{ inventory_hostname }}.
     quiet: true
+
+- name: "📦 Add the Zabbly Incus LTS 6.0 repository"
+  ansible.builtin.include_tasks:
+    file: zabbly.yml
+    apply:
+      become: true
+  when: INCUS_SOURCE == 'zabbly'
+
+- name: "📦 Install Incus"
+  package_install: # nocheck: package-install waits for the Zabbly repository the role adds first
+    id: incus
 
 - name: "🔍 Look for a running Incus daemon on {{ inventory_hostname }}"
   ansible.builtin.stat:
@@ -149,7 +180,9 @@
       become: true
 
     - name: "📇 Store the fingerprint the provision runner pins"
-      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-openbao/tasks/utils/kv.yml') }}"
+      ansible.builtin.include_role:
+        name: web-app-openbao
+        tasks_from: utils/kv_handoff.yml
       vars:
         openbao_kv_state: present
         openbao_kv_mount: "{{ INCUS_PROVISION_MOUNT }}"

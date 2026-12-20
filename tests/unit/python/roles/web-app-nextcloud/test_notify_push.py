@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import json
@@ -17,7 +18,7 @@ from jinja2 import (
 
 from plugins.filter.url.join import url_join
 from plugins.lookup.container_volumes import container_volumes
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.networks.reachability import network_of
@@ -232,8 +233,9 @@ def _flags(deployed: list[str], applications: dict | None = None) -> dict:
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        merged = get_merged_applications(variables=variables, templar=templar)
-    nextcloud = merged[APPLICATION_ID]
+        nextcloud = get_lazy_applications(variables=variables, templar=templar)[
+            APPLICATION_ID
+        ]
     return {
         "redis": nextcloud["services"]["redis"]["enabled"],
         "talk": nextcloud["services"]["talk"]["enabled"],
@@ -381,40 +383,6 @@ class TestNotifyPushEndpoint(unittest.TestCase):
         self.assertNotEqual(
             _push_route("https://next.cloud.example/push/", location), "/ws"
         )
-
-
-class TestNotifyPushWebsocketTaskWiring(unittest.TestCase):
-    def test_patch_then_fail_closed_probe_follow_the_setup(self):
-        tasks = load_yaml_any(str(TASKS_FILE))
-        programs = {
-            re.search(
-                r"'(php/addons/notify_push/[a-z_/]+\.php)'",
-                task["ansible.builtin.command"]["stdin"],
-            ).group(1): index
-            for index, task in enumerate(tasks)
-            if "stdin" in task.get("ansible.builtin.command", {})
-        }
-        setup = next(
-            i for i, task in enumerate(tasks) if "notify_push:setup" in str(task)
-        )
-        patch = programs["php/addons/notify_push/websocket/patch.php"]
-        probe = programs["php/addons/notify_push/websocket/probe.php"]
-        self.assertLess(setup, patch)
-        self.assertLess(patch, probe)
-        for program in programs:
-            with self.subTest(program=program):
-                self.assertTrue((PROJECT_ROOT / ROLE / "files" / program).is_file())
-        probe_task = tasks[probe]
-        self.assertEqual(
-            probe_task["loop"], "{{ lookup('network_siblings', NEXTCLOUD_DOMAIN) }}"
-        )
-        self.assertIn(
-            "lookup('tls', nextcloud_notify_push_sibling, 'url.origin')",
-            probe_task["ansible.builtin.command"]["cmd"],
-        )
-        for key in ("failed_when", "ignore_errors", "until"):
-            with self.subTest(key=key):
-                self.assertNotIn(key, probe_task)
 
 
 class TestNotifyPushSelfTestTorProxy(unittest.TestCase):

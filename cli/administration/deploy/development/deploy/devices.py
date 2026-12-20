@@ -4,8 +4,6 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.roles.meta_lookup import get_role_requires_devices
-
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -14,22 +12,6 @@ if TYPE_CHECKING:
 REPORT = "requires-devices"
 DECLINED = "declined"
 SUMMARY_KEY = "GITHUB_STEP_SUMMARY"
-
-
-def required_devices(roles_dir: Path, role_ids: Sequence[str]) -> dict[str, list[str]]:
-    """Args:
-        roles_dir: the repository's ``roles`` directory.
-        role_ids: the roles a deploy round runs.
-
-    Returns:
-        Every device the roles name in ``requires_devices``, mapped to the roles
-        that need it, both in the order the round names them.
-    """
-    needs: dict[str, list[str]] = {}
-    for role in role_ids:
-        for device in get_role_requires_devices(roles_dir / role, role_name=role):
-            needs.setdefault(device, []).append(role)
-    return needs
 
 
 def missing_devices(compose: Compose, devices: Sequence[str]) -> list[str]:

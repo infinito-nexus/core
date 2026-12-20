@@ -1,3 +1,4 @@
+# covers: ** reason: it imports its filter from the Ansible plugin path, so it collects only in the test runner
 import unittest
 
 import reserved_users

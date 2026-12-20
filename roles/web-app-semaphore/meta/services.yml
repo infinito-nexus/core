@@ -69,7 +69,19 @@ semaphore:
   pids_limit: 1024
   min_storage: 530MB
   image: semaphoreui/semaphore
-  version: "v2.20.24"
+  version: "v2.20.26"
+  builder_image: golang
+  builder_version: 1.27.3-alpine
+  source_url: &semaphore_source_url "https://github.com/semaphoreui/semaphore/archive/refs/tags/{version}.tar.gz"
+  source_sha256: c0670ca007486a2105f242edc270090cb7fae87d6dcac936fc98b48eb263b334
+  update:
+    - type: registry_tags
+      image: semaphoreui/semaphore
+      checksum_key: source_sha256
+      checksum_url: *semaphore_source_url
+    - key: builder_version
+      type: registry_tags
+      image: golang
   backup:
     stop_required: false
   name: semaphore
@@ -99,6 +111,30 @@ semaphore:
   workspaces:
     private_targets: []
     invite_client_id: ""
+    suites:
+      - workspace-runners-1
+      - workspace-runners-2
+      - workspace-runners-3
+      - workspace-runners-4
+      - workspace-runners-5
+      - workspace-runners-6
+      - provision
+      - provision-1
+      - provision-2
+      - provision-3
+      - provision-4
+      - provision-5
+      - workspace-export
+      - workspace-export-expiry
+      - workspace-logins
+      - workspace-usage
+      - workspace-survival
+      - task-token
+      - foreign-deploy
+      - partners-keycloak
+      - partners-seaweedfs
+      - partners-gitea
+      - partners-openbao
     export:
       owner_min_age_days: 7
     dns:
@@ -172,6 +208,12 @@ openbao:
   enabled: "{{ 'web-app-openbao' in group_names }}"
   shared: "{{ 'web-app-openbao' in group_names }}"
 
+# nocheck: playwright-service-flag  Knot DNS serves the workspace subzone under the default knot DNS flavor, and its workspace step alone hands apply the workspace_dns zone; the workspace specs gate on SEMAPHORE_WORKSPACES_ENABLED and PROVISION_DNS_FLAVOR
+knot:
+  bond: 0.5
+  enabled: "{{ 'svc-dns-knot' in group_names }}"
+  shared: "{{ 'svc-dns-knot' in group_names }}"
+
 # nocheck: shared, dynamic-flag  the runner is this role's own container, always on beside Semaphore and never a provider of other roles
 # nocheck: playwright-service-flag, image-healthcheck  the runner opens no port; it polls the server, which records each poll as the runner's touch time
 task-runner:
@@ -185,6 +227,7 @@ task-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: true
   custom: true
   name: semaphore-runner
@@ -264,6 +307,7 @@ deploy-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') }}"
   custom: true
   name: semaphore-runner-deploy
@@ -286,12 +330,13 @@ workspaces-runner:
     swarm:
       enabled: true
   bond: 1
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
   name: semaphore-runner-workspaces
   min_storage: 1GB
-  cpus: 0.5
+  cpus: 1.0
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 512
@@ -309,8 +354,7 @@ provision-runner:
     swarm:
       enabled: true
   bond: 1
-  # nocheck: default-placement-manager  the catalogs bind source is written on the stack host only, so a task on another node is rejected
-  placement: manager
+  stack_host: true
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
@@ -337,6 +381,7 @@ export-runner:
   enabled: "{{ 'deploy' in lookup('config', 'web-app-semaphore', 'services.semaphore') and 'workspaces' in lookup('config', 'web-app-semaphore', 'services.semaphore')
     }}"
   custom: true
+  ca_client: true
   name: semaphore-runner-export
   min_storage: 1GB
   cpus: 0.5
@@ -347,6 +392,7 @@ export-runner:
 egress:
   image: ubuntu/squid
   version: "6.6-24.04_beta"
+  stack_host: true
   name: semaphore-egress
   ports:
     internal:

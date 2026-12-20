@@ -4,10 +4,12 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 TASKS = PROJECT_ROOT / "roles/web-app-moodle/tasks"
+FILES = PROJECT_ROOT / "roles/web-app-moodle/files"
 ENTRY = "01_manager_ops.yml"
 LDAP_SYNC = "--execute='\\auth_ldap\\task\\sync_task'"
 OIDC_HANDOVER = "SET auth = 'oidc'"
 OIDC_GATE = "MOODLE_OIDC_ENABLED | bool"
+INSTALL = "▶️ Run Moodle install"
 
 
 def run_order(name, gates=()):

@@ -1,3 +1,4 @@
+# covers: tests/lint/repository/test_comments_valid.py utils/upstream/directive.py
 """Unit tests for the ``upstream:`` directive grammar, URL classifier and scan."""
 
 from __future__ import annotations

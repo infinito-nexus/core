@@ -56,7 +56,7 @@ const { clickLogout } = loadInternals(
  * Returns:
  *   The fake page and its recorded state.
  */
-function fakeAdmin({ loadingPolls = 0, droppedClicks = 0, open = false, neverOpens = false } = {}) {
+function fakeAdmin({ loadingPolls, droppedClicks, open = false, neverOpens = false }) {
   const state = { loadingPolls, droppedClicks, open, clicks: 0, clicksWhileLoading: 0, loggedOut: false };
   const loader = {
     count: async () => {
@@ -95,7 +95,7 @@ function fakeAdmin({ loadingPolls = 0, droppedClicks = 0, open = false, neverOpe
 }
 
 test("the toggle is clicked only once the current user has loaded", async () => {
-  const { page, state } = fakeAdmin({ loadingPolls: 3 });
+  const { page, state } = fakeAdmin({ loadingPolls: 3, droppedClicks: 0 });
 
   await clickLogout(page);
 
@@ -105,7 +105,7 @@ test("the toggle is clicked only once the current user has loaded", async () => 
 });
 
 test("a toggle click that opens nothing is repeated until the logout shows", async () => {
-  const { page, state } = fakeAdmin({ droppedClicks: 2 });
+  const { page, state } = fakeAdmin({ loadingPolls: 0, droppedClicks: 2 });
 
   await clickLogout(page);
 
@@ -114,7 +114,7 @@ test("a toggle click that opens nothing is repeated until the logout shows", asy
 });
 
 test("a menu that is already open is not toggled shut", async () => {
-  const { page, state } = fakeAdmin({ open: true });
+  const { page, state } = fakeAdmin({ loadingPolls: 0, droppedClicks: 0, open: true });
 
   await clickLogout(page);
 
@@ -123,7 +123,7 @@ test("a menu that is already open is not toggled shut", async () => {
 });
 
 test("negative control: a toggle that never opens fails with the logout message instead of clicking blind", async () => {
-  const { page, state } = fakeAdmin({ neverOpens: true });
+  const { page, state } = fakeAdmin({ loadingPolls: 0, droppedClicks: 0, neverOpens: true });
 
   await assert.rejects(clickLogout(page), /Shopware's logout lives behind the user-actions toggle/);
   assert.equal(state.clicks, ATTEMPTS);
@@ -131,7 +131,7 @@ test("negative control: a toggle that never opens fails with the logout message 
 });
 
 test("negative control: a user that never finishes loading fails before any toggle click", async () => {
-  const { page, state } = fakeAdmin({ loadingPolls: Number.POSITIVE_INFINITY });
+  const { page, state } = fakeAdmin({ loadingPolls: Number.POSITIVE_INFINITY, droppedClicks: 0 });
 
   await assert.rejects(clickLogout(page), /drops every user-actions click while its loader/);
   assert.equal(state.clicks, 0);

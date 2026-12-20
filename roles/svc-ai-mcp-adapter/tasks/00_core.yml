@@ -5,6 +5,7 @@
   ansible.builtin.include_tasks: instance.yml
   vars:
     mcp_adapter_instance_dir: "{{ MCP_ADAPTER_BUILD_DIR }}"
+    mcp_adapter_env: {}
 
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"

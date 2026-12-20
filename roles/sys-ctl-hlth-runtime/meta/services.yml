@@ -13,8 +13,11 @@ runtime:
     HIGH: warn
   fixed_only: true
   workers: 2
+  cpus: "25%"
+  mem_limit: 4g
   db_update: true
   cache_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability"
+  sbom_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/sbom"
   database_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/db"
   host_excludes: []
 # nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
@@ -58,6 +61,7 @@ grype:
 osv:
   image: ghcr.io/google/osv-scanner
   version: v2.7.0
+  db_max_age_hours: 6
   ecosystems:
     - AlmaLinux
     - Alpine

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for the primary-only hosts of `utils.roles.applications.variants`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# covers: ansible.cfg roles/svc-ai-litellm/meta/services.yml
 from __future__ import annotations
 
 import io

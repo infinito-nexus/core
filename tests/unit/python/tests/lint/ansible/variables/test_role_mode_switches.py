@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/variables/test_role_mode_switches.py utils/cache/yaml.py
 """Negative controls for the role mode-switch lint."""
 
 from __future__ import annotations

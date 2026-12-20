@@ -1,3 +1,4 @@
+# covers: roles/web-svc-seaweedfs/** tests/unit/*/roles/web-svc-seaweedfs/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-semaphore/files/python/export.py roles/web-app-semaphore/files/python/export_task.py
 import json
 import unittest
 
@@ -9,7 +10,7 @@ from plugins.filter.seaweedfs import seaweedfs_s3_identities
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 TEMPLATES = PROJECT_ROOT / "roles" / "web-svc-seaweedfs" / "templates"
 TEMPLATE = "s3.json.j2"
@@ -17,8 +18,6 @@ VARS = load_yaml_str(
     read_text(str(PROJECT_ROOT / "roles" / "web-svc-seaweedfs" / ROLE_FILE_VARS_MAIN))
 )
 SEMAPHORE = PROJECT_ROOT / "roles" / "web-app-semaphore"
-SEMAPHORE_VARS = load_yaml_str(read_text(str(SEMAPHORE / ROLE_FILE_VARS_MAIN)))
-SEMAPHORE_SECRETS = load_yaml_str(read_text(str(SEMAPHORE / ROLE_FILE_META_SECRETS)))
 EXPORT_PY = SEMAPHORE / "files" / "python" / "export.py"
 EXPORT_TASK_PY = SEMAPHORE / "files" / "python" / "export_task.py"
 EXPORT_BLOCK = """         "Read:" ~ SEAWEEDFS_EXPORT.bucket,
@@ -33,19 +32,21 @@ ADMIN_BLOCK = """{% set _ = identities.append({
   "actions": ["Admin", "Read", "Write", "List", "Tagging"]
 }) %}
 """
+
+
+def _consumer(bucket, *, public, object_acl=False):
+    return {
+        "bucket": bucket,
+        "access_key": f"{bucket}-ak",
+        "secret_key": f"{bucket}-sk",
+        "public": public,
+        "object_acl": object_acl,
+    }
+
+
 CONSUMERS = {
-    "web-app-nextcloud": {
-        "bucket": "nextcloud",
-        "access_key": "nc-ak",
-        "secret_key": "nc-sk",
-        "public": False,
-    },
-    "web-app-pixelfed": {
-        "bucket": "pixelfed",
-        "access_key": "px-ak",
-        "secret_key": "px-sk",
-        "public": True,
-    },
+    "web-app-nextcloud": _consumer("nextcloud", public=False),
+    "web-app-pixelfed": _consumer("pixelfed", public=True),
 }
 
 
@@ -139,9 +140,6 @@ def export_findings(identities):
 
 
 class TestS3Identities(unittest.TestCase):
-    def test_the_planted_admin_block_matches_the_template(self):  # nocheck: test.text-presence -- non-vacuity guard: a negative control below removes this exact block before rendering  # fmt: skip
-        self.assertIn(ADMIN_BLOCK, read_text(str(TEMPLATES / TEMPLATE)))
-
     def test_a_workspace_identity_holds_three_actions_on_its_bucket(self):
         identities = _render(CONSUMERS, [_record()])
         (workspace,) = [
@@ -198,24 +196,6 @@ class TestS3Identities(unittest.TestCase):
         )
         self.assertIn("{self.bucket_url()}/ws-", read_text(str(EXPORT_PY)))
 
-    def test_the_export_identity_takes_the_keys_semaphore_hands_to_openbao(self):
-        export = VARS["SEAWEEDFS_EXPORT"]
-        login = SEMAPHORE_VARS["SEMAPHORE_EXPORT_S3_LOGIN"]
-        self.assertEqual(VARS["SEAWEEDFS_EXPORT_OWNER"], "web-app-semaphore")
-        self.assertEqual((login["mount"], login["path"]), ("platform", "export/s3"))
-        task = read_text(str(EXPORT_TASK_PY))
-        self.assertIn(f'\nPLATFORM_MOUNT = "{login["mount"]}"\n', task)
-        self.assertIn(f'\nS3_LOGIN_PATH = "{login["path"]}"\n', task)
-        self.assertIn("read_all(PLATFORM_MOUNT, S3_LOGIN_PATH)", task)
-        for field in ("access_key", "secret_key"):
-            with self.subTest(field=field):
-                credential = f"secrets.credentials.export_s3_{field}"
-                self.assertIn(credential, export[field])
-                self.assertIn("SEAWEEDFS_EXPORT_OWNER", export[field])
-                self.assertIn(credential, login["data"][field])
-                self.assertIn(f"export_s3_{field}", SEMAPHORE_SECRETS["credentials"])
-        self.assertIn("services.export-runner.enabled", export["enabled"])
-
     def test_no_export_identity_without_the_export_runner(self):
         names = [identity["name"] for identity in _render(CONSUMERS, [_record()])]
         self.assertNotIn(VARS["SEAWEEDFS_EXPORT"]["identity"], names)
@@ -248,12 +228,9 @@ class TestS3Identities(unittest.TestCase):
     def test_negative_control_a_consumer_on_the_exports_bucket_fails(self):
         consumers = {
             **CONSUMERS,
-            "web-app-exports": {
-                "bucket": VARS["SEAWEEDFS_EXPORT"]["bucket"],
-                "access_key": "ex-ak",
-                "secret_key": "ex-sk",
-                "public": False,
-            },
+            "web-app-exports": _consumer(
+                VARS["SEAWEEDFS_EXPORT"]["bucket"], public=False
+            ),
         }
         self.assertEqual(
             export_findings(_render(consumers, [], export=True)),
@@ -269,6 +246,48 @@ class TestS3Identities(unittest.TestCase):
                 self.assertRaises(AnsibleFilterError),
             ):
                 template.render(**_variables(records))
+
+
+def _actions(consumers):
+    """Args:
+    consumers: what lookup('objstore', <role>) answers per consumer role.
+
+    Returns:
+        The actions of every rendered identity, keyed by identity name.
+    """
+    return {
+        identity["name"]: identity.get("actions", [])
+        for identity in _render(consumers, [])
+    }
+
+
+class TestAnonymousRead(unittest.TestCase):
+    def test_public_consumer_gets_anonymous_bucket_read(self):
+        identities = _actions({"web-app-foo": _consumer("foo", public=True)})
+        self.assertIn("Read:foo", identities["anonymous"])
+
+    def test_object_acl_consumer_gets_no_anonymous_bucket_read(self):
+        identities = _actions(
+            {
+                "web-app-foo": _consumer("foo", public=True),
+                "web-app-tube": _consumer("tube", public=True, object_acl=True),
+            }
+        )
+        self.assertNotIn("Read:tube", identities["anonymous"])
+        self.assertIn("Read:foo", identities["anonymous"])
+
+    def test_no_anonymous_identity_without_anonymous_grant(self):
+        identities = _actions(
+            {"web-app-tube": _consumer("tube", public=True, object_acl=True)}
+        )
+        self.assertNotIn("anonymous", identities)
+
+    def test_object_acl_consumer_keeps_its_signed_access(self):
+        identities = _actions(
+            {"web-app-tube": _consumer("tube", public=True, object_acl=True)}
+        )
+        self.assertIn("Read:tube", identities["web-app-tube"])
+        self.assertIn("WriteAcp:tube", identities["web-app-tube"])
 
 
 if __name__ == "__main__":

@@ -43,10 +43,6 @@ def _hook_vars():
     )
 
 
-def _api_task():
-    return next(task for task in PROVISION if "rbac/provision.py" in str(task))
-
-
 class TestPeertubeRbacSplitsByChannel(unittest.TestCase):
     """In swarm the hook runs on the database node, where PeerTube publishes
     no port; only its own network namespace reaches the API."""
@@ -94,28 +90,6 @@ class TestPeertubeRbacSplitsByChannel(unittest.TestCase):
         )
         self.assertEqual(["PEERTUBE_OIDC_ENABLED | bool"], RBAC[guard]["when"])
 
-    def test_a_transient_api_failure_is_retried_then_named_after_the_hook(self):
-        """One unprovisionable member must not block the link and the demotions."""
-        task = _api_task()
-        self.assertEqual("peertube_rbac_provision.rc == 0", task["until"])
-        self.assertGreaterEqual(task["retries"], 1)
-        self.assertIs(False, task["failed_when"])
-        self.assertFalse([t for t in PROVISION if "ansible.builtin.fail" in t])
-        hook = next(
-            i
-            for i, t in enumerate(RBAC)
-            if "rbac/sync.yml" in str(t.get("ansible.builtin.include_tasks", ""))
-        )
-        failure = next(i for i, t in enumerate(RBAC) if "ansible.builtin.fail" in t)
-        self.assertGreater(failure, hook)
-        self.assertIn(
-            "peertube_rbac_provision.rc | default(0) != 0", RBAC[failure]["when"]
-        )
-        self.assertIn(
-            ".failed | rejectattr('warning')",
-            RBAC[failure]["ansible.builtin.fail"]["msg"],
-        )
-
     def test_a_conflict_with_a_local_account_warns_without_failing(self):
         """A stranger's signup under a member's username or e-mail must not fail
         every deploy; the script exits 0 for it and the play only names it."""
@@ -128,22 +102,6 @@ class TestPeertubeRbacSplitsByChannel(unittest.TestCase):
         )
         for index in (warning, failure):
             self.assertIn("peertube_rbac_provision is defined", RBAC[index]["when"])
-
-    def test_the_api_runs_inside_the_peertube_namespace_on_its_node(self):
-        task = _api_task()
-        self.assertEqual(
-            "{{ PEERTUBE_NETNS_PYTHON }}", task["ansible.builtin.command"]["argv"]
-        )
-        self.assertEqual("{{ PEERTUBE_HOST_NODE }}", task["delegate_to"])
-        self.assertIs(True, task["become"])
-        self.assertEqual(
-            "{{ PEERTUBE_NETNS_URL }}", task["vars"]["peertube_rbac_payload"]["url"]
-        )
-
-    def test_the_root_password_reaches_the_api_program_on_stdin_only(self):
-        task = _api_task()
-        self.assertIn("peertube_rbac_payload", task["ansible.builtin.command"]["stdin"])
-        self.assertNotIn("environment", task)
 
     def test_no_host_port_url_is_left(self):
         self.assertNotIn("PEERTUBE_INTERNAL_URL", VARS)

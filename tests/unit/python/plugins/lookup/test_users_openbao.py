@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml roles/**
 from __future__ import annotations
 
 import os

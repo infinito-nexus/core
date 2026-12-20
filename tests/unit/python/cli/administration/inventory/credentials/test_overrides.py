@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for ``cli.administration.inventory.credentials.overrides``.
 
 There is exactly one accepted ``--set`` key shape. A short form would mean

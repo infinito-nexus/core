@@ -115,7 +115,7 @@ def cells(
         positions.setdefault(entry.get("id", ""), str(counter))
     for counter, entry in enumerate(entries, start=1):
         chunk = _chunk_of(entry, plan)
-        if instructions.redundant(entry):
+        if instructions.redundant(entry, positions):
             status, where = _CUT, ""
         elif chunk is None:
             status = f"{_STAR}{_OFF}" if entry["priority"] == "true" else _OFF
@@ -147,10 +147,9 @@ def cells(
 
 def _title(plan: list[list[dict[str, str]]], sweep: int) -> str:
     sizes = ", ".join(str(len(chunk)) for chunk in plan) or "-"
-    budget = slots.describe(slots.available())
     return (
         f"sweep {sweep} · chunk size {slots.chunk_size()} "
-        f"· {len(plan)} chunk(s) [{sizes}] · budget {budget}"
+        f"· {len(plan)} chunk(s) [{sizes}] · budget {slots.available()}"
     )
 
 

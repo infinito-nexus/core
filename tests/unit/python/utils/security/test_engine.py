@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/files/python/script.py
 from __future__ import annotations
 
 import random
@@ -35,8 +36,11 @@ class TestEnginesFor(TestCase):
                         "severity": {"CRITICAL": "fail", "HIGH": "warn"},
                         "fixed_only": True,
                         "workers": 2,
+                        "cpus": 2.0,
+                        "mem_limit": "4g",
                         "db_update": False,
                         "trivy_unmatched_os": [],
+                        "osv_db_max_age_hours": 6,
                     }
                 )
                 self.assertEqual(list(config.databases()), engine.databases_for(name))
@@ -56,14 +60,15 @@ class TestDrawEngine(TestCase):
 
 class TestDeployOverrides(TestCase):
     def test_a_deploy_reads_provided_databases(self):
-        runtime = engine.deploy_overrides("osv", "/opt/vulnerability-db")[engine.ROLE][
-            "services"
-        ]["runtime"]
+        runtime = engine.deploy_overrides("osv", "/opt/vulnerability-db", "/srv/sbom")[
+            engine.ROLE
+        ]["services"]["runtime"]
         self.assertEqual(
             runtime,
             {
                 "engines": ["syft", "osv"],
                 "database_dir": "/opt/vulnerability-db",
+                "sbom_dir": "/srv/sbom",
                 "db_update": False,
             },
         )

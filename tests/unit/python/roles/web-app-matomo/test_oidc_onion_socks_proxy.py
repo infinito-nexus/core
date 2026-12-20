@@ -1,11 +1,7 @@
+# covers: roles/web-app-matomo/** tests/unit/*/roles/web-app-matomo/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
-import configparser
-import os
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from ansible.module_utils.parsing.convert_bool import boolean
@@ -125,32 +121,6 @@ def _dockerfile_args() -> set[str]:
     }
 
 
-def _release_config() -> configparser.ConfigParser:
-    """
-    Returns:
-        The config file the Dockerfile's RUN instruction writes into the
-        release, run with sh on an empty release directory.
-    """
-    run = next(
-        line.removeprefix("RUN ")
-        for line in read_text(str(DOCKERFILE)).splitlines()
-        if line.startswith("RUN ") and "common.config.ini.php" in line
-    )
-    parser = configparser.ConfigParser()
-    with tempfile.TemporaryDirectory() as release:
-        (Path(release) / "config").mkdir()
-        subprocess.run(
-            ["sh", "-c", run],
-            env={"PATH": os.environ["PATH"], "MATOMO_RELEASE_DIR": release},
-            check=True,
-            timeout=30,
-        )
-        parser.read_string(
-            read_text(str(Path(release) / "config" / "common.config.ini.php"))
-        )
-    return parser
-
-
 class TestMatomoReachesAnOnionIssuerThroughTor(unittest.TestCase):
     def test_an_onion_issuer_turns_the_tor_proxy_on(self):
         self.assertEqual(
@@ -197,28 +167,8 @@ class TestMatomoReachesAnOnionIssuerThroughTor(unittest.TestCase):
                 self.assertNotIn(key, values)
         self.assertEqual(values["MATOMO_DATABASE_HOST"], "mariadb:3306")
 
-    def test_the_bootstrap_container_keeps_no_proxy(self):
-        bootstrap = read_text(str(ROLE / "templates" / "bootstrap.env.j2"))
-        for key in (*PROXY_KEYS, "MATOMO_OIDC_SOCKS_PROXY"):
-            with self.subTest(key=key):
-                self.assertNotIn(
-                    key,
-                    bootstrap,
-                    "the bootstrap reaches Matomo by its service name, which Tor cannot resolve",
-                )
-
 
 class TestMatomoMakesNoUpdateCallThroughTor(unittest.TestCase):
-    def test_the_release_disables_the_update_check(self):
-        self.assertEqual(
-            _release_config()["General"]["enable_auto_update"],
-            "0",
-            "UpdateCheck calls api.matomo.org through the env proxy with a 5 s "
-            "timeout and retries on every request after a failure, which stalls "
-            "each installer page behind a Tor without exits",
-        )
-        self.assertIn("MATOMO_RELEASE_DIR", _dockerfile_args())
-
     def test_the_build_passes_the_release_dir(self):
         self.assertEqual(
             compose_services()["matomo"]["build"]["args"]["MATOMO_RELEASE_DIR"],

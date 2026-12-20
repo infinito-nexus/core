@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/engine.py utils/__init__.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/networks/__init__.py utils/networks/reachability.py utils/openbao_client.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/engines.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/tls/__init__.py utils/tls/client.py
 """The read-only qdrant key never leaves the MCP adapter.
 
 qdrant authenticates with two engine-wide keys and has no per-consumer
@@ -13,9 +14,15 @@ import importlib
 import unittest
 
 plugin_module = importlib.import_module("plugins.lookup.engine")
-qdrant_consumer_key = plugin_module.qdrant_consumer_key
 
 SVC = "svc-db-qdrant"
+
+
+def qdrant_consumer_key(applications: dict, svc_id: str) -> str:
+    return plugin_module.qdrant_consumer_key(
+        applications, svc_id, templar=None, variables={}
+    )
+
 
 BOTH_KEYS = {
     SVC: {

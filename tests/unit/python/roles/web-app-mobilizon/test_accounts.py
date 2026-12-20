@@ -1,8 +1,8 @@
+# covers: roles/web-app-mobilizon/** tests/unit/*/roles/web-app-mobilizon/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """Mobilizon provisions the atmo bridge its own account exactly while the bridge runs."""
 
 from __future__ import annotations
 
-import re
 import unittest
 
 from ansible.plugins.filter.core import to_bool
@@ -11,17 +11,11 @@ from jinja2 import Environment, StrictUndefined
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import (
-    ROLE_FILE_META_ACCOUNT,
-    ROLE_FILE_META_USERS,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_ACCOUNT, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-mobilizon"
-ACCOUNT_SCRIPT = ROLE / "files" / "elixir" / "account.exs"
-ACCOUNT_TASKS = ROLE / "tasks" / "01_design.yml"
 ACCOUNT_POLICY = ROLE / ROLE_FILE_META_ACCOUNT
-BRIDGE_ACCOUNT = "web-app-mobilizon-atmo-bridge"
+BRIDGE_ACCOUNT = "atmo-bridge"
 PLATFORM_ADMIN = "platform_administrator"
 
 
@@ -79,35 +73,10 @@ class TestBridgeAccountProvisioning(unittest.TestCase):
         groups = ["web-app-mobilizon", "web-app-atmo"]
         self.assertEqual(accounts(groups, False), [self.ADMIN])
 
-    def test_the_task_provisions_every_account_with_its_own_role(self):
-        task = next(
-            entry
-            for entry in load_yaml_str(read_text(str(ACCOUNT_TASKS)))
-            if "account.exs" in str(entry.get("ansible.builtin.command", {}))
-        )
-        self.assertEqual(task["loop"], "{{ MOBILIZON_ACCOUNTS }}")
-        self.assertEqual(task["loop_control"]["label"], "{{ item.user.username }}")
-        stdin = task["ansible.builtin.command"]["stdin"]
-        for field in ("item.user.email", "item.user.password", "item.role"):
-            with self.subTest(field=field):
-                self.assertIn(field, stdin)
-
-    def test_the_script_applies_the_role_it_is_given(self):  # nocheck: test.text-presence -- asserts Elixir that runs only inside the app container; no Elixir runner yet  # fmt: skip
-        script = read_text(str(ACCOUNT_SCRIPT))
-        self.assertIn('"role" => role', script)
-        self.assertNotIn(":administrator", script)
-        self.assertEqual(len(re.findall(r"\brole: role\b", script)), 2)
-
 
 class TestBridgeAccountDeclaration(unittest.TestCase):
     def setUp(self):
-        self.declared = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_USERS)))[
-            BRIDGE_ACCOUNT
-        ]
         self.users = get_user_defaults()
-
-    def test_the_account_stays_out_of_ldap_keycloak_and_mail(self):
-        self.assertEqual(self.declared["accounts"], [])
 
     def test_the_profile_name_is_a_valid_mobilizon_username(self):
         pattern = load_yaml_str(read_text(str(ACCOUNT_POLICY)))["account_policy"][

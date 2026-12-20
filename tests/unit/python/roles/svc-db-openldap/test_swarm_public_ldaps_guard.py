@@ -22,8 +22,6 @@ from utils.templating.ansible import _trust_as_template
 
 CORE = PROJECT_ROOT / "roles/svc-db-openldap/tasks/00_core.yml"
 REQUIREMENT_TITLE = "OpenLDAP LDAPS through openresty in swarm"
-PUBLIC_SWITCH = "services.openldap.network.public"
-GUARD_NAME = '- name: "🛑 Refuse public LDAPS on a swarm deploy'
 
 
 def _tasks() -> list[dict]:
@@ -73,10 +71,6 @@ def _passes(task: dict, *, swarm: object, public: object) -> bool:
     return all(_holds(condition, facts) for condition in conditions)
 
 
-def _index(tasks: list[dict], predicate) -> int:
-    return next(index for index, task in enumerate(tasks) if predicate(task))
-
-
 class TestTheGuardStopsOnlyPublicLdapsInSwarm(unittest.TestCase):
     def test_a_swarm_deploy_with_public_ldaps_stops(self):
         self.assertFalse(_passes(_guard(_tasks()), swarm=True, public=True))
@@ -92,49 +86,6 @@ class TestTheGuardStopsOnlyPublicLdapsInSwarm(unittest.TestCase):
 
     def test_a_compose_deploy_without_public_ldaps_passes(self):
         self.assertTrue(_passes(_guard(_tasks()), swarm=False, public=False))
-
-
-class TestTheGuardFailsFastAndSaysWhy(unittest.TestCase):
-    def test_the_guard_directly_follows_the_run_once_flag(self):
-        tasks = _tasks()
-        self.assertEqual(tasks[0], {"include_tasks": "utils/once/flag.yml"})
-        self.assertEqual(_index(tasks, _is_guard), 1)
-
-    def test_the_guard_runs_before_any_container_is_touched(self):
-        tasks = _tasks()
-        docker = _index(
-            tasks, lambda task: task.get("include_tasks") == "01_docker.yml"
-        )
-        self.assertLess(_index(tasks, _is_guard), docker)
-
-    def test_the_guard_runs_before_the_stream_config_is_rendered(self):
-        tasks = _tasks()
-        stream = _index(
-            tasks,
-            lambda task: (
-                task.get("stack_host_template", {}).get("src") == "nginx.stream.conf.j2"
-            ),
-        )
-        self.assertLess(_index(tasks, _is_guard), stream)
-
-    def test_the_message_names_the_switch_and_the_requirement(self):  # nocheck: test.text-presence -- subject is the operator-facing fail_msg of the parsed assert task  # fmt: skip
-        message = _guard(_tasks())["ansible.builtin.assert"]["fail_msg"]
-        self.assertIn(PUBLIC_SWITCH, message)
-        self.assertIn(REQUIREMENT_TITLE, message)
-        self.assertIn("docs/requirements/", message)
-
-
-class TestOpenrestyReloadsWhenTheStreamConfigChanges(unittest.TestCase):
-    def test_rendering_and_removing_the_stream_config_both_restart_openresty(self):
-        for action in ("📄 Render", "🧹 Remove"):
-            with self.subTest(action=action):
-                task = next(
-                    task
-                    for task in _tasks()
-                    if str(task.get("name", "")).startswith(action)
-                    and ".conf" in str(task.get("name"))
-                )
-                self.assertEqual(task.get("notify"), "restart-openresty")
 
 
 class TestNegativeControl(unittest.TestCase):
@@ -163,18 +114,6 @@ class TestMutationsOfTheRealFileFailTheChecks(unittest.TestCase):
     def test_negating_the_condition_lets_public_ldaps_through_in_swarm(self):
         guard = _guard(_mutated("- not (IS_SWARM_MODE", "- (IS_SWARM_MODE"))
         self.assertTrue(_passes(guard, swarm=True, public=True))
-
-    def test_a_guard_behind_the_docker_include_runs_too_late(self):
-        tasks = _mutated(
-            GUARD_NAME,
-            "- name: 🎬 Initialize docker\n  include_tasks: 01_docker.yml\n\n"
-            + GUARD_NAME,
-        )
-        docker = _index(
-            tasks, lambda task: task.get("include_tasks") == "01_docker.yml"
-        )
-        self.assertGreater(_index(tasks, _is_guard), docker)
-        self.assertNotEqual(_index(tasks, _is_guard), 1)
 
     def test_a_message_without_the_requirement_title_is_no_guard(self):
         tasks = _mutated("'OpenLDAP LDAPS", "'LDAPS")

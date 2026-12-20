@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
@@ -44,6 +46,36 @@ def scope_durations(report: Path) -> dict[str, float]:
     return dict(durations)
 
 
+def remembered_durations(report: Path) -> dict[str, float]:
+    """
+    Args:
+        report: a JUnit XML report of an earlier run, possibly of a
+            ledger-selected subset; ``<report>.durations.json`` beside it
+            keeps the durations of every scope any earlier run reported.
+
+    Returns:
+        The kept durations updated by the report's, written back to the
+        JSON file; every xdist worker computes and writes the same content.
+    """
+    store = report.with_name(f"{report.name}.durations.json")
+    try:
+        kept = store.read_text(encoding="utf-8")  # nocheck: cache-read rewritten below
+        durations = {
+            str(scope): float(seconds) for scope, seconds in json.loads(kept).items()
+        }
+    except (OSError, ValueError, AttributeError, TypeError):
+        durations = {}
+    durations.update(scope_durations(report))
+    if durations:
+        scratch = store.with_name(f"{store.name}.{os.getpid()}")
+        try:
+            scratch.write_text(json.dumps(durations, sort_keys=True), encoding="utf-8")
+            scratch.replace(store)
+        except OSError:
+            scratch.unlink(missing_ok=True)
+    return durations
+
+
 def longest_first(items: list[Item], durations: dict[str, float]) -> list[Item]:
     """
     Args:
@@ -82,5 +114,5 @@ def item_counts(items: list[Item]) -> dict[str, float]:
 
 def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
     report = config.getoption("xmlpath", None)
-    durations = scope_durations(Path(report)) if report else {}
+    durations = remembered_durations(Path(report)) if report else {}
     items[:] = longest_first(items, durations or item_counts(items))

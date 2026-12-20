@@ -1,3 +1,4 @@
+# covers: .claude/settings.json agents/firewall/providers/** agents/firewall/roles.yml agents/firewall/variables.yml agents/roles/** roles/**
 from __future__ import annotations
 
 import json

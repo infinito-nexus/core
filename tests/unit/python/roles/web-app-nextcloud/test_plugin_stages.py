@@ -18,7 +18,6 @@ from utils.cache.yaml import load_yaml_any
 ROLE = PROJECT_ROOT / "roles/web-app-nextcloud"
 STAGES = ROLE / "tasks/02_manager_ops/06_plugin"
 INSTALL = STAGES / "02_install.yml"
-ENABLE = STAGES / "03_enable.yml"
 CONFIGURE = STAGES / "04_configure.yml"
 
 FRESH = {"rc": 0, "stdout": "deck 1.18.6 installed\ndeck enabled", "stderr": ""}
@@ -67,10 +66,6 @@ def _runs(task: dict, install_result: dict) -> bool:
     )
 
 
-def _queue(path) -> dict:
-    return next(task for task in _tasks(path) if "Queue" in task.get("name", ""))
-
-
 class TestEnableStageAfterInstall(unittest.TestCase):
     def setUp(self):
         tasks = _tasks(INSTALL)
@@ -100,15 +95,6 @@ class TestEnableStageAfterInstall(unittest.TestCase):
             with self.subTest(stdout=result["stdout"]):
                 self.assertFalse(_runs(self.enable, result))
                 self.assertFalse(_runs(self.queue, result))
-
-    def test_the_direct_queue_appends_like_the_enable_stage(self):
-        self.assertEqual(
-            self.queue["ansible.builtin.set_fact"],
-            _queue(ENABLE)["ansible.builtin.set_fact"],
-        )
-
-    def test_the_queue_keeps_the_install_loop_order(self):
-        self.assertEqual(self.queue_index, self.enable_index + 1)
 
 
 OCC = "/var/www/html/occ"

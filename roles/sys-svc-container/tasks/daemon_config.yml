@@ -40,9 +40,70 @@
       gVisor shim {{ 'present' if sys_svc_container_runsc_shim.stat.exists else 'absent' }},
       docker-in-docker {{ DOCKER_IN_CONTAINER | bool }} -> {{ SANDBOX_RUNTIME }}
 
+- name: ✅ Ensure '{{ SYS_SVC_DOCKER_DIR }}' exists
+  ansible.builtin.file:
+    path: "{{ SYS_SVC_DOCKER_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: 🔎 Read the docker daemon config already on this host
+  ansible.builtin.slurp:
+    src: "{{ SYS_SVC_DOCKER_DAEMON }}"
+  register: sys_svc_container_daemon_before
+  failed_when: false
+  changed_when: false
+
+- name: "📖 Parse the docker daemon config already on this host"
+  ansible.builtin.set_fact:
+    sys_svc_container_daemon_current: "{{ sys_svc_container_daemon_before | daemon_config_parsed }}"
+  changed_when: false
+
+- name: "📦 Carry a data-root someone else already set"
+  ansible.builtin.set_fact:
+    SYS_SVC_CONTAINER_DATA_ROOT: "{{ sys_svc_container_daemon_current.get('data-root', '') }}"
+  changed_when: false
+
+- name: "🧩 Render the container daemon config"
+  ansible.builtin.set_fact:
+    sys_svc_container_daemon_render: "{{ lookup('ansible.builtin.template', 'daemon.json.j2') | from_json }}"
+  changed_when: false
+
+- name: "🧩 Merge the render into the config already on this host"
+  ansible.builtin.set_fact:
+    sys_svc_container_daemon_after: >-
+      {{ sys_svc_container_daemon_current
+         | daemon_config_merge(sys_svc_container_daemon_render, SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS) }}
+  changed_when: false
+
+- name: "🔍 Read the flags dockerd starts with"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - docker.service
+      - --property=ExecStart
+      - --value
+  register: sys_svc_container_daemon_exec_start
+  changed_when: false
+
+- name: "🛑 Refuse a daemon key dockerd already gets as a flag"
+  ansible.builtin.assert:
+    that:
+      - sys_svc_container_daemon_conflicts | length == 0
+    fail_msg: >-
+      docker.service passes {{ sys_svc_container_daemon_conflicts | join(', ') }}
+      as a flag, and {{ SYS_SVC_DOCKER_DAEMON }} is about to set the same key.
+      dockerd refuses to start with a key set both ways, so drop the flag from
+      the unit or its drop-ins.
+  vars:
+    sys_svc_container_daemon_conflicts: >-
+      {{ sys_svc_container_daemon_exec_start.stdout
+         | daemon_flag_conflicts(sys_svc_container_daemon_render | list) }}
+
 - name: "🔧 Configure the container daemon"
-  ansible.builtin.template: # nocheck: stack-host-template (per-host docker daemon config, runs on every container-host)
-    src: daemon.json.j2
+  ansible.builtin.copy:
+    content: "{{ sys_svc_container_daemon_after | to_nice_json(indent=2) }}\n"
     dest: "{{ SYS_SVC_DOCKER_DAEMON }}"
     mode: "0644"
+  when: sys_svc_container_daemon_after != sys_svc_container_daemon_current
   notify: container-manager-restart

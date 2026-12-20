@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """Unit tests for ``cli.administration.inventory.credentials.vault``."""
 
 from __future__ import annotations

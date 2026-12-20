@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/archive/package_mirror.py tests/unit/python/cli/contributing/changelog/archive/_helpers.py utils/cache/files.py
 """Unit tests for ``cli.contributing.changelog.archive.package_mirror``."""
 
 from __future__ import annotations

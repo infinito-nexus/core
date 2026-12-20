@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/cache/gitignore.py utils/roles/mapping.py
 """Unit tests for `utils.cache.files`.
 
 Covers the project-tree walk cache, the file-content cache, and the
@@ -15,10 +16,13 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from passledger.patterns import glob_regex as passledger_glob_regex
+
 from utils.cache import files as files_module
 from utils.cache import gitignore as gitignore_module
 from utils.cache.files import (
     _reset,
+    glob_regex,
     is_translation_catalog,
     iter_non_ignored_files,
     iter_project_files,
@@ -30,6 +34,27 @@ from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_TASKS_MAIN,
 )
+
+GLOB_PATTERNS = ["**", "*", "roles/**", "roles/*/tasks/*.yml"]
+GLOB_PATTERNS += ["roles/**/templates/*.j2", "**/README.md", "docs/**/**"]
+GLOB_PATTERNS += ["file?.txt", "data/[abc]/*.yml", "a.b+c(d)/$x^"]
+GLOB_PATHS = ["README.md", "docs/README.md", f"roles/a/{ROLE_FILE_TASKS_MAIN}"]
+GLOB_PATHS += ["roles", "docs"]
+GLOB_PATHS += ["roles/a/tasks/b/main.yml", "roles/a/templates/x/y.j2", "docs/a/b"]
+GLOB_PATHS += ["file1.txt", "file12.txt", "data/[abc]/a.yml", "data/a/a.yml"]
+GLOB_PATHS += ["a.b+c(d)/$x^", "ROLES/x"]
+
+
+class TestGlobRegex(unittest.TestCase):
+    def test_every_pattern_selects_what_passledger_selects(self) -> None:
+        for pattern in GLOB_PATTERNS:
+            ours, theirs = glob_regex(pattern), passledger_glob_regex(pattern)
+            for path in GLOB_PATHS:
+                with self.subTest(pattern=pattern, path=path):
+                    self.assertEqual(bool(ours.search(path)), bool(theirs.search(path)))
+
+    def test_matching_is_case_sensitive(self) -> None:
+        self.assertIsNone(glob_regex("roles/**").search("ROLES/x"))
 
 
 def _touch(path: Path, content: str = "") -> Path:
@@ -171,6 +196,35 @@ class TestIterProjectFiles(_ProjectRootFixture, unittest.TestCase):
     def test_exclude_dirs_path_segment_match(self) -> None:
         kept = list(iter_project_files(exclude_dirs=("docs",)))
         self.assertFalse(any(p.endswith("readme.md") for p in kept))
+
+    def test_globs_select_case_sensitively_before_the_other_filters(self) -> None:
+        templates = list(iter_project_files(globs=("roles/*/templates/**",)))
+        self.assertEqual(
+            templates, [str(self.root / "roles/web-app-foo/templates/x.j2")]
+        )
+        self.assertEqual(list(iter_project_files(globs=("ROLES/**",))), [])
+        narrowed = list(iter_project_files(globs=("roles/**",), extensions=(".yml",)))
+        self.assertEqual(
+            narrowed, [str(self.root / f"roles/web-app-foo/{ROLE_FILE_META_SERVICES}")]
+        )
+
+    def test_the_walk_is_announced_and_ended_even_when_left_early(self) -> None:
+        events: list[tuple[object, ...]] = []
+        audit = SimpleNamespace(audit=lambda *args: events.append(args))
+        with patch.object(files_module, "sys", audit):
+            walk = iter_project_files(globs=("roles/**", "docs/*.md"))
+            next(walk)
+            walk.close()
+            list(iter_non_ignored_files())
+        self.assertEqual(
+            events,
+            [
+                ("passledger.glob", ("roles/**", "docs/*.md")),
+                ("passledger.glob.end",),
+                ("passledger.glob", ("**",)),
+                ("passledger.glob.end",),
+            ],
+        )
 
     def test_walk_is_cached_across_calls(self) -> None:
         first = set(iter_project_files())

@@ -1,3 +1,4 @@
+# covers: roles/web-svc-logout/** tests/unit/*/roles/web-svc-logout/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cli.build.docs.lifecycle import DOC
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
@@ -108,9 +109,11 @@ class TestLifecycleDiagramStep(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def test_a_new_checkout_renders_the_diagram_last(self) -> None:
-        commands = builders.generate_commands(self._checkout(spot=True, generator=True))
+        root = self._checkout(spot=True, generator=True)
+        doc = root / DOC
         self.assertEqual(
-            [sys.executable, "-P", "-m", builders.LIFECYCLE_MODULE], commands[-1]
+            [sys.executable, "-P", "-m", builders.LIFECYCLE_MODULE, "--doc", str(doc)],
+            builders.generate_commands(root)[-1],
         )
 
     def test_an_old_checkout_builds_unchanged(self) -> None:
@@ -170,6 +173,45 @@ class TestHeaderTrustTableStep(unittest.TestCase):
             {builders.HEADER_TRUST_DOC[0], "roles", "utils"},
             set(role_vars["DOCS_SNAPSHOT_PATHS"]),
         )
+
+
+class TestOfficialRolesStep(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
+    def _checkout(self, *, generator: bool) -> Path:
+        root = Path(self._tmp.name) / f"src-{generator}"
+        module = root.joinpath(*builders.OFFICIAL_MODULE.split(".")).with_suffix(".py")
+        module.parent.mkdir(parents=True)
+        if generator:
+            module.write_text("", encoding="utf-8")
+        return root
+
+    def test_a_new_checkout_writes_the_official_roles_into_generated(self) -> None:
+        root = self._checkout(generator=True)
+        self.assertIn(
+            [
+                sys.executable,
+                "-P",
+                "-m",
+                builders.OFFICIAL_MODULE,
+                "--roles-dir",
+                str(root / "roles"),
+                "--output-file",
+                str(root / "generated" / builders.OFFICIAL_FILE),
+            ],
+            builders.generate_commands(root),
+        )
+
+    def test_an_old_checkout_builds_unchanged(self) -> None:
+        modules = [
+            command[3]
+            for command in builders.generate_commands(self._checkout(generator=False))[
+                1:
+            ]
+        ]
+        self.assertNotIn(builders.OFFICIAL_MODULE, modules)
 
 
 class TestSnapshotCoversEveryGeneratorInput(unittest.TestCase):

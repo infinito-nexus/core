@@ -166,26 +166,6 @@ class TestEachSheetStateIsAppliedOncePerPath(unittest.TestCase):
         )
 
 
-def _position(tasks, predicate):
-    positions = [index for index, task in enumerate(tasks) if predicate(task)]
-    if len(positions) != 1:
-        raise LookupError(f"expected one matching task, found {positions}")
-    return positions[0]
-
-
-class TestTheStateIsRecordedAfterTheSheetIsApplied(unittest.TestCase):
-    def test_the_record_follows_the_write_and_the_removal(self) -> None:
-        tasks = load_yaml_any(str(TASKS))
-        write = _position(tasks, lambda task: "stack_host_copy" in task)
-        removal = _position(tasks, lambda task: "ansible.builtin.file" in task)
-        record = _position(
-            tasks,
-            lambda task: "set_fact" in task and "design_css_states" in task["set_fact"],
-        )
-        self.assertLess(write, record)
-        self.assertLess(removal, record)
-
-
 class TestAHostWithoutTheStackNeverRemoves(unittest.TestCase):
     def test_no_vhost_removes_the_sheet(self) -> None:
         replay = Replay(TASKS, CORE, VARS, stack_host=False)

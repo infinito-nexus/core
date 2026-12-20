@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/label/__main__.py utils/update/level.py
 from __future__ import annotations
 
 import io

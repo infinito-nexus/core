@@ -1,3 +1,4 @@
+# covers: cli/console/ls.py
 import io
 import unittest
 from unittest.mock import patch

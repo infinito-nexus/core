@@ -18,6 +18,14 @@ env:
     - service: worker
       target: *var_www_env_target
 
+caddy_access_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-pixelfed', 'directories.instance'), 'access-log.caddyfile'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: pixelfed
+      target: /etc/frankenphp/log-format/infinito.caddyfile
+
 php_hardening:
   type: config
   source: "{{ FILE_PHP_HARDENING_INI }}"

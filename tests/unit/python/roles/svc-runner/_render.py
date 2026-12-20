@@ -293,6 +293,8 @@ def variables(flavor: str, swarm: bool, roots: list[str]) -> dict[str, Any]:
         "DOMAIN_PRIMARY": "infinito.example",
         "DOCKER_IN_CONTAINER": False,
         "DEPLOY_IS_UPDATE": False,
+        "inventory_hostname": "manager",
+        "STACK_HOST": "manager",
         "INFINITO_GHCR_MIRROR_PREFIX": "",
         "INFINITO_IMAGE_TAG": "latest",
         "RUNNER_SEMAPHORE_ENABLED": False,
@@ -402,7 +404,7 @@ def renders(flavor: str, role: Path = ROLE) -> dict[str, str]:
         role: the role directory.
 
     Returns:
-        Every file the role renders or stages, keyed by a stable name.
+        Every file the role renders from a template, keyed by a stable name.
     """
     return {
         "compose": render(COMPOSE, flavor, role=role),
@@ -410,7 +412,6 @@ def renders(flavor: str, role: Path = ROLE) -> dict[str, str]:
         "instance_env": render(INSTANCE_ENV, flavor, role=role),
         "test_env": render(TEST_ENV, flavor, role=role),
         "sudoers": render(SUDOERS, flavor, role=role),
-        "entrypoint": staged_entrypoint(flavor, role),
     }
 
 

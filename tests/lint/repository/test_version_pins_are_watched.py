@@ -11,8 +11,9 @@ Scope: every value in ``roles/*/meta/services.yml`` and at the root of
 semver or a full 40-hex commit SHA. The repository updater watches a SHA ``ref``
 next to a ``repository`` by moving it to the default branch's tip. Moving tags
 (``latest``, ``stable``, a branch name) and short SHAs are not pins and are
-ignored. So is every pin of an ``eol`` role: the updaters skip those roles,
-and the lifecycle already says nobody bumps them.
+ignored. So is every pin of a role whose status lacks the ``version-update``
+action in ``meta/lifecycle.yml``: the updaters skip those roles, and the
+lifecycle already says nobody bumps them.
 
 Per-line opt-out: ``# nocheck: unwatched-version`` above the pin, with a
 reason, for a version that must stay where it is. An existing

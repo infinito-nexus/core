@@ -1,3 +1,4 @@
+# covers: utils/networks/reachability.py utils/preflight/domains.py
 import unittest
 import unittest.mock as mock
 

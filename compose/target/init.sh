@@ -12,6 +12,11 @@ free_dns_port() {
 	printf '[Resolve]\nDNSStubListener=no\n' >/etc/systemd/resolved.conf.d/infinito-no-stub.conf
 }
 
+unscale_unit_tasks_max() {
+	mkdir -p /etc/systemd/system.conf.d
+	printf '[Manager]\nDefaultTasksMax=infinity\n' >/etc/systemd/system.conf.d/infinito-tasks-max.conf
+}
+
 mask_units_that_escape_the_container() {
 	systemctl mask getty.target console-getty.service getty-static.service getty@.service tmp.mount systemd-sysctl.service
 }
@@ -103,4 +108,5 @@ install_sshd
 configure_sshd
 enable_sshd
 free_dns_port
+unscale_unit_tasks_max
 mask_units_that_escape_the_container

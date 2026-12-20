@@ -1,3 +1,4 @@
+# covers: agents/routines/iterate/roundtrip.py
 """Unit test: the roundtrip routine goes from a green sweep straight to the
 parity confirmation, and its resume runs the apps from the last red one onward
 through the sweep tool."""

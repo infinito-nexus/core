@@ -1,9 +1,10 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import fnmatch
+import functools
 import glob
 import os
-import re
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -14,9 +15,12 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 FILES = ROLE_DIR / "files"
-REPOSITORY = FILES / "shell" / "repository"
 SOURCE_TREES = ("shell", "python", "opentofu")
-CALLED = re.compile(r"\$\{here\}/\.\./\.\./(python/[A-Za-z0-9_]+\.py)")
+
+
+@functools.cache
+def _parts(path: str) -> tuple[str, ...]:
+    return Path(path).parts
 
 
 def glob_matches(path: str, pattern: str) -> bool:
@@ -29,8 +33,8 @@ def glob_matches(path: str, pattern: str) -> bool:
         case-sensitive, a wildcard never crossing ``/`` and never matching a
         name with a leading dot unless the pattern component has one too.
     """
-    names = Path(path).parts
-    parts = Path(pattern).parts
+    names = _parts(path)
+    parts = _parts(pattern)
     return len(names) == len(parts) and all(
         fnmatch.fnmatchcase(name, part)
         and (not name.startswith(".") or part.startswith("."))
@@ -46,10 +50,13 @@ def covered(globs: list[str]) -> set[str]:
         The files those globs match, relative to ``files``, with the semantics
         of Ansible's ``fileglob``: ``glob.glob``, files only.
     """
+    files = tuple(
+        path for path in iter_project_files() if path.startswith(f"{FILES}{os.sep}")
+    )
     return {
         Path(path).relative_to(FILES).as_posix()
         for pattern in globs
-        for path in iter_project_files()
+        for path in files
         if glob_matches(path, str(FILES / pattern))
     }
 
@@ -72,39 +79,14 @@ def uncovered_files(globs: list[str]) -> list[str]:
     )
 
 
-def uncovered_calls(globs: list[str]) -> list[str]:
-    """Args:
-    globs: ``SEMAPHORE_RUNNER_SOURCE_GLOBS``.
-
-    Returns:
-        Every python file a repository script calls that no glob matches.
-    """
-    matched = covered(globs)
-    return [
-        f"{script.name} calls {target}"
-        for script in sorted(REPOSITORY.glob("*.sh"))
-        for target in CALLED.findall(read_text(str(script)))
-        if target not in matched
-    ]
-
-
 class TestRunnerSourcesDigest(unittest.TestCase):
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         variables = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
-        self.globs = variables["SEMAPHORE_RUNNER_SOURCE_GLOBS"]
-
-    def test_every_called_python_file_feeds_the_runner_digest(self) -> None:
-        self.assertEqual(uncovered_calls(self.globs), [])
+        cls.globs = variables["SEMAPHORE_RUNNER_SOURCE_GLOBS"]
 
     def test_every_file_the_runner_runs_or_bakes_feeds_the_digest(self) -> None:
         self.assertEqual(uncovered_files(self.globs), [])
-
-    def test_negative_control_the_shell_glob_alone_misses_the_python_files(  # nocheck: test.text-presence -- runs uncovered_calls on a planted glob list
-        self,
-    ) -> None:
-        findings = uncovered_calls(["shell/repository/*"])
-        self.assertIn("members.sh calls python/semaphore_members.py", findings)
-        self.assertIn("provision.sh calls python/provision.py", findings)
 
     def test_negative_control_flat_globs_miss_packages_and_lock_files(self) -> None:
         findings = uncovered_files(

@@ -104,8 +104,9 @@ RUN set -euo pipefail; \
     systemd-sysctl.service
 
 RUN set -euo pipefail; \
-  mkdir -p /etc/systemd/resolved.conf.d; \
-  printf '[Resolve]\nDNSStubListener=no\n' >/etc/systemd/resolved.conf.d/infinito-no-stub.conf
+  mkdir -p /etc/systemd/resolved.conf.d /etc/systemd/system.conf.d; \
+  printf '[Resolve]\nDNSStubListener=no\n' >/etc/systemd/resolved.conf.d/infinito-no-stub.conf; \
+  printf '[Manager]\nDefaultTasksMax=infinity\n' >/etc/systemd/system.conf.d/infinito-tasks-max.conf
 
 ENV container=docker
 STOPSIGNAL SIGRTMIN+3

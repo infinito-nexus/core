@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml
 import tempfile
 import unittest
 from pathlib import Path
