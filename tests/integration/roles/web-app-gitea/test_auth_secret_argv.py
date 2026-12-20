@@ -59,7 +59,7 @@ def _task(path: Path, name_part: str) -> dict:
 
 
 def _recorded(tmp: str, name: str) -> str:
-    return (Path(tmp) / name).read_text()  # nocheck: cache-read  stub output
+    return (Path(tmp) / name).read_text()  # nocheck: cache-read -- stub output
 
 
 def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:

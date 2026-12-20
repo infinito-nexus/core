@@ -85,7 +85,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            final = json.loads(state.read_text())  # nocheck: cache-read  stub output
+            final = json.loads(state.read_text())  # nocheck: cache-read -- stub output
             self.users = final["users"]
             return result, final["calls"]
 
