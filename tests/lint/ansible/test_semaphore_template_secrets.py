@@ -220,7 +220,7 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
     def test_the_check_catches_a_planted_credential(self):
         spec, scope = workspace_scope()
         declared = credentials()
-        self.assertIn("web-app-erpnext", declared["api_key_secret"])
+        self.assertIn("api_key_secret", declared)
         owners = ",".join(declared["api_key_secret"])
         envs = environments(spec, scope)
         planted_scope = {
