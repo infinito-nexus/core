@@ -1,0 +1,352 @@
+import base64
+import unittest
+from typing import ClassVar
+
+from utils.kubernetes.errors import RenderError
+from utils.kubernetes.model import (
+    CONTENT_ANNOTATION,
+    OBJECT_LIMIT,
+    Context,
+    Volume,
+    seconds,
+)
+from utils.kubernetes.render import render
+
+ROLE = "web-app-demo"
+FILES = {"/env/app.env": b"TOKEN=one\n", "/cfg/app.conf": b"mode = a\n"}
+RESOURCES = {"cpus": 2, "mem_limit": "1g", "mem_reservation": "512m"}
+REPLICATED = {"data": Volume("longhorn", "replicated", "5Gi")}
+SHARED = {"data": Volume("longhorn-rwx", "shared", "5Gi")}
+CHECK = {
+    "test": ["CMD", "true"],
+    "interval": "30s",
+    "timeout": "5s",
+    "retries": 3,
+    "start_period": "2m",
+}
+
+
+def service(**extra):
+    return {"image": "app:1", **RESOURCES, **extra}
+
+
+def build(services, storage=None, files=None, liveness=(), **sections):
+    content = {**FILES, **(files or {})}
+    return render(
+        {"services": services, **sections},
+        Context(
+            ROLE,
+            storage or {},
+            content.__getitem__,
+            content.__contains__,
+            frozenset(liveness),
+        ),
+    )
+
+
+def objects(rendered, kind):
+    return {
+        item["metadata"]["name"]: item
+        for item in rendered.manifests()
+        if item["kind"] == kind
+    }
+
+
+def pod(rendered, name="app", kind="Deployment"):
+    return objects(rendered, kind)[name]["spec"]["template"]
+
+
+def container(rendered, name="app"):
+    return pod(rendered, name)["spec"]["containers"][0]
+
+
+class TestKeys(unittest.TestCase):
+    def test_an_unknown_key_names_role_service_and_key(self):
+        with self.assertRaises(RenderError) as caught:
+            build({"app": service(blkio_config={})})
+        for part in (ROLE, "'app'", "'blkio_config'"):
+            self.assertIn(part, str(caught.exception))
+
+    def test_a_key_without_a_translation_fails(self):
+        for key, value in {
+            "privileged": True,
+            "network_mode": "host",
+            "devices": ["/dev/dri"],
+            "stop_signal": "SIGQUIT",
+            "user": "haproxy",
+            "security_opt": ["label:disable"],
+            "extra_hosts": ["host.docker.internal:host-gateway"],
+        }.items():
+            with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
+                build({"app": service(**{key: value})})
+
+    def test_security_settings_reach_the_container(self):
+        rendered = build(
+            {
+                "app": service(
+                    user="10:20",
+                    read_only=True,
+                    cap_drop=["ALL"],
+                    cap_add=["NET_BIND_SERVICE"],
+                    security_opt=["no-new-privileges:true"],
+                )
+            }
+        )
+        self.assertEqual(
+            container(rendered)["securityContext"],
+            {
+                "capabilities": {"add": ["NET_BIND_SERVICE"], "drop": ["ALL"]},
+                "readOnlyRootFilesystem": True,
+                "runAsUser": 10,
+                "runAsGroup": 20,
+                "allowPrivilegeEscalation": False,
+            },
+        )
+
+    def test_a_service_behind_a_profile_is_not_started(self):
+        rendered = build({"app": service(), "tool": service(profiles=["tool"])})
+        self.assertEqual(list(objects(rendered, "Deployment")), ["app"])
+
+    def test_compose_command_is_not_expanded_by_kubernetes(self):
+        rendered = build({"app": service(entrypoint="sh -c", command=["echo $(id)"])})
+        self.assertEqual(container(rendered)["command"], ["sh", "-c"])
+        self.assertEqual(container(rendered)["args"], ["echo $$(id)"])
+
+
+class TestResources(unittest.TestCase):
+    EXPECTED: ClassVar[dict] = {
+        "limits": {"cpu": "2000m", "memory": str(1024**3)},
+        "requests": {"cpu": "500m", "memory": str(512 * 1024**2)},
+    }
+
+    def test_limits_and_requests_follow_the_database_rule(self):
+        self.assertEqual(
+            container(build({"app": service()}))["resources"], self.EXPECTED
+        )
+
+    def test_the_swarm_form_gives_the_same_result(self):
+        rendered = build(
+            {
+                "app": {
+                    "image": "app:1",
+                    "deploy": {
+                        "resources": {
+                            "limits": {"cpus": "2", "memory": "1g"},
+                            "reservations": {"memory": "512m"},
+                        }
+                    },
+                }
+            }
+        )
+        self.assertEqual(container(rendered)["resources"], self.EXPECTED)
+
+    def test_a_missing_limit_fails(self):
+        for key in RESOURCES:
+            incomplete = service()
+            del incomplete[key]
+            with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
+                build({"app": incomplete})
+
+    def test_replicas_are_kept(self):
+        rendered = build({"app": service(deploy={"replicas": 3})})
+        self.assertEqual(objects(rendered, "Deployment")["app"]["spec"]["replicas"], 3)
+
+
+class TestOrder(unittest.TestCase):
+    def test_a_one_shot_is_a_job_before_its_dependents(self):
+        done = {"migrate": {"condition": "service_completed_successfully"}}
+        rendered = build({"web": service(depends_on=done), "migrate": service()})
+        self.assertEqual(
+            [[item["kind"] for item in wave] for wave in rendered.waves],
+            [["Job"], ["Deployment"]],
+        )
+
+    def test_a_cycle_fails(self):
+        with self.assertRaisesRegex(RenderError, "wait for each other"):
+            build({"a": service(depends_on=["b"]), "b": service(depends_on=["a"])})
+
+
+class TestStorage(unittest.TestCase):
+    MOUNT: ClassVar[dict] = {"volumes": ["data:/data"]}
+
+    def test_a_replicated_volume_stops_the_old_pod_first(self):
+        rendered = build(
+            {"app": service(**self.MOUNT)}, REPLICATED, volumes={"data": {}}
+        )
+        strategy = objects(rendered, "Deployment")["app"]["spec"]["strategy"]
+        self.assertEqual(strategy, {"type": "Recreate"})
+        claim = objects(rendered, "PersistentVolumeClaim")["data"]["spec"]
+        self.assertEqual(claim["accessModes"], ["ReadWriteOnce"])
+        self.assertEqual(claim["resources"]["requests"]["storage"], "5Gi")
+
+    def test_a_replicated_volume_takes_one_replica_and_one_service(self):
+        with self.assertRaisesRegex(RenderError, "3 replicas"):
+            build(
+                {"app": service(deploy={"replicas": 3}, **self.MOUNT)},
+                REPLICATED,
+                volumes={"data": {}},
+            )
+        with self.assertRaisesRegex(RenderError, "needs the class 'shared'"):
+            build(
+                {"a": service(**self.MOUNT), "b": service(**self.MOUNT)},
+                REPLICATED,
+                volumes={"data": {}},
+            )
+
+    def test_a_shared_volume_serves_several_pods(self):
+        rendered = build(
+            {"a": service(**self.MOUNT), "b": service(**self.MOUNT)},
+            SHARED,
+            volumes={"data": {}},
+        )
+        claim = objects(rendered, "PersistentVolumeClaim")["data"]["spec"]
+        self.assertEqual(claim["accessModes"], ["ReadWriteMany"])
+
+    def test_a_volume_without_a_class_fails(self):
+        with self.assertRaisesRegex(RenderError, "no class and size"):
+            build({"app": service(**self.MOUNT)}, volumes={"data": {}})
+
+    def test_a_file_the_deploy_wrote_becomes_a_secret(self):
+        def rendered(content):
+            return build(
+                {"app": service(volumes=["/opt/app/Proxy.cfg:/proxy.cfg"])},
+                files={"/opt/app/Proxy.cfg": content},
+            )
+
+        first, second = rendered(b"one"), rendered(b"two")
+        mount = container(first)["volumeMounts"][0]
+        self.assertEqual((mount["mountPath"], mount["readOnly"]), ("/proxy.cfg", True))
+        self.assertIn(mount["name"], objects(first, "Secret"))
+        self.assertNotEqual(
+            pod(first)["metadata"]["annotations"],
+            pod(second)["metadata"]["annotations"],
+        )
+
+    def test_a_host_path_is_refused(self):
+        with self.assertRaisesRegex(RenderError, "host file system"):
+            build({"app": service(volumes=["/srv/x:/x"])})
+
+
+class TestProbes(unittest.TestCase):
+    def test_the_health_check_becomes_startup_and_readiness(self):
+        app = container(build({"app": service(healthcheck=CHECK)}))
+        self.assertEqual(app["readinessProbe"]["failureThreshold"], 3)
+        self.assertEqual(app["readinessProbe"]["periodSeconds"], 30)
+        self.assertEqual(app["startupProbe"]["failureThreshold"], 7)
+        self.assertNotIn("livenessProbe", app)
+
+    def test_liveness_only_where_it_is_asked_for(self):
+        rendered = build({"app": service(healthcheck=CHECK)}, liveness=["app"])
+        self.assertIn("livenessProbe", container(rendered))
+
+    def test_a_shell_check_runs_in_a_shell(self):
+        check = {**CHECK, "test": ["CMD-SHELL", "a || b"]}
+        command = container(build({"app": service(healthcheck=check)}))[
+            "readinessProbe"
+        ]["exec"]["command"]
+        self.assertEqual(command, ["/bin/sh", "-c", "a || b"])
+
+    def test_durations(self):
+        self.assertEqual(seconds("1m30s"), 90)
+        self.assertEqual(seconds(5), 5)
+        with self.assertRaises(RenderError):
+            seconds("soon")
+
+
+class TestContent(unittest.TestCase):
+    CONFIG: ClassVar[dict] = {"configs": {"conf": {"file": "/cfg/app.conf"}}}
+
+    def services(self):
+        return {
+            "app": service(
+                env_file=["/env/app.env"],
+                configs=[{"source": "conf", "target": "/etc/app.conf"}],
+            ),
+            "other": service(),
+        }
+
+    def digests(self, files=None):
+        rendered = build(self.services(), files=files, **self.CONFIG)
+        return {
+            name: pod(rendered, name)["metadata"]["annotations"][CONTENT_ANNOTATION]
+            for name in ("app", "other")
+        }
+
+    def test_env_and_files_become_secrets(self):
+        secrets = objects(build(self.services(), **self.CONFIG), "Secret")
+        self.assertEqual(base64.b64decode(secrets["app-env"]["data"]["TOKEN"]), b"one")
+        self.assertEqual(
+            base64.b64decode(secrets["config-conf"]["data"]["content"]), b"mode = a\n"
+        )
+
+    def test_changed_content_rolls_only_the_pods_that_use_it(self):
+        before = self.digests()
+        for path in FILES:
+            with self.subTest(path):
+                after = self.digests({path: FILES[path] + b"B=2\n"})
+                self.assertNotEqual(before["app"], after["app"])
+                self.assertEqual(before["other"], after["other"])
+
+    def test_no_value_outside_a_secret(self):
+        rendered = build(self.services(), **self.CONFIG)
+        for item in rendered.manifests():
+            if item["kind"] != "Secret":
+                self.assertNotIn("one", str(item).split())
+
+    def test_content_above_the_limit_names_the_file(self):
+        with self.assertRaisesRegex(RenderError, "/cfg/app.conf"):
+            build(
+                self.services(),
+                files={"/cfg/app.conf": b"x" * OBJECT_LIMIT},
+                **self.CONFIG,
+            )
+
+    def test_a_file_for_one_user_needs_a_group(self):
+        entry = {"source": "conf", "target": "/c", "uid": "10", "mode": 0o400}
+        with self.assertRaisesRegex(RenderError, "needs a gid"):
+            build({"app": service(configs=[entry])}, **self.CONFIG)
+        rendered = build(
+            {"app": service(configs=[{**entry, "gid": "20"}])}, **self.CONFIG
+        )
+        spec = pod(rendered)["spec"]
+        self.assertEqual(spec["securityContext"], {"fsGroup": 20})
+        self.assertEqual(spec["volumes"][0]["secret"]["defaultMode"], 0o440)
+
+
+class TestNetwork(unittest.TestCase):
+    def test_every_port_form_names_the_container_port(self):
+        rendered = build(
+            {
+                "app": service(
+                    ports=["127.0.0.1:8080:80", "127.0.0.1:53:5353/udp"],
+                    expose=["9000"],
+                )
+            }
+        )
+        ports = objects(rendered, "Service")["app"]["spec"]["ports"]
+        self.assertEqual(
+            [(item["port"], item["protocol"]) for item in ports],
+            [(80, "TCP"), (5353, "UDP"), (9000, "TCP")],
+        )
+
+    def test_a_port_open_on_every_address_is_refused(self):
+        for port in (
+            "25:25",
+            "0.0.0.0:25:25",
+            {"target": 25, "published": 25, "mode": "host"},
+        ):
+            with (
+                self.subTest(port=port),
+                self.assertRaisesRegex(RenderError, "only the edge publishes"),
+            ):
+                build({"app": service(ports=[port])})
+
+    def test_a_service_without_a_port_still_resolves(self):
+        rendered = build({"app": service()})
+        self.assertEqual(
+            objects(rendered, "Service")["app"]["spec"]["clusterIP"], "None"
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

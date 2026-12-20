@@ -6,6 +6,9 @@ Default value: `len(groups[application_id])` - one task per host in the
 application's inventory group. Single-host inventories yield 1; multi-
 host swarm inventories yield N matching the topology.
 
+On kubernetes the hosts of the group say nothing about the pods, so the
+default there is one pod.
+
 Override: pass an explicit value as the first term.
 
 Examples:
@@ -28,7 +31,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 
 GLOBAL = "global"
 
@@ -53,11 +56,14 @@ class LookupModule(LookupBase):
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
 
-        if require_arm(raw_mode, (COMPOSE, SWARM), "compose_replicas") != SWARM:
+        mode = require_arm(raw_mode, (COMPOSE, SWARM, KUBERNETES), "compose_replicas")
+        if mode == COMPOSE:
             return [""]
 
         if terms:
             replicas = terms[0]
+        elif mode == KUBERNETES:
+            replicas = 1
         else:
             app_id = vars_.get("application_id")
             if templar is not None and app_id is not None:

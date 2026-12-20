@@ -45,6 +45,22 @@ class TestEngineLookupHa(unittest.TestCase):
             )
             return lookup.run(["redis", "web-app-foo", want], variables=vars_)[0]
 
+    def test_kubernetes_host_is_the_write_service(self):
+        apps = _applications(True)
+        redis = apps["svc-db-redis"]["services"]["redis"]
+        redis["modes"] = {"kubernetes": {"write_service": "redis-master"}}
+        with mock.patch(f"{__name__}._applications", return_value=apps):
+            out = self._run(mode="kubernetes")
+            self.assertEqual(out["host"], "redis-master.svc-db-redis.svc")
+            self.assertIn("@redis-master.svc-db-redis.svc:", out["url"])
+            self.assertEqual((out["address"], out["container"]), ("", ""))
+            for want in ("address", "container"):
+                with self.subTest(want=want), self.assertRaises(AnsibleError):
+                    self._run(mode="kubernetes", want=want)
+
+    def test_kubernetes_keeps_an_embedded_engine_in_the_role(self):
+        self.assertEqual(self._run(False, mode="kubernetes", want="host"), "redis")
+
     def test_ha_host_keeps_the_endpoint_name(self):
         self.assertEqual(self._run(want="host"), "redis-central")
 

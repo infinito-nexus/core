@@ -39,4 +39,24 @@
 } %}
 {% set _replicas = _deploy | swarm_deploy_replicas %}
 {{ _deploy | swarm_deploy(lookup('compose_replicas', _replicas) if _replicas != '' else lookup('compose_replicas')) }}
+{% elif compose_mode == 'kubernetes' %}
+{{ "\n" }}
+{% set _service = service_name | default('') %}
+{% set _sizing = service_sizing_application_id | default(application_id) %}
+{% set _applications = lookup('applications') %}
+{% set _replicas = {
+  'db_instance': db_instance,
+  'replicas_forced': service_replicas_forced | default(none),
+  'replicas_declared': _applications | resource_filter(application_id, 'replicas', _service, ''),
+} | swarm_deploy_replicas %}
+    {{ lookup('container_deploy', replicas=_replicas) | indent(4) }}
+      resources:
+        limits:
+          cpus: "{{ _applications | resource_filter(_sizing, 'cpus', _service, RESOURCE_CPUS, host_cpus=RESOURCE_HOST_CPUS) }}"
+          memory: {{ _applications | resource_filter(_sizing, 'mem_limit', _service, RESOURCE_MEM_LIMIT) }}
+        reservations:
+          memory: {{ _applications | resource_filter(_sizing, 'mem_reservation', _service, RESOURCE_MEM_RESERVATION) }}
+{% if lookup('gpu', application_id, _service) %}
+    runtime: nvidia
+{% endif %}
 {% endif %}

@@ -37,7 +37,7 @@ from utils.roles.entity.name import entity_name
 def _internal_overlay(ctx: Any, application_id: str, kwargs: dict[str, Any]) -> bool:
     if "engine_overlay" in kwargs:
         return bool(kwargs["engine_overlay"])
-    # nocheck: deployment-mode-exhaustive  build_context refuses a mode without an arm
+    # nocheck: deployment-mode-exhaustive  only swarm has an engine overlay
     if ctx.deployment_mode != "swarm" or application_id not in ha_engines():
         return False
     if not ctx.lookup_config(application_id, "networks.internal.subnet", ""):

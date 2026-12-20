@@ -36,6 +36,16 @@
       update_config:
         failure_action: continue
 {% endif %}
+{% if IS_KUBERNETES_MODE %}
+{% set _applications = lookup('applications') %}
+    deploy:
+      resources:
+        limits:
+          cpus: "{{ _applications | resource_filter('web-app-keycloak', 'cpus', 'sso_proxy', RESOURCE_CPUS, host_cpus=RESOURCE_HOST_CPUS) }}"
+          memory: {{ _applications | resource_filter('web-app-keycloak', 'mem_limit', 'sso_proxy', RESOURCE_MEM_LIMIT) }}
+        reservations:
+          memory: {{ _applications | resource_filter('web-app-keycloak', 'mem_reservation', 'sso_proxy', RESOURCE_MEM_RESERVATION) }}
+{% endif %}
     {{ lookup('container_extra_hosts', extra_hosts=(
          [] if (lookup('domain', 'web-app-keycloak') | network_of) == 'tor'
          else [lookup('domain', 'web-app-keycloak') ~ ':host-gateway']

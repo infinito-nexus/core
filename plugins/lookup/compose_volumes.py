@@ -20,7 +20,7 @@ from plugins.filter.get.entity_name import entity_name
 # nocheck: lookup-cache-import (raw-volume accessor: canonical meta/volumes.yml shape)
 from utils.cache.applications import get_canonical_volumes
 from utils.cache.yaml import dump_yaml_str
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.config import get
 from utils.roles.applications.mounts import (
     content_hash,
@@ -424,7 +424,7 @@ class LookupModule(LookupBase):
             with contextlib.suppress(Exception):
                 dir_var_lib = templar.template(dir_var_lib)
         deployment_mode = require_arm(
-            deployment_mode, (COMPOSE, SWARM), "compose_volumes"
+            deployment_mode, (COMPOSE, SWARM, KUBERNETES), "compose_volumes"
         )
 
         render_jinja = None

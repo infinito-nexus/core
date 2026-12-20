@@ -13,6 +13,23 @@ from utils.networks.render import (
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
 
 
+class TestKubernetesNamesTheDefaultNetworkAlone(unittest.TestCase):
+    def test_the_pods_of_a_role_share_its_namespace(self):
+        arguments = {
+            "application_id": "web-app-gitea",
+            "deployment_mode": "kubernetes",
+            "registry": {},
+            "entity_name": _entity_name,
+            "lookup_config": _const_lookup_config(),
+            "lookup_database": _const_lookup_database(),
+        }
+        for render in (render_compose_networks, render_container_networks):
+            with self.subTest(render=render.__name__):
+                self.assertEqual(
+                    load_yaml_str(render(**arguments)), {"networks": {"default": {}}}
+                )
+
+
 class TestComputeExternalNetworkRoles(unittest.TestCase):
     def test_returns_consumer_provider_role(self):
         registry = {

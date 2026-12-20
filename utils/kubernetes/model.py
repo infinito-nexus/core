@@ -1,0 +1,183 @@
+"""What the Kubernetes backend reads out of a Compose model, and what it returns."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from utils.kubernetes.errors import RenderError, unsupported
+
+ROLE_LABEL = "infinito.nexus/role"
+SERVICE_LABEL = "app.kubernetes.io/name"
+MANAGED_LABEL = "app.kubernetes.io/managed-by"
+MANAGER = "infinito"
+CONTENT_ANNOTATION = "infinito.nexus/content"
+OBJECT_LIMIT = 1024 * 1024
+
+REPLICATED = "replicated"
+SHARED = "shared"
+
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|us|h|m|s)")
+_SECONDS = {"us": 1e-6, "ms": 1e-3, "s": 1.0, "m": 60.0, "h": 3600.0}
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?")
+
+
+@dataclass(frozen=True)
+class Volume:
+    """What role meta declares about one volume.
+
+    Attributes:
+        storage_class: the StorageClass the inventory maps the class to.
+        kind: ``replicated`` or ``shared``.
+        size: the requested capacity as a Kubernetes quantity.
+    """
+
+    storage_class: str
+    kind: str
+    size: str
+
+
+@dataclass(frozen=True)
+class Context:
+    """What the render needs beside the Compose model.
+
+    Attributes:
+        role: the role id, which is also the namespace.
+        volumes: the declared storage per top-level volume key.
+        read_file: returns the content of a file the deploy wrote.
+        is_written: whether the deploy wrote that path, as a file. Such a bind
+            mount becomes a read-only Secret; every other one is refused.
+        liveness: the services whose meta asks for a liveness probe.
+    """
+
+    role: str
+    volumes: Mapping[str, Volume]
+    read_file: Callable[[str], bytes]
+    is_written: Callable[[str], bool]
+    liveness: frozenset[str] = frozenset()
+
+
+@dataclass
+class Rendered:
+    """The manifests of one role.
+
+    Attributes:
+        base: namespace, Secrets, claims and Services; applied first.
+        waves: workloads in start order; each wave converges before the next.
+    """
+
+    base: list[dict[str, Any]] = field(default_factory=list)
+    waves: list[list[dict[str, Any]]] = field(default_factory=list)
+
+    def manifests(self) -> list[dict[str, Any]]:
+        """
+        Returns:
+            Every manifest in the order it is applied.
+        """
+        return [*self.base, *(item for wave in self.waves for item in wave)]
+
+
+def is_loopback(address: str) -> bool:
+    return address.startswith("127.") or address.strip("[]") == "::1"
+
+
+def seconds(value: Any) -> float:
+    """
+    Args:
+        value: a Compose duration such as ``1m30s``, or a number of seconds.
+
+    Returns:
+        The duration in seconds.
+    """
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    parts = _DURATION.findall(text)
+    if not parts or "".join(number + unit for number, unit in parts) != text:
+        raise RenderError(f"{value!r} is no duration")
+    return sum(float(number) * _SECONDS[unit] for number, unit in parts)
+
+
+def dns_label(name: str, where: str) -> str:
+    """
+    Args:
+        name: a Compose name.
+        where: the location named in an error.
+
+    Returns:
+        The name as a DNS label.
+    """
+    label = re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")
+    if not _DNS_LABEL.fullmatch(label):
+        raise RenderError(f"{where}: {name!r} makes no DNS label")
+    return label
+
+
+def is_one_shot(name: str, services: Mapping[str, Mapping[str, Any]]) -> bool:
+    """
+    Args:
+        name: a Compose service.
+        services: every service of the role.
+
+    Returns:
+        Whether the service runs to completion: another service waits for that,
+        or its restart policy never starts it again after success.
+    """
+    deploy = services[name].get("deploy") or {}
+    policy = (deploy.get("restart_policy") or {}).get("condition")
+    restart = str(services[name].get("restart") or "").split(":")[0]
+    if policy in ("none", "on-failure") or restart in ("no", "on-failure"):
+        return True
+    return any(
+        condition.get("condition") == "service_completed_successfully"
+        for service in services.values()
+        for dependency, condition in _dependencies(service).items()
+        if dependency == name
+    )
+
+
+def _dependencies(service: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    declared = service.get("depends_on") or {}
+    if isinstance(declared, Mapping):
+        return {name: dict(entry or {}) for name, entry in declared.items()}
+    return {name: {} for name in declared}
+
+
+def order(role: str, services: Mapping[str, Mapping[str, Any]]) -> list[list[str]]:
+    """
+    Args:
+        role: the role id, for an error.
+        services: the services to start.
+
+    Returns:
+        The services in waves: each starts after everything it depends on.
+    """
+    remaining = {
+        name: {item for item in _dependencies(service) if item in services}
+        for name, service in services.items()
+    }
+    for name, service in services.items():
+        for dependency, entry in _dependencies(service).items():
+            if dependency not in services and entry.get("required", True):
+                raise unsupported(
+                    role,
+                    name,
+                    "depends_on",
+                    f"{dependency!r} is no service of the role",
+                )
+    waves: list[list[str]] = []
+    while remaining:
+        ready = sorted(name for name, needs in remaining.items() if not needs)
+        if not ready:
+            raise RenderError(
+                f"{role}: the services {', '.join(sorted(remaining))} wait for each other"
+            )
+        waves.append(ready)
+        remaining = {
+            name: needs - set(ready)
+            for name, needs in remaining.items()
+            if name not in ready
+        }
+    return waves

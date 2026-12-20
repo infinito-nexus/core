@@ -8,6 +8,7 @@ redis:
       enabled: true
     kubernetes:
       enabled: false
+      write_service: redis-master
   # nocheck: default-placement-manager  central cache engine, node-local on-disk state (ACL file + optional AOF); the HA form pins each instance to its host instead
   placement: manager
   bond: 1

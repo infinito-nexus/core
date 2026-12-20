@@ -13,6 +13,10 @@ Returns the bare reference (no ``image:`` wrapping):
   when ``swarm.registry.host`` and ``swarm.registry.port`` are set. With
   no registry configured, swarm falls back to the un-prefixed form.
 
+* Kubernetes mode - the upstream reference, which the nodes pull themselves.
+  An image the role builds carries ``KUBERNETES_REGISTRY``, and the render
+  fails when a role builds one and no registry is set.
+
 The prefixed form is byte-identical to the container's ``.Config.Image``
 after deploy, so it can be matched against a running container exactly.
 
@@ -61,7 +65,7 @@ from ansible.plugins.lookup import LookupBase
 from plugins.lookup.registry_vendors import routable
 from utils.docker.image.custom import custom_image_name
 from utils.docker.image.pin import pull_reference
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.entity.name import entity_name
 
 try:
@@ -100,7 +104,7 @@ def _resolve_service_entry(
     return entry
 
 
-def _swarm_prefix(variables: dict[str, Any], templar: Any) -> str:
+def _mode(variables: dict[str, Any], templar: Any) -> str:
     raw_mode = variables.get("DEPLOYMENT_MODE", "compose")
     if templar is not None:
         with contextlib.suppress(Exception):
@@ -109,10 +113,25 @@ def _swarm_prefix(variables: dict[str, Any], templar: Any) -> str:
     if templar is not None:
         with contextlib.suppress(Exception):
             mode_force = templar.template(mode_force)
-    deployment_mode = require_arm(mode_force or raw_mode, (COMPOSE, SWARM), "image")
-    if deployment_mode != "swarm":
-        return ""
+    return require_arm(mode_force or raw_mode, (COMPOSE, SWARM, KUBERNETES), "image")
 
+
+def _kubernetes_prefix(
+    variables: dict[str, Any], templar: Any, application_id: str
+) -> str:
+    registry = variables.get("KUBERNETES_REGISTRY", "")
+    if templar is not None:
+        registry = templar.template(registry)
+    if not _as_str(registry):
+        raise AnsibleError(
+            f"image: '{application_id}' builds an image, so kubernetes mode needs a "
+            "registry the API host pushes to and the nodes pull from; set "
+            "KUBERNETES_REGISTRY in the inventory"
+        )
+    return f"{_as_str(registry)}/"
+
+
+def _swarm_prefix(variables: dict[str, Any], templar: Any) -> str:
     swarm = variables.get("swarm") or {}
     if templar is not None:
         with contextlib.suppress(Exception):
@@ -200,7 +219,15 @@ class LookupModule(LookupBase):
         if tag_only:
             return [image_ref]
 
-        prefix = _swarm_prefix(vars_, templar)
+        mode = _mode(vars_, templar)
+        if mode == KUBERNETES:
+            built = bool(custom) and not _as_str(image_override)
+            return [
+                _kubernetes_prefix(vars_, templar, application_id) + image_ref
+                if built
+                else image_ref
+            ]
+        prefix = _swarm_prefix(vars_, templar) if mode == SWARM else ""
         if prefix:
             return [f"{prefix}{image_ref}"]
         if not routable(application_id):

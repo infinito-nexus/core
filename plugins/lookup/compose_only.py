@@ -1,5 +1,5 @@
 """Lookup `compose_only`: emit a `key: "<value>"` YAML pair only in
-compose mode; emit nothing under swarm.
+compose mode; emit nothing in the cluster modes.
 
 A single SPOT for every service-level YAML key that is structurally
 incompatible with `docker stack deploy` and must therefore be omitted
@@ -28,7 +28,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 
 
 class LookupModule(LookupBase):
@@ -59,9 +59,9 @@ class LookupModule(LookupBase):
             with contextlib.suppress(Exception):
                 mode_force = templar.template(mode_force)
         effective_mode = require_arm(
-            mode_force or raw_mode, (COMPOSE, SWARM), "compose_only"
+            mode_force or raw_mode, (COMPOSE, SWARM, KUBERNETES), "compose_only"
         )
 
-        if effective_mode == "swarm" and not bool(kwargs.get("node_local", False)):
+        if effective_mode != COMPOSE and not bool(kwargs.get("node_local", False)):
             return [""]
         return [f'{key}: "{value}"']

@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.attachments import (
     STREAM_RELAY,
     _coerce_bool,
@@ -211,6 +211,11 @@ def _check_internal_name(name: str) -> None:
         raise ValueError(f"no valid internal network name: {name!r}")
 
 
+# Exception: a template may append its own network below the rendered block, so the
+# header stays although the pods of a role share its namespace.
+KUBERNETES_NETWORKS = "networks:\n  default: {}"
+
+
 def render_compose_networks(
     *,
     application_id: str,
@@ -248,11 +253,16 @@ def render_compose_networks(
             ``networks.internal.subnet`` (swarm only).
 
     Returns:
-        The top-level ``networks:`` block, or ``""`` when it holds none.
+        The top-level ``networks:`` block, or ``""`` when it holds none. On
+        kubernetes it names the ``default`` network alone.
     """
     if node_local:
         deployment_mode = "compose"
-    require_arm(deployment_mode, (COMPOSE, SWARM), "render_compose_networks")
+    mode = require_arm(
+        deployment_mode, (COMPOSE, SWARM, KUBERNETES), "render_compose_networks"
+    )
+    if mode == KUBERNETES:
+        return KUBERNETES_NETWORKS
     if internal_only:
         lines = ["networks:"]
         if deployment_mode != "swarm" and bridge_mtu is not None:
@@ -427,7 +437,11 @@ def render_container_networks(
     """
     if node_local:
         deployment_mode = "compose"
-    require_arm(deployment_mode, (COMPOSE, SWARM), "render_container_networks")
+    mode = require_arm(
+        deployment_mode, (COMPOSE, SWARM, KUBERNETES), "render_container_networks"
+    )
+    if mode == KUBERNETES:
+        return KUBERNETES_NETWORKS
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]

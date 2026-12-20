@@ -8,7 +8,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.database import (
     REALIGN_CONFIG_KEY,
@@ -17,6 +17,7 @@ from utils.roles.applications.services.database import (
     resolve_database_service_key,
 )
 from utils.roles.db.instances import DbInstancesError
+from utils.roles.db.kubernetes import write_host
 from utils.roles.db.primary import (
     client_command,
     ha_client_service,
@@ -39,6 +40,15 @@ HA_UNAVAILABLE = {
     ),
 }
 
+CONTAINER_WANTS = (
+    "address",
+    "client",
+    "client_service",
+    "container",
+    "reach_host",
+    "service_name",
+)
+
 
 class LookupModule(LookupBase):
     """
@@ -56,6 +66,8 @@ class LookupModule(LookupBase):
         host and port that client connects to. Standalone: service_name and
         two empty strings (local socket). HA form: the instance service on
         STACK_HOST (else the first instance) and the write endpoint.
+      - kubernetes mode: host is the engine's write Service. The values that
+        name a container are empty, and asking for one raises.
     """
 
     def run(
@@ -231,10 +243,6 @@ class LookupModule(LookupBase):
         initdb_dir = f"{path_instances}{entity_name(consumer_id)}/.initdb.d/"
         build_dir = f"{path_instances}{entity_name(consumer_id)}/.postgres-build/"
 
-        jdbc_scheme = dbtype if dbtype == "mariadb" else "postgresql"
-        url_jdbc = f"jdbc:{jdbc_scheme}://{host}:{port}/{name}"
-        url_full = f"{dbtype}://{username}:{password}@{host}:{port}/{name}"
-
         volume_prefix = f"{consumer_entity}_" if not central_enabled else ""
         volume = f"{volume_prefix}{host}"
 
@@ -250,9 +258,24 @@ class LookupModule(LookupBase):
         forced = _templated(vars_.get("compose_mode_force", ""))
         deployment_mode = require_arm(
             cluster_mode if central_enabled else (forced or cluster_mode),
-            (COMPOSE, SWARM),
+            (COMPOSE, SWARM, KUBERNETES),
             "database",
         )
+        on_kubernetes = deployment_mode == KUBERNETES
+        if on_kubernetes and want in CONTAINER_WANTS:
+            raise AnsibleError(
+                f"database: {want} names a container, and kubernetes mode has none; "
+                "connect to 'host' instead"
+            )
+        if on_kubernetes and central_enabled:
+            try:
+                host = write_host(applications, db_id, dbtype)
+            except ValueError as exc:
+                raise AnsibleError(f"database: {exc}") from exc
+
+        jdbc_scheme = dbtype if dbtype == "mariadb" else "postgresql"
+        url_jdbc = f"jdbc:{jdbc_scheme}://{host}:{port}/{name}"
+        url_full = f"{dbtype}://{username}:{password}@{host}:{port}/{name}"
 
         db_stack = dbtype if central_enabled else consumer_entity
         db_service_key = dbtype if central_enabled else "database"
@@ -286,7 +309,7 @@ class LookupModule(LookupBase):
                     stack=db_stack,
                     engine=dbtype,
                 )
-                if central_enabled
+                if central_enabled and not on_kubernetes
                 else None
             )
         except DbInstancesError as exc:
@@ -361,6 +384,8 @@ class LookupModule(LookupBase):
                 port=port,
             ),
         }
+        if on_kubernetes:
+            resolved.update(dict.fromkeys(CONTAINER_WANTS, ""))
 
         return [resolved if want == "all" else resolved.get(want, "")]
 

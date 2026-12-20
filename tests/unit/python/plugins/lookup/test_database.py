@@ -558,6 +558,38 @@ class DatabaseLookupTests(unittest.TestCase):
         )
         self.assertEqual(out["service_name"], "postgres_postgres")
 
+    def _kubernetes_vars(self, shared=True, write_service="postgres-rw"):
+        vars_ = self._mode_vars(shared, DEPLOYMENT_MODE="kubernetes")
+        engine = vars_["applications"]["svc-db-postgres"]["services"]["postgres"]
+        engine["modes"] = {"kubernetes": {"write_service": write_service}}
+        return vars_
+
+    def test_kubernetes_changes_only_the_host(self):
+        out = self._resolve(self._kubernetes_vars())
+        plain = self._resolve(self._mode_vars(True))
+        host = "postgres-rw.svc-db-postgres.svc"
+        self.assertEqual(out["host"], host)
+        self.assertIn(f"@{host}:", out["url_full"])
+        self.assertIn(f"//{host}:", out["url_jdbc"])
+        for key in ("name", "username", "password", "port", "volume", "instance"):
+            with self.subTest(key=key):
+                self.assertEqual(out[key], plain[key])
+
+    def test_kubernetes_keeps_a_dedicated_database_in_the_role(self):
+        out = self._resolve(self._kubernetes_vars(shared=False))
+        self.assertEqual(out["host"], "database")
+
+    def test_kubernetes_names_no_container(self):
+        vars_ = self._kubernetes_vars()
+        self.assertEqual(self._resolve(vars_)["address"], "")
+        for want in self.db_lookup_mod.CONTAINER_WANTS:
+            with self.subTest(want=want), self.assertRaises(AnsibleError):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_needs_the_write_service(self):
+        with self.assertRaisesRegex(AnsibleError, "write_service"):
+            self._resolve(self._kubernetes_vars(write_service=""))
+
     def _ha_vars(self, hosts=("m1", "m2", "m3"), **extra):
         return self._mode_vars(
             True,

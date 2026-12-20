@@ -8,7 +8,7 @@ from ansible.module_utils.parsing.convert_bool import boolean as _to_bool
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.lookup_context import resolve_var
 from utils.networks.reachability import TOR, is_network
 
@@ -66,6 +66,11 @@ class LookupModule(LookupBase):
                           hosts file a container reads itself; use with
                           entries_only.
 
+        On kubernetes a pod has no Docker host and the cluster DNS answers for
+        the names the edge serves, so ``host_alias``, ``proxy_peers`` and
+        a caller's pin of such a name to ``host-gateway`` pin nothing there.
+        An onion pin raises.
+
         Returns a single-element list holding the rendered block, or [""].
         """
         if terms:
@@ -89,17 +94,32 @@ class LookupModule(LookupBase):
         self._resolved = _to_bool(
             self._render(kwargs.get("resolved", False)), strict=False
         )
+        on_kubernetes = self._compose_mode() == KUBERNETES
         entries = (
             self._sso_pins(application_id)
             + self._mail_pins(application_id)
             + self._onion_peer_pins(kwargs.get("onion_peers"))
-            + self._proxy_peer_pins(kwargs.get("proxy_peers"))
+            + (
+                []
+                if on_kubernetes
+                else self._proxy_peer_pins(kwargs.get("proxy_peers"))
+            )
         )
-        if _to_bool(self._render(kwargs.get("host_alias", False)), strict=False):
+        if not on_kubernetes and _to_bool(
+            self._render(kwargs.get("host_alias", False)), strict=False
+        ):
             entries.append(
                 f"{DOCKER_INTERNAL_HOST}:{self._gateway_address(DOCKER_INTERNAL_HOST)}"
             )
-        entries += self._caller_entries(kwargs.get("extra_hosts"))
+        callers = self._caller_entries(kwargs.get("extra_hosts"))
+        if on_kubernetes:
+            callers = [
+                entry
+                for entry in callers
+                if entry.partition(":")[2] != HOST_GATEWAY
+                or entry.startswith(f"{DOCKER_INTERNAL_HOST}:")
+            ]
+        entries += callers
         merged = one_per_name(entries)
         if self._resolved:
             merged = [
@@ -257,8 +277,14 @@ class LookupModule(LookupBase):
         ``extra_hosts`` to every task, which is what makes the pin reach the
         one node where openresty publishes.
         """
+        mode = self._compose_mode()
+        if mode == KUBERNETES:
+            raise AnsibleError(
+                f"container_extra_hosts: '{provider_host}' is served on onion, which "
+                "kubernetes mode does not support"
+            )
         facts = self._vars.get("ansible_facts") or {}
-        if self._compose_mode() == "compose":
+        if mode == COMPOSE:
             if not self._resolved:
                 return HOST_GATEWAY
             bridge = str(
@@ -303,7 +329,9 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         mode = str(resolve_var(templar, self._vars.get("DEPLOYMENT_MODE", "compose")))
         forced = resolve_var(templar, self._vars.get("compose_mode_force", ""))
-        return require_arm(forced or mode, (COMPOSE, SWARM), "container_extra_hosts")
+        return require_arm(
+            forced or mode, (COMPOSE, SWARM, KUBERNETES), "container_extra_hosts"
+        )
 
     def _render(self, value: Any) -> Any:
         """Template a value read straight out of the play vars.

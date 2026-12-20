@@ -79,6 +79,12 @@ class TestContainerDeployLookup(unittest.TestCase):
         vars_ = {**SWARM, "DEPLOYMENT_MODE": "compose", "compose_mode_force": "swarm"}
         self.assertEqual(self._run(vars_), "deploy:\n  replicas: 3")
 
+    def test_kubernetes_emits_the_count_without_a_swarm_placement(self):
+        self.placement = "manager"
+        vars_ = {**SWARM, "DEPLOYMENT_MODE": "kubernetes"}
+        self.assertEqual(self._run(vars_), "deploy:\n  replicas: 1")
+        self.assertEqual(self._run(vars_, replicas=2), "deploy:\n  replicas: 2")
+
     def test_topology_default_without_an_override(self):
         self.assertEqual(self._run(SWARM), "deploy:\n  replicas: 3")
 

@@ -13,7 +13,7 @@ from plugins.filter.docker.service_enabled import (
     FilterModule as _DockerServiceEnabledFilter,
 )
 from utils.cache.yaml import dump_yaml_str
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.services.database import (
     get_database_service_config,
     resolve_database_service_key,
@@ -101,7 +101,10 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
-        if require_arm(raw_mode, (COMPOSE, SWARM), "container_depends_on") == SWARM:
+        mode = require_arm(
+            raw_mode, (COMPOSE, SWARM, KUBERNETES), "container_depends_on"
+        )
+        if mode == SWARM:
             payload: dict[str, object] = {"depends_on": list(entries.keys())}
         else:
             payload = {"depends_on": entries}
