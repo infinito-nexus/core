@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Swarm service logs need a manager. On a worker this reports that it cannot
-# measure and returns success, because the manager in the same round does.
+# Swarm service logs need a manager. On a worker this fails closed when an
+# audited call is declared, because no other node of the round reads that log.
 #
 # Args:
 #   $1                      seconds left to wait for the record to reach the log
@@ -51,9 +51,14 @@ await_record() {
     done
 }
 
-if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]] && ! container node ls >/dev/null 2>&1; then
-    echo "SKIP: not a swarm manager, the manager of this round reads the audit log instead"
+if [[ -z "${MCP_READ_TOOL}" && -z "${MCP_AUDIT_UI_CONSUMER}" ]]; then
+    echo "SKIP: no audited call is declared, so there is no record to check"
     exit 0
+fi
+
+if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]] && ! container node ls >/dev/null 2>&1; then
+    echo "FAIL: this node is not a swarm manager, so the audit record of ${MCP_SIDECAR_SERVICE} cannot be read here and the audit is required" >&2
+    exit 1
 fi
 
 if [[ -z "${MCP_READ_TOOL}" ]]; then

@@ -62,10 +62,10 @@ exports.register = function (shared) {
     const groupId = await grantGroupId(page, session, server);
     const adminId = await sessionUserId(page, session);
     const joined = !(await isMember(page, session, groupId, adminId));
-    if (joined) {
-      await setMembership(page, session, groupId, adminId, "add");
-    }
     try {
+      if (joined) {
+        await setMembership(page, session, groupId, adminId, "add");
+      }
       const chat = await page.request.post(`${session.base}/api/chat/completions`, {
         headers: session.headers,
         data: {
