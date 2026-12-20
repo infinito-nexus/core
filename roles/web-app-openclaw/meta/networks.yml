@@ -3,4 +3,5 @@ meshes: []
 local:
   index: 78
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/openclaw/openclaw/issues/50253
