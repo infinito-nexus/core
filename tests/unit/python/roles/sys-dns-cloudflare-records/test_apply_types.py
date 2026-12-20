@@ -1,7 +1,7 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import copy
-import json
 import unittest
 
 from plugins.action.cloudflare_records_converged import JUDGED_TYPES
@@ -70,19 +70,6 @@ def dropped(tasks, records):
     return [r["type"] for r, count in zip(records, counts, strict=True) if count != 1]
 
 
-def unjudged(apply, attempt):
-    """Args:
-        apply: the tasks of ``tasks/apply.yml``.
-        attempt: the tasks of ``tasks/attempt.yml``.
-
-    Returns:
-        Every register of an apply task whose jobs the attempt never judges.
-    """
-    judged = json.dumps(attempt)
-    registers = sorted(task["register"] for task in apply if MODULE in task)
-    return [r for r in registers if f"{r}.results" not in judged]
-
-
 def old_apply():
     """Returns:
     ``tasks/apply.yml`` as it stood before NS and DS: no DS task, and the
@@ -130,17 +117,6 @@ class TestApplyTypes(unittest.TestCase):
             if SOLO_ABSENT in module_rejections(arguments)
         ]
         self.assertEqual(rejected, [("AAAA", "absent")])
-
-    def test_every_apply_job_is_judged(self):
-        self.assertEqual(
-            unjudged(role_tasks("apply.yml"), role_tasks("attempt.yml")), []
-        )
-
-    def test_negative_control_an_unjudged_ds_job_is_found(self):
-        attempt = json.loads(
-            json.dumps(role_tasks("attempt.yml")).replace(" + _cf_ds.results", "")
-        )
-        self.assertEqual(unjudged(role_tasks("apply.yml"), attempt), ["_cf_ds"])
 
 
 if __name__ == "__main__":

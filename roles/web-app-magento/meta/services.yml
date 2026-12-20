@@ -1,6 +1,5 @@
 ---
 # nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
-# nocheck: seaweedfs-playwright — Magento remote storage is wired into bin/magento setup:install at first boot and read back through the same PHP process, so the bucket has no persona-reachable upload surface
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
@@ -37,7 +36,8 @@ two_factor:
   enabled: "{{ 'web-app-email' in group_names and 'web-app-keycloak' not in group_names }}"
 php:
   image: markoshust/magento-php
-  version: 8.4-fpm # nocheck: docker-version — magento/product-community-edition 2.4.8 requires php ~8.2.0||~8.3.0||~8.4.0; dc08bc621 already pinned this down from 8.5 and the image bot reverted it in 1e4f82128, so composer install fails again
+  ca_client: true
+  version: 8.5-fpm # nocheck: docker-version magento/product-community-edition 2.4.9 accepts php ~8.3.0||~8.4.0||~8.5.0; PHP 8.6 support is tracked upstream in https://github.com/magento/magento2/issues/41994
   name: magento-php
   ports:
     internal:
@@ -104,7 +104,6 @@ seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
-  public: true
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
@@ -131,7 +130,28 @@ magento:
   composer:
     repository: https://mirror.mage-os.org/
     package: magento/project-community-edition
-    version: 2.4.8
+    version: 2.4.9
+  composer_version: "2.11.4"
+  predis_version: "3.8.2"
+  predis_alias_version: "v2.4.1"
+  laminas_filter_version: "2.43.1"
+  update:
+    - key: composer_version
+      type: git_tags
+      repository: https://github.com/composer/composer.git
+    - key: predis_version
+      type: git_tags
+      repository: https://github.com/predis/predis.git
+      match: "v"
+      strip: true
+    - key: predis_alias_version
+      type: git_tags
+      repository: https://github.com/predis/predis.git
+      match: "v2."
+    - key: laminas_filter_version
+      type: git_tags
+      repository: https://github.com/laminas/laminas-filter.git
+      match: "2."
   modes:
     compose:
       enabled: true
@@ -148,7 +168,7 @@ magento:
     service_key: nginx
   run_after:
     - web-app-keycloak
-  lifecycle: alpha
+  lifecycle: pre-alpha
   min_storage: 10GB
   cpus: "1.0"
   mem_reservation: 1g

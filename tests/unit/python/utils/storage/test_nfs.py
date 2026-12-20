@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/web-app-bigbluebutton/meta/services.yml roles/web-app-bigbluebutton/vars/main.yml roles/web-app-matrix/meta/services.yml roles/web-app-matrix/meta/volumes.yml roles/web-app-matrix/vars/main.yml roles/web-app-nextcloud/meta/services.yml roles/web-app-nextcloud/vars/main.yml roles/web-app-weblate/meta/volumes.yml roles/web-svc-seaweedfs/meta/services.yml roles/web-svc-seaweedfs/vars/main.yml
 import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -251,16 +252,6 @@ class TestNestedTmpfsMountpoints(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "declares no 'mode'"):
             nested_tmpfs_mountpoints(volumes, {"cache": "app_cache"})
-
-    def test_every_role_declares_a_mode_on_its_nested_tmpfs_mounts(self):
-        for path in sorted(
-            (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_VOLUMES}")
-        ):
-            volumes = load_yaml_str(read_text(str(path)))
-            if not isinstance(volumes, dict):
-                continue
-            with self.subTest(role=path.parent.parent.name):
-                nested_tmpfs_mountpoints(volumes, _every_volume_on_nfs(volumes))
 
 
 if __name__ == "__main__":

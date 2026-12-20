@@ -1,3 +1,4 @@
+# covers: agents/routines/** utils/agents/__init__.py utils/agents/naming.py utils/cache/__init__.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/design/__init__.py utils/design/gallery.py utils/design/proposal.py utils/design/spec.py utils/orchestrator/channels.py utils/roles/__init__.py utils/roles/categories.py utils/roles/custom.py utils/roles/display.py utils/roles/mapping.py
 """Unit test: a routine node not designated as a model node never calls the
 gateway. Every routine's callable steps run with the network cut off and no
 connection is attempted; a model node carries no callable, so only the

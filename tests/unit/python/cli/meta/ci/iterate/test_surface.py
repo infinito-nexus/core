@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/iterate/surface.py utils/roles/mapping.py
 # nocheck: workflow-references  fixture workflow names, not real files
 from __future__ import annotations
 

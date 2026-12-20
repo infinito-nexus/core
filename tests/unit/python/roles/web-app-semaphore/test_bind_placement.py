@@ -11,7 +11,6 @@ APPLICATION_ID = "web-app-semaphore"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
-STACK_HOST_ROLE = "manager"
 
 
 def bind_services(volumes=VOLUMES):
@@ -44,8 +43,8 @@ def placement_findings(services=SERVICES, volumes=VOLUMES):
     return [
         f"{service} mounts {', '.join(names)} but swarm may place it on any node"
         for service, names in sorted(bind_services(volumes).items())
-        if resource_filter(applications, APPLICATION_ID, "placement", service, "")
-        != STACK_HOST_ROLE
+        if resource_filter(applications, APPLICATION_ID, "stack_host", service, False)
+        is not True
     ]
 
 
@@ -60,7 +59,7 @@ class TestBindPlacement(unittest.TestCase):
 
     def test_negative_control_an_unpinned_provision_runner_is_reported(self):
         services = {
-            name: {key: value for key, value in entry.items() if key != "placement"}
+            name: {key: value for key, value in entry.items() if key != "stack_host"}
             if name == "provision-runner"
             else entry
             for name, entry in SERVICES.items()

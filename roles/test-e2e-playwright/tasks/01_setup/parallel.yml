@@ -75,9 +75,10 @@
       vars:
         application_id: "{{ playwright_role_id }}"
         _playwright_dispatch: true
-      loop: "{{ TEST_E2E_PLAYWRIGHT_APPS }}"
+      loop: "{{ lookup('playwright_order', TEST_E2E_PLAYWRIGHT_APPS, lead=lookup('playwright_parallel', 'primary_apps')) }}"
       loop_control:
         loop_var: playwright_role_id
+        index_var: playwright_job_index
         label: "{{ playwright_role_id }}"
   always:
     - name: 🔏 Seal the job list so the scheduler drains and exits

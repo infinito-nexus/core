@@ -4,7 +4,7 @@ Repository-side version maintenance: scan role configuration files for declared 
 
 ## Scope
 
-Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) is `eol`: no update PR is opened for it and no external test warns about its pins.
+Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
 
 ## Docker images
 
@@ -40,9 +40,9 @@ The lock files then follow the pins. For every root whose pins changed, the upda
 
 `scripts/github/update/opentofu_pins.sh` runs it, and the `update-opentofu-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role. The runner image build of that PR inits and validates every root offline, so a bump that breaks a root fails there. `tests/external/update/opentofu/` warns about pending bumps.
 
-## Pinned custom roles
+## Official roles
 
-`python -m cli.contributing.update.custom_roles` bumps every role [custom_roles.yml](../../../meta/custom_roles.yml) pins: `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the manifest itself is described in [deploy.md](../../../docs/administration/deploy.md).
+`python -m cli.contributing.update.custom_roles` bumps every role [official_roles.yml](../../../meta/official_roles.yml) lists: its top-level `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the registry itself is described in [deploy.md](../../../docs/administration/deploy.md).
 
 ## Declared version sources
 
@@ -145,6 +145,25 @@ fails `tests/lint/ansible/services/test_version_keys.py`.
 Run `python -m cli.contributing.update.source --dry-run` to list pending bumps;
 the `update-version-sources` job of `.github/workflows/cron-update.yml` opens
 the PRs, and `tests/external/update/source/` warns about them.
+
+## Lagging pull requests
+
+`python -m cli.contributing.update.branch --repo <owner/name> inspect|update|comment`
+backs `.github/workflows/entry-pr-red-base-merge.yml`: `inspect` judges a failed
+`🔀 Pull Request` run, `update` merges the base into the pull request through
+`update-branch`, `comment` writes the one sticky comment that reports the
+outcome. See
+[configuration.md](../../../docs/contributing/tools/github/actions/configuration.md#ci_enable_auto_base_merge-).
+
+## Superseded pull requests
+
+`python -m cli.contributing.update.supersede --repo <owner/name> --pr <number>`
+runs in `.github/workflows/entry-pr-green-update-merge.yml` after the merger
+merged an update PR. It closes, with a comment, every older open PR the same
+bot opened from this repository on the same branch stream (the head branch
+without its `-<YYYYMMDD>-<fingerprint>` suffix) once GitHub reports it as
+conflicting. A PR that still merges cleanly, or whose mergeability GitHub has
+not settled, stays open.
 
 ## App credentials
 

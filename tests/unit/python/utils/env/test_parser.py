@@ -1,3 +1,4 @@
+# covers: utils/env/parser.py
 """Unit tests for :mod:`utils.env.parser`.
 
 Covers ``parse_static_env`` and ``parse_static_env_with_comments``: line

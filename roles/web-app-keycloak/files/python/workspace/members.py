@@ -17,13 +17,14 @@ Env:
     WORKSPACE_ROLE: Owner, Admin, Operator, Billing or Viewer, for role.
     INVITE_KEY: the store's lowercase UUID key of a staged invitation, for invite and uninvite.
     KC_INVITE_CLIENT_ID: the store's client id an invitee returns to, for invite.
-    BAO_ADDR: https URL of OpenBao, for invite.
+    BAO_ADDR: origin of OpenBao that checked_origin accepts, for invite.
     BAO_TOKEN_FILE: file holding the task's own OpenBao token, for invite.
     KC_RBAC_GROUP_ROOT: path of the RBAC group root, for remove.
     KC_SIGN_IN_GROUP: path of the RBAC group a member needs to sign in to
         Semaphore, which remove takes them out of unless another workspace
         still holds them, for remove.
     MEMBERS_ROSTER_FILE: file settle writes with mode 0600 for the Semaphore mirror.
+    KC_EMAIL_CLAIM_SOURCE: the user attribute the OIDC ``email`` claim comes from.
 
 Output: one ``change workspace=<id> action=<action> ...`` line per change; the
 last line is the membership line, ``{"workspace":"<id>","absent":true}`` or
@@ -417,20 +418,19 @@ def settle(kc: ServiceAccount, ws: Workspace, env: dict, log: Log) -> str:
     Args:
         kc: client.
         ws: the workspace.
-        env: the task environment with MEMBERS_ROSTER_FILE.
+        env: the task environment with MEMBERS_ROSTER_FILE and KC_EMAIL_CLAIM_SOURCE.
         log: sink of the change lines.
 
     Returns:
         The membership line of the settled workspace.
     """
+    claim_source = env["KC_EMAIL_CLAIM_SOURCE"]
     if ws.action == "remove":
         end_membership(kc, ws, env, log)
     place_accepted(kc, ws, log)
     drop_stale(kc, ws, log)
-    settled = Workspace.load(kc, ws.workspace, ws.action)
-    if settled is None:
-        raise KeycloakError(f"the organization of {ws.workspace} vanished")
-    write_private(env["MEMBERS_ROSTER_FILE"], settled.roster())
+    settled = Workspace.claimed(kc, ws.workspace, ws.action, claim_source)
+    write_private(env["MEMBERS_ROSTER_FILE"], settled.roster(claim_source))
     return settled.line()
 
 
@@ -487,7 +487,7 @@ def main(argv: list[str]) -> int:
         print(refusal_line("workspace", env.get("WORKSPACE", ""), refusal.reason))
         return REFUSED
     except ERRORS as error:
-        print(f"failed {error}", file=sys.stderr)
+        print(f"members.py: failed {error}", file=sys.stderr)
         return FAILED
     if last is not None:
         print(last)

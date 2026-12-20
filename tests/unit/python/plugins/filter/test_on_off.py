@@ -1,3 +1,4 @@
+# covers: plugins/filter/on_off.py
 import unittest
 
 from plugins.filter.on_off import FilterModule

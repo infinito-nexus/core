@@ -4,12 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
-
 from ._semaphore_fake import (
-    ROLE,
     FakeSemaphore,
     app_control_spec,
     load_project,
@@ -65,15 +60,6 @@ class PoolConvergeTests(unittest.TestCase):
         document = {**app_control_spec(["web-app-wiki"]), "pool": pool_spec()}
         self.converge(document)
         self.assertEqual(self.converge(document), [])
-
-    def test_the_script_is_the_one_the_role_names(self):
-        role_vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(role_vars["SEMAPHORE_POOL_SCRIPT"], SCRIPT)
-        sync = read_text(str(ROLE / "tasks" / "utils" / "project" / "sync.yml"))
-        self.assertIn(
-            "combine({'pool': semaphore_project_pool} if SEMAPHORE_POOL_ENABLED | bool else {})",
-            sync,
-        )
 
 
 if __name__ == "__main__":

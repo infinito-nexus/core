@@ -1,3 +1,4 @@
+# covers: utils/design/gallery.py
 from __future__ import annotations
 
 import tempfile

@@ -19,7 +19,7 @@ GRAFANA_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.grafa
 GRAFANA_LOKI_ENABLED: "{{ lookup('config', application_id, 'services.loki.enabled') | bool }}"
 GRAFANA_PROMETHEUS_ENABLED: "{{ lookup('config', application_id, 'services.prometheus.enabled') | bool }}"
 
-GRAFANA_BREAKGLASS_USERNAME: "{{ lookup('users', 'web-app-grafana-breakglass').username }}"
+GRAFANA_BREAKGLASS_USERNAME: "{{ lookup('users', 'grafana-breakglass').username }}"
 GRAFANA_BREAKGLASS_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.breakglass_password') }}"
 
 GRAFANA_RBAC_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
@@ -35,10 +35,12 @@ GRAFANA_DATASOURCES: "{{ lookup('form_values', application_id, 'datasources') }}
 GRAFANA_DASHBOARDS: "{{ lookup('form_values', application_id, 'dashboards') }}"
 GRAFANA_ALERTING: "{{ lookup('form_values', application_id, 'alerting') }}"
 
+# nocheck: users-from-meta Grafana datasource uid, no system or container user
 GRAFANA_LOKI_DATASOURCE_UID: "loki"
 GRAFANA_LOG_ALERT_TITLE: "Critical line in an application log"
 
 GRAFANA_PROMETHEUS_ROLE: "web-app-prometheus"
+# nocheck: users-from-meta Grafana datasource uid, no system or container user
 GRAFANA_PROMETHEUS_DATASOURCE_UID: "prometheus"
 GRAFANA_PROMETHEUS_NETWORK: "{{ GRAFANA_PROMETHEUS_ROLE | entity_name }}"
 GRAFANA_ALERTMANAGER_RECEIVER: "alertmanager"

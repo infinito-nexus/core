@@ -1,3 +1,4 @@
+# covers: tests/integration/infrastructure/docker/test_no_raw_docker.py tests/lint/filesystem/python/test_python_shebangs.py tests/lint/repository/test_comments_valid.py utils/cache/files.py
 """Repository scans see a file before it is added, whichever runner lists the files."""
 
 from __future__ import annotations

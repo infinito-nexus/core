@@ -36,12 +36,18 @@ ORCHESTRATE = (
 STASH = "Stash first-pass failures"
 
 
-def stash_facts(failures: list[str], budget_timeouts: list[str]) -> dict[str, Any]:
+def stash_facts(
+    failures: list[str],
+    budget_timeouts: list[str],
+    deterministic: list[str] | None = None,
+) -> dict[str, Any]:
     """Return the facts the stash task sets for the given first pass.
 
     Args:
         failures: every role the first pass recorded as failed.
         budget_timeouts: those of them killed by the suite budget.
+        deterministic: those of them that failed without a timeout or
+            transport error; None leaves the fact undefined.
     """
     env = jinja2.Environment(
         autoescape=jinja2.select_autoescape(default_for_string=False)
@@ -60,6 +66,8 @@ def stash_facts(failures: list[str], budget_timeouts: list[str]) -> dict[str, An
         "_playwright_failures": failures,
         "_playwright_budget_timeouts": budget_timeouts,
     }
+    if deterministic is not None:
+        context["_playwright_deterministic_failures"] = deterministic
     for key, expression in (task.get("vars") or {}).items():
         context[key] = resolve(expression, context)
 
@@ -87,6 +95,18 @@ class TestBudgetTimeoutNotRetried(unittest.TestCase):
 
         self.assertEqual(facts["_playwright_retry_roles"], [])
         self.assertEqual(facts["_playwright_failures"], ["web-app-docs"])
+
+    def test_a_deterministic_failure_is_kept_but_not_retried(self) -> None:
+        facts = stash_facts(
+            ["web-app-gitea", "web-app-foo", "web-app-docs"],
+            ["web-app-docs"],
+            ["web-app-gitea"],
+        )
+
+        self.assertEqual(facts["_playwright_retry_roles"], ["web-app-foo"])
+        self.assertCountEqual(
+            facts["_playwright_failures"], ["web-app-gitea", "web-app-docs"]
+        )
 
 
 if __name__ == "__main__":

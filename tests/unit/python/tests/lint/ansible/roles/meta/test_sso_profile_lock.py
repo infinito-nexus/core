@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/00_general.yml meta/languages.yml
 """Negative controls for the SSO profile lock lint, custom roles included."""
 
 from __future__ import annotations

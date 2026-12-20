@@ -1,20 +1,35 @@
 const crypto = require("node:crypto");
 const dns = require("node:dns");
+const https = require("node:https");
+const path = require("node:path");
 const zlib = require("node:zlib");
 const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
-const { apiFetchOnion, decodeDotenvJsonList, decodeDotenvQuotedValue, requireDotenvValue } = require("./personas");
-const { ANSI, TASK_FINISHED, WORKSPACE_RUN_MS, WORKSPACE_TEMPLATE, strictFlag } = require("./personas/utils/workspace");
+const { withStops } = require("./_shared");
+const {
+  apiFetchOnion,
+  decodeDotenvJsonList,
+  decodeDotenvQuotedValue,
+  gotoOnion,
+  keycloakAdminToken,
+  normalizeBaseUrl,
+  performKeycloakLoginForm,
+  requireDotenvValue,
+} = require("./personas");
+const { ANSI, TASK_FINISHED, WORKSPACE_RUN_MS, WORKSPACE_TEMPLATE, settledOutput, strictFlag } = require("./personas/utils/workspace");
 
 const TASK_POLL_INTERVAL_MS = 5_000;
 const REQUEST_MS = 30_000;
 const ROTATION_RUN_MS = 10 * 60_000;
 const OUTPUT_TAIL_LINES = 30;
+const FAILURE_KEPT_LINES = 40;
+const FAILURE_LINE = /\bfatal: \[|FAILED!/;
 const ERROR_BODY_CHARS = 300;
 const ROTATION_TEMPLATE = "rotate store credentials";
 const PLATFORM_TOKENS = "true";
 const PLATFORM_MOUNT = "platform";
 const STORE_GITEA_PATH = "store/gitea";
+const STORE_SEMAPHORE_PATH = "store/semaphore";
 const REPOSITORY_BRANCH = "main";
 const PRESIGNED_SIGNATURE = /X-Amz-Signature=[0-9a-f]+/g;
 const LOCKED_FLAGS = ["allow_override_args_in_task", "allow_override_branch_in_task", "allow_parallel_tasks"];
@@ -23,11 +38,17 @@ const PROBE_TEMPLATE = "probe";
 const PROBE_RUN_MS = 10 * 60_000;
 const PROBE_LINE = /^PROBE (\S+) (.*)$/;
 const TENANT_MOUNT = "tenant";
+const WORKSPACE_MARKER = "workspace.id";
+const RECIPIENT_ATTRIBUTE = "export_recipient";
+const ACCOUNT_LOGIN_MS = 120_000;
 const WORKSPACE_KEY_PATH = "ssh";
 const WORKSPACE_KEY_FIELD = "private_key";
 const WORKSPACE_KEY_VAR = "WORKSPACE_SSH_KEY";
 const WORKSPACE_INVENTORY = "devices.yml";
 const TARGET_LOGIN = "root";
+const TARGET_CA_VAR = "WORKSPACE_TARGET_CA";
+const TARGET_CA_LINE = /WORKSPACE_TARGET_CA,([^,\s]+),([A-Za-z0-9+/]+={0,2})(?![A-Za-z0-9+/=])/;
+const PEM_CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----\s*$/;
 const OPENSSH_MAGIC = Buffer.from("openssh-key-v1\0", "latin1");
 const OPENSSH_BLOCK = 8;
 const PEM_COLUMNS = 70;
@@ -89,11 +110,35 @@ const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a14
 
 const TAR_BLOCK = 512;
 
-function skipUnlessWorkspaces() {
+/**
+ * Args:
+ *   parts: the parts of the calling spec file that may run the test, "" for
+ *     the file's own suite; none means the file's own suite alone.
+ *
+ * Returns:
+ *   The suite names the parts stand for: the spec file name without `test-`
+ *   and `.js`, followed by `-<part>` for a part.
+ */
+function suiteNames(parts) {
+  const file = path.basename(test.info().file, ".js").replace(/^test-/, "");
+  return (parts.length > 0 ? parts : [""]).map((part) => (part ? `${file}-${part}` : file));
+}
+
+function requireSuite(...parts) {
+  const names = suiteNames(parts);
+  const suites = decodeDotenvJsonList(process.env.SEMAPHORE_WORKSPACES_SUITES_JSON, "SEMAPHORE_WORKSPACES_SUITES_JSON");
+  test.skip(
+    !names.some((suite) => suites.includes(suite)),
+    `SEMAPHORE_WORKSPACES_SUITES_JSON leaves out ${names.join(" and ")}: services.semaphore.workspaces.suites hands it to another variant of this role`,
+  );
+}
+
+function skipUnlessWorkspaces(...parts) {
   test.skip(
     !strictFlag(process.env.SEMAPHORE_WORKSPACES_ENABLED, "SEMAPHORE_WORKSPACES_ENABLED"),
     "SEMAPHORE_WORKSPACES_ENABLED=false: the inventory declares no services.semaphore.workspaces beside services.semaphore.deploy",
   );
+  requireSuite(...parts);
 }
 
 function skipWithoutPlatformHost() {
@@ -108,10 +153,35 @@ function skipWithoutPlatformHost() {
  *   lines: the output lines of a task.
  *
  * Returns:
- *   The last lines, with every presigned signature blanked.
+ *   The last FAILURE_KEPT_LINES lines before the tail of `outputTail` that
+ *   belong to an Ansible failure: a `fatal: [` or `FAILED!` line and the
+ *   indented lines of its result below it, without colour.
+ */
+function failureLines(lines) {
+  const kept = [];
+  let inside = false;
+  for (const line of lines.slice(0, -OUTPUT_TAIL_LINES).map((raw) => String(raw).replace(ANSI, ""))) {
+    inside = FAILURE_LINE.test(line) || (inside && /^\s/.test(line));
+    if (inside) {
+      kept.push(line);
+    }
+  }
+  return kept.slice(-FAILURE_KEPT_LINES);
+}
+
+/**
+ * Args:
+ *   lines: the output lines of a task.
+ *
+ * Returns:
+ *   The failure lines of `failureLines` that lie above the tail, then the
+ *   last lines, with every presigned signature blanked.
  */
 function outputTail(lines) {
-  return lines.slice(-OUTPUT_TAIL_LINES).join("\n").replace(PRESIGNED_SIGNATURE, "X-Amz-Signature=<blanked>");
+  const failures = failureLines(lines);
+  return [...failures, ...(failures.length > 0 ? ["[...]"] : []), ...lines.slice(-OUTPUT_TAIL_LINES)]
+    .join("\n")
+    .replace(PRESIGNED_SIGNATURE, "X-Amz-Signature=<blanked>");
 }
 
 /**
@@ -285,7 +355,7 @@ async function awaitTask(shared, page, projectId, taskId, runMs, label) {
       },
     )
     .toBe(true);
-  const output = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+  const output = await settledOutput(() => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`));
   return { task, lines: output.map((line) => line.output) };
 }
 
@@ -304,11 +374,10 @@ async function awaitTask(shared, page, projectId, taskId, runMs, label) {
  */
 async function runTemplate(shared, page, projectId, templateId, survey, runMs, label) {
   const taskId = await startTask(shared, page, projectId, templateId, survey);
-  try {
-    return await awaitTask(shared, page, projectId, taskId, runMs, label);
-  } finally {
-    await shared.stopUnfinishedTask(page, projectId, taskId);
-  }
+  return withStops(
+    () => awaitTask(shared, page, projectId, taskId, runMs, label),
+    [() => shared.stopUnfinishedTask(page, projectId, taskId)],
+  );
 }
 
 /**
@@ -465,7 +534,7 @@ async function openWorkspace(shared, browser, fixture, targets, label) {
   skipWithoutPlatformHost();
   fixture.context = await browser.newContext({ ignoreHTTPSErrors: true });
   fixture.page = await fixture.context.newPage();
-  await shared.signInViaBreakglassApi(fixture.page, shared.env.breakglassUsername, shared.env.breakglassPassword, label);
+  await shared.signInAsAdministrator(fixture.page, label);
   fixture.applying = true;
   fixture.result = await workspaceOperation(
     shared,
@@ -555,13 +624,14 @@ async function closeWorkspace(shared, fixture, label) {
   }
 }
 
-function requireWorkspaces() {
+function requireWorkspaces(...parts) {
   const raw = process.env.SEMAPHORE_WORKSPACES_SKIP;
   if (raw === undefined) {
     throw new Error("SEMAPHORE_WORKSPACES_SKIP is unset: playwright.env must carry the skip reason, empty when the workspace specs run");
   }
   const reason = decodeDotenvQuotedValue(raw);
   test.skip(reason !== "", `SEMAPHORE_WORKSPACES_SKIP: ${reason}`);
+  requireSuite(...parts);
 }
 
 /**
@@ -635,14 +705,20 @@ async function withPlaywrightToken(context, use) {
   });
   await expectStatus(login, [200], "the OpenBao AppRole login of the Playwright AppRole");
   const token = (await login.json()).auth.client_token;
-  try {
-    return await use(token);
-  } finally {
-    const revoke = await http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
-      headers: { "X-Vault-Token": token },
-    });
-    await expectStatus(revoke, [204], "the revocation of the Playwright AppRole token");
-  }
+  return withStops(() => use(token), [() => revokeSelf(context, token, "the Playwright AppRole token")]);
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   token: the OpenBao token to revoke.
+ *   what: how the failure message names the token.
+ */
+async function revokeSelf(context, token, what) {
+  const revoke = await http(context, "POST", `${openbaoOrigin()}/v1/auth/token/revoke-self`, {
+    headers: { "X-Vault-Token": token },
+  });
+  await expectStatus(revoke, [204], `the revocation of ${what}`);
 }
 
 /**
@@ -678,6 +754,19 @@ async function storeVaultToken(context) {
   });
   await expectStatus(response, [200], "the OpenBao AppRole login of the store");
   return (await response.json()).auth.client_token;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   use: called with a token of `storeVaultToken`.
+ *
+ * Returns:
+ *   What `use` returns, once the token is revoked.
+ */
+async function withStoreVaultToken(context, use) {
+  const token = await storeVaultToken(context);
+  return withStops(() => use(token), [() => revokeSelf(context, token, "the store AppRole token")]);
 }
 
 /**
@@ -730,6 +819,128 @@ async function vaultDestroy(context, token, mount, path) {
   await expectStatus(response, [204, 404], `the OpenBao delete of ${mount}/${path}`);
 }
 
+function keycloakBase() {
+  return normalizeBaseUrl(requireDotenvValue(process.env.KEYCLOAK_BASE_URL, "KEYCLOAK_BASE_URL"));
+}
+
+function keycloakRealm() {
+  return requireDotenvValue(process.env.KEYCLOAK_REALM_NAME, "KEYCLOAK_REALM_NAME");
+}
+
+function superAdmin() {
+  return {
+    username: requireDotenvValue(process.env.SUPER_ADMIN_USERNAME, "SUPER_ADMIN_USERNAME"),
+    password: requireDotenvValue(process.env.SUPER_ADMIN_PASSWORD, "SUPER_ADMIN_PASSWORD"),
+    options: {
+      adminRealm: requireDotenvValue(process.env.KEYCLOAK_ADMIN_REALM, "KEYCLOAK_ADMIN_REALM"),
+      adminClientId: requireDotenvValue(process.env.KEYCLOAK_ADMIN_CLI_CLIENT_ID, "KEYCLOAK_ADMIN_CLI_CLIENT_ID"),
+    },
+  };
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   method: the HTTP method.
+ *   path: the path below the realm's admin API.
+ *   data: the JSON body, undefined for none.
+ *   statuses: the statuses the call accepts.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The parsed answer, null for an empty one.
+ */
+async function keycloakAdmin(context, method, path, data, statuses, label) {
+  const admin = superAdmin();
+  const token = await keycloakAdminToken(context.request, keycloakBase(), admin.username, admin.password, admin.options);
+  const response = await http(context, method, `${keycloakBase()}/admin/realms/${encodeURIComponent(keycloakRealm())}/${path}`, {
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    ...(data === undefined ? {} : { data }),
+  });
+  await expectStatus(response, statuses, `${label}: Keycloak ${method} ${path.split("?")[0]}`);
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   workspace: the workspace id.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The id of the one Keycloak organization apply marked with the workspace.
+ */
+async function markedOrganization(context, workspace, label) {
+  const query = new URLSearchParams({ q: `${WORKSPACE_MARKER}:${workspace}`, briefRepresentation: "false", first: "0", max: "2" });
+  const found = await keycloakAdmin(context, "GET", `organizations?${query}`, undefined, [200], label);
+  const marked = found.filter((organization) => ((organization.attributes || {})[WORKSPACE_MARKER] || []).includes(workspace));
+  expect(marked, `${label}: apply must leave exactly one Keycloak organization marked with ws-${workspace}`).toHaveLength(1);
+  return marked[0].id;
+}
+
+/**
+ * Args:
+ *   context: a browser context.
+ *   body: the async work done while the realm stores no admin event, so a
+ *     join inside it leaves no membership event, as one older than the
+ *     event retention does.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   What `body` returns; the previous events configuration is restored.
+ */
+async function withoutAdminEvents(context, body, label) {
+  const config = await keycloakAdmin(context, "GET", "events/config", undefined, [200], label);
+  await keycloakAdmin(context, "PUT", "events/config", { ...config, adminEventsEnabled: false }, [204], label);
+  try {
+    return await body();
+  } finally {
+    await keycloakAdmin(context, "PUT", "events/config", config, [204], label);
+  }
+}
+
+function isAccountRead(candidate) {
+  return (
+    candidate.method() === "GET" &&
+    candidate.url().split("?")[0].replace(/\/$/, "") === `${keycloakBase()}/realms/${keycloakRealm()}/account` &&
+    Boolean(candidate.headers().authorization)
+  );
+}
+
+/**
+ * Args:
+ *   browser: the Playwright browser.
+ *   user: a realm user carrying `username`, `password` and `age`, a result of `ageIdentity`.
+ *   label: the persona label the assertion messages name.
+ */
+async function registerRecipient(browser, user, label) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const page = await context.newPage();
+    const profileRead = page.waitForRequest(isAccountRead, { timeout: resolveTimeout(ACCOUNT_LOGIN_MS) });
+    await gotoOnion(page, `${keycloakBase()}/realms/${keycloakRealm()}/account/`);
+    await performKeycloakLoginForm(page, user.username, user.password);
+    const read = await profileRead;
+    const response = await read.response();
+    expect(Boolean(response && response.ok()), `${label}: the account console of ${user.username} must read its profile`).toBe(true);
+    const profile = await response.json();
+    const update = await http(context, "POST", `${keycloakBase()}/realms/${keycloakRealm()}/account/`, {
+      headers: { Authorization: read.headers().authorization, "Content-Type": "application/json" },
+      data: {
+        username: profile.username,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        attributes: { ...(profile.attributes || {}), [RECIPIENT_ATTRIBUTE]: [user.age.recipient] },
+      },
+    });
+    await expectStatus(update, [204], `${label}: ${user.username}'s own write of ${RECIPIENT_ATTRIBUTE}`);
+  } finally {
+    await context.close();
+  }
+}
+
 function giteaHeaders(token) {
   return { Authorization: `token ${token}` };
 }
@@ -756,27 +967,48 @@ function repositoryUrl(workspace) {
 /**
  * Args:
  *   shared: the role's shared helpers.
- *   fixture: the fixture of `openWorkspace`.
+ *   page: a page carrying the administrator session, which may start `rotate store credentials`.
+ *   context: a browser context for the OpenBao reads.
+ *   name: the service the token belongs to, as the assertion messages name it.
+ *   path: the store entry below the platform mount.
  *   label: the persona label the assertion messages name.
  *
  * Returns:
- *   The store's Gitea token from OpenBao; a store whose rotation never ran
- *   gets one from a run of `rotate store credentials` first.
+ *   The store's token at `path` from OpenBao, read with a store AppRole token
+ *   that is revoked afterwards. A store whose rotation never ran gets the entry
+ *   from `rotate store credentials` first: from its task already waiting or
+ *   running, else from one run this call starts.
  */
-async function storeGiteaToken(shared, fixture, label) {
-  let stored = await vaultRead(fixture.context, await storeVaultToken(fixture.context), PLATFORM_MOUNT, STORE_GITEA_PATH);
+async function storeToken(shared, page, context, name, path, label) {
+  const read = () => withStoreVaultToken(context, (token) => vaultRead(context, token, PLATFORM_MOUNT, path));
+  let stored = await read();
   if (stored === null) {
-    const project = await namedProject(shared, fixture.page, workspacesProjectName());
-    const template = await namedTemplate(shared, fixture.page, project.id, ROTATION_TEMPLATE);
+    const project = await namedProject(shared, page, workspacesProjectName());
+    const template = await namedTemplate(shared, page, project.id, ROTATION_TEMPLATE);
     const what = `${label}: ${ROTATION_TEMPLATE}`;
-    expectSucceeded(await runTemplate(shared, fixture.page, project.id, template.id, {}, ROTATION_RUN_MS, what), what);
-    stored = await vaultRead(fixture.context, await storeVaultToken(fixture.context), PLATFORM_MOUNT, STORE_GITEA_PATH);
+    const tasks = await shared.api(page, "GET", `/project/${project.id}/templates/${template.id}/tasks`);
+    const active = tasks.filter((task) => !TASK_FINISHED.has(task.status));
+    if (active.length === 0) {
+      expectSucceeded(await runTemplate(shared, page, project.id, template.id, {}, ROTATION_RUN_MS, what), what);
+    }
+    for (const task of active) {
+      await awaitTask(shared, page, project.id, task.id, ROTATION_RUN_MS, what);
+    }
+    stored = await read();
   }
   expect(
     Boolean(stored && stored.token),
-    `${label}: OpenBao must hold the store's Gitea token at ${PLATFORM_MOUNT}/${STORE_GITEA_PATH}`,
+    `${label}: OpenBao must hold the store's ${name} token at ${PLATFORM_MOUNT}/${path}`,
   ).toBe(true);
   return stored.token;
+}
+
+function storeGiteaToken(shared, fixture, label) {
+  return storeToken(shared, fixture.page, fixture.context, "Gitea", STORE_GITEA_PATH, label);
+}
+
+function storeSemaphoreToken(shared, page, context, label) {
+  return storeToken(shared, page, context, "Semaphore", STORE_SEMAPHORE_PATH, label);
 }
 
 /**
@@ -1451,11 +1683,14 @@ async function commitWorkspaceFile(fixture, path, text, label) {
   const repository = repositoryUrl(fixture.workspace);
   const headers = giteaHeaders(fixture.giteaToken);
   const where = `${workspacesOwner()}/ws-${fixture.workspace}`;
-  const created = await http(fixture.context, "POST", `${repository}/contents/${path}`, {
-    headers,
-    data: { content: Buffer.from(text, "utf8").toString("base64"), message: `playwright: ${path}`, branch: REPOSITORY_BRANCH },
-  });
-  await expectStatus(created, [201], `${label}: the commit of ${path} to ${where}`);
+  const existing = await http(fixture.context, "GET", `${repository}/contents/${path}?ref=${REPOSITORY_BRANCH}`, { headers });
+  await expectStatus(existing, [200, 404], `${label}: the lookup of ${path} in ${where}`);
+  const data = { content: Buffer.from(text, "utf8").toString("base64"), message: `playwright: ${path}`, branch: REPOSITORY_BRANCH };
+  const written =
+    existing.status() === 200
+      ? await http(fixture.context, "PUT", `${repository}/contents/${path}`, { headers, data: { ...data, sha: (await existing.json()).sha } })
+      : await http(fixture.context, "POST", `${repository}/contents/${path}`, { headers, data });
+  await expectStatus(written, [200, 201], `${label}: the commit of ${path} to ${where}`);
   const branch = await http(fixture.context, "GET", `${repository}/branches/${REPOSITORY_BRANCH}`, { headers });
   await expectStatus(branch, [200], `${label}: the read of ${REPOSITORY_BRANCH} of ${where}`);
   return (await branch.json()).commit.id;
@@ -1523,15 +1758,101 @@ async function sharedTarget(shared, page) {
 
 /**
  * Args:
+ *   lines: the output of a finished workspace `deploy` task, without colour.
+ *   address: the host the deploy targeted.
+ *   what: the step the assertion messages name.
+ *
+ * Returns:
+ *   The PEM of the target's root CA from the one `WORKSPACE_TARGET_CA,<host>,<base64>`
+ *   line `playbooks/workspace/target-ca.yml` ends a self-signed deploy with, the way the
+ *   store reads it to stage `WORKSPACE_TARGET_CA`.
+ */
+function publishedTargetCa(lines, address, what) {
+  const published = lines.map((line) => TARGET_CA_LINE.exec(line)).filter((match) => match && match[1] === address);
+  const named = lines.filter((line) => line.includes(TARGET_CA_VAR) && line.includes(address));
+  expect(published, `${what}: the deploy must end with one ${TARGET_CA_VAR} line for ${address}; it printed ${JSON.stringify(named)}`).toHaveLength(1);
+  const pem = Buffer.from(published[0][2], "base64").toString("utf8");
+  expect(pem, `${what}: the ${TARGET_CA_VAR} line must carry one PEM certificate`).toMatch(PEM_CERTIFICATE);
+  return pem;
+}
+
+/**
+ * Args:
+ *   origin: the `https://<name>` origin of an instance a workspace deployed to the shared target.
+ *   address: the IPv4 address of the shared target.
+ *
+ * Returns:
+ *   `get`, `post`, `put` and `delete` taking the `headers`, `data`, `form` and
+ *   `timeout` options of a Playwright APIRequestContext, each sent from Node
+ *   to `address` with `<name>` as SNI and Host, and refusing a URL outside
+ *   `origin`, without verifying the certificate. A response offers
+ *   `status()`, `ok()`, `headers()`, `text()` and `json()`.
+ */
+function sharedTargetRequest(origin, address) {
+  const { hostname } = new URL(origin);
+  const lookup = (name, options, callback) => (options.all ? callback(null, [{ address, family: 4 }]) : callback(null, address, 4));
+  const send = (method) => (url, options = {}) => {
+    const target = new URL(url);
+    const what = `${method} ${target.host}${target.pathname} on the shared target ${address}`;
+    if (target.origin !== origin) {
+      return Promise.reject(new Error(`${what}: the URL lies outside ${origin}`));
+    }
+    const headers = { ...(options.headers || {}) };
+    let body = null;
+    if (options.form) {
+      body = new URLSearchParams(options.form).toString();
+      headers["Content-Type"] = headers["Content-Type"] || "application/x-www-form-urlencoded";
+    } else if (options.data !== undefined) {
+      body = typeof options.data === "string" ? options.data : JSON.stringify(options.data);
+      headers["Content-Type"] = headers["Content-Type"] || "application/json";
+    }
+    if (body !== null) {
+      headers["Content-Length"] = Buffer.byteLength(body);
+    }
+    return new Promise((resolve, reject) => {
+      const request = https.request(
+        target,
+        { method, headers, lookup, servername: hostname, agent: false, rejectUnauthorized: false, timeout: options.timeout || resolveTimeout(REQUEST_MS) },
+        (response) => {
+          let text = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => {
+            text += chunk;
+          });
+          response.on("error", (error) => reject(new Error(`${what}: ${error.message}`)));
+          response.on("end", () =>
+            resolve({
+              status: () => response.statusCode,
+              ok: () => response.statusCode >= 200 && response.statusCode < 300,
+              headers: () => response.headers,
+              text: async () => text,
+              json: async () => JSON.parse(text),
+            }),
+          );
+        },
+      );
+      request.on("timeout", () => request.destroy(new Error("timed out")));
+      request.on("error", (error) => reject(new Error(`${what}: ${error.code || ""} ${error.message}`)));
+      request.end(body === null ? undefined : body);
+    });
+  };
+  return { get: send("GET"), post: send("POST"), put: send("PUT"), delete: send("DELETE") };
+}
+
+/**
+ * Args:
  *   shared: the role's shared helpers.
  *   fixture: the result of `openWorkspace`, its targets listing the shared target's SSH port.
- *   options: `roles`, the roles to deploy, and `hostVars`, see `commitInventory`.
+ *   options: `roles`, the roles to deploy, `hostVars`, see `commitInventory`,
+ *     and `stageTargetCa`, true to commit the `WORKSPACE_TARGET_CA` the deploy
+ *     published once it succeeded, as the store does before a `usage` run.
+ *     The deploy's `DOMAIN_PRIMARY` is staged in every case.
  *   label: the persona label the assertion messages name.
  *
  * Returns:
  *   `run`, the finished `deploy` task, which has to succeed, `lines`, its
  *   output without colour, `target` of `sharedTarget`, `commit` of the
- *   inventory, `request`, the API context of the fixture, and the deployed
+ *   inventory, `request`, the `sharedTargetRequest` client of `baseUrl`, and the deployed
  *   Keycloak's `baseUrl`, app `realm`, master `adminUsername` and
  *   `adminPassword`, the platform administrator's password this call
  *   generated, never logged. The workspace fixture key signs in; one store
@@ -1542,7 +1863,6 @@ async function deployToSharedTarget(shared, fixture, options, label) {
   const token = await storeVaultToken(fixture.context);
   const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context), token);
   const staged = await stageCredentials(fixture, options.roles, token);
-  const commit = await commitInventory(fixture, target.address, options.roles, mergeVars(staged.vars, options.hostVars || {}), reference, label);
   const identity = fixture.result.templates.deploy;
   const what = `${label}: deploy of ${options.roles.join(",")} by ws-${fixture.workspace} to ${target.name} (${target.address})`;
   expect(identity, `${what}: apply must return the deploy template`).toBeTruthy();
@@ -1550,6 +1870,10 @@ async function deployToSharedTarget(shared, fixture, options, label) {
   const environment = await shared.api(fixture.page, "GET", `/project/${identity.project_id}/environment/${template.environment_id}`);
   const zone = JSON.parse(environment.env || "{}").WORKSPACE_DNS_ZONE;
   expect(Boolean(zone), `${what}: the deploy environment must name WORKSPACE_DNS_ZONE`).toBe(true);
+  const hostVars = mergeVars(mergeVars(staged.vars, options.hostVars || {}), {
+    DOMAIN_PRIMARY: `${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`,
+  });
+  const commit = await commitInventory(fixture, target.address, options.roles, hostVars, reference, label);
   const keycloak = JSON.parse(requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_KEYCLOAK_JSON, "SEMAPHORE_WORKSPACE_KEYCLOAK_JSON"));
   const run = await runTemplate(
     shared,
@@ -1561,13 +1885,18 @@ async function deployToSharedTarget(shared, fixture, options, label) {
     what,
   );
   expectSucceeded(run, what);
+  if (options.stageTargetCa) {
+    const ca = publishedTargetCa(run.lines.map(bare), target.address, what);
+    await commitInventory(fixture, target.address, options.roles, { ...hostVars, [TARGET_CA_VAR]: ca }, reference, label);
+  }
+  const baseUrl = `https://${keycloak.host_label}.${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`;
   return {
     run,
     lines: run.lines.map(bare),
     target,
     commit,
-    request: fixture.context.request,
-    baseUrl: `https://${keycloak.host_label}.${DEPLOY_ORDER.DNS_LABEL}.ws-${fixture.workspace}.${zone}`,
+    request: sharedTargetRequest(baseUrl, target.address),
+    baseUrl,
     realm: keycloak.realm,
     adminUsername: keycloak.admin_username,
     adminPassword: staged.adminPassword,
@@ -1578,6 +1907,10 @@ module.exports = {
   DEPLOY_ORDER,
   DEPLOY_RUN_MS,
   PROBE_RUN_MS,
+  ROTATION_RUN_MS,
+  ROTATION_TEMPLATE,
+  STORE_GITEA_PATH,
+  STORE_SEMAPHORE_PATH,
   ageDecrypt,
   ageIdentity,
   awaitTask,
@@ -1595,7 +1928,11 @@ module.exports = {
   fixtureWorkspaceKey,
   giteaHeaders,
   http,
+  keycloakAdmin,
+  keycloakBase,
+  keycloakRealm,
   lastLine,
+  markedOrganization,
   namedProject,
   namedTemplate,
   namedTemplates,
@@ -1605,7 +1942,9 @@ module.exports = {
   probeLines,
   readKdbx,
   readTar,
+  registerRecipient,
   repositoryUrl,
+  requireSuite,
   requireWorkspaces,
   runProbe,
   runTemplate,
@@ -1614,9 +1953,13 @@ module.exports = {
   sharedTargetAddress,
   skipUnlessWorkspaces,
   skipWithoutPlatformHost,
+  stageCredentials,
   stageWorkspaceKey,
   startTask,
+  storeGiteaToken,
+  storeSemaphoreToken,
   storeVaultToken,
+  superAdmin,
   surveyOf,
   throwawaySshKey,
   vaultDestroy,
@@ -1624,6 +1967,7 @@ module.exports = {
   vaultWrite,
   withPlaywrightToken,
   withWorkspace,
+  withoutAdminEvents,
   workspaceFixture,
   workspacesOwner,
 };

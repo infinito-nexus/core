@@ -36,7 +36,9 @@ sequenceDiagram
 
     Note over M: [6/9] full disaster teardown
     alt stack workload
-        M->>M: docker stack rm + wait
+        M->>M: docker stack rm + wait (consumer stacks on its networks first)
+        M->>M: every node waits until the stack's networks are gone
+        Note over M: leftover on a worker: dockerd restart, on the manager: network rm
     else node-local workload
         M->>M: stop compose project on every node
     end
@@ -53,7 +55,7 @@ sequenceDiagram
     B-->>M: volume generation → recover CLI
     B-->>M: secrets generation → recover CLI
 
-    Note over M,N: matrix update pass redeploys, then verify_recovered_marker.sh asserts the live marker
+    Note over M,N: matrix update pass redeploys, then verify_recovered_marker.sh asserts the live marker and that every removed consumer stack converged
 ```
 
 ## Data flow (what is proven)
@@ -112,7 +114,8 @@ flowchart TB
   groups and the `remote-2-local` provider list from that closure; apps
   without those roles prove the chain through the nfs repository.
 - The workload form only changes step 6: a stack that carries services gets
-  `docker stack rm`, a role whose compose renders none gets its compose
+  `docker stack rm` (after the consumer stacks on its networks, which the
+  update pass brings back and `verify_recovered_marker.sh` checks), a role whose compose renders none gets its compose
   project stopped on every node. `has_swarm_service` decides by asking the
   deployed stack. Every other step operates on volumes, the NFS export and
   the deployed backup units, independent of the orchestrator.

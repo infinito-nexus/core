@@ -1,3 +1,4 @@
+# covers: cli/console/runner.py
 import signal
 import sys
 import unittest

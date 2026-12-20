@@ -9,7 +9,7 @@
   vars:
     semaphore_knot_hosts: "{{ groups['svc-dns-knot'] }}"
     semaphore_knot_zone: "{{ SEMAPHORE_DNS.zone | lower }}"
-    semaphore_knot_keymgr: "keymgr -c {{ lookup('volume', 'svc-dns-knot', 'conf').target }}"
+    semaphore_knot_keymgr: "keymgr -c {{ [ lookup('volume', 'svc-dns-knot', 'conf').target, 'knot.conf' ] | path_join }}"
   when:
     - IS_STACK_HOST | bool
     - DNS_PROVIDER == 'cloudflare'

@@ -1,3 +1,4 @@
+# covers: plugins/filter/docker/service_enabled.py
 import unittest
 from pathlib import Path
 

@@ -152,7 +152,13 @@ def run_ansible_playbook(
         print("\n🔍 Validating inventory before deployment...\n", flush=True)
         try:
             run(
-                [sys.executable, inventory_validator_path, str(Path(inventory).parent)],
+                [
+                    sys.executable,
+                    inventory_validator_path,
+                    str(Path(inventory).parent),
+                    "--inventory-file",
+                    str(inventory),
+                ],
                 cwd=repo_root,
                 check=True,
             )

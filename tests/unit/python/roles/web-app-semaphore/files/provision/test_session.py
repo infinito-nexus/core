@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import signal
 import stat
 import time
@@ -97,10 +98,15 @@ class TestEncryption(unittest.TestCase):
         self.assertEqual(key["key_name"], f"{WORKSPACE}-provision")
         self.assertEqual(key["transit_engine_path"], "/transit")
         for target in ("state", "plan"):
-            self.assertEqual(
-                document[target],
-                {"method": "${method.aes_gcm.workspace}", "enforced": True},
-            )
+            self.assertIs(document[target]["enforced"], True)
+
+    def test_state_and_plan_name_a_declared_method_as_a_bare_traversal(self):
+        document = json.loads(session.encryption(WORKSPACE))
+        for target in ("state", "plan"):
+            kind, label = re.fullmatch(
+                r"method\.([a-z0-9_]+)\.([A-Za-z0-9_-]+)", document[target]["method"]
+            ).groups()
+            self.assertIn(label, document["method"][kind])
 
 
 class TestCredentials(TempCase):

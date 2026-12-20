@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/inventory/bundle_apps.py
 """Unit tests for `utils.inventory.bundle_apps`."""
 
 from __future__ import annotations

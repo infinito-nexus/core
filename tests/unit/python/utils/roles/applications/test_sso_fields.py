@@ -1,3 +1,4 @@
+# covers: group_vars/all/11_oidc.yml
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/fixes.py
 """Unit test: the existing-fix finder returns the first commit sha from an
 oneline ref search and None when the search found nothing."""
 

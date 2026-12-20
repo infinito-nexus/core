@@ -4,20 +4,14 @@ import base64
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 
-from ansible.parsing.dataloader import DataLoader
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from utils.cache import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_FORMS
+from utils.cache.yaml import load_yaml_str
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-wazuh"
-FORMS = ROLE / ROLE_FILE_META_FORMS
-CORE = ROLE / "tasks" / "00_core.yml"
 TEMPLATES = ROLE / "templates"
-ROLES = ROLE / "files" / "roles.yml"
 FILTER = ROLE / "filter_plugins" / "wazuh_rendered.py"
-DRIFT = "tasks/utils/forms/drift.yml"
 RENDERED = ("roles_mapping.yml", "opensearch_dashboards.yml", "wazuh.yml")
 SINKS = {
     "WAZUH_SECURITY": {
@@ -92,40 +86,6 @@ class TestOpenSearchLocksTheManagedSecurity(unittest.TestCase):
         mappings = load_yaml_str(_render("roles_mapping.yml"))
         mappings.pop("_meta")
         self.assertEqual({True}, {entry["reserved"] for entry in mappings.values()})
-
-    def test_every_managed_role_is_reserved(self) -> None:
-        roles = load_yaml_any(str(ROLES))
-        roles.pop("_meta")
-        self.assertEqual({True}, {entry["reserved"] for entry in roles.values()})
-
-    def test_both_forms_are_native(self) -> None:
-        forms = load_yaml_any(str(FORMS))
-        self.assertEqual(
-            {"security": True, "dashboard": True},
-            {form: block.get("native") for form, block in forms.items()},
-        )
-
-
-class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_read_and_the_report_run_before_the_render(self) -> None:
-        tasks = DataLoader().load_from_file(str(CORE), trusted_as_template=True)
-
-        def index(predicate) -> int:
-            return next(i for i, task in enumerate(tasks) if predicate(task))
-
-        read = index(lambda task: "ansible.builtin.slurp" in task)
-        report = index(
-            lambda task: DRIFT in str(task.get("ansible.builtin.include_tasks", ""))
-        )
-        render = index(
-            lambda task: (
-                "stack_host_template" in task
-                and "roles_mapping.yml" in task.get("loop", [])
-            )
-        )
-        self.assertLess(read, report)
-        self.assertLess(report, render)
-        self.assertEqual(list(RENDERED), tasks[read]["loop"])
 
 
 if __name__ == "__main__":

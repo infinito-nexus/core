@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/**
 import errno
 import tempfile
 import unittest

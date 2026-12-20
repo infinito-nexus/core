@@ -96007,8 +96007,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[riachtanais uisce: measartha](https://ollama.com) Is freastalaí múnla áitiúil a ritheann LLMs oscailte ar do crua-earraí agus nochtann HTTP simplí API. Cóipeáil nasc leis an tweet Leabaigh an Tweet ."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[Oscail WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[Oscail WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
 
 msgid "[Open WebUI v0.11.0](https://github.com/open-webui/open-webui/blob/v0.11.0/backend/open_webui/utils/oauth.py#L2105-L2285)"
 msgstr ""

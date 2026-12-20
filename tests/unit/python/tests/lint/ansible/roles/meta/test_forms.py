@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/00_general.yml group_vars/all/11_oidc.yml meta/distros.yml
 """Negative controls for the managed-field lint of ``meta/forms.yml``."""
 
 from __future__ import annotations

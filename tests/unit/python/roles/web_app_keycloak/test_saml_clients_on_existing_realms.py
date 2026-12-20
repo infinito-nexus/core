@@ -1,3 +1,4 @@
+# covers: tests/unit/*/roles/web_app_keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml
 import json
 import unittest
 import unittest.mock as mock

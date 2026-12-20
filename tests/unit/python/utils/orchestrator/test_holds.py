@@ -1,3 +1,4 @@
+# covers: agents/roles/translator/agent.yml agents/roles/translator/cron.yml ansible.cfg
 """Unit test: an owner hold and an owner-only blocker keep the routine's cron
 quiet across firings and an orchestrator restart until the owner lifts the
 hold or clears the blocker; a blocker is reported once."""

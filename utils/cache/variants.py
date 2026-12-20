@@ -75,8 +75,7 @@ def _build_variants(roles_dir: Path) -> dict[str, list[Any]]:
         application_id = role_dir.name
         base_config = _build_role_base_config(role_dir, roles_dir)
         bases[application_id] = base_config
-        meta_path = role_dir / ROLE_FILE_META_VARIANTS
-        override_list = _load_variants_overrides(meta_path)
+        override_list = _load_variants_overrides(role_dir / ROLE_FILE_META_VARIANTS)
         role_variants: list[Any] = []
         for override in override_list:
             if base_config:
@@ -152,8 +151,9 @@ def _build_variant_overrides_only(
 ) -> dict[str, list[dict[str, Any]]]:
     overrides: dict[str, list[dict[str, Any]]] = {}
     for role_dir in _iter_application_role_dirs(roles_dir):
-        meta_path = role_dir / ROLE_FILE_META_VARIANTS
-        overrides[role_dir.name] = _load_variants_overrides(meta_path)
+        overrides[role_dir.name] = _load_variants_overrides(
+            role_dir / ROLE_FILE_META_VARIANTS
+        )
     return {key: overrides[key] for key in sorted(overrides)}
 
 

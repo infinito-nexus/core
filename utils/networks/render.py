@@ -68,6 +68,8 @@ from utils.networks.attachments import (
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
+BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
+ISOLATED_GATEWAY_MODE = "isolated"
 
 __all__ = [
     "BRIDGE_MTU_OPTION",
@@ -173,7 +175,8 @@ def _close_networks(
     Args:
         lines: the ``networks:`` block rendered so far.
         internal: role-private networks to define after it, each without a
-            route out.
+            route out; a bridge also without an address on the host, so its
+            members cannot reach a host service at the bridge gateway.
         deployment_mode: compose or swarm.
         swarm_encrypted: encrypt the overlay of each internal network.
         bridge_mtu: MTU each internal bridge carries; None leaves Docker's
@@ -191,7 +194,10 @@ def _close_networks(
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
         else:
             lines.append("    driver: bridge")
-            lines.extend(_bridge_mtu_lines(bridge_mtu))
+            lines.extend(_bridge_mtu_lines(bridge_mtu) or ["    driver_opts:"])
+            lines.append(
+                f'      {BRIDGE_GATEWAY_MODE_OPTION}: "{ISOLATED_GATEWAY_MODE}"'
+            )
         lines.append("    internal: true")
     if len(lines) == 1:
         return ""
@@ -312,7 +318,9 @@ def render_container_networks(
     reverse_proxy: bool = False,
     internal: str | None = None,
     egress: bool = False,
+    serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
+    reach: tuple[str, ...] = (),
 ) -> str:
     """
     Args:
@@ -331,19 +339,41 @@ def render_container_networks(
             service then joins in place of every role network.
         egress: with ``internal``, also join ``default``, without an alias,
             as the one route out of the internal network's members.
+        serves: role-private internal networks the service joins next to
+            its role networks, so their members reach it by service name.
         aliases: extra names of the service on the role's default network.
+        reach: with ``egress``, the hosts the egress forwards to; it also
+            joins each role network named like one of them, so it reaches a
+            provider by its service name. Hosts naming no role network are
+            reached through ``default``.
 
     Returns:
         The per-service ``networks:`` attachment, or ``""`` for none.
     """
+    if node_local:
+        deployment_mode = "compose"
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
         if egress:
             lines.append("  default: {}")
+            if reach:
+                attachments, _ = _compute_attachments(
+                    registry,
+                    application_id,
+                    deployment_mode,
+                    lookup_config,
+                    lookup_database,
+                )
+                joined = {
+                    att.get("network") or entity_name(att["role"])
+                    for att in attachments
+                    if not (att["is_provider"] and att["topology"] == "default_net")
+                }
+                lines.extend(
+                    f"  {host}: {{}}" for host in dict.fromkeys(reach) if host in joined
+                )
         return "\n" + "\n".join(lines)
-    if node_local:
-        deployment_mode = "compose"
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -368,6 +398,12 @@ def render_container_networks(
             lines.extend(f"      - {alias}" for alias in aliases)
         else:
             lines.append("    {}")
+
+    if isinstance(serves, str):
+        raise TypeError(f"serves must list network names, not the string {serves!r}")
+    for name in serves:
+        _check_internal_name(name)
+        lines.append(f"  {name}: {{}}")
 
     if own_network_only:
         if len(lines) == 1:

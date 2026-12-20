@@ -1,10 +1,11 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 from plugins.filter.resource_filter import resource_filter
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
@@ -38,7 +39,7 @@ def merged(deployed, directory_hosts, overrides=None):
         overrides: inventory ``applications`` overrides, none by default.
 
     Returns:
-        The rendered applications payload.
+        The applications payload holding only the rendered Nextcloud entry.
     """
     variables = {
         "group_names": deployed,
@@ -49,7 +50,8 @@ def merged(deployed, directory_hosts, overrides=None):
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        return get_merged_applications(variables=variables, templar=templar)
+        applications = get_lazy_applications(variables=variables, templar=templar)
+        return {APPLICATION_ID: applications[APPLICATION_ID]}
 
 
 def node_label(applications, service):

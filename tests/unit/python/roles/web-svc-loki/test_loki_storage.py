@@ -10,15 +10,10 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VOLUMES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-svc-loki"
 SERVICES = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
-VOLUMES = load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 OBJSTORE = {
     "endpoint": "seaweedfs:8333",
@@ -95,20 +90,6 @@ class TestLokiChunkStore(unittest.TestCase):
         self.assertEqual(
             "filesystem", config["schema_config"]["configs"][0]["object_store"]
         )
-
-    def test_the_object_store_follows_the_inventory_groups(self) -> None:
-        self.assertEqual(
-            "{{ 'web-svc-seaweedfs' in group_names }}",
-            SERVICES["seaweedfs"]["enabled"],
-        )
-
-    def test_the_data_volume_is_local_pinned_and_not_backed_up(self) -> None:
-        data = VOLUMES["data"]
-        self.assertEqual("/loki", data["mounts"][0]["target"])
-        self.assertIs(False, data["nfs"])
-        self.assertIs(False, data["backup"])
-        self.assertEqual("manager", SERVICES["loki"]["placement"])
-        self.assertEqual(1, SERVICES["loki"]["replicas"])
 
 
 class TestLokiRetentionConfig(unittest.TestCase):

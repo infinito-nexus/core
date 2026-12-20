@@ -3,20 +3,25 @@ system_service_id: sys-ctl-hlth-runtime
 HEALTH_RUNTIME_PHP_HARDENED: "{{ lookup('php_hardened_services', group_names=lookup('deployment').deployed) }}"
 HEALTH_RUNTIME_SUPPRESSIONS: "{{ lookup('cve_suppressions', group_names=lookup('deployment').deployed) }}"
 HEALTH_RUNTIME_ENGINES: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.engines') }}"
+HEALTH_RUNTIME_ENGINE_CAPS: "{{ RUNTIME not in ['act', 'github'] }}"
 HEALTH_RUNTIME_SCAN:
   targets: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.targets') }}"
   engines: "{{ HEALTH_RUNTIME_ENGINES }}"
   severity: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.severity') }}"
   fixed_only: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.fixed_only') | bool }}"
   workers: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.workers') | int }}"
+  cpus: "{{ (lookup('cpus', 'sys-ctl-hlth-runtime', 'runtime') | float) if HEALTH_RUNTIME_ENGINE_CAPS | bool else none }}"
+  mem_limit: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.mem_limit') if HEALTH_RUNTIME_ENGINE_CAPS | bool else none }}"
   db_update: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.db_update') | bool }}"
   trivy_unmatched_os: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.unmatched_os') }}"
+  osv_db_max_age_hours: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.db_max_age_hours') | float }}"
 HEALTH_RUNTIME_IMAGES:
   trivy: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.version') }}"
   grype: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.version') }}"
   osv: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.version') }}"
   syft: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.syft.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.syft.version') }}"
 HEALTH_RUNTIME_CACHE_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.cache_dir') }}"
+HEALTH_RUNTIME_SBOM_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.sbom_dir') }}"
 HEALTH_RUNTIME_DATABASE_DIR: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.database_dir') }}"
 HEALTH_RUNTIME_METRICS_ENABLED: "{{ 'web-app-prometheus' in lookup('deployment').deployed }}"
 HEALTH_RUNTIME_HOST: "{{ inventory_hostname }}"
@@ -39,6 +44,7 @@ HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN:
   - /var/tmp
   - /var/lib/docker
   - /var/lib/containerd
+  - /var/lib/incus
   - /mnt
   - /media
   - "/var/cache/{{ SOFTWARE_DOMAIN }}"

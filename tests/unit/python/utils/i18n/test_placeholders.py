@@ -1,3 +1,4 @@
+# covers: meta/languages.yml roles/**
 import unittest
 
 from utils.i18n.damage import MARKUP

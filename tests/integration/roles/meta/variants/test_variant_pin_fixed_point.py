@@ -34,12 +34,7 @@ from unittest.mock import patch
 
 from cli.meta.roles.applications.resolution.combined import repo_paths
 from utils.cache.applications import get_variants
-from utils.cache.files import read_text
-from utils.roles.applications.variant.pins import (
-    PIN,
-    VariantPinError,
-    _service_key_lines,
-)
+from utils.roles.applications.variant.pins import VariantPinError, pin_lines
 from utils.roles.applications.variants import clamped_assignment, resolve_round
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
@@ -82,17 +77,9 @@ def _pinned_keys(role: str, roles_dir: str) -> dict[int, dict[str, str]]:
         role: the role whose ``meta/variants.yml`` is read.
         roles_dir: the roles tree.
     """
-    path = Path(roles_dir) / role / ROLE_FILE_META_VARIANTS
-    if not path.is_file():
-        return {}
-    text = read_text(str(path))
-    lines = text.splitlines()
     found: dict[int, dict[str, str]] = {}
-    for index, keys in _service_key_lines(text).items():
-        for key, line_no in keys.items():
-            match = PIN.search(lines[line_no - 1]) if line_no else None
-            if match:
-                found.setdefault(index, {})[match.group(1)] = key
+    for index, key, match in pin_lines(role, roles_dir=roles_dir):
+        found.setdefault(index, {})[match.group(1)] = key
     return found
 
 

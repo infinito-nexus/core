@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 import sys
 import unittest
 import unittest.mock as mock

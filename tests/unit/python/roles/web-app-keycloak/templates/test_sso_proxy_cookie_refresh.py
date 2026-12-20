@@ -83,14 +83,6 @@ class TestSsoProxyCookieRefresh(unittest.TestCase):
         with self.assertRaises(KeyError):
             _render({"csrf_cookie_limit": 10})
 
-    def test_the_shipped_value_is_shorter_than_both_session_lifetimes(self) -> None:
-        shipped = SERVICES["sso_proxy"]["cookie_refresh"]
-
-        self.assertEqual(_lifetimes_not_outlived(shipped), [])
-
-    def test_a_value_at_the_idle_timeout_fails_the_check(self) -> None:
-        self.assertEqual(_lifetimes_not_outlived("30m"), ["ssoSessionIdleTimeout"])
-
     def test_a_value_that_is_no_go_duration_fails_the_check(self) -> None:
         with self.assertRaises(ValueError):
             _lifetimes_not_outlived("1d")

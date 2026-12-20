@@ -67,6 +67,7 @@
     semaphore_workspace_runner_image_tag: "{{ SEMAPHORE_WORKSPACE_RUNNER_IMAGE_TAG }}"
     semaphore_workspace_runner_base: "{{ SEMAPHORE_WORKSPACE_RUNNER_BASE }}"
     semaphore_workspace_platform: "{{ SEMAPHORE_WORKSPACE_PLATFORM }}"
+    semaphore_workspace_pins: "{{ SEMAPHORE_WORKSPACE_PINS }}"
     semaphore_workspace_targets: "{{ WORKSPACE_TARGETS }}"
     semaphore_workspace_closed: "{{ SEMAPHORE_EGRESS_CLOSED }}"
   loop:

@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The swarm pre-create of a stream relay network, run against mocked probes.
 
 Evaluates the conditions and the argv of ``tasks/utils/network/create/relay.yml``
@@ -7,6 +8,7 @@ present with a drift, and a probe that fails.
 
 from __future__ import annotations
 
+import functools
 import json
 import unittest
 from typing import Any
@@ -70,8 +72,17 @@ def _task(prefix: str) -> dict:
     return next(task for task in _tasks() if task["name"].startswith(prefix))
 
 
+@functools.cache
+def _templar() -> Templar:
+    """Returns:
+    The one ``Templar`` every render shares; ``_render`` swaps its variables.
+    """
+    return Templar(loader=DataLoader(), variables={})
+
+
 def _render(expression: str, facts: dict) -> Any:
-    templar = Templar(loader=DataLoader(), variables=facts)
+    templar = _templar()
+    templar.available_variables = facts
     return templar.template(_trust_as_template(expression))
 
 

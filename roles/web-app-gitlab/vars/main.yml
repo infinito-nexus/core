@@ -4,6 +4,10 @@ entity_name: "{{ application_id | entity_name }}"
 
 swarm_stack_converge_retries: 600
 
+GITLAB_USER: "{{ lookup('users', 'git').username }}"
+GITLAB_UID: "{{ lookup('users', 'git').uid }}"
+GITLAB_GID: "{{ lookup('users', 'git').gid }}"
+
 GITLAB_HOSTNAME: "{{ lookup('container_hostname', application_id) }}"
 GITLAB_TLS_ENABLED: "{{ lookup('tls', application_id, 'enabled') | bool }}"
 GITLAB_WEB_PORT: "{{ lookup('tls', application_id, 'ports.web') }}"
@@ -15,6 +19,13 @@ GITLAB_WEBSERVICE_PORT: "{{ lookup('config', application_id, 'services.webservic
 GITLAB_GITALY_PORT: "{{ lookup('config', application_id, 'services.gitaly.ports.internal.grpc') }}"
 GITLAB_SIDEKIQ_HEALTH_PORT: "{{ lookup('config', application_id, 'services.sidekiq.ports.internal.http') }}"
 GITLAB_SHELL_METRICS_PORT: "{{ lookup('config', application_id, 'services.shell.ports.internal.metrics') }}"
+
+GITLAB_IMAGE_RESIZER_MAX_FILESIZE: "{{ lookup('config', application_id, 'services.workhorse.upload.image_resizer_max_size') | human_to_bytes }}"
+GITLAB_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitlab.log_level') }}"
+GITLAB_WAIT_FOR_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.wait_for_seconds') }}"
+GITLAB_SLEEP_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sleep_seconds') }}"
+GITLAB_SIDEKIQ_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.gitlab.timeouts.sidekiq_seconds') }}"
+GITLAB_WORKHORSE_SHUTDOWN_TIMEOUT: "{{ lookup('config', application_id, 'services.gitlab.timeouts.workhorse_shutdown') }}"
 
 GITLAB_EMAIL: "{{ lookup('email', application_id) }}"
 GITLAB_EMAIL_ENABLED: "{{ GITLAB_EMAIL.enabled | bool }}"
@@ -102,7 +113,6 @@ GITLAB_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.i
 GITLAB_MCP_UPSTREAM_HOST: "{{ GITLAB_WORKHORSE_SERVICE_NAME }}"
 GITLAB_MCP_UPSTREAM_PATH: "{{ lookup('config', application_id, 'mcp.adapter.upstream_path') }}"
 GITLAB_MCP_UPSTREAM_URL: "http://{{ GITLAB_MCP_UPSTREAM_HOST }}:{{ GITLAB_WORKHORSE_PORT }}{{ GITLAB_MCP_UPSTREAM_PATH }}"
-GITLAB_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 GITLAB_MCP_CONTRACT:
   upstream_kind: mcp
   provider: "{{ application_id }}"

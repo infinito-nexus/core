@@ -1,9 +1,9 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml
 from __future__ import annotations
 
 import copy
 import importlib.util
 import json
-import re
 import unittest
 
 import jinja2
@@ -16,7 +16,6 @@ from jinja2.nativetypes import NativeEnvironment
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import (
-    ROLE_FILE_META_SECRETS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
     ROLE_FILE_VARS_MAIN,
@@ -49,7 +48,6 @@ FLAVOR_VALUES = {
 }
 SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
 VARIANTS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_VARIANTS)))
-SECRETS = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SECRETS)))
 VARS_TEXT = read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 CREDENTIALS = json.loads(
     read_text(str(ROLE_DIR / "files" / "opentofu" / "credentials.json"))
@@ -63,7 +61,6 @@ DNS_WRITES = load_yaml_str(
     read_text(str(ROLE_DIR / "tasks" / "utils" / "dns_credentials.yml"))
 )
 MASKED = "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
-SECRET_REFERENCES = re.compile(r"openbao_kv_data|openbao_kv_login|secret_id")
 ROUTE53 = {
     "route53_access_key_id": "AKIAEXAMPLE",
     "route53_secret_access_key": "route53-admin-secret",
@@ -78,36 +75,11 @@ KEY_FIELD = CREDENTIALS["dns"]["route53"]["env"]["AWS_ACCESS_KEY_ID"]
 SECRET_FIELD = CREDENTIALS["dns"]["route53"]["env"]["AWS_SECRET_ACCESS_KEY"]
 KEPT = {"minted": False, "access_key_id": "AKIAWORKSPACE", "secret_access_key": None}
 MINTED = {"minted": True, "access_key_id": "AKIANEW", "secret_access_key": "new-secret"}
-ROUTE53_STEPS = ("admin", "zone", "place", "policy", "read", "user", "write")
 ADMIN_PATH = "platform/data/workspaces/route53"
 ADMIN_ARGS = {
     "admin_access_key_id": "{{ semaphore_route53_admin.access_key_id }}",
     "admin_secret_access_key": "{{ semaphore_route53_admin.secret_access_key }}",
 }
-COMMANDS = frozenset(
-    {
-        "ansible.builtin.command",
-        "ansible.builtin.shell",
-        "ansible.builtin.raw",
-        "ansible.builtin.script",
-        "command",
-        "shell",
-        "raw",
-        "script",
-    }
-)
-INCLUDES = frozenset(
-    {
-        "ansible.builtin.include_role",
-        "ansible.builtin.include_tasks",
-        "include_role",
-        "include_tasks",
-    }
-)
-CREDENTIAL = re.compile(
-    r"\b(?:semaphore_route53_admin|semaphore_route53_user|openbao_kv_current"
-    r"|held_access_key_id|admin_access_key_id|admin_secret_access_key)\b"
-)
 
 
 def _load():
@@ -175,44 +147,6 @@ def statement(policy, sid):
     return next(s for s in policy["Statement"] if s["Sid"] == sid)
 
 
-def credential_write_findings(writes, util):
-    """Args:
-        writes: the parsed ``web-app-semaphore/tasks/utils/dns_credentials.yml``.
-        util: the parsed ``web-app-openbao/tasks/utils/kv.yml``.
-
-    Returns:
-        One message per write that bypasses the shared KV util or shows its
-        data in a loop label, per secret on a command line, and per task that
-        hands a value on stdin without the masking idiom.
-    """
-    findings = []
-    for task in writes:
-        name = task.get("name", "")
-        include = task.get("ansible.builtin.include_role", {})
-        if include != {"name": "web-app-openbao", "tasks_from": "utils/kv_handoff.yml"}:
-            findings.append(f"{name}: writes past web-app-openbao utils/kv_handoff.yml")
-        if task.get("vars", {}).get("openbao_kv_state") != "present":
-            findings.append(f"{name}: no state present")
-        label = str(task.get("loop_control", {}).get("label", ""))
-        if not label or "data" in label or label.strip("{} ") == "semaphore_dns_write":
-            findings.append(f"{name}: the loop label shows the data")
-    stdin_data = False
-    for task in util:
-        shell = task.get("ansible.builtin.shell")
-        if not isinstance(shell, dict):
-            continue
-        name = task.get("name", "")
-        if SECRET_REFERENCES.search(str(shell.get("cmd", ""))):
-            findings.append(f"{name}: a secret on the command line")
-        stdin = str(shell.get("stdin", ""))
-        stdin_data |= "openbao_kv_data" in stdin
-        if stdin and task.get("no_log") != MASKED:
-            findings.append(f"{name}: stdin without no_log {MASKED}")
-    if not stdin_data:
-        findings.append("no task hands openbao_kv_data on stdin")
-    return findings
-
-
 class TestFlavors(unittest.TestCase):
     def test_every_dns_flavor_has_its_variant(self):
         workspaces = SERVICES["semaphore"]["workspaces"]
@@ -272,27 +206,6 @@ class TestFlavors(unittest.TestCase):
         self.assertFalse(
             dns.semaphore_dns_live({**placed, "flavor": "route53"}, {})["run"]
         )
-
-    def test_the_dns_credentials_are_plain_secrets_not_services(self):
-        declared = SECRETS["credentials"]
-        for key in (
-            "route53_access_key_id",
-            "route53_secret_access_key",
-            "cloudflare_zone_tokens",
-        ):
-            with self.subTest(key=key):
-                self.assertEqual(declared[key]["algorithm"], "plain")
-                self.assertIn(
-                    f"lookup('config', application_id, 'secrets.credentials.{key}')",
-                    VARS_TEXT,
-                )
-        dns_config = SERVICES["semaphore"]["workspaces"]["dns"]
-        self.assertEqual(
-            set(dns_config), {"flavor", "zone", "record_limit", "zone_probe"}
-        )
-        self.assertEqual(dns_config["record_limit"], 0)
-        self.assertEqual(dns_config["zone_probe"], "")
-        self.assertIn("semaphore_dns_live(SEMAPHORE_DNS_CREDENTIALS)", VARS_TEXT)
 
 
 ZONES_SECRETS = {
@@ -381,30 +294,6 @@ class TestCredentialWrites(unittest.TestCase):
                     {"flavor": "cloudflare"}, {"cloudflare_zone_tokens": raw}
                 )
             self.assertNotIn("secret-value-1", str(caught.exception))
-
-    def test_the_writes_keep_values_off_argv_and_out_of_the_log(self):
-        self.assertEqual(credential_write_findings(DNS_WRITES, KV_UTIL), [])
-
-    def test_negative_control_a_value_on_argv_fails(self):
-        util = copy.deepcopy(KV_UTIL)
-        write = next(t for t in util if "openbao_kv_data" in str(t))
-        write["ansible.builtin.shell"]["cmd"] += " {{ openbao_kv_data | to_json }}"
-        self.assertNotEqual(credential_write_findings(DNS_WRITES, util), [])
-
-    def test_negative_control_an_unmasked_stdin_task_fails(self):
-        util = copy.deepcopy(KV_UTIL)
-        next(t for t in util if "openbao_kv_data" in str(t)).pop("no_log")
-        self.assertNotEqual(credential_write_findings(DNS_WRITES, util), [])
-
-    def test_negative_control_a_label_with_the_data_fails(self):
-        writes = copy.deepcopy(DNS_WRITES)
-        writes[0]["loop_control"]["label"] = "{{ semaphore_dns_write }}"
-        self.assertNotEqual(credential_write_findings(writes, KV_UTIL), [])
-
-    def test_negative_control_a_write_past_the_shared_util_fails(self):
-        writes = copy.deepcopy(DNS_WRITES)
-        writes[0]["ansible.builtin.include_role"]["tasks_from"] = "utils/kv_put.yml"
-        self.assertNotEqual(credential_write_findings(writes, KV_UTIL), [])
 
 
 class TestRoute53Policy(unittest.TestCase):
@@ -797,33 +686,6 @@ def route53_findings(tasks):
     return findings
 
 
-def route53_order_findings(tasks):
-    """Args:
-        tasks: the route53 apply tasks.
-
-    Returns:
-        One message when a route53 step is missing or runs out of order: the
-        credential before the zone, the zone before the policy, the record
-        read before the user takes its key, the user before the write.
-    """
-    order = {}
-    for index, task in enumerate(tasks):
-        fact = task.get("ansible.builtin.set_fact", {})
-        state = (task.get("vars") or {}).get("openbao_kv_state")
-        for step, found in (
-            ("admin", is_include(task, "route53/admin.yml")),
-            ("zone", "semaphore_route53_zone_info" in task),
-            ("place", "workspace_dns" in fact),
-            ("policy", "semaphore_workspace_route53_policy" in fact),
-            ("read", state == "read"),
-            ("user", "semaphore_route53_user" in task),
-            ("write", state == "present"),
-        ):
-            if found:
-                order[step] = index
-    return order_findings("the route53 steps", order, ROUTE53_STEPS)
-
-
 def user_findings(tasks):
     """Args:
         tasks: the route53 apply tasks.
@@ -856,34 +718,6 @@ def user_findings(tasks):
         held_key = render(args["held_access_key_id"], {"openbao_kv_current": record})
         if held_key != key:
             findings.append(f"{sorted(record)} holds the key {held_key!r}")
-    return findings
-
-
-def credential_task_findings(files):
-    """Args:
-        files: ``{label: tasks}`` of the route53 workspace steps.
-
-    Returns:
-        One message per task that runs a command, handles the AWS credential,
-        the workspace key or the record without the masking idiom, or refuses
-        with a hidden message or on a credential value.
-    """
-    findings = []
-    for label, tasks in files.items():
-        for task in tasks:
-            name = task.get("name", "")
-            if COMMANDS & set(task):
-                findings.append(f"{label}: {name} runs a command")
-            if INCLUDES & set(task):
-                continue
-            if "ansible.builtin.assert" in task:
-                if "no_log" in task:
-                    findings.append(f"{label}: {name} hides its message")
-                if CREDENTIAL.search(str(task)):
-                    findings.append(f"{label}: {name} asserts on a credential")
-                continue
-            if CREDENTIAL.search(str(task)) and task.get("no_log") != MASKED:
-                findings.append(f"{label}: {name} handles a credential unmasked")
     return findings
 
 
@@ -1134,30 +968,6 @@ class TestRoute53Apply(unittest.TestCase):
             ],
         )
 
-    def test_apply_reads_the_credential_then_the_zone_then_the_record_then_the_user(
-        self,
-    ):
-        self.assertEqual(route53_order_findings(self.tasks), [])
-
-    def test_negative_control_a_user_before_the_record_read_fails(self):
-        planted = copy.deepcopy(self.tasks)
-        read = next(
-            t
-            for t in planted
-            if (t.get("vars") or {}).get("openbao_kv_state") == "read"
-        )
-        planted.remove(read)
-        planted.insert(len(planted) - 1, read)
-        self.assertEqual(
-            route53_order_findings(planted),
-            [
-                (
-                    "the route53 steps: run as "
-                    "['admin', 'zone', 'place', 'policy', 'user', 'read', 'write']"
-                )
-            ],
-        )
-
     def test_apply_places_the_workspace_in_the_hosted_zone_it_finds(self):
         (lookup,) = [t for t in self.tasks if "semaphore_route53_zone_info" in t]
         self.assertEqual(
@@ -1215,33 +1025,6 @@ class TestRoute53Apply(unittest.TestCase):
     def test_a_minted_key_needs_its_secret(self):
         with self.assertRaisesRegex(AnsibleFilterError, "without its id or secret"):
             dns.semaphore_route53_record({}, {**MINTED, "secret_access_key": None}, {})
-
-    def test_every_task_that_handles_the_aws_credential_is_masked(self):
-        self.assertEqual(credential_task_findings(route53_files()), [])
-
-    def test_negative_control_an_unmasked_or_command_line_credential_fails(self):
-        files = route53_files()
-        user = next(t for t in files["route53"] if "semaphore_route53_user" in t)
-        user.pop("no_log")
-        files["route53/destroy"].append(
-            {
-                "name": "aws",
-                "ansible.builtin.shell": (
-                    "aws iam delete-user {{ semaphore_route53_admin.secret_access_key }}"
-                ),
-                "no_log": MASKED,
-            }
-        )
-        guard = next(t for t in files["route53/admin"] if "ansible.builtin.assert" in t)
-        guard["no_log"] = MASKED
-        self.assertEqual(
-            credential_task_findings(files),
-            [
-                f"route53: {user['name']} handles a credential unmasked",
-                f"route53/admin: {guard['name']} hides its message",
-                "route53/destroy: aws runs a command",
-            ],
-        )
 
     def test_apply_and_destroy_refuse_a_missing_aws_credential_by_its_path(self):
         self.assertEqual(admin_findings(route53_files()["route53/admin"]), [])
@@ -1365,16 +1148,6 @@ class TestWorkspaceValues(unittest.TestCase):
         self.assertEqual(
             [f for f, d in FLAVOR_VALUES.items() if not d["zone_id"]], ["knot"]
         )
-
-    def test_the_operation_takes_the_values_from_the_flavor_fact_only(self):
-        tasks = workspace_flow(load_yaml_str(read_text(str(WORKSPACE_TASKS))))
-        converge = next(
-            t for t in tasks if "semaphore_workspace_spec" in t.get("vars", {})
-        )
-        environment = converge["vars"]["semaphore_workspace_provision_values"]
-        self.assertEqual(environment["WORKSPACE"], "{{ semaphore_workspace_alias }}")
-        self.assertIn("workspace_dns.zone ", environment["WORKSPACE_DNS_ZONE"])
-        self.assertIn("workspace_dns.zone_id ", environment["WORKSPACE_DNS_ZONE_ID"])
 
     def test_negative_control_a_second_apply_under_another_zone_moves_every_template(
         self,

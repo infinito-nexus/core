@@ -4,7 +4,9 @@
 GitHub Actions runner host that works outside the project image:
 `scripts/tests/deploy/ci/all.sh` before `cli.administration.deploy.development`,
 and every `scripts/github/update/*.sh` job before `make dotenv` (which runs
-`cli.meta.env` and `cli.meta.cache`) and the update CLI the script names. Every
+`cli.meta.env` and `cli.meta.cache`) and the update CLI the script names, and
+every workflow that installs through `scripts/github/update/install_python.sh`
+before it runs a CLI itself or through a `scripts/github` script. Every
 module-level import those entry points reach must be satisfiable from
 `[project.dependencies]` and what those packages pull in themselves.
 
@@ -43,6 +45,12 @@ _DEFAULT_ENV = PROJECT_ROOT / "default.env"
 _SRC_DIR_RE = re.compile(r"^INFINITO_SRC_DIR=(.+)$", re.MULTILINE)
 
 _UPDATE_SCRIPT_RE = re.compile(r"^python3 -m (cli\.[\w.]+)", re.MULTILINE)
+
+_BASE_INSTALL = "scripts/github/update/install_python.sh"
+
+_MODULE_RE = re.compile(r"python3 -m (cli\.[\w.]+)")
+
+_SCRIPT_RE = re.compile(r"bash (?:core/)?(scripts/github/[\w/.-]+\.sh)")
 
 _DOTENV_MODULES = ("cli.meta.env.__main__", "cli.meta.cache.__main__")
 
@@ -119,7 +127,25 @@ def _host_modules() -> list[str]:
         for script in scripts
         for module in _UPDATE_SCRIPT_RE.findall(read_text(str(script)))
     }
-    return [*_DOTENV_MODULES, *sorted(updates)]
+    return [*_DOTENV_MODULES, *sorted(updates | _workflow_modules())]
+
+
+def _workflow_modules() -> set[str]:
+    workflows = sorted((PROJECT_ROOT / ".github" / "workflows").glob("*.yml"))
+    texts = [read_text(str(path)) for path in workflows]
+    texts = [text for text in texts if _BASE_INSTALL in text]
+    scripts = {script for text in texts for script in _SCRIPT_RE.findall(text)}
+    texts += [
+        read_text(str(PROJECT_ROOT / script))
+        for script in sorted(scripts)
+        if (PROJECT_ROOT / script).is_file()
+    ]
+    return {_entry(module) for text in texts for module in _MODULE_RE.findall(text)}
+
+
+def _entry(module: str) -> str:
+    package = PROJECT_ROOT.joinpath(*module.split("."))
+    return f"{module}.__main__" if (package / "__main__.py").is_file() else module
 
 
 def _src_dir() -> str:

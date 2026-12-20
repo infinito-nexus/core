@@ -98349,8 +98349,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[ওলামাস](https://ollama.com) একটি স্থানীয় মডেল সার্ভার, যা আপনার হার্ডওয়্যারের মধ্যে mmmus খোলে এবং একটি সহজ HTTP আবির্ভূত হয় APIআপনার মেশিনের সাথে যোগাযোগ রাখুন এবং তথ্য সংযুক্ত থাকুন, এটি গোপনীয়তা AI এর জন্য মূল বিষয়।."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[ওয়েব AUIC ডক খুলুন](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[ওয়েব AUIC ডক খুলুন](https://docs.openwebui.com/features/tools/mcp/)"
 
 msgid "[Open WebUI v0.11.0](https://github.com/open-webui/open-webui/blob/v0.11.0/backend/open_webui/utils/oauth.py#L2105-L2285)"
 msgstr ""

@@ -1,5 +1,3 @@
-"""Semaphore's variant matrix: everything on, docs alone, LDAP alone, onion always."""
-
 from __future__ import annotations
 
 import copy
@@ -15,6 +13,7 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 ALWAYS_ON = "tor"
 GUIDE = "docs"
 LDAP_ROUND = frozenset({"ldap", "lam"})
+FIXED_ROUNDS = 3
 
 
 def _yaml(relative: str):
@@ -53,19 +52,25 @@ def enabled_flags(variant: dict, flags: set[str]) -> set[str]:
 
 
 def matrix_findings(base: dict, variants: list) -> list[str]:
-    """Deviations from the V1 / V2 / V3 matrix.
-
-    Args:
+    """Args:
         base: the role's ``meta/services.yml``.
         variants: the entries of its ``meta/variants.yml``.
 
     Returns:
         One message per deviation, empty when the matrix holds.
     """
-    if len(variants) != 3:
-        return [f"expected exactly three variants, found {len(variants)}"]
+    if len(variants) <= FIXED_ROUNDS:
+        return [
+            f"expected a suite-split round after V{FIXED_ROUNDS}, found {len(variants)} variants"
+        ]
     flags = integration_flags(base, variants)
-    expected = (flags - {GUIDE}, {GUIDE}, set(LDAP_ROUND))
+    full = flags - {GUIDE}
+    expected = (
+        full,
+        {GUIDE},
+        set(LDAP_ROUND),
+        *[full] * (len(variants) - FIXED_ROUNDS),
+    )
     findings = []
     for index, (variant, want) in enumerate(zip(variants, expected, strict=True)):
         got = enabled_flags(variant, flags)
@@ -87,17 +92,33 @@ class TestVariantMatrix(unittest.TestCase):
     def test_the_shipped_matrix_holds(self):
         self.assertEqual(matrix_findings(self.base, self.variants), [])
 
-    def test_the_matrix_covers_the_ldap_round_and_the_integrations(self):
-        flags = integration_flags(self.base, self.variants)
-        self.assertLessEqual(LDAP_ROUND, flags)
-        self.assertLessEqual({"sso", "gitea", GUIDE}, flags)
-
-    def test_a_fourth_variant_is_reported(self):
+    def test_a_further_round_with_docs_alone_is_reported(self):
         variants = [*self.variants, copy.deepcopy(self.variants[1])]
         self.assertEqual(
-            matrix_findings(self.base, variants),
-            ["expected exactly three variants, found 4"],
+            [
+                finding.split(" ", 1)[0]
+                for finding in matrix_findings(self.base, variants)
+            ],
+            [f"V{len(variants)}"],
         )
+
+    def test_a_matrix_without_a_suite_split_round_is_reported(self):
+        self.assertEqual(
+            matrix_findings(self.base, self.variants[:FIXED_ROUNDS]),
+            [
+                f"expected a suite-split round after V{FIXED_ROUNDS}, found {FIXED_ROUNDS} variants"
+            ],
+        )
+
+    def test_an_integration_missing_from_the_suite_split_round_is_reported(self):
+        variants = copy.deepcopy(self.variants)
+        variants[4]["services"]["gitea"]["enabled"] = False
+        self.assertEqual(len(matrix_findings(self.base, variants)), 1)
+
+    def test_an_integration_missing_from_the_split_full_round_is_reported(self):
+        variants = copy.deepcopy(self.variants)
+        variants[3]["services"]["lam"]["enabled"] = False
+        self.assertEqual(len(matrix_findings(self.base, variants)), 1)
 
     def test_sso_in_the_ldap_round_is_reported(self):
         variants = copy.deepcopy(self.variants)

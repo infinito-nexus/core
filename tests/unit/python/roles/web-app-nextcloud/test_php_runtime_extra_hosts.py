@@ -1,10 +1,19 @@
+# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 from __future__ import annotations
 
 import itertools
+import json
 import unittest
 from unittest.mock import patch
 
-from jinja2 import ChainableUndefined, DictLoader, Environment, select_autoescape
+from jinja2 import (
+    ChainableUndefined,
+    ChoiceLoader,
+    DictLoader,
+    Environment,
+    FileSystemLoader,
+    select_autoescape,
+)
 
 from plugins.lookup.container_extra_hosts import LookupModule as ExtraHostsLookup
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -78,13 +87,18 @@ def _render(
         container_extra_hosts lookup.
     """
     env = Environment(
-        loader=DictLoader(
-            {
-                "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
-                "roles/sys-svc-container/templates/base.yml.j2": "    <container-base>\n",
-                "roles/sys-svc-container/templates/deploy.yml.j2": "    <container-deploy>\n",
-                "compose.yml.j2": template_text,
-            }
+        loader=ChoiceLoader(
+            [
+                DictLoader(
+                    {
+                        "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
+                        "roles/sys-svc-container/templates/base.yml.j2": "    <container-base>\n",
+                        "roles/sys-svc-container/templates/deploy.yml.j2": "    <container-deploy>\n",
+                        "compose.yml.j2": template_text,
+                    }
+                ),
+                FileSystemLoader(str(PROJECT_ROOT)),
+            ]
         ),
         trim_blocks=True,
         lstrip_blocks=True,
@@ -93,6 +107,7 @@ def _render(
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.filters["to_json"] = json.dumps
     variables = {
         "application_id": APPLICATION_ID,
         "DEPLOYMENT_MODE": "compose",

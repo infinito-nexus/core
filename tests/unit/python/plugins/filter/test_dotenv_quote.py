@@ -1,3 +1,4 @@
+# covers: plugins/filter/dotenv.py
 import unittest
 
 import jinja2

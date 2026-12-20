@@ -10,12 +10,14 @@ const {
   keycloakAdminToken,
   keycloakRemoveUserFromGroupViaRest,
   normalizeBaseUrl,
+  realmUsername,
   requireDotenvValue,
 } = require("./personas");
 const {
   ANSI,
   TASK_FINISHED,
   WORKSPACE_RESULT_LINE,
+  settledOutput,
   sshEd25519PublicLine,
   strictFlag,
   targetAddressIn,
@@ -23,6 +25,10 @@ const {
 const {
   DEPLOY_ORDER,
   DEPLOY_RUN_MS,
+  ROTATION_RUN_MS,
+  ROTATION_TEMPLATE,
+  STORE_GITEA_PATH,
+  STORE_SEMAPHORE_PATH,
   bare,
   commitInventory,
   corePicks,
@@ -30,7 +36,6 @@ const {
   expectSucceeded,
   fixtureWorkspaceKey,
   namedTemplate,
-  openbaoOrigin,
   pickedCore,
   probeLines,
   requireWorkspaces,
@@ -38,12 +43,15 @@ const {
   runTemplate,
   sharedTargetAddress,
   skipWithoutPlatformHost,
+  stageCredentials,
   stageWorkspaceKey,
+  storeSemaphoreToken,
   storeVaultToken,
   throwawaySshKey,
   vaultRead,
   withWorkspace,
 } = require("./workspace-fixture");
+const { BANNER, safeLines } = require("./lib/task-lines");
 
 const LABEL = "workspace-runners";
 const SIGN_IN_MS = 2 * 60_000;
@@ -52,6 +60,9 @@ const WORKSPACE_TASK_MS = 30 * 60_000;
 const MEMBERS_TASK_MS = 5 * 60_000;
 const PROBE_TASK_MS = 10 * 60_000;
 const RUNNER_ONLINE_MS = 5 * 60_000;
+const RUNNER_FIRST_POLL_MS = 2 * 60_000;
+const RUNNER_POLL_MS = 1_000;
+const TASK_POLL_MS = 1_000;
 const TASK_START_MS = 5 * 60_000;
 const APP_CONTROL_TASK_MS = 10 * 60_000;
 const TOKEN_LIFETIME_MS = 15 * 60_000;
@@ -65,12 +76,7 @@ const PROBE_HOST = "192.0.2.1";
 const ZERO_COMMIT = "0".repeat(40);
 const TOKEN_PREFIX_LENGTH = 8;
 const MEMBER_BRANCH = "member";
-const SAFE_LINES_MAX = 40;
 const PLATFORM_MOUNT = "platform";
-const STORE_SEMAPHORE_PATH = "store/semaphore";
-const STORE_GITEA_PATH = "store/gitea";
-const ROTATION_TEMPLATE = "rotate store credentials";
-const ROTATION_TASK_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const REVOKE_AFTER_MS = 14 * DAY_MS;
 const SEMAPHORE_LIFETIME_MS = 30 * DAY_MS;
@@ -84,7 +90,6 @@ const STORE_TEMPLATES = ["members", "user", "workspace"];
 const RUN_AND_READ = 1 | 128;
 const WORKSPACE_PROJECT = /^ws-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFUSED_INPUT = "pw-not-a-uuid";
-const BANNER = /^TASK \[(.+)\]/;
 const ROLE_BANNER = /^TASK \[([a-z0-9-]+) : /;
 const STEP_RESULT = /^(ok|changed|skipping|fatal|failed|ignored): \[/;
 const SUMMARY = /summary created=(\d+) deleted=(\d+) unchanged=(\d+) gone=(\d+)/;
@@ -162,12 +167,16 @@ const EGRESS_SCRIPT = [
   '  target="${target//GATEWAY/${gateway}}"',
   '  if [ "${via}" = proxy ]; then',
   "    code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" --proxytunnel \"telnet://${target}\" </dev/null 2>/dev/null)\"",
-  "    expected=200",
+  "    rc=$? expected=200",
+  '  elif [ "${via}" = forward ]; then',
+  "    code=\"$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" \"http://${target}/v1/sys/health?standbyok=true\" </dev/null 2>/dev/null)\"",
+  "    rc=$? expected=200",
   "  else",
   "    code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"telnet://${target}\" </dev/null 2>/dev/null)\"",
   "    expected=1",
   "  fi",
   '  if [ "${code}" = "${expected}" ]; then verdict=allowed; else verdict=refused; fi',
+  '  if [ "${code:-000}" = 000 ] && { [ "${via}" = proxy ] || [ "${via}" = forward ]; }; then code="000 curl=${rc} proxy=${EGRESS_PROXY:-unset}"; fi',
   "  printf 'PROBE egress %s-%s %s %s\\n' \"${via}\" \"${check}\" \"${verdict}\" \"${code:-000}\"",
   "done",
   "",
@@ -295,9 +304,6 @@ const AGENT_LEFTOVER_SCRIPT = [
   "if [ \"${found}\" = 0 ]; then printf 'PROBE leftover-agent refused 0\\n'; else printf 'PROBE leftover-agent allowed %s\\n' \"${found}\"; fi",
   "",
 ].join("\n");
-const SAFE_LINE =
-  /^(?:failed|fatal: (?!\[)|(?:workspace|members|deploy|host|directory)\.sh: |semaphore_members\.py: |\{"workspace":"[0-9a-f-]+","refused":"[a-z_]+"\}$)/;
-
 function firstLine(error) {
   return String(error && error.message).split("\n")[0];
 }
@@ -337,31 +343,6 @@ async function withCleanup(body) {
     throw new Error(`${LABEL}: cleanup failed: ${problems.join("; ")}`);
   }
   return outcome.value;
-}
-
-/**
- * Args:
- *   run: a finished task from `awaitTask`.
- *
- * Returns:
- *   The refusal lines of the scripts and the failed Ansible steps, never the
- *   result body of a step, which may carry credentials.
- */
-function safeLines(run) {
-  const picked = [];
-  run.lines.forEach((line, index) => {
-    const trimmed = line.trim();
-    const bare = trimmed.replace(/^- /, "").replace(/^["']|["']$/g, "");
-    if (SAFE_LINE.test(bare)) {
-      picked.push(bare);
-      return;
-    }
-    if (/^fatal: \[/.test(trimmed)) {
-      const banner = run.lines.slice(0, index).reverse().find((candidate) => BANNER.test(candidate.trim()));
-      picked.push(`${banner ? banner.trim() : "TASK [unknown]"} ${trimmed.split("=>")[0].trim()}`);
-    }
-  });
-  return picked.slice(-SAFE_LINES_MAX).join("\n") || "(none)";
 }
 
 function expectStatus(run, status) {
@@ -616,6 +597,10 @@ function privateTargetAddress() {
   );
 }
 
+function workspaceBaoOrigin() {
+  return new URL(requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_BAO_ADDR, "SEMAPHORE_WORKSPACE_BAO_ADDR")).origin;
+}
+
 /**
  * Args:
  *   line: the rest of a `PROBE <kind> <check> <verdict> <code>` line.
@@ -644,8 +629,7 @@ function hostSurvey(template, probe) {
 }
 
 exports.register = function (shared) {
-  const signIn = (page) =>
-    shared.signInViaBreakglassApi(page, shared.env.breakglassUsername, shared.env.breakglassPassword, LABEL);
+  const signIn = (page) => shared.signInAsAdministrator(page, LABEL);
 
   /**
    * Args:
@@ -752,7 +736,7 @@ exports.register = function (shared) {
             task = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}`);
             return TASK_FINISHED.has(task.status);
           },
-          { timeout: resolveTimeout(runMs), intervals: [5_000], message: `${LABEL}: ${what} (task ${taskId}) must finish` },
+          { timeout: resolveTimeout(runMs), intervals: [TASK_POLL_MS], message: `${LABEL}: ${what} (task ${taskId}) must finish` },
         )
         .toBe(true);
     } catch (error) {
@@ -761,7 +745,7 @@ exports.register = function (shared) {
         .catch((stop) => console.warn(`${LABEL}: stopping ${what} (task ${taskId}) failed: ${firstLine(stop)}`));
       throw error;
     }
-    const output = await shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`);
+    const output = await settledOutput(() => shared.api(page, "GET", `/project/${projectId}/tasks/${taskId}/output`));
     return {
       id: taskId,
       what,
@@ -806,7 +790,7 @@ exports.register = function (shared) {
         },
         {
           timeout: resolveTimeout(TASK_START_MS + PROBE_TASK_MS),
-          intervals: [5_000],
+          intervals: [TASK_POLL_MS],
           message: `${what} (task ${taskId}) must start to hold`,
         },
       )
@@ -920,20 +904,26 @@ exports.register = function (shared) {
   }
 
   async function awaitRunnerOnline(page, alias) {
-    let rows = [];
-    await expect
-      .poll(
-        async () => {
-          rows = await runnersNamed(page, alias);
-          return rows.map((row) => row.status).join(",");
-        },
-        {
-          timeout: resolveTimeout(RUNNER_ONLINE_MS),
-          intervals: [5_000],
-          message: `${LABEL}: exactly one runner named ${alias} must report online`,
-        },
-      )
-      .toBe("online");
+    const started = Date.now();
+    const deadline = started + resolveTimeout(RUNNER_ONLINE_MS);
+    const firstPoll = started + resolveTimeout(RUNNER_FIRST_POLL_MS);
+    let rows = await runnersNamed(page, alias);
+    while (
+      rows.map((row) => row.status).join(",") !== "online" &&
+      Date.now() < deadline &&
+      !(Date.now() >= firstPoll && rows.length === 1 && !rows[0].touched)
+    ) {
+      await page.waitForTimeout(RUNNER_POLL_MS);
+      rows = await runnersNamed(page, alias);
+    }
+    expect(
+      rows.map((row) => (row.touched ? "polled" : "never polled")),
+      `${LABEL}: the runner ${alias} must poll the Semaphore server; its journal names why it cannot`,
+    ).toEqual(["polled"]);
+    expect(
+      rows.map((row) => row.status).join(","),
+      `${LABEL}: exactly one runner named ${alias} must report online`,
+    ).toBe("online");
     return rows[0];
   }
 
@@ -992,7 +982,7 @@ exports.register = function (shared) {
 
   async function createMember(page, tag, cleanup) {
     const kc = keycloakEnv();
-    const username = `pw-ws-${tag}-${crypto.randomBytes(4).toString("hex")}`;
+    const username = realmUsername(tag);
     const member = { username, password: `${crypto.randomBytes(18).toString("base64url")}Aa1!` };
     member.id = await keycloakAdminCreateUser(
       page.request,
@@ -1086,15 +1076,6 @@ exports.register = function (shared) {
     };
   }
 
-  async function storeSemaphoreToken(context) {
-    const { semaphore } = await storeEntries(context);
-    expect(
-      Boolean(semaphore && semaphore.token),
-      `${LABEL}: OpenBao must hold the store's Semaphore token at ${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`,
-    ).toBe(true);
-    return semaphore.token;
-  }
-
   async function giteaWithToken(request, token, method, route) {
     const baseUrl = normalizeBaseUrl(
       requireDotenvValue(process.env.SEMAPHORE_WORKSPACES_GITEA_URL, "SEMAPHORE_WORKSPACES_GITEA_URL"),
@@ -1160,6 +1141,46 @@ exports.register = function (shared) {
 
   test.describe("workspace runners", () => {
     test.describe.configure({ retries: 0 });
+    const sharedWorkspace = { open: null, done: new Set() };
+
+    /**
+     * Args:
+     *   page: a page carrying the administrator session.
+     *
+     * Returns:
+     *   `ops`, `workspace`, `run` and `result` of the apply the apply, read key
+     *   and destroy specs share; this worker applies a fresh workspace on the
+     *   first call and again once a spec destroyed it.
+     */
+    async function appliedOnce(page) {
+      if (sharedWorkspace.open === null || sharedWorkspace.done.has(sharedWorkspace.open.workspace)) {
+        skipWithoutPlatformHost();
+        const open = { ops: await operations(page), workspace: crypto.randomUUID() };
+        sharedWorkspace.open = open;
+        Object.assign(open, await applied(page, open.ops, open.workspace, pickedCore(), ""));
+      }
+      return sharedWorkspace.open;
+    }
+
+    test.afterAll(async ({ browser }) => {
+      const open = sharedWorkspace.open;
+      if (open === null || sharedWorkspace.done.has(open.workspace)) {
+        return;
+      }
+      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS + shared.STOP_WORST_MS));
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        const page = await context.newPage();
+        await signIn(page);
+        const run = await destroyRun(page, open.ops, open.workspace);
+        if (run.status !== "success") {
+          throw new Error(`destroy of ${open.workspace} ended ${run.status}: ${safeLines(run)}`);
+        }
+        sharedWorkspace.done.add(open.workspace);
+      } finally {
+        await context.close();
+      }
+    });
 
     test("runners: no global runner exists", async ({ page, browser }) => {
       test.setTimeout(resolveTimeout(2 * SIGN_IN_MS + 8 * REQUEST_MS));
@@ -1241,29 +1262,75 @@ exports.register = function (shared) {
     });
 
     test("workspace: apply creates project, runner row and runner", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace] }) => {
-        const alias = `ws-${workspace}`;
-        const { run, result } = await applied(page, ops, workspace, pickedCore(), "");
-        expect(result.alias, `${LABEL}: ${run.what} must name the alias ${alias}`).toBe(alias);
-        expect(await projectIdsNamed(page, alias), `${LABEL}: exactly the project ${alias} the result names must exist`).toEqual([
-          result.project_id,
-        ]);
-        expect((await soleOrganization(page.request, workspace)).name, `${LABEL}: the organization must be named ${alias}`).toBe(alias);
-        const row = await awaitRunnerOnline(page, alias);
-        expect(
-          { project_id: row.project_id, tags: row.tags, max_parallel_tasks: row.max_parallel_tasks, is_default: row.is_default },
-          `${LABEL}: the runner row ${alias} must belong to its project, carry only its tag, take one task and not be a default`,
-        ).toEqual({ project_id: result.project_id, tags: [alias], max_parallel_tasks: 1, is_default: false });
+      const { workspace, run, result } = await appliedOnce(page);
+      const alias = `ws-${workspace}`;
+      expect(result.alias, `${LABEL}: ${run.what} must name the alias ${alias}`).toBe(alias);
+      expect(await projectIdsNamed(page, alias), `${LABEL}: exactly the project ${alias} the result names must exist`).toEqual([
+        result.project_id,
+      ]);
+      expect((await soleOrganization(page.request, workspace)).name, `${LABEL}: the organization must be named ${alias}`).toBe(alias);
+      const row = await awaitRunnerOnline(page, alias);
+      expect(
+        { project_id: row.project_id, tags: row.tags, max_parallel_tasks: row.max_parallel_tasks, is_default: row.is_default },
+        `${LABEL}: the runner row ${alias} must belong to its project, carry only its tag, take one task and not be a default`,
+      ).toEqual({ project_id: result.project_id, tags: [alias], max_parallel_tasks: 1, is_default: false });
+      await shared.logout(page, LABEL);
+    });
+
+    test("workspace: apply hands over the read key's public half", async ({ page }) => {
+      requireWorkspaces("1");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      await signIn(page);
+      const { workspace, result } = await appliedOnce(page);
+      expect(Object.keys(result).sort(), `${LABEL}: the result of apply must hold exactly its five keys`).toEqual(RESULT_KEYS);
+      expect(sshPublicShape(result.read_key), `${LABEL}: read_key must be one bare ed25519 public key`).toEqual({
+        type: "ssh-ed25519",
+        words: 0,
+        fields: ["ssh-ed25519", 32],
+        canonical: true,
       });
+      const keyName = `${READ_KEY_PREFIX}${result.read_key}`;
+      const keyIdsOf = async (projectId) =>
+        (await shared.api(page, "GET", `/project/${projectId}/keys`))
+          .filter((key) => key.type === "ssh" && key.name === keyName)
+          .map((key) => key.id);
+      expect(await keyIdsOf(result.project_id), `${LABEL}: the project ws-${workspace} must store the read key once`).toHaveLength(1);
+      const repositoryUrl = result.templates.deploy.git_url;
+      const cloning = Object.entries(result.templates).filter(([, template]) => template.git_url === repositoryUrl);
+      expect(cloning.length, `${LABEL}: the templates of ws-${workspace} must clone the workspace repository`).toBeGreaterThan(
+        HOST_TEMPLATES.length,
+      );
+      for (const [name, template] of cloning) {
+        expect(
+          await keyIdsOf(template.project_id),
+          `${LABEL}: the template "${name}" must clone with the read key whose public half the result names`,
+        ).toEqual([template.ssh_key_id]);
+      }
+      await shared.logout(page, LABEL);
+    });
+
+    test("workspace: destroy leaves nothing of the runner", async ({ page }) => {
+      requireWorkspaces("1");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      await signIn(page);
+      const { ops, workspace } = await appliedOnce(page);
+      const alias = `ws-${workspace}`;
+      await awaitRunnerOnline(page, alias);
+      const run = await destroyed(page, ops, workspace, sharedWorkspace.done);
+      expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
+      expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
+      expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
+      expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
+      await expectNoRunner(page, alias);
+      expect(await projectIdsNamed(page, alias), `${LABEL}: the project ${alias} must be gone`).toEqual([]);
       await shared.logout(page, LABEL);
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1293,28 +1360,8 @@ exports.register = function (shared) {
       await shared.logout(page, LABEL);
     });
 
-    test("workspace: destroy leaves nothing of the runner", async ({ page }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
-      await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace], done }) => {
-        const alias = `ws-${workspace}`;
-        await applied(page, ops, workspace, pickedCore(), "");
-        await awaitRunnerOnline(page, alias);
-        const run = await destroyed(page, ops, workspace, done);
-        expectStep(run, `Align the runner row of ${alias}`, ["changed"]);
-        expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
-        expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
-        expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
-        await expectNoRunner(page, alias);
-        expect(await projectIdsNamed(page, alias), `${LABEL}: the project ${alias} must be gone`).toEqual([]);
-      });
-      await shared.logout(page, LABEL);
-    });
-
     test("workspace: a stopped destroy finishes when run again", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1327,7 +1374,7 @@ exports.register = function (shared) {
         const stopped = await destroyRun(page, ops, workspace);
         expectStatus(stopped, "error");
         expectLine(stopped, `organizations carry the marker of ${workspace}`);
-        expectStep(stopped, `Align the runner row of ${alias}`, ["changed"]);
+        expectStep(stopped, `Align the runner row of ${alias}`, ["ok"]);
         expectStep(stopped, `Stop the runner and egress of ${alias}`, ["changed"]);
         await expectNoRunner(page, alias);
         expect(
@@ -1352,7 +1399,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: each workspace runs its selected core version", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * RUNNER_ONLINE_MS + 6 * WORKSPACE_TASK_MS));
       const picks = corePicks();
       expect(
@@ -1381,7 +1428,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: a task finds nothing the previous task wrote", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 2 * PROBE_TASK_MS));
       await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
         const nonce = crypto.randomBytes(8).toString("hex");
@@ -1406,13 +1453,15 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: an unpinned host key stops every host template", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
-        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context));
+        const token = await storeVaultToken(fixture.context);
+        const reference = await stageWorkspaceKey(fixture, await fixtureWorkspaceKey(fixture.context), token);
         const role = requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_PROBE_ROLE, "SEMAPHORE_WORKSPACE_PROBE_ROLE");
-        const commit = await commitInventory(fixture, address, [role], {}, reference, LABEL);
+        const staged = await stageCredentials(fixture, [role], token);
+        const commit = await commitInventory(fixture, address, [role], staged.vars, reference, LABEL);
         const probe = { host: address, hostKey: sshEd25519PublicLine(), role, commit };
         for (const name of HOST_TEMPLATES) {
           const what = `${LABEL}: ${name} of ws-${fixture.workspace} against ${address} with a host key the target does not hold`;
@@ -1424,7 +1473,7 @@ exports.register = function (shared) {
     });
 
     test("workspace egress: only the listed targets answer", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       const listed = `${address}:${SSH_PORT}`;
@@ -1436,7 +1485,7 @@ exports.register = function (shared) {
     });
 
     test("workspace egress: metadata address and host gateway stay closed", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const hosts = decodeDotenvJsonList(
         process.env.SEMAPHORE_WORKSPACE_HOST_ADDRESSES_JSON,
@@ -1444,15 +1493,18 @@ exports.register = function (shared) {
       );
       expect(hosts.length, `${LABEL}: the deploy must name the host's own addresses`).toBeGreaterThan(0);
       await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
-        const openbao = new URL(openbaoOrigin());
+        const openbao = new URL(workspaceBaoOrigin());
         const closed = [
           `metadata=${METADATA}`,
           ...GATEWAY_PORTS.map((port) => `gateway-${port}=GATEWAY:${port}`),
           ...hosts.flatMap((address) => GATEWAY_PORTS.map((port) => `host-${address}-${port}=${hostPort(address, port)}`)),
         ];
         const entries = ["proxy", "direct"].flatMap((via) => closed.map((check) => `${via}:${check}`));
-        const verdicts = await egressVerdicts(fixture, [`proxy:openbao=${openbao.hostname}:${openbao.port || 443}`, ...entries]);
-        expect(verdicts["proxy-openbao"], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
+        const tunnel = openbao.protocol === "https:";
+        const baoVia = tunnel ? "proxy" : "forward";
+        const baoPort = openbao.port || (tunnel ? 443 : 80);
+        const verdicts = await egressVerdicts(fixture, [`${baoVia}:openbao=${openbao.hostname}:${baoPort}`, ...entries]);
+        expect(verdicts[`${baoVia}-openbao`], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
           "allowed 200",
         );
         for (const entry of entries) {
@@ -1463,7 +1515,7 @@ exports.register = function (shared) {
     });
 
     test("workspace isolation: a task of one workspace reads nothing of another", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * PROBE_TASK_MS));
       const state = new URL(requireDotenvValue(process.env.PROVISION_STATE_ENDPOINT, "PROVISION_STATE_ENDPOINT")).origin;
       const tokenFile = requireDotenvValue(process.env.SEMAPHORE_RUNNER_TOKEN_FILE, "SEMAPHORE_RUNNER_TOKEN_FILE");
@@ -1493,7 +1545,7 @@ exports.register = function (shared) {
             a.result.project_id,
             ISOLATION_SCRIPT,
             [
-              openbaoOrigin(),
+              workspaceBaoOrigin(),
               a.result.alias,
               b.result.alias,
               `${mount}/data/${path.join("/")}`,
@@ -1528,7 +1580,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: no vault password and no vault block", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1551,7 +1603,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: SSH key and host keys come from OpenBao", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1569,43 +1621,8 @@ exports.register = function (shared) {
       });
     });
 
-    test("workspace: apply hands over the read key's public half", async ({ page }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
-      await signIn(page);
-      const ops = await operations(page);
-      await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace] }) => {
-        const { result } = await applied(page, ops, workspace, pickedCore(), "");
-        expect(Object.keys(result).sort(), `${LABEL}: the result of apply must hold exactly its five keys`).toEqual(RESULT_KEYS);
-        expect(sshPublicShape(result.read_key), `${LABEL}: read_key must be one bare ed25519 public key`).toEqual({
-          type: "ssh-ed25519",
-          words: 0,
-          fields: ["ssh-ed25519", 32],
-          canonical: true,
-        });
-        const keyName = `${READ_KEY_PREFIX}${result.read_key}`;
-        const keyIdsOf = async (projectId) =>
-          (await shared.api(page, "GET", `/project/${projectId}/keys`))
-            .filter((key) => key.type === "ssh" && key.name === keyName)
-            .map((key) => key.id);
-        expect(await keyIdsOf(result.project_id), `${LABEL}: the project ws-${workspace} must store the read key once`).toHaveLength(1);
-        const repositoryUrl = result.templates.deploy.git_url;
-        const cloning = Object.entries(result.templates).filter(([, template]) => template.git_url === repositoryUrl);
-        expect(cloning.length, `${LABEL}: the templates of ws-${workspace} must clone the workspace repository`).toBeGreaterThan(
-          HOST_TEMPLATES.length,
-        );
-        for (const [name, template] of cloning) {
-          expect(
-            await keyIdsOf(template.project_id),
-            `${LABEL}: the template "${name}" must clone with the read key whose public half the result names`,
-          ).toEqual([template.ssh_key_id]);
-        }
-      });
-      await shared.logout(page, LABEL);
-    });
-
     test("members: sync mirrors the organization", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 4 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1643,7 +1660,7 @@ exports.register = function (shared) {
     });
 
     test("members: a new member holds the role at the first login", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1679,7 +1696,7 @@ exports.register = function (shared) {
     });
 
     test("members: remove revokes in one task", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1718,7 +1735,7 @@ exports.register = function (shared) {
     });
 
     test("members: a sync never waits for an apply", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + TASK_START_MS + 3 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1750,7 +1767,7 @@ exports.register = function (shared) {
     });
 
     test("members: a suspended workspace runs no member task", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(
         resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS + 2 * SIGN_IN_MS),
       );
@@ -1798,7 +1815,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy deletes the organization last", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1844,7 +1861,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy retried after the organization is gone succeeds", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1871,7 +1888,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1926,7 +1943,7 @@ exports.register = function (shared) {
     });
 
     test("inventory commit: a task runs exactly the given commit", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const address = privateTargetAddress();
       await signIn(page);
@@ -1980,7 +1997,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store account manages workspace projects only", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2019,8 +2036,8 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store starts only workspace, members and user", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const grants = {};
@@ -2038,7 +2055,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const refused = {
           [ops.workspace]: ["workspace", { WORKSPACE: REFUSED_INPUT, WORKSPACE_ACTION: "apply" }, WORKSPACE_TASK_MS],
           [ops.members]: [
@@ -2070,8 +2087,8 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store account changes no project member", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace], cleanup }) => {
@@ -2087,7 +2104,7 @@ exports.register = function (shared) {
         const before = await roster();
         const store = await browser.newContext({ ignoreHTTPSErrors: true });
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const attempts = [
           ["adding", "POST", path, { user_id: admin.id, role: "owner" }],
           ["changing", "PUT", `${path}/${account.id}`, { user_id: account.id, role: "owner" }],
@@ -2105,7 +2122,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: no admin token outlives its task", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2142,7 +2159,7 @@ exports.register = function (shared) {
     });
 
     test("workspace roles: a task runner runs templates and changes nothing", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + PROBE_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2193,8 +2210,8 @@ exports.register = function (shared) {
     });
 
     test("rotation: store tokens are replaced and old ones revoked", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const schedules = (await shared.api(page, "GET", `/project/${ops.projectId}/schedules`)).filter(
@@ -2207,7 +2224,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(first, "success");
         const earlier = await storeEntries(store);
         expectStoreEntry(earlier.semaphore, first, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);
@@ -2241,7 +2258,7 @@ exports.register = function (shared) {
           await gitea(page.request, "POST", `/users/${login}/tokens`, { name: giteaPassed, scopes: ["read:user"] }, [201])
         ).sha1;
         cleanup(() => gitea(page.request, "DELETE", `/users/${login}/tokens/${encodeURIComponent(giteaPassed)}`, undefined, [204, 404]));
-        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, `the manual ${ROTATION_TEMPLATE}`);
+        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, `the manual ${ROTATION_TEMPLATE}`);
         expectStatus(second, "success");
         expectLine(second, `revoked semaphore token ${semaphorePassed}`);
         const later = await storeEntries(store);
@@ -2272,14 +2289,14 @@ exports.register = function (shared) {
     });
 
     test("rotation: the semaphore token expires on its own", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(run, "success");
         const { semaphore } = await storeEntries(store);
         expectStoreEntry(semaphore, run, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);

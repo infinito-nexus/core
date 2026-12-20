@@ -47,6 +47,12 @@ if [[ "${DEPLOY_IS_UPDATE:-false}" == "true" ]]; then
     exit 0
 fi
 
+if [[ "${RUNNER_NESTED_DEPLOY:?}" != "true" ]]; then
+    echo "Skipping full deploy on this node (the stack host runs it once per cluster)"
+    echo "ALL LOCAL CHECKS PASSED (DinD)"
+    exit 0
+fi
+
 _iso_src="${RUNNER_INSTALL_DIR}/1/nested-src"
 _iso_env="${_iso_src}/custom.env"
 _iso_pin="{ cat ${_iso_env} 2>/dev/null; printf '\n%s\n' INFINITO_CACHE_STACK=false; } > ${_iso_env}.pin && mv -f ${_iso_env}.pin ${_iso_env} && chmod 0600 ${_iso_env}"

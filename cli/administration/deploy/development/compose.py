@@ -96,19 +96,26 @@ class Compose:
 
         return r
 
-    def _compose_up_with_retries(
+    def up_with_retries(
         self,
         args: list[str],
         *,
         attempts: int = 6,
         delay_s: int = 30,
     ) -> None:
-        """Retry compose up to mitigate transient registry errors."""
+        """Retry compose up to mitigate transient registry and port errors.
+
+        A failed attempt can leave a container created but without its
+        network endpoint; a plain retry reuses it and reports success while
+        the container has no route. Every attempt after the first therefore
+        recreates the containers.
+        """
         last_exc: Exception | None = None
 
         for i in range(1, int(attempts) + 1):
+            attempt_args = args if i == 1 else [args[0], "--force-recreate", *args[1:]]
             try:
-                self.run(args, check=True)
+                self.run(attempt_args, check=True)
             except Exception as exc:
                 last_exc = exc
 
@@ -224,7 +231,7 @@ class Compose:
             self._ensure_infra(env)
         args += ["coredns", "infinito"]
 
-        self._compose_up_with_retries(args, attempts=6, delay_s=30)
+        self.up_with_retries(args, attempts=6, delay_s=30)
 
         self.wait_for_healthy()
 
@@ -255,6 +262,7 @@ class Compose:
         """Tear down the stack."""
         print(">>> Stopping compose stack and removing volumes")
         try:
+            self._render_cache_artifacts()
             self.run(["down", "--remove-orphans", "-v"])
         finally:
             cleanup_docker_root()

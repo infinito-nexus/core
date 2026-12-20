@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/superseded.py
 """Unit test: a run cancelled by a superseding run (red Finish pipeline after a
 concurrency cancel) is recognised, and a genuine red pipeline is not."""
 

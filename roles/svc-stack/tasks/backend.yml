@@ -14,6 +14,7 @@
   vars:
     mcp_adapter_instance_dir: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
     mcp_adapter_upstream_key: "{{ lookup('config', stack_consumer_id, 'mcp.adapter.upstream_credential', false) | bool }}"
+    mcp_adapter_env: "{{ lookup('mcp_adapter_env', stack_consumer_id) }}"
   when:
     - lookup('config', stack_consumer_id, 'mcp.implementation', '') == 'adapter'
     - lookup('config', stack_consumer_id, 'services.' ~ lookup('config', stack_consumer_id, 'mcp.endpoint.service_key') ~ '.enabled', false) | bool

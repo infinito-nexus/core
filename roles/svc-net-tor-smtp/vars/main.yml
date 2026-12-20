@@ -3,6 +3,9 @@ application_id: "svc-net-tor-smtp"
 
 TOR_SMTP_IMAGE: "{{ lookup('config', application_id, 'services.tor-smtp.image') }}"
 TOR_SMTP_VERSION: "{{ lookup('config', application_id, 'services.tor-smtp.version') }}"
+TOR_SMTP_USER: "{{ lookup('users', 'gateway').username }}"
+TOR_SMTP_UID: "{{ lookup('users', 'gateway').uid }}"
+TOR_SMTP_GID: "{{ lookup('users', 'gateway').gid }}"
 TOR_SMTP_CONTAINER: "{{ lookup('config', application_id, 'services.tor-smtp.name') }}"
 TOR_SMTP_LISTEN_PORT: "{{ lookup('config', application_id, 'services.tor-smtp.ports.internal.smtp') }}"
 

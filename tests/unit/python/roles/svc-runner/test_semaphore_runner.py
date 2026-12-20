@@ -1,3 +1,4 @@
+# covers: roles/svc-runner/** tests/unit/*/roles/svc-runner/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/templates/base.yml.j2 roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2
 from __future__ import annotations
 
 import importlib
@@ -28,6 +29,24 @@ def _gate(group_names: list[str], flavor: str) -> bool:
     expression = render.role_vars()["RUNNER_SEMAPHORE_ENABLED"].strip()[2:-2]
     return render.condition(
         expression, group_names=group_names, **render.flavor_variables(flavor)
+    )
+
+
+def _unreaped(services: dict) -> list[str]:
+    """Return the Semaphore runners whose PID 1 never reaps orphans.
+
+    Args:
+        services: the rendered compose services.
+
+    Returns:
+        The sorted names of runners that start the Semaphore binary without
+        ``init: true``.
+    """
+    return sorted(
+        name
+        for name, service in services.items()
+        if service.get("entrypoint", [""])[0].endswith("/semaphore")
+        and service.get("init") is not True
     )
 
 
@@ -81,6 +100,15 @@ class TestTheSidecars(unittest.TestCase):
                     [v for v in service["volumes"] if "docker.sock" in v],
                     "the Semaphore runner must not reach a Docker daemon",
                 )
+
+    def test_every_semaphore_runner_has_a_reaper_as_pid_1(self) -> None:
+        self.assertEqual(_unreaped(_services("local", ENABLED)), [])
+
+    def test_negative_control_a_runner_without_init_is_reported(self) -> None:
+        services = _services("local", ENABLED)
+        for name in SIDECARS:
+            services[name].pop("init", None)
+        self.assertEqual(_unreaped(services), list(SIDECARS))
 
     def test_the_token_file_never_lies_in_the_shared_queue(self) -> None:
         tasks = _semaphore_tasks()

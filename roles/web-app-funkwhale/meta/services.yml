@@ -14,7 +14,7 @@ funkwhale:
   # nocheck: default-placement-manager  embedded typesense index; node-local in swarm
   placement: manager
   image: funkwhale/front
-  version: 2.0.17
+  version: 2.0.18
   min_storage: 224MB
   instance_name: "{{ lookup('design', 'web-app-funkwhale').label }}"
   ports:
@@ -26,6 +26,10 @@ funkwhale:
       http: 8012
   proxy:
     service_key: front
+  workers:
+    web: 4
+    celery: 1
+  log_level: error
   run_after:
     - web-app-matomo
     - web-app-keycloak
@@ -35,6 +39,9 @@ funkwhale:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+front:
+  upload:
+    max_size: 512M
 api:
   backup:
     stop_required: false
@@ -44,7 +51,7 @@ api:
   name: funkwhale-api
   image: funkwhale/api
   ca_client: true
-  version: 2.0.17
+  version: 2.0.18
   min_storage: 588MB
   ports:
     internal:

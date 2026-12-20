@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/bench_guard.py utils/orchestrator/locks.py
 from __future__ import annotations
 
 import contextlib

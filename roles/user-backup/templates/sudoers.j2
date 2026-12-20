@@ -1,0 +1,2 @@
+{{ USER_BACKUP_USER }} ALL=(root) NOPASSWD: {{ USER_BACKUP_RSYNC_SENDER }} {{ DIR_BACKUPS }} *
+Defaults:{{ USER_BACKUP_USER }} secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

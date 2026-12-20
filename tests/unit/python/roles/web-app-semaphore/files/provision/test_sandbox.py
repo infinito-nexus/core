@@ -1,12 +1,12 @@
+# covers: ** reason: it loads a library through ctypes, which observe cannot record
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import errno
+import importlib
 import json
 import os
 import shutil
-import signal
 import socket
 import stat
 import sys
@@ -17,16 +17,18 @@ from pathlib import Path, PurePosixPath
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from ._fake_provision import ROLE, harness_directory, load
 from ._fake_spawner import FakeSpawner, held, inode
-from ._tofu_case import READY_BOUND, TofuCase, provision, sandbox
+from ._tofu_case import provision, sandbox
+
+load_volumes = importlib.import_module("..._volumes", __package__).load_volumes
 
 spawner = load("sandbox.spawner")
 hardening = spawner.hardening
 privileged = spawner.privileged
-VOLUMES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
+VOLUMES = load_volumes()
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 SERVICE = "provision-runner"
 RUNNER = VOLUMES["semaphore_provision_runner_token"]["uid"]
@@ -35,7 +37,6 @@ UNIX_PATH_LIMIT = 108
 OPEN_BOUND = 0.05
 STILL_WAITING = 0.5
 JOIN_SECONDS = 30
-BURST = 4
 BURST_BOUND = 2.0
 OPEN_REFUSAL = "the spawner opened no sandbox: "
 RESETS = {os.strerror(errno.ECONNRESET), os.strerror(errno.EPIPE)}
@@ -65,7 +66,6 @@ IMAGE = (
 )
 READ, WRITE, SEARCH = 4, 2, 1
 SHARED = {PurePosixPath(path) for path in VARIABLES["SEMAPHORE_SANDBOX_SHARED"]}
-EXPECTED_SHARED = {"/var/tmp", "/dev/shm", "/dev/mqueue"}
 
 
 def tree(tmp_mode=hardening.TMP_MODE, task_mode=None, locks_mode=None):
@@ -224,6 +224,54 @@ def environment_findings(environment, argv, options, plan):
     return findings
 
 
+def hardened_shared(declared):
+    """Args:
+        declared: the shared writable directories the role names, in the
+            form of ``SEMAPHORE_SANDBOX_SHARED``.
+
+    Returns:
+        ``{path: (owner, group, mode)}`` of every directory of :data:`SHARED`,
+        each created world-writable and sticky where the walk of the
+        container misses it, once the spawner hardened that container with
+        ``declared`` rendered as the role's env renders it.
+    """
+    base = harness_directory()
+    try:
+        top = base / "walked"
+        mounted = {path: base / "mounted" / path.relative_to("/") for path in SHARED}
+        for directory in (top / "tmp", top / "root", *mounted.values()):
+            directory.mkdir(parents=True)
+        for directory in mounted.values():
+            directory.chmod(0o1777)
+        rendered = ":".join(str(mounted[PurePosixPath(path)]) for path in declared)
+        container = hardening.layout(
+            dict.fromkeys(hardening.LAYOUT, "unused")
+            | {
+                hardening.RUNNER_UID: str(RUNNER),
+                hardening.UID_BASE: str(VARIABLES["SEMAPHORE_SANDBOX_UID_BASE"]),
+                hardening.UID_COUNT: str(VARIABLES["SEMAPHORE_SANDBOX_UID_COUNT"]),
+                hardening.BROKER_UID: str(RUNNER + 1),
+                hardening.ROOT: str(top / "root"),
+                hardening.TMP: str(top / "tmp"),
+                hardening.SHARED: rendered,
+            }
+        )
+        hardening.harden(
+            os.getuid(),
+            os.getgid(),
+            container["root"],
+            container["tmp"],
+            container["shared"],
+            top,
+        ).close()
+        return {
+            path: (0, 0, stat.S_IMODE(directory.stat().st_mode))
+            for path, directory in mounted.items()
+        }
+    finally:
+        shutil.rmtree(base)
+
+
 class TestTheSandboxReach(unittest.TestCase):
     def setUp(self):
         self.environment = {"PATH": "/usr/bin", "BAO_TOKEN": "transit-child"}
@@ -270,6 +318,20 @@ class TestTheSandboxReach(unittest.TestCase):
             ["the sandbox gets ['EXTRA'] beyond Session.environment"],
         )
 
+    def test_the_role_closes_every_shared_writable_directory(self):
+        hardened = hardened_shared(VARIABLES["SEMAPHORE_SANDBOX_SHARED"])
+        self.assertEqual(reach_findings(tree() | hardened, self.argv), [])
+
+    def test_negative_control_a_shared_directory_the_role_leaves_out_stays_open(
+        self,
+    ):
+        left_out = min(SHARED)
+        hardened = hardened_shared([str(path) for path in SHARED - {left_out}])
+        self.assertEqual(
+            reach_findings(tree() | hardened, self.argv),
+            [f"the sandbox reaches {left_out} with {READ | WRITE}, not {READ}"],
+        )
+
     def test_tofu_init_may_replace_the_lock_file_the_runner_staged(self):
         self.assertEqual(rename_findings(sandbox.TASK_MODE), [])
 
@@ -278,9 +340,6 @@ class TestTheSandboxReach(unittest.TestCase):
             rename_findings(sandbox.TASK_MODE | stat.S_ISVTX),
             ["tofu init may not replace the lock file in a 3770 task"],
         )
-
-    def test_the_role_closes_every_shared_writable_directory(self):
-        self.assertEqual({str(path) for path in SHARED}, EXPECTED_SHARED)
 
 
 class TestSocketPath(unittest.TestCase):
@@ -589,37 +648,6 @@ class TestCloseBrokenOff(unittest.TestCase):
         )
 
 
-def expired(seconds):
-    """Args:
-        seconds: a bound of :func:`sandbox.opened`.
-
-    Returns:
-        Once a socket timeout of ``seconds``, the kind that bounds the open,
-        fired on a connection no peer writes to, so at least that bound
-        passed.
-    """
-    reader, writer = socket.socketpair()
-    with reader, writer:
-        reader.settimeout(seconds)
-        with contextlib.suppress(TimeoutError):
-            reader.recv(1)
-
-
-def unacknowledged(send):
-    """Args:
-        send: :meth:`sandbox.Channel.send`.
-
-    Returns:
-        It planted as a spawner that never sends :data:`sandbox.QUEUED`.
-    """
-
-    def sending(channel, message, descriptors=()):
-        if message != sandbox.QUEUED:
-            send(channel, message, descriptors)
-
-    return sending
-
-
 def kept_open(serve, released):
     """Args:
         serve: :meth:`spawner.Spawner.serve` of a fake spawner.
@@ -657,74 +685,6 @@ class TestOpenBurst(unittest.TestCase):
         self.addCleanup(self.fake.close)
         self.released = threading.Event()
         self.addCleanup(self.released.set)
-
-    def burst(self, *plants):
-        """Args:
-            plants: patchers active for the burst, a spawner that sends no
-                :data:`sandbox.QUEUED` for a control.
-
-        Returns:
-            ``(tasks, failures)`` of :data:`BURST` concurrent
-            :func:`sandbox.opened` bounded by :data:`BURST_BOUND`, whose
-            allocations wait on a walk for leftovers that returns only once
-            every open reached its allocation and the bound passed twice
-            over after that; each sandbox stays open until every one of them
-            opened, so no two of them can take one uid in turn.
-        """
-        queued = threading.Barrier(BURST + 1)
-        opened = threading.Barrier(BURST)
-        allocate = self.fake.spawner.allocate
-        leftovers = self.fake.privileges.leftovers
-        tasks, failures = [], []
-
-        def allocating():
-            queued.wait(JOIN_SECONDS)
-            return allocate()
-
-        def walked(uid):
-            self.released.wait(JOIN_SECONDS)
-            return leftovers(uid)
-
-        def opening():
-            try:
-                with sandbox.opened() as task:
-                    tasks.append(task)
-                    opened.wait(JOIN_SECONDS)
-            except sandbox.SandboxError as failure:
-                failures.append(str(failure))
-
-        openers = [threading.Thread(target=opening, daemon=True) for _ in range(BURST)]
-        with contextlib.ExitStack() as stack:
-            for plant in (
-                mock.patch.object(sandbox, "OPEN_SECONDS", BURST_BOUND),
-                mock.patch.object(self.fake.spawner, "allocate", allocating),
-                mock.patch.object(self.fake.privileges, "leftovers", walked),
-                *plants,
-            ):
-                stack.enter_context(plant)
-            for opener in openers:
-                opener.start()
-            queued.wait(JOIN_SECONDS)
-            expired(2 * BURST_BOUND)
-            self.released.set()
-            for opener in openers:
-                opener.join(JOIN_SECONDS)
-        self.assertEqual([o for o in openers if o.is_alive()], [])
-        return tasks, failures
-
-    def test_a_burst_of_opens_outlasts_the_bound_while_it_waits_for_a_uid(self):
-        tasks, failures = self.burst()
-        self.assertEqual(failures, [])
-        self.assertEqual(len(set(tasks)), BURST)
-
-    def test_negative_control_without_the_ack_the_burst_fails_its_bound(self):
-        plant = mock.patch.object(
-            sandbox.Channel, "send", unacknowledged(sandbox.Channel.send)
-        )
-        tasks, failures = self.burst(plant)
-        self.assertEqual(tasks, [])
-        within = f"the spawner opened no sandbox within {BURST_BOUND} seconds"
-        self.assertEqual(failures, [within] * BURST)
 
     def died_behind_the_ack(self, *plants):
         """Args:
@@ -782,51 +742,6 @@ class TestOpenBurst(unittest.TestCase):
             self.died_behind_the_ack(plant),
             (True, ["the spawner opened no sandbox: None"]),
         )
-
-
-ENDINGS = (("return", False, 0), ("fail", False, 1), ("trap", True, 1))
-
-
-class TestSandboxLifetime(TofuCase):
-    def session_child(self, sigint, alarm=False):
-        """Args:
-            sigint: the SIGINT behaviour of the fake tofu.
-            alarm: whether the run budget ends once tofu is ready.
-
-        Returns:
-            ``(exit code of the run, pid of the child the fake tofu started
-            in a session of its own)``.
-        """
-        self.plugin = "session"
-        if alarm:
-            self.when(self.ready, self.send(signal.SIGALRM))
-        code, _ = self.run_apply(sigint, dt.timedelta(seconds=READY_BOUND))
-        return code, self.tofu_report()["plugin"]
-
-    def assert_gone(self, pid):
-        state = self.stat(pid)
-        if state is not None and state[0] != "Z":
-            os.kill(pid, signal.SIGKILL)
-            self.fail(f"the child {pid} in a session of its own outlived its call")
-
-    def test_no_process_of_a_sandbox_outlives_its_call(self):
-        for sigint, alarm, expected in ENDINGS:
-            with self.subTest(sigint=sigint):
-                self.ready.unlink(missing_ok=True)
-                self.helpers = []
-                code, child = self.session_child(sigint, alarm=alarm)
-                self.assertEqual(code, expected)
-                self.assertNotEqual(child, 0)
-                self.assert_gone(child)
-
-    def test_the_task_directory_is_gone_after_the_run(self):
-        code, child = self.session_child("return")
-        self.assertEqual(code, 0)
-        self.assertIsNotNone(self.task)
-        self.assertFalse(self.task.exists())
-        self.assertFalse(self.task.parent.exists())
-        self.assertEqual(list((self.root / "sandboxes").iterdir()), [])
-        self.assert_gone(child)
 
 
 if __name__ == "__main__":

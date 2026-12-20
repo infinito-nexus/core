@@ -153,11 +153,11 @@ def tofu(task, environment, *arguments, capture=False):
     reader, writer = os.pipe() if capture else (None, sys.stdout.fileno())
     try:
         try:
-            box.start(sandbox.TOFU, arguments, environment, writer)
-        finally:
-            if capture:
-                os.close(writer)
-        try:
+            try:
+                box.start(sandbox.TOFU, arguments, environment, writer)
+            finally:
+                if capture:
+                    os.close(writer)
             output, code = _drained(reader, box) if capture else ("", box.ended())
         except BaseException as stop:
             if not box.running:

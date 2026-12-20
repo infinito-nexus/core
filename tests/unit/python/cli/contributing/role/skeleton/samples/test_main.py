@@ -1,3 +1,4 @@
+# covers: cli/contributing/role/skeleton/samples/** group_vars/all/08_networks.yml meta/categories.yml meta/distros.yml meta/languages.yml meta/licenses.yml roles/** templates/roles/skeleton/**
 from __future__ import annotations
 
 import contextlib

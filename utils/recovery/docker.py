@@ -80,6 +80,10 @@ def container_of_volume(volume: str, docker_host: str | None = None) -> str:
     )
 
 
+def volumes(docker_host: str | None = None) -> list[str]:
+    return _run(_docker(["volume", "ls", "--format", "{{.Name}}"], docker_host)).split()
+
+
 def consumers_running(project: str, docker_host: str | None = None) -> list[str]:
     """List the running containers of one compose project."""
     return _run(

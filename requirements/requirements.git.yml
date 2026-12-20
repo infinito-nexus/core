@@ -23,7 +23,7 @@ collections:
   - name: community.docker
     source: https://github.com/ansible-collections/community.docker.git
     type: git
-    version: 5.4.1
+    version: 5.4.2
 
   - name: community.library_inventory_filtering_v1
     source: https://github.com/ansible-collections/community.library_inventory_filtering.git
@@ -33,4 +33,4 @@ collections:
   - name: hetzner.hcloud
     source: https://github.com/ansible-collections/hetzner.hcloud.git
     type: git
-    version: 7.2.0
+    version: 7.3.0

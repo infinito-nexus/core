@@ -1,3 +1,4 @@
+# covers: roles/web-app-mastodon/** tests/unit/*/roles/web-app-mastodon/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import importlib.util
@@ -113,6 +114,7 @@ def _render_env(objstore: dict, served_on: list[str]) -> dict[str, str]:
         MASTODON_ALLOWED_PRIVATE_ADDRESSES="",
         POSTGRES_ALLOWED_AVG_CONNECTIONS=5,
         MASTODON_OIDC_ENABLED=False,
+        MASTODON_LOG_LEVEL="info",
     )
     return dict(
         line.split("=", 1)

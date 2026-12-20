@@ -16,7 +16,7 @@ This role deploys Hermes Agent in gateway mode as a Docker service, published be
 - **Dashboard sign-in:** The dashboard carries a password form backed by a generated credential of this role in every deployment, because it refuses to bind to a non-loopback address while no auth provider is registered. With Keycloak deployed, the OAuth2 proxy admits the administrator and MCP groups in front of it, and an HTTPS realm adds an OIDC button beside the form.
 - **Corporate design:** With the design service deployed, the dashboard and its sign-in page render the corporate palette, logo and title in light and dark mode.
 - **Isolating runtime:** The compose service is pinned to Kata Containers when hardware virtualization and the Kata shim are present, and to gVisor otherwise.
-- **Gateway-routed models:** With the LiteLLM Gateway deployed, the agent's model base URL points at that gateway and authenticates with a per-consumer virtual key.
+- **Gateway-routed models:** With the LiteLLM Gateway deployed, the agent's model base URL points at that gateway and authenticates with a per-consumer virtual key. `config.yaml` then pins `model.provider: ollama-cloud` and `model.default` to the gateway alias in `services.hermes.model`, or to the platform chat model when that is empty, so the chat works without `/model`.
 - **MCP client contract:** With Home Assistant deployed, the role declares the MCP client side of the platform contract as an internal streamable-HTTP client with a read-only tool policy. Every discovered server is rendered into `config.yaml` under `mcp_servers` in the agent's `HERMES_HOME`, with the bearer referenced as `${env:<ROLE>_MCP_TOKEN}` so the config file carries no secret. The deploy then runs `hermes mcp test` per server and fails when one does not answer.
 - **Persistent agent data:** Agent state is stored in a named volume mounted at `/opt/data`, which the Backup Docker Volumes service captures without stopping the container.
 - **Health endpoint:** A `/health` endpoint reports the runtime status and backs the container healthcheck.
@@ -68,6 +68,8 @@ Read the password from the inventory at `applications.web-app-hermes.secrets.cre
 ### Configuration
 
 `/opt/data/config.yaml` is rendered by the deploy, mounted at `/opt/seed/config.yaml` and copied onto the data volume by `/etc/cont-init.d/00-seed-config` before the gateway starts, so the gateway and the dashboard can write it. The copy runs on every start, so a setting changed in the dashboard lasts until the next deploy. Change the inventory to persist one.
+
+`services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow its terminal backend; when that backend is a remote host without a desktop stack (Xvnc, Xfce), the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal backend. Any other value fails the deploy naming the three.
 
 ### Corporate design
 

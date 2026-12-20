@@ -18,7 +18,7 @@
          "Tagging:" ~ objstore.bucket
        ]
      }) %}
-{%   if objstore.public %}
+{%   if objstore.public and not objstore.object_acl %}
 {%     set _ = anonymous_actions.append("Read:" ~ objstore.bucket) %}
 {%   endif %}
 {% endfor %}

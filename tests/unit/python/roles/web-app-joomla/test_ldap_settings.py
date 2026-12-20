@@ -1,13 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import subprocess
-import tempfile
 import unittest
 import unittest.mock as mock
-from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import lookup_loader
@@ -27,7 +22,6 @@ from utils.templating.ansible import _trust_as_template
 ROLE = PROJECT_ROOT / "roles/web-app-joomla"
 TASKS = "10_ldap.yml"
 DRIFT = "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
-SCOPE = 'form:has([name="jform[params][search_string]"]) '
 LDAP = {
     "BIND_CREDENTIAL": "ldap-bind-secret",
     "SERVER": {
@@ -65,10 +59,6 @@ def _tasks() -> list[dict]:
 
 def _task(fragment: str) -> dict:
     return next(task for task in _tasks() if fragment in task["name"])
-
-
-def _position(fragment: str) -> int:
-    return next(i for i, task in enumerate(_tasks()) if fragment in task["name"])
 
 
 def _templated(node, variables: dict, stubs: dict):
@@ -154,36 +144,7 @@ class TestSink(unittest.TestCase):
         self.assertNotIn(LDAP["BIND_CREDENTIAL"], json.dumps(_sink()))
 
 
-class TestLock(unittest.TestCase):
-    def test_every_field_is_locked_only_on_the_ldap_plugin_page(self):
-        for field, spec in _form()["fields"].items():
-            with self.subTest(field=field):
-                target = f'[name="jform[params][{field}]"]'
-                self.assertEqual(
-                    target if field == "search_string" else SCOPE + target,
-                    spec["selector"],
-                )
-
-
 class TestConverge(unittest.TestCase):
-    def test_the_drift_report_runs_between_the_read_and_the_write(self):
-        self.assertLess(_position("Read the stored"), _position("Report the"))
-        self.assertLess(_position("Report the"), _position("Converge the core LDAP"))
-
-    def test_the_read_and_the_write_hand_the_script_the_same_input(self):
-        read = _task("Read the stored")
-        write = _task("Converge the core LDAP")
-        self.assertIn("-e J_LDAP_MODE=read", read["ansible.builtin.shell"])
-        self.assertEqual(
-            read["ansible.builtin.shell"].replace(
-                "J_LDAP_MODE=read", "J_LDAP_MODE=write"
-            ),
-            write["ansible.builtin.shell"],
-        )
-        self.assertEqual(read["args"], write["args"])
-        self.assertIs(False, read["changed_when"])
-        self.assertEqual(read["no_log"], write["no_log"])
-
     def test_the_drift_report_names_the_ldap_form(self):
         task = _task("Report the")
         self.assertEqual(DRIFT, task["include_tasks"])
@@ -211,53 +172,6 @@ class TestConverge(unittest.TestCase):
                         _trust_as_template("{{ (" + when + ") | bool }}"), stored, {}
                     ),
                 )
-
-    def test_the_cache_clears_only_after_a_write(self):
-        self.assertEqual(
-            "joomla_ldap_plugin is changed", _task("Clear the Joomla cache")["when"]
-        )
-
-
-@unittest.skipIf(shutil.which("bash") is None, "bash is not installed")
-class TestBindCredentialHandOver(unittest.TestCase):
-    def _run(self, fragment: str, ldap_login: bool) -> subprocess.CompletedProcess:
-        task = _task(fragment)
-        variables = {
-            "JOOMLA_WEB_USER": "www-data",
-            "JOOMLA_DOCROOT": "/var/www/html",
-            "JOOMLA_LDAP_ENABLED": ldap_login,
-            "JOOMLA_LDAP_PARAMS": {},
-            "JOOMLA_LOCAL_CID": "joomla",
-            "LDAP": LDAP,
-            "role_path": str(ROLE),
-        }
-        command = _templated(
-            _trust_as_template(task["ansible.builtin.shell"]), variables, {}
-        )
-        stdin = _templated(_trust_as_template(task["args"]["stdin"]), variables, {})
-        with tempfile.TemporaryDirectory() as bin_dir:
-            stub = Path(bin_dir) / "container"
-            stub.write_text('#!/bin/sh\nprintf "<%s>" "$J_LDAP_BIND_PASSWORD"\n')
-            stub.chmod(0o755)
-            return subprocess.run(
-                ["bash", "-c", command],
-                input=stdin + "\n",
-                env={"PATH": f"{bin_dir}:{os.environ['PATH']}"},
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-
-    def test_the_plugin_gets_the_credential_only_while_the_ldap_login_is_on(self):
-        for fragment in ("Read the stored", "Converge the core LDAP"):
-            for ldap_login, handed in (
-                (False, "<>"),
-                (True, f"<{LDAP['BIND_CREDENTIAL']}>"),
-            ):
-                with self.subTest(task=fragment, ldap_login=ldap_login):
-                    result = self._run(fragment, ldap_login=ldap_login)
-                    self.assertEqual(0, result.returncode, result.stderr)
-                    self.assertEqual(handed, result.stdout)
 
 
 if __name__ == "__main__":

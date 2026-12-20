@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import re
 import time
@@ -43,7 +44,7 @@ REMOTE_FALLBACK = {{ 'True' if LITELLM_ROUTER_REMOTE_FALLBACK | bool else 'False
 ROUTER_WEIGHTS = {{ LITELLM_ROUTER_WEIGHTS | to_json }}
 ROUTER_STRATEGY = {{ LITELLM_ROUTER_STRATEGY | to_json }}
 S1_URL = {{ LITELLM_S1_URL | to_json }}
-S1_KEY = {{ LITELLM_S1_KEY | to_json }}
+S1_KEY = os.environ["LITELLM_S1_KEY"]
 S1_MODEL = {{ LITELLM_S1_MODEL | to_json }}
 S1_TIMEOUT = {{ LITELLM_S1_TIMEOUT | int }}
 S1_QUESTION = "route"

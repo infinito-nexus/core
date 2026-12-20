@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/web-app-prometheus/vars/main.yml
 """Tests for the scrape_target lookup (mode-aware Prometheus target host:port)."""
 
 from __future__ import annotations

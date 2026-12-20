@@ -3,7 +3,7 @@
 
 - name: 📁 create backup user
   user:
-    name: backup
+    name: "{{ USER_BACKUP_USER }}"
     home: "{{ USER_BACKUP_HOME }}"
     shell: /bin/sh
     create_home: true
@@ -13,11 +13,19 @@
     name: sys-svc-sshd
   when: run_once_sys_svc_sshd is not defined
 
-- name: 🔐 grant backup sudo rights
-  copy:
-    src: "backup"
+- name: "🛡️ Install the read-only rsync sender {{ USER_BACKUP_RSYNC_SENDER }}"
+  ansible.builtin.copy:
+    src: "shell/rsync_sender.sh"
+    dest: "{{ USER_BACKUP_RSYNC_SENDER }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: 🔐 grant backup sudo rights for the read-only rsync sender only
+  ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/sudoers.d)
+    src: "sudoers.j2"
     dest: /etc/sudoers.d/backup
-    mode: "0644"
+    mode: "0440"
     owner: root
     group: root
 

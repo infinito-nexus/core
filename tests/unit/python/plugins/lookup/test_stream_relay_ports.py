@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for plugins/lookup/stream_relay_ports.py and stream_relay_networks.py.
 
 Mocks the Ansible-side machinery and asserts the plugin glue: the rendering

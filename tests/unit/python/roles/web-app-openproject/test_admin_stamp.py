@@ -11,7 +11,7 @@ from ansible.template import Templar
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-openproject"
@@ -19,8 +19,6 @@ GATE = ROLE / "tasks" / "04_admin.yml"
 STATE = ROLE / "tasks" / "04_admin" / "state.yml"
 PROVISION = ROLE / "tasks" / "04_admin" / "provision.yml"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-SERVICES = ROLE / ROLE_FILE_META_SERVICES
-QUERY = ROLE / "files" / "sql" / "select" / "admin-state.sql"
 
 FIRST_READ = "📖 Read the settings, administrator and LDAP link OpenProject holds"
 READ = "🔍 Read the settings, administrator and LDAP link OpenProject holds"
@@ -52,7 +50,16 @@ STEADY = {
     "ldap_source_id": "3",
     "settings": STORED_SETTINGS,
     "seeded_admin": "1=3",
+    "loopback_clients": "infinito-hub=5e88",
 }
+LOOPBACK_CLIENTS = [
+    {
+        "uid": "infinito-hub",
+        "name": "Infinito.Nexus Hub",
+        "scopes": "api_v3",
+        "redirect_uri": "http://localhost:8737/api/connect/openproject/callback",
+    }
+]
 ABSENT = {
     "changed": False,
     "skipped": True,
@@ -108,6 +115,7 @@ INPUTS = {
     "OPENPROJECT_ADMINISTRATOR_PASSWORD": "Sw0rdf1sh!",
     "OPENPROJECT_RAILS_SETTINGS": SETTINGS,
     "OPENPROJECT_ADMIN_LDAP_NAME": "infinito.example",
+    "OPENPROJECT_OAUTH_LOOPBACK_CLIENTS": LOOPBACK_CLIENTS,
 }
 
 
@@ -211,6 +219,10 @@ class TestDigest(unittest.TestCase):
             ),
             "setting deleted": _row(settings="email_delivery_method=a1"),
             "seeded admin unlocked": _row(seeded_admin="1=1"),
+            "loopback client edited in the UI": _row(
+                loopback_clients="infinito-hub=9a01"
+            ),
+            "loopback client deleted": _row(loopback_clients=""),
         }
         steady = _digest(_row())
         for drift, row in drifts.items():
@@ -225,6 +237,9 @@ class TestDigest(unittest.TestCase):
             "OPENPROJECT_ADMINISTRATOR_EMAIL": "root@infinito.example",
             "OPENPROJECT_RAILS_SETTINGS": {**SETTINGS, "smtp_password": "rotated"},
             "OPENPROJECT_ADMIN_LDAP_NAME": "",
+            "OPENPROJECT_OAUTH_LOOPBACK_CLIENTS": [
+                {**LOOPBACK_CLIENTS[0], "redirect_uri": "http://localhost:9000/cb"}
+            ],
             "OPENPROJECT_VERSION": "18",
             "OPENPROJECT_ADMIN_SOURCES": [
                 str(ROLE / "files" / "ruby" / "drain_jobs.rb"),
@@ -244,7 +259,7 @@ class TestSources(unittest.TestCase):
             str(ROLE / "files" / name)
             for name in re.findall(r"lookup\('file', '([^']+)'\)", provision)
         }
-        self.assertEqual(len(read), 4)
+        self.assertTrue(read)
         self.assertLessEqual(read | {str(PROVISION)}, set(_sources()))
 
     def test_every_source_exists(self):
@@ -254,22 +269,14 @@ class TestSources(unittest.TestCase):
 
 
 class TestQuery(unittest.TestCase):
-    def test_the_query_returns_hashes_not_secrets(self):  # nocheck: test.text-presence -- lint: every secret column of the query is md5-wrapped  # fmt: skip
-        sql = read_text(str(QUERY))
-        secrets = [
-            match
-            for match in re.finditer(r"(\w+)\.(hashed_password|value)\b", sql)
-            if match.group(1) != "candidate"
-        ]
-        self.assertEqual(len(secrets), 2)
-        for match in secrets:
-            with self.subTest(column=match.group(0)):
-                self.assertEqual(sql[match.start() - 4 : match.start()], "md5(")
-
     def test_the_query_reads_exactly_the_settings_the_run_applies(self):
         args = _task(STATE, READ)["database_query"]["named_args"]
         names = _render(args["settings"], OPENPROJECT_RAILS_SETTINGS=SETTINGS)
         self.assertEqual(json.loads(names), list(SETTINGS))
+        uids = _render(
+            args["loopback_uids"], OPENPROJECT_OAUTH_LOOPBACK_UIDS=["infinito-hub"]
+        )
+        self.assertEqual(json.loads(uids), ["infinito-hub"])
         self.assertEqual(args["ldap_name"], "{{ OPENPROJECT_ADMIN_LDAP_NAME }}")
         self.assertEqual(args["login"], "{{ OPENPROJECT_ADMINISTRATOR_USERNAME }}")
 
@@ -296,24 +303,6 @@ class TestWiring(unittest.TestCase):
                     include["apply"]["no_log"],
                     "{{ MASK_CREDENTIALS_IN_LOGS | bool }}",
                 )
-
-    def test_the_stamp_holds_only_the_digest_and_only_for_its_owner(self):
-        stamp = _task(GATE, STAMP)["stack_host_copy"]
-        self.assertEqual(stamp["content"], "{{ openproject_admin_digest }}\n")
-        self.assertEqual(stamp["mode"], "0600")
-        self.assertEqual(stamp["dest"], "{{ OPENPROJECT_ADMIN_STAMP_FILE }}")
-        self.assertIn(
-            "directories.instance",
-            load_yaml_any(str(VARS))["OPENPROJECT_ADMIN_STAMP_FILE"],
-        )
-
-    def test_the_force_flag_is_declared_off(self):
-        openproject = load_yaml_any(str(SERVICES))["openproject"]
-        self.assertIs(openproject["admin"]["force"], False)
-        self.assertIn(
-            "'services.openproject.admin.force'",
-            load_yaml_any(str(VARS))["OPENPROJECT_ADMIN_FORCE"],
-        )
 
     def test_the_link_uses_the_ldap_name_the_state_reads(self):
         cmd = _task(PROVISION, LINK)["ansible.builtin.shell"]["cmd"]

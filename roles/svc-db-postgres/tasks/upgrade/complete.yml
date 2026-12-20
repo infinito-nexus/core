@@ -7,7 +7,7 @@
 
 - name: "🧩 POSTGRES | Apply the extension updates pg_upgrade generated"
   ansible.builtin.shell: >
-    container exec --user postgres {{ POSTGRES_CONTAINER_ADDRESS }}
+    container exec --user {{ POSTGRES_OS_USER }} {{ POSTGRES_CONTAINER_ADDRESS }}
     psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres
     -f {{ [POSTGRES_VOLUME_TARGET, POSTGRES_VERSION_MAJOR, 'update_extensions.sql'] | path_join | quote }}
   changed_when: true
@@ -16,7 +16,7 @@
 
 - name: "📊 POSTGRES | Collect the statistics pg_upgrade did not carry over"
   ansible.builtin.shell: >
-    container exec --user postgres {{ POSTGRES_CONTAINER_ADDRESS }}
+    container exec --user {{ POSTGRES_OS_USER }} {{ POSTGRES_CONTAINER_ADDRESS }}
     vacuumdb -U postgres --all --analyze-in-stages
     {{ '--missing-stats-only' if (POSTGRES_VERSION_MAJOR | int) >= 18 else '' }}
   changed_when: true
@@ -25,7 +25,7 @@
 
 - name: "🔍 POSTGRES | List databases whose collation version changed with the image"
   ansible.builtin.shell: >
-    container exec --user postgres {{ POSTGRES_CONTAINER_ADDRESS }}
+    container exec --user {{ POSTGRES_OS_USER }} {{ POSTGRES_CONTAINER_ADDRESS }}
     psql -X -U postgres -d postgres -Atc
     "select datname || ': ' || datcollversion || ' -> ' || pg_database_collation_actual_version(oid)
     from pg_database where datallowconn

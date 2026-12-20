@@ -26,7 +26,7 @@ const IMAGE_SERVERS = { images: "https://images.linuxcontainers.org" };
 const SILENT_PORT_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"]);
 const CONNECT_TIMEOUT_CODE = "CONNECT_TIMEOUT";
 const SSHD_MARKER_DROP_IN = "/etc/ssh/sshd_config.d/00-playwright-marker.conf";
-const MARK_SSH_BANNER = 'printf "VersionAddendum %s\\n" "$1" > "$2" && systemctl try-reload-or-restart ssh';
+const MARK_SSH_BANNER = 'printf "VersionAddendum %s\\n" "$1" > "$2"';
 const CONNECT_PROBE =
   "import socket,sys\n" +
   "s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET)\n" +
@@ -416,6 +416,10 @@ async function markSshBanner(client, scope, name) {
   const marker = `playwright${randomUUID().replace(/-/g, "")}`;
   expect(
     (await execIn(client, scope, name, ["sh", "-c", MARK_SSH_BANNER, "sh", marker, SSHD_MARKER_DROP_IN])).code,
+    `${name} must write ${marker} into ${SSHD_MARKER_DROP_IN}`,
+  ).toBe(0);
+  expect(
+    (await execIn(client, scope, name, ["systemctl", "try-reload-or-restart", "ssh"])).code,
     `${name} must append ${marker} to its SSH banner`,
   ).toBe(0);
   return marker;

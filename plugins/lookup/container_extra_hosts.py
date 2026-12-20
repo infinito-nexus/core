@@ -37,6 +37,8 @@ def one_per_name(entries: list[str]) -> list[str]:
 
 
 class LookupModule(LookupBase):
+    _resolved = False
+
     def run(
         self,
         terms: list[Any] | None,
@@ -50,9 +52,18 @@ class LookupModule(LookupBase):
           extra_hosts:    additional `name:address` entries from the caller.
           onion_peers:    URLs or hosts the container calls; each onion one is
                           pinned to the proxy like the SSO provider.
+          proxy_peers:    URLs or hosts the container calls by the public name
+                          this stack's proxy serves; each one is pinned to that
+                          proxy on every network, clearnet included.
           host_alias:     also pin `host.docker.internal` to the gateway.
           docker_flags:   emit `--add-host=` flags for a `docker run` command
                           line instead of a compose `extra_hosts:` block.
+          resolved:       pin to the address `host-gateway` stands for (the
+                          docker0 bridge in compose, the STACK_HOST address
+                          from hostvars in swarm, whichever node renders) and
+                          drop the entries that only Docker can resolve, for a
+                          hosts file a container reads itself; use with
+                          entries_only.
 
         Returns a single-element list holding the rendered block, or [""].
         """
@@ -74,10 +85,14 @@ class LookupModule(LookupBase):
                 "pass application_id= explicitly"
             )
 
+        self._resolved = _to_bool(
+            self._render(kwargs.get("resolved", False)), strict=False
+        )
         entries = (
             self._sso_pins(application_id)
             + self._mail_pins(application_id)
             + self._onion_peer_pins(kwargs.get("onion_peers"))
+            + self._proxy_peer_pins(kwargs.get("proxy_peers"))
         )
         if _to_bool(self._render(kwargs.get("host_alias", False)), strict=False):
             entries.append(
@@ -85,6 +100,10 @@ class LookupModule(LookupBase):
             )
         entries += self._caller_entries(kwargs.get("extra_hosts"))
         merged = one_per_name(entries)
+        if self._resolved:
+            merged = [
+                entry for entry in merged if entry.partition(":")[2] != HOST_GATEWAY
+            ]
         if _to_bool(self._render(kwargs.get("entries_only", False)), strict=False):
             return merged
         if not merged:
@@ -156,18 +175,45 @@ class LookupModule(LookupBase):
             onion_peers: one URL or host, a list of them, or None. A clearnet
                 peer is left to DNS, so the result is empty off onion.
         """
-        if not onion_peers:
-            return []
-        if isinstance(onion_peers, str):
-            onion_peers = [onion_peers]
+        return [
+            f"{host}:{self._gateway_address(host)}"
+            for host in self._peer_hosts(onion_peers)
+            if is_network(host, TOR)
+        ]
 
-        pins: list[str] = []
-        for peer in onion_peers:
+    def _proxy_peer_pins(self, proxy_peers: Any) -> list[str]:
+        """
+        Args:
+            proxy_peers: one URL or host, a list of them, or None.
+
+        Returns:
+            One pin per peer to this stack's proxy, on every network.
+        """
+        return [
+            f"{host}:{self._gateway_address(host)}"
+            for host in self._peer_hosts(proxy_peers)
+        ]
+
+    def _peer_hosts(self, peers: Any) -> list[str]:
+        """
+        Args:
+            peers: one URL or host, a list of them, or None.
+
+        Returns:
+            The host of each peer, those that render empty dropped.
+        """
+        if not peers:
+            return []
+        if isinstance(peers, str):
+            peers = [peers]
+
+        hosts: list[str] = []
+        for peer in peers:
             text = str(self._render(peer) or "").strip()
             host = urlsplit(text).hostname if "://" in text else text
-            if host and is_network(host, TOR):
-                pins.append(f"{host}:{self._gateway_address(host)}")
-        return pins
+            if host:
+                hosts.append(host)
+        return hosts
 
     def _caller_entries(self, extra_hosts: Any) -> list[str]:
         """Normalise the ``extra_hosts=`` argument to a list of mappings.
@@ -210,10 +256,30 @@ class LookupModule(LookupBase):
         ``extra_hosts`` to every task, which is what makes the pin reach the
         one node where openresty publishes.
         """
-        if self._compose_mode() == "compose":
-            return HOST_GATEWAY
-
         facts = self._vars.get("ansible_facts") or {}
+        if self._compose_mode() == "compose":
+            if not self._resolved:
+                return HOST_GATEWAY
+            bridge = str(
+                ((facts.get("docker0") or {}).get("ipv4") or {}).get("address") or ""
+            ).strip()
+            if not bridge:
+                raise AnsibleError(
+                    f"container_extra_hosts: cannot resolve the pin of '{provider_host}' "
+                    "because ansible_facts.docker0.ipv4.address is unset; gather the "
+                    "network facts after Docker created its bridge."
+                )
+            return bridge
+
+        if self._resolved:
+            stack_host = str(
+                resolve_var(
+                    getattr(self, "_templar", None), self._vars.get("STACK_HOST", "")
+                )
+            ).strip()
+            facts = ((self._vars.get("hostvars") or {}).get(stack_host) or {}).get(
+                "ansible_facts"
+            ) or {}
         address = str((facts.get("default_ipv4") or {}).get("address") or "").strip()
         if not address:
             raise AnsibleError(

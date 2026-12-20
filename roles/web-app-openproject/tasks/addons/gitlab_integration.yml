@@ -26,7 +26,7 @@
 
 - name: "🔎 Take the webhook key out of the runner output"
   ansible.builtin.set_fact:
-    openproject_gitlab_key: "{{ (openproject_gitlab_provision.stdout | regex_search('\\{.*\\}') | from_json).api_token }}"
+    openproject_gitlab_key: "{{ (openproject_gitlab_provision.stdout | regex_search('[{].*[}]') | from_json).api_token }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🛑 Refuse a run that produced no usable webhook key"

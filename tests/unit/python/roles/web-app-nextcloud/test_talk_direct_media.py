@@ -1,6 +1,9 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
+import functools
 import itertools
+import json
 import unittest
 import unittest.mock as mock
 
@@ -40,6 +43,9 @@ JANUS_HEAD = """  talk:
         JANUS_BASE_VERSION: "<NEXTCLOUD_HPB_JANUS_BASE_VERSION>"
         JANUS_REPOSITORY: "<NEXTCLOUD_HPB_JANUS_REPOSITORY>"
         JANUS_REF: "<NEXTCLOUD_HPB_JANUS_REF>"
+        JANUS_USER: "<NEXTCLOUD_HPB_JANUS_USER>"
+        JANUS_UID: "<NEXTCLOUD_HPB_JANUS_UID>"
+        JANUS_GID: "<NEXTCLOUD_HPB_JANUS_GID>"
     <lookup compose_only ('pull_policy', 'never')>
     <lookup container_image ('web-app-nextcloud', 'talk') {'version': <NEXTCLOUD_HPB_JANUS_TAG>}>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_CONTAINER>)>
@@ -69,7 +75,7 @@ SIGNALING = """  talk_signaling:
     <container-base>
     <lookup container_image ('web-app-nextcloud', 'talk_signaling')>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_SIGNALING_CONTAINER>)>
-    user: "<NEXTCLOUD_HPB_SIGNALING_USER_ID>:<NEXTCLOUD_HPB_SIGNALING_USER_ID>"
+    user: "<NEXTCLOUD_HPB_SIGNALING_USER_ID>:<NEXTCLOUD_HPB_SIGNALING_GROUP_ID>"
     command: ["<NEXTCLOUD_HPB_SIGNALING_BINARY>", "-config", "<NEXTCLOUD_HPB_SIGNALING_CONFIG_TARGET>"]
     <lookup container_healthcheck ('talk_signaling',)>
     \n    secrets:
@@ -85,7 +91,7 @@ NATS = """  talk_nats:
     <container-base>
     <lookup container_image ('web-app-nextcloud', 'talk_nats')>
     <lookup compose_only ('container_name', <NEXTCLOUD_HPB_NATS_CONTAINER>)>
-    user: "<NEXTCLOUD_HPB_NATS_USER_ID>:<NEXTCLOUD_HPB_NATS_USER_ID>"
+    user: "<NEXTCLOUD_HPB_NATS_USER_ID>:<NEXTCLOUD_HPB_NATS_GROUP_ID>"
     command: ["nats-server", "--addr", "0.0.0.0", "--port", "<NEXTCLOUD_HPB_NATS_PORT>", "--http_port", "<NEXTCLOUD_HPB_NATS_MONITOR_PORT>"]
     <lookup container_healthcheck ('talk_nats',)>
     expose:
@@ -102,7 +108,9 @@ RECORDING = """  talk_recording:
         RECORDING_BASE_VERSION: "<NEXTCLOUD_RECORDING_BASE_VERSION>"
         RECORDING_REPOSITORY: "<NEXTCLOUD_RECORDING_REPOSITORY>"
         RECORDING_REF: "<NEXTCLOUD_RECORDING_REF>"
+        RECORDING_USER: "<NEXTCLOUD_RECORDING_USER>"
         RECORDING_USER_ID: "<NEXTCLOUD_RECORDING_USER_ID>"
+        RECORDING_GROUP_ID: "<NEXTCLOUD_RECORDING_GROUP_ID>"
         RECORDING_DIRECTORY: "<NEXTCLOUD_RECORDING_DIRECTORY>"
         RECORDING_CONFIG_DIRECTORY: "<dirname <NEXTCLOUD_RECORDING_CONFIG_TARGET>>"
         RECORDING_CA_CERT: "<NEXTCLOUD_RECORDING_CA_CERT>"
@@ -161,6 +169,7 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.filters["to_json"] = json.dumps
     env.filters["path_join"] = lambda parts: "/".join(str(part) for part in parts)
     env.filters["dirname"] = lambda value: f"<dirname {value}>"
     variables = {
@@ -315,11 +324,18 @@ DIRECT_MEDIA_CHAIN = (
 )
 
 
+@functools.cache
+def _templar():
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    return Templar(loader=DataLoader())
+
+
 def _direct_media(
     group_names, *, mode="compose", ip4=PUBLIC_IP, applications=None, facts=True
 ):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar, trust_as_template
+    from ansible.template import trust_as_template
 
     variables = {
         "group_names": group_names,
@@ -333,7 +349,7 @@ def _direct_media(
     }
     if facts:
         variables["ansible_facts"] = {"all_ipv4_addresses": [PUBLIC_IP, "10.208.0.1"]}
-    templar = Templar(loader=DataLoader(), variables=dict(variables))
+    templar = _templar()
     templar.available_variables = dict(variables)
     return templar.template(trust_as_template(ROLE_VARS["NEXTCLOUD_HPB_MEDIA_DIRECT"]))
 

@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/merge/gate.py utils/roles/mapping.py
 from __future__ import annotations
 
 import unittest
@@ -68,6 +69,17 @@ class TestPullRequestRefusals(unittest.TestCase):
 class TestCheckRefusals(unittest.TestCase):
     def test_skipped_and_neutral_count_as_green(self):
         runs = [check(conclusion="skipped"), check(conclusion="neutral")]
+        self.assertEqual(gate.check_refusals(runs, [], own_run_id=9), [])
+
+    def test_a_check_without_a_conclusion_refuses(self):
+        runs = [check(status="in_progress", conclusion=None)]
+        self.assertEqual(
+            gate.check_refusals(runs, [], own_run_id=9),
+            ["check 🧹 Lint is in_progress"],
+        )
+
+    def test_a_concluded_check_left_in_progress_counts_by_its_conclusion(self):
+        runs = [check(status="in_progress", conclusion="success")]
         self.assertEqual(gate.check_refusals(runs, [], own_run_id=9), [])
 
     def test_no_check_run_at_all_refuses(self):

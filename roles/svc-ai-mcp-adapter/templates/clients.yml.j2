@@ -1,0 +1,2 @@
+{# Param: application_id  the adapter-fronted provider, read from the importing template's context. #}
+{% macro adapter_clients() %}ADAPTER_CLIENTS: {{ lookup('mcp_adapter_clients', application_id) | to_json | to_json }}{% endmacro %}

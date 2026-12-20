@@ -5,8 +5,9 @@ import os
 import sys
 
 from utils.cache import pin
-from utils.cache.evict import CacheConfigError, load_settings, status, usages
+from utils.cache.evict import CacheConfigError, load_settings, usages
 from utils.cache.eviction.docker import build_cache_usage, run_command
+from utils.cache.eviction.status import status
 
 
 def main() -> int:

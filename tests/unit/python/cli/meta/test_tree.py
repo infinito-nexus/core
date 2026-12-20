@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 import contextlib
 import io
 import shutil

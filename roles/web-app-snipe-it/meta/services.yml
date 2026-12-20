@@ -45,7 +45,6 @@ seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
-  public: true
 # nocheck: playwright-service-flag  self-provider
 snipe-it:
   backup:
@@ -61,7 +60,7 @@ snipe-it:
       enabled: true
     swarm:
       enabled: true
-  version: v8.8.4-alpine
+  version: v8.8.6-alpine
   custom: true
   name: snipe-it
   image: snipe/snipe-it
@@ -179,7 +178,7 @@ snipeitmcp:
   enabled: "{{ lookup('config', 'web-app-snipe-it', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   name: snipeitmcp

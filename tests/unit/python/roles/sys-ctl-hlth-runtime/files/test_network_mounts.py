@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/** tests/unit/*/roles/sys-ctl-hlth-runtime/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml
 from __future__ import annotations
 
 import contextlib
@@ -127,6 +128,8 @@ def _literal(pattern):
 def _layout(*excludes):
     return SCRIPT.Layout(
         runtime=("container", "run"),
+        cpus=2.0,
+        mem_limit="4g",
         databases=Path("/var/cache/v/db"),
         sbom=Path("/var/cache/v/sbom"),
         work=Path("/var/cache/v/run"),
@@ -147,13 +150,13 @@ def _main(mountinfo, targets):
     """
     layouts = []
 
-    def scan(targets, config, images, layout, runner):
+    def scan(targets, config, engines, layout, verdict):
         layouts.append(layout)
         return [], []
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("report", "log"):
+        for name in ("cache", "report", "log"):
             (root / name).mkdir()
         if mountinfo is not None:
             (root / "mountinfo").write_bytes(mountinfo)
@@ -168,6 +171,8 @@ def _main(mountinfo, targets):
             json.dumps(NO_SUPPRESSIONS),
             "--cache-dir",
             str(root / "cache"),
+            "--sbom-dir",
+            str(root / "cache" / "sbom"),
             "--database-dir",
             str(root / "cache" / "db"),
             "--host-excludes",
@@ -191,7 +196,8 @@ def _main(mountinfo, targets):
             mock.patch.object(SCRIPT, "scan", side_effect=scan),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            SCRIPT.main(argv)
+            for phase in SCRIPT.PHASES:
+                SCRIPT.main(["--phase", phase, *argv])
     return out.getvalue(), layouts
 
 

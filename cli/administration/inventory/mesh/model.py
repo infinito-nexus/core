@@ -13,12 +13,15 @@ class MeshSpec:
         listen_port: UDP port the hub, or every member of a full mesh,
             listens on.
         routed_range: the range a spoke routes through the hub.
+        underlay: ``"ipv6"`` when every member dials its peers over IPv6
+            only, ``""`` for IPv4 only.
     """
 
     name: str
     subnet: str
     listen_port: int
     routed_range: str = ""
+    underlay: str = ""
 
 
 @dataclass(frozen=True)

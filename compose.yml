@@ -78,6 +78,16 @@ services:
         read_only: true
         bind:
           create_host_path: true
+      - type: bind
+        source: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?Run 'make dotenv' to generate the .env single source of truth}
+        target: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?Run 'make dotenv' to generate the .env single source of truth}
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${INFINITO_TEST_LEDGER_DIR:?Run 'make dotenv' to generate the .env single source of truth}
+        target: ${INFINITO_TEST_LEDGER_DIR:?Run 'make dotenv' to generate the .env single source of truth}
+        bind:
+          create_host_path: true
 
     environment:
       INFINITO_API_ANTHROPIC_KEY: ${INFINITO_API_ANTHROPIC_KEY}
@@ -191,6 +201,10 @@ services:
     tmpfs:
       - /tmp
     user: "65534"
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
     working_dir: /src
     volumes:
       - .:/src:ro

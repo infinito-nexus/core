@@ -1,3 +1,4 @@
+# covers: cli/core/run.py utils/cache/files.py
 import tempfile
 import unittest
 from pathlib import Path

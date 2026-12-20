@@ -1,3 +1,4 @@
+# covers: utils/cache/files.py utils/env/handlers/infinito/cache/paths.py utils/env/handlers/infinito/tools/models.py utils/inventory/tools_vars.py
 from __future__ import annotations
 
 import tempfile

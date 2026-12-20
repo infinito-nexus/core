@@ -12,8 +12,8 @@ already cost this repository a red CI job on two runs, in the opposite
 direction: the store offered a version whose archive answered 404.
 
 The declaration's shape is a repository fact and is asserted. Whether the
-archive is still served is a network fact, so a timeout or a refused connection
-is reported as unverified rather than failing, the way the sibling external
+archive is still served is a network fact, so a timeout, a refused connection,
+a rate limit or a server error is reported as unverified rather than failing, the way the sibling external
 checks do: a firewalled runner must not turn a good pin red. An answer that
 contradicts the pin is a defect in the repository and does fail.
 """
@@ -76,6 +76,8 @@ def _reachable(url: str) -> tuple[str, str]:
 
     if status < 400:
         return "ok", f"HTTP {status}"
+    if status == 429 or status >= 500:
+        return "unverified", f"HTTP {status}"
     return "gone", f"HTTP {status}"
 
 

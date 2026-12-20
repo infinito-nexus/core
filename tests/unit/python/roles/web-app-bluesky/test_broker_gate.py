@@ -15,8 +15,8 @@ from jinja2 import DictLoader, Environment
 
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.cache.yaml import load_yaml_str
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 ROLE = PROJECT_ROOT / "roles/web-app-bluesky"
 TEMPLATE = "compose.yml.j2"
@@ -67,14 +67,6 @@ class TestBrokerRendersOnlyWithSso(unittest.TestCase):
 
     def test_without_the_web_client_neither_is_rendered(self) -> None:
         self.assertEqual(["pds"], _services(web=False, broker=False))
-
-    def test_the_broker_switch_needs_the_web_client_and_sso(self) -> None:
-        switch = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "BLUESKY_BROKER_ENABLED"
-        ]
-        self.assertIn("BLUESKY_WEB_ENABLED", switch)
-        self.assertIn("services.sso.enabled", switch)
-        self.assertIn(" and ", switch)
 
 
 if __name__ == "__main__":

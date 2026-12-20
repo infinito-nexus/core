@@ -90,26 +90,35 @@ def semaphore_workspace_uid(held: list, base: int) -> int:
     return uid
 
 
-def semaphore_workspace_neighbours(lines: list, project: str) -> list[str]:
+def semaphore_workspace_neighbours(
+    lines: list, project: str, running: bool | None = None
+) -> list[str]:
     """Args:
-    lines: ``container ps`` lines ``<name> <compose project> <compose service>``.
+    lines: ``container ps`` lines
+        ``<name> <compose project> <compose service> <state>``.
     project: the compose project of the workspace runner.
+    running: ``True`` keeps the containers in state ``running`` alone,
+        ``False`` every other state (paused, restarting), ``None`` both.
 
     Returns:
-        The names of every running container but the runner of ``project``.
+        The names of every listed container but the runner of ``project``.
     """
     names = []
     for line in lines:
         fields = line.split(" ")
-        if fields[1:3] != [project, "runner"]:
+        if fields[1:3] == [project, "runner"]:
+            continue
+        state = fields[3] if len(fields) > 3 else ""
+        if running is None or (state == "running") is running:
             names.append(fields[0])
     return names
 
 
 def semaphore_workspace_uid_findings(tops: list, runner_uid: int) -> list[str]:
     """Args:
-    tops: the registered ``container top <name> -eo uid`` results, each with
-        ``semaphore_workspace_container``, ``rc`` and ``stdout_lines``.
+    tops: the registered ``container top <name> -eo pid,uid`` results, each
+        with ``semaphore_workspace_container``, ``rc`` and ``stdout_lines``,
+        whose first line names the columns.
     runner_uid: the UID the workspace runner runs as.
 
     Returns:
@@ -120,8 +129,32 @@ def semaphore_workspace_uid_findings(tops: list, runner_uid: int) -> list[str]:
     return sorted(
         f"{top['semaphore_workspace_container']} runs a process as UID {uid}"
         for top in tops
-        if top["rc"] == 0 and uid in {line.strip() for line in top["stdout_lines"][1:]}
+        if top["rc"] == 0 and uid in _column(top["stdout_lines"], "UID")
     )
+
+
+def semaphore_workspace_user_findings(inspects: list, runner_uid: int) -> list[str]:
+    """Args:
+    inspects: the registered ``container inspect --type container``
+        results, each with ``semaphore_workspace_container``, ``rc`` and
+        ``stdout``, the ``<uid>[:<gid>]`` the container starts as.
+    runner_uid: the UID the workspace runner runs as.
+
+    Returns:
+        One sorted line per container configured to start as ``runner_uid``;
+        a container removed before its ``inspect`` is skipped.
+    """
+    uid = str(int(runner_uid))
+    return sorted(
+        f"{result['semaphore_workspace_container']} is configured to run as UID {uid}"
+        for result in inspects
+        if result["rc"] == 0 and result["stdout"].strip().split(":")[0] == uid
+    )
+
+
+def _column(lines: list, title: str) -> set[str]:
+    index = lines[0].split().index(title)
+    return {line.split()[index] for line in lines[1:] if line.strip()}
 
 
 class FilterModule:
@@ -133,4 +166,5 @@ class FilterModule:
             "semaphore_workspace_neighbours": semaphore_workspace_neighbours,
             "semaphore_workspace_uid": semaphore_workspace_uid,
             "semaphore_workspace_uid_findings": semaphore_workspace_uid_findings,
+            "semaphore_workspace_user_findings": semaphore_workspace_user_findings,
         }

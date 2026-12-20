@@ -1,3 +1,4 @@
+# covers: .github/workflows/call-test-deploy.yml .github/workflows/entry-manual-steer.yml meta/categories.yml meta/distros.yml roles/**
 from __future__ import annotations
 
 import subprocess

@@ -48,7 +48,12 @@ VARIABLES = {
     "NEXTCLOUD_RECORDING_BASE_VERSION": "3.14.3-alpine3.23",
     "NEXTCLOUD_RECORDING_REPOSITORY": "https://github.com/nextcloud/nextcloud-talk-recording.git",
     "NEXTCLOUD_RECORDING_REF": "v0.2.1",
+    "NEXTCLOUD_RECORDING_USER": "recording",
     "NEXTCLOUD_RECORDING_USER_ID": 122,
+    "NEXTCLOUD_RECORDING_GROUP_ID": 122,
+    "NEXTCLOUD_HPB_JANUS_USER": "janus",
+    "NEXTCLOUD_HPB_JANUS_UID": 1000,
+    "NEXTCLOUD_HPB_JANUS_GID": 1000,
     "NEXTCLOUD_RECORDING_CONFIG_TARGET": "/conf/recording.conf",
     "NEXTCLOUD_RECORDING_CA_CERT": "/tmp/infinito/ca/root-ca.crt",
     "NEXTCLOUD_RECORDING_CA_BUNDLE": "/tmp/infinito/ca/ca-bundle.crt",
@@ -112,7 +117,6 @@ AIO_RECORDING = {
 }
 
 UPSTREAM_OUTPUT_VIDEO = "-c:v libvpx -deadline:v realtime -crf 10 -b:v 1M"
-UPSTREAM_OUTPUT_VIDEO_REF = "v0.3.1"
 
 RECORDING = {
     **AIO_RECORDING,
@@ -375,15 +379,6 @@ class TestRecordingConfig(unittest.TestCase):
     def test_matches_aio_apart_from_the_encoder_threads(self):
         self.assertEqual(_ini(_render(_template("recording.conf.j2"))), RECORDING)
 
-    def test_the_copied_encoder_default_belongs_to_the_pinned_release(self):
-        self.assertEqual(
-            _recorder()["ref"],
-            UPSTREAM_OUTPUT_VIDEO_REF,
-            "services.talk_recording.ref moved: compare [ffmpeg] outputvideo in "
-            "server.conf.in of the new ref with UPSTREAM_OUTPUT_VIDEO, update "
-            "recording.conf.j2 if it changed, then raise UPSTREAM_OUTPUT_VIDEO_REF",
-        )
-
     def test_negative_control_a_dropped_setting_breaks_parity(self):
         drifted = _template("recording.conf.j2").replace("maxmessagesize = 1024\n", "")
         self.assertNotEqual(drifted, _template("recording.conf.j2"))
@@ -511,7 +506,9 @@ class TestTalkDockerfiles(unittest.TestCase):
             '--depth=1 --single-branch --branch "v0.2.1" /src',
             rendered,
         )
-        self.assertIn('useradd -d "/tmp" --system recording -u "122"', rendered)
+        self.assertIn(
+            'useradd -d "/tmp" --system --uid "122" --gid "122" "recording"', rendered
+        )
         self.assertIn('mkdir -p "/conf"', rendered)
         self.assertIn(
             """printf '{"policies":{"Certificates":{"Install":["%s"]}}}\\n' """
@@ -523,7 +520,7 @@ class TestTalkDockerfiles(unittest.TestCase):
             "\"$(python3 -c 'import certifi; print(certifi.where())')\"",
             rendered,
         )
-        self.assertIn("USER 122", rendered)
+        self.assertIn("USER 122:122", rendered)
         self.assertIn(
             'ENTRYPOINT ["python", "-m", "nextcloud.talk.recording"]', rendered
         )

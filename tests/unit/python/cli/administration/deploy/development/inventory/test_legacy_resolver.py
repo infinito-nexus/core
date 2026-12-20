@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for `prune_orphans_after_disable` (legacy_resolver).
 
 The graph walk is exercised against a fake `CombinedResolver` so the

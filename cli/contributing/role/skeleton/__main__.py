@@ -14,14 +14,28 @@ from utils.cache.yaml import load_yaml_str
 EXIT_INVALID = 2
 
 
-def _parse(text: str) -> object:
+def parse_manifest(text: str) -> object:
+    """
+    Args:
+        text: the manifest text.
+
+    Raises:
+        yaml.YAMLError: the text is neither JSON nor YAML.
+    """
     try:
         return json.loads(text)
     except ValueError:
         return load_yaml_str(text)
 
 
-def _fail(errors: list[str]) -> int:
+def fail(errors: list[str]) -> int:
+    """
+    Args:
+        errors: the ``<field>: <problem>`` lines.
+
+    Returns:
+        The exit code of an invalid manifest.
+    """
     for error in errors:
         print(" ".join(error.split()), file=sys.stderr)
     return EXIT_INVALID
@@ -29,16 +43,16 @@ def _fail(errors: list[str]) -> int:
 
 def _render(target: Path, force: bool) -> int:
     try:
-        data = _parse(sys.stdin.read())
+        data = parse_manifest(sys.stdin.read())
     except yaml.YAMLError as exc:
-        return _fail([f"manifest: is neither JSON nor YAML: {exc}"])
+        return fail([f"manifest: is neither JSON nor YAML: {exc}"])
     manifest, errors = validate(data)
     if manifest is None:
-        return _fail(errors)
+        return fail(errors)
     try:
         role_dir = render(manifest, target, force=force)
     except RenderError as exc:
-        return _fail(exc.errors)
+        return fail(exc.errors)
     print(role_dir)
     return 0
 

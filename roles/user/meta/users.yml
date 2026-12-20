@@ -67,7 +67,9 @@ gnats:
   accounts: []
 nobody:
   username: nobody
-  description: Unprivileged user
+  uid: 65534
+  gid: 65534
+  description: "Unprivileged user; 65534:65534 on Alpine, Debian, Fedora and Arch, so the Alpine images (mobilizon, nats, nextcloud whiteboard) run as it too"
   accounts: []
 messagebus:
   username: messagebus
@@ -101,7 +103,7 @@ admin:
   username: admin
   description: Generic reserved username
   accounts: []
-user:
+user: # nocheck: users-key-role-prefix reserves the generic username user, which only coincides with the role id
   username: user
   description: Generic reserved username
   accounts: []

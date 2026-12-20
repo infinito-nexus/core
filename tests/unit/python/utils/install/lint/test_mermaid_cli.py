@@ -1,3 +1,4 @@
+# covers: utils/install/lint/mermaid_cli.py
 """Unit tests for :mod:`utils.install.lint.mermaid_cli`."""
 
 from __future__ import annotations

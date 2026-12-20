@@ -1,3 +1,4 @@
+# covers: utils/install/interpreters.py utils/install/system_pkg.py
 """Unit tests for :mod:`utils.install.interpreters`."""
 
 from __future__ import annotations

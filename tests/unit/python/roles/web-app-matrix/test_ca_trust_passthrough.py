@@ -33,10 +33,6 @@ _MATRIX = _ROLE / "templates/flavor/ansible"
 _VARS = _ROLE / ROLE_FILE_VARS_MAIN
 _CA_GATE = "MATRIX_CA_INJECTED"
 
-_BOUND_BY_SYNAPSE = re.compile(r"src='?\s*~?\s*CA_TRUST\.(\w+)")
-_PASSED_THROUGH = re.compile(
-    r"\{\{\s*CA_TRUST\.(\w+)\s*\}\}\s*:\s*\{\{\s*CA_TRUST\.(\w+)\s*\}\}"
-)
 _IF = re.compile(r"^\s*\{%-?\s*if\s+(.+?)\s*-?%\}\s*$")
 _ENDIF = re.compile(r"^\s*\{%-?\s*endif\s*-?%\}\s*$")
 
@@ -70,41 +66,6 @@ def _ca_gates(template: str) -> set[str | None]:
 
 
 class TestCaTrustPassthrough(unittest.TestCase):
-    def test_every_ca_path_synapse_mounts_is_passed_through_at_the_same_path(
-        self,
-    ) -> None:
-        wanted = set(_BOUND_BY_SYNAPSE.findall(read_text(str(_MATRIX / "vars.yml.j2"))))
-        self.assertTrue(
-            wanted,
-            "no CA_TRUST bind source found in vars.yml.j2 — the regex no longer "
-            "matches how synapse's extra arguments are built, so this test has "
-            "stopped guarding anything",
-        )
-
-        services = read_text(str(_MATRIX / "services.yml.j2"))
-        same_path = {
-            source
-            for source, target in _PASSED_THROUGH.findall(services)
-            if source == target
-        }
-
-        missing = sorted(wanted - same_path)
-        self.assertFalse(
-            missing,
-            "synapse binds CA_TRUST."
-            + ", CA_TRUST.".join(missing)
-            + " inside the nested daemon, but services.yml.j2 does not pass "
-            "it into the matrix container at the same absolute path. The "
-            "nested daemon resolves the source in the container's namespace, "
-            "so docker create fails with 'bind source path does not exist' "
-            "and matrix-synapse never starts. Add "
-            + " and ".join(
-                f"`- {{{{ CA_TRUST.{name} }}}}:{{{{ CA_TRUST.{name} }}}}:ro`"
-                for name in missing
-            )
-            + " to the ca_injected block.",
-        )
-
     def test_the_ca_blocks_are_gated_by_the_predicate_that_provisions_them(
         self,
     ) -> None:

@@ -1,6 +1,26 @@
-ARG SEMAPHORE_SERVER_IMAGE
+ARG SEMAPHORE_BUILDER_IMAGE
 ARG SEMAPHORE_RUNNER_BASE_IMAGE
-FROM ${SEMAPHORE_SERVER_IMAGE} AS semaphore
+
+FROM ${SEMAPHORE_RUNNER_BASE_IMAGE} AS semaphore-source
+
+ARG SEMAPHORE_SOURCE_URL
+ARG SEMAPHORE_SOURCE_SHA256
+
+ADD --checksum=sha256:${SEMAPHORE_SOURCE_SHA256} ${SEMAPHORE_SOURCE_URL} /tmp/semaphore-src.tar.gz
+# nocheck: upstream-patch  TODO(semaphoreui/semaphore#4494): files/runner/patch/ makes the runner honour HTTPS_PROXY and lets a one-off runner exit after its job; drop this stage and the semaphore build stage at the release that contains both and copy the binary from the server image again
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" \
+        semaphore /tmp/semaphore-src.tar.gz /usr/local/src/semaphore \
+    && rm /tmp/semaphore-src.tar.gz
+
+FROM ${SEMAPHORE_BUILDER_IMAGE} AS semaphore
+
+ARG SEMAPHORE_VERSION
+
+COPY --from=semaphore-source /usr/local/src/semaphore /go/src/semaphore
+WORKDIR /go/src/semaphore
+RUN CGO_ENABLED=0 go build -tags netgo \
+        -ldflags "-s -w -X github.com/semaphoreui/semaphore/util.Ver=${SEMAPHORE_VERSION}" \
+        -o /usr/local/bin/semaphore ./cli
 
 FROM scratch AS export-tools
 
@@ -55,36 +75,14 @@ RUN --mount=type=bind,from=export-tools,target=/tmp/export-tools \
     && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" \
         install /tmp/export-tools/keepassxc.AppImage "${SEMAPHORE_KEEPASSXC_SHA256}" /usr/local/bin/keepassxc-cli
 
-RUN groupadd --gid "${SEMAPHORE_RUNNER_GID}" "${SEMAPHORE_RUNNER_USER}" \
-    && useradd --uid "${SEMAPHORE_RUNNER_UID}" --gid "${SEMAPHORE_RUNNER_GID}" \
-        --create-home --shell /bin/bash "${SEMAPHORE_RUNNER_USER}" \
-    && ln -s "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/repository" "${SEMAPHORE_RUNNER_REPOSITORY}" \
-    && test -f "${SEMAPHORE_RUNNER_REPOSITORY}/app-control.sh" \
-    && test -f "${SEMAPHORE_RUNNER_REPOSITORY}/deploy.sh" \
-    && install -d -m 0755 /etc/ssh/ssh_config.d \
-    && test -f "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/python/egress_connect.py" \
-    && printf 'Match exec "printenv EGRESS_PROXY >/dev/null"\n    ProxyCommand python3 %s/roles/web-app-semaphore/files/python/egress_connect.py %%h %%p\n' "${INFINITO_SRC_DIR}" \
-        > /etc/ssh/ssh_config.d/50-egress.conf \
-    && test -d /root/.ansible/collections/ansible_collections \
-    && install -d -m 0755 /usr/share/ansible/collections \
-    && cp -a /root/.ansible/collections/. /usr/share/ansible/collections/ \
-    && chmod -R a+rX /usr/share/ansible/collections \
-    && install -d -o "${SEMAPHORE_RUNNER_UID}" -g "${SEMAPHORE_RUNNER_GID}" -m 0700 "${SEMAPHORE_RUNNER_TMP}"
-
-RUN install -d -m 0755 /usr/local/share/semaphore-runner \
-    && awk -F '"' '/^\[/ { section = $0 } section == "[project]" && /^version[[:space:]]*=/ { print $2; exit }' \
-        "${INFINITO_SRC_DIR}/pyproject.toml" > /usr/local/share/semaphore-runner/core-version \
-    && test -s /usr/local/share/semaphore-runner/core-version \
-    && install -m 0644 "${INFINITO_SRC_DIR}/CHANGELOG.md" /usr/local/share/semaphore-runner/CHANGELOG.md
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" account \
+        "${SEMAPHORE_RUNNER_USER}" "${SEMAPHORE_RUNNER_UID}" "${SEMAPHORE_RUNNER_GID}" \
+        "${SEMAPHORE_RUNNER_REPOSITORY}" "${SEMAPHORE_RUNNER_TMP}" \
+    && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" roles \
+    && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" release /usr/local/share/semaphore-runner
 
 ARG SEMAPHORE_SANDBOX_ENTRYPOINT
-RUN command -v setpriv \
-    && test -f "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/python/sandbox/spawner.py" \
-    && test -f "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/python/provision/sandbox.py" \
-    && install -d -m 0755 "$(dirname "${SEMAPHORE_SANDBOX_ENTRYPOINT}")" \
-    && printf '#!/bin/sh\nexec python3 -E -s %s/roles/web-app-semaphore/files/python/sandbox/spawner.py serve /usr/local/bin/semaphore runner start --no-config "$@"\n' "${INFINITO_SRC_DIR}" \
-        > "${SEMAPHORE_SANDBOX_ENTRYPOINT}" \
-    && chmod 0755 "${SEMAPHORE_SANDBOX_ENTRYPOINT}"
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" sandbox "${SEMAPHORE_SANDBOX_ENTRYPOINT}"
 
 # nocheck: healthcheck-timing-override  NONE drops the systemd probe of the Infinito.Nexus base image; the runner runs no systemd and opens no port
 HEALTHCHECK NONE

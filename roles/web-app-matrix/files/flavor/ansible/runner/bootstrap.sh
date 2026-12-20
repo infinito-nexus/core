@@ -43,7 +43,17 @@ else
   START_GALAXY=$SECONDS
   echo ">>> matrix-mdad-bootstrap: starting ansible-galaxy install"
   rm -f "$GALAXY_STAMP"
-  /opt/ansible/bin/ansible-galaxy install -r requirements.yml -p roles/galaxy/ --force
+  rm -rf roles/galaxy
+  galaxy_attempt=1
+  until /opt/ansible/bin/ansible-galaxy install -r requirements.yml -p roles/galaxy/; do
+    if [ "$galaxy_attempt" -ge 4 ]; then
+      echo "!!! matrix-mdad-bootstrap: ansible-galaxy install failed ${galaxy_attempt} times, aborting" >&2
+      exit 1
+    fi
+    echo ">>> matrix-mdad-bootstrap: ansible-galaxy install failed (attempt ${galaxy_attempt}/4), fetching the missing roles in 30s"
+    galaxy_attempt=$((galaxy_attempt + 1))
+    sleep 30
+  done
   printf '%s\n' "$GALAXY_WANT" > "$GALAXY_STAMP"
   echo "<<< matrix-mdad-bootstrap: galaxy install done in $((SECONDS - START_GALAXY))s"
 fi

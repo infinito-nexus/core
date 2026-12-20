@@ -1,3 +1,4 @@
+# covers: roles/web-svc-translate/** tests/unit/*/roles/web-svc-translate/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +19,7 @@ NUMBER = (int, float)
 
 
 class FakeApp:
-    def __init__(self, title):
+    def __init__(self, title, **_options):
         self.title = title
         self.routes = {}
 

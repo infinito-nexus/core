@@ -12,6 +12,8 @@ import ssl
 import time
 import urllib.parse
 
+from utils.tls.client import checked_origin, http_connection
+
 TIMEOUT = 30
 SYSTEM_TRUST = ""
 
@@ -31,7 +33,7 @@ def _loopback(host):
 
 def request(url, method, headers, body, cafile):
     """Args:
-        url: an ``https`` URL, or ``http`` on a loopback address only.
+        url: an origin ``checked_origin`` accepts, or ``http`` on a loopback address.
         method: the HTTP method.
         headers: the request headers.
         body: the request body, None for none.
@@ -46,7 +48,7 @@ def request(url, method, headers, body, cafile):
 
 def exchange(url, method, headers, body, cafile, timeout):
     """Args:
-        url: an ``https`` URL, or ``http`` on a loopback address only.
+        url: an origin ``checked_origin`` accepts, or ``http`` on a loopback address.
         method: the HTTP method.
         headers: the request headers.
         body: the request body, None for none.
@@ -58,17 +60,25 @@ def exchange(url, method, headers, body, cafile, timeout):
         case.
     """
     parts = urllib.parse.urlsplit(url)
-    if parts.scheme == "https":
-        context = ssl.create_default_context(cafile=cafile or None)
-        connection = http.client.HTTPSConnection(
-            parts.hostname, parts.port, timeout=timeout, context=context
-        )
-    elif parts.scheme == "http" and _loopback(parts.hostname or ""):
+    if parts.scheme == "http" and _loopback(parts.hostname or ""):
         connection = http.client.HTTPConnection(
             parts.hostname, parts.port, timeout=timeout
         )
     else:
-        raise RemoteError(f"{parts.scheme}://{parts.hostname} is no https origin")
+        try:
+            parts = checked_origin(url)
+        except ValueError:
+            raise RemoteError(
+                f"{parts.scheme}://{parts.hostname} is no https origin and no "
+                "http origin of a network without TLS"
+            ) from None
+        if parts.scheme == "https":
+            context = ssl.create_default_context(cafile=cafile or None)
+            connection = http.client.HTTPSConnection(
+                parts.hostname, parts.port, timeout=timeout, context=context
+            )
+        else:
+            connection = http_connection(parts.hostname, parts.port, timeout)
     target = parts.path + (f"?{parts.query}" if parts.query else "")
     try:
         connection.request(method, target, body=body, headers=headers)

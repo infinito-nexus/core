@@ -10,6 +10,7 @@ incus:
       enabled: false
   requires_devices:
     - /dev/kvm
+    - /dev/vhost-vsock
   bond: 1
   enabled: true
   shared: true
@@ -19,6 +20,7 @@ incus:
   mem_limit: "1g"
   pids_limit: 1024
   lifecycle: pre-alpha
+  source: distribution
   storage_pool:
     name: agents
     driver: btrfs
@@ -36,7 +38,7 @@ incus:
     enabled: false
     listen: "[::]:8443"
     allowed_sources: []
-  remote_token_expiry: 1h
+  remote_token_expiry: 1H
   workspaces:
     enabled: false
     bridge_prefix: wsbr

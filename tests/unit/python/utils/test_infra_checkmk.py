@@ -1,3 +1,4 @@
+# covers: utils/cache/evict.py utils/infra_checkmk.py utils/infra_tools.py utils/runner/checkmk_local_check.py
 from __future__ import annotations
 
 import tempfile

@@ -20,6 +20,7 @@
     src: migrate.env.j2
     dest: "{{ [STALWART_MIGRATE_DIR, 'migrate.env'] | path_join }}"
     mode: "0600"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📄 Install the migration script"
   stack_host_copy:

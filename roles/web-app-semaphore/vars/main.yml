@@ -4,9 +4,13 @@ application_id: "web-app-semaphore"
 SEMAPHORE_SERVICE: "semaphore"
 SEMAPHORE_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 SEMAPHORE_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.name') }}"
-SEMAPHORE_SERVER_IMAGE: >-
-  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version')
+SEMAPHORE_VERSION: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version') }}"
+SEMAPHORE_BUILDER_IMAGE: >-
+  {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.builder_image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~
+  '.builder_version')
   }}
+SEMAPHORE_SOURCE_URL: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_url') | replace('{version}', SEMAPHORE_VERSION) }}"
+SEMAPHORE_SOURCE_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.source_sha256') }}"
 SEMAPHORE_DOMAIN: "{{ lookup('domain', application_id) }}"
 SEMAPHORE_WEB_ROOT: "{{ lookup('tls', SEMAPHORE_DOMAIN, 'url.origin') }}"
 SEMAPHORE_ONION_DOMAIN: "{{ lookup('network_siblings', SEMAPHORE_DOMAIN) | in_network('tor') | reject('equalto', SEMAPHORE_DOMAIN) | first | default('') }}"
@@ -35,10 +39,17 @@ SEMAPHORE_ACCESS_KEY_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.c
 SEMAPHORE_COOKIE_HASH: "{{ lookup('config', application_id, 'secrets.credentials.cookie_hash') | regex_replace('^base64:', '') }}"
 SEMAPHORE_COOKIE_ENCRYPTION: "{{ lookup('config', application_id, 'secrets.credentials.cookie_encryption') | regex_replace('^base64:', '') }}"
 
-SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'web-app-semaphore-breakglass').username }}"
-SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
-SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'web-app-semaphore-breakglass').email }}"
+SEMAPHORE_ADMIN_USERNAME: "{{ lookup('users', 'breakglass-admin').username }}"
+SEMAPHORE_ADMIN_PASSWORD: "{{ lookup('users', 'breakglass-admin').password }}"
+SEMAPHORE_ADMIN_EMAIL: "{{ lookup('users', 'breakglass-admin').email }}"
 SEMAPHORE_ADMIN_NAME: "Semaphore Break-glass Admin"
+SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+SEMAPHORE_BREAKGLASS_TOKEN_ENABLED: "{{ SEMAPHORE_BREAKGLASS_TOKEN_RUNTIME | bool and not (SEMAPHORE_LOGIN_FORM | bool) }}"
+SEMAPHORE_BREAKGLASS_TOKEN_NAME: "e2e-breakglass"
+SEMAPHORE_BREAKGLASS_TOKEN_TTL: "24h"
+SEMAPHORE_BREAKGLASS_TOKEN_VAULTED: >-
+  {{ (groups.get('web-app-openbao') or []) | length > 0
+     and lookup('config', 'web-app-openbao', 'services.semaphore.enabled') | bool }}
 
 SEMAPHORE_OIDC_ADMIN_LOGIN: "{{ lookup('users', 'platform_administrator').username }}"
 SEMAPHORE_OIDC_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
@@ -59,7 +70,7 @@ SEMAPHORE_OIDC_PROVIDER: >-
        "username_claim": OIDC.ATTRIBUTES.USERNAME,
        "email_claim":    lookup('template', lookup('path_absolute', 'roles', application_id, 'templates/oidc/email_claim.j2')) | trim,
        "name_claim":     OIDC.ATTRIBUTES.NAME,
-       "scopes":         ["openid", "profile", "email"]
+       "scopes":         ["openid", "profile", "email", "organization:*"]
      } }}
 SEMAPHORE_OIDC_PROVIDERS: >-
   {{ {SEMAPHORE_OIDC_PROVIDER_ID: SEMAPHORE_OIDC_PROVIDER}
@@ -184,6 +195,7 @@ SEMAPHORE_PROVISION_RUNNER_ENV_FILE: "{{ lookup('container', application_id, 'di
 SEMAPHORE_EXPORT_RUNNER_SERVICE: "export-runner"
 SEMAPHORE_EXPORT_RUNNER_ENABLED: "{{ lookup('config', application_id, 'services.export-runner.enabled') | bool }}"
 SEMAPHORE_EXPORT_RUNNER_ENV_FILE: "{{ lookup('container', application_id, 'directories.env') }}{{ SEMAPHORE_EXPORT_RUNNER_SERVICE }}.env"
+SEMAPHORE_EXPORT_RUNNER_HOME: "{{ lookup('volume', application_id, 'semaphore_export_runner_home').target }}"
 SEMAPHORE_EXPORT_NETWORK: "export"
 SEMAPHORE_EXPORT_NETWORKS: "{{ [SEMAPHORE_EXPORT_NETWORK] if SEMAPHORE_EXPORT_RUNNER_ENABLED | bool else [] }}"
 SEMAPHORE_EXPORT_EGRESS_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'export-egress' ] | path_join }}"
@@ -195,6 +207,8 @@ SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphor
 SEMAPHORE_RUNNER_SOURCE_GLOBS:
   - "shell/repository/*"
   - "shell/opentofu/*"
+  - "shell/runner/*"
+  - "runner/patch/*"
   - "python/*"
   - "python/bao/*"
   - "python/provision/*"
@@ -236,7 +250,10 @@ SEMAPHORE_KEEPASSXC_URL: >-
      | replace('{version}', SEMAPHORE_KEEPASSXC_VERSION) }}
 SEMAPHORE_KEEPASSXC_SHA256: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_RUNNER_SERVICE ~ '.keepassxc_sha256_' ~ SEMAPHORE_RUNNER_ARCHITECTURE) }}"
 SEMAPHORE_RUNNER_INPUTS:
-  SEMAPHORE_SERVER_IMAGE: "{{ SEMAPHORE_SERVER_IMAGE }}"
+  SEMAPHORE_BUILDER_IMAGE: "{{ SEMAPHORE_BUILDER_IMAGE }}"
+  SEMAPHORE_SOURCE_URL: "{{ SEMAPHORE_SOURCE_URL }}"
+  SEMAPHORE_SOURCE_SHA256: "{{ SEMAPHORE_SOURCE_SHA256 }}"
+  SEMAPHORE_VERSION: "{{ SEMAPHORE_VERSION }}"
   SEMAPHORE_OPENTOFU_URL: "{{ SEMAPHORE_OPENTOFU_URL }}"
   SEMAPHORE_OPENTOFU_SHA256: "{{ SEMAPHORE_OPENTOFU_SHA256 }}"
   SEMAPHORE_OPENTOFU_PLATFORM: "{{ SEMAPHORE_OPENTOFU_PLATFORM }}"
@@ -360,11 +377,14 @@ SEMAPHORE_WORKSPACES_REPOSITORY_BRANCH: "main"
 SEMAPHORE_WORKSPACES_INVENTORY_FILE: "workspaces.yml"
 SEMAPHORE_WORKSPACES_PRIVATE_KEY: "{{ SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else SEMAPHORE_DEPLOY_PRIVATE_KEY }}"
 SEMAPHORE_WORKSPACES_KEY_NAME: "{{ SEMAPHORE_DEPLOY_KEY_PREFIX }}{{ (SEMAPHORE_WORKSPACES_PRIVATE_KEY | ssh_public_key | hash('sha256'))[:12] }}"
-SEMAPHORE_WORKSPACES_KNOWN_HOSTS: "{{ [SEMAPHORE_PLATFORM_HOST_KEY_LINE] if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else [] }}"
+SEMAPHORE_WORKSPACES_KNOWN_HOSTS: >-
+  {{ [SEMAPHORE_PLATFORM_HOST_KEY_LINE] + semaphore_deploy_fixture_node_host_keys
+     if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else [] }}
 SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID: "{{ lookup('config', application_id, 'services.semaphore.workspaces.invite_client_id') }}"
 SEMAPHORE_WORKSPACES_MEMBERS_CLIENT_ID: "workspace-members"
 SEMAPHORE_WORKSPACES_BAO_ROLE: "members"
 SEMAPHORE_STORE_CREDENTIALS_BAO_ROLE: "store-credentials"
+SEMAPHORE_STORE_ROTATION_TIMEOUT: 600
 SEMAPHORE_TASK_ENTITIES_BAO_ROLE: "task-entities"
 SEMAPHORE_WORKSPACES_FIXTURE_BAO_ROLE: "workspace-fixture"
 SEMAPHORE_DEPLOY_FIXTURE_BAO_MOUNT: "platform"
@@ -402,13 +422,14 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   KC_INVITE_CLIENT_ID: "{{ SEMAPHORE_WORKSPACES_INVITE_CLIENT_ID }}"
   KC_RBAC_GROUP_ROOT: "{{ RBAC.GROUP.NAME }}"
   KC_SIGN_IN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
+  KC_EMAIL_CLAIM_SOURCE: "{{ OIDC.EMAIL.CLAIM_SOURCE }}"
   BAO_ADDR: "{{ lookup('tls', lookup('domain', 'web-app-openbao'), 'url.origin') }}"
   BAO_ROLE: "{{ SEMAPHORE_WORKSPACES_BAO_ROLE }}"
   BAO_STORE_CREDENTIALS_ROLE: "{{ SEMAPHORE_STORE_CREDENTIALS_BAO_ROLE }}"
   BAO_TASK_ENTITIES_ROLE: "{{ SEMAPHORE_TASK_ENTITIES_BAO_ROLE }}"
   BAO_JWT_TOKEN_TTLS: "{{ lookup('config', 'web-app-openbao', 'services.openbao.workspaces.token_ttl') | to_json }}"
   BAO_FIXTURE_ROLE: "{{ SEMAPHORE_WORKSPACES_FIXTURE_BAO_ROLE if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else '' }}"
-  BAO_CACERT: "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
+  BAO_CACERT: "{{ CA_TRUST.inject_cert_container if lookup('ca_injected', application_id) else '' }}"
   SEMAPHORE_API_URL: "{{ SEMAPHORE_RUNNER_SERVER_URL }}/api"
   SEMAPHORE_ADMIN_USERNAME: "{{ SEMAPHORE_ADMIN_USERNAME }}"
   SEMAPHORE_API_TOKEN_NAME: "{{ SEMAPHORE_API_TOKEN_NAME }}"
@@ -417,6 +438,7 @@ SEMAPHORE_WORKSPACES_VARIABLES:
   SEMAPHORE_DB_PORT: "{{ lookup('database', application_id, 'port') }}"
   SEMAPHORE_DB: "{{ lookup('database', application_id, 'name') }}"
   SEMAPHORE_DB_USER: "{{ lookup('database', application_id, 'username') }}"
+SEMAPHORE_RUNNER_ONION_PEERS: "{{ [SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR] if SEMAPHORE_WORKSPACES_ENABLED | bool else [] }}"
 SEMAPHORE_PROVISION_VARIABLES:
   BAO_ADDR: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
   PROVISION_CA_FILE: "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"
@@ -456,27 +478,38 @@ SEMAPHORE_EXPORT_S3_LOGIN:
     secret_key: "{{ lookup('config', application_id, 'secrets.credentials.export_s3_secret_key') }}"
 SEMAPHORE_EXPORT_EGRESS:
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_KEYCLOAK_URL | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('hostname') }}"
-    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('port') | default(443, true) }}"
+    port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | origin_port }}"
+    connect: "{{ (SEMAPHORE_EXPORT_VARIABLES.EXPORT_S3_ENDPOINT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_HOST }}"
     port: "{{ SEMAPHORE_EXPORT_VARIABLES.EXPORT_MAIL_PORT }}"
-SEMAPHORE_SERVER_EGRESS:
-  host: "{{ SEMAPHORE_WEB_ROOT | urlsplit('hostname') }}"
-  port: "{{ SEMAPHORE_WEB_ROOT | urlsplit('port') | default(443, true) }}"
-SEMAPHORE_EXPORT_PROXY: "{{ SEMAPHORE_EXPORT_EGRESS + [SEMAPHORE_SERVER_EGRESS] }}"
+    connect: true
+SEMAPHORE_EXPORT_PROXY: "{{ SEMAPHORE_EXPORT_EGRESS }}"
+SEMAPHORE_EXPORT_PINS: "{{ query('container_extra_hosts', onion_peers=SEMAPHORE_EXPORT_PROXY | map(attribute='host') | list, entries_only=True, resolved=True) }}"
 SEMAPHORE_STORE_ACCOUNT:
   username: "store"
   name: "Store"
   email: "store@semaphore.invalid"
 SEMAPHORE_WORKSPACES_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'workspaces' ] | path_join }}"
+# nocheck: users-from-meta Gitea organization owning the workspace repositories, no system or container user
 SEMAPHORE_WORKSPACES_GITEA_OWNER: "workspaces"
 SEMAPHORE_WORKSPACES_SKIP: >-
   {{ 'the inventory declares no services.semaphore.workspaces' if not SEMAPHORE_WORKSPACES_ENABLED | bool
      else 'SSO is off, and every workspace signs in through it' if not SEMAPHORE_OIDC_ENABLED | bool
      else '' }}
+SEMAPHORE_WORKSPACES_SURVIVAL_SUITE: "workspace-survival"
+SEMAPHORE_WORKSPACES_SUITES: >-
+  {{ lookup('config', application_id, 'services.semaphore.workspaces.suites') if DEPLOY_RUNS_WORKSPACE_SPECS | bool
+     else lookup('config', application_id, 'services.semaphore.workspaces.suites') | select('equalto', SEMAPHORE_WORKSPACES_SURVIVAL_SUITE) | list }}
+SEMAPHORE_EGRESS_CHECK_SKIP: >-
+  {{ SEMAPHORE_WORKSPACES_SKIP if SEMAPHORE_WORKSPACES_SKIP
+     else '' if 'workspace-runners-2' in SEMAPHORE_WORKSPACES_SUITES
+     else 'this deploy leaves out the workspace-runners-2 suite, whose egress spec the check reads' }}
 SEMAPHORE_WORKSPACE_ALIAS: "ws-{{ WORKSPACE }}"
 SEMAPHORE_WORKSPACE_REPOSITORY_URL: >-
   ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}/{{ SEMAPHORE_WORKSPACES_GITEA_OWNER
@@ -493,6 +526,7 @@ SEMAPHORE_WORKSPACE_CORE_PICKS: >-
 SEMAPHORE_WORKSPACE_RUNNER_BASE: "{{ WORKSPACE_CORE_BASE if WORKSPACE_CORE_BASE else SOFTWARE_IMAGE ~ ':v' ~ WORKSPACE_CORE_VERSION }}"
 SEMAPHORE_WORKSPACE_RUNNER_TAG_PREFIX: "{{ SEMAPHORE_WORKSPACE_ALIAS }}-"
 SEMAPHORE_WORKSPACE_RUNNER_IMAGE_TAG: "{{ SEMAPHORE_WORKSPACE_RUNNER_TAG_PREFIX }}{{ SEMAPHORE_WORKSPACE_RUNNER_BASE | regex_replace('^.*:', '') }}"
+# nocheck: users-from-meta workspace runner account whose uid each workspace allocates at deploy time from SEMAPHORE_WORKSPACE_UID_BASE, so no fixed meta/users.yml uid exists
 SEMAPHORE_WORKSPACE_USER: "runner"
 SEMAPHORE_WORKSPACE_HOME: "/home/{{ SEMAPHORE_WORKSPACE_USER }}"
 SEMAPHORE_WORKSPACE_UID_BASE: 64200
@@ -527,6 +561,8 @@ SEMAPHORE_RUNNER_PROXY_ENV:
   HTTPS_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   HTTP_PROXY: "http://{{ SEMAPHORE_WORKSPACE_EGRESS }}"
   NO_PROXY: ""
+SEMAPHORE_RUNNER_IMAGE_ENV:
+  - INFINITO_SRC_DIR
 SEMAPHORE_WORKSPACE_NETWORK: "workspace"
 SEMAPHORE_EGRESS_CLOSED: >-
   {{ (SEMAPHORE_WORKSPACE_CLOSED
@@ -541,13 +577,21 @@ SEMAPHORE_WORKSPACE_CLOSED:
   - "0.0.0.0/8"
 SEMAPHORE_WORKSPACE_PLATFORM:
   - host: "{{ SEMAPHORE_DOMAIN }}"
-    port: 443
+    port: "{{ SEMAPHORE_WEB_ROOT | origin_port }}"
+    connect: "{{ (SEMAPHORE_WEB_ROOT | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
-    port: 443
+    port: "{{ lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | origin_port }}"
+    connect: "{{ (lookup('tls', lookup('domain', 'web-app-gitea'), 'url.origin') | urlsplit('scheme')) == 'https' }}"
   - host: "{{ lookup('domain', 'web-app-gitea') }}"
     port: "{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}" # nocheck: lookup-config-path  read only when SEMAPHORE_WORKSPACES_ENABLED, which needs Gitea for the workspace repositories
+    connect: true
   - host: "{{ lookup('domain', 'web-app-openbao') }}"
-    port: 443
+    port: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | origin_port }}"
+    connect: "{{ (SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR | urlsplit('scheme')) == 'https' }}"
+SEMAPHORE_WORKSPACE_PINS: >-
+  {{ query('container_extra_hosts',
+           onion_peers=SEMAPHORE_WORKSPACE_PLATFORM | map(attribute='host') | list,
+           entries_only=True, resolved=True) }}
 
 SEMAPHORE_DEPLOY_FIXTURE_ENABLED: >-
   {{ RUNTIME in ['dev', 'act', 'github']
@@ -559,12 +603,17 @@ SEMAPHORE_DEPLOY_FIXTURE_APPLICATION: "web-svc-html"
 SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_ROLES:
   - "{{ SEMAPHORE_DEPLOY_FIXTURE_APPLICATION }}"
   - "web-app-keycloak"
+SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE: "{{ lookup('config', 'svc-net-tor', 'services.tor.node', '') }}"
 SEMAPHORE_DEPLOY_FIXTURE_KEYCLOAK:
   realm: "{{ SOFTWARE_DOMAIN }}"
   admin_username: "{{ OIDC.ADMIN.USERNAME }}"
-  host_label: "{{ lookup('domain', 'web-app-keycloak') | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}"
-# nocheck: literal-protocol-lookup  SEMAPHORE_DEPLOY_FIXTURE_VARS pins TLS_MODE self_signed on the target, so it serves https whatever TLS posture this stack runs
-SEMAPHORE_DEPLOY_FIXTURE_URL: "https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION) }}"
+  host_label: >-
+    {{ lookup('domain', 'web-app-keycloak')
+       | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE)
+       | regex_replace('[.]' ~ (DOMAIN_PRIMARY | regex_escape) ~ '$', '') }}
+SEMAPHORE_DEPLOY_FIXTURE_URL: >-  # nocheck: literal-protocol-lookup  SEMAPHORE_DEPLOY_FIXTURE_VARS pins TLS_MODE self_signed on the target, so it serves https whatever TLS posture this stack runs
+  https://{{ lookup('domain', SEMAPHORE_DEPLOY_FIXTURE_APPLICATION)
+  | network_sibling('clearnet', DOMAIN_PRIMARY, SEMAPHORE_DEPLOY_FIXTURE_TOR_NODE) }}
 SEMAPHORE_DEPLOY_FIXTURE_MARKER: ".infinito-fixture"
 SEMAPHORE_DEPLOY_FIXTURE_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_REPOSITORY_PATH: "{{ SEMAPHORE_DEPLOY_REPOSITORY_URL | urlsplit('path') | regex_replace('^/', '') | regex_replace('[.]git$', '') }}"
@@ -578,6 +627,12 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
   TLS_MODE: "self_signed"
   DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
   SYS_SVC_SSHD_PERMIT_ROOT_LOGIN: "prohibit-password"
+  applications:
+    sys-svc-sshd:
+      services:
+        svc-sshd:
+          debug:
+            enabled: true
   users:
     root:
       authorized_keys:
@@ -590,11 +645,40 @@ SEMAPHORE_DEPLOY_FIXTURE_VARS:
 SEMAPHORE_DEPLOY_FIXTURE_FINGERPRINT: >-
   {{ [SEMAPHORE_DEPLOY_REPOSITORY_KEY, SEMAPHORE_DEPLOY_VAULT_PASSWORD, SEMAPHORE_DEPLOY_FIXTURE_HOST,
       SEMAPHORE_DEPLOY_FIXTURE_APPLICATION, SEMAPHORE_DEPLOY_FIXTURE_VARS,
-      semaphore_deploy_fixture_platform_files] | to_json | hash('sha256') }}
+      semaphore_deploy_fixture_platform_files, semaphore_deploy_fixture_node_files] | to_json | hash('sha256') }}
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST: "platform"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES: >-
+  {{ dict(groups['svc-swarm-node'] | zip(groups['svc-swarm-node'])) if IS_SWARM_MODE | bool
+     else {STACK_HOST: SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_HOST} }}
+SEMAPHORE_DEPLOY_FIXTURE_NODE_GROUPS:
+  - "svc-swarm-node"
+  - "svc-swarm-manager"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NAME: "{{ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES[STACK_HOST] }}"
+SEMAPHORE_DEPLOY_FIXTURE_NODE_CONNECTIONS: "{{ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_NODES | semaphore_fixture_node_connections(hostvars, STACK_HOST) }}"
 SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CONNECTION:
   ansible_host: "{{ SEMAPHORE_APP_CONTROL_HOST }}"
   ansible_connection: "ssh"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_PINNED:
+  RUNTIME: "{{ RUNTIME }}"
+  DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+  networks:
+    internet:
+      ip4: "{{ networks.internet.ip4 }}"
+      ip6: "{{ networks.internet.ip6 }}"
+      dns: "{{ networks.internet.dns }}"
+  BUILDKIT_ENABLED: "{{ BUILDKIT_ENABLED | bool }}"
+  CA_CONTAINER_ENABLED: "{{ CA_CONTAINER_ENABLED | bool }}"
+  SOFTWARE_IMAGE: "{{ SOFTWARE_IMAGE }}"
+  INFINITO_IMAGE_TAG: "{{ INFINITO_IMAGE_TAG }}"
+  INFINITO_PULL_POLICY: "{{ INFINITO_PULL_POLICY }}"
+  INFINITO_GHCR_MIRROR_PREFIX: "{{ INFINITO_GHCR_MIRROR_PREFIX }}"
+  INFINITO_GHCR_MIRROR_REPOSITORY: "{{ INFINITO_GHCR_MIRROR_REPOSITORY }}"
+SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_UNPINNED:
+  - "API.*.api_key"
+  - "MAIL_PRODUCTION_*"
+  - "test_e2e_playwright_keep"
+  - "applications.*.services.*.artefact_base"
+  - "applications.*.services.*.package_cache"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_ssh_key') }}"
 SEMAPHORE_DEPLOY_FIXTURE_ROOT_PUBLIC_KEY: "{{ SEMAPHORE_DEPLOY_FIXTURE_ROOT_PRIVATE_KEY | ssh_public_key }}"
 SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.fixture_workspace_ssh_key') }}"

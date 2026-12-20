@@ -1,3 +1,4 @@
+# covers: utils/networks/tor_egress.py
 """Matching, precedence and validation of the Tor egress lists.
 
 The route decides only what no list matches, ``except`` only narrows its own

@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/ci_state.py agents/routines/tools/log_scan.py
 """Unit test: the CI-state checks on recorded run records and a job log - stale
 heads, inherited checks, idle rounds, live runs, unattributed failures and the
 re-run command."""

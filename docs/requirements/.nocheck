@@ -1,1 +1,2 @@
+# nocheck: clean.folder-items -- pull requests, issues and the i8-requirement skills link each requirement as docs/requirements/NNN-topic.md, so moving files into subfolders breaks every link already published
 # nocheck: prefix-grouped-files

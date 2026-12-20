@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """The served_domains lookup resolves member hosts without ever failing a play."""
 
 from __future__ import annotations

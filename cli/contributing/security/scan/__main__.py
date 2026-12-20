@@ -205,9 +205,7 @@ def scan_tree(
     scanners = [engine for engine, lines in databases.items() if not lines]
 
     pending = [
-        target
-        for target in targets
-        if not all(path.is_file() for path in p.sbom_paths(layout, target))
+        target for target in targets if not p.reusable(p.sbom_paths(layout, target))
     ]
     results = p.run_lanes(
         [[sbom_step(p, layout, target, sources[target.ref])] for target in pending],
@@ -231,12 +229,15 @@ def scan_tree(
             lanes.append([grype_step(p, layout, target)])
     if "osv" in scanners and ready:
         for target in ready:
-            cdx = p.sbom_paths(layout, target)[1]
+            syft, cdx = (
+                json.loads(read_text(str(path)))
+                for path in p.sbom_paths(layout, target)
+            )
             (layout.work / f"{target.key}.osv.cdx.json").write_text(
-                json.dumps(p.osv_sbom(json.loads(read_text(str(cdx))))),
+                json.dumps(p.osv_sbom(cdx, syft)),
                 encoding="utf-8",
             )
-        lanes.append([p.osv_sbom_step(layout, images["osv"], ready, config)])
+        lanes.append([p.osv_sbom_step(layout, images["osv"], ready, config.db_update)])
     errors += p._flat(p.run_lanes(lanes, runner, config.workers, layout))
 
     findings = []
@@ -324,8 +325,11 @@ def scan_config(p: ModuleType, workers: int):
             "severity": runtime["severity"],
             "fixed_only": runtime["fixed_only"],
             "workers": workers,
+            "cpus": None,
+            "mem_limit": None,
             "db_update": True,
             "trivy_unmatched_os": services["trivy"]["unmatched_os"],
+            "osv_db_max_age_hours": services["osv"]["db_max_age_hours"],
         }
     )
 
@@ -366,6 +370,8 @@ def main(argv=None) -> int:
     try:
         layout = p.Layout(
             runtime=user_runtime(),
+            cpus=config.cpus,
+            mem_limit=config.mem_limit,
             databases=cache / "db",
             sbom=cache / "sbom",
             work=work,
@@ -375,7 +381,7 @@ def main(argv=None) -> int:
         findings, scan_errors = scan_tree(
             p, targets, sources, config, layout, p.default_runner
         )
-        p.prune_sboms(layout, targets)
+        p.prune_sboms(layout)
     finally:
         shutil.rmtree(work)
     errors += scan_errors
