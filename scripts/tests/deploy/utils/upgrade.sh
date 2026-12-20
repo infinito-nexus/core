@@ -55,3 +55,14 @@ upgrade_swarm_networks() {
 		INFINITO_CONTAINER="${node}" upgrade_networks
 	done
 }
+
+# Param: $1 directory that receives <node>/opt/compose/<stack>/compose.yml of every swarm node
+upgrade_swarm_stack_files() {
+	local node
+	for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+		mkdir -p "${1}/${node}"
+		docker exec "${node}" sh -c \
+			'cd / && find opt/compose -mindepth 2 -maxdepth 2 -name compose.yml | tar -cf - -T -' |
+			tar -C "${1}/${node}" -xf -
+	done
+}
