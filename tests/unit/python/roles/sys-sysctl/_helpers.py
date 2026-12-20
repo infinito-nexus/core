@@ -15,7 +15,7 @@ from pathlib import Path
 import ansible_collections.ansible.posix as ansible_posix
 from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.module_utils.testing import patch_module_args
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
@@ -112,7 +112,10 @@ _SPEC.loader.exec_module(SYSCTL)
 
 
 def _env():
-    env = Environment(undefined=StrictUndefined, autoescape=False)  # noqa: S701 - renders ansible expressions, not markup
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.filters["path_join"] = lambda parts: posixpath.join(*parts)
     env.filters["dirname"] = posixpath.dirname
     env.filters["bool"] = boolean

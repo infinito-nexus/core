@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from cli.meta.roles.applications.complexity.model import ComplexityRow
 from cli.meta.roles.applications.complexity.reach import Rounds
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
     ROLE_FILE_VARS_MAIN,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from cli.meta.roles.applications.complexity.model import ComplexityRow
 
 
 def _mk_role(
