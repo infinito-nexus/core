@@ -139,4 +139,5 @@ jobs:
           UPDATE_PR_TITLE: "i18n(${{ matrix.code }}): machine-translate the new and outdated entries"
           UPDATE_PR_BODY: "Machine translation of the entries #${{ github.event.pull_request.number }} left empty or fuzzy in `locale/${{ matrix.code }}`. Produced by LibreTranslate; review before merging."
           UPDATE_BASE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          UPDATE_PINS: fixed
         run: bash scripts/github/update/open/pr.sh "locale/${{ matrix.code }}"

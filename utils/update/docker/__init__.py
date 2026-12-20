@@ -11,6 +11,8 @@ matching ``version:`` line; registry lookups live in
 
 Suppress a check by placing ``# nocheck: docker-version`` on the line
 directly above the ``version:`` key, or above a compose service's ``image:``.
+A pin declared ``# nocheck: rolling`` there moves only in the rolling run, see
+:mod:`utils.update.rolling`.
 
 A ``version`` that names its own upstream in an ``update:`` block belongs to
 :mod:`utils.update.source` and is not collected here.
@@ -57,6 +59,7 @@ from utils.update.docker.compose import (
     suppressed_compose_services,
     update_compose_images,
 )
+from utils.update.docker.selection import KEY_RE, selected_entries
 from utils.update.docker.tags import (
     fetch_dockerhub_tags,
     fetch_ghcr_tags,
@@ -71,7 +74,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-_KEY_RE = re.compile(r"^(?P<indent>\s*)(?P<key>[A-Za-z0-9_-]+):(?P<rest>.*)$")
 _VERSION_VALUE_RE = re.compile(
     r"^(?P<prefix>\s*version\s*:\s*)"
     r"(?P<quote>[\"']?)(?P<value>[^\"'#\s]+)(?P=quote)"
@@ -225,14 +227,44 @@ def _registry_cursor(version: str) -> str | None:
     return "v" if version.startswith("v") else None
 
 
-def find_outdated_updates(repo_root: Path) -> list[DockerImageVersionUpdate]:
-    return outdated(collect_entries(repo_root))
+def find_outdated_updates(repo_root: Path, pins: str) -> list[DockerImageVersionUpdate]:
+    """Return the bumps due for the role pins the run's mode selects.
+
+    Args:
+        repo_root: repository root holding ``roles/``.
+        pins: the run's mode from :data:`utils.update.rolling.MODES`.
+    """
+    return outdated(selected_entries(collect_entries(repo_root), pins))
 
 
 def find_outdated_compose_updates(
-    repo_root: Path, tracked: Iterable[str]
+    repo_root: Path, tracked: Iterable[str], pins: str
 ) -> list[DockerImageVersionUpdate]:
-    return outdated(collect_compose_entries(repo_root, tracked))
+    """Return the bumps due for the compose pins the run's mode selects.
+
+    Args:
+        repo_root: repository root the tracked paths are relative to.
+        tracked: repository-relative paths of the tracked files.
+        pins: the run's mode from :data:`utils.update.rolling.MODES`.
+    """
+    return outdated(selected_entries(collect_compose_entries(repo_root, tracked), pins))
+
+
+def fetch_image_tags(image: str, version: str) -> list[str]:
+    """Args:
+        image: image name, with or without registry host.
+        version: the pinned tag, which seeds the generic v2 tag scan.
+
+    Returns:
+        Every tag the image's registry lists.
+    """
+    if is_dockerhub(image):
+        return fetch_dockerhub_tags(image)
+    if is_ghcr(image):
+        return fetch_ghcr_tags(image)
+    if is_mcr(image):
+        return fetch_mcr_tags(image)
+    return fetch_registry_tags(image, last=_registry_cursor(version))
 
 
 def _follow_config(entry: DockerImageVersionEntry) -> object:
@@ -253,13 +285,7 @@ def outdated(entries: list[DockerImageVersionEntry]) -> list[DockerImageVersionU
 
     def _fetch(item: tuple[str, str]) -> tuple[str, list[str]]:
         image, version = item
-        if is_dockerhub(image):
-            return image, fetch_dockerhub_tags(image)
-        if is_ghcr(image):
-            return image, fetch_ghcr_tags(image)
-        if is_mcr(image):
-            return image, fetch_mcr_tags(image)
-        return image, fetch_registry_tags(image, last=_registry_cursor(version))
+        return image, fetch_image_tags(image, version)
 
     image_versions: dict[str, str] = {}
     for entry in entries:
@@ -400,7 +426,7 @@ def update_config_versions(config_path: Path, service_versions: dict[str, str]) 
     current_service_indent: int | None = None
 
     for index, line in enumerate(lines):
-        match = _KEY_RE.match(line)
+        match = KEY_RE.match(line)
         if match is None:
             continue
 

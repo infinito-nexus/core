@@ -10,7 +10,7 @@ from utils.cache.yaml import load_yaml
 from utils.docker.registry import manifest_exists
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
-from utils.update import checksum
+from utils.update import checksum, rolling
 from utils.update.addons import GITHUB_RELEASES_CATALOG, iter_addon_files
 from utils.update.base import is_maintained, is_semver, newer_version
 from utils.update.pins import archive_index, bump_archive, key_line, top_level_line
@@ -346,9 +346,21 @@ def outdated(
     return updates
 
 
-def find_outdated_updates(repo_root: Path) -> list[VersionSourceUpdate]:
-    """Return every declared source that moved ahead of its pin."""
-    return outdated(collect_entries(repo_root), repo_root)
+def find_outdated_updates(repo_root: Path, pins: str) -> list[VersionSourceUpdate]:
+    """Return every declared source that moved ahead of its pin.
+
+    Args:
+        repo_root: repository root.
+        pins: the run's mode from :data:`utils.update.rolling.MODES`; only
+            the pins :func:`utils.update.rolling.selected` keeps are looked up.
+    """
+    rolling.require(pins)
+    entries = [
+        entry
+        for entry in collect_entries(repo_root)
+        if rolling.selected(pins, rolling.declared_at(entry.config_path, entry.line))
+    ]
+    return outdated(entries, repo_root)
 
 
 def apply_updates(updates: Iterable[VersionSourceUpdate]) -> list[Path]:

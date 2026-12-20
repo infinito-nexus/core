@@ -8,7 +8,7 @@ Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`) 
 
 ## Docker images
 
-`python -m cli.contributing.update.docker` bumps the semver `version:` of every `image` in `roles/*/meta/services.yml`; with `--compose` it bumps the tag of every `image:` literal in the compose files instead, under the same version policy (same depth and flavor, release groups held per file, `# nocheck: docker-version` above `image:` freezes a pin).
+`python -m cli.contributing.update.docker --pins fixed` bumps the semver `version:` of every `image` in `roles/*/meta/services.yml`; with `--compose` it bumps the tag of every `image:` literal in the compose files instead, under the same version policy (same depth and flavor, release groups held per file, `# nocheck: docker-version` above `image:` freezes a pin).
 
 A compose file is recognized by its content, not its name: a tracked `.yml` or `.yaml` file whose top level holds a `services` mapping with at least one `image` string. An `image:` that interpolates a variable, carries no tag or is pinned by digest is left alone. Three kinds of file never reach the compose updater:
 
@@ -20,7 +20,7 @@ A compose file is recognized by its content, not its name: a tracked `.yml` or `
 
 ## Repository refs
 
-`python -m cli.contributing.update.repository` bumps every `ref:` that sits next to a `repository:` in `roles/*/meta/services.yml` or `roles/*/meta/addons/*.yml`, at any depth, an addon's `config` included:
+`python -m cli.contributing.update.repository --pins fixed` bumps every `ref:` that sits next to a `repository:` in `roles/*/meta/services.yml` or `roles/*/meta/addons/*.yml`, at any depth, an addon's `config` included:
 
 | `ref:`                 | Moves to                                    | Reads                                        |
 | ---------------------- | ------------------------------------------- | -------------------------------------------- |
@@ -28,9 +28,17 @@ A compose file is recognized by its content, not its name: a tracked `.yml` or `
 | full 40-hex commit SHA | the newest release tag that contains it     | `git ls-remote --tags`, treeless `git fetch` |
 | same, no such release  | the tip of the default branch               | `git ls-remote <repository> HEAD`            |
 
-A branch name and a short SHA stay as they are. `# nocheck: repository-version` on the line above `ref:` freezes a pin. Each repository is queried once per run and lookup, and a failed query leaves its pins untouched. The `update-repository-refs` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and `tests/external/update/repository/` warns about pending bumps and fails on a commit SHA that a release tag already contains. A pin newer than the newest release keeps following the tip, so no pin moves back to an older release.
+A branch name and a short SHA stay as they are. `# nocheck: repository-version` on the line above `ref:` freezes a pin; a commit declared `# nocheck: rolling` moves only in the rolling run. Each repository is queried once per run and lookup, and a failed query leaves its pins untouched. The `update-repository-refs` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and `tests/external/update/repository/` warns about pending bumps and fails on a commit SHA that a release tag already contains. A pin newer than the newest release keeps following the tip, so no pin moves back to an older release.
 
-Every update PR carries the label `⬆️ update` and one of `🔴 major`, `🟡 minor` or `🟢 patch`: the highest step among its changed versions, read by [level.py](../../../utils/update/level.py). A change that is no number step (a commit SHA, a SHA moving to a tag) counts as `🔴 major`. A sha256 digest swapped in the same hunk as a version step takes that step's level; a digest changed or dropped on its own counts as `🔴 major`.
+Every update PR carries the label `⬆️ update` and one of `🔴 major`, `🟡 minor` or `🟢 patch`: the highest step among its changed versions, read by [level.py](../../../utils/update/level.py). A change that is no number step (a commit SHA, a SHA moving to a tag) counts as `🔴 major`. A sha256 digest swapped in the same hunk as a version step takes that step's level; a digest changed or dropped on its own counts as `🔴 major`. A PR of the rolling run carries `🌀 rolling` instead of a level, see [Rolling pins](#rolling-pins).
+
+## Rolling pins
+
+A pin whose upstream moves it under the same value is rolling: a branch `ref:` (also one named like a release under `ref_kind: branch`), a commit that follows the default branch's tip, an image tag such as `latest` or `stable`. It is declared with `# nocheck: rolling -- <reason>` on the pin's line or the line above, see [suppression.md](../../../docs/contributing/actions/testing/suppression.md). [rolling.py](../../../utils/update/rolling.py) holds the marker and the run modes, [inventory.py](../../../utils/update/inventory.py) lists every pin of the four kinds (repository ref, image `version`, compose `image:` literal, `update:` source).
+
+The `docker`, `repository` and `source` updaters take a required `--pins fixed|rolling`; the shims under `scripts/github/update/` pass it from the environment variable `UPDATE_PINS` and abort without it. `fixed` skips every declared pin, `rolling` moves declared pins only. `.github/workflows/cron-update.yml` sets `UPDATE_PINS` once for the run: `rolling` for the daily `0 0 * * *` schedule, `fixed` for the weekly `0 0 * * 6` schedule, a push and a manual dispatch. The jobs whose updater knows no rolling pin (pip, OpenTofu, collections, custom roles, runner labels) are skipped on the daily schedule. `scripts/github/update/open/pr.sh` labels a PR of the rolling run `⬆️ update` plus `🌀 rolling` and no level, so the patch-only merge never takes it.
+
+`tests/lint/repository/test_rolling_pins_declared.py` fails offline on a rolling pin without the marker or its reason. `tests/external/update/rolling/` fails once the upstream of a declared pin publishes semver tags: the pin then belongs on a release.
 
 ## OpenTofu provider pins
 
@@ -142,7 +150,7 @@ config:
 The updater rewrites both lines together. A URL that does not carry the pin
 fails `tests/lint/ansible/services/test_version_keys.py`.
 
-Run `python -m cli.contributing.update.source --dry-run` to list pending bumps;
+Run `python -m cli.contributing.update.source --pins fixed --dry-run` to list pending bumps;
 the `update-version-sources` job of `.github/workflows/cron-update.yml` opens
 the PRs, and `tests/external/update/source/` warns about them.
 
