@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +37,8 @@ class TestProxmoxLab(unittest.TestCase):
                     "INFINITO_INVENTORY_VARS_FILE": "vars.yml",
                     "INFINITO_GHCR_MIRROR": "false",
                     "STUB_MANAGER_VARS": MANAGER_VARS,
+                    "REAL_PYTHON": sys.executable,
+                    "PYTHONPATH": str(PROJECT_ROOT),
                 },
                 capture_output=True,
                 text=True,
