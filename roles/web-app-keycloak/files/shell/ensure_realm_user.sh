@@ -54,9 +54,8 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   CREDENTIAL="$(cat)"
 
   find_user() {
-    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email --format csv --noquotes 2>&1 \
-      | grep -Ei "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}," \
-      | awk -F, -v u="$USERNAME" "tolower(\$2) == tolower(u) { print; exit }" || true
+    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email --format csv --noquotes \
+      | awk -F, -v u="$USERNAME" "!found && tolower(\$1) ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\$/ && tolower(\$2) == tolower(u) { print; found = 1 }"
   }
 
   ROW="$(find_user)"

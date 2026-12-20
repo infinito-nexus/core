@@ -33,6 +33,8 @@ class TestEnsureRealmUser(unittest.TestCase):
             "KEYCLOAK_KCADM": str(self.root / "kcadm.sh"),
             "KEYCLOAK_REALM": "infinito",
             "KEYCLOAK_USERNAME": "alice",
+            "KEYCLOAK_EMAIL": "alice@example.org",
+            "KEYCLOAK_MANAGED_ATTRIBUTE": "infinito_managed",
             "KEYCLOAK_UIDNUMBER": "1001",
         }
         return subprocess.run(

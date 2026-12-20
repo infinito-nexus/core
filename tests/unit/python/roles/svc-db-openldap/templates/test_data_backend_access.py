@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unittest
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from . import PROJECT_ROOT
 
@@ -18,7 +18,9 @@ RANK = {"none": 0, "auth": 1, "read": 2, "write": 3, "manage": 4}
 
 def rules() -> list[tuple[str, list[tuple[str, str]]]]:
     env = Environment(
-        loader=FileSystemLoader(str(PROJECT_ROOT)), undefined=StrictUndefined
+        loader=FileSystemLoader(str(PROJECT_ROOT)),
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
     )
     rendered = env.get_template(TEMPLATE).render(
         OPENLDAP_DATA_BACKEND_DN=BACKEND_DN,
