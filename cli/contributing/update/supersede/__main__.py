@@ -69,6 +69,22 @@ class Newest:
     paths: set[str]
 
 
+@dataclass(frozen=True)
+class Sweep:
+    """
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        author: the login of the updater app.
+        dry_run: print what would happen and change nothing.
+    """
+
+    gh: Gh
+    repo: str
+    author: str
+    dry_run: bool
+
+
 def stream(branch: str) -> str | None:
     """
     Args:
@@ -315,6 +331,7 @@ def sweep(gh: Gh, repo: str, author: str, dry_run: bool) -> list[int]:
     open_prs = merge_github.items(
         gh, f"repos/{repo}/pulls?state=open&per_page=100", ".[]"
     )
+    run = Sweep(gh, repo, author, dry_run)
     closed: list[int] = []
     for key, prs in streams(open_prs, repo, author).items():
         newest = prs[-1]["number"]
@@ -322,7 +339,7 @@ def sweep(gh: Gh, repo: str, author: str, dry_run: bool) -> list[int]:
         closed.extend(
             older["number"]
             for older in prs[:-1]
-            if sweep_older(gh, repo, author, target, older["number"], dry_run)
+            if sweep_older(run, target, older["number"])
         )
     return closed
 
@@ -358,21 +375,17 @@ def head_moved(gh: Gh, repo: str, number: int, head: str) -> bool:
     return True
 
 
-def sweep_older(
-    gh: Gh, repo: str, author: str, newest: Newest, number: int, dry_run: bool
-) -> bool:
+def sweep_older(run: Sweep, newest: Newest, number: int) -> bool:
     """
     Args:
-        gh: runs ``gh`` with the given arguments and returns its stdout.
-        repo: ``owner/name``.
-        author: the login of the updater app.
+        run: the sweep's client, repository, updater login and dry-run switch.
         newest: the newest pull request of the stream.
         number: the older pull request of the stream to judge.
-        dry_run: print what would happen and change nothing.
 
     Returns:
         ``True`` when it was closed, or would be in a dry run.
     """
+    gh, repo = run.gh, run.repo
     head = current_head(gh, repo, number)
     if head is None:
         print(f"#{number} stays open: it is no longer open.")
@@ -383,13 +396,14 @@ def sweep_older(
     if not only_failed_runs(gh, repo, head):
         print(f"#{number} stays open: its CI is not entirely failed.")
         return False
-    extra = foreign_commits(gh, repo, number, author)
+    extra = foreign_commits(gh, repo, number, run.author)
     if head_moved(gh, repo, number, head):
         return False
     if extra:
-        post_note(gh, repo, Note(newest.number, number, newest.stream, extra), dry_run)
+        note = Note(newest.number, number, newest.stream, extra)
+        post_note(gh, repo, note, run.dry_run)
         return False
-    if dry_run:
+    if run.dry_run:
         print(f"#{number} would be closed: superseded by #{newest.number}.")
         return True
     body = SWEEP_BODY.format(newest=newest.number, stream=newest.stream)
