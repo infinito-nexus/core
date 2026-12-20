@@ -104,10 +104,14 @@ def main(argv: list[str]) -> int:
     ref = argv[0]
     paths = changed_paths_against(ref)
     if paths is None:
-        print("")
+        print()
         return 0
     roles_dir = Path("roles")
-    print(" ".join(priority_roles(paths, new_application_roles(roles_dir, ref), roles_dir)))
+    print(
+        " ".join(
+            priority_roles(paths, new_application_roles(roles_dir, ref), roles_dir)
+        )
+    )
     return 0
 
 

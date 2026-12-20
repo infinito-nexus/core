@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import re
 import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _APPLICATION_ID_RE = re.compile(r"(?m)^application_id:[ \t]*(?!#)(\S.*)$")
 
