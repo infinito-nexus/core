@@ -5,14 +5,17 @@ import io
 import json
 import unittest
 from contextlib import redirect_stdout
+from typing import ClassVar
 from unittest.mock import patch
 
 import cli.contributing.update.supersede.__main__ as supersede_main
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 REPO = "infinito-nexus/core"
 BOT = "infinito-nexus-updater[bot]"
 STREAM = "update/version-sources-dsk-gnt-codex"
-FILES = ["roles/a/meta/services.yml", "roles/b/meta/services.yml"]
+FILES = [f"roles/a/{ROLE_FILE_META_SERVICES}", f"roles/b/{ROLE_FILE_META_SERVICES}"]
+EXTRA_FILE = f"roles/c/{ROLE_FILE_META_SERVICES}"
 CI = supersede_main.CI_WORKFLOW
 HELPER = ".github/workflows/entry-cancel-superseded.yml"
 FAILED = [("completed", "failure", CI), ("completed", "cancelled", CI)]
@@ -85,16 +88,12 @@ class FakeGh:
     def commit_rows(self, number):
         return [
             {"sha": f"c{number}{index}0000", "login": login, "subject": subject}
-            for index, (login, subject) in enumerate(
-                self.commits[number]
-            )
+            for index, (login, subject) in enumerate(self.commits[number])
         ]
 
     def closed(self):
         return [
-            int(call[3].rsplit("/", 1)[1])
-            for call in self.writes
-            if call[2] == "PATCH"
+            int(call[3].rsplit("/", 1)[1]) for call in self.writes if call[2] == "PATCH"
         ]
 
     def posted(self):
@@ -147,7 +146,7 @@ class TestSweep(unittest.TestCase):
         self.assertEqual(sweep(gh, False), [1])
 
     def test_an_older_pr_with_an_extra_file_stays_open(self):
-        gh = failed_pair(files={1: [*FILES, "roles/c/meta/services.yml"], 2: FILES})
+        gh = failed_pair(files={1: [*FILES, EXTRA_FILE], 2: FILES})
         self.assertEqual(sweep(gh, False), [])
         self.assertEqual(gh.writes, [])
 
@@ -217,7 +216,9 @@ class TestSweep(unittest.TestCase):
 
 
 class TestForeignCommits(unittest.TestCase):
-    COMMITS = {1: [(BOT, "update"), ("octocat", "hand fix")]}
+    COMMITS: ClassVar[dict[int, list[tuple[str, str]]]] = {
+        1: [(BOT, "update"), ("octocat", "hand fix")]
+    }
 
     def test_an_older_pr_with_a_foreign_commit_is_kept_and_noted_on_the_newest(self):
         gh = failed_pair(commits=self.COMMITS)
@@ -236,7 +237,7 @@ class TestForeignCommits(unittest.TestCase):
         self.assertEqual(gh.writes, [])
 
     def test_no_note_when_the_older_pr_has_an_extra_file(self):
-        files = {1: [*FILES, "roles/c/meta/services.yml"], 2: FILES}
+        files = {1: [*FILES, EXTRA_FILE], 2: FILES}
         gh = failed_pair(files=files, commits=self.COMMITS)
         sweep(gh, False)
         self.assertEqual(gh.writes, [])
