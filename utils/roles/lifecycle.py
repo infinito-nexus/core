@@ -423,6 +423,16 @@ def tested_lifecycles() -> frozenset[str]:
     return load().deployed()
 
 
+def retired(stage: str | None) -> bool:
+    """Args:
+        stage: a role's ``lifecycle`` value, ``None`` or ``""`` when it has none.
+
+    Returns:
+        Whether that status carries the ``retired`` flag.
+    """
+    return stage in load().with_flag(RETIRED)
+
+
 def current_context() -> str:
     on_github, _ = detect_gha_act()
     return load().context_of(
