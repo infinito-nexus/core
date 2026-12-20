@@ -6,6 +6,7 @@
 # Required env, supplied via `container exec -e KEY`:
 #   FD_ADMIN_DN                DN of the platform administrator persona's entry
 #   FD_ADMINISTRATOR_GROUP_DN  RBAC group granted the admin ACL role
+#   FD_DIRECTORY_EDITOR_GROUP_DNS  ';'-separated role groups with write on every entry; the user-manager never targets their members
 #   FD_USER_MANAGER_GROUP_DN   RBAC group granted the user-manager ACL role
 #   FD_SELF_SERVICE_GROUP_DN   RBAC group granted the self-service ACL role
 #   FD_GROUP_RDN               RDN of the groups branch (e.g. ou=groups)
@@ -204,7 +205,12 @@ add_role "$self_service_role_dn" self-service "Allows users to edit their own in
 revoke_stale
 user_rdn_attribute="${FD_USER_RDN%%=*}"
 user_rdn_value="${FD_USER_RDN#*=}"
-manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_ADMIN_DN")))(!(memberOf=$(filter_escape "$FD_ADMINISTRATOR_GROUP_DN"))))"
+privileged_members="(!(memberOf=$(filter_escape "$FD_ADMINISTRATOR_GROUP_DN")))"
+IFS=';' read -r -a editor_groups <<<"$FD_DIRECTORY_EDITOR_GROUP_DNS"
+for group_dn in "${editor_groups[@]}"; do
+  privileged_members+="(!(memberOf=$(filter_escape "$group_dn")))"
+done
+manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_ADMIN_DN")))${privileged_members})"
 users_container="(&(objectClass=organizationalUnit)(${user_rdn_attribute}=$(filter_escape "$user_rdn_value")))"
 
 grant "$admin_role_dn" "$FD_ADMIN_DN" subtree

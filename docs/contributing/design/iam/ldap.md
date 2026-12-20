@@ -125,6 +125,7 @@ Roles SHOULD prefer these filters over composing new ones inline so a future sch
 | `LDAP.RBAC.MEMBER_ATTRIBUTE` | Membership attribute of a role group, `member` |
 | `LDAP.RBAC.NAME_ATTRIBUTE` | Attribute that names a role group, `cn` |
 | `LDAP.RBAC.EMPTY_MEMBER_DN` | Placeholder DN for empty `groupOfNames` groups |
+| `LDAP.RBAC.DIRECTORY_EDITOR_GROUP_DNS` | Role groups with write access to every directory entry, passwords included; delegated user managers never manage their members |
 
 `groupOfNames` requires at least one `member` attribute.
 The placeholder DN exists so newly created empty groups remain schema-valid until the first real member is added.

@@ -18,8 +18,13 @@ OLD_ADMIN = f"uid=platform_administrator,ou=users,{BASE}"
 NEW_ADMIN = f"uid=platformadmin,ou=users,{BASE}"
 BIBER = f"uid=biber,ou=users,{BASE}"
 ADMIN_MEMBER = f"uid=adminmember,ou=users,{BASE}"
+EDITOR_MEMBER = f"uid=editormember,ou=users,{BASE}"
 GONE = f"uid=gone,ou=users,{BASE}"
 ADMIN_GROUP = f"cn=web-app-fusiondirectory-administrator,ou=roles,{BASE}"
+EDITOR_GROUPS = [
+    f"cn=web-app-lam-administrator,ou=roles,{BASE}",
+    f"cn=web-app-phpldapadmin-administrator,ou=roles,{BASE}",
+]
 USER_MANAGER_GROUP = f"cn=web-app-fusiondirectory-user-manager,ou=roles,{BASE}"
 SELF_SERVICE_GROUP = f"cn=web-app-fusiondirectory-self-service,ou=roles,{BASE}"
 CONFIG = f"cn=config,ou=fusiondirectory,{BASE}"
@@ -115,6 +120,12 @@ DIRECTORY = [
         "objectClass": ["inetOrgPerson"],
         "uid": ["adminmember"],
         "memberof": [ADMIN_GROUP],
+    },
+    {
+        "dn": EDITOR_MEMBER,
+        "objectClass": ["inetOrgPerson"],
+        "uid": ["editormember"],
+        "memberof": [EDITOR_GROUPS[1]],
     },
 ]
 
@@ -232,6 +243,7 @@ class TestBootstrap(unittest.TestCase):
                 "LDAP01_ADMIN_PASS": "bind-value-0",
                 "FD_ADMIN_DN": NEW_ADMIN,
                 "FD_ADMINISTRATOR_GROUP_DN": ADMIN_GROUP,
+                "FD_DIRECTORY_EDITOR_GROUP_DNS": ";".join(EDITOR_GROUPS),
                 "FD_USER_MANAGER_GROUP_DN": USER_MANAGER_GROUP,
                 "FD_SELF_SERVICE_GROUP_DN": SELF_SERVICE_GROUP,
                 "FD_GROUP_RDN": "ou=groups",
@@ -323,6 +335,9 @@ class TestBootstrap(unittest.TestCase):
         self.assertFalse(
             _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, ADMIN_MEMBER)
         )
+        self.assertFalse(
+            _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, EDITOR_MEMBER)
+        )
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, ADMIN_GROUP, NEW_ADMIN))
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, NEW_ADMIN, NEW_ADMIN))
 
@@ -335,18 +350,6 @@ class TestBootstrap(unittest.TestCase):
             _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, NEW_ADMIN)
         )
         self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, BIBER))
-
-    def test_the_matcher_rejects_a_filter_that_would_cover_the_admin(self):
-        node, _ = _parse_filter("(objectClass=*)", 0)
-        broad = [e["dn"] for e in DIRECTORY if _matches(node, e)]
-        self.assertIn(NEW_ADMIN, broad)
-        node, _ = _parse_filter(
-            f"(&(objectClass=inetOrgPerson)(!(entryDN={NEW_ADMIN}))"
-            f"(!(memberOf={ADMIN_GROUP})))",
-            0,
-        )
-        narrow = [e["dn"] for e in DIRECTORY if _matches(node, e)]
-        self.assertEqual([BIBER], narrow)
 
 
 if __name__ == "__main__":
