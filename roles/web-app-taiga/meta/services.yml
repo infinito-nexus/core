@@ -8,7 +8,7 @@ sso:
   flavor: oidc
   oidc:
     repository: https://github.com/infinito-nexus/taiga-oidc.git
-    ref: c623b753047ce9923f3e38614d86e81fc5eb2bb1
+    ref: c623b753047ce9923f3e38614d86e81fc5eb2bb1 # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
     rbac: false
 ldap:
   bond: 1
@@ -52,9 +52,9 @@ taiga:
   # nocheck: default-placement-manager  embedded rabbitmq engine state; node-local in swarm
   placement: manager
   repository: https://github.com/taigaio/taiga-docker
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout of taiga-docker, follows the branch tip
   ref_kind: branch
-  version: latest
+  version: latest # nocheck: rolling -- tag of the taiga images the taiga-docker main branch runs
   min_storage: 10GB
   cpus: "1.0"
   mem_reservation: 1g

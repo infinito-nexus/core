@@ -54,7 +54,7 @@ bridgy-fed:
   version: 3.14-slim
   name: web-app-bridgy-fed
   repository: https://github.com/snarfed/bridgy-fed.git
-  ref: be36c5659bd42e17093adb33382c59d638ae921b
+  ref: be36c5659bd42e17093adb33382c59d638ae921b # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
   ports:
     local:
       http: 8053

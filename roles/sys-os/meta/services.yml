@@ -5,7 +5,7 @@ os:
 # nocheck: image-healthcheck  CI workspace base image; sys-os runs no container
 arch:
   image: manjarolinux/base
-  # nocheck: docker-version -- Manjaro publishes rolling builds only, so Arch stays rolling
+  # nocheck: rolling -- Manjaro publishes rolling builds only, so Arch stays rolling
   version: latest
 # nocheck: image-healthcheck  CI workspace base image; sys-os runs no container
 debian:
@@ -25,5 +25,5 @@ fedora:
 # nocheck: image-healthcheck  CI workspace base image; sys-os runs no container
 centos:
   image: quay.io/centos/centos
-  # nocheck: docker-version -- CentOS Stream tags carry no number the updater can order
+  # nocheck: rolling -- CentOS Stream tags carry no number the updater can order
   version: stream10
