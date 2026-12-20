@@ -53,6 +53,7 @@ from utils.networks.attachments import (
     _shared_network_key,
     _suppress_default,
 )
+from utils.networks.dual_stack import IPV6_OFF_SYSCTL, ipv6_off
 
 __all__ = [
     "_coerce_bool",
@@ -232,7 +233,31 @@ def render_container_networks(
     own_network_only: bool = False,
     aliases: list[str] | None = None,
     ipv4_address: str = "",
+    subnet6_of: Callable[[str, str], str] | None = None,
 ) -> str:
+    """The ``networks:`` attachment of one service, 4-space indented by the caller.
+
+    Args:
+        application_id: the role whose service is rendered.
+        deployment_mode: compose or swarm.
+        registry: service registry built from the merged applications.
+        entity_name: maps a role to its network's entity name.
+        lookup_config: config value accessor.
+        lookup_database: database value accessor.
+        provider_self_alias: whether the provider's own alias lands on its network.
+        node_local: render the compose shape in swarm.
+        own_network_only: drop the networks the role joins as a consumer.
+        aliases: extra names on the role's default network.
+        ipv4_address: fixed address on the role's own network, compose only.
+        subnet6_of: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for a role and a deployment mode; given, a service that
+            :func:`utils.networks.dual_stack.ipv6_off` names also gets the
+            ``sysctls:`` block that keeps its IPv6 off.
+
+    Returns:
+        The block, starting with a newline; empty when the service joins no
+        network.
+    """
     if node_local:
         deployment_mode = "compose"
     attachments, default_aliases = _compute_attachments(
@@ -242,12 +267,14 @@ def render_container_networks(
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
     pin = ipv4_address if deployment_mode == "compose" else ""
     pinned = False
+    joined: list[str] = []
     lines: list[str] = ["networks:"]
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
         if own_network_only and not att["is_provider"]:
             continue
+        joined.append(att["role"])
         lines.append(f"  {entity_name(att['role'])}:")
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
@@ -266,12 +293,10 @@ def render_container_networks(
             "and the service joins none"
         )
 
-    if own_network_only:
-        if len(lines) == 1:
-            return ""
-        return "\n" + "\n".join(lines)
-
-    if not _drops_default(application_id, attachments, lookup_database):
+    if not own_network_only and not _drops_default(
+        application_id, attachments, lookup_database
+    ):
+        joined.append(application_id)
         if default_aliases:
             lines.append("  default:")
             lines.append("    aliases:")
@@ -281,5 +306,13 @@ def render_container_networks(
 
     if len(lines) == 1:
         return ""
+
+    if subnet6_of is not None and ipv6_off(
+        application_id,
+        joined,
+        subnet6_of=lambda role: subnet6_of(role, deployment_mode),
+        lookup_config=lookup_config,
+    ):
+        lines.extend(["sysctls:", f'  {IPV6_OFF_SYSCTL}: "1"'])
 
     return "\n" + "\n".join(lines)
