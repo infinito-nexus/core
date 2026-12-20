@@ -9,12 +9,13 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.cache.yaml import dump_yaml
 
 from . import PROJECT_ROOT
 from .test_kv_handoff import _inventory, _playbook
 
 KV_TASKS = PROJECT_ROOT / "roles/web-app-openbao/tasks/utils/kv.yml"
+KV_SCRIPT = PROJECT_ROOT / "roles/web-app-openbao/files/shell/kv.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_BAO = FIXTURES / "kv_bao.sh"
 HELD = {"token_id": "t-1", "secret": "s-held-5c2e"}
@@ -26,24 +27,20 @@ STUBS = {
 }
 
 
-def read_script() -> str:
-    return next(
-        task["vars"]["openbao_kv_script"]
-        for entry in load_yaml_any(str(KV_TASKS))
-        if "block" in entry
-        for task in entry["block"]
-        if task.get("ansible.builtin.shell", {})
-        .get("cmd", "")
-        .startswith("{{ openbao_kv_exec }} read ")
-    )
-
-
 class TestKvRead(unittest.TestCase):
     def read(self, answer: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as scratch:
             (Path(scratch) / "bao").symlink_to(FAKE_BAO)
             return subprocess.run(
-                ["sh", "-c", read_script(), "openbao-kv", "read", "tenant", "ws/ssh"],
+                [
+                    "sh",
+                    "-c",
+                    read_text(str(KV_SCRIPT)),
+                    "openbao-kv",
+                    "read",
+                    "tenant",
+                    "ws/ssh",
+                ],
                 input='{"role_id": "r", "secret_id": "s"}\n',
                 capture_output=True,
                 check=False,
@@ -99,6 +96,7 @@ class TestKvCall(unittest.TestCase):
             stub_bin.mkdir()
             for name, fixture in STUBS.items():
                 (stub_bin / name).symlink_to(fixture)
+            (workdir / "roles").symlink_to(PROJECT_ROOT / "roles")
             dump_yaml(
                 workdir / "inventory.yml", _inventory({"web-app-openbao": ["bao"]})
             )

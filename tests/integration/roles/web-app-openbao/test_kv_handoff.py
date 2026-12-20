@@ -167,6 +167,7 @@ def _run(
     stub_bin.mkdir()
     for name, fixture in STUBS.items():
         (stub_bin / name).symlink_to(fixture)
+    (workdir / "roles").symlink_to(PROJECT_ROOT / "roles")
     dump_yaml(workdir / "inventory.yml", _inventory(groups))
     mode = {
         "DEPLOYMENT_MODE": "swarm" if swarm else "compose",

@@ -27,28 +27,10 @@
         openbao_kv_node: "{{ OPENBAO_HOST_NODE if OPENBAO_HOST_NODE is defined else groups['web-app-openbao'] | first }}"
         openbao_kv_exec: >-
           container exec -i {{ lookup('container_address', 'web-app-openbao', 'openbao') }}
-          sh -c {{ openbao_kv_script | quote }} openbao-kv
+          sh -c {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/shell/kv.sh')) | quote }} openbao-kv
         openbao_kv_login:
           role_id: "{{ lookup('config', 'web-app-openbao', 'secrets.credentials.approle_role_id') }}"
           secret_id: "{{ lookup('config', 'web-app-openbao', 'secrets.credentials.approle_secret_id') }}"
-        openbao_kv_script: >-
-          set -eu;
-          IFS= read -r login || :; : "${login:?arrived empty on stdin}";
-          BAO_TOKEN="$(printf "%s" "$login" | bao write -field=token auth/approle/login -)";
-          export BAO_TOKEN;
-          trap "bao token revoke -self >/dev/null 2>&1 || true" EXIT;
-          case "$1" in
-          read) exec 3>&1; err="$(bao kv get -format=json -mount="$2" "$3" 2>&1 >&3)" || case "$err" in *"No value found"*) ;; *) printf "%s\n" "$err" >&2; exit 1 ;;
-          esac ;;
-          write) IFS= read -r data || :; : "${data:?arrived empty on stdin}"; printf "%s" "$data" | bao kv put -mount="$2" "$3" - >/dev/null ;;
-          delete) bao kv metadata delete -mount="$2" "$3" >/dev/null ;;
-          esac
-        openbao_kv_compare: |-
-          import json, sys
-          want = json.loads(sys.stdin.readline())
-          held = sys.stdin.read().strip()
-          held = ((json.loads(held).get("data") or {}).get("data") or {}) if held else {}
-          print(json.dumps({"held": bool(held), "same": held == want}))
       register: openbao_kv_read
       changed_when: false
       delegate_to: "{{ openbao_kv_node }}"
@@ -64,12 +46,9 @@
 - name: "⚖️ Compare {{ openbao_kv_mount }}/{{ openbao_kv_path }} with its wanted fields on the OpenBao node"
   ansible.builtin.shell:
     cmd: >-
-      set -o pipefail;
-      IFS= read -r login || :; : "${login:?arrived empty on stdin}";
-      IFS= read -r data || :; : "${data:?arrived empty on stdin}";
-      { printf '%s\n' "$data";
-      printf '%s\n' "$login" | {{ openbao_kv_exec }} read {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }}; }
-      | python3 -c {{ openbao_kv_compare | quote }}
+      sh -c {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/shell/kv-compare.sh')) | quote }} openbao-kv-compare
+      {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/python/kv_compare.py')) | quote }}
+      {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }} {{ openbao_kv_exec }}
     stdin: |-
       {{ openbao_kv_login | to_json }}
       {{ openbao_kv_data | to_json }}
