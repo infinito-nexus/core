@@ -169,8 +169,12 @@ def resolve(
         "config": _Stub(lambda _app, path: config[path]),
         "path_absolute": _Stub(lambda *parts: "/".join(parts)),
         "file": _Stub(lambda *paths: [texts[path] for path in paths], many=True),
-        "fileglob": _Stub(
-            lambda *_patterns: sorted(p for p in texts if p.startswith(SCRIPTS_DIR)),
+        "community.general.filetree": _Stub(
+            lambda root: [
+                {"state": "file", "path": path.removeprefix(f"{root}/"), "src": path}
+                for path in sorted(texts)
+                if path.startswith(f"{root}/")
+            ],
             many=True,
         ),
         "volume": _Stub(

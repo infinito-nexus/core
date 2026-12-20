@@ -49,16 +49,19 @@ FAKE_AGE = read_text(str(FIXTURES / "age.sh"))
 FAKE_KEEPASSXC = read_text(str(FIXTURES / "keepassxc-cli.sh"))
 
 
-def run_runner_script(*args: str, src: str) -> subprocess.CompletedProcess:
+def run_runner_script(
+    *args: str, src: str, script: Path = RUNNER_SCRIPT
+) -> subprocess.CompletedProcess:
     """Args:
         args: subcommand and arguments of the runner build script.
         src: checkout the script reads as INFINITO_SRC_DIR.
+        script: the runner build script, whose role files are those beside it.
 
     Returns:
         The finished script run.
     """
     return subprocess.run(
-        ["bash", str(RUNNER_SCRIPT), *args],
+        ["bash", str(script), *args],
         env={**os.environ, "INFINITO_SRC_DIR": src},
         capture_output=True,
         text=True,
@@ -82,8 +85,22 @@ class TestRunnerScript(unittest.TestCase):
         command = read_text(str(self.entry)).splitlines()[1].split()
         self.assertTrue(Path(command[command.index("-s") + 1]).is_file())
 
-    def test_negative_control_a_checkout_without_the_spawner_fails(self) -> None:
+    def test_the_sandbox_entry_starts_the_spawner_beside_the_script(self) -> None:
         result = run_runner_script("sandbox", str(self.entry), src=str(self.empty))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = read_text(str(self.entry)).splitlines()[1].split()
+        self.assertEqual(
+            Path(command[command.index("-s") + 1]),
+            RUNNER_SCRIPT.parents[2] / "python" / "sandbox" / "spawner.py",
+        )
+
+    def test_negative_control_sources_without_the_spawner_fail(self) -> None:
+        script = self.empty / "shell" / "runner" / "build.sh"
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(RUNNER_SCRIPT, script)
+        result = run_runner_script(
+            "sandbox", str(self.entry), src=str(PROJECT_ROOT), script=script
+        )
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.entry.exists())
 
