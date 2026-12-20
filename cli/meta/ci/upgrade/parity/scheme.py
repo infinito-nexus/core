@@ -5,6 +5,7 @@ import re
 from typing import TYPE_CHECKING
 
 from utils.cache.files import read_text
+from utils.networks.address import subnet_address_regex
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,8 +85,19 @@ def translate(text: str, along: list[Move]) -> str:
 
     Returns:
         the line with every IPv4 address and subnet of a moved network at its
-        offset in the new subnet; addresses outside every moved network stay.
+        offset in the new subnet, and every ``subnet_address_regex`` of a moved
+        subnet as that of the new one; addresses outside every moved network stay.
     """
+    regexes = {
+        subnet_address_regex(str(old)): subnet_address_regex(str(new))
+        for old, new in along
+    }
+    if regexes:
+        text = re.sub(
+            "|".join(re.escape(old) for old in sorted(regexes, key=len, reverse=True)),
+            lambda match: regexes[match[0]],
+            text,
+        )
 
     def replace(match: re.Match) -> str:
         address = ipaddress.IPv4Address(match[1])
