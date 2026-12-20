@@ -32,6 +32,7 @@ ADAPTER_USERS = load_yaml_str(
 )
 DOCKERFILE = read_text(str(ROLE / "files" / "Dockerfile"))
 BUILD_TEMPLATE = "roles/sys-svc-container/templates/build.yml.j2"
+CLIENTS_TEMPLATE = "roles/svc-ai-mcp-adapter/templates/clients.yml.j2"
 
 BIND_HOST = "127.0.0.1"
 REGISTRY = {"host": "registry.example", "port": "5000"}
@@ -44,6 +45,7 @@ INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": "services:\n\n",
     "roles/sys-svc-container/templates/base.yml.j2": "",
     BUILD_TEMPLATE: read_text(str(PROJECT_ROOT / BUILD_TEMPLATE)),
+    CLIENTS_TEMPLATE: read_text(str(PROJECT_ROOT / CLIENTS_TEMPLATE)),
 }
 
 

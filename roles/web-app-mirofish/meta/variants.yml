@@ -2,10 +2,7 @@
 # Matrix-deploy variant overrides for web-app-mirofish.
 # See docs/contributing/artefact/files/role/variants.md for the file format.
 
-- secrets:
-    credentials:
-      zep_api_key: ci-placeholder-zep-key-graph-building-unavailable
-  services:
+- services:
     docs:
       enabled: false
       shared: false
@@ -40,10 +37,10 @@
     flowise:
       enabled: true
       shared: true
-- secrets:
+  secrets:
     credentials:
       zep_api_key: ci-placeholder-zep-key-graph-building-unavailable
-  services:
+- services:
     docs:
       enabled: true
       shared: true
@@ -79,3 +76,6 @@
     flowise:
       enabled: false
       shared: false
+  secrets:
+    credentials:
+      zep_api_key: ci-placeholder-zep-key-graph-building-unavailable
