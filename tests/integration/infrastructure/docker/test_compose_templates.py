@@ -1,5 +1,7 @@
+import json
 import re
 import unittest
+import zlib
 from typing import ClassVar
 
 from jinja2 import (
@@ -8,6 +10,7 @@ from jinja2 import (
     Environment,
     FileSystemLoader,
     StrictUndefined,
+    Undefined,
     select_autoescape,
 )
 
@@ -18,6 +21,33 @@ from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
+
+
+class _PlaceholderUndefined(Undefined):
+    def __str__(self):
+        return f"U_{self._undefined_name}"
+
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        yield _PlaceholderUndefined(name=f"{self._undefined_name}_item")
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return _PlaceholderUndefined(name=f"{self._undefined_name}_{name}")
+
+
+class _PassthroughMap(dict):
+    def __contains__(self, _name):
+        return True
+
+    def __missing__(self, _name):
+        return lambda value, *_args, **_kwargs: value
+
+    def get(self, name, _fallback=None):
+        return self[name]
 
 
 class TestDockerComposeTemplates(unittest.TestCase):
@@ -88,11 +118,11 @@ class TestDockerComposeTemplates(unittest.TestCase):
 class TestServiceJournaldTag(unittest.TestCase):
     APPLICATION_ID = "web-app-pixelfed"
     MODES = ("compose", "swarm")
-    SERVICE_BASE_INCLUDE = (
-        "{% include 'roles/sys-svc-container/templates/base.yml.j2' %}"
-    )
     LOGGING_LOOKUP = "{{ lookup('container_logging') | indent(4) }}"
-    SERVICE_NAME_RE: ClassVar[re.Pattern] = re.compile(r"\{%\s*set\s+service_name\s*=")
+    BLOCK_LOOKUP_PREFIXES = ("container_", "compose_", "depends_on")
+    FALSY_LOOKUPS = frozenset(
+        {"database", "objstore", "engine", "sso", "gpu", "applications"}
+    )
     TEMPLATES: ClassVar[dict[str, tuple[str, str]]] = {
         "roles/sys-svc-container/templates/base.yml.j2": ("services:\n  svc:\n", "svc"),
         "roles/svc-db-redis/templates/service.yml.j2": ("services:\n", "redis"),
@@ -195,7 +225,100 @@ class TestServiceJournaldTag(unittest.TestCase):
             "one logging contract",
         )
 
-    def test_every_service_of_an_opted_in_role_includes_the_service_base(self):
+    def _render_compose(self, role, mode, templates=None):
+        """
+        Args:
+            role: application id whose ``templates/compose.yml.j2`` renders.
+            mode: deployment mode, ``compose`` or ``swarm``.
+            templates: in-memory templates by loader path, shadowing the repo.
+
+        Returns:
+            The rendered compose file parsed as YAML. Undefined variables and
+            unknown lookups render as inert placeholders, so only the service
+            structure and the container_logging output are real.
+        """
+        compose = mode == "compose"
+        env = Environment(
+            loader=ChoiceLoader(
+                [
+                    DictLoader(
+                        {
+                            "roles/sys-svc-container/templates/resource.yml.j2": "",
+                            "roles/sys-svc-container/templates/deploy.yml.j2": "",
+                            **(templates or {}),
+                        }
+                    ),
+                    FileSystemLoader(str(PROJECT_ROOT)),
+                ]
+            ),
+            trim_blocks=True,
+            lstrip_blocks=True,
+            undefined=_PlaceholderUndefined,
+            autoescape=select_autoescape(),
+        )
+        env.filters = _PassthroughMap(
+            env.filters,
+            to_json=lambda value, *_args, **_kwargs: json.dumps(value, default=str),
+            hash=lambda value, *_args: str(zlib.crc32(str(value).encode())),
+        )
+        env.tests = _PassthroughMap(env.tests)
+
+        def _lookup(name, *args, **kwargs):
+            if name == "container_logging":
+                return render_logging(role)
+            if name == "compose_restart":
+                return 'restart: "unless-stopped"' if compose else ""
+            if name == "compose_only":
+                return f"{args[0]}: {args[1]}" if compose else ""
+            if name == "template":
+                return "build:\n  context: ."
+            if name in self.FALSY_LOOKUPS:
+                return ""
+            if name in ("compose_volumes", "compose_networks"):
+                return f"{name.removeprefix('compose_')}:"
+            payload = repr((name, args, sorted(kwargs.items())))
+            token = f"L_{name}_{zlib.crc32(payload.encode())}"
+            if name.startswith(self.BLOCK_LOOKUP_PREFIXES):
+                return f"{token}:"
+            return token
+
+        env.globals.update(lookup=_lookup, query=lambda *_args, **_kwargs: [])
+        rendered = env.get_template(f"roles/{role}/{ROLE_FILE_TEMPL_COMPOSE}").render(
+            application_id=role,
+            DEPLOYMENT_MODE=mode,
+            compose_mode=mode,
+            IS_COMPOSE_MODE=compose,
+            IS_SWARM_MODE=not compose,
+            DOCKER_RESTART_POLICY="unless-stopped",
+            groups={},
+        )
+        return load_yaml_str(rendered)
+
+    def _services_without_logging_contract(self, role, mode, templates=None):
+        """
+        Args:
+            role: application id whose compose file is checked.
+            mode: deployment mode, ``compose`` or ``swarm``.
+            templates: in-memory templates by loader path, shadowing the repo.
+
+        Returns:
+            The rendered service names, and those whose ``logging`` differs
+            from what container_logging emits for ``role`` or whose ``labels``
+            lack its label.
+        """
+        contract = load_yaml_str(render_logging(role))
+        services = self._render_compose(role, mode, templates)["services"]
+        offenders = [
+            name
+            for name, service in services.items()
+            if service.get("logging") != contract["logging"]
+            or not contract["labels"].items() <= (service.get("labels") or {}).items()
+        ]
+        return list(services), offenders
+
+    def test_every_service_of_an_opted_in_role_logs_through_the_container_logging_contract(
+        self,
+    ):
         opted_in = []
         for services_path in sorted(
             PROJECT_ROOT.glob(f"roles/*/{ROLE_FILE_META_SERVICES}")
@@ -207,17 +330,36 @@ class TestServiceJournaldTag(unittest.TestCase):
             if "rule_block" not in wazuh:
                 continue
             opted_in.append(role)
-            template = read_text(
-                str(PROJECT_ROOT / "roles" / role / ROLE_FILE_TEMPL_COMPOSE)
-            )
-            with self.subTest(role=role):
-                self.assertEqual(
-                    template.count(self.SERVICE_BASE_INCLUDE),
-                    len(self.SERVICE_NAME_RE.findall(template)),
-                    f"{role}: every service block must include the service base, "
-                    "so its journald tag is set",
-                )
+            for mode in self.MODES:
+                with self.subTest(role=role, mode=mode):
+                    _services, offenders = self._services_without_logging_contract(
+                        role, mode
+                    )
+                    self.assertEqual(
+                        offenders,
+                        [],
+                        f"{role}: these services miss the journald tag and label "
+                        "of container_logging",
+                    )
         self.assertIn(self.APPLICATION_ID, opted_in)
+
+    def test_the_logging_contract_check_flags_a_service_without_it(self):
+        role = self.APPLICATION_ID
+        template = (
+            "services:\n"
+            "  logged:\n"
+            "    {% include 'roles/sys-svc-container/templates/base.yml.j2' %}\n"
+            "  unlogged:\n"
+            "    {{ lookup('compose_restart') }}\n"
+            "    {{ lookup('container_image', application_id, 'unlogged') }}\n"
+        )
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                services, offenders = self._services_without_logging_contract(
+                    role, mode, {f"roles/{role}/{ROLE_FILE_TEMPL_COMPOSE}": template}
+                )
+                self.assertEqual(services, ["logged", "unlogged"])
+                self.assertEqual(offenders, ["unlogged"])
 
 
 if __name__ == "__main__":
