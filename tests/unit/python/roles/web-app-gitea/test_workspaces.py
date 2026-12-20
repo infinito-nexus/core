@@ -7,6 +7,7 @@ import unittest
 
 from ansible.errors import AnsibleFilterError
 
+from tests.utils.ansible_assert import evaluate
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -17,6 +18,9 @@ PLUGIN = ROLE_DIR / "filter_plugins" / "gitea_workspaces.py"
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 STORE_TOKEN = ROLE_DIR / "tasks" / "utils" / "workspaces" / "store_token_rotate.yml"
 SNAPSHOT_SQL = ROLE_DIR / "files" / "sql" / "workspaces-snapshot.sql"
+TASKS = ROLE_DIR / "tasks"
+SWITCH = "services.gitea.workspaces.enabled"
+ROLE_TASKS = "{{ role_path }}/tasks/"
 
 STORE = "store"
 ORGANIZATION = "workspaces"
@@ -126,7 +130,55 @@ def _fact_comes_from_stdout(tasks):
     return token == ["{{ gitea_store_token_mint.stdout_lines | last | trim }}"]
 
 
+def _include(task):
+    target = task.get("include_tasks") or task.get("ansible.builtin.include_tasks")
+    return str(target).removeprefix(ROLE_TASKS) if target else None
+
+
+def _workspace_entries(path):
+    """Args:
+        path: the task file to walk, from ``main.yml`` down.
+
+    Returns:
+        ``(include target, when conditions)`` of every include on the deploy
+        path that enters a workspace task file.
+    """
+    entries = []
+    for task in _flat(_tasks(path)):
+        target = _include(task)
+        if target is None or "{{" in target:
+            continue
+        if "workspaces" in target:
+            when = task.get("when", [])
+            entries.append((target, when if isinstance(when, list) else [when]))
+        elif (TASKS / target).is_file():
+            entries.extend(_workspace_entries(TASKS / target))
+    return entries
+
+
+def _switch(enabled):
+    expression = load_yaml_str(read_text(str(VARS)))["GITEA_WORKSPACES_ENABLED"]
+    config = {("config", APP, SWITCH): enabled}
+    return evaluate(
+        expression.strip().removeprefix("{{").removesuffix("}}"),
+        {"lookup": lambda *key: config[key], "application_id": APP},
+    )
+
+
+def _runs(conditions, enabled):
+    variables = {"GITEA_WORKSPACES_ENABLED": _switch(enabled)}
+    return all(bool(evaluate(str(condition), variables)) for condition in conditions)
+
+
 class TestWorkspaceSwitch(unittest.TestCase):
+    def test_the_workspace_organization_follows_its_switch(self):
+        entries = _workspace_entries(TASKS / "main.yml")
+        self.assertIn("setup/workspaces.yml", [target for target, _ in entries])
+        for target, conditions in entries:
+            with self.subTest(include=target):
+                self.assertTrue(_runs(conditions, True))
+                self.assertFalse(_runs(conditions, False))
+
     def test_a_fresh_instance_gets_organization_and_store_account(self):
         plan = _mod.gitea_workspaces_plan(_mod.gitea_workspaces_snapshot([]), STORE)
         self.assertTrue(plan["create_account"])

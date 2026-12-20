@@ -36,7 +36,7 @@ translate:
     host:
       enabled: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   min_storage: 256MB

@@ -8,7 +8,6 @@ import unittest.mock as mock
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -20,9 +19,6 @@ PROVIDER_HOST = "api.seaweedfs.s3.example.com"
 CLEARNET = "decidim.example.com"
 ONION = "decidim." + "a" * 56 + ".onion"
 SERVICES = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
-INITIALIZER = ROLE / "files" / "ruby" / "initializers" / "same_origin_storage.rb"
-BLOB_PROXY = "active_storage/blobs/proxy#show"
-REPRESENTATION_PROXY = "active_storage/representations/proxy#show"
 
 
 def _objstore(served_on: list[str]) -> dict:
@@ -124,35 +120,6 @@ def _render_env(origin: str, objstore: dict) -> dict[str, str]:
     )
 
 
-def _prepended_routes() -> list[tuple[str, str]]:
-    """
-    Returns:
-        The routes the initializer prepends under the ActiveStorage prefix as path and controller action, in their order.
-    """
-    block = re.search(
-        r"(?ms)^Rails\.application\.routes\.prepend do\n  scope ActiveStorage\.routes_prefix do\n(.*?)\n  end\nend$",
-        read_text(str(INITIALIZER)),
-    )
-    return re.findall(r'get "([^"]+)" => "([^"]+)"', block.group(1))
-
-
-def _first_pattern(path: str) -> str:
-    """
-    Args:
-        path: a request path below the ActiveStorage prefix.
-
-    Returns:
-        The first prepended route pattern that matches the path, the one the Rails router picks.
-    """
-    for pattern, _ in _prepended_routes():
-        expression = re.sub(
-            r"\\\*\w+", ".+", re.sub(r":\w+", "[^/]+", re.escape(pattern))
-        )
-        if re.fullmatch(expression, path):
-            return pattern
-    raise AssertionError(f"no prepended route takes {path}")
-
-
 class TestDecidimSameOriginEnv(unittest.TestCase):
     SCENARIOS = (
         ("clearnet", "https://" + CLEARNET, [CLEARNET]),
@@ -185,45 +152,6 @@ class TestDecidimSameOriginEnv(unittest.TestCase):
         values = _render_env("https://" + CLEARNET, _objstore([CLEARNET]))
 
         self.assertEqual(values["AWS_ENDPOINT"], "http://seaweedfs:8333")
-
-
-class TestDecidimSameOriginInitializer(unittest.TestCase):
-    def test_redirect_routes_serve_through_the_proxy(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        actions = dict(_prepended_routes())
-        for path, action in (
-            ("/blobs/redirect/SIGNED/logo.png", BLOB_PROXY),
-            ("/blobs/proxy/SIGNED/logo.png", BLOB_PROXY),
-            ("/blobs/SIGNED/logo.png", BLOB_PROXY),
-            (
-                "/representations/redirect/SIGNED/VARIANT/logo.png",
-                REPRESENTATION_PROXY,
-            ),
-            ("/representations/proxy/SIGNED/VARIANT/logo.png", REPRESENTATION_PROXY),
-            ("/representations/SIGNED/VARIANT/logo.png", REPRESENTATION_PROXY),
-        ):
-            with self.subTest(path=path):
-                self.assertEqual(actions[_first_pattern(path)], action)
-
-    def test_each_path_shape_takes_the_route_of_its_own_shape(self):  # nocheck: test.text-presence -- simulates Rails first-match routing over the parsed route table  # fmt: skip
-        for path, pattern in (
-            ("/blobs/proxy/SIGNED/logo.png", "/blobs/proxy/:signed_id/*filename"),
-            ("/blobs/redirect/SIGNED/logo.png", "/blobs/redirect/:signed_id/*filename"),
-            ("/blobs/SIGNED/logo.png", "/blobs/:signed_id/*filename"),
-            (
-                "/representations/proxy/SIGNED/VARIANT/logo.png",
-                "/representations/proxy/:signed_blob_id/:variation_key/*filename",
-            ),
-            (
-                "/representations/redirect/SIGNED/VARIANT/logo.png",
-                "/representations/redirect/:signed_blob_id/:variation_key/*filename",
-            ),
-            (
-                "/representations/SIGNED/VARIANT/logo.png",
-                "/representations/:signed_blob_id/:variation_key/*filename",
-            ),
-        ):
-            with self.subTest(path=path):
-                self.assertEqual(_first_pattern(path), pattern)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ access-request:
     swarm:
       enabled: true
   image: python
-  version: 3.13-slim
+  version: 3.15-slim
   custom: true
   name: access-request
   four_eyes: false
