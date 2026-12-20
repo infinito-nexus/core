@@ -80,6 +80,7 @@ wazuh:
 certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
+  # nocheck: unwatched-version  Reason: packages.wazuh.com serves wazuh-certs-tool.sh only up to 4.14 (5.0/ answers 403) because 5.x ships the tool inside the indexer package, so no newer download exists for an updater to follow; the risk is tracked in https://github.com/infinito-nexus/core/issues/4464
   certs_tool_version: "4.14"
   name: wazuh-certs-generator
   cpus: "0.2"
