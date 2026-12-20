@@ -1,0 +1,10 @@
+---
+# Param cert_renew_caller: the role or domain that serves Let's Encrypt certificates and needs svc-ctl-mtn-cert-renew to renew them.
+- name: "🛑 Require the certificate renewal service for {{ cert_renew_caller }}"
+  ansible.builtin.assert:
+    that: lookup('service', 'svc-ctl-mtn-cert-renew').required
+    fail_msg: >-
+      {{ cert_renew_caller }} serves Let's Encrypt certificates that svc-ctl-mtn-cert-renew
+      renews, which this host switches off; add the host to the svc-ctl-mtn-cert-renew group
+      or move {{ cert_renew_caller }} off TLS mode letsencrypt.
+    quiet: true

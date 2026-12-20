@@ -34,6 +34,12 @@
                                   template_vars={'domain': item.source})}]
               if redirect_source_tls else []) }}
 
+- name: 🛑 Require 'svc-ctl-mtn-cert-renew' for the Let's Encrypt redirect sources
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-mtn-cert-renew/tasks/utils/require.yml') }}"
+  vars:
+    cert_renew_caller: web-opt-rdr-domains
+  when: redirect_sources | selectattr('enabled') | selectattr('mode', 'equalto', 'letsencrypt') | list | length > 0
+
 - name: 📂 Include dependency 'svc-ctl-mtn-cert-renew'
   include_role:
     name: svc-ctl-mtn-cert-renew # nocheck: services-declared-load -- only for Let's Encrypt sources

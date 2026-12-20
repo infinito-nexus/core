@@ -146,6 +146,7 @@ class TestRepairDockerSoft(unittest.TestCase):
                 manipulation_services=[],
                 timeout=None,
                 state_file=".app-control-state",
+                skip_projects=[],
             )
 
             self.assertEqual(errors, 0)
@@ -204,6 +205,7 @@ class TestRepairDockerSoft(unittest.TestCase):
                 manipulation_services=[],
                 timeout=None,
                 state_file=".app-control-state",
+                skip_projects=[],
             )
         finally:
             s.print_bash = old_print_bash
@@ -242,12 +244,52 @@ class TestRepairDockerSoft(unittest.TestCase):
                     manipulation_services=[],
                     timeout=None,
                     state_file=".app-control-state",
+                    skip_projects=[],
                 )
             finally:
                 s.print_bash = old_print_bash
 
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
+
+    def test_a_skipped_project_is_not_restarted_while_the_others_are(self):
+        s = self.script
+        cmd_log = []
+        workdirs = {"app1-web-1": "/BASE/app1", "db-1": "/BASE/db"}
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if "health=unhealthy" in cmd:
+                return list(workdirs)
+            if "status=exited" in cmd:
+                return []
+            container = cmd.split()[-1]
+            if "com.docker.compose.project.working_dir" in cmd:
+                return [workdirs[container]]
+            if "com.docker.compose.project" in cmd:
+                return [workdirs[container].rsplit("/", 1)[-1]]
+            return []
+
+        old_print_bash = s.print_bash
+        old_isfile = s.os.path.isfile
+        try:
+            s.print_bash = fake_print_bash
+            s.os.path.isfile = lambda path: path.endswith("compose.yml")
+            errors = s.main(
+                "/BASE",
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+                skip_projects=["app1"],
+            )
+        finally:
+            s.print_bash = old_print_bash
+            s.os.path.isfile = old_isfile
+
+        restarts = [c for c in cmd_log if c.startswith("compose ")]
+        self.assertEqual(errors, 0)
+        self.assertFalse([c for c in restarts if '--project "app1"' in c])
+        self.assertTrue([c for c in restarts if '--project "db"' in c])
 
 
 if __name__ == "__main__":

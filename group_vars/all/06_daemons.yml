@@ -18,7 +18,7 @@ SYS_SERVICE_BACKUP_SECRETS_2_LOCAL: "{{ lookup('unit_name', 'svc-bkp-secrets-2-l
 SYS_SERVICE_REPAIR_CONTAINER_SOFT: "{{ lookup('unit_name', 'svc-ctl-rpr-container-soft') if lookup('service', 'svc-ctl-rpr-container-soft').required else '' }}"
 
 SYS_SERVICE_ON_FAILURE_COMPOSE: "{{ (lookup('unit_name', 'svc-ctl-alm-compose@', suffix=False) ~ '%n.service') if lookup('service', 'svc-ctl-alm-compose').required
-  else '' }}"
+  and not (lookup('applications') | service_opt_outs('alm_compose', [system_service_id])) else '' }}"
 
 # Renders only inside a task whose vars define list_or_shoot_roles; read anywhere else during preload it raises "'list_or_shoot_roles' is undefined".
 SERVICE_LOADER_ROUTE_PENDING: "{{ not (service_loader_preloading | default(false) | bool) or (list_or_shoot_roles | difference(service_loader_post_run | default([]))

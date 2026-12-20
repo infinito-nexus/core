@@ -8,6 +8,10 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.roles.applications.config import get
+from utils.roles.applications.services.opt_out import (
+    OVERRIDABLE_PROVIDER_PREFIX,
+    declares_service,
+)
 from utils.roles.applications.services.registry import (
     build_role_to_primary_service_key,
     build_service_registry_from_applications,
@@ -15,8 +19,6 @@ from utils.roles.applications.services.registry import (
     canonical_service_key,
     equivalent_service_keys,
 )
-
-OVERRIDABLE_PROVIDER_PREFIX = "svc-ctl-"
 
 
 def _get_service_flag(
@@ -59,25 +61,6 @@ def _get_enabled_service_keys(
         for k, v in services.items()
         if isinstance(v, dict) and v.get("enabled", False)
     ]
-
-
-def _declares_service(
-    applications: dict[str, Any],
-    app_id: str,
-    service_keys: list[str],
-) -> bool:
-    services = get(
-        applications=applications,
-        application_id=app_id,
-        config_path="services",
-        strict=False,
-        default={},
-        skip_missing_app=True,
-    )
-    return isinstance(services, dict) and any(
-        isinstance(services.get(key), dict) and "enabled" in services[key]
-        for key in service_keys
-    )
 
 
 def _overridable(service_registry: dict[str, Any], service_key: str) -> bool:
@@ -129,7 +112,7 @@ def _is_service_required(
     shared = _get_service_flag(applications, app_id, service_keys, "shared")
     if enabled and shared:
         return True
-    if _overridable(service_registry, service_key) and _declares_service(
+    if _overridable(service_registry, service_key) and declares_service(
         applications, app_id, service_keys
     ):
         return False

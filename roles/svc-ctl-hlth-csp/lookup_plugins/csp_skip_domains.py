@@ -8,6 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.networks.reachability import network_of, role_handover
 from utils.roles.applications.config import get
+from utils.roles.applications.services.opt_out import service_opt_outs
 from utils.tls.common import iter_domains
 
 
@@ -50,7 +51,8 @@ class LookupModule(LookupBase):
     ``enabled`` resolves falsy those canonicals get no vhost (e.g. the
     seaweedfs filer/master frontend on an onion node), so probing them can
     only fail. Also skips the siblings of a ``reachability.handover`` role
-    outside its canonical network.
+    outside its canonical network, and every domain of an application that
+    switches ``hlth_csp`` off for itself.
     """
 
     def _service_disabled_domains(self, applications: Mapping, app_id: str) -> set[str]:
@@ -108,23 +110,41 @@ class LookupModule(LookupBase):
         for app_id in selected:
             skip |= self._service_disabled_domains(applications, app_id)
 
-        handover = [
-            app
-            for app in selected
-            if role_handover(
-                {
-                    "networks": get(
-                        applications, app, "networks", strict=False, default={}
-                    )
-                },
-                app=app,
-            )
-        ]
-        domains = self._lookup("domains", variables) if handover else {}
-        for app_id in handover:
-            names = list(iter_domains(domains.get(app_id)))
-            if names:
-                canonical = network_of(names[0])
-                skip.update(name for name in names if network_of(name) != canonical)
+        opted_out = service_opt_outs(applications, "hlth_csp", selected)
+        handover = _handover_apps(applications, selected)
+        if opted_out or handover:
+            skip |= _owned_skips(self._lookup("domains", variables), opted_out, handover)
 
         return [sorted(skip)]
+
+
+def _handover_apps(applications: Mapping, selected: list[str]) -> list[str]:
+    return [
+        app
+        for app in selected
+        if role_handover(
+            {"networks": get(applications, app, "networks", strict=False, default={})},
+            app=app,
+        )
+    ]
+
+
+def _owned_skips(domains: Mapping, opted_out: list[str], handover: list[str]) -> set[str]:
+    """Args:
+        domains: the domains lookup, application id to its domains.
+        opted_out: applications that switch hlth_csp off for themselves.
+        handover: applications with a reachability handover.
+
+    Returns:
+        Every domain of an opted-out application, and the domains of a
+        handover application outside the network of its first domain.
+    """
+    skip: set[str] = set()
+    for app_id in opted_out:
+        skip.update(iter_domains(domains.get(app_id)))
+    for app_id in handover:
+        names = list(iter_domains(domains.get(app_id)))
+        if names:
+            canonical = network_of(names[0])
+            skip.update(name for name in names if network_of(name) != canonical)
+    return skip

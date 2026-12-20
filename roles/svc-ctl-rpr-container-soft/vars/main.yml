@@ -1,3 +1,4 @@
 ---
 application_id: "svc-ctl-rpr-container-soft"
 system_service_id: svc-ctl-rpr-container-soft
+SYS_CTL_RPR_CONTAINER_SOFT_SKIP_PROJECTS: "{{ lookup('applications') | service_opt_outs('rpr_container_soft') | map('entity_name') | list }}"

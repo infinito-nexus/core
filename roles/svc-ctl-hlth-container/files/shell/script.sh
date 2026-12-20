@@ -2,12 +2,36 @@
 
 script_dir="$(dirname "$0")"
 
+skipped_stacks="$*"
+
 redact() {
     python3 -I "$script_dir/redact.py" "$script_dir/redaction.json"
 }
 
-docker_ps_grep_unhealthy="$(container ps --filter health=unhealthy --format '{{.Names}}')"
-docker_ps_grep_exited="$(container ps --filter status=exited --format '{{.ID}}')"
+stack_skipped() {
+    for skipped_stack in $skipped_stacks
+    do
+        [ "$1" = "$skipped_stack" ] && return 0
+    done
+    return 1
+}
+
+keep_watched() {
+    if [ -z "$skipped_stacks" ]; then
+        cat
+        return
+    fi
+    while read -r container_ref; do
+        [ -n "$container_ref" ] || continue
+        container_stack="$(container inspect --type container "$container_ref" \
+            --format '{{ index .Config.Labels "com.docker.compose.project" }}{{ index .Config.Labels "com.docker.stack.namespace" }}' \
+            </dev/null 2>/dev/null)"
+        stack_skipped "$container_stack" || echo "$container_ref"
+    done
+}
+
+docker_ps_grep_unhealthy="$(container ps --filter health=unhealthy --format '{{.Names}}' | keep_watched)"
+docker_ps_grep_exited="$(container ps --filter status=exited --format '{{.ID}}' | keep_watched)"
 
 swarm_state="$(container info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null || echo inactive)"
 is_manager="$(container info --format '{{.Swarm.ControlAvailable}}' 2>/dev/null || echo false)"
@@ -72,6 +96,7 @@ if command -v container >/dev/null 2>&1; then
         swarm_problems=""
         while read -r service_name replicas; do
             [ -z "$service_name" ] && continue
+            stack_skipped "${service_name%%_*}" && continue
             task_states="$(container service ps --no-trunc "$service_name" --format '{{.Name}}|{{.DesiredState}}|{{.CurrentState}}' 2>/dev/null)"
             if printf '%s\n' "$task_states" | awk -F'|' '
                 {

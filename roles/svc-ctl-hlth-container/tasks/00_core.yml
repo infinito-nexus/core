@@ -35,4 +35,5 @@
     system_service_timer_enabled: true
     system_service_on_calendar: "{{ SYS_SCHEDULE_HEALTH_CONTAINER }}"
     system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }} {{ SYS_SERVICE_REPAIR_CONTAINER_SOFT }}"
+    system_service_tpl_exec_start: "{{ ([system_service_script_exec] + SYS_CTL_HLTH_CONTAINER_SKIP_STACKS) | join(' ') }}"
     system_service_force_flush_final: true

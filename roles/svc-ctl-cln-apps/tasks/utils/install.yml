@@ -5,4 +5,6 @@
 # Param: compose_mode_force - optional per-role deploy mode (see sys-svc-compose); wins over DEPLOYMENT_MODE in garbage_collector.env
 - name: "🧹 Register the garbage collector of {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/register.yml') }}"
-  when: lookup('service', 'svc-ctl-cln-apps').required
+  when:
+    - lookup('service', 'svc-ctl-cln-apps').required
+    - lookup('applications') | service_opt_outs('cln_apps', [application_id]) | length == 0

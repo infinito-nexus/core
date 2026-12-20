@@ -14,5 +14,5 @@
       }} --timeout '{{ SYS_TIMEOUT_CONTAINER_RPR_SOFT }}'"
     system_service_tpl_exec_start: >
       /bin/sh -c '{{ system_service_script_exec }} --manipulation-string "{{ SYS_SERVICE_GROUP_MANIPULATION | join(" ") }}" --state-file {{ APP_CONTROL_STATE_FILE
-      }} {{ DIR_COMPOSITIONS }}'
+      }} {{ SYS_CTL_RPR_CONTAINER_SOFT_SKIP_PROJECTS | map('regex_replace', '^', '--skip-project ') | join(' ') }} {{ DIR_COMPOSITIONS }}'
     system_service_force_linear_sync: true

@@ -14,6 +14,14 @@
     name: sys-front-tls-selfsigned
   when: tls_mode_effective == 'self_signed'
 
+- name: 🛑 Require 'svc-ctl-mtn-cert-renew' for the Let's Encrypt certificate of {{ domain }}
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-mtn-cert-renew/tasks/utils/require.yml') }}"
+  vars:
+    cert_renew_caller: "{{ domain }}"
+  when:
+    - lookup('tls', domain, 'enabled') | bool
+    - tls_mode_effective == 'letsencrypt'
+
 - name: 📂 Include dependency 'svc-ctl-mtn-cert-renew'
   include_role:
     name: svc-ctl-mtn-cert-renew

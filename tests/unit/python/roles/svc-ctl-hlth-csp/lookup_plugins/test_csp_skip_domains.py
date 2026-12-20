@@ -94,6 +94,35 @@ class CspSkipDomainsLookupTests(unittest.TestCase):
             ["a.example.com"],
         )
 
+    def test_an_app_switching_hlth_csp_off_skips_exactly_its_domains(self):
+        apps = {
+            "web-app-chat": {"services": {"hlth_csp": {"enabled": False}}},
+            "web-app-wiki": {},
+            "web-app-blog": {
+                "services": {"hlth_csp": {"enabled": True, "shared": True}}
+            },
+        }
+        domains = {
+            "web-app-chat": ["chat.example.com", "talk.example.com"],
+            "web-app-wiki": ["wiki.example.com"],
+            "web-app-blog": ["blog.example.com"],
+        }
+        self.assertEqual(
+            self._run(apps, domains),
+            ["chat.example.com", "talk.example.com"],
+        )
+
+    def test_an_opt_out_outside_the_selection_skips_nothing(self):
+        apps = {
+            "web-app-chat": {"services": {"hlth_csp": {"enabled": False}}},
+            "web-app-wiki": {},
+        }
+        domains = {
+            "web-app-chat": ["chat.example.com"],
+            "web-app-wiki": ["wiki.example.com"],
+        }
+        self.assertEqual(self._run(apps, domains, group_names=["web-app-wiki"]), [])
+
     def test_group_names_csv_string_is_accepted(self):
         apps = {
             "web-app-a": _app(False, "a.example.com"),

@@ -201,6 +201,7 @@ def main(
     manipulation_services: list[str],
     timeout: int | None,
     state_file: str,
+    skip_projects: list[str],
 ) -> int:
     _ = base_directory
     errors = 0
@@ -220,54 +221,64 @@ def main(
         for line in exited_lines
         if "\t" in line and not line.split("\t", 1)[1].startswith("Exited (0)")
     ]
-    failed_containers = unhealthy_container_names + exited_container_names
-
-    for container in failed_containers:
-        try:
-            project, workdir = get_compose_project_info(container)
-        except Exception as e:
-            print(f"Error reading compose labels for {container}: {e}")
-            errors += 1
-            continue
-
-        compose_file_path = os.path.join(workdir, "compose.yml")
-        if not os.path.isfile(compose_file_path):
-            print(
-                f"Error: compose.yml not found at {compose_file_path} for container {container}"
-            )
-            errors += 1
-            continue
-
-        project_path = os.path.dirname(compose_file_path)
-        if paused(project_path, state_file):
-            print(f"Skipping {project}: paused by app-control.")
-            continue
-        try:
-            print(
-                "Restarting unhealthy/exited container via project:", compose_file_path
-            )
-            log_kill("compose restart", project)
-            print_bash(compose_cmd("restart", project_path, project))
-        except Exception as e:
-            if "port is already allocated" in str(e):
-                print("Detected port allocation problem. Executing recovery steps...")
-                try:
-                    log_kill(
-                        "port-conflict recovery: compose down + systemctl restart docker",
-                        project,
-                    )
-                    print_bash(compose_cmd("down", project_path, project))
-                    print_bash("systemctl restart docker")
-                    print_bash(compose_cmd("up -d", project_path, project))
-                except Exception as e2:
-                    print("Unhandled exception during recovery:", e2)
-                    errors += 1
-            else:
-                print("Unhandled exception during restart:", e)
-                errors += 1
+    for container in unhealthy_container_names + exited_container_names:
+        errors += _recover(container, state_file, skip_projects)
 
     print("Finished restart procedure.")
     return 1 if errors else 0
+
+
+def _recover(container: str, state_file: str, skip_projects: list[str]) -> int:
+    """Args:
+        container: a failed container's name.
+        state_file: the name of the app-control state marker.
+        skip_projects: compose projects whose application opted out.
+
+    Returns:
+        1 when restarting the container's project failed, else 0.
+    """
+    try:
+        project, workdir = get_compose_project_info(container)
+    except Exception as e:
+        print(f"Error reading compose labels for {container}: {e}")
+        return 1
+
+    if project in skip_projects:
+        print(f"Skipping {project}: it switches rpr_container_soft off.")
+        return 0
+
+    compose_file_path = os.path.join(workdir, "compose.yml")
+    if not os.path.isfile(compose_file_path):
+        print(
+            f"Error: compose.yml not found at {compose_file_path} for container {container}"
+        )
+        return 1
+
+    project_path = os.path.dirname(compose_file_path)
+    if paused(project_path, state_file):
+        print(f"Skipping {project}: paused by app-control.")
+        return 0
+    try:
+        print("Restarting unhealthy/exited container via project:", compose_file_path)
+        log_kill("compose restart", project)
+        print_bash(compose_cmd("restart", project_path, project))
+    except Exception as e:
+        if "port is already allocated" not in str(e):
+            print("Unhandled exception during restart:", e)
+            return 1
+        print("Detected port allocation problem. Executing recovery steps...")
+        try:
+            log_kill(
+                "port-conflict recovery: compose down + systemctl restart docker",
+                project,
+            )
+            print_bash(compose_cmd("down", project_path, project))
+            print_bash("systemctl restart docker")
+            print_bash(compose_cmd("up -d", project_path, project))
+        except Exception as e2:
+            print("Unhandled exception during recovery:", e2)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
@@ -297,10 +308,25 @@ if __name__ == "__main__":
         help="Name of the app-control state marker; a project it marks stopped stays down.",
     )
     parser.add_argument(
+        "--skip-project",
+        metavar="PROJECT",
+        action="append",
+        default=[],
+        help="Compose project whose application switches rpr_container_soft off; repeatable.",
+    )
+    parser.add_argument(
         "base_directory",
         type=str,
         help="(Unused in STRICT mode) Base directory where Docker Compose configurations are located.",
     )
     args = parser.parse_args()
     services = normalize_services_arg(args.manipulation, args.manipulation_string)
-    raise SystemExit(main(args.base_directory, services, args.timeout, args.state_file))
+    raise SystemExit(
+        main(
+            args.base_directory,
+            services,
+            args.timeout,
+            args.state_file,
+            args.skip_project,
+        )
+    )

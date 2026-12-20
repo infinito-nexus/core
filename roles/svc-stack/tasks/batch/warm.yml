@@ -23,6 +23,12 @@
     - run_once_sys_svc_certs is not defined
     - stack_batch_letsencrypt | bool
 
+- name: "🛑 Require 'svc-ctl-mtn-cert-renew' for the Let's Encrypt vhosts of the batch"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-mtn-cert-renew/tasks/utils/require.yml') }}"
+  vars:
+    cert_renew_caller: svc-stack
+  when: stack_batch_letsencrypt | bool
+
 - name: "🔥 Warm up 'svc-ctl-mtn-cert-renew'"
   ansible.builtin.include_role:
     name: svc-ctl-mtn-cert-renew

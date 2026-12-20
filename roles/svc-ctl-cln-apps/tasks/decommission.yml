@@ -16,8 +16,10 @@
   vars:
     garbage_collector_manifest_active_roles: >-
       {{
-        lookup('deployment').inventory
-        + group_names
-        + (CURRENT_PLAY_APPLICATIONS | list)
-        + (garbage_collector_installed_application_ids | default([]))
+        (
+          lookup('deployment').inventory
+          + group_names
+          + (CURRENT_PLAY_APPLICATIONS | list)
+          + (garbage_collector_installed_application_ids | default([]))
+        ) | difference(lookup('applications') | service_opt_outs('cln_apps'))
       }}
